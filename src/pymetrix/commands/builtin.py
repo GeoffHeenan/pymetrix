@@ -2117,8 +2117,9 @@ class HistoricalDecomposition(Command):
     one member of the identified set is used. Early in the sample the baseline carries most of the movement,
     because few past shocks have accumulated; read the decomposition from a few years in.
 
-    Draws adds bands to each contribution: quantiles over a Bayesian VAR's posterior draws, or over the identified set
-    under sign (or zero and sign) restrictions; the point decomposition stays as it is. Under MaxShare or News only
+    Draws adds bands to each contribution: quantiles over a Bayesian VAR's posterior draws, over the identified set
+    under sign (or zero and sign) restrictions, or over a point-identified VAR's parametric bootstrap (as its impulse
+    responses' bands); the point decomposition stays as it is. Under MaxShare or News only
     the first shock is identified: the others' contributions are one way of splitting the rest.
 
     A panel VAR is decomposed entity by entity, its baseline starting from the entity's first lags with its fixed
@@ -2158,7 +2159,7 @@ class HistoricalDecomposition(Command):
                                        help="max share: the first horizon counted (0: impact)")] = 0
     name: str = "hd"
     draws: Annotated[int, Widget("number", advanced=True, min=0, max=10000, step=100,
-                                 help="bands: posterior draws of a Bayesian VAR, rotations of a sign-identified set, a panel VAR's "
+                                 help="bands: posterior draws of a Bayesian VAR, rotations of a sign-identified set, a VAR's bootstrap, a panel VAR's "
                                       "coefficient draws, a proxy SVAR's block bootstrap or parameter draws of a "
                                       "Markov-switching VAR; 0 = none")] = 0
     entity: Annotated[str, Widget("text", help="panel VARs: the entity the window shows; empty = the first")] = ""
@@ -2197,7 +2198,7 @@ class HistoricalDecomposition(Command):
 
             obj = session.objects[self.var]
             if self.draws and isinstance(obj, FittedVECM):
-                problems.append("bands for a historical decomposition are for VARs (Bayesian, or sign-identified); set Draws to 0 for a VECM")
+                problems.append("bands for a historical decomposition are for VARs, not VECMs: set Draws to 0 for a VECM")
             if isinstance(obj, ProxySVAR) and (self.scheme != "Cholesky" or _names(self.ordering)):
                 problems.append("a proxy SVAR's shock is identified by its proxy: leave the scheme at Cholesky with no ordering")
             if self.entity.strip() and not isinstance(obj, FittedPanelVAR):

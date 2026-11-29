@@ -969,8 +969,9 @@ class FittedVAR:
         out = phi @ _impact(self.identification, sigma, A, self.variables) if orthogonal else phi
         return np.cumsum(out, axis=0) if cumulative else out
 
-    def _bootstrap(self, draws: int, seed: int):
-        """Parametric bootstrap: simulate from the fitted VAR with Gaussian shocks, re-estimate."""
+    def _bootstrap(self, draws: int, seed: int, deterministic: bool = False):
+        """Parametric bootstrap: simulate from the fitted VAR with Gaussian shocks, re-estimate. Yields (A, sigma), or
+        with ``deterministic`` (A, sigma, the deterministic and exogenous terms' coefficients)."""
         a, e = self.arrays, self.estimate
         T, K = a.Y.shape
         p, d = self.lags, a.D.shape[1]
@@ -995,7 +996,10 @@ class FittedVAR:
             hist = np.vstack([start[::-1], Y])
             L = np.hstack([hist[p - l : p - l + T] for l in range(1, p + 1)])
             est = _reestimate(self, a, p, Y, L)
-            yield _lag_matrices(est.B, d, K, p), est.sigma
+            if deterministic:
+                yield _lag_matrices(est.B, d, K, p), est.sigma, est.B[:d]
+            else:
+                yield _lag_matrices(est.B, d, K, p), est.sigma
 
     @api()
     def fevd(self, periods: int = 20) -> FEVD:
@@ -1170,8 +1174,10 @@ class FittedVAR:
 
         With ``draws``, ``1 - alpha`` bands for each contribution, pointwise quantiles over the decompositions of the
         data under each draw: a Bayesian VAR's posterior draws (each with its own coefficients, residuals, baseline and
-        impact matrix: under sign or zero and sign restrictions, a rotation accepted for that draw), or under sign
-        restrictions the identified set at the estimates (``draws`` accepted rotations). Every draw's parts add up to
+        impact matrix: under sign or zero and sign restrictions, a rotation accepted for that draw), under sign
+        restrictions the identified set at the estimates (``draws`` accepted rotations), or for a point-identified
+        VAR ``draws`` replications of the parametric bootstrap that gives ``irf``'s bands (each re-estimated VAR's
+        coefficients, deterministic terms and impact matrix, applied to the data). Every draw's parts add up to
         the data. The point decomposition is unchanged (at a BVAR's posterior mean); ``lower``, ``median`` and
         ``upper`` hold the bands, ``bands_table()`` and ``plot_bands()`` show them."""
         a, K = self.arrays, len(self.variables)
@@ -1216,8 +1222,8 @@ class FittedVAR:
         """(A, Bd, P) for each draw the bands come from, and what they are: here, the identified set at the estimates."""
         scheme = self.identification
         if not isinstance(scheme, SignRestrictions):
-            raise SpecificationError("bands for a historical decomposition come from a Bayesian VAR's posterior draws, or from "
-                                     "the identified set under sign restrictions; this VAR is point-identified")
+            inputs = [(A, Bd, _impact(scheme, S, A, self.variables)) for A, S, Bd in self._bootstrap(draws, seed, deterministic=True)]
+            return inputs, "parametric bootstrap replications (each re-estimated VAR applied to the data)"
         d = len(self.arrays.d_names)
         Bd = self.estimate.B[:d]
         return [(self.coefs, Bd, B) for B in self.sign_draws(draws)], "accepted rotations at the estimates (the identified set)"

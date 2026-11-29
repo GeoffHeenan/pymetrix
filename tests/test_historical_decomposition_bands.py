@@ -5,7 +5,8 @@
 - The per-draw contributions (by the VAR's recursion) equal the moving-average sums of the point decomposition at the
   same coefficients and impact matrix.
 - Sign and zero-sign identified sets (at the estimates, and over posterior draws): the same identity on every draw.
-- A point-identified VAR without posterior draws refuses bands; views, the bands' table and figure; the dialog."""
+- A point-identified VAR's bands from its parametric bootstrap (irf's): each replication's re-estimated VAR, its own
+  Cholesky impact, applied to the data, adding up; views, the bands' table and figure; the dialog."""
 
 import numpy as np
 import pandas as pd
@@ -81,8 +82,6 @@ def test_identified_sets(data, bvar):
         assert np.max(np.abs(contributions[:, 0, 0, 0])) < 1e-10  # no contribution to a on impact in the first period
         hd = fit.historical_decomposition(draws=60)
         assert np.allclose(hd.upper["a"]["s1"].iloc[0], 0, atol=1e-10)
-    with pytest.raises(SpecificationError, match="point-identified"):
-        var.historical_decomposition(draws=10)
     _adds_up(bvar.identify(Cholesky(["c", "b", "a"])), 30)
 
 
@@ -112,4 +111,33 @@ def test_the_dialog(data):
     assert session["hd"].has_bands
     ns = {"data": session["data"]}
     exec(script, ns)  # noqa: S102
+    assert np.allclose(ns["hd"].upper["a"].to_numpy(), session["hd"].upper["a"].to_numpy())
+
+
+def test_bootstrap_bands_of_a_point_identified_var(data):
+    var = VAR(NAMES, lags=2).fit(data)
+    hd = var.historical_decomposition(draws=40, alpha=0.1, seed=3)
+    assert "bootstrap" in hd.band_source and hd.coverage == pytest.approx(0.9)
+    point = var.historical_decomposition()
+    for v in NAMES:
+        assert hd.contributions[v].equals(point.contributions[v])
+        lo, hi, c = hd.lower[v].to_numpy(), hd.upper[v].to_numpy(), point.contributions[v].to_numpy()
+        assert np.all(lo <= hi) and np.mean((lo <= c + 1e-12) & (c <= hi + 1e-12)) > 0.8
+    contributions = _adds_up(var, 20)  # every replication's parts add up to the data
+    assert contributions.shape[0] == 20
+    inputs, _ = var._hd_draws(5, 7)
+    for (A, Bd, P), (A2, S2, Bd2) in zip(inputs, var._bootstrap(5, 7, deterministic=True)):
+        assert np.allclose(A, A2) and np.allclose(Bd, Bd2) and np.allclose(P, np.linalg.cholesky(S2))
+    for (A, S), (A2, S2, _) in zip(var._bootstrap(3, 1), var._bootstrap(3, 1, deterministic=True)):
+        assert np.array_equal(A, A2) and np.array_equal(S, S2)  # the same replications irf's bands use
+
+
+def test_the_dialog_bootstraps_a_point_identified_var(data):
+    session = Session()
+    session.objects["data"] = data
+    session.run(FitVAR("a, b, c", lags="1", name="var"))
+    session.run(HistoricalDecomposition("var", draws=20, coverage=0.68, seed=2))
+    assert "historical_decomposition(draws=20, alpha=0.32, seed=2)" in session.script()
+    ns = {"data": session["data"]}
+    exec(session.script(), ns)  # noqa: S102
     assert np.allclose(ns["hd"].upper["a"].to_numpy(), session["hd"].upper["a"].to_numpy())

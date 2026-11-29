@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Bootstrap bands for a point-identified VAR's historical decomposition.** `FittedVAR.historical_decomposition(
+  draws=n)` under Cholesky, long-run, A-B, max-share or news identification now gives bands from the parametric
+  bootstrap that gives `irf`'s bands (it refused before): each replication's re-estimated coefficients, deterministic
+  terms and impact matrix applied to the data, so every replication's parts still add up to the data. The point
+  decomposition is unchanged, and so are the bands of Bayesian VARs and sign-identified sets. The Historical
+  decomposition dialog's Draws now reaches it. VECMs still have no bands.
 - **Generalised variance decompositions for quantile VARs.** `FittedQuantileVAR.fevd(periods, generalised=True)` gives
   Pesaran and Shin's (1998) generalised forecast-error variance decomposition of the quantile system, each row
   normalised to add up to one (Diebold and Yilmaz 2012), as Ando, Greenwood-Nimmo and Shin's quantile connectedness

@@ -364,8 +364,9 @@ blocking you, say so: that is how priorities get set.
 - **Historical decompositions** are for VARs, Bayesian VARs, VECMs, panel VARs, proxy SVARs, BVAR-SVs and MS-VARs (not
   quantile VARs or DSGE-VARs, below and above); bands come from a Bayesian VAR's or BVAR-SV's posterior draws, a
   sign-identified set, a panel VAR's coefficient draws (with the residual covariance held at its estimate, as its
-  impulse-response bands do), a proxy SVAR's moving-block bootstrap or an MS-VAR's draws from its estimates'
-  asymptotic distribution, not from a frequentist bootstrap of a point-identified VAR or VECM. A panel VAR's are
+  impulse-response bands do), a proxy SVAR's moving-block bootstrap, an MS-VAR's draws from its estimates'
+  asymptotic distribution or a point-identified VAR's parametric bootstrap (Gaussian shocks, as its responses' bands;
+  no residual or wild bootstrap); a VECM's have no bands. A panel VAR's are
   entity by entity (the result window shows one entity, chosen in the dialog or by `hd.select(entity)`, not with a
   picker in the window); its fixed effects are the entities' means of the data less the lags' effect, not estimated by
   GMM themselves. A proxy SVAR's other shocks are shown together, not one by one.
