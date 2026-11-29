@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -188,12 +188,22 @@ class FittedEquation(BackendResult):
 
         return bai_perron(self, max_breaks, trim)
 
-    def marginal_effects(self, at: Literal["average", "mean"] = "average", alpha: float = 0.05) -> Table:
-        """Marginal effects of a logit, probit, Poisson or limited dependent variable model (``estimation.limited``):
-        averaged over the sample, or at the regressors' means."""
-        from .limited import marginal_effects
+    def marginal_effects(self, at: Literal["average", "mean"] | Mapping[str, Any] = "average", alpha: float = 0.05,
+                         data: Dataset | None = None, dydx: Sequence[str] | None = None, change: Mapping[str, Any] | None = None,
+                         atmeans: bool = False, contrast: bool = False, terms: bool = False) -> Table:
+        """Marginal effects of a linear equation, logit, probit, Poisson or limited dependent variable model
+        (``estimation.margins``): averaged over the sample, at the means, or at chosen values (``at={"age": [30, 40]}``);
+        discrete changes (``change={"income": (10, 20)}``); with respect to the variables the terms are built from."""
+        from .margins import marginal_effects
 
-        return marginal_effects(self, at, alpha)
+        return marginal_effects(self, at, alpha, data, dydx, change, atmeans, contrast, terms)
+
+    def predictive_margins(self, at: Literal["average", "mean"] | Mapping[str, Any] = "average", alpha: float = 0.05,
+                           data: Dataset | None = None, atmeans: bool = False, contrast: bool = False) -> Table:
+        """Predictive margins (``estimation.margins``): the predicted E[y] or probability at each profile of ``at``."""
+        from .margins import predictive_margins
+
+        return predictive_margins(self, at, alpha, data, atmeans, contrast)
 
     def predict(
         self,

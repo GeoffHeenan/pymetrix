@@ -470,6 +470,127 @@ class ClogitMarginalEffects(Command):
         return self.to_call().to_code()
 
 
+@command(menu="Estimate/Margins...")
+@dataclass(frozen=True)
+class Margins(Command):
+    """Marginal effects and predictive margins after an equation, as Stata's margins: at chosen values, with discrete
+    changes, and through interactions and transformed terms.
+
+    For a linear equation, logit, probit, Poisson, Tobit, the count models and the ordered and multinomial models.
+    Effects: the change in E[y] or in the probabilities for a small change in each variable (a 0/1 variable: from 0 to
+    1), averaged over the sample or at the means. Predictions: the predicted E[y] or probabilities themselves
+    (predictive margins).
+
+    At values sets variables to chosen values, e.g. age: 30 40 50, female: 1, for one row per combination (a profile);
+    the other variables stay at their observed values, or at their means. Changes gives discrete changes in place of
+    derivatives: income: 10 20 (from 10 to 20), educ: 1 (each value plus 1) or age: sd (plus one standard deviation).
+    Contrast adds each profile's effects less the first profile's: the effect of x at z = 1 less at z = 0, with its
+    standard error.
+
+    Effects are with respect to variables, not terms: with x, x^2 and x*z in the equation, the effect of x goes
+    through all three, as with Stata's factor variables. A variable that is not a term on its own (log(w) alone)
+    needs the data the equation was estimated on. Delta-method standard errors.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = """
+        from pymetrix import ML, Dataset, Equation, marginal_effects, predictive_margins
+        from pymetrix.estimation import Logit
+
+        mroz = Dataset.example("mroz")
+        fit = Equation("inlf ~ educ + exper + exper^2 + age + kidslt6", family=Logit()).fit(mroz, method=ML())
+        print(marginal_effects(fit))                                   # exper's effect goes through exper and exper^2
+        print(marginal_effects(fit, at={"age": [30, 40, 50]}, dydx=["educ"], contrast=True))  # at three ages, and the differences
+        print(marginal_effects(fit, change={"educ": (12, 16), "exper": "sd"}))                # discrete changes
+        print(predictive_margins(fit, at={"kidslt6": [0, 1, 2]}))      # the probability of working with 0, 1 and 2 young children
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Margins", "the effect (or the predicted value) of each variable at each profile, with its standard error, z, p-value "
+                    "and interval; with Contrast, each profile less the first"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("margins", "maximum-likelihood")
+
+    fit: Annotated[str, Widget("object", source="FittedEquation", help="a linear equation, logit, probit, count, Tobit, ordered or multinomial model")]
+    kind: Annotated[Literal["effects", "predictions"], Widget("choice", label="Margins of",
+                                                              help="effects: marginal effects; predictions: the predicted outcome (predictive margins)")] = "effects"
+    at: Annotated[Literal["average", "mean"], Widget("choice", label="Other variables",
+                                                     help="average: at their observed values, averaged over the sample; mean: at their means")] = "average"
+    values: Annotated[str, Widget("text", label="At values", help="variables at chosen values, e.g. age: 30 40 50, female: 1 (one row per combination)")] = ""
+    dydx: Annotated[str, Widget("text", label="Effects of", help="the variables to give effects of, e.g. educ, age; empty: all")] = ""
+    change: Annotated[str, Widget("text", label="Changes", help="discrete changes, e.g. income: 10 20, educ: 1, age: sd (between two values, by an amount, by one SD)")] = ""
+    contrast: Annotated[bool, Widget("checkbox", help="add each profile's margins less the first profile's")] = False
+    data: Annotated[str, Widget("object", source="Dataset", help="the estimation data: needed only for a variable that is not a term on its own, as w in log(w)")] = ""
+    terms: Annotated[bool, Widget("checkbox", advanced=True, label="Each term on its own", help="vary each term on its own (x and x^2 separately), as before")] = False
+    name: str = "margins"
+
+    def _values(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for key, text in _pairs(self.values).items():
+            numbers = [float(v) for v in text.replace(";", " ").split()]
+            if not numbers:
+                raise SpecificationError(f"at values: {key} has no values")
+            out[key] = numbers[0] if len(numbers) == 1 else numbers
+        return out
+
+    def _changes(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for key, text in _pairs(self.change).items():
+            parts = text.split()
+            if len(parts) == 1 and parts[0].lower() == "sd":
+                out[key] = "sd"
+            elif len(parts) == 2:
+                out[key] = (float(parts[0]), float(parts[1]))
+            elif len(parts) == 1:
+                out[key] = float(parts[0])
+            else:
+                raise SpecificationError(f"changes: {key}: two values, an amount or sd; not {text!r}")
+        return out
+
+    def validate(self, session: Session) -> list[str]:
+        try:
+            self._values()
+            self._changes()
+        except (SpecificationError, ValueError) as exc:
+            return [str(exc)]
+        if self.kind == "predictions" and (self.dydx.strip() or self.change.strip()):
+            return ["predictions take no Effects of or Changes"]
+        if self.contrast and not any(isinstance(v, list) for v in self._values().values()):
+            return ["Contrast compares profiles: give a variable two or more values under At values"]
+        return []
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        values = self._values()
+        extra: dict[str, Any] = {}
+        if values:
+            extra["at"] = values
+            if self.at == "mean":
+                extra["atmeans"] = True
+        elif self.at != "average":
+            extra["at"] = self.at
+        if self.data:
+            extra["data"] = Ref(self.data)
+        if self.contrast:
+            extra["contrast"] = True
+        if self.kind == "predictions":
+            return make_call("pymetrix:predictive_margins", output=self.name, recorded_by=self.command_id, fit=Ref(self.fit), **extra)
+        if self.dydx.strip():
+            extra["dydx"] = _names(self.dydx)
+        if self.change.strip():
+            extra["change"] = self._changes()
+        if self.terms:
+            extra["terms"] = True
+        return make_call("pymetrix:marginal_effects", output=self.name, recorded_by=self.command_id, fit=Ref(self.fit), **extra)
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
+
 _CHOICE_EXAMPLE = """
         import numpy as np
         import pandas as pd

@@ -22,6 +22,7 @@ NEXT_STEPS: dict[str, tuple[tuple[str, str, str, str], ...]] = {
                 ("Select series…", "SelectSeries", "data", "explore"), ("Seasonal adjustment…", "SeasonalAdjust", "data", "explore"),
                 ("Test each series…", "TestEach", "data", "explore"), ("Estimate an equation…", "FitEquation", "data", "estimate")),
     "FittedEquation": (("Test…", "RunTest", "source", "estimate"), ("Coefficient plot…", "CoefficientPlot", "results", "estimate"),
+                       ("Margins…", "Margins", "fit", "estimate"),
                        ("Forecast…", "Forecast", "fit", "forecast"), ("Backtest…", "RunBacktest", "fit", "forecast"),
                        ("Solve as a model…", "SolveModel", "equations", "model"), ("As a matrix…", "MatrixFrom", "result", "estimate")),
     "FittedVAR": (("Impulse responses…", "ImpulseResponse", "var", "estimate"),

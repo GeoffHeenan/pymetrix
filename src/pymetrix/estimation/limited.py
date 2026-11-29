@@ -455,88 +455,9 @@ def predict(fit: FittedEquation, data: Dataset, span: Any, kind: str) -> pd.Seri
 
 # -- marginal effects ------------------------------------------------------------------------------------------------
 
-def marginal_effects(fit: FittedEquation, at: Literal["average", "mean"] = "average", alpha: float = 0.05) -> Any:
-    """The change in E[y] (counts, Tobit: the censored mean), the probability (logit, probit) or each outcome's
-    probability (ordered, multinomial) for a unit change in each regressor: averaged over the sample (``at=
-    "average"``) or at the regressors' means. A 0/1 regressor's effect is the change from 0 to 1. Standard errors
-    by the delta method. Each term counts on its own: for x and x^2, the effect of each is reported separately."""
-    from ..output import Table
-
-    family = fit.equation.family
-    if isinstance(family, LIMITED):
-        model, theta, cov = _rebuild(fit)
-        response, inputs, names = model.response, model.inputs, model.input_names
-        categories = model.categories if isinstance(family, (OrderedLogit, OrderedProbit, Multinomial)) else []
-    elif isinstance(family, (Logit, Probit, Poisson)):
-        if fit.design is None:
-            raise SpecificationError("this fit keeps no design matrix")
-        theta, cov = np.asarray(fit.params.values, float), np.asarray(fit.params.cov, float)
-        inputs, names, categories = {"X": fit.design.to_numpy(float)}, {"X": list(fit.design.columns)}, []
-
-        def response(t: np.ndarray, inp: Mapping[str, np.ndarray]) -> np.ndarray:
-            return family.mean(inp["X"] @ t)
-    else:
-        raise SpecificationError("marginal effects are for logit, probit, Poisson and the limited dependent variable models; "
-                                 "in a linear model the coefficients are the marginal effects")
-    if at not in ("average", "mean"):
-        raise SpecificationError("at='average' (over the sample) or at='mean' (at the regressors' means)")
-    variables = list(dict.fromkeys(n for group in names.values() for n in group if n != "const"))
-    if not variables:
-        raise SpecificationError("the model has no regressors besides the constant")
-    base = {k: (v.mean(axis=0, keepdims=True) if at == "mean" else v) for k, v in inputs.items()}
-    binary = {v: all(np.isin(inputs[k][:, names[k].index(v)], (0.0, 1.0)).all() for k in inputs if v in names[k]) for v in variables}
-
-    def effects(t: np.ndarray) -> np.ndarray:
-        out = []
-        for v in variables:
-            if binary[v]:
-                hi = {k: _set(base[k], names[k], v, 1.0) for k in base}
-                lo = {k: _set(base[k], names[k], v, 0.0) for k in base}
-                change = response(t, hi) - response(t, lo)
-            else:
-                h = 1e-5 * max(float(np.mean(np.abs(inputs["X"][:, names["X"].index(v)]))) if v in names["X"] else 1.0, 1e-3)
-                up = {k: _shift(base[k], names[k], v, h) for k in base}
-                down = {k: _shift(base[k], names[k], v, -h) for k in base}
-                change = (response(t, up) - response(t, down)) / (2 * h)
-            out.append(np.atleast_1d(np.mean(change, axis=0)))
-        return np.concatenate(out)
-
-    value = effects(theta)
-    J = jacobian(effects, theta)
-    se = np.sqrt(np.maximum(np.diag(J @ cov @ J.T), 0.0))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        z = value / se
-    q = sps.norm.ppf(1 - alpha / 2)
-    rows = [[float(v), float(s), float(zz), float(2 * sps.norm.sf(abs(zz))), float(v - q * s), float(v + q * s)]
-            for v, s, zz in zip(value, se, z)]
-    if categories:
-        index = [f"{v}: P({_label(c)})" for v in variables for c in categories]
-    else:
-        index = list(variables)
-    what = ("each outcome's probability" if categories else "the probability" if isinstance(family, (Logit, Probit))
-            else "E[y], censored as observed" if isinstance(family, Tobit) else "E[y]")
-    notes = (f"{'Average marginal effects' if at == 'average' else 'Marginal effects at the means'} on {what}; "
-             "0/1 regressors: the change from 0 to 1. Delta-method standard errors.",
-             *(["Terms built from the same variable (x and x^2) are each varied on their own."]
-               if any("^" in v or "**" in v or "*" in v for v in variables) else []))
-    return Table(["effect", "std err", "z", "p-value", f"[{alpha / 2:.3g}", f"{1 - alpha / 2:.3g}]"], rows, index=index,
-                 index_name="regressor", title="Marginal effects", notes=notes)
-
-
-def _set(M: np.ndarray, names: Sequence[str], v: str, value: float) -> np.ndarray:
-    if v not in names:
-        return M
-    out = np.array(M, float)
-    out[:, list(names).index(v)] = value
-    return out
-
-
-def _shift(M: np.ndarray, names: Sequence[str], v: str, h: float) -> np.ndarray:
-    if v not in names:
-        return M
-    out = np.array(M, float)
-    out[:, list(names).index(v)] += h
-    return out
+# The calculation is in estimation.margins (effects at chosen values, discrete changes, interactions, linear
+# equations and predictive margins too); the name stays importable from here.
+from .margins import marginal_effects  # noqa: E402, F401
 
 
 # -- Heckman's sample selection --------------------------------------------------------------------------------------
