@@ -147,7 +147,8 @@ def _ran(ran: dict, stem: str) -> dict:
 ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estimate-a-var", "bring-in-an-iris-or-dynare-model",
          "run-a-forecast-round", "save-and-share-a-project", "cointegration-in-a-short-sample", "seasonally-adjust-a-series",
          "bring-in-an-eviews-model", "run-a-script-in-the-app", "make-a-report", "check-a-forecasts-record",
-         "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program"]
+         "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program",
+         "estimate-the-effect-of-a-policy-change"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -593,6 +594,35 @@ def test_reconcile_components_to_a_total(ran):
     np.testing.assert_allclose(rec.series["inv"].to_numpy(), x[n:], atol=1e-8)
 
 
+def test_estimate_the_effect_of_a_policy_change(ran):
+    """The series made as the page says; the effect path by hand from the estimates, and the forecast's effect too."""
+    text = _flat(PAGES["estimate-the-effect-of-a-policy-change"].text)
+    s = ran["estimate-the-effect-of-a-policy-change"]
+    sat, tf, effects, fc, data = s["sat"], s["tf"], s["effects"], s["fc"], s["data"]
+    found = sat.retained
+    assert found.loc['step("2021Q1")', "coefficient"].round(2) == 0.92 and 'step("2021Q1") 0.92' in text
+    impulses = found[found["kind"] == "impulse"]
+    assert list(impulses["date"]) == [str(p) for p in pd.period_range("2021Q1", "2022Q3", freq="Q")]
+    assert (impulses["coefficient"].iloc[0].round(2), impulses["coefficient"].iloc[-1].round(2)) == (1.93, 0.68)
+    assert "from 1.93 to 0.68" in text
+    p, se = tf.params.as_dict(), dict(zip(tf.params.names, tf.params.se))
+    delta, pulse, step = p['pulse("2021Q1"): delta1'], p['pulse("2021Q1"): omega0'], p['step("2021Q1"): omega0']
+    assert (round(delta, 3), round(se['pulse("2021Q1"): delta1'], 3), round(pulse, 2), round(step, 2), round(se['step("2021Q1"): omega0'], 2)) \
+        == (0.874, 0.04, 2.39, 0.35, 0.34)
+    assert "decay 0.874 (se 0.040), impact of the pulse 2.39, the step 0.35 (se 0.34)" in text
+    assert round(np.log(0.5) / np.log(delta), 1) == 5.1 and "5.1 quarters" in text
+    k = np.arange(len(effects))
+    np.testing.assert_allclose(effects["effect"].to_numpy(), step + pulse * delta**k, rtol=1e-10)  # by hand
+    assert (round(effects.loc["2021Q1", "effect"], 2), round(effects.loc["2024Q4", "effect"], 2)) == (2.74, 0.67)
+    assert round(effects.loc["2024Q4", "temporary"], 2) == 0.32 and "0.32 still unwinding" in text
+    f = fc.frame
+    assert (round(f["forecast"].iloc[0], 2), round(f["forecast"].iloc[-1], 2)) == (2.59, 2.43) and "2.59 in 2025Q1 down to 2.43" in text
+    assert (round(f["effect"].iloc[0], 2), round(f["effect"].iloc[-1], 2)) == (0.63, 0.46)
+    np.testing.assert_allclose(f["effect"].to_numpy(), step + pulse * delta ** np.arange(16, 24), rtol=1e-10)
+    assert (round(f["counterfactual"].min(), 2), round(f["counterfactual"].max(), 2)) == (1.97, 1.98)
+    assert round(data["infl"].loc[:"2020Q4"].mean(), 2) == 1.98 and "averages 1.98" in text
+
+
 def test_translate_an_eviews_program(ran):
     """The report's rows and counts, the script against the steps, and the equation against least squares by NumPy on
     the CSV file the page gives."""
@@ -770,6 +800,18 @@ STEPS = {
                                     "Date column": "obs", "Frequency": "Quarterly"}, {}),
         ("@run_as_steps", {}, {}),
     ],
+    "estimate-the-effect-of-a-policy-change": [
+        EXAMPLE,
+        ("GenerateSeries", {"Data": "data", "New series name": "infl",
+                            "Formula": '2 + 0.6*step("2021Q1") + 2*temporary("2021Q1", decay=0.85) + 0.25*normrnd(seed=1)'}, {}),
+        ("FitEquation", {"Formula": "infl ~ 1", "Save as": "eq"}, {}),
+        ("SaturateIndicators", {"Equation": "eq", "Step indicators (breaks)": True, "Target size (t-test level)": "0.01",
+                                "Save as": "sat"}, {}),
+        ("FitTransferFunction", {"Series": "infl", "Inputs (interventions or series)": 'step("2021Q1"), pulse("2021Q1")',
+                                 "Inputs whose effect decays": 'pulse("2021Q1")', "Disturbance order (p, d, q)": "1, 0, 0",
+                                 "Save as": "tf"}, {}),
+        ("Forecast", {"Estimated model": "tf", "Forecast start": "2025Q1", "Forecast end": "2026Q4", "Save as": "fc"}, {}),
+    ],
 }
 # what the pages say is under Advanced settings (Newton's Convergence and Refresh are, in the Solver settings section)
 ADVANCED = {"Maximum lags", "Other parameters", "Ordering", "Fallback", "Convergence", "Refresh"}
@@ -823,7 +865,9 @@ def _value(spec, shown):
         found = [c for c in spec.choices if spec.display(c) == shown]
         assert found, (spec.label, shown, [spec.display(c) for c in spec.choices])
         return found[0]
-    return int(shown) if spec.kind == "number" else shown
+    if spec.kind == "number":
+        return float(shown) if "." in shown else int(shown)
+    return shown
 
 
 def _said(label: str, shown, text: str) -> None:

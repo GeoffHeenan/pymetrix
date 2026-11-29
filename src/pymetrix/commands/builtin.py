@@ -2561,7 +2561,7 @@ class Forecast(Command):
     )
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
 
-    fit: Annotated[str, Widget("object", source="FittedEquation,FittedVAR,FittedVECM,FittedStateSpace,FittedExponentialSmoothing,FittedSARIMA,FittedTheta,FittedSTLForecast,FittedBMA,FittedThresholdAR,FittedSmoothTransitionAR,FittedLearner")]
+    fit: Annotated[str, Widget("object", source="FittedEquation,FittedVAR,FittedVECM,FittedStateSpace,FittedExponentialSmoothing,FittedSARIMA,FittedTransferFunction,FittedTheta,FittedSTLForecast,FittedBMA,FittedThresholdAR,FittedSmoothTransitionAR,FittedLearner")]
     start: Annotated[str, Widget("period", help="the first forecast period; actual data before it supply the lags")]
     end: Annotated[str, Widget("period", help="the last forecast period; uncertainty grows with the horizon")]
     data: Annotated[str, Widget("object", source="Dataset")] = "data"

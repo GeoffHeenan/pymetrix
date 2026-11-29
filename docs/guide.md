@@ -2177,6 +2177,34 @@ or maximum likelihood with ARMA errors or GARCH), and compared by AIC, BIC and H
 Lags already in the equation are not added again. In the app: **Estimate → Time series → Equation lag
 search…**. VARs choose their lags with `VAR(..., lags="bic")` or `select_order`; ARDL models with `select="bic"`.
 
+## Model selection and interventions
+
+```python
+sel = gets("y ~ y[-1] + y[-2] + x + x[-1] + z + z[-1]", data, t_pval=0.05)   # general to specific
+sel.summary(); sel.paths(); sel.terminals(); sel.fit                         # what was kept and why; the record
+sat = isat("y ~ x", data, iis=True, sis=True, t_pval=0.01)                   # outliers and breaks
+sat.indicators(); sat.plot()
+Equation('y ~ x + pulse("2020Q2") + step("2008Q3")').fit(data)              # interventions in any formula
+SARIMA("y", (1, 0, 0), interventions=['step("2008Q3")']).fit(data)          # with ARIMA errors
+tf = TransferFunction("y", inputs=['step("2011Q1")', Transfer('pulse("2011Q1")', den=1)]).fit(data)
+tf.effects(horizon=8); tf.forecast(data, ("2025Q1", "2026Q4")); tf.counterfactual()
+```
+
+`gets` reduces a general unrestricted model (GUM) by a multi-path search, as Autometrics and R's `gets`: each
+insignificant term starts a path, terms are deleted one at a time while the reduced model passes the encompassing
+test against the GUM and the diagnostics (Breusch-Godfrey's F form and ARCH by default; Jarque-Bera, White,
+Breusch-Pagan and RESET on request), deletions that fail are undone, and the terminal models are compared by BIC (or
+AIC, Hannan-Quinn). The result keeps the record: each path's deletions with the test that allowed or blocked each,
+the terminal models and the diagnostics of the GUM and the final model. `isat` adds an impulse indicator for every
+observation and/or a step indicator for every date, searches them in blocks (split-half by default) and writes the
+retained ones into the final equation as `pulse("date")` and `step("date")` terms. The intervention functions
+(`pulse`, `step`, `ramp`, `temporary(date, decay=d)`, `seasonal_pulse`) work in any formula; a transfer function
+estimates omega(L) / delta(L) of an intervention or a series jointly with an ARIMA disturbance by exact maximum
+likelihood, and reports the effect path (permanent and temporary parts, cumulative), the counterfactual and forecasts
+that carry the effect as it unwinds. In the app: **Estimate → Model selection** and **Estimate → Time series →
+Transfer function**; the task page [Estimate the effect of a policy change like a VAT
+increase](../src/pymetrix/howto/estimate-the-effect-of-a-policy-change.md) goes through it.
+
 ## Robust regression and restricted least squares
 
 ```python

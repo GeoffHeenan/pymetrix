@@ -427,16 +427,26 @@ class FittedTransferFunction(BackendResult):
         sigma2 = float(np.asarray(self.result.params, float)[list(self.result.param_names).index("sigma2")])
         return {**_stats(self.result, k), "sigma2": sigma2}
 
+    def to_frame(self) -> pd.DataFrame:
+        """The parameters and their standard errors."""
+        return self.params.to_frame()
+
     def gains(self) -> Table:
-        """Each input's long-run gain omega(1) / delta(1): the eventual effect of a step of one, and the mean lag."""
+        """Each input's impact, decay, long-run gain omega(1) / delta(1) (the level a step of one settles at; for a
+        pulse, its total effect over all periods), the half-life of a first-order decay, and the effect the input
+        leaves for good (the gain for a step, none for a pulse or temporary)."""
         rows = []
         for t, om, de in zip(self.spec.inputs, self.omegas(), self.deltas()):
             denom = 1 - de.sum()
             gain = om.sum() / denom if denom else np.nan
-            rows.append([t.kind, float(om[0]), float(gain), float(de[0]) if len(de) else 0.0])
-        return Table(["kind", "impact (omega0)", "long-run gain", "decay (delta1)"], rows, index=[t.input for t in self.spec.inputs],
-                     index_name="input", title="Transfer functions",
-                     notes=("Long-run gain: omega(1) / delta(1), the level a step of one settles at. Permanent: a step or ramp "
+            d1 = float(de[0]) if len(de) else 0.0
+            half = float(np.log(0.5) / np.log(abs(d1))) if 0 < abs(d1) < 1 else (0.0 if d1 == 0 else np.inf)
+            lasting = float(gain) if t.kind == "permanent" else (0.0 if t.kind == "temporary" else np.nan)
+            rows.append([t.kind, float(om[0]), d1, float(gain), half, lasting])
+        return Table(["kind", "impact (omega0)", "decay (delta1)", "long-run gain", "half-life", "lasting effect"], rows,
+                     index=[t.input for t in self.spec.inputs], index_name="input", title="Transfer functions",
+                     notes=("Long-run gain: omega(1) / delta(1), the level a step of one settles at, or a pulse's total effect over "
+                            "all periods. Half-life: the periods for a first-order decay to halve. Permanent: a step or ramp "
                             "input; temporary: a pulse, temporary or seasonal pulse, whose effect dies away.",))
 
     def summary(self) -> Table:

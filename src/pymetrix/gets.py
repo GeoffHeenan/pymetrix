@@ -447,6 +447,10 @@ class GetsSelection:
                 "paths": float(paths[paths != "0"].nunique()), "terminal_models": float(len(self.terminal)),
                 "t_pval": float(self.settings.get("t_pval", np.nan))}
 
+    def to_frame(self) -> pd.DataFrame:
+        """The final model's coefficients and standard errors."""
+        return self.fit.params.to_frame()
+
     def _reason(self, term: str) -> str:
         if term in self.settings.get("keep_resolved", ()):
             return "kept: never deleted (keep)"
