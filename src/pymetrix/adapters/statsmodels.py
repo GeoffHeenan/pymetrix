@@ -64,7 +64,8 @@ SARIMAX = AdapterSpec(
     (Option("series", None, "the series pymetrix takes from the dataset"), Option("exog", None, "the regressors, from the dataset"),
      Option("order", "order", stage="model"), Option("seasonal_order", "seasonal_order", "with the period: (P, D, Q, s)", stage="model"),
      Option("period", None, "s in seasonal_order; 0 = from the frequency (4 or 12)"),
-     Option("trend", "trend", "auto → 'c' without differencing, 'n' with it", stage="model")),
+     Option("trend", "trend", "auto → 'c' without differencing, 'n' with it", stage="model"),
+     Option("interventions", None, "pulse, step, ramp or temporary-change regressors, made by pymetrix and added to exog")),
     {"fit.disp": (False, "no optimiser output on the console"),
      "fit.cov_type": ("approx", "standard errors from the numerical Hessian, as R's arima (statsmodels' default is the outer product of gradients)"),
      "fit.method": ("bfgs", ("BFGS (statsmodels' default L-BFGS can stop short of the maximum on flat likelihoods, by an amount "
