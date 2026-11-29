@@ -10,7 +10,7 @@ This page is the plan: the pages, the template they follow, how readers reach th
 
 ## The pages
 
-All sixteen are written:
+All seventeen are written:
 
 - [Estimate an equation and test its residuals](../../src/pymetrix/howto/estimate-and-test-an-equation.md)
 - [Load data with Browse series (FRED, IMF, ECB, Eurostat, World Bank)](../../src/pymetrix/howto/load-data-with-browse-series.md)
@@ -28,6 +28,7 @@ All sixteen are written:
 - [Reconcile national accounts components to a total](../../src/pymetrix/howto/reconcile-components-to-a-total.md)
 - [Translate an EViews program](../../src/pymetrix/howto/translate-an-eviews-program.md) (the `pymetrix-eviews` plugin)
 - [Nowcast GDP](../../src/pymetrix/howto/nowcast-gdp.md)
+- [Estimate the effect of a policy change like a VAT increase](../../src/pymetrix/howto/estimate-the-effect-of-a-policy-change.md)
 
 The list, by priority: the tasks most readers meet first, then those of one audience. Audiences: **new** (new to
 pymetrix and to econometrics software), **EViews** (experienced EViews users), **IRIS/Dynare** (MATLAB users of
@@ -51,9 +52,13 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 14 | Reconcile national accounts components to a total | forecasters | Data → Transform → Reconcile components… | written |
 | 15 | Translate an EViews program (the `pymetrix-eviews` plugin) | EViews | File → Translate EViews program… | written |
 | 16 | Nowcast GDP | forecasters | Estimate → Mixed frequency → Dynamic factor model (nowcasting)… | written |
+| 17 | Estimate the effect of a policy change like a VAT increase | forecasters, policy analysts | Estimate → Model selection → Indicator saturation (outliers and breaks)… | written |
 
 Notes on the list:
 
+- **A policy change (16) is added** for forecasters and policy analysts: finding a break, splitting an effect into
+  its temporary and persistent parts and forecasting as it unwinds come up after every tax or policy change, and the
+  page joins indicator saturation, transfer functions and forecasts, which are documented apart.
 - **EViews models apart from IRIS and Dynare (9).** The route differs: the model editor reads an EViews model's
   text or program, and an EViews state-space object comes through Model → Import → EViews state-space object….
   One page for both would branch at every step.

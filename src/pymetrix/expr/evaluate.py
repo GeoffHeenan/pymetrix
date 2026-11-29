@@ -18,7 +18,8 @@ import numpy as np
 import pandas as pd
 
 from . import functions, rows
-from .nodes import CALENDAR, EXPANDING, GROUPWISE, MARKERS, MOVING, NA, RANDOM, BinOp, Call, Coef, Expr, ExpressionError, Level, Name, Neg, Num, missing_test
+from .nodes import (CALENDAR, EXPANDING, GROUPWISE, MARKERS, MOVING, NA, RANDOM, BinOp, Call, Coef, Expr, ExpressionError, Level, Name, Neg,
+                    Num, is_intervention, missing_test)
 
 Resolver = Callable[[str, int], Any]
 
@@ -134,6 +135,8 @@ def _eval(node: Expr, resolve: Resolver, params: Mapping[str, float]) -> Any:
             return np.nan
         if node.fn in CALENDAR:
             return rows.calendar(node.fn, rows.dataset_of(resolve))
+        if is_intervention(node):
+            return rows.intervention(node, rows.dataset_of(resolve))
         if node.fn in RANDOM:
             return rows.draws(node, [_eval(a, resolve, params) for a in node.args[:-1]], rows.dataset_of(resolve))
         if node.fn in ("round", "fillna", "iif"):

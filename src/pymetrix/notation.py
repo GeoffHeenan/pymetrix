@@ -31,7 +31,7 @@ from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any, Literal
 
 from .errors import SpecificationError
-from .expr.nodes import MOVING, NA, BinOp, Call, Coef, Expr, Level, Name, Neg, Num, window_lead
+from .expr.nodes import MOVING, NA, BinOp, Call, Coef, Expr, Level, Name, Neg, Num, Text, window_lead
 
 if TYPE_CHECKING:
     from .estimation import Equation
@@ -188,6 +188,8 @@ class _Writer:
         if isinstance(e, Name):
             given = self.symbols.get(e.id)
             return (_given(given, s) if given else symbol(e.id, s)) + _time(e.lag, s)
+        if isinstance(e, Text):  # a date in an intervention: pulse("2024Q1")
+            return str(e)
         if isinstance(e, Level):
             return symbol(e.id, s)
         if isinstance(e, Coef):

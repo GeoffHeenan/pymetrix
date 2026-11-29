@@ -25,6 +25,25 @@ blocking you, say so: that is how priorities get set.
 
 ## Methods
 
+- **General-to-specific selection and indicator saturation:** GETS works on linear-form least-squares equations of a
+  single time series (no IV, panels, weights, fe(), C() or seasonal() terms, ARMA errors or GARCH variances, which R's
+  gets models through its variance equation); the search runs once from the GUM (no second round from the terminal
+  models' union, as Autometrics does: the union is reported only), with no pre-search lag reduction, no "tiny" or
+  "liberal" presets and no automatic choice of the diagnostics' lags. Indicator saturation has impulse and step
+  indicators only (no multiplicative (MIS), trend (TIS) or designed break-function indicators, no ultra-saturation),
+  equal-sized blocks within each kind (no adaptive block sizes or cross-kind blocks), no test of the retained
+  indicators' significance as a whole (the Jiao-Pretis outlier distortion test), no bias correction of the
+  coefficients after selection and no standard errors of the break dates; the impulse and step candidates collinear
+  with each other are dropped in order (impulses first) before the final search. Not compared with published
+  results of R's gets.
+- **Interventions and transfer functions:** a transfer function's decays come from a short grid of the profile
+  likelihood then a joint BFGS (a multimodal likelihood can need other starting decays, not settable yet); the
+  filters start from zero before an input's first value (no backcasting of presample values for series inputs);
+  no standard errors or intervals for the effect path, the counterfactual or the forecasts' effect column (the
+  forecasts' own intervals are SARIMAX's, given the decays); Box-Tiao's iterative approach and rational transfer
+  functions in the disturbance's seasonal part are not offered; the dialog takes first-order decays only (code takes
+  `den` up to 4 and `num` and `delay`); seasonal_pulse is a seasonal step (every year from the date), not X-13's
+  seasonal outlier. Intervention functions are refused in models and cannot be lagged (make them a series first).
 - **Applied microeconometrics (double ML, shift-share IV, interactive fixed effects, conditional logit):** double ML
   takes one treatment at a time, clusters in one or two dimensions (not three or more), regression (not
   classification) learners for a 0/1 treatment in the partially linear models, no tuning of the learners' settings,
@@ -683,7 +702,7 @@ against central-bank practice):
   column. A step's code that reads a pack's file (`PACK_DIR`) runs as written only from the CLI: the Immediate window
   has no `PACK_DIR`. Models are imported by the user (Import…), never on start; EViews programs and FRB/US XML are
   not among a pack's model files. Packs are not translated, and the exercise folder's number orders exercises only within a pack.
-- **How do I… task pages:** the fifteen planned are written (`docs/how-do-i/README.md` lists them). Results windows'
+- **How do I… task pages:** the fifteen planned and two more are written (`docs/how-do-i/README.md` lists them). Results windows'
   Next ▸ menus and the dialogs' help pages link to them. The connector page's code is tested against
   recorded responses only, not the providers themselves; the EViews translation page cannot show its bundle route
   running (the export program is untested in EViews), and its code runs only where `pymetrix-eviews` is installed.

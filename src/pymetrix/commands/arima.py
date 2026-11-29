@@ -127,12 +127,15 @@ class FitSARIMA(_Fit):
     end: Annotated[str, Widget("period", group="Sample", help="last period of the sample (empty = the last available)")] = ""
     name: str = "sarima"
     backend_options: Annotated[str, _OTHER] = ""
+    interventions: Annotated[str, Widget("text", help='intervention regressors from dates, separated by commas, e.g. step("2008Q3"), '
+                                                     'pulse("2020Q2"), temporary("2024Q1", decay=0.7); carried into forecasts')] = ""
 
     def _spec(self) -> Any:
         from ..arima import SARIMA
+        from ..stats.equation_tests import _split_top_level
 
         return SARIMA(self.series, _triple(self.order, "order"), _triple(self.seasonal_order, "seasonal order"), self.period,
-                      _names(self.exog), self.trend, _backend_options(self.backend_options))
+                      _names(self.exog), self.trend, _backend_options(self.backend_options), _split_top_level(self.interventions))
 
 
 @command(menu="Estimate/Theta method...")

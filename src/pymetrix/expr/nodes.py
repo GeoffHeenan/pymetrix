@@ -33,7 +33,14 @@ NA = "na"
 # Call("normrnd", (mu, sigma, Num(seed))).
 CALENDAR = frozenset({"year", "quarter", "month", "day", "obsnum"})
 RANDOM: dict[str, tuple[float, float]] = {"normrnd": (0.0, 1.0), "unifrnd": (0.0, 1.0)}
-DATA_ONLY = CALENDAR | frozenset(RANDOM)
+# Intervention regressors from a date written in quotes (``pulse("2024Q1")``): functions of the data's time axis, as
+# the calendar is. pulse: 1 in that period; step("2024Q1"): 1 from that period on (step(x) of a number is the Heaviside
+# step); ramp(start[, end]): 1, 2, 3... from start on, or rising from 1/n at start to 1 at end and 1 after;
+# temporary(date, decay): 1, decay, decay^2... from the date (a pulse through 1 / (1 - decay L)); seasonal_pulse:
+# 1 in the date's season of the date's year and of every later year. The fewest and most arguments of each; the date
+# is stored as a ``Text`` node, the decay as a number.
+INTERVENTIONS: dict[str, tuple[int, int]] = {"pulse": (1, 1), "ramp": (1, 2), "temporary": (2, 2), "seasonal_pulse": (1, 1)}
+DATA_ONLY = CALENDAR | frozenset(RANDOM) | frozenset(INTERVENTIONS)
 # Comparisons and logical connectives give 1 where true and 0 where false (missing where an operand is missing), so a
 # condition is a 0/1 series: ``recession = gy < 0``, ``both = (u > 5) and (infl > 2)``.
 COMPARISONS = frozenset({"<", "<=", ">", ">=", "==", "!="})
@@ -116,7 +123,7 @@ class Expr:
         """Lag (k < 0) or lead (k > 0) every variable in the expression."""
         if k == 0:
             return self
-        rows = [n for n in self.walk() if isinstance(n, Call) and n.fn in DATA_ONLY]
+        rows = [n for n in self.walk() if row_function(n)]
         if rows:  # they have no variable to carry the lag: year()[-1] would silently be year()
             names = ", ".join(sorted({n.fn + "()" for n in rows}))
             raise ExpressionError(f"{names} cannot be lagged, led or differenced in a formula: make it a series first "
@@ -198,6 +205,27 @@ class Level(Expr):
 
 
 @dataclass(frozen=True, slots=True)
+class Text(Level):
+    """A date written in quotes, the argument of an intervention function: ``pulse("2024Q1")``. A ``Level``, so
+    nothing that reads series or compiles expressions mistakes it for a variable."""
+
+    def __str__(self) -> str:
+        return f'"{self.id}"'
+
+
+def is_intervention(node: Expr) -> bool:
+    """Whether ``node`` is an intervention regressor: ``pulse("2024Q1")``, ``step("2024Q1")`` (not ``step(x)``), ..."""
+    if not isinstance(node, Call):
+        return False
+    return node.fn in INTERVENTIONS or (node.fn == "step" and bool(node.args) and isinstance(node.args[0], Text))
+
+
+def row_function(node: Expr) -> bool:
+    """Whether ``node`` is a function of the data's rows (``DATA_ONLY``, or ``step`` of a date)."""
+    return isinstance(node, Call) and (node.fn in DATA_ONLY or is_intervention(node))
+
+
+@dataclass(frozen=True, slots=True)
 class Coef(Expr):
     """A parameter (coefficient)."""
 
@@ -275,6 +303,8 @@ class Call(Expr):
             while params and params[-1] == Num(defaults[len(params) - 1]):
                 params.pop()
             return f"{self.fn}({', '.join([*(str(a) for a in params), f'seed={seed}'])})"
+        if self.fn == "temporary" and len(self.args) == 2:
+            return f"temporary({self.args[0]}, decay={self.args[1]})"
         if self.fn in ELEMENTWISE and len(self.args) == 2 and isinstance(self.args[1], Level):
             return f"{self.fn}({self.args[0]}, by={self.args[1]})"  # max(y, country) would mean the larger of the two
         return f"{self.fn}({', '.join(str(a) for a in self.args)})"

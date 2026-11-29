@@ -24,7 +24,7 @@ import pandas as pd
 
 from .nodes import RANDOM, Call, ExpressionError
 
-__all__ = ["calendar", "dataset_of", "draws", "round_half_away"]
+__all__ = ["calendar", "dataset_of", "draws", "intervention", "intervention_values", "period_of", "round_half_away"]
 
 
 def dataset_of(resolve: Any) -> Any:
@@ -61,6 +61,76 @@ def calendar(fn: str, data: Any) -> pd.Series:
     starts = pd.DatetimeIndex(periods.start_time if isinstance(periods, pd.PeriodIndex) else periods)
     values = {"year": starts.year, "quarter": starts.quarter, "month": starts.month, "day": starts.day}[fn]
     return pd.Series(np.asarray(values, dtype=float), index=index)
+
+
+def _periods_of(data: Any, fn: str) -> tuple[pd.Index, pd.PeriodIndex]:
+    """The rows' index and each row's period, for an intervention ``fn``."""
+    if data is None:
+        raise _need_data(fn)
+    index = data.frame.index
+    t = data.time_axis
+    if t is None or t.name not in (index.names or []):
+        raise ExpressionError(f"{fn}() needs a time axis, and this dataset has none")
+    periods = index.get_level_values(t.name)
+    if not isinstance(periods, pd.PeriodIndex):
+        try:
+            periods = pd.PeriodIndex(periods, freq=getattr(periods, "freq", None) or pd.infer_freq(periods))
+        except (TypeError, ValueError):
+            raise ExpressionError(f"{fn}() needs dates with a frequency (quarterly, monthly...)") from None
+    return index, periods
+
+
+def period_of(text: str, freq: Any, fn: str) -> pd.Period:
+    """The period a date in quotes names, at the data's frequency."""
+    try:
+        return pd.Period(text, freq=freq)
+    except (TypeError, ValueError):
+        raise ExpressionError(f"{fn}(): {text!r} is not a date at the data's frequency ({getattr(freq, 'freqstr', freq)})") from None
+
+
+def intervention_values(fn: str, args: Sequence[Any], periods: pd.PeriodIndex) -> np.ndarray:
+    """The values of intervention ``fn`` at ``periods``; ``args`` are its arguments (dates as text, the decay as a
+    number). pulse: 1 at the date; step: 1 from the date on; ramp(start): 1, 2, 3... from start on; ramp(start, end):
+    from 1/n at start up to 1 at end (n periods), then 1; temporary(date, decay): decay^k k periods after the date;
+    seasonal_pulse(date): 1 at the date and at the same season of every later year."""
+    from ..filters import periods_per_year
+
+    freq = periods.freq
+    start = period_of(str(args[0]), freq, fn)
+    k = np.asarray(periods.asi8, dtype=np.int64) - start.ordinal  # periods since the date
+    after = k >= 0
+    if fn == "pulse":
+        out = (k == 0) * 1.0
+    elif fn == "step":
+        out = after * 1.0
+    elif fn == "ramp":
+        if len(args) > 1:
+            end = period_of(str(args[1]), freq, fn)
+            n = end.ordinal - start.ordinal + 1
+            if n < 1:
+                raise ExpressionError(f"ramp(): the end {end} is before the start {start}")
+            out = np.where(after, np.minimum((k + 1) / n, 1.0), 0.0)
+        else:
+            out = np.where(after, k + 1.0, 0.0)
+    elif fn == "temporary":
+        decay = float(args[1])
+        out = np.where(after, np.power(decay, np.maximum(k, 0).astype(float)), 0.0)
+    elif fn == "seasonal_pulse":
+        try:
+            s = max(int(periods_per_year(periods.freqstr)), 1)
+        except Exception:  # noqa: BLE001 - a frequency without seasons: every period is the season
+            s = 1
+        out = (after & (k % s == 0)) * 1.0
+    else:  # pragma: no cover - the parser admits only the interventions
+        raise ExpressionError(f"unknown intervention {fn!r}")
+    return np.asarray(out, dtype=float)
+
+
+def intervention(node: Call, data: Any) -> pd.Series:
+    """An intervention regressor (``pulse("2024Q1")`` and the rest) on each row of ``data``."""
+    index, periods = _periods_of(data, node.fn)
+    args = [a.id if hasattr(a, "id") else a.value for a in node.args]  # type: ignore[attr-defined]
+    return pd.Series(intervention_values(node.fn, args, periods), index=index)
 
 
 def draws(node: Call, args: Sequence[Any], data: Any) -> pd.Series:

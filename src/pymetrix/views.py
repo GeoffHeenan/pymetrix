@@ -852,6 +852,29 @@ def _register_late() -> None:
     def _(obj: FittedSTLForecast) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Components", _frame_table(obj.components, "STL decomposition"))]
 
+    from .gets import GetsSelection, IndicatorSaturation
+    from .interventions import FittedTransferFunction
+
+    def _final(obj: Any) -> list[Section]:
+        return [("Final model", obj.fit.summary()), ("Terminal models", obj.terminals()), ("Paths", obj.paths()),
+                ("Diagnostics", obj.diagnostics()), ("GUM", obj.gum.summary()), *_provenance(obj)]
+
+    @register_view(GetsSelection)
+    def _(obj: GetsSelection) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), *_final(obj)]
+
+    @register_view(IndicatorSaturation)
+    def _(obj: IndicatorSaturation) -> list[Section]:
+        return [("Indicators", obj.indicators()), *_figure(obj.plot), ("Summary", obj.summary()), ("Blocks", obj.block_record()),
+                *_final(obj)]
+
+    @register_view(FittedTransferFunction)
+    def _(obj: FittedTransferFunction) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Transfer functions", obj.gains()), ("Effects", obj.effects_table()),
+                ("Residuals", _frame_table(pd.concat([obj.data.rename(obj.dependent), obj.fitted, obj.resid,
+                                                      obj.counterfactual().rename("counterfactual")], axis=1), "One-step-ahead fit")),
+                *_provenance(obj)]
+
     from .bma import FittedBMA
     from .nonlinear import FittedThresholdAR, terasvirta
     from .ext.sklearn import FittedLearner

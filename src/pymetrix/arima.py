@@ -156,13 +156,18 @@ class SARIMA:
     exog: Annotated[tuple[str, ...], Widget("text", help="regressors (their future values are needed to forecast)")] = ()
     trend: Annotated[Literal["auto", "n", "c", "t", "ct"], Widget("choice", help="auto: a constant without differencing, none with it; c constant, t trend, ct both")] = "auto"
     backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other statsmodels arguments; model.x for the constructor")] = field(default_factory=dict)
+    interventions: Annotated[tuple[str, ...], Widget("text", help='intervention regressors from dates, e.g. step("2008Q3"), '
+                                                     'pulse("2020Q2"), temporary("2024Q1", decay=0.7); carried into forecasts')] = ()
 
     adapter_spec: ClassVar[AdapterSpec] = statsmodels_adapter.SARIMAX
 
     def __post_init__(self) -> None:
+        from .interventions import check_interventions
+
         object.__setattr__(self, "order", tuple(int(v) for v in self.order))
         object.__setattr__(self, "seasonal_order", tuple(int(v) for v in self.seasonal_order))
         object.__setattr__(self, "exog", (self.exog,) if isinstance(self.exog, str) else tuple(self.exog))
+        object.__setattr__(self, "interventions", check_interventions(self.interventions))
         if len(self.order) != 3 or len(self.seasonal_order) != 3 or min(self.order + self.seasonal_order) < 0:
             raise SpecificationError("order and seasonal_order are three numbers each, none negative: (p, d, q) and (P, D, Q)")
         check_backend_options(self)
@@ -182,7 +187,8 @@ class SARIMA:
         if self.seasonal:
             P, D, Q = self.seasonal_order
             text = f"SARIMA({p},{d},{q})({P},{D},{Q}){s or self.period or ''}"
-        return text + (f" with {', '.join(self.exog)}" if self.exog else "")
+        regressors = [*self.exog, *self.interventions]
+        return text + (f" with {', '.join(regressors)}" if regressors else "")
 
     @api("pymetrix:sarima.fit")
     def fit(self, data: Dataset, span: Any = None) -> FittedSARIMA:
@@ -209,8 +215,13 @@ class SARIMA:
             X = data.frame.loc[y.index, list(self.exog)] if data.time_axis is None else pd.DataFrame({x: data[x].reindex(y.index) for x in self.exog})
             if X.isna().any().any():
                 raise SpecificationError("the regressors have missing values in the sample")
+        if self.interventions:
+            from .interventions import intervention_frame
+
+            dummies = intervention_frame(self.interventions, pd.PeriodIndex(y.index))
+            X = dummies if X is None else pd.concat([X, dummies], axis=1)
         endog = pd.Series(y.to_numpy(float), index=y.index.to_timestamp(), name=self.series)
-        exog = None if X is None else pd.DataFrame(X.to_numpy(float), index=endog.index, columns=list(self.exog))
+        exog = None if X is None else pd.DataFrame(X.to_numpy(float), index=endog.index, columns=[*self.exog, *self.interventions])
         with capture() as caught, statsmodels_adapter.ADAPTER.run(self.adapter_spec, self) as run:
             model = run.call("model", sarimax.SARIMAX, endog, exog=exog, order=self.order,
                              seasonal_order=(P, D, Q, s) if self.seasonal else (0, 0, 0, 0), trend=self._trend())
@@ -303,6 +314,12 @@ class FittedSARIMA(BackendResult):
             exog = pd.DataFrame({x: data[x].reindex(future).to_numpy(float) for x in self.spec.exog})
             if exog.isna().any().any():
                 raise SpecificationError(f"the regressors have no values for some forecast periods ({future[0]} to {future[-1]})")
+        if self.spec.interventions:  # dates: their values are known in the forecast periods
+            from .interventions import intervention_frame
+
+            future = pd.period_range(last + 1, end, freq=last.freq)
+            dummies = intervention_frame(self.spec.interventions, future).reset_index(drop=True)
+            exog = dummies if exog is None else pd.concat([exog, dummies], axis=1)
         prediction = self.result.get_prediction(start=len(self.data), end=len(self.data) + steps - 1, exog=exog)
         return _forecast_dataset(self, prediction.predicted_mean, prediction.se_mean, start, end, data, alpha, "Kalman filter variances")
 

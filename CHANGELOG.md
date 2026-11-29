@@ -57,6 +57,30 @@
   model's news chained between days, by series or by named groups of series), revisions and re-estimation, adding up
   to the change exactly; the tracking chart (the nowcast as steps over stacked bars of the news) and its cumulative
   form. Bridge equations and MIDAS split their changes into new data and re-estimation.
+- **General-to-specific selection (`gets`)**, as Autometrics and R's gets: from a general unrestricted model, a
+  multi-path search deletes insignificant terms one at a time while the reduced model passes the encompassing F test
+  against the GUM and the diagnostic battery (Breusch-Godfrey's F form and ARCH by default; Jarque-Bera, White,
+  Breusch-Pagan and RESET on request), backtracking when a deletion fails, and chooses among the terminal models by
+  BIC, AIC or Hannan-Quinn. Options: the target size `t_pval`, the diagnostics and their level, terms to keep, the
+  criterion and the most paths. The result (`GetsSelection`) holds the final model as a fitted equation on the GUM's
+  sample, the GUM, every path's deletions with the test that allowed or blocked each, the terminal models and the
+  diagnostics; a diagnostic the GUM fails is dropped with a warning. Estimate → Model selection → General to specific,
+  and Next from a fitted equation.
+- **Indicator saturation (`isat`)**: impulse (IIS) and step (SIS) indicators for every date, selected by GETS in blocks
+  (split-half by default) and across the blocks; the retained outliers and breaks with their dates and coefficients,
+  a figure of the series with the breaks, and the final equation with them as `pulse("date")` and `step("date")`
+  terms. Estimate → Model selection → Indicator saturation.
+- **Intervention regressors in formulas**: `pulse("2024Q1")`, `step("2024Q1")` (a date in quotes; `step(x)` of a
+  number is still the Heaviside step), `ramp(start[, end])`, `temporary(date, decay=d)` and `seasonal_pulse(date)`;
+  `intervention(kind, date, index)` gives one as a series.
+- **Interventions with ARIMA errors and transfer functions**: `SARIMA(..., interventions=[...])` (and Interventions on
+  the Seasonal ARIMA dialog), whose forecasts extend the interventions; `TransferFunction` with `Transfer(input, num,
+  den, delay)`: omega(L) / delta(L) of an intervention or a series with an ARIMA disturbance, by exact maximum
+  likelihood, with the effect path (each input, permanent and temporary parts, cumulative), long-run gains and
+  half-lives, the counterfactual and forecasts that carry the effect as it unwinds. Estimate → Time series → Transfer
+  function; Forecast takes it.
+- **How do I… estimate the effect of a policy change like a VAT increase**: a task page that finds the break with
+  indicator saturation, models it as a step plus a temporary effect, and forecasts as it unwinds.
 
 ### Faster
 
