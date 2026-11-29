@@ -67,6 +67,22 @@
   "steps": -1,
   "tab": "Graph"
  },
+ "command pymetrix:backtest_nowcasts (schema 1)": {
+  "after": 30,
+  "before": 180,
+  "benchmark": "ar",
+  "first": "<required>",
+  "high": "data",
+  "last": "<required>",
+  "low": "",
+  "model": "<required>",
+  "name": "nowcast_backtest",
+  "reestimate": "each",
+  "release_lags": "",
+  "step": 7,
+  "target": "<required>",
+  "workers": 1
+ },
  "command pymetrix:bacon_decompose (schema 1)": {
   "data": "data",
   "name": "bacon",
@@ -1949,6 +1965,20 @@
   "name": "wide",
   "sep": "_",
   "series": ""
+ },
+ "command pymetrix:track_nowcast (schema 1)": {
+  "after": 30,
+  "before": 180,
+  "groups": "",
+  "high": "data",
+  "low": "",
+  "model": "<required>",
+  "name": "tracking",
+  "quarter": "<required>",
+  "reestimate": "once",
+  "release_lags": "",
+  "step": 7,
+  "target": "<required>"
  },
  "command pymetrix:use_house_style (schema 1)": {
   "notes": false,

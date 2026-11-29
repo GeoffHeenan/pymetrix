@@ -171,6 +171,14 @@ def _value(series: pd.Series, q: pd.Period) -> float:
     return float(s[q])
 
 
+def _fit(spec: Any, low: Dataset, high: Dataset) -> Any:
+    """Estimate; a dynamic factor model's estimates are then applied to the same data (``update``), as every later day's
+    are, so that each day's nowcast is the one the news starts from (an estimate that stopped before converging keeps
+    the states of its next-to-last step)."""
+    fitted = spec.fit(low, high)
+    return fitted.update(low, high) if spec.is_factor else fitted
+
+
 @api("pymetrix:nowcast_tracking")
 def nowcast_tracking(model: Any, low: Dataset, high: Dataset, target: str, quarter: Any, days: tuple[int, int] = (-180, 30),
                      step: int = 7, groups: Mapping[str, Sequence[str]] | None = None, reestimate: Any = "once",
@@ -219,7 +227,7 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, target: str, quart
         row = {"date": day, "stage": _stage(day, q)}
         parts = {"news": 0.0, REVISIONS: 0.0, REESTIMATION: 0.0} if spec.is_factor else {NEW_DATA: 0.0, REESTIMATION: 0.0}
         if k == 0:
-            fitted = spec.fit(lo, hi)
+            fitted = _fit(spec, lo, hi)
             value = _value(spec.predict(fitted, lo, hi, q, fresh=True), q)
         else:
             before = value
@@ -241,7 +249,7 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, target: str, quart
                 parts[NEW_DATA] = value - before
             if new and spec.refits:
                 with_old = value
-                fitted = spec.fit(lo, hi)
+                fitted = _fit(spec, lo, hi)
                 value = _value(spec.predict(fitted, lo, hi, q, fresh=True), q)
                 parts[REESTIMATION] = value - with_old
             row["change"] = value - before

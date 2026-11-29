@@ -440,6 +440,11 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "Solution": _backward_solution,
     "DynareModel": lambda: __import__("pymetrix").read_mod(str(_FIXTURES / "dynare" / "rbc_order2.mod")),
     "News": _news,
+    "NowcastBacktest": lambda: (lambda mq: __import__("pymetrix").nowcast_backtest(
+        __import__("pymetrix").Bridge("gy ~ gr + pmi"), mq[1], mq[0], "gy", quarters=("2018Q2", "2018Q4"), days=(-60, 20), step=20))(_monthly_quarterly()),
+    "NowcastTracking": lambda: (lambda mq: __import__("pymetrix").nowcast_tracking(
+        __import__("pymetrix").DynamicFactor(monthly=["gr", "pmi"], quarterly=["gy"]), mq[1], mq[0], "gy", "2018Q4", days=(-60, 0), step=30,
+        groups={"surveys": ["pmi"]}))(_monthly_quarterly()),
     "Validation": lambda: _macro().validate(),
     "ndarray": lambda: np.arange(12.0).reshape(3, 4),
     "Selection": lambda: _session_with_loops()["spend"],
