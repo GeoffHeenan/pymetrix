@@ -517,6 +517,10 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "Schur": lambda: __import__("pymetrix").Matrix([[0.5, -0.8], [0.9, 0.3]], ["a", "b"], ["a", "b"]).schur(),
     "QZ": lambda: __import__("pymetrix").Matrix([[0.5, -0.8], [0.9, 0.3]]).qz([[1.0, 0.2], [0.0, 1.0]]),
     "FittedSARIMA": lambda: __import__("pymetrix").SARIMA("c", (1, 1, 0), (0, 0, 1)).fit(_macro()),
+    "GetsSelection": lambda: __import__("pymetrix").gets("c ~ c[-1] + c[-2] + y + y[-1] + i + g", _macro()),
+    "IndicatorSaturation": lambda: __import__("pymetrix").isat("c ~ c[-1] + y", _macro(), iis=True, sis=True, t_pval=0.01),
+    "FittedTransferFunction": lambda: __import__("pymetrix").TransferFunction(
+        "c", inputs=['step("2010Q1")', 'temporary("2010Q1", decay=0.5)'], order=(1, 1, 0)).fit(_macro()),
     "FittedTheta": lambda: __import__("pymetrix").Theta("c").fit(_macro()),
     "FittedSTLForecast": lambda: __import__("pymetrix").STLForecast("c").fit(_macro()),
     "FittedBMA": lambda: __import__("pymetrix").BMA("dlog(c)", ["dlog(y)", "dlog(i)", "dlog(c)[-1]"]).fit(_macro()),

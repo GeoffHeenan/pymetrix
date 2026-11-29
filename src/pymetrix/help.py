@@ -1765,7 +1765,56 @@ add_topic("survival-analysis", "Survival analysis", """
           "Marubini, E. and Valsecchi, M. G. (1995). Analysing Survival Data from Clinical Trials and Observational Studies. Wiley.",
           "Andersen, P. K. and Gill, R. D. (1982). Cox's regression model for counting processes: a large sample study. The Annals of "
           "Statistics 10(4), 1100-1120."), ("maximum-likelihood",))
-add_topic("large-and-switching-vars", "BVARs with stochastic volatility, FAVARs and Markov-switching VARs", """
+add_topic("general-to-specific", "General-to-specific selection and indicator saturation", """
+    General-to-specific modelling starts from a general unrestricted model (GUM): an equation with enough lags of the
+    dependent variable and of the regressors to capture the data's dynamics, which passes the diagnostic tests. It is
+    then reduced by deleting what is insignificant, keeping only reductions the data accept. pymetrix's search
+    follows Hendry and Doornik's Autometrics and Pretis, Reade and Sucarrat's R package gets: every insignificant term
+    of the GUM starts a path; along a path the least significant term is deleted, one at a time, as long as the reduced
+    model passes the encompassing test against the GUM (the F test that every coefficient deleted so far is zero, on
+    the GUM's estimates) and the diagnostic checks (Breusch-Godfrey's F form, ARCH, and on request Jarque-Bera, White,
+    Breusch-Pagan and RESET). A deletion that fails is undone and the term kept on that path. The paths' terminal
+    models are compared by an information criterion (BIC by default). A diagnostic that the GUM fails is left out of
+    the search, with a warning, as gets does. The target size, the t-test level, is the share of irrelevant terms kept
+    by chance (the gauge); relevant terms are kept with about the power of a single t-test at that level (the potency).
+
+    Indicator saturation uses the same search to find outliers and breaks. Impulse-indicator saturation (IIS) adds a
+    dummy for every observation, step-indicator saturation (SIS) a step from every date; there are more indicators
+    than observations, so they are searched in blocks (split-half: two), with the equation's own terms kept, and the
+    indicators each block retains are searched together. Under no outliers or breaks about the target size times the
+    number of indicators are retained by chance, so the target size is set near 1/T. The retained indicators are
+    written into the final equation as pulse("date") and step("date") terms.
+    """, ("Hendry, D. F. and Doornik, J. A. (2014). Empirical Model Discovery and Theory Evaluation. MIT Press.",
+          "Pretis, F., Reade, J. J. and Sucarrat, G. (2018). Automated general-to-specific (GETS) regression modeling and indicator "
+          "saturation for outliers and structural breaks. Journal of Statistical Software 86(3), 1-44. doi:10.18637/jss.v086.i03",
+          "Hendry, D. F., Johansen, S. and Santos, C. (2008). Automatic selection of indicators in a fully saturated regression. "
+          "Computational Statistics 23(2), 317-335.",
+          "Castle, J. L., Doornik, J. A., Hendry, D. F. and Pretis, F. (2015). Detecting location shifts during model selection by "
+          "step-indicator saturation. Econometrics 3(2), 240-264.",
+          "Johansen, S. and Nielsen, B. (2009). An analysis of the indicator saturation estimator as a robust regression estimator. "
+          "In Castle, J. L. and Shephard, N. (eds.), The Methodology and Practice of Econometrics. Oxford University Press."),
+          ("diagnostic-tests", "least-squares"))
+add_topic("interventions", "Interventions and transfer functions", """
+    An intervention is an event at a known date: a tax change, a strike, a new policy. Its regressors are written from
+    the date: pulse("2011Q1") is 1 in that period only, step("2011Q1") is 1 from that period on, ramp("2011Q1") rises
+    by one a period from that date (ramp("2011Q1", "2011Q4") rises to 1 by the end date and stays there),
+    temporary("2011Q1", decay=0.7) is 1, 0.7, 0.49... from the date (a pulse whose effect dies away), and
+    seasonal_pulse("2011Q1") is 1 in that quarter of every year from 2011. They work in any formula and in
+    SARIMA(..., interventions=[...]), a regression with ARIMA errors, and their values in forecast periods are known.
+
+    A transfer function lets the data choose how the response unfolds (Box and Tiao 1975; Box and Jenkins, chapter 10):
+    the effect of an input x is omega(L) / delta(L) applied to it, with a first-order delta the essential case. A step
+    through omega / (1 - delta L) builds up from omega at impact to omega / (1 - delta) in the long run; a pulse through
+    it is a temporary effect omega, omega delta, omega delta^2... Combining a step (the permanent part) and a decaying
+    pulse at the same date (the temporary part) gives an overshoot or a gradual adjustment. The decays, omegas and the
+    ARIMA disturbance are estimated jointly by exact maximum likelihood. The result reports the effect path into the
+    forecast periods, its permanent and temporary parts and the cumulative effect, the counterfactual (the series
+    without the interventions) and forecasts in which the effects carry on as they unwind.
+    """, ("Box, G. E. P. and Tiao, G. C. (1975). Intervention analysis with applications to economic and environmental problems. "
+          "Journal of the American Statistical Association 70(349), 70-79.",
+          "Box, G. E. P., Jenkins, G. M., Reinsel, G. C. and Ljung, G. M. (2015). Time Series Analysis: Forecasting and Control, "
+          "5th ed., chapters 11 and 13. Wiley."), ("forecast-workflow", "maximum-likelihood"))
+add_topic("large-and-switching-vars","BVARs with stochastic volatility, FAVARs and Markov-switching VARs", """
     Three ways to let a VAR handle more. A Bayesian VAR with stochastic volatility keeps its coefficients fixed but
     lets each shock's size drift, which matters for forecast bands and for telling large shocks from changed
     dynamics. A factor-augmented VAR summarises a large panel of series by a few principal components and puts them in

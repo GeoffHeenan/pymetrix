@@ -966,6 +966,7 @@
   "data": "data",
   "end": "",
   "exog": "",
+  "interventions": "",
   "name": "sarima",
   "order": "1, 0, 0",
   "period": 0,
@@ -1088,6 +1089,18 @@
   "trim": 0.15,
   "variables": "<required>"
  },
+ "command pymetrix:fit_transfer_function (schema 1)": {
+  "data": "data",
+  "decay": "",
+  "end": "",
+  "inputs": "<required>",
+  "name": "tf",
+  "order": "1, 0, 0",
+  "seasonal_order": "0, 0, 0",
+  "series": "<required>",
+  "start": "",
+  "trend": "auto"
+ },
  "command pymetrix:fit_tvp_var (schema 1)": {
   "burn": 1000,
   "data": "data",
@@ -1203,6 +1216,17 @@
  "command pymetrix:freeze_series (schema 1)": {
   "data": "<required>",
   "series": "<required>"
+ },
+ "command pymetrix:general_to_specific (schema 1)": {
+  "data": "data",
+  "diag_pval": 0.025,
+  "diagnostics": "autocorrelation, arch",
+  "fit": "<required>",
+  "ic": "bic",
+  "keep": "const",
+  "max_paths": 0,
+  "name": "selection",
+  "t_pval": 0.05
  },
  "command pymetrix:generate_series (schema 3)": {
   "data": "data",
@@ -1708,6 +1732,15 @@
   "options": "",
   "source": "<required>",
   "test": "<required>"
+ },
+ "command pymetrix:saturate_indicators (schema 1)": {
+  "blocks": 2,
+  "data": "data",
+  "fit": "<required>",
+  "iis": true,
+  "name": "saturation",
+  "sis": false,
+  "t_pval": 0.001
  },
  "command pymetrix:save_figure (schema 1)": {
   "dpi": 300,

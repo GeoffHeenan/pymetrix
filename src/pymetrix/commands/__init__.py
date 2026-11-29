@@ -6,6 +6,7 @@ from .statespace import FitBMA, FitExponentialSmoothing, FitStateSpace, FitThres
 from .projections import FitLocalProjection
 from . import nonparametric as _nonparametric  # noqa: F401 - registers the dialogs
 from .arima import FitSARIMA, FitSTLForecast, FitTheta
+from .model_selection import FitTransferFunction, GeneralToSpecific, SaturateIndicators
 from .breaks import FindBreaks
 from . import micro as _micro  # noqa: F401 - registers the dialogs
 from .learners import ConformalForecast, ExplainLearner  # noqa: F401 - Estimate > Machine learning
@@ -53,5 +54,5 @@ __all__ = [
     "command", "form_spec", "option_string",
     "AddFactors", "ExportModel", "ImportEViewsStateSpace", "ImportFRBUS", "OptimalControlCommand", "ShockDecomposition",
     "FitPanelMeanGroup", "GregoryHansenTest", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", "QuantileProcessPlot", "BinaryForecastScores",
-    "SuperiorPredictiveAbility",
+    "SuperiorPredictiveAbility", "FitTransferFunction", "GeneralToSpecific", "SaturateIndicators",
 ]
