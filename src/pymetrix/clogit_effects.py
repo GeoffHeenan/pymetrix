@@ -160,13 +160,22 @@ def _is_dummy(values: np.ndarray) -> bool:
 
 
 def _discrete_plan(design: dict[str, Any], names: list[str], data: list[np.ndarray], dummy: bool,
-                   changes: Mapping[str, float] | None) -> dict[str, float | None]:
-    """{variable: delta} for the discrete changes (None: from 0 to 1), the variables named in ``changes`` first and
-    then, with ``dummy``, every 0/1 variable among ``names`` (their values in ``data``)."""
-    plan: dict[str, float | None] = {}
+                   changes: Mapping[str, Any] | None) -> dict[str, Any]:
+    """{variable: delta} for the discrete changes (None: from 0 to 1; a pair (a, b): from a to b), the variables named
+    in ``changes`` first and then, with ``dummy``, every 0/1 variable among ``names`` (their values in ``data``)."""
+    plan: dict[str, Any] = {}
     for name, delta in dict(changes or {}).items():
         if name not in names:
             raise SpecificationError(f"changes: no variable {name!r} in the model: {', '.join(names)}")
+        if np.ndim(delta) == 1 and len(delta) == 2:  # between two values
+            try:
+                a, b = (float(v) for v in delta)
+            except (TypeError, ValueError) as exc:
+                raise SpecificationError(f"changes: the values of {name} are numbers, not {delta!r}") from exc
+            if not (np.isfinite(a) and np.isfinite(b)) or a == b:
+                raise SpecificationError(f"changes: {name} goes between two different numbers, not {delta!r}")
+            plan[name] = (a, b)
+            continue
         try:
             d = float(delta)
         except (TypeError, ValueError) as exc:
@@ -181,7 +190,17 @@ def _discrete_plan(design: dict[str, Any], names: list[str], data: list[np.ndarr
     return plan
 
 
-def _choice_discrete(theta: np.ndarray, design: dict[str, Any], c: _Cases, plan: dict[str, float | None]) -> dict[str, np.ndarray]:
+def _move(lo: np.ndarray, hi: np.ndarray, where: Any, delta: Any) -> None:
+    """Set the values at ``where`` before (``lo``) and after (``hi``) the change: 0 to 1, a to b, or x to x + delta."""
+    if delta is None:
+        lo[where], hi[where] = 0.0, 1.0
+    elif isinstance(delta, tuple):
+        lo[where], hi[where] = delta
+    else:
+        hi[where] += delta
+
+
+def _choice_discrete(theta: np.ndarray, design: dict[str, Any], c: _Cases, plan: dict[str, Any]) -> dict[str, np.ndarray]:
     """Discrete changes in the probabilities, averaged over the cases given (one case: at the means): for an
     attribute (P_j with alternative k's value changed, less P_j) as (j, k); for a characteristic, (j,)."""
     out = {}
@@ -193,10 +212,7 @@ def _choice_discrete(theta: np.ndarray, design: dict[str, Any], c: _Cases, plan:
             D = np.empty((A, A))
             for k in range(A):
                 lo, hi = c.x.copy(), c.x.copy()
-                if delta is None:
-                    lo[m, :, k], hi[m, :, k] = 0.0, 1.0
-                else:
-                    hi[m, :, k] += delta
+                _move(lo, hi, (m, slice(None), k), delta)
                 # an unavailable k: its value is nan, its probability zero either way, so the change is zero
                 P0 = choice_probabilities(theta, design, _Cases(lo, c.z, c.available))
                 P1 = choice_probabilities(theta, design, _Cases(hi, c.z, c.available))
@@ -205,17 +221,16 @@ def _choice_discrete(theta: np.ndarray, design: dict[str, Any], c: _Cases, plan:
         else:
             v = chars.index(name)
             lo, hi = c.z.copy(), c.z.copy()
-            if delta is None:
-                lo[:, v], hi[:, v] = 0.0, 1.0
-            else:
-                hi[:, v] += delta
+            _move(lo, hi, (slice(None), v), delta)
             P0 = choice_probabilities(theta, design, _Cases(c.x, lo, c.available))
             P1 = choice_probabilities(theta, design, _Cases(c.x, hi, c.available))
             out[f"c:{name}"] = (P1 - P0).mean(axis=0)
     return out
 
 
-def _change_label(delta: float | None) -> str:
+def _change_label(delta: Any) -> str:
+    if isinstance(delta, tuple):
+        return f"{delta[0]:g} to {delta[1]:g}"
     return "0 to 1" if delta is None else f"x to x {'+' if delta > 0 else '-'} {abs(delta):g}"
 
 
@@ -351,7 +366,7 @@ def _rows(values: np.ndarray, se: np.ndarray, q: float) -> np.ndarray:
 
 @api("pymetrix:clogit_effects")
 def clogit_effects(fit: Any, at: Literal["average", "mean"] = "average", fixed_effect: float | None = None, alpha: float = 0.05,
-                   dummy: bool = False, changes: Mapping[str, float] | None = None) -> ConditionalLogitEffects:
+                   dummy: bool = False, changes: Mapping[str, Any] | None = None) -> ConditionalLogitEffects:
     """Marginal effects and elasticities after ``choice_logit``: own and cross derivatives of the probabilities in
     each attribute, and derivatives in each characteristic of the case, averaged over the cases (``at="average"``)
     or at the means (``"mean"``), with delta-method standard errors. After ``conditional_logit`` (fixed effects):
@@ -360,7 +375,7 @@ def clogit_effects(fit: Any, at: Literal["average", "mean"] = "average", fixed_e
     Discrete changes (measure "discrete change"), beside the derivatives: with ``dummy=True`` for every 0/1 variable
     (all values 0 or 1, as statsmodels' ``get_margeff(dummy=True)``) the change in the probabilities when it goes
     from 0 to 1, and for each variable in ``changes={name: delta}`` the change when it goes from its value to the
-    value plus delta. For an attribute, one alternative's value changes at a time (own and cross changes, as the
+    value plus delta (``{name: (a, b)}``: from a to b, Stata's ``at()`` pair). For an attribute, one alternative's value changes at a time (own and cross changes, as the
     derivatives); for a characteristic, the case's. The panel logit has them only at a ``fixed_effect``."""
     from .clogit import FittedConditionalLogit
 
@@ -431,7 +446,7 @@ def clogit_effects(fit: Any, at: Literal["average", "mean"] = "average", fixed_e
 
 
 def _panel(fit: Any, theta: np.ndarray, V: np.ndarray, at: str, fixed_effect: float | None, q: float,
-           plan: dict[str, float | None] | None = None) -> pd.DataFrame:
+           plan: dict[str, Any] | None = None) -> pd.DataFrame:
     names = list(fit.names)
     se = np.sqrt(np.diag(V))
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -457,10 +472,7 @@ def _panel(fit: Any, theta: np.ndarray, V: np.ndarray, at: str, fixed_effect: fl
         for name, delta in (plan or {}).items():
             m = names.index(name)
             lo, hi = base.copy(), base.copy()
-            if delta is None:
-                lo[:, m], hi[:, m] = 0.0, 1.0
-            else:
-                hi[:, m] += delta
+            _move(lo, hi, (slice(None), m), delta)
 
             def change(t: np.ndarray, lo: np.ndarray = lo, hi: np.ndarray = hi) -> np.ndarray:
                 return np.array([(expit(a + hi @ t) - expit(a + lo @ t)).mean()])

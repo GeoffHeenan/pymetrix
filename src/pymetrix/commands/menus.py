@@ -54,7 +54,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
                                         "HistoricalDecomposition", SEPARATOR,
                                         "VARLagOrder", "VECMLagOrder"]),
         SEPARATOR,
-        "CoefficientPlot", "QuantileProcessPlot",
+        "CoefficientPlot", "QuantileProcessPlot", "Margins",
     ],
     "Test": [
         "RunTest", "TestEach", "FindBreaks", "InstrumentTests", "NonNestedTest", SEPARATOR,

@@ -46,7 +46,8 @@ def test_steps_follow_the_type_of_the_result():
     s.objects["data"] = data
     s.run(FitEquation("dlog(c) ~ dlog(y)", name="fit"))
     assert [label for label, *_ in steps_for(data)][:2] == ["Plot series…", "Check data…"]
-    assert [label for label, *_ in steps_for(s["fit"])] == ["Test…", "Coefficient plot…", "Forecast…", "Backtest…", "Solve as a model…", "As a matrix…"]
+    assert [label for label, *_ in steps_for(s["fit"])] == ["Test…", "Coefficient plot…", "Forecast…", "Backtest…", "Solve as a model…", "As a matrix…",
+                                                       "Margins…"]
     assert steps_for(object()) == []
     assert [t for t, _ in pages_for(s["fit"])] == ["Estimate an equation and test its residuals", "Check a forecast's record (backtest)",
                                                    "Make a report"]
@@ -84,13 +85,13 @@ def test_the_next_menu_opens_the_step_filled_in_and_in_its_workspace(window, mon
     win.show_object("fit")
     menu = win.mdi.subWindowList()[-1].widget().next_menu
     labels = [a.text() for a in menu.actions()]
-    assert labels[:6] == ["Test…", "Coefficient plot…", "Forecast…", "Backtest…", "Solve as a model…", "As a matrix…"]
-    assert menu.actions()[6].isSeparator()  # then the task pages, opened in the help
-    assert labels[7:] == ["How do I… Estimate an equation and test its residuals", "How do I… Check a forecast's record (backtest)",
+    assert labels[:7] == ["Test…", "Coefficient plot…", "Forecast…", "Backtest…", "Solve as a model…", "As a matrix…", "Margins…"]
+    assert menu.actions()[7].isSeparator()  # then the task pages, opened in the help
+    assert labels[8:] == ["How do I… Estimate an equation and test its residuals", "How do I… Check a forecast's record (backtest)",
                           "How do I… Make a report"]
     helped = []
     monkeypatch.setattr(win, "open_help", lambda start=None: helped.append(start))
-    menu.actions()[8].trigger()
+    menu.actions()[9].trigger()
     assert helped == ["pymetrix:topic/howto-check-a-forecasts-record"]
     menu.actions()[labels.index("Forecast…")].trigger()  # in All: stays in All
     assert type(opened[-1]).__name__ == "Forecast" and opened[-1].fit == "fit" and win.workspace == "all"
