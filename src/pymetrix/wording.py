@@ -1081,6 +1081,8 @@ COMMAND_CHOICE_LABELS: dict[str, dict[str, dict[Any, str]]] = {
     "MeasurePerformance": {"kind": {"log": "log", "simple": "simple"}},
     "SpectralAnalysis": {"kind": {}},
     "VECMRestrictionTest": {"test": {}},
+    "FitMixedLogit": {"draw_type": {"halton": "Halton", "random": "pseudo-random", "scrambled_halton": "scrambled Halton", "sobol": "scrambled Sobol"}},
+    "ChoiceMargins": {"kind": {"effects": "marginal effects", "predictions": "probabilities (predictive margins)"}},
     "Variable": {  # a series' description (the spreadsheet's info panel and the dataset's data dictionary)
         "adjustment": {"nsa": "not seasonally adjusted", "sa": "seasonally adjusted",
                        "swda": "seasonally and working-day adjusted", "trend": "trend"},

@@ -1056,7 +1056,7 @@ class FitMixedLogit(_Call):
     case_variables: Annotated[str, Widget("series", depends_on="data", multiple=True, help="characteristics of the decision maker, one fixed coefficient per alternative but the base")] = ""
     correlated: Annotated[bool, Widget("checkbox", help="correlated random coefficients (the Cholesky factor of their covariance)")] = False
     draws: Annotated[int, Widget("number", min=1, help="draws per decision maker; more is more accurate and slower")] = 500
-    draw_type: Annotated[Literal["halton", "random"], Widget("choice", advanced=True, help="Halton sequences (deterministic) or pseudo-random draws from the seed")] = "halton"
+    draw_type: Annotated[Literal["halton", "random", "scrambled_halton", "sobol"], Widget("choice", advanced=True, help="Halton sequences (deterministic), pseudo-random draws from the seed, or scrambled Halton or Sobol sequences (scrambled from the seed)")] = "halton"
     seed: Annotated[int, Widget("number", advanced=True, help="the seed of pseudo-random draws")] = 0
     base: Annotated[str, Widget("text", advanced=True, help="the base alternative; empty: the first")] = ""
     cov: Annotated[Literal["hessian", "cluster"], Widget("choice", advanced=True, help="standard errors from the inverse Hessian, or clustered by decision maker")] = "hessian"
