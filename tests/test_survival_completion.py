@@ -225,6 +225,118 @@ def test_counting_process_errors():
         cox_ph(_data(sp, "row"), "stop", "d", ["x"], entry="start", id="id")
 
 
+# -- entry times without id= (left truncation) ------------------------------------------------------------------------
+
+def _late(seed=5):
+    """_spells with entry times on the 0.1 grid, so many coincide with event times, and a firm for clusters; five subjects
+    enter late and leave before the next event time, so they are at risk at no event time."""
+    f = _spells()
+    rng = np.random.default_rng(seed)
+    e = np.round(rng.uniform(0, 3, len(f)), 1)
+    f["e"] = np.where(e < f["t"], e, 0.0)
+    f["firm"] = rng.integers(0, 30, len(f))
+    times = np.unique(f["t"][f["d"] == 1])
+    for i in range(5):
+        f.loc[i, ["e", "t", "d"]] = [times[20 + 5 * i] + 0.01, times[20 + 5 * i] + 0.02, 0.0]
+    return f
+
+
+def _lin_wei_by_hand(f, beta, groups):
+    """Each subject's score residual over the risk sets (entry < t_j <= stop), summed within groups, by loops."""
+    e, t, d, X = f["e"].to_numpy(), f["t"].to_numpy(), f["d"].to_numpy(), f[["age", "treated"]].to_numpy()
+    w = np.exp(X @ beta)
+    U = np.zeros((len(f), 2))
+    for s in np.unique(t[d == 1]):
+        risk = (e < s) & (t >= s)
+        xbar = w[risk] @ X[risk] / w[risk].sum()
+        dead = (t == s) & (d == 1)
+        for r in np.flatnonzero(risk):
+            U[r] += (X[r] - xbar) * (dead[r] - w[r] * dead.sum() / w[risk].sum())
+    return pd.DataFrame(U).groupby(groups).sum().to_numpy()
+
+
+@pytest.mark.parametrize("ties", ["breslow", "efron"])
+def test_entry_times_at_risk_after_entry_and_lin_wei_errors(ties):
+    """With entry= and no id=, a subject is at risk in (entry, stop], as R's coxph and Stata's stcox: the fit equals PHReg
+    given the entries moved to the next float, the id= path with one spell per subject, and (Breslow) a hand-coded
+    partial likelihood; robust and clustered errors are Lin and Wei's sandwich by loops. statsmodels' own sandwich
+    differs: its score residuals keep the subject whose (entry, stop] holds no event time in the risk set at every
+    earlier event time. PHReg given the raw entries counts subjects at risk at their entry time."""
+    from statsmodels.duration.hazard_regression import PHReg
+
+    f = _late()
+    e, t, d, X = f["e"].to_numpy(), f["t"].to_numpy(), f["d"].to_numpy(), f[["age", "treated"]].to_numpy()
+    assert np.isin(e, t[d == 1]).sum() > 20
+    fit = cox_ph(_data(f), "t", "d", ["age", "treated"], entry="e", ties=ties, cov="robust")
+    shifted = PHReg(t, X, status=d, entry=np.nextafter(e, np.inf), ties=ties)
+    ref = shifted.fit()
+    assert np.allclose(fit.values, ref.params, atol=1e-10) and np.allclose(fit.naive_cov, ref.cov_params(), rtol=1e-8)
+    raw = PHReg(t, X, status=d, entry=e, ties=ties).fit()
+    assert not np.allclose(fit.values, raw.params, atol=1e-4)         # at risk at the entry time: not R's or Stata's model
+    if ties == "breslow":
+        def loglike(beta):
+            eta, total = X @ beta, 0.0
+            for s in np.unique(t[d == 1]):
+                dead, risk = (t == s) & (d == 1), (e < s) & (t >= s)
+                total += eta[dead].sum() - dead.sum() * np.log(np.exp(eta[risk]).sum())
+            return total
+        assert fit.loglike == pytest.approx(loglike(fit.values), abs=1e-9)
+    N = fit.naive_cov
+    U = _lin_wei_by_hand(f, fit.values, np.arange(len(f)))
+    assert np.allclose(fit.cov, N @ U.T @ U @ N, rtol=1e-9)
+    assert not np.allclose(shifted.fit(groups=np.arange(len(f))).bse, fit.se, rtol=1e-4)  # statsmodels' sandwich
+    spells = cox_ph(_data(f), "t", "d", ["age", "treated"], entry="e", id="id", ties=ties, cov="robust")
+    assert np.allclose(spells.values, fit.values, atol=1e-12) and np.allclose(spells.cov, fit.cov, rtol=1e-10)
+    clustered = cox_ph(_data(f), "t", "d", ["age", "treated"], entry="e", ties=ties, cov="cluster", cluster="firm")
+    U = _lin_wei_by_hand(f, fit.values, f["firm"].to_numpy())
+    assert np.allclose(clustered.values, fit.values, atol=1e-12) and np.allclose(clustered.cov, N @ U.T @ U @ N, rtol=1e-9)
+    assert "(e, t]" in fit.summary().notes[0]
+
+
+def test_entry_times_where_statsmodels_sandwich_is_defined():
+    """With every subject at risk at some event time and no entry on an event time, statsmodels' sandwich is defined and
+    equals ours (to rounding), robust and clustered, with strata."""
+    from statsmodels.duration.hazard_regression import PHReg
+
+    f = _spells()
+    rng = np.random.default_rng(3)
+    f["e"] = np.minimum(rng.uniform(0, 0.9, len(f)), f["t"] * 0.9)
+    f["site"], f["firm"] = rng.integers(0, 3, len(f)), rng.integers(0, 40, len(f))
+    X = f[["age", "treated"]].to_numpy()
+    model = PHReg(f["t"].to_numpy(), X, status=f["d"].to_numpy(), entry=f["e"].to_numpy(), strata=pd.factorize(f["site"])[0])
+    for cov, groups in (("robust", np.arange(len(f))), ("cluster", pd.factorize(f["firm"])[0])):
+        fit = cox_ph(_data(f), "t", "d", ["age", "treated"], entry="e", strata="site", cov=cov, cluster="firm" if cov == "cluster" else None)
+        ref = model.fit(groups=groups)
+        assert np.allclose(fit.values, ref.params, atol=1e-12) and np.allclose(fit.cov, ref.cov_params(), rtol=1e-10, atol=0)
+
+
+@pytest.mark.parametrize("cov", ["hessian", "robust", "cluster"])
+def test_without_entry_times_the_fit_is_statsmodels_unchanged(cov):
+    """Without entry=, coefficients and covariance are statsmodels' PHReg exactly (bit for bit), and its sandwich equals
+    Lin and Wei's by loops."""
+    from statsmodels.duration.hazard_regression import PHReg
+
+    f = _spells()
+    f["firm"] = np.arange(len(f)) % 25
+    f["e"] = 0.0
+    X = f[["age", "treated"]].to_numpy()
+    fit = cox_ph(_data(f), "t", "d", ["age", "treated"], ties="efron", cov=cov, cluster="firm" if cov == "cluster" else None)
+    groups = {"hessian": None, "robust": np.arange(len(f)), "cluster": pd.factorize(f["firm"])[0]}[cov]
+    ref = PHReg(f["t"].to_numpy(), X, status=f["d"].to_numpy(), ties="efron").fit(groups=groups)
+    assert np.array_equal(fit.values, ref.params) and np.array_equal(fit.cov, ref.cov_params())
+    if cov != "hessian":
+        U = _lin_wei_by_hand(f, fit.values, groups)
+        assert np.allclose(fit.cov, fit.naive_cov @ U.T @ U @ fit.naive_cov, rtol=1e-9)
+
+
+def test_entry_at_the_end_is_an_error():
+    f = _spells()
+    f["e"] = 0.0
+    f.loc[3, "e"] = f.loc[3, "t"]
+    with pytest.raises(SpecificationError, match="at risk in"):
+        cox_ph(_data(f), "t", "d", ["age"], entry="e")
+
+
 # -- Nelson-Aalen -------------------------------------------------------------------------------------------------------
 
 def test_nelson_aalen_by_hand():

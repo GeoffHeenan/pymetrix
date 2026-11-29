@@ -160,8 +160,23 @@ def test_entry_strata_and_clusters_against_statsmodels():
     model = PHReg(f["duration"].to_numpy(), f[["age", "treated"]].to_numpy(), status=f["event"].to_numpy(), entry=f["entry"].to_numpy(),
                   strata=pd.factorize(f["site"])[0], ties="efron")
     res = model.fit(groups=pd.factorize(f["firm"])[0])
-    assert np.allclose(fit.values, res.params, atol=1e-12) and np.allclose(fit.se, res.bse, atol=1e-12)
+    assert np.allclose(fit.values, res.params, atol=1e-12) and np.allclose(fit.naive_cov, model.fit().cov_params(), rtol=1e-10)
     assert fit.baseline.index.get_level_values("stratum").nunique() == 3
+    # clustered errors: Lin and Wei's sandwich over the risk sets entry < t_j <= stop within each stratum, by loops
+    # (statsmodels' differs: its score residuals keep a subject whose (entry, stop] holds no event time at risk earlier)
+    e, t, d, X = f["entry"].to_numpy(), f["duration"].to_numpy(), f["event"].to_numpy(), f[["age", "treated"]].to_numpy()
+    w, U = np.exp(X @ fit.values), np.zeros((len(f), 2))
+    for s in np.unique(f["site"]):
+        for tj in np.unique(t[(d == 1) & (f["site"] == s)]):
+            risk = np.flatnonzero((e < tj) & (t >= tj) & (f["site"] == s))
+            dead = (t == tj) & (d == 1) & (f["site"] == s)
+            W = w[risk].sum()
+            xbar = w[risk] @ X[risk] / W
+            for r in risk:
+                U[r] += (X[r] - xbar) * (dead[r] - w[r] * dead.sum() / W)
+    U = pd.DataFrame(U).groupby(f["firm"].to_numpy()).sum().to_numpy()
+    assert np.allclose(fit.cov, fit.naive_cov @ U.T @ U @ fit.naive_cov, rtol=1e-9)
+    assert not np.allclose(fit.se, res.bse, rtol=1e-4)
 
 
 def test_errors(trial):

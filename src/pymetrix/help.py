@@ -1722,7 +1722,8 @@ add_topic("survival-analysis", "Survival analysis", """
     exp(coefficient) is the hazard ratio, the same at every time. The partial likelihood needs a rule for events at
     the same time: Breslow's (the default here, as in Stata and statsmodels) or Efron's (R's default, closer to the
     exact likelihood with many ties). Strata give each stratum its own baseline hazard; an entry time handles
-    subjects observed only after some time at risk (left truncation); robust standard errors are Lin and Wei's. The
+    subjects observed only after some time at risk (left truncation: at risk after the entry time, up to and including
+    the end, as R's coxph and Stata's stcox); robust standard errors are Lin and Wei's, from those risk sets. The
     proportional-hazards assumption is checked by Grambsch and Therneau's test: the scaled Schoenfeld residuals
     should not trend with time. Covariates that change over time are given in counting-process form: a row for each
     spell over which a subject's covariates are constant, from its start (the entry time) to its end, with the

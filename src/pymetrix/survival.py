@@ -402,7 +402,7 @@ class FittedCoxPH:
         if self.id:
             cov_text = cov_text.replace("each subject its own cluster", f"clustered by {self.id}")
         entry = (f"; spells from {self.entry}, at risk in (start, stop]" if self.id
-                 else f"; entry at {self.entry} (left truncation)" if self.entry else "")
+                 else f"; entry at {self.entry} (left truncation), at risk in ({self.entry}, {self.duration}]" if self.entry else "")
         notes = [f"Cox proportional hazards of {self.duration} (event: {self.event}); {who}, {self.events} events; "
                  f"{'Efron' if self.ties == 'efron' else 'Breslow'}'s handling of tied event times"
                  + (f"; strata {self.strata}" if self.strata else "") + entry + ".",
@@ -438,7 +438,9 @@ def cox_ph(data: Dataset, duration: str, event: str, regressors: Sequence[str], 
     """Cox's proportional hazards regression of ``duration`` (``event`` 1 for the event, 0 censored) on
     ``regressors``, by partial likelihood with ``ties`` "breslow" or "efron"; ``entry`` for left truncation and
     ``strata`` for a baseline hazard per stratum. ``cov``: the inverse Hessian, "robust" (each subject its own
-    cluster) or "cluster" (by ``cluster``).
+    cluster) or "cluster" (by ``cluster``). With ``entry``, a subject is at risk in (entry, duration], as R's coxph and
+    Stata's stcox (an entry must be before the end), and robust or clustered errors are Lin and Wei's sandwich from
+    those risk sets.
 
     Time-varying covariates: give the data in counting-process form, a row per subject and spell of constant
     covariates, with ``entry`` the spell's start, ``duration`` its stop and ``event`` 1 only if the event ends it, and
@@ -465,12 +467,15 @@ def cox_ph(data: Dataset, duration: str, event: str, regressors: Sequence[str], 
     d = frame[event].to_numpy(float)
     X = _micro.numeric(frame, regressors, "Cox model")
     e = frame[entry].to_numpy(float) if entry else None
-    if e is not None and (e > t).any():
-        raise SpecificationError(f"{entry} is after {duration} for some subjects: entry must be at or before the end")
     subjects = len(t)
     if id:
         e = _counting_process(frame, id, entry, duration, e, t)
         subjects = int(frame[id].nunique())
+    elif e is not None:
+        if (e >= t).any():
+            raise SpecificationError(f"{entry} is at or after {duration} for some subjects: a subject is at risk in "
+                                     f"({entry}, {duration}], so entry must be before the end")
+        e = _at_risk_after(e)
     if d.sum() == 0:
         raise SpecificationError(f"no events: {event} is 0 for every subject")
     if np.linalg.matrix_rank(X - X.mean(axis=0)) < X.shape[1]:
@@ -506,9 +511,10 @@ def cox_ph(data: Dataset, duration: str, event: str, regressors: Sequence[str], 
     prov = dataclasses.replace(prov, backend=_backend())
     codes = pd.factorize(st)[0] if st is not None else np.zeros(len(t), int)
     design = {"time": t, "event": d, "entry": np.zeros(len(t)) if e is None else e, "X": X, "strata": codes, "stratum_names": names_s}
-    if id and groups is not None:
+    if e is not None and groups is not None:
         # statsmodels' score residuals keep a row in the risk set before its entry time (they never take rows out), so
-        # its sandwich is not the counting-process one: Lin and Wei's, from the residuals with the right risk sets
+        # with entry times its sandwich is wrong: Lin and Wei's, from the residuals with the right risk sets (without
+        # entry times the two are the same, and statsmodels' is kept)
         U = score_residuals(design, beta)
         U = pd.DataFrame(U).groupby(groups).sum().to_numpy()
         N = np.asarray(naive.cov_params(), float)
@@ -538,8 +544,7 @@ def score_residuals(design: dict[str, Any], beta: np.ndarray) -> np.ndarray:
 
 def _counting_process(frame: pd.DataFrame, id: str, entry: str, duration: str, e: np.ndarray, t: np.ndarray) -> np.ndarray:
     """Checks counting-process rows (start < stop, a subject's spells not overlapping) and gives the entry times to
-    pass to statsmodels so that each row is at risk in (start, stop]: statsmodels counts a row at risk at its entry
-    time, so the start moves to the next floating-point number above it (exactly: at risk at t_j iff start < t_j)."""
+    pass to statsmodels so that each row is at risk in (start, stop] (``_at_risk_after``)."""
     if (e >= t).any():
         raise SpecificationError(f"each spell needs {entry} before {duration} (a spell of length zero is never at risk)")
     order = np.lexsort((e, pd.factorize(frame[id])[0]))
@@ -547,6 +552,13 @@ def _counting_process(frame: pd.DataFrame, id: str, entry: str, duration: str, e
     same = ids[1:] == ids[:-1]
     if (e[order][1:][same] < t[order][:-1][same]).any():
         raise SpecificationError(f"a subject's spells overlap: each {entry} must be at or after the {duration} of the subject's spell before")
+    return _at_risk_after(e)
+
+
+def _at_risk_after(e: np.ndarray) -> np.ndarray:
+    """Entry times to pass to statsmodels so that a row is at risk in (entry, stop], as R's coxph and Stata's stcox:
+    statsmodels counts a row at risk at its entry time, so the entry moves to the next floating-point number above it
+    (exactly: at risk at t_j iff entry < t_j)."""
     return np.nextafter(e, np.inf)
 
 
