@@ -17,7 +17,7 @@ not yet published, it does not restore earlier vintages (``Variable.vintage`` an
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar
@@ -36,7 +36,8 @@ from .output import Table
 if TYPE_CHECKING:
     from .data import Dataset
 
-__all__ = ["Bridge", "DynamicFactor", "FittedBridge", "FittedDynamicFactor", "News", "as_of", "combine", "fill_edge", "ragged_edge", "realign"]
+__all__ = ["Bridge", "DynamicFactor", "FittedBridge", "FittedDynamicFactor", "News", "NowcastDensity", "as_of", "combine", "fill_edge",
+           "ragged_edge", "realign"]
 
 
 def _day(when: Any) -> pd.Timestamp:
@@ -130,6 +131,53 @@ def fill_edge(data: Dataset, lags: int = 2, through: Any = None, names: Any = No
     return Dataset(frame, data.axes, data.variables, None, data.meta)
 
 
+def _fill_errors(data: Dataset, lags: int, through: pd.Period, names: Sequence[str]) -> tuple[list[tuple[str, pd.Period]], np.ndarray]:
+    """The values ``fill_edge`` forecasts for ``names`` (series, period) and the covariance of their forecast errors.
+
+    Each series' AR(``lags``) as ``fill_edge`` estimates it; an h-step error is the sum of the shocks since the series'
+    last observation through the AR's moving-average weights. Shocks of different series in the same period are
+    correlated as their residuals are over the months both have (uncorrelated if fewer than ten). The AR coefficients
+    are taken as known."""
+    frame = data.frame
+    info = {}
+    for name in names:
+        known = frame[name].dropna()
+        if known.empty or known.index[-1] >= through:
+            continue
+        y = known.to_numpy(float)
+        if len(y) <= lags + 2:
+            raise SpecificationError(f"{name}: too few observations for an AR({lags})")
+        X = np.column_stack([np.ones(len(y) - lags)] + [y[lags - k - 1:len(y) - k - 1] for k in range(lags)])
+        beta, *_ = np.linalg.lstsq(X, y[lags:], rcond=None)
+        resid = y[lags:] - X @ beta
+        steps = (through - known.index[-1]).n
+        psi = np.zeros(steps)
+        psi[0] = 1.0
+        for j in range(1, steps):
+            psi[j] = sum(beta[k + 1] * psi[j - k - 1] for k in range(min(j, lags)))
+        info[name] = (known.index[-1], steps, psi, pd.Series(resid, index=known.index[lags:]),
+                      float(resid @ resid / max(len(resid) - lags - 1, 1)))
+    shock = {}
+    for a in info:
+        for b in info:
+            if a == b:
+                shock[a, b] = info[a][4]
+                continue
+            both = pd.concat([info[a][3], info[b][3]], axis=1, join="inner")
+            corr = float(np.corrcoef(both.to_numpy().T)[0, 1]) if len(both) >= 10 else 0.0
+            shock[a, b] = corr * np.sqrt(info[a][4] * info[b][4])
+    cells = [(name, last + i) for name, (last, steps, *_) in info.items() for i in range(1, steps + 1)]
+    cov = np.zeros((len(cells), len(cells)))
+    for i, (a, t) in enumerate(cells):
+        for j, (b, u) in enumerate(cells):
+            if j < i:
+                continue
+            first = max(info[a][0], info[b][0])  # shocks after both series' last observations
+            total = sum(info[a][2][(t - d).n] * info[b][2][(u - d).n] for d in pd.period_range(first + 1, min(t, u), freq=t.freq))
+            cov[i, j] = cov[j, i] = shock[a, b] * total
+    return cells, cov
+
+
 def realign(data: Dataset) -> Dataset:
     """Vertical realignment: each series shifted forward so that its last observation falls in the latest period
     any series has (a series one month behind is moved one month on)."""
@@ -146,6 +194,119 @@ def realign(data: Dataset) -> Dataset:
 
 
 # ---------------------------------------------------------------------------------------------
+# nowcast densities
+
+
+@dataclass(frozen=True, eq=False)
+class NowcastDensity:
+    """A nowcast with its standard error: a normal density for each period, its interval, and scores against outturns.
+
+        density = dfm.nowcast_density("gy")         # or bridge.nowcast_density(q, m), midas.nowcast_density(q, m)
+        density.to_frame()                          # forecast, se, lower, upper (the ``level`` interval)
+        density.crps(outturn), density.log_score(outturn)   # once the figure is out (a Series, or one number)
+
+    ``forecast`` equals the model's ``nowcast``. How ``se`` is made depends on the model and is in ``source``.
+    """
+
+    variable: str
+    forecast: pd.Series
+    se: pd.Series
+    level: float = 0.9
+    source: str = ""  # how the standard error was computed
+
+    def __post_init__(self) -> None:
+        if not 0 < self.level < 1:
+            raise SpecificationError(f"level is a probability between 0 and 1, e.g. 0.9 for 90%; got {self.level}")
+
+    def interval(self, level: float | None = None) -> pd.DataFrame:
+        """The central interval with probability ``level`` (default the density's own): columns lower and upper."""
+        from scipy import stats
+
+        z = float(stats.norm.ppf(0.5 + (self.level if level is None else level) / 2))
+        return pd.DataFrame({"lower": self.forecast - z * self.se, "upper": self.forecast + z * self.se})
+
+    @property
+    def lower(self) -> pd.Series:
+        return self.interval()["lower"]
+
+    @property
+    def upper(self) -> pd.Series:
+        return self.interval()["upper"]
+
+    def to_frame(self, view: str | None = None) -> pd.DataFrame:
+        """forecast, se, lower and upper, by period (or the table of the window's ``view``)."""
+        if view is not None:
+            from .views import _views_to_frame
+
+            return _views_to_frame(self, view)
+        frame = pd.concat([self.forecast.rename("forecast"), self.se.rename("se"), self.interval()], axis=1)
+        frame.index.name = self.forecast.index.name or "time"
+        return frame
+
+    def _outturn(self, outturn: Any) -> tuple[pd.Series, pd.Series, pd.Series]:
+        if isinstance(outturn, Mapping) and not isinstance(outturn, pd.Series):
+            outturn = pd.Series(dict(outturn))
+        if not isinstance(outturn, pd.Series):
+            if len(self.forecast) != 1:
+                raise SpecificationError("give the outturns as a Series by period: this nowcast has several periods")
+            outturn = pd.Series([float(outturn)], index=self.forecast.index)
+        index = self.forecast.index
+        if isinstance(index, pd.PeriodIndex) and not isinstance(outturn.index, pd.PeriodIndex):
+            outturn = outturn.set_axis(pd.PeriodIndex([pd.Period(str(i), freq=index.freq) for i in outturn.index]))
+        y = outturn.astype(float).reindex(index)
+        ok = y.notna() & self.se.gt(0)
+        if not ok.any():
+            raise SpecificationError(f"no outturn for any period nowcast ({', '.join(map(str, index))})")
+        return y[ok], self.forecast[ok], self.se[ok]
+
+    def log_score(self, outturn: Any) -> pd.Series:
+        """The log of the predictive density at each outturn (higher is better); periods without one left out."""
+        from .stats.density import log_score_normal
+
+        y, m, s = self._outturn(outturn)
+        return pd.Series(log_score_normal(y, m, s), index=y.index, name="log score")
+
+    def crps(self, outturn: Any) -> pd.Series:
+        """The continuous ranked probability score at each outturn, in the units of the variable (lower is better)."""
+        from .stats.density import crps_normal
+
+        y, m, s = self._outturn(outturn)
+        return pd.Series(crps_normal(y, m, s), index=y.index, name="CRPS")
+
+    def pit(self, outturn: Any) -> pd.Series:
+        """The predictive probability of a value at or below each outturn."""
+        from .stats.density import pit_normal
+
+        y, m, s = self._outturn(outturn)
+        return pd.Series(pit_normal(y, m, s), index=y.index, name="PIT")
+
+    def scores(self, outturn: Any) -> pd.DataFrame:
+        """outturn, error, log score, CRPS and PIT for each period with an outturn."""
+        y, m, _ = self._outturn(outturn)
+        return pd.concat([y.rename("outturn"), (y - m).rename("error"), self.log_score(outturn), self.crps(outturn),
+                          self.pit(outturn)], axis=1)
+
+    def summary(self) -> Table:
+        pct = f"{100 * self.level:g}%"
+        frame = self.to_frame().rename(columns={"lower": f"lower {pct}", "upper": f"upper {pct}"})
+        frame.index = frame.index.astype(str)
+        notes = [f"Normal density; {pct} interval"] + ([f"Standard error: {self.source}"] if self.source else [])
+        return Table.from_frame(frame, title=f"Nowcast of {self.variable}", notes=notes)
+
+    def plot(self) -> Any:
+        from .figures import Fan, Figure, Panel
+
+        coverages = tuple(sorted({0.3, 0.6, round(self.level, 4)}))
+        return Figure((Panel((Fan.normal(self.forecast, self.se, coverages, label=self.variable),), title=f"Nowcast of {self.variable}"),))
+
+    def __repr__(self) -> str:
+        return f"<NowcastDensity {self.variable}: {len(self.forecast)} period(s), {100 * self.level:g}% interval>"
+
+    def _repr_html_(self) -> str:
+        return self.summary()._repr_html_()
+
+
+# ---------------------------------------------------------------------------------------------
 # bridge equations
 
 
@@ -156,6 +317,7 @@ class Bridge:
 
         bridge = Bridge("400*dlog(y) ~ 400*dlog(retail) + pmi").fit(quarterly, monthly)
         bridge.nowcast(quarterly, monthly.as_of("2025-02-15"))   # the quarter(s) after the last GDP figure
+        bridge.nowcast_density(quarterly, monthly.as_of("2025-02-15"))   # with its standard error and interval
 
     The formula uses the quarterly series' names and the indicators' names (averaged within each quarter, or as
     ``how`` says: "mean", "sum", "last"). ``fill_lags`` is the order of the autoregressions that complete the
@@ -168,10 +330,14 @@ class Bridge:
     method: Any = None
 
     def _quarterly(self, low: Dataset, high: Dataset, through: Any = None) -> Dataset:
+        filled = fill_edge(high, self.fill_lags, through=through) if through is not None else high
+        return self._combine(low, filled)
+
+    def _combine(self, low: Dataset, filled: Dataset) -> Dataset:
+        """The quarterly data and the (completed) monthly indicators aggregated to quarters, side by side."""
         from .data import Dataset
 
         freq = low.frame.index.freqstr
-        filled = fill_edge(high, self.fill_lags, through=through) if through is not None else high
         aggregated = filled.to_freq(freq, how=self.how)
         clash = sorted(set(aggregated.names) & set(low.names))
         if clash:
@@ -205,25 +371,65 @@ class FittedBridge:
     def params(self) -> Any:
         return self.equation.params
 
-    @property
-    def provenance(self) -> Any:
-        return self.equation.provenance
+    def _edge(self, low: Dataset, high: Dataset, through: Any) -> tuple[pd.Period, pd.Period, pd.Period]:
+        """The first and last quarter to nowcast, and the last month to complete by AR forecasts."""
+        freq = low.frame.index.freqstr
+        target = self.equation.equation.require_dependent() if hasattr(self.equation.equation, "require_dependent") else None
+        last_month = max(high.frame[c].last_valid_index() for c in high.names if high.frame[c].notna().any())
+        end = pd.Period(str(through), freq=freq) if through is not None else last_month.asfreq(freq)
+        known = low.frame[target].last_valid_index() if target in low.names else low.frame.index[-1]
+        start = known + 1
+        if start > end:
+            raise SpecificationError(f"nothing to nowcast: {target} is known through {known}")
+        return start, end, end.asfreq(high.frame.index.freqstr, "e")
+
+    def _label(self) -> str:
+        return self.equation.equation.text.split("~")[0].strip()
 
     @api("pymetrix:fitted_bridge.nowcast")
     def nowcast(self, low: Dataset, high: Dataset, through: Any = None) -> pd.Series:
         """The left-hand side for each quarter after the last observation of the target, through the quarter of
         the indicators' latest month (or ``through``): missing months forecast, months averaged, the equation applied."""
-        freq = low.frame.index.freqstr
-        target = self.equation.equation.require_dependent() if hasattr(self.equation.equation, "require_dependent") else None
-        last_month = max(high.frame[c].last_valid_index() for c in high.names if high.frame[c].notna().any())
-        end = pd.Period(str(through), freq=freq) if through is not None else last_month.asfreq(freq)
-        data = self.spec._quarterly(low, high, through=end.asfreq(high.frame.index.freqstr, "e"))
-        known = low.frame[target].last_valid_index() if target in low.names else low.frame.index[-1]
-        start = known + 1
-        if start > end:
-            raise SpecificationError(f"nothing to nowcast: {target} is known through {known}")
+        start, end, month = self._edge(low, high, through)
+        data = self.spec._quarterly(low, high, through=month)
         forecast = self.equation.forecast(data, (str(start), str(end)))
-        return forecast["forecast"].rename(self.equation.equation.text.split("~")[0].strip())
+        return forecast["forecast"].rename(self._label())
+
+    @api("pymetrix:fitted_bridge.nowcast_density")
+    def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, level: float = 0.9) -> NowcastDensity:
+        """The nowcast (as ``nowcast``) with its standard error and a ``level`` interval.
+
+        The variance adds two parts: the equation's forecast variance at the quarterly aggregates (residual and
+        coefficient uncertainty, as ``FittedEquation.forecast``), and the uncertainty of the months filled by each
+        indicator's AR model, carried through the aggregation and the equation by the delta method (exact when the
+        equation is linear in the indicators). The AR forecast errors are correlated across horizons through the AR's
+        moving-average weights and across indicators as their residuals are; the AR coefficients are taken as known."""
+        import re
+
+        from .data import Dataset
+
+        start, end, month = self._edge(low, high, through)
+        span = (str(start), str(end))
+        filled = fill_edge(high, self.spec.fill_lags, through=month)
+        forecast = self.equation.forecast(self.spec._combine(low, filled), span)
+        point, variance = forecast["forecast"], forecast["se"].astype(float) ** 2
+        used = [n for n in high.names if re.search(rf"(?<![\w.]){re.escape(n)}(?![\w(])", self.spec.formula)]
+        cells, cov = _fill_errors(high, self.spec.fill_lags, month, used)
+        if cells:
+            grads = np.zeros((len(point), len(cells)))
+            for j, (name, period) in enumerate(cells):
+                step = 1e-3 * float(np.sqrt(cov[j, j])) or 1e-6
+                moved = []
+                for sign in (1.0, -1.0):
+                    frame = filled.frame.copy()
+                    frame.loc[period, name] += sign * step
+                    moved.append(self.equation.forecast(self.spec._combine(low, Dataset(frame, filled.axes, filled.variables, None, filled.meta)),
+                                                        span)["forecast"].to_numpy(float))
+                grads[:, j] = (moved[0] - moved[1]) / (2 * step)
+            variance = variance + np.einsum("ij,jk,ik->i", grads, cov, grads)
+        source = (f"the equation's forecast error, and {len(cells)} missing indicator month(s) filled by AR({self.spec.fill_lags}) "
+                  "forecasts (delta method)") if cells else "the equation's forecast error (no months filled)"
+        return NowcastDensity(self._label(), point.rename(self._label()), np.sqrt(variance).rename("se"), level, source)
 
     def summary(self) -> Table:
         table = self.equation.summary()
@@ -250,19 +456,37 @@ class DynamicFactor:
 
         dfm = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"]).fit(quarterly, monthly)
         dfm.nowcast("gy")                          # each quarter after the last GDP figure, from the indicators
+        dfm.nowcast_density("gy")                  # the same with its standard error and a 90% interval
         later = dfm.update(quarterly, monthly2)    # the same model on newer data (not re-estimated)
         later.news(dfm, "gy")                      # how each new figure moved the nowcast
 
     Series must be stationary (growth rates, surveys): transform them first with ``with_series``.
+
+    ``factors`` is the number of common factors, each loading on every series, or a block structure: a dict from
+    each series to the factors (blocks) it loads on, as statsmodels takes it. Every series needs at least one block.
+    A factor that loads on every series is global, one that loads on some is a block factor (Banbura, Giannone,
+    Modugno and Reichlin 2013; the New York Fed's global, soft, real and labour blocks)::
+
+        blocks = {"gr": ["Global", "Real"], "gip": ["Global", "Real"], "gemp": ["Global", "Real"],
+                  "pmi": ["Global", "Soft"], "gy": ["Global", "Real"]}
+        DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"], factors=blocks)
+
+    Each block's factors follow a VAR(``factor_order``), independent of the other blocks.
+
+    By default the sample starts in the first month every monthly series has data, which keeps the EM steps well
+    conditioned when one series starts a little earlier. ``full_sample=True`` keeps each series' whole history, from
+    the first month any of them has data, and EM treats the months before a series starts as missing: what a panel
+    of series with very different start dates needs.
     """
 
     monthly: tuple[str, ...]
     quarterly: tuple[str, ...] = ()
-    factors: int = 1
+    factors: int | Mapping[str, Sequence[str]] = 1
     factor_order: int = 2
     idiosyncratic_ar1: bool = True
     max_iter: int = 500
     backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other statsmodels arguments; model.x for the constructor")] = field(default_factory=dict)
+    full_sample: bool = False
 
     adapter_spec: ClassVar[AdapterSpec] = statsmodels_adapter.DYNAMIC_FACTOR_MQ
 
@@ -272,6 +496,37 @@ class DynamicFactor:
         object.__setattr__(self, "quarterly", tuple(self.quarterly))
         if not self.monthly:
             raise SpecificationError("give the monthly series")
+        if isinstance(self.factors, Mapping):
+            blocks = {str(k): [str(b) for b in ([v] if isinstance(v, str) else v)] for k, v in self.factors.items()}
+            series = [*self.monthly, *self.quarterly]
+            unknown = [k for k in blocks if k not in series]
+            if unknown:
+                raise SpecificationError(f"factor blocks name {', '.join(unknown)}, not among the model's series ({', '.join(series)})")
+            missing = [n for n in series if not blocks.get(n)]
+            if missing:
+                raise SpecificationError(f"give each series at least one factor block: {', '.join(missing)} have none")
+            object.__setattr__(self, "factors", {n: blocks[n] for n in series})
+        elif isinstance(self.factors, bool) or not isinstance(self.factors, (int, np.integer)) or self.factors < 1:
+            raise SpecificationError(f"factors is a number of factors (1 or more) or a dict of each series' factor blocks, not {self.factors!r}")
+
+    @property
+    def blocks(self) -> dict[str, list[str]]:
+        """Each factor (block) and the series that load on it; with a number of factors, each loads on every series."""
+        series = [*self.monthly, *self.quarterly]
+        if not isinstance(self.factors, Mapping):
+            return {f"factor {i + 1}": list(series) for i in range(int(self.factors))}
+        out: dict[str, list[str]] = {}
+        for name in series:
+            for block in self.factors[name]:
+                out.setdefault(block, []).append(name)
+        return out
+
+    def _describe_factors(self) -> str:
+        if not isinstance(self.factors, Mapping):
+            return f"{self.factors} factor(s)"
+        every = len(self.monthly) + len(self.quarterly)
+        return "factor blocks " + "; ".join(f"{b} ({'all series' if len(names) == every else ', '.join(names)})"
+                                            for b, names in self.blocks.items())
 
     def _frames(self, low: Dataset | None, high: Dataset) -> tuple[pd.DataFrame, pd.DataFrame | None]:
         missing = [n for n in self.monthly if n not in high.names] + [n for n in self.quarterly if low is None or n not in low.names]
@@ -282,8 +537,9 @@ class DynamicFactor:
         if any(s is None for s in starts):
             raise SpecificationError(f"no data for {', '.join(c for c, s in zip(month.columns, starts) if s is None)}")
         # from the first month every monthly series has data: a start where only some are observed (e.g. a survey a
-        # month before the growth rates) makes the EM steps ill-conditioned; missing values later are no problem
-        month = month.loc[max(starts):]
+        # month before the growth rates) makes the EM steps ill-conditioned; missing values later are no problem.
+        # full_sample: from the first month any series has data, EM treating the months before the others start as missing
+        month = month.loc[min(starts) if self.full_sample else max(starts):]
         quarter = None
         if self.quarterly:
             quarter = low.frame[list(self.quarterly)].astype(float)
@@ -317,7 +573,7 @@ def _provenance(spec: DynamicFactor, high: Dataset, month: pd.DataFrame, quarter
     return Provenance(
         data_vintages={n: high.variables[n].vintage for n in spec.monthly if n in high.variables},
         spec={"type": "DynamicFactor", "monthly": list(spec.monthly), "quarterly": list(spec.quarterly), "factors": spec.factors,
-              "factor_order": spec.factor_order},
+              "factor_order": spec.factor_order, **({"full_sample": True} if spec.full_sample else {})},
         method={"type": "dynamic factor (EM, Kalman filter)", "iterations": iterations},
         sample=(str(month.index[0]), str(month.index[-1])), nobs=len(month), dropped=0, package_version=__version__,
         data_fingerprint=fingerprint(used), warnings=tuple(caught), converged=iterations < spec.max_iter,
@@ -346,9 +602,15 @@ class FittedDynamicFactor(BackendResult):
 
         raw = self.result.factors.smoothed
         frame = to_axes(raw, pd.PeriodIndex(raw.index, freq="M") if not isinstance(raw.index, pd.PeriodIndex) else raw.index)
-        frame.columns = [f"factor {i + 1}" for i in range(frame.shape[1])]
+        frame.columns = self._factor_labels(frame.shape[1])
         frame.index.name = "time"
         return frame
+
+    def _factor_labels(self, k: int) -> list[str]:
+        """"factor 1", "factor 2"... for a number of factors; the blocks' own names for a block structure."""
+        if isinstance(self.spec.factors, Mapping):
+            return [str(f) for f in self.result.model.factor_names]
+        return [f"factor {i + 1}" for i in range(k)]
 
     @property
     def loadings(self) -> pd.DataFrame:
@@ -357,7 +619,7 @@ class FittedDynamicFactor(BackendResult):
         factor_names = list(self.result.model.factor_names)
         names = [*self.spec.monthly, *self.spec.quarterly]
         rows = {n: [float(params.get(f"loading.{f}->{n}", np.nan)) for f in factor_names] for n in names}
-        return pd.DataFrame.from_dict(rows, orient="index", columns=[f"factor {i + 1}" for i in range(len(factor_names))])
+        return pd.DataFrame.from_dict(rows, orient="index", columns=self._factor_labels(len(factor_names)))
 
     @property
     def stats(self) -> dict[str, float]:
@@ -370,21 +632,42 @@ class FittedDynamicFactor(BackendResult):
             return pd.Period(str(last), freq="M").asfreq("Q").asfreq("M", "e")
         return pd.Period(str(through)).asfreq("M", "e")
 
+    def _after(self, variable: str, frame: pd.DataFrame | pd.Series) -> Any:
+        """The rows of a monthly prediction after ``variable``'s last observation: by quarter for a quarterly series."""
+        frame = frame.copy()
+        frame.index = pd.PeriodIndex(frame.index, freq="M")
+        observed = pd.DataFrame(statsmodels_adapter.original_endog(self.result.model))[variable].dropna()
+        last = pd.Period(str(observed.index[-1]), freq="M") if len(observed) else None
+        if variable in self.spec.quarterly:
+            quarters = frame[np.asarray(frame.index.month) % 3 == 0]
+            quarters.index = quarters.index.asfreq("Q")
+            return quarters[quarters.index > last.asfreq("Q")] if last is not None else quarters
+        return frame[frame.index > last] if last is not None else frame
+
     @api("pymetrix:fitted_dynamic_factor.nowcast")
     def nowcast(self, variable: str, through: Any = None) -> pd.Series:
         """``variable`` for each period after its last observation, through the quarter of the latest month (or
         ``through``): quarterly series by quarter, monthly series by month. Uses all the data (smoothed estimates),
         so it equals the ``after`` value of ``news``."""
         end = self._end_month(through)
-        predicted = self.result.get_prediction(end=end, information_set="smoothed").predicted_mean[variable]
-        predicted.index = pd.PeriodIndex(predicted.index, freq="M")
-        observed = pd.DataFrame(statsmodels_adapter.original_endog(self.result.model))[variable].dropna()
-        last = pd.Period(str(observed.index[-1]), freq="M") if len(observed) else None
-        if variable in self.spec.quarterly:
-            quarters = predicted[np.asarray(predicted.index.month) % 3 == 0]
-            quarters.index = quarters.index.asfreq("Q")
-            return quarters[quarters.index > last.asfreq("Q")] if last is not None else quarters
-        return predicted[predicted.index > last] if last is not None else predicted
+        return self._after(variable, self.result.get_prediction(end=end, information_set="smoothed").predicted_mean[variable])
+
+    @api("pymetrix:fitted_dynamic_factor.nowcast_density")
+    def nowcast_density(self, variable: str, through: Any = None, level: float = 0.9) -> NowcastDensity:
+        """The nowcast (as ``nowcast``) with its standard error and a ``level`` interval: statsmodels' own variance of
+        the smoothed prediction (``get_prediction(...).var_pred_mean``), the uncertainty of the factors and the
+        idiosyncratic terms given all the data. The parameters are taken as known (their estimation error is not in
+        it), so the bands are narrower than the nowcast's error out of sample: check them with a backtest."""
+        end = self._end_month(through)
+        pred = self.result.get_prediction(end=end, information_set="smoothed")
+        mean = pred.predicted_mean
+        j = list(mean.columns).index(variable)
+        var = np.asarray(pred.var_pred_mean, dtype=float)
+        var = var[:, j, j] if var.ndim == 3 else (var[:, j] if var.ndim == 2 else var)
+        frame = pd.DataFrame({"forecast": mean[variable].to_numpy(), "se": np.sqrt(np.clip(var, 0.0, None))}, index=mean.index)
+        frame = self._after(variable, frame)
+        return NowcastDensity(variable, frame["forecast"].rename(variable), frame["se"],
+                              level, "the Kalman smoother's prediction variance (statsmodels), parameters taken as known")
 
     def update(self, low: Dataset | None, high: Dataset) -> FittedDynamicFactor:
         """The same model (parameters unchanged) on newer data: for nowcasts as new figures arrive, and for news."""
@@ -418,11 +701,13 @@ class FittedDynamicFactor(BackendResult):
         return News(variable, label, before, after, details.reset_index(drop=True), revised)
 
     def summary(self) -> Table:
-        notes = [f"Dynamic factor model: {self.spec.factors} factor(s), VAR({self.spec.factor_order}); monthly "
+        notes = [f"Dynamic factor model: {self.spec._describe_factors()}, VAR({self.spec.factor_order}); monthly "
                  f"{', '.join(self.spec.monthly)}" + (f"; quarterly {', '.join(self.spec.quarterly)}" if self.spec.quarterly else ""),
                  f"Log likelihood: {self.result.llf:.3f}",
                  f"EM iterations: {int(self.stats['iterations'])}"
                  + ("" if not self.provenance or self.provenance.converged else " (did not converge)")]
+        if self.spec.full_sample:
+            notes.append("Full sample: each series from its first month, EM treating the months before a series starts as missing")
         return Table.from_frame(self.loadings, title="Factor loadings", notes=notes)
 
     def plot(self) -> Any:
@@ -433,7 +718,7 @@ class FittedDynamicFactor(BackendResult):
         return Figure(tuple(Panel((Line(frame[c], c),), title=c) for c in frame.columns), title="Factors (smoothed)")
 
     def __repr__(self) -> str:
-        return (f"<FittedDynamicFactor: {self.spec.factors} factor(s), {len(self.spec.monthly)} monthly and "
+        return (f"<FittedDynamicFactor: {self.spec._describe_factors()}, {len(self.spec.monthly)} monthly and "
                 f"{len(self.spec.quarterly)} quarterly series>")
 
     def _repr_html_(self) -> str:

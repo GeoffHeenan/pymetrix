@@ -10,7 +10,7 @@ This page is the plan: the pages, the template they follow, how readers reach th
 
 ## The pages
 
-All fifteen are written:
+All sixteen are written:
 
 - [Estimate an equation and test its residuals](../../src/pymetrix/howto/estimate-and-test-an-equation.md)
 - [Load data with Browse series (FRED, IMF, ECB, Eurostat, World Bank)](../../src/pymetrix/howto/load-data-with-browse-series.md)
@@ -27,6 +27,7 @@ All fifteen are written:
 - [Solve a large backward-looking model](../../src/pymetrix/howto/solve-a-large-backward-looking-model.md)
 - [Reconcile national accounts components to a total](../../src/pymetrix/howto/reconcile-components-to-a-total.md)
 - [Translate an EViews program](../../src/pymetrix/howto/translate-an-eviews-program.md) (the `pymetrix-eviews` plugin)
+- [Nowcast GDP](../../src/pymetrix/howto/nowcast-gdp.md)
 
 The list, by priority: the tasks most readers meet first, then those of one audience. Audiences: **new** (new to
 pymetrix and to econometrics software), **EViews** (experienced EViews users), **IRIS/Dynare** (MATLAB users of
@@ -49,6 +50,7 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 13 | Solve a large backward-looking model | forecasters, EViews | Model → Solution → Solve model… | written |
 | 14 | Reconcile national accounts components to a total | forecasters | Data → Transform → Reconcile components… | written |
 | 15 | Translate an EViews program (the `pymetrix-eviews` plugin) | EViews | File → Translate EViews program… | written |
+| 16 | Nowcast GDP | forecasters | Estimate → Mixed frequency → Dynamic factor model (nowcasting)… | written |
 
 Notes on the list:
 
@@ -60,6 +62,10 @@ Notes on the list:
 - **Solve a large model (13)** was written before the template, as `docs/solving-large-models.md`, with a help
   topic of its own that summarised it (`large-model-solution`). It now has the template's sections and lives beside
   the others; the summary topic is gone, and the help shows the page itself (`howto-solve-a-large-backward-looking-model`).
+- **Nowcast GDP (16) is added** with the nowcasting models' bands and block factors: the data as known on a day,
+  the factor model with global, real and survey blocks, the nowcast with its interval, and the news of the next
+  figures. Its news step is typed in View → Immediate, since no dialog updates a model with newer data yet. The
+  nowcast backtest by release day and the tracking chart through the quarter will extend it; its Pitfalls say so.
 - **Translate an EViews program (15) is added**, for EViews users with programs. Its task is a plugin's
   (`pymetrix-eviews`), but the page is here, in the core package, with the others: the reader who needs it most is the
   one who does not know the plugin exists, and finds the page in Help → How do I… or with Ctrl+K before installing

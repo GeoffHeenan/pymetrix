@@ -1367,6 +1367,7 @@ Weights are positive; a component that should not move goes in `fixed`.
 ```python
 m = MIDAS("gdp ~ ip", lags=12, weights="exp_almon").fit(quarterly, monthly)
 m.weights["ip"]; m.nowcast(quarterly, monthly)        # includes quarters past the GDP data
+m.nowcast_density(quarterly, monthly).to_frame()       # with standard errors and 90% intervals
 MIDAS("gdp ~ ip", lags=12, high_lag=2)                 # as if only each quarter's first month were known
 ```
 
@@ -1384,9 +1385,16 @@ realign(known)                           # each series moved so its last value i
 
 bridge = Bridge("gy ~ gr + pmi").fit(quarterly, monthly)          # indicators averaged within quarters
 bridge.nowcast(quarterly, known)                                  # 2025Q1, months completed by AR forecasts
+bridge.nowcast_density(quarterly, known)                          # with its standard error and 90% interval
 
 dfm = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"]).fit(quarterly, known)
 dfm.nowcast("gy"); dfm.factors; dfm.loadings
+band = dfm.nowcast_density("gy", level=0.9)                       # forecast, se, lower, upper
+band.crps(outturn); band.log_score(outturn)                       # once GDP is out (a Series by quarter, or a number)
+blocks = {"gr": ["Global", "Real"], "gip": ["Global", "Real"], "gemp": ["Global", "Real"],
+          "pmi": ["Global", "Soft"], "gy": ["Global", "Real"]}
+DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"], factors=blocks)  # global and block factors
+DynamicFactor(monthly=["gr", "pmi"], quarterly=["gy"], full_sample=True)  # each series from its first month
 later = dfm.update(quarterly, monthly.as_of("2025-04-15"))        # same model, newer data
 later.news(dfm, "gy").by_series                                   # how each series' new figures moved it
 
@@ -1408,8 +1416,23 @@ fill them by autoregressions (bridge equations), or realign the series (MIDAS wo
 on realigned data). The dynamic factor model is statsmodels' `DynamicFactorMQ`
 (Bańbura and Modugno; quarterly series as in Mariano and Murasawa); series must be
 stationary, so transform them first. Its news adds up exactly to the change in the
-nowcast between two data sets. The tools stop there: tracking a nowcast through a
-quarter or scoring nowcasts by horizon is left to the user (`backtest` helps).
+nowcast between two data sets. `factors` is a number of common factors or a dict of
+each series' blocks (statsmodels' convention); every series needs at least one. The
+sample starts when every monthly series has data; `full_sample=True` keeps each
+series' whole history, the months before a series starts treated as missing.
+
+Each model's `nowcast_density` gives the nowcast with its standard error, an interval
+(`level`, 90% by default) and, against the outturn, `log_score`, `crps`, `pit` and
+`scores`. The factor model's variance is the Kalman smoother's (statsmodels'
+`get_prediction(...).var_pred_mean`), with the parameters taken as known. The
+bridge's is the equation's forecast variance plus the uncertainty of the months
+filled by AR forecasts, by the delta method (exact for a linear equation); the AR
+coefficients are taken as known. MIDAS's is least squares' prediction variance for
+U-MIDAS, the delta method for parametric weights, and with AR terms the errors of
+earlier nowcasts carry through. Task page: [Nowcast GDP](../src/pymetrix/howto/nowcast-gdp.md).
+Tracking a nowcast through a quarter and scoring nowcasts by release day are
+coming; until then loop over days with `as_of`, `update` and `nowcast_density`.
+Known gaps: [Nowcasting](known-gaps.md#nowcasting).
 **Estimate → Mixed frequency → Bridge equation…** and **Estimate → Mixed frequency → Dynamic factor model (nowcasting)…** in the app,
 and in the same menu the data tools: **Ragged edge…**, **Data as known on a day…**, **Fill the ragged edge…**
 (`known.fill_edge(lags=2)`), **Realign the ragged edge…** (`known.realign()`) and **Combine nowcasts…**

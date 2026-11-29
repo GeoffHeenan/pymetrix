@@ -19,6 +19,32 @@ def _datasets(session: Session, *names: str) -> list[str]:
     return [f"no dataset named {n!r}" for n in names if n and n not in session.objects]
 
 
+def _blocks(text: str) -> dict[str, list[str]]:
+    """``"Global: a, b; Soft: c"`` -> {"Global": ["a", "b"], "Soft": ["c"]}; empty -> {} (common factors)."""
+    out: dict[str, list[str]] = {}
+    for part in (p.strip() for p in text.split(";")):
+        if part:
+            block, _, series = part.partition(":")
+            out.setdefault(block.strip(), []).extend(_names(series))
+    return out
+
+
+def _block_errors(text: str, names: list[str]) -> list[str]:
+    errors = []
+    for part in (p.strip() for p in text.split(";")):
+        block, colon, series = (p.strip() for p in part.partition(":"))
+        if part and (not colon or not block or not _names(series)):
+            errors.append(f"write each factor block as name: series, e.g. Real: gr, gip; not {part!r}")
+    blocks = _blocks(text)
+    if errors or not blocks:
+        return errors
+    errors += [f"block {b}: {n} is not one of the model's series" for b, ns in blocks.items() for n in ns if n not in names]
+    unplaced = [n for n in names if not any(n in ns for ns in blocks.values())]
+    if unplaced:
+        errors.append(f"put every series in at least one factor block: {', '.join(unplaced)} in none")
+    return errors
+
+
 @command(menu="Estimate/Bridge equation...")
 @dataclass(frozen=True)
 class FitBridge(Command):
@@ -74,8 +100,18 @@ class FitDynamicFactor(Command):
     series that end in different months (the ragged edge) are used as they are.
 
     Series must be stationary: growth rates or surveys (make them with Data > Generate series). The result's
-    nowcast("gy") gives the quarters after the last quarterly figure; update() puts newer data through the same
-    model, and news() shows how each new figure moved the nowcast.
+    nowcast("gy") gives the quarters after the last quarterly figure, and nowcast_density("gy") the same with its
+    standard error and a 90% interval; update() puts newer data through the same model, and news() shows how each
+    new figure moved the nowcast.
+
+    Factors are common to every series. Factor blocks give a block structure instead, as central banks' nowcasting
+    models have: each block is a factor that loads on the series listed after it, e.g. Global: gr, gip, gemp, pmi,
+    gy; Real: gr, gip, gemp, gy; Soft: pmi (a global factor, and one each for the hard data and the survey). Every
+    series must be in at least one block; with blocks, Factors is not used.
+
+    The sample starts in the first month every monthly series has data. Tick Keep each series' full history (under
+    Advanced) for series that start at very different dates: the sample then starts with the earliest, and the
+    months before the others start are treated as missing.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("midas", "state-space")
@@ -87,17 +123,28 @@ class FitDynamicFactor(Command):
     factors: Annotated[int, Widget("number", min=1, max=5, help="number of common factors; one often captures the business cycle, more fit better but are harder to read")] = 1
     factor_order: Annotated[int, Widget("number", min=1, max=6, help="lags in the VAR the factors follow; more lags give richer dynamics at the cost of parameters")] = 2
     name: str = "dfm"
+    blocks: Annotated[str, Widget("text", help="block: series; block: series, e.g. Global: gr, gip, gemp, pmi, gy; Real: gr, gip, gemp, gy; "
+                                               "Soft: pmi. Each block is a factor loading on the series listed; empty = Factors common factors")] = ""
+    full_sample: Annotated[bool, Widget("checkbox", advanced=True, help="start the sample in the first month any series has data, "
+                                                                       "the months before the others start treated as missing")] = False
 
     def _spec(self) -> Any:
         from ..nowcast import DynamicFactor
 
-        return DynamicFactor(tuple(_names(self.monthly)), tuple(_names(self.quarterly)), self.factors, self.factor_order)
+        blocks = _blocks(self.blocks)
+        factors: Any = self.factors
+        if blocks:
+            factors = {n: [b for b, names in blocks.items() if n in names] for n in [*_names(self.monthly), *_names(self.quarterly)]}
+        if self.full_sample:
+            return DynamicFactor(tuple(_names(self.monthly)), tuple(_names(self.quarterly)), factors, self.factor_order, full_sample=True)
+        return DynamicFactor(tuple(_names(self.monthly)), tuple(_names(self.quarterly)), factors, self.factor_order)
 
     def validate(self, session: Session) -> list[str]:
         errors = _datasets(session, self.high, self.low)
         if _names(self.quarterly) and not self.low:
             errors.append("choose the quarterly data for the quarterly series")
-        return errors + ([] if _names(self.monthly) else ["give the monthly series"])
+        errors += [] if _names(self.monthly) else ["give the monthly series"]
+        return errors + _block_errors(self.blocks, [*_names(self.monthly), *_names(self.quarterly)])
 
     def to_call(self) -> Any:
         from ..calls import make_call

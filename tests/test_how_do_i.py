@@ -11,7 +11,8 @@ by hand; the seasonal factors against the pattern the series was made from and s
 impact multiplier against 1 / (1 - c(2)) and its program's estimates against least squares by NumPy; the AR(1)
 backtest against forecasts made by hand at each origin; the reconciliation against the same constrained least-squares
 problem solved through its KKT system; the translated EViews program's equation against least squares by NumPy on
-the CSV file."""
+the CSV file; the factor model with blocks against statsmodels' DynamicFactorMQ called directly, and its nowcast's
+interval against statsmodels' conf_int."""
 
 from __future__ import annotations
 
@@ -147,7 +148,8 @@ def _ran(ran: dict, stem: str) -> dict:
 ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estimate-a-var", "bring-in-an-iris-or-dynare-model",
          "run-a-forecast-round", "save-and-share-a-project", "cointegration-in-a-short-sample", "seasonally-adjust-a-series",
          "bring-in-an-eviews-model", "run-a-script-in-the-app", "make-a-report", "check-a-forecasts-record",
-         "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program"]
+         "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program",
+         "nowcast-gdp"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -657,6 +659,41 @@ def test_the_eviews_pages_dialogs(ran):
     panel.deleteLater()
 
 
+def test_nowcast_gdp(ran):
+    """The block factor model against statsmodels' DynamicFactorMQ called directly on the same data and blocks, and
+    the band against its own prediction interval."""
+    from statsmodels.tsa.statespace.dynamic_factor_mq import DynamicFactorMQ
+
+    text = _flat(PAGES["nowcast-gdp"].text)
+    s = ran["nowcast-gdp"]
+    dfm, band, news, april = s["dfm"], s["band"], s["news"], s["april"]
+    frame = band.to_frame().round(2)
+    assert list(frame.index.astype(str)) == ["2025Q1"]
+    assert tuple(frame.iloc[0]) == (8.19, 3.01, 3.25, 13.13) and "2025Q1: 8.19, standard error 3.01" in text
+    assert "90% interval 3.25 to 13.13" in text and "interval from 3.25 to 13.13" in text
+    assert (round(news.before, 2), round(news.after, 2), round(news.after - news.before, 2)) == (8.19, 3.85, -4.34)
+    assert "8.19 before, 3.85 after" in text and "3.85 - 8.19 = -4.34" in text and news.revisions == 0
+    by_series = news.by_series.round(2).to_dict()
+    assert by_series == {"gr": -1.78, "gip": -1.57, "pmi": -1.02, "gemp": 0.02}
+    assert "gr -1.78, gip -1.57, pmi -1.02, gemp +0.02" in text
+    later = april.nowcast_density("gy").to_frame().round(2).iloc[0]
+    assert (later["se"], later["lower"], later["upper"]) == (2.66, -0.52, 8.22)
+    assert "standard error 2.66, interval -0.52 to 8.22" in text and "2.66 in April against 3.01 in February" in text
+    blocks = s["blocks"]
+    month = s["feb"].frame[["gr", "gip", "gemp", "pmi"]].loc["2000-02":]
+    direct = DynamicFactorMQ(month, endog_quarterly=s["data"].frame[["gy"]], factors=blocks, factor_orders=2,
+                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500)
+    np.testing.assert_allclose(dfm.result.params.to_numpy(), direct.params.to_numpy(), rtol=1e-8)
+    interval = direct.get_prediction(end="2025-03", information_set="smoothed").conf_int(alpha=0.1).iloc[-1]
+    np.testing.assert_allclose([band.lower.iloc[0], band.upper.iloc[0]], [interval["lower gy"], interval["upper gy"]], rtol=1e-8)
+    assert np.isnan(dfm.loadings.loc["pmi", "Real"]) and np.isnan(dfm.loadings.loc["gip", "Soft"])
+    assert "February 2000" in text and str(dfm.provenance.sample[0]) == "2000-02"
+    from pymetrix.views import sections
+
+    assert {"Summary", "Factors", "Nowcast"} <= {t for t, _ in sections(dfm)}
+    assert [t for t, _ in sections(news)] == ["News", "By series"]
+
+
 # -- the steps in the app: the dialogs' commands, with the fields as the page names them ------------------------------
 
 # Each step: the command, the page's "Label: value" for each field (labels as the dialog shows them; True for a box the
@@ -765,6 +802,20 @@ STEPS = {
                        "Low-frequency totals": "annual", "Components held fixed": "gov", "Method": "Denton (proportional)",
                        "Conversion": "Sum (flows)", "Save as": "rec"}, {}),
     ],
+    "nowcast-gdp": [
+        ("LoadExample", {"Example dataset": "sample_macro", "Save as": "data"}, {}),
+        ("LoadExample", {"Example dataset": "sample_monthly", "Save as": "monthly"}, {}),
+        ("DeriveSeries", {"Data": "data", "New series name": "gy", "Formula": "400*dlog(y)"}, {}),
+        ("DeriveSeries", {"Data": "monthly", "New series name": "gr", "Formula": "1200*dlog(retail)"}, {}),
+        ("DeriveSeries", {"Data": "monthly", "New series name": "gip", "Formula": "1200*dlog(ip)"}, {}),
+        ("DeriveSeries", {"Data": "monthly", "New series name": "gemp", "Formula": "1200*dlog(emp)"}, {}),
+        ("DataAsOf", {"On the day": "2025-02-15", "Data": "monthly", "Save as": "feb"}, {}),
+        ("FitDynamicFactor", {"Monthly series": "gr, gip, gemp, pmi", "Monthly data": "feb", "Quarterly series": "gy",
+                              "Quarterly data": "data", "Save as": "dfm",
+                              "Factor blocks": "Global: gr, gip, gemp, pmi, gy; Real: gr, gip, gemp, gy; Soft: pmi"}, {}),
+        ("DataAsOf", {"On the day": "2025-04-15", "Data": "monthly", "Save as": "apr"}, {}),
+        ("@news", {}, {}),
+    ],
     "translate-an-eviews-program": [
         ("TranslateEViewsProgram", {"Program": "{folder}/consumption.prg", "Workfile data": "{folder}/macro.csv",
                                     "Date column": "obs", "Frequency": "Quarterly"}, {}),
@@ -802,6 +853,11 @@ def _first_block(session, code, folder):  # File → New script, the first block
     session.run_code(_code(PAGES["solve-a-large-backward-looking-model"].text)[0], "editor")
 
 
+def _news(session, code, folder):  # View → Immediate: the two lines typed
+    session.run_code("april = dfm.update(data, apr)")
+    session.run_code('news = april.news(dfm, "gy")')
+
+
 def _run_as_steps(session, code, folder):  # the EViews translation panel's Run as steps
     from pymetrix_eviews.app import translations
 
@@ -810,7 +866,7 @@ def _run_as_steps(session, code, folder):  # the EViews translation panel's Run 
 
 
 RAW = {"@typed": _typed, "@model_editor": _model_editor, "@outline": _outline, "@first_block": _first_block,
-       "@run_as_steps": _run_as_steps}
+       "@run_as_steps": _run_as_steps, "@news": _news}
 
 
 def _value(spec, shown):

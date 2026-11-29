@@ -23,12 +23,38 @@
   fitted probabilities back) or makes new pseudo-random ones from `seed=`.
 - **Scrambled Halton and Sobol draws for the mixed logit:** `draw_type="scrambled_halton"` or `"sobol"`
   (scipy.stats.qmc, scrambled from `seed`); the default stays the unscrambled Halton sequence.
+- **Nowcasts with bands.** `FittedDynamicFactor.nowcast_density(variable)`, `FittedBridge.nowcast_density(low, high)`
+  and `FittedMIDAS.nowcast_density(low, high)` give a `NowcastDensity`: the nowcast (the same numbers as `nowcast`),
+  its standard error, a 90% interval (`level=`), and `log_score`, `crps`, `pit` and `scores` against the outturn.
+  The factor model's variance is statsmodels' own for the smoothed prediction (equal to `DynamicFactorMQ`'s
+  `get_prediction(...).var_pred_mean` to 1e-10); the bridge's adds, to the equation's forecast variance (equal to
+  statsmodels OLS `get_prediction`'s `se_obs` when no month is filled), the uncertainty of the months filled by AR
+  forecasts, by the delta method, correlated across months and indicators; MIDAS's is least squares' prediction
+  variance for U-MIDAS (equal to OLS `get_prediction`), the delta method for the parametric weights, with the
+  errors of earlier nowcasts carried through AR terms. The factor model's window has a Nowcast tab.
+- **Block factors in the dynamic factor model**, documented and checked: `DynamicFactor(..., factors={series:
+  [blocks]})`, as statsmodels takes them (a global factor and real, soft or labour blocks); every series needs a
+  block, and the summary, loadings and factors name the blocks. Estimate → Mixed frequency → Dynamic factor model
+  (nowcasting)… has Factor blocks (`Global: gr, gip, pmi, gy; Real: gr, gip, gy; Soft: pmi`). Equal to
+  `DynamicFactorMQ` called with the same blocks.
+- **The factor model's full sample**: `DynamicFactor(..., full_sample=True)` (Keep each series' full history, under
+  Advanced) starts the sample in the first month any series has data, EM treating the months before the others
+  start as missing, instead of the first month every series has data (still the default).
+- **How do I… Nowcast GDP**: the data as known on a day, the factor model with blocks, the nowcast with its band and
+  the news of the next figures.
+- **Known gaps** has a Nowcasting section.
 
 ### Faster
 
 - **The panel (Chamberlain) conditional logit's recursion** runs in numpy, over every group and subset size at once
   and in log space, in place of a pure-Python loop: long groups are many times faster, and the numbers are the old
   recursion's to about 1e-12.
+
+### Fixed
+
+- `FittedBridge.provenance` was defined twice; the later definition (which failed for an equation without
+  provenance) is gone, and the documented one, which returns None then, is kept.
+
 
 ## 0.1.0a22: microeconometrics, forecast uncertainty, survival and inference (29 November 2026)
 
