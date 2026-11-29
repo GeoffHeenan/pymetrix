@@ -22,6 +22,15 @@
   did not see is a `SpecificationError` naming it; an `fe()` level gives a missing value (`unseen="nan"`, the default)
   or an error (`unseen="raise"`). Dynamic forecasts work for such equations when they are linear in the target's lags.
   Fits made before this change have no levels kept: estimate them again to predict.
+- **Backtests of Logit and Probit probability forecasts.** `backtest` (Forecast → Backtest…) of a logit or probit
+  equation used to fail; it now forecasts the event's probability at each origin from the re-estimated equation and
+  the regressors in each target period. Each row has the log score of what happened (`density` is
+  `"probability"`), its squared error is the Brier score, so the Diebold-Mariano test with squared loss compares
+  Brier scores. New `Backtest` methods: `probability_scores` (Brier, the base rate's, the Brier skill score, log
+  score, ROC area by variable and horizon; equal to `binary_scores` on the same forecasts) and `probability_accuracy`,
+  `calibration` and `calibration_table` (equal-width bins: count, mean forecast, share of events) and
+  `plot_calibration` (the reliability diagram). The result window gains Probability scores, Calibration and
+  Reliability tabs for such backtests.
 
 - **Heterogeneous-agent models: a new plugin, `pymetrix-ha`** (`packages/pymetrix-ha`, 0.1.0a1; `pymetrix[ha]`, not in
   `[all]`: it brings numba). It wraps sequence-jacobian 1.0 (Auclert, Bardóczy, Rognlie and Straub 2021), phase 1 of

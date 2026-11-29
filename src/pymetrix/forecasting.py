@@ -460,10 +460,32 @@ def _refit(fitted: Any, window: int | None = None) -> Callable[[Any, Any], Any]:
     raise TypeError("backtest needs a fitted equation or VAR, a specification with fit(data, span=...), or a function (data, origin) -> fit")
 
 
+def _probability_fit(fit: Any) -> bool:
+    """A logit or probit equation's fit: its forecasts are probabilities of a 0/1 outcome."""
+    from .estimation import FittedEquation
+    from .estimation.families import Logit, Probit
+
+    return isinstance(fit, FittedEquation) and isinstance(fit.equation.family, (Logit, Probit)) and "limited" not in fit.extra
+
+
+def _probability_row(actual: float, p: float) -> dict[str, Any]:
+    """A probability forecast's scores against the 0/1 outcome: the log score (the log of the probability given to what
+    happened) and the Brier score, the squared error, which is the CRPS of the Bernoulli distribution."""
+    out: dict[str, Any] = {"density": "probability", "log score": np.nan, "crps": np.nan, "pit": np.nan}
+    if np.isfinite(actual) and np.isfinite(p):
+        with np.errstate(divide="ignore"):
+            out["log score"] = float(np.log(p if actual == 1 else 1 - p))
+    return out
+
+
 def _forecast_parts(fit: Any, data: Dataset, span: tuple[str, str], variable: str | None) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame] | None]:
     """A fit's forecasts over ``span``: the point forecasts (a column per variable), their predictive standard
     deviations (missing where the forecast gives none), and, for fits that simulate (``predictive_draws``),
     each variable's draws (periods x draws)."""
+    if _probability_fit(fit):  # a logit or probit: the probability of the event, from the regressors in each period
+        name = variable or fit.dependent or "forecast"
+        p = fit.predict(data, span)
+        return pd.DataFrame({name: p}), pd.DataFrame({name: np.nan}, index=p.index), None
     if hasattr(fit, "predictive_draws"):
         periods, paths = fit.predictive_draws(data, span)
         names = list(fit.variables)
@@ -687,6 +709,89 @@ class Backtest:
         return Table(["n", "log score", "CRPS", "in 50%", "in 90%"], rows, index=[f"{v}, h={h}" for v, h in frame.index],
                      title=f"Density forecast scores{': ' + self.label if self.label else ''}", notes=notes)
 
+    def _is_probability(self) -> bool:
+        return "density" in self.errors.columns and len(self.errors) > 0 and bool(self.errors["density"].eq("probability").all())
+
+    def _probabilities(self, variables: Sequence[str] | None = None) -> pd.DataFrame:
+        if not self._is_probability():
+            raise SpecificationError(f"{self.label or 'these forecasts'} are not probability forecasts (a logit or probit "
+                                     "equation's backtest)")
+        e = self.errors.dropna(subset=["actual", "forecast"])
+        return e[e["variable"].isin(variables)] if variables else e
+
+    def probability_scores(self, variables: Sequence[str] | None = None) -> pd.DataFrame:
+        """A logit or probit backtest's scores by variable and horizon: n, the share of events, the Brier score (lower
+        is better) and the base rate's (the share of events in the outcomes, forecast every time), the Brier skill
+        score (1 - Brier / base rate's; above 0 beats it), the average log score (higher is better) and the ROC area."""
+        from .stats.evaluation import roc_auc
+
+        e = self._probabilities(variables)
+        rows = {}
+        for (v, h), g in e.groupby(["variable", "horizon"]):
+            p, y = g["forecast"].to_numpy(float), g["actual"].to_numpy(float)
+            brier = float(np.mean((p - y) ** 2))
+            base = float(np.mean((y.mean() - y) ** 2))
+            both = bool(np.any(y == 1) and np.any(y == 0))
+            rows[(v, h)] = {"n": len(y), "share of events": float(y.mean()), "Brier": brier, "Brier (base rate)": base,
+                            "Brier skill": 1 - brier / base if base > 0 else np.nan, "log score": float(g["log score"].mean()),
+                            "ROC area": roc_auc(p, y) if both else np.nan}
+        out = pd.DataFrame.from_dict(rows, orient="index")
+        out.index = pd.MultiIndex.from_tuples(list(rows), names=["variable", "horizon"]) if rows else out.index
+        return out
+
+    def probability_accuracy(self, variables: Sequence[str] | None = None) -> Table:
+        """``probability_scores`` as a table."""
+        frame = self.probability_scores(variables)
+        columns = list(frame.columns)
+        rows = [[int(r["n"]), *[r[c] for c in columns[1:]]] for _, r in frame.iterrows()]
+        return Table(columns, rows, index=[f"{v}, h={h}" for v, h in frame.index],
+                     title=f"Probability forecast scores{': ' + self.label if self.label else ''}",
+                     notes=["Brier: the mean squared difference between probability and outcome, lower is better; the base rate "
+                            "forecasts the share of events every time (known only afterwards). Brier skill above 0 beats it. "
+                            "Log score: the average log probability given to what happened, higher is better. ROC area: 0.5 is "
+                            "no skill."])
+
+    def calibration(self, variable: str | None = None, horizon: int = 1, bins: int = 10) -> pd.DataFrame:
+        """The reliability of the probability forecasts at ``horizon``: the forecasts put in ``bins`` equal-width bins
+        of probability, with each bin's count, average forecast and share of events (they match for well-calibrated
+        forecasts)."""
+        e = self._probabilities([variable] if variable else None)
+        e = e[e["horizon"] == int(horizon)]
+        if e.empty:
+            raise NotFoundError(f"no probability forecasts at horizon {horizon} in {self.label or 'this backtest'}")
+        edges = np.linspace(0, 1, int(bins) + 1)
+        which = np.clip(np.digitize(e["forecast"].to_numpy(float), edges[1:-1]), 0, int(bins) - 1)
+        g = e.groupby(which)
+        out = pd.DataFrame({"from": edges[:-1], "to": edges[1:]})
+        out["n"] = g.size().reindex(range(int(bins)), fill_value=0).to_numpy()
+        out["mean forecast"] = g["forecast"].mean().reindex(range(int(bins))).to_numpy()
+        out["share of events"] = g["actual"].mean().reindex(range(int(bins))).to_numpy()
+        return out
+
+    def calibration_table(self, variable: str | None = None, horizon: int = 1, bins: int = 10) -> Table:
+        """``calibration`` as a table, the empty bins left out."""
+        frame = self.calibration(variable, horizon, bins)
+        frame = frame[frame["n"] > 0]
+        rows = [[int(r["n"]), r["mean forecast"], r["share of events"]] for _, r in frame.iterrows()]
+        return Table(["n", "mean forecast", "share of events"], rows, index=[f"{a:.1f}-{b:.1f}" for a, b in zip(frame["from"], frame["to"])],
+                     title=f"Calibration of the probability forecasts, h={horizon}",
+                     notes=["Well-calibrated forecasts: the share of events in each bin is close to its mean forecast."])
+
+    def plot_calibration(self, variable: str | None = None, horizon: int = 1, bins: int = 10) -> Any:
+        """The reliability diagram: each bin's share of events against its mean forecast, with the diagonal of
+        perfect calibration."""
+        from .figures import Figure, Line, Panel, Scatter
+
+        frame = self.calibration(variable, horizon, bins)
+        frame = frame[frame["n"] > 0]
+        x = pd.Series(frame["mean forecast"].to_numpy(float), name="mean forecast")
+        y = pd.Series(frame["share of events"].to_numpy(float), name="share of events")
+        diagonal = pd.Series([0.0, 1.0], index=[0.0, 1.0])
+        return Figure((Panel((Line(diagonal, "perfect calibration", style="--"), Scatter(x, y, "share of events")),
+                             title=f"Reliability diagram, h={horizon} ({int(frame['n'].sum())} forecasts)",
+                             xlabel="forecast probability", ylabel="share of events"),),
+                      width=5.0, height=4.5)
+
     def pit(self, variable: str, horizon: int = 1) -> pd.Series:
         """The probability integral transforms of the forecasts of ``variable`` at ``horizon``, by target period."""
         if not self._has_density():
@@ -797,7 +902,11 @@ def backtest(fitted: Any, data: Dataset, origins: tuple[Any, Any], horizon: int 
 
     Each forecast keeps its predictive standard deviation (``sd``) and its density is scored against the outcome
     (``log score``, ``crps``, ``pit``): as a normal, or from the simulated draws of fits that make them (Bayesian
-    VARs). See ``density_scores`` and ``evaluation``."""
+    VARs). See ``density_scores`` and ``evaluation``.
+
+    A logit or probit equation forecasts the probability of the event from its regressors in each target period (so
+    lag them for genuine forecasts): each row's ``log score`` is the log of the probability given to what happened, and
+    its squared error the Brier score. See ``probability_scores``, ``calibration`` and ``plot_calibration``."""
     if data.time_axis is None:
         raise SpecificationError("backtests need time-series data")
     if horizon < 1:
@@ -823,6 +932,7 @@ def backtest(fitted: Any, data: Dataset, origins: tuple[Any, Any], horizon: int 
         fits[str(origin)] = fit
         span = (str(origin + 1), str(origin + horizon))
         means, sds, draws = _forecast_parts(fit, d, span, variable)
+        probability = _probability_fit(fit)
         for v in _variables(means):
             for period, value in means[v].items():
                 h = (period - origin).n
@@ -830,7 +940,8 @@ def backtest(fitted: Any, data: Dataset, origins: tuple[Any, Any], horizon: int 
                 sd = float(sds[v].get(period, np.nan)) if v in sds.columns else np.nan
                 row = {"origin": str(origin), "target": period, "horizon": h, "variable": v, "forecast": float(value),
                        "actual": actual, "error": float(actual - value), "sd": sd}
-                row.update(_density_row(actual, float(value), sd, None if draws is None else draws[v].loc[period].to_numpy(float)))
+                row.update(_probability_row(actual, float(value)) if probability else
+                           _density_row(actual, float(value), sd, None if draws is None else draws[v].loc[period].to_numpy(float)))
                 rows.append(row)
     from ._capture import data_fingerprint
     from ._version import __version__

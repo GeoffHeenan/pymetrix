@@ -303,3 +303,69 @@ def test_the_forecast_dialog_passes_the_new_options_and_replays():
     pd.testing.assert_frame_equal(ns["f"].frame, by_api.frame)
     s.run_code("var = VAR(['c', 'y'], lags=1).fit(data)")
     assert any("take no uncertainty" in p for p in Forecast("var", "2019Q1", "2019Q4", uncertainty="simulation").validate(s))
+
+
+# backtests of probability forecasts
+
+
+def _binary_data(seed=2, n=200):
+    rng = np.random.default_rng(seed)
+    idx = pd.period_range("1970Q1", periods=n, freq="Q")
+    x = rng.normal(size=n)
+    p = 1 / (1 + np.exp(-(-0.5 + 1.5 * np.r_[0, x[:-1]])))
+    y = (rng.uniform(size=n) < p).astype(float)
+    return Dataset.from_frame(pd.DataFrame({"rec": y, "x": x}, index=idx))
+
+
+@pytest.mark.parametrize("family", ["Logit", "Probit"])
+def test_backtest_of_probability_forecasts(family):
+    import pymetrix
+    from pymetrix import ML
+    from pymetrix.stats import binary_scores
+    from pymetrix.stats.evaluation import binary_log_score, brier_score, roc_auc
+    from pymetrix.views import view_sections
+
+    data = _binary_data()
+    fit = Equation("rec ~ x[-1]", family=getattr(pymetrix, family)()).fit(data, span=("1970Q2", "2005Q4"), method=ML())
+    bt = backtest(fit, data, ("2006Q1", "2019Q3"), horizon=2)
+    assert bt.errors["density"].eq("probability").all() and not bt._has_density()
+    one = bt.errors[bt.errors["horizon"] == 1]
+    # the forecast at each origin is the refitted equation's probability
+    refit = Equation("rec ~ x[-1]", family=getattr(pymetrix, family)()).fit(data, span=("1970Q2", "2010Q2"), method=ML())
+    row = one[one["origin"] == "2010Q2"].iloc[0]
+    assert row["forecast"] == pytest.approx(refit.predict(data, ("2010Q3", "2010Q3")).iloc[0])
+    scores = bt.probability_scores()
+    p, y = one["forecast"], one["actual"]
+    assert scores.loc[("rec", 1), "Brier"] == pytest.approx(brier_score(p, y))
+    assert scores.loc[("rec", 1), "log score"] == pytest.approx(binary_log_score(p, y))
+    assert scores.loc[("rec", 1), "ROC area"] == pytest.approx(roc_auc(p, y))
+    assert scores.loc[("rec", 1), "n"] == len(one) == 55
+    table = dict(binary_scores(p, y).rows)
+    assert scores.loc[("rec", 1), "Brier (base rate)"] == pytest.approx(table["Brier score of the base rate"])
+    assert bt.losses("rec", 1, "squared").mean() == pytest.approx(brier_score(p, y))  # Diebold-Mariano on Brier scores
+    cal = bt.calibration("rec", 1, bins=5)
+    assert cal["n"].sum() == len(one) and list(cal["from"]) == pytest.approx([0, 0.2, 0.4, 0.6, 0.8])
+    inside = one[(one["forecast"] >= 0.4) & (one["forecast"] < 0.6)]
+    assert cal.loc[2, "n"] == len(inside) and cal.loc[2, "share of events"] == pytest.approx(inside["actual"].mean())
+    titles = [t for t, _ in view_sections(bt)]
+    assert {"Probability scores", "Calibration", "Reliability"} <= set(titles) and "PIT" not in titles
+    assert bt.plot_calibration(horizon=2) is not None
+
+
+def test_regression_backtests_have_no_probability_views():
+    macro = Dataset.example("sample_macro")
+    bt = backtest(Equation("c ~ y").fit(macro), macro, ("2018Q1", "2019Q4"), horizon=1)
+    with pytest.raises(SpecificationError, match="not probability forecasts"):
+        bt.probability_scores()
+
+
+def test_backtest_dialog_with_a_logit():
+    from pymetrix.commands import RunBacktest, Session
+
+    s = Session()
+    s.objects["data"] = _binary_data()
+    s.run_code("fit = Equation('rec ~ x[-1]', family=Logit()).fit(data, span=('1970Q2', '2005Q4'), method=ML())")
+    s.run(RunBacktest("fit", "2006Q1", "2010Q4", horizon=1, name="bt"))
+    by_api = backtest(s["fit"], s["data"], ("2006Q1", "2010Q4"), horizon=1, label="fit")
+    pd.testing.assert_frame_equal(s["bt"].errors, by_api.errors)
+    assert s["bt"].errors["density"].eq("probability").all()

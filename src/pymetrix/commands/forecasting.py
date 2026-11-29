@@ -209,6 +209,10 @@ class RunBacktest(Command):
     For a real-time backtest, give Vintages: for each origin, the dataset as it was then (origin=dataset, separated by
     commas, one for every origin from Start to End). The model is then re-estimated and forecast from the data
     available at each origin, while the errors are still measured against the latest release (Data).
+
+    A logit or probit equation's forecasts are probabilities of the event, from its regressors in each target period
+    (lag them for genuine forecasts): the result adds their Brier and log scores, a calibration table and a
+    reliability diagram.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS

@@ -522,7 +522,8 @@ blocking you, say so: that is how priorities get set.
 - **Forecasting** (chapter by chapter in the [forecasting course pack](../examples/forecasting/README.md)) follows
   Elliott and Timmermann's chapters on evaluation, combination, model averaging, asymmetric losses, binary forecasts,
   exponential smoothing and conditional forecasts, with these limits:
-  - no backtests of probability forecasts: score Logit and Probit predictions with `binary_scores`;
+  - backtests of Logit and Probit probability forecasts use the regressors' values in each target period (lag them
+    for genuine forecasts; no forecasts of the regressors), and their calibration is by equal-width bins only;
   - dynamic forecasts from plain regressions that are not linear in the target's lags (`dlog(c) ~ dlog(c)[-1]`) have
     simulated standard errors, and backtests score their density as a normal with them, not from the draws;
   - Bayesian model averaging takes up to 15 candidates, with the g-prior only;
