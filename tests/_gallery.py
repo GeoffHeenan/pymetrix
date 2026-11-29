@@ -544,6 +544,8 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "FittedCausalForest": lambda: __import__("pymetrix").causal_forest(_micro_regions()[0], "y", "x", ["w", "s0", "s1"], trees=50, folds=3,
                                                                         learner="ols"),
     "FittedDoubleML": lambda: __import__("pymetrix").double_ml(_micro_regions()[0], "y", "x", ["w", "s0", "s1"], folds=3, repeats=2),
+    "DoubleMLSensitivity": lambda: __import__("pymetrix").double_ml(_micro_regions()[0], "y", "x", ["w", "s0", "s1"], folds=3, repeats=2).sensitivity(
+        benchmark=["w"], data=_micro_regions()[0]),
     "FittedShiftShare": lambda: __import__("pymetrix").shift_share(_micro_regions()[0], "y", "x", [f"s{k}" for k in range(12)], _micro_regions()[1]),
     "FittedInteractiveFE": lambda: __import__("pymetrix").interactive_fe(_factor_panel(), "y", ["x"], factors="auto", max_factors=3),
     "FittedConditionalLogit": lambda: __import__("pymetrix").choice_logit(_choices(), "chosen", ["cost"], alternative_constants=True),

@@ -60,6 +60,7 @@
   "pymetrix:fit_conditional_logit": 1,
   "pymetrix:fit_choice_logit": 1,
   "pymetrix:clogit_marginal_effects": 1,
+  "pymetrix:double_ml_sensitivity_analysis": 1,
   "pymetrix:fit_nested_logit": 1,
   "pymetrix:fit_mixed_logit": 1,
   "pymetrix:fit_kaplan_meier": 1,

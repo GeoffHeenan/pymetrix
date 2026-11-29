@@ -366,6 +366,7 @@
  },
  "command pymetrix:double_machine_learning (schema 1)": {
   "cluster": "",
+  "cluster_second": "",
   "controls": "<required>",
   "data": "data",
   "folds": 5,
@@ -380,6 +381,17 @@
   "seed": 0,
   "treatment": "<required>",
   "trim": 0.01
+ },
+ "command pymetrix:double_ml_sensitivity_analysis (schema 1)": {
+  "benchmark": "",
+  "cf_d": 0.03,
+  "cf_y": 0.03,
+  "data": "data",
+  "fit": "<required>",
+  "level": 0.95,
+  "name": "sensitivity",
+  "null": 0.0,
+  "rho": 1.0
  },
  "command pymetrix:drop_series (schema 1)": {
   "data": "<required>",

@@ -1,4 +1,4 @@
-"""Dialogs for applied microeconometrics: double machine learning, causal forests, shift-share IV, interactive fixed effects,
+"""Dialogs for applied microeconometrics: double machine learning and its sensitivity analysis, causal forests, shift-share IV, interactive fixed effects,
 conditional logit (fixed effects for panels, McFadden's for choices), nested and mixed logits, and survival analysis
 (Kaplan-Meier, Cox proportional hazards)."""
 
@@ -66,6 +66,10 @@ class DoubleMachineLearning(_Call):
     0/1 treatment and needs overlap (propensities away from 0 and 1: see the trimming). Repeating the sample split and
     taking the median makes the estimate depend less on one random split. With OLS learners the partially linear
     estimate is a cross-fitted Frisch-Waugh-Lovell regression; without cross-fitting (one fold) it is exactly OLS.
+    The partially linear models also have the IV-type score, which learns E[Y - theta D|X] instead of E[Y|X]. A
+    second cluster series or axis gives two-way clustering (Chiang, Kato, Ma and Sasaki): folds split both ways and a
+    variance robust to correlation within either. Next, the sensitivity analysis asks how strong an omitted confounder
+    would have to be to change the conclusion.
     """
 
     maturity: ClassVar[str] = "beta"
@@ -92,7 +96,7 @@ class DoubleMachineLearning(_Call):
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
     model: Annotated[Literal["plr", "pliv", "irm"], Widget("choice", help="plr: partially linear; pliv: partially linear IV (needs an instrument); irm: interactive, a 0/1 treatment")] = "plr"
     instrument: Annotated[str, Widget("series", depends_on="data", help="the instrument Z (partially linear IV only)")] = ""
-    score: Annotated[Literal["ATE", "ATTE"], Widget("choice", help="interactive model: the average effect (ATE) or the average effect on the treated (ATTE)")] = "ATE"
+    score: Annotated[Literal["ATE", "ATTE", "partialling out", "IV-type"], Widget("choice", help="interactive model: the average effect (ATE) or the average effect on the treated (ATTE); partially linear models: the partialling-out score (ATE, the default, stands for it) or the IV-type score, which also learns g(X) = E[Y - theta D|X]")] = "ATE"
     learner: Annotated[Literal["ols", "lasso", "forest", "boosting", "lightgbm", "xgboost"], Widget("choice", help=_LEARNER_HELP)] = "ols"
     learner_treatment: Annotated[Literal["", "ols", "lasso", "forest", "boosting", "lightgbm", "xgboost"], Widget("choice", advanced=True, help="the learner for the treatment (and instrument); empty: the same as the outcome's")] = ""
     folds: Annotated[int, Widget("number", advanced=True, min=1, max=20, help="cross-fitting folds; 1 fits the nuisance functions on the whole sample (no cross-fitting)")] = 5
@@ -101,12 +105,21 @@ class DoubleMachineLearning(_Call):
     trim: Annotated[float, Widget("number", min=0.0, max=0.2, step=0.01, advanced=True, help="interactive model: propensity scores are kept within [trim, 1 - trim]")] = 0.01
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the folds and the learners")] = 0
     name: str = "dml"
+    cluster_second: Annotated[str, Widget("level", depends_on="data", advanced=True, help="a second series or axis for two-way clustering (e.g. firms, then years): folds split both ways, Chiang, Kato, Ma and Sasaki's variance; empty: one-way")] = ""
 
     def validate(self, session: Session) -> list[str]:
         if self.model == "pliv" and not self.instrument:
             return ["the partially linear IV model needs an instrument"]
         if self.model != "pliv" and self.instrument:
             return ["an instrument goes with the partially linear IV model"]
+        if self.model == "irm" and self.score in ("partialling out", "IV-type"):
+            return ["the interactive model's score is ATE or ATTE"]
+        if self.model != "irm" and self.score == "ATTE":
+            return ["the ATT goes with the interactive model; the partially linear models' scores are partialling out and IV-type"]
+        if self.cluster_second and not self.cluster:
+            return ["a second cluster dimension needs the first"]
+        if self.cluster_second and self.cluster_second == self.cluster:
+            return ["two-way clusters need two different series or axes"]
         return []
 
     def _arguments(self) -> dict[str, Any]:
@@ -115,7 +128,7 @@ class DoubleMachineLearning(_Call):
             out["model"] = self.model
         if self.instrument:
             out["instrument"] = self.instrument
-        if self.model == "irm" and self.score != "ATE":
+        if (self.model == "irm" and self.score != "ATE") or (self.model != "irm" and self.score == "IV-type"):
             out["score"] = self.score
         if self.learner != "ols":
             out["learner"] = self.learner
@@ -125,7 +138,7 @@ class DoubleMachineLearning(_Call):
             if getattr(self, key) != default:
                 out[key] = getattr(self, key)
         if self.cluster:
-            out["cluster"] = self.cluster
+            out["cluster"] = [self.cluster, self.cluster_second] if self.cluster_second else self.cluster
         return out
 
 
@@ -202,6 +215,68 @@ class FitCausalForest(_Call):
         if self.cluster:
             out["cluster"] = self.cluster
         return out
+@command(menu="Estimate/Double ML sensitivity analysis...")
+@dataclass(frozen=True)
+class DoubleMLSensitivityAnalysis(Command):
+    """Sensitivity of a double ML estimate to omitted confounding (Chernozhukov, Cinelli, Newey, Sharma and Syrgkanis 2022).
+
+    How strong would a confounder left out of the controls have to be to change the conclusion? Its strength is two
+    shares: cf_y, the share of the outcome's residual variation it explains, and cf_d, how much it adds to the
+    variation of the Riesz representer (in the partially linear model, the share of the treatment's residual
+    variation it explains, relative to what is left); rho, the correlation of the two errors it causes, 1 at worst.
+    The estimate then lies within theta +- |rho| sqrt(cf_y cf_d / (1 - cf_d)) S, with S estimated from the fit; the
+    confidence bounds add one-sided sampling error at the level. The robustness value RV is the strength (cf_y = cf_d)
+    at which the bound reaches the null (0 by default); RVa the strength at which its confidence bound does. To judge
+    whether such strengths are plausible, benchmark them against observed controls: the model is refitted without
+    each, with the same folds and learners, and the strengths dropping it implies are shown (and on the contour plot).
+    For the partially linear regression (either score) and the interactive model's ATE and ATT, as DoubleML's
+    sensitivity_analysis and sensitivity_benchmark.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = """
+        from pymetrix import Dataset, double_ml, dml_sensitivity
+
+        data = Dataset.example("card")
+        fit = double_ml(data, "lwage", "educ", ["exper", "expersq", "black", "south", "smsa", "fatheduc", "motheduc"])
+        sens = dml_sensitivity(fit, cf_y=0.03, cf_d=0.03, benchmark=["fatheduc"], data=data)
+        print(sens.summary())               # bounds, confidence bounds, robustness values and the benchmark
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Summary", "the bounds on the effect and their confidence bounds, the robustness values and any benchmarks"),
+        ("Graph", "contours of the bound nearest the null over cf_y and cf_d, with the scenario and the benchmarks"),
+        ("Bounds", "the lower and upper bound, their standard errors and one-sided confidence bounds"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("double-ml",)
+
+    fit: Annotated[str, Widget("object", source="FittedDoubleML", help="a double ML fit: partially linear regression or the interactive model")]
+    cf_y: Annotated[float, Widget("number", min=0.0, max=0.99, step=0.01, help="the share of the outcome's residual variation the confounder explains")] = 0.03
+    cf_d: Annotated[float, Widget("number", min=0.0, max=0.99, step=0.01, help="the share the confounder adds to the Riesz representer's variation (the treatment's, in the partially linear model)")] = 0.03
+    rho: Annotated[float, Widget("number", min=-1.0, max=1.0, step=0.1, help="the correlation of the confounder's two effects; 1 is the worst case")] = 1.0
+    level: Annotated[float, Widget("number", min=0.5, max=0.999, step=0.01, advanced=True, help="the confidence level of the one-sided confidence bounds")] = 0.95
+    null: Annotated[float, Widget("number", advanced=True, help="the value the robustness values are about (0: no effect)")] = 0.0
+    benchmark: Annotated[str, Widget("series", depends_on="data", multiple=True, help="controls to benchmark the strengths against, each dropped in turn (refits the model); empty: none")] = ""
+    data: Annotated[str, Widget("object", source="Dataset", help="the data the fit used (for a benchmark)")] = "data"
+    name: str = "sensitivity"
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        extra: dict[str, Any] = {}
+        for key, default in (("cf_y", 0.03), ("cf_d", 0.03), ("rho", 1.0), ("level", 0.95), ("null", 0.0)):
+            if getattr(self, key) != default:
+                extra[key] = getattr(self, key)
+        if _names(self.benchmark):
+            extra["benchmark"] = _names(self.benchmark)
+            extra["data"] = Ref(self.data)
+        return make_call("pymetrix:dml_sensitivity", output=self.name, recorded_by=self.command_id, fit=Ref(self.fit), **extra)
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
 
 
 @command(menu="Estimate/Shift-share IV...")

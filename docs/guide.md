@@ -2574,6 +2574,8 @@ double_ml(data, "y", "d", controls, model="pliv", instrument="z")     # partiall
 double_ml(data, "y", "d", controls, model="irm", score="ATTE")        # 0/1 treatment: doubly robust ATT
 cf = causal_forest(data, "y", "d", modifiers, confounders=others)    # heterogeneous effects: an honest causal forest
 cf.cate; cf.blp(["age"]); cf.calibration(); cf.importance; cf.predict(new)   # each one's effect, BLP, calibration test
+fit = double_ml(data, "y", "d", controls, score="IV-type", cluster=["firm", "year"])  # IV-type score, two-way clusters
+dml_sensitivity(fit, cf_y=0.03, cf_d=0.03, benchmark=["x1"], data=data)  # or fit.sensitivity(): omitted-confounder bounds
 ss = shift_share(regions, "dy", "dx", shares, shocks, controls=["total_share"])
 ss.summary(); ss.rotemberg_table(); ss.shock_level()                  # AKM, AKM0 and BHJ errors; Rotemberg weights
 interactive_fe(panel, "y", ["x1", "x2"], factors="auto", effects="twoway")   # Bai (2009), r by Bai and Ng
@@ -2589,7 +2591,9 @@ me.table("wifi", "discrete change")                                   # P(row) w
 Double machine learning learns the controls' part of the outcome and the treatment by cross-fitting and solves a
 Neyman-orthogonal score; with least-squares learners and no cross-fitting (`folds=1`) the partially linear estimate
 is ordinary least squares. The learners `"lasso"`, `"forest"` and `"boosting"` need scikit-learn (`pip install
-pymetrix[ml]`), `"lightgbm"` and `"xgboost"` LightGBM or XGBoost; `cluster=` keeps clusters whole in folds and clusters the errors. A causal forest
+pymetrix[ml]`), `"lightgbm"` and `"xgboost"` LightGBM or XGBoost; `cluster=` keeps clusters whole in folds and clusters the errors; two clusters (firms and years) cluster both ways, with
+folds split in each dimension. `dml_sensitivity` bounds the estimate under a confounder the controls miss, with the
+robustness values (how strong it must be to reach zero) and benchmarks against observed controls. A causal forest
 (`causal_forest`, scikit-learn) estimates how the effect varies with the modifiers X: each observation's effect with
 an interval, out of bag, from honest trees on the cross-fitted residuals; the ATE (and ATT for a 0/1 treatment) from
 doubly robust scores; the best linear projection of the effect on chosen covariates; the calibration test of whether

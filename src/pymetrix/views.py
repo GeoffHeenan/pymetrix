@@ -1482,7 +1482,7 @@ def _register_micro() -> None:
     from .clogit import FittedConditionalLogit
     from .clogit_effects import ConditionalLogitEffects
     from .causal_forest import FittedCausalForest
-    from .dml import FittedDoubleML
+    from .dml import DoubleMLSensitivity, FittedDoubleML
     from .interactive_fe import FittedInteractiveFE
     from .shiftshare import FittedShiftShare
 
@@ -1505,6 +1505,13 @@ def _register_micro() -> None:
                 out.append((title, Table(["note"], [[str(exc)]])))
         nuisance = pd.DataFrame({"learner": obj.learners, "out-of-fold RMSE": obj.nuisance_rmse})
         return [*out, ("Nuisance fit", _frame_table(nuisance, "Out-of-fold RMSE of each nuisance function")), *_provenance(obj)]
+    @register_view(DoubleMLSensitivity)
+    def _(obj: DoubleMLSensitivity) -> list[Section]:
+        out = [("Summary", obj.summary()), *_figure(obj.plot), ("Bounds", _frame_table(obj.table(), "The bounds, their standard errors and one-sided confidence bounds"))]
+        if obj.benchmark is not None:
+            out.append(("Benchmarks", _frame_table(obj.benchmark, "The strengths implied by dropping each benchmark from the controls")))
+        out.append(("Grid", _frame_table(obj.grid(), "The bound nearest the null: cf_y down, cf_d across")))
+        return [*out, *_provenance(obj)]
 
     @register_view(FittedShiftShare)
     def _(obj: FittedShiftShare) -> list[Section]:

@@ -26,10 +26,12 @@ blocking you, say so: that is how priorities get set.
 ## Methods
 
 - **Applied microeconometrics (double ML, shift-share IV, interactive fixed effects, conditional logit):** double ML
-  takes one treatment at a time, the partialling-out score only for the partially linear models (not the IV-type
-  score), one-way clusters (not DoubleML's multiway), regression (not classification) learners for a 0/1 treatment in
-  the partially linear models, no tuning of the learners' settings, no joint confidence bands or multiplier
-  bootstrap, and no sensitivity analysis; IRM's propensities are trimmed, not normalised (Hajek). Shift-share IV has
+  takes one treatment at a time, clusters in one or two dimensions (not three or more), regression (not
+  classification) learners for a 0/1 treatment in the partially linear models, no tuning of the learners' settings,
+  no joint confidence bands or multiplier bootstrap; its sensitivity analysis covers the partially linear regression
+  and the interactive model (not the partially linear IV model), benchmarks one set of controls per refit, and its
+  one-way clustered variance keeps pymetrix's G / (G - 1) form rather than DoubleML's fold-wise one; IRM's
+  propensities are trimmed, not normalised (Hajek). Shift-share IV has
   one endogenous regressor and one shift-share instrument (no overidentified or multiple-shock designs), no
   region-level clustering beside the shock-level errors, no shock-level controls in the BHJ regression (it has no
   constant, which is what makes it equal the regional IV; control for the sum of shares at the regional level), no
