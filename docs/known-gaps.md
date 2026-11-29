@@ -343,9 +343,9 @@ blocking you, say so: that is how priorities get set.
   hold targets exactly, one free variable per hold.
 - **Bayesian single equations** are linear (Gaussian, logit, probit, Poisson), without ARMA or GARCH errors or
   explicit forms; samplers are Gibbs, random-walk Metropolis-Hastings and NUTS (diagonal or dense mass matrix; no
-  Riemannian metric for funnels). Monte Carlo standard errors are reported for the posterior means only (not for
-  quantiles or HPD bounds), and only for single equations: the DSGE posterior and Bayesian VARs report ESS without
-  them.
+  Riemannian metric for funnels). Monte Carlo standard errors are for means and quantiles (`mcse()`, also for
+  Bayesian VARs and DSGE posteriors), not for HPD bounds; for sequential Monte Carlo they rest on the particles'
+  effective sample size, not on a run-to-run variance.
 - **Bayesian VARs** take the Minnesota prior in its conjugate form (`Minnesota`), its hierarchical form (`GLP`:
   Giannone, Lenza and Primiceri's hyperpriors, at the mode or by MCMC over the hyperparameters) or its independent
   normal-Wishart form (`NormalWishart`, by Gibbs, with Chib's marginal likelihood and a search over it). Not yet: GLP's

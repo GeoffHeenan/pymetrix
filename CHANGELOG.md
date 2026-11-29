@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Monte Carlo standard errors for Bayesian VARs and DSGE posteriors, and for posterior quantiles.** `mcse()` on a
+  Bayesian VAR (`FittedBVAR`), a DSGE posterior (`Posterior`, from `mcmc()`, NUTS or SMC) and a Bayesian single
+  equation gives a table of each parameter's posterior mean, standard deviation, effective sample size and the Monte
+  Carlo standard errors of its mean and of its quantiles (5%, 50% and 95% by default; `quantiles=`), from the draws'
+  autocorrelations (`method="ess"`) or batch means (`method="batch"`, Flegal and Jones 2010). A quantile's error is
+  the standard error of the share of draws below it (the indicator's effective sample size, or its batch means)
+  times the derivative of the draws' quantile function (Flegal and Jones 2011; Bofinger's bandwidth). A Bayesian
+  VAR's table includes its hyperparameters when GLP sampled them. The DSGE posterior's summary gains an MCSE column
+  (of the mean) after `eff. draws`, and a Bayesian VAR's summary a note with the largest error relative to the
+  posterior standard deviation; their result windows (and a DSGE-VAR's) gain a *Monte Carlo errors* view. New
+  functions in `pymetrix.models.bayes`: `mcse_batch`, `ess_quantile`, `mcse_quantile` and `monte_carlo_errors`.
 - **The lag decay as a GLP hyperparameter.** `GLP(decay_hyperprior=True)` estimates the Minnesota prior's lag-decay
   exponent with the other hyperparameters, under a gamma hyperprior (`decay_mode` 1, GLP's fixed value, and
   `decay_sd` 0.5; searched in [0.01, 4]), at the posterior mode or by MCMC with them; the fitted decay is reported

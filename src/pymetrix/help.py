@@ -1754,7 +1754,9 @@ add_topic("bayesian-equations", "Bayesian estimation of an equation", """
     Monte Carlo standard error (MCSE): the posterior standard deviation over the square
     root of the effective sample size. Correlated draws are worth fewer independent ones,
     so their MCSE is larger. Draw more until it is small beside the standard deviation and
-    the precision you report.
+    the precision you report. A quantile (a band's edge) has an MCSE too, larger than the
+    mean's: mcse() on a Bayesian equation, VAR or DSGE posterior gives both, from the
+    effective sample size or from batch means (the means of consecutive blocks of draws).
     """, ("Hoffman, M. D. and Gelman, A. (2014). The No-U-Turn sampler: adaptively setting path lengths in Hamiltonian Monte Carlo. Journal of Machine Learning Research 15, 1593-1623.",
           "Betancourt, M. (2017). A conceptual introduction to Hamiltonian Monte Carlo. arXiv:1701.02434.",
           "Gelman, A., Carlin, J. B., Stern, H. S., Dunson, D. B., Vehtari, A. and Rubin, D. B. (2013). Bayesian Data Analysis, 3rd ed. CRC Press. doi:10.1201/b16018",

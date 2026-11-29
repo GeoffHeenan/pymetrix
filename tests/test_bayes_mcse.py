@@ -96,3 +96,111 @@ def test_against_arviz(phi, seed):
     x = _ar1(phi, chains=4, n=5000, seed=seed)
     theirs = float(az.mcse(az.from_dict(posterior={"theta": x}), method="mean")["theta"])
     assert mcse(x) == pytest.approx(theirs, rel=0.01)
+
+
+# --- batch means, quantiles, and the VAR, BVAR and DSGE posteriors ------------------------------------------------------
+
+@pytest.mark.parametrize("phi", [0.0, 0.5, 0.9])
+def test_batch_means_against_the_ar1_closed_form(phi):
+    from pymetrix.models.bayes import mcse_batch
+
+    x = _ar1(phi, seed=7)
+    exact = np.sqrt(1 / (1 - phi**2) * (1 + phi) / (1 - phi) / x.size)
+    assert mcse_batch(x) == pytest.approx(exact, rel=0.15)
+    assert mcse_batch(x) == pytest.approx(mcse(x), rel=0.15)  # two estimates of the same long-run variance
+
+
+@pytest.mark.parametrize("q", [0.05, 0.5, 0.9])
+def test_quantile_errors_of_independent_draws_have_the_textbook_value(q):
+    """Independent normal draws: the q quantile's standard error is sqrt(q (1 - q) / N) / phi(z_q)."""
+    from scipy import stats
+
+    from pymetrix.models.bayes import ess_quantile, mcse_quantile
+
+    x = np.random.default_rng(3).normal(size=(2, 40_000))
+    exact = np.sqrt(q * (1 - q) / x.size) / stats.norm.pdf(stats.norm.ppf(q))
+    assert mcse_quantile(x, q) == pytest.approx(exact, rel=0.1)
+    assert mcse_quantile(x, q, method="batch") == pytest.approx(exact, rel=0.15)
+    assert ess_quantile(x, q) == pytest.approx(x.size, rel=0.1)
+
+
+@pytest.mark.parametrize("method", ["ess", "batch"])
+def test_quantile_errors_of_correlated_chains_against_replications(method):
+    """AR(1) chains (phi 0.8): the reported error of the 10% and 50% quantiles against the spread of each over 300
+    independent replications."""
+    from pymetrix.models.bayes import mcse_quantile
+
+    reps = np.stack([_ar1(0.8, chains=1, n=4000, seed=100 + r)[0] for r in range(300)])
+    for q in (0.1, 0.5):
+        spread = np.quantile(reps, q, axis=1).std(ddof=1)
+        reported = np.mean([mcse_quantile(r[None], q, method) for r in reps[:60]])
+        assert reported == pytest.approx(spread, rel=0.2)
+
+
+def test_the_table_of_errors():
+    from pymetrix.models.bayes import monte_carlo_errors
+
+    x = np.stack([_ar1(0.5, chains=2, n=3000, seed=s) for s in (1, 2)], axis=2)  # [chain, draw, parameter]
+    frame = monte_carlo_errors(x, ["a", "b"], quantiles=(0.05, 0.95))
+    assert list(frame.columns) == ["mean", "s.d.", "ESS", "MCSE mean", "5%", "MCSE 5%", "95%", "MCSE 95%"]
+    assert frame.loc["a", "MCSE mean"] == pytest.approx(mcse(x[:, :, 0]), rel=1e-12)
+    assert frame.loc["b", "ESS"] == pytest.approx(ess(x[:, :, 1]), rel=1e-12)
+    assert (frame["MCSE 5%"] > frame["MCSE mean"]).all()  # tails are harder to pin down than the centre
+    smc = monte_carlo_errors(x, ["a", "b"], quantiles=(0.5,), effective=[100.0, 100.0])
+    assert smc.loc["a", "MCSE mean"] == pytest.approx(x[:, :, 0].std(ddof=1) / 10)
+
+
+def test_the_single_equations_quantiles(fit):
+    table = fit.mcse()
+    frame = pd.DataFrame(table.rows, index=table.index, columns=table.columns)
+    post = fit.posterior()
+    assert np.allclose(frame["MCSE mean"].astype(float), post["MCSE"].astype(float), rtol=1e-12)
+    assert {"MCSE 5%", "MCSE 50%", "MCSE 95%"} <= set(frame.columns)
+
+
+def test_the_dsge_posterior():
+    from pymetrix import Model
+    from pymetrix.metadata import Role
+
+    rng = np.random.default_rng(1)
+    x = np.zeros(100)
+    for t in range(1, 100):
+        x[t] = 0.7 * x[t - 1] + 0.5 * rng.normal()
+    data = Dataset.from_frame(pd.DataFrame({"x": x}, index=pd.period_range("1950Q1", periods=100, freq="Q", name="time")))
+    model = Model([Equation("x ~ rho*x[-1] + e", params=["rho"])], params={"rho": 0.3}, roles={"e": Role.SHOCK})
+    fit = model.estimate(data, ["x"], estimate=["rho"], shock_sd={"e": 0.5}, priors={"rho": Normal(0.5, 0.2)})
+    post = fit.mcmc(draws=1500, chains=2, seed=5)
+    summary = post.summary()
+    assert summary.columns[-2:] == ["eff. draws", "MCSE"]
+    row = summary.rows[0]
+    assert row[-1] == pytest.approx(row[4] / np.sqrt(ess(post.draws[:, :, 0])), rel=1e-6)
+    table = post.mcse(quantiles=(0.05, 0.95))
+    frame = pd.DataFrame(table.rows, index=table.index, columns=table.columns)
+    assert frame.loc["rho", "MCSE mean"] == pytest.approx(row[-1], rel=1e-6)
+    assert 0 < frame.loc["rho", "MCSE 5%"] < frame.loc["rho", "s.d."] / 5
+    from pymetrix.ui.render import view_sections
+
+    assert "Monte Carlo errors" in [t for t, _ in view_sections(post)]
+
+
+def test_the_bayesian_vars():
+    from pymetrix import GLP, VAR, Minnesota
+
+    rng = np.random.default_rng(0)
+    y = np.zeros((120, 2))
+    for t in range(1, 120):
+        y[t] = 0.3 + np.array([[0.7, 0.1], [0.0, 0.5]]) @ y[t - 1] + rng.normal(size=2)
+    data = Dataset.from_frame(pd.DataFrame(y, columns=["a", "b"], index=pd.period_range("1970Q1", periods=120, freq="Q")))
+    exact = VAR(["a", "b"], lags=1).fit(data, method=Bayes(prior=Minnesota(own_mean=0.5), draws=4000, seed=1))
+    table = exact.mcse()
+    frame = pd.DataFrame(table.rows, index=table.index, columns=table.columns)
+    assert list(frame.index) == list(exact.params.names)
+    assert (frame["ESS"].astype(float) > 3000).all()  # exact conjugate draws are independent
+    assert np.allclose(frame["MCSE mean"].astype(float), frame["s.d."].astype(float) / np.sqrt(frame["ESS"].astype(float)))
+    assert "Monte Carlo standard errors of the posterior means" in " ".join(exact.summary().notes)
+    sampled = VAR(["a", "b"], lags=1).fit(data, method=Bayes(prior=GLP(mcmc=True, burn=200), draws=600, seed=1))
+    frame = pd.DataFrame(sampled.mcse(method="batch").rows, index=sampled.mcse().index, columns=sampled.mcse().columns)
+    assert "tightness" in frame.index and np.isfinite(frame["MCSE 50%"].astype(float)).all()
+    from pymetrix.ui.render import view_sections
+
+    assert "Monte Carlo errors" in [t for t, _ in view_sections(exact)]

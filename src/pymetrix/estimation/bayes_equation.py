@@ -23,7 +23,7 @@ Divergent transitions after the burn-in are counted and noted.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -60,6 +60,22 @@ class FittedBayesEquation(FittedEquation):
                           f"{coverage:.0%} HPD low": low, f"{coverage:.0%} HPD high": high, "R-hat": rhat(per), "ESS": e,
                           "MCSE": se}
         return pd.DataFrame(rows).T
+
+    def mcse(self, quantiles: Sequence[float] = (0.05, 0.5, 0.95), method: str = "ess") -> Table:
+        """Monte Carlo standard errors of each parameter's posterior mean and ``quantiles``, with the effective sample
+        size: from the chains' autocorrelations (``method="ess"``, the posterior table's MCSE) or batch means
+        (``"batch"``)."""
+        from ..models.bayes import monte_carlo_errors
+
+        d = self.draws
+        assert d is not None
+        chains = d["chain"].to_numpy()
+        names = [c for c in d.columns if c != "chain"]
+        stacked = np.stack([d.loc[chains == c, names].to_numpy(float) for c in np.unique(chains)])
+        return Table.from_frame(monte_carlo_errors(stacked, names, quantiles, method),
+                                title=f"Monte Carlo standard errors: {self.equation}",
+                                notes=["The quantiles' from the standard error of the share of draws below each, mapped "
+                                       "through the draws' quantile function (Flegal and Jones 2011)"])
 
     def summary(self) -> Table:
         post = self.posterior()

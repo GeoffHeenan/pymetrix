@@ -1136,6 +1136,7 @@ def _register_late() -> None:
     @register_view(Posterior)
     def _(obj: Posterior) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), *[("Chains", s) for _, s in _figure(obj.trace)],
+                ("Monte Carlo errors", obj.mcse()),
                 ("Draws", _frame_table(obj.to_frame().set_index(["chain", "draw"]), "Kept draws, with the log posterior"))]
 
     @register_view(Identification)
@@ -1184,7 +1185,7 @@ def _register_late() -> None:
                 ("VAR posterior", _frame_table(mean, "Posterior mean of the VAR's coefficients given the mode")),
                 ("Residual covariance", _frame_table(sigma, "Sigma~: the posterior scale of the residual covariance given the mode"))]
         if obj.posterior is not None:
-            out += [*[("Chains", s) for _, s in _figure(obj.posterior.trace)],
+            out += [*[("Chains", s) for _, s in _figure(obj.posterior.trace)], ("Monte Carlo errors", obj.posterior.mcse()),
                     ("Draws", _frame_table(obj.posterior.to_frame().set_index(["chain", "draw"]), "Kept draws, with the log posterior"))]
         return [*out, *_provenance(obj)]
 
@@ -1303,9 +1304,11 @@ def _register_late() -> None:
                     ("Residual covariance", _frame_table(obj.sigma, "Residual covariance")),
                     *_roots(obj), ("Statistics", _statistics(obj)), ("Residuals", _frame_table(obj.resid.frame, "Residuals")),
                 *_residual_correlogram(obj)]
+        draws = getattr(obj, "draws_B", None)
+        errors = [("Monte Carlo errors", obj.mcse())] if draws is not None and len(draws) >= 4 else []
         return [("Summary", obj.summary()), ("Residual covariance", _frame_table(obj.sigma, "Residual covariance")),
                 *_roots(obj), ("Statistics", _statistics(obj)), ("Residuals", _frame_table(obj.resid.frame, "Residuals")),
-                *_residual_correlogram(obj)]
+                *_residual_correlogram(obj), *errors]
 
     from .panelvar import FittedPanelVAR
     from .staggered import BaconDecomposition, StaggeredDiD
