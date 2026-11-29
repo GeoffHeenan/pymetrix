@@ -66,6 +66,10 @@ class DoubleMachineLearning(_Call):
     0/1 treatment and needs overlap (propensities away from 0 and 1: see the trimming). Repeating the sample split and
     taking the median makes the estimate depend less on one random split. With OLS learners the partially linear
     estimate is a cross-fitted Frisch-Waugh-Lovell regression; without cross-fitting (one fold) it is exactly OLS.
+    The partially linear models also have the IV-type score, which learns E[Y - theta D|X] instead of E[Y|X]. A
+    second cluster series or axis gives two-way clustering (Chiang, Kato, Ma and Sasaki): folds split both ways and a
+    variance robust to correlation within either. Next, the sensitivity analysis asks how strong an omitted confounder
+    would have to be to change the conclusion.
     """
 
     maturity: ClassVar[str] = "beta"

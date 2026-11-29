@@ -4,6 +4,8 @@
     double_ml(data, "y", "d", controls, learner="forest", folds=5, repeats=5)
     double_ml(data, "y", "d", controls, model="pliv", instrument="z")     # partially linear IV
     double_ml(data, "y", "d", controls, model="irm", score="ATTE")        # interactive model: ATE or ATT (doubly robust)
+    double_ml(data, "y", "d", controls, score="IV-type", cluster=["firm", "year"])  # the IV-type score, two-way clusters
+    dml_sensitivity(fit, cf_y=0.03, cf_d=0.03, benchmark=["x1"], data=data)  # omitted confounding: bounds, robustness values
 
 The models and their Neyman-orthogonal scores psi = psi_a theta + psi_b:
 
@@ -11,6 +13,9 @@ The models and their Neyman-orthogonal scores psi = psi_a theta + psi_b:
   with l(X) = E[Y|X] and m(X) = E[D|X];
 - PLIV, Y = D theta + g(X) + U, Z = m(X) + V, E[U|Z, X] = 0: psi = (Y - l(X) - theta (D - r(X))) (Z - m(X)),
   with r(X) = E[D|X] and m(X) = E[Z|X];
+- the IV-type score of both (``score="IV-type"``): psi = (Y - g(X) - theta D)(D - m(X)), or (Z - m(X)) for PLIV, with
+  g(X) = E[Y - theta D|X] learned on Y - theta0 D, theta0 the partialling-out estimate from the same folds (DoubleML's
+  two steps);
 - IRM, Y = g(D, X) + U, D binary with propensity m(X): the doubly robust (AIPW) scores, for the ATE
   psi = g(1,X) - g(0,X) + D (Y - g(1,X)) / m(X) - (1 - D)(Y - g(0,X)) / (1 - m(X)) - theta, and for the ATT
   psi = D (Y - g(0,X)) / p - m(X) (1 - D)(Y - g(0,X)) / (p (1 - m(X))) - theta D / p, p = P(D = 1).
@@ -18,8 +23,15 @@ The models and their Neyman-orthogonal scores psi = psi_a theta + psi_b:
 Nuisance functions are learned by K-fold cross-fitting: each fold's predictions come from learners fitted on the
 other folds. theta solves the score averaged over all observations (the paper's DML2). Its variance is
 mean(psi^2) / (n J^2), J = mean(psi_a); with ``cluster`` the folds keep each cluster whole and the variance sums psi
-within clusters (times G / (G - 1)). With ``repeats`` > 1 the sample is split again and the estimates are aggregated
+within clusters (times G / (G - 1)); with two (``cluster=["firm", "year"]``) the folds are the product of each
+dimension's K-fold split of its clusters, a test fold's learners trained on observations sharing neither of its
+clusters' folds, and the variance is Chiang, Kato, Ma and Sasaki's (2022) multiway estimator, as DoubleML's. With ``repeats`` > 1 the sample is split again and the estimates are aggregated
 by their median, the standard error by sqrt(median(se_s^2 + (theta_s - theta)^2)) (the paper's section 3.4).
+
+``dml_sensitivity`` (``fit.sensitivity()``) bounds the estimate under omitted confounding (Chernozhukov, Cinelli, Newey,
+Sharma and Syrgkanis 2022), for the PLR and IRM, as DoubleML's ``sensitivity_analysis`` and ``sensitivity_benchmark``.
+Its confidence bounds use each bound's influence function, IF_theta -+ c IF_S; DoubleML's scaled score has the opposite
+sign to IF_theta, which swaps its lower and upper standard errors (the bounds and robustness values are unaffected).
 
 Learners: ``"ols"`` (least squares; a logit for the propensity score) needs nothing more; ``"lasso"``, ``"forest"``
 and ``"boosting"`` (and pymetrix's ``Lasso()``, ``RandomForest()`` and ``GradientBoosting()`` with their settings)

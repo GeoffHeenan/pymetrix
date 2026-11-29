@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **Double ML: the IV-type score, two-way clusters and sensitivity to omitted confounding.**
+  - `double_ml(..., score="IV-type")` for the partially linear regression and IV models (Chernozhukov et al. 2018):
+    g(X) = E[Y - theta D|X] is learned on Y - theta0 D, theta0 the partialling-out estimate on the same folds, as
+    DoubleML does. The default stays the partialling-out score.
+  - `cluster=["firm", "year"]`: two-way clustering (Chiang, Kato, Ma and Sasaki 2022). Each dimension's clusters are
+    split into K folds, a test fold is a pair (K^2 in all), its learners train on observations sharing neither, and
+    the variance is the multiway estimator, as DoubleML's. One cluster is unchanged. The result's `cluster_counts`
+    gives the clusters in each dimension.
+  - `dml_sensitivity(fit, cf_y, cf_d, rho, level, null, benchmark, data)` (or `fit.sensitivity()`; Estimate →
+    Double ML sensitivity analysis, also a next step after double ML): Chernozhukov, Cinelli, Newey, Sharma and
+    Syrgkanis's (2022) bounds on the effect under an omitted confounder, their one-sided confidence bounds, the
+    robustness values RV and RVa, benchmarks against observed controls (the model refitted without each, same folds
+    and learners) and a contour plot over cf_y and cf_d. For the partially linear regression (both scores) and the
+    interactive model's ATE and ATT. A `DoubleMLSensitivity` result.
+  - Checked against DoubleML 0.11.4 with the same folds and least-squares learners: the IV-type PLR and PLIV, the
+    two-way clustered PLR, PLIV and IRM, and `sensitivity_analysis` and `sensitivity_benchmark`, to 1e-8 or better
+    (IRM about 1e-5: our logit's tiny ridge). DoubleML's sensitivity standard errors come out swapped (lower for
+    upper): it scales the score by +1/J, so ours use the bound's own influence function. A help topic update
+    (*Double/debiased machine learning*).
 - **Heterogeneous-agent models: a new plugin, `pymetrix-ha`** (`packages/pymetrix-ha`, 0.1.0a1; `pymetrix[ha]`, not in
   `[all]`: it brings numba). It wraps sequence-jacobian 1.0 (Auclert, Bardóczy, Rognlie and Straub 2021), phase 1 of
   docs/design/heterogeneous-agents.md, in code only:
