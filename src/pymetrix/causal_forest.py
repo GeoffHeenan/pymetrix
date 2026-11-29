@@ -98,7 +98,9 @@ class _Forest:
 
 def _grow(dt: np.ndarray, yt: np.ndarray, X: np.ndarray, groups: np.ndarray | None, trees: int, group_size: int, sample_fraction: float,
           min_leaf: int, max_features: int, rng: np.random.Generator) -> _Forest:
-    tree_mod = __import__("pymetrix.adapters", fromlist=["require"]).require("sklearn.tree")
+    from .adapters import require
+
+    tree_mod = require("sklearn.tree")
     n = len(dt)
     units, inverse = (np.unique(groups, return_inverse=True) if groups is not None else (np.arange(n), np.arange(n)))
     G = len(units)
