@@ -1,0 +1,106 @@
+---
+summary: rebuild the data as they were known on a day, estimate a dynamic factor model with global, real and survey blocks, read the GDP nowcast with its band, and see how the next figures moved it.
+audience: forecasters in an institution
+order: 16
+---
+
+# Nowcast GDP
+
+Estimate this quarter's GDP growth before the official figure, from monthly indicators that come out sooner: the
+data as they stood on a day, a dynamic factor model with a block structure, the nowcast with an interval around it,
+and the news, how each new monthly figure moved the nowcast when the data were updated.
+
+## Before you start
+
+- Quarterly GDP and monthly indicators, each with its publication lag in days. This page uses the examples
+  `sample_macro` (GDP, published 30 days after the quarter) and `sample_monthly`: industrial production (45 days),
+  retail sales (15), employment (5) and a survey, the PMI (1 day).
+- Stationary series: annualised growth rates for GDP and the hard indicators, the survey as it is. The model is
+  statsmodels' `DynamicFactorMQ`, which needs stationary inputs.
+- The day of the nowcast: 15 February 2025. GDP for 2024Q4 is out (30 January), so the quarter to nowcast is 2025Q1;
+  retail sales, employment and the PMI are out for January, industrial production only for December.
+- The blocks: which series load on which factors. Here a global factor on every series, a real factor on the hard
+  data and GDP, and a soft factor on the survey alone, after the New York Fed's model.
+
+## In the app
+
+1. File → Load example data…, with Example dataset: sample_macro and Save as: data; again with Example dataset:
+   sample_monthly and Save as: monthly.
+2. Data → Derived series…, with Data: data, New series name: gy and Formula: `400*dlog(y)` (GDP growth, annualised).
+   Again with Data: monthly for the indicators' growth: New series name: gr, Formula: `1200*dlog(retail)`; New series
+   name: gip, Formula: `1200*dlog(ip)`; New series name: gemp, Formula: `1200*dlog(emp)`.
+3. Estimate → Mixed frequency → Data as known on a day…, with On the day: 2025-02-15, Data: monthly and Save as: feb.
+   Each value published after that day (its month's end plus its publication lag) is removed. Estimate → Mixed
+   frequency → Ragged edge… shows where each series ends.
+4. Estimate → Mixed frequency → Dynamic factor model (nowcasting)…, with Monthly series: gr, gip, gemp, pmi, Monthly
+   data: feb, Quarterly series: gy, Quarterly data: data, Factor blocks: Global: gr, gip, gemp, pmi, gy; Real: gr,
+   gip, gemp, gy; Soft: pmi and Save as: dfm. Each block is a factor that loads on the series listed after it.
+5. In the model's window: Summary (the loadings, blank where a series is not in a block), Factors, and Nowcast: GDP
+   growth for 2025Q1, its standard error and a 90% interval.
+6. Estimate → Mixed frequency → Data as known on a day…, with On the day: 2025-04-15, Data: monthly and Save as: apr:
+   two more months of figures.
+7. In View → Immediate, type `april = dfm.update(data, apr)` and press Enter: the same model, its parameters
+   unchanged, on the April data. Then type `news = april.news(dfm, "gy")`: the news window lists each new figure,
+   what the model expected, and its impact on the nowcast; By series adds them up.
+
+## In code
+
+```python
+from pymetrix import Dataset, DynamicFactor
+
+data = Dataset.example("sample_macro").derive(gy="400*dlog(y)")
+monthly = Dataset.example("sample_monthly").derive(gr="1200*dlog(retail)", gip="1200*dlog(ip)", gemp="1200*dlog(emp)")
+feb = monthly.as_of("2025-02-15")                 # the data as known on 15 February
+feb.ragged_edge("2025-02-15")                     # ip ends in December, the others in January
+
+blocks = {"gr": ["Global", "Real"], "gip": ["Global", "Real"], "gemp": ["Global", "Real"],
+          "pmi": ["Global", "Soft"], "gy": ["Global", "Real"]}
+dfm = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"], factors=blocks).fit(data, feb)
+band = dfm.nowcast_density("gy")                  # 2025Q1: 8.19, standard error 3.01
+band.to_frame()                                   # 90% interval 3.25 to 13.13
+```
+
+```python
+apr = monthly.as_of("2025-04-15")                 # two more months of figures
+april = dfm.update(data, apr)                     # the same parameters, the new data
+news = april.news(dfm, "gy")                      # 8.19 before, 3.85 after
+news.by_series                                    # gr -1.78, gip -1.57, pmi -1.02, gemp +0.02
+april.nowcast_density("gy")                       # standard error 2.66, interval -0.52 to 8.22
+```
+
+## Check the result
+
+- The nowcast for 2025Q1 on 15 February is 8.19 (annualised growth), with a standard error of 3.01 and a 90%
+  interval from 3.25 to 13.13. The standard error is statsmodels' own variance of the smoothed prediction
+  (`DynamicFactorMQ`'s `get_prediction(...).var_pred_mean`), and the interval is its `conf_int(alpha=0.1)`.
+- The blocks: in the loadings, pmi has no Real loading and the hard data no Soft one. Fitted with statsmodels'
+  `DynamicFactorMQ` directly, with `factors=blocks` and the data from February 2000 (the first month every
+  indicator has data), the parameters are the same.
+- The news adds up: 3.85 - 8.19 = -4.34, the sum of the impacts (gr -1.78, gip -1.57, pmi -1.02, gemp +0.02) and of
+  revised data (none here). Weaker retail sales and industrial production in February and March account for most
+  of it.
+- The band narrows as the quarter's data come in: a standard error of 2.66 in April against 3.01 in February.
+
+## Pitfalls
+
+- **The band leaves out the parameters' uncertainty.** It is the uncertainty of the factors given the data and the
+  estimated model; the estimation error of the loadings and the VAR is not in it. Out of sample the nowcast errs by
+  more: check the band's coverage over past quarters before quoting it.
+- **One nowcast is not a record.** How good the model is shows only over many quarters, made each time with the data
+  known on the day. A nowcast backtest by release day and a tracking chart of the nowcast and its news through the
+  quarter are coming; until then, loop over days with `as_of`, `update` and `nowcast_density`, and score each
+  quarter with `crps` and `log_score` against the outturn.
+- **Values are removed, not revised.** `as_of` drops what was not yet published; earlier vintages of revised data
+  come from the provider (File → Load from connector…, Vintage).
+- **The sample starts when every monthly series has data.** A series with a short history cuts everyone's. Tick Keep
+  each series' full history (under Advanced settings) to start with the earliest series instead, the months before
+  the others start treated as missing.
+- **Growth rates, not levels.** The quarterly series enters as the average of the monthly factors' growth (Mariano
+  and Murasawa), so give growth rates of the same kind on both sides, annualised alike.
+
+## See also
+
+- [Nowcasting and the ragged edge](pymetrix:topic/nowcasting), in the help.
+- [Check a forecast's record (backtest)](check-a-forecasts-record.md): density scores and tests of forecasts.
+- [The user guide's Nowcasting tools](../../../docs/guide.md#nowcasting-tools): bridge equations, MIDAS and combining
+  nowcasts, each with its band.

@@ -233,8 +233,12 @@ class NowcastDensity:
     def upper(self) -> pd.Series:
         return self.interval()["upper"]
 
-    def to_frame(self) -> pd.DataFrame:
-        """forecast, se, lower and upper, by period."""
+    def to_frame(self, view: str | None = None) -> pd.DataFrame:
+        """forecast, se, lower and upper, by period (or the table of the window's ``view``)."""
+        if view is not None:
+            from .views import _views_to_frame
+
+            return _views_to_frame(self, view)
         frame = pd.concat([self.forecast.rename("forecast"), self.se.rename("se"), self.interval()], axis=1)
         frame.index.name = self.forecast.index.name or "time"
         return frame

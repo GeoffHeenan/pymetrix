@@ -677,8 +677,10 @@
   "regressors": ""
  },
  "command pymetrix:fit_dynamic_factor (schema 1)": {
+  "blocks": "",
   "factor_order": 2,
   "factors": 1,
+  "full_sample": false,
   "high": "data",
   "low": "",
   "monthly": "<required>",

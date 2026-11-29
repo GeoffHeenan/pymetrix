@@ -970,7 +970,16 @@ def _register_late() -> None:
     @register_view(FittedDynamicFactor)
     def _(obj: FittedDynamicFactor) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Factors", _frame_table(obj.factors, "Smoothed factors")),
-                *_provenance(obj)]
+                *_nowcast_tabs(obj), *_provenance(obj)]
+
+    def _nowcast_tabs(obj: FittedDynamicFactor) -> list[Section]:
+        """A Nowcast tab for each quarterly series still to come out: the nowcast, its standard error and 90% interval."""
+        out: list[Section] = []
+        for name in obj.spec.quarterly:
+            density = obj.nowcast_density(name)
+            if len(density.forecast):
+                out.append(("Nowcast" if len(obj.spec.quarterly) == 1 else f"Nowcast: {name}", density.summary()))
+        return out
 
     @register_view(News)
     def _(obj: News) -> list[Section]:
