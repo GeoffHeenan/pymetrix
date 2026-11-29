@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Causal forests.** `causal_forest(data, outcome, treatment, modifiers, confounders=..., cluster=...)` estimates
+  heterogeneous treatment effects by an honest, generalized-random-forest-style causal forest (Wager and Athey 2018;
+  Athey, Tibshirani and Wager 2019) next to double ML: the outcome and treatment are residualised by cross-fitting
+  with double ML's learners, honest trees (scikit-learn's CART on GRF's gradient pseudo-outcomes) give each
+  observation's conditional average treatment effect (or partial effect, for a continuous treatment) out of bag with
+  bootstrap-of-little-bags intervals, and the result gives the ATE and ATT from doubly robust scores, the best linear
+  projection of the effect on chosen covariates (`blp`), the calibration test (`calibration`), variable importance and
+  effects at new values (`predict`). Written natively on scikit-learn (the `[ml]` extra); no new dependency. In the
+  app: **Estimate → Microeconometrics → Causal forest…**.
 - **Heterogeneous-agent models: a new plugin, `pymetrix-ha`** (`packages/pymetrix-ha`, 0.1.0a1; `pymetrix[ha]`, not in
   `[all]`: it brings numba). It wraps sequence-jacobian 1.0 (Auclert, Bardóczy, Rognlie and Straub 2021), phase 1 of
   docs/design/heterogeneous-agents.md, in code only:

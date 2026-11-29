@@ -2572,6 +2572,8 @@ double_ml(data, "y", "d", controls)                                   # partiall
 double_ml(data, "y", "d", controls, learner="forest", repeats=5)      # random forests; five splits, the median
 double_ml(data, "y", "d", controls, model="pliv", instrument="z")     # partially linear IV
 double_ml(data, "y", "d", controls, model="irm", score="ATTE")        # 0/1 treatment: doubly robust ATT
+cf = causal_forest(data, "y", "d", modifiers, confounders=others)    # heterogeneous effects: an honest causal forest
+cf.cate; cf.blp(["age"]); cf.calibration(); cf.importance; cf.predict(new)   # each one's effect, BLP, calibration test
 ss = shift_share(regions, "dy", "dx", shares, shocks, controls=["total_share"])
 ss.summary(); ss.rotemberg_table(); ss.shock_level()                  # AKM, AKM0 and BHJ errors; Rotemberg weights
 interactive_fe(panel, "y", ["x1", "x2"], factors="auto", effects="twoway")   # Bai (2009), r by Bai and Ng
@@ -2587,7 +2589,11 @@ me.table("wifi", "discrete change")                                   # P(row) w
 Double machine learning learns the controls' part of the outcome and the treatment by cross-fitting and solves a
 Neyman-orthogonal score; with least-squares learners and no cross-fitting (`folds=1`) the partially linear estimate
 is ordinary least squares. The learners `"lasso"`, `"forest"` and `"boosting"` need scikit-learn (`pip install
-pymetrix[ml]`), `"lightgbm"` and `"xgboost"` LightGBM or XGBoost; `cluster=` keeps clusters whole in folds and clusters the errors. A shift-share IV builds the
+pymetrix[ml]`), `"lightgbm"` and `"xgboost"` LightGBM or XGBoost; `cluster=` keeps clusters whole in folds and clusters the errors. A causal forest
+(`causal_forest`, scikit-learn) estimates how the effect varies with the modifiers X: each observation's effect with
+an interval, out of bag, from honest trees on the cross-fitted residuals; the ATE (and ATT for a 0/1 treatment) from
+doubly robust scores; the best linear projection of the effect on chosen covariates; the calibration test of whether
+the heterogeneity is real; and variable importance. A shift-share IV builds the
 instrument from shares and shocks; its AKM and BHJ errors allow regions with similar shares to share shocks, and the
 Rotemberg weights say which industries drive the estimate. Interactive fixed effects need a balanced panel with many
 units and periods; with no factors they are pooled least squares or two-way fixed effects. After a choice logit,

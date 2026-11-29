@@ -45,6 +45,15 @@ blocking you, say so: that is how priorities get set.
   values (x0 to x1) and no second differences (interactions); the panel logit has odds ratios, with effects and
   discrete changes only at a fixed effect the user chooses (the probabilities depend on the unidentified fixed
   effects).
+- **Causal forests:** the trees are scikit-learn's CART on GRF's gradient pseudo-outcomes computed once per tree
+  (GRF recomputes them at every node), with none of GRF's split balance (imbalance penalty) or minimum treated and
+  control counts per leaf beyond `min_leaf`; one treatment at a time, no instrumental (IV) forest, no sample weights,
+  no tuning of the forest's settings, no equal sampling per cluster, and no survival, quantile or local-linear
+  forests. Intervals are pointwise (no uniform bands over observations); the variance falls back on the between-bag
+  part where the bootstrap of little bags gives a negative estimate; the continuous treatment's conditional variance
+  E[D~^2 | X, W] is learned by the treatment's learner and floored at 5% of its mean. There is no rank-weighted
+  average treatment effect (RATE/TOC), no GATES or CLAN (sorted group effects), no policy trees, and `predict` gives
+  effects at new modifier values (no average effects for a new sample).
 - **Nested and mixed logit:** the nested logit has two levels (no three-level trees, no cross-nested or other GEV
   models), the RU2 form only (no RU1 or non-normalised form), FIML only (no sequential estimation), and no discrete
   changes or effects dialog (its effects are on the result's tab and `marginal_effects()`). The mixed logit's random
