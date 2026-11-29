@@ -85,7 +85,7 @@ class BacktestNowcasts(Command):
 
     maturity: ClassVar[str] = "beta"
     example: ClassVar[str] = _EXAMPLE + """
-    bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2021Q1", "2024Q4"), step=14)
+    bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2023Q1", "2024Q4"), step=30)
     print(bt.accuracy())       # RMSE by days from the quarter's end, against an AR(1)
     bt.plot()
     """
@@ -189,7 +189,7 @@ class TrackNowcast(Command):
     maturity: ClassVar[str] = "beta"
     example: ClassVar[str] = _EXAMPLE + """
     dfm = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"])
-    track = nowcast_tracking(dfm, quarterly, monthly, "gy", "2024Q4", groups={"surveys": ["pmi"], "real": ["gr", "gip", "gemp"]})
+    track = nowcast_tracking(dfm, quarterly, monthly, "gy", "2024Q4", step=14, groups={"surveys": ["pmi"], "real": ["gr", "gip", "gemp"]})
     print(track.contributions())    # each day's change by group
     track.plot()
     """

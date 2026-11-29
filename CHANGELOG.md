@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Nowcast backtests by release day** (`nowcast_backtest`, **Estimate → Mixed frequency → Nowcast backtest by release
+  day…**): each target quarter nowcast on a grid of days around its end (`days=(-180, 30)`, every `step` days) from the
+  data as known on each day (`as_of` and the publication lags), re-estimated each day or once a quarter, a year or on
+  the first day only (`reestimate=`); forecasts, nowcasts and backcasts by quarter and day; RMSE and MAE by days from
+  the quarter's end against an AR(1) or mean benchmark with a Diebold–Mariano test at each horizon; a figure of RMSE
+  against the horizon; `as_backtest()` for the forecast-evaluation tools. Works for `Bridge`, `MIDAS` (indicators'
+  missing months forecast by AR(2) first), `DynamicFactor` and any function `(low, high) -> nowcasts by quarter`;
+  `workers=` runs the re-estimations in other processes. A series made with `with_series` and no publication lag
+  of its own is published with the series its formula names (in these two functions only).
+- **Nowcast tracking** (`nowcast_tracking`, **Estimate → Mixed frequency → Track a nowcast…**): one quarter's nowcast
+  day by day until its figure comes out, each change split into the news of every new figure (the dynamic factor
+  model's news chained between days, by series or by named groups of series), revisions and re-estimation, adding up
+  to the change exactly; the tracking chart (the nowcast as steps over stacked bars of the news) and its cumulative
+  form. Bridge equations and MIDAS split their changes into new data and re-estimation.
+
 ## 0.1.0a22: microeconometrics, forecast uncertainty, survival and inference (29 November 2026)
 
 ### Changed results
