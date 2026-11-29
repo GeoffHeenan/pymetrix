@@ -496,6 +496,7 @@ class Margins(Command):
     """
 
     maturity: ClassVar[str] = "beta"
+    dialog_title: ClassVar[str] = "Marginal effects and margins"
     example: ClassVar[str] = """
         from pymetrix import ML, Dataset, Equation, marginal_effects, predictive_margins
         from pymetrix.estimation import Logit
