@@ -127,11 +127,10 @@ def test_sign_restriction_settings_reach_the_rotations(ts):
         "var", scheme="SignRestrictions", signs=signs, narrative_major="s1: 2010Q1 x").to_code()
 
 
-def test_forecast_draws_are_refused_where_nothing_is_simulated(ts):
+def test_forecast_draws_reach_single_equations(ts):
     session = _session(data=ts)
     session.run(FitEquation("y ~ x"))
-    problems = Forecast("fit", "2020Q1", "2020Q4", draws=100).validate(session)
-    assert problems and "take no draws" in problems[0]
+    assert not Forecast("fit", "2020Q1", "2020Q4", draws=100).validate(session)  # an equation's forecast can be simulated
     assert not Forecast("fit", "2020Q1", "2020Q4").validate(session)
     assert "draws=100, seed=3" in Forecast("fit", "2020Q1", "2020Q4", draws=100, seed=3).to_code()
 

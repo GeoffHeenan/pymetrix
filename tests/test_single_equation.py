@@ -171,7 +171,8 @@ def test_dynamic_forecast():
     data = Dataset.read("examples/sample_macro.parquet")
     inv = Equation("i ~ y[-1]").fit(data)
     fc = inv.forecast(data, span=("2023Q1", "2024Q4"), dynamic=True)
-    assert len(fc) == 8 and fc["se"].isna().all()
+    assert len(fc) == 8 and (fc["se"] > 0).all()  # dynamic forecasts have standard errors (once they had none)
+    assert (fc["lower"] < fc["forecast"]).all() and (fc["forecast"] < fc["upper"]).all()
 
 
 # the Estimate dialog's command

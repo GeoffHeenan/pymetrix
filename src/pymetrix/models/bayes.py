@@ -147,7 +147,7 @@ def mcse_quantile(chains: np.ndarray, q: float, method: str = "ess") -> float:
     elif method == "batch":
         se = mcse_batch(indicator)
     else:
-        raise ValueError(f"method is 'ess' or 'batch', not {method!r}")
+        raise SpecificationError(f"method is 'ess' or 'batch', not {method!r}")
     if not np.isfinite(se):
         return float("nan")
     return float(se * _sparsity(x, q))
