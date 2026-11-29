@@ -41,6 +41,7 @@ class LinearDesign:
     dropped: int
     absorbed: int  # degrees of freedom used by fixed effects
     y_observed: np.ndarray  # before fixed-effect demeaning
+    fe_codes: tuple[np.ndarray, ...] = ()  # the fe() terms' level codes over the sample (for leverages)
 
 
 @dataclass(frozen=True, eq=False)
@@ -147,6 +148,7 @@ def linear_design(
     Z = used[[f"__z__{z}" for z in z_names]].to_numpy(float) if z_names else None
     w = used["__w__"].to_numpy(float) if weights else None
     absorbed = 0
+    codes: list[np.ndarray] = []
     if eq.fixed_effects:
         if w is not None:
             raise NotImplementedError("weights with fixed effects are not supported yet")
@@ -156,7 +158,8 @@ def linear_design(
         y, X = M[:, 0], M[:, 1 : 1 + X.shape[1]]
         Z = M[:, 1 + X.shape[1] :] if Z is not None else None
         absorbed = sum(int(c.max()) + 1 for c in codes) - (len(codes) - 1)
-    return LinearDesign(y, X, names, used.index, w, Z, z_names, dropped, absorbed, used["__y__"].to_numpy(float))
+    return LinearDesign(y, X, names, used.index, w, Z, z_names, dropped, absorbed, used["__y__"].to_numpy(float),
+                        tuple(codes))
 
 
 def explicit_design(

@@ -32,8 +32,8 @@ blocking you, say so: that is how priorities get set.
   and the interactive model (not the partially linear IV model), benchmarks one set of controls per refit, and its
   one-way clustered variance keeps pymetrix's G / (G - 1) form rather than DoubleML's fold-wise one; IRM's
   propensities are trimmed, not normalised (Hajek). Shift-share IV has
-  one endogenous regressor and one shift-share instrument (no overidentified or multiple-shock designs), no
-  region-level clustering beside the shock-level errors, no shock-level controls in the BHJ regression (it has no
+  one endogenous regressor and one shift-share instrument (no overidentified or multiple-shock designs), region
+  clusters in one dimension only (`region_clusters=`, not two-way), no shock-level controls in the BHJ regression (it has no
   constant, which is what makes it equal the regional IV; control for the sum of shares at the regional level), no
   AKM degrees-of-freedom correction, and Rotemberg weights without each share's first-stage F; AKM needs no more
   industries than regions. Interactive fixed effects need a balanced panel without gaps; the bias correction covers
@@ -95,9 +95,9 @@ blocking you, say so: that is how priorities get set.
   the MAD scale (not Huber's proposal 2) and the H1 covariance (not H2 or H3, nor robust or clustered sandwiches);
   linear-form equations without fixed effects or weights. Restrictions on OLS and IV are linear and on linear-form
   equations only (substitute nonlinear ones, or restrictions on explicit-form parameters, into the equation), and are
-  not offered on GMM, ML or the wrapped estimators; no test of the restrictions is reported with the fit (use
-  `fit.test("wald", ...)` on the unrestricted fit). A coefficient a restriction fixes has a zero standard error, so
-  its t statistic is undefined.
+  not offered on GMM, ML or the wrapped estimators. The test of the restrictions reported with the fit is the Wald
+  test on the unrestricted fit (no likelihood-ratio or LM form). A coefficient a restriction fixes has a zero
+  standard error, so its t statistic is undefined.
 - **Heterogeneous-agent models** (`pymetrix-ha`, phase 1 of docs/design/heterogeneous-agents.md) are code only:
   no dialog, result views, figures of the distribution or policies, or saving and replaying a model in a project.
   Models are sequence-jacobian's Python blocks; there are no standard household blocks of the plugin's own and no
@@ -111,12 +111,12 @@ blocking you, say so: that is how priorities get set.
   parameters by MCMC. Continuous-time and life-cycle models are not covered. The checks against pymetrix's
   perfect foresight and Kalman likelihood in the representative-agent limit wait for phases 2 and 3. numba's
   threads are not yet set to match `set_blas_threads`.
-- **HC0, HC2 and HC3** (`cov="hc0"`, `"hc2"`, `"hc3"`) are offered for OLS and, HC0 only, for IV. HC2 and HC3 are
-  refused with absorbed fixed effects (`fe(...)`: the demeaned regressors leave out the effects' leverage; put the
-  effects in as `C(...)` dummies instead), for explicit-form (nonlinear) equations and for IV (2SLS has no standard
-  hat matrix, and linearmodels offers none), and when an observation has leverage 1. ML, GMM, systems and the
-  estimators wrapped from linearmodels (LIML, IV-GMM, panels) keep their own choices: there, `cov="white"` with
-  `debiased=False` is linearmodels' HC0. HC4 and HC5 are not offered.
+- **HC0 and HC2 to HC5** (`cov="hc0"`, `"hc2"` ... `"hc5"`) are offered for OLS and, HC0 only, for IV. HC2 to HC5
+  are refused for explicit-form (nonlinear) equations and for IV (2SLS has no standard hat matrix, and linearmodels
+  offers none), when an observation has leverage 1 (a group of one under `fe()`), and with several `fe()` terms of
+  more than 5000 levels in all (the dummies' leverage inverts their cross-product: put the smaller effects in as
+  `C(...)` dummies). ML, GMM, systems and the estimators wrapped from linearmodels (LIML, IV-GMM, panels) keep their
+  own choices: there, `cov="white"` with `debiased=False` is linearmodels' HC0. HC4m is not offered.
 - **A time axis from a first period** (`Dataset.from_frame(df, start=..., freq=...)`) dates every row of a frame or
   a CSV or Excel file one period apart: a time series only (no panels: give `time=` and `entity=` columns), with
   frequencies Y, Q, M, W and D as `Dataset.empty` (R's `frequency = 52`, 7 or 24 has no counterpart). There is no
@@ -124,13 +124,11 @@ blocking you, say so: that is how priorities get set.
 - **GMM on moment functions** (`MomentGMM`) is code only, with numerical derivatives, and has no dialog (a Python
   function cannot be a dialog field).
 - **Regression without a formula** (`pymetrix.ols`) is least squares only (no IV, ML or fixed effects to absorb:
-  put dummies in `X`, or use a formula), with the standard errors `OLS` has (White is HC1; HC0, HC2 and HC3 as
+  put dummies in `X`, or use a formula), with the standard errors `OLS` has (White is HC1; HC0 and HC2 to HC5 as
   `Equation.fit`). It is for code, with no dialog. Column names must be plain series names (letters, digits and
   `_`); other names are refused, not rewritten. Data without a `PeriodIndex` (or dates with a frequency) are a
   cross-section, so HAC and Durbin-Watson need one. A row whose values are all present but infinite is dropped with
   the reason "lag", as a formula fit records it.
-- **Breusch-Godfrey** offers pymetrix's convention and statsmodels' (`auxiliary_constant=`); the F form, and
-  variants that drop the first `lags` observations rather than set their lagged residuals to zero, are not offered.
 - **Stochastic simulation** draws equation errors (and optionally coefficients) for backward-looking models, and
   shocks for first-order solutions; not yet: nonlinear models with expectations (perfect foresight is one path),
   cross-equation coefficient covariance for systems estimated jointly, or targets with first-order draws.
@@ -317,9 +315,9 @@ blocking you, say so: that is how priorities get set.
   a larger expression (give a scalar the statistic first), objects' data members inside a series expression
   (`eq.@coefs(2)` is translated as a scalar's value) and string, date and matrix functions (`@str`, `@val`,
   `@word`, `@datestr`, `@rows`...); `@datestr` without a format. Within estimation: `stepls`, `breakls` (`bai_perron`), `threshold`
-  (`ThresholdAR`), `switchreg` (`MarkovSwitching`), `glm` and `nls` options; **`testadd`** (the omitted-variables
-  test has no pymetrix equivalent); **the extreme-value link** of `binary`, `ordered` and `censored` (`d=x`: no
-  complementary log-log family), and `censored`'s logistic errors and limits given as series; `count`'s other
+  (`ThresholdAR`), `switchreg` (`MarkovSwitching`), `glm` and `nls` options; **`testadd`** (pymetrix's
+  `omitted_variables` is not yet translated to); `censored`'s extreme-value (`d=x`) and logistic errors (no
+  such censored family; `binary` and `ordered` with `d=x` are `CLogLog` and `OrderedCLogLog`) and its limits given as series; `count`'s other
   distributions; seasonal ARMA terms (`sar`, `sma`), ARMA ranges, `pdl` and `@expand`; weights (`w=`) and every
   other option not mapped (the line is left out naming it); VAR lags other than one range from 1, VEC cases e and
   exogenous variables; systems estimated by `ls`; `c(i)` inside a series expression; a VAR's forecast (EViews

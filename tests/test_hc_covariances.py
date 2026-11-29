@@ -110,8 +110,8 @@ def test_hc2_hc3_refused_where_leverage_is_not_standard(ts, panel, kind):
         Equation("y ~ x + z").fit(ts, method=IV(endog=["x"], instruments=["x[-1]"], cov=kind))
     with pytest.raises(SpecificationError, match="explicit-form"):
         Equation("y ~ a + b*x", params=["a", "b"]).fit(ts, method=OLS(cov=kind))
-    with pytest.raises(SpecificationError, match="fixed effects"):
-        Equation("y ~ x + fe(country)").fit(panel, method=OLS(cov=kind))
+    # absorbed fixed effects were refused here; they now use the dummy regression's leverage (test_hc_leverage.py)
+    assert np.isfinite(Equation("y ~ x + fe(country)").fit(panel, method=OLS(cov=kind)).params.se).all()
 
 
 def test_leverage_one_is_refused(ts):

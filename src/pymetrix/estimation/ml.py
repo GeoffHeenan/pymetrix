@@ -25,7 +25,7 @@ from ..plugins import register
 from . import criteria
 from .covariance import Cluster
 from .design import cov_groups, linear_design, provenance
-from .families import Gaussian, Logit, Poisson, Probit
+from .families import CLogLog, Gaussian, Logit, Poisson, Probit
 from .fitted import FittedEquation
 from .params import point
 
@@ -113,7 +113,7 @@ class ML:
 
         if isinstance(family, limited.LIMITED):
             return limited.estimate(self, eq, data, span, where, weights, missing)
-        if not isinstance(family, (Logit, Probit, Poisson)):
+        if not isinstance(family, (Logit, Probit, Poisson, CLogLog)):
             planned(f"ML for {type(family).__name__}", 5)
         if self.cov == "hac":
             raise SpecificationError("ML supports cov='classic', 'white', 'opg' or Cluster(...)")
@@ -234,7 +234,7 @@ def _ml_explicit(m: ML, eq: Equation, data: Dataset, span: Any, where: Any, weig
 
 
 def _check_outcome(family: Any, y: np.ndarray) -> None:
-    if isinstance(family, (Logit, Probit)) and not np.isin(y, (0.0, 1.0)).all():
+    if isinstance(family, (Logit, Probit, CLogLog)) and not np.isin(y, (0.0, 1.0)).all():
         raise SpecificationError(f"{type(family).__name__} needs a 0/1 dependent variable")
     if isinstance(family, Poisson) and (np.any(y < 0) or not np.allclose(y, np.round(y))):
         raise SpecificationError("Poisson needs a non-negative count dependent variable")
@@ -245,6 +245,9 @@ def _loglike(family: Any, y: np.ndarray, eta: np.ndarray) -> np.ndarray:
         return y * eta - np.logaddexp(0, eta)
     if isinstance(family, Probit):
         return log_ndtr((2 * y - 1) * eta)
+    if isinstance(family, CLogLog):  # log P = log(1 - exp(-lambda)), log(1 - P) = -lambda, lambda = exp(eta)
+        lam = np.exp(eta)
+        return np.where(y > 0, np.log(-np.expm1(-lam)), -lam)
     return y * eta - np.exp(eta) - gammaln(y + 1)
 
 
@@ -258,6 +261,11 @@ def _score_hessian(family: Any, y: np.ndarray, eta: np.ndarray) -> tuple[np.ndar
         a = q * eta
         r = np.exp(sps.norm.logpdf(a) - log_ndtr(a))  # phi(a) / Phi(a), stable in the tails
         return q * r, -r * (a + r)
+    if isinstance(family, CLogLog):
+        lam = np.exp(eta)
+        one = -np.expm1(-lam)  # P = 1 - exp(-lambda)
+        r = lam * np.exp(-lam) / one  # d log P / d eta = lambda / (exp(lambda) - 1), stable for large and small lambda
+        return np.where(y > 0, r, -lam), np.where(y > 0, r * (1 - lam / one), -lam)
     mu = np.exp(eta)
     return y - mu, -mu
 
@@ -325,6 +333,8 @@ def _null_loglike(family: Any, y: np.ndarray, w: np.ndarray, intercept: bool) ->
         eta0 = np.log(ybar / (1 - ybar))
     elif isinstance(family, Probit):
         eta0 = sps.norm.ppf(ybar)
+    elif isinstance(family, CLogLog):
+        eta0 = np.log(-np.log1p(-ybar))
     else:
         eta0 = np.log(ybar)
     return float(np.sum(w * _loglike(family, y, np.full_like(y, eta0))))

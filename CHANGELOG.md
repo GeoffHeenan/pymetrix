@@ -20,6 +20,33 @@
   (cumulative incidence)…**, and Subject (spells) on the Cox dialog. Checked against statsmodels (PHReg's baseline and
   likelihood, a Poisson GLM with offset, SurvfuncRight), scipy.stats' fits and distributions, and by hand.
 
+- **Regression inference.**
+  - HC2 and HC3 with absorbed fixed effects: `Equation("y ~ x + fe(firm)").fit(data, method=OLS(cov="hc3"))` now
+    uses the leverage of the regression with the effects as dummies (the demeaned regressors' plus 1/n_g for one
+    `fe()` term, exactly; for several, from the dummies' sparse matrix, up to 5000 levels in all) instead of
+    refusing. Checked against statsmodels' HC2 and HC3 on the dummy regression, to 1e-10.
+  - Cribari-Neto's HC4 and HC5 (`cov="hc4"`, `"hc5"`; Standard errors in Estimate → Equation…), as R's
+    `sandwich::vcovHC(type="HC4")` and `"HC5"`, for OLS (weighted, restricted, with `fe()`) and `pymetrix.ols`.
+  - A fit with restrictions (`OLS(restrictions=...)`, `IV(restrictions=...)`) reports the test of them: the Wald test
+    of R b = r on the unrestricted fit, with the fit's kind of standard errors, in its summary and statistics
+    (`restrictions_f`, `restrictions_f_pvalue`, `restrictions_wald`, `restrictions_wald_pvalue`, `restrictions_q`,
+    `restrictions_df`). Equal to statsmodels' `f_test` on the unrestricted OLS.
+  - Breusch-Godfrey reports its F form in the result's details (`F`, `F df`, `F p-value`), equal to statsmodels'
+    `acorr_breusch_godfrey`; `presample="drop"` (new, last; the default `"zero"` is unchanged) drops the first
+    `lags` observations instead of setting their lagged residuals to zero.
+  - The omitted-variables test (EViews' `testadd`): `omitted_variables(eq, data, "x2, x3[-1]", method=...)` fits the
+    equation and again with the added regressors on the same observations, and reports the Wald F (the method's own
+    standard errors), Wald chi-squared, likelihood-ratio and LM forms as a TestResult. Equal to statsmodels'
+    `compare_f_test`, `compare_lr_test` and `compare_lm_test`. In the app: **Test → Omitted variables (add
+    regressors)…**, and **Next → Omitted variables…** from a fitted equation.
+  - The complementary log-log link: `family=CLogLog()` for 0/1 outcomes and `OrderedCLogLog()` for ordered ones, by
+    `ML`, with predictions and margins; families cloglog and ordered cloglog (new, last in the list) in Estimate →
+    Equation…. Equal to statsmodels' GLM `Binomial(link=CLogLog())` fitted by Newton and its `OrderedModel` with
+    `distr=gumbel_l`. EViews programs' `binary(d=x)` and `ordered(d=x)` are now translated to them (with a note to
+    verify); `censored(d=x)` stays a gap.
+  - Shift-share IV clustered by region: `shift_share(..., region_clusters="state")` (new, last) adds errors
+    clustered across groups of regions beside the robust, AKM and BHJ ones, equal to pymetrix's IV with
+    `cov=Cluster("state")`; `se="cluster"` makes the coefficient carry them. In the dialog: Region clusters.
 - **Causal forests.** `causal_forest(data, outcome, treatment, modifiers, confounders=..., cluster=...)` estimates
   heterogeneous treatment effects by an honest, generalized-random-forest-style causal forest (Wager and Athey 2018;
   Athey, Tibshirani and Wager 2019) next to double ML: the outcome and treatment are residualised by cross-fitting

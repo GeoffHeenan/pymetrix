@@ -8,7 +8,7 @@ from typing import Annotated, Any, ClassVar, Literal
 
 from ..errors import DataError, SpecificationError
 from ..data import Dataset
-from ..estimation import ARMA, OLS, Equation, Logit, Poisson, Probit
+from ..estimation import ARMA, OLS, CLogLog, Equation, Logit, Poisson, Probit
 from ..estimation.registry import MAIN_FORM_FIELDS, labels_of
 from ..forms import build, parse_options
 from ..plugins import installed, registry
@@ -405,8 +405,9 @@ class DefineEquation(Command):
         return self.to_call().to_code()
 
 
-_FAMILIES = {"logit": Logit, "probit": Probit, "poisson": Poisson}
-_LIMITED_FAMILIES = ("negative binomial", "zero-inflated poisson", "ordered logit", "ordered probit", "multinomial logit", "tobit")
+_FAMILIES = {"logit": Logit, "probit": Probit, "poisson": Poisson, "cloglog": CLogLog}
+_LIMITED_FAMILIES = ("negative binomial", "zero-inflated poisson", "ordered logit", "ordered probit", "multinomial logit", "tobit",
+                     "ordered cloglog")
 
 
 def _kind(*kinds: str):
@@ -471,8 +472,8 @@ class FitEquation(Command):
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
     method: Annotated[str, Widget("extension", source="methods", help="estimation methods whose libraries are installed")] = "OLS"
     family: Annotated[Literal["gaussian", "logit", "probit", "poisson", "negative binomial", "zero-inflated poisson", "ordered logit",
-                              "ordered probit", "multinomial logit", "tobit"], Widget("choice", show_if=("method", _kind("ml", "bayes")),
-                      help="logit, probit for 0/1 outcomes; poisson, negative binomial, zero-inflated for counts; ordered, "
+                              "ordered probit", "multinomial logit", "tobit", "cloglog", "ordered cloglog"], Widget("choice", show_if=("method", _kind("ml", "bayes")),
+                      help="logit, probit, complementary log-log for 0/1 outcomes; poisson, negative binomial, zero-inflated for counts; ordered, "
                            "multinomial for choices; tobit if censored")] = "gaussian"
     censor_left: Annotated[str, Widget("text", show_if=("family", ("tobit",)), help="the lower limit (empty: none)")] = "0"
     censor_right: Annotated[str, Widget("text", show_if=("family", ("tobit",)), help="the upper limit (empty: none)")] = ""
@@ -488,8 +489,8 @@ class FitEquation(Command):
     dist: Annotated[Literal["normal", "t", "skewt", "ged"], Widget("choice", show_if=("variance", _with_variance), group="Error model")] = "normal"
     variance_settings: Annotated[str, Widget("options", depends_on="variance", source="variances", exclude=("dist",),
                                              show_if=("variance", _with_variance), group="Variance settings")] = ""
-    cov: Annotated[Literal["classic", "white", "hc0", "hc2", "hc3", "hac", "cluster"], Widget("choice", group="Sample and covariance",
-                   help="white is HC1, as Stata's vce(robust); HC3 is R's vcovHC default; HC2 and HC3 for OLS only, HC0 "
+    cov: Annotated[Literal["classic", "white", "hc0", "hc2", "hc3", "hc4", "hc5", "hac", "cluster"], Widget("choice", group="Sample and covariance",
+                   help="white is HC1, as Stata's vce(robust); HC3 is R's vcovHC default; HC2 to HC5 for OLS only, HC0 "
                         "for OLS and IV")] = "classic"
     cluster: Annotated[str, Widget("series", depends_on="data", multiple=True, show_if=("cov", ("cluster",)), group="Sample and covariance",
                                    help="one or two grouping series or axes")] = ""
@@ -539,7 +540,7 @@ class FitEquation(Command):
             errors.append(f"{self.method} gives Huber's H1 standard errors: leave Standard errors conventional")
         if entry.kind == "iv" and not (_names(self.endog) and _names(self.instruments)):
             errors.append(f"{self.method} needs endogenous regressors and instruments")
-        if self.cov in ("hc0", "hc2", "hc3") and self.method not in (("OLS", "IV") if self.cov == "hc0" else ("OLS",)):
+        if self.cov in ("hc0", "hc2", "hc3", "hc4", "hc5") and self.method not in (("OLS", "IV") if self.cov == "hc0" else ("OLS",)):
             errors.append(f"{self.cov.upper()} standard errors are for " + ("OLS and IV" if self.cov == "hc0" else "OLS")
                           + ": choose White (HC1) for other methods")
         if self.cov == "cluster" and not 1 <= len(_names(self.cluster)) <= 2:
@@ -601,7 +602,7 @@ class FitEquation(Command):
         return options
 
     def _family(self) -> Any:
-        from ..estimation import Multinomial, NegativeBinomial, OrderedLogit, OrderedProbit, Tobit, ZeroInflatedPoisson
+        from ..estimation import Multinomial, NegativeBinomial, OrderedCLogLog, OrderedLogit, OrderedProbit, Tobit, ZeroInflatedPoisson
 
         if self.family in _FAMILIES:
             return _FAMILIES[self.family]()
@@ -614,7 +615,7 @@ class FitEquation(Command):
 
             return Tobit(left=limit(self.censor_left), right=limit(self.censor_right))
         return {"negative binomial": NegativeBinomial, "ordered logit": OrderedLogit, "ordered probit": OrderedProbit,
-                "multinomial logit": Multinomial}.get(self.family, lambda: ZeroInflatedPoisson(self.inflate.strip()) if
+                "multinomial logit": Multinomial, "ordered cloglog": OrderedCLogLog}.get(self.family, lambda: ZeroInflatedPoisson(self.inflate.strip()) if
                                                       self.family == "zero-inflated poisson" else None)()
 
     def _equation(self) -> tuple[Equation, str]:

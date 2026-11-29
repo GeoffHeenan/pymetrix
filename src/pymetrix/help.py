@@ -704,20 +704,26 @@ add_topic("least-squares", "Least squares", """
     Equations written in explicit form are estimated by nonlinear least squares.
     In code, pymetrix.ols(y, X) estimates without a formula (see "Regression without a formula").
 
-    Heteroskedasticity-robust standard errors come in four versions, which differ in
+    Heteroskedasticity-robust standard errors come in six versions, which differ in
     small samples only. All use (X'X)^-1 X' diag(w_i u_i^2) X (X'X)^-1, with u_i the
     residuals and h_ii the leverages, the diagonal of X (X'X)^-1 X':
     HC0 (cov="hc0", White's own): w_i = 1;
     HC1 (cov="white"): w_i = n/(n-k), Stata's vce(robust) and EViews' White;
     HC2 (cov="hc2"): w_i = 1/(1 - h_ii);
-    HC3 (cov="hc3"): w_i = 1/(1 - h_ii)^2, R's sandwich::vcovHC default.
-    HC2 and HC3 inflate the residuals of high-leverage observations, which least squares
+    HC3 (cov="hc3"): w_i = 1/(1 - h_ii)^2, R's sandwich::vcovHC default;
+    HC4 (cov="hc4"): w_i = 1/(1 - h_ii)^d_i, d_i = min(4, h_ii/hbar), hbar the mean leverage;
+    HC5 (cov="hc5"): w_i = 1/(1 - h_ii)^(a_i/2), a_i = min(h_ii/hbar, max(4, 0.7 h_max/hbar)),
+    as R's sandwich::vcovHC(type = "HC4") and "HC5".
+    HC2 to HC5 inflate the residuals of high-leverage observations, which least squares
     fits too closely; Long and Ervin (2000) found HC3's tests the most reliable below
-    about 250 observations. HC2 and HC3 are offered for linear OLS, weighted or
-    restricted (with the restricted fit's leverages), but not with absorbed fixed
-    effects (fe(...), whose demeaned regressors leave out the effects' leverage), for
-    explicit-form equations or for IV; HC0 is offered for OLS and IV. An observation
-    with leverage 1 (fitted exactly by a dummy of its own) leaves HC2 and HC3 undefined.
+    about 250 observations, and Cribari-Neto's HC4 and HC5 discount the most leveraged
+    observations more still. HC2 to HC5 are offered for linear OLS, weighted or
+    restricted (with the restricted fit's leverages) or with absorbed fixed effects
+    (fe(...): the leverage is that of the regression with the effects as dummies, the
+    demeaned regressors' plus 1/n_g for one fe() term, from the dummies' sparse matrix
+    for several, up to 5000 levels in all), but not for explicit-form equations or for
+    IV; HC0 is offered for OLS and IV. An observation with leverage 1 (fitted exactly by
+    a dummy of its own, such as a group of one under fe()) leaves HC2 to HC5 undefined.
 
     Restricted least squares imposes linear restrictions on the coefficients, such as
     constant returns (a + b = 1) or a coefficient fixed at a value: type them under
@@ -727,17 +733,24 @@ add_topic("least-squares", "Least squares", """
     substituting the restrictions into the equation; standard errors follow the chosen
     covariance, with one residual degree of freedom more for each restriction, and a
     coefficient fixed by a restriction has a standard error of zero. Restrictions must be
-    linear; a nonlinear one belongs in an explicit-form equation, written in.
+    linear; a nonlinear one belongs in an explicit-form equation, written in. The fit reports
+    the test of the restrictions: the Wald test of R b = r on the unrestricted fit, with the
+    same kind of standard errors, as F = W/q on q and n - k degrees of freedom (the
+    summary's note; fit.stats["restrictions_f"] and its p-value, and the chi-squared
+    form "restrictions_wald"). With conventional standard errors it is the F test that
+    compares the restricted and unrestricted sums of squared residuals.
     """, ("Greene, W. H. (2018). Econometric Analysis, 8th ed., chapters 2 (\"The linear regression model\"), 3 (\"Least squares regression\") and 4 (\"Estimating the regression model by least squares\"). Pearson.",
           "White, H. (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity. Econometrica 48(4), 817-838. doi:10.2307/1912934",
           "MacKinnon, J. G. and White, H. (1985). Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. Journal of Econometrics 29(3), 305-325.",
-          "Long, J. S. and Ervin, L. H. (2000). Using heteroscedasticity consistent standard errors in the linear regression model. The American Statistician 54(3), 217-224."),
+          "Long, J. S. and Ervin, L. H. (2000). Using heteroscedasticity consistent standard errors in the linear regression model. The American Statistician 54(3), 217-224.",
+          "Cribari-Neto, F. (2004). Asymptotic inference under heteroskedasticity of unknown form. Computational Statistics & Data Analysis 45(2), 215-233.",
+          "Cribari-Neto, F., Souza, T. C. and Vasconcellos, K. L. P. (2007). Inference under heteroskedasticity and leveraged data. Communications in Statistics - Theory and Methods 36(10), 1877-1888."),
     ("instrumental-variables", "regression-arrays"))
 add_topic("regression-arrays", "Regression without a formula", """
     For code that runs many small regressions (loops, simulations, model building),
     pymetrix.ols(y, X) skips the formula and the dataset: y is a Series (or a 1-d array),
     X a DataFrame (or a 2-d array, with names= for its columns). The options are those
-    of OLS: cov="classic", "white" (HC1), "hc0", "hc2", "hc3", "hac" (with hac_lags and hac_correction), or
+    of OLS: cov="classic", "white" (HC1), "hc0", "hc2" to "hc5", "hac" (with hac_lags and hac_correction), or
     Cluster(...) with clusters= (one- or two-way); constant=False leaves out the
     intercept; weights= gives weighted least squares; missing="raise" refuses missing
     values instead of dropping their rows.
@@ -881,13 +894,17 @@ add_topic("maximum-likelihood", "Maximum likelihood", """
     Maximum likelihood chooses the parameters that make the observed data most probable
     under the model: logit and probit for 0/1 outcomes, Poisson for counts, Tobit and
     Heckman's model for censored and selected samples, and regressions with ARMA errors
-    or GARCH variance. If the model is right the estimates are consistent and, in large
+    or GARCH variance. The complementary log-log (family=CLogLog(), "cloglog" in the
+    dialog), P(y = 1) = 1 - exp(-exp(x b)), is the 0/1 model for an asymmetric
+    response: rare events, or a discrete-time hazard from a proportional-hazards model;
+    OrderedCLogLog() is its ordered counterpart, P(y <= j) = 1 - exp(-exp(cut_j - x b))
+    (EViews' binary and ordered with d=x). If the model is right the estimates are consistent and, in large
     samples, normal and as precise as any consistent estimator can be.
 
     Their precision comes from the curvature of the log likelihood at its maximum, the
     information matrix, whose inverse is their covariance. cov chooses how it is
     estimated: classic, the inverse Hessian (second derivatives), right when the
-    likelihood is the true one; opg (logit, probit, Poisson), the outer product of each
+    likelihood is the true one; opg (logit, probit, cloglog, Poisson), the outer product of each
     observation's scores (first derivatives), equivalent under the same assumption but
     often worse in small samples; white, the quasi-ML sandwich of the two, still valid when the distribution
     is wrong but the part that matters (a Poisson's mean, a GARCH's variance equation)
@@ -1592,7 +1609,10 @@ add_topic("shift-share", "Shift-share (Bartik) instruments", """
     in the equivalent regression across industries; or on the shares being exogenous (Goldsmith-Pinkham, Sorkin and
     Swift), where the Rotemberg weights show which industries' shares matter most. Either way, regions with similar
     shares have correlated instruments, so regional standard errors are too small: Adao, Kolesar and Morales's
-    errors (AKM, and AKM0 with the null imposed) and the shock-level regression's errors allow for that.
+    errors (AKM, and AKM0 with the null imposed) and the shock-level regression's errors allow for that. Region
+    clusters (region_clusters=, a series such as the state) add errors clustered across groups of regions, for
+    errors correlated within them (neighbouring regions) beside the shock-level ones; se="cluster" makes the
+    coefficient carry them.
     """, ("Adao, R., Kolesar, M. and Morales, E. (2019). Shift-share designs: theory and inference. Quarterly Journal of Economics 134(4), "
           "1949-2010. doi:10.1093/qje/qjz025",
           "Borusyak, K., Hull, P. and Jaravel, X. (2022). Quasi-experimental shift-share research designs. Review of Economic Studies 89(1), "
@@ -2451,7 +2471,11 @@ add_topic("diagnostic-tests", "Specification and diagnostic tests", """
     Breusch-Godfrey's auxiliary regression uses the equation's own regressors, so an
     equation without a constant has none there either; statsmodels always adds one.
     Tick "Add a constant to the auxiliary regression" (auxiliary_constant=True) for
-    statsmodels' number; with a constant in the equation the two agree.
+    statsmodels' number; with a constant in the equation the two agree. Its result gives
+    the F form beside n R-squared (the lags' coefficients jointly zero in the auxiliary
+    regression, as EViews and statsmodels report it), and "Presample residuals" set to
+    drop (presample="drop") leaves out the first lags observations instead of setting
+    their lagged residuals to zero, as Stata's estat bgodfrey, nomiss0.
     """, ("Greene, W. H. (2018). Econometric Analysis, 8th ed. Pearson.",))
 
 

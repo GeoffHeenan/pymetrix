@@ -40,8 +40,8 @@ Key = Any  # Name (a variable at a lag) or str (a column taken as it is: const, 
 
 def _setup(fit: FittedEquation) -> dict[str, Any]:
     """The response, parameters and design blocks of a fit, with each column's term expression where it has one."""
-    from .families import Gaussian, Logit, Multinomial, OrderedLogit, OrderedProbit, Poisson, Probit, Tobit
-    from .limited import LIMITED, _rebuild
+    from .families import CLogLog, Gaussian, Logit, Multinomial, Poisson, Probit, Tobit
+    from .limited import LIMITED, ORDERED, _rebuild
 
     family = fit.equation.family
     terms = {t.label: t.expr for t in getattr(fit.equation, "terms", ())}
@@ -49,12 +49,12 @@ def _setup(fit: FittedEquation) -> dict[str, Any]:
     if isinstance(family, LIMITED):
         model, theta, cov = _rebuild(fit)
         response, inputs, names = model.response, model.inputs, model.input_names
-        categories = model.categories if isinstance(family, (OrderedLogit, OrderedProbit, Multinomial)) else []
+        categories = model.categories if isinstance(family, (*ORDERED, Multinomial)) else []
         if "Z" in names:
             from .equation import Equation as Eq
 
             exprs["Z"] = {t.label: t.expr for t in Eq(f"{fit.equation.lhs} ~ {getattr(family, 'inflate', None) or '1'}").terms}
-    elif isinstance(family, (Logit, Probit, Poisson, Gaussian)):
+    elif isinstance(family, (Logit, Probit, CLogLog, Poisson, Gaussian)):
         if isinstance(family, Gaussian) and (fit.equation.form != "linear" or fit.equation.has_error_model
                                              or getattr(fit.equation, "fixed_effects", ())):
             raise SpecificationError("margins of a linear equation need a linear-form equation with no fe() terms and no error model")
@@ -71,8 +71,9 @@ def _setup(fit: FittedEquation) -> dict[str, Any]:
             def response(t: np.ndarray, inp: Mapping[str, np.ndarray]) -> np.ndarray:
                 return family.mean(inp["X"] @ t)
     else:
-        raise SpecificationError("margins are for linear equations, logit, probit, Poisson and the limited dependent variable models")
-    what = ("each outcome's probability" if categories else "the probability" if isinstance(family, (Logit, Probit))
+        raise SpecificationError("margins are for linear equations, logit, probit, complementary log-log, Poisson and the limited "
+                                 "dependent variable models")
+    what = ("each outcome's probability" if categories else "the probability" if isinstance(family, (Logit, Probit, CLogLog))
             else "E[y], censored as observed" if isinstance(family, Tobit) else "E[y]")
     return {"theta": theta, "cov": cov, "response": response, "inputs": inputs, "names": names, "exprs": exprs,
             "categories": list(categories), "what": what, "index": fit.design.index, "linear": isinstance(family, Gaussian)}

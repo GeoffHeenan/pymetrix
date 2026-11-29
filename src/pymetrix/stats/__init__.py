@@ -30,6 +30,7 @@ from .breaks import QuandtAndrews, StructuralBreaks, bai_perron
 from .var_tests import Granger, Portmanteau, VARNormality
 from .timeseries import OrderSelection, acf, pacf, select_order
 from .unit_root_extra import ERSPointOptimal, NgPerron, PerronBreak
+from .omitted import omitted_variables
 
 __all__ = [
     "ADF", "DFGLS", "KPSS", "EngleGranger", "PhillipsOuliaris", "PhillipsPerron", "VarianceRatio", "ZivotAndrews", "ARCH", "CUSUM", "CUSUMSQ", "QuandtAndrews", "StructuralBreaks", "bai_perron", "Granger", "Portmanteau", "VARNormality", "RESET", "BreuschGodfrey", "BreuschPagan", "Chow", "Endogeneity", "FirstStage",
@@ -38,7 +39,7 @@ __all__ = [
     "berkowitz", "crps_mixture", "crps_normal", "crps_sample", "log_score_mixture", "log_score_normal", "log_score_sample", "pit_mixture",
     "pit_normal", "pit_sample", "christoffersen", "clark_west", "encompassing", "giacomini_white", "mincer_zarnowitz", "model_confidence_set", "spa",
     "binary_log_score", "binary_scores", "brier_score", "kuipers_score", "linex_loss", "linlin_loss", "pesaran_timmermann", "roc_auc",
-    "roc_curve", "stepm", "NgPerron", "ERSPointOptimal", "PerronBreak",
+    "roc_curve", "stepm", "NgPerron", "ERSPointOptimal", "PerronBreak", "omitted_variables",
 ]
 
 

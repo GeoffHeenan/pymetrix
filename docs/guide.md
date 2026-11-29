@@ -289,7 +289,7 @@ the dialogs estimate equations by formula.
 import pymetrix as pm
 
 fit = pm.ols(y, X)                                 # y a Series, X a DataFrame with the same index
-fit = pm.ols(y, X, cov="hac", hac_lags=4)          # standard errors as OLS(cov=...): classic, white, hc0, hc2, hc3, hac
+fit = pm.ols(y, X, cov="hac", hac_lags=4)          # standard errors as OLS(cov=...): classic, white, hc0, hc2-hc5, hac
 fit = pm.ols(y, X, cov=pm.Cluster("firm"), clusters=firms)   # clusters: a Series or DataFrame of groups (or index levels)
 fit = pm.ols(y, X, constant=False, weights=w)      # no intercept; weighted least squares
 fit = pm.ols(y_array, X_array, names=["k", "l"])   # numpy: y is "y", the columns x1, x2... unless named
@@ -332,6 +332,11 @@ equation has a constant, statsmodels gives the same number. When it has none the
 statsmodels' `acorr_breusch_godfrey` always adds a constant to the auxiliary regression. `auxiliary_constant=True`
 does the same, and matches statsmodels; with a constant in the equation it changes nothing. In the app: Test → Run
 test, Breusch-Godfrey, **Add a constant to the auxiliary regression** under Test settings.
+
+The result's details give the F form too (`res.details["F"]`, `"F df"`, `"F p-value"`): the F test that the lags'
+coefficients are zero in the auxiliary regression, as statsmodels' `acorr_breusch_godfrey` and EViews report it.
+`presample="drop"` (Presample residuals: drop) leaves the first p observations out of the auxiliary regression
+instead of setting their lagged residuals to zero, as Stata's `estat bgodfrey, nomiss0`.
 
 ```python
 fit = Equation("c ~ y - 1").fit(data)
@@ -2188,15 +2193,20 @@ standard errors are Huber's H1, as statsmodels' RLM. The tuning constant (`tunin
 `restrictions=` imposes linear restrictions on OLS's and IV's coefficients, named as the summary names them, the
 same as substituting them into the equation (the Wald test reads its hypotheses with the same parser: `dlog(y)`,
 `x[-1]`, `log(P)` or a name in backticks, `` `dlog(y)` ``, are each one coefficient); the standard errors are of the chosen kind, with one residual degree of
-freedom more per restriction, and a coefficient a restriction fixes has none. In the app: **Estimate → Equation…**,
+freedom more per restriction, and a coefficient a restriction fixes has none. The fit reports the test of the
+restrictions, the Wald test of R b = r on the unrestricted fit with the same kind of standard errors, in its summary
+and statistics (`fit.stats["restrictions_f"]`, `"restrictions_f_pvalue"`, the chi-squared form
+`"restrictions_wald"` and `"restrictions_wald_pvalue"`). In the app: **Estimate → Equation…**,
 method **Robust regression (M)** (the norm in Method settings, the rest under Advanced), and **Restrictions** in the
 Method settings of OLS and IV.
 
 **HC0, HC2 and HC3 standard errors.** `OLS(cov="hc3")` gives R's `sandwich::vcovHC` default; `cov="white"` stays
 HC1 (Stata's `vce(robust)`, EViews' White), `cov="hc0"` is White's own, `cov="hc2"` divides each squared residual
-by 1 - h_ii, HC3 by its square (h_ii the leverage). HC2 and HC3 are for linear OLS, weighted or restricted, not with
-`fe(...)`, explicit-form equations or IV; HC0 is also offered for IV. In the app: **Estimate → Equation…**, Standard
-errors HC0, HC2 or HC3. The help page **Least squares** gives the formulas.
+by 1 - h_ii, HC3 by its square (h_ii the leverage), and Cribari-Neto's `cov="hc4"` and `"hc5"` by a power of
+1 - h_ii that grows with the leverage (R's `vcovHC(type="HC4")`, `"HC5"`). HC2 to HC5 are for linear OLS, weighted,
+restricted or with `fe(...)` terms (whose leverage is the dummy regression's: the demeaned regressors' plus 1/n_g
+for one term), not explicit-form equations or IV; HC0 is also offered for IV. In the app: **Estimate → Equation…**,
+Standard errors HC0, HC2 to HC5. The help page **Least squares** gives the formulas.
 
 ## AR(1) errors, multiplicative heteroskedasticity, frontiers and non-nested tests
 
@@ -2207,7 +2217,17 @@ frontier = Equation("lq ~ lk + ll").fit(data, method=StochasticFrontier())
 frontier.extra["efficiency"]                                  # each firm's E[exp(-u) | e]
 j_test(Equation("c ~ y"), Equation("c ~ c[-1]"), data)        # is the first right, given the second? run both ways
 cox_test(Equation("c ~ y"), Equation("c ~ c[-1]"), data)      # in the app: Test → Non-nested tests (J, Cox)…
+omitted_variables(Equation("c ~ y"), data, "c[-1], y[-1]", span=("1990Q1", "2024Q4"))  # EViews' testadd
 ```
+
+`omitted_variables(eq, data, add, method=None, span=None, where=None, weights=None)` fits the equation, then fits it
+again with the regressors `add` on the same observations (a row they are missing on is an error: shorten the
+sample), and tests their coefficients jointly: the Wald test's F form is the statistic (with the method's own
+standard errors: robust, HAC or clustered if it uses them), and the details give the Wald chi-squared, the
+likelihood-ratio test and, for unweighted least squares, the LM test (n R-squared of the residuals on all the
+regressors). With conventional standard errors these are statsmodels' `compare_f_test`, `compare_lr_test` and
+`compare_lm_test`. In the app: **Test → Omitted variables (add regressors)…**, or **Next → Omitted variables…** in a
+fitted equation's window.
 
 ARMA errors and GARCH variance together, as fGarch and rugarch estimate them (conditional
 likelihood, the first p periods conditioned on; normal, t, skewed-t or GED errors):
@@ -2583,6 +2603,7 @@ fit = double_ml(data, "y", "d", controls, score="IV-type", cluster=["firm", "yea
 dml_sensitivity(fit, cf_y=0.03, cf_d=0.03, benchmark=["x1"], data=data)  # or fit.sensitivity(): omitted-confounder bounds
 ss = shift_share(regions, "dy", "dx", shares, shocks, controls=["total_share"])
 ss.summary(); ss.rotemberg_table(); ss.shock_level()                  # AKM, AKM0 and BHJ errors; Rotemberg weights
+shift_share(regions, "dy", "dx", shares, shocks, region_clusters="state", se="cluster")  # clustered across regions too
 interactive_fe(panel, "y", ["x1", "x2"], factors="auto", effects="twoway")   # Bai (2009), r by Bai and Ng
 conditional_logit(panel, "union", ["married", "exper"])               # Chamberlain's fixed-effects logit
 choice_logit(trips, "chosen", ["cost", "time"], case="trip", alternative="mode", alternative_constants=True)
@@ -2654,6 +2675,8 @@ risks (cumulative incidence)…**.
 Equation("visits ~ age + income", family=NegativeBinomial()).fit(data, method=ML())        # overdispersed counts
 Equation("visits ~ age", family=ZeroInflatedPoisson(inflate="age")).fit(data, method=ML())  # extra zeros
 Equation("rating ~ x1 + x2", family=OrderedProbit()).fit(data, method=ML())                 # cut points, no constant
+Equation("rating ~ x1 + x2", family=OrderedCLogLog()).fit(data, method=ML())                # extreme-value errors
+Equation("inlf ~ educ + kidslt6", family=CLogLog()).fit(mroz, method=ML())                  # complementary log-log
 Equation("mode ~ cost + time", family=Multinomial()).fit(data, method=ML())                  # against the first outcome
 tob = Equation("hours ~ educ + kidslt6", family=Tobit(left=0)).fit(mroz, method=ML())       # censored at zero
 heck = Equation("lwage ~ educ + exper").fit(mroz, method=Heckman("inlf ~ educ + kidslt6"))  # sample selection

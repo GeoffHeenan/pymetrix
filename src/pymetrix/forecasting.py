@@ -463,9 +463,9 @@ def _refit(fitted: Any, window: int | None = None) -> Callable[[Any, Any], Any]:
 def _probability_fit(fit: Any) -> bool:
     """A logit or probit equation's fit: its forecasts are probabilities of a 0/1 outcome."""
     from .estimation import FittedEquation
-    from .estimation.families import Logit, Probit
+    from .estimation.families import CLogLog, Logit, Probit
 
-    return isinstance(fit, FittedEquation) and isinstance(fit.equation.family, (Logit, Probit)) and "limited" not in fit.extra
+    return isinstance(fit, FittedEquation) and isinstance(fit.equation.family, (Logit, Probit, CLogLog)) and "limited" not in fit.extra
 
 
 def _probability_row(actual: float, p: float) -> dict[str, Any]:

@@ -173,6 +173,7 @@
   "pymetrix:optimal_control": 1,
   "pymetrix:instrument_tests": 1,
   "pymetrix:non_nested_test": 1,
+  "pymetrix:omitted_variables_test": 1,
   "pymetrix:gregory_hansen_test": 1,
   "pymetrix:quantile_process_plot": 1,
   "pymetrix:fit_panel_mean_group": 1,

@@ -179,7 +179,7 @@ status with its count, Copy, Copy script, and Run as steps (each step recorded a
 first step that fails and marks its row).
 
 Left out, each with its reason and pymetrix's way where there is one: `stepls`, `breakls`, `threshold`, `switchreg`,
-`glm` and `nls`, `testadd` and the extreme-value link (gaps), graphs, tables, spools and display, databases, add-ins,
+`glm` and `nls`, `testadd` (not yet translated to `omitted_variables`) and `censored`'s extreme-value and logistic errors (gaps), graphs, tables, spools and display, databases, add-ins,
 object parameters of subroutines, names with `$`, and expression functions pymetrix has no equivalent of (`@date`,
 `@trend`, `@seas` and `@elem` in data work, `@obssmpl` inside a series' formula, `@strdate`, by-group statistics
 grouped by an expression; pymetrix's known gaps lists them).

@@ -190,3 +190,42 @@ def test_the_dialog_records_the_call_and_the_script_replays():
     ordered = COMMANDS["ShiftShareIV"].cls("y", "x", "s0, s1, s2", ", ".join(str(v) for v in shocks.values()))
     assert ordered._arguments()["shocks"] == shocks and ordered.validate(s) == []
     assert COMMANDS["ShiftShareIV"].cls("y", "x", "s0, s1", "1, 2, 3").validate(s)
+
+
+@pytest.mark.parametrize("weights", [None, "pop"])
+def test_region_clusters_equal_iv_with_clustered_errors(weights):
+    """Region-level clustering (was a gap): the clustered error equals pymetrix's IV with cov=Cluster on the regional
+    2SLS (weighted or not), and the hand formula; se="cluster" makes the coefficient carry it."""
+    from pymetrix.estimation import Cluster
+
+    data, names, shocks = _regions(seed=6)
+    data = data.with_series(state=pd.Series(np.arange(300) % 23, index=data.frame.index).astype(float))
+    fit = shift_share(data, "y", "x", names, shocks, controls=["w", "total"], weights=weights, region_clusters="state")
+    B = data.frame[names].to_numpy() @ np.array([shocks[k] for k in names])
+    with_b = data.with_series(bartik=pd.Series(B, index=data.frame.index))
+    tsls = Equation("y ~ x + w + total").fit(with_b, method=IV(endog=["x"], instruments=["bartik"], cov=Cluster("state")),
+                                             weights=weights)
+    assert fit.se_cluster == pytest.approx(float(tsls.params.se[list(tsls.params.names).index("x")]), rel=1e-10)
+    assert fit.region_clusters == 23 and fit.se_robust != fit.se_cluster
+    assert "clustered (23 region clusters)" in fit.summary().to_frame().index
+    carried = shift_share(data, "y", "x", names, shocks, controls=["w", "total"], weights=weights, region_clusters="state", se="cluster")
+    assert carried.params.se[0] == pytest.approx(fit.se_cluster)
+    assert shift_share(data, "y", "x", names, shocks).se_cluster is None  # unchanged without region clusters
+    with pytest.raises(SpecificationError, match="needs region_clusters"):
+        shift_share(data, "y", "x", names, shocks, se="cluster")
+
+
+def test_region_clusters_in_the_dialog():
+    from pymetrix.commands import COMMANDS, Session
+
+    data, names, shocks = _regions(K=3, seed=4)
+    data = data.with_series(state=pd.Series(np.arange(300) % 10, index=data.frame.index).astype(float))
+    s = Session()
+    s.objects["data"] = data
+    text = ", ".join(f"{k}: {v}" for k, v in shocks.items())
+    cls = COMMANDS["ShiftShareIV"].cls
+    assert cls("y", "x", "s0, s1, s2", text, se="cluster").validate(s)
+    s.run(cls("y", "x", "s0, s1, s2", text, se="cluster", region_clusters="state"))
+    assert "region_clusters='state'" in s.history[-1].code
+    direct = shift_share(data, "y", "x", names, shocks, se="cluster", region_clusters="state")
+    assert s.objects["bartik"].params.se[0] == direct.se_cluster

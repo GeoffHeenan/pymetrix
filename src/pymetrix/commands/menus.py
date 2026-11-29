@@ -57,7 +57,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
         "CoefficientPlot", "QuantileProcessPlot", "Margins",
     ],
     "Test": [
-        "RunTest", "TestEach", "FindBreaks", "InstrumentTests", "NonNestedTest", SEPARATOR,
+        "RunTest", "TestEach", "FindBreaks", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", SEPARATOR,
         "Correlogram", "CrossCorrelogram", "SpectralAnalysis", "Johansen", "GregoryHansenTest", "VECMRestrictionTest", "ThresholdLinearityTest",
         "Hausman",
     ],
