@@ -111,7 +111,7 @@ class BacktestNowcasts(Command):
                                                                                     "day, once a quarter or a year, or only on the first day")] = "each"
     benchmark: Annotated[Literal["ar", "mean", "none"], Widget("choice", help="what to beat: an AR(1) of the quarterly series, or its mean, "
                                                                               "as known each day")] = "ar"
-    name: str = "nowcast_backtest"
+    name: str = "nowcast_bt"
     release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
     workers: Annotated[int, Widget("number", min=1, max=64, advanced=True, help="processes to run the re-estimations in at once")] = 1
 

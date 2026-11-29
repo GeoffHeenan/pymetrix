@@ -166,10 +166,10 @@ def test_tracking_news_adds_up_to_the_nowcast(growth):
     assert list(parts.columns)[:2] == ["surveys", "real"]
     np.testing.assert_allclose(track.contributions(cumulative=True).sum(axis=1).iloc[-1], total, atol=1e-8)
     # the first day's nowcast is the direct fit's on the data as known then
-    first = DynamicFactor(monthly=NAMES, quarterly=["gy"]).fit(as_of(quarterly, path.index[0], LAGS), as_of(monthly, path.index[0], LAGS))
+    first = DynamicFactor(monthly=NAMES, quarterly=["gy"]).fit(as_of(quarterly, str(path.index[0]), LAGS), as_of(monthly, str(path.index[0]), LAGS))
     assert path["nowcast"].iloc[0] == pytest.approx(first.nowcast("gy", through="2024Q4").loc["2024Q4"], rel=1e-8)
     assert track.actual == pytest.approx(quarterly.frame["gy"].loc["2024Q4"])
-    assert path.index[-1] < pd.Timestamp("2025-01-30")  # stops before the figure is out
+    assert path.index[-1] < pd.Period("2025-01-30", freq="D")  # stops before the figure is out
     assert "Outturn" in str(track.summary()) and "surveys" in str(track.news_table())
     pytest.importorskip("matplotlib")
     figure = track.plot()
@@ -200,9 +200,9 @@ def test_dialogs_views_and_projects(growth, tmp_path):
                            benchmark="mean")
     assert run.validate(s) == []
     check_project(s, run, tmp_path)
-    assert ("nowcast_backtest = nowcast_backtest(bridge, quarterly, monthly, 'gy', ('2024Q3', '2024Q4'), days=(-60, 0), step=30, "
+    assert ("nowcast_bt = nowcast_backtest(bridge, quarterly, monthly, 'gy', ('2024Q3', '2024Q4'), days=(-60, 0), step=30, "
             "reestimate='once', benchmark='mean')") in s.script()
-    assert titles(s["nowcast_backtest"])[:2] in (["Summary", "Graph"], ["Summary", "Accuracy"])
+    assert titles(s["nowcast_bt"])[:2] in (["Summary", "Graph"], ["Summary", "Accuracy"])
     track = TrackNowcast("bridge", "gy", "2024Q4", low="quarterly", high="monthly", groups="surveys: pmi; real: gr", before=60, after=30,
                          step=30)
     assert track.validate(s) == []

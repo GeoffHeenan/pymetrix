@@ -76,7 +76,7 @@
   "last": "<required>",
   "low": "",
   "model": "<required>",
-  "name": "nowcast_backtest",
+  "name": "nowcast_bt",
   "reestimate": "each",
   "release_lags": "",
   "step": 7,

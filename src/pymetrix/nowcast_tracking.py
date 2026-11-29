@@ -86,7 +86,7 @@ class NowcastTracking:
         frame = pd.DataFrame(0.0, index=days, columns=self.parts)
         if len(self.news):
             by = self.news.groupby(["date", "group"])["impact"].sum().unstack(fill_value=0.0)
-            by.index = pd.DatetimeIndex(by.index)
+            by.index = pd.PeriodIndex(by.index, freq="D")
             frame.loc[:, list(by.columns)] = by.reindex(days, fill_value=0.0).to_numpy(float)
         for c in (NEW_DATA, REVISIONS, REESTIMATION):
             if c in frame.columns:
@@ -107,9 +107,9 @@ class NowcastTracking:
 
     def summary(self) -> Table:
         p = self.path
-        rows = [[str(d.date()), r["stage"], r["nowcast"], r["change"], *[r[c] for c in self._path_parts()]] for d, r in p.iterrows()]
+        rows = [[str(d), r["stage"], r["nowcast"], r["change"], *[r[c] for c in self._path_parts()]] for d, r in p.iterrows()]
         first, last = p["nowcast"].iloc[0], p["nowcast"].iloc[-1]
-        notes = [f"{self.target} for {self.quarter}: {first:.4g} on {p.index[0].date()}, {last:.4g} on {p.index[-1].date()} "
+        notes = [f"{self.target} for {self.quarter}: {first:.4g} on {p.index[0]}, {last:.4g} on {p.index[-1]} "
                  f"(change {last - first:+.4g})"]
         if np.isfinite(self.actual):
             notes.append(f"Outturn: {self.actual:.4g} (error of the last nowcast {self.actual - last:+.4g})")
@@ -128,7 +128,7 @@ class NowcastTracking:
     def news_table(self) -> Table:
         """Every new figure, with its group."""
         frame = self.news.copy()
-        frame["date"] = frame["date"].dt.strftime("%Y-%m-%d")
+        frame["date"] = frame["date"].astype(str)
         return Table.from_frame(frame.set_index("date"), title=f"News: {self.target} {self.quarter}",
                                 notes=["impact = weight x news (observed less expected); impacts, revisions and re-estimation add up to "
                                        "the change in the nowcast"])
@@ -256,13 +256,13 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, target: str, quart
         previous_key = key
         rows.append({**row, "nowcast": value, "change": row.get("change", np.nan), **parts})
     path = pd.DataFrame(rows).set_index("date")
-    path.index = pd.DatetimeIndex(path.index, name="date")
+    path.index = pd.PeriodIndex(pd.DatetimeIndex(path.index), freq="D", name="date")
     if len(path):
         for c in path.columns.difference(["stage", "nowcast", "change"]):
             path.loc[path.index[0], c] = np.nan
     news_frame = pd.DataFrame(news_rows, columns=["date", "period", "series", "group", "observed", "expected", "news", "weight", "impact"])
     if len(news_frame):
-        news_frame["date"] = pd.DatetimeIndex(news_frame["date"])
+        news_frame["date"] = pd.PeriodIndex(pd.DatetimeIndex(news_frame["date"]), freq="D")
     actual = float(low.frame[target].astype(float).get(q, np.nan))
     from ._capture import data_fingerprint
     from ._version import __version__

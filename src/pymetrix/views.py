@@ -1670,7 +1670,7 @@ def _register_nowcast_evaluation() -> None:
     @register_view(NowcastTracking)
     def _(obj: NowcastTracking) -> list[Section]:
         contributions = obj.contributions()
-        contributions.index = contributions.index.strftime("%Y-%m-%d")
+        contributions.index = contributions.index.astype(str)
         out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot),
                               *[("Cumulative news", f) for _, f in _figure(lambda: obj.plot(cumulative=True))],
                               ("Contributions", _frame_table(contributions, "The change in the nowcast on each day, by part"))]
