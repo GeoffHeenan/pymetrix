@@ -1469,6 +1469,14 @@
   "source": "<required>",
   "start": ""
  },
+ "command pymetrix:omitted_variables_test (schema 1)": {
+  "add": "<required>",
+  "data": "data",
+  "end": "",
+  "fit": "<required>",
+  "name": "omitted",
+  "start": ""
+ },
  "command pymetrix:open_result (schema 1)": {
   "name": "result",
   "path": "<required>"
@@ -2151,7 +2159,8 @@
  },
  "tests breusch_godfrey": {
   "auxiliary_constant": false,
-  "lags": 4
+  "lags": 4,
+  "presample": "zero"
  },
  "tests breusch_pagan": {},
  "tests chow": {

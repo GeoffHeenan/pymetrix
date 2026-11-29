@@ -16,6 +16,11 @@
   - Breusch-Godfrey reports its F form in the result's details (`F`, `F df`, `F p-value`), equal to statsmodels'
     `acorr_breusch_godfrey`; `presample="drop"` (new, last; the default `"zero"` is unchanged) drops the first
     `lags` observations instead of setting their lagged residuals to zero.
+  - The omitted-variables test (EViews' `testadd`): `omitted_variables(eq, data, "x2, x3[-1]", method=...)` fits the
+    equation and again with the added regressors on the same observations, and reports the Wald F (the method's own
+    standard errors), Wald chi-squared, likelihood-ratio and LM forms as a TestResult. Equal to statsmodels'
+    `compare_f_test`, `compare_lr_test` and `compare_lm_test`. In the app: **Test → Omitted variables (add
+    regressors)…**, and **Next → Omitted variables…** from a fitted equation.
 - **Causal forests.** `causal_forest(data, outcome, treatment, modifiers, confounders=..., cluster=...)` estimates
   heterogeneous treatment effects by an honest, generalized-random-forest-style causal forest (Wager and Athey 2018;
   Athey, Tibshirani and Wager 2019) next to double ML: the outcome and treatment are residualised by cross-fitting

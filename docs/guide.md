@@ -2217,7 +2217,17 @@ frontier = Equation("lq ~ lk + ll").fit(data, method=StochasticFrontier())
 frontier.extra["efficiency"]                                  # each firm's E[exp(-u) | e]
 j_test(Equation("c ~ y"), Equation("c ~ c[-1]"), data)        # is the first right, given the second? run both ways
 cox_test(Equation("c ~ y"), Equation("c ~ c[-1]"), data)      # in the app: Test → Non-nested tests (J, Cox)…
+omitted_variables(Equation("c ~ y"), data, "c[-1], y[-1]", span=("1990Q1", "2024Q4"))  # EViews' testadd
 ```
+
+`omitted_variables(eq, data, add, method=None, span=None, where=None, weights=None)` fits the equation, then fits it
+again with the regressors `add` on the same observations (a row they are missing on is an error: shorten the
+sample), and tests their coefficients jointly: the Wald test's F form is the statistic (with the method's own
+standard errors: robust, HAC or clustered if it uses them), and the details give the Wald chi-squared, the
+likelihood-ratio test and, for unweighted least squares, the LM test (n R-squared of the residuals on all the
+regressors). With conventional standard errors these are statsmodels' `compare_f_test`, `compare_lr_test` and
+`compare_lm_test`. In the app: **Test → Omitted variables (add regressors)…**, or **Next → Omitted variables…** in a
+fitted equation's window.
 
 ARMA errors and GARCH variance together, as fGarch and rugarch estimate them (conditional
 likelihood, the first p periods conditioned on; normal, t, skewed-t or GED errors):

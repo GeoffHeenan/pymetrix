@@ -769,9 +769,10 @@ class Estimation:
             raise _left(f"{st.obj}.{word} is not translated for a {fit.kind}")
         handler = getattr(self, f"_eq_{word}", None)
         if handler is None:
-            raise _left(f"{st.obj}.{word} is not translated" + (": testadd (omitted variables) has no pymetrix equivalent, a gap "
-                                                             "(docs/known-gaps.md); add the variables and compare the fits, or "
-                                                             "eq.test('wald', ...) on the larger equation" if word == "testadd" else ""))
+            raise _left(f"{st.obj}.{word} is not translated" + (": testadd (omitted variables) is pymetrix's "
+                                                             "omitted_variables(eq, data, 'w, z') on the equation, not yet "
+                                                             "translated from a program (Test > Omitted variables)"
+                                                             if word == "testadd" else ""))
         if fit.kind == "equation" and fit.method == "ardl" and word not in ("forecast", "fit", "makeresids"):
             raise _left(f"{st.obj}.{word} on an ARDL is not translated")
         return handler(st, fit)

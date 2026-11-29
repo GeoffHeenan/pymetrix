@@ -3,6 +3,7 @@
 - Test > Weak-instrument tests: Anderson-Rubin (a test, or the confidence set by inversion), Stock-Wright S, and the C
   (difference-in-Sargan) test, on an equation estimated by IV or GMM;
 - Test > Non-nested tests: Davidson-MacKinnon's J and the Cox test, of one fitted equation against another;
+- Test > Omitted variables: regressors added to a fitted equation, tested jointly (Wald F, LR and LM forms);
 - Test > Gregory-Hansen cointegration test (beside Johansen cointegration);
 - Estimate > Quantile process (beside Coefficient plot): a quantile regression's coefficients across quantiles;
 - Estimate > Panel mean group and CCE: mean group, CCE mean group, CCE pooled and the pooled mean group (with its
@@ -284,6 +285,67 @@ class NonNestedTest(Command):
 
     def to_code(self) -> str:
         return f"# {self.test}_test of {self.first} against {self.second}: see the recorded call"
+
+
+# -- omitted variables -------------------------------------------------------------------------------------------------
+
+
+@command(menu="Test/Omitted variables (add regressors)...")
+@dataclass(frozen=True)
+class OmittedVariablesTest(Command):
+    """Test whether regressors left out of a fitted equation belong in it (EViews' testadd): the equation is fitted
+    again with them added, on the same observations, and their coefficients tested jointly.
+
+    The F form of the Wald test is the headline (with the fit's own kind of standard errors: robust, HAC or clustered
+    if it used one); the details give the Wald chi-squared, the likelihood-ratio test (twice the gain in log
+    likelihood) and, for unweighted least squares, the LM test (n R-squared of the residuals on all the regressors).
+    A small p-value says the added regressors matter. They must have values on every observation of the fit.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = """
+        from pymetrix import Dataset, Equation, omitted_variables
+
+        mroz = Dataset.example("mroz")
+        omitted_variables(Equation("lwage ~ educ + exper"), mroz, "expersq, kidslt6")   # F, Wald, LR and LM forms
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("statistic, df, p-value", "the Wald test's F form, on the added coefficients and the augmented fit's residual df"),
+        ("Wald, LR, LM", "the chi-squared forms, each with its p-value: Wald, likelihood ratio and n R-squared"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("diagnostic-tests", "least-squares")
+
+    fit: Annotated[str, Widget("object", source="FittedEquation",
+                               help="a linear-form equation: its equation, method, weights and sample are used")]
+    add: Annotated[str, Widget("text", help="the regressors to add, separated by commas, e.g. x2, x3[-1], log(z)")]
+    data: Annotated[str, Widget("object", source="Dataset", help="the data the equation was fitted to")] = "data"
+    name: str = "omitted"
+    start: Annotated[str, Widget("period", advanced=True, help="first period; empty = the fit's sample")] = ""
+    end: Annotated[str, Widget("period", advanced=True, help="last period; empty = the fit's sample")] = ""
+
+    def validate(self, session: Session) -> list[str]:
+        problems = _fitted(session, self.fit, "choose a fitted equation")
+        problems += [] if self.data in session.objects else [f"no object named {self.data!r}"]
+        if not _names(self.add):
+            problems.append("give the regressors to add")
+        if not problems and session[self.fit].equation.form != "linear":
+            problems.append("the omitted-variables test is for linear-form equations")
+        return problems
+
+    def to_call(self, session: Session) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        fit = session[self.fit]
+        return make_call("pymetrix:omitted_variables", output=self.name, recorded_by=self.command_id, eq=fit.equation,
+                         data=Ref(self.data), add=self.add, method=fit.method,
+                         span=_fit_span(session, fit, self.data, self.start, self.end), weights=fit.weights)
+
+    def run(self, session: Session) -> Any:
+        return self.to_call(session).run(session)
+
+    def to_code(self) -> str:
+        return f"# omitted_variables of {self.add} in {self.fit}: see the recorded call"
 
 
 # -- Gregory-Hansen ----------------------------------------------------------------------------------------------------

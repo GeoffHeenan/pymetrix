@@ -309,8 +309,8 @@ blocking you, say so: that is how priorities get set.
   a larger expression (give a scalar the statistic first), objects' data members inside a series expression
   (`eq.@coefs(2)` is translated as a scalar's value) and string, date and matrix functions (`@str`, `@val`,
   `@word`, `@datestr`, `@rows`...); `@datestr` without a format. Within estimation: `stepls`, `breakls` (`bai_perron`), `threshold`
-  (`ThresholdAR`), `switchreg` (`MarkovSwitching`), `glm` and `nls` options; **`testadd`** (the omitted-variables
-  test has no pymetrix equivalent); **the extreme-value link** of `binary`, `ordered` and `censored` (`d=x`: no
+  (`ThresholdAR`), `switchreg` (`MarkovSwitching`), `glm` and `nls` options; **`testadd`** (pymetrix's
+  `omitted_variables` is not yet translated to); **the extreme-value link** of `binary`, `ordered` and `censored` (`d=x`: no
   complementary log-log family), and `censored`'s logistic errors and limits given as series; `count`'s other
   distributions; seasonal ARMA terms (`sar`, `sma`), ARMA ranges, `pdl` and `@expand`; weights (`w=`) and every
   other option not mapped (the line is left out naming it); VAR lags other than one range from 1, VEC cases e and

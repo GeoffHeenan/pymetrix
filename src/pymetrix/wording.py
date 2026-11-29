@@ -707,6 +707,7 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "CompareBacktests": {"first": "First backtest", "second": "Second backtest", "variable": "Variable forecast",
                          "tau": "Weight on under-forecasts (tau)"},
     "NonNestedTest": {"first": "Null equation", "second": "Alternative equation"},
+    "OmittedVariablesTest": {"fit": "Fitted equation", "add": "Regressors to add"},
     "StyleFigure": {"alpha": "Opacity", "grid": "Grid lines", "width": "Width (inches)", "series": "Series to style"},
     "AnnotateFigure": {"source": "Figure", "alpha": "Opacity", "width": "Line width (points)", "x": "Point: date or x", "y": "Point: value", "what": "Add",
                        "text": "Text", "color": "Colour", "panel": "Panel"},

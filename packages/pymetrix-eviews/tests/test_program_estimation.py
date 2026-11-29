@@ -309,7 +309,7 @@ def test_tests_on_an_equation_and_on_series(data_file):
 
 @pytest.mark.parametrize("line, words", [
     ("equation e.binary(d=x) d c x", ("extreme-value", "gap")),
-    ("eq.testadd w", ("testadd", "gap")),
+    ("eq.testadd w", ("testadd", "omitted_variables")),  # was a gap: pymetrix now has the test, not its translation
     ("ls(w=x) y c x", ("option w", "would differ")),
     ("equation e.stepls y c x", ("stepwise",)), ("breakls y c x", ("bai_perron",)), ("threshold y c x", ("ThresholdAR",)),
     ("switchreg y c x", ("MarkovSwitching",)), ("glm y c x", ("family",)), ("nls y = c(1)*x", ("explicit form",)),

@@ -41,7 +41,7 @@ from .var_extra import (FitBilinear, FitBVARSV, FitMSVAR, FitQuantileVAR, FitThr
 from .data_edit import DropSeries, EditData, FreezeSeries, GenerateSeries, RenameSeries, SeriesInfo
 # dialogs added 1 November 2026: weak-instrument, non-nested and Gregory-Hansen tests, the quantile process, panel mean
 # group and CCE; superior predictive ability and binary forecast scores
-from .inference import FitPanelMeanGroup, GregoryHansenTest, InstrumentTests, NonNestedTest, QuantileProcessPlot
+from .inference import FitPanelMeanGroup, GregoryHansenTest, InstrumentTests, NonNestedTest, OmittedVariablesTest, QuantileProcessPlot
 from .forecast_evaluation import BinaryForecastScores, SuperiorPredictiveAbility
 from .registry import COMMANDS, Command, CommandInfo, FieldSpec, Widget, command, form_spec, option_string
 from .project import load_project, save_project
@@ -52,6 +52,6 @@ __all__ = [
     "FieldSpec", "FitEquation", "LoadData", "LoadExample", "OpenResult", "RunCode", "RunTest", "Session", "SolveModel", "CheckModel", "LoadTemplate", "StateSpaceForm", "KalmanFilter", "EstimateModel", "Calibrate", "Widget",
     "command", "form_spec", "option_string",
     "AddFactors", "ExportModel", "ImportEViewsStateSpace", "ImportFRBUS", "OptimalControlCommand", "ShockDecomposition",
-    "FitPanelMeanGroup", "GregoryHansenTest", "InstrumentTests", "NonNestedTest", "QuantileProcessPlot", "BinaryForecastScores",
+    "FitPanelMeanGroup", "GregoryHansenTest", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", "QuantileProcessPlot", "BinaryForecastScores",
     "SuperiorPredictiveAbility",
 ]
