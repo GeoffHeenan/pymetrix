@@ -1,4 +1,4 @@
-"""Dialogs for applied microeconometrics: double machine learning, shift-share IV, interactive fixed effects,
+"""Dialogs for applied microeconometrics: double machine learning, causal forests, shift-share IV, interactive fixed effects,
 conditional logit (fixed effects for panels, McFadden's for choices), nested and mixed logits, and survival analysis
 (Kaplan-Meier, Cox proportional hazards)."""
 
@@ -124,6 +124,81 @@ class DoubleMachineLearning(_Call):
         for key, default in (("folds", 5), ("repeats", 1), ("trim", 0.01), ("seed", 0)):
             if getattr(self, key) != default:
                 out[key] = getattr(self, key)
+        if self.cluster:
+            out["cluster"] = self.cluster
+        return out
+
+
+@command(menu="Estimate/Causal forest...")
+@dataclass(frozen=True)
+class FitCausalForest(_Call):
+    """Causal forest: how a treatment's effect varies across observations, by honest random forests.
+
+    The forest estimates each observation's effect (the conditional average treatment effect for a 0/1 treatment,
+    the conditional partial effect for a continuous one) as it varies with the effect modifiers, with a confidence
+    interval. As in double machine learning, the outcome's and the treatment's conditional means are learned by
+    cross-fitting and the forest works on the residuals; its trees are honest (one half of each subsample places the
+    splits, the other estimates the leaves) and grown in small bags, whose spread gives the intervals. The average
+    effect (and, for a 0/1 treatment, the effect on the treated) comes from doubly robust scores. The best linear
+    projection says how the effect moves with chosen covariates, and the calibration test whether the forest's
+    heterogeneity is real. The effects are causal only if the modifiers and confounders remove all confounding and
+    treated and untreated overlap (propensities away from 0 and 1). Individual intervals are pointwise and wide with
+    few observations: use the projection and the test for conclusions about heterogeneity.
+    """
+
+    maturity: ClassVar[str] = "experimental"
+    example: ClassVar[str] = """
+        from pymetrix import Dataset, causal_forest
+
+        data = Dataset.example("card")      # wages, schooling and family background
+        cf = causal_forest(data, "lwage", "nearc4", ["exper", "black", "south", "smsa"], confounders=["fatheduc", "motheduc"],
+                           trees=500, learner="ols")
+        print(cf.summary())                 # the average effect of growing up near a college, and the spread of the effects
+        print(cf.blp(["black", "south"]))   # how the effect differs with them
+        print(cf.calibration())             # is the heterogeneity real?
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Summary", "the average effect (and on the treated, for a 0/1 treatment) with standard errors, and the spread of the individual effects"),
+        ("Graph", "the distribution of the individual effects, and the variables' importance"),
+        ("Effects", "each observation's effect with its standard error and interval (out of bag)"),
+        ("Importance", "how often the forest splits on each modifier, weighted towards the first splits"),
+        ("Best linear projection", "the effect regressed on the modifiers: how it moves with each"),
+        ("Calibration", "the calibration test: is the average right, and is the heterogeneity real?"),
+        ("Nuisance fit", "the out-of-fold root mean squared error of the outcome's and treatment's conditional means"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("causal-forest", "double-ml")
+    call_id: ClassVar[str] = "pymetrix:causal_forest"
+
+    outcome: Annotated[str, Widget("series", depends_on="data", help="the outcome Y")]
+    treatment: Annotated[str, Widget("series", depends_on="data", help="the treatment D: 0/1 or continuous")]
+    controls: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the effect modifiers X the effect may vary with (they are controlled for, too)")]
+    data: Annotated[str, Widget("object", source="Dataset")] = "data"
+    confounders: Annotated[str, Widget("series", depends_on="data", multiple=True, help="further confounders W, controlled for but not modifying the effect")] = ""
+    trees: Annotated[int, Widget("number", min=2, max=100_000, help="honest trees in the forest")] = 2000
+    min_leaf: Annotated[int, Widget("number", advanced=True, min=1, max=1000, help="the smallest leaf (of the half that places the splits)")] = 5
+    max_features: Annotated[int, Widget("number", advanced=True, min=0, max=10_000, help="modifiers tried at each split; 0: min(sqrt(p) + 20, p), as GRF")] = 0
+    sample_fraction: Annotated[float, Widget("number", advanced=True, min=0.05, max=0.5, step=0.05, help="each tree's subsample, as a share of the data (at most 0.5)")] = 0.5
+    group_size: Annotated[int, Widget("number", advanced=True, min=2, max=20, help="trees per half-sample (little bag), for the variance")] = 2
+    learner: Annotated[Literal["forest", "ols", "lasso", "boosting", "lightgbm", "xgboost"], Widget("choice", help=_LEARNER_HELP)] = "forest"
+    learner_treatment: Annotated[Literal["", "ols", "lasso", "forest", "boosting", "lightgbm", "xgboost"], Widget("choice", advanced=True, help="the learner for the treatment; empty: the same as the outcome's")] = ""
+    folds: Annotated[int, Widget("number", advanced=True, min=2, max=20, help="cross-fitting folds for the conditional means")] = 5
+    cluster: Annotated[str, Widget("level", depends_on="data", advanced=True, help="a series or axis to cluster by: kept together in folds and half-samples; empty: none")] = ""
+    trim: Annotated[float, Widget("number", min=0.0, max=0.2, step=0.01, advanced=True, help="0/1 treatment: propensity scores are kept within [trim, 1 - trim]")] = 0.01
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the folds, subsamples and trees")] = 0
+    name: str = "cf"
+
+    def _arguments(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"outcome": self.outcome, "treatment": self.treatment, "controls": _names(self.controls)}
+        if self.confounders:
+            out["confounders"] = _names(self.confounders)
+        for key, default in (("trees", 2000), ("min_leaf", 5), ("sample_fraction", 0.5), ("group_size", 2), ("learner", "forest"), ("folds", 5),
+                             ("trim", 0.01), ("seed", 0)):
+            if getattr(self, key) != default:
+                out[key] = getattr(self, key)
+        if self.max_features:
+            out["max_features"] = self.max_features
+        if self.learner_treatment:
+            out["learner_treatment"] = self.learner_treatment
         if self.cluster:
             out["cluster"] = self.cluster
         return out

@@ -41,7 +41,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
         ("Factors", ["FitPCA", "FitFactorModel"]),
         ("Treatment effects", ["DifferenceInDifferences", "FitEventStudy", "FitStaggeredDiD", "BaconDecompose",
                                "RegressionDiscontinuity", "PropensityWeighting", "FitSyntheticControl", "FitSyntheticDiD"]),
-        ("Microeconometrics", ["DoubleMachineLearning", "ShiftShareIV", "FitInteractiveFE", "FitConditionalLogit", "FitChoiceLogit", "ClogitMarginalEffects",
+        ("Microeconometrics", ["DoubleMachineLearning", "FitCausalForest", "ShiftShareIV", "FitInteractiveFE", "FitConditionalLogit", "FitChoiceLogit", "ClogitMarginalEffects",
                                "FitNestedLogit", "FitMixedLogit", SEPARATOR, "FitKaplanMeier", "FitCoxPH"]),
         ("Machine learning", ["ExplainLearner", "ConformalForecast"]),  # after a learner from Estimate → Equation…
         # estimation first (reduced-form VARs, then cointegrated systems, then local projections), then identification

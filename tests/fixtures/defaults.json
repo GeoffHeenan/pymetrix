@@ -574,6 +574,25 @@
   "tightness": 0.2,
   "variables": "<required>"
  },
+ "command pymetrix:fit_causal_forest (schema 1)": {
+  "cluster": "",
+  "confounders": "",
+  "controls": "<required>",
+  "data": "data",
+  "folds": 5,
+  "group_size": 2,
+  "learner": "forest",
+  "learner_treatment": "",
+  "max_features": 0,
+  "min_leaf": 5,
+  "name": "cf",
+  "outcome": "<required>",
+  "sample_fraction": 0.5,
+  "seed": 0,
+  "treatment": "<required>",
+  "trees": 2000,
+  "trim": 0.01
+ },
  "command pymetrix:fit_choice_logit (schema 1)": {
   "alternative": "",
   "alternative_constants": false,

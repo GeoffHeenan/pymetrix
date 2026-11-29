@@ -541,6 +541,8 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "OptimalControl": _optimal_control,
     "dict": lambda: {"price": 101.2, "duration": 4.3, "convexity": 21.0},  # a plain result of a recorded call (bond measures)
     "tuple": lambda: (np.array([0.05, 0.07]), np.array([[0.04, 0.01], [0.01, 0.09]])),  # a plain tuple of arrays (a mean and a covariance)
+    "FittedCausalForest": lambda: __import__("pymetrix").causal_forest(_micro_regions()[0], "y", "x", ["w", "s0", "s1"], trees=50, folds=3,
+                                                                        learner="ols"),
     "FittedDoubleML": lambda: __import__("pymetrix").double_ml(_micro_regions()[0], "y", "x", ["w", "s0", "s1"], folds=3, repeats=2),
     "FittedShiftShare": lambda: __import__("pymetrix").shift_share(_micro_regions()[0], "y", "x", [f"s{k}" for k in range(12)], _micro_regions()[1]),
     "FittedInteractiveFE": lambda: __import__("pymetrix").interactive_fe(_factor_panel(), "y", ["x"], factors="auto", max_factors=3),

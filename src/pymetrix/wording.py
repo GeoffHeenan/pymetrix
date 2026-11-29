@@ -742,6 +742,8 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "GregoryHansenTest": {"model": "Break type", "reps": "Replications (p-values)"},
     "FitMGARCH": {"model": "Model", "series": "Returns", "variables": "Returns"},
     "DoubleMachineLearning": {"model": "Model", "cluster": "Cluster by", "trim": "Propensity trimming"},
+    "FitCausalForest": {"controls": "Effect modifiers", "confounders": "Further confounders", "cluster": "Cluster by", "trim": "Propensity trimming",
+                        "group_size": "Trees per half-sample", "min_leaf": "Smallest leaf"},
     "FitYieldCurve": {"model": "Model", "series": "Yields", "lam": "Decay (lambda; 0 = estimate)"},
     "FitDynamicNelsonSiegel": {"var": "Factor VAR", "series": "Yields"},
     "FitThresholdVAR": {"threshold": "Threshold series", "delay": "Threshold delay", "trim": "Trimming"},

@@ -1481,6 +1481,7 @@ def _register_micro() -> None:
     """Applied microeconometrics: double machine learning, shift-share IV, interactive fixed effects, conditional logit."""
     from .clogit import FittedConditionalLogit
     from .clogit_effects import ConditionalLogitEffects
+    from .causal_forest import FittedCausalForest
     from .dml import FittedDoubleML
     from .interactive_fe import FittedInteractiveFE
     from .shiftshare import FittedShiftShare
@@ -1489,6 +1490,21 @@ def _register_micro() -> None:
     def _(obj: FittedDoubleML) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Splits", _frame_table(obj.splits_table(), "Each sample split's estimate")),
                 ("Nuisance fit", _frame_table(obj.nuisance_rmse, "Out-of-fold RMSE of each nuisance function")), *_provenance(obj)]
+
+    @register_view(FittedCausalForest)
+    def _(obj: FittedCausalForest) -> list[Section]:
+        import pandas as pd
+
+        out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot),
+                              ("Effects", _frame_table(obj.cate_table(), f"Each observation's {obj.effect} (out of bag)")),
+                              ("Importance", _frame_table(obj.importance_table(), "Variable importance: split shares by depth, weighted by depth^-2"))]
+        for title, make in (("Best linear projection", obj.blp), ("Calibration", obj.calibration)):
+            try:
+                out.append((title, make()))
+            except Exception as exc:  # noqa: BLE001 - a convenience: say why there is none
+                out.append((title, Table(["note"], [[str(exc)]])))
+        nuisance = pd.DataFrame({"learner": obj.learners, "out-of-fold RMSE": obj.nuisance_rmse})
+        return [*out, ("Nuisance fit", _frame_table(nuisance, "Out-of-fold RMSE of each nuisance function")), *_provenance(obj)]
 
     @register_view(FittedShiftShare)
     def _(obj: FittedShiftShare) -> list[Section]:
