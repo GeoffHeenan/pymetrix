@@ -314,8 +314,8 @@ blocking you, say so: that is how priorities get set.
   version in EViews); GARCH's presample variance; GMM's weighting iterations; quantile regression's standard
   errors; `heckit` by ML; ARDL's lag search; information criteria per observation; the default solver (Newton
   here); add factors used in every scenario; the alias series outside the solved span holding the data. A declared
-  scalar starts as NA and `x.label` without an option sets the description; both are marked to verify. Not in the
-  app yet: no Translate EViews program dialog or translation panel; translate in code.
+  scalar starts as NA and `x.label` without an option sets the description; both are marked to verify. In the app,
+  the plugin's Translate EViews program dialog and translation panel (see the entry above).
 - **EViews expression functions pymetrix's expressions lack** (the audit of phase 1): `@date` (each observation's
   date number: use `@year`, `@quarter`, `@month`, `@day`), `@trend`, `@seas` and `@elem` in data work
   (`eviews_series` makes them for a model), `@obssmpl` inside a series' formula (it is translated as a scalar's
@@ -639,7 +639,7 @@ blocking you, say so: that is how priorities get set.
   has no `PACK_DIR`. Models are imported by the user (Import…), never on start; EViews programs and FRB/US XML are
   not among a pack's model files. Packs are not translated, and the exercise folder's number orders exercises only within a pack.
 - **How do I… task pages:** the fifteen planned are written (`docs/how-do-i/README.md` lists them). Results windows'
-  Next ▸ menus and the dialogs' help pages do not link to them yet. The connector page's code is tested against
+  Next ▸ menus and the dialogs' help pages link to them. The connector page's code is tested against
   recorded responses only, not the providers themselves; the EViews translation page cannot show its bundle route
   running (the export program is untested in EViews), and its code runs only where `pymetrix-eviews` is installed.
 - The front window's accent title bar is checked automatically with the Fusion and Windows styles only; on the
