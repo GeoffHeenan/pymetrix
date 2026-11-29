@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Comparing with the missing value.** `x == na` in a formula is 1 where x is missing and 0 elsewhere, never
+  missing (EViews' `x = na`), and `x != na` the reverse, in data, derived series and models alike; other
+  comparisons with `na` stay missing. Before, `x == na` was missing everywhere. A dataset with a series named `na`
+  now refuses `na` in a formula, with a message to rename the series, instead of reading it silently as the missing
+  value.
+- **Stochastic simulation draws a system's coefficients jointly.** With `coefficients=True`, the equations of a
+  system estimated together (SUR, 3SLS, FIML: `FittedSystem.model()`, or its equations in a `Model`) have their
+  coefficients drawn together from the system's covariance, cross-equation blocks included, and a parameter shared
+  between equations takes one value per draw. Equations fitted one at a time are drawn as before, from the same
+  random stream. A system's equations carry the system's estimates in `extra["system_params"]` (with
+  `extra["system_param_names"]`, the system's names of the equation's own coefficients).
+
 - **Causal forests.** `causal_forest(data, outcome, treatment, modifiers, confounders=..., cluster=...)` estimates
   heterogeneous treatment effects by an honest, generalized-random-forest-style causal forest (Wager and Athey 2018;
   Athey, Tibshirani and Wager 2019) next to double ML: the outcome and treatment are residualised by cross-fitting

@@ -47,6 +47,7 @@ from .nodes import (
     Name,
     Neg,
     Num,
+    missing_test,
 )
 
 __all__ = ["Compiled", "compilable", "compile_exprs"]
@@ -254,6 +255,11 @@ def _code(node: Expr, refs: dict[tuple[str, int], int], params: dict[str, int], 
     if isinstance(node, Neg):
         return f"(-{_code(node.operand, refs, params, shared)})"
     if isinstance(node, BinOp):
+        missing = missing_test(node)
+        if missing is not None:  # x == na, x != na: whether x is missing (EViews' x = na), never missing itself
+            other, equal = missing
+            found = f"(_np.isnan({_code(other, refs, params, shared)}) * 1.0)"
+            return found if equal else f"(1.0 - {found})"
         a, b = _code(node.left, refs, params, shared), _code(node.right, refs, params, shared)
         if node.op in ("+", "-", "*"):
             return f"({a} {node.op} {b})"

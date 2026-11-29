@@ -285,6 +285,16 @@ class Call(Expr):
         return self.fn in ELEMENTWISE and len(self.args) == 2 and not isinstance(self.args[1], Level)
 
 
+def missing_test(node: BinOp) -> tuple[Expr, bool] | None:
+    """``(x, True)`` for ``x == na`` (or ``na == x``), ``(x, False)`` for ``x != na``; None for anything else."""
+    if node.op not in ("==", "!="):
+        return None
+    for this, other in ((node.right, node.left), (node.left, node.right)):
+        if isinstance(this, Call) and this.fn == NA and not this.args:
+            return other, node.op == "=="
+    return None
+
+
 def _prec(e: Expr) -> int:
     if isinstance(e, BinOp):
         return _PREC[e.op]

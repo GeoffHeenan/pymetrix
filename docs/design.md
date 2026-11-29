@@ -3239,6 +3239,12 @@ The gap macro modellers will feel first is the forecasting and policy-analysis w
   `decimal` on 2,000 values with three decimals.
 - **Missing values:** `na` is `Call("na", ())` (no brackets in the text). `isna` is never missing itself, so it can
   feed `iif`; `iif(c, a, b)` is missing where c is (a missing condition is not "false"), as comparisons are.
+  `x == na` and `x != na` are the exception (`nodes.missing_test`, in the interpreter and the compiled code): whether
+  x is missing, as EViews' `x = na`, never missing; `x < na` stays missing. The parser makes `na` the literal
+  whatever the data hold (it does not see them), so a series named `na` would silently read as missing: the
+  interpreter refuses `na` on a dataset that has one (renaming is the way out) rather than let the series win, which
+  would make the same formula mean different things on different data and escape the dependency tracking of derived
+  series, which follows names.
 - **Derivatives:** `round`, `floor`, `ceil` and `isna` are flat, as `step()` and the conditions are: a rule written
   with them (a rate rounded to a quarter point) linearises around a point where it does not jump. `iif` takes the
   derivative of the branch taken, as `max`/`min` do through `step`; `fillna` takes x's, or v's where x is missing.

@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from . import functions, rows
-from .nodes import CALENDAR, EXPANDING, GROUPWISE, MARKERS, MOVING, NA, RANDOM, BinOp, Call, Coef, Expr, ExpressionError, Level, Name, Neg, Num
+from .nodes import CALENDAR, EXPANDING, GROUPWISE, MARKERS, MOVING, NA, RANDOM, BinOp, Call, Coef, Expr, ExpressionError, Level, Name, Neg, Num, missing_test
 
 Resolver = Callable[[str, int], Any]
 
@@ -78,6 +78,14 @@ def _logic(op: str, a: Any, b: Any) -> Any:
     return _truth(np.logical_and(left, right) if op == "and" else np.logical_or(left, right), a, b)
 
 
+def _check_na(resolve: Resolver) -> None:
+    """``na`` is the missing value: on a dataset with a series named ``na`` it would be ambiguous, so it is refused."""
+    data = rows.dataset_of(resolve)
+    if data is not None and NA in data:
+        raise ExpressionError("na in a formula is the missing value, and this dataset has a series named 'na': rename "
+                              "the series (data.rename(na='na_')) to use it in formulas, or read it as data['na']")
+
+
 def evaluate(node: Expr, resolve: Resolver, params: Mapping[str, float] | None = None) -> Any:
     """Evaluate ``node``; ``resolve(name, lag)`` supplies variable values."""
     with np.errstate(all="ignore"):
@@ -97,6 +105,13 @@ def _eval(node: Expr, resolve: Resolver, params: Mapping[str, float]) -> Any:
     if isinstance(node, Neg):
         return -_eval(node.operand, resolve, params)
     if isinstance(node, BinOp):
+        missing = missing_test(node)
+        if missing is not None:  # x == na, x != na: whether x is missing (EViews' x = na), never missing itself
+            other, equal = missing
+            _check_na(resolve)
+            x = _eval(other, resolve, params)
+            found = np.isnan(np.asarray(x, dtype=float))
+            return _keep((found if equal else ~found) * 1.0, x)
         a = _eval(node.left, resolve, params)
         b = _eval(node.right, resolve, params)
         if node.op == "+":
@@ -115,6 +130,7 @@ def _eval(node: Expr, resolve: Resolver, params: Mapping[str, float]) -> Any:
             a, b = _eval(node.args[0], resolve, params), _eval(node.args[1], resolve, params)
             return np.maximum(a, b) if node.fn == "max" else np.minimum(a, b)
         if node.fn == NA:
+            _check_na(resolve)
             return np.nan
         if node.fn in CALENDAR:
             return rows.calendar(node.fn, rows.dataset_of(resolve))

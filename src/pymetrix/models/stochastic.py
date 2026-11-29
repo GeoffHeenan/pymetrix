@@ -25,7 +25,9 @@ are the same for any number of workers (not with GARCH errors, whose draws are s
 
 ``shock_sd`` gives an equation (by name) another standard deviation (correlations kept), or one to an equation that
 was not estimated (calibrated equations have no errors otherwise). ``coefficients=True`` also draws each fitted
-equation's coefficients, once per draw, from the normal with their estimated covariance (equations independently).
+equation's coefficients, once per draw, from the normal with their estimated covariance (equations independently,
+except those of a system estimated together, SUR, 3SLS or FIML: drawn jointly, from the system's covariance with its
+cross-equation blocks).
 The draws are solved together, period by period, by Newton's method; a draw that does not converge is dropped (its
 paths are missing) and counted. Fixed variables and targets hold in every draw. The equations are compiled once
 (``pymetrix.models.fast``) and evaluated for all the draws at once, so a large model (FRB/US's 284 equations) takes
@@ -414,18 +416,32 @@ class _GarchPath:
         return e
 
 
-def _coefficient_draws(model: Any, draws: int, rng: np.random.Generator) -> dict[str, np.ndarray]:
-    """Each fitted equation's coefficients, drawn from the normal with their estimated covariance."""
+def _coefficient_draws(model: Any, draws: int, rng: np.random.Generator) -> tuple[dict[str, np.ndarray], bool]:
+    """Each fitted equation's coefficients, drawn from the normal with their estimated covariance; the equations of a
+    system estimated together (SUR, 3SLS, FIML: ``FittedSystem``) jointly, from the system's covariance, cross-equation
+    blocks included, once for the system where its first equation comes. Whether any system was drawn jointly."""
     out: dict[str, np.ndarray] = {}
+    systems: dict[int, dict[str, np.ndarray]] = {}  # each system's draws, by its parameter names
     for label, fit in _fitted(model).items():
         names = list(fit.params.names)
+        joint = fit.extra.get("system_params")
+        if joint is not None:
+            if id(joint) not in systems:
+                cov = np.asarray(joint.cov, dtype=float)
+                if not np.all(np.isfinite(cov)):
+                    raise ModelError(f"the system of equation {label!r} has no coefficient covariance to draw from")
+                values = rng.multivariate_normal(np.asarray(joint.values, dtype=float), cov, size=draws, method="eigh")
+                systems[id(joint)] = {n: values[:, j] for j, n in enumerate(joint.names)}
+            full = fit.extra["system_param_names"]
+            out.update({f"{label}.{n}": systems[id(joint)][f] for n, f in zip(names, full)})
+            continue
         cov = np.asarray(fit.params.cov, dtype=float)
         mean = np.array([fit.params.as_dict()[n] for n in names])
         if not np.all(np.isfinite(cov)):
             raise ModelError(f"equation {label!r} has no coefficient covariance to draw from")
         values = rng.multivariate_normal(mean, cov, size=draws, method="eigh")
         out.update({f"{label}.{n}": values[:, j] for j, n in enumerate(names)})
-    return out
+    return out, bool(systems)
 
 
 def backward(model: Any, data: Any, span: Any, scenario: Any, solver: Any, base: Any, draws: int, seed: int | None,
@@ -453,8 +469,10 @@ def backward(model: Any, data: Any, span: Any, scenario: Any, solver: Any, base:
         info["error_scale"] = {str(p): float(v) for p, v in zip(prep.full[positions], scales) if v != 1.0}
     drawn: dict[str, np.ndarray] = {}
     if coefficients:
-        drawn = _coefficient_draws(model, D, rng)
-        info["coefficients"] = "drawn from their estimated covariance, each equation separately"
+        drawn, joint = _coefficient_draws(model, D, rng)
+        info["coefficients"] = ("drawn from their estimated covariance, each system estimated together jointly (across its "
+                                "equations), other equations separately" if joint else
+                                "drawn from their estimated covariance, each equation separately")
     E = E * scales[None, :, None]
     frame = base.frame
     chunks = [c for c in np.array_split(np.arange(D), min(int(workers or 1), D)) if len(c)]
