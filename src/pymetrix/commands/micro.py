@@ -387,8 +387,9 @@ class ClogitMarginalEffects(Command):
     Discrete changes: tick 0/1 variables for the change in the probabilities when each variable whose values are all
     0 or 1 goes from 0 to 1 (for an attribute, one alternative's at a time: own and cross changes), and list others
     under Changes with the amount, e.g. cost: 1, income: 0.5, for the change from each case's value to that value plus
-    the amount. They are computed from the probabilities themselves, with delta-method standard errors, and replace
-    the derivatives in the summary (the derivatives stay in the tables).
+    the amount, or with two values, cost: 2 4, for the change from 2 to 4. They are computed from the probabilities
+    themselves, with delta-method standard errors, and replace the derivatives in the summary (the derivatives stay in
+    the tables).
     """
 
     maturity: ClassVar[str] = "beta"
@@ -420,18 +421,20 @@ class ClogitMarginalEffects(Command):
     at: Annotated[Literal["average", "mean"], Widget("choice", help="average the effects over the cases, or evaluate them at the means")] = "average"
     fixed_effect: Annotated[str, Widget("text", advanced=True, help="panel logit only: a value of the fixed effect to show effects at (e.g. 0); empty: odds ratios only")] = ""
     dummy: Annotated[bool, Widget("checkbox", label="0/1 variables", help="discrete changes from 0 to 1 for every variable whose values are all 0 or 1")] = False
-    changes: Annotated[str, Widget("text", help="discrete changes by an amount, e.g. cost: 1, income: 0.5 (from each value to the value plus the amount)")] = ""
+    changes: Annotated[str, Widget("text", help="discrete changes by an amount, e.g. cost: 1, income: 0.5 (from each value to the value plus "
+                                                "the amount), or between two values, cost: 2 4")] = ""
     name: str = "effects"
 
-    def _changes(self) -> dict[str, float]:
-        out: dict[str, float] = {}
+    def _changes(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
         for part in self.changes.replace(";", ",").split(","):
             if not part.strip():
                 continue
             name, sep, amount = part.partition(":")
             if not sep or not name.strip():
                 raise SpecificationError(f"changes are name: amount, e.g. cost: 1; not {part.strip()!r}")
-            out[name.strip()] = float(amount)
+            values = amount.split()
+            out[name.strip()] = (float(values[0]), float(values[1])) if len(values) == 2 else float(amount)  # cost: 2 4, from 2 to 4
         return out
 
     def validate(self, session: Session) -> list[str]:

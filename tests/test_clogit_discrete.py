@@ -247,3 +247,33 @@ def test_the_dialog_records_the_call_and_the_script_replays(trips):
     namespace = {"trips": trips}
     exec(s.script(), namespace)  # noqa: S102 - the generated script reproduces the effects
     pd.testing.assert_frame_equal(namespace["dc"].frame, direct.frame)
+    s.run(cls("choice", changes="income: 2 5", name="between"))
+    assert s.history[-1].code == "between = clogit_effects(choice, changes={'income': (2.0, 5.0)})"
+
+
+def test_a_change_between_two_values(trips, fit):
+    """changes={name: (a, b)}: from a to b for every case (an attribute: alternative k's alone), against the
+    probabilities recomputed here with the values set."""
+    theta = np.asarray(fit.values)
+    f = trips.frame.reset_index()
+    me = fit.marginal_effects(changes={"income": (2.0, 5.0), "cost": (1.0, 3.0), "rich": (0, 1)})
+    assert me.discrete == {"income": "2 to 5", "cost": "1 to 3", "rich": "0 to 1"}
+    change = (_probabilities(theta, f.assign(income=5.0)) - _probabilities(theta, f.assign(income=2.0))).mean()
+    np.testing.assert_allclose(me.table("income", "discrete change")["income"].to_numpy(), change.to_numpy(), atol=1e-13)
+    got = me.table("cost", "discrete change")
+    for k in ALTS:
+        lo, hi = f.copy(), f.copy()
+        rows = f["mode"] == k
+        lo.loc[rows, "cost"], hi.loc[rows, "cost"] = 1.0, 3.0
+        np.testing.assert_allclose(got[k].to_numpy(), (_probabilities(theta, hi) - _probabilities(theta, lo)).mean().to_numpy(), atol=1e-13)
+    dummy = fit.marginal_effects(dummy=True).table("rich", "discrete change")["rich"]
+    np.testing.assert_allclose(me.table("rich", "discrete change")["rich"].to_numpy(), dummy.to_numpy(), atol=1e-14)
+    with pytest.raises(SpecificationError, match="two different"):
+        fit.marginal_effects(changes={"income": (2, 2)})
+    panel = conditional_logit(Dataset.example("wage_panel"), "union", ["married", "exper"])
+    X, b = panel.design["x"], np.asarray(panel.values)
+    got = clogit_effects(panel, fixed_effect=0.5, changes={"exper": (2, 6)}).frame.xs("discrete change at fixed effect 0.5", level="measure")
+    lo, hi = X.copy(), X.copy()
+    lo[:, 1], hi[:, 1] = 2.0, 6.0
+    lam = lambda x: 1 / (1 + np.exp(-(0.5 + x @ b)))  # noqa: E731
+    assert got["estimate"].loc["exper"].item() == pytest.approx((lam(hi) - lam(lo)).mean(), abs=1e-14)
