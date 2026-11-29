@@ -961,7 +961,7 @@ def _register_late() -> None:
 
     from .factors import FittedFactorModel, FittedPCA
     from .models.calibrate import Calibration
-    from .nowcast import FittedBridge, FittedDynamicFactor, News
+    from .nowcast import FittedBridge, FittedDynamicFactor, News, NowcastDensity
 
     @register_view(FittedBridge)
     def _(obj: FittedBridge) -> list[Section]:
@@ -975,6 +975,10 @@ def _register_late() -> None:
     @register_view(News)
     def _(obj: News) -> list[Section]:
         return [("News", obj.summary()), ("By series", _frame_table(obj.by_series.to_frame("impact"), "Impact of each series' new figures"))]
+
+    @register_view(NowcastDensity)
+    def _(obj: NowcastDensity) -> list[Section]:
+        return [("Nowcast", obj.summary()), *_figure(obj.plot)]
 
     @register_view(FittedFactorModel)
     def _(obj: FittedFactorModel) -> list[Section]:

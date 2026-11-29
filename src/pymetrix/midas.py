@@ -217,35 +217,88 @@ class FittedMIDAS:
     stats: dict[str, float] = field(default_factory=dict)
     provenance: Any = None
 
-    def nowcast(self, low: Dataset, high: Dataset, through: Any = None) -> pd.Series:
-        """Predictions for every low-frequency period whose indicator lags are available (to ``through``, default the
-        last period the indicators reach), including periods after the low-frequency data end."""
-        target, names, intercept = self.spec._parts()
+    def _inputs(self, low: Dataset, high: Dataset, through: Any) -> tuple[pd.PeriodIndex, dict[str, np.ndarray], pd.Series]:
         hi = pd.PeriodIndex(high.frame.index)
         lo_freq = pd.PeriodIndex(low.frame.index).freq
         last = pd.Period(str(through), freq=lo_freq) if through is not None else (hi[-1] + self.spec.high_lag).asfreq(lo_freq)
         periods = pd.period_range(pd.PeriodIndex(low.frame.index)[0], last, freq=lo_freq)
         _, X = self.spec.design(low, high, periods)
-        p = self.params.as_dict()
-        out = np.full(len(periods), p.get("const", 0.0))
+        target = self.spec._parts()[0]
+        return periods, X, low[target].astype(float).reindex(periods)
+
+    def _predict(self, p: dict[str, float], X: dict[str, np.ndarray], y: pd.Series) -> tuple[np.ndarray, np.ndarray]:
+        """The predictions with parameters ``p``, and which periods' target came from a prediction (no data)."""
+        target, names, _ = self.spec._parts()
+        out = np.full(len(y), p.get("const", 0.0))
         for n in names:
             if self.spec.weights == "unrestricted":
                 coefs = np.array([p[f"{n}[{-j}]"] for j in range(self.spec.lags)])
             else:
-                coefs = p[n] * self.weights[n].to_numpy()
+                coefs = p[n] * lag_weights(self.spec.weights, (p[f"{n}: theta1"], p[f"{n}: theta2"]), self.spec.lags)
             out = out + X[n] @ coefs
+        predicted = np.zeros(len(y), dtype=bool)
         if self.spec.ar:
-            y = low[target].astype(float).reindex(periods)
-            history = y.copy()
-            for i, period in enumerate(periods):  # recursive: use the data where there are data, else the nowcast
+            history = y.to_numpy(float).copy()
+            for i in range(len(y)):  # recursive: use the data where there are data, else the nowcast
                 if not np.isfinite(out[i]):
                     continue
                 for lag in range(1, self.spec.ar + 1):
-                    prev = history.iloc[i - lag] if i - lag >= 0 else np.nan
+                    prev = history[i - lag] if i - lag >= 0 else np.nan
                     out[i] += p[f"{target}[-{lag}]"] * prev
-                if not np.isfinite(history.iloc[i]):
-                    history.iloc[i] = out[i]
+                if not np.isfinite(history[i]):
+                    history[i] = out[i]
+                    predicted[i] = True
+        return out, predicted
+
+    def nowcast(self, low: Dataset, high: Dataset, through: Any = None) -> pd.Series:
+        """Predictions for every low-frequency period whose indicator lags are available (to ``through``, default the
+        last period the indicators reach), including periods after the low-frequency data end."""
+        target = self.spec._parts()[0]
+        periods, X, y = self._inputs(low, high, through)
+        out, _ = self._predict(self.params.as_dict(), X, y)
         return pd.Series(out, index=periods, name=f"{target} (MIDAS)").dropna()
+
+    def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, level: float = 0.9) -> Any:
+        """The nowcasts (as ``nowcast``) with forecast standard errors and a ``level`` interval (a ``NowcastDensity``).
+
+        The variance is the regression's residual variance plus the coefficients' uncertainty at the period's
+        indicator values: for U-MIDAS without autoregressive terms exactly least squares' prediction variance,
+        s^2 (1 + z'(Z'Z)^-1 z); for the parametric weights by the delta method (the gradient of the prediction in the
+        slope, the weights' parameters and the constant). With ``ar``, a period whose earlier target values are
+        themselves nowcasts also carries their errors, through the autoregressive coefficients."""
+        from .nowcast import NowcastDensity
+
+        target = self.spec._parts()[0]
+        periods, X, y = self._inputs(low, high, through)
+        names, b = list(self.params.names), np.asarray(self.params.values, dtype=float)
+        out, predicted = self._predict(dict(zip(names, b)), X, y)
+        ok = np.isfinite(out)
+        if self.spec.weights == "unrestricted" and not self.spec.ar:  # linear in the coefficients: the design row
+            grad =np.column_stack(([np.ones(len(out))] if names[0] == "const" else []) + [X[n] for n in self.spec._parts()[1]])
+        else:
+            grad = np.zeros((len(out), len(b)))
+            for j in range(len(b)):
+                step = 1e-6 * max(1.0, abs(b[j]))
+                up, down = b.copy(), b.copy()
+                up[j] += step
+                down[j] -= step
+                grad[:, j] = (self._predict(dict(zip(names, up)), X, y)[0] - self._predict(dict(zip(names, down)), X, y)[0]) / (2 * step)
+        cov = self.params.cov if self.params.cov is not None else np.zeros((len(b), len(b)))
+        g = np.where(np.isfinite(grad), grad, 0.0)
+        parameters = np.einsum("ij,jk,ik->i", g, cov, g)
+        # the shocks: one a period, and through the AR terms those of earlier periods that were nowcast
+        weights = np.eye(len(out))
+        phi = [float(self.params[f"{target}[-{lag}]"]) for lag in range(1, self.spec.ar + 1)]
+        for i in range(len(out)):
+            for lag, coef in enumerate(phi, start=1):
+                if i - lag >= 0 and predicted[i - lag]:
+                    weights[i] += coef * weights[i - lag]
+        shocks = self.stats["se_regression"] ** 2 * np.sum(weights**2, axis=1)
+        se = np.sqrt(parameters + shocks)
+        kind = "least squares' prediction variance" if self.spec.weights == "unrestricted" and not self.spec.ar else "delta method"
+        return NowcastDensity(target, pd.Series(out, index=periods, name=f"{target} (MIDAS)")[ok],
+                              pd.Series(se, index=periods, name="se")[ok], level,
+                              f"residual variance and the coefficients' uncertainty ({kind})")
 
     def summary(self) -> Table:
         p = self.params
