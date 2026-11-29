@@ -4,9 +4,9 @@ Draft roadmap for discussion, October 2026.
 
 This roadmap is founder-led until the project has active maintainers beyond the project lead. It is intended to make early review more concrete, not to lock the project into a fixed public plan.
 
-> **Where things stand (28 November 2026): Stage 0 done; the repository is public and open source
-> (BSD-3-Clause); the November development build, 0.1.0a21, is on PyPI as a pre-release (`pip install --pre
-> pymetrix`, with six first-party plugins at 0.1.0a1, the EViews plugin among them: workfiles through a bundle,
+> **Where things stand (29 November 2026): Stage 0 done; the repository is public and open source
+> (BSD-3-Clause); the November development build, 0.1.0a22, is on PyPI as a pre-release (`pip install --pre
+> pymetrix`, with six first-party plugins, the EViews plugin (0.1.0a2) among them: workfiles through a bundle,
 > programs translated) and ready for the first demos, which have not happened yet.** The three demos, built from a wheel into a
 > clean environment, run end to end as notebooks and in the app. The demo path, governance and contribution drafts,
 > the validation page, the CI smoke test, the one-page pitch, the review brief and a note on

@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.1.0a22: microeconometrics, forecast uncertainty, survival and inference (29 November 2026)
 
 ### Changed results

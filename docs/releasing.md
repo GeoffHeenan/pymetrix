@@ -100,4 +100,7 @@ PyPI, released when it changes, by the same `release` workflow:
 
 Each package needs its own trusted publisher, once, on PyPI and on TestPyPI (Your account → Publishing → Add a
 pending publisher: the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.yml`, environment
-`pypi` or `testpypi`).
+`pypi` or `testpypi`). Always give the environment: every package's publishers come from the same repository and
+workflow, and PyPI prefers a publisher that names the job's environment over one that names none, so a package whose
+publisher has no environment gets another package's token and its upload is refused ("OIDC scoped token is not valid
+for project", as 0.1.0a22's first upload was).
