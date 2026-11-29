@@ -269,7 +269,7 @@ def test_a_test_results_values_are_right_aligned(ols):
     result = ols.test("breusch_godfrey", lags=4)
     out = result._repr_html_()
     table = out[out.index("<table"):out.index("</table>")]
-    assert table.count('<td align="right"') == 3  # statistic, df (written as text) and p-value
+    assert table.count('<td align="right"') == 7  # statistic, df (written as text), p-value; F, its df, p-value; observations
     assert '<th align="right"' in table
     from pymetrix.summary_layout import is_numberish
 
