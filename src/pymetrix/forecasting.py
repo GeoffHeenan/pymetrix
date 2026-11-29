@@ -470,13 +470,8 @@ def _forecast_parts(fit: Any, data: Dataset, span: tuple[str, str], variable: st
         means = pd.DataFrame(paths.mean(axis=0), index=periods, columns=names)
         sds = pd.DataFrame(paths.std(axis=0, ddof=1), index=periods, columns=names)
         return means, sds, {v: pd.DataFrame(paths[:, :, j].T, index=periods) for j, v in enumerate(names)}
-    from .estimation import FittedEquation
-
     try:
-        if isinstance(fit, FittedEquation) and not fit.equation.has_error_model:
-            fc = fit.forecast(data, span, dynamic=True, seed=0)  # simulated standard errors (if any) the same each time
-        else:
-            fc = fit.forecast(data, span, dynamic=True)
+        fc = fit.forecast(data, span, dynamic=True)
     except TypeError:
         fc = fit.forecast(data, span)
     frame = fc.frame
@@ -485,7 +480,7 @@ def _forecast_parts(fit: Any, data: Dataset, span: tuple[str, str], variable: st
         name = variable or getattr(fit, "dependent", None) or getattr(fit, "target", None) or "forecast"
         means = frame[["forecast"]].rename(columns={"forecast": name})
         se = frame["se"] if "se" in frame.columns else pd.Series(np.nan, index=frame.index)
-        if se.isna().all():  # dynamic equation forecasts have no standard errors yet (stochastic simulation is planned)
+        if se.isna().all():  # a dynamic forecast without standard errors (a plugin's fit, say)
             try:
                 static = fit.forecast(data, span, dynamic=False).frame
             except (TypeError, ValueError):

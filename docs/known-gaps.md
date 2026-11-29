@@ -414,8 +414,9 @@ blocking you, say so: that is how priorities get set.
   tabulated or response-surface values.
 - **Seasonal dummies (`seasonal()`, `C(quarter)`, `C(month)`):** quarterly and monthly seasons only (no weekly or
   daily seasons, and `seasonal()` on daily data is refused); fixed 0/1 dummies, not centred or sum-to-zero seasonal
-  contrasts; like `C()` they cannot be used in explicit-form equations, models, GMM or forecasts from the equation
-  (prediction with `C()` terms is not supported yet).
+  contrasts; like `C()` they cannot be used in explicit-form equations, models or GMM. Prediction and forecasts with
+  `C()` and `fe()` terms take the fixed effects as known (their estimation error is not in the standard errors), and
+  a dynamic forecast from such an equation needs it linear in the target's lags (no simulation for it).
 - **Default largest lag of ADF and Engle-Granger in short samples:** capped so the largest search regression keeps 4
   residual degrees of freedom (counting Engle-Granger's levels regression); below about 26 observations this differs
   from statsmodels' and arch's defaults (arch caps at `(n - 1)//2 - 1 - terms`), so results there match theirs only
@@ -522,8 +523,8 @@ blocking you, say so: that is how priorities get set.
   Elliott and Timmermann's chapters on evaluation, combination, model averaging, asymmetric losses, binary forecasts,
   exponential smoothing and conditional forecasts, with these limits:
   - no backtests of probability forecasts: score Logit and Probit predictions with `binary_scores`;
-  - dynamic forecasts from plain regressions with a lagged target have no standard errors yet, so no density scores
-    (equations with ARMA or GARCH errors have them, except as noted under Methods);
+  - dynamic forecasts from plain regressions that are not linear in the target's lags (`dlog(c) ~ dlog(c)[-1]`) have
+    simulated standard errors, and backtests score their density as a normal with them, not from the draws;
   - Bayesian model averaging takes up to 15 candidates, with the g-prior only;
   - conditional forecasts with ranges ("between 3 and 4%") draw from the truncated distribution by Gibbs sampling
     with a fixed number of sweeps per chain (100), with no convergence diagnostics; very tight, strongly correlated

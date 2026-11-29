@@ -259,7 +259,7 @@ class FittedEquation(BackendResult):
         alpha: float = 0.05,
         uncertainty: Literal["auto", "analytic", "simulation"] = "auto",
         draws: int | None = None,
-        seed: int | None = None,
+        seed: int | None = 0,
         errors: Literal["normal", "bootstrap"] = "normal",
         coefficients: bool = True,
         unseen: Literal["nan", "raise"] = "nan",
@@ -275,7 +275,8 @@ class FittedEquation(BackendResult):
         as ``dlog(c)``, a nonlinear function of a lag, explicit form) they come from a stochastic simulation of the
         equation as a one-equation model (``Model.solve(draws=...)``): ``draws`` paths (1,000 unless given), errors
         drawn ``"normal"`` or ``"bootstrap"`` (the residuals resampled), and with ``coefficients`` the coefficients
-        drawn once a path; the interval is then the draws' quantiles, and ``seed`` makes them reproducible.
+        drawn once a path; the interval is then the draws' quantiles, the same each time for a ``seed`` (0 unless
+        given; ``None`` for fresh draws).
         ``uncertainty`` chooses: ``"auto"`` (analytic where it can be), ``"analytic"`` or ``"simulation"``.
 
         ``C()`` and ``fe()`` terms use the levels the fit saw: an unseen ``C()`` level is an error, an unseen fixed

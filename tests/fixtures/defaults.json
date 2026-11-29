@@ -1108,15 +1108,18 @@
   "variables": "<required>"
  },
  "command pymetrix:forecast (schema 1)": {
+  "coefficients": true,
   "coverage": 0.95,
   "data": "data",
   "draws": null,
   "dynamic": false,
   "end": "<required>",
+  "errors": "normal",
   "fit": "<required>",
   "name": "forecast",
   "seed": 0,
-  "start": "<required>"
+  "start": "<required>",
+  "uncertainty": "auto"
  },
  "command pymetrix:forecast_model (schema 2)": {
   "data": "",
