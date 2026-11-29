@@ -121,7 +121,7 @@ from .estimation.gmm import MinimumDistance, anderson_rubin, anderson_rubin_set,
 from .simulation import MonteCarlo, MonteCarloResult
 from .simulation_estimators import SimulationEstimate, efficient_method_of_moments, indirect_inference, simulated_moments
 from .staggered import BaconDecomposition, StaggeredDiD, bacon_decomposition, staggered_did
-from .dml import FittedDoubleML, double_ml
+from .dml import DoubleMLSensitivity, FittedDoubleML, dml_sensitivity, double_ml
 from .shiftshare import FittedShiftShare, shift_share
 from .interactive_fe import FittedInteractiveFE, interactive_fe
 from .clogit import FittedConditionalLogit, choice_logit, conditional_logit
@@ -161,7 +161,7 @@ _attach_all()  # every result type with views: to_frame(view) and a notebook dis
 del _attach_all
 
 __all__ = [
-    "FittedDoubleML", "double_ml", "FittedShiftShare", "shift_share", "FittedInteractiveFE", "interactive_fe", "FittedConditionalLogit",
+    "FittedDoubleML", "double_ml", "DoubleMLSensitivity", "dml_sensitivity", "FittedShiftShare", "shift_share", "FittedInteractiveFE", "interactive_fe", "FittedConditionalLogit",
     "choice_logit", "conditional_logit", "ConditionalLogitEffects", "clogit_effects",
     "FittedNestedLogit", "nested_logit", "FittedMixedLogit", "mixed_logit", "FittedKaplanMeier", "kaplan_meier", "FittedCoxPH", "cox_ph",
     "VECM", "FittedVECM", "JohansenResult", "johansen", "FEVD", "IRF", "Cholesky", "FittedVAR", "LongRun", "Restricted", "SignRestrictions", "HP", "ARDL", "FittedARDL", "Matrix", "SARIMA", "FittedSARIMA", "Theta", "FittedTheta", "STLForecast", "FittedSTLForecast", "MarkovSwitching", "FittedMarkovSwitching", "MIDAS", "FittedMIDAS", "Bridge", "FittedBridge", "DynamicFactor", "FittedDynamicFactor", "News", "nowcast", "PCA", "FittedPCA", "FactorModel", "FittedFactorModel", "read_mod", "DynareModel", "read_iris", "read_eviews", "read_eviews_xml", "read_eviews_sspace", "eviews_series", "Posterior", "Identification", "priors", "sweep", "scenarios", "compare_solutions", "SweepResult", "ScenarioSet", "occbin", "OccBinPath", "occbin_filter", "OccBinFilter", "Regime", "RegimeFilter", "parse_regimes", "regime_filter", "Link", "ModelSource", "export_model", "second_order", "SecondOrderSolution", "particle_filter", "ParticleFilter", "optimal_policy", "osr", "OptimalPolicy", "OSRResult", "optimal_control", "OptimalControl", "PyMetrixError", "DataError", "NotFoundError", "SpecificationError", "PlannedError", "Quantile", "quantile_process", "RobustLS", "Report", "report_templates", "demo", "demos", "Theme", "get_theme", "set_theme", "themes", "get_blas_threads", "set_blas_threads", "get_random_generator", "set_random_generator", "random_generator", "TemporalDisaggregation", "FittedDisaggregation", "aggregation_matrix", "reconcile", "Reconciliation", "register_sdmx_provider", "Backtest", "ForecastRound", "ForecastStore", "backtest", "combine_forecasts", "diebold_mariano", "ExponentialSmoothing", "FittedExponentialSmoothing", "BMA", "FittedBMA", "ThresholdAR", "FittedThresholdAR", "terasvirta", "Bagging", "ElasticNet", "FittedLearner", "GradientBoosting", "Lasso", "NearestNeighbours", "NeuralNetwork", "RandomForest", "Ridge", "LightGBM", "XGBoost", "shap_values", "ShapValues", "conformal", "ConformalIntervals", "STL", "Classical", "BaxterKing", "ChristianoFitzgerald", "Hamilton", "MovingAverage", "third_order", "ThirdOrderSolution", "StabilityMapping", "stability_mapping",
