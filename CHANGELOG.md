@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Fix that changes results: Cox models with entry times (`cox_ph(..., entry=...)` without `id=`).**
+  - Robust or clustered errors: standard errors were statsmodels' (whose score residuals keep rows that have not yet
+    entered in the risk set: a subject whose (entry, stop] holds no event time stays at risk at every earlier event
+    time); they are now the Lin–Wei sandwich from the correct risk sets, the one the `id=` (counting-process) path
+    already used, each subject its own cluster unless `cluster=` is given. On the data of
+    `test_entry_strata_and_clusters_against_statsmodels` (300 subjects, entry times, three strata, Efron's ties),
+    clustered by firm: age 0.0882 before, 0.0886 now; treated 0.1495 before, 0.1507 now (robust: 0.0819 and 0.1523
+    before, 0.0818 and 0.1522 now). Where every subject is at risk at some event time the two agree to rounding.
+  - Point estimates where an entry time equals an event time: a subject is now at risk in (entry, stop], as R's coxph
+    and Stata's stcox (statsmodels' PHReg counts it at risk at its own entry time; pymetrix moves each entry to the
+    next float, as the `id=` path does). With entries on event times (`_late()` in the survival tests, 200 subjects),
+    the treated coefficient was -0.6028 (robust s.e. 0.1918) and is now -0.5991 (0.1912); age is 0.5607 either way
+    (s.e. 0.1255, now 0.1257). Entry times strictly between event times give the same estimates as before.
+  - An entry time equal to the duration is now an error (such a subject is never at risk; R's coxph refuses it too).
+  - Without entry times nothing changes: the fit is statsmodels' PHReg, bit for bit.
+
 - **Survival analysis, completed.** After Cox's model, `fit.survival_curves(at={"age": [40, 60], "treated": [0, 1]})`
   (or `cox_survival_curves`) gives S(t | x) = exp(-H0(t) exp(x'beta)) at every combination of the values (others at
   their means), Breslow's baseline, with pointwise intervals from Tsiatis' delta-method variance and each profile's
