@@ -26,6 +26,9 @@
     Equation…. Equal to statsmodels' GLM `Binomial(link=CLogLog())` fitted by Newton and its `OrderedModel` with
     `distr=gumbel_l`. EViews programs' `binary(d=x)` and `ordered(d=x)` are now translated to them (with a note to
     verify); `censored(d=x)` stays a gap.
+  - Shift-share IV clustered by region: `shift_share(..., region_clusters="state")` (new, last) adds errors
+    clustered across groups of regions beside the robust, AKM and BHJ ones, equal to pymetrix's IV with
+    `cov=Cluster("state")`; `se="cluster"` makes the coefficient carry them. In the dialog: Region clusters.
 - **Causal forests.** `causal_forest(data, outcome, treatment, modifiers, confounders=..., cluster=...)` estimates
   heterogeneous treatment effects by an honest, generalized-random-forest-style causal forest (Wager and Athey 2018;
   Athey, Tibshirani and Wager 2019) next to double ML: the outcome and treatment are residualised by cross-fitting

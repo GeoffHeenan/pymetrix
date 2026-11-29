@@ -324,8 +324,9 @@ class ShiftShareIV(_Call):
     controls: Annotated[str, Widget("series", depends_on="data", multiple=True, help="regional controls (a constant is always included); add the sum of shares when they do not sum to one")] = ""
     weights: Annotated[str, Widget("series", depends_on="data", advanced=True, help="regression weights, e.g. population; empty: equal")] = ""
     shock_clusters: Annotated[str, Widget("text", advanced=True, help="clusters of industries for the AKM and BHJ errors: 'share: cluster, ...'; empty: none")] = ""
-    se: Annotated[Literal["akm", "bhj", "robust"], Widget("choice", advanced=True, help="the standard error the coefficient carries (all are shown)")] = "akm"
+    se: Annotated[Literal["akm", "bhj", "robust", "cluster"], Widget("choice", advanced=True, help="the standard error the coefficient carries (all are shown); cluster needs region clusters")] = "akm"
     name: str = "bartik"
+    region_clusters: Annotated[str, Widget("series", depends_on="data", advanced=True, help="a series grouping the regions (states, commuting zones) for errors clustered across regions; empty: none")] = ""
 
     def _shocks(self) -> dict[str, float]:
         shares = _names(self.shares)
@@ -342,6 +343,8 @@ class ShiftShareIV(_Call):
             _pairs(self.shock_clusters)
         except ValueError as exc:  # SpecificationError, or a value that is not a number
             return [f"shocks and clusters are 'share: value' pairs or numbers: {exc}"]
+        if self.se == "cluster" and not self.region_clusters:
+            return ["standard errors clustered by region need Region clusters"]
         return []
 
     def _arguments(self) -> dict[str, Any]:
@@ -354,6 +357,8 @@ class ShiftShareIV(_Call):
             out["shock_clusters"] = _pairs(self.shock_clusters)
         if self.se != "akm":
             out["se"] = self.se
+        if self.region_clusters:
+            out["region_clusters"] = self.region_clusters
         return out
 
 

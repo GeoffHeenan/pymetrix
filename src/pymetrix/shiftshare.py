@@ -12,6 +12,9 @@ y~ and x~, and beta = sum_l e_l B_l y~_l / sum_l e_l B_l x~_l (2SLS). The residu
 Standard errors:
 
 - robust: heteroskedasticity-robust across regions, sum_l e_l^2 B~_l^2 eps_l^2 / D^2, D = sum_l e_l B~_l x~_l;
+- clustered (with ``region_clusters``, a series grouping the regions, e.g. states or commuting zones):
+  c sum_c (sum_{l in c} e_l B~_l eps_l)^2 / D^2, c = G / (G - 1) (n - 1) / (n - k), as pymetrix's IV with
+  ``cov=Cluster(...)`` (k: the constant, the controls and the treatment);
 - AKM (Adao, Kolesar and Morales 2019): sum_k Xhat_k^2 R_k^2 / D^2, with R_k = sum_l e_l s_lk eps_l and Xhat the
   coefficients of the residualized instrument B~ on the shares (weighted least squares); with ``shock_clusters`` the
   products Xhat_k R_k are summed within each cluster of industries first;
@@ -87,6 +90,8 @@ class FittedShiftShare:
     shock_clusters: int | None = None
     alpha: float = 0.05
     provenance: Any = field(default=None, repr=False)
+    se_cluster: float | None = None  # clustered by region_clusters, when given
+    region_clusters: int | None = None  # the number of region clusters
 
     stage = "estimate"
 
@@ -94,7 +99,7 @@ class FittedShiftShare:
     def params(self) -> Any:
         from .estimation.params import PointEstimate
 
-        s = {"akm": self.se_akm, "bhj": self.se_bhj, "robust": self.se_robust}[self.se]
+        s = {"akm": self.se_akm, "bhj": self.se_bhj, "robust": self.se_robust, "cluster": self.se_cluster}[self.se]
         return PointEstimate((self.treatment,), np.array([self.beta]), np.array([[s**2]]))
 
     @property
@@ -103,7 +108,10 @@ class FittedShiftShare:
 
     def summary(self) -> Table:
         rows, index = [], []
-        for label, s in (("robust (regions)", self.se_robust), ("AKM", self.se_akm), ("BHJ shock level", self.se_bhj)):
+        errors = [("robust (regions)", self.se_robust), ("AKM", self.se_akm), ("BHJ shock level", self.se_bhj)]
+        if self.se_cluster is not None:
+            errors.insert(1, (f"clustered ({self.region_clusters} region clusters)", self.se_cluster))
+        for label, s in errors:
             rows.append(_micro.estimate_rows([self.beta], [s], self.alpha)[0])
             index.append(label)
         lo, hi = self.akm0_interval
@@ -184,23 +192,35 @@ def _shock_vector(shocks: Any, industries: list[str]) -> np.ndarray:
 
 @api("pymetrix:shift_share")
 def shift_share(data: Dataset, outcome: str, treatment: str, shares: Sequence[str], shocks: Any, controls: Sequence[str] = (),
-                weights: str | None = None, shock_clusters: Mapping[str, Any] | None = None, se: Literal["akm", "bhj", "robust"] = "akm",
-                alpha: float = 0.05) -> FittedShiftShare:
+                weights: str | None = None, shock_clusters: Mapping[str, Any] | None = None,
+                se: Literal["akm", "bhj", "robust", "cluster"] = "akm", alpha: float = 0.05,
+                region_clusters: str | None = None) -> FittedShiftShare:
     """Shift-share IV: ``outcome`` on the endogenous ``treatment``, instrumented by sum_k share_k shock_k, with a
     constant and ``controls``. ``shares`` are the series of exposure shares (one per industry), ``shocks`` one per
     share (a mapping from share name, or a list in the same order); ``weights`` a series of regression weights;
     ``shock_clusters`` maps each share to a cluster of industries for AKM and BHJ errors; ``se`` chooses the
-    standard error the coefficient carries."""
+    standard error the coefficient carries; ``region_clusters`` a series grouping the regions (states, commuting
+    zones) for errors clustered across regions beside the shock-level ones (``se="cluster"`` to carry them)."""
     from ._capture import capture
 
     industries, controls = _micro.names(shares), _micro.names(controls)
     if len(industries) < 2:
         raise SpecificationError("a shift-share instrument needs at least two shares")
-    if se not in ("akm", "bhj", "robust"):
-        raise SpecificationError(f"se is 'akm', 'bhj' or 'robust', not {se!r}")
+    if se not in ("akm", "bhj", "robust", "cluster"):
+        raise SpecificationError(f"se is 'akm', 'bhj', 'robust' or 'cluster', not {se!r}")
+    if se == "cluster" and not region_clusters:
+        raise SpecificationError("se='cluster' needs region_clusters, the series grouping the regions")
     g = _shock_vector(shocks, industries)
     wanted = [outcome, treatment, *industries, *controls, *([weights] if weights else [])]
     frame = _micro.columns(data, wanted, "shift-share IV")
+    groups = None
+    if region_clusters:
+        groups = data.values_of(region_clusters).reindex(frame.index)
+        if groups.isna().any():
+            raise SpecificationError(f"region_clusters {region_clusters!r} is missing for {int(groups.isna().sum())} regions")
+        groups = pd.factorize(groups)[0]
+        if groups.max() < 1:
+            raise SpecificationError("region_clusters puts every region in one cluster: give at least two")
     y, x = _micro.numeric(frame, [outcome], "shift-share")[:, 0], _micro.numeric(frame, [treatment], "shift-share")[:, 0]
     S = _micro.numeric(frame, industries, "shift-share")
     e = _micro.numeric(frame, [weights], "shift-share")[:, 0] if weights else np.ones(len(y))
@@ -225,6 +245,11 @@ def shift_share(data: Dataset, outcome: str, treatment: str, shares: Sequence[st
         beta = float(np.sum(e * Bt * yt)) / D
         eps = yt - beta * xt
         se_robust = float(np.sqrt(np.sum((e * Bt * eps) ** 2)) / abs(D))
+        se_cluster = None
+        if groups is not None:
+            G, k = int(groups.max()) + 1, W.shape[1] + 1
+            sums = np.bincount(groups, weights=e * Bt * eps, minlength=G)
+            se_cluster = float(np.sqrt(G / (G - 1) * (n - 1) / (n - k) * np.sum(sums**2)) / abs(D))
         # AKM: the residualized instrument on the shares (weighted), and the share-weighted residuals
         sw = np.sqrt(e)
         Xhat = np.linalg.lstsq(S * sw[:, None], Bt * sw, rcond=None)[0]
@@ -266,10 +291,11 @@ def shift_share(data: Dataset, outcome: str, treatment: str, shares: Sequence[st
     shock_frame = pd.DataFrame({"exposure": sk, "shock": g, "ybar": ybar, "xbar": xbar}, index=pd.Index(industries, name="industry"))
     rot = pd.DataFrame({"weight": alpha_k, "shock": g, "beta_k": beta_k, "exposure": sk}, index=pd.Index(industries, name="industry"))
     spec = {"outcome": outcome, "treatment": treatment, "shares": industries, "shocks": dict(zip(industries, g.tolist())), "controls": controls,
-            "weights": weights, "se": se}
+            "weights": weights, "se": se, "region_clusters": region_clusters}
     prov = _micro.provenance(spec, data, frame, [outcome, treatment, *industries, *controls], caught,
                              {"type": "shift-share IV", "estimation": "2SLS", "standard errors": ["robust", "AKM", "AKM0", "BHJ"]})
     return FittedShiftShare(outcome, treatment, tuple(controls), tuple(industries), beta, se_robust, se_akm, se_bhj,
                             (float(interval[0]), float(interval[1])), pi, float((pi / se_pi) ** 2), se, pd.Series(g, index=industries, name="shock"),
                             pd.Series(B, index=index, name="instrument"), pd.DataFrame(S, index=index, columns=industries), pd.Series(sk, index=industries, name="exposure"),
-                            rot, shock_frame, n, len(np.unique(clusters)) if clusters is not None else None, alpha, prov)
+                            rot, shock_frame, n, len(np.unique(clusters)) if clusters is not None else None, alpha, prov,
+                            se_cluster, int(groups.max()) + 1 if groups is not None else None)

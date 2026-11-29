@@ -32,8 +32,8 @@ blocking you, say so: that is how priorities get set.
   and the interactive model (not the partially linear IV model), benchmarks one set of controls per refit, and its
   one-way clustered variance keeps pymetrix's G / (G - 1) form rather than DoubleML's fold-wise one; IRM's
   propensities are trimmed, not normalised (Hajek). Shift-share IV has
-  one endogenous regressor and one shift-share instrument (no overidentified or multiple-shock designs), no
-  region-level clustering beside the shock-level errors, no shock-level controls in the BHJ regression (it has no
+  one endogenous regressor and one shift-share instrument (no overidentified or multiple-shock designs), region
+  clusters in one dimension only (`region_clusters=`, not two-way), no shock-level controls in the BHJ regression (it has no
   constant, which is what makes it equal the regional IV; control for the sum of shares at the regional level), no
   AKM degrees-of-freedom correction, and Rotemberg weights without each share's first-stage F; AKM needs no more
   industries than regions. Interactive fixed effects need a balanced panel without gaps; the bias correction covers

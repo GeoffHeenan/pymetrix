@@ -1609,7 +1609,10 @@ add_topic("shift-share", "Shift-share (Bartik) instruments", """
     in the equivalent regression across industries; or on the shares being exogenous (Goldsmith-Pinkham, Sorkin and
     Swift), where the Rotemberg weights show which industries' shares matter most. Either way, regions with similar
     shares have correlated instruments, so regional standard errors are too small: Adao, Kolesar and Morales's
-    errors (AKM, and AKM0 with the null imposed) and the shock-level regression's errors allow for that.
+    errors (AKM, and AKM0 with the null imposed) and the shock-level regression's errors allow for that. Region
+    clusters (region_clusters=, a series such as the state) add errors clustered across groups of regions, for
+    errors correlated within them (neighbouring regions) beside the shock-level ones; se="cluster" makes the
+    coefficient carry them.
     """, ("Adao, R., Kolesar, M. and Morales, E. (2019). Shift-share designs: theory and inference. Quarterly Journal of Economics 134(4), "
           "1949-2010. doi:10.1093/qje/qjz025",
           "Borusyak, K., Hull, P. and Jaravel, X. (2022). Quasi-experimental shift-share research designs. Review of Economic Studies 89(1), "

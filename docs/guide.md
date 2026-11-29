@@ -2603,6 +2603,7 @@ fit = double_ml(data, "y", "d", controls, score="IV-type", cluster=["firm", "yea
 dml_sensitivity(fit, cf_y=0.03, cf_d=0.03, benchmark=["x1"], data=data)  # or fit.sensitivity(): omitted-confounder bounds
 ss = shift_share(regions, "dy", "dx", shares, shocks, controls=["total_share"])
 ss.summary(); ss.rotemberg_table(); ss.shock_level()                  # AKM, AKM0 and BHJ errors; Rotemberg weights
+shift_share(regions, "dy", "dx", shares, shocks, region_clusters="state", se="cluster")  # clustered across regions too
 interactive_fe(panel, "y", ["x1", "x2"], factors="auto", effects="twoway")   # Bai (2009), r by Bai and Ng
 conditional_logit(panel, "union", ["married", "exper"])               # Chamberlain's fixed-effects logit
 choice_logit(trips, "chosen", ["cost", "time"], case="trip", alternative="mode", alternative_constants=True)

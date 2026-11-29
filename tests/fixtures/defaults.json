@@ -1746,6 +1746,7 @@
   "data": "data",
   "name": "bartik",
   "outcome": "<required>",
+  "region_clusters": "",
   "se": "akm",
   "shares": "<required>",
   "shock_clusters": "",
