@@ -985,6 +985,16 @@ add_topic("forecast-workflow", "The forecast workflow", """
     rounds by horizon are a real-time track record. A fan chart shows the central path
     with bands that widen with uncertainty (here 30, 60 and 90 per cent).
 
+    A dynamic forecast from an equation with a lag of its own target feeds on its earlier
+    forecasts, so its uncertainty compounds. Where the equation is linear in those lags
+    (c ~ c[-1] + y) the standard errors are exact for normal shocks: each shock passes
+    through the lags with the weights of the lag polynomial, and the coefficients'
+    uncertainty is carried along the path (the delta method). Where it is not (dlog(c) on
+    its own lag, for the level of c) the equation is simulated many times with drawn
+    errors and coefficients, and the interval is the draws' quantiles. Equations with
+    categories (C()) or fixed effects (fe()) forecast with the levels and effects they
+    were estimated with; a category they never saw cannot be forecast.
+
     A backtest asks how a model would have forecast in the past: re-estimate it on the
     data up to each origin, forecast ahead, and compare with what happened. With
     vintages, the data as they were at each origin, the evaluation is real-time; with

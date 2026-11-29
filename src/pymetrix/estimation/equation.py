@@ -251,6 +251,10 @@ class Equation:
 
         with capture() as caught:
             fit = method.estimate(self, data, span=span, where=where, weights=weights, missing=missing)
+        if self.categoricals or self.fixed_effects:  # their levels and effects, to predict from (estimation.forecast_paths)
+            from .forecast_paths import store_levels
+
+            store_levels(fit, data)
         if caught and getattr(fit, "provenance", None) is not None:  # warnings belong to the result, not just the console
             new = tuple(w for w in caught if w not in fit.provenance.warnings)  # a backend adapter may have recorded some already
             object.__setattr__(fit, "provenance", replace(fit.provenance, warnings=(*fit.provenance.warnings, *new)))

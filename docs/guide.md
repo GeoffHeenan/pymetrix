@@ -628,7 +628,9 @@ A backtest keeps each forecast's predictive standard deviation and scores its de
 against what happened: the log score (higher is better), the CRPS (lower is better, in the
 variable's units) and the PIT. Forecasts with standard errors are scored as normal
 densities; Bayesian VARs from their simulated draws. Dynamic forecasts from equations with
-a lag of their own target have no standard errors yet, so no density.
+a lag of their own target have standard errors too: analytic where the equation is linear in
+the target's lags (`c ~ c[-1] + y`), simulated otherwise (`dlog(c) ~ dlog(c)[-1]`; see
+`FittedEquation.forecast`), so they are scored as normals with them.
 
 ```python
 bt.density_accuracy()                      # log score, CRPS, coverage of the 50% and 90% intervals

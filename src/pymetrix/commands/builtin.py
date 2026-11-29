@@ -2518,10 +2518,13 @@ class Forecast(Command):
 
     A static forecast within the sample is a fit check, not a forecast: it uses data that would not have been known.
     For an honest test of forecasting ability, estimate up to a date and forecast the periods after it dynamically,
-    or use Estimate > Rolling or recursive. Static forecasts of a single equation have intervals for shock and
-    parameter uncertainty; a dynamic forecast of an equation without ARMA or GARCH errors has none (simulate it with
-    Model > Solution > Solve model for that), and a least-squares VAR's intervals reflect shock uncertainty only, so
-    they are too narrow in small samples.
+    or use Estimate > Rolling or recursive. Forecasts of a single equation have intervals for shock and parameter
+    uncertainty (untick Coefficients under Advanced settings for shocks only). A dynamic one's are analytic where the
+    equation is linear in the target's lags (c ~ c[-1] + y); otherwise (dlog(c) ~ dlog(c)[-1] + ..., or Uncertainty:
+    simulation) they are the quantiles of simulated paths (Draws, 1,000 unless given; Seed; Errors drawn normal or
+    bootstrapped from the residuals). Equations with C() and fe() terms forecast from the categories and fixed effects
+    they were estimated with. A least-squares VAR's intervals reflect shock uncertainty only, so they are too narrow in
+    small samples.
     """
 
     maturity: ClassVar[str] = "stable"
@@ -2532,11 +2535,11 @@ class Forecast(Command):
         fit = Equation("c ~ y + c[-1]").fit(data, span=("2000Q1", "2022Q4"))    # estimated up to 2022Q4
         static = fit.forecast(data, span=("2023Q1", "2024Q4"))    # one step ahead: the actual c[-1] each period
         dynamic = fit.forecast(data, span=("2023Q1", "2024Q4"), dynamic=True)   # from its own earlier forecasts
-        dynamic.to_frame()         # forecast, se, lower, upper, actual; this dynamic forecast has no intervals
+        dynamic.to_frame()         # forecast, se, lower, upper, actual: analytic intervals (linear in c[-1])
     """
     results: ClassVar[tuple[tuple[str, str], ...]] = (
         ("forecast, se, lower, upper", ("a single equation's forecast, its standard error and the interval at the "
-                                        "coverage chosen; empty for a dynamic forecast without ARMA or GARCH errors")),
+                                        "coverage chosen (a simulated dynamic forecast's: the draws' quantiles)")),
         ("actual", ("the data, where they exist: compare to judge the forecast; a static forecast in the sample is a "
                     "fit check")),
         ("{var}, {var}_se, {var}_lower, {var}_upper", ("VAR and VECM forecasts: these columns for each variable, always "
@@ -2556,15 +2559,34 @@ class Forecast(Command):
                                         help="Bayesian VARs, threshold and smooth-transition models: simulated paths; empty = the model's default")] = None
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True,
                                 help="Bayesian VARs, threshold and smooth-transition models: random seed of the simulated paths")] = 0
+    uncertainty: Annotated[Literal["auto", "analytic", "simulation"], Widget("choice", advanced=True,
+                                       help=("single equations, dynamic: analytic standard errors where the equation is linear "
+                                             "in the target's lags, else simulated (auto); or always simulated"))] = "auto"
+    errors: Annotated[Literal["normal", "bootstrap"], Widget("choice", advanced=True,
+                                  help="single equations, simulated: errors drawn from the normal, or the residuals resampled")] = "normal"
+    coefficients: Annotated[bool, Widget("checkbox", advanced=True,
+                                         help="single equations: include the coefficients' uncertainty in the intervals")] = True
 
     def _options(self) -> dict[str, Any]:
         options: dict[str, Any] = {"dynamic": True} if self.dynamic else {}
         if self.coverage != 0.95:
             options["alpha"] = round(1 - self.coverage, 6)
-        return options | _simulation(self)
+        options |= _simulation(self)
+        for key, default in (("uncertainty", "auto"), ("errors", "normal"), ("coefficients", True)):
+            if getattr(self, key) != default:
+                options[key] = getattr(self, key)
+        return options
 
     def validate(self, session: Session) -> list[str]:
-        return _simulation_problems(self, session, "forecast")
+        import inspect
+
+        problems = _simulation_problems(self, session, "forecast")
+        fit = session.objects.get(self.fit)
+        if fit is not None and hasattr(fit, "forecast"):
+            taken = inspect.signature(fit.forecast).parameters
+            problems += [f"{type(fit).__name__} forecasts take no {k} (only single equations' do)"
+                         for k in ("uncertainty", "errors", "coefficients") if k in self._options() and k not in taken]
+        return problems
 
     def to_call(self, session: Session) -> Any:
         from ..calls import method_call
@@ -3020,7 +3042,8 @@ class ForecastModel(Command):
     Shock paths (anticipated unless listed as unanticipated) and targets held by free shocks make scenarios. With
     draws, a stochastic simulation too: the estimated shocks drawn in every period, for fan charts and quantiles.
     Choose the posterior (Model > Metropolis-Hastings) instead of the estimated model for parameter uncertainty as
-    well: the model solved and filtered again at each posterior draw. Newer data are filtered with the estimated model
+    well: the model solved and filtered again at each posterior draw (tick Measurement errors to draw the observed
+    series' measurement errors too, for bands in the data's terms). Newer data are filtered with the estimated model
     first.
     """
 
@@ -3062,6 +3085,8 @@ class ForecastModel(Command):
                                            "the free shocks move only as far as needed")] = ""
     hold_upper: Annotated[str, Widget("text", advanced=True, group="Scenario",
                                       help="ranges keep a variable at or below, e.g. pi=3")] = ""
+    measurement_errors: Annotated[bool, Widget("checkbox", advanced=True, group="Stochastic simulation",
+                                               help="from a posterior: draw the observed series' measurement errors too")] = False
 
     schema_version: ClassVar[int] = 2  # 2: target became hold
 
@@ -3092,6 +3117,8 @@ class ForecastModel(Command):
             return problems
         if isinstance(session.objects[self.source], Posterior):
             return [] if self.draws >= 2 else ["give the number of posterior draws to forecast at (draws), e.g. 500"]
+        if self.measurement_errors:
+            return ["measurement errors are drawn only from a posterior: choose one (Model > Metropolis-Hastings)"]
         return [] if self.shocks else ["untick shocks only for a posterior: choose one (Model > Metropolis-Hastings)"]
 
     def to_call(self, session: Session) -> Any:
@@ -3109,6 +3136,8 @@ class ForecastModel(Command):
             extra["occbin"] = self.occbin
         if self.regimes.strip():
             extra["regimes"] = self.regimes.strip()
+        if self.measurement_errors:
+            extra["measurement_errors"] = True
         return method_call(type(session[self.source]), "forecast", Ref(self.source), output=self.name, recorded_by=self.command_id,
                            span=(self.start, self.end), **extra)
 
@@ -3124,6 +3153,7 @@ class ForecastModel(Command):
         args += [f"seed={self.seed}"] if self.draws else []
         args += [f"occbin={self.occbin!r}"] if self.occbin is not None else []
         args += [f"regimes={self.regimes.strip()!r}"] if self.regimes.strip() else []
+        args += ["measurement_errors=True"] if self.measurement_errors else []
         return f"{self.name} = {self.source}.forecast({', '.join(args)})"
 
 

@@ -298,12 +298,14 @@ class Posterior:
 
     @api()
     def forecast(self, span: tuple[Any, Any], scenario: Any = None, data: Any = None, tunes: Any = None, draws: int = 500,
-                 shocks: bool = True, seed: int | None = None, occbin: bool | None = None, regimes: Any = None) -> Any:
+                 shocks: bool = True, seed: int | None = None, occbin: bool | None = None, regimes: Any = None,
+                 measurement_errors: bool = False) -> Any:
         """Forecasts with parameter uncertainty: the forecast at the posterior mode (``fit.forecast``), with draws at
         ``draws`` posterior draws spread over the chains. At each, the model is solved and its variables filtered from
         the data again (their starting values depend on the parameters), and one path of its shocks is drawn
-        (``shocks=False``: parameter uncertainty alone); observed series through the measurement equations, without
-        measurement errors. ``Solution.fan``, ``quantiles`` and ``bands`` summarise them. ``occbin``: the model's
+        (``shocks=False``: parameter uncertainty alone); observed series through the measurement equations, with
+        measurement errors drawn too when ``measurement_errors`` (from each draw's measurement-error covariance; off by
+        default, as before). ``Solution.fan``, ``quantiles`` and ``bands`` summarise them. ``occbin``: the model's
         occasionally binding constraints respected at every draw (the OccBin filter's state and OccBin's forecast at
         that draw's parameters); default: when the model was estimated with the OccBin filter. A model estimated with
         known-date regimes is solved at each draw with that draw's values of the regimes' parameters
@@ -311,7 +313,7 @@ class Posterior:
         others in the forecast, as ``FittedModel.forecast``. See ``pymetrix.models.stochastic``."""
         from .stochastic import posterior
 
-        return posterior(self, span, scenario, data, tunes, draws, shocks, seed, occbin, regimes)
+        return posterior(self, span, scenario, data, tunes, draws, shocks, seed, occbin, regimes, measurement_errors)
 
     def irf(self, periods: int = 20, draws: int = 200, coverage: float | None = None) -> Any:
         """Impulse responses to one-standard-deviation shocks at ``draws`` draws spread over the chains: the

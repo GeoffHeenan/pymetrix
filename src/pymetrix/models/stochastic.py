@@ -580,10 +580,11 @@ def _solve_draws(model: Any, data: Any, span: Any, scenario: Any, solver: Any, f
     return values, failed, names
 
 
-def observables(measurement: Any, solution: Any, sims: Simulations, data: Any = None) -> Simulations:
+def observables(measurement: Any, solution: Any, sims: Simulations, data: Any = None, noise: np.ndarray | None = None) -> Simulations:
     """``sims`` with the observed series each draw implies, through ``measurement`` (evaluated exactly, every draw at
     once; lags reach into the solution's history), and the reported ones; with ``data`` and the measurement's
-    transforms, the raw series rebuilt in each draw too."""
+    transforms, the raw series rebuilt in each draw too. ``noise`` (draws x periods x observed series, in the map's
+    order): measurement errors added to the observed series, before any raw series is rebuilt from them."""
     frame = solution.frame
     rows = frame.index.get_indexer(sims.periods)
     D = sims.values.shape[0]
@@ -614,6 +615,17 @@ def observables(measurement: Any, solution: Any, sims: Simulations, data: Any = 
         trend = measurement.trend_values(sims.periods)
         observed = [m.observable for m in measurement.measurements]
         extra = [e + trend[:, observed.index(n)] if n in measurement.trend_exprs else e for e, n in zip(extra, names)]
+    if noise is not None:
+        observed = list(measurement.observables)
+        extra = [e + noise[:, :, observed.index(n)] if n in observed else e for e, n in zip(extra, names)]
+        shared = [n for n in observed if n in sims.names]  # observed as a model variable's own name: that column
+        if shared:
+            values = sims.values.copy()
+            for n in shared:
+                values[:, :, sims.names.index(n)] = extra[names.index(n)]
+            from dataclasses import replace
+
+            sims = replace(sims, values=values)
     if data is not None and getattr(measurement, "transform_exprs", None):
         observed = list(measurement.observables)
         _, raw = measurement._reverse(observed, sims.periods, np.stack([extra[names.index(o)] for o in observed], axis=2), data)
@@ -654,8 +666,17 @@ def _occbin_draw(fit: Any, model: Any, solution: Any, system: Any, span: Any, sc
     return path, observables(system.measurement, path, sims, history)
 
 
+def _measurement_noise(measurement: Any, periods: int, rng: np.random.Generator) -> np.ndarray:
+    """One path of measurement errors (1 x periods x observed series) from the map's error covariance."""
+    H = np.asarray(measurement.error_covariance(), dtype=float)
+    k = H.shape[0]
+    if k == 0 or not np.any(H):
+        return np.zeros((1, periods, k))
+    return rng.multivariate_normal(np.zeros(k), H, size=(1, periods), method="eigh")
+
+
 def posterior(post: Any, span: Any, scenario: Any, data: Any, tunes: Any, draws: int, shocks: bool, seed: int | None,
-              occbin: bool | None = None, regimes: Any = None) -> Any:
+              occbin: bool | None = None, regimes: Any = None, measurement_errors: bool = False) -> Any:
     """Forecasts with parameter uncertainty: at ``draws`` posterior draws, spread evenly over the chains, the model is
     solved again, its variables filtered again from the data for their starting values, and (``shocks``) one path of
     its shocks drawn; the observed series through the measurement equations. The deterministic Solution at the
@@ -668,7 +689,12 @@ def posterior(post: Any, span: Any, scenario: Any, data: Any, tunes: Any, draws:
 
     Known-date regimes (a model estimated with them): at each draw, the regimes take the draw's values
     (``<parameter>@<regime>``), the state is filtered through their time-varying rules (``regimes.smooth``), and the
-    forecast follows them, the fit's regimes after the sample (``ahead``) and ``regimes`` after them."""
+    forecast follows them, the fit's regimes after the sample (``ahead``) and ``regimes`` after them.
+
+    ``measurement_errors``: each draw's observed series also get measurement errors, drawn in every period from the
+    normal with that draw's measurement-error covariance (``MeasurementMap.error_covariance``: the estimated or given
+    ``errors`` and ``error_corr``), so their bands are those of the data rather than of the model's variables; raw
+    series rebuilt from observed ones carry them too. Not with OccBin."""
     from ..progress import report
     from .model import with_simulation
     from .plans import _solve_plan
@@ -683,6 +709,8 @@ def posterior(post: Any, span: Any, scenario: Any, data: Any, tunes: Any, draws:
         raise SpecificationError("give the data to filter again with the tunes: forecast(span, data=..., tunes=...)")
     if int(draws) < 2:
         raise SpecificationError("draws is the number of posterior draws: at least 2")
+    if measurement_errors and occbin:
+        raise SpecificationError("measurement errors are not drawn with OccBin: forecast with occbin=False to draw them")
     if shocks and scenario is not None and (scenario.hold or scenario.ranges):
         raise SpecificationError("targets with shocks drawn are not supported: forecast with shocks=False to hold targets "
                                  "at each parameter draw")
@@ -724,7 +752,8 @@ def posterior(post: Any, span: Any, scenario: Any, data: Any, tunes: Any, draws:
                 observed = list(solution.model.observed)
                 periods = pd.period_range(*path.span, freq=path.frame.index.freq)
                 sims = Simulations(path.frame.loc[periods, observed].to_numpy(float)[None], tuple(observed), periods)
-            sims = observables(system.measurement, path, sims, fit.data if data is None else data)
+            noise = _measurement_noise(system.measurement, len(sims.periods), rng) if measurement_errors else None
+            sims = observables(system.measurement, path, sims, fit.data if data is None else data, noise)
         except (ModelError, ValueError, np.linalg.LinAlgError):  # a draw the model cannot be solved at
             failed += 1
             continue
@@ -734,7 +763,8 @@ def posterior(post: Any, span: Any, scenario: Any, data: Any, tunes: Any, draws:
         raise ModelError(f"the model could be solved at {len(paths)} of {len(samples)} posterior draws: too few to forecast")
     info = {"method": "posterior draws (spread evenly over the chains), each solved and filtered again"
                       + (" with OccBin (the constraints respected)" if occbin else "")
-                      + (", with one path of shocks" if shocks else ", without shocks (parameter uncertainty alone)"),
+                      + (", with one path of shocks" if shocks else ", without shocks (parameter uncertainty alone)")
+                      + (" and of measurement errors" if measurement_errors else ""),
             "draws": len(paths), "parameter draws": len(samples), "seed": seed, "failed": failed, "shocks": bool(shocks),
             "shock_sd": "at each draw" if shocks else {}}
     first, last = base.span

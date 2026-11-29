@@ -910,6 +910,9 @@ def _register_late() -> None:
         out: list[Section] = [("Accuracy", obj.accuracy()), *_figure(obj.plot)]
         if obj._has_density():
             out += [("Density scores", obj.density_accuracy()), *[("PIT", f) for _, f in _figure(obj.plot_pit)]]
+        if obj._is_probability():
+            out += [("Probability scores", obj.probability_accuracy()), ("Calibration", obj.calibration_table()),
+                    *[("Reliability", f) for _, f in _figure(obj.plot_calibration)]]
         out.append(("Tests", obj.evaluation()))
         if obj.weights is not None and len(obj.weights):
             out.append(("Weights", obj.weights_table()))

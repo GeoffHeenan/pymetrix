@@ -30,6 +30,41 @@
     (IRM about 1e-5: our logit's tiny ridge). DoubleML's sensitivity standard errors come out swapped (lower for
     upper): it scales the score by +1/J, so ours use the bound's own influence function. A help topic update
     (*Double/debiased machine learning*).
+- **Dynamic forecasts from regressions with a lagged target have standard errors, intervals and density scores.**
+  `FittedEquation.forecast(..., dynamic=True)` used to give NaN standard errors for an equation without ARMA or GARCH
+  errors. Where the equation is linear in the target's lags (`c ~ c[-1] + y`) they are now analytic: the shocks
+  through the moving-average weights of the lag polynomial, plus the coefficients' uncertainty by the delta method
+  along the forecast path (equal to statsmodels' `AutoReg` forecast standard errors with `coefficients=False`, after
+  its SSR/n variance). Otherwise (`dlog(c) ~ dlog(c)[-1]`) they come from a stochastic simulation of the equation as
+  a one-equation model, the interval from the draws' quantiles. New arguments, last: `uncertainty` (`"auto"`,
+  `"analytic"`, `"simulation"`), `draws`, `seed` (0), `errors` (`"normal"`, `"bootstrap"`), `coefficients` (True:
+  `False` leaves the coefficients' uncertainty out, of static forecasts too) and `unseen`. Static forecasts are
+  unchanged. Backtests of such equations now have a predictive standard deviation and normal density scores (log
+  score, CRPS, PIT) where they had none. The Forecast dialog gains Uncertainty, Errors and Coefficients under
+  Advanced settings (Draws and Seed now apply to single equations too).
+- **Prediction and forecasts with `C()` and `fe()` terms.** They were refused. A fit now keeps the levels of its
+  `C()` and `fe()` terms and its estimated fixed effects (`extra["levels"]`, `extra["fixed_effects"]`: recovered from
+  the fitted values on the estimation sample, several `fe()` terms split by alternating projections). `predict` and
+  `forecast` rebuild the dummies for new rows and add the effects; in the sample they reproduce the fitted values,
+  and the forecasts and intervals equal statsmodels' `get_prediction` with `C()` in a formula. A `C()` level the fit
+  did not see is a `SpecificationError` naming it; an `fe()` level gives a missing value (`unseen="nan"`, the default)
+  or an error (`unseen="raise"`). Dynamic forecasts work for such equations when they are linear in the target's lags.
+  Fits made before this change have no levels kept: estimate them again to predict.
+- **Backtests of Logit and Probit probability forecasts.** `backtest` (Forecast → Backtest…) of a logit or probit
+  equation used to fail; it now forecasts the event's probability at each origin from the re-estimated equation and
+  the regressors in each target period. Each row has the log score of what happened (`density` is
+  `"probability"`), its squared error is the Brier score, so the Diebold-Mariano test with squared loss compares
+  Brier scores. New `Backtest` methods: `probability_scores` (Brier, the base rate's, the Brier skill score, log
+  score, ROC area by variable and horizon; equal to `binary_scores` on the same forecasts) and `probability_accuracy`,
+  `calibration` and `calibration_table` (equal-width bins: count, mean forecast, share of events) and
+  `plot_calibration` (the reliability diagram). The result window gains Probability scores, Calibration and
+  Reliability tabs for such backtests.
+- **Posterior forecasts can draw measurement errors.** `Posterior.forecast(..., measurement_errors=True)` (Model →
+  Forecast from estimated model…, Measurement errors under Advanced settings) adds to each draw's observed series a
+  path of measurement errors from that draw's measurement-error covariance (the map's `errors` and `error_corr`,
+  estimated or given), before any raw series is rebuilt from them, so the bands are those of the data. Off by
+  default: earlier forecasts are unchanged. Not with OccBin (refused).
+
 - **Heterogeneous-agent models: a new plugin, `pymetrix-ha`** (`packages/pymetrix-ha`, 0.1.0a1; `pymetrix[ha]`, not in
   `[all]`: it brings numba). It wraps sequence-jacobian 1.0 (Auclert, Bardóczy, Rognlie and Straub 2021), phase 1 of
   docs/design/heterogeneous-agents.md, in code only:

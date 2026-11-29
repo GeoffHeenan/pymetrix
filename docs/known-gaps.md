@@ -238,7 +238,8 @@ blocking you, say so: that is how priorities get set.
     funnels and posteriors whose scale changes across the support still cost divergences or deep trees. On the
     template about one draw in ten ends a trajectory at the edge of determinacy (counted as a divergence; the
     posterior there is zero, and the means agree with Metropolis-Hastings's). Not built: slice sampling.
-  - Forecasts from a posterior draw parameters and shocks, without measurement errors.
+  - Forecasts from a posterior draw measurement errors only when asked (`measurement_errors=True`, off by default so
+    earlier results stay as they were), and not with OccBin.
   - *DSGE-VAR(lambda)* (`dsge_var`): stationary observables only (no unit roots, no cointegration or trends in the
     prior), a constant as the only deterministic term, no exogenous variables, complete data (missing values only at
     the ends of the sample); lambda-hat's marginal data density is the Laplace approximation at each lambda's mode (not
@@ -425,8 +426,9 @@ blocking you, say so: that is how priorities get set.
   tabulated or response-surface values.
 - **Seasonal dummies (`seasonal()`, `C(quarter)`, `C(month)`):** quarterly and monthly seasons only (no weekly or
   daily seasons, and `seasonal()` on daily data is refused); fixed 0/1 dummies, not centred or sum-to-zero seasonal
-  contrasts; like `C()` they cannot be used in explicit-form equations, models, GMM or forecasts from the equation
-  (prediction with `C()` terms is not supported yet).
+  contrasts; like `C()` they cannot be used in explicit-form equations, models or GMM. Prediction and forecasts with
+  `C()` and `fe()` terms take the fixed effects as known (their estimation error is not in the standard errors), and
+  a dynamic forecast from such an equation needs it linear in the target's lags (no simulation for it).
 - **Default largest lag of ADF and Engle-Granger in short samples:** capped so the largest search regression keeps 4
   residual degrees of freedom (counting Engle-Granger's levels regression); below about 26 observations this differs
   from statsmodels' and arch's defaults (arch caps at `(n - 1)//2 - 1 - terms`), so results there match theirs only
@@ -532,9 +534,10 @@ blocking you, say so: that is how priorities get set.
 - **Forecasting** (chapter by chapter in the [forecasting course pack](../examples/forecasting/README.md)) follows
   Elliott and Timmermann's chapters on evaluation, combination, model averaging, asymmetric losses, binary forecasts,
   exponential smoothing and conditional forecasts, with these limits:
-  - no backtests of probability forecasts: score Logit and Probit predictions with `binary_scores`;
-  - dynamic forecasts from plain regressions with a lagged target have no standard errors yet, so no density scores
-    (equations with ARMA or GARCH errors have them, except as noted under Methods);
+  - backtests of Logit and Probit probability forecasts use the regressors' values in each target period (lag them
+    for genuine forecasts; no forecasts of the regressors), and their calibration is by equal-width bins only;
+  - dynamic forecasts from plain regressions that are not linear in the target's lags (`dlog(c) ~ dlog(c)[-1]`) have
+    simulated standard errors, and backtests score their density as a normal with them, not from the draws;
   - Bayesian model averaging takes up to 15 candidates, with the g-prior only;
   - conditional forecasts with ranges ("between 3 and 4%") draw from the truncated distribution by Gibbs sampling
     with a fixed number of sweeps per chain (100), with no convergence diagnostics; very tight, strongly correlated
