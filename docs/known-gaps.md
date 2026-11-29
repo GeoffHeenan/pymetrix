@@ -40,9 +40,9 @@ blocking you, say so: that is how priorities get set.
   (Moon-Weidner) version or CCE comparison in one result. The conditional logits give no ranked or multiple choices
   per case (a case with other than one choice is dropped), and the panel
   logit's recursion is in pure Python, slow for long groups. Their marginal effects are derivatives and discrete changes
-  (0/1 variables from 0 to 1, or any variable by a chosen amount from its value) averaged over the cases or at the
-  means, with no effects at other user-chosen values (Stata's `at()`), no discrete change between two arbitrary
-  values (x0 to x1) and no second differences (interactions); the panel logit has odds ratios, with effects and
+  (0/1 variables from 0 to 1, any variable by a chosen amount from its value, or between two values) averaged over the
+  cases or at the means, with no effects at other user-chosen values (Stata's `at()`) and no second differences
+  (interactions); the panel logit has odds ratios, with effects and
   discrete changes only at a fixed effect the user chooses (the probabilities depend on the unidentified fixed
   effects).
 - **Nested and mixed logit:** the nested logit has two levels (no three-level trees, no cross-nested or other GEV
@@ -54,6 +54,17 @@ blocking you, say so: that is how priorities get set.
   stability across numbers of draws (estimate again with more draws); its effects are averaged over the cases (not
   at the means) and have no discrete changes. Neither has a test of IIA by Hausman and McFadden, or predictions for
   new data.
+- **Margins** (`marginal_effects`, `predictive_margins`): for linear-form equations (no fe() terms, no error model),
+  logit, probit, Poisson and the limited dependent variable models; not after Heckman, IV-probit, panel estimators
+  with fixed effects, explicit-form (NLS) equations or systems. Averages are unweighted over the estimation sample
+  (fit weights are ignored) and there is no `over()` (averages within groups of the sample: use `at=` profiles
+  instead), no elasticities (Stata's `eyex`, `dyex`), no standard errors that allow for sampling of the covariates
+  (`vce(unconditional)`), and no plot of margins against a variable (`marginsplot`). C() dummies are 0/1 columns of
+  their own, each against the base category (no factor-level contrasts as Stata's `i.` gives); a lagged variable
+  is a variable of its own (no long-run effect through all its lags); a term the equation's expressions cannot
+  rebuild on the sample (a group-wise function) is taken as a variable of its own. Contrasts are against the first
+  profile only (no pairwise or adjacent contrasts, no multiple-comparison adjustment). The conditional, nested and
+  mixed logits keep their own effects (`clogit_effects`), without `at()` profiles.
 - **Survival analysis:** Kaplan-Meier and Cox's model only: no parametric duration models (Weibull, log-normal,
   accelerated failure time), no time-varying covariates (counting-process data), no frailties, no competing risks or
   cumulative incidence, no Nelson-Aalen curves of their own, no survival curves at chosen covariate values after Cox

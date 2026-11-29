@@ -31,7 +31,6 @@ from ..errors import SpecificationError
 from ..forms import Widget
 from .covariance import Cluster
 from .families import (
-    Logit,
     Multinomial,
     NegativeBinomial,
     OrderedLogit,
@@ -457,7 +456,7 @@ def predict(fit: FittedEquation, data: Dataset, span: Any, kind: str) -> pd.Seri
 
 # The calculation is in estimation.margins (effects at chosen values, discrete changes, interactions, linear
 # equations and predictive margins too); the name stays importable from here.
-from .margins import marginal_effects  # noqa: E402, F401
+from .margins import marginal_effects  # noqa: F401
 
 
 # -- Heckman's sample selection --------------------------------------------------------------------------------------
