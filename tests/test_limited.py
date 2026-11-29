@@ -176,8 +176,8 @@ def test_marginal_effects_by_hand_and_the_probit_formula(sim, mroz):
     me_o = ordered.marginal_effects()
     by = dict(zip(me_o.index, (r[0] for r in me_o.rows)))
     assert sum(by[f"x1: P({j})"] for j in range(4)) == pytest.approx(0.0, abs=1e-8)  # probabilities still add to one
-    with pytest.raises(SpecificationError, match="linear model"):
-        Equation("nb ~ x1").fit(sim).marginal_effects()
+    linear = Equation("nb ~ x1").fit(sim)  # a linear equation's margins (estimation.margins): its coefficients
+    assert linear.marginal_effects().rows[0][0] == pytest.approx(linear.params["x1"], rel=1e-8)
 
 
 def test_refusals_and_prediction(sim, mroz):

@@ -70,7 +70,6 @@ Link,class,"Link(name, variable, weights)",pymetrix,,,A variable each entity tak
 load_result,function,load_result(path),pymetrix,,,Read a result saved by ``save_result``.
 Logit,class,Logit(),pymetrix,scipy.special.expit,scipy,Logit()
 LongRun,class,LongRun(),pymetrix,,,Blanchard-Quah: the long-run effects of the shocks are lower triangular.
-marginal_effects,function,"marginal_effects(fit, at='average', alpha=0.05)",pymetrix,scipy.stats.norm.ppf; scipy.stats.norm.sf,scipy,"The change in E[y] (counts, Tobit: the censored mean), the probability (logit, probit) or each outcome's probability (ordered, multinomial) for a unit change in each regressor: averaged over the sample (``at= ""average""``) or at the regressors' means. A 0/1…"
 Matrix,class,"Matrix(values, rows=(), cols=(), title='')",pymetrix,,,A two-dimensional array of numbers with names for its rows and columns.
 MaxShare,class,"MaxShare(variable='', horizon=40, start=0, zero_impact=False)",pymetrix,,,"One shock: the one that explains the largest share of ``variable``'s forecast-error variance between ``start`` and ``horizon`` periods ahead (``zero_impact``: none of it on impact, as for news shocks)."
 Measure,class,Measure(*values),pymetrix,,,What a series measures; sets default aggregation.

@@ -1380,6 +1380,18 @@
   "seed": 0,
   "source": "<required>"
  },
+ "command pymetrix:margins (schema 1)": {
+  "at": "average",
+  "change": "",
+  "contrast": false,
+  "data": "",
+  "dydx": "",
+  "fit": "<required>",
+  "kind": "effects",
+  "name": "margins",
+  "terms": false,
+  "values": ""
+ },
  "command pymetrix:mark_change (schema 1)": {
   "annualise": false,
   "color": "",

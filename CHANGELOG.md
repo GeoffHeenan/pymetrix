@@ -103,6 +103,19 @@
   native path no longer needs it. New functions `std_logpdf`, `std_ppf` and `negative_share` in
   `pymetrix.estimation.timeseries` give the standardised densities and quantiles. The arch backend's help text now
   reads "our implementation or the arch package".
+- **Margins, as Stata's `margins`.** `marginal_effects(fit, at={"age": [30, 40, 50], "female": 1})` gives effects at
+  chosen values, one row per profile, the other variables at their observed values (or at their means with
+  `atmeans=True`); `change={"income": (10, 20), "educ": 1, "age": "sd"}` gives discrete changes between two values,
+  by an amount or by one standard deviation; `dydx=` picks the variables and `contrast=True` adds each profile less
+  the first (the effect of x at z = 1 less at z = 0) with its standard error. `predictive_margins(fit, at=...)`
+  gives the predicted outcome itself. Effects are now with respect to the variables the terms are built from: in
+  `y ~ x + x^2 + x*z` the effect of x goes through all three terms (the design is rebuilt from the equation's own
+  expressions; `data=` for a variable that is not a term on its own, as w in `log(w)`). **This changes the default
+  results of models with such terms** (before, x and x^2 were each varied on their own, which `terms=True` still
+  gives); models whose terms are all plain variables give exactly the numbers they did. Linear equations now have
+  margins too (the identity link) where `marginal_effects` refused them. `clogit_effects` takes a change between two
+  values, `changes={"cost": (2, 4)}`. In the app: **Estimate → Margins…**, also offered after an equation. Checked
+  against statsmodels' `get_margeff` and the closed forms for squares and interactions.
 - **Heterogeneous-agent models: a new plugin, `pymetrix-ha`** (`packages/pymetrix-ha`, 0.1.0a1; `pymetrix[ha]`, not in
   `[all]`: it brings numba). It wraps sequence-jacobian 1.0 (Auclert, Bardóczy, Rognlie and Straub 2021), phase 1 of
   docs/design/heterogeneous-agents.md, in code only:

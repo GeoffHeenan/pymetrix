@@ -2658,6 +2658,24 @@ in each regressor (0 to 1 for a dummy), averaged over the sample or at the means
 errors; logit, probit and Poisson fits have them too, and the result window shows them. In the app: the family
 choice under ML in **Estimate → Equation…**, and Heckman among the methods.
 
+Margins, as Stata's `margins` (**Estimate → Margins…**, also for linear equations):
+
+```python
+fit = Equation("inlf ~ educ + exper + exper^2 + age*educ + log(faminc)", family=Logit()).fit(mroz, method=ML())
+marginal_effects(fit, data=mroz)                                       # exper through exper and exper^2; age, educ through age*educ
+marginal_effects(fit, at={"age": [30, 40, 50]}, dydx=["educ"], data=mroz, contrast=True)  # at three ages, and the differences
+marginal_effects(fit, at={"kidslt6": 0}, atmeans=True, data=mroz)      # one profile, the other variables at their means
+marginal_effects(fit, change={"educ": (12, 16), "exper": "sd"}, data=mroz)  # from 12 to 16; plus one standard deviation
+predictive_margins(fit, at={"kidslt6": [0, 1, 2]}, data=mroz)          # the probability itself at each profile
+```
+
+Effects are with respect to the variables the terms are built from: the variable's values are changed and every
+term rebuilt from them with the equation's own expressions, so the effect of exper goes through exper and exper^2.
+A variable that is a term on its own needs nothing more; one that is not (age above, in age*educ only; faminc in
+log(faminc)) needs `data=`, the estimation data, and without it the term is taken as a variable of its own, as the
+table's note says. `terms=True` varies each term on its own instead (the old behaviour). A lagged variable
+(`x[-1]`) is a variable of its own. Models whose terms are all plain variables give the numbers they always did.
+
 ## Structural breaks at unknown dates
 
 ```python
