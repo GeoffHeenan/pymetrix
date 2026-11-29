@@ -1704,7 +1704,27 @@ add_topic("survival-analysis", "Survival analysis", """
     exact likelihood with many ties). Strata give each stratum its own baseline hazard; an entry time handles
     subjects observed only after some time at risk (left truncation); robust standard errors are Lin and Wei's. The
     proportional-hazards assumption is checked by Grambsch and Therneau's test: the scaled Schoenfeld residuals
-    should not trend with time.
+    should not trend with time. Covariates that change over time are given in counting-process form: a row for each
+    spell over which a subject's covariates are constant, from its start (the entry time) to its end, with the
+    subject named; each spell is at risk after its start, up to and including its end. After the fit, survival
+    curves at chosen regressor values come from Breslow's baseline hazard, S(t | x) = exp(-H0(t) exp(x'beta)), with
+    pointwise intervals from the delta method over the coefficients and the baseline hazard (Tsiatis' variance).
+
+    Next to the Kaplan-Meier curve, the Nelson-Aalen estimate of the cumulative hazard adds up the share of those at
+    risk who fail at each event time; its standard error is Aalen's and its interval is on the log scale. A
+    parametric duration model gives the duration a distribution: exponential (a constant hazard), Weibull (a hazard
+    rising or falling steadily with time), log-normal or log-logistic (hazards that can rise and then fall). In the
+    accelerated failure time form, log T = x'beta + sigma e, and exp(coefficient) stretches or shrinks the time to the
+    event; the Weibull and the exponential are also proportional-hazards models, whose exp(coefficient) is a hazard
+    ratio. They are fitted by maximum likelihood, censored subjects adding the probability of surviving past
+    censoring and late entrants conditioned on surviving to entry, and give median and mean durations and hazards at
+    any regressor values; AIC compares the distributions.
+
+    With competing risks, a subject can leave for one of several reasons and the others can then no longer happen.
+    One minus a Kaplan-Meier curve that treats the other causes as censoring then overstates a cause's probability;
+    the Aalen-Johansen cumulative incidence function gives the probability of failing from each cause by each time,
+    and the causes' incidences and the survival from every cause add to one. Its standard errors are the
+    delta-method (Greenwood-type) ones of Marubini and Valsecchi.
     """, ("Kaplan, E. L. and Meier, P. (1958). Nonparametric estimation from incomplete observations. Journal of the American Statistical "
           "Association 53(282), 457-481.",
           "Mantel, N. (1966). Evaluation of survival data and two new rank order statistics arising in its consideration. Cancer Chemotherapy "
@@ -1716,7 +1736,14 @@ add_topic("survival-analysis", "Survival analysis", """
           "Lin, D. Y. and Wei, L. J. (1989). The robust inference for the Cox proportional hazards model. Journal of the American Statistical "
           "Association 84(408), 1074-1078.",
           "Grambsch, P. M. and Therneau, T. M. (1994). Proportional hazards tests and diagnostics based on weighted residuals. Biometrika 81(3), "
-          "515-526."), ("maximum-likelihood",))
+          "515-526.",
+          "Tsiatis, A. A. (1981). A large sample study of Cox's regression model. The Annals of Statistics 9(1), 93-108.",
+          "Kalbfleisch, J. D. and Prentice, R. L. (2002). The Statistical Analysis of Failure Time Data, 2nd ed. Wiley.",
+          "Aalen, O. O. and Johansen, S. (1978). An empirical transition matrix for non-homogeneous Markov chains based on censored "
+          "observations. Scandinavian Journal of Statistics 5(3), 141-150.",
+          "Marubini, E. and Valsecchi, M. G. (1995). Analysing Survival Data from Clinical Trials and Observational Studies. Wiley.",
+          "Andersen, P. K. and Gill, R. D. (1982). Cox's regression model for counting processes: a large sample study. The Annals of "
+          "Statistics 10(4), 1100-1120."), ("maximum-likelihood",))
 add_topic("large-and-switching-vars", "BVARs with stochastic volatility, FAVARs and Markov-switching VARs", """
     Three ways to let a VAR handle more. A Bayesian VAR with stochastic volatility keeps its coefficients fixed but
     lets each shock's size drift, which matters for forecast bands and for telling large shocks from changed

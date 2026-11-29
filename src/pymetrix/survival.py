@@ -320,6 +320,7 @@ class FittedCoxPH:
     subjects: int = 0
 
     stage = "estimate"
+    next_steps = (("Survival curves…", "CoxCurves", "fit", "estimate"),)
 
     def survival_curves(self, at: Any = None, alpha: float = 0.05, interval: Literal["log-log", "log", "plain"] = "log-log") -> CoxSurvivalCurves:
         """Survival curves S(t | x) = exp(-H0(t) exp(x'beta)) at covariate profiles, with pointwise intervals by the delta
@@ -505,8 +506,34 @@ def cox_ph(data: Dataset, duration: str, event: str, regressors: Sequence[str], 
     prov = dataclasses.replace(prov, backend=_backend())
     codes = pd.factorize(st)[0] if st is not None else np.zeros(len(t), int)
     design = {"time": t, "event": d, "entry": np.zeros(len(t)) if e is None else e, "X": X, "strata": codes, "stratum_names": names_s}
+    if id and groups is not None:
+        # statsmodels' score residuals keep a row in the risk set before its entry time (they never take rows out), so
+        # its sandwich is not the counting-process one: Lin and Wei's, from the residuals with the right risk sets
+        U = score_residuals(design, beta)
+        U = pd.DataFrame(U).groupby(groups).sum().to_numpy()
+        N = np.asarray(naive.cov_params(), float)
+        V = N @ (U.T @ U) @ N
     return FittedCoxPH(duration, event, tuple(regressors), beta, V, ll, ll0, len(t), int(d.sum()), ties, cov, cluster, strata, entry,
                        baseline, schoenfeld, np.asarray(naive.cov_params(), float), km, prov, design, id, subjects)
+
+
+def score_residuals(design: dict[str, Any], beta: np.ndarray) -> np.ndarray:
+    """Each row's score residual sum_j [row at risk at t_j] (x - xbar_j)(dN_j - exp(x'beta) d_j / W_j), Breslow's form
+    (as statsmodels' for either ties), the risk set at t_j the rows with entry <= t_j <= stop (entry as fitted), by stratum."""
+    t, d, e, X, codes = design["time"], design["event"], design["entry"], design["X"], design["strata"]
+    w = np.exp((X - X.mean(axis=0)) @ beta)
+    out = np.zeros_like(X)
+    for k in np.unique(codes):
+        rows = np.flatnonzero(codes == k)
+        ts, ds, es, Xs, ws = t[rows], d[rows], e[rows], X[rows], w[rows]
+        for tj in np.unique(ts[ds == 1]):
+            risk = (es <= tj) & (ts >= tj)
+            dead = (ts == tj) & (ds == 1)
+            W = ws[risk].sum()
+            xbar = ws[risk] @ Xs[risk] / W
+            m = dead[risk] - ws[risk] * dead.sum() / W
+            out[rows[risk]] += (Xs[risk] - xbar) * m[:, None]
+    return out
 
 
 def _counting_process(frame: pd.DataFrame, id: str, entry: str, duration: str, e: np.ndarray, t: np.ndarray) -> np.ndarray:

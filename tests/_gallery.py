@@ -557,6 +557,12 @@ BUILDERS: dict[str, Callable[[], Any]] = {
                                                                     draws=50),
     "FittedKaplanMeier": lambda: __import__("pymetrix").kaplan_meier(_spells(), "weeks", "event", group="treated"),
     "FittedCoxPH": lambda: __import__("pymetrix").cox_ph(_spells(), "weeks", "event", ["treated", "age"]),
+    "CoxSurvivalCurves": lambda: __import__("pymetrix").cox_ph(_spells(), "weeks", "event", ["treated", "age"]).survival_curves(
+        at={"treated": [0, 1]}),
+    "FittedDurationModel": lambda: __import__("pymetrix").duration_model(_spells(), "weeks", "event", ["treated", "age"], dist="weibull"),
+    "DurationCurves": lambda: __import__("pymetrix").duration_model(_spells(), "weeks", "event", ["treated", "age"]).curves(at={"treated": [0, 1]}),
+    "FittedCumulativeIncidence": lambda: __import__("pymetrix").cumulative_incidence(
+        _spells().with_series(cause="event * (1 + (age > 0))"), "weeks", "cause", group="treated"),
     "SavedResult": lambda: __import__("pymetrix.saved", fromlist=["x"]).result_from_bytes(
         __import__("pymetrix.saved", fromlist=["x"]).result_bytes(__import__("pymetrix").Equation("c ~ y").fit(_macro()), "cons")),
 }

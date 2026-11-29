@@ -1571,7 +1571,8 @@ def _register_choice_and_survival() -> None:
     """Nested and mixed logits; Kaplan-Meier and Cox proportional hazards."""
     from .mixed_logit import FittedMixedLogit
     from .nested_logit import FittedNestedLogit
-    from .survival import FittedCoxPH, FittedKaplanMeier
+    from .parametric_survival import DurationCurves, FittedDurationModel
+    from .survival import CoxSurvivalCurves, FittedCoxPH, FittedCumulativeIncidence, FittedKaplanMeier
 
     def effects(obj: Any) -> list[Section]:
         try:
@@ -1602,6 +1603,10 @@ def _register_choice_and_survival() -> None:
                ("Survival table", _frame_table(obj.table, "At each event time: at risk, events, S(t), Greenwood's standard error and the interval"))]
         if obj.test is not None:
             out.append(("Test", obj.test.to_table()))
+        if obj.hazard is not None:
+            out += [("Cumulative hazard graph", fig) for _, fig in _figure(obj.plot_hazard)]
+            out.append(("Cumulative hazard", _frame_table(obj.hazard, "Nelson-Aalen cumulative hazard at each event time, Aalen's standard "
+                                                                       "error and the log-scale interval")))
         return [*out, *_provenance(obj)]
 
     @register_view(FittedCoxPH)
@@ -1610,7 +1615,36 @@ def _register_choice_and_survival() -> None:
                ("Proportional hazards", obj.ph_test()), ("Statistics", _statistics(obj)),
                ("Baseline", _frame_table(obj.baseline, "Baseline cumulative hazard and survival (every regressor 0), by stratum")),
                ("Schoenfeld residuals", _frame_table(obj.schoenfeld, "Schoenfeld residuals at each event"))]
+        if obj.design is not None:
+            curves = obj.survival_curves()
+            out += [("Survival at the means", fig) for _, fig in _figure(curves.plot)]
         return [*out, *_provenance(obj)]
+
+    @register_view(CoxSurvivalCurves)
+    def _(obj: CoxSurvivalCurves) -> list[Section]:
+        out = [("Summary", obj.summary()), *_figure(obj.plot), ("Profiles", _frame_table(obj.profiles, "The regressors' values at each profile")),
+               ("Curves", _frame_table(obj.table, "At each event time: H(t | x), its standard error, S(t | x), its standard error and the interval"))]
+        return [*out, *_provenance(obj)]
+
+    @register_view(FittedCumulativeIncidence)
+    def _(obj: FittedCumulativeIncidence) -> list[Section]:
+        out = [("Summary", obj.summary()), *_figure(obj.plot),
+               ("Incidence table", _frame_table(obj.table, "At each event time: at risk, events of the cause and of all causes, survival from "
+                                                           "every cause, the cumulative incidence, its standard error and interval"))]
+        return [*out, *_provenance(obj)]
+
+    @register_view(FittedDurationModel)
+    def _(obj: FittedDurationModel) -> list[Section]:
+        level = "Hazard ratios" if obj.form == "ph" else "Time ratios"
+        out = [("Summary", obj.summary()), *_figure(obj.plot), ("Scale and shape", obj.ancillary())]
+        if obj.regressors:
+            out.append((level, _frame_table(obj.hazard_ratios(), f"{level} (exp(coefficient)) with 95% intervals")))
+        out.append(("Statistics", _statistics(obj)))
+        return [*out, *_provenance(obj)]
+
+    @register_view(DurationCurves)
+    def _(obj: DurationCurves) -> list[Section]:
+        return [*_figure(obj.plot), ("Curves", obj.summary())]
 
 
 _register_choice_and_survival()

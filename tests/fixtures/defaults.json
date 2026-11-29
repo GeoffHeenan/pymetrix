@@ -283,6 +283,12 @@
   "squared": false,
   "variable": ""
  },
+ "command pymetrix:cox_curves (schema 1)": {
+  "at": "",
+  "fit": "<required>",
+  "interval": "log-log",
+  "name": "curves"
+ },
  "command pymetrix:cross_correlogram (schema 1)": {
   "data": "data",
   "lags": 12,
@@ -646,10 +652,29 @@
   "duration": "<required>",
   "entry": "",
   "event": "<required>",
+  "id": "",
   "name": "cox",
   "regressors": "<required>",
   "strata": "",
   "ties": "breslow"
+ },
+ "command pymetrix:fit_cumulative_incidence (schema 1)": {
+  "data": "data",
+  "duration": "<required>",
+  "entry": "",
+  "event": "<required>",
+  "group": "",
+  "name": "cif"
+ },
+ "command pymetrix:fit_duration_model (schema 1)": {
+  "data": "data",
+  "dist": "weibull",
+  "duration": "<required>",
+  "entry": "",
+  "event": "<required>",
+  "form": "aft",
+  "name": "duration",
+  "regressors": ""
  },
  "command pymetrix:fit_dynamic_factor (schema 1)": {
   "factor_order": 2,

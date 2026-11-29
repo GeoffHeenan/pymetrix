@@ -1,6 +1,6 @@
 """Dialogs for applied microeconometrics: double machine learning and its sensitivity analysis, causal forests, shift-share IV, interactive fixed effects,
 conditional logit (fixed effects for panels, McFadden's for choices), nested and mixed logits, and survival analysis
-(Kaplan-Meier, Cox proportional hazards)."""
+(Kaplan-Meier, Cox proportional hazards and its survival curves, parametric duration models, competing risks)."""
 
 from __future__ import annotations
 
@@ -986,7 +986,10 @@ class FitCoxPH(_Call):
     likelihood when there are many ties). Strata give each stratum its own baseline hazard; an entry time handles
     left truncation; robust standard errors allow for misspecification and clustered ones for dependence within
     clusters. The proportional-hazards tab tests whether each effect is constant over time (Grambsch and Therneau's
-    test from the scaled Schoenfeld residuals).
+    test from the scaled Schoenfeld residuals). Time-varying covariates: give a row for each spell over which a
+    subject's covariates are constant, the entry time its start and the duration its end (the event 1 only on the
+    spell it ends), and the subject under Subject; robust errors then cluster on the subject. Next, survival curves
+    at chosen values of the regressors.
     """
 
     maturity: ClassVar[str] = "beta"
@@ -1022,10 +1025,14 @@ class FitCoxPH(_Call):
     cov: Annotated[Literal["hessian", "robust", "cluster"], Widget("choice", advanced=True, help="standard errors from the inverse Hessian, robust, or clustered")] = "hessian"
     cluster: Annotated[str, Widget("level", depends_on="data", advanced=True, help="the clusters, with clustered standard errors")] = ""
     name: str = "cox"
+    id: Annotated[str, Widget("level", depends_on="data", advanced=True, help="time-varying covariates: the subject, with a row per spell "
+                                                                              "(entry time its start, duration its end); empty: a row per subject")] = ""
 
     def validate(self, session: Session) -> list[str]:
         if self.cov == "cluster" and not self.cluster:
             return ["clustered standard errors need the clusters"]
+        if self.id and not self.entry:
+            return ["spells of a subject (time-varying covariates) need the entry time: each spell's start"]
         return []
 
     def _arguments(self) -> dict[str, Any]:
@@ -1039,4 +1046,208 @@ class FitCoxPH(_Call):
             out["cov"] = self.cov
         if self.cov == "cluster":
             out["cluster"] = self.cluster
+        if self.id:
+            out["id"] = self.id
+        return out
+
+
+_SPELLS_EXAMPLE = """
+        import numpy as np
+        import pandas as pd
+        from pymetrix import Dataset, cox_ph
+
+        rng = np.random.default_rng(0)      # 300 spells of unemployment in weeks, a quarter censored
+        age, trained = rng.normal(40, 10, 300), (rng.random(300) < 0.5) * 1.0
+        weeks = np.ceil(rng.weibull(1.3, 300) * 20 * np.exp(0.02 * (age - 40) - 0.4 * trained))
+        censor = rng.uniform(10, 60, 300)
+        spells = Dataset.from_frame(pd.DataFrame({"id": range(300), "weeks": np.minimum(weeks, np.ceil(censor)),
+                                                  "found": (weeks <= censor) * 1.0, "age": age, "trained": trained}),
+                                    entity=["id"])
+"""
+
+
+def _profiles(text: str) -> dict[str, list[float]]:
+    """"age: 40 60; trained: 0 1" as {"age": [40.0, 60.0], "trained": [0.0, 1.0]}."""
+    out: dict[str, list[float]] = {}
+    for key, value in _pairs(text.replace(";", ",")).items():
+        try:
+            out[key] = [float(v) for v in value.split()]
+        except ValueError:
+            raise SpecificationError(f"profile values are numbers separated by spaces, e.g. age: 40 60; not {value!r}") from None
+        if not out[key]:
+            raise SpecificationError(f"no values for {key}")
+    return out
+
+
+@command(menu="Estimate/Cox survival curves...")
+@dataclass(frozen=True)
+class CoxCurves(Command):
+    """Survival curves after Cox's model at chosen values of the regressors, with pointwise intervals.
+
+    Cox's model leaves the baseline hazard unspecified, but Breslow's estimate of it gives the survival curve of a
+    subject with any regressor values: S(t | x) = exp(-H0(t) exp(x'beta)). List the values to compare under Profiles,
+    e.g. age: 40 60; trained: 0 1 for every combination (four curves); regressors not listed are held at their sample
+    means, and an empty list gives the curve at the means. The intervals are pointwise, from the delta method over the
+    coefficients and the baseline hazard (Tsiatis' variance), on the chosen scale. With strata there is a curve for
+    each profile in each stratum. The summary gives each profile's median survival with its interval.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = _SPELLS_EXAMPLE + """
+        cox = cox_ph(spells, "weeks", "found", ["age", "trained"])
+        curves = cox.survival_curves(at={"age": [30, 50], "trained": [0, 1]})
+        print(curves.summary())             # median weeks to a job at each profile
+        curves.plot()
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Summary", "each profile's regressor values and median survival with its interval"),
+        ("Graph", "the survival curves with their intervals, as steps"),
+        ("Curves", "at each event time: H(t | x), S(t | x), their standard errors and the interval"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("survival-analysis",)
+
+    fit: Annotated[str, Widget("object", source="FittedCoxPH", help="a Cox model")]
+    at: Annotated[str, Widget("text", help="values to compare, e.g. age: 40 60; trained: 0 1 (every combination); others at their means; "
+                                           "empty: the means")] = ""
+    interval: Annotated[Literal["log-log", "log", "plain"], Widget("choice", advanced=True, help="the scale of the pointwise intervals")] = "log-log"
+    name: str = "curves"
+
+    def validate(self, session: Session) -> list[str]:
+        try:
+            self._profiles()
+        except SpecificationError as exc:
+            return [f"profiles: {exc}"]
+        return []
+
+    def _profiles(self) -> dict[str, list[float]] | None:
+        return _profiles(self.at) if self.at.strip() else None
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        extra: dict[str, Any] = {}
+        if self._profiles():
+            extra["at"] = self._profiles()
+        if self.interval != "log-log":
+            extra["interval"] = self.interval
+        return make_call("pymetrix:cox_survival_curves", output=self.name, recorded_by=self.command_id, fit=Ref(self.fit), **extra)
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
+
+@command(menu="Estimate/Parametric survival (duration model)...")
+@dataclass(frozen=True)
+class FitDurationModel(_Call):
+    """A parametric duration model: exponential, Weibull, log-normal or log-logistic regression of the time to an event.
+
+    The duration's distribution is given a shape, unlike Cox's model, which makes predictions of median and mean
+    durations and of the hazard itself possible. In the accelerated failure time form, log T = x'beta + sigma e:
+    exp(coefficient) multiplies the expected time to the event (above 1: longer). The Weibull and the exponential are
+    also proportional-hazards models, whose exp(coefficient) is a hazard ratio, as in Cox's model; the Weibull's
+    shape says whether the hazard rises (above 1) or falls with time, the exponential's is fixed at 1 (a constant
+    hazard). The log-normal and log-logistic allow hazards that rise and then fall. Censored subjects add the
+    probability of surviving past their censoring time; an entry time handles subjects observed only after some time
+    at risk (delayed entry). Estimated by maximum likelihood; compare distributions by AIC.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = _SPELLS_EXAMPLE.replace("cox_ph", "duration_model") + """
+        fit = duration_model(spells, "weeks", "found", ["age", "trained"], dist="weibull")
+        print(fit.summary())                # AFT: exp(coefficient) multiplies the time to a job
+        print(fit.ancillary())              # sigma and the Weibull shape 1/sigma
+        ph = duration_model(spells, "weeks", "found", ["age", "trained"], dist="weibull", form="ph")
+        print(ph.hazard_ratios())
+        print(fit.predict(what="median").head())
+        fit.curves(at={"trained": [0, 1]}).plot()
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Summary", "coefficients with standard errors, the log likelihood and AIC"),
+        ("Graph", "survival and hazard at the means of the regressors, with intervals"),
+        ("Scale and shape", "sigma and the shape 1/sigma with standard errors"),
+        ("Hazard ratios or Time ratios", "exp(coefficient) with 95% intervals"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("survival-analysis",)
+    call_id: ClassVar[str] = "pymetrix:duration_model"
+
+    duration: Annotated[str, Widget("series", depends_on="data", help="time to the event or to censoring (positive)")]
+    event: Annotated[str, Widget("series", depends_on="data", help="1 if the event happened, 0 if censored")]
+    regressors: Annotated[str, Widget("series", depends_on="data", multiple=True, help="regressors (a constant is added)")] = ""
+    data: Annotated[str, Widget("object", source="Dataset", help="one row per subject")] = "data"
+    dist: Annotated[Literal["weibull", "exponential", "lognormal", "loglogistic"], Widget("choice", help="the distribution of the duration")] = "weibull"
+    form: Annotated[Literal["aft", "ph"], Widget("choice", help="accelerated failure time, or proportional hazards (Weibull and exponential only)")] = "aft"
+    entry: Annotated[str, Widget("series", depends_on="data", advanced=True, help="entry time (delayed entry): at risk only after it; empty: from 0")] = ""
+    name: str = "duration"
+
+    def validate(self, session: Session) -> list[str]:
+        if self.form == "ph" and self.dist not in ("weibull", "exponential"):
+            return ["the proportional-hazards form is for the Weibull and exponential models"]
+        return []
+
+    def _arguments(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"duration": self.duration, "event": self.event}
+        if _names(self.regressors):
+            out["regressors"] = _names(self.regressors)
+        out["dist"] = self.dist
+        if self.form != "aft":
+            out["form"] = self.form
+        if self.entry:
+            out["entry"] = self.entry
+        return out
+
+
+@command(menu="Estimate/Competing risks (cumulative incidence)...")
+@dataclass(frozen=True)
+class FitCumulativeIncidence(_Call):
+    """Cumulative incidence of competing risks: the probability of each kind of event by each time.
+
+    When subjects can leave for several reasons (a job or a training scheme; default or prepayment), one minus the
+    Kaplan-Meier curve of one cause, treating the others as censored, overstates that cause's probability: those who
+    left for another reason can no longer have it. The Aalen-Johansen estimate of each cause's cumulative incidence
+    accounts for that: at each time, the share of those at risk failing from the cause, times the probability of not
+    having failed from any cause before. The causes' incidences and the survival from every cause add to one. The
+    event series codes the cause: 0 for censored, 1, 2, ... for the causes. Standard errors are the delta-method
+    (Greenwood-type) ones; intervals pointwise on the log(-log) scale.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = """
+        import numpy as np
+        import pandas as pd
+        from pymetrix import Dataset, cumulative_incidence
+
+        rng = np.random.default_rng(0)      # 400 spells ending in a job (1), a training scheme (2) or censored (0)
+        job, scheme, censor = rng.exponential(30, 400), rng.exponential(60, 400), rng.uniform(10, 80, 400)
+        weeks = np.ceil(np.minimum.reduce([job, scheme, censor]))
+        exit_ = np.where(censor < np.minimum(job, scheme), 0, np.where(job < scheme, 1, 2))
+        spells = Dataset.from_frame(pd.DataFrame({"id": range(400), "weeks": weeks, "exit": exit_,
+                                                  "region": rng.integers(0, 2, 400)}), entity=["id"])
+        cif = cumulative_incidence(spells, "weeks", "exit", group="region")
+        print(cif.summary())                # each cause's incidence by the last time, with its interval
+        cif.plot()
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Summary", "for each cause (and group): events and the cumulative incidence by the last time, with its interval"),
+        ("Graph", "the cumulative incidence curves with their intervals, as steps"),
+        ("Incidence table", "at each event time: at risk, events, survival from every cause, each cause's incidence"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("survival-analysis",)
+    call_id: ClassVar[str] = "pymetrix:cumulative_incidence"
+
+    duration: Annotated[str, Widget("series", depends_on="data", help="time to the event or to censoring")]
+    event: Annotated[str, Widget("series", depends_on="data", help="the cause: 0 censored, 1, 2, ... for each cause")]
+    data: Annotated[str, Widget("object", source="Dataset", help="one row per subject")] = "data"
+    group: Annotated[str, Widget("level", depends_on="data", help="curves for each value; empty: one set")] = ""
+    entry: Annotated[str, Widget("series", depends_on="data", advanced=True, help="entry time (left truncation): at risk only after it; empty: from 0")] = ""
+    name: str = "cif"
+
+    def _arguments(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"duration": self.duration, "event": self.event}
+        for key in ("group", "entry"):
+            if getattr(self, key):
+                out[key] = getattr(self, key)
         return out
