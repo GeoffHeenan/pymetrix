@@ -721,7 +721,7 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "HestonOptionPrice": {"kind": "Option type", "rho": "Correlation (rho)", "sigma": "Volatility of variance (sigma)"},
     "ImpliedVolatility": {"kind": "Option type"},
     "Hausman": {"sigma": "Error variance from"},
-    "BreuschGodfrey": {"auxiliary_constant": "Add a constant to the auxiliary regression"},
+    "BreuschGodfrey": {"auxiliary_constant": "Add a constant to the auxiliary regression", "presample": "Presample residuals"},
     "MeasurePerformance": {"kind": "Return type", "series": "Returns", "benchmark": "Benchmark returns"},
     "ValueAtRisk": {"series": "Returns", "level": "Confidence level", "window": "Window (periods)", "dist": "GARCH errors"},
     "CopulaPortfolioVaR": {"level": "VaR level"},

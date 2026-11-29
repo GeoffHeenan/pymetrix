@@ -13,6 +13,9 @@
     of R b = r on the unrestricted fit, with the fit's kind of standard errors, in its summary and statistics
     (`restrictions_f`, `restrictions_f_pvalue`, `restrictions_wald`, `restrictions_wald_pvalue`, `restrictions_q`,
     `restrictions_df`). Equal to statsmodels' `f_test` on the unrestricted OLS.
+  - Breusch-Godfrey reports its F form in the result's details (`F`, `F df`, `F p-value`), equal to statsmodels'
+    `acorr_breusch_godfrey`; `presample="drop"` (new, last; the default `"zero"` is unchanged) drops the first
+    `lags` observations instead of setting their lagged residuals to zero.
 - **Causal forests.** `causal_forest(data, outcome, treatment, modifiers, confounders=..., cluster=...)` estimates
   heterogeneous treatment effects by an honest, generalized-random-forest-style causal forest (Wager and Athey 2018;
   Athey, Tibshirani and Wager 2019) next to double ML: the outcome and treatment are residualised by cross-fitting

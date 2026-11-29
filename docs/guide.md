@@ -333,6 +333,11 @@ statsmodels' `acorr_breusch_godfrey` always adds a constant to the auxiliary reg
 does the same, and matches statsmodels; with a constant in the equation it changes nothing. In the app: Test → Run
 test, Breusch-Godfrey, **Add a constant to the auxiliary regression** under Test settings.
 
+The result's details give the F form too (`res.details["F"]`, `"F df"`, `"F p-value"`): the F test that the lags'
+coefficients are zero in the auxiliary regression, as statsmodels' `acorr_breusch_godfrey` and EViews report it.
+`presample="drop"` (Presample residuals: drop) leaves the first p observations out of the auxiliary regression
+instead of setting their lagged residuals to zero, as Stata's `estat bgodfrey, nomiss0`.
+
 ```python
 fit = Equation("c ~ y - 1").fit(data)
 fit.test("breusch_godfrey", lags=4)                            # pymetrix's convention (unchanged)

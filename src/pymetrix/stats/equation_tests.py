@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Literal
 
 import numpy as np
 import pandas as pd
@@ -196,7 +196,13 @@ class BreuschGodfrey(Test):
     and R-squared is measured about the residuals' mean. With a constant in the equation statsmodels gives the same
     number. Without one, statsmodels' ``acorr_breusch_godfrey`` adds a constant to the auxiliary regression, which
     changes the statistic; ``auxiliary_constant=True`` does the same (it changes nothing when the equation has a
-    constant)."""
+    constant).
+
+    The details give the F form, as statsmodels' ``acorr_breusch_godfrey`` and EViews: the F test that the lags'
+    coefficients in the auxiliary regression are zero, on ``lags`` and n - (regressors + lags) degrees of freedom; it
+    is more conservative in small samples. ``presample="drop"`` drops the first ``lags`` observations from the
+    auxiliary regression instead of setting their missing lagged residuals to zero (Davidson and MacKinnon; Stata's
+    ``estat bgodfrey, nomiss0``): n is then the observations kept."""
 
     maturity: ClassVar[str] = "stable"
     example: ClassVar[str] = """
@@ -212,12 +218,17 @@ class BreuschGodfrey(Test):
         ("df", "the lags tested: the order of the AR or MA errors under the alternative"),
         ("p-value", ("a small one rejects no serial correlation: the usual standard errors are wrong, and with a "
                      "lagged dependent variable so are the estimates")),
+        ("F, F df, F p-value", ("the F form: the lags' coefficients in the auxiliary regression jointly zero; more "
+                                "conservative in small samples")),
     )
 
     lags: Annotated[int, Widget("", help="order of serial correlation tested against; at least the seasonal period for quarterly or monthly data")] = 4
     auxiliary_constant: Annotated[bool, Widget("checkbox", advanced=True,
                                   help="add a constant to the auxiliary regression when the equation has none, as "
                                        "statsmodels' acorr_breusch_godfrey does; no effect with a constant")] = False
+    presample: Annotated[Literal["zero", "drop"], Widget("choice", advanced=True,
+                         help="the first lags' missing lagged residuals: set to zero (EViews, statsmodels), or drop "
+                              "those observations (Stata's nomiss0)")] = "zero"
 
     name = "breusch_godfrey"
     topics = ("diagnostic-tests",)
@@ -230,17 +241,27 @@ class BreuschGodfrey(Test):
     applies_to = (FittedEquation,)
 
     def run(self, fit: FittedEquation) -> TestResult:
+        if self.presample not in ("zero", "drop"):
+            raise SpecificationError(f"presample must be 'zero' or 'drop', not {self.presample!r}")
         u = _time_series_residuals(fit, self.name)
         _, X, _ = _ols_parts(fit, self.name)
-        n = len(u)
-        lagged = np.column_stack([np.concatenate([np.zeros(k), u[:-k]]) for k in range(1, self.lags + 1)])
-        Z = np.column_stack([X, lagged])
+        p = self.lags
+        lagged = np.column_stack([np.concatenate([np.zeros(k), u[:-k]]) for k in range(1, p + 1)])
         if self.auxiliary_constant and not _has_constant(X):
-            Z = np.column_stack([np.ones(n), Z])
+            X = np.column_stack([np.ones(len(u)), X])
+        if self.presample == "drop":
+            u, X, lagged = u[p:], X[p:], lagged[p:]
+        n = len(u)
+        Z = np.column_stack([X, lagged])
         e = u - Z @ np.linalg.lstsq(Z, u, rcond=None)[0]
-        r2 = 1 - (e @ e) / np.sum((u - u.mean()) ** 2)
+        ssr = float(e @ e)
+        r2 = 1 - ssr / np.sum((u - u.mean()) ** 2)
         stat = float(n * r2)
-        return TestResult("Breusch-Godfrey LM", self.null, stat, self.lags, float(sps.chi2.sf(stat, self.lags)), "chi2")
+        df_f = n - int(np.linalg.matrix_rank(Z))
+        F = ((_ssr(u, X) - ssr) / p) / (ssr / df_f)
+        details = {"F": float(F), "F df": f"({p}, {df_f})", "F p-value": float(sps.f.sf(F, p, df_f)),
+                   "observations": n}
+        return TestResult("Breusch-Godfrey LM", self.null, stat, p, float(sps.chi2.sf(stat, p)), "chi2", details=details)
 
 
 def _has_constant(X: np.ndarray) -> bool:

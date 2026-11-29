@@ -2437,7 +2437,11 @@ add_topic("diagnostic-tests", "Specification and diagnostic tests", """
     Breusch-Godfrey's auxiliary regression uses the equation's own regressors, so an
     equation without a constant has none there either; statsmodels always adds one.
     Tick "Add a constant to the auxiliary regression" (auxiliary_constant=True) for
-    statsmodels' number; with a constant in the equation the two agree.
+    statsmodels' number; with a constant in the equation the two agree. Its result gives
+    the F form beside n R-squared (the lags' coefficients jointly zero in the auxiliary
+    regression, as EViews and statsmodels report it), and "Presample residuals" set to
+    drop (presample="drop") leaves out the first lags observations instead of setting
+    their lagged residuals to zero, as Stata's estat bgodfrey, nomiss0.
     """, ("Greene, W. H. (2018). Econometric Analysis, 8th ed. Pearson.",))
 
 

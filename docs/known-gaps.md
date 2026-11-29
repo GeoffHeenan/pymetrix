@@ -123,8 +123,6 @@ blocking you, say so: that is how priorities get set.
   `_`); other names are refused, not rewritten. Data without a `PeriodIndex` (or dates with a frequency) are a
   cross-section, so HAC and Durbin-Watson need one. A row whose values are all present but infinite is dropped with
   the reason "lag", as a formula fit records it.
-- **Breusch-Godfrey** offers pymetrix's convention and statsmodels' (`auxiliary_constant=`); the F form, and
-  variants that drop the first `lags` observations rather than set their lagged residuals to zero, are not offered.
 - **Stochastic simulation** draws equation errors (and optionally coefficients) for backward-looking models, and
   shocks for first-order solutions; not yet: nonlinear models with expectations (perfect foresight is one path),
   cross-equation coefficient covariance for systems estimated jointly, or targets with first-order draws.
