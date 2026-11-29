@@ -1888,6 +1888,7 @@
   "breaks": "",
   "coverage": 0.68,
   "draws": 0,
+  "generalised": false,
   "long_run_zeros": "",
   "max_tries": 200000,
   "name": "fevd",

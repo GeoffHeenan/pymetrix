@@ -201,3 +201,32 @@ def test_quantile_var_fevd_at_the_median_of_a_gaussian_var():
     low = QuantileVAR(["a", "b"], lags=2, quantile=0.1).fit(data)
     assert float((low.residuals() > 0).mean().mean()) > 0.85  # not centred: hence no historical decomposition
     assert not hasattr(low, "historical_decomposition")
+
+
+def test_quantile_var_generalised_fevd():
+    """Pesaran and Shin's generalised shares, normalised: by hand from the moving average and the residual covariance;
+    on impact sigma_ij^2 / (sigma_ii sigma_jj) before normalising; Cholesky's when the residuals are uncorrelated."""
+    from pymetrix.quantile_var import generalised_fevd_shares
+    from pymetrix.var import _ma
+
+    data = _gaussian(T=800, seed=5)
+    q = QuantileVAR(["a", "b"], lags=2, quantile=0.3).fit(data)
+    g = q.fevd(6, generalised=True)
+    assert g.values.sum(axis=2) == pytest.approx(np.ones((6, 2)), abs=1e-12) and "generalised" in g.identification
+    u = q.residuals().to_numpy()
+    u = u - u.mean(axis=0)
+    S = u.T @ u / len(u)
+    A0inv = np.linalg.inv(q.A0)
+    psi = _ma(np.stack([A0inv @ q.A[l] for l in range(2)]), 5)
+    by_hand = np.empty((6, 2, 2))
+    for h in range(6):
+        for i in range(2):
+            den = sum(psi[l][i] @ S @ psi[l][i] for l in range(h + 1))
+            row = [sum((psi[l][i] @ S[:, j]) ** 2 for l in range(h + 1)) / S[j, j] / den for j in range(2)]
+            by_hand[h, i] = np.array(row) / sum(row)
+    assert g.values == pytest.approx(by_hand, abs=1e-12)
+    impact = S**2 / np.outer(np.diag(S), np.diag(S))
+    assert g.values[0] == pytest.approx(impact / impact.sum(axis=1, keepdims=True), abs=1e-12)
+    D = np.diag(np.diag(S))
+    chol = np.cumsum((psi @ np.sqrt(D)) ** 2, axis=0)
+    assert generalised_fevd_shares(psi, D) == pytest.approx(chol / chol.sum(axis=2, keepdims=True), abs=1e-12)

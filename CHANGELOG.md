@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Generalised variance decompositions for quantile VARs.** `FittedQuantileVAR.fevd(periods, generalised=True)` gives
+  Pesaran and Shin's (1998) generalised forecast-error variance decomposition of the quantile system, each row
+  normalised to add up to one (Diebold and Yilmaz 2012), as Ando, Greenwood-Nimmo and Shin's quantile connectedness
+  uses it; it does not depend on the variables' order. The default stays Cholesky. In the app: Estimate → Variance
+  decomposition…, Generalised (order-free), for a quantile VAR (`VarianceDecomposition(generalised=True)`).
 - **Monte Carlo standard errors for Bayesian VARs and DSGE posteriors, and for posterior quantiles.** `mcse()` on a
   Bayesian VAR (`FittedBVAR`), a DSGE posterior (`Posterior`, from `mcmc()`, NUTS or SMC) and a Bayesian single
   equation gives a table of each parameter's posterior mean, standard deviation, effective sample size and the Monte

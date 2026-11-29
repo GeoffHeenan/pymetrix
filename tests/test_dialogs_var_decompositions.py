@@ -85,6 +85,12 @@ def test_quantile_var_decomposition(session):
     _same_fevd(session["qv_fevd"], QuantileVAR(["dy", "dc"], lags=1, quantile=0.5).fit(session["data"]).fevd(8))
     _same_fevd(_replay(session, "qv_fevd"), session["qv_fevd"])
     assert "no historical decomposition" in HistoricalDecomposition("qv").validate(session)[0]
+    session.run(VarianceDecomposition("qv", periods=8, generalised=True, name="qv_gfevd"))
+    expected = QuantileVAR(["dy", "dc"], lags=1, quantile=0.5).fit(session["data"]).fevd(8, generalised=True)
+    _same_fevd(session["qv_gfevd"], expected)
+    _same_fevd(_replay(session, "qv_gfevd"), session["qv_gfevd"])
+    assert "generalised=True" in session.script()
+    assert "for quantile VARs" in VarianceDecomposition("msv", generalised=True).validate(session)[-1]
 
 
 def test_next_steps_and_forms(session):

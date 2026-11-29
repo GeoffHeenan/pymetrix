@@ -1812,6 +1812,8 @@ def _own_arguments(cmd: Any, kind: str, method: str, arguments: dict[str, Any]) 
             own.update({"draws": cmd.draws} if cmd.draws else {})
         elif cmd.period.strip():
             own["period"] = cmd.period.strip()
+    elif kind == "FittedQuantileVAR" and method == "fevd" and getattr(cmd, "generalised", False):
+        own["generalised"] = True
     elif kind == "FittedMSVAR":
         if method != "historical_decomposition":
             own["regime"] = cmd.regime
@@ -2079,9 +2081,15 @@ class VarianceDecomposition(Command):
                                  help="Markov-switching VAR: draws of the parameters for bands; 0 = none")] = 0
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, group="BVAR-SV and MS-VAR",
                                 help="Markov-switching VAR: seed of the parameter draws")] = 0
+    generalised: Annotated[bool, Widget("checkbox", advanced=True, group="Quantile VAR",
+                                        help="quantile VAR: Pesaran and Shin's generalised decomposition, free of the order "
+                                             "(Ando, Greenwood-Nimmo and Shin), rather than Cholesky")] = False
 
     def validate(self, session: Session) -> list[str]:
-        return _scheme_problems(self, session, "variance decomposition")
+        problems = _scheme_problems(self, session, "variance decomposition")
+        if self.generalised and type(session.objects.get(self.var)).__name__ != "FittedQuantileVAR":
+            problems.append("the generalised decomposition here is for quantile VARs: untick Generalised")
+        return problems
 
     def to_call(self, session: Session) -> Any:
         return _structural_call(session, self, "fevd", periods=self.periods)
@@ -2093,7 +2101,7 @@ class VarianceDecomposition(Command):
         if self.scheme == "Heteroskedasticity":
             return f"{self.name} = {self.var}.heteroskedasticity_svar({_names(self.breaks)!r}).fevd({self.periods})"
         target, _ = _identified(self)
-        return f"{self.name} = {target}.fevd({self.periods})"
+        return f"{self.name} = {target}.fevd({self.periods}{', generalised=True' if self.generalised else ''})"
 
 
 @command(menu="Estimate/Historical decomposition...")

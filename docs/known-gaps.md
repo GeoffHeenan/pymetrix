@@ -384,8 +384,8 @@ blocking you, say so: that is how priorities get set.
   starts have converged; refit with more `starts` or another `seed` and compare log likelihoods. A regime whose own
   covariance rests on a handful of periods can make the likelihood unbounded (as in any switching-variance model);
   such starts are dropped as collapsed (under half a period of probability) but nothing bounds the covariances. A
-  quantile VAR's variance decomposition orthogonalises the quantile residuals' covariance by Cholesky (Ando,
-  Greenwood-Nimmo and Shin use the generalised decomposition), without bands; a quantile VAR has no historical
+  quantile VAR's variance decomposition orthogonalises the quantile residuals' covariance by Cholesky or, with
+  `generalised=True`, by Pesaran and Shin's generalised decomposition (rows normalised), without bands in either; a quantile VAR has no historical
   decomposition: its residuals are not centred away from the median (at 0.1, nine in ten are positive), so a
   "baseline" quantile path plus shock contributions mixes location with shocks, and the literature has no
   established version.
