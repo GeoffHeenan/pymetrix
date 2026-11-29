@@ -1226,6 +1226,8 @@ class FitVAR(Command):
                                               "and the scales, estimated (the tightness and dummy fields above are then not used)")] = False
     hyper_mcmc: Annotated[bool, Widget("checkbox", advanced=True, show_if=("hierarchical", (True,)), group="Bayesian",
                                        help="integrate over the hyperparameters by MCMC, rather than fix them at their posterior mode")] = False
+    hyper_decay: Annotated[bool, Widget("checkbox", advanced=True, show_if=("hierarchical", (True,)), group="Bayesian",
+                                        help="estimate the lag decay too, with a gamma hyperprior (else: fixed, GLP's 1)")] = False
 
     def _restricted(self) -> Any:
         if not (self.zeros.strip() or self.block_exogenous.strip()):
@@ -1258,7 +1260,8 @@ class FitVAR(Command):
                 raise SpecificationError("the hierarchical (GLP) prior is the conjugate one; untick independent or hierarchical")
             from ..bvar_hierarchical import GLP
 
-            return Bayes(prior=GLP(mcmc=self.hyper_mcmc, own_mean=self.own_mean), draws=self.draws, seed=self.seed)
+            glp = GLP(mcmc=self.hyper_mcmc, own_mean=self.own_mean, decay_hyperprior=self.hyper_decay)
+            return Bayes(prior=glp, draws=self.draws, seed=self.seed)
         if self.independent:
             prior: Any = NormalWishart(tightness=self.tightness, cross_tightness=self.cross_tightness, own_mean=self.own_mean,
                                        sum_of_coefficients=soc, initial_observation=dio, optimize=self.optimize)
@@ -1809,6 +1812,8 @@ def _own_arguments(cmd: Any, kind: str, method: str, arguments: dict[str, Any]) 
             own.update({"draws": cmd.draws} if cmd.draws else {})
         elif cmd.period.strip():
             own["period"] = cmd.period.strip()
+    elif kind == "FittedQuantileVAR" and method == "fevd" and getattr(cmd, "generalised", False):
+        own["generalised"] = True
     elif kind == "FittedMSVAR":
         if method != "historical_decomposition":
             own["regime"] = cmd.regime
@@ -2076,9 +2081,15 @@ class VarianceDecomposition(Command):
                                  help="Markov-switching VAR: draws of the parameters for bands; 0 = none")] = 0
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, group="BVAR-SV and MS-VAR",
                                 help="Markov-switching VAR: seed of the parameter draws")] = 0
+    generalised: Annotated[bool, Widget("checkbox", advanced=True, group="Quantile VAR",
+                                        help="quantile VAR: Pesaran and Shin's generalised decomposition, free of the order "
+                                             "(Ando, Greenwood-Nimmo and Shin), rather than Cholesky")] = False
 
     def validate(self, session: Session) -> list[str]:
-        return _scheme_problems(self, session, "variance decomposition")
+        problems = _scheme_problems(self, session, "variance decomposition")
+        if self.generalised and type(session.objects.get(self.var)).__name__ != "FittedQuantileVAR":
+            problems.append("the generalised decomposition here is for quantile VARs: untick Generalised")
+        return problems
 
     def to_call(self, session: Session) -> Any:
         return _structural_call(session, self, "fevd", periods=self.periods)
@@ -2090,7 +2101,7 @@ class VarianceDecomposition(Command):
         if self.scheme == "Heteroskedasticity":
             return f"{self.name} = {self.var}.heteroskedasticity_svar({_names(self.breaks)!r}).fevd({self.periods})"
         target, _ = _identified(self)
-        return f"{self.name} = {target}.fevd({self.periods})"
+        return f"{self.name} = {target}.fevd({self.periods}{', generalised=True' if self.generalised else ''})"
 
 
 @command(menu="Estimate/Historical decomposition...")
@@ -2106,8 +2117,9 @@ class HistoricalDecomposition(Command):
     one member of the identified set is used. Early in the sample the baseline carries most of the movement,
     because few past shocks have accumulated; read the decomposition from a few years in.
 
-    Draws adds bands to each contribution: quantiles over a Bayesian VAR's posterior draws, or over the identified set
-    under sign (or zero and sign) restrictions; the point decomposition stays as it is. Under MaxShare or News only
+    Draws adds bands to each contribution: quantiles over a Bayesian VAR's posterior draws, over the identified set
+    under sign (or zero and sign) restrictions, or over a point-identified VAR's parametric bootstrap (as its impulse
+    responses' bands); the point decomposition stays as it is. Under MaxShare or News only
     the first shock is identified: the others' contributions are one way of splitting the rest.
 
     A panel VAR is decomposed entity by entity, its baseline starting from the entity's first lags with its fixed
@@ -2147,7 +2159,7 @@ class HistoricalDecomposition(Command):
                                        help="max share: the first horizon counted (0: impact)")] = 0
     name: str = "hd"
     draws: Annotated[int, Widget("number", advanced=True, min=0, max=10000, step=100,
-                                 help="bands: posterior draws of a Bayesian VAR, rotations of a sign-identified set, a panel VAR's "
+                                 help="bands: posterior draws of a Bayesian VAR, rotations of a sign-identified set, a VAR's bootstrap, a panel VAR's "
                                       "coefficient draws, a proxy SVAR's block bootstrap or parameter draws of a "
                                       "Markov-switching VAR; 0 = none")] = 0
     entity: Annotated[str, Widget("text", help="panel VARs: the entity the window shows; empty = the first")] = ""
@@ -2186,7 +2198,7 @@ class HistoricalDecomposition(Command):
 
             obj = session.objects[self.var]
             if self.draws and isinstance(obj, FittedVECM):
-                problems.append("bands for a historical decomposition are for VARs (Bayesian, or sign-identified); set Draws to 0 for a VECM")
+                problems.append("bands for a historical decomposition are for VARs, not VECMs: set Draws to 0 for a VECM")
             if isinstance(obj, ProxySVAR) and (self.scheme != "Cholesky" or _names(self.ordering)):
                 problems.append("a proxy SVAR's shock is identified by its proxy: leave the scheme at Cholesky with no ordering")
             if self.entity.strip() and not isinstance(obj, FittedPanelVAR):

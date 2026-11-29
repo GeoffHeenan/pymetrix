@@ -100,7 +100,54 @@ def test_variants_and_refusals(series):
     fit = Equation("y ~ x", errors=ARMA(ar=[1, 3]), variance=GARCH(asym=1, dist="t")).fit(with_x)
     assert fit.extra["converged"] and fit.extra["conditioning"] == 3
     assert {"ar[1]", "ar[3]", "gamma[1]", "nu"} <= set(fit.params.names)
-    with pytest.raises(SpecificationError, match="normal or t errors"):
-        Equation("y ~ 1", errors=ARMA(ar=1), variance=GARCH(dist="ged")).fit(data)
+    with pytest.raises(SpecificationError, match="arch backend"):
+        Equation("y ~ 1", errors=ARMA(ar=1), variance=GARCH(backend="arch")).fit(data)
     with pytest.raises(SpecificationError, match="too few"):
         Equation("y ~ 1", errors=ARMA(ar=1), variance=GARCH()).fit(Dataset.from_frame(data.frame.iloc[:20]))
+
+
+@pytest.mark.parametrize("dist", ["skewt", "ged"])
+def test_ar_errors_with_skewt_and_ged_garch_match_arch(dist):
+    """AR(1) errors with GARCH(1,1) and skewed-t or GED errors: arch's AR mean, on skewed fat-tailed data."""
+    arch = pytest.importorskip("arch")
+    from pymetrix.estimation.timeseries import std_ppf
+
+    n = 2500
+    rng = np.random.default_rng(11)
+    z = std_ppf(rng.uniform(size=n), "skewt", [5.0, -0.3])
+    e, h, u = np.zeros(n), np.full(n, 0.5), np.zeros(n)
+    for t in range(1, n):
+        h[t] = 0.05 + 0.08 * e[t - 1] ** 2 + 0.88 * h[t - 1]
+        e[t] = np.sqrt(h[t]) * z[t]
+        u[t] = 0.5 * u[t - 1] + e[t]
+    y = 0.2 + u
+    data = Dataset.from_frame(pd.DataFrame({"y": y}, index=pd.period_range("1800-01", periods=n, freq="M", name="time")))
+    fit = Equation("y ~ 1", errors=ARMA(ar=1), variance=GARCH(dist=dist)).fit(data)
+    theirs = arch.arch_model(y, mean="AR", lags=1, vol="GARCH", p=1, q=1, dist=dist).fit(
+        disp="off", options={"ftol": 1e-12}, cov_type="classic")
+    ours, se = fit.params.as_dict(), dict(zip(fit.params.names, fit.params.se))
+    c, phi = theirs.params["Const"], theirs.params["y[1]"]
+    assert abs(fit.stats["loglike"] - theirs.loglikelihood) < 1e-4
+    assert abs(ours["const"] - c / (1 - phi)) < 1e-3 and abs(ours["ar[1]"] - phi) < 1e-4
+    shape = ["eta", "lambda"] if dist == "skewt" else ["nu"]
+    for name in ["omega", "alpha[1]", "beta[1]", *shape]:
+        assert abs(ours[name] - theirs.params[name]) < 2e-3 * max(1.0, abs(theirs.params[name])), name
+        assert abs(se[name] / theirs.std_err[name] - 1) < 0.01, name
+    if dist == "skewt":
+        assert ours["lambda"] < -0.15  # the simulated left skew
+
+
+def test_dialog_skewt_arma_garch_round_trip(series):
+    """The dialog's skewed-t ARMA-GARCH: its script replays to the same estimates."""
+    from pymetrix.commands import FitEquation, Session
+
+    data, _ = series
+    session = Session()
+    session.objects["data"] = Dataset.from_frame(data.frame.iloc[:800])
+    session.run(FitEquation("y ~ 1", method="ML", ar="1", variance="GARCH", dist="skewt", name="sk"))
+    script = session.script()
+    assert "dist='skewt'" in script and "errors=ARMA(ar=1" in script
+    ns = {"data": session["data"]}
+    exec(script, ns)
+    assert np.allclose(ns["sk"].params.values, session["sk"].params.values)
+    assert list(session["sk"].params.names[-2:]) == ["eta", "lambda"]

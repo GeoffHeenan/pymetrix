@@ -916,10 +916,14 @@ add_topic("garch", "Volatility models (GARCH)", """
     on recent squared shocks (ARCH terms) and recent variances (GARCH terms). GJR,
     TARCH, EGARCH and APARCH let negative shocks raise volatility more than positive
     ones; FIGARCH gives volatility long memory. Fat-tailed (t, GED) and skewed error
-    distributions are common for financial returns.
+    distributions are common for financial returns: GARCH(dist="skewt") is Hansen's skewed
+    t (eta, its degrees of freedom; lambda, its skewness, negative for a longer left tail)
+    and dist="ged" the generalised error distribution (nu, 2 for the normal, below 2 for
+    fat tails), each of variance 1 and estimated with the rest, with ARMA errors too.
     """, ("Bollerslev, T. (1986). Generalized autoregressive conditional heteroskedasticity. Journal of Econometrics 31(3), 307-327. doi:10.1016/0304-4076(86)90063-1",
           ("Glosten, L. R., Jagannathan, R. and Runkle, D. E. (1993). On the relation between the expected value and the volatility of the nominal excess return on stocks. Journal of Finance 48(5), 1779-1801. doi:10.1111/j.1540-6261.1993.tb05128.x"),
-          ("Nelson, D. B. (1991). Conditional heteroskedasticity in asset returns: a new approach. Econometrica 59(2), 347-370. doi:10.2307/2938260")), ("maximum-likelihood",))
+          ("Nelson, D. B. (1991). Conditional heteroskedasticity in asset returns: a new approach. Econometrica 59(2), 347-370. doi:10.2307/2938260"),
+          "Hansen, B. E. (1994). Autoregressive conditional density estimation. International Economic Review 35(3), 705-730. doi:10.2307/2527081"), ("maximum-likelihood",))
 add_topic("trend-cycle-filters", "Trend-cycle filters", """
     Filters split a series into a slow-moving trend and a cycle. The HP filter penalises
     changes in the trend's growth (lambda sets the smoothness); band-pass filters
@@ -1811,7 +1815,9 @@ add_topic("bayesian-equations", "Bayesian estimation of an equation", """
     Monte Carlo standard error (MCSE): the posterior standard deviation over the square
     root of the effective sample size. Correlated draws are worth fewer independent ones,
     so their MCSE is larger. Draw more until it is small beside the standard deviation and
-    the precision you report.
+    the precision you report. A quantile (a band's edge) has an MCSE too, larger than the
+    mean's: mcse() on a Bayesian equation, VAR or DSGE posterior gives both, from the
+    effective sample size or from batch means (the means of consecutive blocks of draws).
     """, ("Hoffman, M. D. and Gelman, A. (2014). The No-U-Turn sampler: adaptively setting path lengths in Hamiltonian Monte Carlo. Journal of Machine Learning Research 15, 1593-1623.",
           "Betancourt, M. (2017). A conceptual introduction to Hamiltonian Monte Carlo. arXiv:1701.02434.",
           "Gelman, A., Carlin, J. B., Stern, H. S., Dunson, D. B., Vehtari, A. and Rubin, D. B. (2013). Bayesian Data Analysis, 3rd ed. CRC Press. doi:10.1201/b16018",
@@ -1851,7 +1857,8 @@ add_topic("bayesian-var", "Bayesian VARs", """
     tightness, it weighs each by how well it predicted the data and by how plausible
     it is beforehand. Its hyperparameters can be fixed at their most probable values
     or integrated over (MCMC), so that the bands also reflect doubt about how much
-    to shrink.
+    to shrink. With decay_hyperprior=True how fast longer lags shrink (the lag decay)
+    is estimated with them, under a gamma hyperprior centred on GLP's value of 1.
     """, ("Litterman, R. B. (1986). Forecasting with Bayesian vector autoregressions: five years of experience. Journal of Business and Economic Statistics 4(1), 25-38. doi:10.2307/1391384",
           "Doan, T., Litterman, R. and Sims, C. (1984). Forecasting and conditional projection using realistic prior distributions. Econometric Reviews 3(1), 1-100. doi:10.1080/07474938408800053",
           "Sims, C. A. and Zha, T. (1998). Bayesian methods for dynamic multivariate models. International Economic Review 39(4), 949-968. doi:10.2307/2527347",

@@ -117,10 +117,11 @@ blocking you, say so: that is how priorities get set.
 - **Stochastic simulation** draws equation errors (and optionally coefficients) for backward-looking models, and
   shocks for first-order solutions; not yet: nonlinear models with expectations (perfect foresight is one path),
   cross-equation coefficient covariance for systems estimated jointly, or targets with first-order draws.
-- **ARMA errors with GARCH variance** take normal or t errors (not skewed-t or GED), by conditional likelihood (the
-  first p periods conditioned on). Dynamic forecasts with regressors that depend on the dependent variable other
-  than as lags of the left-hand side (`y ~ d(y)[-1]`) have no standard errors; stochastic simulation of the equation
-  as a model gives them.
+- **ARMA errors with GARCH variance** are estimated by conditional likelihood (the first p periods conditioned on),
+  natively only (not through arch). Beyond one step ahead, the bands of GARCH forecasts with t, skewed-t or GED
+  errors take the one-step distribution's quantiles, though the multi-step errors are mixtures. Dynamic forecasts
+  with regressors that depend on the dependent variable other than as lags of the left-hand side (`y ~ d(y)[-1]`)
+  have no standard errors; stochastic simulation of the equation as a model gives them.
 - **Distribution and moving-window functions:** no other families (Weibull, negative binomial, noncentral t,
   chi-squared or F). No derivatives in the degrees of freedom of t, chi-squared and F, the shape parameters of gamma
   and beta, or a binomial's n: linearising a model in one of those (or estimating it by a method that needs that
@@ -354,13 +355,14 @@ blocking you, say so: that is how priorities get set.
   hold targets exactly, one free variable per hold.
 - **Bayesian single equations** are linear (Gaussian, logit, probit, Poisson), without ARMA or GARCH errors or
   explicit forms; samplers are Gibbs, random-walk Metropolis-Hastings and NUTS (diagonal or dense mass matrix; no
-  Riemannian metric for funnels). Monte Carlo standard errors are reported for the posterior means only (not for
-  quantiles or HPD bounds), and only for single equations: the DSGE posterior and Bayesian VARs report ESS without
-  them.
+  Riemannian metric for funnels). Monte Carlo standard errors are for means and quantiles (`mcse()`, also for
+  Bayesian VARs and DSGE posteriors), not for HPD bounds; for sequential Monte Carlo they rest on the particles'
+  effective sample size, not on a run-to-run variance.
 - **Bayesian VARs** take the Minnesota prior in its conjugate form (`Minnesota`), its hierarchical form (`GLP`:
   Giannone, Lenza and Primiceri's hyperpriors, at the mode or by MCMC over the hyperparameters) or its independent
   normal-Wishart form (`NormalWishart`, by Gibbs, with Chib's marginal likelihood and a search over it). Not yet: GLP's
-  hyperprior on the lag decay (it is fixed) or GLP's MCMC for the independent form. The search for the independent
+  MCMC for the independent form. The lag decay's hyperprior (`decay_hyperprior=True`) is a gamma on the exponent;
+  GLP's own code fixes it, so no published numbers check it. The search for the independent
   form is slow (a Gibbs run for each trial, minutes on large VARs) and only as precise as Chib's estimate from its
   shorter runs. GLP's published replication results were not reproduced here (their data and code were not
   available offline); the marginal likelihood is checked against the conjugate one and the MCMC against a grid.
@@ -374,8 +376,9 @@ blocking you, say so: that is how priorities get set.
 - **Historical decompositions** are for VARs, Bayesian VARs, VECMs, panel VARs, proxy SVARs, BVAR-SVs and MS-VARs (not
   quantile VARs or DSGE-VARs, below and above); bands come from a Bayesian VAR's or BVAR-SV's posterior draws, a
   sign-identified set, a panel VAR's coefficient draws (with the residual covariance held at its estimate, as its
-  impulse-response bands do), a proxy SVAR's moving-block bootstrap or an MS-VAR's draws from its estimates'
-  asymptotic distribution, not from a frequentist bootstrap of a point-identified VAR or VECM. A panel VAR's are
+  impulse-response bands do), a proxy SVAR's moving-block bootstrap, an MS-VAR's draws from its estimates'
+  asymptotic distribution or a point-identified VAR's parametric bootstrap (Gaussian shocks, as its responses' bands;
+  no residual or wild bootstrap); a VECM's have no bands. A panel VAR's are
   entity by entity (the result window shows one entity, chosen in the dialog or by `hd.select(entity)`, not with a
   picker in the window); its fixed effects are the entities' means of the data less the lags' effect, not estimated by
   GMM themselves. A proxy SVAR's other shocks are shown together, not one by one.
@@ -394,8 +397,8 @@ blocking you, say so: that is how priorities get set.
   starts have converged; refit with more `starts` or another `seed` and compare log likelihoods. A regime whose own
   covariance rests on a handful of periods can make the likelihood unbounded (as in any switching-variance model);
   such starts are dropped as collapsed (under half a period of probability) but nothing bounds the covariances. A
-  quantile VAR's variance decomposition orthogonalises the quantile residuals' covariance by Cholesky (Ando,
-  Greenwood-Nimmo and Shin use the generalised decomposition), without bands; a quantile VAR has no historical
+  quantile VAR's variance decomposition orthogonalises the quantile residuals' covariance by Cholesky or, with
+  `generalised=True`, by Pesaran and Shin's generalised decomposition (rows normalised), without bands in either; a quantile VAR has no historical
   decomposition: its residuals are not centred away from the median (at 0.1, nine in ten are positive), so a
   "baseline" quantile path plus shock contributions mixes location with shocks, and the literature has no
   established version.
@@ -459,8 +462,9 @@ blocking you, say so: that is how priorities get set.
   multiplier bootstrap; the multiplier not for the t copula, nor with Kendall's tau for more than two series, and
   conservative in small samples: 1.5% rejections at 5% for Gumbel with 200 observations) and, for vines, the
   Rosenblatt-transform ECP2 one (not the Kendall-process, White or Breymann tests); in more than two dimensions the
-  Gaussian and t CDFs are by quasi-Monte Carlo (about 1e-5). No skewed-t GARCH errors (skewed-t margins are fitted to
-  the residuals of a normal or t GARCH).
+  Gaussian and t CDFs are by quasi-Monte Carlo (about 1e-5). With `garch=True` the margins' GARCH(1,1) has normal or
+  t errors: skewed-t margins are fitted to its standardised residuals afterwards, not estimated with the GARCH, though
+  `GARCH(dist="skewt")` itself is available for single equations.
 - **Simulated critical values.** The Im-Pesaran-Shin, Pedroni and Westerlund moments and the CIPS critical values are
   simulated for each panel rather than read from published tables, so results differ from other
   packages by simulation error (reported with the result; typically under 0.02).

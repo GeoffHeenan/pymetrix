@@ -2016,6 +2016,9 @@ glp = VAR(["ly", "lc", "li"], lags=4).fit(data, method=Bayes(prior=GLP()))      
 glp.hyperparameters                                   # tightness, sum_of_coefficients, initial_observation, psi ...
 full = VAR(["ly", "lc", "li"], lags=4).fit(data, method=Bayes(prior=GLP(mcmc=True), draws=5000))
 full.hyperparameter_draws.describe()                  # their posterior; bands and forecasts integrate over them
+decay = VAR(["ly", "lc", "li"], lags=4).fit(data, method=Bayes(prior=GLP(decay_hyperprior=True)))
+decay.hyperparameters["decay"]                        # the lag decay estimated too (gamma hyperprior, mode 1)
+full.mcse()                                           # Monte Carlo standard errors of posterior means and quantiles, ESS
 ```
 
 The independent form shrinks other variables' lags harder than a variable's own, by Gibbs sampling; its log
@@ -2207,7 +2210,7 @@ cox_test(Equation("c ~ y"), Equation("c ~ c[-1]"), data)      # in the app: Test
 ```
 
 ARMA errors and GARCH variance together, as fGarch and rugarch estimate them (conditional
-likelihood, the first p periods conditioned on; normal or t errors):
+likelihood, the first p periods conditioned on; normal, t, skewed-t or GED errors):
 
 ```python
 fit = Equation("r ~ 1", errors=ARMA(1, 1), variance=GARCH(1, 1, dist="t")).fit(data)

@@ -65,6 +65,44 @@
   estimated or given), before any raw series is rebuilt from them, so the bands are those of the data. Off by
   default: earlier forecasts are unchanged. Not with OccBin (refused).
 
+- **Bootstrap bands for a point-identified VAR's historical decomposition.** `FittedVAR.historical_decomposition(
+  draws=n)` under Cholesky, long-run, A-B, max-share or news identification now gives bands from the parametric
+  bootstrap that gives `irf`'s bands (it refused before): each replication's re-estimated coefficients, deterministic
+  terms and impact matrix applied to the data, so every replication's parts still add up to the data. The point
+  decomposition is unchanged, and so are the bands of Bayesian VARs and sign-identified sets. The Historical
+  decomposition dialog's Draws now reaches it. VECMs still have no bands.
+- **Generalised variance decompositions for quantile VARs.** `FittedQuantileVAR.fevd(periods, generalised=True)` gives
+  Pesaran and Shin's (1998) generalised forecast-error variance decomposition of the quantile system, each row
+  normalised to add up to one (Diebold and Yilmaz 2012), as Ando, Greenwood-Nimmo and Shin's quantile connectedness
+  uses it; it does not depend on the variables' order. The default stays Cholesky. In the app: Estimate → Variance
+  decomposition…, Generalised (order-free), for a quantile VAR (`VarianceDecomposition(generalised=True)`).
+- **Monte Carlo standard errors for Bayesian VARs and DSGE posteriors, and for posterior quantiles.** `mcse()` on a
+  Bayesian VAR (`FittedBVAR`), a DSGE posterior (`Posterior`, from `mcmc()`, NUTS or SMC) and a Bayesian single
+  equation gives a table of each parameter's posterior mean, standard deviation, effective sample size and the Monte
+  Carlo standard errors of its mean and of its quantiles (5%, 50% and 95% by default; `quantiles=`), from the draws'
+  autocorrelations (`method="ess"`) or batch means (`method="batch"`, Flegal and Jones 2010). A quantile's error is
+  the standard error of the share of draws below it (the indicator's effective sample size, or its batch means)
+  times the derivative of the draws' quantile function (Flegal and Jones 2011; Bofinger's bandwidth). A Bayesian
+  VAR's table includes its hyperparameters when GLP sampled them. The DSGE posterior's summary gains an MCSE column
+  (of the mean) after `eff. draws`, and a Bayesian VAR's summary a note with the largest error relative to the
+  posterior standard deviation; their result windows (and a DSGE-VAR's) gain a *Monte Carlo errors* view. New
+  functions in `pymetrix.models.bayes`: `mcse_batch`, `ess_quantile`, `mcse_quantile` and `monte_carlo_errors`.
+- **The lag decay as a GLP hyperparameter.** `GLP(decay_hyperprior=True)` estimates the Minnesota prior's lag-decay
+  exponent with the other hyperparameters, under a gamma hyperprior (`decay_mode` 1, GLP's fixed value, and
+  `decay_sd` 0.5; searched in [0.01, 4]), at the posterior mode or by MCMC with them; the fitted decay is reported
+  among the hyperparameters (and their draws) and is used by conditional forecasts that update the posterior. The
+  default is unchanged (the decay fixed at `decay`). In the app: Estimate → VAR…, Bayesian, Hierarchical, Estimate
+  the lag decay (`FitVAR(hyper_decay=True)`).
+- **Skewed-t and GED errors for GARCH and ARMA-GARCH, natively.** `GARCH(dist="skewt")` (Hansen's 1994 skewed t,
+  shape parameters `eta` and `lambda`) and `GARCH(dist="ged")` (the generalised error distribution, shape `nu`), each
+  standardised to variance 1, are now estimated by pymetrix's own likelihood, with the shape parameters reported with
+  standard errors; ARMA errors with GARCH variance take them too (they were refused). Their forecasts' bands use the
+  distribution's own quantiles (asymmetric for the skewed t), and a GJR term's expectation uses the skewed t's own
+  share of variance below zero rather than one half. The parameters keep arch's names and order, so results are as
+  before (log likelihoods agree with arch's to 1e-5 on simulated returns); `backend="arch"` still uses arch, and the
+  native path no longer needs it. New functions `std_logpdf`, `std_ppf` and `negative_share` in
+  `pymetrix.estimation.timeseries` give the standardised densities and quantiles. The arch backend's help text now
+  reads "our implementation or the arch package".
 - **Heterogeneous-agent models: a new plugin, `pymetrix-ha`** (`packages/pymetrix-ha`, 0.1.0a1; `pymetrix[ha]`, not in
   `[all]`: it brings numba). It wraps sequence-jacobian 1.0 (Auclert, Bardóczy, Rognlie and Straub 2021), phase 1 of
   docs/design/heterogeneous-agents.md, in code only:

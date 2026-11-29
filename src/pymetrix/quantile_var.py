@@ -3,6 +3,7 @@
     qv = QuantileVAR(["gdp", "fci"], lags=2, quantile=0.1).fit(data)
     qv.summary(); qv.irf(12).plot()                  # responses of the system at its 10% quantile
     qv.fevd(12)                                      # quantile variance decomposition (Ando, Greenwood-Nimmo and Shin)
+    qv.fevd(12, generalised=True)                    # their generalised (Pesaran-Shin) form, free of the ordering
 
 Each equation is a quantile regression at ``quantile`` of a variable on the variables ordered before it in the same
 period and on p lags of all of them, so the system is recursive like a Cholesky VAR: A_0 y_t = c + A_1 y_t-1 + ... with
@@ -12,7 +13,8 @@ equation: the path of the tau-quantiles if every later period stays at its tau-q
 whether bad outcomes respond differently from typical ones.
 
 Variance decompositions follow quantile connectedness (Ando, Greenwood-Nimmo and Shin 2022): the quantile system's
-moving-average weights with the covariance of its quantile residuals, here orthogonalised by Cholesky. There is no
+moving-average weights with the covariance of its quantile residuals, orthogonalised by Cholesky or, with
+``generalised=True``, in Pesaran and Shin's generalised form with normalised rows, as they use it. There is no
 historical decomposition: the quantile residuals are not centred (at the 0.1 quantile nine in ten are positive), so
 splitting the data into a "baseline" quantile path and shock contributions mixes location with shocks, and the
 literature has no established version.
@@ -96,6 +98,16 @@ class QuantileVAR:
         return FittedQuantileVAR(self, c, A0, A, frame.index[p:], T, frame)
 
 
+def generalised_fevd_shares(psi: np.ndarray, sigma: np.ndarray) -> np.ndarray:
+    """Pesaran and Shin's (1998) generalised forecast-error variance shares (h, variable, shock) from the moving-average
+    weights ``psi`` (h, K, K) and the residual covariance ``sigma``, each row normalised to add up to one (Diebold
+    and Yilmaz 2012)."""
+    num = np.cumsum((psi @ sigma) ** 2, axis=0) / np.diag(sigma)[None, None, :]
+    den = np.cumsum(np.einsum("hij,jk,hik->hi", psi, sigma, psi), axis=0)
+    raw = num / den[:, :, None]
+    return raw / raw.sum(axis=-1, keepdims=True)
+
+
 @dataclass(frozen=True, eq=False)
 class FittedQuantileVAR:
     """An estimated recursive quantile VAR: A_0 y_t = c + sum_l A_l y_t-l at the quantile."""
@@ -138,14 +150,20 @@ class FittedQuantileVAR:
         return pd.DataFrame(Yall[p:] - rhs @ A0inv.T, index=self.index, columns=list(self.variables))
 
     @api()
-    def fevd(self, periods: int = 20) -> Any:
+    def fevd(self, periods: int = 20, generalised: bool = False) -> Any:
         """Forecast-error variance decomposition of the quantile system (Ando, Greenwood-Nimmo and Shin's quantile
         connectedness, orthogonalised as Diebold and Yilmaz 2009): the moving-average weights of the system at the
         quantile, Psi_h, and the covariance Sigma of its reduced-form quantile residuals (about their mean, divided
         by T), orthogonalised by its Cholesky factor in the VAR's order: theta_h = Psi_h chol(Sigma). Each row adds
         up to one. When the structural quantile residuals are uncorrelated, chol(Sigma) is the responses' impact
         A_0^-1 scaled by their standard deviations, so the shocks are ``irf``'s; at the median of a Gaussian VAR the
-        decomposition is close to the least-squares VAR's Cholesky decomposition."""
+        decomposition is close to the least-squares VAR's Cholesky decomposition.
+
+        ``generalised=True``: Pesaran and Shin's (1998) generalised decomposition, as Ando, Greenwood-Nimmo and Shin
+        use it, which does not depend on the order: the share of variable i's h-step forecast-error variance due to
+        shock j is ``sum_l (e_i' Psi_l Sigma e_j)^2 / Sigma_jj`` over ``sum_l e_i' Psi_l Sigma Psi_l' e_i``, each row
+        then divided by its sum so that it adds up to one (Diebold and Yilmaz 2012); with Sigma diagonal it is the
+        Cholesky decomposition."""
         from .var import FEVD, _ma
         from .var_decompositions import fevd_shares
 
@@ -154,6 +172,9 @@ class FittedQuantileVAR:
         sigma = u.T @ u / len(u)
         A0inv = np.linalg.inv(self.A0)
         reduced = np.stack([A0inv @ self.A[l] for l in range(self.spec.lags)])
+        if generalised:
+            return FEVD(generalised_fevd_shares(_ma(reduced, periods - 1), sigma), self.variables, self.variables,
+                        f"generalised (Pesaran-Shin, rows normalised), quantile VAR at {self.spec.quantile:g}")
         theta = _ma(reduced, periods - 1) @ np.linalg.cholesky(sigma)
         return FEVD(fevd_shares(theta), self.variables, self.variables,
                     f"Cholesky of the quantile residuals' covariance, quantile VAR at {self.spec.quantile:g}")

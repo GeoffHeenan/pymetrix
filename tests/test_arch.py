@@ -58,7 +58,7 @@ def returns():
     (TARCH(dist="skewt"), dict(vol="GARCH", p=1, o=1, q=1, power=1.0, dist="skewt")),
     (FIGARCH(dist="ged"), dict(vol="FIGARCH", p=1, q=1, dist="ged")),
     (APARCH(), dict(vol="APARCH", p=1, o=1, q=1)),
-    (GARCH(dist="skewt"), dict(vol="GARCH", p=1, q=1, dist="skewt")),
+    (GARCH(dist="skewt", backend="arch"), dict(vol="GARCH", p=1, q=1, dist="skewt")),
     (GARCH(backend="arch"), dict(vol="GARCH", p=1, q=1)),
 ])
 def test_arch_backed_models_match_arch(returns, spec, kw):
@@ -73,7 +73,7 @@ def test_arch_backed_models_match_arch(returns, spec, kw):
 def test_arch_backed_forecasts(returns):
     data = _data(returns)
     idx = data.frame.index
-    fit = Equation("r ~ 1", variance=GARCH(dist="skewt")).fit(data, span=(str(idx[0]), str(idx[1799])))
+    fit = Equation("r ~ 1", variance=GARCH(dist="skewt", backend="arch")).fit(data, span=(str(idx[0]), str(idx[1799])))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         ref = arch_model(returns[:1800], mean="Constant", vol="GARCH", p=1, q=1, dist="skewt").fix(fit.params.values)
@@ -87,6 +87,49 @@ def test_arch_backed_forecasts(returns):
     one = tarch.forecast(data, (str(idx[1800]), str(idx[1800])))
     assert np.isclose(sim["variance"].iloc[0], one["variance"].iloc[0]) and "simulation" in sim.meta.description
     assert (sim["upper"] > sim["forecast"]).all()
+
+
+@pytest.mark.parametrize("dist, asym", [("skewt", 0), ("skewt", 1), ("ged", 0), ("ged", 1)])
+def test_native_skewt_and_ged_agree_with_arch(returns, dist, asym):
+    """Hansen's skewed t and the GED natively: the same likelihood, estimates and standard errors as arch's."""
+    fit = Equation("r ~ 1", variance=GARCH(asym=asym, dist=dist)).fit(_data(returns), method=ML(cov="classic"))
+    ref = _ref(returns, vol="GARCH", p=1, o=asym, q=1, dist=dist)
+    assert fit.provenance.method.get("backend") is None  # estimated natively
+    assert list(fit.params.names[-2 if dist == "skewt" else -1:]) == (["eta", "lambda"] if dist == "skewt" else ["nu"])
+    assert abs(fit.stats["loglike"] - ref.loglikelihood) < 1e-5
+    assert np.allclose(fit.params.values, ref.params, rtol=1e-3, atol=2e-4)
+    assert np.allclose(fit.params.se, ref.std_err, rtol=2e-3)
+
+
+def test_native_skewt_and_ged_densities_and_forecasts(returns):
+    from arch.univariate import GeneralizedError, SkewStudent
+
+    from pymetrix.estimation.timeseries import negative_share, std_logpdf, std_ppf
+
+    z, q = np.linspace(-5, 5, 51), np.array([0.005, 0.05, 0.3, 0.5, 0.9, 0.995])
+    skew = np.array([[SkewStudent().loglikelihood(np.array([5.0, -0.4]), np.array([v]), np.ones(1), individual=True)[0]] for v in z])
+    assert np.allclose(std_logpdf(z, "skewt", [5.0, -0.4]), skew.ravel(), atol=1e-12)
+    assert np.allclose(std_logpdf(z, "ged", [1.3]), GeneralizedError().loglikelihood(np.array([1.3]), z, np.ones_like(z), individual=True), atol=1e-12)
+    assert np.allclose(std_ppf(q, "skewt", [5.0, -0.4]), SkewStudent().ppf(q, np.array([5.0, -0.4])), atol=1e-12)
+    assert np.allclose(std_ppf(q, "ged", [1.3]), GeneralizedError().ppf(q, np.array([1.3])), atol=1e-12)
+    draws = std_ppf(np.random.default_rng(0).uniform(size=400_000), "skewt", [6.0, -0.3])
+    assert abs(draws.mean()) < 0.01 and abs(draws.var() - 1) < 0.02  # standardised
+    assert abs(np.mean(draws**2 * (draws < 0)) - negative_share("skewt", [6.0, -0.3])) < 0.01
+    data = _data(returns)
+    idx = data.frame.index
+    for dist in ("skewt", "ged"):
+        fit = Equation("r ~ 1", variance=GARCH(dist=dist)).fit(data, span=(str(idx[0]), str(idx[1799])))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ref = arch_model(returns[:1800], mean="Constant", vol="GARCH", p=1, q=1, dist=dist).fix(fit.params.values)
+        dynamic = fit.forecast(data, (str(idx[1800]), str(idx[1819])), dynamic=True)
+        expected = ref.forecast(horizon=20, reindex=False)
+        assert np.allclose(dynamic["variance"], expected.variance.iloc[-1], rtol=1e-8)
+        shape = fit.params.values[-(2 if dist == "skewt" else 1):]
+        lo, hi = ref.model.distribution.ppf(np.array([0.025, 0.975]), shape)
+        se = np.sqrt(expected.variance.iloc[-1].to_numpy())
+        assert np.allclose(dynamic["lower"], expected.mean.iloc[-1].to_numpy() + lo * se)
+        assert np.allclose(dynamic["upper"], expected.mean.iloc[-1].to_numpy() + hi * se)
 
 
 @pytest.fixture(scope="module")

@@ -465,6 +465,33 @@ class FittedBVAR(FittedVAR):
         names = [f"{eq}: {reg}" for eq in self.variables for reg in self.regressors]
         return point(names, self.estimate.B.T.reshape(-1), self.posterior.Omega)
 
+    def _mc_frame(self, quantiles: Sequence[float], method: str) -> pd.DataFrame:
+        from .models.bayes import monte_carlo_errors
+
+        assert self.draws_B is not None
+        n = len(self.draws_B)
+        names = [f"{eq}: {reg}" for eq in self.variables for reg in self.regressors]
+        draws = np.transpose(self.draws_B, (0, 2, 1)).reshape(n, -1)  # by equation, then regressor, as params
+        frames = [monte_carlo_errors(draws[None], names, quantiles, method)]
+        if self.hyperparameter_draws is not None:
+            h = self.hyperparameter_draws.drop(columns=["log posterior"], errors="ignore")
+            frames.append(monte_carlo_errors(h.to_numpy(float)[None], list(h.columns), quantiles, method))
+        return pd.concat(frames)
+
+    @api()
+    def mcse(self, quantiles: Sequence[float] = (0.05, 0.5, 0.95), method: str = "ess") -> Table:
+        """Monte Carlo standard errors of the posterior means and ``quantiles`` of the coefficients (and of the
+        hyperparameters when they were sampled), with effective sample sizes: from the draws' autocorrelations
+        (``method="ess"``) or batch means (``"batch"``). Exact conjugate draws are independent (ESS near the number of
+        draws); Gibbs and Metropolis-Hastings draws are not."""
+        if self.draws_B is None:
+            raise SpecificationError("this VAR has no posterior draws")
+        how = "batch means (Flegal and Jones 2010)" if method == "batch" else "the draws' effective sample size"
+        return Table.from_frame(self._mc_frame(quantiles, method), title=f"Monte Carlo standard errors: Bayesian VAR({self.lags})",
+                                notes=[f"{len(self.draws_B)} posterior draws. Means' errors from {how}; the quantiles' from "
+                                       "the standard error of the share of draws below each, mapped through the draws' "
+                                       "quantile function (Flegal and Jones 2011)"])
+
     def explosive_share(self) -> float:
         """Share of posterior draws whose companion matrix has a root on or outside the unit circle."""
         K, p = len(self.variables), self.lags
@@ -499,14 +526,21 @@ class FittedBVAR(FittedVAR):
             how = (f"integrated over by Metropolis-Hastings ({prior.burn} draws discarded, acceptance "
                    f"{self.provenance.method.get('acceptance', float('nan')):.2f}); values shown at the mode"
                    if self.hyperparameter_draws is not None else "at their posterior mode")
+            decay = "estimated (gamma hyperprior)" if prior.decay_hyperprior else f"{prior.decay:g}"
             notes += [f"Prior: hierarchical Minnesota (Giannone, Lenza and Primiceri), own first lag mean {prior.own_mean}, lag decay "
-                      f"{prior.decay:g}; hyperparameters {how}: {hyper}",
+                      f"{decay}; hyperparameters {how}: {hyper}",
                       f"Posterior mean and standard deviation{', from the draws' if self.hyperparameter_draws is not None else ''}; "
                       f"log marginal likelihood at the mode {self.log_ml:.3f}"]
         else:
             notes += [f"Prior: Minnesota (normal-inverse-Wishart), own first lag mean {prior.own_mean}, lag decay {prior.decay:g}; "
                       f"{hyper}{' (chosen by marginal likelihood)' if prior.optimize else ''}",
                       f"Posterior mean and standard deviation; log marginal likelihood {self.log_ml:.3f}"]
+        if self.draws_B is not None and len(self.draws_B) >= 4:
+            mc = self._mc_frame((), "ess")
+            ratio = (mc["MCSE mean"] / mc["s.d."]).replace([np.inf], np.nan)
+            notes += [f"Monte Carlo standard errors of the posterior means: at most {np.nanmax(ratio):.1%} of the posterior "
+                      f"standard deviation (effective draws at least {np.nanmin(mc['ESS']):.0f}); mcse() gives each, and "
+                      "the quantiles'"]
         notes += [f"{len(self.draws_B) if self.draws_B is not None else 0} posterior draws, {self.explosive_share():.1%} explosive; "
                   f"posterior mean {'stable' if self.is_stable else 'NOT stable'} (largest root {self.roots[0]:.4f})"]
         return Table(columns, rows, index=self.regressors, title=f"Bayesian VAR({self.lags}): {', '.join(self.variables)}", notes=notes)
@@ -659,8 +693,10 @@ class FittedBVAR(FittedVAR):
                             **{n: h[n] for n in ("sum_of_coefficients", "initial_observation") if n in h})
             b, V, Psi, dof, dummies = _independent_prior(s, prior)
         else:
-            if isinstance(prior, GLP):  # the prior scales psi are estimated too
+            if isinstance(prior, GLP):  # the prior scales psi are estimated too, and the lag decay when it has a hyperprior
                 s = replace(s, psi=np.array([h[f"psi {v}"] for v in self.variables]))
+                if "decay" in h:
+                    prior = replace(prior, decay=h["decay"])
             b, omega, Psi, dof, dummies = _prior(s, prior, h["tightness"], h.get("sum_of_coefficients"), h.get("initial_observation"))
         Y0, X0 = (np.vstack([dummies[0], s.Y]), np.vstack([dummies[1], s.X])) if dummies is not None else (s.Y, s.X)
         d, K, p = len(self.arrays.d_names), len(self.variables), self.lags

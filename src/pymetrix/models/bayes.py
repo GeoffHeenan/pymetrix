@@ -25,7 +25,10 @@ shape of one mode.
 
 Diagnostics follow Gelman et al. (2013) and Stan: split R-hat, and effective sample sizes from the chains'
 autocorrelations summed in pairs while positive (Geyer's initial monotone sequence). HPD intervals are the
-shortest intervals holding the stated share of the draws. The marginal data density is Geweke's modified harmonic
+shortest intervals holding the stated share of the draws. Monte Carlo standard errors (``post.mcse()``, and the
+summary's MCSE column) are the posterior standard deviation over the square root of the effective sample size for
+means (or batch means, Flegal and Jones 2010), and for quantiles the indicator's standard error mapped through the
+draws' quantile function (Flegal and Jones 2011). The marginal data density is Geweke's modified harmonic
 mean with a truncated normal weight, averaged over truncations 0.1 to 0.9 as Dynare reports it; the Laplace
 approximation uses the mode and the inverse Hessian.
 
@@ -51,7 +54,8 @@ from ..output import Table
 from .solvers import ModelError
 from .._random import generator as make_rng, get_random_generator as _current_generator, seed_sequence
 
-__all__ = ["Identification", "Posterior", "ess", "hpd", "identification", "laplace", "mcmc", "mcse", "rhat"]
+__all__ = ["Identification", "Posterior", "ess", "ess_quantile", "hpd", "identification", "laplace", "mcmc", "mcse",
+           "mcse_batch", "mcse_quantile", "monte_carlo_errors", "rhat"]
 
 _TARGET = 0.3  # acceptance rate aimed at while tuning
 
@@ -104,6 +108,93 @@ def mcse(chains: np.ndarray) -> float:
     if not np.isfinite(e) or e <= 0 or x.size < 2:
         return float("nan")
     return float(x.std(ddof=1) / np.sqrt(e))
+
+
+def mcse_batch(chains: np.ndarray, size: int | None = None) -> float:
+    """Monte Carlo standard error of the posterior mean by batch means (Flegal and Jones 2010): each chain cut into
+    batches of ``size`` draws (default the square root of its length), the error the spread of the batch means times
+    sqrt(size / N). A check on ``mcse``, which reads the same long-run variance off the autocorrelations."""
+    x = np.atleast_2d(np.asarray(chains, dtype=float))
+    m, n = x.shape
+    b = int(size) if size else max(int(np.floor(np.sqrt(n))), 1)
+    a = n // b
+    if a < 2:
+        return float("nan")
+    means = x[:, n - a * b :].reshape(m, a, b).mean(axis=2)  # the first draws left over are dropped
+    means -= means.mean(axis=1, keepdims=True) - x.mean()  # each chain's own centre: between-chain spread is R-hat's
+    return float(np.sqrt(b * np.sum((means - x.mean()) ** 2) / (m * (a - 1)) / (m * a * b)))
+
+
+def ess_quantile(chains: np.ndarray, q: float) -> float:
+    """Effective sample size for the posterior ``q`` quantile: that of the indicator of the draws at or below the
+    draws' own ``q`` quantile (Stan's and ArviZ's ``ess`` of a quantile)."""
+    x = np.atleast_2d(np.asarray(chains, dtype=float))
+    return ess((x <= np.quantile(x, q)).astype(float))
+
+
+def mcse_quantile(chains: np.ndarray, q: float, method: str = "ess") -> float:
+    """Monte Carlo standard error of the posterior ``q`` quantile (Flegal and Jones 2011): the standard error of the
+    share of draws below the quantile, from the indicator's effective sample size (``method="ess"``) or its batch
+    means (``"batch"``), times the derivative of the draws' quantile function there (1 / density: the delta method),
+    from their quantiles over Bofinger's bandwidth either side."""
+    x = np.atleast_2d(np.asarray(chains, dtype=float))
+    if not 0 < q < 1 or x.size < 4:
+        return float("nan")
+    indicator = (x <= np.quantile(x, q)).astype(float)
+    if method == "ess":
+        e = ess(indicator)
+        se = np.sqrt(q * (1 - q) / e) if np.isfinite(e) and e > 0 else float("nan")
+    elif method == "batch":
+        se = mcse_batch(indicator)
+    else:
+        raise ValueError(f"method is 'ess' or 'batch', not {method!r}")
+    if not np.isfinite(se):
+        return float("nan")
+    return float(se * _sparsity(x, q))
+
+
+def _sparsity(x: np.ndarray, q: float) -> float:
+    """The derivative of the draws' quantile function at q (1 / density), by a difference of their quantiles over
+    Bofinger's bandwidth (Koenker 2005, section 3.4), within (0, 1)."""
+    from scipy import stats as sps
+
+    z = sps.norm.ppf(q)
+    h = x.size ** (-0.2) * (4.5 * sps.norm.pdf(z) ** 4 / (2 * z**2 + 1) ** 2) ** 0.2
+    h = min(h, q * 0.99, (1 - q) * 0.99)
+    low, high = np.quantile(x, [q - h, q + h])
+    return float((high - low) / (2 * h))
+
+
+def monte_carlo_errors(draws: np.ndarray, names: Sequence[str], quantiles: Sequence[float] = (0.05, 0.5, 0.95),
+                       method: str = "ess", effective: Sequence[float] | None = None) -> pd.DataFrame:
+    """Each parameter's posterior mean and standard deviation, its effective sample size, and the Monte Carlo
+    standard errors of its mean (``mcse``, or batch means with ``method="batch"``) and of its ``quantiles``
+    (``mcse_quantile``). ``draws`` are ``[chain, draw, parameter]``; ``effective`` sizes, when given (sequential Monte
+    Carlo's particles, which are not chains), replace the chains' for the mean and every quantile."""
+    import pandas as pd
+
+    x = np.asarray(draws, dtype=float)
+    if x.ndim == 2:
+        x = x[None]
+    rows = {}
+    for j, name in enumerate(names):
+        c = x[:, :, j]
+        sd = float(c.std(ddof=1))
+        row: dict[str, float] = {"mean": float(c.mean()), "s.d.": sd}
+        if effective is not None:
+            e = float(effective[j])
+            row.update({"ESS": e, "MCSE mean": sd / np.sqrt(e)})
+        else:
+            row.update({"ESS": ess(c), "MCSE mean": mcse(c) if method == "ess" else mcse_batch(c)})
+        for q in quantiles:
+            label = f"{100 * q:g}%"
+            row[label] = float(np.quantile(c, q))
+            if effective is not None:
+                row[f"MCSE {label}"] = float(np.sqrt(q * (1 - q) / float(effective[j])) * _sparsity(c, q))
+            else:
+                row[f"MCSE {label}"] = mcse_quantile(c, q, method)
+        rows[name] = row
+    return pd.DataFrame(rows).T
 
 
 def rhat(chains: np.ndarray) -> float:
@@ -209,8 +300,10 @@ class Posterior:
             low, high = hpd(x, self.coverage)
             smc = self.sampler == "smc"
             effective = float(self.smc["ess"][-1]) if smc else ess(x)  # a count of draws: shown whole
+            error = float(x.std(ddof=1) / np.sqrt(effective)) if np.isfinite(effective) and effective > 0 else float("nan")
             rows.append([_prior_text(self.fit.priors.get(n)), mode[n], float(x.mean()), float(np.median(x)), float(x.std(ddof=1)),
-                         low, high, float("nan") if smc else rhat(x), int(round(effective)) if np.isfinite(effective) else effective])
+                         low, high, float("nan") if smc else rhat(x), int(round(effective)) if np.isfinite(effective) else effective,
+                         error])
         chains, n_draws = self.draws.shape[:2]
         pct = f"{self.coverage:.0%}"
         rhats = {n: row[7] for n, row in zip(self.names, rows)}  # R-hat is the eighth column
@@ -218,7 +311,8 @@ class Posterior:
         notes = [f"Random-walk Metropolis-Hastings: {chains} chain(s) of {n_draws} draws kept after {self.burn} burn-in",
                  f"Acceptance rate: {', '.join(f'{a:.2f}' for a in self.acceptance)}; proposal scale {', '.join(f'{s:.3g}' for s in self.scale)}",
                  f"HPD: the shortest interval holding {pct} of the draws. R-hat near 1 and large effective sample sizes "
-                 "suggest the chains have converged"]
+                 "suggest the chains have converged; MCSE: the Monte Carlo standard error of the mean (s.d. / sqrt(eff. "
+                 "draws)); post.mcse() gives the quantiles' too"]
         if self.sampler == "smc":
             s = self.smc
             notes = [f"Sequential Monte Carlo: {n_draws} particles from the prior, {len(s['phi']) - 1} tempering stages "
@@ -243,8 +337,21 @@ class Posterior:
         if disagree:
             notes.insert(0, f"The chains disagree on {', '.join(disagree[:6])}{' ...' if len(disagree) > 6 else ''} (R-hat above 1.1): "
                             "run longer chains, or more of them, and check for several modes (estimate(..., starts=4))")
-        return Table(["prior", "mode", "mean", "median", "std dev", f"HPD {pct} low", f"HPD {pct} high", "R-hat", "eff. draws"],
-                     rows, index=list(self.names), title="Posterior distribution", notes=notes)
+        return Table(["prior", "mode", "mean", "median", "std dev", f"HPD {pct} low", f"HPD {pct} high", "R-hat", "eff. draws",
+                      "MCSE"], rows, index=list(self.names), title="Posterior distribution", notes=notes)
+
+    @api()
+    def mcse(self, quantiles: Sequence[float] = (0.05, 0.5, 0.95), method: str = "ess") -> Table:
+        """Monte Carlo standard errors of each parameter's posterior mean and ``quantiles``, with the effective sample
+        size: from the chains' autocorrelations (``method="ess"``) or batch means (``"batch"``); for sequential Monte
+        Carlo, from the particles' effective sample size. Small beside the standard deviation: enough draws."""
+        effective = [float(self.smc["ess"][-1])] * len(self.names) if self.sampler == "smc" else None
+        frame = monte_carlo_errors(self.draws, self.names, quantiles, method, effective)
+        how = ("the particles' effective sample size" if effective is not None
+               else "batch means (Flegal and Jones 2010)" if method == "batch" else "the chains' effective sample size")
+        return Table.from_frame(frame, title="Monte Carlo standard errors of the posterior", notes=[
+            f"From {how}; the quantiles' from the standard error of the share of draws below each, mapped through the "
+            "draws' quantile function (Flegal and Jones 2011)"])
 
     def laplace(self) -> float:
         """Log marginal data density by the Laplace approximation at the posterior mode."""
