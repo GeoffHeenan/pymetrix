@@ -713,6 +713,8 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
                        "text": "Text", "color": "Colour", "panel": "Panel"},
     "MarkChange": {"show": "Label shows", "style": "Mark", "series": "Series"},
     "ClogitMarginalEffects": {"at": "Evaluate at", "fit": "Estimated logit"},
+    "ChoiceMargins": {"fit": "Estimated choice model", "alternative": "Alternative (attributes of)"},
+    "IIATest": {"fit": "Estimated choice logit", "coefficients": "Coefficients compared"},
     "SolveOptimalPolicy": {"beta": "Discount factor (beta)", "kind": "Policy", "instrument": "Policy instrument",
                            "loss": "Loss weights"},
     "OptimalControlCommand": {"instruments": "Instruments (exogenous series)", "loss": "Loss weights",

@@ -220,10 +220,12 @@ def covariance(H: np.ndarray, scores: np.ndarray, cov: str, clusters: np.ndarray
 # -- marginal effects ---------------------------------------------------------------------------------------------------
 
 def effects_result(effects: Callable[[np.ndarray], dict[str, np.ndarray]], theta: np.ndarray, V: np.ndarray, design: dict[str, Any],
-                   at: str, alpha: float, cases: int, outcome: str, provenance: Any, model: str) -> Any:
-    """``ConditionalLogitEffects`` from ``effects(theta)`` ({"d:x": derivatives, "e:x": elasticities}, alternatives by
-    alternatives for an attribute, one per alternative for a characteristic), with delta-method standard errors (the
-    derivative in the parameters by central differences)."""
+                   at: str, alpha: float, cases: int, outcome: str, provenance: Any, model: str,
+                   discrete: dict[str, str] | None = None, settings: dict[str, Any] | None = None) -> Any:
+    """``ConditionalLogitEffects`` from ``effects(theta)`` ({"d:x": derivatives, "e:x": elasticities, "c:x": discrete
+    changes}, alternatives by alternatives for an attribute, one per alternative for a characteristic), with
+    delta-method standard errors (the derivative in the parameters by central differences). ``discrete`` labels the
+    discrete changes ({variable: "0 to 1"}); ``settings`` are recorded in the provenance."""
     import dataclasses
 
     from .clogit_effects import _COLUMNS, _INDEX, ConditionalLogitEffects, _jacobian, _rows
@@ -244,17 +246,89 @@ def effects_result(effects: Callable[[np.ndarray], dict[str, np.ndarray]], theta
     index = []
     for k in keys:
         kind, name = k.split(":", 1)
-        measure = {"d": "derivative", "e": "elasticity"}[kind]
+        measure = {"d": "derivative", "e": "elasticity", "c": "discrete change"}[kind]
         if name in design["regressors"]:
             index += [(name, measure, j, kk) for j in alts for kk in alts]
         else:
             index += [(name, measure, j, "") for j in alts]
     frame = pd.DataFrame(_rows(values, se, q), index=pd.MultiIndex.from_tuples(index, names=_INDEX), columns=_COLUMNS)
     if provenance is not None:
-        provenance = dataclasses.replace(provenance, spec={**dict(provenance.spec), "marginal_effects": {"at": at, "alpha": alpha}},
+        provenance = dataclasses.replace(provenance, spec={**dict(provenance.spec), "marginal_effects": {"at": at, "alpha": alpha, **(settings or {})}},
                                          method={**dict(provenance.method), "marginal effects": "delta method (central differences)"})
     return ConditionalLogitEffects("choice", outcome, at, frame, alternatives=tuple(design["alternatives"]), regressors=tuple(design["regressors"]),
-                                   case_variables=tuple(design["case_variables"]), alpha=alpha, cases=cases, provenance=provenance, model=model)
+                                   case_variables=tuple(design["case_variables"]), alpha=alpha, cases=cases, discrete=dict(discrete or {}),
+                                   provenance=provenance, model=model)
+
+
+def design_matrix(design: dict[str, Any], c: Any) -> np.ndarray:
+    """The model's design (case, alternative, coefficient) rebuilt from cases as ``clogit_effects`` holds them
+    (attributes, characteristics, availability), in the coefficients' order: the attributes, the alternative
+    constants, then each characteristic times the alternatives' indicators (zeros where not available)."""
+    alts, others = list(design["alternatives"]), list(design["others"])
+    n, A = c.available.shape
+    pos = [alts.index(a) for a in others]
+    blocks = [np.moveaxis(np.nan_to_num(c.x), 0, 2)]                                   # (case, alternative, attributes)
+    D = np.zeros((A, len(others)))
+    D[pos, np.arange(len(others))] = 1.0
+    if design["constants"]:
+        blocks.append(np.broadcast_to(D, (n, A, len(others))))
+    for v in range(len(design["case_variables"])):
+        blocks.append(c.z[:, v][:, None, None] * D[None])
+    X = np.concatenate(blocks, axis=2) if blocks else np.zeros((n, A, 0))
+    return np.where(c.available[:, :, None], X, 0.0)
+
+
+def new_cases(fit: Any, data: Dataset, case: str | None, alternative: str | None, extra: Sequence[str] = ()) -> tuple[Any, np.ndarray, pd.DataFrame, dict[str, np.ndarray]]:
+    """New choice data in long form read as the fit's cases (``clogit_effects``' form: attributes, characteristics,
+    availability, in the fit's alternatives' order): the cases, each cell's row in the data (-1: not available), the
+    data's rows, and the ``extra`` columns' values for each case. No choice is needed; the alternatives must be among
+    the fit's, named as in the fit."""
+    from .clogit_effects import _Cases
+
+    d = fit.design
+    regressors, case_vars = list(d["regressors"]), list(d["case_variables"])
+    case = case or fit.case
+    alternative = alternative or fit.alternative
+    extra = [e for e in extra if e]
+    frame = _micro.columns(data, [*regressors, *case_vars, case, alternative, *extra], "prediction")
+    if frame.duplicated([case, alternative]).any():
+        raise SpecificationError(f"a case lists an alternative twice: each ({case}, {alternative}) pair is one row")
+    alts = list(d["alternatives"])
+    col: dict[Any, int] = {}
+    for i, a in enumerate(alts):
+        col.setdefault(a, i)
+        col.setdefault(str(a), i)
+    given = frame[alternative].to_numpy(object)
+    unknown = sorted({str(a) for a in given if a not in col and str(a) not in col})
+    if unknown:
+        raise SpecificationError(f"alternatives not in the fit: {', '.join(unknown)} (the fit's: {', '.join(map(str, alts))})")
+    acol = np.array([col[a] if a in col else col[str(a)] for a in given], dtype=int)
+    codes, ids = pd.factorize(frame[case], sort=True)
+    n, A = len(ids), len(alts)
+    rows = np.full((n, A), -1)
+    rows[codes, acol] = np.arange(len(frame))
+    available = rows >= 0
+    x = np.full((len(regressors), n, A), np.nan)
+    if regressors:
+        values = _micro.numeric(frame, regressors, "prediction")
+        x[:, codes, acol] = values.T
+    z = np.zeros((n, len(case_vars)))
+    if case_vars:
+        values = _micro.numeric(frame, case_vars, "prediction")
+        for v, name in enumerate(case_vars):
+            if (pd.Series(values[:, v]).groupby(codes).nunique() > 1).any():
+                raise SpecificationError(f"{name} varies across a case's alternatives: it is a characteristic of the case")
+        z[codes] = values
+    first = rows[np.arange(n), available.argmax(axis=1)]
+    per_case = {e: frame[e].to_numpy(object)[first] for e in extra}
+    return _Cases(x, z, available), rows, frame, per_case
+
+
+def predicted_series(P: np.ndarray, rows: np.ndarray, frame: pd.DataFrame) -> pd.Series:
+    """Each row's probability, in the data's order and index."""
+    out = np.full(len(frame), np.nan)
+    out[rows[rows >= 0]] = P[rows >= 0]
+    return pd.Series(out, index=frame.index, name="probability")
 
 
 def probabilities_series(P: np.ndarray, choices: Choices) -> pd.Series:

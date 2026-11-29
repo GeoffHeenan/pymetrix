@@ -196,7 +196,8 @@ class FittedConditionalLogit:
     design: Any = field(default=None, repr=False)  # the rows used, for marginal effects (pymetrix.clogit_effects)
 
     stage = "estimate"
-    next_steps = (("Marginal effects…", "ClogitMarginalEffects", "fit", "estimate"),)
+    next_steps = (("Marginal effects…", "ClogitMarginalEffects", "fit", "estimate"), ("Margins at chosen values…", "ChoiceMargins", "fit", "estimate"),
+                  ("IIA test (Hausman-McFadden)…", "IIATest", "fit", "estimate"))
 
     @property
     def params(self) -> Any:
@@ -395,7 +396,7 @@ def choice_logit(data: Dataset, choice: str, regressors: Sequence[str] = (), cas
               "case": gid[u], "alternative": None if alternative is None else frame[alternative].to_numpy(object)[u],
               "alternatives": list(alts) if alts else (sorted(frame[alternative].unique(), key=str) if alternative is not None else []),
               "base": b, "others": list(others), "constants": bool(alternative_constants), "regressors": list(regressors),
-              "case_variables": list(case_vars)}
+              "case_variables": list(case_vars), "y": frame[choice].to_numpy(float)[u]}
     return FittedConditionalLogit("choice", choice, tuple(names), beta, out["cov"], out["ll"], out["ll0"], out["groups"], out["dropped"],
                                   out["nobs"], cov, case, alternative, pd.Series(prob, index=used.index, name="probability"), out["iterations"],
                                   out["converged"], prov, design)
