@@ -16,7 +16,9 @@
     the treated coefficient was -0.6028 (robust s.e. 0.1918) and is now -0.5991 (0.1912); age is 0.5607 either way
     (s.e. 0.1255, now 0.1257). Entry times strictly between event times give the same estimates as before.
   - An entry time equal to the duration is now an error (such a subject is never at risk; R's coxph refuses it too).
-  - Without entry times nothing changes: the fit is statsmodels' PHReg, bit for bit.
+  - Without entry times the fit is statsmodels' PHReg, bit for bit, except where its robust or clustered errors were
+    NaN: a subject censored before its stratum's first event time leaves statsmodels' score residual undefined (it is
+    zero), and those errors are now Lin and Wei's sandwich, finite.
 
 - **Survival analysis, completed.** After Cox's model, `fit.survival_curves(at={"age": [40, 60], "treated": [0, 1]})`
   (or `cox_survival_curves`) gives S(t | x) = exp(-H0(t) exp(x'beta)) at every combination of the values (others at

@@ -511,10 +511,11 @@ def cox_ph(data: Dataset, duration: str, event: str, regressors: Sequence[str], 
     prov = dataclasses.replace(prov, backend=_backend())
     codes = pd.factorize(st)[0] if st is not None else np.zeros(len(t), int)
     design = {"time": t, "event": d, "entry": np.zeros(len(t)) if e is None else e, "X": X, "strata": codes, "stratum_names": names_s}
-    if e is not None and groups is not None:
+    if groups is not None and (e is not None or not np.all(np.isfinite(V))):
         # statsmodels' score residuals keep a row in the risk set before its entry time (they never take rows out), so
         # with entry times its sandwich is wrong: Lin and Wei's, from the residuals with the right risk sets (without
-        # entry times the two are the same, and statsmodels' is kept)
+        # entry times the two are the same, and statsmodels' is kept, except where it is NaN: a subject censored before
+        # its stratum's first event time has an undefined residual there, where it is zero)
         U = score_residuals(design, beta)
         U = pd.DataFrame(U).groupby(groups).sum().to_numpy()
         N = np.asarray(naive.cov_params(), float)

@@ -82,9 +82,7 @@ blocking you, say so: that is how priorities get set.
   likelihood for tied times (Breslow's and Efron's only). Survival curves after Cox use Breslow's baseline hazard
   whichever ties (R's survfit uses Efron's after an Efron fit), and the Cox result's own `baseline` table is statsmodels'
   (the cumulative hazard just before each event time); a profile's regressors not given are at the means of the rows,
-  which with counting-process data are spells, not subjects. Robust and clustered errors without entry times are
-  statsmodels' sandwich, which is NaN when a subject is censored before the first event time of its stratum (statsmodels
-  leaves the subject out and its score residual undefined; it is zero). Parametric models have no frailty, weights or clusters,
+  which with counting-process data are spells, not subjects. Parametric models have no frailty, weights or clusters,
   and their `curves` intervals are pointwise. The Schoenfeld
   residuals are statsmodels' (Breslow's risk-set averages, whichever ties), and the proportional-hazards test is
   Grambsch and Therneau's approximation (as R's cox.zph before version 3 and lifelines), not the exact score test of

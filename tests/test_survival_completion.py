@@ -329,6 +329,26 @@ def test_without_entry_times_the_fit_is_statsmodels_unchanged(cov):
         assert np.allclose(fit.cov, fit.naive_cov @ U.T @ U @ fit.naive_cov, rtol=1e-9)
 
 
+@pytest.mark.parametrize("cov", ["robust", "cluster"])
+def test_censored_before_the_first_event_has_robust_errors(cov):
+    """Without entry times, a subject censored before its stratum's first event time leaves statsmodels' sandwich NaN
+    (its score residual undefined): the errors are then Lin and Wei's, where that residual is zero."""
+    from statsmodels.duration.hazard_regression import PHReg
+
+    f = _spells()
+    f["firm"] = np.arange(len(f)) % 25
+    f["e"] = 0.0
+    first = f["t"][f["d"] == 1].min()
+    f.loc[0, ["t", "d"]] = [first / 2, 0.0]
+    X = f[["age", "treated"]].to_numpy()
+    groups = np.arange(len(f)) if cov == "robust" else pd.factorize(f["firm"])[0]
+    ref = PHReg(f["t"].to_numpy(), X, status=f["d"].to_numpy()).fit(groups=groups)
+    assert not np.all(np.isfinite(ref.cov_params()))
+    fit = cox_ph(_data(f), "t", "d", ["age", "treated"], cov=cov, cluster="firm" if cov == "cluster" else None)
+    U = _lin_wei_by_hand(f, fit.values, groups)
+    assert np.all(np.isfinite(fit.cov)) and np.allclose(fit.cov, fit.naive_cov @ U.T @ U @ fit.naive_cov, rtol=1e-9)
+
+
 def test_entry_at_the_end_is_an_error():
     f = _spells()
     f["e"] = 0.0
