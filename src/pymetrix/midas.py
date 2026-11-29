@@ -3,6 +3,7 @@
     m = MIDAS("gdp ~ ip", lags=12, weights="exp_almon").fit(quarterly, monthly)
     m.weights["ip"]                      # the estimated lag weights, month by month
     m.nowcast(quarterly, monthly)        # GDP for every quarter the indicator covers, the current one included
+    m.nowcast_density(quarterly, monthly)    # the same with standard errors, 90% intervals and density scores
     MIDAS("gdp ~ ip", lags=12, high_lag=1)   # a nowcast made one month before the quarter's data are complete
 
 Each indicator enters through ``lags`` of its own high-frequency values, ending at the last

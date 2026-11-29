@@ -1119,7 +1119,10 @@ add_topic("midas", "MIDAS: mixed-frequency regression", """
 
     For a nowcast, the regression can be estimated as if some months of each quarter
     were missing (data short at the end), matching what is known when the forecast is
-    made; the nowcast then uses the months available for the current quarter.
+    made; the nowcast then uses the months available for the current quarter. Its
+    nowcast_density() adds forecast standard errors and intervals: least squares'
+    prediction variance for unrestricted MIDAS, the delta method for the smooth lag
+    polynomials.
     """, ("Ghysels, E., Santa-Clara, P. and Valkanov, R. (2004). The MIDAS touch: mixed data sampling regression models. Working paper, UCLA and UNC.",
           "Ghysels, E., Sinko, A. and Valkanov, R. (2007). MIDAS regressions: further results and new directions. Econometric Reviews 26(1), 53-90. doi:10.1080/07474930600972467",
           "Foroni, C., Marcellino, M. and Schumacher, C. (2015). Unrestricted mixed data sampling (MIDAS): MIDAS regressions with unrestricted lag polynomials. Journal of the Royal Statistical Society, Series A (Statistics in Society) 178(1), 57-82. doi:10.1111/rssa.12043"),
@@ -1159,6 +1162,20 @@ add_topic("nowcasting", "Nowcasting and the ragged edge", """
     models' nowcasts are often combined (Combine nowcasts…): averages of several models
     are rarely the best in any one quarter but are seldom far off, and inverse mean
     squared errors from a backtest make reasonable weights.
+
+    Every nowcast comes with a band: nowcast_density() of a dynamic factor model,
+    bridge equation or MIDAS model gives the nowcast, its standard error, a 90%
+    interval, and log score and CRPS once the figure is out. The factor model's band is
+    the Kalman smoother's uncertainty given the estimates (the dynamic factor model's
+    window shows it under Nowcast); the bridge's adds the uncertainty of the months
+    filled by autoregressions to the equation's own. Neither counts the error in the
+    estimated parameters, so out of sample the nowcast errs by more than the band says.
+
+    The dynamic factor model can have factor blocks (Factor blocks, e.g. Global: gr,
+    gip, pmi, gy; Real: gr, gip, gy; Soft: pmi): a global factor on every series and
+    others on groups, as central banks' models have. Its sample starts when every
+    monthly series has data; Keep each series' full history starts with the earliest
+    instead, treating the months before the others start as missing.
     """, ("Bańbura, M., Giannone, D., Modugno, M. and Reichlin, L. (2013). Now-casting and the real-time data flow. In Handbook of Economic Forecasting, vol. 2A, 195-237. Elsevier. doi:10.1016/B978-0-444-53683-9.00004-9",
           "Altissimo, F., Cristadoro, R., Forni, M., Lippi, M. and Veronese, G. (2010). New Eurocoin: tracking economic growth in real time. Review of Economics and Statistics 92(4), 1024-1034. doi:10.1162/REST_a_00045",
           "Baffigi, A., Golinelli, R. and Parigi, G. (2004). Bridge models to forecast the euro area GDP. International Journal of Forecasting 20(3), 447-460. doi:10.1016/S0169-2070(03)00067-0"),

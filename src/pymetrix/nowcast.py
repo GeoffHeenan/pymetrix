@@ -317,6 +317,7 @@ class Bridge:
 
         bridge = Bridge("400*dlog(y) ~ 400*dlog(retail) + pmi").fit(quarterly, monthly)
         bridge.nowcast(quarterly, monthly.as_of("2025-02-15"))   # the quarter(s) after the last GDP figure
+        bridge.nowcast_density(quarterly, monthly.as_of("2025-02-15"))   # with its standard error and interval
 
     The formula uses the quarterly series' names and the indicators' names (averaged within each quarter, or as
     ``how`` says: "mean", "sum", "last"). ``fill_lags`` is the order of the autoregressions that complete the

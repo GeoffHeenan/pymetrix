@@ -498,6 +498,42 @@ blocking you, say so: that is how priorities get set.
   returned depends on the linear-algebra library. An
   aggregation matrix entered in code is not part of a saved project unless a step made it.
 
+## Nowcasting
+
+Bridge equations, MIDAS and the mixed-frequency dynamic factor model each give a nowcast with a standard error, an
+interval and density scores against the outturn (`nowcast_density`); the factor model takes block structures and,
+optionally, each series' full history. A nowcast backtest by release day and the tracking chart of a nowcast and its
+news through a quarter are being added. What remains, most useful first (from an audit of the nowcasting workflow
+against central-bank practice):
+
+- **News by release, and revisions by series.** `News` covers one pair of data sets, one target and one period: no
+  grouping of new figures into releases (an employment report, a GDP release) or blocks, a single number for the
+  impact of revised data (statsmodels' per-series revision details are not shown), and the effect of re-estimating
+  the parameters is not separated. Bridge equations and MIDAS have no news.
+- **Outliers and the pandemic.** No rule that turns outliers into missing values before the factor model is
+  estimated (the usual |x - median| > k IQR), no period mask (2020M3-2021M6), no fat-tailed or stochastic-volatility
+  errors; mask by hand with `with_series` and `iif`. `Dataset.validate(outlier=)` only flags.
+- **A release calendar.** Publication is a fixed lag in days after the period (`Variable.release_lag`): no release
+  dates, weekdays or holidays, no grouping of series into releases, no schedule of the next ones, and ALFRED's release
+  dates are not read.
+- **Real-time vintages.** One ALFRED vintage per read: no panel of every vintage of a series, no first release against
+  latest, no revision analysis, and `as_of` works on a single (usually the latest) vintage, so exercises are
+  pseudo-real-time.
+- **Running a nowcast every day.** No headless refresh of a project's data and steps, no store of each day's nowcast
+  and news, and no nowcast report template.
+- **Building large panels.** No FRED-MD-style transformation codes and no table of stationarity tests for a panel.
+- **The bands.** The factor model's band leaves out the parameters' estimation error (it is the Kalman smoother's
+  variance given the estimates); the bridge's leaves out the error in the AR coefficients that fill the missing
+  months; all three are normal. `nowcast.combine` averages points only: no density of a combination. The factor
+  model's `factor_multiplicities`, per-block VAR orders and `standardize` are reached only through `backend_options`,
+  and the dialog's blocks are one factor each.
+- **Quantile nowcasts.** No quantile bridge or MIDAS, no nowcast-at-risk from monthly data, and no quantile scores
+  for such densities; `growth_at_risk` is single-frequency.
+- **Model breadth.** No targeted predictors (Bai and Ng's thresholding) or diffusion-index helper on unbalanced
+  panels; no mixed-frequency (B)VAR; no weekly or daily series in the factor model (statsmodels' model is monthly
+  and quarterly only) and one `high_lag` for all of a MIDAS model's indicators; no machine-learning MIDAS
+  (sparse-group lasso) or GDPNow-style component bridges aggregated through the national accounts.
+
 ## Results
 
 - **Provenance** (with a data fingerprint, the rows actually used and why others were not, and the backend that did
