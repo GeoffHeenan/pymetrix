@@ -293,7 +293,7 @@ def test_the_dialogs_record_the_calls_and_round_trip_through_projects(tmp_path):
     s.objects["data"] = _planted()
     s.run(COMMANDS["FitEquation"].cls("y ~ x", name="eq"))
     s.run(COMMANDS["GeneralToSpecific"].cls("eq", diagnostics="autocorrelation"))
-    assert s.history[-1].code.startswith("selection = gets('y ~ x', data")
+    assert s.history[-1].code.startswith("selection = gets(eq, data")
     s.run(COMMANDS["SaturateIndicators"].cls("eq", sis=True, t_pval=0.01))
     assert s.objects["saturation"].fit.equation.text == 'y ~ x + pulse("1997Q3") + step("2005Q1")'
     assert COMMANDS["SaturateIndicators"].cls("eq", iis=False).validate(s)

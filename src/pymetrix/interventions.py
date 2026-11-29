@@ -427,10 +427,6 @@ class FittedTransferFunction(BackendResult):
         sigma2 = float(np.asarray(self.result.params, float)[list(self.result.param_names).index("sigma2")])
         return {**_stats(self.result, k), "sigma2": sigma2}
 
-    def to_frame(self) -> pd.DataFrame:
-        """The parameters and their standard errors."""
-        return self.params.to_frame()
-
     def gains(self) -> Table:
         """Each input's impact, decay, long-run gain omega(1) / delta(1) (the level a step of one settles at; for a
         pulse, its total effect over all periods), the half-life of a first-order decay, and the effect the input

@@ -308,7 +308,9 @@ def _gum(model: Any, data: Any, span: Any) -> tuple[Any, Any]:
     """The GUM's equation and its least-squares fit."""
     from .estimation import OLS, Equation, FittedEquation
 
-    if isinstance(model, FittedEquation):
+    if isinstance(model, FittedEquation):  # the fitted equation's own sample, unless a span is given
+        if span is None and model.resid is not None and len(model.resid):
+            span = (str(model.resid.index[0]), str(model.resid.index[-1]))
         model = model.equation
     eq = Equation(model) if isinstance(model, str) else model
     if not isinstance(eq, Equation):
@@ -447,10 +449,6 @@ class GetsSelection:
                 "paths": float(paths[paths != "0"].nunique()), "terminal_models": float(len(self.terminal)),
                 "t_pval": float(self.settings.get("t_pval", np.nan))}
 
-    def to_frame(self) -> pd.DataFrame:
-        """The final model's coefficients and standard errors."""
-        return self.fit.params.to_frame()
-
     def _reason(self, term: str) -> str:
         if term in self.settings.get("keep_resolved", ()):
             return "kept: never deleted (keep)"
@@ -544,7 +542,7 @@ def gets(model: Any, data: Dataset, t_pval: float = 0.05, diagnostics: Sequence[
          diag_pval: float = 0.025, keep: Sequence[str] | str | None = ("const",), ic: Literal["bic", "aic", "hq"] = "bic",
          max_paths: int | None = None, wald_pval: float | None = None, ar_lags: int = 4, arch_lags: int = 4,
          span: Any = None) -> GetsSelection:
-    """General-to-specific selection from the general unrestricted model ``model`` (an Equation or formula, linear in
+    """General-to-specific selection from the general unrestricted model ``model`` (an Equation, a formula, or a fitted equation whose sample is then used; linear in
     its coefficients, estimated by least squares on ``data``): a multi-path search that deletes insignificant terms
     (t-test at ``t_pval``, the target size) while each reduced model passes the encompassing test against the GUM (at
     ``wald_pval``, ``t_pval`` unless given) and the ``diagnostics`` (at ``diag_pval``), backtracking when a deletion

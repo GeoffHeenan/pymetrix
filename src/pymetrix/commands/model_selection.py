@@ -37,16 +37,13 @@ def _list(text: str) -> list[str]:
 
 
 class _Selection(Command):
-    def _span(self, session: Session) -> Any:
-        from .inference import _fit_span
-
-        return _fit_span(session, session[self.fit], self.data, "", "")  # type: ignore[attr-defined]
+    """The GUM is the fitted equation itself (``gets(fit, data)``): its equation, on its own sample."""
 
     def run(self, session: Session) -> Any:
-        return self.to_call(session).run(session)  # type: ignore[attr-defined]
+        return self.to_call().run(session)  # type: ignore[attr-defined]
 
     def to_code(self) -> str:
-        return f"# {type(self).__name__} on {self.fit}: see the recorded call"  # type: ignore[attr-defined]
+        return self.to_call().to_code()  # type: ignore[attr-defined]
 
 
 @command(menu="Estimate/General to specific (GETS)...")
@@ -105,17 +102,16 @@ class GeneralToSpecific(_Selection):
             problems.append(str(exc))
         return problems
 
-    def to_call(self, session: Session) -> Any:
+    def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
-        fit = session[self.fit]
         extra: dict[str, Any] = {}
         if self.max_paths:
             extra["max_paths"] = int(self.max_paths)
-        return make_call("pymetrix:gets", output=self.name, recorded_by=self.command_id, model=fit.equation.text, data=Ref(self.data),
+        return make_call("pymetrix:gets", output=self.name, recorded_by=self.command_id, model=Ref(self.fit), data=Ref(self.data),
                          t_pval=float(self.t_pval), diagnostics=_list(self.diagnostics), diag_pval=float(self.diag_pval),
-                         keep=_list(self.keep), ic=self.ic, span=self._span(session), **extra)
+                         keep=_list(self.keep), ic=self.ic, **extra)
 
 
 @command(menu="Estimate/Indicator saturation (outliers and breaks)...")
@@ -164,13 +160,12 @@ class SaturateIndicators(_Selection):
             problems.append("tick impulse indicators, step indicators or both")
         return problems
 
-    def to_call(self, session: Session) -> Any:
+    def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
-        fit = session[self.fit]
-        return make_call("pymetrix:isat", output=self.name, recorded_by=self.command_id, model=fit.equation.text, data=Ref(self.data),
-                         iis=bool(self.iis), sis=bool(self.sis), t_pval=float(self.t_pval), blocks=int(self.blocks), span=self._span(session))
+        return make_call("pymetrix:isat", output=self.name, recorded_by=self.command_id, model=Ref(self.fit), data=Ref(self.data),
+                         iis=bool(self.iis), sis=bool(self.sis), t_pval=float(self.t_pval), blocks=int(self.blocks))
 
 
 @command(menu="Estimate/Transfer function (intervention model)...")

@@ -2202,7 +2202,7 @@ retained ones into the final equation as `pulse("date")` and `step("date")` term
 estimates omega(L) / delta(L) of an intervention or a series jointly with an ARIMA disturbance by exact maximum
 likelihood, and reports the effect path (permanent and temporary parts, cumulative), the counterfactual and forecasts
 that carry the effect as it unwinds. In the app: **Estimate → Model selection** and **Estimate → Time series →
-Transfer function**; the task page [Estimate the effect of a policy change like a VAT
+Transfer function (intervention model)…**; the task page [Estimate the effect of a policy change like a VAT
 increase](../src/pymetrix/howto/estimate-the-effect-of-a-policy-change.md) goes through it.
 
 ## Robust regression and restricted least squares

@@ -50,7 +50,7 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 13 | Solve a large backward-looking model | forecasters, EViews | Model → Solution → Solve model… | written |
 | 14 | Reconcile national accounts components to a total | forecasters | Data → Transform → Reconcile components… | written |
 | 15 | Translate an EViews program (the `pymetrix-eviews` plugin) | EViews | File → Translate EViews program… | written |
-| 16 | Estimate the effect of a policy change like a VAT increase | forecasters, policy analysts | Estimate → Model selection → Indicator saturation… | written |
+| 16 | Estimate the effect of a policy change like a VAT increase | forecasters, policy analysts | Estimate → Model selection → Indicator saturation (outliers and breaks)… | written |
 
 Notes on the list:
 
