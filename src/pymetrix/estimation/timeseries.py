@@ -17,7 +17,7 @@ and are estimated by ``ML()``.
 * Both (``errors=ARMA(...)`` with ``variance=GARCH(...)``): conditional likelihood,
   as fGarch and rugarch: the first p periods are conditioned on, errors before the
   sample are zero, and the innovations of the ARMA filter have the GARCH variance
-  (normal or t). Starting values are conditional least squares; the pre-sample
+  (normal, t, skewed t or GED). Starting values are conditional least squares; the pre-sample
   variance is backcast from their innovations. With AR terms alone this is the
   model ``arch``'s AR mean estimates.
 """
@@ -83,8 +83,9 @@ class GARCH:
     """Conditional variance: ``arch`` lags of squared errors, ``garch`` lags of the variance,
     ``asym`` GJR terms (extra weight on negative errors).
 
-    Normal and t errors are estimated natively (cross-checked against the arch
-    package); skewed-t and GED errors, or ``backend="arch"``, use arch."""
+    Errors are normal, t, Hansen's (1994) skewed t (``eta``, ``lambda``) or the
+    generalised error distribution (``nu``), each of variance 1, estimated natively
+    (cross-checked against the arch package); ``backend="arch"`` uses arch."""
 
     maturity: ClassVar[str] = "stable"
     example: ClassVar[str] = """
@@ -107,7 +108,9 @@ class GARCH:
         ("omega, alpha[i], beta[j]", ("the variance equation: a constant, the response to past squared shocks and the "
                                       "weight on past variance; const and others are the mean equation")),
         ("gamma[i], nu", ("gamma: the extra response to negative shocks (GJR); nu: the degrees of freedom of t "
-                          "errors, small for fat tails")),
+                          "errors, small for fat tails (with GED errors its shape: 2 is normal, below 2 fat tails)")),
+        ("eta, lambda", ("skewed-t errors: the degrees of freedom and the skewness, negative for a longer left "
+                         "tail (0 is the t)")),
         ("std err", ("from the inverse Hessian; with method=ML(cov='white') the sandwich, robust to a wrong error "
                      "distribution")),
         ("fit.stats['persistence']", ("alpha + beta + gamma / 2: near 1, volatility shocks die out slowly; the fit "
@@ -121,6 +124,8 @@ class GARCH:
     topics: ClassVar[tuple[str, ...]] = ('garch',)
     references: ClassVar[tuple[str, ...]] = (
         ("Engle, R. F. (1982). Autoregressive conditional heteroscedasticity with estimates of the variance of United Kingdom inflation. Econometrica 50(4), 987-1007. doi:10.2307/1912773"),
+        "Hansen, B. E. (1994). Autoregressive conditional density estimation. International Economic Review 35(3), 705-730. doi:10.2307/2527081",
+        "Nelson, D. B. (1991). Conditional heteroskedasticity in asset returns: a new approach. Econometrica 59(2), 347-370. doi:10.2307/2938260",
         "Bollerslev, T. (1986). Generalized autoregressive conditional heteroskedasticity. Journal of Econometrics 31(3), 307-327. doi:10.1016/0304-4076(86)90063-1",
         ("Glosten, L. R., Jagannathan, R. and Runkle, D. E. (1993). On the relation between the expected value and the volatility of the nominal excess return on stocks. Journal of Finance 48(5), 1779-1801. doi:10.1111/j.1540-6261.1993.tb05128.x"),
     )
@@ -130,15 +135,15 @@ class GARCH:
     asym: Annotated[int, Widget("number", min=0, max=10, help="GJR terms: extra response to negative shocks")] = 0
     dist: Dist = "normal"
     backend: Annotated[Literal["native", "arch"], Widget("choice", advanced=True,
-                       help="normal or t errors: our implementation or the arch package")] = "native"
+                       help="our implementation or the arch package")] = "native"
 
     @property
     def native(self) -> bool:
-        return self.backend == "native" and self.dist in ("normal", "t")
+        return self.backend == "native"
 
     @property
     def libraries(self) -> tuple[str, ...]:
-        """Libraries this configuration needs (skewed-t and GED errors use arch)."""
+        """Libraries this configuration needs (the arch backend needs arch)."""
         return () if self.native else ("arch",)
 
     def fit(self, method: Any, eq: Equation, data: Dataset, design: LinearDesign) -> FittedEquation:
@@ -335,11 +340,105 @@ def garch_variance(e: np.ndarray, omega: float, alpha: np.ndarray, gamma: np.nda
     return signal.lfilter([1.0], den, c, zi=signal.lfiltic([1.0], den, np.full(len(beta), bc)))[0]
 
 
-def _garch_loglike(e: np.ndarray, s2: np.ndarray, nu: float | None) -> np.ndarray:
-    if nu is None:
-        return -0.5 * (_LOG2PI + np.log(s2) + e**2 / s2)
-    c = gammaln((nu + 1) / 2) - gammaln(nu / 2) - 0.5 * np.log(np.pi * (nu - 2))
-    return c - 0.5 * np.log(s2) - (nu + 1) / 2 * np.log1p(e**2 / (s2 * (nu - 2)))
+# the standardised error distributions: names, starting values and bounds of their shape parameters
+_DIST_PARAMS: dict[str, tuple[tuple[str, float, tuple[float, float]], ...]] = {
+    "normal": (),
+    "t": (("nu", 8.0, (2.05, 500.0)),),
+    "skewt": (("eta", 8.0, (2.05, 300.0)), ("lambda", 0.0, (-0.995, 0.995))),
+    "ged": (("nu", 1.5, (1.01, 500.0)),),
+}
+
+
+def _skewt_constants(eta: float, lam: float) -> tuple[float, float, float]:
+    """Hansen's (1994) a, b and c for the skewed t of mean 0 and variance 1."""
+    c = np.exp(gammaln((eta + 1) / 2) - gammaln(eta / 2)) / np.sqrt(np.pi * (eta - 2))
+    a = 4 * lam * c * (eta - 2) / (eta - 1)
+    return a, np.sqrt(1 + 3 * lam**2 - a**2), c
+
+
+def _ged_scale(nu: float) -> float:
+    """The scale that gives the generalised error distribution of shape ``nu`` variance 1."""
+    return float(np.exp(0.5 * (gammaln(1 / nu) - gammaln(3 / nu))))
+
+
+def std_logpdf(z: np.ndarray, dist: str, shape: Sequence[float] = ()) -> np.ndarray:
+    """The log density of standardised errors ``z`` (mean 0, variance 1): ``normal``, ``t`` (shape nu),
+    ``skewt`` (Hansen's 1994 skewed t: eta, lambda) or ``ged`` (the generalised error distribution: nu)."""
+    z = np.asarray(z, dtype=float)
+    if dist == "normal":
+        return -0.5 * (_LOG2PI + z**2)
+    if dist == "t":
+        nu = shape[0]
+        c = gammaln((nu + 1) / 2) - gammaln(nu / 2) - 0.5 * np.log(np.pi * (nu - 2))
+        return c - (nu + 1) / 2 * np.log1p(z**2 / (nu - 2))
+    if dist == "skewt":
+        eta, lam = shape
+        a, b, c = _skewt_constants(eta, lam)
+        side = np.where(z < -a / b, 1 - lam, 1 + lam)
+        return np.log(b) + np.log(c) - (eta + 1) / 2 * np.log1p(((b * z + a) / side) ** 2 / (eta - 2))
+    if dist == "ged":
+        nu = shape[0]
+        lam = _ged_scale(nu) * 2 ** (-1 / nu)  # exp(-|z / lam|^nu / 2), as Nelson (1991) writes it
+        return np.log(nu) - 0.5 * np.abs(z / lam) ** nu - np.log(lam) - (1 + 1 / nu) * np.log(2) - gammaln(1 / nu)
+    raise SpecificationError(f"unknown error distribution {dist!r}")
+
+
+def std_ppf(q: Any, dist: str, shape: Sequence[float] = ()) -> np.ndarray:
+    """Quantiles of the standardised errors (see ``std_logpdf``)."""
+    q = np.asarray(q, dtype=float)
+    if dist == "normal":
+        return sps.norm.ppf(q)
+    if dist == "t":
+        nu = shape[0]
+        return sps.t.ppf(q, nu) * np.sqrt((nu - 2) / nu)
+    if dist == "skewt":
+        eta, lam = shape
+        a, b, _ = _skewt_constants(eta, lam)
+        k = np.sqrt((eta - 2) / eta)
+        lower = q < (1 - lam) / 2
+        inner = np.where(lower, q / (1 - lam), 0.5 + (q - (1 - lam) / 2) / (1 + lam))
+        return np.where(lower, 1 - lam, 1 + lam) / b * k * sps.t.ppf(inner, eta) - a / b
+    if dist == "ged":
+        nu = shape[0]
+        return sps.gennorm.ppf(q, nu) * _ged_scale(nu)
+    raise SpecificationError(f"unknown error distribution {dist!r}")
+
+
+def negative_share(dist: str, shape: Sequence[float] = ()) -> float:
+    """E[z^2 1(z < 0)] for standardised errors z: 1/2 when they are symmetric (the GJR term's expectation)."""
+    if dist != "skewt" or not shape[1]:
+        return 0.5
+    from scipy.integrate import quad
+
+    a, b, _ = _skewt_constants(*shape)
+    f = lambda z: z**2 * np.exp(std_logpdf(np.array([z]), dist, shape)[0])  # noqa: E731
+    return float(quad(f, -np.inf, -a / b)[0] + quad(f, -a / b, 0.0)[0]) if -a / b < 0 else float(quad(f, -np.inf, 0.0)[0])
+
+
+class _ShapeScale:
+    """The skewed t's eta is optimised as 1 / eta: the likelihood is nearly flat in eta itself when the tails are
+    thin, and numerical gradients there are noise. Other parameters pass through."""
+
+    def __init__(self, dist: str, at: int) -> None:
+        self.at = at if dist == "skewt" else None
+
+    def inner(self, x: np.ndarray) -> np.ndarray:
+        x = np.array(x, dtype=float)
+        if self.at is not None:
+            x[self.at] = 1 / x[self.at]
+        return x
+
+    outer = inner  # 1 / (1 / eta)
+
+    def bounds(self, bounds: list[Any]) -> list[Any]:
+        if self.at is None:
+            return bounds
+        lo, hi = bounds[self.at]
+        return [*bounds[: self.at], (1 / hi, 1 / lo), *bounds[self.at + 1 :]]
+
+
+def _garch_loglike(e: np.ndarray, s2: np.ndarray, dist: str = "normal", shape: Sequence[float] = ()) -> np.ndarray:
+    return std_logpdf(e / np.sqrt(s2), dist, shape) - 0.5 * np.log(s2)
 
 
 def _fit_garch(method: Any, eq: Equation, data: Dataset, d: LinearDesign) -> FittedEquation:
@@ -349,7 +448,8 @@ def _fit_garch(method: Any, eq: Equation, data: Dataset, d: LinearDesign) -> Fit
     y, X = d.y, d.X
     n, k = X.shape
     qa, qg, qb = spec.arch, spec.asym, spec.garch
-    t_dist = spec.dist == "t"
+    shape_params = _DIST_PARAMS[spec.dist]
+    nd = len(shape_params)
     beta0 = np.linalg.lstsq(X, y, rcond=None)[0] if k else np.zeros(0)
     e0 = y - X @ beta0
     v0 = float(np.var(e0))
@@ -361,16 +461,15 @@ def _fit_garch(method: Any, eq: Equation, data: Dataset, d: LinearDesign) -> Fit
         alpha = x[i + 1 : i + 1 + qa]
         gamma = x[i + 1 + qa : i + 1 + qa + qg]
         beta = x[i + 1 + qa + qg : i + 1 + qa + qg + qb]
-        nu = x[-1] if t_dist else None
-        return x[:k], omega, alpha, gamma, beta, nu
+        return x[:k], omega, alpha, gamma, beta, x[len(x) - nd :]
 
     def loglike(x: np.ndarray) -> np.ndarray:
-        b, omega, alpha, gamma, beta, nu = unpack(x)
+        b, omega, alpha, gamma, beta, shape = unpack(x)
         e = y - X @ b
         s2 = garch_variance(e, omega, alpha, gamma, beta, bc)
         if np.any(s2 <= 0) or not np.all(np.isfinite(s2)):
             return np.full(n, -1e10)
-        return _garch_loglike(e, s2, nu)
+        return _garch_loglike(e, s2, spec.dist, shape)
 
     persistence0 = 0.9 if qb else 0.3
     x0 = np.r_[
@@ -379,10 +478,10 @@ def _fit_garch(method: Any, eq: Equation, data: Dataset, d: LinearDesign) -> Fit
         np.full(qa, (0.1 if qb else 0.3) / max(qa, 1)),
         np.zeros(qg),
         np.full(qb, 0.8 / max(qb, 1)),
-        [8.0] if t_dist else [],
+        [start for _, start, _ in shape_params],
     ]
     bounds = ([(None, None)] * k + [(1e-12 * v0, 10 * v0)] + [(0.0, 1.0)] * qa + [(-1.0, 2.0)] * qg
-              + [(0.0, 1.0)] * qb + ([(2.05, 500.0)] if t_dist else []))
+              + [(0.0, 1.0)] * qb + [bound for _, _, bound in shape_params])
 
     def persistence(x: np.ndarray) -> float:
         _, _, alpha, gamma, beta, _ = unpack(x)
@@ -391,17 +490,18 @@ def _fit_garch(method: Any, eq: Equation, data: Dataset, d: LinearDesign) -> Fit
     constraints = [{"type": "ineq", "fun": lambda x: 1.0 - persistence(x)}]
     for i in range(min(qa, qg)):
         constraints.append({"type": "ineq", "fun": lambda x, i=i: unpack(x)[2][i] + unpack(x)[3][i]})
-    result = minimize(lambda x: -np.sum(loglike(x)) / n, x0, method="SLSQP", bounds=bounds, constraints=constraints,
-                      options={"ftol": 1e-12, "maxiter": 2000})
+    inner = _ShapeScale(spec.dist, len(x0) - nd)
+    result = minimize(lambda x: -np.sum(loglike(inner.outer(x))) / n, inner.inner(x0), method="SLSQP",
+                      bounds=inner.bounds(bounds), constraints=constraints, options={"ftol": 1e-12, "maxiter": 2000})
     if not result.success:
         raise RuntimeError(f"GARCH estimation did not converge: {result.message}")
-    x = result.x
+    x = inner.outer(result.x)
     cov = ml_covariance(method.cov, loglike, x)
-    b, omega, alpha, gamma, beta, nu = unpack(x)
+    b, omega, alpha, gamma, beta, _ = unpack(x)
     e = y - X @ b
     s2 = garch_variance(e, omega, alpha, gamma, beta, bc)
     names = (d.names + ["omega"] + [f"alpha[{i}]" for i in range(1, qa + 1)] + [f"gamma[{i}]" for i in range(1, qg + 1)]
-             + [f"beta[{i}]" for i in range(1, qb + 1)] + (["nu"] if t_dist else []))
+             + [f"beta[{i}]" for i in range(1, qb + 1)] + [name for name, _, _ in shape_params])
     ll = float(np.sum(loglike(x)))
     return FittedEquation(
         equation=eq,
@@ -445,8 +545,8 @@ def _fit_arma_garch(method: Any, eq: Equation, data: Dataset, d: LinearDesign) -
     arma: ARMA = eq.errors  # type: ignore[assignment]
     spec: GARCH = eq.variance  # type: ignore[assignment]
     if not spec.native:
-        raise SpecificationError("ARMA errors with GARCH variance are estimated here with normal or t errors; "
-                                 "skewed-t and GED errors, and the arch backend, are for GARCH alone")
+        raise SpecificationError("ARMA errors with GARCH variance are estimated natively: the arch backend is for "
+                                 "GARCH alone")
     if spec.arch < 1 and spec.asym < 1:
         raise SpecificationError("GARCH needs at least one arch or asym term")
     ar_lags, ma_lags = arma.ar_lags, arma.ma_lags
@@ -459,7 +559,8 @@ def _fit_arma_garch(method: Any, eq: Equation, data: Dataset, d: LinearDesign) -
     if n - p < 30:
         raise SpecificationError(f"{n - p} observations after the first {p}: too few for ARMA errors with GARCH variance")
     qa, qg, qb = spec.arch, spec.asym, spec.garch
-    t_dist = spec.dist == "t"
+    shape_params = _DIST_PARAMS[spec.dist]
+    nd = len(shape_params)
 
     def innovations(z: np.ndarray) -> np.ndarray:
         phi, theta = _arma_polynomials(arma, z[k : k + na], z[k + na : k + na + nm])
@@ -475,27 +576,27 @@ def _fit_arma_garch(method: Any, eq: Equation, data: Dataset, d: LinearDesign) -
     def unpack(x: np.ndarray):
         i = m
         return (x[:m], x[i], x[i + 1 : i + 1 + qa], x[i + 1 + qa : i + 1 + qa + qg],
-                x[i + 1 + qa + qg : i + 1 + qa + qg + qb], x[-1] if t_dist else None)
+                x[i + 1 + qa + qg : i + 1 + qa + qg + qb], x[len(x) - nd :])
 
     def admissible(z: np.ndarray) -> bool:
         phi, theta = _arma_polynomials(arma, z[k : k + na], z[k + na : k + na + nm])
         return _stationary(phi) and _stationary(-theta)
 
     def loglike(x: np.ndarray) -> np.ndarray:
-        z, omega, alpha, gamma, beta, nu = unpack(x)
+        z, omega, alpha, gamma, beta, shape = unpack(x)
         if not admissible(z):
             return np.full(n - p, -1e10)
         e = innovations(z)
         s2 = garch_variance(e, omega, alpha, gamma, beta, bc)
         if np.any(s2 <= 0) or not np.all(np.isfinite(s2)):
             return np.full(n - p, -1e10)
-        return _garch_loglike(e, s2, nu)
+        return _garch_loglike(e, s2, spec.dist, shape)
 
     persistence0 = 0.9 if qb else 0.3
     x0 = np.r_[css.x if admissible(css.x) else np.r_[beta0, np.zeros(na + nm)], v0 * (1 - persistence0),
-               np.full(qa, (0.1 if qb else 0.3) / max(qa, 1)), np.zeros(qg), np.full(qb, 0.8 / max(qb, 1)), [8.0] if t_dist else []]
+               np.full(qa, (0.1 if qb else 0.3) / max(qa, 1)), np.zeros(qg), np.full(qb, 0.8 / max(qb, 1)), [start for _, start, _ in shape_params]]
     bounds = ([(None, None)] * m + [(1e-12 * v0, 10 * v0)] + [(0.0, 1.0)] * qa + [(-1.0, 2.0)] * qg
-              + [(0.0, 1.0)] * qb + ([(2.05, 500.0)] if t_dist else []))
+              + [(0.0, 1.0)] * qb + [bound for _, _, bound in shape_params])
 
     def persistence(x: np.ndarray) -> float:
         _, _, alpha, gamma, beta, _ = unpack(x)
@@ -504,18 +605,19 @@ def _fit_arma_garch(method: Any, eq: Equation, data: Dataset, d: LinearDesign) -
     constraints = [{"type": "ineq", "fun": lambda x: 1.0 - persistence(x)}]
     for i in range(min(qa, qg)):
         constraints.append({"type": "ineq", "fun": lambda x, i=i: unpack(x)[2][i] + unpack(x)[3][i]})
-    result = minimize(lambda x: -np.sum(loglike(x)) / (n - p), x0, method="SLSQP", bounds=bounds, constraints=constraints,
-                      options={"ftol": 1e-12, "maxiter": 3000})
+    inner = _ShapeScale(spec.dist, len(x0) - nd)
+    result = minimize(lambda x: -np.sum(loglike(inner.outer(x))) / (n - p), inner.inner(x0), method="SLSQP",
+                      bounds=inner.bounds(bounds), constraints=constraints, options={"ftol": 1e-12, "maxiter": 3000})
     if not result.success:
         raise RuntimeError(f"ARMA-GARCH estimation did not converge: {result.message}")
-    x = result.x
+    x = inner.outer(result.x)
     cov = ml_covariance(method.cov, loglike, x)
-    z, omega, alpha, gamma, beta, nu = unpack(x)
+    z, omega, alpha, gamma, beta, _ = unpack(x)
     e = innovations(z)
     s2 = garch_variance(e, omega, alpha, gamma, beta, bc)
     names = (d.names + [f"ar[{lag}]" for lag in ar_lags] + [f"ma[{lag}]" for lag in ma_lags] + ["omega"]
              + [f"alpha[{i}]" for i in range(1, qa + 1)] + [f"gamma[{i}]" for i in range(1, qg + 1)]
-             + [f"beta[{i}]" for i in range(1, qb + 1)] + (["nu"] if t_dist else []))
+             + [f"beta[{i}]" for i in range(1, qb + 1)] + [name for name, _, _ in shape_params])
     ll = float(np.sum(loglike(x)))
     index = d.index[p:]
     u = y - X @ z[:k]
@@ -696,8 +798,7 @@ def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic:
         if start < first + conditioning:
             raise SpecificationError(f"the forecast span must start after the first {conditioning} estimation periods, which are conditioned on")
         pred, var = _forecast_arma_garch(fit, u, known, values, dynamic, own)
-        nu = values.get("nu")
-        quantile = sps.t.ppf(1 - alpha / 2, nu) * np.sqrt((nu - 2) / nu) if nu else sps.norm.ppf(1 - alpha / 2)
+        lo, hi = _error_quantiles(eq.variance, values, alpha)
     elif eq.errors is not None:
         spec: ARMA = eq.errors
         phi = np.zeros(max(spec.ar_lags, default=0))
@@ -710,14 +811,14 @@ def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic:
         var = values["sigma2"] * F
         if own_lags:  # the forecast errors of the left-hand side, through its own lags too
             var = _variance_ahead(_psi_weights(_ar_product(phi, own), theta, len(u)), np.full(len(u), values["sigma2"]), known)
-        quantile = sps.norm.ppf(1 - alpha / 2)
+        hi = sps.norm.ppf(1 - alpha / 2)
+        lo = -hi
     else:
         var = _garch_path(fit, u, known, values)
         pred = np.zeros(len(u))
         if own_lags:
             var = _variance_ahead(_psi_weights(own, np.zeros(0), len(u)), var, known)
-        nu = values.get("nu")
-        quantile = sps.t.ppf(1 - alpha / 2, nu) * np.sqrt((nu - 2) / nu) if nu else sps.norm.ppf(1 - alpha / 2)
+        lo, hi = _error_quantiles(eq.variance, values, alpha)
     mean = mu + lagged + pred
     if own_lags and dynamic:  # each forecast of the left-hand side feeds the next period's lags
         z = path(eq.lhs, whole=True)
@@ -728,13 +829,21 @@ def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic:
 
     se = np.sqrt(var)
     frame = pd.DataFrame(
-        {"forecast": mean, "se": se, "lower": mean - quantile * se, "upper": mean + quantile * se,
+        {"forecast": mean, "se": se, "lower": mean + lo * se, "upper": mean + hi * se,
          "actual": np.where(np.isfinite(y), y, np.nan)},
         index=periods,
     )
     if eq.variance is not None:
         frame.insert(2, "variance", var)
     return _forecast_dataset(frame[in_span], data, eq, dynamic)
+
+
+def _error_quantiles(spec: GARCH, values: dict[str, float], alpha: float) -> tuple[float, float]:
+    """The standardised errors' alpha / 2 and 1 - alpha / 2 quantiles (asymmetric for skewed-t errors). Beyond one
+    step ahead the forecast errors are mixtures, so these bounds are approximate there, as for t errors."""
+    shape = [values[name] for name, _, _ in _DIST_PARAMS[spec.dist]]
+    lo, hi = std_ppf([alpha / 2, 1 - alpha / 2], spec.dist, shape)
+    return float(lo), float(hi)
 
 
 def _forecast_dataset(frame: pd.DataFrame, data: Dataset, eq: Any, dynamic: bool, note: str = "") -> Dataset:
@@ -755,6 +864,7 @@ def _garch_path(fit: FittedEquation, e: np.ndarray, known: np.ndarray, values: d
     gamma = [values[f"gamma[{i}]"] for i in range(1, spec.asym + 1)]
     beta = [values[f"beta[{i}]"] for i in range(1, spec.garch + 1)]
     bc = fit.extra["backcast"]
+    share = negative_share(spec.dist, [values[name] for name, _, _ in _DIST_PARAMS[spec.dist]]) if gamma else 0.5
     m = max(len(alpha), len(gamma), len(beta), 1)
     e2, neg, s2 = [bc] * m, [0.5 * bc] * m, [bc] * m
     out = np.empty(len(e))
@@ -764,9 +874,9 @@ def _garch_path(fit: FittedEquation, e: np.ndarray, known: np.ndarray, values: d
         if known[t]:
             e2.append(e[t] ** 2)
             neg.append(e[t] ** 2 if e[t] < 0 else 0.0)
-        else:  # symmetric shocks: E[e^2] = sigma2, E[e^2 1(e<0)] = sigma2 / 2
+        else:  # E[e^2] = sigma2, E[e^2 1(e<0)] = sigma2 / 2 for symmetric shocks (skewed t: its own share)
             e2.append(value)
-            neg.append(0.5 * value)
+            neg.append(share * value)
         s2.append(value)
     return out
 

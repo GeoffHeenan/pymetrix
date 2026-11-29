@@ -1,6 +1,6 @@
 # PyMetrix command and function reference
 
-Generated from the code at version 0.1.0a21: 214 dialog commands, 324 API calls, 102 settings classes, 171 other public names and 114 external library functions (`python scripts/make_api_reference.py`).
+Generated from the code at version 0.1.0a21: 214 dialog commands, 324 API calls, 102 settings classes, 171 other public names and 115 external library functions (`python scripts/make_api_reference.py`).
 
 **How to read it.** *UI* means a dialog in the desktop app records it; everything here can also be used headlessly (scripts, notebooks, the MCP server), since every dialog step is recorded as the Python call shown. *Wrapper* means PyMetrix passes the work to one library function, mapping its settings to that function's arguments (the adapter); *PyMetrix* means PyMetrix's own code, with the library functions it calls listed. The library functions are found by scanning the source, following calls up to two steps through PyMetrix's own functions and methods.
 
@@ -925,7 +925,7 @@ Every function or class of statsmodels, SciPy, linearmodels, arch and scikit-lea
 
 | Function | Called by (PyMetrix) |
 |---|---|
-| `scipy.integrate.quad` | and 1 internal helper |
+| `scipy.integrate.quad` | and 2 internal helpers |
 | `scipy.interpolate.BSpline.design_matrix` | and 1 internal helper |
 | `scipy.io.loadmat` | DynareModel (mode_file); and 1 internal helper |
 | `scipy.optimize.brentq` | and 1 internal helper |
@@ -946,7 +946,7 @@ Every function or class of statsmodels, SciPy, linearmodels, arch and scikit-lea
 | `scipy.special.erfc` | and 1 internal helper |
 | `scipy.special.expit` | Logit (mean); and 4 internal helpers |
 | `scipy.special.gamma` | acd (per) |
-| `scipy.special.gammaln` | and 11 internal helpers |
+| `scipy.special.gammaln` | and 13 internal helpers |
 | `scipy.special.log_ndtr` | and 6 internal helpers |
 | `scipy.special.logsumexp` | BMA.fit; and 2 internal helpers |
 | `scipy.special.multigammaln` | and 2 internal helpers |
@@ -963,6 +963,7 @@ Every function or class of statsmodels, SciPy, linearmodels, arch and scikit-lea
 | `scipy.stats.gamma.logpdf` | and 1 internal helper |
 | `scipy.stats.gamma.ppf` | and 1 internal helper |
 | `scipy.stats.gaussian_kde` | Posterior (plot); and 1 internal helper |
+| `scipy.stats.gennorm.ppf` | and 1 internal helper |
 | `scipy.stats.invgamma.logpdf` | and 1 internal helper |
 | `scipy.stats.invgamma.ppf` | and 1 internal helper |
 | `scipy.stats.invwishart` | FittedBVAR (_updated_paths); FittedDSGEVAR (_draws); and 2 internal helpers |
@@ -975,7 +976,7 @@ Every function or class of statsmodels, SciPy, linearmodels, arch and scikit-lea
 | `scipy.stats.norm.logcdf` | StochasticFrontier (estimation methods) (estimate) |
 | `scipy.stats.norm.logpdf` | StochasticFrontier (estimation methods) (estimate); diffusion; and 6 internal helpers |
 | `scipy.stats.norm.pdf` | BVARSV.fit; KernelDensity (plot); TVPVAR.fit; and 5 internal helpers |
-| `scipy.stats.norm.ppf` | EventStudy (coefficients); FisherADF (tests) (run); FittedBMA.forecast; FittedCoxPH (hazard_ratios); FittedDoubleML (interval); FittedDoubleML (splits_table); FittedEquation.forecast; FittedExponentialSmoothing.forecast; FittedLearner.forecast; FittedStateSpace.forecast; FittedTheta.forecast; FittedVAR.conditional_forecast; FittedVAR.forecast; PointEstimate (interval); SyntheticDiD (summary); clogit_effects; marginal_effects; shift_share; and 15 internal helpers |
+| `scipy.stats.norm.ppf` | EventStudy (coefficients); FisherADF (tests) (run); FittedBMA.forecast; FittedCoxPH (hazard_ratios); FittedDoubleML (interval); FittedDoubleML (splits_table); FittedEquation.forecast; FittedExponentialSmoothing.forecast; FittedLearner.forecast; FittedStateSpace.forecast; FittedTheta.forecast; FittedVAR.conditional_forecast; FittedVAR.forecast; PointEstimate (interval); SyntheticDiD (summary); clogit_effects; marginal_effects; shift_share; and 16 internal helpers |
 | `scipy.stats.norm.sf` | CointegratingRegression (summary); FittedARFIMA (summary); FittedEquation (summary); FittedGMM (summary); FittedNestedLogit (nest_table); FittedSARIMA (params_table); FittedSystem (summary); FittedVARMA (summary); Hadri (tests) (run); PanelMeanGroup (summary); PartiallyLinear (summary); Pedroni (tests) (run); SeriesModel (summary); SimulationEstimate (summary); SpatialModel (summary); StaggeredDiD (overall); StructuralEstimate (summary); SyntheticDiD (summary); cox_test; gph; local_whittle; marginal_effects; spatial_diagnostics; and 10 internal helpers |
 | `scipy.stats.poisson.logpmf` | poisson_autoregression (per); and 1 internal helper |
 | `scipy.stats.qmc.Halton` | and 1 internal helper |

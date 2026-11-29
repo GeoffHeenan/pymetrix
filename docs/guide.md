@@ -2205,7 +2205,7 @@ cox_test(Equation("c ~ y"), Equation("c ~ c[-1]"), data)      # in the app: Test
 ```
 
 ARMA errors and GARCH variance together, as fGarch and rugarch estimate them (conditional
-likelihood, the first p periods conditioned on; normal or t errors):
+likelihood, the first p periods conditioned on; normal, t, skewed-t or GED errors):
 
 ```python
 fit = Equation("r ~ 1", errors=ARMA(1, 1), variance=GARCH(1, 1, dist="t")).fit(data)

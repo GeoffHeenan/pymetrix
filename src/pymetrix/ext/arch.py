@@ -1,7 +1,7 @@
 """Reference plugin: volatility models through the arch package.
 
-EGARCH, TARCH, FIGARCH and APARCH, and GARCH with skewed-t or GED errors (or
-``backend="arch"``). Bundled with pymetrix for now; written against the
+EGARCH, TARCH, FIGARCH and APARCH, and GARCH with ``backend="arch"`` (GARCH's
+normal, t, skewed-t and GED errors are also estimated natively). Bundled with pymetrix for now; written against the
 Extension API only, so it can move to its own package (``pymetrix-arch``).
 
 Our design matrix becomes arch's least-squares mean model (``LS`` without its

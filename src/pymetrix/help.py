@@ -916,10 +916,14 @@ add_topic("garch", "Volatility models (GARCH)", """
     on recent squared shocks (ARCH terms) and recent variances (GARCH terms). GJR,
     TARCH, EGARCH and APARCH let negative shocks raise volatility more than positive
     ones; FIGARCH gives volatility long memory. Fat-tailed (t, GED) and skewed error
-    distributions are common for financial returns.
+    distributions are common for financial returns: GARCH(dist="skewt") is Hansen's skewed
+    t (eta, its degrees of freedom; lambda, its skewness, negative for a longer left tail)
+    and dist="ged" the generalised error distribution (nu, 2 for the normal, below 2 for
+    fat tails), each of variance 1 and estimated with the rest, with ARMA errors too.
     """, ("Bollerslev, T. (1986). Generalized autoregressive conditional heteroskedasticity. Journal of Econometrics 31(3), 307-327. doi:10.1016/0304-4076(86)90063-1",
           ("Glosten, L. R., Jagannathan, R. and Runkle, D. E. (1993). On the relation between the expected value and the volatility of the nominal excess return on stocks. Journal of Finance 48(5), 1779-1801. doi:10.1111/j.1540-6261.1993.tb05128.x"),
-          ("Nelson, D. B. (1991). Conditional heteroskedasticity in asset returns: a new approach. Econometrica 59(2), 347-370. doi:10.2307/2938260")), ("maximum-likelihood",))
+          ("Nelson, D. B. (1991). Conditional heteroskedasticity in asset returns: a new approach. Econometrica 59(2), 347-370. doi:10.2307/2938260"),
+          "Hansen, B. E. (1994). Autoregressive conditional density estimation. International Economic Review 35(3), 705-730. doi:10.2307/2527081"), ("maximum-likelihood",))
 add_topic("trend-cycle-filters", "Trend-cycle filters", """
     Filters split a series into a slow-moving trend and a cycle. The HP filter penalises
     changes in the trend's growth (lambda sets the smoothness); band-pass filters

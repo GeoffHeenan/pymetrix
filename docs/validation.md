@@ -106,7 +106,8 @@ can be fetched from NIST.
 | --- | --- | --- |
 | GARCH(1,1) and GJR-GARCH-t (native) | arch (independent); a separately coded likelihood; the optimum by perturbation | 5e-4 (parameters), 1e-5 (log likelihood), 1e-3 (s.e.) |
 | GARCH variance forecasts and bands | closed-form recursion | default |
-| EGARCH, TARCH, FIGARCH, APARCH; skewed-t and GED errors; their forecasts | arch (wrapped) | default |
+| EGARCH, TARCH, FIGARCH, APARCH; skewed-t and GED errors with the arch backend; their forecasts | arch (wrapped) | default |
+| Native skewed-t and GED GARCH and GJR-GARCH: densities, quantiles, estimates, forecasts and bands; AR(1)-GARCH with them | arch 9.0 (independent): the densities and quantiles; GARCH on simulated t(6) returns; AR(1) errors on simulated skewed-t data | 1e-12; 1e-5 (log likelihood), 1e-3 relative (parameters), 2e-3 (s.e.); 1e-4, 1% (s.e.) |
 | GARCH parameters | recovery from simulated data | within 4 s.e. |
 
 ## Unit roots and cointegration

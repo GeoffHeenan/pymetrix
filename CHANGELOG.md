@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Skewed-t and GED errors for GARCH and ARMA-GARCH, natively.** `GARCH(dist="skewt")` (Hansen's 1994 skewed t,
+  shape parameters `eta` and `lambda`) and `GARCH(dist="ged")` (the generalised error distribution, shape `nu`), each
+  standardised to variance 1, are now estimated by pymetrix's own likelihood, with the shape parameters reported with
+  standard errors; ARMA errors with GARCH variance take them too (they were refused). Their forecasts' bands use the
+  distribution's own quantiles (asymmetric for the skewed t), and a GJR term's expectation uses the skewed t's own
+  share of variance below zero rather than one half. The parameters keep arch's names and order, so results are as
+  before (log likelihoods agree with arch's to 1e-5 on simulated returns); `backend="arch"` still uses arch, and the
+  native path no longer needs it. New functions `std_logpdf`, `std_ppf` and `negative_share` in
+  `pymetrix.estimation.timeseries` give the standardised densities and quantiles. The arch backend's help text now
+  reads "our implementation or the arch package".
 - **Heterogeneous-agent models: a new plugin, `pymetrix-ha`** (`packages/pymetrix-ha`, 0.1.0a1; `pymetrix[ha]`, not in
   `[all]`: it brings numba). It wraps sequence-jacobian 1.0 (Auclert, Bardóczy, Rognlie and Straub 2021), phase 1 of
   docs/design/heterogeneous-agents.md, in code only:

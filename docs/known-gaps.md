@@ -106,10 +106,11 @@ blocking you, say so: that is how priorities get set.
 - **Stochastic simulation** draws equation errors (and optionally coefficients) for backward-looking models, and
   shocks for first-order solutions; not yet: nonlinear models with expectations (perfect foresight is one path),
   cross-equation coefficient covariance for systems estimated jointly, or targets with first-order draws.
-- **ARMA errors with GARCH variance** take normal or t errors (not skewed-t or GED), by conditional likelihood (the
-  first p periods conditioned on). Dynamic forecasts with regressors that depend on the dependent variable other
-  than as lags of the left-hand side (`y ~ d(y)[-1]`) have no standard errors; stochastic simulation of the equation
-  as a model gives them.
+- **ARMA errors with GARCH variance** are estimated by conditional likelihood (the first p periods conditioned on),
+  natively only (not through arch). Beyond one step ahead, the bands of GARCH forecasts with t, skewed-t or GED
+  errors take the one-step distribution's quantiles, though the multi-step errors are mixtures. Dynamic forecasts
+  with regressors that depend on the dependent variable other than as lags of the left-hand side (`y ~ d(y)[-1]`)
+  have no standard errors; stochastic simulation of the equation as a model gives them.
 - **Distribution and moving-window functions:** no other families (Weibull, negative binomial, noncentral t,
   chi-squared or F). No derivatives in the degrees of freedom of t, chi-squared and F, the shape parameters of gamma
   and beta, or a binomial's n: linearising a model in one of those (or estimating it by a method that needs that
@@ -446,8 +447,9 @@ blocking you, say so: that is how priorities get set.
   multiplier bootstrap; the multiplier not for the t copula, nor with Kendall's tau for more than two series, and
   conservative in small samples: 1.5% rejections at 5% for Gumbel with 200 observations) and, for vines, the
   Rosenblatt-transform ECP2 one (not the Kendall-process, White or Breymann tests); in more than two dimensions the
-  Gaussian and t CDFs are by quasi-Monte Carlo (about 1e-5). No skewed-t GARCH errors (skewed-t margins are fitted to
-  the residuals of a normal or t GARCH).
+  Gaussian and t CDFs are by quasi-Monte Carlo (about 1e-5). With `garch=True` the margins' GARCH(1,1) has normal or
+  t errors: skewed-t margins are fitted to its standardised residuals afterwards, not estimated with the GARCH, though
+  `GARCH(dist="skewt")` itself is available for single equations.
 - **Simulated critical values.** The Im-Pesaran-Shin, Pedroni and Westerlund moments and the CIPS critical values are
   simulated for each panel rather than read from published tables, so results differ from other
   packages by simulation error (reported with the result; typically under 0.02).
