@@ -124,7 +124,7 @@ def test_clusters_and_the_seed():
         assert np.isin(gid, held).sum() == forest.in_half[b_].sum()
 
 
-def test_a_forest_learner_and_the_summary(binary_fit):
+def test_a_forest_learner_and_the_summary():
     data, _ = _data(n=500, seed=6)
     fit = causal_forest(data, "y", "d", MODIFIERS, trees=50, learner="forest", folds=3, seed=1)
     assert "random forest" in next(iter(fit.learners.values()))
