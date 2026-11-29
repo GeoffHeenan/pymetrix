@@ -174,10 +174,25 @@ class FittedEquation(BackendResult):
         return str(self.summary())
 
     def _rhs(self) -> Expr:
+        """The right-hand side with its coefficients as parameters: without C() dummies and fe() effects (``_effects``)."""
         eq = self.equation
-        if eq.fixed_effects or eq.categoricals:
-            raise NotImplementedError("prediction with fe() or C() terms is not supported yet")
         return eq.rhs if eq.form == "explicit" else eq.linear_rhs()
+
+    def _effects(self, data: Dataset, rows: np.ndarray, unseen: str = "nan") -> tuple[dict[str, pd.Series], pd.Series | None]:
+        """The C() dummies by coefficient name, over ``data``'s rows, and the sum of the fe() effects (None without
+        fe()), from the levels the fit stored. A C() level the fit did not see, in ``rows``, is an error; an fe()
+        level it did not see gives a missing value (``unseen="nan"``) or an error (``unseen="raise"``)."""
+        from .forecast_paths import effects
+
+        return effects(self, data, rows, unseen)
+
+    def _point(self, data: Dataset, values: Mapping[str, float], rows: np.ndarray, unseen: str = "nan") -> pd.Series:
+        """The right-hand side over ``data``'s rows: the coefficients' part, the C() dummies' and the fe() effects'."""
+        out = self._over(data, evaluate(self._rhs(), data.lagged, values))
+        dummies, fixed = self._effects(data, rows, unseen)
+        for name, column in dummies.items():
+            out = out + values[name] * column
+        return out if fixed is None else out + fixed
 
     def _over(self, data: Dataset, value: Any) -> pd.Series:
         return value if isinstance(value, pd.Series) else pd.Series(value, index=data.frame.index, dtype=float)
@@ -201,10 +216,15 @@ class FittedEquation(BackendResult):
         span: tuple[Any, Any] | None = None,
         dynamic: bool = False,
         kind: Literal["response", "index"] = "response",
+        unseen: Literal["nan", "raise"] = "nan",
     ) -> pd.Series:
         """Static: fitted values of the left-hand side (for Logit/Probit/Poisson, the
         probability or mean unless ``kind="index"``). Dynamic: simulate the target variable.
-        With ARMA errors or GARCH variance: the forecast mean of the left-hand side."""
+        With ARMA errors or GARCH variance: the forecast mean of the left-hand side.
+
+        ``C()`` and ``fe()`` terms use the levels the fit saw: a ``C()`` level it did not see is an error, and a
+        fixed effect's level it did not see gives a missing prediction (``unseen="nan"``) or an error
+        (``unseen="raise"``)."""
         if self.equation.has_error_model:
             if span is None:
                 raise SpecificationError("give the span to predict over")
@@ -218,21 +238,49 @@ class FittedEquation(BackendResult):
         if dynamic:
             from ..models import Model
 
+            if self.equation.fixed_effects or self.equation.categoricals:  # not in models: the path computed here
+                from .forecast_paths import linear_path
+
+                return linear_path(self, data, span, unseen)[0].rename("predicted")
             target = self.equation.require_dependent()
             solution = Model([self]).solve(data, span=span)
             return solution[target][solution.sample_mask(span)]
-        out = self._over(data, evaluate(self._rhs(), data.lagged, self.params.as_dict()))
+        out = self._point(data, self.params.as_dict(), data.sample_mask(span), unseen)
         if kind == "response":
             out = pd.Series(self.equation.family.mean(out.to_numpy()), index=out.index)
         return out[data.sample_mask(span)].rename("predicted")
 
     @api()
-    def forecast(self, data: Dataset, span: tuple[Any, Any], dynamic: bool = False, alpha: float = 0.05) -> Dataset:
+    def forecast(
+        self,
+        data: Dataset,
+        span: tuple[Any, Any],
+        dynamic: bool = False,
+        alpha: float = 0.05,
+        uncertainty: Literal["auto", "analytic", "simulation"] = "auto",
+        draws: int | None = None,
+        seed: int | None = None,
+        errors: Literal["normal", "bootstrap"] = "normal",
+        coefficients: bool = True,
+        unseen: Literal["nan", "raise"] = "nan",
+    ) -> Dataset:
         """Forecasts of the left-hand side with standard errors and a (1 - alpha) interval.
 
-        Static forecasts use actual lagged values; their standard errors include
-        residual and parameter uncertainty. Dynamic forecasts simulate the target
-        variable; their standard errors need stochastic simulation (stage 2) and are NaN.
+        Static forecasts use actual lagged values; their standard errors include residual and parameter uncertainty
+        (``coefficients=False``: residual only). Dynamic forecasts use their own earlier forecasts of the target
+        variable. Their standard errors are analytic where the equation is linear in the target's lags (``y ~ y[-1] +
+        y[-2] + x``, a single time series): the shocks through the moving-average weights of the lag polynomial, and
+        the coefficients' uncertainty by the delta method along the forecast path (``coefficients=False``: the
+        shocks only, as statsmodels' ``AutoReg`` and ``ARIMA`` give). Otherwise (a transformed left-hand side such
+        as ``dlog(c)``, a nonlinear function of a lag, explicit form) they come from a stochastic simulation of the
+        equation as a one-equation model (``Model.solve(draws=...)``): ``draws`` paths (1,000 unless given), errors
+        drawn ``"normal"`` or ``"bootstrap"`` (the residuals resampled), and with ``coefficients`` the coefficients
+        drawn once a path; the interval is then the draws' quantiles, and ``seed`` makes them reproducible.
+        ``uncertainty`` chooses: ``"auto"`` (analytic where it can be), ``"analytic"`` or ``"simulation"``.
+
+        ``C()`` and ``fe()`` terms use the levels the fit saw: an unseen ``C()`` level is an error, an unseen fixed
+        effect's level gives a missing forecast (``unseen="nan"``) or an error (``unseen="raise"``); the fixed
+        effects are taken as known (their estimation error is not in the standard errors).
         """
         from ..data import Dataset
         from .families import Gaussian
@@ -243,26 +291,32 @@ class FittedEquation(BackendResult):
             return forecast(self, data, span, dynamic, alpha)
         if not isinstance(self.equation.family, Gaussian):
             raise SpecificationError("use predict() for Logit, Probit and Poisson equations")
+        if uncertainty not in ("auto", "analytic", "simulation"):
+            raise SpecificationError("uncertainty must be 'auto', 'analytic' or 'simulation'")
         mask = data.sample_mask(span)
-        if dynamic:
-            point = self.predict(data, span, dynamic=True)
-            se = pd.Series(np.nan, index=point.index)
-        else:
-            rhs = self._rhs()
-            values = self.params.as_dict()
-            point = self._over(data, evaluate(rhs, data.lagged, values))[mask]
-            G = np.column_stack([
-                np.broadcast_to(self._over(data, evaluate(diff(rhs, Coef(n)), data.lagged, values))[mask].to_numpy(), (int(mask.sum()),))
-                for n in self.params.names
-            ])
-            cov = self.params.cov if self.params.cov is not None else np.zeros((len(self.params), len(self.params)))
-            s2 = self.stats.get("se_regression", 0.0) ** 2
-            se = pd.Series(np.sqrt(s2 + np.einsum("ij,jk,ik->i", G, cov, G)), index=point.index)
         df = self.stats.get("df_resid")
         z = sps.t.ppf(1 - alpha / 2, df) if df else sps.norm.ppf(1 - alpha / 2)
+        if dynamic:
+            from .forecast_paths import dynamic_forecast
+
+            frame = dynamic_forecast(self, data, span, alpha, z, uncertainty, draws, seed, errors, coefficients, unseen)
+            frame["actual"] = data[self.equation.require_dependent()].reindex(frame.index)
+            return Dataset(frame, data.axes)
+        rhs = self._rhs()
+        values = self.params.as_dict()
+        point = self._point(data, values, mask, unseen)[mask]
+        dummies, _ = self._effects(data, mask, unseen)
+        n = int(mask.sum())
+        G = np.column_stack([
+            dummies[p][mask].to_numpy(float) if p in dummies
+            else np.broadcast_to(self._over(data, evaluate(diff(rhs, Coef(p)), data.lagged, values))[mask].to_numpy(), (n,))
+            for p in self.params.names
+        ])
+        cov = self.params.cov if self.params.cov is not None and coefficients else np.zeros((len(self.params), len(self.params)))
+        s2 = self.stats.get("se_regression", 0.0) ** 2
+        se = pd.Series(np.sqrt(s2 + np.einsum("ij,jk,ik->i", G, cov, G)), index=point.index)
         frame = pd.DataFrame({"forecast": point, "se": se, "lower": point - z * se, "upper": point + z * se})
-        actual = self._over(data, evaluate(self.equation.lhs, data.lagged)) if not dynamic else data[self.equation.require_dependent()]
-        frame["actual"] = actual.reindex(frame.index)
+        frame["actual"] = self._over(data, evaluate(self.equation.lhs, data.lagged)).reindex(frame.index)
         return Dataset(frame, data.axes)
 
     # tests

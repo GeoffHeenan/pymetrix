@@ -209,14 +209,41 @@ def test_backtest_densities_are_scored_from_the_forecasts(macro, backtests):
     assert scores.loc[("y", 1), "CRPS"] == pytest.approx(sub["crps"].mean()) and scores.loc[("y", 1), "n"] == len(sub)
 
 
-def test_dynamic_equations_without_standard_errors_have_no_density(macro):
+def test_dynamic_equation_forecasts_have_densities(macro):
+    """A dynamic forecast from a regression with a lagged target has standard errors (analytic, linear in its lags),
+    so its backtest scores densities as normals with them."""
+    from pymetrix.stats.density import crps_normal
+
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         dyn = backtest(Equation("c ~ c[-1] + y").fit(macro), macro, ("2020Q1", "2021Q4"), horizon=2, label="dyn")
+    assert dyn.errors["density"].eq("normal").all() and not dyn.density_scores().empty
+    row = dyn.errors[(dyn.errors["origin"] == "2020Q3") & (dyn.errors["horizon"] == 2)].iloc[0]
+    fc = Equation("c ~ c[-1] + y").fit(macro, span=("2000Q2", "2020Q3")).forecast(macro, ("2020Q4", "2021Q1"), dynamic=True)
+    assert row["sd"] == pytest.approx(fc["se"].iloc[1])
+    assert row["crps"] == pytest.approx(crps_normal(row["actual"], row["forecast"], row["sd"]))
+    assert dyn.losses("c", 1, "crps").notna().all()
+    assert "Density scores" in [t for t, _ in __import__("pymetrix.views", fromlist=["x"]).view_sections(dyn)]
+
+
+def test_backtests_without_standard_errors_have_no_density(macro):
+    from pymetrix.forecasting import backtest
+
+    def no_se(d, origin):
+        fit = Equation("c ~ c[-1] + y").fit(d, span=(None, str(origin)))
+
+        class Plain:  # a forecast without standard errors
+            dependent = "c"
+
+            def forecast(self, data, span):
+                return Dataset(fit.forecast(data, span, dynamic=True).frame[["forecast"]], data.axes)
+
+        return Plain()
+
+    dyn = backtest(no_se, macro, ("2020Q1", "2020Q4"), horizon=2, label="plain")
     assert dyn.errors["density"].eq("").all() and dyn.density_scores().empty
     with pytest.raises(SpecificationError, match="no densities"):
         dyn.losses("c", 1, "crps")
-    assert "Density scores" not in [t for t, _ in __import__("pymetrix.views", fromlist=["x"]).view_sections(dyn)]
 
 
 def test_backtest_tests_and_comparisons(backtests):
