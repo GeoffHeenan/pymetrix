@@ -21,6 +21,10 @@ The repository is public, so its standard GitHub-hosted runners are free.
 | push to `main`; pull request; Run workflow with scope `linux` (the default); weekly (Mondays) | full on Linux (Python 3.11 and 3.13) and macOS (3.13), oldest supported versions, installed wheel on Linux, no extras (3.13) |
 | Run workflow with scope `release` | full on Linux (3.11, 3.12, 3.13), macOS (3.13) and Windows (3.11), installed wheel on Linux, Windows and macOS, no extras (3.11, 3.13), oldest supported versions |
 
+Branches merged into `main` are deleted by `branch-cleanup.yml`, on Mondays and by hand (Actions → branch cleanup → Run
+workflow; tick "dry run" to see the list first): only a branch with no commit that `main` lacks, no open pull request
+and no commit in the last two days, never `main`, a protected branch or a tag.
+
 The R comparison for TRAMO-SEATS (`jdemetra-reference.yml`, against rjd3tramoseats) runs weekly and on demand, and on
 a pull request only when it touches `packages/pymetrix-seasonal/`, the core modules the plugin builds on
 (`seasonal.py`, `jdemetra.py`, `extension.py`) or the workflow itself. Start it on the release commit along with the

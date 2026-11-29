@@ -1,0 +1,49 @@
+# Deletes branches already merged into main: a branch is deleted only when it has no commit that main lacks (GitHub's
+# compare says "identical" or "behind"), so no work is lost. Kept: main, protected branches, branches with an open pull
+# request, and branches whose last commit is under two days old (one just pushed for CI, say). Tags are never touched.
+# Weekly, and by hand (Actions > branch cleanup > Run workflow), where "dry run" lists what it would delete.
+name: branch cleanup
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"  # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "List the branches it would delete, and delete none"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: branch-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete branches merged into main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d '2 days ago' +%s)
+          open=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[].head.ref' | sort -u)
+          gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[] | [.name, (.protected|tostring), .commit.sha] | @tsv' |
+          while IFS=$'\t' read -r name protected sha; do
+            if [ "$name" = "$DEFAULT" ] || [ "$protected" = "true" ]; then continue; fi
+            if grep -qxF "$name" <<<"$open"; then echo "keep $name: an open pull request"; continue; fi
+            status=$(gh api "repos/$REPO/compare/$DEFAULT...$sha" --jq '.status')
+            if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then echo "keep $name: commits $DEFAULT lacks ($status)"; continue; fi
+            when=$(gh api "repos/$REPO/commits/$sha" --jq '.commit.committer.date')
+            if [ "$(date -u -d "$when" +%s)" -gt "$cutoff" ]; then echo "keep $name: last commit $when, under two days"; continue; fi
+            if [ "$DRY_RUN" = "true" ]; then echo "would delete $name (merged into $DEFAULT)"; continue; fi
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$name" --silent && echo "deleted $name"
+          done
