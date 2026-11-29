@@ -12,8 +12,8 @@ Grammar (lowest to highest precedence)::
     unary    := "-" unary | power
     power    := postfix ("^" unary)?          # "**" is accepted for "^"
     postfix  := atom ("[" signed-integer "]")*  # x[-1] lags, x[+1] leads
-    atom     := number | name | name "(" args ")" | "(" expr ")"
-    args     := arg ("," arg)*        arg := expr | "by" "=" name | "seed" "=" integer   # by= groups; seed= seeds draws
+    atom     := number | name | name "(" args ")" | "(" expr ")" | "\"" date "\""   # a date only in pulse("2024Q1") etc.
+    args     := arg ("," arg)*        arg := expr | "by" "=" name | "seed" "=" integer | "decay" "=" number   # by= groups; seed= seeds draws
 
 Names listed in ``params`` become parameters (``Coef``); every other name is
 a variable. ``d``, ``dlog`` and ``pch`` are expanded into primitive
@@ -31,7 +31,8 @@ from collections.abc import Iterable
 
 from .functions import DISTRIBUTIONS, SPECIAL, arity, signature
 from .nodes import (CALENDAR, CENTRED, CHOICES, COMPARISONS, ELEMENTWISE, EXPANDING, GROUPWISE, LOGICAL, MARKERS, MOVING, NA,
-                    PRIMITIVES, RANDOM, BinOp, Call, Coef, Expr, ExpressionError, Level, Name, Neg, Num, window_lead)
+                    INTERVENTIONS, PRIMITIVES, RANDOM, BinOp, Call, Coef, Expr, ExpressionError, Level, Name, Neg, Num, Text,
+                    window_lead)
 
 _TOKEN = re.compile(
     r"""
@@ -39,12 +40,15 @@ _TOKEN = re.compile(
   | (?P<num>(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?)
   | (?P<name>[^\W\d]\w*)            # letters, digits and _, not starting with a digit: α and β too
   | (?P<op>==|!=|<=|>=|\*\*|[-+*/^()\[\],=~<>])
+  | (?P<str>"[^"\n]*"|'[^'\n]*')    # a date, in an intervention: pulse("2024Q1")
     """,
     re.VERBOSE,
 )
 
 _FUNCTIONS = sorted(PRIMITIVES | MARKERS | GROUPWISE | {"d", "dlog", "pch"} | set(DISTRIBUTIONS) | SPECIAL | set(MOVING) | set(EXPANDING)
-                    | set(CHOICES) | CALENDAR | set(RANDOM))
+                    | set(CHOICES) | CALENDAR | set(RANDOM) | set(INTERVENTIONS))
+_INTERVENTION_SHAPES = {"pulse": 'pulse("2024Q1")', "ramp": 'ramp("2024Q1") or ramp("2024Q1", "2024Q4")',
+                        "temporary": 'temporary("2024Q1", decay=0.7)', "seasonal_pulse": 'seasonal_pulse("2024Q1")'}
 
 # other packages' names for functions pymetrix spells differently: the hint after "unknown function"
 _OTHER_NAMES = {"diff": "d(x) (the first difference; d(x, 2) the second; x - x[-4] over four periods)", "ln": "log(x)",
@@ -230,12 +234,23 @@ class _Parser:
                             if not isinstance(group, Name) or group.lag != 0:
                                 self.error("by= takes an axis or a series name, e.g. by=country", tok)
                             by = group  # type: ignore[assignment]
+                        elif self.peek_keyword("decay"):
+                            if value != "temporary":
+                                self.error(f"{value}() does not take decay=; decay= is the rate of a temporary effect, as in "
+                                           'temporary("2024Q1", decay=0.7)', tok)
+                            self.next()
+                            self.next()
+                            args.append(self.expression())
+                        elif self.peek()[0] == "str" and self.tokens[self.i + 1][:2] in (("op", ","), ("op", ")")):
+                            args.append(Text(self.next()[1][1:-1].strip()))
                         else:
                             args.append(self.expression())
                         if not self.at(","):
                             break
                         self.next()
                 self.expect(")")
+                if any(isinstance(a, Text) for a in args):
+                    return self.intervention(value, args, tok)
                 if seed is not None and value not in RANDOM:
                     self.error(f"{value}() does not take seed=; seed= seeds random draws, as in normrnd(seed=1)", tok)
                 if value in RANDOM:
@@ -248,8 +263,40 @@ class _Parser:
             node = self.expression()
             self.expect(")")
             return BinOp(node.op, node.left, node.right, grouped=True) if isinstance(node, BinOp) else node
+        if kind == "str":
+            self.error(f"a date in quotes ({value}) is the argument of an intervention, as in pulse({value}), step({value}) "
+                       f"or temporary({value}, decay=0.7)", tok)
         self.error("expected a number, a name or '('", tok)
         raise AssertionError  # unreachable
+
+    def intervention(self, fn: str, args: list[Expr], tok: Token) -> Expr:
+        """``pulse("2024Q1")``, ``step("2024Q1")``, ``ramp(start[, end])``, ``temporary(date, decay=d)``,
+        ``seasonal_pulse(date)``: a date in quotes first (and ``ramp``'s end), then ``temporary``'s decay, a number."""
+        if fn == "step":
+            low, high = 1, 1
+        elif fn in INTERVENTIONS:
+            low, high = INTERVENTIONS[fn]
+        else:
+            self.error(f"{fn}() does not take a date in quotes; the interventions do: "
+                       + ", ".join([*_INTERVENTION_SHAPES.values(), 'step("2024Q1")']), tok)
+            raise AssertionError  # unreachable
+        shape = 'step("2024Q1"), 1 from that period on' if fn == "step" else _INTERVENTION_SHAPES[fn]
+        if not low <= len(args) <= high or not isinstance(args[0], Text):
+            self.error(f"{fn}() takes {shape}", tok)
+        dates = [a for a in args if isinstance(a, Text)]
+        if fn == "temporary":
+            decay = args[1]
+            decay = Num(-decay.operand.value) if isinstance(decay, Neg) and isinstance(decay.operand, Num) else decay
+            if not isinstance(decay, Num) or not -1 <= decay.value <= 1:
+                self.error("temporary(date, decay=d): the decay d is a number from -1 to 1 (0.7: the effect falls by 30% "
+                           "a period)", tok)
+            return Call(fn, (args[0], decay))
+        if len(dates) != len(args):
+            self.error(f"{fn}() takes {shape}", tok)
+        for d in dates:
+            if not d.id:
+                self.error(f"{fn}(): the date in quotes is empty", tok)
+        return Call(fn, tuple(args))
 
     def random(self, fn: str, args: list[Expr], seed: int | None, tok: Token) -> Expr:
         """``normrnd(mu, sigma, seed=s)``, ``unifrnd(a, b, seed=s)``: stored with the defaults filled in and the seed last."""
@@ -356,6 +403,8 @@ class _Parser:
             if len(args) != 1 or not isinstance(args[0], Name) or args[0].lag != 0:
                 self.error(f"{fn}() takes one variable name", tok)
             return Call(fn, (args[0],))
+        if fn in INTERVENTIONS:
+            self.error(f"{fn}() takes a date in quotes: {_INTERVENTION_SHAPES[fn]}", tok)
         hint = _suggestion(fn)  # a likely name: that alone (the list of every function buried it in an error box)
         self.error(f"unknown function {fn!r}{hint}" if hint else f"unknown function {fn!r} (known: {', '.join(_FUNCTIONS)})", tok)
         raise AssertionError  # unreachable

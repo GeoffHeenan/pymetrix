@@ -248,9 +248,9 @@ def _no_expanding(eq: Any, symbolic: Expr) -> None:
     from ..expr.nodes import EXPANDING
     from .solvers import ModelError
 
-    from ..expr.nodes import DATA_ONLY
+    from ..expr.nodes import row_function
 
-    rows = sorted({n.fn for n in symbolic.walk() if isinstance(n, Call) and n.fn in DATA_ONLY})
+    rows = sorted({n.fn for n in symbolic.walk() if row_function(n)})
     if rows:
         raise ModelError(f"{eq.text!r} uses {', '.join(f + '()' for f in rows)}, a function of the data's rows (their dates, "
                          "or random draws): a model has no rows to take them from; make it a series of the data first "
