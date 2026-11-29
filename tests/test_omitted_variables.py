@@ -33,12 +33,12 @@ def test_matches_statsmodels_compare_tests(mroz):
     _, X1 = _sm(mroz, ["educ", "exper", "expersq", "kidslt6"])
     r, u = sm.OLS(y, X0).fit(), sm.OLS(y, X1).fit()
     F, F_p, _ = u.compare_f_test(r)
-    lr = u.compare_lr_test(r)
+    lr_stat, lr_p, _ = u.compare_lr_test(r)[:3]  # a tuple on statsmodels 0.14, a result (that also unpacks) later
     lm, lm_p, _ = u.compare_lm_test(r)
     assert res.statistic == pytest.approx(F, rel=1e-10) and res.p_value == pytest.approx(F_p, rel=1e-8)
     assert res.df == (2, 423) and res.distribution == "F"
-    assert res.details["LR"] == pytest.approx(lr.statistic, rel=1e-10)
-    assert res.details["LR p-value"] == pytest.approx(lr.pvalue, rel=1e-8)
+    assert res.details["LR"] == pytest.approx(lr_stat, rel=1e-10)
+    assert res.details["LR p-value"] == pytest.approx(lr_p, rel=1e-8)
     assert res.details["LM (n R-squared)"] == pytest.approx(lm, rel=1e-10)
     assert res.details["LM p-value"] == pytest.approx(lm_p, rel=1e-8)
     assert res.details["Wald (chi-squared)"] == pytest.approx(2 * F, rel=1e-10)
