@@ -442,6 +442,11 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "News": _news,
     "NowcastDensity": lambda: (lambda mq: __import__("pymetrix").Bridge("gy ~ gr + pmi").fit(mq[1], mq[0]).nowcast_density(
         mq[1].select(span=("2010Q1", "2018Q4")), mq[0].select(span=("2010-01", "2019-01"))))(_monthly_quarterly()),
+    "NowcastBacktest": lambda: (lambda mq: __import__("pymetrix").nowcast_backtest(
+        __import__("pymetrix").Bridge("gy ~ gr + pmi"), mq[1], mq[0], "gy", quarters=("2018Q2", "2018Q4"), days=(-60, 20), step=20))(_monthly_quarterly()),
+    "NowcastTracking": lambda: (lambda mq: __import__("pymetrix").nowcast_tracking(
+        __import__("pymetrix").DynamicFactor(monthly=["gr", "pmi"], quarterly=["gy"]), mq[1], mq[0], "gy", "2018Q4", days=(-60, 0), step=30,
+        groups={"surveys": ["pmi"]}))(_monthly_quarterly()),
     "Validation": lambda: _macro().validate(),
     "ndarray": lambda: np.arange(12.0).reshape(3, 4),
     "Selection": lambda: _session_with_loops()["spend"],

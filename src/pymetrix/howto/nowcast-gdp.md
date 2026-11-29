@@ -87,9 +87,9 @@ april.nowcast_density("gy")                       # standard error 2.66, interva
   estimated model; the estimation error of the loadings and the VAR is not in it. Out of sample the nowcast errs by
   more: check the band's coverage over past quarters before quoting it.
 - **One nowcast is not a record.** How good the model is shows only over many quarters, made each time with the data
-  known on the day. A nowcast backtest by release day and a tracking chart of the nowcast and its news through the
-  quarter are coming; until then, loop over days with `as_of`, `update` and `nowcast_density`, and score each
-  quarter with `crps` and `log_score` against the outturn.
+  known on the day: `nowcast_backtest` (Estimate → Mixed frequency → Nowcast backtest by release day…) scores the
+  model by days from the quarter's end against a benchmark, and `nowcast_tracking` (Track a nowcast…) follows one
+  quarter's nowcast with the news of each release.
 - **Values are removed, not revised.** `as_of` drops what was not yet published; earlier vintages of revised data
   come from the provider (File → Load from connector…, Vintage).
 - **The sample starts when every monthly series has data.** A series with a short history cuts everyone's. Tick Keep

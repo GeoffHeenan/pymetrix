@@ -1663,6 +1663,38 @@ def _register_choice_and_survival() -> None:
 _register_choice_and_survival()
 
 
+def _register_nowcast_evaluation() -> None:
+    """Nowcast backtests by release day and nowcast tracking (pymetrix.nowcast_backtest, pymetrix.nowcast_tracking)."""
+    from .nowcast_backtest import NowcastBacktest
+    from .nowcast_tracking import NowcastTracking
+
+    @register_view(NowcastBacktest)
+    def _(obj: NowcastBacktest) -> list[Section]:
+        out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot), ("Accuracy", obj.accuracy())]
+        if obj.benchmark_label:
+            out.append(("Against the benchmark", obj.compare()))
+        frame = obj.nowcasts.copy()
+        frame["date"], frame["quarter"] = frame["date"].dt.strftime("%Y-%m-%d"), frame["quarter"].astype(str)
+        table = obj.table()
+        table.columns = [str(c) for c in table.columns]
+        return [*out, ("By quarter", _frame_table(table, "Each quarter's nowcast by days from its end")),
+                ("Nowcasts", Table.from_frame(frame.set_index("date"), "Nowcasts and errors, by target quarter and day")), *_provenance(obj)]
+
+    @register_view(NowcastTracking)
+    def _(obj: NowcastTracking) -> list[Section]:
+        contributions = obj.contributions()
+        contributions.index = contributions.index.astype(str)
+        out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot),
+                              *[("Cumulative news", f) for _, f in _figure(lambda: obj.plot(cumulative=True))],
+                              ("Contributions", _frame_table(contributions, "The change in the nowcast on each day, by part"))]
+        if len(obj.news):
+            out.append(("News", obj.news_table()))
+        return [*out, *_provenance(obj)]
+
+
+_register_nowcast_evaluation()
+
+
 # -- plain results of recorded calls (1 November 2026 dialogs: bond measures, Merton at a point, copula portfolio
 # VaR): a dict of numbers as a table of its entries, a tuple of arrays as one table per item ----------------
 

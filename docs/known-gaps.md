@@ -500,8 +500,8 @@ blocking you, say so: that is how priorities get set.
 
 Bridge equations, MIDAS and the mixed-frequency dynamic factor model each give a nowcast with a standard error, an
 interval and density scores against the outturn (`nowcast_density`); the factor model takes block structures and,
-optionally, each series' full history. A nowcast backtest by release day and the tracking chart of a nowcast and its
-news through a quarter are being added. What remains, most useful first (from an audit of the nowcasting workflow
+optionally, each series' full history. `nowcast_backtest` scores nowcasts by release day (pseudo-real-time: the
+data are not revised) and `nowcast_tracking` follows a quarter's nowcast with each release's news. What remains, most useful first (from an audit of the nowcasting workflow
 against central-bank practice):
 
 - **News by release, and revisions by series.** `News` covers one pair of data sets, one target and one period: no

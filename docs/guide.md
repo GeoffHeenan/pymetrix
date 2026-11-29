@@ -1430,13 +1430,37 @@ filled by AR forecasts, by the delta method (exact for a linear equation); the A
 coefficients are taken as known. MIDAS's is least squares' prediction variance for
 U-MIDAS, the delta method for parametric weights, and with AR terms the errors of
 earlier nowcasts carry through. Task page: [Nowcast GDP](../src/pymetrix/howto/nowcast-gdp.md).
-Tracking a nowcast through a quarter and scoring nowcasts by release day are
-coming; until then loop over days with `as_of`, `update` and `nowcast_density`.
+
+Two tools evaluate and follow a nowcast through the quarter:
+
+```python
+bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2019Q1", "2024Q4"),
+                      days=(-180, 30), step=14, reestimate="quarter")      # nowcasts on days around each quarter's end
+bt.scores()             # RMSE, MAE by days from the quarter's end, against an AR(1); Diebold-Mariano per horizon
+bt.plot(); bt.path("2024Q3"); bt.as_backtest()                         # RMSE against the horizon; one quarter's path
+
+track = nowcast_tracking(DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"]), quarterly, monthly,
+                         "gy", "2024Q4", step=7, groups={"surveys": ["pmi"], "real": ["gr", "gip", "gemp"]})
+track.path; track.contributions(); track.news                          # each day's change: news by group, revisions, re-estimation
+track.plot()                                                           # the nowcast as steps over stacked news bars
+```
+
+`nowcast_backtest` rebuilds the data as known on each day of a grid around each target
+quarter's end (`as_of`; a growth rate made with `with_series` is published with its
+level), re-estimates the model (each day, or once a quarter, a year or on the first day
+only, keeping the parameters in between), and records the forecast, nowcast or backcast
+it gives; `workers=` runs the re-estimations in other processes. Any function
+`(low, high) -> nowcasts by quarter` can stand in for the model. The data are not
+revised, so the evaluation is pseudo-real-time. `nowcast_tracking` chains the factor
+model's news from day to day, so every change in the nowcast is accounted for by the
+figures published in between, revisions and, on days the model is re-estimated, the
+new parameters; the parts add up to the change exactly.
+
 Known gaps: [Nowcasting](known-gaps.md#nowcasting).
 **Estimate → Mixed frequency → Bridge equation…** and **Estimate → Mixed frequency → Dynamic factor model (nowcasting)…** in the app,
 and in the same menu the data tools: **Ragged edge…**, **Data as known on a day…**, **Fill the ragged edge…**
-(`known.fill_edge(lags=2)`), **Realign the ragged edge…** (`known.realign()`) and **Combine nowcasts…**
-(`nowcast.combine(...)` of bridge and dynamic factor models' nowcasts).
+(`known.fill_edge(lags=2)`), **Realign the ragged edge…** (`known.realign()`), **Combine nowcasts…**
+(`nowcast.combine(...)` of bridge and dynamic factor models' nowcasts), **Nowcast backtest by release day…** and **Track a nowcast…**.
 
 ## Seasonal adjustment
 

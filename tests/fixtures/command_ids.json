@@ -165,6 +165,8 @@
   "pymetrix:fill_edge": 1,
   "pymetrix:realign_edge": 1,
   "pymetrix:combine_nowcasts": 1,
+  "pymetrix:backtest_nowcasts": 1,
+  "pymetrix:track_nowcast": 1,
   "pymetrix:fit_pca": 1,
   "pymetrix:fit_factor_model": 1,
   "pymetrix:shock_decomposition": 1,

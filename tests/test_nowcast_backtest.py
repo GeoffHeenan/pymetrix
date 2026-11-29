@@ -1,0 +1,215 @@
+"""Nowcast backtests by release day and nowcast tracking: pymetrix.nowcast_backtest and pymetrix.nowcast_tracking."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from pymetrix import Bridge, Dataset, DynamicFactor, MIDAS, nowcast_backtest, nowcast_tracking
+from pymetrix.errors import PyMetrixError
+from pymetrix.nowcast import as_of
+from pymetrix.nowcast_backtest import NowcastBacktestError
+
+NAMES = ["gr", "gip", "gemp", "pmi"]
+
+
+@pytest.fixture(scope="module")
+def growth():
+    quarterly = Dataset.example("sample_macro").with_series(gy="400*dlog(y)")
+    monthly = Dataset.example("sample_monthly").with_series(gr="1200*dlog(retail)", gip="1200*dlog(ip)", gemp="1200*dlog(emp)")
+    return quarterly, monthly
+
+
+# the publication lags of the growth rates are their levels': y 30 days, retail 15, ip 45, emp 5
+LAGS = {"gy": 30, "gr": 15, "gip": 45, "gemp": 5}
+
+
+def test_growth_rates_are_published_with_their_levels(growth):
+    from pymetrix.nowcast_backtest import _inherited_lags
+
+    quarterly, monthly = growth
+    assert _inherited_lags(monthly, None) == {k: v for k, v in LAGS.items() if k != "gy"}
+    assert _inherited_lags(quarterly, None)["gy"] == 30
+    # so a backtest with the lags given is the same as one that inherits them
+    a = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), days=(-30, 20), step=25)
+    b = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), days=(-30, 20), step=25, lags=LAGS)
+    pd.testing.assert_frame_equal(a.nowcasts, b.nowcasts)
+
+
+def test_the_factor_model_at_fixed_parameters_is_a_direct_fit(growth):
+    quarterly, monthly = growth
+    spec = DynamicFactor(monthly=NAMES, quarterly=["gy"])
+    bt = nowcast_backtest(spec, quarterly, monthly, "gy", quarters=("2024Q3", "2024Q4"), days=(-60, 20), step=20, reestimate="quarter",
+                          benchmark=None)
+    n = bt.nowcasts
+    assert set(n["stage"]) == {"nowcast", "backcast"}
+    # each day's nowcast is a fit on the data as known on the day the parameters were estimated, updated to that day's data
+    fits = {}
+    for row in n.itertuples():
+        est = row.estimated
+        if est not in fits:
+            fits[est] = spec.fit(as_of(quarterly, est, LAGS), as_of(monthly, est, LAGS))
+        day = row.date
+        if str(day.date()) == est:  # estimated that day: the direct fit itself
+            direct = fits[est]
+        else:
+            direct = fits[est].update(as_of(quarterly, day, LAGS), as_of(monthly, day, LAGS))
+        value = direct.nowcast("gy", through=str(row.quarter if row.quarter > day.to_period("Q") else day.to_period("Q"))).loc[row.quarter]
+        assert row.nowcast == pytest.approx(value, rel=1e-10, abs=1e-10)
+    assert n["estimated"].nunique() >= 2 and (n["date"].dt.strftime("%Y-%m-%d") != n["estimated"]).any()  # both kinds of day checked
+    assert bt.provenance.spec["reestimate"].startswith("re-estimated on the first day of each quarter")
+
+
+def test_rmse_by_horizon_by_hand(growth):
+    from pymetrix import diebold_mariano
+
+    quarterly, monthly = growth
+    bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2023Q1", "2024Q4"), days=(-90, 20), step=30,
+                          reestimate="quarter")
+    n = bt.nowcasts
+    actual = quarterly.frame["gy"]
+    np.testing.assert_allclose(n["actual"], [actual[q] for q in n["quarter"]])
+    np.testing.assert_allclose(n["error"], n["actual"] - n["nowcast"])
+    scores = bt.scores()
+    for d, row in scores.iterrows():
+        e = n.loc[n["days"] == d, "error"].to_numpy()
+        b = n.loc[n["days"] == d, "benchmark error"].to_numpy()
+        assert row["n"] == len(e) == 8
+        assert row["RMSE"] == pytest.approx(np.sqrt(np.mean(e**2)), rel=1e-12)
+        assert row["MAE"] == pytest.approx(np.mean(np.abs(e)), rel=1e-12)
+        assert row["benchmark RMSE"] == pytest.approx(np.sqrt(np.mean(b**2)), rel=1e-12)
+        assert row["relative RMSE"] == pytest.approx(np.sqrt(np.mean(e**2)) / np.sqrt(np.mean(b**2)), rel=1e-12)
+        test = diebold_mariano(e, b, 1)
+        assert row["DM"] == pytest.approx(test.statistic) and row["DM p-value"] == pytest.approx(test.p_value)
+    assert list(scores.index) == [-90, -60, -30, 0] and scores.loc[0, "stage"] == "nowcast"  # day 30: the figure is out (lag 30)
+    # the AR(1) benchmark as known on a day, by hand
+    row = n.iloc[0]
+    y = as_of(quarterly, row.date, LAGS).frame["gy"].dropna()
+    X = np.column_stack([np.ones(len(y) - 1), y.to_numpy()[:-1]])
+    c, phi = np.linalg.lstsq(X, y.to_numpy()[1:], rcond=None)[0]
+    path, value = y.iloc[-1], None
+    for _ in range((row.quarter - y.index[-1]).n):
+        path = c + phi * path
+    assert row.benchmark == pytest.approx(path, rel=1e-10)
+    # tables, the figure, and the Backtest form for the forecast evaluation tools
+    assert bt.table().shape == (8, 4) and len(bt.path("2024Q4")) == 4
+    assert "Diebold-Mariano" in str(bt.compare()) and "Nowcast accuracy" in str(bt.accuracy())
+    pytest.importorskip("matplotlib")
+    assert bt.plot().panels[0].xlabel == "days from the end of the quarter"
+    as_bt = bt.as_backtest()
+    assert as_bt.scores().loc[("gy", -30), "RMSE"] == pytest.approx(scores.loc[-30, "RMSE"])
+
+
+def test_errors_fall_as_the_quarter_ends(growth):
+    quarterly, monthly = growth
+    bt = nowcast_backtest(Bridge("gy ~ gr + gip + pmi"), quarterly, monthly, "gy", quarters=("2021Q1", "2024Q4"), days=(-150, 20), step=30,
+                          reestimate="quarter", benchmark="mean")
+    rmse = bt.scores()["RMSE"]
+    assert rmse.loc[rmse.index >= -30].mean() < 0.8 * rmse.loc[rmse.index <= -120].mean()
+    assert rmse.iloc[-1] < bt.scores()["benchmark RMSE"].iloc[-1]  # better than the mean at the end of the quarter
+    assert bt.benchmark_label == "mean"
+
+
+def test_midas_a_function_and_workers(growth):
+    quarterly, monthly = growth
+    midas = nowcast_backtest(MIDAS("gy ~ gr + pmi", lags=6), quarterly, monthly, "gy", quarters=("2024Q3", "2024Q4"), days=(-60, 0), step=30,
+                             benchmark=None)
+    assert len(midas.nowcasts) == 6 and midas.nowcasts["nowcast"].notna().all()
+
+    def mean_of_known(low, high):  # any function of the data as known: here the target's mean, for the next quarters
+        y = low.frame["gy"].dropna()
+        return pd.Series(y.mean(), index=pd.period_range(y.index[-1] + 1, periods=3, freq="Q"))
+
+    own = nowcast_backtest(mean_of_known, quarterly, monthly, "gy", quarters=("2024Q3", "2024Q4"), days=(-60, 0), step=30, benchmark="mean")
+    np.testing.assert_allclose(own.nowcasts["nowcast"], own.nowcasts["benchmark"])
+    bridge = Bridge("gy ~ gr + pmi")
+    one = nowcast_backtest(bridge, quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), days=(-60, 0), step=30, benchmark=None)
+    two = nowcast_backtest(bridge, quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), days=(-60, 0), step=30, benchmark=None, workers=2)
+    pd.testing.assert_frame_equal(one.nowcasts, two.nowcasts)
+    fitted = bridge.fit(quarterly, monthly)  # a fitted model: its specification is used
+    pd.testing.assert_frame_equal(one.nowcasts, nowcast_backtest(fitted, quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), days=(-60, 0),
+                                                                 step=30, benchmark=None).nowcasts)
+
+
+def test_bad_requests(growth):
+    quarterly, monthly = growth
+    bridge = Bridge("gy ~ gr + pmi")
+    with pytest.raises(ValueError, match="no series"):
+        nowcast_backtest(bridge, quarterly, monthly, "gdp", quarters=("2024Q4", "2024Q4"))
+    with pytest.raises(ValueError, match="reestimate"):
+        nowcast_backtest(bridge, quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), reestimate="weekly")
+    with pytest.raises(ValueError, match="from the earlier"):
+        nowcast_backtest(bridge, quarterly, monthly, "gy", quarters=("2024Q4", "2024Q1"))
+    with pytest.raises(NowcastBacktestError, match="no nowcast"):
+        nowcast_backtest(bridge, quarterly, monthly, "gy", quarters=("2024Q1", "2024Q1"), days=(40, 60), step=10)
+    assert issubclass(NowcastBacktestError, PyMetrixError)
+    with pytest.raises(NowcastBacktestError, match="already published"):
+        nowcast_tracking(bridge, quarterly, monthly, "gy", "2024Q1", days=(40, 60))
+
+
+def test_tracking_news_adds_up_to_the_nowcast(growth):
+    quarterly, monthly = growth
+    groups = {"surveys": ["pmi"], "real": ["gr", "gip", "gemp"]}
+    track = nowcast_tracking(DynamicFactor(monthly=NAMES, quarterly=["gy"]), quarterly, monthly, "gy", "2024Q4", days=(-120, 30), step=14,
+                             groups=groups, reestimate="quarter")
+    path = track.path
+    total = path["nowcast"].iloc[-1] - path["nowcast"].iloc[0]
+    parts = track.contributions()
+    assert abs(parts.to_numpy().sum() - total) < 1e-8
+    # day by day: the news of each figure, the revisions and the re-estimation add up to the change
+    np.testing.assert_allclose(path["news"].iloc[1:] + path["revisions"].iloc[1:] + path["re-estimation"].iloc[1:], path["change"].iloc[1:],
+                               atol=1e-8)
+    assert track.discrepancy < 1e-8
+    assert (path["re-estimation"].iloc[1:] != 0).any()  # 2025-01: re-estimated, reported apart
+    news = track.news
+    np.testing.assert_allclose(news.groupby("date")["impact"].sum(), path.loc[sorted(set(news["date"])), "news"], atol=1e-12)
+    assert set(news["group"]) <= {"surveys", "real", "gy"} and set(news.loc[news["series"] == "pmi", "group"]) == {"surveys"}
+    assert list(parts.columns)[:2] == ["surveys", "real"]
+    np.testing.assert_allclose(track.contributions(cumulative=True).sum(axis=1).iloc[-1], total, atol=1e-8)
+    # the first day's nowcast is the direct fit's on the data as known then
+    first = DynamicFactor(monthly=NAMES, quarterly=["gy"]).fit(as_of(quarterly, str(path.index[0]), LAGS), as_of(monthly, str(path.index[0]), LAGS))
+    assert path["nowcast"].iloc[0] == pytest.approx(first.nowcast("gy", through="2024Q4").loc["2024Q4"], rel=1e-8)
+    assert track.actual == pytest.approx(quarterly.frame["gy"].loc["2024Q4"])
+    assert path.index[-1] < pd.Period("2025-01-30", freq="D")  # stops before the figure is out
+    assert "Outturn" in str(track.summary()) and "surveys" in str(track.news_table())
+    pytest.importorskip("matplotlib")
+    figure = track.plot()
+    assert any(getattr(layer, "step", False) for layer in figure.panels[0].layers)
+    assert any(getattr(layer, "stacked", False) for layer in figure.panels[0].layers)
+
+
+def test_tracking_a_bridge_equation(growth):
+    quarterly, monthly = growth
+    track = nowcast_tracking(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", "2024Q4", days=(-60, 30), step=30, reestimate="each")
+    path = track.path
+    np.testing.assert_allclose(path["new data"].iloc[1:] + path["re-estimation"].iloc[1:], path["change"].iloc[1:], atol=1e-10)
+    assert track.news.empty and "new data" in track.contributions().columns
+    with pytest.raises(ValueError, match="two groups"):
+        nowcast_tracking(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", "2024Q4", groups={"a": ["gr"], "b": ["gr"]})
+
+
+def test_dialogs_views_and_projects(growth, tmp_path):
+    from pymetrix.commands import BacktestNowcasts, FitBridge, Session, TrackNowcast
+    from pymetrix.testing import check_project
+    from pymetrix.views import titles
+
+    quarterly, monthly = growth
+    s = Session()
+    s.objects["quarterly"], s.objects["monthly"] = quarterly, monthly
+    check_project(s, FitBridge("gy ~ gr + pmi", low="quarterly", high="monthly"), tmp_path)
+    run = BacktestNowcasts("bridge", "gy", "2024Q3", "2024Q4", low="quarterly", high="monthly", before=60, after=0, step=30, reestimate="once",
+                           benchmark="mean")
+    assert run.validate(s) == []
+    check_project(s, run, tmp_path)
+    assert ("nowcast_bt = nowcast_backtest(bridge, quarterly, monthly, 'gy', ('2024Q3', '2024Q4'), days=(-60, 0), step=30, "
+            "reestimate='once', benchmark='mean')") in s.script()
+    assert titles(s["nowcast_bt"])[:2] in (["Summary", "Graph"], ["Summary", "Accuracy"])
+    track = TrackNowcast("bridge", "gy", "2024Q4", low="quarterly", high="monthly", groups="surveys: pmi; real: gr", before=60, after=30,
+                         step=30)
+    assert track.validate(s) == []
+    check_project(s, track, tmp_path)
+    assert "groups={'surveys': ['pmi'], 'real': ['gr']}" in s.script()
+    assert TrackNowcast("bridge", "gy", "2024Q4", low="quarterly", high="monthly", groups="surveys pmi").validate(s)[0].startswith("write each group")
+    assert BacktestNowcasts("bridge", "gdp", "2024Q1", "2024Q4", low="quarterly", high="monthly").validate(s) == ["no series 'gdp' in quarterly"]
+    assert BacktestNowcasts("quarterly", "gy", "2024Q1", "2024Q4", low="quarterly").validate(s)[0].endswith("dynamic factor model")
+    assert BacktestNowcasts("bridge", "gy", "2024Q1", "24", low="quarterly", high="monthly").validate(s) == [
+        "a quarter is written like 2024Q4, not '24'"]

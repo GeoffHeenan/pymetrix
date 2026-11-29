@@ -1,0 +1,247 @@
+"""Nowcast evaluation dialogs, in Estimate → Mixed frequency after the ragged-edge tools: a backtest of a nowcasting
+model by release day (pymetrix.nowcast_backtest) and the tracking chart of one quarter's nowcast with its news
+(pymetrix.nowcast_tracking)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
+
+from .nowcast import _RELEASE_LAGS_HELP, _datasets, _release_lag_errors, _release_lags
+from .registry import Command, Widget, command
+
+if TYPE_CHECKING:
+    from .session import Session
+
+_TOPICS: tuple[str, ...] = ("nowcast-evaluation", "nowcasting")
+_MODELS = "FittedBridge,FittedMIDAS,FittedDynamicFactor"
+_EXAMPLE = """
+    from pymetrix import Bridge, Dataset, DynamicFactor, nowcast_backtest, nowcast_tracking
+
+    quarterly = Dataset.example("sample_macro").with_series(gy="400*dlog(y)")      # GDP growth, out 30 days after the quarter
+    monthly = Dataset.example("sample_monthly").with_series(gr="1200*dlog(retail)", gip="1200*dlog(ip)", gemp="1200*dlog(emp)")
+"""
+
+
+def _model_errors(session: Session, model: str, target: str, low: str, high: str) -> list[str]:
+    from ..data import Dataset
+    from ..midas import FittedMIDAS
+    from ..nowcast import FittedBridge, FittedDynamicFactor
+
+    if not model:
+        return ["choose the nowcasting model (a bridge equation, MIDAS or a dynamic factor model)"]
+    obj = session.objects.get(model)
+    if obj is None:
+        return [f"no model named {model!r}"]
+    if not isinstance(obj, (FittedBridge, FittedMIDAS, FittedDynamicFactor)):
+        return [f"{model} is not a bridge equation, a MIDAS regression or a dynamic factor model"]
+    errors = _datasets(session, low, high) if low else ["choose the quarterly data, with the series to nowcast"]
+    if errors:
+        return errors
+    data = session.objects[low]
+    if not isinstance(data, Dataset) or target.strip() not in data.names:
+        errors.append(f"no series {target.strip()!r} in {low}" if target.strip() else "name the quarterly series to nowcast, e.g. gy")
+    return errors
+
+
+def _quarter_errors(*texts: str) -> list[str]:
+    import pandas as pd
+
+    errors = []
+    for text in texts:
+        try:
+            pd.Period(text.strip(), freq="Q")
+        except ValueError:
+            errors.append(f"a quarter is written like 2024Q4, not {text!r}")
+    return errors
+
+
+def _day_errors(before: int, after: int, step: int) -> list[str]:
+    errors = [] if step >= 1 else ["days between nowcasts: 1 or more"]
+    if -int(before) > int(after):
+        errors.append("the first day comes before the last: days before the quarter's end and days after it cannot both shrink to nothing")
+    return errors
+
+
+def _all_names(session: Session, *datasets: str) -> list[str]:
+    return [n for d in datasets if d and d in session.objects for n in getattr(session.objects[d], "names", [])]
+
+
+@command(menu="Estimate/Nowcast backtest by release day...")
+@dataclass(frozen=True)
+class BacktestNowcasts(Command):
+    """Evaluate a nowcasting model as it would have performed in real time: each quarter nowcast on days around its
+    end, from the data as known on each day, and the errors by days before or after the quarter's end.
+
+    Every day on the grid (Every … days, from Days before to Days after the end of each quarter), the data are cut to
+    what had been published (each series' publication lag) and the model is re-estimated on them, or its parameters are
+    kept from the last re-estimation. Days before the quarter starts give forecasts, days inside it nowcasts, days
+    after it (before the figure is out) backcasts. The result gives RMSE and MAE by days from the quarter's end, which
+    should fall as the quarter's figures come out, beside a benchmark (an autoregression of the quarterly series, or
+    its mean, as known each day) with a Diebold-Mariano test at each horizon. Values are not revised (a pseudo-real-time
+    evaluation). Weekly days are thorough but slow for a factor model re-estimated each day: nowcast every 14 or 30
+    days, or re-estimate once a quarter.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = _EXAMPLE + """
+    bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2023Q1", "2024Q4"), step=30)
+    print(bt.accuracy())       # RMSE by days from the quarter's end, against an AR(1)
+    bt.plot()
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Summary", "RMSE, MAE and the benchmark's by days from the quarter's end"),
+        ("Graph", "RMSE against the horizon, the model's and the benchmark's"),
+        ("Against the benchmark", "the ratio of RMSEs and Diebold-Mariano's test at each horizon"),
+        ("Nowcasts", "each quarter's nowcast on each day, with the outturn and the error"),
+    )
+    topics: ClassVar[tuple[str, ...]] = _TOPICS
+
+    model: Annotated[str, Widget("object", source=_MODELS, help="a fitted bridge equation, MIDAS regression or dynamic factor model: "
+                                                                "its specification is re-estimated on each day's data")]
+    target: Annotated[str, Widget("text", help="the quarterly series nowcast, e.g. gy")]
+    first: Annotated[str, Widget("period", help="the first quarter to nowcast, e.g. 2019Q1")]
+    last: Annotated[str, Widget("period", help="the last quarter to nowcast, e.g. 2024Q4 (its figure must be in the data to score it)")]
+    low: Annotated[str, Widget("object", source="Dataset", help="the quarterly data with the series nowcast")] = ""
+    high: Annotated[str, Widget("object", source="Dataset", help="the monthly indicators, each with its publication lag")] = "data"
+    before: Annotated[int, Widget("number", min=0, max=730, help="start nowcasting this many days before each quarter's end (180: half a year)")] = 180
+    after: Annotated[int, Widget("number", min=0, max=365, help="and stop this many days after it (or when its figure comes out)")] = 30
+    step: Annotated[int, Widget("number", min=1, max=92, help="days between nowcasts: 7 weekly, 14, 30 about monthly; fewer days run faster")] = 7
+    reestimate: Annotated[Literal["each", "quarter", "year", "once"], Widget("choice", help="when to re-estimate the parameters: on each "
+                                                                                    "day, once a quarter or a year, or only on the first day")] = "each"
+    benchmark: Annotated[Literal["ar", "mean", "none"], Widget("choice", help="what to beat: an AR(1) of the quarterly series, or its mean, "
+                                                                              "as known each day")] = "ar"
+    name: str = "nowcast_bt"
+    release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
+    workers: Annotated[int, Widget("number", min=1, max=64, advanced=True, help="processes to run the re-estimations in at once")] = 1
+
+    def validate(self, session: Session) -> list[str]:
+        errors = _model_errors(session, self.model, self.target, self.low, self.high)
+        if errors:
+            return errors
+        errors = _quarter_errors(self.first, self.last) + _day_errors(self.before, self.after, self.step)
+        return errors + _release_lag_errors(self.release_lags, _all_names(session, self.low, self.high))
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        extra: dict[str, Any] = {}
+        if self.reestimate != "each":
+            extra["reestimate"] = self.reestimate
+        if self.benchmark != "ar":
+            extra["benchmark"] = None if self.benchmark == "none" else self.benchmark
+        if self.release_lags.strip():
+            extra["lags"] = _release_lags(self.release_lags)
+        if self.workers > 1:
+            extra["workers"] = self.workers
+        return make_call("pymetrix:nowcast_backtest", output=self.name, recorded_by=self.command_id, model=Ref(self.model), low=Ref(self.low),
+                         high=Ref(self.high), target=self.target.strip(), quarters=(self.first.strip(), self.last.strip()),
+                         days=(-int(self.before), int(self.after)), step=int(self.step), **extra)
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
+
+def _groups(text: str) -> dict[str, list[str]] | None:
+    """``"surveys: pmi; real: gr gip"`` -> {"surveys": ["pmi"], "real": ["gr", "gip"]}; empty -> None."""
+    out = {}
+    for part in [p for p in text.split(";") if p.strip()]:
+        group, _, members = part.partition(":")
+        out[group.strip()] = [m for m in members.replace(",", " ").split() if m]
+    return out or None
+
+
+def _group_errors(text: str, names: list[str]) -> list[str]:
+    errors, seen = [], {}
+    for part in [p for p in text.split(";") if p.strip()]:
+        group, colon, members = (p.strip() for p in part.partition(":"))
+        series = [m for m in members.replace(",", " ").split() if m]
+        if not colon or not group or not series:
+            errors.append(f"write each group as name: series, e.g. surveys: pmi; real: gr gip; not {part.strip()!r}")
+            continue
+        for s in series:
+            if s not in names:
+                errors.append(f"group {group}: no series {s!r} in the data")
+            elif s in seen:
+                errors.append(f"{s} is in two groups: {seen[s]} and {group}")
+            seen[s] = group
+    return errors
+
+
+@command(menu="Estimate/Track a nowcast...")
+@dataclass(frozen=True)
+class TrackNowcast(Command):
+    """Follow one quarter's nowcast through time: its path day by day, and the new figures that moved it.
+
+    On each day the data are cut to what had been published. A dynamic factor model's change from one day to the next
+    is split into the news of each new figure (the figure less what the model expected, times its weight), shown as
+    stacked bars by series or by group of series (Groups, e.g. surveys: pmi; real: gr gip), the effect of revised
+    figures, and the effect of re-estimating the parameters on the days they are re-estimated; the parts add up to the
+    change exactly. With the parameters estimated once (the default) every change is news. A bridge equation's or a
+    MIDAS regression's change is split into new data and re-estimation. The chart stops when the quarter's figure
+    comes out and shows it as the outturn.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = _EXAMPLE + """
+    dfm = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"])
+    track = nowcast_tracking(dfm, quarterly, monthly, "gy", "2024Q4", step=14, groups={"surveys": ["pmi"], "real": ["gr", "gip", "gemp"]})
+    print(track.contributions())    # each day's change by group
+    track.plot()
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Summary", "the nowcast on each day, its change, and the parts of the change"),
+        ("Graph", "the nowcast as steps over stacked bars of each day's news by group, and the outturn"),
+        ("Cumulative news", "the news added up since the first day, against the nowcast's change"),
+        ("News", "each new figure: its group, what was expected, the news, its weight and impact"),
+    )
+    topics: ClassVar[tuple[str, ...]] = _TOPICS
+
+    model: Annotated[str, Widget("object", source=_MODELS, help="a fitted dynamic factor model (news figure by figure), bridge equation or "
+                                                                "MIDAS regression")]
+    target: Annotated[str, Widget("text", help="the quarterly series nowcast, e.g. gy")]
+    quarter: Annotated[str, Widget("period", help="the quarter to follow, e.g. 2024Q4")]
+    low: Annotated[str, Widget("object", source="Dataset", help="the quarterly data with the series nowcast")] = ""
+    high: Annotated[str, Widget("object", source="Dataset", help="the monthly indicators, each with its publication lag")] = "data"
+    groups: Annotated[str, Widget("text", help="name: series for each group, e.g. surveys: pmi; real: gr gip; empty = each series alone")] = ""
+    before: Annotated[int, Widget("number", min=0, max=730, help="start this many days before the quarter's end (180: half a year)")] = 180
+    after: Annotated[int, Widget("number", min=0, max=365, help="and stop this many days after it, or when its figure comes out")] = 30
+    step: Annotated[int, Widget("number", min=1, max=92, help="days between nowcasts: 7 weekly")] = 7
+    reestimate: Annotated[Literal["once", "quarter", "year", "each"], Widget("choice", help="when to re-estimate: only on the first day (every "
+                                                                                    "change is then news), once a quarter or a year, or each day")] = "once"
+    name: str = "tracking"
+    release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
+
+    def validate(self, session: Session) -> list[str]:
+        errors = _model_errors(session, self.model, self.target, self.low, self.high)
+        if errors:
+            return errors
+        names = _all_names(session, self.low, self.high)
+        return (_quarter_errors(self.quarter) + _day_errors(self.before, self.after, self.step) + _group_errors(self.groups, names)
+                + _release_lag_errors(self.release_lags, names))
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        extra: dict[str, Any] = {}
+        if _groups(self.groups):
+            extra["groups"] = _groups(self.groups)
+        if self.reestimate != "once":
+            extra["reestimate"] = self.reestimate
+        if self.release_lags.strip():
+            extra["lags"] = _release_lags(self.release_lags)
+        return make_call("pymetrix:nowcast_tracking", output=self.name, recorded_by=self.command_id, model=Ref(self.model), low=Ref(self.low),
+                         high=Ref(self.high), target=self.target.strip(), quarter=self.quarter.strip(),
+                         days=(-int(self.before), int(self.after)), step=int(self.step), **extra)
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
