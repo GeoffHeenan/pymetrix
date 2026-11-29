@@ -355,6 +355,10 @@ class DurationCurves:
                        Panel(tuple(haz), title="Hazard", ylabel="hazard", xlabel=self.duration, legend=False)), columns=2)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
+        if view is not None:
+            from .views import _views_to_frame
+
+            return _views_to_frame(self, view)
         return self.table
 
     def __repr__(self) -> str:

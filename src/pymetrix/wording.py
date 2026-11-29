@@ -807,7 +807,7 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "FitKaplanMeier": {"entry": "Entry time", "duration": "Duration (time to event)", "event": "Event indicator (1 = event)", "strata": "Strata", "interval": "Interval scale", "bands": "Simultaneous bands (Hall-Wellner)"},
     "FitCoxPH": {"ties": "Tied event times", "entry": "Entry time", "duration": "Duration (time to event)", "event": "Event indicator (1 = event)", "strata": "Strata",
                  "id": "Subject (spells)"},
-    "CoxCurves": {"fit": "Cox model", "at": "Profiles", "interval": "Interval scale"},
+    "CoxCurves": {"fit": "Estimated proportional hazards model", "at": "Profiles", "interval": "Interval scale"},
     "FitDurationModel": {"duration": "Duration (time to event)", "event": "Event indicator (1 = event)", "regressors": "Regressors",
                          "dist": "Distribution", "form": "Form (AFT or PH)", "entry": "Entry time"},
     "FitCumulativeIncidence": {"duration": "Duration (time to event)", "event": "Cause of the event (0 = censored)", "group": "Group",
