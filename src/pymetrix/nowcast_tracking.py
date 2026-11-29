@@ -57,7 +57,7 @@ class NowcastTracking:
     nowcast, backcast). ``news``: one row per new figure (day, period, series, group, observed, expected, news, weight,
     impact). ``actual``: the outturn in the data given (NaN if not yet known)."""
 
-    target: str
+    variable: str
     quarter: str
     path: pd.DataFrame
     news: pd.DataFrame
@@ -109,7 +109,7 @@ class NowcastTracking:
         p = self.path
         rows = [[str(d), r["stage"], r["nowcast"], r["change"], *[r[c] for c in self._path_parts()]] for d, r in p.iterrows()]
         first, last = p["nowcast"].iloc[0], p["nowcast"].iloc[-1]
-        notes = [f"{self.target} for {self.quarter}: {first:.4g} on {p.index[0]}, {last:.4g} on {p.index[-1]} "
+        notes = [f"{self.variable} for {self.quarter}: {first:.4g} on {p.index[0]}, {last:.4g} on {p.index[-1]} "
                  f"(change {last - first:+.4g})"]
         if np.isfinite(self.actual):
             notes.append(f"Outturn: {self.actual:.4g} (error of the last nowcast {self.actual - last:+.4g})")
@@ -119,7 +119,7 @@ class NowcastTracking:
         if self.provenance is not None:
             notes.append(f"Parameters: {self.provenance.spec.get('reestimate', '')}")
         return Table(["stage", "nowcast", "change", *self._path_parts()], [r[1:] for r in rows], index=[r[0] for r in rows],
-                     index_name="day", title=f"Nowcast tracking: {self.target} {self.quarter}" + (f" ({self.label})" if self.label else ""),
+                     index_name="day", title=f"Nowcast tracking: {self.variable} {self.quarter}" + (f" ({self.label})" if self.label else ""),
                      notes=notes)
 
     def _path_parts(self) -> list[str]:
@@ -129,7 +129,7 @@ class NowcastTracking:
         """Every new figure, with its group."""
         frame = self.news.copy()
         frame["date"] = frame["date"].astype(str)
-        return Table.from_frame(frame.set_index("date"), title=f"News: {self.target} {self.quarter}",
+        return Table.from_frame(frame.set_index("date"), title=f"News: {self.variable} {self.quarter}",
                                 notes=["impact = weight x news (observed less expected); impacts, revisions and re-estimation add up to "
                                        "the change in the nowcast"])
 
@@ -152,11 +152,11 @@ class NowcastTracking:
         if np.isfinite(self.actual) and not cumulative:
             layers.append(Line(pd.Series(self.actual, index=days), "outturn", color="#888888", style="--"))
         what = "cumulative contributions" if cumulative else "contributions on each day"
-        return Figure((Panel(tuple(layers), ylabel=self.target, legend_loc="above"),),
-                      title=f"{self.target} {self.quarter}: nowcast and {what}")
+        return Figure((Panel(tuple(layers), ylabel=self.variable, legend_loc="above"),),
+                      title=f"{self.variable} {self.quarter}: nowcast and {what}")
 
     def __repr__(self) -> str:
-        return f"<NowcastTracking {self.target} {self.quarter}: {len(self.path)} days, {len(self.news)} new figures>"
+        return f"<NowcastTracking {self.variable} {self.quarter}: {len(self.path)} days, {len(self.news)} new figures>"
 
     def _repr_html_(self) -> str:
         return self.summary()._repr_html_()
@@ -180,10 +180,10 @@ def _fit(spec: Any, low: Dataset, high: Dataset) -> Any:
 
 
 @api("pymetrix:nowcast_tracking")
-def nowcast_tracking(model: Any, low: Dataset, high: Dataset, target: str, quarter: Any, days: tuple[int, int] = (-180, 30),
+def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, quarter: Any, days: tuple[int, int] = (-180, 30),
                      step: int = 7, groups: Mapping[str, Sequence[str]] | None = None, reestimate: Any = "once",
                      lags: Mapping[str, int] | None = None, label: str = "") -> NowcastTracking:
-    """Follow the nowcast of ``target`` for ``quarter`` from ``days[0]`` to ``days[1]`` days around the quarter's end,
+    """Follow the nowcast of ``variable`` for ``quarter`` from ``days[0]`` to ``days[1]`` days around the quarter's end,
     every ``step`` days (stopping when the quarter's figure comes out), from the data as known on each day.
 
     ``model``: a ``DynamicFactor`` specification or fitted model (news figure by figure), or a ``Bridge``, ``MIDAS``
@@ -198,26 +198,26 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, target: str, quart
     from .nowcast import as_of
     from .nowcast_backtest import _REESTIMATE, _reestimate_text
 
-    if target not in low.names:
-        raise SpecificationError(f"no series {target!r} in the quarterly data")
+    if variable not in low.names:
+        raise SpecificationError(f"no series {variable!r} in the quarterly data")
     if isinstance(reestimate, str) and reestimate.strip().isdigit():
         reestimate = int(reestimate)
     if not isinstance(reestimate, (int, np.integer)) and reestimate not in _REESTIMATE:
         raise SpecificationError(f"reestimate is one of {', '.join(_REESTIMATE)} or a number of days; not {reestimate!r}")
     q = pd.Period(str(quarter), freq="Q")
-    spec = _model(model, target)
+    spec = _model(model, variable)
     group_of = _group_of(groups)
     lags = {**_inherited_lags(high, None), **_inherited_lags(low, None), **dict(lags or {})} or None
     dates = [_quarter_end(q) + pd.Timedelta(days=d) for d in _offsets(days, int(step))]
     known = []
     for day in dates:  # only the days before the quarter's figure is out
         lo = as_of(low, day, lags)
-        last = lo.frame[target].last_valid_index()
+        last = lo.frame[variable].last_valid_index()
         if last is not None and pd.Period(str(last), freq="Q") >= q:
             break
         known.append(day)
     if not known:
-        raise NowcastBacktestError(f"{target} for {q} is already published on the first day ({dates[0].date() if dates else ''})")
+        raise NowcastBacktestError(f"{variable} for {q} is already published on the first day ({dates[0].date() if dates else ''})")
     flags = _estimation_days(known, reestimate if spec.refits else "each")
     rows, news_rows = [], []
     fitted, previous_key, value = None, None, np.nan
@@ -234,7 +234,7 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, target: str, quart
             if spec.is_factor:
                 if key != previous_key:
                     updated = fitted.update(lo, hi)
-                    news = updated.news(fitted, target, str(q))
+                    news = updated.news(fitted, variable, str(q))
                     parts["news"], parts[REVISIONS] = float(news.details["impact"].sum()), float(news.revisions)
                     for d in news.details.itertuples(index=False):
                         news_rows.append({"date": day, "period": d.period, "series": d.series, "group": group_of.get(d.series, d.series),
@@ -263,14 +263,14 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, target: str, quart
     news_frame = pd.DataFrame(news_rows, columns=["date", "period", "series", "group", "observed", "expected", "news", "weight", "impact"])
     if len(news_frame):
         news_frame["date"] = pd.PeriodIndex(pd.DatetimeIndex(news_frame["date"]), freq="D")
-    actual = float(low.frame[target].astype(float).get(q, np.nan))
+    actual = float(low.frame[variable].astype(float).get(q, np.nan))
     from ._capture import data_fingerprint
     from ._version import __version__
 
     what = type(spec.spec).__name__ if spec.refits else getattr(spec.function, "__name__", type(spec.function).__name__)
     prov = Provenance(
         data_vintages={n: d.variables[n].vintage for d in (low, high) for n in d.names if n in d.variables},
-        spec={"what": what, "target": target, "quarter": str(q), "days": [int(days[0]), int(days[1])], "step": int(step),
+        spec={"what": what, "target": variable, "quarter": str(q), "days": [int(days[0]), int(days[1])], "step": int(step),
               "reestimate": _reestimate_text(spec, reestimate), "groups": {g: list(v) for g, v in (groups or {}).items()},
               "publication lags": dict(lags) if lags else "each series' release_lag"},
         method={"type": "nowcast tracking: news chained between days (data as known on each day, not revised)" if spec.is_factor
@@ -278,4 +278,4 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, target: str, quart
         sample=(str(known[0].date()), str(known[-1].date())), nobs=len(path), dropped=len(dates) - len(known), package_version=__version__,
         data_fingerprint=data_fingerprint(high) or "")
     grouped = {str(g): tuple([v] if isinstance(v, str) else v) for g, v in (groups or {}).items()}
-    return NowcastTracking(target, str(q), path, news_frame, actual, grouped, label, prov)
+    return NowcastTracking(variable, str(q), path, news_frame, actual, grouped, label, prov)

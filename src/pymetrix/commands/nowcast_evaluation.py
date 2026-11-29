@@ -23,7 +23,7 @@ _EXAMPLE = """
 """
 
 
-def _model_errors(session: Session, model: str, target: str, low: str, high: str) -> list[str]:
+def _model_errors(session: Session, model: str, variable: str, low: str, high: str) -> list[str]:
     from ..data import Dataset
     from ..midas import FittedMIDAS
     from ..nowcast import FittedBridge, FittedDynamicFactor
@@ -39,8 +39,8 @@ def _model_errors(session: Session, model: str, target: str, low: str, high: str
     if errors:
         return errors
     data = session.objects[low]
-    if not isinstance(data, Dataset) or target.strip() not in data.names:
-        errors.append(f"no series {target.strip()!r} in {low}" if target.strip() else "name the quarterly series to nowcast, e.g. gy")
+    if not isinstance(data, Dataset) or variable.strip() not in data.names:
+        errors.append(f"no series {variable.strip()!r} in {low}" if variable.strip() else "name the quarterly series to nowcast, e.g. gy")
     return errors
 
 
@@ -99,7 +99,7 @@ class BacktestNowcasts(Command):
 
     model: Annotated[str, Widget("object", source=_MODELS, help="a fitted bridge equation, MIDAS regression or dynamic factor model: "
                                                                 "its specification is re-estimated on each day's data")]
-    target: Annotated[str, Widget("text", help="the quarterly series nowcast, e.g. gy")]
+    variable: Annotated[str, Widget("text", help="the quarterly series nowcast, e.g. gy")]
     first: Annotated[str, Widget("period", help="the first quarter to nowcast, e.g. 2019Q1")]
     last: Annotated[str, Widget("period", help="the last quarter to nowcast, e.g. 2024Q4 (its figure must be in the data to score it)")]
     low: Annotated[str, Widget("object", source="Dataset", help="the quarterly data with the series nowcast")] = ""
@@ -116,7 +116,7 @@ class BacktestNowcasts(Command):
     workers: Annotated[int, Widget("number", min=1, max=64, advanced=True, help="processes to run the re-estimations in at once")] = 1
 
     def validate(self, session: Session) -> list[str]:
-        errors = _model_errors(session, self.model, self.target, self.low, self.high)
+        errors = _model_errors(session, self.model, self.variable, self.low, self.high)
         if errors:
             return errors
         errors = _quarter_errors(self.first, self.last) + _day_errors(self.before, self.after, self.step)
@@ -136,7 +136,7 @@ class BacktestNowcasts(Command):
         if self.workers > 1:
             extra["workers"] = self.workers
         return make_call("pymetrix:nowcast_backtest", output=self.name, recorded_by=self.command_id, model=Ref(self.model), low=Ref(self.low),
-                         high=Ref(self.high), target=self.target.strip(), quarters=(self.first.strip(), self.last.strip()),
+                         high=Ref(self.high), variable=self.variable.strip(), quarters=(self.first.strip(), self.last.strip()),
                          days=(-int(self.before), int(self.after)), step=int(self.step), **extra)
 
     def run(self, session: Session) -> Any:
@@ -203,7 +203,7 @@ class TrackNowcast(Command):
 
     model: Annotated[str, Widget("object", source=_MODELS, help="a fitted dynamic factor model (news figure by figure), bridge equation or "
                                                                 "MIDAS regression")]
-    target: Annotated[str, Widget("text", help="the quarterly series nowcast, e.g. gy")]
+    variable: Annotated[str, Widget("text", help="the quarterly series nowcast, e.g. gy")]
     quarter: Annotated[str, Widget("period", help="the quarter to follow, e.g. 2024Q4")]
     low: Annotated[str, Widget("object", source="Dataset", help="the quarterly data with the series nowcast")] = ""
     high: Annotated[str, Widget("object", source="Dataset", help="the monthly indicators, each with its publication lag")] = "data"
@@ -217,7 +217,7 @@ class TrackNowcast(Command):
     release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
 
     def validate(self, session: Session) -> list[str]:
-        errors = _model_errors(session, self.model, self.target, self.low, self.high)
+        errors = _model_errors(session, self.model, self.variable, self.low, self.high)
         if errors:
             return errors
         names = _all_names(session, self.low, self.high)
@@ -236,7 +236,7 @@ class TrackNowcast(Command):
         if self.release_lags.strip():
             extra["lags"] = _release_lags(self.release_lags)
         return make_call("pymetrix:nowcast_tracking", output=self.name, recorded_by=self.command_id, model=Ref(self.model), low=Ref(self.low),
-                         high=Ref(self.high), target=self.target.strip(), quarter=self.quarter.strip(),
+                         high=Ref(self.high), variable=self.variable.strip(), quarter=self.quarter.strip(),
                          days=(-int(self.before), int(self.after)), step=int(self.step), **extra)
 
     def run(self, session: Session) -> Any:

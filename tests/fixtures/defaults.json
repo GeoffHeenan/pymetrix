@@ -80,7 +80,7 @@
   "reestimate": "each",
   "release_lags": "",
   "step": 7,
-  "target": "<required>",
+  "variable": "<required>",
   "workers": 1
  },
  "command pymetrix:bacon_decompose (schema 1)": {
@@ -164,6 +164,17 @@
   "shocks": "",
   "start": "",
   "steady": null
+ },
+ "command pymetrix:choice_margins (schema 1)": {
+  "alternative": "",
+  "atmeans": false,
+  "change": "",
+  "contrast": false,
+  "dydx": "",
+  "fit": "<required>",
+  "kind": "effects",
+  "name": "cmargins",
+  "values": ""
  },
  "command pymetrix:clogit_marginal_effects (schema 1)": {
   "at": "average",
@@ -1283,6 +1294,12 @@
   "starts": 10,
   "var": "var"
  },
+ "command pymetrix:iia_test (schema 1)": {
+  "coefficients": "",
+  "drop": "",
+  "fit": "<required>",
+  "name": "iia"
+ },
  "command pymetrix:import_dynare (schema 1)": {
   "name": "dynare",
   "path": "<required>"
@@ -1980,7 +1997,7 @@
   "reestimate": "once",
   "release_lags": "",
   "step": 7,
-  "target": "<required>"
+  "variable": "<required>"
  },
  "command pymetrix:use_house_style (schema 1)": {
   "notes": false,
