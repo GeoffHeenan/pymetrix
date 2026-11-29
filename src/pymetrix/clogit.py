@@ -12,7 +12,8 @@ k_g = sum_t y_t, the probability of the observed outcomes given their sum is
 
 which does not depend on a group's own intercept (the fixed effect). The denominator is computed by Howard's
 recursion over the group's observations (f(t, k) = f(t-1, k) + exp(x_t' beta) f(t-1, k-1)), with its first and second
-derivatives, so the score and the Hessian are exact. With one chosen alternative per case (k_g = 1) the denominator
+derivatives, so the score and the Hessian are exact; it runs in numpy, over every group and subset size at once, in
+log space (``_recursion``). With one chosen alternative per case (k_g = 1) the denominator
 is sum_t exp(x_t' beta): McFadden's choice probabilities, computed directly. Groups whose outcomes are all 0 or all 1
 carry no information and are dropped. Standard errors are from the inverse Hessian, or clustered by group (a sandwich
 of the groups' scores).
@@ -48,54 +49,100 @@ __all__ = ["FittedConditionalLogit", "choice_logit", "conditional_logit", "condi
 
 def _group_terms(X: np.ndarray, k: int, beta: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
     """log of sum over subsets of size k of exp(sum d_t x_t'beta), with its gradient and Hessian in beta."""
-    n, p = X.shape
-    eta = X @ beta
-    shift = eta.max() if k == 1 else np.sort(eta)[-k:].mean()  # the k largest dominate: their product starts near 1
-    e = np.exp(eta - shift)
     if k == 1:
+        eta = X @ beta
+        shift = eta.max()
+        e = np.exp(eta - shift)
         s = e.sum()
         w = e / s
         g = w @ X
         H = (X * w[:, None]).T @ X - np.outer(g, g)
         return float(np.log(s) + shift), g, H
-    # Howard's recursion on scaled values: f[j] = sum over subsets of size j of the first t observations
-    f = np.zeros(k + 1)
-    f[0] = 1.0
-    G = np.zeros((k + 1, p))
-    Hh = np.zeros((k + 1, p, p))
-    logscale = 0.0
-    for t in range(n):
-        x = X[t]
-        xx = np.outer(x, x)
-        top = min(t + 1, k)
-        for j in range(top, 0, -1):
-            Hh[j] = Hh[j] + e[t] * (Hh[j - 1] + np.outer(x, G[j - 1]) + np.outer(G[j - 1], x) + xx * f[j - 1])
-            G[j] = G[j] + e[t] * (G[j - 1] + x * f[j - 1])
-            f[j] = f[j] + e[t] * f[j - 1]
-        m = np.abs(f).max()
-        if m > 1e200 or m < 1e-200:
-            f, G, Hh = f / m, G / m, Hh / m
-            logscale += np.log(m)
-    F = f[k]
-    g = G[k] / F
-    H = Hh[k] / F - np.outer(g, g)
-    return float(np.log(F) + logscale + k * shift), g, H
+    logden, g, H = _recursion([X], np.array([k]), beta)
+    return float(logden[0]), g[0], H[0]
+
+
+_RECURSION_CELLS = 4_000_000  # groups x (k + 1) x p x p numbers held at once
+
+
+def _recursion(Xs: Sequence[np.ndarray], ks: np.ndarray, beta: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Howard's recursion for many groups at once, in numpy and in log space: for each group the log of the sum over
+    subsets of size k of exp(sum_t d_t x_t'beta) (the elementary symmetric polynomial of degree k in exp(x_t'beta)),
+    with its gradient and Hessian in beta.
+
+    The groups are stacked, padded to the longest of a chunk with rows that cannot be chosen (exp(x'beta) = 0), and
+    the recursion runs over the rows, for every group and every subset size j at once. With f_j the sum over subsets
+    of size j of the first t rows, it keeps log f_j, the weighted mean of sum x over those subsets (g_j = G_j / f_j)
+    and of its outer product (M_j); row t updates them as convex combinations with weight
+    r_j = exp(x_t'beta) f_{j-1} / f_j(new), so nothing overflows and nothing needs rescaling. The gradient of the log
+    denominator is g_k and its Hessian M_k - g_k g_k'."""
+    m, p = len(Xs), len(beta)
+    out_l, out_g, out_h = np.zeros(m), np.zeros((m, p)), np.zeros((m, p, p))
+    lengths_all = np.array([len(X) for X in Xs], dtype=int)
+    ks = np.asarray(ks, dtype=int)
+    order = np.argsort(lengths_all, kind="stable")  # groups of similar length together: little padding
+    start = 0
+    while start < m:
+        stop, kmax = start, 0
+        while stop < m:
+            k_next = max(kmax, int(ks[order[stop]]))
+            if stop > start and (stop - start + 1) * (k_next + 1) * max(p * p, 1) > _RECURSION_CELLS:
+                break
+            kmax, stop = k_next, stop + 1
+        idx = order[start:stop]
+        lengths = lengths_all[idx]
+        n, B = int(lengths.max()), len(idx)
+        X = np.zeros((B, n, p))
+        eta = np.full((B, n), -np.inf)
+        for b, i in enumerate(idx):
+            X[b, :lengths[b]] = Xs[i]
+            eta[b, :lengths[b]] = Xs[i] @ beta
+        logf = np.full((B, kmax + 1), -np.inf)
+        logf[:, 0] = 0.0
+        g = np.zeros((B, kmax + 1, p))
+        M = np.zeros((B, kmax + 1, p, p))
+        for t in range(n):
+            top = min(t + 1, kmax)                                         # subset sizes j = 1 .. top change
+            x = X[:, t]                                                    # (B, p)
+            add = eta[:, t, None] + logf[:, :top]                          # log of exp(x_t'beta) f_{j-1}
+            new_l = np.logaddexp(logf[:, 1:top + 1], add)
+            with np.errstate(invalid="ignore"):
+                r = np.where(np.isfinite(new_l), np.exp(add - new_l), 0.0)[:, :, None]
+            prev_g = g[:, :top]
+            xg = x[:, None, :, None] * prev_g[:, :, None, :]
+            outer = M[:, :top] + xg + xg.transpose(0, 1, 3, 2) + (x[:, :, None] * x[:, None, :])[:, None]
+            g[:, 1:top + 1] = (1 - r) * g[:, 1:top + 1] + r * (prev_g + x[:, None, :])
+            M[:, 1:top + 1] = (1 - r)[..., None] * M[:, 1:top + 1] + r[..., None] * outer
+            logf[:, 1:top + 1] = new_l
+        rows, kk = np.arange(B), ks[idx]
+        gk = g[rows, kk]
+        out_l[idx] = logf[rows, kk]
+        out_g[idx] = gk
+        out_h[idx] = M[rows, kk] - gk[:, :, None] * gk[:, None, :]
+        start = stop
+    return out_l, out_g, out_h
 
 
 def conditional_loglike(beta: np.ndarray, groups: Sequence[tuple[np.ndarray, np.ndarray]]) -> tuple[float, np.ndarray, np.ndarray, np.ndarray]:
     """The conditional log likelihood of (X_g, y_g) groups at ``beta``, with its gradient, Hessian and each group's
-    score (rows)."""
+    score (rows). Groups with one 1 have McFadden's denominator in closed form; the others go through Howard's
+    recursion together (``_recursion``)."""
     p = len(beta)
     ll, grad, hess = 0.0, np.zeros(p), np.zeros((p, p))
     scores = np.zeros((len(groups), p))
+    ks = np.array([int(round(y.sum())) for _, y in groups], dtype=int)
+    logden, G, H = np.zeros(len(groups)), np.zeros((len(groups), p)), np.zeros((len(groups), p, p))
+    many = np.flatnonzero(ks != 1)
+    if len(many):
+        logden[many], G[many], H[many] = _recursion([groups[i][0] for i in many], ks[many], beta)
     for i, (X, y) in enumerate(groups):
-        k = int(round(y.sum()))
-        logden, g, H = _group_terms(X, k, beta)
-        ll += float(y @ X @ beta) - logden
-        s = y @ X - g
+        if ks[i] == 1:
+            logden[i], G[i], H[i] = _group_terms(X, 1, beta)
+        ll += float(y @ X @ beta) - logden[i]
+        s = y @ X - G[i]
         scores[i] = s
         grad += s
-        hess -= H
+        hess -= H[i]
     return ll, grad, hess, scores
 
 
