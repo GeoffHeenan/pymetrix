@@ -308,13 +308,12 @@ def test_tests_on_an_equation_and_on_series(data_file):
 
 
 @pytest.mark.parametrize("line, words", [
-    ("equation e.binary(d=x) d c x", ("extreme-value", "gap")),
     ("eq.testadd w", ("testadd", "omitted_variables")),  # was a gap: pymetrix now has the test, not its translation
     ("ls(w=x) y c x", ("option w", "would differ")),
     ("equation e.stepls y c x", ("stepwise",)), ("breakls y c x", ("bai_perron",)), ("threshold y c x", ("ThresholdAR",)),
     ("switchreg y c x", ("MarkovSwitching",)), ("glm y c x", ("family",)), ("nls y = c(1)*x", ("explicit form",)),
     ("equation e.ls y c x sar(4)", ("seasonal ARMA",)), ("equation e.ls y c pdl(x, 4, 2)", ("polynomial",)),
-    ("equation e.ordered(d=x) d x", ("extreme-value",)), ("equation e.count(d=e) d c x", ("Poisson",)),
+    ("equation e.ordered(d=q) d x", ("d=x",)), ("equation e.count(d=e) d c x", ("Poisson",)),
     ("equation e.censored(d=l) y c x", ("Tobit",)), ("var v.ls 1 2 4 4 y x", ("lags",)),
     ("series s = c(1)*x", ("scalar b = c(1)",)), ("eq.auto", ("order",)), ("m.solve", ("not an object",)),
     ("series r = resid", ("makeresids",)),
@@ -466,3 +465,17 @@ def test_solver_options_and_model_lines_the_reader_refuses():
     # y = 0.5 y(-1) + 1 from y = 0 in 2000Q1: 1, 1.5, 1.75, ...
     np.testing.assert_allclose(out["session"]["untitled"].frame["y_0"].iloc[1:], 2 - 0.5 ** np.arange(7), rtol=1e-12)
     assert rows[10].status == "left out" and "m=abc is not translated: a number is" in rows[10].reason
+
+
+def test_the_extreme_value_link_is_the_complementary_log_log(data_file):
+    """binary(d=x) and ordered(d=x) were gaps; they are CLogLog and OrderedCLogLog now (with a note to verify)."""
+    t = _translate("wfopen est\nequation cl.binary(d=x) d c x\nequation oc.ordered(d=x) d x\n", data_file)
+    _, out = _both(t)
+    rows = {r.line: r for r in t.report}
+    assert "family=CLogLog()" in rows[2].python and "complementary log-log" in rows[2].reason
+    assert "family=OrderedCLogLog()" in rows[3].python
+    from pymetrix import ML, CLogLog, Equation
+
+    s = out["session"]
+    ref = Equation("d ~ x", family=CLogLog()).fit(s["est"], method=ML())
+    np.testing.assert_allclose(s["cl"].params.values, ref.params.values, rtol=1e-10)

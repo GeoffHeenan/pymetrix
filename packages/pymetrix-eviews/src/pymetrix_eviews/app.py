@@ -341,7 +341,7 @@ def _help() -> None:
         one undoable; a while loop stops after 10,000 passes.
 
         **What is left out.** stepls, breakls, threshold, switchreg, glm and nls (each naming pymetrix's
-        equivalent); testadd (run omitted_variables) and the extreme-value link (gap); graphs, tables, spools and display; EViews
+        equivalent); testadd (run omitted_variables) and censored's extreme-value and logistic errors (gaps); graphs, tables, spools and display; EViews
         databases (fetch and store); add-ins (what they make can be given to translate_program as objects=);
         subroutine parameters that are objects; names with $ in them; and the expression functions pymetrix has no
         equivalent of: @date, @trend, @seas and @elem in data work, @obssmpl inside a series' formula, @strdate,

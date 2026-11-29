@@ -94,6 +94,7 @@ can be fetched from NIST.
 | Likelihood-ratio test | statsmodels `compare_lr_test` | 1e-10 |
 | 2SLS | statsmodels IV2SLS; linearmodels k-class with κ = 1 | default |
 | LIML (Fuller), IV-GMM with Hansen J | linearmodels (wrapped) | default |
+| Complementary log-log (`CLogLog`, `OrderedCLogLog`) | statsmodels' GLM `Binomial(link=CLogLog())` by Newton (observed information): coefficients, classic and HC0 s.e., log likelihoods, fitted values; the null log likelihood; score and Hessian by finite differences into the tails; statsmodels' `OrderedModel` with `distr=scipy.stats.gumbel_l` (independent) | 1e-8; 1e-6 (ordered coefficients), 1e-5 (s.e.) |
 | Logit, probit, Poisson: estimates, s.e., likelihoods, predictions | statsmodels (independent) | 1e-7 (coefficients), 1e-6 (s.e.) |
 | Quantile regression | statsmodels QuantReg (wrapped); the sample median | default |
 | Robust regression (`RobustLS`): Huber and Tukey bisquare norms, scale by the MAD or fixed | statsmodels RLM (independent) with `HuberT()` and `TukeyBiweight()`, default and other tuning constants, iterated to convergence (maxiter 1000, tol 1e-14 on the coefficients): coefficients, H1 standard errors, scale, final weights; a fixed scale against the estimating equations sum psi(u / s) x = 0 and the H1 formula (and RLM with `start_scale` where statsmodels has it); a location model inside the tuning constant against the sample mean and its standard error | 1e-8; 1e-9 and 1e-12; 1e-12 |

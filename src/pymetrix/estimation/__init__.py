@@ -1,6 +1,6 @@
 from .covariance import Cluster
 from .equation import Equation, Term
-from .families import Gaussian, Logit, Multinomial, NegativeBinomial, OrderedLogit, OrderedProbit, Poisson, Probit, Tobit, ZeroInflatedPoisson
+from .families import CLogLog, Gaussian, Logit, Multinomial, NegativeBinomial, OrderedCLogLog, OrderedLogit, OrderedProbit, Poisson, Probit, Tobit, ZeroInflatedPoisson
 from .fitted import FittedEquation
 from .methods import (
     IV,
@@ -27,7 +27,7 @@ from .timeseries import ARMA, GARCH
 __all__ = [
     "APARCH", "ARMA", "EGARCH", "FIGARCH", "GARCH", "TARCH", "GMM", "MomentGMM", "FittedGMM", "IV", "IVGMM", "LIML", "ML", "OLS", "ArellanoBond", "Bayes", "Beta", "Between", "Calibrated",
     "Cluster", "Draws", "Equation", "FamaMacBeth", "FirstDifference", "FittedEquation", "Gamma", "Gaussian",
-    "Heckman", "marginal_effects", "predictive_margins", "NegativeBinomial", "OrderedLogit", "OrderedProbit", "ZeroInflatedPoisson", "InvGamma", "InvGamma1", "InvGamma2", "Logit", "Multinomial", "Normal", "Params", "PointEstimate", "Poisson", "Probit", "Quantile", "QuantileProcess", "quantile_process", "RobustLS",
+    "CLogLog", "OrderedCLogLog", "Heckman", "marginal_effects", "predictive_margins", "NegativeBinomial", "OrderedLogit", "OrderedProbit", "ZeroInflatedPoisson", "InvGamma", "InvGamma1", "InvGamma2", "Logit", "Multinomial", "Normal", "Params", "PointEstimate", "Poisson", "Probit", "Quantile", "QuantileProcess", "quantile_process", "RobustLS",
     "RandomEffects", "RollingFit", "Term", "Tobit", "Uniform", "CochraneOrcutt", "PraisWinsten", "MultiplicativeHeteroskedasticity",
     "StochasticFrontier", "j_test", "cox_test", "ols",
 ]

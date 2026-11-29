@@ -2664,6 +2664,8 @@ lognormal (positive: enter the negative of a price), uncorrelated or correlated,
 Equation("visits ~ age + income", family=NegativeBinomial()).fit(data, method=ML())        # overdispersed counts
 Equation("visits ~ age", family=ZeroInflatedPoisson(inflate="age")).fit(data, method=ML())  # extra zeros
 Equation("rating ~ x1 + x2", family=OrderedProbit()).fit(data, method=ML())                 # cut points, no constant
+Equation("rating ~ x1 + x2", family=OrderedCLogLog()).fit(data, method=ML())                # extreme-value errors
+Equation("inlf ~ educ + kidslt6", family=CLogLog()).fit(mroz, method=ML())                  # complementary log-log
 Equation("mode ~ cost + time", family=Multinomial()).fit(data, method=ML())                  # against the first outcome
 tob = Equation("hours ~ educ + kidslt6", family=Tobit(left=0)).fit(mroz, method=ML())       # censored at zero
 heck = Equation("lwage ~ educ + exper").fit(mroz, method=Heckman("inlf ~ educ + kidslt6"))  # sample selection

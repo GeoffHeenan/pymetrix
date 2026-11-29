@@ -390,12 +390,11 @@ class Estimation:
             classic = False
             d = (named.get("d") or {"logit": "l", "probit": "n"}.get(method, "n")).lower()
             take("d")
+            if d not in ("l", "n", "x"):
+                raise _left(f"binary(d={d}) is not translated: d=l (logit), d=n (probit) and d=x (extreme value) are")
+            eq_args.append(Arg("family", New({"l": "Logit", "n": "Probit", "x": "CLogLog"}[d])))
             if d == "x":
-                raise _left("binary(d=x), the extreme-value (complementary log-log) link, has no pymetrix family: a gap "
-                            "(docs/known-gaps.md); Logit() and Probit() are translated")
-            if d not in ("l", "n"):
-                raise _left(f"binary(d={d}) is not translated: d=l (logit) and d=n (probit) are")
-            eq_args.append(Arg("family", New("Logit" if d == "l" else "Probit")))
+                notes.append("the extreme-value link as the complementary log-log, P = 1 - exp(-exp(x b)) (verify)")
             method_new = New("ML", ())
             if "d" not in named and method == "binary":
                 notes.append("binary without d=: probit, EViews's default (verify)")
@@ -403,13 +402,16 @@ class Estimation:
             classic = False
             d = named.get("d", "n").lower()
             take("d")
-            if d not in ("l", "n"):
-                raise _left(f"ordered(d={d}) is not translated: d=l (OrderedLogit) and d=n (OrderedProbit) are; the "
-                            "extreme-value link is a gap")
+            if d not in ("l", "n", "x"):
+                raise _left(f"ordered(d={d}) is not translated: d=l (OrderedLogit), d=n (OrderedProbit) and d=x "
+                            "(OrderedCLogLog) are")
+            if d == "x":
+                notes.append("the extreme-value link as the complementary log-log, P(y <= j) = 1 - exp(-exp(cut_j - x b)) "
+                             "(verify)")
             if s.intercept:
                 notes.append("the constant is dropped: the cut points stand for it, as in EViews")
                 s.coefs = [c for c in s.coefs if c != "const"]
-            eq_args.append(Arg("family", New("OrderedLogit" if d == "l" else "OrderedProbit")))
+            eq_args.append(Arg("family", New({"l": "OrderedLogit", "n": "OrderedProbit", "x": "OrderedCLogLog"}[d])))
             method_new = New("ML", ())
         elif method == "censored":
             classic = False
@@ -417,7 +419,7 @@ class Estimation:
             take("d", "l", "r")
             if d != "n":
                 raise _left(f"censored(d={d}) is not translated: normal errors (Tobit) are; logistic and extreme-value errors "
-                            "are a gap")
+                            "are a gap (docs/known-gaps.md)")
             if any(f in flags for f in ("i", "t")):
                 raise _left("censored with limits given as series (i) or truncation (t) is not translated: Tobit(left=, right=) "
                             "takes numbers")

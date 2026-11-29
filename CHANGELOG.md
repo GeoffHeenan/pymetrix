@@ -21,6 +21,11 @@
     standard errors), Wald chi-squared, likelihood-ratio and LM forms as a TestResult. Equal to statsmodels'
     `compare_f_test`, `compare_lr_test` and `compare_lm_test`. In the app: **Test → Omitted variables (add
     regressors)…**, and **Next → Omitted variables…** from a fitted equation.
+  - The complementary log-log link: `family=CLogLog()` for 0/1 outcomes and `OrderedCLogLog()` for ordered ones, by
+    `ML`, with predictions and margins; families cloglog and ordered cloglog (new, last in the list) in Estimate →
+    Equation…. Equal to statsmodels' GLM `Binomial(link=CLogLog())` fitted by Newton and its `OrderedModel` with
+    `distr=gumbel_l`. EViews programs' `binary(d=x)` and `ordered(d=x)` are now translated to them (with a note to
+    verify); `censored(d=x)` stays a gap.
 - **Causal forests.** `causal_forest(data, outcome, treatment, modifiers, confounders=..., cluster=...)` estimates
   heterogeneous treatment effects by an honest, generalized-random-forest-style causal forest (Wager and Athey 2018;
   Athey, Tibshirani and Wager 2019) next to double ML: the outcome and treatment are residualised by cross-fitting

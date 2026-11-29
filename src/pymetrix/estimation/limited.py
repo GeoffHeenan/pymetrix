@@ -35,6 +35,7 @@ from .families import (
     NegativeBinomial,
     OrderedLogit,
     OrderedProbit,
+    OrderedCLogLog,
     Poisson,
     Probit,
     Tobit,
@@ -47,7 +48,8 @@ if TYPE_CHECKING:
     from .equation import Equation
     from .fitted import FittedEquation
 
-LIMITED = (NegativeBinomial, ZeroInflatedPoisson, OrderedLogit, OrderedProbit, Multinomial, Tobit)
+LIMITED = (NegativeBinomial, ZeroInflatedPoisson, OrderedLogit, OrderedProbit, Multinomial, Tobit, OrderedCLogLog)
+ORDERED = (OrderedLogit, OrderedProbit, OrderedCLogLog)
 _TINY = 1e-300
 
 
@@ -123,8 +125,12 @@ def _ordered(y: np.ndarray, X: np.ndarray, names: list[str], family: Any) -> _Mo
         raise SpecificationError("an ordered model needs at least two outcomes")
     J, k = len(cats), X.shape[1]
     code = np.searchsorted(cats, y)
-    cdf = expit if isinstance(family, OrderedLogit) else ndtr
-    ppf = (lambda p: np.log(p / (1 - p))) if isinstance(family, OrderedLogit) else sps.norm.ppf
+    if isinstance(family, OrderedLogit):
+        cdf, ppf = expit, (lambda p: np.log(p / (1 - p)))
+    elif isinstance(family, OrderedCLogLog):  # the minimum extreme-value distribution
+        cdf, ppf = (lambda z: -np.expm1(-np.exp(z))), (lambda p: np.log(-np.log1p(-p)))
+    else:
+        cdf, ppf = ndtr, sps.norm.ppf
 
     def cuts(t: np.ndarray) -> np.ndarray:
         return t[k] + np.r_[0.0, np.cumsum(np.exp(t[k + 1:]))]
@@ -227,7 +233,7 @@ def build(family: Any, y: np.ndarray, X: np.ndarray, names: list[str], Z: np.nda
         return _negbin(y, X, names)
     if isinstance(family, ZeroInflatedPoisson):
         return _zip(y, X, names, Z if Z is not None else np.ones((len(y), 1)), z_names or ["const"])
-    if isinstance(family, (OrderedLogit, OrderedProbit)):
+    if isinstance(family, ORDERED):
         return _ordered(y, X, names, family)
     if isinstance(family, Multinomial):
         return _multinomial(y, X, names, family)
@@ -392,7 +398,7 @@ def _notes(family: Any, model: _Model, theta: np.ndarray) -> list[str]:
         return ["Negative binomial (NB2): Var(y) = mu + alpha mu^2; alpha = 0 is the Poisson."]
     if isinstance(family, ZeroInflatedPoisson):
         return ["Zero-inflated Poisson: the inflate terms give the log odds of a structural zero."]
-    if isinstance(family, (OrderedLogit, OrderedProbit)):
+    if isinstance(family, ORDERED):
         return [f"Outcomes {', '.join(map(_label, model.categories))}: P(y <= j) = F(cut_j - x b); no constant, the cut points take its place."]
     if isinstance(family, Multinomial):
         return [f"Outcomes {', '.join(map(_label, model.categories))}; coefficients against the base outcome "

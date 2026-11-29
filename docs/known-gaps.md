@@ -310,8 +310,8 @@ blocking you, say so: that is how priorities get set.
   (`eq.@coefs(2)` is translated as a scalar's value) and string, date and matrix functions (`@str`, `@val`,
   `@word`, `@datestr`, `@rows`...); `@datestr` without a format. Within estimation: `stepls`, `breakls` (`bai_perron`), `threshold`
   (`ThresholdAR`), `switchreg` (`MarkovSwitching`), `glm` and `nls` options; **`testadd`** (pymetrix's
-  `omitted_variables` is not yet translated to); **the extreme-value link** of `binary`, `ordered` and `censored` (`d=x`: no
-  complementary log-log family), and `censored`'s logistic errors and limits given as series; `count`'s other
+  `omitted_variables` is not yet translated to); `censored`'s extreme-value (`d=x`) and logistic errors (no
+  such censored family; `binary` and `ordered` with `d=x` are `CLogLog` and `OrderedCLogLog`) and its limits given as series; `count`'s other
   distributions; seasonal ARMA terms (`sar`, `sma`), ARMA ranges, `pdl` and `@expand`; weights (`w=`) and every
   other option not mapped (the line is left out naming it); VAR lags other than one range from 1, VEC cases e and
   exogenous variables; systems estimated by `ls`; `c(i)` inside a series expression; a VAR's forecast (EViews

@@ -894,13 +894,17 @@ add_topic("maximum-likelihood", "Maximum likelihood", """
     Maximum likelihood chooses the parameters that make the observed data most probable
     under the model: logit and probit for 0/1 outcomes, Poisson for counts, Tobit and
     Heckman's model for censored and selected samples, and regressions with ARMA errors
-    or GARCH variance. If the model is right the estimates are consistent and, in large
+    or GARCH variance. The complementary log-log (family=CLogLog(), "cloglog" in the
+    dialog), P(y = 1) = 1 - exp(-exp(x b)), is the 0/1 model for an asymmetric
+    response: rare events, or a discrete-time hazard from a proportional-hazards model;
+    OrderedCLogLog() is its ordered counterpart, P(y <= j) = 1 - exp(-exp(cut_j - x b))
+    (EViews' binary and ordered with d=x). If the model is right the estimates are consistent and, in large
     samples, normal and as precise as any consistent estimator can be.
 
     Their precision comes from the curvature of the log likelihood at its maximum, the
     information matrix, whose inverse is their covariance. cov chooses how it is
     estimated: classic, the inverse Hessian (second derivatives), right when the
-    likelihood is the true one; opg (logit, probit, Poisson), the outer product of each
+    likelihood is the true one; opg (logit, probit, cloglog, Poisson), the outer product of each
     observation's scores (first derivatives), equivalent under the same assumption but
     often worse in small samples; white, the quasi-ML sandwich of the two, still valid when the distribution
     is wrong but the part that matters (a Poisson's mean, a GARCH's variance equation)

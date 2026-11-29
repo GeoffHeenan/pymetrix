@@ -79,3 +79,19 @@ class Multinomial:
 
 
 Family = Gaussian | Logit | Probit | Poisson | NegativeBinomial | ZeroInflatedPoisson | OrderedLogit | OrderedProbit | Tobit | Multinomial
+
+
+@dataclass(frozen=True)
+class CLogLog:
+    """0/1 outcomes with the complementary log-log link: P(y = 1) = 1 - exp(-exp(x b)), asymmetric where the logit and
+    probit are symmetric (the probability approaches 1 faster than it leaves 0). EViews' extreme-value binary model
+    (``binary(d=x)``), Stata's ``cloglog`` and R's ``binomial(link = "cloglog")``."""
+
+    def mean(self, eta: np.ndarray) -> np.ndarray:
+        return -np.expm1(-np.exp(eta))
+
+
+@dataclass(frozen=True)
+class OrderedCLogLog:
+    """Ordered outcomes with extreme-value errors: P(y <= j) = 1 - exp(-exp(cut_j - x b)), the complementary log-log
+    link (EViews' ``ordered(d=x)``; statsmodels' ``OrderedModel`` with ``distr=scipy.stats.gumbel_l``)."""

@@ -941,7 +941,7 @@ CHOICE_LABELS: dict[str, dict[Any, str]] = {  # codes kept in scripts, words in 
     "norm": {"huber": "Huber", "bisquare": "Tukey bisquare (biweight)"},
     "family": {"gaussian": "Gaussian", "negative binomial": "negative binomial", "zero-inflated poisson": "zero-inflated Poisson",
                "poisson": "Poisson", "t": "Student's t", "clayton": "Clayton", "gumbel": "Gumbel", "frank": "Frank", "joe": "Joe",
-               "sjc": "symmetrised Joe-Clayton"},
+               "sjc": "symmetrised Joe-Clayton", "cloglog": "complementary log-log", "ordered cloglog": "ordered complementary log-log"},
     "margins": {"empirical": "empirical (ranks)", "t": "Student's t", "skewt": "skewed t", "fitted": "the copula's fitted margins"},
     "method": {"fmols": "FM-OLS (fully modified)", "ccr": "CCR (canonical)", "dols": "DOLS (dynamic)",
                "pearson": "Pearson (linear)", "spearman": "Spearman (ranks)", "kendall": "Kendall (ranks)",

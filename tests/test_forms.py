@@ -79,7 +79,7 @@ def test_test_settings_sub_form(app, session):
     dialog.editors["source"].widget.setCurrentText("fit")
     dialog.editors["test"].widget.setCurrentText("breusch_godfrey")
     options = dialog.editors["options"]
-    assert list(options.sub) == ["lags", "auxiliary_constant"] and isinstance(options.sub["lags"].widget, QtWidgets.QSpinBox)
+    assert list(options.sub) == ["lags", "auxiliary_constant", "presample"] and isinstance(options.sub["lags"].widget, QtWidgets.QSpinBox)
     assert options.get() == ""  # default lags
     options.sub["lags"].widget.setValue(6)
     assert options.get() == "lags=6"
