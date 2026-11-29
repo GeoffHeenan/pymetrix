@@ -1,0 +1,509 @@
+"""Nowcast backtests by release day: pseudo-real-time evaluation of bridge equations, MIDAS and dynamic factor models.
+
+    q = Dataset.example("sample_macro").with_series(gy="400*dlog(y)")
+    m = Dataset.example("sample_monthly").with_series(gr="1200*dlog(retail)", gip="1200*dlog(ip)", gemp="1200*dlog(emp)")
+    bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2019Q1", "2024Q4"), step=14)
+    bt.scores()          # RMSE and MAE by days before (-) or after (+) each quarter's end, against the benchmark
+    bt.compare()         # Diebold-Mariano at each horizon, the model against the benchmark
+    bt.plot()            # RMSE against the horizon
+    bt.path("2024Q3")    # how that quarter's nowcast moved as the figures came out
+
+Each target quarter is nowcast on a grid of days around its end (``days``, every ``step`` days), each time from the
+data as known that day (``as_of``: every value published after its period's end plus the series' publication lag is
+removed, the target's included). On each day the model is re-estimated on those data, or (``reestimate``) its
+parameters are kept from the last re-estimation and only the data are new. A day before the quarter starts gives a
+forecast, one inside it a nowcast, one after its end (before the figure is out) a backcast. Errors are measured
+against the target in the data given (the latest release): a pseudo-real-time exercise, since values are not revised.
+
+``model`` is a specification with ``fit(low, high)`` (``Bridge``, ``MIDAS``, ``DynamicFactor``, or a fitted model,
+whose specification is used), or a function ``model(low, high) -> pd.Series`` of the target by quarter, made from
+the data as known that day (re-estimated each time). The fitted object of a specification is used as follows: a
+dynamic factor model's ``update(low, high)`` puts the new data through fixed parameters and ``nowcast(target,
+through)`` gives the quarters; any other fitted model's ``nowcast(low, high, through=...)`` does. For MIDAS the
+indicators' missing months are first forecast by AR(2) models (``fill_edge``), as a bridge equation does, so every
+quarter up to the next has a complete set of lags.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import pandas as pd
+
+from ._api import api
+from .errors import PyMetrixError, SpecificationError
+from .output import Table
+
+if TYPE_CHECKING:
+    from .data import Dataset
+
+__all__ = ["NowcastBacktest", "NowcastBacktestError", "nowcast_backtest"]
+
+_REESTIMATE = ("each", "quarter", "year", "once")
+
+
+class NowcastBacktestError(PyMetrixError, ValueError):
+    """A nowcast backtest that cannot be run as asked (no days to evaluate, a model that gives no nowcast)."""
+
+
+# ---------------------------------------------------------------------------------------------
+# models: what to fit once, and how to nowcast with it on each day's data
+
+
+def _as_quarterly(values: Any) -> pd.Series:
+    series = pd.Series(values).astype(float)
+    index = series.index
+    if not isinstance(index, pd.PeriodIndex):
+        index = pd.PeriodIndex([pd.Period(str(i), freq="Q") for i in index])
+    elif index.freqstr[0] != "Q":
+        index = index.asfreq("Q")
+    out = pd.Series(series.to_numpy(float), index=index)
+    return out[~out.index.duplicated(keep="last")]
+
+
+@dataclass(frozen=True)
+class _Model:
+    """A model to backtest: ``spec`` (with ``fit``) or a plain ``function(low, high)``."""
+
+    spec: Any = None
+    function: Any = None
+    target: str = ""
+
+    @property
+    def refits(self) -> bool:
+        return self.spec is not None
+
+    @property
+    def is_factor(self) -> bool:
+        from .nowcast import DynamicFactor
+
+        return isinstance(self.spec, DynamicFactor)
+
+    @property
+    def is_midas(self) -> bool:
+        from .midas import MIDAS
+
+        return isinstance(self.spec, MIDAS)
+
+    def fit(self, low: Dataset, high: Dataset) -> Any:
+        return self.spec.fit(low, high) if self.spec is not None else None
+
+    def predict(self, fitted: Any, low: Dataset, high: Dataset, through: pd.Period, fresh: bool) -> pd.Series:
+        """The target by quarter, through ``through``, from ``fitted`` (fresh: just estimated on these data)."""
+        if self.spec is None:
+            return _as_quarterly(self.function(low, high))
+        if self.is_factor:
+            current = fitted if fresh else fitted.update(low, high)
+            return _as_quarterly(current.nowcast(self.target, through=str(through)))
+        if self.is_midas:
+            from .nowcast import fill_edge
+
+            names = self.spec._parts()[1]
+            high = fill_edge(high, 2, through=through.asfreq(pd.PeriodIndex(high.frame.index).freqstr, "e"), names=names)
+        known = low.frame[self.target].last_valid_index() if self.target in low.names else None
+        if known is not None and known >= through:
+            return pd.Series(dtype=float)
+        return _as_quarterly(fitted.nowcast(low, high, through=str(through)))
+
+
+def _model(model: Any, target: str) -> _Model:
+    spec = model if callable(getattr(model, "fit", None)) else getattr(model, "spec", None)
+    if spec is not None and callable(getattr(spec, "fit", None)):
+        return _Model(spec=spec, target=target)
+    if callable(model):
+        return _Model(function=model, target=target)
+    raise SpecificationError("the model is a specification with fit(low, high) (Bridge, MIDAS, DynamicFactor), a fitted model, "
+                             f"or a function (low, high) -> nowcasts by quarter; not {type(model).__name__}")
+
+
+@dataclass(frozen=True)
+class _ARBenchmark:
+    """An autoregression of the target with a constant, on its history as known that day, run forward."""
+
+    target: str
+    lags: int = 1
+
+    def __call__(self, low: Dataset, high: Dataset) -> pd.Series:
+        y = low.frame[self.target].dropna().astype(float)
+        if len(y) <= self.lags + 2:
+            raise NowcastBacktestError(f"too few known values of {self.target} for an AR({self.lags}) benchmark")
+        v = y.to_numpy()
+        p = self.lags
+        X = np.column_stack([np.ones(len(v) - p)] + [v[p - k - 1:len(v) - k - 1] for k in range(p)])
+        beta = np.linalg.lstsq(X, v[p:], rcond=None)[0]
+        history, out, period = list(v[-p:]), {}, y.index[-1]
+        for _ in range(8):
+            period = period + 1
+            value = beta[0] + sum(beta[k + 1] * history[-k - 1] for k in range(p))
+            out[period] = value
+            history.append(value)
+        return pd.Series(out)
+
+
+@dataclass(frozen=True)
+class _MeanBenchmark:
+    """The target's mean over its history as known that day (the unconditional mean)."""
+
+    target: str
+
+    def __call__(self, low: Dataset, high: Dataset) -> pd.Series:
+        y = low.frame[self.target].dropna().astype(float)
+        if y.empty:
+            raise NowcastBacktestError(f"no known values of {self.target} for the mean benchmark")
+        return pd.Series(float(y.mean()), index=pd.period_range(y.index[-1] + 1, periods=8, freq=y.index.freq))
+
+
+def _benchmark(benchmark: Any, target: str) -> tuple[_Model | None, str]:
+    if benchmark is None or benchmark == "none":
+        return None, ""
+    if benchmark == "ar":
+        return _Model(function=_ARBenchmark(target), target=target), "AR(1)"
+    if benchmark == "mean":
+        return _Model(function=_MeanBenchmark(target), target=target), "mean"
+    if isinstance(benchmark, str):
+        raise SpecificationError(f"benchmark is 'ar', 'mean', None or a model; not {benchmark!r}")
+    return _model(benchmark, target), getattr(benchmark, "label", "") or type(getattr(benchmark, "spec", benchmark)).__name__
+
+
+# ---------------------------------------------------------------------------------------------
+# the days
+
+
+def _offsets(days: Sequence[int], step: int) -> list[int]:
+    lo, hi = int(days[0]), int(days[1])
+    if step < 1:
+        raise SpecificationError("step is a number of days, 1 or more")
+    if lo > hi:
+        raise SpecificationError(f"days run from the earlier to the later: ({lo}, {hi})")
+    return [k * step for k in range(math.ceil(lo / step), math.floor(hi / step) + 1)]
+
+
+def _quarter_end(q: pd.Period) -> pd.Timestamp:
+    return q.end_time.normalize()
+
+
+def _stage(day: pd.Timestamp, q: pd.Period) -> str:
+    if day < q.start_time.normalize():
+        return "forecast"
+    return "nowcast" if day <= _quarter_end(q) else "backcast"
+
+
+def _estimation_days(dates: list[pd.Timestamp], reestimate: Any) -> list[bool]:
+    """For each (sorted) day: is the model estimated there, or are the last estimate's parameters kept?"""
+    flags, last = [], None
+    for day in dates:
+        if last is None or reestimate == "each":
+            new = True
+        elif reestimate == "once":
+            new = False
+        elif reestimate == "quarter":
+            new = day.to_period("Q") != last.to_period("Q")
+        elif reestimate == "year":
+            new = day.year != last.year
+        else:
+            new = (day - last).days >= int(reestimate)
+        flags.append(new)
+        if new:
+            last = day
+    return flags
+
+
+def _segments(dates: list[pd.Timestamp], flags: list[bool]) -> list[list[pd.Timestamp]]:
+    out: list[list[pd.Timestamp]] = []
+    for day, new in zip(dates, flags):
+        if new or not out:
+            out.append([])
+        out[-1].append(day)
+    return out
+
+
+def _information(lo: Dataset, hi: Dataset) -> tuple[int, ...]:
+    """What was known: the number of values of each series (``as_of`` removes the latest values, never earlier ones)."""
+    return (*lo.frame.notna().sum().tolist(), *hi.frame.notna().sum().tolist())
+
+
+def _run_segment(model: _Model, low: Dataset, high: Dataset, lags: Mapping[str, int] | None, days: list[pd.Timestamp],
+                 through: Mapping[pd.Timestamp, pd.Period]) -> list[tuple[pd.Timestamp, pd.Series, str]]:
+    """Estimate on the first day's data (a specification), then nowcast on each day's: (day, nowcasts, estimated on).
+    A day on which nothing new was published gives the previous day's nowcasts again, without running the model."""
+    from .nowcast import as_of
+
+    out, fitted, last = [], None, None
+    first = str(days[0].date())
+    for k, day in enumerate(days):
+        lo, hi = as_of(low, day, lags), as_of(high, day, lags)
+        key = _information(lo, hi)
+        if last is not None and last[0] == key and last[1] >= through[day]:
+            values = last[2]
+        else:
+            if k == 0 and model.refits:
+                fitted = model.fit(lo, hi)
+            values = model.predict(fitted, lo, hi, through[day], fresh=k == 0)
+            known = lo.frame[model.target].last_valid_index() if model.target in lo.names else None
+            if known is not None:  # only quarters not yet published that day
+                values = values[values.index > pd.Period(str(known), freq="Q")]
+            last = (key, through[day], values)
+        out.append((day, values, first if model.refits else str(day.date())))
+    return out
+
+
+def _inherited_lags(data: Dataset, lags: Mapping[str, int] | None) -> dict[str, int]:
+    """Publication lags for series made from others (``with_series``) that have none: the longest of the series their
+    formula names. Lags given in ``lags`` win."""
+    import re
+
+    out = dict(lags or {})
+    for name in data.names:
+        var = data.variables.get(name)
+        if name in out or var is None or var.release_lag is not None or not var.derived_from:
+            continue
+        found = [data.variables[w].release_lag for w in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", var.derived_from)
+                 if w in data.variables and w != name and data.variables[w].release_lag is not None]
+        if found:
+            out[name] = int(max(found))
+    return out
+
+
+def _run(model: _Model, low: Dataset, high: Dataset, lags: Mapping[str, int] | None, dates: list[pd.Timestamp],
+         through: Mapping[pd.Timestamp, pd.Period], reestimate: Any, workers: int, what: str) -> dict[pd.Timestamp, tuple[pd.Series, str]]:
+    from .progress import report
+
+    flags = _estimation_days(dates, reestimate if model.refits else "each")
+    segments = _segments(dates, flags)
+    jobs = [(_run_segment, (model, low, high, lags, seg, {d: through[d] for d in seg})) for seg in segments]
+    results = None
+    if workers > 1 and len(jobs) > 1:
+        from ._processes import run_in_processes
+
+        results = run_in_processes(jobs, workers, what=what)
+    if results is None:
+        results = []
+        for k, (fn, args) in enumerate(jobs):
+            report(k / max(len(jobs), 1), f"{what}: {args[4][0].date()} ({k + 1} of {len(jobs)})")
+            results.append(fn(*args))
+    return {day: (values, estimated) for part in results for day, values, estimated in part}
+
+
+# ---------------------------------------------------------------------------------------------
+# the result
+
+
+def _rmse(x: pd.Series) -> float:
+    return float(np.sqrt(np.mean(np.square(x)))) if len(x) else float("nan")
+
+
+@dataclass(frozen=True, eq=False)
+class NowcastBacktest:
+    """Nowcasts of each target quarter made on days around its end, from the data as known on each day.
+
+    ``nowcasts`` has a row per target quarter and day: the day, the quarter, ``days`` from the quarter's end (negative
+    before it ends), the ``stage`` (forecast before the quarter starts, nowcast within it, backcast after it), the
+    model's ``nowcast``, the ``benchmark``'s, the ``actual`` value (the latest data), both errors (actual less
+    nowcast), and the day the parameters used were estimated (``estimated``)."""
+
+    nowcasts: pd.DataFrame
+    target: str
+    label: str = ""
+    benchmark_label: str = ""
+    provenance: Any = None
+
+    @property
+    def quarters(self) -> list[str]:
+        return [str(q) for q in dict.fromkeys(self.nowcasts["quarter"])]
+
+    def _scored(self) -> pd.DataFrame:
+        return self.nowcasts.dropna(subset=["error"])
+
+    def scores(self) -> pd.DataFrame:
+        """By days from the quarter's end: the stage, n, RMSE, MAE and mean error of the nowcasts and, with a
+        benchmark, its RMSE and MAE, the ratio of RMSEs (below 1: the model is more accurate) and Diebold-Mariano's
+        statistic and p-value (squared errors, Harvey-Leybourne-Newbold correction; negative favours the model)."""
+        from .forecasting import diebold_mariano
+
+        e = self._scored()
+        rows = {}
+        for d, g in e.groupby("days"):
+            row = {"stage": g["stage"].mode().iloc[0], "n": len(g), "RMSE": _rmse(g["error"]), "MAE": float(g["error"].abs().mean()),
+                   "mean error": float(g["error"].mean())}
+            if self.benchmark_label:
+                both = g.dropna(subset=["benchmark error"])
+                row.update({"benchmark RMSE": _rmse(both["benchmark error"]), "benchmark MAE": float(both["benchmark error"].abs().mean()),
+                            "relative RMSE": _rmse(both["error"]) / _rmse(both["benchmark error"]) if len(both) else np.nan,
+                            "DM": np.nan, "DM p-value": np.nan})
+                if len(both) >= 3 and np.any(both["error"].to_numpy() != both["benchmark error"].to_numpy()):
+                    test = diebold_mariano(both["error"].to_numpy(float), both["benchmark error"].to_numpy(float), 1)
+                    row.update({"DM": float(test.statistic), "DM p-value": float(test.p_value)})
+            rows[int(d)] = row
+        frame = pd.DataFrame.from_dict(rows, orient="index")
+        frame.index.name = "days"
+        return frame
+
+    def accuracy(self) -> Table:
+        """``scores`` as a table."""
+        frame = self.scores()
+        notes = [f"{self.target}: {len(self.quarters)} quarters ({self.quarters[0]} to {self.quarters[-1]})" if self.quarters else self.target,
+                 "days: from the end of the quarter nowcast (negative: before it ends)"]
+        if self.benchmark_label:
+            notes.append(f"Benchmark: {self.benchmark_label}; relative RMSE below 1 favours the model; Diebold-Mariano on squared "
+                         "errors (HLN), negative favours the model")
+        return Table.from_frame(frame, title=f"Nowcast accuracy by horizon{': ' + self.label if self.label else ''}", notes=notes)
+
+    def compare(self) -> Table:
+        """The model against the benchmark at each horizon: Diebold-Mariano's test of equal accuracy (squared errors)."""
+        frame = self.scores()
+        if not self.benchmark_label:
+            raise NowcastBacktestError("this backtest has no benchmark to compare with")
+        cols = ["stage", "n", "RMSE", "benchmark RMSE", "relative RMSE", "DM", "DM p-value"]
+        return Table.from_frame(frame[cols], title=f"Against the benchmark ({self.benchmark_label})",
+                                notes=["Diebold-Mariano with the Harvey-Leybourne-Newbold correction; negative favours the model",
+                                       "the errors at one horizon are one quarter apart (horizon 1 in the test)"])
+
+    def table(self) -> pd.DataFrame:
+        """The nowcasts as a quarter-by-days table (rows: quarters; columns: days from the quarter's end)."""
+        return self.nowcasts.pivot_table(index="quarter", columns="days", values="nowcast", aggfunc="last")
+
+    def path(self, quarter: Any) -> pd.Series:
+        """How one quarter's nowcast moved, day by day."""
+        q = pd.Period(str(quarter), freq="Q")
+        rows = self.nowcasts[self.nowcasts["quarter"] == q]
+        if rows.empty:
+            raise NowcastBacktestError(f"no nowcasts of {q} in this backtest; it has {', '.join(self.quarters)}")
+        return pd.Series(rows["nowcast"].to_numpy(float), index=pd.PeriodIndex(rows["date"], freq="D"), name=f"{self.target} {q}")
+
+    def as_backtest(self) -> Any:
+        """The nowcasts as a ``Backtest`` (origin: the day; horizon: days from the quarter's end), for the forecast
+        evaluation tools (``compare``, ``losses``, ``combine_forecasts``)."""
+        from .forecasting import Backtest
+
+        n = self.nowcasts
+        errors = pd.DataFrame({"origin": n["date"].dt.strftime("%Y-%m-%d"), "target": n["quarter"], "horizon": n["days"].astype(int),
+                               "variable": self.target, "forecast": n["nowcast"], "actual": n["actual"], "error": n["error"],
+                               "sd": np.nan})
+        return Backtest(errors.reset_index(drop=True), self.label, self.provenance)
+
+    def summary(self) -> Table:
+        frame = self.scores()
+        cols = [c for c in ("stage", "n", "RMSE", "MAE", "benchmark RMSE", "relative RMSE", "DM p-value") if c in frame.columns]
+        notes = [f"{self.target}: {len(self.quarters)} target quarters" + (f", {self.quarters[0]} to {self.quarters[-1]}" if self.quarters else ""),
+                 f"{self.nowcasts['date'].nunique()} days on which the model nowcast, {len(self.nowcasts)} nowcasts"]
+        if self.provenance is not None:
+            notes.append(f"Parameters: {self.provenance.spec.get('reestimate', '')}")
+        if self.benchmark_label:
+            notes.append(f"Benchmark: {self.benchmark_label}")
+        return Table.from_frame(frame[cols], title=f"Nowcast backtest{': ' + self.label if self.label else ''}", notes=notes)
+
+    def plot(self) -> Any:
+        """RMSE against days from the quarter's end, the model's and the benchmark's."""
+        from .figures import Figure, Line, Panel, Rule
+
+        frame = self.scores()
+        layers: list[Any] = [Line(frame["RMSE"].astype(float), self.label or "model")]
+        if self.benchmark_label:
+            layers.append(Line(frame["benchmark RMSE"].astype(float), f"benchmark ({self.benchmark_label})", style="--"))
+        layers.append(Rule(0.0, style=":", vertical=True))
+        return Figure((Panel(tuple(layers), ylabel="RMSE", xlabel="days from the end of the quarter"),),
+                      title=f"{self.target}: nowcast accuracy by horizon")
+
+    def __repr__(self) -> str:
+        return f"<NowcastBacktest {self.label or self.target}: {len(self.quarters)} quarters, {self.nowcasts['date'].nunique()} days>"
+
+    def _repr_html_(self) -> str:
+        return self.summary()._repr_html_()
+
+
+def _reestimate_text(model: _Model, reestimate: Any) -> str:
+    if not model.refits:
+        return "a function of the data as known each day"
+    if reestimate == "each":
+        return "re-estimated on each day"
+    if reestimate == "once":
+        return "estimated on the first day, kept fixed"
+    if reestimate in ("quarter", "year"):
+        return f"re-estimated on the first day of each {reestimate}, kept fixed in between"
+    return f"re-estimated every {int(reestimate)} days or more, kept fixed in between"
+
+
+@api("pymetrix:nowcast_backtest")
+def nowcast_backtest(model: Any, low: Dataset, high: Dataset, target: str, quarters: tuple[Any, Any], days: tuple[int, int] = (-180, 30),
+                     step: int = 7, reestimate: Any = "each", benchmark: Any = "ar", lags: Mapping[str, int] | None = None,
+                     workers: int = 1, label: str = "") -> NowcastBacktest:
+    """Nowcast each quarter from ``quarters[0]`` to ``quarters[1]`` on days around its end, from the data as known then.
+
+    ``model``: a ``Bridge``, ``MIDAS`` or ``DynamicFactor`` specification (or a fitted one: its specification is
+    used), any specification with ``fit(low, high)`` whose fit has ``nowcast(low, high, through=)``, or a function
+    ``model(low, high) -> pd.Series`` giving the target by quarter. ``low``: the quarterly data with ``target``;
+    ``high``: the monthly indicators. Each series' publication lag (``Variable.release_lag``, or ``lags``) says when its
+    values came out (``as_of``); a series made from others (``with_series``) with no lag of its own takes the longest
+    lag of the series its formula names (``gy = 400*dlog(y)`` is published when ``y`` is).
+
+    ``days``: the first and last day of the grid, in days from the end of each target quarter (-180: half a year
+    before, 30: a month after); ``step``: days between nowcasts (7 weekly, 14, 30 about monthly). ``reestimate``:
+    "each" day (the default), on the first day of each "quarter" or "year", "once" (on the first day), or a number of
+    days; in between the parameters are kept and only the data are new. ``benchmark``: "ar" (an AR(1) of the target
+    as known each day), "mean" (its mean), None, or another model. ``workers``: processes to run the re-estimations in
+    (each run of days between two re-estimations goes to one); a function defined in a script runs here.
+
+    Returns a ``NowcastBacktest``: the nowcasts by quarter and day, RMSE and MAE by horizon, the comparison with the
+    benchmark (Diebold-Mariano at each horizon) and a figure of RMSE against the horizon."""
+    from .metadata import Provenance
+
+    if target not in low.names:
+        raise SpecificationError(f"no series {target!r} in the quarterly data")
+    if isinstance(reestimate, str) and reestimate.strip().isdigit():
+        reestimate = int(reestimate)
+    if not isinstance(reestimate, (int, np.integer)) and reestimate not in _REESTIMATE:
+        raise SpecificationError(f"reestimate is one of {', '.join(_REESTIMATE)} or a number of days; not {reestimate!r}")
+    if isinstance(reestimate, (int, np.integer)) and int(reestimate) < 1:
+        raise SpecificationError("reestimate as a number of days is 1 or more")
+    first, last = pd.Period(str(quarters[0]), freq="Q"), pd.Period(str(quarters[1]), freq="Q")
+    if first > last:
+        raise SpecificationError(f"quarters run from the earlier to the later: {first}, {last}")
+    offsets = _offsets(days, int(step))
+    targets = list(pd.period_range(first, last, freq="Q"))
+    grid = [(q, d, _quarter_end(q) + pd.Timedelta(days=d)) for q in targets for d in offsets]
+    dates = sorted({day for _, _, day in grid})
+    if not dates:
+        raise NowcastBacktestError("no days to nowcast on: widen days or shorten step")
+    through: dict[pd.Timestamp, pd.Period] = {}
+    for q, _, day in grid:
+        through[day] = max(through.get(day, q), q)
+    spec = _model(model, target)
+    lags = {**_inherited_lags(high, None), **_inherited_lags(low, None), **dict(lags or {})} or None
+    bench, bench_label = _benchmark(benchmark, target)
+    runs = _run(spec, low, high, lags, dates, through, reestimate, int(workers), "nowcast")
+    bench_runs = _run(bench, low, high, lags, dates, through, "each", 1, "benchmark") if bench is not None else {}
+    actual = low.frame[target].astype(float)
+    rows = []
+    for q, d, day in grid:
+        values, estimated = runs[day]
+        if q not in values.index:
+            continue  # already published that day, or no nowcast of that quarter from the model
+        value = float(values[q])
+        b = float(bench_runs[day][0].get(q, np.nan)) if bench is not None else np.nan
+        a = float(actual.get(q, np.nan))
+        rows.append({"date": day, "quarter": q, "days": d, "stage": _stage(day, q), "nowcast": value, "benchmark": b, "actual": a,
+                     "error": a - value, "benchmark error": a - b, "estimated": estimated})
+    columns = ["date", "quarter", "days", "stage", "nowcast", "benchmark", "actual", "error", "benchmark error", "estimated"]
+    frame = pd.DataFrame(rows, columns=columns)
+    if frame.empty:
+        raise NowcastBacktestError(f"the model gave no nowcast of {target} for {first} to {last} on any day: is it already published "
+                                   "on every day of the grid, or do the indicators not reach those quarters?")
+    frame["days"] = frame["days"].astype(int)
+    from ._capture import data_fingerprint
+    from ._version import __version__
+
+    what = type(spec.spec).__name__ if spec.refits else getattr(spec.function, "__name__", type(spec.function).__name__)
+    prov = Provenance(
+        data_vintages={n: d.variables[n].vintage for d in (low, high) for n in d.names if n in d.variables},
+        spec={"what": what, "target": target, "quarters": [str(first), str(last)], "days": [int(days[0]), int(days[1])], "step": int(step),
+              "reestimate": _reestimate_text(spec, reestimate), "benchmark": bench_label or "none",
+              "publication lags": dict(lags) if lags else "each series' release_lag"},
+        method={"type": "pseudo-real-time nowcast backtest (data as known on each day, not revised)",
+                "estimations": sum(_estimation_days(dates, reestimate if spec.refits else "each"))},
+        sample=(str(dates[0].date()), str(dates[-1].date())), nobs=int(frame["error"].notna().sum()), dropped=int(frame["error"].isna().sum()),
+        package_version=__version__, data_fingerprint=data_fingerprint(low, [target]) or "")
+    return NowcastBacktest(frame, target, label, bench_label, prov)
