@@ -9,6 +9,10 @@
     refusing. Checked against statsmodels' HC2 and HC3 on the dummy regression, to 1e-10.
   - Cribari-Neto's HC4 and HC5 (`cov="hc4"`, `"hc5"`; Standard errors in Estimate → Equation…), as R's
     `sandwich::vcovHC(type="HC4")` and `"HC5"`, for OLS (weighted, restricted, with `fe()`) and `pymetrix.ols`.
+  - A fit with restrictions (`OLS(restrictions=...)`, `IV(restrictions=...)`) reports the test of them: the Wald test
+    of R b = r on the unrestricted fit, with the fit's kind of standard errors, in its summary and statistics
+    (`restrictions_f`, `restrictions_f_pvalue`, `restrictions_wald`, `restrictions_wald_pvalue`, `restrictions_q`,
+    `restrictions_df`). Equal to statsmodels' `f_test` on the unrestricted OLS.
 - **Causal forests.** `causal_forest(data, outcome, treatment, modifiers, confounders=..., cluster=...)` estimates
   heterogeneous treatment effects by an honest, generalized-random-forest-style causal forest (Wager and Athey 2018;
   Athey, Tibshirani and Wager 2019) next to double ML: the outcome and treatment are residualised by cross-fitting

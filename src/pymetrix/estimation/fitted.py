@@ -383,6 +383,9 @@ STAT_LABELS = {
     "hansen_j": "Hansen J", "hansen_j_pvalue": "Hansen J p-value", "loglike": "Log likelihood",
     "ll_null": "Log likelihood (constant only)", "lr": "LR statistic", "aic": "Akaike info criterion",
     "bic": "Schwarz criterion", "hq": "Hannan-Quinn criterion", "durbin_watson": "Durbin-Watson", "hac_lags": "HAC lags",
+    "restrictions_f": "Restrictions F", "restrictions_f_pvalue": "Restrictions F p-value",
+    "restrictions_wald": "Restrictions Wald", "restrictions_wald_pvalue": "Restrictions Wald p-value",
+    "restrictions_q": "Restrictions (number)", "restrictions_df": "Restrictions F denominator df",
 }
 
 

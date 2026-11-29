@@ -89,9 +89,9 @@ blocking you, say so: that is how priorities get set.
   the MAD scale (not Huber's proposal 2) and the H1 covariance (not H2 or H3, nor robust or clustered sandwiches);
   linear-form equations without fixed effects or weights. Restrictions on OLS and IV are linear and on linear-form
   equations only (substitute nonlinear ones, or restrictions on explicit-form parameters, into the equation), and are
-  not offered on GMM, ML or the wrapped estimators; no test of the restrictions is reported with the fit (use
-  `fit.test("wald", ...)` on the unrestricted fit). A coefficient a restriction fixes has a zero standard error, so
-  its t statistic is undefined.
+  not offered on GMM, ML or the wrapped estimators. The test of the restrictions reported with the fit is the Wald
+  test on the unrestricted fit (no likelihood-ratio or LM form). A coefficient a restriction fixes has a zero
+  standard error, so its t statistic is undefined.
 - **Heterogeneous-agent models** (`pymetrix-ha`, phase 1 of docs/design/heterogeneous-agents.md) are code only:
   no dialog, result views, figures of the distribution or policies, or saving and replaying a model in a project.
   Models are sequence-jacobian's Python blocks; there are no standard household blocks of the plugin's own and no

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 import numpy as np
 import pandas as pd
+from scipy import stats as sps
 from scipy.optimize import least_squares
 
 from ..errors import SpecificationError
@@ -384,7 +385,14 @@ def _ols_on_design(m: OLS, eq: Equation, d: Any, groups: Any, time_series: bool,
     beta = np.linalg.lstsq(Xt, yt, rcond=None)[0]
     R = _restriction_matrices(m, d.names)
     q = len(R[2]) if R else 0
-    if R:
+    fe_leverage = (fixed_effect_leverage(d.fe_codes) if isinstance(m.cov, str) and m.cov in LEVERAGE_KINDS and d.absorbed
+                   else None)
+    options = {"groups": groups(), "hac_lags": m.hac_lags, "hac_correction": getattr(m, "hac_correction", True)}
+    test: dict[str, float] = {}
+    if R:  # the test of the restrictions, on the unrestricted fit with the same covariance
+        lev_u = hat_values(Xt) + fe_leverage if fe_leverage is not None else None
+        cov_u = covariance(m.cov, Xt, yt - Xt @ beta, n - k - d.absorbed, leverage=lev_u, **options)
+        test = restriction_test(R, beta, cov_u, n - k - d.absorbed)
         beta, M = _restrict(beta, Xt, R)
     ut = yt - Xt @ beta
     df_resid = n - k - d.absorbed + q
@@ -392,10 +400,9 @@ def _ols_on_design(m: OLS, eq: Equation, d: Any, groups: Any, time_series: bool,
     if isinstance(m.cov, str) and m.cov in LEVERAGE_KINDS and (R or d.absorbed):
         # restricted: the hat matrix X M (X'X)^-1 X'; absorbed fe(): plus the dummies' own leverage (exact)
         leverage = hat_values(Xt, M @ np.linalg.inv(Xt.T @ Xt) if R else None)
-        if d.absorbed:
-            leverage = leverage + fixed_effect_leverage(d.fe_codes)
-    cov = covariance(m.cov, Xt, ut, df_resid, groups=groups(), hac_lags=m.hac_lags, hac_correction=getattr(m, "hac_correction", True),
-                     leverage=leverage)
+        if fe_leverage is not None:
+            leverage = leverage + fe_leverage
+    cov = covariance(m.cov, Xt, ut, df_resid, leverage=leverage, **options)
     if R:
         cov = M @ cov @ M.T
     resid = pd.Series(ut / sw, index=d.index, name="resid")
@@ -405,11 +412,12 @@ def _ols_on_design(m: OLS, eq: Equation, d: Any, groups: Any, time_series: bool,
         method=m,
         resid=resid,
         fitted=pd.Series(d.y_observed - resid.to_numpy(), index=d.index, name="fitted"),
-        stats=_hac_lags(m, len(ut)) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, time_series, bool(eq.fixed_effects)),
+        stats=_hac_lags(m, len(ut)) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, time_series, bool(eq.fixed_effects))
+        | test,
         provenance=prov(),
         design=pd.DataFrame(Xt, index=d.index, columns=d.names),
         weights=weights,
-        **_restriction_extra(R),
+        **_restriction_extra(R, test=test),
     )
 
 
@@ -430,12 +438,35 @@ def _restrict(beta: np.ndarray, X: np.ndarray, R: tuple[np.ndarray, np.ndarray, 
     return restricted(beta, np.linalg.inv(X.T @ X), R[0], R[1])
 
 
-def _restriction_extra(R: tuple[np.ndarray, np.ndarray, list[str]] | None, extra: dict[str, Any] | None = None) -> dict[str, Any]:
-    """The fit's ``extra`` with the restrictions imposed (keyword arguments of FittedEquation; none without them)."""
+def restriction_test(R: tuple[np.ndarray, np.ndarray, list[str]], beta: np.ndarray, cov: np.ndarray, df: int) -> dict[str, float]:
+    """The Wald test of R b = r on the unrestricted estimate ``beta`` with covariance ``cov``, as statsmodels'
+    ``wald_test`` and ``f_test`` on the unrestricted fit: ``restrictions_wald`` (chi-squared with q degrees of
+    freedom), ``restrictions_f`` (Wald / q, F with q and ``df`` degrees of freedom), their p-values, and
+    ``restrictions_q`` and ``restrictions_df``."""
+    Rm, r, _ = R
+    gap = Rm @ beta - r
+    try:
+        wald = float(gap @ np.linalg.solve(Rm @ cov @ Rm.T, gap))
+    except np.linalg.LinAlgError:
+        return {}
+    q = len(r)
+    return {"restrictions_wald": wald, "restrictions_wald_pvalue": float(sps.chi2.sf(wald, q)),
+            "restrictions_f": wald / q, "restrictions_f_pvalue": float(sps.f.sf(wald / q, q, df)),
+            "restrictions_q": float(q), "restrictions_df": float(df)}
+
+
+def _restriction_extra(R: tuple[np.ndarray, np.ndarray, list[str]] | None, extra: dict[str, Any] | None = None,
+                       test: dict[str, float] | None = None) -> dict[str, Any]:
+    """The fit's ``extra`` with the restrictions imposed (keyword arguments of FittedEquation; none without them), and
+    a note of the test of the restrictions."""
     out = dict(extra or {})
     if R:
         out["restrictions"] = list(R[2])
         out["notes"] = [*out.get("notes", []), f"Restrictions imposed: {', '.join(R[2])}"]
+        if test:
+            out["notes"].append(f"Test of the restrictions (Wald, on the unrestricted fit): F({int(test['restrictions_q'])}, "
+                                f"{int(test['restrictions_df'])}) = {test['restrictions_f']:.4f}, "
+                                f"p = {test['restrictions_f_pvalue']:.4f}")
     return {"extra": out} if out else {}
 
 
@@ -513,11 +544,16 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
     beta = np.linalg.lstsq(Xhat, yt, rcond=None)[0]
     R = _restriction_matrices(m, d.names)
     q = len(R[2]) if R else 0
-    if R:
+    options = {"groups": cov_groups(m.cov, data, d.index), "hac_lags": m.hac_lags,
+               "hac_correction": getattr(m, "hac_correction", True)}
+    test: dict[str, float] = {}
+    if R:  # the test of the restrictions, on the unrestricted 2SLS fit with the same covariance
+        cov_u = covariance(m.cov, Xhat, yt - Xt @ beta, n - k - d.absorbed, **options)
+        test = restriction_test(R, beta, cov_u, n - k - d.absorbed)
         beta, M = _restrict(beta, Xhat, R)
     ut = yt - Xt @ beta
     df_resid = n - k - d.absorbed + q
-    cov = covariance(m.cov, Xhat, ut, df_resid, groups=cov_groups(m.cov, data, d.index), hac_lags=m.hac_lags, hac_correction=getattr(m, "hac_correction", True))
+    cov = covariance(m.cov, Xhat, ut, df_resid, **options)
     if R:
         cov = M @ cov @ M.T
     F, V = _first_stage(Xt, Zt, Zx, endog_idx, len(d.z_names), d.absorbed)
@@ -528,7 +564,8 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
         method=m,
         resid=resid,
         fitted=pd.Series(d.y_observed - resid.to_numpy(), index=d.index, name="fitted"),
-        stats=_hac_lags(m, len(ut)) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, data.kind == "time_series", bool(eq.fixed_effects)),
+        stats=_hac_lags(m, len(ut)) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, data.kind == "time_series", bool(eq.fixed_effects))
+        | test,
         provenance=provenance(eq, m, data, d.index, d.dropped, extra_variables=_instrument_variables(m)),
         design=pd.DataFrame(Xt, index=d.index, columns=d.names),
         weights=weights,
@@ -537,7 +574,7 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
             "endog": list(m.endog),
             "first_stage_F": {d.names[j]: F[j] for j in endog_idx},
             "first_stage_resid": V,
-        }),
+        }, test=test),
     )
 
 

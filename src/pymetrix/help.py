@@ -733,7 +733,12 @@ add_topic("least-squares", "Least squares", """
     substituting the restrictions into the equation; standard errors follow the chosen
     covariance, with one residual degree of freedom more for each restriction, and a
     coefficient fixed by a restriction has a standard error of zero. Restrictions must be
-    linear; a nonlinear one belongs in an explicit-form equation, written in.
+    linear; a nonlinear one belongs in an explicit-form equation, written in. The fit reports
+    the test of the restrictions: the Wald test of R b = r on the unrestricted fit, with the
+    same kind of standard errors, as F = W/q on q and n - k degrees of freedom (the
+    summary's note; fit.stats["restrictions_f"] and its p-value, and the chi-squared
+    form "restrictions_wald"). With conventional standard errors it is the F test that
+    compares the restricted and unrestricted sums of squared residuals.
     """, ("Greene, W. H. (2018). Econometric Analysis, 8th ed., chapters 2 (\"The linear regression model\"), 3 (\"Least squares regression\") and 4 (\"Estimating the regression model by least squares\"). Pearson.",
           "White, H. (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity. Econometrica 48(4), 817-838. doi:10.2307/1912934",
           "MacKinnon, J. G. and White, H. (1985). Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. Journal of Econometrics 29(3), 305-325.",

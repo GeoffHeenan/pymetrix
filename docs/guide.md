@@ -2188,7 +2188,10 @@ standard errors are Huber's H1, as statsmodels' RLM. The tuning constant (`tunin
 `restrictions=` imposes linear restrictions on OLS's and IV's coefficients, named as the summary names them, the
 same as substituting them into the equation (the Wald test reads its hypotheses with the same parser: `dlog(y)`,
 `x[-1]`, `log(P)` or a name in backticks, `` `dlog(y)` ``, are each one coefficient); the standard errors are of the chosen kind, with one residual degree of
-freedom more per restriction, and a coefficient a restriction fixes has none. In the app: **Estimate → Equation…**,
+freedom more per restriction, and a coefficient a restriction fixes has none. The fit reports the test of the
+restrictions, the Wald test of R b = r on the unrestricted fit with the same kind of standard errors, in its summary
+and statistics (`fit.stats["restrictions_f"]`, `"restrictions_f_pvalue"`, the chi-squared form
+`"restrictions_wald"` and `"restrictions_wald_pvalue"`). In the app: **Estimate → Equation…**,
 method **Robust regression (M)** (the norm in Method settings, the rest under Advanced), and **Restrictions** in the
 Method settings of OLS and IV.
 
