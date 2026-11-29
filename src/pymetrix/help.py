@@ -704,20 +704,26 @@ add_topic("least-squares", "Least squares", """
     Equations written in explicit form are estimated by nonlinear least squares.
     In code, pymetrix.ols(y, X) estimates without a formula (see "Regression without a formula").
 
-    Heteroskedasticity-robust standard errors come in four versions, which differ in
+    Heteroskedasticity-robust standard errors come in six versions, which differ in
     small samples only. All use (X'X)^-1 X' diag(w_i u_i^2) X (X'X)^-1, with u_i the
     residuals and h_ii the leverages, the diagonal of X (X'X)^-1 X':
     HC0 (cov="hc0", White's own): w_i = 1;
     HC1 (cov="white"): w_i = n/(n-k), Stata's vce(robust) and EViews' White;
     HC2 (cov="hc2"): w_i = 1/(1 - h_ii);
-    HC3 (cov="hc3"): w_i = 1/(1 - h_ii)^2, R's sandwich::vcovHC default.
-    HC2 and HC3 inflate the residuals of high-leverage observations, which least squares
+    HC3 (cov="hc3"): w_i = 1/(1 - h_ii)^2, R's sandwich::vcovHC default;
+    HC4 (cov="hc4"): w_i = 1/(1 - h_ii)^d_i, d_i = min(4, h_ii/hbar), hbar the mean leverage;
+    HC5 (cov="hc5"): w_i = 1/(1 - h_ii)^(a_i/2), a_i = min(h_ii/hbar, max(4, 0.7 h_max/hbar)),
+    as R's sandwich::vcovHC(type = "HC4") and "HC5".
+    HC2 to HC5 inflate the residuals of high-leverage observations, which least squares
     fits too closely; Long and Ervin (2000) found HC3's tests the most reliable below
-    about 250 observations. HC2 and HC3 are offered for linear OLS, weighted or
-    restricted (with the restricted fit's leverages), but not with absorbed fixed
-    effects (fe(...), whose demeaned regressors leave out the effects' leverage), for
-    explicit-form equations or for IV; HC0 is offered for OLS and IV. An observation
-    with leverage 1 (fitted exactly by a dummy of its own) leaves HC2 and HC3 undefined.
+    about 250 observations, and Cribari-Neto's HC4 and HC5 discount the most leveraged
+    observations more still. HC2 to HC5 are offered for linear OLS, weighted or
+    restricted (with the restricted fit's leverages) or with absorbed fixed effects
+    (fe(...): the leverage is that of the regression with the effects as dummies, the
+    demeaned regressors' plus 1/n_g for one fe() term, from the dummies' sparse matrix
+    for several, up to 5000 levels in all), but not for explicit-form equations or for
+    IV; HC0 is offered for OLS and IV. An observation with leverage 1 (fitted exactly by
+    a dummy of its own, such as a group of one under fe()) leaves HC2 to HC5 undefined.
 
     Restricted least squares imposes linear restrictions on the coefficients, such as
     constant returns (a + b = 1) or a coefficient fixed at a value: type them under
@@ -731,13 +737,15 @@ add_topic("least-squares", "Least squares", """
     """, ("Greene, W. H. (2018). Econometric Analysis, 8th ed., chapters 2 (\"The linear regression model\"), 3 (\"Least squares regression\") and 4 (\"Estimating the regression model by least squares\"). Pearson.",
           "White, H. (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity. Econometrica 48(4), 817-838. doi:10.2307/1912934",
           "MacKinnon, J. G. and White, H. (1985). Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. Journal of Econometrics 29(3), 305-325.",
-          "Long, J. S. and Ervin, L. H. (2000). Using heteroscedasticity consistent standard errors in the linear regression model. The American Statistician 54(3), 217-224."),
+          "Long, J. S. and Ervin, L. H. (2000). Using heteroscedasticity consistent standard errors in the linear regression model. The American Statistician 54(3), 217-224.",
+          "Cribari-Neto, F. (2004). Asymptotic inference under heteroskedasticity of unknown form. Computational Statistics & Data Analysis 45(2), 215-233.",
+          "Cribari-Neto, F., Souza, T. C. and Vasconcellos, K. L. P. (2007). Inference under heteroskedasticity and leveraged data. Communications in Statistics - Theory and Methods 36(10), 1877-1888."),
     ("instrumental-variables", "regression-arrays"))
 add_topic("regression-arrays", "Regression without a formula", """
     For code that runs many small regressions (loops, simulations, model building),
     pymetrix.ols(y, X) skips the formula and the dataset: y is a Series (or a 1-d array),
     X a DataFrame (or a 2-d array, with names= for its columns). The options are those
-    of OLS: cov="classic", "white" (HC1), "hc0", "hc2", "hc3", "hac" (with hac_lags and hac_correction), or
+    of OLS: cov="classic", "white" (HC1), "hc0", "hc2" to "hc5", "hac" (with hac_lags and hac_correction), or
     Cluster(...) with clusters= (one- or two-way); constant=False leaves out the
     intercept; weights= gives weighted least squares; missing="raise" refuses missing
     values instead of dropping their rows.

@@ -21,7 +21,7 @@ from ..errors import SpecificationError
 from ..forms import Widget
 from ..plugins import register
 from ..expr import BinOp, Coef, ExpressionError, diff, evaluate
-from .covariance import Cluster, check_leverage_kind, covariance, hat_values
+from .covariance import LEVERAGE_KINDS, Cluster, check_leverage_kind, covariance, fixed_effect_leverage, hat_values
 from .priors import Beta as _Beta, Gamma as _Gamma, InvGamma as _InvGamma, InvGamma1 as _InvGamma1, Normal as _Normal, Uniform as _Uniform
 from .design import (
     ExplicitDesign,
@@ -111,7 +111,7 @@ class OLS:
     )
     kind: ClassVar[str] = "ls"
 
-    cov: str | Cluster = "classic"  # "classic", "white" (HC1), "hc0", "hc2", "hc3", "hac" or Cluster(...)
+    cov: str | Cluster = "classic"  # "classic", "white" (HC1), "hc0", "hc2" to "hc5", "hac" or Cluster(...)
     hac_lags: int | None = None
     start: Annotated[Mapping[str, float] | None, _START] = None  # NLS starting values
     hac_correction: Annotated[bool, Widget("checkbox", advanced=True,
@@ -388,9 +388,12 @@ def _ols_on_design(m: OLS, eq: Equation, d: Any, groups: Any, time_series: bool,
         beta, M = _restrict(beta, Xt, R)
     ut = yt - Xt @ beta
     df_resid = n - k - d.absorbed + q
-    if d.absorbed:
-        check_leverage_kind(m.cov, "absorbed fixed effects (the demeaned regressors leave out the effects' leverage)")
-    leverage = hat_values(Xt, M @ np.linalg.inv(Xt.T @ Xt)) if R and m.cov in ("hc2", "hc3") else None
+    leverage = None
+    if isinstance(m.cov, str) and m.cov in LEVERAGE_KINDS and (R or d.absorbed):
+        # restricted: the hat matrix X M (X'X)^-1 X'; absorbed fe(): plus the dummies' own leverage (exact)
+        leverage = hat_values(Xt, M @ np.linalg.inv(Xt.T @ Xt) if R else None)
+        if d.absorbed:
+            leverage = leverage + fixed_effect_leverage(d.fe_codes)
     cov = covariance(m.cov, Xt, ut, df_resid, groups=groups(), hac_lags=m.hac_lags, hac_correction=getattr(m, "hac_correction", True),
                      leverage=leverage)
     if R:

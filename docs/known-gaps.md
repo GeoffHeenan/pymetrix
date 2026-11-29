@@ -105,12 +105,12 @@ blocking you, say so: that is how priorities get set.
   parameters by MCMC. Continuous-time and life-cycle models are not covered. The checks against pymetrix's
   perfect foresight and Kalman likelihood in the representative-agent limit wait for phases 2 and 3. numba's
   threads are not yet set to match `set_blas_threads`.
-- **HC0, HC2 and HC3** (`cov="hc0"`, `"hc2"`, `"hc3"`) are offered for OLS and, HC0 only, for IV. HC2 and HC3 are
-  refused with absorbed fixed effects (`fe(...)`: the demeaned regressors leave out the effects' leverage; put the
-  effects in as `C(...)` dummies instead), for explicit-form (nonlinear) equations and for IV (2SLS has no standard
-  hat matrix, and linearmodels offers none), and when an observation has leverage 1. ML, GMM, systems and the
-  estimators wrapped from linearmodels (LIML, IV-GMM, panels) keep their own choices: there, `cov="white"` with
-  `debiased=False` is linearmodels' HC0. HC4 and HC5 are not offered.
+- **HC0 and HC2 to HC5** (`cov="hc0"`, `"hc2"` ... `"hc5"`) are offered for OLS and, HC0 only, for IV. HC2 to HC5
+  are refused for explicit-form (nonlinear) equations and for IV (2SLS has no standard hat matrix, and linearmodels
+  offers none), when an observation has leverage 1 (a group of one under `fe()`), and with several `fe()` terms of
+  more than 5000 levels in all (the dummies' leverage inverts their cross-product: put the smaller effects in as
+  `C(...)` dummies). ML, GMM, systems and the estimators wrapped from linearmodels (LIML, IV-GMM, panels) keep their
+  own choices: there, `cov="white"` with `debiased=False` is linearmodels' HC0. HC4m is not offered.
 - **A time axis from a first period** (`Dataset.from_frame(df, start=..., freq=...)`) dates every row of a frame or
   a CSV or Excel file one period apart: a time series only (no panels: give `time=` and `entity=` columns), with
   frequencies Y, Q, M, W and D as `Dataset.empty` (R's `frequency = 52`, 7 or 24 has no counterpart). There is no
@@ -118,7 +118,7 @@ blocking you, say so: that is how priorities get set.
 - **GMM on moment functions** (`MomentGMM`) is code only, with numerical derivatives, and has no dialog (a Python
   function cannot be a dialog field).
 - **Regression without a formula** (`pymetrix.ols`) is least squares only (no IV, ML or fixed effects to absorb:
-  put dummies in `X`, or use a formula), with the standard errors `OLS` has (White is HC1; HC0, HC2 and HC3 as
+  put dummies in `X`, or use a formula), with the standard errors `OLS` has (White is HC1; HC0 and HC2 to HC5 as
   `Equation.fit`). It is for code, with no dialog. Column names must be plain series names (letters, digits and
   `_`); other names are refused, not rewritten. Data without a `PeriodIndex` (or dates with a frequency) are a
   cross-section, so HAC and Durbin-Watson need one. A row whose values are all present but infinite is dropped with

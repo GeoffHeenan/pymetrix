@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Regression inference.**
+  - HC2 and HC3 with absorbed fixed effects: `Equation("y ~ x + fe(firm)").fit(data, method=OLS(cov="hc3"))` now
+    uses the leverage of the regression with the effects as dummies (the demeaned regressors' plus 1/n_g for one
+    `fe()` term, exactly; for several, from the dummies' sparse matrix, up to 5000 levels in all) instead of
+    refusing. Checked against statsmodels' HC2 and HC3 on the dummy regression, to 1e-10.
+  - Cribari-Neto's HC4 and HC5 (`cov="hc4"`, `"hc5"`; Standard errors in Estimate → Equation…), as R's
+    `sandwich::vcovHC(type="HC4")` and `"HC5"`, for OLS (weighted, restricted, with `fe()`) and `pymetrix.ols`.
 - **Causal forests.** `causal_forest(data, outcome, treatment, modifiers, confounders=..., cluster=...)` estimates
   heterogeneous treatment effects by an honest, generalized-random-forest-style causal forest (Wager and Athey 2018;
   Athey, Tibshirani and Wager 2019) next to double ML: the outcome and treatment are residualised by cross-fitting

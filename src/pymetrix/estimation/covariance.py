@@ -54,12 +54,12 @@ def covariance(
         return n / df_resid * bread @ (scores.T @ scores) @ bread
     if kind == "hc0":
         return bread @ (scores.T @ scores) @ bread
-    if kind in ("hc2", "hc3"):  # MacKinnon and White (1985): u_i^2 / (1 - h_ii), or / (1 - h_ii)^2
+    if kind in LEVERAGE_KINDS:
         h = hat_values(X, bread) if leverage is None else np.asarray(leverage, dtype=float)
         if np.any(h > 1 - 1e-10):
             raise SpecificationError(f"{kind.upper()} divides by 1 - h_ii, and an observation has leverage 1 (it alone "
                                      "determines a coefficient); use 'hc0' or 'white'")
-        scaled = scores / ((1 - h) if kind == "hc3" else np.sqrt(1 - h))[:, None]
+        scaled = scores * leverage_weights(kind, h)[:, None]
         return bread @ (scaled.T @ scaled) @ bread
     if kind == "hac":  # Newey-West, Bartlett kernel; times n / (n - k) unless hac_correction is False (statsmodels' default)
         lags = default_hac_lags(n) if hac_lags is None else hac_lags
@@ -71,8 +71,61 @@ def covariance(
     raise SpecificationError(f"unknown covariance {kind!r}; use {COVARIANCES} or Cluster(...)")
 
 
-COVARIANCES = "'classic', 'white' (HC1), 'hc0', 'hc2', 'hc3', 'hac'"
-LEVERAGE_KINDS = ("hc2", "hc3")  # need the hat matrix of a linear least-squares fit
+COVARIANCES = "'classic', 'white' (HC1), 'hc0', 'hc2', 'hc3', 'hc4', 'hc5', 'hac'"
+LEVERAGE_KINDS = ("hc2", "hc3", "hc4", "hc5")  # need the hat matrix of a linear least-squares fit
+HC5_K = 0.7  # Cribari-Neto, Souza and Vasconcellos (2007), as R's sandwich::vcovHC
+
+
+def leverage_weights(kind: str, h: np.ndarray) -> np.ndarray:
+    """The factor each score is multiplied by (the square root of the weight on u_i^2), from the leverages ``h``.
+
+    HC2: u_i^2 / (1 - h_ii); HC3: / (1 - h_ii)^2 (MacKinnon and White 1985); HC4: / (1 - h_ii)^d_i with
+    d_i = min(4, h_ii / mean(h)) (Cribari-Neto 2004); HC5: / (1 - h_ii)^(a_i / 2) with
+    a_i = min(h_ii / mean(h), max(4, 0.7 max(h) / mean(h))) (Cribari-Neto, Souza and Vasconcellos 2007). h / mean(h)
+    is n h_ii / k, k the number of coefficients (fixed effects included), as R's sandwich::vcovHC.
+    """
+    one = 1 - h
+    if kind == "hc2":
+        return 1 / np.sqrt(one)
+    if kind == "hc3":
+        return 1 / one
+    ratio = h / h.mean()
+    if kind == "hc4":
+        power = np.minimum(4.0, ratio)
+    else:  # hc5
+        power = np.minimum(ratio, max(4.0, HC5_K * ratio.max())) / 2
+    return one ** (-power / 2)
+
+
+def fixed_effect_leverage(codes: Sequence[np.ndarray], limit: int = 5000) -> np.ndarray:
+    """The leverages of the fe() dummies alone: the diagonal of D (D'D)^+ D', D the dummies of every fe() term.
+
+    The leverage of the full regression (regressors and dummies) is this plus the hat values of the demeaned
+    regressors, since the projection on [D, X] is the projection on D plus that on X with D partialled out. One fe()
+    term: 1 / n_g, exactly. Several: from the sparse dummy matrix's cross-product, inverted (pseudo-inverse, so
+    disconnected levels are allowed) when it has no more than ``limit`` levels in all; more are refused.
+    """
+    from scipy import sparse
+
+    codes = [np.asarray(c, dtype=np.int64) for c in codes]
+    if len(codes) == 1:
+        return 1.0 / np.bincount(codes[0])[codes[0]]
+    sizes = [int(c.max()) + 1 for c in codes]
+    if sum(sizes) > limit:
+        raise SpecificationError(f"HC2 to HC5 with several fe() terms need the leverage of {sum(sizes)} fixed-effect "
+                                 f"levels, more than {limit}; use 'hc0', 'white' or clustered errors, or put the "
+                                 "smaller effects in as C() dummies")
+    offsets = np.cumsum([0, *sizes[:-1]])
+    n = len(codes[0])
+    cols = np.concatenate([c + o for c, o in zip(codes, offsets)])
+    rows = np.tile(np.arange(n), len(codes))
+    D = sparse.csr_matrix((np.ones(len(cols)), (rows, cols)), shape=(n, sum(sizes)))
+    A = np.linalg.pinv((D.T @ D).toarray(), hermitian=True)
+    h = np.zeros(n)
+    for a, oa in zip(codes, offsets):
+        for b, ob in zip(codes, offsets):
+            h += A[a + oa, b + ob]
+    return h
 
 
 def hat_values(X: np.ndarray, bread: np.ndarray | None = None) -> np.ndarray:

@@ -289,7 +289,7 @@ the dialogs estimate equations by formula.
 import pymetrix as pm
 
 fit = pm.ols(y, X)                                 # y a Series, X a DataFrame with the same index
-fit = pm.ols(y, X, cov="hac", hac_lags=4)          # standard errors as OLS(cov=...): classic, white, hc0, hc2, hc3, hac
+fit = pm.ols(y, X, cov="hac", hac_lags=4)          # standard errors as OLS(cov=...): classic, white, hc0, hc2-hc5, hac
 fit = pm.ols(y, X, cov=pm.Cluster("firm"), clusters=firms)   # clusters: a Series or DataFrame of groups (or index levels)
 fit = pm.ols(y, X, constant=False, weights=w)      # no intercept; weighted least squares
 fit = pm.ols(y_array, X_array, names=["k", "l"])   # numpy: y is "y", the columns x1, x2... unless named
@@ -2194,9 +2194,11 @@ Method settings of OLS and IV.
 
 **HC0, HC2 and HC3 standard errors.** `OLS(cov="hc3")` gives R's `sandwich::vcovHC` default; `cov="white"` stays
 HC1 (Stata's `vce(robust)`, EViews' White), `cov="hc0"` is White's own, `cov="hc2"` divides each squared residual
-by 1 - h_ii, HC3 by its square (h_ii the leverage). HC2 and HC3 are for linear OLS, weighted or restricted, not with
-`fe(...)`, explicit-form equations or IV; HC0 is also offered for IV. In the app: **Estimate → Equation…**, Standard
-errors HC0, HC2 or HC3. The help page **Least squares** gives the formulas.
+by 1 - h_ii, HC3 by its square (h_ii the leverage), and Cribari-Neto's `cov="hc4"` and `"hc5"` by a power of
+1 - h_ii that grows with the leverage (R's `vcovHC(type="HC4")`, `"HC5"`). HC2 to HC5 are for linear OLS, weighted,
+restricted or with `fe(...)` terms (whose leverage is the dummy regression's: the demeaned regressors' plus 1/n_g
+for one term), not explicit-form equations or IV; HC0 is also offered for IV. In the app: **Estimate → Equation…**,
+Standard errors HC0, HC2 to HC5. The help page **Least squares** gives the formulas.
 
 ## AR(1) errors, multiplicative heteroskedasticity, frontiers and non-nested tests
 
