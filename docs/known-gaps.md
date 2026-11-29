@@ -40,13 +40,11 @@ blocking you, say so: that is how priorities get set.
   heteroskedasticity across units and over time only (not serial or cross-sectional correlation, Bai's D term), and
   the number of factors is chosen from the residuals of the fit with the most factors; there is no dynamic-panel
   (Moon-Weidner) version or CCE comparison in one result. The conditional logits give no ranked or multiple choices
-  per case (a case with other than one choice is dropped), and the panel
-  logit's recursion is in pure Python, slow for long groups. Their marginal effects are derivatives and discrete changes
-  (0/1 variables from 0 to 1, any variable by a chosen amount from its value, or between two values) averaged over the
-  cases or at the means, with no effects at other user-chosen values (Stata's `at()`) and no second differences
-  (interactions); the panel logit has odds ratios, with effects and
-  discrete changes only at a fixed effect the user chooses (the probabilities depend on the unidentified fixed
-  effects).
+  per case (a case with other than one choice is dropped). Their margins (`clogit_effects`, `choice_margins`) have no
+  second differences (interactions), no elasticities at `at()` profiles and no standard deviation changes; the panel
+  logit has odds ratios, with effects and discrete changes only at a fixed effect the user chooses (the
+  probabilities depend on the unidentified fixed effects). The Hausman–McFadden test refits McFadden's conditional
+  logit only (no subset test after the nested or mixed logits, and no Small–Hsiao test).
 - **Causal forests:** the trees are scikit-learn's CART on GRF's gradient pseudo-outcomes computed once per tree
   (GRF recomputes them at every node), with none of GRF's split balance (imbalance penalty) or minimum treated and
   control counts per leaf beyond `min_leaf`; one treatment at a time, no instrumental (IV) forest, no sample weights,
@@ -57,14 +55,14 @@ blocking you, say so: that is how priorities get set.
   average treatment effect (RATE/TOC), no GATES or CLAN (sorted group effects), no policy trees, and `predict` gives
   effects at new modifier values (no average effects for a new sample).
 - **Nested and mixed logit:** the nested logit has two levels (no three-level trees, no cross-nested or other GEV
-  models), the RU2 form only (no RU1 or non-normalised form), FIML only (no sequential estimation), and no discrete
-  changes or effects dialog (its effects are on the result's tab and `marginal_effects()`). The mixed logit's random
+  models), the RU2 form only (no RU1 or non-normalised form), FIML only (no sequential estimation), and no effects dialog of
+  its own (its effects are on the result's tab, `marginal_effects()` and `choice_margins`). The mixed logit's random
   coefficients are normal or lognormal only (no triangular, uniform or truncated normal), on attributes only (not on
   alternative constants or case characteristics, so no error components), with no willingness-to-pay space, no
-  scrambled or shuffled Halton or other quasi-random sequences, no weights, no latent classes, and no check of
-  stability across numbers of draws (estimate again with more draws); its effects are averaged over the cases (not
-  at the means) and have no discrete changes. Neither has a test of IIA by Hausman and McFadden, or predictions for
-  new data.
+  shuffled Halton or modified Latin hypercube draws, no weights, no latent classes, and no check of stability across
+  numbers of draws (estimate again with more draws); its effects are averaged over the cases (not at the means).
+  Predictions for new data (`predict`) give probabilities only (no conditional, choice-informed predictions for a
+  decision maker seen in the estimation).
 - **Margins** (`marginal_effects`, `predictive_margins`): for linear-form equations (no fe() terms, no error model),
   logit, probit, Poisson and the limited dependent variable models; not after Heckman, IV-probit, panel estimators
   with fixed effects, explicit-form (NLS) equations or systems. Averages are unweighted over the estimation sample
@@ -75,7 +73,7 @@ blocking you, say so: that is how priorities get set.
   is a variable of its own (no long-run effect through all its lags); a term the equation's expressions cannot
   rebuild on the sample (a group-wise function) is taken as a variable of its own. Contrasts are against the first
   profile only (no pairwise or adjacent contrasts, no multiple-comparison adjustment). The conditional, nested and
-  mixed logits keep their own effects (`clogit_effects`), without `at()` profiles.
+  mixed logits have their own margins (`clogit_effects`, `choice_margins`), not `marginal_effects`.
 - **Survival analysis:** no frailties (shared or individual random effects), no Fine-Gray subdistribution hazards
   regression and no Gray's test across groups for competing risks (cumulative incidence is Aalen-Johansen's only), no
   generalized gamma, Gompertz or piecewise-constant parametric models, no interval censoring, and no exact partial

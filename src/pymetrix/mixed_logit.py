@@ -51,7 +51,7 @@ from .output import Table
 if TYPE_CHECKING:
     from .data import Dataset
 
-__all__ = ["FittedMixedLogit", "halton_draws", "mixed_logit"]
+__all__ = ["FittedMixedLogit", "halton_draws", "make_draws", "mixed_logit"]
 
 _DISTRIBUTIONS = {"normal": "n", "n": "n", "lognormal": "ln", "ln": "ln"}
 _HALTON_DROP = 100
@@ -67,6 +67,49 @@ def halton_draws(people: int, draws: int, dimensions: int, drop: int = _HALTON_D
         return np.zeros((people, draws, 0))
     u = qmc.Halton(d=dimensions, scramble=False).random(people * draws + drop)[drop:]
     return norm.ppf(u).reshape(people, draws, dimensions)
+
+
+DRAW_TYPES = ("halton", "random", "scrambled_halton", "sobol")
+_DRAW_WORDS = {"halton": "Halton", "random": "pseudo-random", "scrambled_halton": "scrambled Halton", "sobol": "scrambled Sobol"}
+
+
+def _qmc(kind: str, dimensions: int, seed: int) -> Any:
+    """A scrambled scipy.stats.qmc engine seeded from pymetrix's random generator."""
+    from scipy.stats import qmc
+
+    from ._random import generator as make_rng
+
+    engine = qmc.Halton if kind == "scrambled_halton" else qmc.Sobol
+    rng = make_rng(seed)
+    try:
+        return engine(d=dimensions, scramble=True, rng=rng)
+    except TypeError:  # scipy before 1.15 names it seed
+        return engine(d=dimensions, scramble=True, seed=rng)
+
+
+def make_draws(draw_type: str, people: int, draws: int, dimensions: int, seed: int = 0) -> np.ndarray:
+    """Standard normal draws (people, draws, dimensions), ``draws`` consecutive points per person: Halton sequences
+    (``halton_draws``), pseudo-random normals from pymetrix's generator and ``seed``, or scrambled Halton (Owen's
+    scrambling, no points dropped) or scrambled Sobol sequences (Owen's scrambling with digital shifts) from
+    scipy.stats.qmc, scrambled from ``seed``, turned normal by the inverse normal distribution."""
+    import warnings
+
+    from scipy.stats import norm
+
+    if draw_type == "halton":
+        return halton_draws(people, draws, dimensions)
+    if draw_type == "random":
+        from ._random import generator as make_rng
+
+        return make_rng(seed).standard_normal((people, draws, dimensions))
+    if draw_type not in DRAW_TYPES:
+        raise SpecificationError(f"draw_type is one of {', '.join(DRAW_TYPES)}, not {draw_type!r}")
+    if dimensions == 0:
+        return np.zeros((people, draws, 0))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)  # Sobol's balance needs a power of two points: R per person rarely is
+        u = _qmc(draw_type, dimensions, seed).random(people * draws)
+    return norm.ppf(np.clip(u, 1e-16, 1 - 1e-16)).reshape(people, draws, dimensions)
 
 
 @dataclass(frozen=True, eq=False)
@@ -186,8 +229,103 @@ def simulated_loglike(theta: np.ndarray, sim: _Sim, gradient: bool = True) -> tu
     return ll, scores.sum(axis=0), scores, weights
 
 
-# -- the result -------------------------------------------------------------------------------------------------------
+def _by_draw(theta: np.ndarray, sim: _Sim, X: np.ndarray, available: np.ndarray, person: np.ndarray, eta: np.ndarray) -> Any:
+    """Cases in chunks: (the chunk's cases, their probabilities given each draw (cases, A, R), their coefficients'
+    draws (cases, R, Kr)), for a design ``X`` (case, alternative, coefficient), each case's decision maker ``person``
+    (a row of ``eta``, the draws: people, R, Kr) and the fit's random coefficients."""
+    n, A = available.shape
+    R = eta.shape[1]
+    per = max(1, _CHUNK // max(1, A * R))
+    L = sim.chol(theta)
+    fixed = sim.fixed
+    for first in range(0, n, per):
+        cs = slice(first, min(n, first + per))
+        u = theta[sim.rand][None, None, :] + eta[person[cs]] @ L.T
+        beta = np.where(sim.lognormal, np.exp(np.minimum(u, 700)), u)
+        Xc = X[cs]
+        V = (Xc[:, :, fixed] @ theta[fixed])[:, :, None] + np.matmul(Xc[:, :, sim.rand], beta.transpose(0, 2, 1))
+        avail = available[cs][:, :, None]
+        V = np.where(avail, V, -np.inf)
+        V = V - V.max(axis=1, keepdims=True)
+        e = np.where(avail, np.exp(V), 0.0)
+        yield cs, e / e.sum(axis=1, keepdims=True), beta
 
+
+def _has(data: Any, name: str) -> bool:
+    return name in data.frame.columns or name in list(data.frame.index.names)
+
+
+def _person_of_case(d: dict[str, Any]) -> np.ndarray:
+    """Each case's decision maker (a row of the fit's draws), cases in the order of ``clogit_effects``."""
+    sim: _Sim = d["sim"]
+    out = np.empty(len(sim.person), dtype=int)
+    out[d["order"]] = sim.person
+    return out
+
+
+def _probabilities_at(theta: np.ndarray, d: dict[str, Any], c: Any, person: np.ndarray | None = None,
+                      eta: np.ndarray | None = None) -> np.ndarray:
+    """The simulated probabilities (case, alternative) for cases as ``clogit_effects`` holds them, with the fit's
+    draws (or ``eta``, with each case's row ``person``)."""
+    sim: _Sim = d["sim"]
+    X = _choice.design_matrix(d, c)
+    person = _person_of_case(d) if person is None else person
+    out = np.zeros(c.available.shape)
+    for cs, Pr, _ in _by_draw(theta, sim, X, c.available, person, sim.eta if eta is None else eta):
+        out[cs] = Pr.mean(axis=2)
+    return out
+
+
+def _effects_at(theta: np.ndarray, d: dict[str, Any], c: Any) -> dict[str, np.ndarray]:
+    """Derivatives ("d:x") and elasticities ("e:x") of the simulated probabilities, averaged over the cases given,
+    with the fit's draws: dP_j/dx_k = E_beta[beta L_j (delta_jk - L_k)] (Train 2009, chapter 6)."""
+    from .clogit_effects import _split
+
+    sim: _Sim = d["sim"]
+    r_names = list(d["regressors"])
+    rand_of = {r_names.index(d["names"][col]): i for i, col in enumerate(sim.rand)}
+    n, A = c.available.shape
+    eye = np.eye(A)
+    both = c.available[:, :, None] & c.available[:, None, :]
+    x = np.nan_to_num(c.x)
+    X = _choice.design_matrix(d, c)
+    beta_fixed, _, gamma = _split(theta[:sim.p], d)
+    D = {name: np.zeros((A, A)) for name in r_names}
+    E = {name: np.zeros((A, A)) for name in r_names}
+    Dz = {name: np.zeros(A) for name in d["case_variables"]}
+    Ez = {name: np.zeros(A) for name in d["case_variables"]}
+    for cs, Pr, beta in _by_draw(theta, sim, X, c.available, _person_of_case(d), sim.eta):
+        Pbar = Pr.mean(axis=2)
+        R = Pr.shape[2]
+        for m, name in enumerate(r_names):
+            b = beta[:, :, rand_of[m]] if m in rand_of else np.full((Pr.shape[0], R), beta_fixed[m])
+            # E_beta[beta L_j (delta_jk - L_k)], (cases, j, k)
+            dd = np.einsum("cr,cjr,jk->cjk", b, Pr, eye) - np.einsum("cr,cjr,ckr->cjk", b, Pr, Pr)
+            dd /= R
+            D[name] += dd.sum(axis=0)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                e = dd * x[m][cs][:, None, :] / Pbar[:, :, None]
+            E[name] += np.where(both[cs], e, 0.0).sum(axis=0)
+        for v, name in enumerate(d["case_variables"]):
+            g = gamma[v]
+            dz = (Pr * (g[None, :, None] - np.einsum("car,a->cr", Pr, g)[:, None, :])).mean(axis=2)
+            Dz[name] += dz.sum(axis=0)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                e = c.z[cs][:, [v]] * dz / Pbar
+            Ez[name] += np.where(c.available[cs], e, 0.0).sum(axis=0)
+    out = {}
+    for name in r_names:
+        out[f"d:{name}"] = D[name] / n
+        with np.errstate(invalid="ignore"):
+            out[f"e:{name}"] = E[name] / both.sum(axis=0)
+    for name in d["case_variables"]:
+        out[f"d:{name}"] = Dz[name] / n
+        with np.errstate(invalid="ignore"):
+            out[f"e:{name}"] = Ez[name] / c.available.sum(axis=0)
+    return out
+
+
+# -- the result -------------------------------------------------------------------------------------------------------
 @dataclass(frozen=True, eq=False)
 class FittedMixedLogit:
     """A mixed logit by simulated maximum likelihood: the fixed coefficients and the random coefficients' means
@@ -221,6 +359,7 @@ class FittedMixedLogit:
     design: Any = field(default=None, repr=False)
 
     stage = "estimate"
+    next_steps = (("Margins at chosen values…", "ChoiceMargins", "fit", "estimate"),)
 
     @property
     def params(self) -> Any:
@@ -283,70 +422,68 @@ class FittedMixedLogit:
             notes.append("Correlations are between the underlying normals.")
         return _micro.coefficient_table(index, values, se, f"Random coefficients: {self.outcome}", notes, index_name="moment")
 
-    def marginal_effects(self, at: Literal["average"] = "average", alpha: float = 0.05) -> Any:
+    def marginal_effects(self, at: Literal["average"] = "average", alpha: float = 0.05, dummy: bool = False,
+                         changes: Mapping[str, Any] | None = None) -> Any:
         """Derivatives and elasticities of the choice probabilities, averaged over the cases, each integrated over the
         random coefficients with the estimation's draws: dP_j/dx_k = E_beta[beta L_j (delta_jk - L_k)] and the
         elasticity x_k / P_j times that (Train 2009, chapter 6); with delta-method standard errors
-        (``ConditionalLogitEffects``)."""
-        from .clogit_effects import _cases, _split
+        (``ConditionalLogitEffects``). Discrete changes as ``clogit_effects`` gives them (``dummy``, ``changes``),
+        from the simulated probabilities with the same draws. Effects at chosen values: ``choice_margins``."""
+        from .clogit_effects import _cases, _change_label, _choice_discrete, _discrete_plan
 
         if at != "average":
             raise SpecificationError("the mixed logit's effects are averaged over the cases (at='average'): at the means there is no one draw of the coefficients")
         d = self.design
         if not d["regressors"] and not d["case_variables"]:
             raise SpecificationError("the model has only alternative constants: there are no variables to take effects of")
-        sim: _Sim = d["sim"]
         c = _cases(d)
-        order = d["order"]  # the simulation's cases, in the effects' case order
-        r_names = list(d["regressors"])
-        rand_of = {r_names.index(d["names"][col]): i for i, col in enumerate(sim.rand)}
-        n, A = c.available.shape
-        eye = np.eye(A)
-        both = c.available[:, :, None] & c.available[:, None, :]
-        x = np.nan_to_num(c.x)
+        plan = _discrete_plan(d, [*d["regressors"], *d["case_variables"]], [*c.x, *c.z.T], dummy, changes)
 
         def effects(theta: np.ndarray) -> dict[str, np.ndarray]:
-            beta_fixed, _, gamma = _split(theta[:sim.p], d)
-            D = {name: np.zeros((A, A)) for name in r_names}
-            E = {name: np.zeros((A, A)) for name in r_names}
-            Dz = {name: np.zeros(A) for name in d["case_variables"]}
-            Ez = {name: np.zeros(A) for name in d["case_variables"]}
-            for first, last in sim.blocks():
-                cs = sim.cases(first, last)
-                Pr = sim.probabilities(theta, first, last)                         # (cases, A, R)
-                beta, _ = sim.coefficients(theta, slice(first, last))
-                local = sim.person[cs] - first
-                idx = order[cs]
-                Pbar = Pr.mean(axis=2)
-                for m, name in enumerate(r_names):
-                    b = beta[local][:, :, rand_of[m]] if m in rand_of else np.full((Pr.shape[0], Pr.shape[2]), beta_fixed[m])
-                    # E_beta[beta L_j (delta_jk - L_k)], (cases, j, k)
-                    dd = np.einsum("cr,cjr,jk->cjk", b, Pr, eye) - np.einsum("cr,cjr,ckr->cjk", b, Pr, Pr)
-                    dd /= Pr.shape[2]
-                    D[name] += dd.sum(axis=0)
-                    with np.errstate(invalid="ignore", divide="ignore"):
-                        e = dd * x[m][idx][:, None, :] / Pbar[:, :, None]
-                    E[name] += np.where(both[idx], e, 0.0).sum(axis=0)
-                for v, name in enumerate(d["case_variables"]):
-                    g = gamma[v]
-                    dz = (Pr * (g[None, :, None] - np.einsum("car,a->cr", Pr, g)[:, None, :])).mean(axis=2)
-                    Dz[name] += dz.sum(axis=0)
-                    with np.errstate(invalid="ignore", divide="ignore"):
-                        e = c.z[idx][:, [v]] * dz / Pbar
-                    Ez[name] += np.where(c.available[idx], e, 0.0).sum(axis=0)
-            out = {}
-            for name in r_names:
-                out[f"d:{name}"] = D[name] / n
-                with np.errstate(invalid="ignore"):
-                    out[f"e:{name}"] = E[name] / both.sum(axis=0)
-            for name in d["case_variables"]:
-                out[f"d:{name}"] = Dz[name] / n
-                with np.errstate(invalid="ignore"):
-                    out[f"e:{name}"] = Ez[name] / c.available.sum(axis=0)
+            out = _effects_at(theta, d, c)
+            if plan:
+                out.update(_choice_discrete(theta, d, c, plan, lambda t, cases: _probabilities_at(t, d, cases)))
             return out
 
-        return _choice.effects_result(effects, np.asarray(self.values, float), np.asarray(self.cov, float), d, at, alpha, n,
-                                      self.outcome, self.provenance, "mixed logit")
+        settings = {"dummy": True} if dummy else {}
+        if changes:
+            settings["changes"] = dict(changes)
+        return _choice.effects_result(effects, np.asarray(self.values, float), np.asarray(self.cov, float), d, at, alpha,
+                                      c.available.shape[0], self.outcome, self.provenance, "mixed logit",
+                                      {v: _change_label(x) for v, x in plan.items()}, settings)
+
+    def predict(self, data: Dataset, case: str | None = None, alternative: str | None = None, panel: str | None = None,
+                seed: int | None = None, draws: int | None = None) -> pd.Series:
+        """The simulated choice probabilities for new choice data in long form (one row per case and alternative, as
+        the fit took): the same attributes and characteristics, alternatives among the fit's, no choice series needed.
+        By default the draws are made as the fit's were (the same kind, number and seed, one set per decision maker in
+        the order of their ids, so the estimation data give the fitted probabilities); with ``seed`` (and ``draws``,
+        default the fit's number) new pseudo-random draws instead. ``panel`` (default the fit's, when the data have
+        it) names the decision maker whose cases share a draw. One probability per row, in the data's index."""
+        d = self.design
+        sim: _Sim = d["sim"]
+        panel = panel if panel is not None else (self.panel if self.panel and _has(data, self.panel) else None)
+        c, rows, frame, per = _choice.new_cases(self, data, case, alternative, extra=[panel] if panel else [])
+        n = c.available.shape[0]
+        if panel:
+            check = pd.Series(frame[panel].to_numpy(object)).groupby(pd.factorize(frame[case or self.case], sort=True)[0]).nunique()
+            if (check > 1).any():
+                raise SpecificationError(f"{panel} must be the same for every alternative of a case")
+            person, _ = pd.factorize(pd.Series(per[panel]), sort=True)
+        else:
+            person = np.arange(n)
+        people = int(person.max()) + 1 if n else 0
+        R = self.draws if draws is None else int(draws)
+        if R < 1:
+            raise SpecificationError("draws is a positive whole number")
+        if seed is None:
+            if draws is not None and int(draws) != self.draws:
+                raise SpecificationError("draws= with the fit's kind of draws changes them: give a seed for new draws, or leave draws out")
+            eta = make_draws(self.draw_type, people, R, len(sim.rand), int(d.get("seed", 0)))
+        else:
+            eta = make_draws("random", people, R, len(sim.rand), int(seed))
+        P = _probabilities_at(np.asarray(self.values, float), d, c, person=person, eta=eta)
+        return _choice.predicted_series(P, rows, frame)
 
     def summary(self) -> Table:
         st = self.stats
@@ -357,7 +494,7 @@ class FittedMixedLogit:
                  f"Random coefficients: {dist}" + ("; correlated (chol.x.y: the Cholesky factor of the covariance of the underlying normals)."
                                                     if self.correlated else "; uncorrelated (sd.x: their standard deviations)."),
                  "For a lognormal coefficient, x and sd.x are the mean and standard deviation of its logarithm." if "lognormal" in self.random.values() else "",
-                 f"{self.draws} {'Halton' if self.draw_type == 'halton' else 'pseudo-random'} draws per decision maker.",
+                 f"{self.draws} {_DRAW_WORDS.get(self.draw_type, self.draw_type)} draws per decision maker.",
                  f"Log likelihood: {self.loglike:.4f}", f"Log likelihood (conditional logit): {self.loglike_logit:.4f}",
                  f"Pseudo R-squared against equal shares within each choice set: {st['pseudo_r2']:.4f}.",
                  "Standard errors from the inverse Hessian." if self.cov_type == "hessian" else
@@ -407,12 +544,13 @@ def _normalise(theta: np.ndarray, V: np.ndarray, sim: _Sim) -> tuple[np.ndarray,
 def mixed_logit(data: Dataset, choice: str, regressors: Sequence[str] = (), random: Mapping[str, str] | None = None,
                 case: str | None = None, alternative: str | None = None, panel: str | None = None, alternative_constants: bool = False,
                 case_variables: Sequence[str] = (), base: Any = None, correlated: bool = False, draws: int = 500,
-                draw_type: Literal["halton", "random"] = "halton", seed: int = 0,
+                draw_type: Literal["halton", "random", "scrambled_halton", "sobol"] = "halton", seed: int = 0,
                 cov: Literal["hessian", "cluster"] = "hessian") -> FittedMixedLogit:
     """A mixed (random-parameters) logit by simulated maximum likelihood, for choice data in long form as
     ``choice_logit`` takes it. ``random`` maps regressors to "normal" or "lognormal" (others are fixed);
     ``correlated`` estimates the Cholesky factor of their covariance; ``panel`` names the decision maker whose
-    choices share one draw. ``draws`` per decision maker, Halton (deterministic) or pseudo-random (``seed``).
+    choices share one draw. ``draws`` per decision maker: Halton (deterministic), pseudo-random (``seed``), or
+    scrambled Halton or Sobol sequences (scipy.stats.qmc, scrambled from ``seed``).
     ``cov``: the inverse Hessian, or clustered by decision maker (by case without a panel)."""
     from ._capture import capture
 
@@ -429,8 +567,8 @@ def mixed_logit(data: Dataset, choice: str, regressors: Sequence[str] = (), rand
     random = {k: "lognormal" if _DISTRIBUTIONS[v] == "ln" else "normal" for k, v in random.items()}
     if int(draws) < 1:
         raise SpecificationError("draws is a positive whole number")
-    if draw_type not in ("halton", "random"):
-        raise SpecificationError(f"draw_type is 'halton' or 'random', not {draw_type!r}")
+    if draw_type not in DRAW_TYPES:
+        raise SpecificationError(f"draw_type is one of {', '.join(map(repr, DRAW_TYPES))}, not {draw_type!r}")
     if cov not in ("hessian", "cluster"):
         raise SpecificationError(f"cov is 'hessian' or 'cluster', not {cov!r}")
     draws = int(draws)
@@ -454,12 +592,7 @@ def mixed_logit(data: Dataset, choice: str, regressors: Sequence[str] = (), rand
         rand_names = [k for k in regressors if k in random]
         lognormal = np.array([random[k] == "lognormal" for k in rand_names])
         Kr = len(rand_cols)
-        if draw_type == "halton":
-            eta = halton_draws(people, draws, Kr)
-        else:
-            from ._random import generator as make_rng
-
-            eta = make_rng(seed).standard_normal((people, draws, Kr))
+        eta = make_draws(draw_type, people, draws, Kr, seed)
         sim = _Sim(choices.X[order], choices.available[order], choices.chosen[order], codes_sorted, starts, rand_cols, lognormal, correlated, eta)
         beta0, ll_logit = _choice.fit_logit(choices.X, choices.available, choices.chosen)
         start = beta0.copy()
@@ -511,9 +644,9 @@ def mixed_logit(data: Dataset, choice: str, regressors: Sequence[str] = (), rand
         resolved.update({"halton_primes": [int(q) for q in _primes(Kr)], "halton_drop": _HALTON_DROP})
     prov = _micro.provenance(spec, data, used, [choice, *regressors, *_micro.names(case_variables)], caught,
                              {"type": "mixed logit", "estimation": "simulated maximum likelihood"}, converged=ok,
-                             seed=seed if draw_type == "random" else None, resolved=resolved)
+                             seed=None if draw_type == "halton" else seed, resolved=resolved)
     # the simulation's case s is case order[s] of choices (and of the effects, whose cases are in the same order)
-    design = {**choices.design, "sim": sim, "names": list(choices.names), "order": order}
+    design = {**choices.design, "sim": sim, "names": list(choices.names), "order": order, "seed": seed}
     null = -float(np.log(choices.available.sum(axis=1)).sum())
     return FittedMixedLogit(choice, tuple(names), theta, V, random, bool(correlated), draws, draw_type, ll, ll_logit, null, n, people,
                             choices.dropped, int(choices.available.sum()), cov, choices.case, choices.alternative, panel,

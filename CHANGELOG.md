@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+### New
+
+- **Discrete choice: margins at chosen values (`choice_margins`).** After `choice_logit`, `nested_logit` and
+  `mixed_logit`: effects on the choice probabilities at `at=` profiles (`at={"cost": [2, 4]}` sets every
+  alternative's cost, or with `alternative="car"` the car's only), discrete changes (`change={"cost": (2, 4)}` or
+  by an amount), predictive margins (`predict=True`), `contrast=True` between profiles and `atmeans=`; delta-method
+  standard errors, for the mixed logit over the function simulated with the fit's draws. Estimate → Choice model
+  margins…, and a next step after the three fits. Without profiles the numbers are `clogit_effects`' (tested to 1e-12).
+- **Discrete changes after the nested and mixed logits:** `marginal_effects(dummy=..., changes=...)`, as
+  `clogit_effects` gives them (0/1 variables, by an amount, or between two values).
+- **The Hausman–McFadden test of IIA (`hausman_mcfadden`)** after `choice_logit`: the model refitted without the
+  alternatives named, and Hausman's quadratic form in the shared coefficients, chi-squared with the rank of the
+  covariance difference; when that difference is not positive definite a generalised inverse is used and reported,
+  as Stata's `hausman` does. Returns a `TestResult`; Estimate → Choice model IIA test…, and a next step after the
+  choice logit. On Greene and Hensher's mode choice data, dropping air: 29.4977 on 2 df, equal to statsmodels'
+  `spec_hausman` on the same estimates (the subset fit equal to statsmodels' `ConditionalLogit` to 1e-6).
+- **Predictions for new choice data:** `FittedNestedLogit.predict(data)` and `FittedMixedLogit.predict(data)`, the
+  alternatives checked against the fit's; the mixed logit remakes the fit's draws (the estimation data give the
+  fitted probabilities back) or makes new pseudo-random ones from `seed=`.
+- **Scrambled Halton and Sobol draws for the mixed logit:** `draw_type="scrambled_halton"` or `"sobol"`
+  (scipy.stats.qmc, scrambled from `seed`); the default stays the unscrambled Halton sequence.
+
+### Faster
+
+- **The panel (Chamberlain) conditional logit's recursion** runs in numpy, over every group and subset size at once
+  and in log space, in place of a pure-Python loop: long groups are many times faster, and the numbers are the old
+  recursion's to about 1e-12.
+
 ## 0.1.0a22: microeconometrics, forecast uncertainty, survival and inference (29 November 2026)
 
 ### Changed results

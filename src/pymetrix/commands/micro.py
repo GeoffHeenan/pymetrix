@@ -628,6 +628,182 @@ class ClogitMarginalEffects(Command):
         return self.to_call().to_code()
 
 
+@command(menu="Estimate/Choice model margins...")
+@dataclass(frozen=True)
+class ChoiceMargins(Command):
+    """Effects on the choice probabilities at chosen values, after a conditional, nested or mixed logit, as Stata's
+    margins with at() after cmclogit.
+
+    At values sets variables to chosen values, e.g. cost: 2 4, income: 3, one profile per combination: an attribute for
+    every alternative (or only for the alternative named), a characteristic of the decision maker for the case. At
+    each profile: the derivative of each alternative's probability in each variable (own and cross effects of an
+    attribute), or, for the variables under Changes, the discrete change, e.g. cost: 2 4 (from 2 to 4) or cost: 1
+    (each value plus 1); or, with Predictions, the probabilities themselves. The other variables stay as observed and
+    the margins are averaged over the cases (or at their means, not for the mixed logit). Contrast adds each profile
+    less the first. The mixed logit's probabilities are simulated with the fit's draws. Delta-method standard errors.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    dialog_title: ClassVar[str] = "Choice model margins"
+    example: ClassVar[str] = """
+        import numpy as np
+        import pandas as pd
+        from pymetrix import Dataset, choice_logit, choice_margins
+
+        rng = np.random.default_rng(0)      # 300 trips by bus, car or train
+        cost = rng.normal(5, 2, (300, 3))
+        utility = -0.5 * cost + [0.0, -1.0, 0.2] + rng.gumbel(size=(300, 3))
+        trips = Dataset.from_frame(pd.DataFrame({
+            "trip": np.repeat(range(300), 3), "mode": ["bus", "car", "train"] * 300, "cost": cost.ravel(),
+            "chosen": (utility == utility.max(1, keepdims=True)).ravel() * 1.0}), entity=["trip", "mode"])
+        fit = choice_logit(trips, "chosen", ["cost"], alternative_constants=True)
+        print(choice_margins(fit, at={"cost": [2, 4]}, alternative="car", contrast=True))   # effects of the car's cost at 2 and 4
+        print(choice_margins(fit, change={"cost": (2, 4)}))                                # discrete changes from 2 to 4
+        print(choice_margins(fit, at={"cost": [2, 4]}, predict=True))                      # the probabilities at each profile
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Margins", "the effects (or probabilities) at each profile, with standard errors, z, p-values and intervals; with Contrast, "
+                    "each profile less the first"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("conditional-logit", "margins")
+
+    fit: Annotated[str, Widget("object", source="FittedConditionalLogit, FittedNestedLogit, FittedMixedLogit",
+                               help="a choice logit, nested logit or mixed logit")]
+    kind: Annotated[Literal["effects", "predictions"], Widget("choice", label="Margins of",
+                                                              help="effects: marginal effects; predictions: each alternative's probability")] = "effects"
+    values: Annotated[str, Widget("text", label="At values", help="variables at chosen values, e.g. cost: 2 4, income: 3 (one profile per combination)")] = ""
+    alternative: Annotated[str, Widget("text", help="set and change the attributes of this alternative only; empty: of every alternative")] = ""
+    dydx: Annotated[str, Widget("text", label="Effects of", help="the variables to give effects of, e.g. cost, income; empty: all")] = ""
+    change: Annotated[str, Widget("text", label="Changes", help="discrete changes, e.g. cost: 2 4 (from 2 to 4), income: 1 (each value plus 1)")] = ""
+    contrast: Annotated[bool, Widget("checkbox", help="add each profile's margins less the first profile's")] = False
+    atmeans: Annotated[bool, Widget("checkbox", advanced=True, label="Other variables at their means",
+                                    help="the other variables at their means rather than as observed (not for the mixed logit)")] = False
+    name: str = "cmargins"
+
+    def _values(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for key, text in _pairs(self.values).items():
+            numbers = [float(v) for v in text.replace(";", " ").split()]
+            if not numbers:
+                raise SpecificationError(f"at values: {key} has no values")
+            out[key] = numbers[0] if len(numbers) == 1 else numbers
+        return out
+
+    def _changes(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for key, text in _pairs(self.change).items():
+            parts = text.split()
+            if len(parts) == 2:
+                out[key] = (float(parts[0]), float(parts[1]))
+            elif len(parts) == 1:
+                out[key] = float(parts[0])
+            else:
+                raise SpecificationError(f"changes: {key}: two values or an amount; not {text!r}")
+        return out
+
+    def validate(self, session: Session) -> list[str]:
+        try:
+            values = self._values()
+            changes = self._changes()
+        except (SpecificationError, ValueError) as exc:
+            return [str(exc)]
+        if any(v == 0 for v in changes.values()):
+            return ["changes: each amount is a nonzero number"]
+        if self.kind == "predictions" and (self.dydx.strip() or self.change.strip()):
+            return ["predictions take no Effects of or Changes"]
+        if self.contrast and not any(isinstance(v, list) for v in values.values()):
+            return ["Contrast compares profiles: give a variable two or more values under At values"]
+        return []
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        extra: dict[str, Any] = {}
+        values = self._values()
+        if values:
+            extra["at"] = values
+        if self.kind == "effects" and self.dydx.strip():
+            extra["dydx"] = _names(self.dydx)
+        if self.kind == "effects" and self.change.strip():
+            extra["change"] = self._changes()
+        if self.alternative.strip():
+            extra["alternative"] = self.alternative.strip()
+        if self.kind == "predictions":
+            extra["predict"] = True
+        if self.contrast:
+            extra["contrast"] = True
+        if self.atmeans:
+            extra["atmeans"] = True
+        return make_call("pymetrix:choice_margins", output=self.name, recorded_by=self.command_id, fit=Ref(self.fit), **extra)
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
+
+@command(menu="Estimate/Choice model IIA test (Hausman-McFadden)...")
+@dataclass(frozen=True)
+class IIATest(Command):
+    """Hausman and McFadden's test of the independence of irrelevant alternatives after a conditional logit.
+
+    The model is estimated again without the alternatives named (and without the cases that chose them). Under IIA
+    the coefficients the two fits share are the same in the population, the full fit's being the more efficient; the
+    test is Hausman's quadratic form in their difference, chi-squared with as many degrees of freedom as the rank of
+    the difference of their covariances. The shared coefficients are the attributes', and, when the base alternative
+    is kept, the constants and characteristics of the alternatives kept. When the difference of the covariances is
+    not positive definite, as can happen in a sample, the statistic uses a generalised inverse, as Stata's hausman
+    does, and the result says so; a negative statistic means the data do not meet the test's assumptions.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    dialog_title: ClassVar[str] = "IIA test (Hausman-McFadden)"
+    example: ClassVar[str] = """
+        from statsmodels.datasets import modechoice
+        from pymetrix import Dataset, choice_logit, hausman_mcfadden
+
+        df = modechoice.load_pandas().data   # Greene and Hensher's 210 travellers: air, train, bus or car
+        df["mode"] = df["mode"].map({1: "air", 2: "train", 3: "bus", 4: "car"})
+        modes = Dataset.from_frame(df, entity=["individual", "mode"])
+        fit = choice_logit(modes, "choice", ["gc", "ttme"], alternative_constants=True)
+        print(hausman_mcfadden(fit, drop="air"))
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Test", "the statistic, degrees of freedom and p-value, the coefficients compared, and whether the covariance difference "
+                 "was positive definite"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("conditional-logit",)
+
+    fit: Annotated[str, Widget("object", source="FittedConditionalLogit", help="a choice logit (McFadden's conditional logit)")]
+    drop: Annotated[str, Widget("text", label="Leave out", help="the alternatives to leave out, e.g. air (several: air, bus)")] = ""
+    coefficients: Annotated[str, Widget("text", advanced=True, help="the coefficients to compare, e.g. cost, time; empty: all the fits share")] = ""
+    name: str = "iia"
+
+    def _drop(self) -> Any:
+        names = [n for n in self.drop.replace(";", ",").replace(",", " ").split() if n]
+        return names[0] if len(names) == 1 else names
+
+    def validate(self, session: Session) -> list[str]:
+        return [] if self._drop() else ["Leave out: name the alternatives to leave out, e.g. air"]
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        extra: dict[str, Any] = {}
+        if self.coefficients.strip():
+            extra["coefficients"] = _names(self.coefficients)
+        return make_call("pymetrix:hausman_mcfadden", output=self.name, recorded_by=self.command_id, fit=Ref(self.fit), drop=self._drop(), **extra)
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
+
 @command(menu="Estimate/Margins...")
 @dataclass(frozen=True)
 class Margins(Command):
@@ -880,7 +1056,7 @@ class FitMixedLogit(_Call):
     case_variables: Annotated[str, Widget("series", depends_on="data", multiple=True, help="characteristics of the decision maker, one fixed coefficient per alternative but the base")] = ""
     correlated: Annotated[bool, Widget("checkbox", help="correlated random coefficients (the Cholesky factor of their covariance)")] = False
     draws: Annotated[int, Widget("number", min=1, help="draws per decision maker; more is more accurate and slower")] = 500
-    draw_type: Annotated[Literal["halton", "random"], Widget("choice", advanced=True, help="Halton sequences (deterministic) or pseudo-random draws from the seed")] = "halton"
+    draw_type: Annotated[Literal["halton", "random", "scrambled_halton", "sobol"], Widget("choice", advanced=True, help="Halton sequences (deterministic), pseudo-random draws from the seed, or scrambled Halton or Sobol sequences (scrambled from the seed)")] = "halton"
     seed: Annotated[int, Widget("number", advanced=True, help="the seed of pseudo-random draws")] = 0
     base: Annotated[str, Widget("text", advanced=True, help="the base alternative; empty: the first")] = ""
     cov: Annotated[Literal["hessian", "cluster"], Widget("choice", advanced=True, help="standard errors from the inverse Hessian, or clustered by decision maker")] = "hessian"

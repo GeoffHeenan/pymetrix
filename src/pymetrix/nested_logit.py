@@ -111,8 +111,55 @@ def nested_loglike(theta: np.ndarray, X: np.ndarray, available: np.ndarray, chos
     return float(ll_i.sum()), S.sum(axis=0), S
 
 
-# -- the result -------------------------------------------------------------------------------------------------------
+def _lambdas(theta: np.ndarray, d: dict[str, Any]) -> np.ndarray:
+    lam = np.ones(len(d["lam_param"]))
+    free = d["lam_param"] >= 0
+    lam[free] = theta[d["p"] + d["lam_param"][free]]
+    return lam
 
+
+def _probabilities_at(theta: np.ndarray, d: dict[str, Any], c: Any) -> np.ndarray:
+    """The probabilities (case, alternative) for cases as ``clogit_effects`` holds them (zero where not available)."""
+    from .clogit_effects import _split
+
+    beta, alpha_, gamma = _split(theta[:d["p"]], d)
+    V = np.einsum("r,rna->na", beta, np.nan_to_num(c.x)) + alpha_[None, :] + c.z @ gamma
+    return _parts(np.ones(1), _lambdas(theta, d), V[:, :, None], c.available, d["nest_of"])["P"]
+
+
+def _effects_at(theta: np.ndarray, d: dict[str, Any], c: Any) -> dict[str, np.ndarray]:
+    """Derivatives ("d:x") and elasticities ("e:x") of the probabilities, averaged over the cases given."""
+    from .clogit_effects import _split
+
+    p, nest_of = d["p"], d["nest_of"]
+    A = c.available.shape[1]
+    eye = np.eye(A)
+    same = (nest_of[:, None] == nest_of[None, :]).astype(float)
+    both = c.available[:, :, None] & c.available[:, None, :]
+    beta, alpha_, gamma = _split(theta[:p], d)
+    la = _lambdas(theta, d)[nest_of]
+    V = np.einsum("r,rna->na", beta, np.nan_to_num(c.x)) + alpha_[None, :] + c.z @ gamma
+    f = _parts(np.ones(1), _lambdas(theta, d), V[:, :, None], c.available, nest_of)
+    P, W = f["P"], f["within"]
+    # dlog P_j / dV_k = delta_jk / lambda_j + [same nest] (lambda_j - 1) / lambda_j P_k|nest - P_k
+    dlog = eye[None] / la[None, :, None] + same[None] * ((la - 1) / la)[None, :, None] * W[:, None, :] - P[:, None, :]
+    dPdV = P[:, :, None] * dlog
+    out = {}
+    for m, name in enumerate(d["regressors"]):
+        out[f"d:{name}"] = (beta[m] * dPdV).mean(axis=0)
+        E = beta[m] * np.nan_to_num(c.x[m])[:, None, :] * dlog
+        with np.errstate(invalid="ignore"):
+            out[f"e:{name}"] = np.where(both, E, 0.0).sum(axis=0) / both.sum(axis=0)
+    for v, name in enumerate(d["case_variables"]):
+        dz = dPdV @ gamma[v]                                     # (case, j)
+        out[f"d:{name}"] = dz.mean(axis=0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            e = np.where(c.available, c.z[:, [v]] * dz / P, 0.0)
+            out[f"e:{name}"] = e.sum(axis=0) / c.available.sum(axis=0)
+    return out
+
+
+# -- the result -------------------------------------------------------------------------------------------------------
 @dataclass(frozen=True, eq=False)
 class FittedNestedLogit:
     """A nested logit by FIML in the form consistent with random utility maximisation (RU2): coefficients, then
@@ -142,6 +189,7 @@ class FittedNestedLogit:
     design: Any = field(default=None, repr=False)
 
     stage = "estimate"
+    next_steps = (("Margins at chosen values…", "ChoiceMargins", "fit", "estimate"),)
 
     @property
     def params(self) -> Any:
@@ -191,11 +239,15 @@ class FittedNestedLogit:
         return Table(["alternatives", "lambda", "std err", "z (lambda = 1)", "p-value"], rows, index=index, index_name="nest",
                      title=f"Nests: {self.outcome}", notes=tuple(notes))
 
-    def marginal_effects(self, at: Literal["average", "mean"] = "average", alpha: float = 0.05) -> Any:
+    def marginal_effects(self, at: Literal["average", "mean"] = "average", alpha: float = 0.05, dummy: bool = False,
+                         changes: Mapping[str, Any] | None = None) -> Any:
         """Derivatives and elasticities of the choice probabilities in each attribute of each alternative and each
         characteristic of the case, averaged over the cases or at the means, with delta-method standard errors
-        (``ConditionalLogitEffects``, as after the conditional logit)."""
-        from .clogit_effects import _at_means, _cases, _split
+        (``ConditionalLogitEffects``, as after the conditional logit). Discrete changes as ``clogit_effects`` gives
+        them: ``dummy=True`` for every 0/1 variable (0 to 1), ``changes={name: delta}`` from each value to the value
+        plus delta, or ``{name: (a, b)}`` from a to b. Effects at chosen values (``at()`` profiles):
+        ``choice_margins``."""
+        from .clogit_effects import _at_means, _cases, _change_label, _choice_discrete, _discrete_plan
 
         if at not in ("average", "mean"):
             raise SpecificationError(f"at is 'average' (over the cases) or 'mean' (at the means), not {at!r}")
@@ -204,40 +256,27 @@ class FittedNestedLogit:
             raise SpecificationError("the model has only alternative constants: there are no variables to take effects of")
         c = _cases(d)
         base = c if at == "average" else _at_means(c)
-        p, nest_of, lam_param = d["p"], d["nest_of"], d["lam_param"]
-        A = c.available.shape[1]
-        eye = np.eye(A)
-        same = (nest_of[:, None] == nest_of[None, :]).astype(float)
-        both = base.available[:, :, None] & base.available[:, None, :]
+        plan = _discrete_plan(d, [*d["regressors"], *d["case_variables"]], [*c.x, *c.z.T], dummy, changes)
 
         def effects(theta: np.ndarray) -> dict[str, np.ndarray]:
-            beta, alpha_, gamma = _split(theta[:p], d)
-            lam = np.ones(len(lam_param))
-            free = lam_param >= 0
-            lam[free] = theta[p + lam_param[free]]
-            la = lam[nest_of]
-            V = np.einsum("r,rna->na", beta, np.nan_to_num(base.x)) + alpha_[None, :] + base.z @ gamma
-            f = _parts(np.ones(1), lam, V[:, :, None], base.available, nest_of)
-            P, W = f["P"], f["within"]
-            # dlog P_j / dV_k = delta_jk / lambda_j + [same nest] (lambda_j - 1) / lambda_j P_k|nest - P_k
-            dlog = eye[None] / la[None, :, None] + same[None] * ((la - 1) / la)[None, :, None] * W[:, None, :] - P[:, None, :]
-            dPdV = P[:, :, None] * dlog
-            out = {}
-            for m, name in enumerate(d["regressors"]):
-                out[f"d:{name}"] = (beta[m] * dPdV).mean(axis=0)
-                E = beta[m] * np.nan_to_num(base.x[m])[:, None, :] * dlog
-                with np.errstate(invalid="ignore"):
-                    out[f"e:{name}"] = np.where(both, E, 0.0).sum(axis=0) / both.sum(axis=0)
-            for v, name in enumerate(d["case_variables"]):
-                dz = dPdV @ gamma[v]                                     # (case, j)
-                out[f"d:{name}"] = dz.mean(axis=0)
-                with np.errstate(invalid="ignore", divide="ignore"):
-                    e = np.where(base.available, base.z[:, [v]] * dz / P, 0.0)
-                    out[f"e:{name}"] = e.sum(axis=0) / base.available.sum(axis=0)
+            out = _effects_at(theta, d, base)
+            if plan:
+                out.update(_choice_discrete(theta, d, base, plan, lambda t, cases: _probabilities_at(t, d, cases)))
             return out
 
+        settings = {"dummy": True} if dummy else {}
+        if changes:
+            settings["changes"] = dict(changes)
         return _choice.effects_result(effects, np.asarray(self.values, float), np.asarray(self.cov, float), d, at, alpha,
-                                      c.available.shape[0], self.outcome, self.provenance, "nested logit")
+                                      c.available.shape[0], self.outcome, self.provenance, "nested logit",
+                                      {v: _change_label(x) for v, x in plan.items()}, settings)
+
+    def predict(self, data: Dataset, case: str | None = None, alternative: str | None = None) -> pd.Series:
+        """The choice probabilities for new choice data in long form (one row per case and alternative, as the fit
+        took): the same attributes and characteristics, alternatives among the fit's (each in its nest), no choice
+        series needed. One probability per row, in the data's index."""
+        c, rows, frame, _ = _choice.new_cases(self, data, case, alternative)
+        return _choice.predicted_series(_probabilities_at(np.asarray(self.values, float), self.design, c), rows, frame)
 
     def summary(self) -> Table:
         st = self.stats

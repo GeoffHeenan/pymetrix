@@ -200,30 +200,37 @@ def _move(lo: np.ndarray, hi: np.ndarray, where: Any, delta: Any) -> None:
         hi[where] += delta
 
 
-def _choice_discrete(theta: np.ndarray, design: dict[str, Any], c: _Cases, plan: dict[str, Any]) -> dict[str, np.ndarray]:
+def _choice_discrete(theta: np.ndarray, design: dict[str, Any], c: _Cases, plan: dict[str, Any], probabilities: Any = None,
+                     columns: Any = None) -> dict[str, np.ndarray]:
     """Discrete changes in the probabilities, averaged over the cases given (one case: at the means): for an
-    attribute (P_j with alternative k's value changed, less P_j) as (j, k); for a characteristic, (j,)."""
+    attribute (P_j with alternative k's value changed, less P_j) as (j, k); for a characteristic, (j,).
+    ``probabilities(theta, cases)`` gives a model's probabilities (default McFadden's: the nested and mixed logits pass
+    their own); ``columns`` limits the attribute's alternatives k changed (the others' columns are nan)."""
+
+    def prob(t: np.ndarray, cases: _Cases) -> np.ndarray:
+        return choice_probabilities(t, design, cases) if probabilities is None else probabilities(t, cases)
+
     out = {}
     regressors, chars = list(design["regressors"]), list(design["case_variables"])
     for name, delta in plan.items():
         if name in regressors:
             m = regressors.index(name)
             A = c.available.shape[1]
-            D = np.empty((A, A))
-            for k in range(A):
+            D = np.full((A, A), np.nan)
+            for k in (range(A) if columns is None else columns):
                 lo, hi = c.x.copy(), c.x.copy()
                 _move(lo, hi, (m, slice(None), k), delta)
                 # an unavailable k: its value is nan, its probability zero either way, so the change is zero
-                P0 = choice_probabilities(theta, design, _Cases(lo, c.z, c.available))
-                P1 = choice_probabilities(theta, design, _Cases(hi, c.z, c.available))
+                P0 = prob(theta, _Cases(lo, c.z, c.available))
+                P1 = prob(theta, _Cases(hi, c.z, c.available))
                 D[:, k] = (P1 - P0).mean(axis=0)
             out[f"c:{name}"] = D
         else:
             v = chars.index(name)
             lo, hi = c.z.copy(), c.z.copy()
             _move(lo, hi, (slice(None), v), delta)
-            P0 = choice_probabilities(theta, design, _Cases(c.x, lo, c.available))
-            P1 = choice_probabilities(theta, design, _Cases(c.x, hi, c.available))
+            P0 = prob(theta, _Cases(c.x, lo, c.available))
+            P1 = prob(theta, _Cases(c.x, hi, c.available))
             out[f"c:{name}"] = (P1 - P0).mean(axis=0)
     return out
 

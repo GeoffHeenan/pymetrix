@@ -1646,9 +1646,24 @@ add_topic("conditional-logit", "Conditional logit", """
     odds ratios, and, only if asked, effects for a unit with a fixed effect of a chosen value. For 0/1 variables,
     tick 0/1 variables for discrete changes (the change in the probabilities when the variable goes from 0 to 1), and
     list others under Changes (e.g. cost: 1) for the change when a variable rises by that amount.
+
+    Margins at chosen values (Next, Margins at chosen values, or choice_margins): the same effects, discrete changes
+    or the probabilities themselves with variables set to chosen values, e.g. cost: 2 4 for the effects with every
+    alternative's cost 2 and then 4 (or only one alternative's, naming it), the other variables as observed and
+    averaged over the cases; Contrast adds the difference between profiles. They work after the nested and mixed
+    logits too.
+
+    The IIA test of Hausman and McFadden (Next, IIA test, or hausman_mcfadden): estimate the model again without one
+    or more alternatives (and the cases that chose them). Under IIA the coefficients both fits share estimate the
+    same thing, the full fit's more precisely; Hausman's statistic measures how far apart they are. In a sample the
+    difference of the covariances need not be positive definite: the statistic then uses a generalised inverse, as
+    Stata's hausman does, and says so; a negative statistic means the test's assumptions fail in these data, not
+    that IIA holds.
     """, ("Chamberlain, G. (1980). Analysis of covariance with qualitative data. Review of Economic Studies 47(1), 225-238. doi:10.2307/2297110",
           "McFadden, D. (1974). Conditional logit analysis of qualitative choice behavior. In P. Zarembka (ed.), Frontiers in Econometrics, "
-          "105-142. New York: Academic Press."), ("maximum-likelihood",))
+          "105-142. New York: Academic Press.",
+          "Hausman, J. and McFadden, D. (1984). Specification tests for the multinomial logit model. Econometrica 52(5), 1219-1240. "
+          "doi:10.2307/1910997"), ("maximum-likelihood",))
 add_topic("nested-and-mixed-logit", "Nested and mixed logit", """
     The conditional logit assumes the independence of irrelevant alternatives: the odds between two alternatives do
     not depend on the others, so a new alternative draws from every other in proportion to its share. Two models
@@ -1666,13 +1681,19 @@ add_topic("nested-and-mixed-logit", "Nested and mixed logit", """
     The mixed (random-parameters) logit lets coefficients vary across decision makers, normal or lognormal (positive:
     enter the negative of a price), uncorrelated or correlated; with repeated choices by one decision maker (a
     panel), their choices share one draw of the coefficients. Its probabilities are integrals over the coefficients'
-    distribution, simulated with Halton draws (deterministic) or pseudo-random ones, and the simulated likelihood is
-    maximised. Too few draws bias the estimates: estimate again with more and compare. Each decision maker's
+    distribution, simulated with Halton draws (deterministic), pseudo-random ones, or scrambled Halton or Sobol
+    sequences (quasi-random, scrambled from the seed), and the simulated likelihood is maximised. Too few draws bias the estimates: estimate again with more and compare. Each decision maker's
     conditional mean of a coefficient, given their choices, describes where they lie in the distribution.
 
     Marginal effects (fit.marginal_effects()): derivatives and elasticities of each alternative's probability in
     each attribute of each alternative and each characteristic of the case, with delta-method standard errors, as
-    after the conditional logit; unlike there, a column's cross elasticities differ.
+    after the conditional logit; unlike there, a column's cross elasticities differ. Discrete changes as after the
+    conditional logit (dummy=, changes=), and effects at chosen values with choice_margins; the mixed logit's are
+    simulated with the draws of the fit.
+
+    Predictions (fit.predict(data)): the probabilities of each alternative for new choice data with the same
+    attributes and alternatives among the fit's. The mixed logit makes its draws as the fit did (so the estimation
+    data give the fitted probabilities back), or new pseudo-random ones from a seed.
     """, ("McFadden, D. (1978). Modelling the choice of residential location. In A. Karlqvist, L. Lundqvist, F. Snickars and J. W. Weibull (eds.), "
           "Spatial Interaction Theory and Planning Models, 75-96. Amsterdam: North-Holland.",
           "Hensher, D. A. and Greene, W. H. (2002). Specification and estimation of the nested logit model: alternative normalisations. "
