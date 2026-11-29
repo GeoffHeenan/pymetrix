@@ -1066,6 +1066,7 @@
   "end": "",
   "exog": "",
   "hierarchical": false,
+  "hyper_decay": false,
   "hyper_mcmc": false,
   "independent": false,
   "initial_observation": "",

@@ -1226,6 +1226,8 @@ class FitVAR(Command):
                                               "and the scales, estimated (the tightness and dummy fields above are then not used)")] = False
     hyper_mcmc: Annotated[bool, Widget("checkbox", advanced=True, show_if=("hierarchical", (True,)), group="Bayesian",
                                        help="integrate over the hyperparameters by MCMC, rather than fix them at their posterior mode")] = False
+    hyper_decay: Annotated[bool, Widget("checkbox", advanced=True, show_if=("hierarchical", (True,)), group="Bayesian",
+                                        help="estimate the lag decay too, with a gamma hyperprior (else: fixed, GLP's 1)")] = False
 
     def _restricted(self) -> Any:
         if not (self.zeros.strip() or self.block_exogenous.strip()):
@@ -1258,7 +1260,8 @@ class FitVAR(Command):
                 raise SpecificationError("the hierarchical (GLP) prior is the conjugate one; untick independent or hierarchical")
             from ..bvar_hierarchical import GLP
 
-            return Bayes(prior=GLP(mcmc=self.hyper_mcmc, own_mean=self.own_mean), draws=self.draws, seed=self.seed)
+            glp = GLP(mcmc=self.hyper_mcmc, own_mean=self.own_mean, decay_hyperprior=self.hyper_decay)
+            return Bayes(prior=glp, draws=self.draws, seed=self.seed)
         if self.independent:
             prior: Any = NormalWishart(tightness=self.tightness, cross_tightness=self.cross_tightness, own_mean=self.own_mean,
                                        sum_of_coefficients=soc, initial_observation=dio, optimize=self.optimize)

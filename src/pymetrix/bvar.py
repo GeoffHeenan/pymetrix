@@ -499,8 +499,9 @@ class FittedBVAR(FittedVAR):
             how = (f"integrated over by Metropolis-Hastings ({prior.burn} draws discarded, acceptance "
                    f"{self.provenance.method.get('acceptance', float('nan')):.2f}); values shown at the mode"
                    if self.hyperparameter_draws is not None else "at their posterior mode")
+            decay = "estimated (gamma hyperprior)" if prior.decay_hyperprior else f"{prior.decay:g}"
             notes += [f"Prior: hierarchical Minnesota (Giannone, Lenza and Primiceri), own first lag mean {prior.own_mean}, lag decay "
-                      f"{prior.decay:g}; hyperparameters {how}: {hyper}",
+                      f"{decay}; hyperparameters {how}: {hyper}",
                       f"Posterior mean and standard deviation{', from the draws' if self.hyperparameter_draws is not None else ''}; "
                       f"log marginal likelihood at the mode {self.log_ml:.3f}"]
         else:
@@ -659,8 +660,10 @@ class FittedBVAR(FittedVAR):
                             **{n: h[n] for n in ("sum_of_coefficients", "initial_observation") if n in h})
             b, V, Psi, dof, dummies = _independent_prior(s, prior)
         else:
-            if isinstance(prior, GLP):  # the prior scales psi are estimated too
+            if isinstance(prior, GLP):  # the prior scales psi are estimated too, and the lag decay when it has a hyperprior
                 s = replace(s, psi=np.array([h[f"psi {v}"] for v in self.variables]))
+                if "decay" in h:
+                    prior = replace(prior, decay=h["decay"])
             b, omega, Psi, dof, dummies = _prior(s, prior, h["tightness"], h.get("sum_of_coefficients"), h.get("initial_observation"))
         Y0, X0 = (np.vstack([dummies[0], s.Y]), np.vstack([dummies[1], s.X])) if dummies is not None else (s.Y, s.X)
         d, K, p = len(self.arrays.d_names), len(self.variables), self.lags

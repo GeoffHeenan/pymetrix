@@ -212,6 +212,7 @@ FIELD_LABELS: dict[str, str] = {
     "initial_observation": "Single-unit-root prior",
     "hierarchical": "Hierarchical prior (GLP)",
     "hyper_mcmc": "Sample the hyperparameters",
+    "hyper_decay": "Estimate the lag decay",
     "independent": "Independent normal-Wishart",
     "optimize": "Optimise hyperparameters",
     "iterate": "Iterate to maximum likelihood",

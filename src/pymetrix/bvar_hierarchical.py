@@ -13,6 +13,9 @@ Minnesota variances, ``lambda^2 / (l^decay)^2 / psi_j``) an inverse gamma with s
 hyperparameters' posterior is the marginal likelihood (closed form, the same as ``bvar._niw``'s) times the hyperpriors.
 GLP's lag decay is ``l^-2`` on the variances: ``decay=1`` here. Search bounds are the authors': lambda in [1e-4, 5],
 mu and delta in [1e-4, 50], psi_j within a factor 100 of the residual variance of an AR(1) of variable j.
+With ``decay_hyperprior=True`` the lag decay is a hyperparameter too, with a gamma hyperprior (mode ``decay_mode``,
+1 as GLP's fixed value, and standard deviation ``decay_sd``, 0.5), searched in [0.01, 4] with the others (the
+extension GLP discuss of treating more of the Minnesota prior's settings hierarchically); it is fixed by default.
 
 - ``mcmc=False``: the hyperparameters at their posterior mode (as GLP's maximisation), and exact draws of the
   coefficients and Sigma given them.
@@ -78,9 +81,12 @@ class GLP:
     burn: Annotated[int, Widget("number", min=0, max=1_000_000, advanced=True, help="MCMC draws of the hyperparameters discarded first")] = 2000
     deterministic: Annotated[float, Widget("number", advanced=True, help="prior variance of the constant, trend and exogenous terms (loose)")] = 1e6
     scale_lags: Annotated[int, Widget("number", min=1, max=12, advanced=True, help="lags of the autoregressions that centre and bound psi")] = 1
+    decay_hyperprior: Annotated[bool, Widget("checkbox", advanced=True, help="estimate the lag decay too, with a gamma hyperprior (else: fixed at decay)")] = False
+    decay_mode: Annotated[float, Widget("number", min=1e-2, max=4, advanced=True, help="mode of the gamma hyperprior on the lag decay")] = 1.0
+    decay_sd: Annotated[float, Widget("number", min=1e-3, max=10, advanced=True, help="standard deviation of the gamma hyperprior on the lag decay")] = 0.5
 
     def __post_init__(self) -> None:
-        for name in ("tightness_mode", "tightness_sd", "soc_mode", "soc_sd", "dio_mode", "dio_sd"):
+        for name in ("tightness_mode", "tightness_sd", "soc_mode", "soc_sd", "dio_mode", "dio_sd", "decay_mode", "decay_sd"):
             if not getattr(self, name) > 0:
                 raise SpecificationError(f"{name} must be positive")
         if self.psi_shape < 0 or self.psi_scale < 0:
@@ -132,15 +138,23 @@ class _Hyper:
     highs: np.ndarray
     k_soc: bool
     k_dio: bool
+    k_decay: bool = False  # the lag decay, after delta and before psi
+
+
+_DECAY_BOUNDS = (1e-2, 4.0)
 
 
 def _space(s: _Setup, prior: GLP) -> _Hyper:
     K = len(s.psi)
     names = ["tightness"] + (["sum_of_coefficients"] if prior.sum_of_coefficients else []) \
-        + (["initial_observation"] if prior.initial_observation else []) + [f"psi[{j}]" for j in range(K)]
-    lows = [1e-4] + [1e-4] * (len(names) - K - 1) + list(s.psi / 100)
-    highs = [5.0] + [50.0] * (len(names) - K - 1) + list(s.psi * 100)
-    return _Hyper(names, np.array(lows), np.array(highs), prior.sum_of_coefficients, prior.initial_observation)
+        + (["initial_observation"] if prior.initial_observation else [])
+    lows = [1e-4] + [1e-4] * (len(names) - 1)
+    highs = [5.0] + [50.0] * (len(names) - 1)
+    if prior.decay_hyperprior:
+        names, lows, highs = names + ["decay"], lows + [_DECAY_BOUNDS[0]], highs + [_DECAY_BOUNDS[1]]
+    names += [f"psi[{j}]" for j in range(K)]
+    return _Hyper(names, np.array(lows + list(s.psi / 100)), np.array(highs + list(s.psi * 100)), prior.sum_of_coefficients,
+                  prior.initial_observation, prior.decay_hyperprior)
 
 
 def _unpack(h: np.ndarray, space: _Hyper) -> tuple[float, float | None, float | None, np.ndarray]:
@@ -150,7 +164,15 @@ def _unpack(h: np.ndarray, space: _Hyper) -> tuple[float, float | None, float | 
         soc, i = float(h[i]), i + 1
     if space.k_dio:
         dio, i = float(h[i]), i + 1
+    i += space.k_decay
     return float(h[0]), soc, dio, np.asarray(h[i:], dtype=float)
+
+
+def _with_decay(h: np.ndarray, space: _Hyper, prior: GLP) -> GLP:
+    """The prior with the lag decay at its value in h, when it is a hyperparameter."""
+    if not space.k_decay:
+        return prior
+    return replace(prior, decay=float(h[1 + space.k_soc + space.k_dio]))
 
 
 def _log_hyperprior(h: np.ndarray, space: _Hyper, prior: GLP) -> float:
@@ -165,6 +187,8 @@ def _log_hyperprior(h: np.ndarray, space: _Hyper, prior: GLP) -> float:
         lp += lgamma(soc, prior.soc_mode, prior.soc_sd)
     if dio is not None:
         lp += lgamma(dio, prior.dio_mode, prior.dio_sd)
+    if space.k_decay:
+        lp += lgamma(_with_decay(h, space, prior).decay, prior.decay_mode, prior.decay_sd)
     a, b = prior.psi_shape, prior.psi_scale
     if a > 0 and b > 0:  # GLP's logIG2pdf
         lp += float(np.sum(a * np.log(b) - (a + 1) * np.log(psi) - b / psi - special.gammaln(a)))
@@ -177,7 +201,7 @@ def _glp_ml(s: _Setup, prior: GLP, h: np.ndarray, space: _Hyper) -> float:
 
     lam, soc, dio, psi = _unpack(h, space)
     t = replace(s, psi=psi)
-    b, omega, Psi, d, dummies = _prior(t, prior, lam, soc, dio)
+    b, omega, Psi, d, dummies = _prior(t, _with_decay(h, space, prior), lam, soc, dio)
     if dummies is None:
         return glp_log_ml(s.Y, s.X, b, omega, psi * (d - len(psi) - 1), d)
     Yd, Xd = dummies
@@ -199,7 +223,8 @@ def glp_mode(s: _Setup, prior: GLP) -> tuple[_Hyper, np.ndarray, float]:
     """The hyperparameters' posterior mode (marginal likelihood times hyperpriors), searched on their logs within the
     bounds: the space, the mode and the log posterior there."""
     space = _space(s, prior)
-    start = np.concatenate([[prior.tightness_mode], [prior.soc_mode] * space.k_soc, [prior.dio_mode] * space.k_dio, s.psi])
+    start = np.concatenate([[prior.tightness_mode], [prior.soc_mode] * space.k_soc, [prior.dio_mode] * space.k_dio,
+                            [prior.decay_mode] * space.k_decay, s.psi])
     start = np.clip(start, space.lows * 1.01, space.highs * 0.99)
 
     def negative(x: np.ndarray) -> float:
@@ -269,7 +294,7 @@ def fit_glp(s: _Setup, prior: GLP, draws: int, seed: Any) -> dict[str, Any]:
 
     def at(h: np.ndarray) -> Any:
         lam, soc, dio, psi = _unpack(h, space)
-        return _posterior(replace(s, psi=psi), prior, lam, soc, dio)
+        return _posterior(replace(s, psi=psi), _with_decay(h, space, prior), lam, soc, dio)
 
     def draw(post: Any, n: int) -> tuple[np.ndarray, np.ndarray]:
         sig = stats.invwishart(df=post.df, scale=post.Psi).rvs(size=n, random_state=rng).reshape(n, K, K)

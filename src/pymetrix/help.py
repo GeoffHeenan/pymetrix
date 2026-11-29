@@ -1794,7 +1794,8 @@ add_topic("bayesian-var", "Bayesian VARs", """
     tightness, it weighs each by how well it predicted the data and by how plausible
     it is beforehand. Its hyperparameters can be fixed at their most probable values
     or integrated over (MCMC), so that the bands also reflect doubt about how much
-    to shrink.
+    to shrink. With decay_hyperprior=True how fast longer lags shrink (the lag decay)
+    is estimated with them, under a gamma hyperprior centred on GLP's value of 1.
     """, ("Litterman, R. B. (1986). Forecasting with Bayesian vector autoregressions: five years of experience. Journal of Business and Economic Statistics 4(1), 25-38. doi:10.2307/1391384",
           "Doan, T., Litterman, R. and Sims, C. (1984). Forecasting and conditional projection using realistic prior distributions. Econometric Reviews 3(1), 1-100. doi:10.1080/07474938408800053",
           "Sims, C. A. and Zha, T. (1998). Bayesian methods for dynamic multivariate models. International Economic Review 39(4), 949-968. doi:10.2307/2527347",

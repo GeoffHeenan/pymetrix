@@ -204,3 +204,45 @@ def test_the_dialog(three):
     s.run(FitVAR("a, b", lags="1", bayesian=True, hierarchical=True, hyper_mcmc=True, draws=200))
     assert isinstance(s["var"].method.prior, GLP) and s["var"].hyperparameter_draws is not None
     assert "prior=GLP(mcmc=True)" in s.script()
+
+
+def test_the_lag_decay_as_a_hyperparameter():
+    """GLP(decay_hyperprior=True): the joint mode over the lag decay is the maximum of the profile (the mode at each
+    fixed decay plus the decay's gamma log hyperprior); the default leaves the decay fixed; MCMC samples it too."""
+    from pymetrix.bvar_hierarchical import glp_mode
+
+    data = _var_data(T=120, K=2, seed=0)
+    prior = GLP(decay_hyperprior=True)
+    fit = VAR(["a", "b"], lags=4).fit(data, method=Bayes(prior=prior, draws=100))
+    h = fit.hyperparameters
+    assert list(h)[:4] == ["tightness", "sum_of_coefficients", "initial_observation", "decay"]
+    top = fit.provenance.method["hyperparameter log posterior at the mode"]
+    s = _setup(fit.spec, fit.arrays, fit.lags, prior)
+    k, theta = gamma_shape_scale(prior.decay_mode, prior.decay_sd)
+    profile = [(glp_mode(s, GLP(decay=d))[2] + stats.gamma.logpdf(d, k, scale=theta), d) for d in np.linspace(0.5, 2.0, 16)]
+    best, at = max(profile)
+    assert top >= best - 1e-6 and top - best < 0.02 and abs(h["decay"] - at) < 0.1
+    space = _space(s, prior)
+    x = np.array(list(h.values()))
+    for step in (0.98, 1.02):  # a maximum in the decay's direction too
+        assert _log_post(s, prior, x * np.where(np.arange(len(x)) == 3, step, 1.0), space) < _log_post(s, prior, x, space)
+    assert "lag decay estimated" in str(fit.summary())
+    assert "decay" not in VAR(["a", "b"], lags=4).fit(data, method=Bayes(prior=GLP(), draws=50)).hyperparameters
+    sampled = VAR(["a", "b"], lags=2).fit(data, method=Bayes(prior=replace(prior, mcmc=True, burn=300), draws=600, seed=1))
+    d = sampled.hyperparameter_draws["decay"]
+    assert d.std() > 0 and 0.01 < d.min() and d.max() < 4
+    assert sampled.forecast(data, ("2000Q1", "2000Q4")).frame.notna().all().all()
+
+
+def test_the_dialog_estimates_the_lag_decay(three):
+    from pymetrix.commands import Session
+    from pymetrix.commands.builtin import FitVAR
+
+    data, _ = three
+    s = Session()
+    s.objects["data"] = data
+    s.run(FitVAR("a, b", lags="2", bayesian=True, hierarchical=True, hyper_decay=True, draws=100))
+    assert "decay" in s["var"].hyperparameters and "decay_hyperprior=True" in s.script()
+    ns = {"data": data}
+    exec(s.script(), ns)
+    assert ns["var"].hyperparameters == pytest.approx(s["var"].hyperparameters)

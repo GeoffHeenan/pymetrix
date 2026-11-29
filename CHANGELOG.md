@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The lag decay as a GLP hyperparameter.** `GLP(decay_hyperprior=True)` estimates the Minnesota prior's lag-decay
+  exponent with the other hyperparameters, under a gamma hyperprior (`decay_mode` 1, GLP's fixed value, and
+  `decay_sd` 0.5; searched in [0.01, 4]), at the posterior mode or by MCMC with them; the fitted decay is reported
+  among the hyperparameters (and their draws) and is used by conditional forecasts that update the posterior. The
+  default is unchanged (the decay fixed at `decay`). In the app: Estimate → VAR…, Bayesian, Hierarchical, Estimate
+  the lag decay (`FitVAR(hyper_decay=True)`).
 - **Skewed-t and GED errors for GARCH and ARMA-GARCH, natively.** `GARCH(dist="skewt")` (Hansen's 1994 skewed t,
   shape parameters `eta` and `lambda`) and `GARCH(dist="ged")` (the generalised error distribution, shape `nu`), each
   standardised to variance 1, are now estimated by pymetrix's own likelihood, with the shape parameters reported with

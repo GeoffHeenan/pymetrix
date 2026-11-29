@@ -2014,6 +2014,8 @@ glp = VAR(["ly", "lc", "li"], lags=4).fit(data, method=Bayes(prior=GLP()))      
 glp.hyperparameters                                   # tightness, sum_of_coefficients, initial_observation, psi ...
 full = VAR(["ly", "lc", "li"], lags=4).fit(data, method=Bayes(prior=GLP(mcmc=True), draws=5000))
 full.hyperparameter_draws.describe()                  # their posterior; bands and forecasts integrate over them
+decay = VAR(["ly", "lc", "li"], lags=4).fit(data, method=Bayes(prior=GLP(decay_hyperprior=True)))
+decay.hyperparameters["decay"]                        # the lag decay estimated too (gamma hyperprior, mode 1)
 ```
 
 The independent form shrinks other variables' lags harder than a variable's own, by Gibbs sampling; its log

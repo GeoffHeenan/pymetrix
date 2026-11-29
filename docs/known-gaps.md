@@ -349,7 +349,8 @@ blocking you, say so: that is how priorities get set.
 - **Bayesian VARs** take the Minnesota prior in its conjugate form (`Minnesota`), its hierarchical form (`GLP`:
   Giannone, Lenza and Primiceri's hyperpriors, at the mode or by MCMC over the hyperparameters) or its independent
   normal-Wishart form (`NormalWishart`, by Gibbs, with Chib's marginal likelihood and a search over it). Not yet: GLP's
-  hyperprior on the lag decay (it is fixed) or GLP's MCMC for the independent form. The search for the independent
+  MCMC for the independent form. The lag decay's hyperprior (`decay_hyperprior=True`) is a gamma on the exponent;
+  GLP's own code fixes it, so no published numbers check it. The search for the independent
   form is slow (a Gibbs run for each trial, minutes on large VARs) and only as precise as Chib's estimate from its
   shorter runs. GLP's published replication results were not reproduced here (their data and code were not
   available offline); the marginal likelihood is checked against the conjugate one and the MCMC against a grid.
