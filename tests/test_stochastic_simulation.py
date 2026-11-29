@@ -263,3 +263,46 @@ def test_the_forecast_dialog_holds_variables_and_reads_its_old_field_name():
     old = from_json({"kind": "command", "id": "pymetrix:forecast_model", "version": 1,
                      "fields": {"source": "fit", "start": "2025Q1", "end": "2025Q4", "target": "y[2025Q1:2025Q2]=0.5", "free": "e"}})
     assert old == dialog
+
+
+@pytest.fixture(scope="module")
+def noisy_posterior():
+    """An AR(1) model observed with a measurement error (sd 0.5, given), sampled by Metropolis-Hastings."""
+    from pymetrix import MeasurementMap, priors
+    from pymetrix.metadata import Role
+
+    rng = np.random.default_rng(1)
+    y = np.zeros(80)
+    for t in range(1, 80):
+        y[t] = 0.7 * y[t - 1] + rng.normal(0, 1)
+    obs = 2 * y + rng.normal(0, 0.5, 80)
+    data = Dataset.from_frame(pd.DataFrame({"yobs": obs}, index=pd.period_range("2005Q1", periods=80, freq="Q", name="time")))
+    model = Model([Equation("y ~ rho*y[-1] + e", params=["rho"])], params={"rho": 0.5}, roles={"e": Role.SHOCK})
+    fit = model.estimate(data, MeasurementMap(["yobs = 2*y"], errors={"yobs": 0.5}), shocks=["e"], shock_sd={"e": 1.0},
+                         estimate=["rho", "sd_e"], priors={"rho": priors.Normal(0.5, 0.3), "sd_e": priors.InvGamma1(1.0, 1.0)})
+    return fit.mcmc(draws=600, chains=2, seed=1)
+
+
+def test_posterior_forecasts_draw_measurement_errors_as_an_option(noisy_posterior):
+    post = noisy_posterior
+    span = ("2025Q1", "2025Q4")
+    plain = post.forecast(span, draws=400, shocks=False, seed=5)
+    assert np.array_equal(plain.simulation.values, post.forecast(span, draws=400, shocks=False, seed=5).simulation.values)
+    noisy = post.forecast(span, draws=400, shocks=False, seed=5, measurement_errors=True)
+    j = noisy.simulation.names.index("yobs")
+    k = noisy.simulation.names.index("y")
+    # the model's variable is as without the errors; the observed series differs from 2*y by draws of sd 0.5
+    np.testing.assert_allclose(noisy.simulation.values[:, :, k], plain.simulation.values[:, :, k], atol=1e-12)
+    noise = noisy.simulation.values[:, :, j] - 2 * noisy.simulation.values[:, :, k]
+    assert abs(noise.std(ddof=1) / 0.5 - 1) < 0.06 and abs(noise.mean()) < 0.05
+    assert np.allclose(plain.simulation.values[:, :, plain.simulation.names.index("yobs")], 2 * plain.simulation.values[:, :, k])
+    assert "measurement errors" in noisy.simulation.info["method"]
+    with pytest.raises(SpecificationError, match="OccBin"):
+        post.forecast(span, draws=10, occbin=True, measurement_errors=True)
+    session = Session()
+    session.objects.update(post=post, fit=post.fit)
+    dialog = ForecastModel("post", "2025Q1", "2025Q4", draws=400, seed=5, shocks=False, measurement_errors=True, name="f")
+    out = session.run(dialog)
+    np.testing.assert_array_equal(out.simulation.values, noisy.simulation.values)
+    assert dialog.to_code() == session.script().splitlines()[-1] and "measurement_errors=True" in dialog.to_code()
+    assert ForecastModel("fit", "2025Q1", "2025Q4", measurement_errors=True).validate(session)

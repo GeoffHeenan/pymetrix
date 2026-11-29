@@ -3042,7 +3042,8 @@ class ForecastModel(Command):
     Shock paths (anticipated unless listed as unanticipated) and targets held by free shocks make scenarios. With
     draws, a stochastic simulation too: the estimated shocks drawn in every period, for fan charts and quantiles.
     Choose the posterior (Model > Metropolis-Hastings) instead of the estimated model for parameter uncertainty as
-    well: the model solved and filtered again at each posterior draw. Newer data are filtered with the estimated model
+    well: the model solved and filtered again at each posterior draw (tick Measurement errors to draw the observed
+    series' measurement errors too, for bands in the data's terms). Newer data are filtered with the estimated model
     first.
     """
 
@@ -3084,6 +3085,8 @@ class ForecastModel(Command):
                                            "the free shocks move only as far as needed")] = ""
     hold_upper: Annotated[str, Widget("text", advanced=True, group="Scenario",
                                       help="ranges keep a variable at or below, e.g. pi=3")] = ""
+    measurement_errors: Annotated[bool, Widget("checkbox", advanced=True, group="Stochastic simulation",
+                                               help="from a posterior: draw the observed series' measurement errors too")] = False
 
     schema_version: ClassVar[int] = 2  # 2: target became hold
 
@@ -3114,6 +3117,8 @@ class ForecastModel(Command):
             return problems
         if isinstance(session.objects[self.source], Posterior):
             return [] if self.draws >= 2 else ["give the number of posterior draws to forecast at (draws), e.g. 500"]
+        if self.measurement_errors:
+            return ["measurement errors are drawn only from a posterior: choose one (Model > Metropolis-Hastings)"]
         return [] if self.shocks else ["untick shocks only for a posterior: choose one (Model > Metropolis-Hastings)"]
 
     def to_call(self, session: Session) -> Any:
@@ -3131,6 +3136,8 @@ class ForecastModel(Command):
             extra["occbin"] = self.occbin
         if self.regimes.strip():
             extra["regimes"] = self.regimes.strip()
+        if self.measurement_errors:
+            extra["measurement_errors"] = True
         return method_call(type(session[self.source]), "forecast", Ref(self.source), output=self.name, recorded_by=self.command_id,
                            span=(self.start, self.end), **extra)
 
@@ -3146,6 +3153,7 @@ class ForecastModel(Command):
         args += [f"seed={self.seed}"] if self.draws else []
         args += [f"occbin={self.occbin!r}"] if self.occbin is not None else []
         args += [f"regimes={self.regimes.strip()!r}"] if self.regimes.strip() else []
+        args += ["measurement_errors=True"] if self.measurement_errors else []
         return f"{self.name} = {self.source}.forecast({', '.join(args)})"
 
 

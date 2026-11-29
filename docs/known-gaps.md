@@ -227,7 +227,8 @@ blocking you, say so: that is how priorities get set.
     funnels and posteriors whose scale changes across the support still cost divergences or deep trees. On the
     template about one draw in ten ends a trajectory at the edge of determinacy (counted as a divergence; the
     posterior there is zero, and the means agree with Metropolis-Hastings's). Not built: slice sampling.
-  - Forecasts from a posterior draw parameters and shocks, without measurement errors.
+  - Forecasts from a posterior draw measurement errors only when asked (`measurement_errors=True`, off by default so
+    earlier results stay as they were), and not with OccBin.
   - *DSGE-VAR(lambda)* (`dsge_var`): stationary observables only (no unit roots, no cointegration or trends in the
     prior), a constant as the only deterministic term, no exogenous variables, complete data (missing values only at
     the ends of the sample); lambda-hat's marginal data density is the Laplace approximation at each lambda's mode (not

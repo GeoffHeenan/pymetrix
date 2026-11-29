@@ -31,6 +31,11 @@
   `calibration` and `calibration_table` (equal-width bins: count, mean forecast, share of events) and
   `plot_calibration` (the reliability diagram). The result window gains Probability scores, Calibration and
   Reliability tabs for such backtests.
+- **Posterior forecasts can draw measurement errors.** `Posterior.forecast(..., measurement_errors=True)` (Model →
+  Forecast from estimated model…, Measurement errors under Advanced settings) adds to each draw's observed series a
+  path of measurement errors from that draw's measurement-error covariance (the map's `errors` and `error_corr`,
+  estimated or given), before any raw series is rebuilt from them, so the bands are those of the data. Off by
+  default: earlier forecasts are unchanged. Not with OccBin (refused).
 
 - **Heterogeneous-agent models: a new plugin, `pymetrix-ha`** (`packages/pymetrix-ha`, 0.1.0a1; `pymetrix[ha]`, not in
   `[all]`: it brings numba). It wraps sequence-jacobian 1.0 (Auclert, Bardóczy, Rognlie and Straub 2021), phase 1 of

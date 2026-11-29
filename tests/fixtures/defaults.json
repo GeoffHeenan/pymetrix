@@ -1131,6 +1131,7 @@
   "hold_lower": "",
   "hold_sd": "",
   "hold_upper": "",
+  "measurement_errors": false,
   "name": "model_forecast",
   "occbin": null,
   "regimes": "",
