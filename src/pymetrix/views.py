@@ -1481,7 +1481,7 @@ def _register_micro() -> None:
     """Applied microeconometrics: double machine learning, shift-share IV, interactive fixed effects, conditional logit."""
     from .clogit import FittedConditionalLogit
     from .clogit_effects import ConditionalLogitEffects
-    from .dml import FittedDoubleML
+    from .dml import DoubleMLSensitivity, FittedDoubleML
     from .interactive_fe import FittedInteractiveFE
     from .shiftshare import FittedShiftShare
 
@@ -1489,6 +1489,14 @@ def _register_micro() -> None:
     def _(obj: FittedDoubleML) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Splits", _frame_table(obj.splits_table(), "Each sample split's estimate")),
                 ("Nuisance fit", _frame_table(obj.nuisance_rmse, "Out-of-fold RMSE of each nuisance function")), *_provenance(obj)]
+
+    @register_view(DoubleMLSensitivity)
+    def _(obj: DoubleMLSensitivity) -> list[Section]:
+        out = [("Summary", obj.summary()), *_figure(obj.plot), ("Bounds", _frame_table(obj.table(), "The bounds, their standard errors and one-sided confidence bounds"))]
+        if obj.benchmark is not None:
+            out.append(("Benchmarks", _frame_table(obj.benchmark, "The strengths implied by dropping each benchmark from the controls")))
+        out.append(("Grid", _frame_table(obj.grid(), "The bound nearest the null: cf_y down, cf_d across")))
+        return [*out, *_provenance(obj)]
 
     @register_view(FittedShiftShare)
     def _(obj: FittedShiftShare) -> list[Section]:
