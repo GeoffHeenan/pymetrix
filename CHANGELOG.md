@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a22: microeconometrics, forecast uncertainty, survival and inference (29 November 2026)
+
+### Changed results
+
+Four changes give different numbers from 0.1.0a21 for the same call; each is described in full below.
+
+- **Marginal effects in models with `x^2`, `x*z` or `log(x)` terms** now go through every term the variable appears in,
+  as Stata's `margins` (before, each term was varied on its own; `marginal_effects(..., terms=True)` still gives those
+  numbers). Models whose terms are all plain variables give exactly the numbers they did.
+- **`GARCH(dist="skewt")` and `dist="ged"`** are now estimated natively instead of through `arch` (`backend="arch"`
+  still uses it): the same model, with estimates that agree with arch's to about 1e-4; multi-step forecasts of a GJR
+  model with skewed-t errors use the distribution's own share of variance below zero, where arch assumes one half.
+- **`x == na` and `x != na` in formulas** are 1 or 0 (is x missing), as EViews' `x = na`, where they were missing
+  everywhere; a dataset with a series named `na` now raises an error in a formula that uses `na`.
+- **Cox models with entry times** (`cox_ph(..., entry=...)`): robust and clustered errors are Lin and Wei's sandwich
+  from the correct risk sets, a subject is at risk in (entry, stop] (estimates change where an entry time equals an
+  event time), and an entry equal to the duration is an error; without entry times, robust or clustered errors that
+  statsmodels left NaN are now finite.
+
+### New
 
 - **Fix that changes results: Cox models with entry times (`cox_ph(..., entry=...)` without `id=`).**
   - Robust or clustered errors: standard errors were statsmodels' (whose score residuals keep rows that have not yet
