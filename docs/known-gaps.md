@@ -76,10 +76,16 @@ blocking you, say so: that is how priorities get set.
   rebuild on the sample (a group-wise function) is taken as a variable of its own. Contrasts are against the first
   profile only (no pairwise or adjacent contrasts, no multiple-comparison adjustment). The conditional, nested and
   mixed logits keep their own effects (`clogit_effects`), without `at()` profiles.
-- **Survival analysis:** Kaplan-Meier and Cox's model only: no parametric duration models (Weibull, log-normal,
-  accelerated failure time), no time-varying covariates (counting-process data), no frailties, no competing risks or
-  cumulative incidence, no Nelson-Aalen curves of their own, no survival curves at chosen covariate values after Cox
-  (the baseline is at every regressor 0), and no exact partial likelihood for tied times (Breslow's and Efron's only). The Schoenfeld
+- **Survival analysis:** no frailties (shared or individual random effects), no Fine-Gray subdistribution hazards
+  regression and no Gray's test across groups for competing risks (cumulative incidence is Aalen-Johansen's only), no
+  generalized gamma, Gompertz or piecewise-constant parametric models, no interval censoring, and no exact partial
+  likelihood for tied times (Breslow's and Efron's only). Survival curves after Cox use Breslow's baseline hazard
+  whichever ties (R's survfit uses Efron's after an Efron fit), and the Cox result's own `baseline` table is statsmodels'
+  (the cumulative hazard just before each event time); a profile's regressors not given are at the means of the rows,
+  which with counting-process data are spells, not subjects. Robust and clustered errors with entry times but no `id=`
+  are statsmodels' sandwich, whose score residuals keep a row at risk before its entry time; with `id=` (counting-process
+  data) the sandwich is pymetrix's own, with the right risk sets. Parametric models have no frailty, weights or clusters,
+  and their `curves` intervals are pointwise. The Schoenfeld
   residuals are statsmodels' (Breslow's risk-set averages, whichever ties), and the proportional-hazards test is
   Grambsch and Therneau's approximation (as R's cox.zph before version 3 and lifelines), not the exact score test of
   cox.zph since. Hall-Wellner bands are 95% only, and the stratified log-rank test cannot be combined with entry times

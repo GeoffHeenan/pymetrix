@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Survival analysis, completed.** After Cox's model, `fit.survival_curves(at={"age": [40, 60], "treated": [0, 1]})`
+  (or `cox_survival_curves`) gives S(t | x) = exp(-H0(t) exp(x'beta)) at every combination of the values (others at
+  their means), Breslow's baseline, with pointwise intervals from Tsiatis' delta-method variance and each profile's
+  median; a step figure. `cox_ph(..., entry="start", id="subject")` takes time-varying covariates in counting-process
+  form: each spell is at risk in (start, stop], as R's coxph and Stata's stcox (statsmodels' PHReg counts a spell at
+  risk at its start, which double-counts subjects at a cut on an event time; pymetrix moves the starts to the next
+  float), and robust errors cluster on the subject with score residuals over the right risk sets (statsmodels'
+  sandwich keeps a row at risk before its entry). Kaplan-Meier results carry the Nelson-Aalen cumulative hazard with
+  Aalen's errors and log-scale intervals (`cumulative_hazard()`, `plot_hazard()`, a tab). `duration_model` fits the
+  exponential, Weibull, log-normal and log-logistic by maximum likelihood, in accelerated-failure-time form and, for
+  the Weibull and exponential, proportional-hazards form, with censoring and delayed entry; it reports coefficients,
+  sigma and the shape, standard errors, log likelihood and AIC, and predicts medians, means, survival and hazards, with
+  survival and hazard curves at profiles. `cumulative_incidence` gives Aalen-Johansen cumulative incidence functions of
+  competing risks with the delta-method (Greenwood-type) variance. In the app: **Estimate → Microeconometrics → Cox
+  survival curves…** (also Next ▸ after a Cox fit), **Parametric survival (duration model)…** and **Competing risks
+  (cumulative incidence)…**, and Subject (spells) on the Cox dialog. Checked against statsmodels (PHReg's baseline and
+  likelihood, a Poisson GLM with offset, SurvfuncRight), scipy.stats' fits and distributions, and by hand.
+
 - **Causal forests.** `causal_forest(data, outcome, treatment, modifiers, confounders=..., cluster=...)` estimates
   heterogeneous treatment effects by an honest, generalized-random-forest-style causal forest (Wager and Athey 2018;
   Athey, Tibshirani and Wager 2019) next to double ML: the outcome and treatment are residualised by cross-fitting

@@ -2627,6 +2627,12 @@ ml.random_coefficients(); ml.individual; ml.marginal_effects()        # moments,
 km = kaplan_meier(data, "weeks", "relapse", group="drug")             # curves by group, log-rank test
 cox = cox_ph(data, "weeks", "relapse", ["drug", "age"], ties="efron", strata="site")
 cox.hazard_ratios(); cox.ph_test(); cox.baseline                      # Grambsch-Therneau test; baseline survival
+cox.survival_curves(at={"age": [40, 60], "drug": [0, 1]}).plot()      # S(t | x) at four profiles, delta-method bands
+cox_ph(spells, "stop", "relapse", ["drug", "dose"], entry="start", id="patient")   # time-varying covariates
+km.cumulative_hazard(); km.plot_hazard()                              # Nelson-Aalen, by group
+wb = duration_model(data, "weeks", "relapse", ["drug", "age"], dist="weibull")    # AFT; form="ph" for hazard ratios
+wb.ancillary(); wb.predict(what="median"); wb.curves(at={"drug": [0, 1]}).plot()
+cif = cumulative_incidence(data, "weeks", "outcome", group="drug")    # competing risks: 0 censored, 1, 2... causes
 ```
 
 Both choice models take the conditional logit's long data. The nested logit is in the form consistent with utility
@@ -2635,8 +2641,12 @@ of IIA; a nest of one alternative has its lambda fixed at 1. The mixed logit's r
 lognormal (positive: enter the negative of a price), uncorrelated or correlated, one draw per decision maker with
 `panel=`; check the estimates with more draws. Survival data are one row per subject, a duration and a 0/1 event
 (0: censored), with an entry time for left truncation; Kaplan-Meier and Cox's model are statsmodels' (`SurvfuncRight`,
-`survdiff`, `PHReg`). In the app: **Estimate → Microeconometrics → Nested logit…**, **Mixed logit…**,
-**Kaplan-Meier survival…** and **Cox proportional hazards…**.
+`survdiff`, `PHReg`). Time-varying covariates take a row per spell, from its start (the entry time) to its stop,
+with the subject as `id=`: each spell is at risk in (start, stop], as R's coxph and Stata's stcox. Survival curves
+after Cox use Breslow's baseline with Tsiatis' variance; the parametric models and cumulative incidence are pymetrix's
+own. In the app: **Estimate → Microeconometrics → Nested logit…**, **Mixed logit…**, **Kaplan-Meier survival…**,
+**Cox proportional hazards…**, **Cox survival curves…**, **Parametric survival (duration model)…** and **Competing
+risks (cumulative incidence)…**.
 
 ## Limited dependent variables and marginal effects
 
