@@ -541,8 +541,9 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "OptimalControl": _optimal_control,
     "dict": lambda: {"price": 101.2, "duration": 4.3, "convexity": 21.0},  # a plain result of a recorded call (bond measures)
     "tuple": lambda: (np.array([0.05, 0.07]), np.array([[0.04, 0.01], [0.01, 0.09]])),  # a plain tuple of arrays (a mean and a covariance)
-    "FittedCausalForest": lambda: __import__("pymetrix").causal_forest(_micro_regions()[0], "y", "x", ["w", "s0", "s1"], trees=50, folds=3,
-                                                                        learner="ols"),
+    **({"FittedCausalForest": lambda: __import__("pymetrix").causal_forest(_micro_regions()[0], "y", "x", ["w", "s0", "s1"], trees=50, folds=3,
+                                                                           learner="ols")}
+       if __import__("importlib.util").util.find_spec("sklearn") else {}),  # its trees are scikit-learn's
     "FittedDoubleML": lambda: __import__("pymetrix").double_ml(_micro_regions()[0], "y", "x", ["w", "s0", "s1"], folds=3, repeats=2),
     "DoubleMLSensitivity": lambda: __import__("pymetrix").double_ml(_micro_regions()[0], "y", "x", ["w", "s0", "s1"], folds=3, repeats=2).sensitivity(
         benchmark=["w"], data=_micro_regions()[0]),
