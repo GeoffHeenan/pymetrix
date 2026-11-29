@@ -377,7 +377,9 @@ are the statistic over the series; grouped, `max(y, by=country)`.
   and would give 2). `floor(x)` and
   `ceil(x)` round down and up, and `log10(x)` is the base-10 logarithm.
 - `na` is the missing value; `isna(x)` is 1 where x is missing and 0 where not (never missing itself);
-  `fillna(x, v)` is v where x is missing.
+  `fillna(x, v)` is v where x is missing. `x == na` is `isna(x)` (EViews' `x = na`) and `x != na` its opposite;
+  other comparisons with `na` are missing. `na` is reserved: on a dataset with a series named `na`, a formula that
+  uses `na` is refused (rename the series, `data.rename(na="na_")`; `data["na"]` still reads it).
 - `iif(c, a, b)` is a where the condition c holds (is not 0), b where it is 0, and missing where c is missing:
   `iif(gy > 0, gy, na)` keeps the positive growth rates.
 
@@ -3615,7 +3617,9 @@ equations are solved exactly in each draw. Fixed variables and targets hold in
 every draw. A first-order solution adds the response to shocks drawn in each
 period to the deterministic path. The `Solution` is the deterministic one, with
 the draws in `sol.simulation`; draws that cannot be solved are dropped and
-counted in `sol.simulation.info`. Equations with ARMA errors enter the model with
+counted in `sol.simulation.info`. With `coefficients=True` each fitted equation's coefficients are drawn from
+their estimated covariance, once per draw; the equations of a system estimated together (SUR, 3SLS, FIML) are drawn
+jointly, from the system's covariance with its cross-equation blocks. Equations with ARMA errors enter the model with
 their AR terms and, for MA terms, their innovations (`e_<equation>`, zero ahead);
 with GARCH variance, each draw follows its own variance path. A sample of residuals given (`errors=` a DataFrame,
 periods by equation; a Dataset of them, over its active sample; or `add_factors` over a historical span) is resampled

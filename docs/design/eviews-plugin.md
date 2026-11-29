@@ -235,7 +235,7 @@ changes which variable later lines use.
 | `series y = <expr>`, `genr y = <expr>`, bare `y = <expr>` under `smpl @all` | `data = data.with_series(y="<expr>")` (Generate series), the expression through `convert_expression` | translated |
 | the same under a smaller sample | `data.with_series(y="<expr>", within=Sample(...))` (Generate series → Within): only the sample's rows, the others kept; a formula using its own series period by period, as EViews | translated (built in core, decision 5) |
 | `frml y = <expr>` | `data.derive(y="<expr>")` (a derived series, *Keep updated*) | translated |
-| `series y` (declared, all NA); `y = na` | `data.with_series(y=None)`, with `within=` under a sample | translated (built in core); `na` inside a larger expression: **gap** |
+| `series y` (declared, all NA); `y = na` | `data.with_series(y=None)`, with `within=` under a sample | translated (built in core); `na` inside a larger expression translates to `na` (see the functions below) |
 | `group g a b c`, `g.add d` | `g = data.series("a", "b", "c")`: a `Selection` | translated |
 | `x.label`, `x.displayname`, `x.setattr(units)` *(verify the forms)* | `data.with_info("x", label=..., units=...)` | translated |
 | `rename`, `delete` of series | `data.rename(...)`, `data.drop(...)` | translated |

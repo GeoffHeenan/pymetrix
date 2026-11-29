@@ -131,7 +131,7 @@ blocking you, say so: that is how priorities get set.
   the reason "lag", as a formula fit records it.
 - **Stochastic simulation** draws equation errors (and optionally coefficients) for backward-looking models, and
   shocks for first-order solutions; not yet: nonlinear models with expectations (perfect foresight is one path),
-  cross-equation coefficient covariance for systems estimated jointly, or targets with first-order draws.
+  or targets with first-order draws.
 - **ARMA errors with GARCH variance** are estimated by conditional likelihood (the first p periods conditioned on),
   natively only (not through arch). Beyond one step ahead, the bands of GARCH forecasts with t, skewed-t or GED
   errors take the one-step distribution's quantiles, though the multi-step errors are mixtures. Dynamic forecasts
@@ -540,9 +540,7 @@ blocking you, say so: that is how priorities get set.
   and footer, not a hash of every byte. There is no lazy engine: polars or DuckDB (not dependencies) would add
   group-bys, joins and aggregation over data larger than memory, computed before anything is loaded, which pymetrix
   does not do (aggregate after reading a selection).
-- **Assignment within a sample and empty datasets** (`with_series(..., within=...)`, `Dataset.empty`). Formulas have
-  no missing-value literal (EViews' `na` inside an expression, as in `@recode(x > 0, x, na)`): a series of missing
-  values is `with_series(y=None)`, and missing values in some rows `with_series(y=None, within=...)`. A formula that
+- **Assignment within a sample and empty datasets** (`with_series(..., within=...)`, `Dataset.empty`). A formula that
   uses the series it assigns is computed one period at a time, so on a long daily series with a wide sample it is
   slower than one pass. The active sample (Set sample) still does not limit Generate series: give the sample under
   Within. `Dataset.empty` makes a dated time series only (no empty panel or undated page; `from_frame` builds those

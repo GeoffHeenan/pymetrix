@@ -4,7 +4,8 @@
 - Two fitted equations with correlated errors (a VAR(1)): the h-step covariance against statsmodels' VAR forecast MSE.
 - A nonlinear equation (a random walk in logs): the draws' quantiles against the exact lognormal ones.
 - Bootstrapped errors: every one-step deviation is one of the residuals; their quantiles match the residuals'.
-- Coefficient draws: the one-step variance against s^2 + x'Vx.
+- Coefficient draws: the one-step variance against s^2 + x'Vx; a SUR system's draws against its covariance, the
+  cross-equation blocks included.
 - A first-order solution: the h-step variance against the decision rules' sum, and the long-run standard deviations
   against the theoretical moments (the Lyapunov equation).
 - An estimated model's forecast: each draw's observed series are the measurement equations applied to its paths.
@@ -109,6 +110,37 @@ def test_coefficient_draws_add_parameter_uncertainty():
     exact = fit.stats["se_regression"] ** 2 + x @ np.asarray(fit.params.cov) @ x
     assert np.isclose(np.var(sol.simulation.values[:, 0, 0], ddof=1), exact, rtol=4 * np.sqrt(2 / D))
     assert "coefficients" in sol.simulation.info
+
+
+def test_coefficient_draws_of_a_system_are_joint():
+    """A SUR system's coefficients are drawn together: their sample covariance is the system's, cross-equation blocks
+    included; equations fitted one at a time are still drawn separately, from the same random stream as before."""
+    from pymetrix import SUR, System
+    from pymetrix.models.stochastic import _coefficient_draws
+
+    data = _data()
+    fit = System({"y": Equation("y ~ y[-1] + x[-1]"), "x": Equation("x ~ y[-1] + x[-1]")}).fit(data, method=SUR())
+    model = fit.model()
+    drawn, joint = _coefficient_draws(model, D, np.random.default_rng(1))
+    assert joint
+    labels = {f"{name}.{c}": f"{eq.equation.label}.{c}" for name, eq in zip(fit.names, fit.equations) for c in eq.params.names}
+    sample = np.cov(np.stack([drawn[labels[n]] for n in fit.params.names]))
+    V = np.asarray(fit.params.cov)
+    sd = np.sqrt(np.diag(V))
+    assert np.abs(V[:3, 3:] / np.outer(sd[:3], sd[3:])).max() > 0.3  # the cross-equation blocks are far from zero
+    assert np.allclose(sample / np.outer(sd, sd), V / np.outer(sd, sd), atol=4 / np.sqrt(D))  # correlations, all blocks
+    assert np.allclose(np.diag(sample), np.diag(V), rtol=4 * np.sqrt(2 / D))
+    sol = model.solve(data, SPAN, draws=200, seed=5, coefficients=True)
+    assert "jointly" in sol.simulation.info["coefficients"]
+
+    single = Model([Equation("y ~ y[-1] + x[-1]").fit(data), Equation("x ~ y[-1] + x[-1]").fit(data)])
+    drawn, joint = _coefficient_draws(single, 50, np.random.default_rng(2))
+    rng = np.random.default_rng(2)  # equation by equation, in order: the stream of earlier releases
+    for f in single.equations:
+        expected = rng.multivariate_normal(f.params.values, np.asarray(f.params.cov), size=50, method="eigh")
+        for j, c in enumerate(f.params.names):
+            np.testing.assert_array_equal(drawn[f"{f.equation.label}.{c}"], expected[:, j])
+    assert not joint
 
 
 def test_first_order_matches_the_decision_rules_and_moments():

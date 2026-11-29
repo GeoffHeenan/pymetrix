@@ -588,7 +588,8 @@ def _result(system: System, data: Dataset, method: Any, a: _Arrays, theta: np.nd
         fits.append(FittedEquation(eq, p, method, resid=pd.Series(u, index=a.index, name=system.names[i]),
                                    fitted=pd.Series(y - u, index=a.index, name=system.names[i]), stats=stats,
                                    provenance=provenance(eq, method, data, a.index, a.dropped),
-                                   extra={"system": system.names, "instrument_names": a.z_names} if a.Z is not None else {"system": system.names}))
+                                   extra={"system": system.names, "system_params": params, "system_param_names": [f for f, _ in own],
+                                          **({"instrument_names": a.z_names} if a.Z is not None else {})}))
     corr = sigma / np.sqrt(np.outer(np.diag(sigma), np.diag(sigma)))
     stats: dict[str, float] = {"nobs": float(n), "equations": float(m), "k": float(len(names) - n_restrictions),
                                "restrictions": float(n_restrictions), "iterations": float(iterations),

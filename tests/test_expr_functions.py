@@ -257,3 +257,36 @@ def test_model_text_knows_the_functions():
         assert function_help(fn), fn
     check = ModelSource("shocks\n    e = 0.1\nequations\n    x = 0.5*x[-1] + e\n    z = round(x, 1) + iif(x > 0, 1, 0)\n").check()
     assert not check.diagnostics, check.diagnostics
+
+
+def test_comparing_with_na_tests_for_missing_values():
+    """x == na is 1 where x is missing and 0 elsewhere (EViews' x = na), never missing; x != na the reverse; other
+    comparisons with na stay missing. The compiled function agrees with the interpreter."""
+    from pymetrix.expr.compile import compile_exprs
+
+    idx = pd.period_range("2000Q1", periods=4, freq="Q", name="time")
+    data = Dataset.from_frame(pd.DataFrame({"x": [1.0, np.nan, 3.0, np.nan]}, index=idx))
+    assert data.eval("x == na").tolist() == [0.0, 1.0, 0.0, 1.0]
+    assert data.eval("na == x").tolist() == [0.0, 1.0, 0.0, 1.0]
+    assert data.eval("x != na").tolist() == [1.0, 0.0, 1.0, 0.0]
+    assert data.eval("iif(x == na, 0, x)").tolist() == [1.0, 0.0, 3.0, 0.0]
+    assert data.eval("x < na").isna().all() and data.eval("na == na").eq(1).all()
+    f = compile_exprs([parse_expression("x == na"), parse_expression("x != na")])
+    values = np.array([1.0, np.nan])
+    np.testing.assert_array_equal(f([values])[0], [0.0, 1.0])
+    np.testing.assert_array_equal(f([values])[1], [1.0, 0.0])
+    assert [float(v) for v in f([np.nan])] == [1.0, 0.0]
+
+
+def test_a_series_named_na_is_not_mistaken_for_the_missing_value():
+    """na in a formula is the missing value: on a dataset with a series named na it is refused, with a clear message,
+    rather than read as missing; the series itself and formulas that do not use na work as before."""
+    from pymetrix.errors import PyMetrixError
+
+    idx = pd.period_range("2000Q1", periods=3, freq="Q", name="time")
+    data = Dataset.from_frame(pd.DataFrame({"x": [1.0, np.nan, 3.0], "na": [5.0, 6.0, 7.0]}, index=idx))
+    for formula in ("x + na", "x == na", "iif(x > 1, x, na)"):
+        with pytest.raises(PyMetrixError, match="series named 'na'"):
+            data.eval(formula)
+    assert data.eval("x + 1").tolist()[0] == 2.0 and data["na"].tolist() == [5.0, 6.0, 7.0]
+    assert data.rename(na="na_").eval("x + na_").tolist()[2] == 10.0
