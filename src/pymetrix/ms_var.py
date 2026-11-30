@@ -356,6 +356,21 @@ class FittedMSVAR:
         return replace(result, lower=frames(lo), median=frames(med), upper=frames(hi), coverage=coverage,
                        band_source=f"{band_source(self, draws)}, the regime path held at the most likely one")
 
+    @property
+    def params(self) -> Any:
+        """The coefficients of each regime as a ``PointEstimate`` ("regime 1 y: const", "regime 1 y: x[-1]", ...);
+        no covariance (the EM estimates do not give one)."""
+        from .estimation.params import point
+
+        K, p = len(self.spec.variables), self.spec.lags
+        regs = [f"{v}[-{lag}]" for lag in range(1, p + 1) for v in self.spec.variables]
+        names, values = [], []
+        for m in range(len(self.intercepts)):
+            for i, eq in enumerate(self.spec.variables):
+                names += [f"regime {m + 1} {eq}: const"] + [f"regime {m + 1} {eq}: {r}" for r in regs]
+                values += [float(self.intercepts[m, i]), *map(float, self.coefs[m, i, :K * p])]
+        return point(names, values)
+
     def summary(self) -> Table:
         K, p, M = len(self.variables), self.spec.lags, self.spec.regimes
         rows = []

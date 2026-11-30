@@ -363,6 +363,10 @@ class MeasurementMap:
                 Z[i, index[key]] += float(evaluate(diff(rhs, ref), resolve))
         return Z, d
 
+    def summary(self) -> Table:
+        """The measurement equations as a table, as ``table()`` gives them: what every result answers."""
+        return self.table()
+
     def table(self) -> Table:
         from ..notation import expression
 

@@ -112,6 +112,16 @@ class FittedThresholdVAR:
                 rows.append([float(x) for x in b[r]])
         return Table(list(self.variables), rows, index=index, index_name="", title="Threshold VAR coefficients (columns: equations)")
 
+    @property
+    def params(self) -> Any:
+        """The coefficients of both regimes as a ``PointEstimate`` ("regime 1 y: x[-1]", ...); no covariance (the
+        threshold is estimated, and the regimes' least-squares covariances ignore it)."""
+        from .estimation.params import point
+
+        regs = ["const"] + [f"{v}[-{lag}]" for lag in range(1, self.lags + 1) for v in self.variables]
+        names = [f"regime {r} {eq}: {reg}" for r in (1, 2) for eq in self.variables for reg in regs]
+        return point(names, np.r_[self.coefs_low.T.reshape(-1), self.coefs_high.T.reshape(-1)])
+
     def summary(self) -> Table:
         n1 = int((self.regime == 1).sum())
         rows = [["threshold variable", f"{self.threshold_variable}[-{self.delay}]"], ["threshold", self.gamma],

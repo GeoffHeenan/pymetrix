@@ -183,6 +183,18 @@ class FittedThresholdAR:
     def variables(self) -> list[str]:
         return [self.spec.series]
 
+    @property
+    def params(self) -> Any:
+        """The coefficients of both regimes as a ``PointEstimate`` ("low: constant", "high: y[-1]", ...), with their
+        covariance (the regimes' blocks; the threshold and delay are treated as known, as in ``summary()``)."""
+        from .estimation.params import point
+
+        names = ["constant"] + [f"{self.dependent}[-{j}]" for j in range(1, self.spec.lags + 1)]
+        k = len(names)
+        cov = np.zeros((2 * k, 2 * k))
+        cov[:k, :k], cov[k:, k:] = self.cov_low, self.cov_high
+        return point([f"low: {n}" for n in names] + [f"high: {n}" for n in names], np.r_[self.low, self.high], cov)
+
     def summary(self) -> Table:
         """The coefficients and standard errors in each regime, with the threshold, the delay and the fit."""
         names = ["constant"] + [f"{self.dependent}[-{j}]" for j in range(1, self.spec.lags + 1)]

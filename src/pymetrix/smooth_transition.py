@@ -176,6 +176,16 @@ class FittedSmoothTransitionAR:
         """G(s_t) over the sample: the weight on the second regime in each period."""
         return pd.Series(transition(self.switch, self.gamma, self.c, self.scale, self.spec.transition), index=self.index, name="transition")
 
+    @property
+    def params(self) -> Any:
+        """The estimates as a ``PointEstimate``: both regimes' coefficients ("G = 0: constant", "G = 1: y[-1]", ...),
+        gamma and c, with their Gauss-Newton covariance."""
+        from .estimation.params import point
+
+        names = ["constant"] + [f"{self.dependent}[-{j}]" for j in range(1, self.spec.lags + 1)]
+        return point([f"G = 0: {n}" for n in names] + [f"G = 1: {n}" for n in names] + ["gamma", "c"],
+                     np.r_[self.phi1, self.phi2, self.gamma, self.c], self.cov)
+
     def summary(self) -> Table:
         k = len(self.phi1)
         names = ["constant"] + [f"{self.dependent}[-{j}]" for j in range(1, self.spec.lags + 1)]

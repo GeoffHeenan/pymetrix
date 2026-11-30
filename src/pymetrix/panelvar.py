@@ -206,6 +206,15 @@ class FittedPanelVAR:
             out.update(J=self.J, J_df=float(self.Jdf), J_p=float(sps.chi2.sf(self.J, self.Jdf)))
         return out
 
+    @property
+    def params(self) -> Any:
+        """The coefficients as a ``PointEstimate`` ("equation: lag", as ``FittedVAR.params``), with their covariance
+        (clustered by entity)."""
+        from .estimation.params import point
+
+        names = [f"{eq}: {reg}" for eq in self.variables for reg in self.regressors]
+        return point(names, self.B.T.reshape(-1), self.cov)
+
     def summary(self) -> Table:
         cols = [c for v in self.variables for c in (v, "s.e.")]
         se = self.se

@@ -1511,6 +1511,10 @@ class IRF:
                     cols[f"{r} <- {s} upper"] = self.upper[:, i, k]  # type: ignore[index]
         return pd.DataFrame(cols, index=pd.RangeIndex(len(self.values), name="horizon"))
 
+    def summary(self) -> Table:
+        """The responses as a table, as ``table()`` gives them (every shock): what every result answers."""
+        return self.table()
+
     def table(self, shock: str | None = None) -> Table:
         shocks = [shock] if shock else list(self.shocks)
         rows_h = _horizon_rows(len(self.values))
@@ -1584,6 +1588,10 @@ class FEVD:
         notes = [f"{self.coverage:.0%} bands: pointwise quantiles over {self.band_source}" if self.coverage else self.band_source,
                  "The point shares add up to 100 at each horizon; the bands' ends do not"]
         return Table.from_frame(frame, title=f"Variance decomposition (%): {variable}, bands", notes=notes)
+
+    def summary(self) -> Table:
+        """The decomposition as a table, as ``table()`` gives it: what every result answers."""
+        return self.table()
 
     def table(self, variable: str | None = None) -> Table:
         variables = [variable] if variable else list(self.variables)

@@ -63,6 +63,10 @@ class SteadyState:
         """The value of ``name`` ``t`` periods after the reference period."""
         return self.values[name] + self.growth.get(name, 0.0) * t
 
+    def summary(self) -> Table:
+        """The steady state as a table, as ``table()`` gives it: what every result answers."""
+        return self.table()
+
     def table(self) -> Table:
         endo = set(self.model.endogenous) if self.model is not None else set(self.values)
         if not self.growth:

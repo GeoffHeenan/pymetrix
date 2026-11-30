@@ -102,6 +102,14 @@ class FittedVARMA:
     def se(self) -> np.ndarray:
         return np.sqrt(np.clip(np.diag(self.cov), 0, None))
 
+    @property
+    def params(self) -> Any:
+        """The estimates as a ``PointEstimate``: constants, AR and MA coefficients, named as in ``summary()``, with
+        their covariance."""
+        from .estimation.params import point
+
+        return point(self._names(), self.values, self.cov)
+
     def summary(self) -> Table:
         z = self.values / self.se
         rows = [[float(v), float(s), float(t), float(2 * sps.norm.sf(abs(t)))] for v, s, t in zip(self.values, self.se, z)]
