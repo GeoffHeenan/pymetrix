@@ -2,255 +2,197 @@
 
 ## Unreleased
 
-### New
+### Changed results
 
-- **Dialogs for the newer nowcasting tools; real-time backtests scored against a chosen release.** Estimate → Mixed
-  frequency gains Quantile bridge equation (growth at risk)…, Quantile nowcast and growth at risk…, Targeted
-  predictors…, Mixed-frequency BVAR…, Weekly to monthly…, Vintages from ALFRED… (FRED API key: `FRED_API_KEY` or File →
-  Browse series…, never in the step's code), Revision analysis… and Release calendar from a table…; Data → Transform
-  gains Apply transformation codes…. Each records the API call (`QuantileBridge(...).fit`, `nowcast_quantiles`,
-  `TargetedPredictors(...).fit`, `MixedFrequencyBVAR(...).fit`, `weekly_to_monthly`, `read_vintages`,
-  `revision_analysis`, `ReleaseCalendar.from_table`, `apply_tcodes`), so its code replayed gives the same result
-  (tested for each); Next ▸ from a quantile bridge to its nowcast and to Nowcast backtest by release day (which now
-  takes quantile bridges and targeted predictors), from targeted predictors to the backtest, and from a vintage table
-  to Revision analysis; display names and icons for the results. The bridge equation and MIDAS dialogs have Masked
-  periods under Advanced, worded as the factor model's (a new last field each). `nowcast_backtest(..., outturn=)`
-  (a new last argument) scores a real-time backtest against `"latest"` (the data given, the default, unchanged),
-  `"first"` or the k-th release from the vintages: the target's own table, or a target derived from quarterly series
-  with vintages (`derive(gy="400*dlog(y)")`) recomputed in each of their vintages; checked by hand on crafted
-  vintages. `nowcast_tracking(..., weekly=)` (a new last argument) makes weekly and daily series monthly on each day,
-  as the backtest does; each day's data equal `weekly_to_monthly` on that day (tested).
-- **Bootstrap for local projections and single equations.** `LocalProjection.fit(data, bootstrap=Bootstrap(...))`
-  makes the 68% and wide bands from a fixed-design bootstrap of every horizon's regression drawn together (one draw of
-  the periods for all horizons): `wild` (each period's residuals times one multiplier, for the lag-augmented robust
-  form, after Montiel Olea and Plagborg-Møller 2021), `block` (blocks of periods' residuals, moving or stationary: the
-  overlapping errors), `pairs` (blocks of the data's periods) or `residual` (iid); state-dependent projections too, not
-  panels or LP-IV. `se` stays the analytic standard error, a `bootstrap se` column is added, and the result carries a
-  `BootstrapReport` (`lp.bootstrap`, last field of `FittedLocalProjection`), in its provenance, notes and a Bootstrap
-  tab. The default (`bootstrap=None`) is the analytic bands, bit for bit (tested). `FittedEquation.bootstrap(kind="pairs",
-  draws=999, seed=0, alpha=0.05)` bootstraps a linear OLS fit's coefficients by pairs (rows, or blocks of rows),
-  residual, wild (Rademacher, Mammen, normal) or block draws, each re-estimated with the fit's own covariance: a
-  `CoefficientBootstrap` table of the estimate, its standard error, the bootstrap standard error, and percentile,
-  Hall's and bootstrap-t intervals, with the report. `Bootstrap(interval="studentized")` (bootstrap-t) is new, for
-  these regressions (VARs and VECMs refuse it). The pairs, residual and wild draws equal hand-written loops to 1e-12;
-  under heteroskedasticity (n = 40) the wild bootstrap's 90% intervals cover far more often than the residual one's,
-  and local-projection bands cover an AR(1)'s responses near 90% (docs/validation.md). In the app: a Bootstrap group
-  under Advanced in Local projections…, and **Estimate → Bootstrap intervals…**, also a Next step after an equation.
-  The design note's phase 2 (`docs/design/bootstrap.md`, section 9).
+No default moved in this release (the defaults snapshot, `tests/fixtures/defaults.json`, gained entries and lost
+none), and every new option is off by default. One change shows in the last digits only:
 
-- **Bootstrap bands for VARs and VECMs (`Bootstrap`, `bootstrap=`).** One settings object for the bands' draws,
-  accepted by `FittedVAR.irf`, `girf`, `fevd` and `historical_decomposition` and `FittedVECM.irf`:
-  `Bootstrap(kind="residual" | "wild" | "block" | "parametric" | "pairs", draws=, block_length=, wild_dist="rademacher" |
-  "mammen" | "normal", seed=, bias_correct=, workers=, design="recursive" | "fixed", block_type="moving" | "stationary",
-  interval="percentile" | "hall", explosive="keep" | "redraw")`, or a kind's name (`bootstrap="wild"`). The wild
-  bootstrap (Gonçalves and Kilian 2004) for heteroskedastic errors, moving blocks (centred by position) and stationary
-  blocks for dependent ones, Kilian's (1998) bootstrap-after-bootstrap bias correction, the fixed design, Hall's
-  intervals; a VECM is rebuilt with its rank, relations and deterministic terms held and re-estimated with the same
-  rank (residual, wild, block or parametric). The errors are drawn first from one seeded stream, so `workers=n` (the
-  re-estimations in processes) gives the same bands. Failed fits are redrawn and counted, explosive draws counted
-  (kept, or redrawn with `explosive="redraw"`). Every banded result carries a `BootstrapReport` (`irf.bootstrap`: the
-  procedure, draws requested and used, failures, explosive draws, how they were handled, a VECM's rank held in each
-  draw), in its provenance (`provenance.method["bootstrap"]`), its table's notes and a Bootstrap tab. A VAR's variance
-  decomposition gets bands for the first time (`fevd(20, bootstrap="residual")`). The defaults are unchanged: with
-  `bootstrap=None` a VAR's bands are its parametric bootstrap's and a VECM's its residual bootstrap's, bit for bit
-  (tested). The residual bootstrap's draws equal a hand-written recursive-design loop to 1e-12; 90% bands cover 84%
-  (residual) and 83% (wild) of the true responses in a Monte Carlo on a stable VAR with T = 100, and under GARCH errors
-  the wild bootstrap covers 73% where the residual one covers 68%. Impulse responses…,
-  Variance decomposition… and Historical decomposition… have a Bootstrap group under Advanced (kind, block length,
-  wild weights, bias correction, design, band type); a help topic; the design note `docs/design/bootstrap.md`.
-  `IRF`, `FEVD` and `Decomposition` gain `bootstrap` (and IRF and FEVD `provenance`) as their last fields.
-- **Generalised impulse responses of nonlinear models (`girf`).** Koop, Pesaran and Potter's (1996) responses,
-  E[y(t+h) | shock, history] - E[y(t+h) | history], by simulation, for `ThresholdAR`, `SmoothTransitionAR`,
-  `threshold_var` and `MSVAR` fits: `fit.girf(shock=..., size=(1, -1, 2), history="regimes", horizons=20,
-  draws=500, seed=0, regime="evolve", bands=0)`. Histories are grouped by the regime the shock arrives in (or all of
-  them, a regime, a date such as `"2008Q4"`, or a list); `regime="evolve"` lets the regime change after the shock
-  (through the simulated switching variable, or for Markov switching by drawing the regimes from the transition
-  matrix), `"fixed"` holds it; shocks are recursive (Cholesky), sized in standard deviations, so +1 against -1 and 1
-  against 2 show the asymmetry. Future shocks are shared between the shocked and baseline paths and mirrored
-  (antithetic), so a linear model's (or identical regimes') generalised responses are its impulse responses exactly,
-  for any size; an MS-VAR's held-regime responses equal `irf(regime=...)` to 1e-12. Bands from parameter draws (each
-  regime's coefficients' asymptotic normal; an MS-VAR's `parameter_draws`). `GeneralisedIRF` gives the responses by
-  group, their differences (e.g. high minus low regime), per-unit-of-size responses, tables and a figure. Estimate →
-  VARs and local projections → Generalised impulse responses…, and Next ▸ from the four fits; a help topic.
-- **Bayesian ARMA and regressions with ARMA errors.** `Equation("y ~ x", errors=ARMA(p, q))` (or
-  `errors="arma(1,1)"`, `"ar(2)"`, `"ma(1)"`) now fits with `method=Bayes(...)`: the exact Gaussian likelihood by the
-  Kalman filter (the steady-state recursion once its gain has converged), the AR and MA polynomials sampled through
-  their partial autocorrelations (Jones; Monahan), so every draw is stationary and invertible, by adaptive random-walk
-  Metropolis, and the coefficients and variance by exact Gibbs steps given them. Priors: `Normal` or flat on the
-  coefficients, `Uniform`, truncated `Normal` or `Beta` on each `ar[j]` and `ma[j]` partial autocorrelation (flat on
-  (-1, 1) by default), inverse gamma on the variance. `Bayes(likelihood="conditional")` (a new last field) conditions
-  on the first p observations for AR errors, every step exact. R-hat, ESS and MCSE as for every Bayesian equation.
-  `FittedBayesARMA` adds `posterior_predictive`, density forecasts (`forecast(dynamic=True)`: mean, sd, median,
-  interval from the predictive draws), `fan_chart`, `replicates` and `predictive_checks` (posterior predictive
-  p-values). On 400 periods of a regression with ARMA(1, 1) errors, the posterior means are within three posterior
-  sd of statsmodels' SARIMAX maximum likelihood; the conditional AR(2) matches the normal-inverse-gamma posterior
-  (means to MCSE, sd to 5%); a short simulation-based calibration is roughly uniform. The equation dialog's AR and
-  MA orders now show for Bayes.
-- **Nowcasting models: quantile nowcasts, targeted predictors, weekly data and a mixed-frequency BVAR.**
-  `QuantileBridge("gy ~ gr + pmi")` fits quantile regressions (statsmodels' QuantReg) of a quarterly series on
-  monthly indicators, their quarterly averages (a bridge) or each month of the quarter (`form="umidas"`), the missing
-  months forecast by AR models; `nowcast_quantiles` gives each quarter's quantiles, rearranged where they cross, and
-  the skewed t matched to the 5%, 25%, 75% and 95% quantiles as `growth_at_risk` does (Adrian, Boyarchenko and
-  Giannone 2019): growth at risk, expected shortfall and the density (`QuantileNowcast`). `nowcast_backtest` records a
-  quantile model's quantiles and skewed t with each nowcast (`NowcastBacktest.densities`) and scores them by
-  `quantile_scores` (pinball loss and coverage of each quantile, by days from the quarter's end), `density_scores`
-  (CRPS, log score, PITs) and `pit`. `TargetedPredictors` (Bai and Ng 2008) keeps the indicators whose t-statistic,
-  with the target's lags, passes a threshold (hard), or the first to enter least angle regression (computed here) or
-  the elastic net (scikit-learn, the `[ml]` extra), then nowcasts with a factor model or bridge on them; in a backtest
-  the selection is made again at each estimation and `selected()` lists it. `weekly_to_monthly` turns weekly or daily
-  series into complete months' means up to the ragged edge and a month-to-date series (`name_mtd`), as known on a
-  day; `nowcast_backtest(weekly=)` does it afresh on each day. `MixedFrequencyBVAR` (Schorfheide and Song 2015) is a
-  monthly VAR with the quarterly variables' months unknown, the Minnesota prior of `pymetrix.bvar` (fixed, or chosen
-  by the marginal likelihood) and a Gibbs sampler whose simulation smoother imposes the quarterly averages exactly;
-  `nowcast`, `nowcast_density` and `predictive_draws`. `nowcast_backtest` takes a new last argument, `weekly`, and
-  `NowcastBacktest` a new last field, `densities`; nothing else changes. Dialogs: see above; the task page
-  "Nowcast GDP" has a growth-at-risk section.
+- **The panel (Chamberlain) conditional logit** gives the old recursion's numbers to about 1e-12, not bit for bit (see
+  Faster).
 
-- **Specification sensitivity (`specification_grid`).** Does a result survive another sample, lag order,
-  deterministic terms, cointegration rank, identification, set of controls or estimator? `specification_grid(base,
-  data, vary={...}, quantity=...)` refits an `Equation`, `VAR`, `VECM` or `LocalProjection` (or a fitted one, with its
-  sample, estimator and identification) for every combination of the choices, or for a list (`specifications=`):
-  `"lags"` (numbers, `"aic"`, `"bic"`), `"sample"` (spans, or `Windows("rolling", 40)` / `Windows("recursive", 40)`),
-  `"deterministic"`, `"rank"`, `"identification"` (Cholesky orderings or identification objects), `"controls"`,
-  `"method"` (`OLS()`, `IV(...)`, `"hac"`...) or any field of the specification. Each fit gives one quantity: a
-  coefficient by name, `irf(shock, response, h=8)` or the whole path, `long_run(...)`, `forecast_at(variable, date)`
-  or a function of the fit, with its standard error and interval where the fit has one. `SpecificationResults` has a
-  table of every specification (its choices, estimate, interval, significance, AIC and BIC, Breusch-Godfrey or
-  portmanteau and stability checks, the base and the lowest-criterion one marked, and the error of any that failed),
-  `summary` (shares with the base's sign and significant, median, range), `by_dimension` (means by choice and each
-  dimension's share of the variance), the specification curve (`curve`, Simonsohn, Simmons and Nelson 2020) and, for
-  paths, `fan`. `workers=n` runs the fits in processes, as sweeps do. Each specification's estimate equals that
-  specification fitted directly to 1e-12 (tested for VARs, equations, VECMs and local projections), and parallel runs
-  equal serial ones. Estimate → Model selection → Specification sensitivity…, and Next ▸ Specification sensitivity…
-  from a fitted equation, VAR, VECM or local projection; a help topic, and the task page "Check whether a result
-  survives other specifications" (page 18).
-- **Discrete choice: margins at chosen values (`choice_margins`).** After `choice_logit`, `nested_logit` and
-  `mixed_logit`: effects on the choice probabilities at `at=` profiles (`at={"cost": [2, 4]}` sets every
-  alternative's cost, or with `alternative="car"` the car's only), discrete changes (`change={"cost": (2, 4)}` or
-  by an amount), predictive margins (`predict=True`), `contrast=True` between profiles and `atmeans=`; delta-method
-  standard errors, for the mixed logit over the function simulated with the fit's draws. Estimate → Choice model
-  margins…, and a next step after the three fits. Without profiles the numbers are `clogit_effects`' (tested to 1e-12).
+Kept as they were, bit for bit: a VAR's and a VECM's bands with `bootstrap=None` (tested), local projections' analytic
+bands, the unscrambled Halton draws of the mixed logit, the factor model's sample (`full_sample=False`), nowcasting
+models without masks, and `nowcast_backtest`'s outturn (`"latest"`).
+
+### Microeconometrics
+
+- **Margins at chosen values after the choice models (`choice_margins`).** After `choice_logit`, `nested_logit` and
+  `mixed_logit`: effects on the choice probabilities at `at=` profiles (all alternatives, or one with `alternative=`),
+  discrete changes (`change=`), predictive margins (`predict=True`), `contrast=True` and `atmeans=`, with delta-method
+  standard errors (the mixed logit's over its simulated probabilities). Without profiles the numbers are
+  `clogit_effects`' (to 1e-12). Estimate → Choice model margins…, and a next step after the three fits.
 - **Discrete changes after the nested and mixed logits:** `marginal_effects(dummy=..., changes=...)`, as
-  `clogit_effects` gives them (0/1 variables, by an amount, or between two values).
-- **The Hausman–McFadden test of IIA (`hausman_mcfadden`)** after `choice_logit`: the model refitted without the
-  alternatives named, and Hausman's quadratic form in the shared coefficients, chi-squared with the rank of the
-  covariance difference; when that difference is not positive definite a generalised inverse is used and reported,
-  as Stata's `hausman` does. Returns a `TestResult`; Estimate → Choice model IIA test…, and a next step after the
-  choice logit. On Greene and Hensher's mode choice data, dropping air: 29.4977 on 2 df, equal to statsmodels'
-  `spec_hausman` on the same estimates (the subset fit equal to statsmodels' `ConditionalLogit` to 1e-6).
+  `clogit_effects` gives them.
+- **The Hausman–McFadden test of IIA (`hausman_mcfadden`)** after `choice_logit`: the model refitted without the named
+  alternatives and Hausman's quadratic form, with a generalised inverse (reported) where the covariance difference is
+  not positive definite, as Stata's `hausman`. A `TestResult`; Estimate → Choice model IIA test…, and a next step. On
+  Greene and Hensher's mode choice data without air: 29.4977 on 2 df, equal to statsmodels' `spec_hausman`.
 - **Predictions for new choice data:** `FittedNestedLogit.predict(data)` and `FittedMixedLogit.predict(data)`, the
-  alternatives checked against the fit's; the mixed logit remakes the fit's draws (the estimation data give the
-  fitted probabilities back) or makes new pseudo-random ones from `seed=`.
+  mixed logit remaking the fit's draws or new ones from `seed=`.
 - **Scrambled Halton and Sobol draws for the mixed logit:** `draw_type="scrambled_halton"` or `"sobol"`
-  (scipy.stats.qmc, scrambled from `seed`); the default stays the unscrambled Halton sequence.
-- **Nowcasts with bands.** `FittedDynamicFactor.nowcast_density(variable)`, `FittedBridge.nowcast_density(low, high)`
-  and `FittedMIDAS.nowcast_density(low, high)` give a `NowcastDensity`: the nowcast (the same numbers as `nowcast`),
-  its standard error, a 90% interval (`level=`), and `log_score`, `crps`, `pit` and `scores` against the outturn.
-  The factor model's variance is statsmodels' own for the smoothed prediction (equal to `DynamicFactorMQ`'s
-  `get_prediction(...).var_pred_mean` to 1e-10); the bridge's adds, to the equation's forecast variance (equal to
-  statsmodels OLS `get_prediction`'s `se_obs` when no month is filled), the uncertainty of the months filled by AR
-  forecasts, by the delta method, correlated across months and indicators; MIDAS's is least squares' prediction
-  variance for U-MIDAS (equal to OLS `get_prediction`), the delta method for the parametric weights, with the
-  errors of earlier nowcasts carried through AR terms. The factor model's window has a Nowcast tab.
-- **Block factors in the dynamic factor model**, documented and checked: `DynamicFactor(..., factors={series:
-  [blocks]})`, as statsmodels takes them (a global factor and real, soft or labour blocks); every series needs a
-  block, and the summary, loadings and factors name the blocks. Estimate → Mixed frequency → Dynamic factor model
-  (nowcasting)… has Factor blocks (`Global: gr, gip, pmi, gy; Real: gr, gip, gy; Soft: pmi`). Equal to
-  `DynamicFactorMQ` called with the same blocks.
-- **The factor model's full sample**: `DynamicFactor(..., full_sample=True)` (Keep each series' full history, under
-  Advanced) starts the sample in the first month any series has data, EM treating the months before the others
-  start as missing, instead of the first month every series has data (still the default).
-- **How do I… Nowcast GDP**: the data as known on a day, the factor model with blocks, the nowcast with its band and
-  the news of the next figures.
-- **Known gaps** has a Nowcasting section.
-- **Nowcast backtests by release day** (`nowcast_backtest`, **Estimate → Mixed frequency → Nowcast backtest by release
-  day…**): each target quarter nowcast on a grid of days around its end (`days=(-180, 30)`, every `step` days) from the
-  data as known on each day (`as_of` and the publication lags), re-estimated each day or once a quarter, a year or on
-  the first day only (`reestimate=`); forecasts, nowcasts and backcasts by quarter and day; RMSE and MAE by days from
-  the quarter's end against an AR(1) or mean benchmark with a Diebold–Mariano test at each horizon; a figure of RMSE
-  against the horizon; `as_backtest()` for the forecast-evaluation tools. Works for `Bridge`, `MIDAS` (indicators'
-  missing months forecast by AR(2) first), `DynamicFactor` and any function `(low, high) -> nowcasts by quarter`;
-  `workers=` runs the re-estimations in other processes. A series made with `with_series` and no publication lag
-  of its own is published with the series its formula names (in these two functions only).
-- **Nowcast tracking** (`nowcast_tracking`, **Estimate → Mixed frequency → Track a nowcast…**): one quarter's nowcast
-  day by day until its figure comes out, each change split into the news of every new figure (the dynamic factor
-  model's news chained between days, by series or by named groups of series), revisions and re-estimation, adding up
-  to the change exactly; the tracking chart (the nowcast as steps over stacked bars of the news) and its cumulative
-  form. Bridge equations and MIDAS split their changes into new data and re-estimation.
-- **Masks and outliers in nowcasting models.** `DynamicFactor(mask=, outliers=, outlier_method=)`: chosen periods
-  (`{"2020-03": "2021-06"}`, a list of periods, or a dict per series) and values more than k interquartile ranges (or
-  scaled MADs) from a series' median are set to missing before EM, as the New York Fed and the ECB do since 2020; a
-  quarter is masked when any of its months is. What was removed is in `FittedDynamicFactor.masked`, the summary, the
-  window's Masked tab and the provenance, and carries to `update`. The fit equals statsmodels' `DynamicFactorMQ` on the
-  data with those values set to NaN (to 1e-10). `Bridge(mask=)` and `MIDAS(mask=)` leave masked quarters out of the
-  estimation sample (their values still serve as lags). The dialog takes masked periods and an outlier threshold
-  (under Advanced). Defaults unchanged.
-- **Release calendars (`ReleaseCalendar`).** The day each figure was published, by series or by release (a release
-  groups series published together, e.g. the Employment Situation): from a table (CSV or DataFrame of series or
-  release, period and date), from fixed lags (today's rule) or from ALFRED's vintage dates. `as_of(data, day,
-  calendar=)` and `Dataset.as_of(..., calendar=)` use it instead of the lags (series and periods it does not list
-  keep theirs; series made from others take their sources' dates); a calendar from fixed lags gives exactly today's
-  `as_of`. `nowcast_backtest(..., calendar=)` and `nowcast_tracking(..., calendar=)`: tracking adds news up by release
-  and, with `step=0`, tracks on the calendar's release days. `between`, `upcoming` and `release_days` list releases.
-- **ALFRED vintages and revision analysis.** `read_vintages("GDPC1")` reads every vintage of a FRED series (or those
-  in force on chosen days) through FRED's web service (`realtime_start`, `realtime_end`, `output_type=1`; a FRED API
-  key, never kept) into a `VintageTable`: rows are reference periods, columns vintage dates; `as_of`, `release(k)`,
-  `first_release`, `latest`, `triangle`, `transform("400*dlog")` within each vintage. `revision_analysis` gives the
-  mean, standard deviation, mean absolute revision and noise-to-signal ratio from the first release to each later
-  release and to the latest, Mankiw and Shapiro's news and noise regressions with their F tests (equal to statsmodels
-  OLS to 1e-10), and a revision-triangle figure.
-- **Real-time nowcast backtests.** `nowcast_backtest(..., vintages=)` (a `VintageTable` or a dict of them by series):
-  on each day each of those series is the vintage published by then, series derived from it are recomputed, and the
-  vintage used is in the nowcasts' `vintage` column and the provenance.
-- **Transformation codes (`apply_tcodes`).** FRED-MD's codes 1 to 7 (levels, differences, logs, log differences,
-  second differences, the change in the growth rate) applied per series from a mapping or a FRED-MD file's Transform
-  row (`read_tcodes`), each series keeping its metadata and publication lag and recording its code; `tcode_transform`
-  does one series.
-- **A headless nowcast refresh (`nowcast_refresh`, `pymetrix-nowcast refresh`).** From a TOML or JSON specification
-  (data sources, release lags, transformations, models): the data as known on the day, each model estimated, and each
-  quarter's nowcast, band and change since the previous refresh appended to a CSV or Parquet store, the change split
-  into a factor model's news (figure by figure, beside the store), revisions and the rest; a short Markdown report. For
-  cron or a scheduled CI job (an example workflow is in the guide).
-- **General-to-specific selection (`gets`)**, as Autometrics and R's gets: from a general unrestricted model, a
-  multi-path search deletes insignificant terms one at a time while the reduced model passes the encompassing F test
-  against the GUM and the diagnostic battery (Breusch-Godfrey's F form and ARCH by default; Jarque-Bera, White,
-  Breusch-Pagan and RESET on request), backtracking when a deletion fails, and chooses among the terminal models by
-  BIC, AIC or Hannan-Quinn. Options: the target size `t_pval`, the diagnostics and their level, terms to keep, the
-  criterion and the most paths. The result (`GetsSelection`) holds the final model as a fitted equation on the GUM's
-  sample, the GUM, every path's deletions with the test that allowed or blocked each, the terminal models and the
-  diagnostics; a diagnostic the GUM fails is dropped with a warning. Estimate → Model selection → General to specific,
-  and Next from a fitted equation.
-- **Indicator saturation (`isat`)**: impulse (IIS) and step (SIS) indicators for every date, selected by GETS in blocks
-  (split-half by default) and across the blocks; the retained outliers and breaks with their dates and coefficients,
-  a figure of the series with the breaks, and the final equation with them as `pulse("date")` and `step("date")`
+  (scipy.stats.qmc); the default stays unscrambled Halton.
+
+### Time series and macro
+
+- **Generalised impulse responses of nonlinear models (`girf`).** Koop, Pesaran and Potter's (1996) responses by
+  simulation for `ThresholdAR`, `SmoothTransitionAR`, `threshold_var` and `MSVAR` fits (`fit.girf(shock=..., size=(1,
+  -1, 2), history="regimes", horizons=20, draws=500, seed=0, regime="evolve", bands=0)`): histories grouped by the
+  regime the shock arrives in (or a date, or all), the regime evolving after the shock (`"evolve"`) or held
+  (`"fixed"`), recursive shocks of any size and sign, bands from parameter draws; a `GeneralisedIRF` with group
+  differences, tables and a figure. Shared, antithetic future shocks make a linear model's responses its impulse
+  responses exactly; an MS-VAR's held-regime responses equal `irf(regime=...)` to 1e-12. Estimate → VARs and local
+  projections → Generalised impulse responses…, Next ▸ from the four fits; a help topic.
+- **Bayesian ARMA and regressions with ARMA errors.** `Equation("y ~ x", errors=ARMA(p, q))` (or `errors="arma(1,1)"`)
+  now fits with `method=Bayes(...)`: the exact likelihood by the Kalman filter, the AR and MA polynomials sampled
+  through their partial autocorrelations (always stationary and invertible) by adaptive Metropolis, the coefficients
+  and variance by Gibbs steps; priors `Normal` or flat on the coefficients, `Uniform`, truncated `Normal` or `Beta` on
+  each partial autocorrelation, inverse gamma on the variance; `Bayes(likelihood="conditional")` (a new last field)
+  for exact conditional AR steps. `FittedBayesARMA` adds density forecasts (see Forecasting and evaluation). Posterior
+  means within three posterior sd of SARIMAX's maximum likelihood on 400 periods; the conditional AR(2) matches the
+  normal-inverse-gamma posterior. The equation dialog's AR and MA orders now show for Bayes.
+- **Intervention regressors in formulas:** `pulse("2024Q1")`, `step("2024Q1")` (`step(x)` of a number is still the
+  Heaviside step), `ramp(start[, end])`, `temporary(date, decay=d)` and `seasonal_pulse(date)`; `intervention(kind,
+  date, index)` gives one as a series.
+- **Interventions with ARIMA errors and transfer functions.** `SARIMA(..., interventions=[...])` (Interventions on the
+  Seasonal ARIMA dialog), whose forecasts extend them; `TransferFunction` with `Transfer(input, num, den, delay)`, by
+  exact maximum likelihood: the effect path, long-run gains, half-lives, the counterfactual, and forecasts that carry
+  the effect as it unwinds. Estimate → Time series → Transfer function; Forecast takes it.
+
+### Nowcasting
+
+- **Nowcasts with bands.** `nowcast_density` on `FittedDynamicFactor`, `FittedBridge` and `FittedMIDAS` gives a
+  `NowcastDensity`: the nowcast, its standard error, an interval, and `log_score`, `crps`, `pit` and `scores` against
+  the outturn. The factor model's variance equals `DynamicFactorMQ`'s `var_pred_mean` (1e-10); the bridge's adds the
+  AR-filled months' uncertainty by the delta method to OLS's `se_obs`. The factor model's window has a Nowcast tab.
+- **Block factors in the dynamic factor model:** `DynamicFactor(..., factors={series: [blocks]})`, equal to
+  `DynamicFactorMQ` with the same blocks; Factor blocks on the dialog.
+- **The factor model's full sample:** `DynamicFactor(..., full_sample=True)` starts in the first month any series has
+  data (Keep each series' full history, under Advanced); the default is unchanged.
+- **Nowcast backtests by release day (`nowcast_backtest`)**: each quarter nowcast on a grid of days around its end
+  from the data as known on each day, re-estimated each day or less often (`reestimate=`); RMSE and MAE by horizon
+  against an AR(1) or mean benchmark with Diebold–Mariano tests, and `as_backtest()`. For `Bridge`, `MIDAS`,
+  `DynamicFactor`, `QuantileBridge`, `TargetedPredictors` or a function; `workers=` runs in processes. A series made
+  by `with_series` without a publication lag of its own is published with its sources (in these functions only).
+  Estimate → Mixed frequency → Nowcast backtest by release day….
+- **Nowcast tracking (`nowcast_tracking`)**: one quarter's nowcast day by day, each change split into the news of
+  every new figure (chained factor-model news, by series or group), revisions and re-estimation, adding up exactly;
+  the tracking chart. Bridge equations and MIDAS split changes into new data and re-estimation. `weekly=` (a new last
+  argument) makes weekly and daily series monthly on each day. Estimate → Mixed frequency → Track a nowcast….
+- **Masks and outliers.** `DynamicFactor(mask=, outliers=, outlier_method=)` sets chosen periods and outlying values
+  to missing before EM (equal to `DynamicFactorMQ` on that data, 1e-10), recorded in `masked`, the summary, a Masked
+  tab and the provenance; `Bridge(mask=)` and `MIDAS(mask=)` drop masked quarters from the sample. Masked periods
+  under Advanced on all three dialogs. Defaults unchanged.
+- **Real-time backtests.** `nowcast_backtest(..., vintages=)` uses on each day the vintage published by then (recorded
+  in a `vintage` column and the provenance); `outturn=` (a new last argument) scores against `"latest"` (the default),
+  `"first"` or the k-th release, derived targets recomputed in each vintage.
+- **Quantile nowcasts and growth at risk (`QuantileBridge`, `nowcast_quantiles`)**: quantile regressions on monthly
+  indicators (bridge or U-MIDAS form), the skewed t matched to the quantiles as in `growth_at_risk` (Adrian,
+  Boyarchenko and Giannone 2019): growth at risk, expected shortfall and the density (`QuantileNowcast`);
+  `form="umidas"` for each month of the quarter.
+- **Targeted predictors (`TargetedPredictors`, Bai and Ng 2008)**: hard thresholding, least angle regression or the
+  elastic net (`[ml]`), then a factor model or bridge; reselected at each estimation in a backtest (`selected()`).
+- **Weekly and daily data (`weekly_to_monthly`)**: complete months' means up to the ragged edge and a month-to-date
+  (`name_mtd`) series, as known on a day; `nowcast_backtest(weekly=)` (a new argument) does it afresh each day.
+- **A mixed-frequency BVAR (`MixedFrequencyBVAR`, Schorfheide and Song 2015)**: a monthly VAR with the quarterly
+  variables' months latent, the Minnesota prior of `pymetrix.bvar` (fixed, or chosen by the marginal likelihood) and a
+  simulation smoother that imposes the quarterly averages exactly; `nowcast`, `nowcast_density`, `predictive_draws`.
+- **A headless nowcast refresh (`nowcast_refresh`, `pymetrix-nowcast refresh`)**: from a TOML or JSON specification,
+  each quarter's nowcast, band and change since the last run (split into news, revisions and the rest) appended to a
+  CSV or Parquet store, with a Markdown report; for cron or a scheduled CI job (an example workflow in the guide).
+
+### Forecasting and evaluation
+
+- **Density scores for nowcast backtests.** `nowcast_backtest` records a quantile model's quantiles and skewed t
+  (`NowcastBacktest.densities`, a new last field) and scores them by `quantile_scores` (pinball loss and coverage by
+  horizon), `density_scores` (CRPS, log score, PITs) and `pit`.
+- **Density forecasts from Bayesian ARMA models.** `FittedBayesARMA.posterior_predictive`, `forecast(dynamic=True)`
+  (mean, sd, median and interval from the predictive draws), `fan_chart`, `replicates` and `predictive_checks`
+  (posterior predictive p-values).
+
+### Inference and model selection
+
+- **Specification sensitivity (`specification_grid`).** Refits an `Equation`, `VAR`, `VECM` or `LocalProjection` (or a
+  fitted one) for every combination of lags, samples (spans, `Windows("rolling", 40)`), deterministic terms, rank,
+  identification, controls, estimator or any field, and reports one quantity from each (a coefficient, a response, a
+  long-run effect, a forecast or a function). `SpecificationResults`: a table with criteria and checks, `summary`,
+  `by_dimension`, the specification curve (`curve`; Simonsohn, Simmons and Nelson 2020) and `fan`; `workers=n`. Each
+  estimate equals its specification fitted directly to 1e-12. Estimate → Model selection → Specification sensitivity…,
+  Next ▸ from an equation, VAR, VECM or local projection; a help topic and task page 18.
+- **General-to-specific selection (`gets`)**, as Autometrics and R's gets: a multi-path search from a general model,
+  each deletion checked by the encompassing F test and a diagnostic battery, with backtracking, and the terminal
+  models chosen by BIC, AIC or Hannan-Quinn. Options: `t_pval`, the diagnostics (Breusch-Godfrey's F and ARCH by
+  default; Jarque-Bera, White, Breusch-Pagan, RESET) and their level, terms to keep, the criterion, the most paths; a
+  diagnostic the general model fails is dropped with a warning. `GetsSelection` holds the final fit, every path's
+  deletions and the terminal models. Estimate → Model selection → General to specific, and Next from a fitted
+  equation.
+- **Indicator saturation (`isat`)**: impulse (IIS) and step (SIS) indicators for every date, selected by GETS in
+  blocks; the retained outliers and breaks, a figure, and the final equation with `pulse("date")` and `step("date")`
   terms. Estimate → Model selection → Indicator saturation.
-- **Intervention regressors in formulas**: `pulse("2024Q1")`, `step("2024Q1")` (a date in quotes; `step(x)` of a
-  number is still the Heaviside step), `ramp(start[, end])`, `temporary(date, decay=d)` and `seasonal_pulse(date)`;
-  `intervention(kind, date, index)` gives one as a series.
-- **Interventions with ARIMA errors and transfer functions**: `SARIMA(..., interventions=[...])` (and Interventions on
-  the Seasonal ARIMA dialog), whose forecasts extend the interventions; `TransferFunction` with `Transfer(input, num,
-  den, delay)`: omega(L) / delta(L) of an intervention or a series with an ARIMA disturbance, by exact maximum
-  likelihood, with the effect path (each input, permanent and temporary parts, cumulative), long-run gains and
-  half-lives, the counterfactual and forecasts that carry the effect as it unwinds. Estimate → Time series → Transfer
-  function; Forecast takes it.
-- **How do I… estimate the effect of a policy change like a VAT increase**: a task page that finds the break with
-  indicator saturation, models it as a step plus a temporary effect, and forecasts as it unwinds.
 
-### Faster
+### Bootstrap
 
-- **The panel (Chamberlain) conditional logit's recursion** runs in numpy, over every group and subset size at once
-  and in log space, in place of a pure-Python loop: long groups are many times faster, and the numbers are the old
-  recursion's to about 1e-12.
+- **Bootstrap bands for VARs and VECMs (`Bootstrap`, `bootstrap=`).** One settings object for `FittedVAR.irf`, `girf`,
+  `fevd` and `historical_decomposition` and `FittedVECM.irf`: residual, wild (Gonçalves and Kilian 2004), block
+  (moving or stationary), parametric or pairs draws, Kilian's (1998) bias correction, recursive or fixed design,
+  percentile or Hall intervals, explosive draws kept or redrawn, `workers=n` with the same bands. A VECM keeps its
+  rank and relations. Every banded result carries a `BootstrapReport` (`irf.bootstrap`; draws, failures, explosive
+  draws) in its provenance, notes and a Bootstrap tab; a VAR's FEVD has bands for the first time. `IRF`, `FEVD` and
+  `Decomposition` gain `bootstrap` (IRF and FEVD also `provenance`) as last fields. Draws equal a hand-written loop to
+  1e-12; 90% bands cover 84% (residual) and 83% (wild) in a Monte Carlo with T = 100, and under GARCH errors 73%
+  (wild) against 68%. A Bootstrap group under Advanced in Impulse responses…, Variance decomposition… and Historical
+  decomposition…; a help topic; the design note `docs/design/bootstrap.md`.
+- **Bootstrap for local projections and single equations.** `LocalProjection.fit(data, bootstrap=...)` draws every
+  horizon together (wild, as Montiel Olea and Plagborg-Møller 2021; block; pairs; residual), state-dependent
+  projections too, not panels or LP-IV; `se` stays analytic, with a `bootstrap se` column and the report
+  (`FittedLocalProjection.bootstrap`, a new last field). `FittedEquation.bootstrap(kind="pairs", draws=999, ...)`
+  bootstraps an OLS fit's coefficients (pairs, residual, wild or block) into a `CoefficientBootstrap` table with
+  percentile, Hall's and bootstrap-t intervals; `Bootstrap(interval="studentized")` is new (VARs and VECMs refuse it).
+  Draws equal hand-written loops to 1e-12; coverage in docs/validation.md. A Bootstrap group in Local projections…,
+  and Estimate → Bootstrap intervals…, a Next step after an equation. Phase 2 of the design note.
+
+### Data and connectors
+
+- **Release calendars (`ReleaseCalendar`)**: the day each figure was published, by series or by release, from a table,
+  fixed lags or ALFRED's vintage dates. `as_of(..., calendar=)` uses it (fixed lags give exactly today's `as_of`), and
+  so do `nowcast_backtest` and `nowcast_tracking` (news by release, `step=0` on release days); `between`, `upcoming`,
+  `release_days`.
+- **ALFRED vintages and revision analysis.** `read_vintages("GDPC1")` reads every vintage of a FRED series (a FRED API
+  key, never kept) into a `VintageTable` (`as_of`, `release(k)`, `first_release`, `latest`, `triangle`, `transform`).
+  `revision_analysis`: revision statistics, Mankiw and Shapiro's news and noise regressions (equal to statsmodels OLS,
+  1e-10) and a revision-triangle figure.
+- **Transformation codes (`apply_tcodes`)**: FRED-MD's codes 1 to 7 per series, from a mapping or a FRED-MD file's
+  Transform row (`read_tcodes`), each series keeping its metadata and recording its code; `tcode_transform` does one.
+
+### App and dialogs
+
+- **Dialogs for the newer nowcasting tools.** Estimate → Mixed frequency gains Quantile bridge equation (growth at
+  risk)…, Quantile nowcast and growth at risk…, Targeted predictors…, Mixed-frequency BVAR…, Weekly to monthly…,
+  Vintages from ALFRED… (the API key from `FRED_API_KEY` or File → Browse series…, never in the step's code), Revision
+  analysis… and Release calendar from a table…; Data → Transform gains Apply transformation codes…. Each records its
+  API call, so the code replays to the same result (tested), with Next ▸ steps between them and display names and
+  icons. The bridge equation and MIDAS dialogs gain Masked periods under Advanced.
+- **Dialogs for the other new tools:** Generalised impulse responses…, Choice model margins…, Choice model IIA test…,
+  Specification sensitivity…, General to specific, Indicator saturation, Transfer function, Bootstrap intervals…, and
+  the Bootstrap groups; see each entry above.
+- **How do I… pages:** Nowcast GDP (the data as known on a day, a block factor model, the band, the news, and growth
+  at risk); estimate the effect of a policy change like a VAT increase (page 17); check whether a result survives
+  other specifications (page 18).
+- **Known gaps** has a Nowcasting section.
 
 ### Fixed
 
-- `FittedBridge.provenance` was defined twice; the later definition (which failed for an equation without
-  provenance) is gone, and the documented one, which returns None then, is kept.
+- `FittedBridge.provenance` was defined twice; the later definition (which failed for an equation without provenance)
+  is gone, and the documented one, which returns None then, is kept.
+
+### Faster
+
+- **The panel (Chamberlain) conditional logit's recursion** runs in numpy over every group and subset size at once, in
+  log space: long groups are many times faster, the numbers the old recursion's to about 1e-12.
 
 ### Deprecated
 
-- **`pymetrix.simulation.Bootstrap`** (with `reps`) is deprecated: it warns and gives `pymetrix.Bootstrap` with `reps` as
-  `draws`; settings saved with it are read as `pymetrix.Bootstrap`. Use `pymetrix.Bootstrap(kind, draws=...)`.
+- **`pymetrix.simulation.Bootstrap`** (with `reps`) warns and gives `pymetrix.Bootstrap` with `reps` as `draws`;
+  settings saved with it are read as `pymetrix.Bootstrap`. Use `pymetrix.Bootstrap(kind, draws=...)`.
 
 ## 0.1.0a22: microeconometrics, forecast uncertainty, survival and inference (29 November 2026)
 
