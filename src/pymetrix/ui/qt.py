@@ -1620,6 +1620,8 @@ _KINDS = {
     "Equation": "Equation",
     "FittedEquation": "Fitted equation",
     "FittedBayesEquation": "Bayesian equation",
+    "FittedBayesARMA": "Bayesian equation with ARMA errors",
+    "GeneralisedIRF": "Generalised impulse responses",
     "TestResult": "Test result",
     "FittedVAR": "Fitted VAR",  # as "Fitted BVAR", "Fitted equation"
     "FittedVECM": "Fitted VECM",

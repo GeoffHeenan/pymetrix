@@ -1425,6 +1425,27 @@ def _register_late() -> None:
     @register_view(FittedMSVAR)
     def _(obj: FittedMSVAR) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Probabilities", _frame_table(obj.smoothed, "Smoothed regime probabilities"))]
+    from .girf import GeneralisedIRF
+
+    @register_view(GeneralisedIRF)
+    def _(obj: GeneralisedIRF) -> list[Section]:
+        out: list[Section] = [*_figure(obj.plot), ("Summary", obj.summary()), ("Responses", obj.table())]
+        if len(obj.groups) > 1:
+            out.append(("Differences", obj.difference_table()))
+        if len(obj.sizes) > 1:
+            out.append(("Per unit of size", _frame_table(obj.scaled(), "Responses divided by the shock's size")))
+        return [*out, ("All horizons", _frame_table(obj.to_frame(), "Every horizon, with the bands if any"))]
+
+    from .estimation.bayes_arma import FittedBayesARMA
+
+    @register_view(FittedBayesARMA)
+    def _(obj: FittedBayesARMA) -> list[Section]:
+        out = sections.dispatch(FittedEquation)(obj)
+        try:
+            out.append(("Predictive checks", obj.predictive_checks(draws=100)))
+        except Exception as exc:  # noqa: BLE001 - a convenience: say why there are none
+            out.append(("Predictive checks", Table(["note"], [[str(exc)]])))
+        return out
     from .simulation_estimators import SimulationEstimate
     from .estimation.gmm import MinimumDistance
 

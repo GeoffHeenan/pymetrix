@@ -276,8 +276,12 @@ def estimate(method: Any, eq: Any, data: Any, span: Any, where: Any, weights: An
     from .families import Gaussian, Logit, Poisson, Probit
     from .ml import _check_outcome, _loglike, _newton
 
-    if eq.has_error_model:
-        raise SpecificationError("Bayesian estimation of equations with ARMA errors or GARCH variance is not built")
+    if eq.variance is not None:
+        raise SpecificationError("Bayesian estimation of equations with a GARCH variance is not built (ARMA errors are)")
+    if eq.errors is not None:
+        from .bayes_arma import estimate as estimate_arma
+
+        return estimate_arma(method, eq, data, span, where, weights, missing)
     if eq.form != "linear":
         raise SpecificationError("Bayesian estimation takes linear equations (any family below); explicit-form equations are not built")
     family = eq.family

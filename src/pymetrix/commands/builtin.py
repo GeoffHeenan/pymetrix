@@ -436,7 +436,8 @@ class FitEquation(Command):
 
     Choose the Method, then its settings below it. Instrumental-variable methods ask for the endogenous regressors
     and the excluded instruments. Maximum likelihood (ML) covers logit, probit and Poisson families, ARMA errors and
-    GARCH-type variance models; the variance model's own settings appear under Variance settings. Covariance sets
+    GARCH-type variance models; the variance model's own settings appear under Variance settings. Bayes takes AR and
+    MA orders too, sampling the errors' partial autocorrelations by MCMC on the exact likelihood. Covariance sets
     how standard errors are computed; the sample is limited by Start and End.
     """
 
@@ -481,9 +482,10 @@ class FitEquation(Command):
                                    help="regressors of the probability of a structural zero, e.g. age + kids (empty: a constant)")] = ""
     endog: Annotated[str, Widget("series", depends_on="data", multiple=True, show_if=("method", _kind("iv")), group="Instrumental variables")] = ""
     instruments: Annotated[str, Widget("text", show_if=("method", _kind("iv")), group="Instrumental variables")] = ""
-    ar: Annotated[str, Widget("text", help="AR order, e.g. 2, or lags 1, 4", show_if=("method", _kind("ml")), group="Error model")] = ""
+    ar: Annotated[str, Widget("text", help="AR order, e.g. 2, or lags 1, 4 (Bayes: an order)", show_if=("method", _kind("ml", "bayes")),
+                              group="Error model")] = ""
     ma: Annotated[str, Widget("text", help="MA order, e.g. 1, or lags 1, 4; overlapping observations (h-step changes) "
-                                           "give MA(h-1) errors", show_if=("method", _kind("ml")), group="Error model")] = ""
+                                           "give MA(h-1) errors", show_if=("method", _kind("ml", "bayes")), group="Error model")] = ""
     variance: Annotated[str, Widget("extension", source="variances", show_if=("method", _kind("ml")), group="Error model",
                                     help="conditional variance: constant, or a GARCH-type model")] = "constant"
     dist: Annotated[Literal["normal", "t", "skewt", "ged"], Widget("choice", show_if=("variance", _with_variance), group="Error model")] = "normal"
@@ -526,8 +528,10 @@ class FitEquation(Command):
         if entry.kind == "bayes":  # its own limits: four families, no error models, uncertainty from the posterior
             if self.family not in ("gaussian", "logit", "probit", "poisson"):
                 errors.append(f"Bayes estimates gaussian, logit, probit and poisson equations, not {self.family}")
-            if error_model:
-                errors.append("Bayes does not take ARMA errors or GARCH variance: choose method ML")
+            if variance is not None:
+                errors.append("Bayes does not take a GARCH variance: choose method ML (ARMA errors it takes)")
+            elif error_model and self.family != "gaussian":
+                errors.append("Bayes takes ARMA errors on gaussian equations only")
             if self.cov != "classic":
                 errors.append("Bayes gives the posterior's uncertainty: leave Standard errors conventional")
             try:

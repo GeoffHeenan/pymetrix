@@ -233,6 +233,19 @@ class FittedMSVAR:
         lo, hi = quantile_bands(sims, coverage)
         return IRF(values, self.variables, self.variables, lo, hi, False, f"{label}; bands from {band_source(self, draws)}", coverage)
 
+    @api()
+    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", horizons: int = 20, draws: int = 500, seed: int = 0,
+             regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:
+        """Generalised impulse responses (Koop, Pesaran and Potter 1996), by simulation: E[y_(t+h) | shock, history] -
+        E[y_(t+h) | history], averaged over each group of histories (``history``: "regimes", the default, for each
+        regime's histories; "all"; a regime; a period such as "2008Q4"; or a list), for shocks of each ``size`` in
+        standard deviations (e.g. ``(1, -1, 2)``, to see the asymmetry). ``regime="evolve"`` lets the regime move after
+        the shock (drawn from the transition matrix; ``"fixed"`` gives ``irf(regime=...)``); ``"fixed"`` holds the regime it arrives in. ``draws`` paths from each history, ``bands``
+        draws of the parameters for ``coverage`` bands. See ``pymetrix.girf``."""
+        from .girf import ms_var, generalised_irf
+
+        return generalised_irf(ms_var(self), shock, size, history, horizons, draws, seed, regime, bands, coverage)
+
     def parameter_covariance(self) -> np.ndarray:
         """The estimates' asymptotic covariance, on the scale ``parameter_draws`` draws on (intercepts; lag
         coefficients; each covariance's Cholesky factor, log diagonal; each transition row's logits against its last

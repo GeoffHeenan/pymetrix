@@ -567,6 +567,9 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "FittedSTLForecast": lambda: __import__("pymetrix").STLForecast("c").fit(_macro()),
     "FittedBMA": lambda: __import__("pymetrix").BMA("dlog(c)", ["dlog(y)", "dlog(i)", "dlog(c)[-1]"]).fit(_macro()),
     "FittedThresholdAR": lambda: __import__("pymetrix").ThresholdAR("g", lags=1).fit(_macro()),
+    "GeneralisedIRF": lambda: __import__("pymetrix").ThresholdAR("g", lags=1).fit(_macro()).girf(size=(1, -1), horizons=4, draws=10, bands=3),
+    "FittedBayesARMA": lambda: __import__("pymetrix").Equation("g ~ 1", errors="arma(1,1)").fit(
+        _macro(), method=__import__("pymetrix").Bayes(draws=30, burn=20, chains=2)),
     **({"FittedLearner": lambda: __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(
         _macro(), method=__import__("pymetrix").GradientBoosting(trees=50))} if __import__("importlib.util").util.find_spec("sklearn") else {}),
     **({"ShapValues": lambda: __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(

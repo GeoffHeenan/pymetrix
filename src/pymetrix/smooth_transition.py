@@ -231,6 +231,19 @@ class FittedSmoothTransitionAR:
         frame["actual"] = data[self.dependent].reindex(periods).to_numpy(float)
         return _Dataset(frame, data.axes)
 
+    @api()
+    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", horizons: int = 20, draws: int = 500, seed: int = 0,
+             regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:
+        """Generalised impulse responses (Koop, Pesaran and Potter 1996), by simulation: E[y_(t+h) | shock, history] -
+        E[y_(t+h) | history], averaged over each group of histories (``history``: "regimes", the default, for each
+        regime's histories; "all"; a regime; a period such as "2008Q4"; or a list), for shocks of each ``size`` in
+        standard deviations (e.g. ``(1, -1, 2)``, to see the asymmetry). ``regime="evolve"`` lets the regime move after
+        the shock (through the simulated transition variable); ``"fixed"`` holds the regime it arrives in. ``draws`` paths from each history, ``bands``
+        draws of the parameters for ``coverage`` bands. See ``pymetrix.girf``."""
+        from .girf import smooth_transition_ar, generalised_irf
+
+        return generalised_irf(smooth_transition_ar(self), shock, size, history, horizons, draws, seed, regime, bands, coverage)
+
     def plot(self) -> Any:
         from .figures import Figure, Line, Panel, Scatter
 
