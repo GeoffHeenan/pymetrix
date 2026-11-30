@@ -2428,7 +2428,8 @@ for panels or LP-IV. An equation's `bootstrap(kind, draws=999, seed=0, alpha=0.0
 or blocks of rows with `block_length`), residual, wild or block; each draw is re-estimated with the fit's own standard
 errors, which the bootstrap-t uses. In the app: the local-projection dialog's Bootstrap group, and **Estimate →
 Bootstrap intervals…** (or Next ▸ Bootstrap intervals… after an equation). `forecast(..., errors="bootstrap")` still
-resamples the residuals in a dynamic forecast's simulation, as before.
+resamples the residuals in a dynamic forecast's simulation, as before. The old `pymetrix.simulation.Bootstrap`
+(with `reps`) is deprecated: it warns and gives `pymetrix.Bootstrap` with `reps` as `draws`.
 
 ## More unit-root tests
 
@@ -3026,6 +3027,24 @@ after Cox use Breslow's baseline with Tsiatis' variance; the parametric models a
 own. In the app: **Estimate → Microeconometrics → Nested logit…**, **Mixed logit…**, **Kaplan-Meier survival…**,
 **Cox proportional hazards…**, **Cox survival curves…**, **Parametric survival (duration model)…** and **Competing
 risks (cumulative incidence)…**.
+
+After any of the three choice models (`choice_logit`, `nested_logit`, `mixed_logit`):
+
+```python
+choice_margins(choice, at={"cost": [2, 4]})                           # effects at profiles: every alternative's cost 2, then 4
+choice_margins(nl, at={"cost": [2, 4]}, alternative="car", predict=True)   # probabilities with only the car's cost set
+choice_margins(choice, change={"cost": (2, 4)}, contrast=True)        # a discrete change, and the difference between profiles
+nl.marginal_effects(dummy=True, changes={"cost": 1})                  # discrete changes after the nested (and mixed) logit
+hausman_mcfadden(choice, drop="air")                                  # Hausman-McFadden test of IIA: refit without air
+nl.predict(new_trips); ml.predict(new_trips, seed=1)                  # probabilities for new choice data
+mixed_logit(shop, "chosen", ["mprice"], random={"mprice": "lognormal"}, draw_type="sobol", seed=3)  # or "scrambled_halton"
+```
+
+Without `at=` the margins are `clogit_effects`' numbers; the mixed logit's are over its simulated probabilities with
+the fit's draws (not at the means). The IIA test is for `choice_logit` only; when the covariance difference is not
+positive definite it uses a generalised inverse and says so, as Stata's `hausman` does. In the app:
+**Estimate → Microeconometrics → Choice model margins…** and **Choice model IIA test (Hausman-McFadden)…**, also
+next steps after the fits; help topics *Conditional logit* and *Nested and mixed logit*.
 
 ## Limited dependent variables and marginal effects
 
