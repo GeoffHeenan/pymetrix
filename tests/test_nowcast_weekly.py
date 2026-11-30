@@ -122,3 +122,30 @@ def test_a_factor_model_takes_the_monthly_and_month_to_date_series():
     high = high.with_series(dclaims="claims - claims[-1]", dclaims_mtd="claims_mtd - claims_mtd[-1]")
     fit = DynamicFactor(monthly=["gr", "pmi", "dclaims", "dclaims_mtd"], quarterly=["gy"]).fit(as_of(quarterly, day), high)
     assert list(fit.nowcast("gy").index.astype(str)) == ["2025Q1"]
+
+
+def test_tracking_makes_weekly_data_monthly_each_day():
+    """nowcast_tracking(weekly=) hands the model, each day, the monthly data as known then beside weekly_to_monthly
+    of the weekly data on that day, as the backtest does."""
+    from pymetrix import nowcast_tracking
+
+    quarterly = Dataset.example("sample_macro").with_series(gy="400*dlog(y)")
+    monthly = Dataset.example("sample_monthly").with_series(gr="1200*dlog(retail)")
+    weekly = _weekly()
+    seen = []
+
+    def model(low, high):
+        seen.append(high)
+        day = high.frame["claims_mtd"].last_valid_index()
+        return pd.Series({low.frame["gy"].last_valid_index() + 1: float(high.frame["claims_mtd"].loc[day])})
+
+    track = nowcast_tracking(model, quarterly, monthly, "gy", "2024Q4", days=(-60, 20), step=20, weekly=weekly)
+    days = [p.to_timestamp() for p in track.path.index]
+    assert len(seen) == len(days) >= 4
+    for high, day in zip(seen, days):
+        expected = join_monthly(as_of(monthly, day, {"gr": 15}), weekly_to_monthly(weekly, when=day))
+        assert high.frame.equals(expected.frame)
+    assert "weekly" in track.provenance.spec
+    plain = nowcast_tracking(lambda lo, hi: pd.Series({lo.frame["gy"].last_valid_index() + 1: 0.0}), quarterly, monthly, "gy", "2024Q4",
+                             days=(-60, 20), step=20)
+    assert "weekly" not in plain.provenance.spec

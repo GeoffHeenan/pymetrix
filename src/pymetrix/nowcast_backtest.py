@@ -18,7 +18,9 @@ against the target in the data given (the latest release): a pseudo-real-time ex
 A ``ReleaseCalendar`` (``calendar``) dates each figure by its actual release instead of a fixed lag. With
 ``vintages`` (a ``VintageTable`` from ``read_vintages``, or a dict of them by series) the exercise is in real time:
 on each day each of those series is as it stood that day (the latest vintage published by then), series made from
-them (``derive``) are recomputed from it, and the vintage used is recorded with each nowcast.
+them (``derive``) are recomputed from it, and the vintage used is recorded with each nowcast. ``outturn="first"``
+(or a release number) then scores the nowcasts against each quarter's first (or k-th) release instead of the
+latest data.
 
 ``model`` is a specification with ``fit(low, high)`` (``Bridge``, ``MIDAS``, ``DynamicFactor``, or a fitted model,
 whose specification is used), or a function ``model(low, high) -> pd.Series`` of the target by quarter, made from
@@ -383,7 +385,8 @@ class NowcastBacktest:
 
     ``nowcasts`` has a row per target quarter and day: the day, the quarter, ``days`` from the quarter's end (negative
     before it ends), the ``stage`` (forecast before the quarter starts, nowcast within it, backcast after it), the
-    model's ``nowcast``, the ``benchmark``'s, the ``actual`` value (the latest data), both errors (actual less
+    model's ``nowcast``, the ``benchmark``'s, the ``actual`` value (the latest data, or the release
+    ``outturn`` chose), both errors (actual less
     nowcast), the day the parameters used were estimated (``estimated``) and, in a real-time backtest, the
     vintages used (``vintage``: each series and the date of its vintage)."""
 
@@ -588,11 +591,49 @@ def _reestimate_text(model: _Model, reestimate: Any) -> str:
     return f"re-estimated every {int(reestimate)} days or more, kept fixed in between"
 
 
+def _outturns(low: Dataset, variable: str, tables: Mapping[str, Any], outturn: Any) -> tuple[pd.Series, str]:
+    """The values the nowcasts are scored against, by quarter, and how they were chosen ("" for the latest data)."""
+    if isinstance(outturn, str) and outturn.strip().isdigit():
+        outturn = int(outturn)
+    if isinstance(outturn, str) and outturn in ("latest", "first"):
+        k = 1 if outturn == "first" else None
+    elif isinstance(outturn, (int, np.integer)) and not isinstance(outturn, bool) and int(outturn) >= 1:
+        k = int(outturn)
+    else:
+        raise SpecificationError(f"outturn is 'latest', 'first' or a release number (1 or more); not {outturn!r}")
+    if k is None:
+        return low.frame[variable].astype(float), ""
+    values = _target_vintages(low, variable, tables).release(k)
+    values = values[~values.index.duplicated(keep="last")]
+    freq = pd.PeriodIndex(low.frame.index).freqstr
+    if values.index.freqstr != freq:
+        raise NowcastBacktestError(f"the vintages of {variable} are by {values.index.freqstr}, the data by {freq}")
+    return values.astype(float), f"{'first release' if k == 1 else f'release {k}'} of {variable}, from its vintages"
+
+
+def _target_vintages(low: Dataset, variable: str, tables: Mapping[str, Any]) -> Any:
+    """The target's vintages: its own table, or the target recomputed in each vintage of the quarterly series it is
+    made from (a derived series follows its inputs)."""
+    from .vintages import VintageTable
+
+    if variable in tables:
+        return tables[variable]
+    own = {n: t for n, t in tables.items() if n in low.names}
+    var = low.variables.get(variable)
+    if not own or var is None or getattr(var, "recipe", None) is None:
+        raise SpecificationError(f"scoring against a release needs the vintages of {variable}, or of the quarterly series it is derived "
+                                 "from (Dataset.derive): give them in vintages=")
+    dates = sorted({d for t in own.values() for d in t.vintage_dates})
+    known = _Known(vintages=own)
+    frame = pd.DataFrame({d: known._vintage(low, d, []).frame[variable].astype(float) for d in dates})
+    return VintageTable(variable, frame, f"recomputed from the vintages of {', '.join(own)}")
+
+
 @api("pymetrix:nowcast_backtest")
 def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, quarters: tuple[Any, Any], days: tuple[int, int] = (-180, 30),
                      step: int = 7, reestimate: Any = "each", benchmark: Any = "ar", lags: Mapping[str, int] | None = None,
                      workers: int = 1, label: str = "", calendar: Any = None, vintages: Any = None,
-                     weekly: Dataset | None = None) -> NowcastBacktest:
+                     weekly: Dataset | None = None, outturn: Any = "latest") -> NowcastBacktest:
     """Nowcast each quarter from ``quarters[0]`` to ``quarters[1]`` on days around its end, from the data as known then.
 
     ``model``: a ``Bridge``, ``MIDAS`` or ``DynamicFactor`` specification (or a fitted one: its specification is
@@ -612,8 +653,13 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     ``calendar``: a ``ReleaseCalendar``, the actual release date of each figure (series and periods it does not list
     keep their lag). ``vintages``: a ``VintageTable`` (``read_vintages``) or a dict of them by series, for a real-time
     backtest: each day uses the vintage of each of those series published by then (the column ``vintage`` says
-    which), instead of the latest data; series derived from them (``derive``) are recomputed. Errors are still
-    measured against the target in ``low``.
+    which), instead of the latest data; series derived from them (``derive``) are recomputed.
+
+    ``outturn``: what the nowcasts are scored against: ``"latest"`` (the target in ``low``, the default), ``"first"``
+    (each quarter's first release) or a number k (its k-th release, 1 the first), read from the vintages: the
+    target's own ``VintageTable`` in ``vintages``, or, for a target derived from quarterly series with vintages
+    (``derive(gy="400*dlog(y)")``), the target recomputed in each of their vintages. A quarter without that release
+    is not scored.
 
     ``weekly``: weekly or daily series for the model, made monthly on each day from what was known then
     (``weekly_to_monthly``: complete months' means, and the month so far as ``name_mtd``) and put beside ``high``.
@@ -650,10 +696,10 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     unknown = [n for n in tables if n not in low.names and n not in high.names]
     if unknown:
         raise SpecificationError(f"vintages are given for {', '.join(unknown)}, which are in neither dataset")
+    actual, outturn_text = _outturns(low, variable, tables, outturn)
     known = _Known(lags, calendar, tables or None, weekly)
     runs = _run(spec, low, high, known, dates, through, reestimate, int(workers), "nowcast")
     bench_runs = _run(bench, low, high, known, dates, through, "each", 1, "benchmark") if bench is not None else {}
-    actual = low.frame[variable].astype(float)
     rows, extras = [], []
     for q, d, day in grid:
         values, estimated, used = runs[day]
@@ -692,6 +738,7 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
               "reestimate": _reestimate_text(spec, reestimate), "benchmark": bench_label or "none",
               "publication lags": dict(lags) if lags else "each series' release_lag",
               **({"release calendar": _calendar_text(calendar)} if calendar is not None else {}),
+              **({"outturn": outturn_text} if outturn_text else {}),
               **({"weekly": f"{', '.join(weekly.names)} by {weekly.frame.index.freqstr}, made monthly on each day (month to date)"}
                  if weekly is not None else {}),
               **({"vintages": {n: [str(t.vintage_dates[0].date()), str(t.vintage_dates[-1].date()), len(t.vintage_dates)]

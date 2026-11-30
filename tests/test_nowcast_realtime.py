@@ -9,6 +9,7 @@ import pytest
 
 from pymetrix import Bridge, Dataset, DynamicFactor, nowcast_backtest, nowcast_tracking
 from pymetrix.errors import PyMetrixError
+from pymetrix.metadata import Variable
 from pymetrix.release_calendar import ReleaseCalendar, ReleaseCalendarError
 from pymetrix.vintages import RevisionAnalysis, VintageError, VintageTable, read_vintages, revision_analysis
 
@@ -262,3 +263,58 @@ def test_a_real_time_backtest_uses_each_days_vintage(data):
     assert not np.allclose(plain.nowcasts["nowcast"], bt.nowcasts["nowcast"])
     with pytest.raises(PyMetrixError, match="in neither dataset"):
         nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q2", "2023Q3"), vintages={"zz": table})
+
+
+def _zero(low, high):
+    """A model that nowcasts 0 for the quarters after the last known: its error is the outturn itself."""
+    last = low.frame["gy"].last_valid_index()
+    return pd.Series(0.0, index=pd.period_range(last + 1, periods=2, freq="Q"))
+
+
+def test_a_real_time_backtest_scored_against_a_chosen_release():
+    """outturn="first" scores against each quarter's first release, outturn=2 against its second, checked by hand on
+    a crafted vintage table; "latest" (the default) against the data given."""
+    index = pd.period_range("2021Q1", "2023Q4", freq="Q")
+    latest = pd.Series(np.linspace(1.0, 3.2, len(index)), index=index)
+    frame = pd.DataFrame({"gy": latest})
+    frame.index.name = "time"
+    q = Dataset.from_frame(frame, variables={"gy": Variable("gy", release_lag=30)})
+    m = Dataset.example("sample_monthly").derive(gr="1200*dlog(retail)")
+    shifts = {"2023-02-01": ("2022Q4", 2.0), "2023-05-01": ("2023Q1", 1.0), "2023-08-01": ("2023Q2", 0.5), "2023-11-01": ("2023Q3", 0.2)}
+    v = pd.DataFrame({day: (latest + shift).where(latest.index <= pd.Period(through)) for day, (through, shift) in shifts.items()})
+    table = VintageTable("gy", v)
+    run = dict(quarters=("2023Q1", "2023Q4"), days=(-30, 0), step=30, benchmark=None, vintages={"gy": table})
+    first = nowcast_backtest(_zero, q, m, "gy", outturn="first", **run).nowcasts
+    by_hand = {"2023Q1": latest["2023Q1"] + 1.0, "2023Q2": latest["2023Q2"] + 0.5, "2023Q3": latest["2023Q3"] + 0.2}
+    for quarter, value in by_hand.items():
+        rows = first[first["quarter"] == pd.Period(quarter)]
+        assert len(rows) and np.allclose(rows["actual"], value) and np.allclose(rows["error"], value)
+    assert first[first["quarter"] == pd.Period("2023Q4")]["actual"].isna().all()  # no release yet: not scored
+    second = nowcast_backtest(_zero, q, m, "gy", outturn=2, **run).nowcasts
+    hand2 = {"2023Q1": latest["2023Q1"] + 0.5, "2023Q2": latest["2023Q2"] + 0.2}
+    for quarter, value in hand2.items():
+        assert np.allclose(second[second["quarter"] == pd.Period(quarter)]["actual"], value)
+    assert second[second["quarter"] == pd.Period("2023Q3")]["actual"].isna().all()
+    plain = nowcast_backtest(_zero, q, m, "gy", **run)
+    for quarter in ("2023Q1", "2023Q2", "2023Q3", "2023Q4"):
+        assert np.allclose(plain.nowcasts[plain.nowcasts["quarter"] == pd.Period(quarter)]["actual"], latest[quarter])
+    assert "outturn" not in plain.provenance.spec
+    assert nowcast_backtest(_zero, q, m, "gy", outturn="first", **run).provenance.spec["outturn"] == "first release of gy, from its vintages"
+    with pytest.raises(PyMetrixError, match="outturn is"):
+        nowcast_backtest(_zero, q, m, "gy", outturn="final", **run)
+    with pytest.raises(PyMetrixError, match="needs the vintages of gy"):
+        nowcast_backtest(_zero, q, m, "gy", quarters=("2023Q1", "2023Q4"), outturn="first")
+
+
+def test_the_first_release_of_a_derived_target_is_recomputed_in_each_vintage(data):
+    """gy = 400*dlog(y) with vintages of y: the outturn is gy computed within the first vintage that has the quarter."""
+    q, m = data
+    y = q.frame["y"]
+    v = pd.DataFrame({"2022-11-15": (y * 1.02).where(y.index <= pd.Period("2022Q3")), "2023-05-01": (y * 1.01).where(y.index <= pd.Period("2023Q1")),
+                      "2023-08-01": (y * 0.99).where(y.index <= pd.Period("2023Q2")), "2023-11-01": y})
+    bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q1", "2023Q2"), days=(-30, 0), step=30, benchmark=None,
+                          vintages={"y": VintageTable("y", v)}, outturn="first").nowcasts
+    hand = {"2023Q1": 400 * np.log(y["2023Q1"] / y["2022Q4"]),  # both from the first vintage (scaled alike)
+            "2023Q2": 400 * np.log(0.99 * y["2023Q2"] / (0.99 * y["2023Q1"]))}
+    for quarter, value in hand.items():
+        np.testing.assert_allclose(bt[bt["quarter"] == pd.Period(quarter)]["actual"], value, rtol=1e-10)
