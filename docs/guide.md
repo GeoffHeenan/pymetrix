@@ -3033,7 +3033,8 @@ After any of the three choice models (`choice_logit`, `nested_logit`, `mixed_log
 ```python
 choice_margins(choice, at={"cost": [2, 4]})                           # effects at profiles: every alternative's cost 2, then 4
 choice_margins(nl, at={"cost": [2, 4]}, alternative="car", predict=True)   # probabilities with only the car's cost set
-choice_margins(choice, change={"cost": (2, 4)}, contrast=True)        # a discrete change, and the difference between profiles
+choice_margins(choice, change={"cost": (2, 4)})                       # a discrete change: cost from 2 to 4
+choice_margins(choice, at={"cost": [2, 4]}, contrast=True)            # the effects at the two profiles, and their difference
 nl.marginal_effects(dummy=True, changes={"cost": 1})                  # discrete changes after the nested (and mixed) logit
 hausman_mcfadden(choice, drop="air")                                  # Hausman-McFadden test of IIA: refit without air
 nl.predict(new_trips); ml.predict(new_trips, seed=1)                  # probabilities for new choice data
