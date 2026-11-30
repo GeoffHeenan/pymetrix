@@ -20,6 +20,23 @@
   with vintages (`derive(gy="400*dlog(y)")`) recomputed in each of their vintages; checked by hand on crafted
   vintages. `nowcast_tracking(..., weekly=)` (a new last argument) makes weekly and daily series monthly on each day,
   as the backtest does; each day's data equal `weekly_to_monthly` on that day (tested).
+- **Bootstrap for local projections and single equations.** `LocalProjection.fit(data, bootstrap=Bootstrap(...))`
+  makes the 68% and wide bands from a fixed-design bootstrap of every horizon's regression drawn together (one draw of
+  the periods for all horizons): `wild` (each period's residuals times one multiplier, for the lag-augmented robust
+  form, after Montiel Olea and Plagborg-Møller 2021), `block` (blocks of periods' residuals, moving or stationary: the
+  overlapping errors), `pairs` (blocks of the data's periods) or `residual` (iid); state-dependent projections too, not
+  panels or LP-IV. `se` stays the analytic standard error, a `bootstrap se` column is added, and the result carries a
+  `BootstrapReport` (`lp.bootstrap`, last field of `FittedLocalProjection`), in its provenance, notes and a Bootstrap
+  tab. The default (`bootstrap=None`) is the analytic bands, bit for bit (tested). `FittedEquation.bootstrap(kind="pairs",
+  draws=999, seed=0, alpha=0.05)` bootstraps a linear OLS fit's coefficients by pairs (rows, or blocks of rows),
+  residual, wild (Rademacher, Mammen, normal) or block draws, each re-estimated with the fit's own covariance: a
+  `CoefficientBootstrap` table of the estimate, its standard error, the bootstrap standard error, and percentile,
+  Hall's and bootstrap-t intervals, with the report. `Bootstrap(interval="studentized")` (bootstrap-t) is new, for
+  these regressions (VARs and VECMs refuse it). The pairs, residual and wild draws equal hand-written loops to 1e-12;
+  under heteroskedasticity (n = 40) the wild bootstrap's 90% intervals cover far more often than the residual one's,
+  and local-projection bands cover an AR(1)'s responses near 90% (docs/validation.md). In the app: a Bootstrap group
+  under Advanced in Local projections…, and **Estimate → Bootstrap intervals…**, also a Next step after an equation.
+  The design note's phase 2 (`docs/design/bootstrap.md`, section 9).
 
 - **Bootstrap bands for VARs and VECMs (`Bootstrap`, `bootstrap=`).** One settings object for the bands' draws,
   accepted by `FittedVAR.irf`, `girf`, `fevd` and `historical_decomposition` and `FittedVECM.irf`:
@@ -230,6 +247,10 @@
 - `FittedBridge.provenance` was defined twice; the later definition (which failed for an equation without
   provenance) is gone, and the documented one, which returns None then, is kept.
 
+### Deprecated
+
+- **`pymetrix.simulation.Bootstrap`** (with `reps`) is deprecated: it warns and gives `pymetrix.Bootstrap` with `reps` as
+  `draws`; settings saved with it are read as `pymetrix.Bootstrap`. Use `pymetrix.Bootstrap(kind, draws=...)`.
 
 ## 0.1.0a22: microeconometrics, forecast uncertainty, survival and inference (29 November 2026)
 

@@ -471,6 +471,7 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "FEVD": lambda: _var().fevd(12),
     "FittedVECM": lambda: __import__("pymetrix").VECM(["c", "y"], lags=2, rank=1).fit(_macro()),
     "FittedLocalProjection": lambda: __import__("pymetrix").LocalProjection("y", shock="i", horizons=8, lags=2).fit(_macro()),
+    "CoefficientBootstrap": lambda: __import__("pymetrix").Equation("c ~ y").fit(_macro()).bootstrap("wild", draws=50),
     "FittedMarkovSwitching": lambda: __import__("pymetrix").MarkovSwitching("g ~ 1").fit(_macro()),
     "FittedSystem": lambda: __import__("pymetrix").System([__import__("pymetrix").Equation("c ~ y"), __import__("pymetrix").Equation("i ~ y")]).fit(_macro(), method=__import__("pymetrix").SUR()),
     "FittedStateSpace": lambda: __import__("pymetrix").UnobservedComponents("y", trend="local linear trend", cycle=0).fit(_macro()),

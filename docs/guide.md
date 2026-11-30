@@ -2380,7 +2380,7 @@ H has a row for each variable, then one for a restricted constant or trend (case
 **Test → VECM restrictions and stability…** runs the three tests on a fitted VECM (H as text: `1 0; -1 0; 0 1; 0 -0.8`);
 a VECM's result window offers it under Next ▸.
 
-## Bootstrap bands for VARs and VECMs
+## Bootstrap bands and intervals
 
 ```python
 var.irf(20)                                                          # as before: parametric bootstrap, 500 draws, seed 0
@@ -2406,6 +2406,29 @@ another draw and counted; explosive draws are counted and kept (or redrawn: `exp
 the result's provenance (`irf.provenance.method["bootstrap"]`), its table's notes and its Bootstrap tab. In the app
 the Impulse responses…, Variance decomposition… and Historical decomposition… dialogs have a Bootstrap group under
 Advanced. See [docs/design/bootstrap.md](design/bootstrap.md) for which kinds suit which model.
+
+Local projections and single equations take the same settings:
+
+```python
+lp = LocalProjection("100*log(y)", "shock", horizons=12, lags=4, cov="white")
+lp.fit(data)                                                         # as before: the analytic (robust) bands
+lp.fit(data, bootstrap=Bootstrap("wild", draws=999))                 # every horizon drawn together, regressors held
+lp.fit(data, bootstrap=Bootstrap("block", interval="studentized"))   # blocks of periods; bootstrap-t bands
+fit = Equation("c ~ y").fit(data, method=OLS(cov="white"))
+fit.bootstrap("pairs")                                               # bootstrap se; percentile, Hall and bootstrap-t intervals
+fit.bootstrap(Bootstrap("wild", wild_dist="mammen"), draws=1999).bootstrap   # the report
+```
+
+A local projection's bootstrap holds each horizon's regressors at the data and redraws the regressand, all horizons
+from one draw of the periods: `wild` (each period's residuals times one multiplier: with the lag-augmented
+`cov="white"`, which Montiel Olea and Plagborg-Møller show is valid at every horizon), `block` (blocks of periods'
+residuals: the overlapping errors of `cov="hac"`), `pairs` (blocks of the data's periods) or `residual` (iid). The
+68% and wide bands come from the draws; `se` stays the analytic standard error and `bootstrap se` is the draws'. Not
+for panels or LP-IV. An equation's `bootstrap(kind, draws=999, seed=0, alpha=0.05)` is for linear OLS: pairs (rows,
+or blocks of rows with `block_length`), residual, wild or block; each draw is re-estimated with the fit's own standard
+errors, which the bootstrap-t uses. In the app: the local-projection dialog's Bootstrap group, and **Estimate →
+Bootstrap intervals…** (or Next ▸ Bootstrap intervals… after an equation). `forecast(..., errors="bootstrap")` still
+resamples the residuals in a dynamic forecast's simulation, as before.
 
 ## More unit-root tests
 

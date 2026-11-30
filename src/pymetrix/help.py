@@ -1553,7 +1553,7 @@ add_topic("var", "Vector autoregressions", """
     identification scheme (Cholesky ordering, long-run restrictions) to give shocks
     an economic meaning.
     """, ("Kilian, L. and Lütkepohl, H. (2017). Structural Vector Autoregressive Analysis. doi:10.1017/9781108164818",), ("cointegration",))
-add_topic("bootstrap-bands", "Bootstrap bands for VARs and VECMs", """
+add_topic("bootstrap-bands", "Bootstrap bands and intervals", """
     A VAR's or VECM's impulse responses, variance decompositions and historical decompositions get their bands from a
     bootstrap: new samples are drawn from the fitted model, the model is estimated again on each, and the spread of
     the re-estimated responses gives the band. How the samples are drawn matters. Resampling the residuals (the
@@ -1566,12 +1566,22 @@ add_topic("bootstrap-bands", "Bootstrap bands for VARs and VECMs", """
     rebuilt with its cointegrating rank held, so every draw is cointegrated as the estimate is. Percentile bands are the
     draws' quantiles; Hall's reflect them about the estimate. The result says what was done: the procedure, the draws
     used, the fits that failed and the draws that were explosive.
+
+    Local projections and single equations are bootstrapped with their regressors held at the data. A local
+    projection's horizons are drawn together, one draw of the periods for all of them. With one extra lag of every
+    variable and robust standard errors (the lag-augmented form), the analytic bands are often enough; the wild
+    bootstrap suits that form, and blocks of periods suit the overlapping errors of the Newey-West form. An equation's
+    coefficients can be bootstrapped by pairs (whole observations, robust to heteroskedasticity), residual, wild or
+    block draws. Because each draw is estimated again with its own standard errors, studentized (bootstrap-t) intervals
+    are offered too, and are often the most accurate.
     """, ("Kilian, L. (1998). Small-sample confidence intervals for impulse response functions. Review of Economics and Statistics 80(2), 218-230. doi:10.1162/003465398557465",
           "Gonçalves, S. and Kilian, L. (2004). Bootstrapping autoregressions with conditional heteroskedasticity of unknown form. Journal of Econometrics 123(1), 89-120. doi:10.1016/j.jeconom.2003.10.030",
           "Brüggemann, R., Jentsch, C. and Trenkler, C. (2016). Inference in VARs with conditional heteroskedasticity of unknown form. Journal of Econometrics 191(1), 69-85. doi:10.1016/j.jeconom.2015.10.004",
           "Cavaliere, G., Rahbek, A. and Taylor, A. M. R. (2012). Bootstrap determination of the co-integration rank in vector autoregressive models. Econometrica 80(4), 1721-1740. doi:10.3982/ECTA9099",
           "Künsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. Annals of Statistics 17(3), 1217-1241. doi:10.1214/aos/1176347265",
-          "Politis, D. N. and Romano, J. P. (1994). The stationary bootstrap. Journal of the American Statistical Association 89(428), 1303-1313. doi:10.1080/01621459.1994.10476870"), ("var", "cointegration"))
+          "Politis, D. N. and Romano, J. P. (1994). The stationary bootstrap. Journal of the American Statistical Association 89(428), 1303-1313. doi:10.1080/01621459.1994.10476870",
+          "Montiel Olea, J. L. and Plagborg-Møller, M. (2021). Local projection inference is simpler and more robust than you think. Econometrica 89(4), 1789-1823. doi:10.3982/ECTA18756",
+          "Davidson, R. and Flachaire, E. (2008). The wild bootstrap, tamed at last. Journal of Econometrics 146(1), 162-169. doi:10.1016/j.jeconom.2008.08.003"), ("var", "cointegration", "local-projections", "least-squares"))
 add_topic("staggered-did", "Staggered difference-in-differences", """
     When units adopt a policy at different times, the usual two-way fixed effects regression compares later adopters
     with units already treated. If effects change over time those comparisons are biased, and their weights can even

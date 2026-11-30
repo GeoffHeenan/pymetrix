@@ -37,7 +37,7 @@ fit that fails is replaced by another draw (up to as many again as requested); e
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any, ClassVar, Literal
 
 import numpy as np
@@ -45,11 +45,13 @@ import numpy as np
 from ._random import generator as make_rng
 from .errors import PyMetrixError, SpecificationError
 
-__all__ = ["Bootstrap", "BootstrapError", "BootstrapReport", "block_indices", "default_block_length", "interval",
-           "kilian_bias", "recursive_var", "resample_errors", "var_draws", "wild_multipliers"]
+__all__ = ["Bootstrap", "BootstrapError", "BootstrapReport", "CoefficientBootstrap", "Regression", "block_indices",
+           "bootstrap_equation", "default_block_length", "interval", "kilian_bias", "recursive_var", "regression_bands",
+           "regression_draws", "resample_errors", "studentized", "var_draws", "wild_multipliers"]
 
 KINDS = ("residual", "wild", "block", "parametric", "pairs")
 WILD = ("rademacher", "mammen", "normal")
+INTERVALS = ("percentile", "hall", "studentized")  # studentized (bootstrap-t): coefficients and local projections only
 _EXPLOSIVE_TOL = 1e-9  # a root of modulus 1 + this or more is explosive (a VECM's unit roots are exactly 1)
 
 
@@ -63,7 +65,8 @@ class Bootstrap:
     (None: the method's ``draws``); ``block_length`` for blocks (None: round(5.03 T^(1/4))); ``wild_dist`` the wild
     bootstrap's multipliers; ``seed`` (None: the method's); ``bias_correct`` Kilian's correction; ``workers`` processes
     for the re-estimations; ``design`` recursive or fixed; ``block_type`` moving or stationary; ``interval``
-    percentile or hall; ``explosive`` keep or redraw explosive draws."""
+    percentile, hall or studentized (bootstrap-t: coefficients and local projections); ``explosive`` keep or redraw
+    explosive draws."""
 
     kind: Literal["residual", "wild", "block", "parametric", "pairs"] = "residual"
     draws: int | None = None
@@ -74,7 +77,7 @@ class Bootstrap:
     workers: int | None = None
     design: Literal["recursive", "fixed"] = "recursive"
     block_type: Literal["moving", "stationary"] = "moving"
-    interval: Literal["percentile", "hall"] = "percentile"
+    interval: Literal["percentile", "hall", "studentized"] = "percentile"
     explosive: Literal["keep", "redraw"] = "keep"
 
     code_positional: ClassVar[int] = 1  # generated code gives the kind by position: Bootstrap("wild", ...)
@@ -85,7 +88,7 @@ class Bootstrap:
         if self.wild_dist not in WILD:
             raise SpecificationError(f"wild_dist is one of {', '.join(WILD)}; got {self.wild_dist!r}")
         for name, allowed in (("design", ("recursive", "fixed")), ("block_type", ("moving", "stationary")),
-                              ("interval", ("percentile", "hall")), ("explosive", ("keep", "redraw"))):
+                              ("interval", INTERVALS), ("explosive", ("keep", "redraw"))):
             if getattr(self, name) not in allowed:
                 raise SpecificationError(f"{name} is one of {', '.join(allowed)}; got {getattr(self, name)!r}")
         if self.draws is not None and int(self.draws) < 0:
@@ -118,8 +121,6 @@ def resolve(bootstrap: Any, draws: int | None, seed: int | None, default_kind: s
         bootstrap = Bootstrap(bootstrap)  # type: ignore[arg-type]
     elif isinstance(bootstrap, dict):
         bootstrap = Bootstrap(**bootstrap)
-    elif not isinstance(bootstrap, Bootstrap) and hasattr(bootstrap, "reps") and hasattr(bootstrap, "kind"):  # pymetrix.simulation's
-        bootstrap = Bootstrap(bootstrap.kind, draws=bootstrap.reps, block_length=bootstrap.block_length, seed=bootstrap.seed)
     if not isinstance(bootstrap, Bootstrap):
         raise SpecificationError(f"bootstrap is a Bootstrap(...) or one of {', '.join(KINDS)}; got {type(bootstrap).__name__}")
     n = bootstrap.draws if bootstrap.draws is not None else (int(draws) if draws else 500)
@@ -264,6 +265,9 @@ def interval(point: np.ndarray, sims: np.ndarray, alpha: float, how: str = "perc
     lo, hi = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
     if how == "hall":
         lo, hi = 2 * point - hi, 2 * point - lo
+    elif how == "studentized":
+        raise SpecificationError("studentized (bootstrap-t) intervals need a standard error in every draw: they are offered "
+                                 "for coefficients and local projections, not for these bands; use percentile or hall")
     elif how != "percentile":
         raise SpecificationError(f"interval is percentile or hall; got {how!r}")
     if bounds is not None:
@@ -428,6 +432,9 @@ def _shrunk(A: np.ndarray, bias: np.ndarray) -> tuple[np.ndarray, float]:
 
 
 def _check_var(fit: Any, setting: Bootstrap) -> None:
+    if setting.interval == "studentized":
+        raise SpecificationError("studentized (bootstrap-t) intervals are for coefficients and local projections; a VAR's "
+                                 "bands are percentile or hall")
     if setting.bias_correct and (setting.design == "fixed" or setting.kind == "pairs"):
         raise SpecificationError("Kilian's bias correction needs the recursive design (under the fixed design least squares is "
                                  "unbiased for the bootstrap's own coefficients): use design='recursive' and not pairs")
@@ -496,3 +503,249 @@ def var_draws(fit: Any, setting: Bootstrap) -> tuple[list[tuple[np.ndarray, np.n
     if delta is not None:
         report = replace(report, bias_shrink=float(delta))
     return draws, report
+
+
+# regressions: single equations and local projections
+
+
+REGRESSION_KINDS = ("pairs", "residual", "wild", "block")
+
+
+@dataclass(frozen=True, eq=False)
+class Regression:
+    """One least-squares regression for the bootstrap: regressors ``X``, fitted values and residuals, the time positions
+    of its rows (``rows``, increasing; any common numbering of the periods), the columns whose draws are kept, and how
+    its standard errors are computed (``cov``: classic, white, hc0 to hc5 or hac, with ``hac_lags``)."""
+
+    X: np.ndarray
+    fitted: np.ndarray
+    resid: np.ndarray
+    rows: np.ndarray
+    keep: tuple[int, ...]
+    cov: str = "classic"
+    hac_lags: int | None = None
+    hac_correction: bool = True
+
+
+def _pool_draw(P: np.ndarray, n: int, setting: Bootstrap, rng: np.random.Generator, length: int) -> np.ndarray:
+    """``n`` rows of errors drawn from the pooled residual rows ``P`` (m x H): iid (residual) or in blocks, moving blocks
+    centred position by position, stationary blocks wrapped round the pool and centred."""
+    m = len(P)
+    if setting.kind == "residual":
+        return (P - P.mean(axis=0))[rng.integers(0, m, n)]
+    L = int(min(max(1, length), m))
+    if setting.block_type == "stationary":
+        new = rng.random(n) < 1.0 / L
+        starts = rng.integers(0, m, n)
+        idx = np.empty(n, dtype=int)
+        idx[0] = starts[0]
+        for t in range(1, n):
+            idx[t] = starts[t] if new[t] else (idx[t - 1] + 1) % m
+        return (P - P.mean(axis=0))[idx]
+    starts = rng.integers(0, m - L + 1, -(-n // L))
+    idx = (starts[:, None] + np.arange(L)).ravel()[:n]
+    means = np.stack([P[s : m - L + 1 + s].mean(axis=0) for s in range(L)])
+    return P[idx] - means[np.arange(n) % L]
+
+
+def _row_draw(n: int, setting: Bootstrap, rng: np.random.Generator, length: int) -> np.ndarray:
+    """Row positions 0..n-1 for the pairs bootstrap: iid when ``length`` is 1, otherwise in blocks of the data rows."""
+    if length <= 1:
+        return rng.integers(0, n, n)
+    return block_indices(n, length, rng, stationary=setting.block_type == "stationary")
+
+
+def _regression_chunk(regs: Sequence[Regression], locs: Sequence[np.ndarray], kind: str, inputs: Sequence[Any]) -> list[Any]:
+    """Re-estimates for each input (the drawn errors, n_rows x H, or the drawn row positions): for each regression, the
+    kept coefficients and their standard errors, as two arrays (H x kept); or the error's message."""
+    from .estimation.covariance import covariance
+
+    out: list[Any] = []
+    for item in inputs:
+        try:
+            betas, ses = [], []
+            for h, (reg, loc) in enumerate(zip(regs, locs)):
+                if kind == "pairs":
+                    inverse = np.full(int(max(loc.max(), item.max())) + 1, -1)
+                    inverse[loc] = np.arange(len(loc))
+                    sel = inverse[item[item < len(inverse)]]
+                    sel = sel[sel >= 0]
+                    X, y = reg.X[sel], (reg.fitted + reg.resid)[sel]
+                else:
+                    X, y = reg.X, reg.fitted + item[loc, h]
+                n, k = X.shape
+                if n <= k or np.linalg.matrix_rank(X) < k:
+                    raise np.linalg.LinAlgError("the drawn regressors are collinear")
+                b = np.linalg.lstsq(X, y, rcond=None)[0]
+                V = covariance(reg.cov, X, y - X @ b, n - k, hac_lags=reg.hac_lags, hac_correction=reg.hac_correction)
+                keep = list(reg.keep)
+                betas.append(b[keep])
+                ses.append(np.sqrt(np.clip(np.diag(V)[keep], 0, None)))
+            B, S = np.array(betas), np.array(ses)
+            if not (np.all(np.isfinite(B)) and np.all(np.isfinite(S))):
+                raise FloatingPointError("the estimates are not finite")
+            out.append((B, S))
+        except Exception as exc:  # noqa: BLE001 - a failed draw is counted and replaced, not fatal
+            out.append(f"{type(exc).__name__}: {exc}")
+    return out
+
+
+def regression_draws(regs: Sequence[Regression], setting: Bootstrap, pairs_blocks: bool = False,
+                     what: str = "a regression") -> tuple[np.ndarray, np.ndarray, BootstrapReport]:
+    """The bootstrap of one or more least-squares regressions on rows of one time index (a single equation, or a local
+    projection's horizons), the errors drawn jointly across the regressions so their correlation is kept:
+
+    - ``residual``: rows of residuals drawn with replacement (from the rows every regression has), fixed design;
+    - ``wild``: each row's residuals times one multiplier, the same for every regression, fixed design;
+    - ``block``: blocks of consecutive residual rows (moving, centred by position, or stationary), fixed design;
+    - ``pairs``: rows of the data (regressand with its regressors) drawn with replacement, in blocks of ``block_length``
+      when it is given or ``pairs_blocks`` (then automatic by default; for local projections, whose errors overlap).
+
+    Returns the kept coefficients' draws (draws x H x kept), their standard errors in each draw, and the report."""
+    if setting.kind not in REGRESSION_KINDS:
+        raise SpecificationError(f"the bootstrap of {what} is {', '.join(REGRESSION_KINDS)}; not {setting.kind}")
+    if setting.bias_correct:
+        raise SpecificationError(f"Kilian's bias correction is for VARs, not {what}")
+    rows = np.unique(np.concatenate([np.asarray(r.rows) for r in regs]))
+    locs = [np.searchsorted(rows, r.rows) for r in regs]
+    n = len(rows)
+    rng = make_rng(setting.seed)
+    length = None
+    if setting.kind == "block" or (setting.kind == "pairs" and (pairs_blocks or setting.block_length)):
+        length = int(setting.block_length or default_block_length(n))
+    if setting.kind == "pairs":
+        make = lambda k: [_row_draw(n, setting, rng, length or 1) for _ in range(k)]  # noqa: E731
+    else:
+        R = np.full((n, len(regs)), np.nan)
+        for h, (reg, loc) in enumerate(zip(regs, locs)):
+            R[loc, h] = reg.resid
+        if setting.kind == "wild":
+            make = lambda k: [R * wild_multipliers(rng, n, setting.wild_dist)[:, None] for _ in range(k)]  # noqa: E731
+        else:
+            pool = R[np.all(np.isfinite(R), axis=1)]
+            if len(pool) < 2:
+                raise SpecificationError(f"the {setting.kind} bootstrap of {what} needs rows that every regression has")
+            make = lambda k: [_pool_draw(pool, n, setting, rng, length or 1) for _ in range(k)]  # noqa: E731
+    fixed = replace(setting, design="fixed")
+    draws, report = run_draws(fixed, _regression_chunk, (list(regs), locs, setting.kind), make, block_length=length)
+    if setting.kind == "pairs":
+        procedure = ("pairs bootstrap (rows of the data drawn with replacement)" if not length else
+                     f"pairs bootstrap ({setting.block_type} blocks of {length} rows of the data)")
+        report = replace(report, procedure=procedure, block_length=length)
+    return np.stack([b for b, _ in draws]), np.stack([s for _, s in draws]), report
+
+
+def studentized(point: np.ndarray, se: np.ndarray, sims: np.ndarray, sims_se: np.ndarray, alpha: float) -> tuple[np.ndarray, np.ndarray]:
+    """The bootstrap-t interval: point - q(1 - alpha/2) se, point - q(alpha/2) se, q the quantiles of
+    t* = (draw - point) / (the draw's standard error)."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = (sims - point) / sims_se
+    lo, hi = np.nanquantile(t, [alpha / 2, 1 - alpha / 2], axis=0)
+    return point - hi * se, point - lo * se
+
+
+def regression_bands(point: np.ndarray, se: np.ndarray, sims: np.ndarray, sims_se: np.ndarray, alpha: float,
+                     how: str) -> tuple[np.ndarray, np.ndarray]:
+    """The (1 - alpha) band of a regression's coefficients from their draws: percentile, hall or studentized."""
+    if how == "studentized":
+        return studentized(point, se, sims, sims_se, alpha)
+    return interval(point, sims, alpha, how)
+
+
+def equation_regression(fit: Any, what: str = "an equation") -> Regression:
+    """A fitted least-squares equation as a ``Regression`` (every coefficient kept). Linear OLS without weights,
+    restrictions, absorbed fixed effects or clustered errors."""
+    from .estimation.covariance import Cluster
+
+    method = fit.method
+    reasons = []
+    if type(method).__name__ != "OLS" or getattr(fit.equation, "form", "linear") != "linear" or fit.design is None:
+        reasons.append("it is estimated by linear least squares (OLS)")
+    if fit.weights:
+        reasons.append("it has no weights")
+    if getattr(method, "restrictions", None):
+        reasons.append("it has no coefficient restrictions")
+    if getattr(fit.equation, "fixed_effects", None):
+        reasons.append("it absorbs no fixed effects (use C() dummies)")
+    if isinstance(getattr(method, "cov", None), Cluster):
+        reasons.append("its standard errors are not clustered")
+    if getattr(fit.equation, "has_error_model", False):
+        reasons.append("it has no ARMA or GARCH errors")
+    if reasons:
+        raise SpecificationError(f"the bootstrap of {what} needs: " + "; ".join(reasons))
+    X = fit.design.to_numpy(dtype=float)
+    beta = np.asarray(fit.params.values, dtype=float)
+    hac = fit.stats.get("hac_lags") if method.cov == "hac" else None
+    return Regression(X, X @ beta, fit.resid.to_numpy(dtype=float), np.arange(len(X)), tuple(range(X.shape[1])), str(method.cov),
+                      int(hac) if hac is not None else None, bool(getattr(method, "hac_correction", True)))
+
+
+@dataclass(frozen=True, eq=False)
+class CoefficientBootstrap:
+    """Bootstrap intervals and standard errors for an equation's coefficients (``fit.bootstrap(...)``): the estimates
+    with their analytic standard errors, the bootstrap standard errors (the draws' standard deviation), percentile,
+    Hall's and studentized (bootstrap-t) intervals at ``1 - alpha``, the draws and the report."""
+
+    names: tuple[str, ...]
+    estimate: np.ndarray
+    se: np.ndarray
+    bootstrap_se: np.ndarray
+    percentile: tuple[np.ndarray, np.ndarray]
+    hall: tuple[np.ndarray, np.ndarray]
+    studentized: tuple[np.ndarray, np.ndarray]
+    alpha: float
+    draws: np.ndarray = field(repr=False)  # draws x coefficients
+    draws_se: np.ndarray = field(repr=False)  # each draw's standard errors, for the bootstrap-t
+    bootstrap: BootstrapReport | None = None
+    provenance: Any = field(default=None, repr=False)
+
+    def to_frame(self, view: str | None = None) -> Any:
+        """The intervals table as a frame; or one of its views by name ("Bootstrap"), as for every result."""
+        if view is not None:
+            from .views import _views_to_frame
+
+            return _views_to_frame(self, view)
+        import pandas as pd
+
+        level = f"{1 - self.alpha:.0%}"
+        return pd.DataFrame({"coef": self.estimate, "std err": self.se, "bootstrap se": self.bootstrap_se,
+                             f"percentile lower ({level})": self.percentile[0], "percentile upper": self.percentile[1],
+                             "Hall lower": self.hall[0], "Hall upper": self.hall[1],
+                             "bootstrap-t lower": self.studentized[0], "bootstrap-t upper": self.studentized[1]},
+                            index=pd.Index(self.names, name="coefficient"))
+
+    def table(self) -> Any:
+        from .output import Table
+
+        notes = [self.bootstrap.line] if self.bootstrap is not None else []
+        notes.append("std err: the fit's own (analytic) standard errors; bootstrap se: the standard deviation of the draws. "
+                     "Hall: 2 x estimate less the draws' quantiles; bootstrap-t: from the draws' t statistics.")
+        return Table.from_frame(self.to_frame(), title="Bootstrap intervals for the coefficients", notes=notes)
+
+    def summary(self) -> Any:
+        return self.table()
+
+    def __str__(self) -> str:
+        return str(self.table())
+
+    def _repr_html_(self) -> str:
+        return self.table()._repr_html_()
+
+
+def bootstrap_equation(fit: Any, kind: Any = "pairs", draws: int = 999, seed: int | None = 0, alpha: float = 0.05) -> CoefficientBootstrap:
+    """Bootstrap the coefficients of a fitted OLS equation (see ``FittedEquation.bootstrap``)."""
+    if not 0 < alpha < 1:
+        raise SpecificationError(f"alpha is between 0 and 1; got {alpha}")
+    setting = resolve(kind, draws, seed, "pairs")
+    if setting is None:
+        raise SpecificationError("the bootstrap needs one draw or more")
+    reg = equation_regression(fit)
+    sims, sims_se, report = regression_draws([reg], setting, what="an equation")
+    sims, sims_se = sims[:, 0, :], sims_se[:, 0, :]
+    point = np.asarray(fit.params.values, dtype=float)
+    se = np.asarray(fit.params.se, dtype=float)
+    report = replace(report, coverage=1 - alpha)
+    spread = sims.std(axis=0, ddof=1) if len(sims) > 1 else np.full_like(point, np.nan)
+    return CoefficientBootstrap(tuple(fit.params.names), point, se, spread, interval(point, sims, alpha, "percentile"),
+                                interval(point, sims, alpha, "hall"), studentized(point, se, sims, sims_se, alpha), alpha,
+                                sims, sims_se, report, provenance_with(getattr(fit, "provenance", None), report))

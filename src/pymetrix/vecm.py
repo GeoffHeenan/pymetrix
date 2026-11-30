@@ -598,6 +598,9 @@ class FittedVECM(BackendResult):
             raise SpecificationError("a VECM's bootstrap rebuilds the series from the estimated VECM (design='recursive')")
         if setting.bias_correct:
             raise SpecificationError("Kilian's bias correction is for VARs; a VECM's bootstrap has none")
+        if setting.interval == "studentized":
+            raise SpecificationError("studentized (bootstrap-t) intervals are for coefficients and local projections; a VECM's "
+                                     "bands are percentile or hall")
         r, spec = self.results, self.spec
         U = np.asarray(r.resid)
         sigma = np.asarray(r.sigma_u)

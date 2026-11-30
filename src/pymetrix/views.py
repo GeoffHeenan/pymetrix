@@ -712,9 +712,16 @@ def _register_late() -> None:
             out.append(("Cross-validation", _frame_table(obj.cv, "Cross-validation error by penalty")))
         return out
 
+    from .bootstrap import CoefficientBootstrap
+
+    @register_view(CoefficientBootstrap)
+    def _(obj: CoefficientBootstrap) -> list[Section]:
+        return [("Bootstrap intervals", obj.table()), *_bootstrap_view(obj), *_provenance(obj)]
+
     @register_view(FittedLocalProjection)
     def _(obj: FittedLocalProjection) -> list[Section]:
-        return [("Responses", obj.table()), *_figure(obj.plot), ("Regressions", obj.fits.coefficients()), ("Statistics", obj.fits.stats())]
+        return [("Responses", obj.table()), *_figure(obj.plot), ("Regressions", obj.fits.coefficients()), ("Statistics", obj.fits.stats()),
+                *_bootstrap_view(obj)]
 
     @register_view(FittedStateSpace)
     def _(obj: FittedStateSpace) -> list[Section]:

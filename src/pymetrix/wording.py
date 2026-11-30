@@ -251,6 +251,7 @@ FIELD_LABELS: dict[str, str] = {
     "bias_correct": "Bias correction (Kilian)",
     "bootstrap_design": "Bootstrap design",
     "band_type": "Band type",
+    "block_type": "Block type",
     "observed": "Observed series",
     "slow": "Slow-moving series",
     "max_factors": "Maximum factors",
@@ -710,7 +711,8 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "ProxySVARCommand": {"alpha": "Significance level", "draws": "Bootstrap replications", "periods": "Horizon",
                          "scale": "Shock size", "instrument": "External instrument"},
     "FitLocalProjection": {"alpha": "Significance level (wide bands)", "scale": "Shock size", "order": "Penalty order",
-                           "controls": "Controls (lagged)", "horizons": "Horizon"},
+                           "controls": "Controls (lagged)", "horizons": "Horizon", "draws": "Bootstrap draws"},
+    "BootstrapIntervals": {"fit": "Equation", "draws": "Bootstrap draws", "coverage": "Interval coverage"},
     "CompareManyForecasts": {"alpha": "Significance level", "variable": "Variable forecast", "reps": "Bootstrap replications"},
     "SuperiorPredictiveAbility": {"variable": "Variable forecast", "models": "Competing backtests", "reps": "Bootstrap replications"},
     "CompareBacktests": {"first": "First backtest", "second": "Second backtest", "variable": "Variable forecast",
@@ -950,11 +952,13 @@ def python_hint(name: str) -> str:
 # --------------------------------------------------------------------------------------------- choice labels
 
 CHOICE_LABELS: dict[str, dict[Any, str]] = {  # codes kept in scripts, words in forms
-    "bootstrap_kind": {"model default": "the model's own (as before)", "residual": "residual (iid)", "wild": "wild (heteroskedastic errors)",
+    "bootstrap_kind": {"model default": "the model's own (as before)", "analytic": "none: bands from the standard errors (as before)", "residual": "residual (iid)", "wild": "wild (heteroskedastic errors)",
                        "block": "block (dependent errors)", "parametric": "parametric (Gaussian)", "pairs": "pairs (observations)"},
     "wild_dist": {"rademacher": "Rademacher (plus or minus one)", "mammen": "Mammen's two-point", "normal": "standard normal"},
     "bootstrap_design": {"recursive": "recursive (series rebuilt)", "fixed": "fixed (lagged data kept)"},
-    "band_type": {"percentile": "percentile", "hall": "Hall's (reflected about the estimate)"},
+    "band_type": {"percentile": "percentile", "hall": "Hall's (reflected about the estimate)",
+                  "studentized": "studentized (bootstrap-t)"},
+    "block_type": {"moving": "moving blocks (fixed length)", "stationary": "stationary blocks (random length)"},
     "sampler": {"auto": "automatic (Gibbs where exact, else Metropolis-Hastings)", "rwmh": "random-walk Metropolis-Hastings",
                 "nuts": "No-U-Turn (NUTS)"},
     "metric": {"diag": "diagonal (Stan's default)", "dense": "dense, adapted in the burn-in",

@@ -3,6 +3,7 @@
   "pymetrix:add_to_dataset": 2,
   "pymetrix:adjust_round": 1,
   "pymetrix:annotate_figure": 1,
+  "pymetrix:bootstrap_intervals": 1,
   "pymetrix:arrange_styles": 1,
   "pymetrix:save_figure": 1,
   "pymetrix:table_heatmap": 1,

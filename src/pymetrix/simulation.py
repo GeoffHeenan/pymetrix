@@ -1,4 +1,4 @@
-"""Monte Carlo experiments, and bootstrap settings.
+"""Monte Carlo experiments.
 
     periods = pd.period_range("2000Q1", periods=100, freq="Q")
     def dgp(rng):                                    # one simulated dataset from a numpy Generator
@@ -15,6 +15,11 @@ whatever ``workers`` is. The estimator may return a number, a sequence, a mappin
 (its statistic and p-value are kept) or a fitted result (its parameters). A replication that fails is counted and its
 error kept; it does not stop the others. With ``workers`` above 1 the replications run in other processes when the
 functions can be sent there (defined at the top level of a module, not lambdas); otherwise here, with a note.
+
+Bootstrap settings are ``pymetrix.Bootstrap`` (``pymetrix.bootstrap``). The ``Bootstrap`` this module once held, with
+``reps`` for its replications, is deprecated: ``pymetrix.simulation.Bootstrap(kind, reps=999, block_length, seed)``
+warns and gives ``pymetrix.Bootstrap(kind, draws=reps, block_length=..., seed=...)``, and settings saved with it are
+read as that.
 """
 
 from __future__ import annotations
@@ -30,18 +35,25 @@ from .errors import SpecificationError
 from .output import Table
 from ._random import generator as make_rng, get_random_generator, seed_sequence
 
-__all__ = ["Bootstrap", "MonteCarlo", "MonteCarloResult"]
+__all__ = ["MonteCarlo", "MonteCarloResult"]
 
 
-@dataclass(frozen=True)
-class Bootstrap:
-    """Bootstrap settings for the methods that take them: residual, wild or block resampling. The bands of VARs and
-    VECMs take ``pymetrix.Bootstrap`` (``pymetrix.bootstrap``), which reads one of these too (``reps`` as its draws)."""
+def _deprecated_bootstrap(kind: Literal["residual", "wild", "block"] = "residual", reps: int = 999,
+                          block_length: int | None = None, seed: int | None = None) -> Any:
+    """The old settings class: now ``pymetrix.Bootstrap`` with ``reps`` as its ``draws``."""
+    from .bootstrap import Bootstrap as _Bootstrap
 
-    kind: Literal["residual", "wild", "block"] = "residual"
-    reps: int = 999
-    block_length: int | None = None
-    seed: int | None = None
+    return _Bootstrap(kind, draws=reps, block_length=block_length, seed=seed)
+
+
+def __getattr__(name: str) -> Any:
+    if name == "Bootstrap":
+        import warnings
+
+        warnings.warn("pymetrix.simulation.Bootstrap is deprecated: use pymetrix.Bootstrap (its replications are draws=, "
+                      "not reps=)", DeprecationWarning, stacklevel=2)
+        return _deprecated_bootstrap
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _values(out: Any) -> dict[str, float]:

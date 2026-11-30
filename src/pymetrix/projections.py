@@ -26,6 +26,14 @@ Options:
   regression is estimated by two-stage least squares, the shock instrumented by them and every other regressor by
   itself, with the same standard errors; the table gives each horizon's first-stage F (below 10: weak instruments).
 * Panels: entity fixed effects and standard errors clustered by entity.
+* ``bootstrap``: bootstrap bands in place of the analytic ones (``fit(data, bootstrap=Bootstrap("wild"))``), the
+  horizons' errors drawn jointly so their correlation across horizons is kept, every horizon's regression held at its
+  data (fixed design): ``wild`` (each period's residuals at every horizon times one multiplier; with ``cov="white"``,
+  the lag-augmented projections of Montiel Olea and Plagborg-Møller, under heteroskedasticity), ``block`` (blocks of
+  consecutive periods' residuals, moving or stationary: for the overlapping errors of multi-horizon regressions),
+  ``pairs`` (blocks of the data's periods, every horizon's regressand with its regressors; automatic length unless
+  given) or ``residual`` (periods' residuals drawn one at a time: iid errors). Bands are percentile, Hall's or
+  studentized (bootstrap-t, from each draw's HAC or robust standard error). Time series without instruments.
 """
 
 from __future__ import annotations
@@ -132,8 +140,13 @@ class LocalProjection:
         return fit_smooth(self, data, span, penalty, order, folds, alpha)
 
     @api("pymetrix:local_projection.fit")
-    def fit(self, data: Dataset, span: Any = None, alpha: float = 0.10) -> FittedLocalProjection:
-        """Estimate the regression at every horizon. ``alpha`` sets the wide bands (68% bands are always given)."""
+    def fit(self, data: Dataset, span: Any = None, alpha: float = 0.10, bootstrap: Any = None) -> FittedLocalProjection:
+        """Estimate the regression at every horizon. ``alpha`` sets the wide bands (68% bands are always given).
+
+        ``bootstrap`` (a ``Bootstrap(...)`` or a kind's name: wild, block, pairs or residual) makes the bands from
+        bootstrap draws of all the horizons' regressions together, each held at its data, in place of the analytic
+        (HAC or robust) bands; the analytic standard error stays in ``se``, the draws' in ``bootstrap se``, and
+        ``.bootstrap`` reports what was done. None (the default): the analytic bands, as before."""
         from .selection import Results
 
         if data.time_axis is None:
@@ -147,7 +160,47 @@ class LocalProjection:
             method = IV(endog=[shock], instruments=list(self.instruments), cov=cov, **lags) if self.instruments else OLS(cov=cov, **lags)
             fits[f"h={h}"] = Equation(self.formula(h, entity)).fit(data, span=span, method=method)
         results = Results(fits, title=f"response of {self.response} to {self.shock}")
-        return FittedLocalProjection(self, results, _irf(self, fits, alpha), alpha)
+        irf = _irf(self, fits, alpha)
+        report = None
+        if bootstrap is not None:
+            irf, report = _bootstrap_irf(self, fits, irf, alpha, bootstrap, entity)
+        return FittedLocalProjection(self, results, irf, alpha, report)
+
+
+def _bootstrap_irf(spec: LocalProjection, fits: dict[str, Any], irf: pd.DataFrame, alpha: float, bootstrap: Any,
+                   entity: str | None) -> tuple[pd.DataFrame, Any]:
+    """The responses with bootstrap bands: every horizon's regression drawn together (``pymetrix.bootstrap``)."""
+    from dataclasses import replace
+
+    from .bootstrap import equation_regression, regression_bands, regression_draws, resolve
+
+    if entity:
+        raise SpecificationError("the bootstrap of local projections is for a single time series, not panels")
+    if spec.instruments:
+        raise SpecificationError("the bootstrap of local projections is not available with instruments (LP-IV) yet")
+    setting = resolve(bootstrap, None, None, "wild")
+    if setting is None:
+        return irf, None
+    shock = _term(spec.shock)
+    terms = {"": shock} if not spec.state else {"state": f"{shock}*{_term(spec.state, -1)}", "other": f"{shock}*(1 - {_term(spec.state, -1)})"}
+    index = None
+    for fit in fits.values():
+        index = fit.design.index if index is None else index.union(fit.design.index)
+    regs = []
+    for fit in fits.values():
+        names = list(fit.params.names)
+        reg = equation_regression(fit, "a local projection")
+        regs.append(replace(reg, rows=index.get_indexer(fit.design.index), keep=tuple(names.index(_label(fit, t)) for t in terms.values())))
+    sims, sims_se, report = regression_draws(regs, setting, pairs_blocks=True, what="a local projection")
+    out = irf.copy()
+    for j, regime in enumerate(terms):
+        prefix = f"{regime} " if regime else ""
+        point, se = out[f"{prefix}response"].to_numpy(), out[f"{prefix}se"].to_numpy()
+        draws, draws_se = sims[:, :, j] * spec.scale, sims_se[:, :, j] * spec.scale
+        out[f"{prefix}lower68"], out[f"{prefix}upper68"] = regression_bands(point, se, draws, draws_se, 0.32, setting.interval)
+        out[f"{prefix}lower"], out[f"{prefix}upper"] = regression_bands(point, se, draws, draws_se, alpha, setting.interval)
+        out[f"{prefix}bootstrap se"] = draws.std(axis=0, ddof=1) if len(draws) > 1 else np.nan
+    return out, replace(report, coverage=1 - alpha)
 
 
 def _irf(spec: LocalProjection, fits: dict[str, Any], alpha: float) -> pd.DataFrame:
@@ -192,6 +245,7 @@ class FittedLocalProjection:
     fits: Results = field(repr=False)
     irf: pd.DataFrame
     alpha: float
+    bootstrap: Any = None  # a BootstrapReport when the bands are bootstrap bands
 
     @property
     def provenance(self) -> Any:
@@ -201,16 +255,25 @@ class FittedLocalProjection:
         first = next((f for f in self.fits.values() if getattr(f, "provenance", None) is not None), None) if hasattr(self.fits, "values") else None
         if first is None:
             return None
-        return replace(first.provenance, method={**(first.provenance.method or {}), "type": "local projection",
-                                                 "horizons": len(self.irf)})
+        out = replace(first.provenance, method={**(first.provenance.method or {}), "type": "local projection",
+                                                "horizons": len(self.irf)})
+        if self.bootstrap is None:
+            return out
+        from .bootstrap import provenance_with
+
+        return provenance_with(out, self.bootstrap)
 
     def table(self) -> Table:
         cols = [c for c in self.irf.columns if c != "nobs"] + ["nobs"]
+        notes = [f"Bands: 68% and {1 - self.alpha:.0%}" + (", from the bootstrap" if self.bootstrap is not None else "")
+                 + ". Standard errors: "
+                 + ("clustered by entity" if "fe(" in self.spec_formula(0) else
+                    "Newey-West with h+1 lags" if self.spec.cov == "hac" else "robust, lag-augmented")
+                 + (f". Responses scaled to a shock of {self.spec.scale:g}." if self.spec.scale != 1 else "")]
+        if self.bootstrap is not None:
+            notes.append(self.bootstrap.line)
         return Table.from_frame(self.irf[cols], title=f"Local projections: response of {self.spec.response} to {self.spec.shock}",
-                                notes=[f"Bands: 68% and {1 - self.alpha:.0%}. Standard errors: "
-                                       + ("clustered by entity" if "fe(" in self.spec_formula(0) else
-                                          "Newey-West with h+1 lags" if self.spec.cov == "hac" else "robust, lag-augmented")
-                                       + (f". Responses scaled to a shock of {self.spec.scale:g}." if self.spec.scale != 1 else "")])
+                                notes=notes)
 
     def spec_formula(self, h: int) -> str:
         fit = self.fits[f"h={h}"]
