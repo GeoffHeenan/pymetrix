@@ -86,12 +86,44 @@ class FitLocalProjection(Command):
     order: Annotated[int, Widget("number", min=1, max=4, advanced=True, show_if=("smooth", (True,)),
                                  help="the penalty's order: 2 shrinks towards a straight line, 1 towards a constant")] = 2
     folds: Annotated[int, Widget("number", min=2, max=20, advanced=True, show_if=("smooth", (True,)), help="blocks of consecutive periods for the cross-validation that sets the smoothing penalty")] = 5
+    bootstrap_kind: Annotated[Literal["analytic", "wild", "block", "pairs", "residual"],
+                              Widget("choice", advanced=True, group="Bootstrap",
+                                     help="how the bands are made: analytic (from the standard errors, as before), or a bootstrap of "
+                                          "all horizons together: wild (heteroskedastic errors; with the lag-augmented robust form), "
+                                          "block (the overlapping errors), pairs (blocks of periods of the data) or residual (iid)")] = "analytic"
+    draws: Annotated[int, Widget("number", min=1, max=100_000, step=100, advanced=True, group="Bootstrap",
+                                 show_if=("bootstrap_kind", ("wild", "block", "pairs", "residual")),
+                                 help="bootstrap draws for the bands")] = 999
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, group="Bootstrap",
+                                show_if=("bootstrap_kind", ("wild", "block", "pairs", "residual")),
+                                help="random seed for the bootstrap")] = 0
+    block_length: Annotated[int, Widget("number", min=0, max=400, advanced=True, group="Bootstrap",
+                                        show_if=("bootstrap_kind", ("block", "pairs")),
+                                        help="block and pairs bootstraps: periods in a block; 0 = automatic (5.03 T^(1/4))")] = 0
+    block_type: Annotated[Literal["moving", "stationary"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                  show_if=("bootstrap_kind", ("block", "pairs")),
+                                                                  help="moving blocks of a fixed length, or stationary blocks of random length")] = "moving"
+    wild_dist: Annotated[Literal["rademacher", "mammen", "normal"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                           show_if=("bootstrap_kind", ("wild",)),
+                                                                           help="wild bootstrap: the multipliers, Rademacher (plus or minus one), Mammen's or normal")] = "rademacher"
+    band_type: Annotated[Literal["percentile", "hall", "studentized"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                              show_if=("bootstrap_kind", ("wild", "block", "pairs", "residual")),
+                                                                              help="percentile bands, Hall's (reflected about the estimate) or studentized (from each draw's t statistic)")] = "percentile"
 
     def _spec(self) -> Any:
         from ..projections import LocalProjection
 
         return LocalProjection(self.response, self.shock, self.horizons, self.lags, _names(self.controls), _names(self.contemporaneous),
                                self.long_difference, self.cov, self.state or None, self.scale, _names(self.instruments))
+
+    def _bootstrap(self) -> Any:
+        """The Bootstrap group as a ``Bootstrap(...)``; None for the analytic bands (as before)."""
+        if self.bootstrap_kind == "analytic":
+            return None
+        from ..bootstrap import Bootstrap
+
+        return Bootstrap(self.bootstrap_kind, draws=self.draws, block_length=self.block_length or None, wild_dist=self.wild_dist,
+                         seed=self.seed, block_type=self.block_type, interval=self.band_type)
 
     def _span(self) -> tuple[str | None, str | None] | None:
         return (self.start or None, self.end or None) if self.start or self.end else None
@@ -103,6 +135,8 @@ class FitLocalProjection(Command):
             return [str(exc)]
         if self.smooth and (self.state or self.instruments.strip()):
             return ["a smooth response here is for time series, without a state or instruments"]
+        if self.bootstrap_kind != "analytic" and (self.smooth or self.instruments.strip()):
+            return ["bootstrap bands are for ordinary local projections, without smoothing or instruments: set Bootstrap kind to analytic"]
         return [] if self.data in session.objects else [f"no dataset named {self.data!r}"]
 
     def to_call(self) -> Any:
@@ -112,6 +146,8 @@ class FitLocalProjection(Command):
         call = "pymetrix:local_projection.fit_smooth" if self.smooth else "pymetrix:local_projection.fit"
         changed = (("alpha", 0.1), ("penalty", None), ("order", 2), ("folds", 5)) if self.smooth else (("alpha", 0.1),)
         extra = {k: getattr(self, k) for k, d in changed if getattr(self, k) != d}
+        if not self.smooth and self._bootstrap() is not None:
+            extra["bootstrap"] = self._bootstrap()
         return make_call(call, self._spec(), output=self.name, recorded_by=self.command_id, data=Ref(self.data), span=self._span(), **extra)
 
     def run(self, session: Session) -> Any:

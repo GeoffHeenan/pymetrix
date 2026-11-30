@@ -644,6 +644,94 @@ class FitEquation(Command):
         return self.to_call().to_code()
 
 
+@command(menu="Estimate/Bootstrap intervals...")
+@dataclass(frozen=True)
+class BootstrapIntervals(Command):
+    """Bootstrap intervals and standard errors for an equation's coefficients, beside its own (analytic) ones.
+
+    Each draw makes a new sample and estimates the equation again, with the same standard errors. Pairs draws whole
+    observations (the dependent variable with its regressors): valid under heteroskedasticity, and with a block
+    length, blocks of consecutive periods for time series. Residual keeps the regressors and draws the residuals
+    with replacement: for independent errors with a constant variance. Wild keeps the regressors and multiplies each
+    residual by a random sign (Rademacher) or Mammen's weight: for heteroskedasticity of unknown form, and often the
+    most accurate in small samples. Block draws blocks of consecutive residuals: for errors that are correlated over
+    time.
+
+    The table gives each coefficient's estimate, its standard error and the bootstrap one (the draws' standard
+    deviation), and three intervals: percentile (the draws' quantiles), Hall's (the quantiles reflected about the
+    estimate, which corrects a shifted distribution) and bootstrap-t (from each draw's t statistic, usually the most
+    accurate). When they disagree much with the analytic interval, the normal approximation behind it is doubtful.
+    For linear least squares without weights, restrictions, absorbed fixed effects or clustered errors.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = """
+        from pymetrix import OLS, Bootstrap, Dataset, Equation
+
+        data = Dataset.example("sample_macro")
+        fit = Equation("c ~ y").fit(data, method=OLS(cov="white"))
+        print(fit.bootstrap("wild", draws=999))                       # bootstrap se, percentile, Hall and bootstrap-t intervals
+        print(fit.bootstrap(Bootstrap("pairs", block_length=8)).bootstrap)   # blocks of 8 periods; the report
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Bootstrap intervals", ("each coefficient: the estimate, its standard error, the bootstrap standard error, and "
+                                 "percentile, Hall's and bootstrap-t intervals")),
+        ("Bootstrap", "how the draws were made: the kind, draws requested and used, failures, the seed"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("bootstrap-bands", "least-squares")
+
+    fit: Annotated[str, Widget("object", source="FittedEquation", help="an equation estimated by least squares (OLS)")]
+    bootstrap_kind: Annotated[Literal["pairs", "residual", "wild", "block"],
+                              Widget("choice", help="pairs (observations, robust to heteroskedasticity), residual (iid errors), "
+                                                    "wild (heteroskedastic errors) or block (errors correlated over time)")] = "pairs"
+    draws: Annotated[int, Widget("number", min=1, max=100_000, step=100, help="bootstrap draws")] = 999
+    coverage: Annotated[float, Widget("number", min=0.5, max=0.999, step=0.01, help="the intervals' coverage, e.g. 0.95")] = 0.95
+    name: str = "boot"
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, group="Bootstrap", help="random seed for the bootstrap")] = 0
+    block_length: Annotated[int, Widget("number", min=0, max=400, advanced=True, group="Bootstrap",
+                                        show_if=("bootstrap_kind", ("block", "pairs")),
+                                        help="block: periods in a block (0 = automatic, 5.03 T^(1/4)); pairs: blocks of periods (0 = single observations)")] = 0
+    block_type: Annotated[Literal["moving", "stationary"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                  show_if=("bootstrap_kind", ("block", "pairs")),
+                                                                  help="moving blocks of a fixed length, or stationary blocks of random length")] = "moving"
+    wild_dist: Annotated[Literal["rademacher", "mammen", "normal"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                           show_if=("bootstrap_kind", ("wild",)),
+                                                                           help="wild bootstrap: the multipliers, Rademacher (plus or minus one), Mammen's or normal")] = "rademacher"
+
+    def _setting(self) -> Any:
+        """The kind's name, or a ``Bootstrap(...)`` when a field of the Bootstrap group is changed."""
+        from ..bootstrap import Bootstrap
+
+        setting = Bootstrap(self.bootstrap_kind, block_length=self.block_length or None, wild_dist=self.wild_dist,
+                            block_type=self.block_type)
+        return self.bootstrap_kind if setting == Bootstrap(self.bootstrap_kind) else setting
+
+    def validate(self, session: Session) -> list[str]:
+        if self.fit not in session.objects:
+            return [f"no result named {self.fit!r}"]
+        from ..bootstrap import equation_regression
+
+        try:
+            equation_regression(session.objects[self.fit])
+        except (SpecificationError, AttributeError) as exc:
+            return [str(exc)]
+        return []
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        return make_call("pymetrix:fitted_equation.bootstrap", Ref(self.fit), output=self.name, recorded_by=self.command_id,
+                         kind=self._setting(),
+                         draws=self.draws, seed=self.seed, alpha=round(1 - self.coverage, 6))
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
+
 @command(menu="Test/Correlogram...")
 @dataclass(frozen=True)
 class Correlogram(Command):
