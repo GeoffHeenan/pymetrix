@@ -2335,6 +2335,40 @@ that carry the effect as it unwinds. In the app: **Estimate → Model selection*
 Transfer function (intervention model)…**; the task page [Estimate the effect of a policy change like a VAT
 increase](../src/pymetrix/howto/estimate-the-effect-of-a-policy-change.md) goes through it.
 
+## Specification sensitivity
+
+```python
+from pymetrix import Windows, specification_grid
+from pymetrix.sensitivity import forecast_at, irf, long_run
+
+grid = specification_grid(var, data, vary={"lags": [1, 2, 4, "bic"], "sample": [(None, None), ("2005Q1", None)],
+                                           "identification": [["y", "pi", "r"], ["r", "y", "pi"]]},
+                          quantity=irf("r", "y", h=2, draws=200))   # the response of y to a shock to r, 2 periods on
+grid.table(); grid.summary(); grid.by_dimension()                 # every VAR; shares and range; the choice that moves it
+grid.curve()                                                      # the specification curve
+specification_grid(fit, data, vary={"sample": Windows("rolling", 40, step=4), "controls": [(), ("oil",)],
+                                    "method": ["ols", "hac"], "deterministic": ["c", "ct"]}, quantity="x")
+specification_grid(vecm, data, vary={"rank": [1, 2], "lags": [1, 2]}, quantity=long_run("y", shock="r"))
+specification_grid(lp, data, vary={"lags": [2, 4], "controls": [(), ("infl",)]}, quantity=irf())   # the whole path: fan()
+```
+
+`specification_grid` fits a base specification (an `Equation`, `VAR`, `VECM` or `LocalProjection`, or one fitted, whose
+sample, estimator and identification are the base's) again for every combination of the choices in `vary` (or for
+the list in `specifications=`): lag lengths or a criterion, samples as spans or rolling and recursive `Windows`,
+deterministic terms, a VECM's rank, identifications (Cholesky orderings as lists of names, or identification
+objects), sets of controls, estimators, or any other field of the specification by name. Each fit is reduced to the
+quantity: a coefficient by name, `irf(shock, response, h=...)` or its path, `long_run(...)`, `forecast_at(variable,
+date)` or a function of the fit; with its standard error and interval where the fit gives one. The result,
+`SpecificationResults`, has a row per specification with its choices, estimate, interval, significance, information
+criteria, diagnostics (Breusch-Godfrey; the portmanteau test and stability for a VAR) and any error: a run that fails
+is kept with its error. `summary` gives the share with the base's sign and significant, the median and range;
+`by_dimension` the estimate by each choice and each dimension's share of the variance; `curve` the specification curve
+(Simonsohn, Simmons and Nelson 2020) and `fan` the paths of a path quantity. The lowest-criterion specification is
+marked, not chosen. `workers=n` fits in n processes. In the app: **Estimate → Model selection → Specification
+sensitivity…**, or Next ▸ Specification sensitivity… from a fitted equation, VAR, VECM or local projection; the task
+page [Check whether a result survives other specifications](../src/pymetrix/howto/check-whether-a-result-survives.md)
+goes through it.
+
 ## Robust regression and restricted least squares
 
 ```python

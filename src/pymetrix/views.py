@@ -1053,6 +1053,15 @@ def _register_late() -> None:
                 ("Correlations", _frame_table(obj.correlation, "Correlations"))]
 
     from .models.bayes import Identification, Posterior
+    from .sensitivity import SpecificationResults
+
+    @register_view(SpecificationResults)
+    def _(obj: SpecificationResults) -> list[Section]:
+        out: list[Section] = [("Summary", obj.summary()), *_figure(obj.curve)]  # the specification curve
+        if obj.is_path:
+            out += [("Paths", figure) for _, figure in _figure(obj.fan)]
+        return [*out, ("Specifications", obj.table()), ("By choice", obj.by_dimension())]
+
     from .sweeps import ScenarioSet, SweepResult
 
     @register_view(SweepResult)

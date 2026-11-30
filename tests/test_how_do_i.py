@@ -149,7 +149,7 @@ ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estim
          "run-a-forecast-round", "save-and-share-a-project", "cointegration-in-a-short-sample", "seasonally-adjust-a-series",
          "bring-in-an-eviews-model", "run-a-script-in-the-app", "make-a-report", "check-a-forecasts-record",
          "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program",
-         "nowcast-gdp", "estimate-the-effect-of-a-policy-change"]
+         "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -624,6 +624,52 @@ def test_estimate_the_effect_of_a_policy_change(ran):
     assert round(data["infl"].loc[:"2020Q4"].mean(), 2) == 1.98 and "averages 1.98" in text
 
 
+def test_check_whether_a_result_survives(ran):
+    """The grid's numbers as the page quotes them; each cell against its VAR fitted directly; the shares by hand."""
+    from pymetrix import VAR, Cholesky
+
+    text = _flat(PAGES["check-whether-a-result-survives"].text)
+    s = ran["check-whether-a-result-survives"]
+    var, grid, paths, data = s["var"], s["grid"], s["paths"], s["data"]
+    assert (var.lags, var.provenance.sample, var.provenance.nobs) == (2, ("2001Q4", "2024Q4"), 93)
+    assert "BIC: 2 lags; 93 observations, 2001Q4 to 2024Q4" in text
+    base = var.irf(12, draws=0)["gap", "rate"]
+    assert (round(base[1], 2), round(base[2], 2)) == (-0.24, -0.30) and "-0.24 after one quarter, -0.30 after two" in text
+    assert len(grid) == 30 and grid.ok.all() and grid.base == 24
+    est = grid.estimates
+    k = 0
+    for p in (1, 2, 3, 4, "bic"):
+        for span in ((None, None), ("2005Q1", None), (None, "2019Q4")):
+            for order in (["gap", "infl", "rate"], ["rate", "gap", "infl"]):
+                fit = VAR(["gap", "infl", "rate"], lags=p).fit(data, span=None if span == (None, None) else span)
+                direct = fit.identify(Cholesky(order)).irf(2, draws=200)
+                np.testing.assert_allclose([est[k], grid.lower[k], grid.upper[k]],
+                                           [direct.values[2, 0, 2], direct.lower[2, 0, 2], direct.upper[2, 0, 2]], rtol=1e-12)
+                k += 1
+    significant = (grid.upper < 0) | (grid.lower > 0)
+    r = grid.robustness()
+    assert (est < 0).all() and r["same sign"] == 1.0 and r["significant"] == significant.mean() == 25 / 30
+    assert (round(r["median"], 2), round(r["base"], 2), round(est.min(), 2), round(est.max(), 2)) == (-0.24, -0.30, -0.34, -0.07)
+    assert "all negative, 83% significant; median -0.24, from -0.34 to -0.07" in text and "25 of them (83%)" in text
+    shares = grid.dimension_shares()
+    assert [round(100 * shares[d]) for d in ("lags", "identification", "sample")] == [71, 10, 1]
+    assert "lags: 71% of the variance (one lag: -0.09 on average); ordering 10%; sample 1%" in text
+    frame = grid.frame()
+    by_lags = frame.groupby("lags")["estimate"].mean().round(2)
+    assert by_lags["1"] == -0.09 and (by_lags[["2", "3", "4"]].max(), by_lags[["2", "3", "4"]].min()) == (-0.27, -0.29)
+    assert frame[frame["lags"] == "1"]["significant"].mean() == 0.5 and frame[frame["lags"].isin(["2", "3", "4"])]["significant"].all()
+    one = frame[frame["lags"] == "1"]
+    assert one[one["sample"] != "start–2019Q4"]["diagnostics"].eq("fail").all()
+    short = frame[(frame["lags"] == "bic") & (frame["sample"] != "all") & (frame["identification"] == "Cholesky: gap, infl, rate")]
+    assert short["estimate"].round(2).tolist() == [-0.12, -0.12] and "there (-0.12)" in text
+    first = frame[frame["identification"] == "Cholesky: rate, gap, infl"]
+    last = frame[frame["identification"] == "Cholesky: gap, infl, rate"]
+    assert (round(first["estimate"].mean(), 2), round(last["estimate"].mean(), 2)) == (-0.19, -0.25)
+    assert round(first["significant"].mean(), 2) == 0.67 and last["significant"].all()
+    assert paths.is_path and np.allclose(paths.estimates[paths.base], base.to_numpy(), rtol=1e-12)
+    assert round(float(data.frame["er"].std()), 1) == 0.4  # drawn with standard deviation 0.5
+
+
 def test_translate_an_eviews_program(ran):
     """The report's rows and counts, the script against the steps, and the equation against least squares by NumPy on
     the CSV file the page gives."""
@@ -744,6 +790,8 @@ def test_nowcast_gdp(ran):
 # page says is ticked), and the fields of its settings sub-form (Test settings, Method settings, Newton's) the same way.
 # "{folder}" is the folder of the page's files. A step "@name" is not a dialog: RAW[name] does it, as the page says.
 EXAMPLE = ("LoadExample", {"Example dataset": "sample_macro", "Save as": "data"}, {})
+SENSITIVITY = {"Base specification": "var", "Variable or coefficient": "gap", "Shock": "rate", "Lags to compare": "1, 2, 3, 4, bic",
+               "Samples": ":; 2005Q1:; :2019Q4", "Cholesky orderings": "gap, infl, rate; rate, gap, infl"}
 GROWTH = [("DeriveSeries", {"Data": "data", "New series name": "dly", "Formula": "100*dlog(y)"}, {}),
           ("DeriveSeries", {"Data": "data", "New series name": "dli", "Formula": "100*dlog(i)"}, {})]
 ECM = ("FitEquation", {"Formula": "dlog(c) ~ dlog(y) + log(c)[-1] + log(y)[-1]", "Save as": "ecm"}, {})
@@ -877,9 +925,22 @@ STEPS = {
                                  "Save as": "tf"}, {}),
         ("Forecast", {"Estimated model": "tf", "Forecast start": "2025Q1", "Forecast end": "2026Q4", "Save as": "fc"}, {}),
     ],
+    "check-whether-a-result-survives": [
+        EXAMPLE,
+        ("GenerateSeries", {"Data": "data", "New series name": "er", "Formula": "0.5*normrnd(seed=1)"}, {}),
+        ("GenerateSeries", {"Data": "data", "New series name": "ey", "Formula": "0.5*normrnd(seed=2)"}, {}),
+        ("GenerateSeries", {"Data": "data", "New series name": "ep", "Formula": "0.3*normrnd(seed=3)"}, {}),
+        ("GenerateSeries", {"Data": "data", "New series name": "gap", "Formula": "ey + 0.7*ey[-1] + 0.4*ey[-2] - 0.6*er[-1] - 0.8*er[-2] - 0.5*er[-3] - 0.2*er[-4]"}, {}),
+        ("GenerateSeries", {"Data": "data", "New series name": "infl", "Formula": "2 + ep + 0.5*ep[-1] + 0.2*gap[-1]"}, {}),
+        ("GenerateSeries", {"Data": "data", "New series name": "rate", "Formula": "2 + 1.5*(infl - 2) + 0.5*gap + er"}, {}),
+        ("FitVAR", {"Series": "gap, infl, rate", "Lags": "bic", "Save as": "var"}, {}),
+        ("SpecificationSensitivity", {**SENSITIVITY, "Quantity compared": "Response at a horizon", "Horizon": "2",
+                                      "Bootstrap draws": "200", "Save as": "grid"}, {}),
+        ("SpecificationSensitivity", {**SENSITIVITY, "Quantity compared": "Response path", "Horizon": "12", "Save as": "paths"}, {}),
+    ],
 }
 # what the pages say is under Advanced settings (Newton's Convergence and Refresh are, in the Solver settings section)
-ADVANCED = {"Maximum lags", "Other parameters", "Ordering", "Fallback", "Convergence", "Refresh"}
+ADVANCED = {"Maximum lags", "Other parameters", "Ordering", "Fallback", "Convergence", "Refresh", "Bootstrap draws"}
 DEFAULTS = {("Save as", "dyn")}  # what a page leaves at its default, so does not name
 
 

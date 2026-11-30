@@ -36,6 +36,17 @@ blocking you, say so: that is how priorities get set.
   coefficients after selection and no standard errors of the break dates; the impulse and step candidates collinear
   with each other are dropped in order (impulses first) before the final search. Not compared with published
   results of R's gets.
+- **Specification sensitivity:** `specification_grid` takes equations linear in their coefficients, least-squares
+  VARs (not Bayesian, panel or other VAR types), VECMs and local projections (not smooth or state-dependent ones);
+  an equation's lags are its dependent variable's, with no lags of the regressors as a dimension (vary the controls
+  instead) and lags chosen by `select_lags` on the lagged dependent variable only. Intervals are normal (estimate ±
+  z se) wherever the fit gives a standard error, a VAR's or VECM's response only with bootstrap draws (percentile
+  bands, no standard error); a VAR's or VECM's long-run response has no interval. There is no specification-curve
+  inference (Simonsohn et al.'s permutation test of the curve under the null), no weighting of specifications (by
+  information criteria or posterior probabilities, as model averaging would), no other diagnostics than
+  Breusch-Godfrey, the portmanteau test and a VAR's stability, and no guard against information criteria compared
+  across samples or dependent variables (the notes warn). The dialog takes Cholesky orderings, not sign restrictions
+  or other identification objects (code takes them), and one quantity at a time.
 - **Interventions and transfer functions:** a transfer function's decays come from a short grid of the profile
   likelihood then a joint BFGS (a multimodal likelihood can need other starting decays, not settable yet); the
   filters start from zero before an input's first value (no backcasting of presample values for series inputs);
@@ -176,7 +187,7 @@ blocking you, say so: that is how priorities get set.
   Schur, power, Lyapunov); QZ, the Sylvester and Riccati equations, `expm`/`logm`/`sqrtm`, null spaces and the
   matrices of matrix calculus are written as expressions (Model → Matrix → Expression…). An expression is one Python
   expression of names, calls, operators, indexing and literals: no comprehensions, conditionals or `lambda`.
-- **Calculation:** only sweeps and scenario lists run in parallel; other steps run one at a time, and
+- **Calculation:** only sweeps, scenario lists and specification grids run in parallel; other steps run one at a time, and
   typed code that writes reports cannot be checked for out-of-date inputs.
 - **Trending models:** steady states with growth use additive trends; variables in levels growing by a factor
   are handled by writing them in logs (`model.in_logs`). Second-order solutions of growing models are not

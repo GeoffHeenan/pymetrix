@@ -10,7 +10,7 @@ This page is the plan: the pages, the template they follow, how readers reach th
 
 ## The pages
 
-All seventeen are written:
+All eighteen are written:
 
 - [Estimate an equation and test its residuals](../../src/pymetrix/howto/estimate-and-test-an-equation.md)
 - [Load data with Browse series (FRED, IMF, ECB, Eurostat, World Bank)](../../src/pymetrix/howto/load-data-with-browse-series.md)
@@ -29,6 +29,7 @@ All seventeen are written:
 - [Translate an EViews program](../../src/pymetrix/howto/translate-an-eviews-program.md) (the `pymetrix-eviews` plugin)
 - [Nowcast GDP](../../src/pymetrix/howto/nowcast-gdp.md)
 - [Estimate the effect of a policy change like a VAT increase](../../src/pymetrix/howto/estimate-the-effect-of-a-policy-change.md)
+- [Check whether a result survives other specifications](../../src/pymetrix/howto/check-whether-a-result-survives.md)
 
 The list, by priority: the tasks most readers meet first, then those of one audience. Audiences: **new** (new to
 pymetrix and to econometrics software), **EViews** (experienced EViews users), **IRIS/Dynare** (MATLAB users of
@@ -53,9 +54,14 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 15 | Translate an EViews program (the `pymetrix-eviews` plugin) | EViews | File → Translate EViews program… | written |
 | 16 | Nowcast GDP | forecasters | Estimate → Mixed frequency → Dynamic factor model (nowcasting)… | written |
 | 17 | Estimate the effect of a policy change like a VAT increase | forecasters, policy analysts | Estimate → Model selection → Indicator saturation (outliers and breaks)… | written |
+| 18 | Check whether a result survives other specifications | applied macroeconomists, policy analysts | Estimate → Model selection → Specification sensitivity… | written |
 
 Notes on the list:
 
+- **Whether a result survives (18) is added** for applied macroeconomists and policy analysts: a conclusion drawn
+  from one VAR (output falls after a tightening) is checked across lag lengths, samples and Cholesky orderings, with
+  the specification curve and the choice that moves the response most. Its data are made on the page from shocks drawn
+  with seeds, so the true response is known.
 - **A policy change (16) is added** for forecasters and policy analysts: finding a break, splitting an effect into
   its temporary and persistent parts and forecasting as it unwinds come up after every tax or policy change, and the
   page joins indicator saturation, transfer functions and forecasts, which are documented apart.
