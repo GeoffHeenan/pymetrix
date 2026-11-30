@@ -42,13 +42,13 @@ _ACCENT = {"dataset": "link", "series": "link", "equation": "success", "system":
            "forecast": "warning", "figure": "link", "report": "muted", "test": "success", "table": "link", "generic": "muted"}
 
 _GROUPS = {
-    "dataset": ("Dataset", "Vintage"),
+    "dataset": ("Dataset", "Vintage", "VintageTable"),
     "series": ("Series", "Variable", "Selection", "SeasonallyAdjusted", "Filtered"),
     "equation": ("Equation", "FittedEquation", "FittedBayesEquation", "FittedBayesARMA", "RollingFit", "Results", "OrderSelection"),
     "system": ("System", "FittedSystem", "VAR", "FittedVAR", "FittedBVAR", "FittedBVARSV", "FittedVECM", "FittedVARMA",
                "FittedPanelVAR", "FittedQuantileVAR", "FittedTVPVAR", "FittedThresholdVAR", "FittedMSVAR", "FittedFAVAR",
-               "FittedDSGEVAR", "FittedDynamicFactor", "FittedFactorModel", "FittedLocalProjection",
-               "FittedSmoothLocalProjection", "IRF", "FEVD", "ImpulseResponse", "VarianceDecomposition",
+               "FittedDSGEVAR", "FittedDynamicFactor", "FittedMixedFrequencyBVAR", "FittedFactorModel", "FittedLocalProjection",
+               "FittedSmoothLocalProjection", "IRF", "GeneralisedIRF", "FEVD", "ImpulseResponse", "VarianceDecomposition",
                "HistoricalDecomposition", "LagSelection", "VARLagOrder", "VECMLagOrder"),
     "model": ("Model", "Template", "DynareModel", "ModelSystem", "FittedModel", "Solution", "LinearSolution", "LinearModel",
               "SecondOrderSolution", "ThirdOrderSolution", "PanelSolution", "StateSpace", "StateSpaceSystem", "FittedStateSpace", "Decomposition",
@@ -58,8 +58,8 @@ _GROUPS = {
     "forecast": ("Forecast", "ForecastRound", "Backtest", "ForecastStore", "Nowcast"),
     "figure": ("Figure",),
     "report": ("Report", "ReportTemplate"),
-    "test": ("TestResult", "JohansenResult"),
-    "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable"),
+    "test": ("TestResult", "JohansenResult", "RevisionAnalysis"),
+    "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar"),
 }
 CLASS_KINDS: dict[str, str] = {name: kind for kind, names in _GROUPS.items() for name in names}
 """Class name -> kind, for the classes named outright; a class takes the kind of the first of its classes (its own,

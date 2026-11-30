@@ -1237,6 +1237,15 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
     the final value). nowcast_backtest(..., vintages=) uses on each day the vintage then in force: a real-time
     evaluation, whose errors are usually larger than a pseudo-real-time one's.
 
+    Scoring. A real-time backtest is scored against the latest data by default; outturn="first" (or a release number)
+    scores it against each quarter's first (or k-th) release instead, from the vintages: the earlier figures are what
+    the nowcasters of the time were judged by.
+
+    In the app: Masked periods under Advanced in the bridge equation, MIDAS and dynamic factor model dialogs; Estimate
+    → Mixed frequency → Vintages from ALFRED… (the FRED API key from FRED_API_KEY, or typed in File → Browse series…:
+    kept for the session, never in the step's code), Revision analysis… (Next ▸ from a vintage table) and Release
+    calendar from a table…; Data → Transform → Apply transformation codes….
+
     Large monthly panels are prepared with FRED-MD's transformation codes (apply_tcodes: 1 levels, 2 differences, 4
     logs, 5 log differences...), and nowcast_refresh (pymetrix-nowcast refresh) runs the models each day from a
     specification file and keeps a store of every day's nowcast, band and news.
@@ -1266,12 +1275,16 @@ add_topic("nowcasting-models", "Quantile nowcasts, targeted predictors, weekly d
     Weekly and daily data. weekly_to_monthly(weekly, when=day) gives monthly means of the complete months up to the
     ragged edge and the month so far as a series of its own ("claims, month to date": each month's weeks up to the
     same day of the month), from what was published by the day, so weekly claims or a daily financial conditions
-    index can enter the factor model; nowcast_backtest(weekly=) does it on each day.
+    index can enter the factor model; nowcast_backtest(weekly=) and nowcast_tracking(weekly=) do it on each day.
 
     The mixed-frequency BVAR (Schorfheide and Song) is a monthly VAR in which GDP has unobserved monthly values that
     average to the quarterly figures. A Gibbs sampler draws the coefficients from the Minnesota posterior given the
     months, then the unknown months (GDP's, and the indicators' ragged edge) from their distribution given the data,
     the averages imposed exactly; the nowcast and its band come from those draws.
+
+    In the app, Estimate → Mixed frequency: Quantile bridge equation (growth at risk)…, then Next ▸ Quantile nowcast
+    and growth at risk… or Nowcast backtest by release day…; Targeted predictors…; Mixed-frequency BVAR…; Weekly to
+    monthly….
     """, ("Adrian, T., Boyarchenko, N. and Giannone, D. (2019). Vulnerable growth. American Economic Review 109(4), 1263-1289. "
           "doi:10.1257/aer.20161923",
           "Bai, J. and Ng, S. (2008). Forecasting economic time series using targeted predictors. Journal of Econometrics 146(2), "

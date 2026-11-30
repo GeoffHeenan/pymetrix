@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 _TOPICS: tuple[str, ...] = ("nowcast-evaluation", "nowcasting")
 _MODELS = "FittedBridge,FittedMIDAS,FittedDynamicFactor"
+_BACKTEST_MODELS = _MODELS + ",FittedQuantileBridge,FittedTargetedPredictors"  # the backtest also scores quantiles and re-selects
 _EXAMPLE = """
     from pymetrix import Bridge, Dataset, DynamicFactor, nowcast_backtest, nowcast_tracking
 
@@ -23,18 +24,22 @@ _EXAMPLE = """
 """
 
 
-def _model_errors(session: Session, model: str, variable: str, low: str, high: str) -> list[str]:
+def _model_errors(session: Session, model: str, variable: str, low: str, high: str, more: bool = False) -> list[str]:
     from ..data import Dataset
     from ..midas import FittedMIDAS
     from ..nowcast import FittedBridge, FittedDynamicFactor
+    from ..nowcast_quantile import FittedQuantileBridge
+    from ..nowcast_targeted import FittedTargetedPredictors
 
     if not model:
         return ["choose the nowcasting model (a bridge equation, MIDAS or a dynamic factor model)"]
     obj = session.objects.get(model)
     if obj is None:
         return [f"no model named {model!r}"]
-    if not isinstance(obj, (FittedBridge, FittedMIDAS, FittedDynamicFactor)):
-        return [f"{model} is not a bridge equation, a MIDAS regression or a dynamic factor model"]
+    kinds = (FittedBridge, FittedMIDAS, FittedDynamicFactor) + ((FittedQuantileBridge, FittedTargetedPredictors) if more else ())
+    if not isinstance(obj, kinds):
+        extra = ", a quantile bridge equation, targeted predictors" if more else ""
+        return [f"{model} is not a bridge equation, a MIDAS regression{extra} or a dynamic factor model"]
     errors = _datasets(session, low, high) if low else ["choose the quarterly data, with the series to nowcast"]
     if errors:
         return errors
@@ -97,8 +102,9 @@ class BacktestNowcasts(Command):
     )
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
-    model: Annotated[str, Widget("object", source=_MODELS, help="a fitted bridge equation, MIDAS regression or dynamic factor model: "
-                                                                "its specification is re-estimated on each day's data")]
+    model: Annotated[str, Widget("object", source=_BACKTEST_MODELS, help="a fitted bridge equation, MIDAS regression or dynamic factor model "
+                                                                         "(or quantile bridge, targeted predictors): its specification is "
+                                                                         "re-estimated on each day's data")]
     variable: Annotated[str, Widget("text", help="the quarterly series nowcast, e.g. gy")]
     first: Annotated[str, Widget("period", help="the first quarter to nowcast, e.g. 2019Q1")]
     last: Annotated[str, Widget("period", help="the last quarter to nowcast, e.g. 2024Q4 (its figure must be in the data to score it)")]
@@ -116,7 +122,7 @@ class BacktestNowcasts(Command):
     workers: Annotated[int, Widget("number", min=1, max=64, advanced=True, help="processes to run the re-estimations in at once")] = 1
 
     def validate(self, session: Session) -> list[str]:
-        errors = _model_errors(session, self.model, self.variable, self.low, self.high)
+        errors = _model_errors(session, self.model, self.variable, self.low, self.high, more=True)
         if errors:
             return errors
         errors = _quarter_errors(self.first, self.last) + _day_errors(self.before, self.after, self.step)

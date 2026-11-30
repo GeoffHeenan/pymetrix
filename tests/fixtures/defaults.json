@@ -28,6 +28,14 @@
   "name": "aggregated",
   "rules": ""
  },
+ "command pymetrix:analyse_revisions (schema 1)": {
+  "final": "latest",
+  "first": "",
+  "last": "",
+  "name": "revisions",
+  "releases": 4,
+  "vintages": "<required>"
+ },
  "command pymetrix:annotate_figure (schema 1)": {
   "alpha": "",
   "arrow": true,
@@ -59,6 +67,14 @@
   "x2": "",
   "y": "",
   "y2": ""
+ },
+ "command pymetrix:apply_transform_codes (schema 1)": {
+  "codes": "",
+  "data": "data",
+  "drop": false,
+  "file": "",
+  "name": "transformed",
+  "scale": 1.0
  },
  "command pymetrix:arrange_styles (schema 1)": {
   "keep": "",
@@ -896,6 +912,20 @@
   "name": "midas",
   "weights": "exp_almon"
  },
+ "command pymetrix:fit_mixed_frequency_bvar (schema 1)": {
+  "aggregation": "mean",
+  "burn": 500,
+  "draws": 1000,
+  "high": "data",
+  "lags": 3,
+  "low": "",
+  "monthly": "<required>",
+  "name": "mfbvar",
+  "optimize": false,
+  "quarterly": "",
+  "seed": 0,
+  "tightness": 0.2
+ },
  "command pymetrix:fit_mixed_logit (schema 1)": {
   "alternative": "",
   "alternative_constants": false,
@@ -971,6 +1001,17 @@
   "standardize": true,
   "start": "",
   "variables": "<required>"
+ },
+ "command pymetrix:fit_quantile_bridge (schema 1)": {
+  "fill_lags": 2,
+  "form": "bridge",
+  "formula": "<required>",
+  "high": "data",
+  "how": "mean",
+  "low": "<required>",
+  "mask": "",
+  "name": "qbridge",
+  "quantiles": "0.05, 0.25, 0.5, 0.75, 0.95"
  },
  "command pymetrix:fit_quantile_var (schema 1)": {
   "data": "data",
@@ -1089,6 +1130,20 @@
   "name": "sys",
   "restrictions": "",
   "start": ""
+ },
+ "command pymetrix:fit_targeted_predictors (schema 1)": {
+  "candidates": "",
+  "factors": 1,
+  "high": "data",
+  "keep": 5,
+  "l1_ratio": 0.5,
+  "lags": 1,
+  "low": "<required>",
+  "model": "factor",
+  "name": "targeted",
+  "rule": "hard",
+  "threshold": 1.65,
+  "variable": "<required>"
  },
  "command pymetrix:fit_theta (schema 1)": {
   "backend_options": "",
@@ -1563,6 +1618,13 @@
   "start": "",
   "test": "j"
  },
+ "command pymetrix:nowcast_quantiles (schema 1)": {
+  "high": "data",
+  "low": "<required>",
+  "model": "<required>",
+  "name": "quantile_nowcast",
+  "through": ""
+ },
  "command pymetrix:occasionally_binding (schema 1)": {
   "anticipated": false,
   "horizon": null,
@@ -1723,6 +1785,13 @@
   "release_lags": "",
   "when": ""
  },
+ "command pymetrix:read_vintages (schema 1)": {
+  "end": "",
+  "name": "vintages",
+  "series": "<required>",
+  "start": "",
+  "vintages": ""
+ },
  "command pymetrix:realign_edge (schema 1)": {
   "data": "data",
   "name": "realigned"
@@ -1746,6 +1815,11 @@
   "name": "rd",
   "outcome": "<required>",
   "running": "<required>"
+ },
+ "command pymetrix:release_calendar_from_table (schema 1)": {
+  "name": "calendar",
+  "path": "<required>",
+  "releases": ""
  },
  "command pymetrix:rename_series (schema 1)": {
   "data": "<required>",
@@ -2151,6 +2225,16 @@
   "test": "cointegrating vectors",
   "variables": "",
   "vecm": "<required>"
+ },
+ "command pymetrix:weekly_to_monthly (schema 1)": {
+  "data": "data",
+  "how": "mean",
+  "name": "weekly_monthly",
+  "partial": "separate",
+  "release_lags": "",
+  "series": "",
+  "suffix": "_mtd",
+  "when": ""
  },
  "filters baxterking": {
   "high": null,

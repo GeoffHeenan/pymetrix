@@ -1663,6 +1663,13 @@ _KINDS = {
     "ScenarioSet": "Scenarios",
     "ForecastRound": "Forecast round",
     "Backtest": "Backtest",
+    "FittedQuantileBridge": "Quantile bridge equation",
+    "QuantileNowcast": "Quantile nowcast",
+    "FittedTargetedPredictors": "Targeted predictors",
+    "FittedMixedFrequencyBVAR": "Mixed-frequency BVAR",
+    "VintageTable": "Vintages",
+    "RevisionAnalysis": "Revision analysis",
+    "ReleaseCalendar": "Release calendar",
     "Decomposition": "Shock decomposition",
     "Table": "Table",
 }
