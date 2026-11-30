@@ -775,7 +775,7 @@ def test_nowcast_gdp(ran):
 # page says is ticked), and the fields of its settings sub-form (Test settings, Method settings, Newton's) the same way.
 # "{folder}" is the folder of the page's files. A step "@name" is not a dialog: RAW[name] does it, as the page says.
 EXAMPLE = ("LoadExample", {"Example dataset": "sample_macro", "Save as": "data"}, {})
-SENSITIVITY = {"Base specification": "var", "Variable or coefficient": "gap", "Shock": "rate", "Lags to try": "1, 2, 3, 4, bic",
+SENSITIVITY = {"Base specification": "var", "Variable or coefficient": "gap", "Shock": "rate", "Lags to compare": "1, 2, 3, 4, bic",
                "Samples": ":; 2005Q1:; :2019Q4", "Cholesky orderings": "gap, infl, rate; rate, gap, infl"}
 GROWTH = [("DeriveSeries", {"Data": "data", "New series name": "dly", "Formula": "100*dlog(y)"}, {}),
           ("DeriveSeries", {"Data": "data", "New series name": "dli", "Formula": "100*dlog(i)"}, {})]

@@ -954,7 +954,7 @@ class SpecificationResults:
                              float(sig.astype(bool).mean()) if len(sig) else np.nan, shares.get(dim, np.nan)])
                 index.append(f"{dim}: {choice}")
         return Table(["dimension", "choice", "specifications", "mean", "median", "smallest", "largest", "share significant",
-                      "dimension's share of variance"], rows, index=index, index_name="choice",
+                      "dimension's share of variance"], rows, index=index, index_name="",
                      title=f"The estimate by choice: {self._what(horizon)}",
                      notes=["The dimension's share of variance: the variance of the means by its choices over the variance of "
                             "all the estimates. The largest moves the estimate most."])

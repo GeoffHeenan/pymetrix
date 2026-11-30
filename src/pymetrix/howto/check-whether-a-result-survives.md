@@ -35,7 +35,7 @@ specification curve shows which choices move it.
 3. Estimate → VARs and local projections → VAR…, with Series: gap, infl, rate (in that order: the Cholesky ordering),
    Lags: bic and Save as: var. BIC chooses two lags.
 4. Estimate → Model selection → Specification sensitivity…, with Base specification: var, Quantity compared: Response
-   at a horizon, Variable or coefficient: gap, Shock: rate, Horizon: 2, Lags to try: 1, 2, 3, 4, bic, Samples:
+   at a horizon, Variable or coefficient: gap, Shock: rate, Horizon: 2, Lags to compare: 1, 2, 3, 4, bic, Samples:
    `:; 2005Q1:; :2019Q4`, Cholesky orderings: `gap, infl, rate; rate, gap, infl` and Save as: grid. Under Advanced
    settings, Bootstrap draws: 200, for each response's interval. The Summary tab gives the shares with the base's
    sign and significant; the Graph is the specification curve; Specifications lists every VAR; By choice gives the
