@@ -710,8 +710,10 @@
   "full_sample": false,
   "high": "data",
   "low": "",
+  "mask": "",
   "monthly": "<required>",
   "name": "dfm",
+  "outliers": 0.0,
   "quarterly": ""
  },
  "command pymetrix:fit_each (schema 1)": {

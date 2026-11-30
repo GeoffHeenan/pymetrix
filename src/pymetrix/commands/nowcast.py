@@ -29,6 +29,29 @@ def _blocks(text: str) -> dict[str, list[str]]:
     return out
 
 
+def _mask(text: str) -> Any:
+    """Masked periods as typed, "2020-03 to 2021-06; 2022-01", as a mask: {first: last} for ranges, a list otherwise."""
+    items = [p.strip() for p in (text or "").split(";") if p.strip()]
+    ranges = {}
+    for item in items:
+        first, _, last = item.partition(" to ")
+        ranges[first.strip()] = (last or first).strip()
+    if not ranges:
+        return None
+    return ranges if any(k != v for k, v in ranges.items()) else list(ranges)
+
+
+def _mask_errors(text: str) -> list[str]:
+    from ..errors import SpecificationError
+    from ..nowcast_masks import normalise_mask
+
+    try:
+        normalise_mask(_mask(text))
+    except SpecificationError as exc:
+        return [f"masked periods: {exc}"]
+    return []
+
+
 def _block_errors(text: str, names: list[str]) -> list[str]:
     errors = []
     for part in (p.strip() for p in text.split(";")):
@@ -112,6 +135,11 @@ class FitDynamicFactor(Command):
     The sample starts in the first month every monthly series has data. Tick Keep each series' full history (under
     Advanced) for series that start at very different dates: the sample then starts with the earliest, and the
     months before the others start are treated as missing.
+
+    Masked periods (under Advanced) are set to missing for estimation, for every series: ranges and single periods
+    separated by semicolons, e.g. 2020-03 to 2021-06 for the pandemic (a quarter is masked when any of its months is).
+    Outliers sets values more than that many interquartile ranges from each series' median to missing too (0: none);
+    the model's window lists what was masked.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("midas", "state-space")
@@ -127,6 +155,10 @@ class FitDynamicFactor(Command):
                                                "Soft: pmi. Each block is a factor loading on the series listed; empty = Factors common factors")] = ""
     full_sample: Annotated[bool, Widget("checkbox", advanced=True, help="start the sample in the first month any series has data, "
                                                                        "the months before the others start treated as missing")] = False
+    mask: Annotated[str, Widget("text", advanced=True, help="periods set to missing for estimation, e.g. 2020-03 to 2021-06; "
+                                                            "ranges and periods separated by semicolons; empty = none")] = ""
+    outliers: Annotated[float, Widget("number", advanced=True, min=0, help="values more than this many interquartile ranges from "
+                                                                          "each series' median set to missing (e.g. 10); 0 = none")] = 0.0
 
     def _spec(self) -> Any:
         from ..nowcast import DynamicFactor
@@ -135,15 +167,23 @@ class FitDynamicFactor(Command):
         factors: Any = self.factors
         if blocks:
             factors = {n: [b for b, names in blocks.items() if n in names] for n in [*_names(self.monthly), *_names(self.quarterly)]}
+        more: dict[str, Any] = {}
         if self.full_sample:
-            return DynamicFactor(tuple(_names(self.monthly)), tuple(_names(self.quarterly)), factors, self.factor_order, full_sample=True)
-        return DynamicFactor(tuple(_names(self.monthly)), tuple(_names(self.quarterly)), factors, self.factor_order)
+            more["full_sample"] = True
+        if _mask(self.mask):
+            more["mask"] = _mask(self.mask)
+        if self.outliers:
+            more["outliers"] = float(self.outliers)
+        return DynamicFactor(tuple(_names(self.monthly)), tuple(_names(self.quarterly)), factors, self.factor_order, **more)
 
     def validate(self, session: Session) -> list[str]:
         errors = _datasets(session, self.high, self.low)
         if _names(self.quarterly) and not self.low:
             errors.append("choose the quarterly data for the quarterly series")
         errors += [] if _names(self.monthly) else ["give the monthly series"]
+        errors += _mask_errors(self.mask)
+        if self.outliers < 0:
+            errors.append("outliers is 0 (none) or a number of interquartile ranges, e.g. 10")
         return errors + _block_errors(self.blocks, [*_names(self.monthly), *_names(self.quarterly)])
 
     def to_call(self) -> Any:

@@ -85,6 +85,7 @@ pymetrix-gui = "pymetrix_app:main"  # the launcher: its opening screen shows bef
 pymetrix-mcp = "pymetrix.mcp_server:main"
 pymetrix-new-plugin = "pymetrix.plugin_template:main"
 pymetrix-exercises = "pymetrix.exercises.cli:main"  # check or start an exercise pack (pymetrix.exercises)
+pymetrix-nowcast = "pymetrix.nowcast_refresh:main"  # refresh nowcasts from the latest data, for cron or CI (pymetrix.nowcast_refresh)
 
 [tool.hatch.version]
 path = "src/pymetrix/_version.py"

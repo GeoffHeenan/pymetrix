@@ -992,8 +992,11 @@ def _register_late() -> None:
 
     @register_view(FittedDynamicFactor)
     def _(obj: FittedDynamicFactor) -> list[Section]:
+        masked = [("Masked", Table.from_frame(obj.masked.set_index("series"), "Values set to missing for estimation",
+                                              notes=["mask: a period chosen; outlier: far from the series' median"]))] \
+            if obj.masked is not None and len(obj.masked) else []
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Factors", _frame_table(obj.factors, "Smoothed factors")),
-                *_nowcast_tabs(obj), *_provenance(obj)]
+                *_nowcast_tabs(obj), *masked, *_provenance(obj)]
 
     def _nowcast_tabs(obj: FittedDynamicFactor) -> list[Section]:
         """A Nowcast tab for each quarterly series still to come out: the nowcast, its standard error and 90% interval."""
@@ -1716,6 +1719,48 @@ def _register_nowcast_evaluation() -> None:
 
 
 _register_nowcast_evaluation()
+
+
+def _register_realtime() -> None:
+    """Release calendars, vintage tables and revision analysis (pymetrix.release_calendar, pymetrix.vintages)."""
+    from .release_calendar import ReleaseCalendar
+    from .vintages import RevisionAnalysis, VintageTable
+
+    @register_view(ReleaseCalendar)
+    def _(obj: ReleaseCalendar) -> list[Section]:
+        frame = obj.to_frame()
+        frame["date"] = frame["date"].dt.strftime("%Y-%m-%d")
+        return [("Summary", obj.summary()), *_figure(obj.plot),
+                ("Release dates", Table.from_frame(frame.set_index("series"), "Each figure's release date"))]
+
+    @register_view(VintageTable)
+    def _(obj: VintageTable) -> list[Section]:
+        import pandas as pd
+
+        first = obj.first_release_dates().dt.strftime("%Y-%m-%d")
+        releases = pd.concat([obj.triangle(), obj.latest().rename("latest"), first], axis=1)
+        releases.columns = [f"release {c}" if not isinstance(c, str) else c for c in releases.columns]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Vintages", _frame_table(obj.to_frame(), "Each vintage (columns: vintage dates)")),
+                ("Releases", _frame_table(releases, "Each period's first, second... release and latest value"))]
+
+    @register_view(RevisionAnalysis)
+    def _(obj: RevisionAnalysis) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("News or noise", obj.tests_table()),
+                ("Revisions", _frame_table(obj.revisions, "First release, final value and revision by period"))]
+
+    from .nowcast_refresh import NowcastRefresh
+
+    @register_view(NowcastRefresh)
+    def _(obj: NowcastRefresh) -> list[Section]:
+        out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot)]
+        if len(obj.news):
+            out.append(("News", obj.news_table()))
+        record = obj.history.copy()
+        record.index = [str(i) for i in record.index]
+        return [*out, ("Store", Table.from_frame(record, f"The store: {obj.store}")), *_provenance(obj)]
+
+
+_register_realtime()
 
 
 # -- plain results of recorded calls (1 November 2026 dialogs: bond measures, Merton at a point, copula portfolio

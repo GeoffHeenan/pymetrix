@@ -279,7 +279,7 @@ class _Known:
         return Dataset(out.frame, out.axes, variables, out.flags, out.meta)
 
 
-def _run_segment(model: _Model, low: Dataset, high: Dataset, known: _Known, days: list[pd.Timestamp],
+def _run_segment(model: _Model, low: Dataset, high: Dataset, at: _Known, days: list[pd.Timestamp],
                  through: Mapping[pd.Timestamp, pd.Period]) -> list[tuple[pd.Timestamp, pd.Series, str, str]]:
     """Estimate on the first day's data (a specification), then nowcast on each day's: (day, nowcasts, estimated on,
     vintages used). A day on which nothing new was published gives the previous day's nowcasts again, without running
@@ -287,7 +287,7 @@ def _run_segment(model: _Model, low: Dataset, high: Dataset, known: _Known, days
     out, fitted, last = [], None, None
     first = str(days[0].date())
     for k, day in enumerate(days):
-        lo, hi, used = known(low, high, day)
+        lo, hi, used = at(low, high, day)
         key = (_information(lo, hi), used)
         if last is not None and last[0] == key and last[1] >= through[day]:
             values = last[2]

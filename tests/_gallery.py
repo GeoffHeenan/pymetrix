@@ -323,6 +323,35 @@ def _news():
     return first.update(q_early, monthly.select(span=("2010-01", "2019-03"))).news(first, "gy")
 
 
+def _vintages():
+    """Ten quarters revised over five vintages, each adding a quarter (as ALFRED's vintages of GDP do)."""
+    from pymetrix import VintageTable
+
+    rng = np.random.default_rng(4)
+    index = pd.period_range("2015Q1", periods=10, freq="Q")
+    days = pd.date_range("2017-05-01", periods=5, freq="91D")
+    values = pd.DataFrame(np.nan, index=index, columns=days)
+    truth = rng.normal(2, 1, 10)
+    for j in range(5):
+        values.iloc[:6 + j, j] = truth[:6 + j] + rng.normal(0, 0.3 / (1 + j), 6 + j)
+    return VintageTable("g", values, "example")
+
+
+def _refresh():
+    """Two refreshes of a bridge equation's nowcast, a store in a folder of their own."""
+    import tempfile
+    from pathlib import Path
+
+    from pymetrix.nowcast_refresh import nowcast_refresh
+
+    spec = {"variable": "gy", "quarterly": {"example": "sample_macro", "derive": {"gy": "400*dlog(y)"}},
+            "monthly": {"example": "sample_monthly", "derive": {"gr": "1200*dlog(retail)"}},
+            "model": {"type": "Bridge", "name": "bridge", "formula": "gy ~ gr + pmi"}}
+    store = Path(tempfile.mkdtemp(prefix="pymetrix-refresh-")) / "nowcasts.csv"
+    nowcast_refresh(spec, store, day="2025-02-15")
+    return nowcast_refresh(spec, store, day="2025-03-15")
+
+
 def _session_with_loops():
     from pymetrix.commands import FitEach, SelectSeries, Session
 
@@ -440,6 +469,10 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "Solution": _backward_solution,
     "DynareModel": lambda: __import__("pymetrix").read_mod(str(_FIXTURES / "dynare" / "rbc_order2.mod")),
     "News": _news,
+    "ReleaseCalendar": lambda: __import__("pymetrix").ReleaseCalendar.from_lags(_monthly_quarterly()[0], lags={"pmi": 1, "gr": 15}),
+    "VintageTable": _vintages,
+    "NowcastRefresh": _refresh,
+    "RevisionAnalysis": lambda: __import__("pymetrix").revision_analysis(_vintages(), releases=3),
     "NowcastDensity": lambda: (lambda mq: __import__("pymetrix").Bridge("gy ~ gr + pmi").fit(mq[1], mq[0]).nowcast_density(
         mq[1].select(span=("2010Q1", "2018Q4")), mq[0].select(span=("2010-01", "2019-01"))))(_monthly_quarterly()),
     "NowcastBacktest": lambda: (lambda mq: __import__("pymetrix").nowcast_backtest(
