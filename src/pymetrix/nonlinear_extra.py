@@ -156,6 +156,19 @@ class FittedThresholdVAR:
         return TestResult("Threshold VAR sup-LR (Tsay)", "the VAR is linear (one regime)", float(self.LR), None, p_value,
                           "bootstrap", details={"draws": len(stats), "threshold": self.gamma})
 
+    @api()
+    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", horizons: int = 20, draws: int = 500, seed: int = 0,
+             regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:
+        """Generalised impulse responses (Koop, Pesaran and Potter 1996), by simulation: E[y_(t+h) | shock, history] -
+        E[y_(t+h) | history], averaged over each group of histories (``history``: "regimes", the default, for each
+        regime's histories; "all"; a regime; a period such as "2008Q4"; or a list), for shocks of each ``size`` in
+        standard deviations (e.g. ``(1, -1, 2)``, to see the asymmetry). ``regime="evolve"`` lets the regime move after
+        the shock (through the simulated threshold variable, which must be in the VAR); ``"fixed"`` holds the regime it arrives in. ``draws`` paths from each history, ``bands``
+        draws of the parameters for ``coverage`` bands. See ``pymetrix.girf``."""
+        from .girf import threshold_var, generalised_irf
+
+        return generalised_irf(threshold_var(self), shock, size, history, horizons, draws, seed, regime, bands, coverage)
+
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         if view is not None:
             from .views import _views_to_frame
