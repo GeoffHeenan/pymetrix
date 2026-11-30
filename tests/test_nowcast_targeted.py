@@ -148,6 +148,9 @@ def test_the_backtest_records_what_was_kept(growth):
     for day, row in chosen.iterrows():
         table = spec.select(as_of(quarterly, day), as_of(monthly, day))
         assert row["selected"] == ", ".join(table.index[table["kept"]])
+    from pymetrix.views import sections
+
+    assert "Selected" in [t for t, _ in sections(bt)]
     plain = nowcast_backtest(Bridge("gy ~ gr"), quarterly, monthly, "gy", ("2023Q1", "2023Q1"), days=(-30, 0), step=30)
     with pytest.raises(NowcastBacktestError, match="selects no series"):
         plain.selected()

@@ -157,3 +157,10 @@ def test_a_point_backtest_has_no_densities(growth):
     assert bt.densities is None and bt.levels == ()
     with pytest.raises(NowcastBacktestError, match="no densities"):
         bt.quantile_scores()
+
+
+def test_the_windows_show_the_scores(backtest):
+    from pymetrix.views import sections
+
+    tabs = [t for t, _ in sections(backtest)]
+    assert "Quantile scores" in tabs and "Density scores" in tabs

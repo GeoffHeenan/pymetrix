@@ -1710,6 +1710,12 @@ def _register_nowcast_evaluation() -> None:
             out.append(("Against the benchmark", obj.compare()))
         frame = obj.nowcasts.copy()
         frame["date"], frame["quarter"] = frame["date"].dt.strftime("%Y-%m-%d"), frame["quarter"].astype(str)
+        if obj.densities is not None:  # a quantile model's nowcasts: quantile and density scores
+            out += [("Quantile scores", _frame_table(obj.quantile_scores(), "Pinball loss and coverage of each quantile, by days")),
+                    ("Density scores", _frame_table(obj.density_scores(), "The skewed t's CRPS, log score and PITs, by days"))]
+        if "selected" in obj.nowcasts.columns:
+            chosen = obj.selected()
+            out.append(("Selected", Table.from_frame(chosen, "The series kept at each estimation")))
         table = obj.table()
         table.columns = [str(c) for c in table.columns]
         return [*out, ("By quarter", _frame_table(table, "Each quarter's nowcast by days from its end")),
@@ -1728,6 +1734,45 @@ def _register_nowcast_evaluation() -> None:
 
 
 _register_nowcast_evaluation()
+
+
+def _register_nowcast_models() -> None:
+    """Quantile nowcasts, targeted predictors and the mixed-frequency BVAR (pymetrix.nowcast_quantile,
+    pymetrix.nowcast_targeted, pymetrix.mfbvar)."""
+    from .mfbvar import FittedMixedFrequencyBVAR
+    from .nowcast_quantile import FittedQuantileBridge, QuantileNowcast
+    from .nowcast_targeted import FittedTargetedPredictors
+
+    @register_view(FittedQuantileBridge)
+    def _(obj: FittedQuantileBridge) -> list[Section]:
+        return [("Summary", obj.summary()), *_provenance(obj)]
+
+    @register_view(QuantileNowcast)
+    def _(obj: QuantileNowcast) -> list[Section]:
+        risk = obj.at_risk()
+        return [("Summary", obj.summary()), *_figure(obj.plot),
+                ("Growth at risk", _frame_table(risk, "Growth at risk (5%), expected shortfall and median, from the skewed t")),
+                ("Density", _frame_table(obj.density().to_frame(), f"The skewed-t density of {obj.skewt.index[-1]}"))]
+
+    @register_view(FittedTargetedPredictors)
+    def _(obj: FittedTargetedPredictors) -> list[Section]:
+        model = obj.model.summary() if hasattr(obj.model, "summary") else None
+        return [("Summary", obj.summary()), *([("Model", model)] if model is not None else []), *_provenance(obj)]
+
+    @register_view(FittedMixedFrequencyBVAR)
+    def _(obj: FittedMixedFrequencyBVAR) -> list[Section]:
+        out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot)]
+        for name in obj.spec.quarterly:
+            draws = obj.predictive_draws(name)
+            if draws.shape[1]:
+                density = obj.nowcast_density(variable=name)
+                out.append((f"Nowcast {name}" if len(obj.spec.quarterly) > 1 else "Nowcast",
+                            _frame_table(density.to_frame(), f"{name}: posterior predictive mean, standard deviation and 90% interval")))
+            out.append((f"Monthly {name}", _frame_table(obj.monthly(name), f"{name} by month (posterior mean and 90% band)")))
+        return [*out, ("Covariance", _frame_table(obj.sigma, "Posterior mean of the error covariance")), *_provenance(obj)]
+
+
+_register_nowcast_models()
 
 
 def _register_realtime() -> None:

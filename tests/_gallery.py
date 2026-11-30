@@ -352,6 +352,36 @@ def _refresh():
     return nowcast_refresh(spec, store, day="2025-03-15")
 
 
+def _quantile_bridge():
+    """A quantile bridge equation on the small monthly and quarterly example."""
+    from pymetrix import QuantileBridge
+
+    monthly, quarterly = _monthly_quarterly()
+    return QuantileBridge("gy ~ gr + pmi").fit(quarterly.select(span=("2010Q1", "2018Q4")), monthly.select(span=("2010-01", "2019-01")))
+
+
+def _quantile_nowcast():
+    monthly, quarterly = _monthly_quarterly()
+    q, m = quarterly.select(span=("2010Q1", "2018Q4")), monthly.select(span=("2010-01", "2019-01"))
+    return _quantile_bridge().nowcast_quantiles(q, m)
+
+
+def _targeted():
+    from pymetrix import TargetedPredictors
+
+    monthly, quarterly = _monthly_quarterly()
+    return TargetedPredictors("gy", ("gr", "pmi"), threshold=0.0, model="bridge").fit(quarterly.select(span=("2010Q1", "2018Q4")), monthly)
+
+
+def _mfbvar():
+    """A small mixed-frequency BVAR: two monthly series and a quarterly one, few draws."""
+    from pymetrix import MixedFrequencyBVAR
+
+    monthly, quarterly = _monthly_quarterly()
+    return MixedFrequencyBVAR(monthly=("gr", "pmi"), quarterly=("gy",), lags=1, draws=20, burn=5).fit(
+        quarterly.select(span=("2010Q1", "2018Q4")), monthly.select(span=("2010-01", "2019-02")))
+
+
 def _session_with_loops():
     from pymetrix.commands import FitEach, SelectSeries, Session
 
@@ -480,6 +510,10 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "NowcastTracking": lambda: (lambda mq: __import__("pymetrix").nowcast_tracking(
         __import__("pymetrix").DynamicFactor(monthly=["gr", "pmi"], quarterly=["gy"]), mq[1], mq[0], "gy", "2018Q4", days=(-60, 0), step=30,
         groups={"surveys": ["pmi"]}))(_monthly_quarterly()),
+    "FittedQuantileBridge": _quantile_bridge,
+    "QuantileNowcast": _quantile_nowcast,
+    "FittedTargetedPredictors": _targeted,
+    "FittedMixedFrequencyBVAR": _mfbvar,
     "Validation": lambda: _macro().validate(),
     "ndarray": lambda: np.arange(12.0).reshape(3, 4),
     "Selection": lambda: _session_with_loops()["spend"],
