@@ -2286,6 +2286,33 @@ H has a row for each variable, then one for a restricted constant or trend (case
 **Test → VECM restrictions and stability…** runs the three tests on a fitted VECM (H as text: `1 0; -1 0; 0 1; 0 -0.8`);
 a VECM's result window offers it under Next ▸.
 
+## Bootstrap bands for VARs and VECMs
+
+```python
+var.irf(20)                                                          # as before: parametric bootstrap, 500 draws, seed 0
+var.irf(20, bootstrap="wild")                                        # wild bootstrap: heteroskedastic (e.g. GARCH) errors
+var.irf(20, bootstrap=Bootstrap("block", block_length=8))            # moving blocks of residuals: dependent errors
+var.irf(20, bootstrap=Bootstrap("residual", bias_correct=True))      # Kilian's bootstrap-after-bootstrap
+var.irf(20, bootstrap=Bootstrap("wild", design="fixed", interval="hall", workers=4))
+var.fevd(20, bootstrap="residual", alpha=0.32).bands_table("dy")     # 68% bands for the variance shares
+var.historical_decomposition(draws=200, bootstrap="wild")
+vecm.irf(20, bootstrap=Bootstrap("wild", draws=499))                 # rebuilt and re-estimated with its rank held
+irf.bootstrap                                                        # the procedure, draws used, failures, explosive draws
+```
+
+`Bootstrap(kind, draws=, block_length=, wild_dist=, seed=, bias_correct=, workers=, design=, block_type=, interval=,
+explosive=)`: a `draws` or `seed` left at None is the method's own, so `var.irf(20, draws=200, bootstrap="wild")` draws
+200 times. The residual bootstrap assumes independent errors; the wild bootstrap (each period's residuals times a
+random sign, Mammen's weight or a normal draw) keeps heteroskedasticity; blocks (Jentsch and Lunsford's length,
+round(5.03 T^(1/4)), unless given) keep dependence over time; pairs resample whole observations. The recursive design
+builds each series from its first values; the fixed design keeps the lagged data. Kilian's correction estimates the
+lag coefficients' bias by a first bootstrap, removes it (scaled down until the VAR is stable) and draws from the
+corrected VAR. Hall's bands reflect the draws' quantiles about the estimate. A failed re-estimation is replaced by
+another draw and counted; explosive draws are counted and kept (or redrawn: `explosive="redraw"`). The report is also in
+the result's provenance (`irf.provenance.method["bootstrap"]`), its table's notes and its Bootstrap tab. In the app
+the Impulse responses…, Variance decomposition… and Historical decomposition… dialogs have a Bootstrap group under
+Advanced. See [docs/design/bootstrap.md](design/bootstrap.md) for which kinds suit which model.
+
 ## More unit-root tests
 
 ```python

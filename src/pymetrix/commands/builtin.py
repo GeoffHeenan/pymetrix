@@ -1871,6 +1871,11 @@ class ImpulseResponse(Command):
     sign restrictions the response shown is the pointwise median of the accepted rotations, which need not come
     from any single one, and the bands describe the identified set as well as sampling uncertainty. A stationary
     VAR's responses die out; a VECM's responses are of levels, and permanent shocks have lasting effects.
+
+    The Bootstrap group (Advanced) chooses another bootstrap for a VAR's or VECM's bands: residual, wild (for
+    heteroskedastic errors), block (for dependent errors), parametric or, for VARs, pairs; Kilian's bias correction
+    and the fixed design for VARs; percentile or Hall's bands. A VECM is rebuilt with its rank held. The result's
+    Bootstrap tab gives the procedure, the draws used and any failures.
     """
 
     maturity: ClassVar[str] = "stable"
@@ -1895,7 +1900,7 @@ class ImpulseResponse(Command):
         ("Heatmap", "every response to every shock by horizon, coloured on a scale symmetric about zero"),
     )
 
-    topics: ClassVar[tuple[str, ...]] = ('var', 'structural-var', 'large-and-switching-vars')
+    topics: ClassVar[tuple[str, ...]] = ('var', 'structural-var', 'large-and-switching-vars', 'bootstrap-bands')
 
     var: Annotated[str, Widget("object", source="FittedVAR,FittedVECM,FittedBVARSV,FittedMSVAR,FittedQuantileVAR")]
     periods: Annotated[int, Widget("number", min=1, max=400,
@@ -2089,6 +2094,9 @@ class VarianceDecomposition(Command):
     (0: none); a quantile VAR those of its quantile system with the covariance of its quantile residuals (Ando,
     Greenwood-Nimmo and Shin's quantile connectedness, orthogonalised). All three are recursive in the VAR's order:
     choose Cholesky with Ordering empty.
+
+    A point-identified VAR's shares get Coverage bands from a bootstrap when the Bootstrap group (Advanced) names a
+    kind: residual, wild, block, parametric or pairs, with Draws draws (0: 500) and Seed.
     """
 
     maturity: ClassVar[str] = "stable"
@@ -2109,7 +2117,7 @@ class VarianceDecomposition(Command):
         ("fevd.table(variable)", "the variable's shares by horizon, for use in code"),
     )
 
-    topics: ClassVar[tuple[str, ...]] = ('var', 'structural-var', 'large-and-switching-vars')
+    topics: ClassVar[tuple[str, ...]] = ('var', 'structural-var', 'large-and-switching-vars', 'bootstrap-bands')
 
     var: Annotated[str, Widget("object", source="FittedVAR,FittedVECM,FittedBVARSV,FittedMSVAR,FittedQuantileVAR")]
     periods: Annotated[int, Widget("number", min=1, max=400, help="forecast horizons decomposed, 1 to this; long enough for the shares to settle")] = 20
@@ -2236,9 +2244,12 @@ class HistoricalDecomposition(Command):
     Draws gives Coverage bands over draws of its parameters from the estimates' asymptotic normal distribution, the
     regime path held fixed (the bands leave out the uncertainty about the regimes).
     Both are recursive in the VAR's order (Cholesky, Ordering empty), and their parts add up to the data exactly.
+
+    The Bootstrap group (Advanced) replaces a point-identified VAR's parametric bootstrap by a residual, wild, block or
+    pairs bootstrap, with Kilian's bias correction, the fixed design or Hall's bands as options.
     """
 
-    topics: ClassVar[tuple[str, ...]] = ('var', 'structural-var', 'large-and-switching-vars')
+    topics: ClassVar[tuple[str, ...]] = ('var', 'structural-var', 'large-and-switching-vars', 'bootstrap-bands')
 
     var: Annotated[str, Widget("object", source="FittedVAR,FittedVECM,FittedPanelVAR,ProxySVAR,FittedBVARSV,FittedMSVAR")]
     scheme: Annotated[Literal["Cholesky", "LongRun", "SignRestrictions", "MaxShare", "News"],

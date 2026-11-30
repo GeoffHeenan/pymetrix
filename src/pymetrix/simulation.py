@@ -35,7 +35,8 @@ __all__ = ["Bootstrap", "MonteCarlo", "MonteCarloResult"]
 
 @dataclass(frozen=True)
 class Bootstrap:
-    """Bootstrap settings for the methods that take them: residual, wild or block resampling."""
+    """Bootstrap settings for the methods that take them: residual, wild or block resampling. The bands of VARs and
+    VECMs take ``pymetrix.Bootstrap`` (``pymetrix.bootstrap``), which reads one of these too (``reps`` as its draws)."""
 
     kind: Literal["residual", "wild", "block"] = "residual"
     reps: int = 999

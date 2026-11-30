@@ -4,6 +4,27 @@
 
 ### New
 
+- **Bootstrap bands for VARs and VECMs (`Bootstrap`, `bootstrap=`).** One settings object for the bands' draws,
+  accepted by `FittedVAR.irf`, `girf`, `fevd` and `historical_decomposition` and `FittedVECM.irf`:
+  `Bootstrap(kind="residual" | "wild" | "block" | "parametric" | "pairs", draws=, block_length=, wild_dist="rademacher" |
+  "mammen" | "normal", seed=, bias_correct=, workers=, design="recursive" | "fixed", block_type="moving" | "stationary",
+  interval="percentile" | "hall", explosive="keep" | "redraw")`, or a kind's name (`bootstrap="wild"`). The wild
+  bootstrap (Gonçalves and Kilian 2004) for heteroskedastic errors, moving blocks (centred by position) and stationary
+  blocks for dependent ones, Kilian's (1998) bootstrap-after-bootstrap bias correction, the fixed design, Hall's
+  intervals; a VECM is rebuilt with its rank, relations and deterministic terms held and re-estimated with the same
+  rank (residual, wild, block or parametric). The errors are drawn first from one seeded stream, so `workers=n` (the
+  re-estimations in processes) gives the same bands. Failed fits are redrawn and counted, explosive draws counted
+  (kept, or redrawn with `explosive="redraw"`). Every banded result carries a `BootstrapReport` (`irf.bootstrap`: the
+  procedure, draws requested and used, failures, explosive draws, how they were handled, a VECM's rank held in each
+  draw), in its provenance (`provenance.method["bootstrap"]`), its table's notes and a Bootstrap tab. A VAR's variance
+  decomposition gets bands for the first time (`fevd(20, bootstrap="residual")`). The defaults are unchanged: with
+  `bootstrap=None` a VAR's bands are its parametric bootstrap's and a VECM's its residual bootstrap's, bit for bit
+  (tested). The residual bootstrap's draws equal a hand-written recursive-design loop to 1e-12; 90% bands cover 84%
+  (residual) and 83% (wild) of the true responses in a Monte Carlo on a stable VAR with T = 100, and under GARCH errors
+  the wild bootstrap covers 73% where the residual one covers 68%. Impulse responses…,
+  Variance decomposition… and Historical decomposition… have a Bootstrap group under Advanced (kind, block length,
+  wild weights, bias correction, design, band type); a help topic; the design note `docs/design/bootstrap.md`.
+  `IRF`, `FEVD` and `Decomposition` gain `bootstrap` (and IRF and FEVD `provenance`) as their last fields.
 - **Specification sensitivity (`specification_grid`).** Does a result survive another sample, lag order,
   deterministic terms, cointegration rank, identification, set of controls or estimator? `specification_grid(base,
   data, vary={...}, quantity=...)` refits an `Equation`, `VAR`, `VECM` or `LocalProjection` (or a fitted one, with its

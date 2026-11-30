@@ -414,12 +414,20 @@ blocking you, say so: that is how priorities get set.
   (foreign variables, world aggregates) with weights fixed over time; draws of linked entities are for
   backward-looking models, without coefficient draws or GARCH errors; not yet: time-varying weights, and checks,
   steady states and first-order solutions of the linked model as a whole (they are for one time series).
+- **Bootstrap bands** (`bootstrap=Bootstrap(...)`, [design note](design/bootstrap.md)) are for least-squares and
+  restricted VARs (`irf`, `girf`, `fevd`, `historical_decomposition`) and VECMs (`irf` only: a VECM's variance and
+  historical decompositions have no bands). Local projections and single equations, MS-VARs (still drawn from the
+  estimates' asymptotic distribution), proxy SVARs (their own moving-block bootstrap), panel and Bayesian VARs do not
+  take it yet. Intervals are percentile or Hall's: no studentised intervals (they need a bootstrap inside each draw for
+  responses) and no joint (sup-t) bands. Kilian's correction adjusts the lag coefficients, not the intercepts, and the
+  point estimate stays the least-squares one. Monte Carlo coverage of 90% percentile bands on a small VAR (T = 100) is
+  about 84%, the usual shortfall of percentile intervals in short samples.
 - **Historical decompositions** are for VARs, Bayesian VARs, VECMs, panel VARs, proxy SVARs, BVAR-SVs and MS-VARs (not
   quantile VARs or DSGE-VARs, below and above); bands come from a Bayesian VAR's or BVAR-SV's posterior draws, a
   sign-identified set, a panel VAR's coefficient draws (with the residual covariance held at its estimate, as its
   impulse-response bands do), a proxy SVAR's moving-block bootstrap, an MS-VAR's draws from its estimates'
-  asymptotic distribution or a point-identified VAR's parametric bootstrap (Gaussian shocks, as its responses' bands;
-  no residual or wild bootstrap); a VECM's have no bands. A panel VAR's are
+  asymptotic distribution or a point-identified VAR's bootstrap (parametric by default, as its responses' bands;
+  residual, wild, block or pairs with `bootstrap=`); a VECM's have no bands. A panel VAR's are
   entity by entity (the result window shows one entity, chosen in the dialog or by `hd.select(entity)`, not with a
   picker in the window); its fixed effects are the entities' means of the data less the lags' effect, not estimated by
   GMM themselves. A proxy SVAR's other shocks are shown together, not one by one.

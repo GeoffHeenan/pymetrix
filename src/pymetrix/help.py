@@ -1506,6 +1506,25 @@ add_topic("var", "Vector autoregressions", """
     identification scheme (Cholesky ordering, long-run restrictions) to give shocks
     an economic meaning.
     """, ("Kilian, L. and Lütkepohl, H. (2017). Structural Vector Autoregressive Analysis. doi:10.1017/9781108164818",), ("cointegration",))
+add_topic("bootstrap-bands", "Bootstrap bands for VARs and VECMs", """
+    A VAR's or VECM's impulse responses, variance decompositions and historical decompositions get their bands from a
+    bootstrap: new samples are drawn from the fitted model, the model is estimated again on each, and the spread of
+    the re-estimated responses gives the band. How the samples are drawn matters. Resampling the residuals (the
+    residual bootstrap) assumes independent errors with one variance; the wild bootstrap multiplies each period's
+    residuals by a random sign or weight, which keeps heteroskedasticity of unknown form such as GARCH; block
+    bootstraps draw runs of consecutive residuals, for errors that are dependent over time; the parametric bootstrap
+    draws normal errors. The recursive design builds each series again from its first values, so it carries the
+    small-sample bias of the estimates; the fixed design keeps the lagged data. Near a unit root least squares
+    understates persistence, and Kilian's bootstrap-after-bootstrap removes the estimated bias before drawing. A VECM is
+    rebuilt with its cointegrating rank held, so every draw is cointegrated as the estimate is. Percentile bands are the
+    draws' quantiles; Hall's reflect them about the estimate. The result says what was done: the procedure, the draws
+    used, the fits that failed and the draws that were explosive.
+    """, ("Kilian, L. (1998). Small-sample confidence intervals for impulse response functions. Review of Economics and Statistics 80(2), 218-230. doi:10.1162/003465398557465",
+          "Gonçalves, S. and Kilian, L. (2004). Bootstrapping autoregressions with conditional heteroskedasticity of unknown form. Journal of Econometrics 123(1), 89-120. doi:10.1016/j.jeconom.2003.10.030",
+          "Brüggemann, R., Jentsch, C. and Trenkler, C. (2016). Inference in VARs with conditional heteroskedasticity of unknown form. Journal of Econometrics 191(1), 69-85. doi:10.1016/j.jeconom.2015.10.004",
+          "Cavaliere, G., Rahbek, A. and Taylor, A. M. R. (2012). Bootstrap determination of the co-integration rank in vector autoregressive models. Econometrica 80(4), 1721-1740. doi:10.3982/ECTA9099",
+          "Künsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. Annals of Statistics 17(3), 1217-1241. doi:10.1214/aos/1176347265",
+          "Politis, D. N. and Romano, J. P. (1994). The stationary bootstrap. Journal of the American Statistical Association 89(428), 1303-1313. doi:10.1080/01621459.1994.10476870"), ("var", "cointegration"))
 add_topic("staggered-did", "Staggered difference-in-differences", """
     When units adopt a policy at different times, the usual two-way fixed effects regression compares later adopters
     with units already treated. If effects change over time those comparisons are biased, and their weights can even
