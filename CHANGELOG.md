@@ -20,13 +20,15 @@ models without masks, and `nowcast_backtest`'s outturn (`"latest"`).
   `mixed_logit`: effects on the choice probabilities at `at=` profiles (all alternatives, or one with `alternative=`),
   discrete changes (`change=`), predictive margins (`predict=True`), `contrast=True` and `atmeans=`, with delta-method
   standard errors (the mixed logit's over its simulated probabilities). Without profiles the numbers are
-  `clogit_effects`' (to 1e-12). Estimate → Choice model margins…, and a next step after the three fits.
+  `clogit_effects`' (to 1e-12). Estimate → Microeconometrics → Choice model margins…, and a next step after the three
+  fits.
 - **Discrete changes after the nested and mixed logits:** `marginal_effects(dummy=..., changes=...)`, as
   `clogit_effects` gives them.
 - **The Hausman–McFadden test of IIA (`hausman_mcfadden`)** after `choice_logit`: the model refitted without the named
   alternatives and Hausman's quadratic form, with a generalised inverse (reported) where the covariance difference is
-  not positive definite, as Stata's `hausman`. A `TestResult`; Estimate → Choice model IIA test…, and a next step. On
-  Greene and Hensher's mode choice data without air: 29.4977 on 2 df, equal to statsmodels' `spec_hausman`.
+  not positive definite, as Stata's `hausman`. A `TestResult`; Estimate → Microeconometrics → Choice model IIA test
+  (Hausman-McFadden)…, and a next step. On Greene and Hensher's mode choice data without air: 29.4977 on 2 df, equal
+  to statsmodels' `spec_hausman`.
 - **Predictions for new choice data:** `FittedNestedLogit.predict(data)` and `FittedMixedLogit.predict(data)`, the
   mixed logit remaking the fit's draws or new ones from `seed=`.
 - **Scrambled Halton and Sobol draws for the mixed logit:** `draw_type="scrambled_halton"` or `"sobol"`
@@ -56,7 +58,7 @@ models without masks, and `nowcast_backtest`'s outturn (`"latest"`).
 - **Interventions with ARIMA errors and transfer functions.** `SARIMA(..., interventions=[...])` (Interventions on the
   Seasonal ARIMA dialog), whose forecasts extend them; `TransferFunction` with `Transfer(input, num, den, delay)`, by
   exact maximum likelihood: the effect path, long-run gains, half-lives, the counterfactual, and forecasts that carry
-  the effect as it unwinds. Estimate → Time series → Transfer function; Forecast takes it.
+  the effect as it unwinds. Estimate → Time series → Transfer function (intervention model)…; Forecast takes it.
 
 ### Nowcasting
 
@@ -123,11 +125,11 @@ models without masks, and `nowcast_backtest`'s outturn (`"latest"`).
   models chosen by BIC, AIC or Hannan-Quinn. Options: `t_pval`, the diagnostics (Breusch-Godfrey's F and ARCH by
   default; Jarque-Bera, White, Breusch-Pagan, RESET) and their level, terms to keep, the criterion, the most paths; a
   diagnostic the general model fails is dropped with a warning. `GetsSelection` holds the final fit, every path's
-  deletions and the terminal models. Estimate → Model selection → General to specific, and Next from a fitted
+  deletions and the terminal models. Estimate → Model selection → General to specific (GETS)…, and Next from a fitted
   equation.
 - **Indicator saturation (`isat`)**: impulse (IIS) and step (SIS) indicators for every date, selected by GETS in
   blocks; the retained outliers and breaks, a figure, and the final equation with `pulse("date")` and `step("date")`
-  terms. Estimate → Model selection → Indicator saturation.
+  terms. Estimate → Model selection → Indicator saturation (outliers and breaks)….
 
 ### Bootstrap
 
@@ -171,9 +173,9 @@ models without masks, and `nowcast_backtest`'s outturn (`"latest"`).
   analysis… and Release calendar from a table…; Data → Transform gains Apply transformation codes…. Each records its
   API call, so the code replays to the same result (tested), with Next ▸ steps between them and display names and
   icons. The bridge equation and MIDAS dialogs gain Masked periods under Advanced.
-- **Dialogs for the other new tools:** Generalised impulse responses…, Choice model margins…, Choice model IIA test…,
-  Specification sensitivity…, General to specific, Indicator saturation, Transfer function, Bootstrap intervals…, and
-  the Bootstrap groups; see each entry above.
+- **Dialogs for the other new tools:** Generalised impulse responses…, Choice model margins…, Choice model IIA test
+  (Hausman-McFadden)…, Specification sensitivity…, General to specific, Indicator saturation, Transfer function,
+  Bootstrap intervals…, and the Bootstrap groups; see each entry above.
 - **How do I… pages:** Nowcast GDP (the data as known on a day, a block factor model, the band, the news, and growth
   at risk); estimate the effect of a policy change like a VAT increase (page 17); check whether a result survives
   other specifications (page 18).
