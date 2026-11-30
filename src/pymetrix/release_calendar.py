@@ -233,7 +233,12 @@ class ReleaseCalendar:
             t = t[t["date"] <= _day(last)]
         return sorted(set(t["date"]))
 
-    def to_frame(self) -> pd.DataFrame:
+    def to_frame(self, view: str | None = None) -> pd.DataFrame:
+        """The release dates (series, period, date, release), or the table of the window's ``view``."""
+        if view is not None:
+            from .views import _views_to_frame
+
+            return _views_to_frame(self, view)
         return self.table.copy()
 
     def summary(self) -> Table:

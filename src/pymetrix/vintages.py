@@ -170,7 +170,12 @@ class VintageTable:
         out = out * factor_value * (scale if scale is not None else 1.0)
         return VintageTable(self.variable, out, f"{self.source}; {how}" if self.source else how, self.retrieved)
 
-    def to_frame(self) -> pd.DataFrame:
+    def to_frame(self, view: str | None = None) -> pd.DataFrame:
+        """The vintages (rows: periods; columns: vintage dates as text), or the table of the window's ``view``."""
+        if view is not None:
+            from .views import _views_to_frame
+
+            return _views_to_frame(self, view)
         frame = self.values.copy()
         frame.columns = [str(c.date()) for c in frame.columns]
         frame.index = frame.index.astype(str)
