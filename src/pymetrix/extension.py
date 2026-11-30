@@ -1,4 +1,4 @@
-"""The extension API (1.11): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
+"""The extension API (1.12): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
 
 A plugin registers its calls, dialogs, results' views, help, report templates, example datasets, workspace, menu and
 panels through this module alone, so pymetrix can change its internals without breaking plugins:
@@ -130,6 +130,11 @@ _PUBLIC = {
     "TranslationOutcome": ("pymetrix.translation", "Outcome"),  # one statement translated: status, reason, ops
     "TranslationPanelSpec": ("pymetrix.translation", "PanelSpec"),  # what a language's translation panel shows
     "translation_panel": ("pymetrix.translation", "translation_panel"),  # AppPanel(..., translation_panel(spec))
+    # 1.12: renames that convert a value (renamed_arguments(alpha=("coverage", complement))), and migrations written
+    # from the same renames
+    "renamed_call": ("pymetrix._api", "renamed_call"),  # renamed_call("prefix:name", 1, old="new"): a call's migration
+    "renamed_fields": ("pymetrix.commands.registry", "renamed_fields"),  # renamed_fields("prefix:dialog", 1, old="new")
+    "complement": ("pymetrix._api", "complement"),  # 1 - x (a coverage as a size, and back), for a converting rename
 }
 
 __all__ = ["STABLE", "AppInterface", "AppPanel", "ExampleDataset", "MenuLayout", "ReportNote", "Workspace", *_PUBLIC]

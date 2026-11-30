@@ -142,6 +142,21 @@ def migration(command_id: str, from_version: int):
     return decorate
 
 
+def renamed_fields(command_id: str, from_version: int, **renames: Any) -> Migration:
+    """Register the migration of a dialog whose fields were renamed at schema ``from_version + 1``: ``old="new"``, or
+    ``old=("new", convert)`` when the value changes too (``level=("alpha", percent_complement)``). Steps saved before
+    open under the new names, silently. Returns the migration."""
+    from .._api import _split, rename_values
+
+    for rename in renames.values():
+        _split(rename)
+
+    def migrate(saved: dict[str, Any]) -> dict[str, Any]:
+        return rename_values(saved, renames)
+
+    return migration(command_id, from_version)(migrate)
+
+
 def upgrade(command_id: str, version: int, saved: dict[str, Any]) -> dict[str, Any]:
     """The fields of a step saved at ``version``, migrated to the installed command's schema and checked."""
     info = COMMAND_IDS.get(command_id)

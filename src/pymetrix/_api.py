@@ -18,7 +18,8 @@ from .errors import SpecificationError
 if TYPE_CHECKING:
     from .calls import Call
 
-__all__ = ["API_CALLS", "CallSpec", "Recorder", "api", "call_migration", "recording", "renamed_arguments"]
+__all__ = ["API_CALLS", "CallSpec", "Recorder", "api", "call_migration", "complement", "percent_complement", "recording", "rename_values",
+           "renamed_arguments", "renamed_call"]
 
 _CALL_ID = re.compile(r"^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
 
@@ -146,30 +147,102 @@ class _BothNames(SpecificationError, TypeError):
     """An argument given by both its old and its new name: a SpecificationError, and still the TypeError it was."""
 
 
-def renamed_arguments(**renames: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Accept keyword arguments by their old names (old=new), with a DeprecationWarning; both names at once raise a
-    SpecificationError (also a TypeError). Put it above ``@api``, so
-    the call is recorded under the new names; saved calls with the old names need a ``call_migration``. For a
-    settings class, wrap its ``__init__`` and add the old field names to ``codec.FIELD_ALIASES``."""
+def complement(x: Any) -> Any:
+    """``1 - x``, rounded to 12 places so that ``alpha=0.05`` is ``coverage=0.95`` exactly (and back): the conversion
+    between a band's coverage and a test's size. ``None`` stays ``None``."""
+    return None if x is None else round(1 - float(x), 12)
+
+
+complement.formula = "1 - {old}"  # type: ignore[attr-defined]
+
+
+def percent_complement(x: Any) -> Any:
+    """``1 - x/100``: a coverage given in per cent (``'95'``) as a size (``0.05``)."""
+    return None if x is None or x == "" else round(1 - float(x) / 100, 12)
+
+
+percent_complement.formula = "1 - {old}/100"  # type: ignore[attr-defined]
+
+
+def _split(rename: Any) -> tuple[str, Callable[[Any], Any] | None]:
+    if isinstance(rename, str):
+        return rename, None
+    if not (isinstance(rename, tuple) and len(rename) == 2 and isinstance(rename[0], str) and callable(rename[1])):
+        raise SpecificationError(f"a rename is 'new' or ('new', convert), not {rename!r}")
+    return rename[0], rename[1]
+
+
+def _formula(convert: Callable[[Any], Any], old: str, new: str) -> str:
+    text = getattr(convert, "formula", None) or f"{getattr(convert, '__name__', 'convert')}({{old}})"
+    return f"{new} = {text.format(old=old, new=new)}"
+
+
+def rename_values(values: Mapping[str, Any], renames: Mapping[str, Any]) -> dict[str, Any]:
+    """``values`` (saved settings, a recorded call's arguments, a dialog step's fields) with each old name renamed,
+    and its value converted where the rename says how: ``{"alpha": 0.05}`` under ``alpha=("coverage", complement)``
+    is ``{"coverage": 0.95}``. A value saved under both names keeps the new one. No warning: saved files are not
+    the user's code."""
+    out = dict(values)
+    for old, rename in renames.items():
+        if old in out:
+            new, convert = _split(rename)
+            value = out.pop(old)
+            if new not in out:
+                out[new] = convert(value) if convert is not None else value
+    return out
+
+
+def renamed_arguments(**renames: Any) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Accept keyword arguments by their old names (``old="new"``), with a DeprecationWarning; both names at once raise
+    a SpecificationError (also a TypeError). ``old=("new", convert)`` also converts the value on the way through
+    (``alpha=("coverage", complement)``: ``alpha=0.05`` is ``coverage=0.95``), and the warning names the conversion.
+    The wrapper records its renames in ``__renamed__`` (``{old: new or (new, convert)}``, merged with those of a
+    function it wraps). Put it above ``@api``, so the call is recorded under the new names; saved calls with the old
+    names need a ``call_migration`` (``renamed_call`` writes one from the same renames). For a settings class, wrap its
+    ``__init__`` and add the old field names to ``codec.FIELD_ALIASES``."""
+    for rename in renames.values():
+        _split(rename)
 
     def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
         name = fn.__qualname__.removesuffix(".__init__")  # Scenario(), FittedVAR.proxy_svar()
 
         @functools.wraps(fn)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
-            for old, new in renames.items():
+            for old, rename in renames.items():
                 if old in kwargs:
                     import warnings
 
+                    new, convert = _split(rename)
                     if new in kwargs:
                         raise _BothNames(f"{name}() got both {old!r} and {new!r}; {old!r} is now called {new!r}")
-                    warnings.warn(f"argument {old!r} of {name}() is now called {new!r}", DeprecationWarning, stacklevel=2)
-                    kwargs[new] = kwargs.pop(old)
+                    value = kwargs.pop(old)
+                    if convert is None:
+                        warnings.warn(f"argument {old!r} of {name}() is now called {new!r}", DeprecationWarning, stacklevel=2)
+                        kwargs[new] = value
+                    else:
+                        kwargs[new] = convert(value)
+                        warnings.warn(f"argument {old!r} of {name}() is now called {new!r}, with {_formula(convert, old, new)}: "
+                                      f"{old}={value!r} is {new}={kwargs[new]!r}", DeprecationWarning, stacklevel=2)
             return fn(*args, **kwargs)
 
+        wrapper.__renamed__ = {**getattr(fn, "__renamed__", {}), **renames}  # type: ignore[attr-defined]
         return wrapper
 
     return decorate
+
+
+def renamed_call(call_id: str, from_version: int, **renames: Any) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """Register the ``call_migration`` of a call whose arguments were renamed at ``from_version + 1``, from the same
+    renames as its ``renamed_arguments`` (``old="new"`` or ``old=("new", convert)``): a call saved before replays with
+    the new names and converted values. Returns the migration."""
+    for rename in renames.values():
+        _split(rename)
+
+    def migrate(arguments: dict[str, Any]) -> dict[str, Any]:
+        return rename_values(arguments, renames)
+
+    migrate.__name__ = f"_renamed_{from_version}"
+    return call_migration(call_id, from_version)(migrate)
 
 
 # -- recording --------------------------------------------------------------------------------------------------------

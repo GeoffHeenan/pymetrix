@@ -33,7 +33,7 @@ from typing import Any
 from .errors import NotFoundError, PluginUnavailable
 from ._version import __version__
 
-API = "1.11"  # 1.1 (additive): the app's workspaces, menus and panels; results' stage and next steps; 1.2: report templates, example datasets;
+API = "1.12"  # 1.1 (additive): the app's workspaces, menus and panels; results' stage and next steps; 1.2: report templates, example datasets;
 # 1.3: session observers (pymetrix.commands.events) and project attachments; 1.4: migration, call_migration and
 # renamed_arguments, for renaming a call's arguments or a dialog's fields; 1.5: who acted (SessionEvent.actor, Actor); 1.6: report notes
 # (ReportNote: a line per reported result, under the plugin's heading); 1.7 (additive): AppInterface.open_demo(name), a panel
@@ -44,6 +44,8 @@ API = "1.11"  # 1.1 (additive): the app's workspaces, menus and panels; results'
 # a plugin that translates EViews programs
 # 1.11 (additive): pymetrix.translation, the translation framework (a stable module), and its main names in
 # pymetrix.extension (Translation, TranslationReport, TranslationOutcome, TranslationPanelSpec, translation_panel)
+# 1.12 (additive): renamed_arguments(old=(new, convert)) converts a value as it renames it, and records __renamed__;
+# renamed_call and renamed_fields write a call's or a dialog's migration from the same renames; complement (1 - x)
 SUPPORTED_APIS = ("1",)  # the current major version and, once there is one, the previous
 GROUPS = ("methods", "systems", "models", "variances", "tests", "filters", "seasonal", "solvers", "io", "views", "commands", "courses",
           "workspaces", "menus", "panels", "report_templates", "datasets", "observers", "report_notes")

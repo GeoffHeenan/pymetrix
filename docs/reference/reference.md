@@ -902,7 +902,7 @@ Passed to a call (`Equation(...).fit(data, method=GMM(...))`) or chosen in a dia
 | `ParticleFilter` | class | `ParticleFilter(loglike, loglike_path, filtered, quantiles, ess, resampled, particles, order, proposal='bootstrap', observables=(), seed=None, provenance=None, smoothed=None, smoothed_quantiles=None, smoothed_shocks=None, smooth_paths=0)` | pymetrix | A particle filter's result: see the module docstring. |
 | `PlannedError` | class | `PlannedError()` | pymetrix | A feature that is planned but not built yet. |
 | `plugin_table` | function | `plugin_table()` | pymetrix | Installed plugins, their status and what they provide, as a ``Table``. |
-| `PluginInfo` | class | `PluginInfo(name, version, api='1.11', requires=<factory>, license='', maintainer='', description='', install='')` | pymetrix | Who provides a set of extensions, what they need, and under which licence. |
+| `PluginInfo` | class | `PluginInfo(name, version, api='1.12', requires=<factory>, license='', maintainer='', description='', install='')` | pymetrix | Who provides a set of extensions, what they need, and under which licence. |
 | `PointEstimate` | class | `PointEstimate(names, values, cov=None, aliases=None)` | PyMetrix; uses `scipy.stats.norm.ppf` | PointEstimate(names: 'tuple[str, ...]', values: 'np.ndarray', cov: 'np.ndarray \| None' = None, aliases: 'Mapping[str, str] \| None' = None) |
 | `Poisson` | class | `Poisson()` | pymetrix | Poisson() |
 | `PooledMeanGroup` | class | `PooledMeanGroup(y_name, x_names, theta, theta_cov, phi, short_run, mg_theta, mg_theta_cov, loglike=0.0, lags=1, nobs=0)` | PyMetrix; uses `scipy.stats.chi2.sf` | The pooled mean group: a common long run, unit-specific adjustment and short run. |
@@ -1145,7 +1145,7 @@ Every function or class of statsmodels, SciPy, linearmodels, arch and scikit-lea
 |---|---|
 | `xgboost.XGBRegressor` | XGBoost (estimation methods) |
 
-## 6. Extension API 1.11 (`pymetrix.extension`)
+## 6. Extension API 1.12 (`pymetrix.extension`)
 
 What a plugin imports from pymetrix besides the stable modules (`pymetrix.extension.STABLE`), under names that stay put as pymetrix changes (docs/design/plugins.md). *Defined in* is where each name lives now; a plugin never imports it from there.
 
@@ -1161,6 +1161,7 @@ What a plugin imports from pymetrix besides the stable modules (`pymetrix.extens
 | `check_cancelled` | function | `check_cancelled()` | `pymetrix.progress.check` | Stop the running step here if Cancel was pressed. |
 | `Command` | class | `Command()` | `pymetrix.commands.registry.Command` | Base class for commands. Subclasses are dataclasses registered with ``@command``. |
 | `command` | function | `command(menu, id=None)` | `pymetrix.commands.registry.command` | Register a command class under a menu path such as ``"Estimate/Equation..."`` (``None``: not in the menus, but saved in projects and replayed). ``id`` (or the class's ``command_id``) fixes its identifier in projects; the default is ``plugin:snake_name``. |
+| `complement` | function | `complement(x)` | `pymetrix._api.complement` | ``1 - x``, rounded to 12 places so that ``alpha=0.05`` is ``coverage=0.95`` exactly (and back): the conversion between a band's coverage and a test's size. ``None`` stays ``None``. |
 | `Diagnostic` | class | `Diagnostic(line, column, message, severity='error', length=1)` | `pymetrix.models.source.Diagnostic` | A problem in the text: where it is (line and column from 1), what it is, and how bad. |
 | `eviews_blank_comments` | function | `eviews_blank_comments(text)` | `pymetrix.models.eviews._blank` | Comments (``'`` to the end of the line, outside double quotes) replaced by spaces: positions stay. |
 | `eviews_statements` | function | `eviews_statements(clean)` | `pymetrix.models.eviews._statements` | Each statement and its offset; a line ending in `` _`` continues on the next (same length: offsets stay). |
@@ -1183,13 +1184,15 @@ What a plugin imports from pymetrix besides the stable modules (`pymetrix.extens
 | `numerical_hessian` | function | `numerical_hessian(f, x)` | `pymetrix.estimation.numdiff.hessian` | Central-difference Hessian of a scalar function. |
 | `parse_eviews_expression` | function | `parse_eviews_expression(text, base, vectors, comparison=False)` | `pymetrix.models.eviews._parse` | One EViews expression as a tree of nodes whose offsets are ``base`` plus the text's own; ``vectors`` are the coefficient vectors (``{"c"}`` at least); ``comparison`` lets the whole be a comparison. ``_Refused`` where it does not read. |
 | `plugin_context` | function | `plugin_context(info)` | `pymetrix.plugins.plugin_context` | Registrations inside the block belong to ``info``. |
-| `PluginInfo` | class | `PluginInfo(name, version, api='1.11', requires=<factory>, license='', maintainer='', description='', install='')` | `pymetrix.plugins.PluginInfo` | Who provides a set of extensions, what they need, and under which licence. |
+| `PluginInfo` | class | `PluginInfo(name, version, api='1.12', requires=<factory>, license='', maintainer='', description='', install='')` | `pymetrix.plugins.PluginInfo` | Who provides a set of extensions, what they need, and under which licence. |
 | `point_estimate` | function | `point_estimate(names, values, cov=None, aliases=None)` | `pymetrix.estimation.params.point` |  |
 | `random_number_generator` | function | `random_number_generator(seed=None, name=None)` | `pymetrix._random.generator` | A NumPy ``Generator`` from ``seed`` (an integer, a sequence of them, a ``SeedSequence`` or None), with the bit generator chosen by ``set_random_generator`` (or ``name``). A Generator is returned as it is. With the default ``"pcg64"`` this is exactly ``np.ra… |
 | `Ref` | class | `Ref(name)` | `pymetrix.codec.Ref` | A reference to an object by its name in a session (a dataset, a fitted equation...), not a copy of it. |
 | `register` | function | `register(group, obj=None, name=None, label=None, kind=None, requires=None, preset=None, plugin=None)` | `pymetrix.plugins.register` | Register ``obj`` in ``group``; usable as a decorator (``@register("filters")``). |
 | `register_view` | function | `register_view(fn=None, plugin=None)` | `pymetrix.views.register_view` | Register ``fn(obj) -> [(title, Table), ...]``: the tabs of an object window for result type ``cls``. |
-| `renamed_arguments` | function | `renamed_arguments(**renames)` | `pymetrix._api.renamed_arguments` | Accept keyword arguments by their old names (old=new), with a DeprecationWarning; both names at once raise a SpecificationError (also a TypeError). Put it above ``@api``, so the call is recorded under the new names; saved calls with the old names need a ``c… |
+| `renamed_arguments` | function | `renamed_arguments(**renames)` | `pymetrix._api.renamed_arguments` | Accept keyword arguments by their old names (``old="new"``), with a DeprecationWarning; both names at once raise a SpecificationError (also a TypeError). ``old=("new", convert)`` also converts the value on the way through (``alpha=("coverage", complement)``… |
+| `renamed_call` | function | `renamed_call(call_id, from_version, **renames)` | `pymetrix._api.renamed_call` | Register the ``call_migration`` of a call whose arguments were renamed at ``from_version + 1``, from the same renames as its ``renamed_arguments`` (``old="new"`` or ``old=("new", convert)``): a call saved before replays with the new names and converted valu… |
+| `renamed_fields` | function | `renamed_fields(command_id, from_version, **renames)` | `pymetrix.commands.registry.renamed_fields` | Register the migration of a dialog whose fields were renamed at schema ``from_version + 1``: ``old="new"``, or ``old=("new", convert)`` when the value changes too (``level=("alpha", percent_complement)``). Steps saved before open under the new names, silent… |
 | `render_eviews_expression` | function | `render_eviews_expression(node, scalars=(), frequency=None, data=False, seeds=None)` | `pymetrix.models.eviews._render` | A parsed expression (``_parse``) as pymetrix's text, as ``convert_expression`` writes it; ``_Refused`` (with the place) where it does not translate. Public as ``pymetrix.extension.render_eviews_expression``. ``data``: an expression for data work (the data's… |
 | `report_progress` | function | `report_progress(fraction=None, message='')` | `pymetrix.progress.report` | How far the running step is (0 to 1) and, optionally, what it is doing; stops it if Cancel was pressed. |
 | `ReportNote` | class | `ReportNote(name, heading, note)` | `pymetrix.extension.ReportNote` | A line about each result a report exports (extension API 1.6): ``note(session, name)`` returns the line for the result called ``name``, or None for none. The lines go under ``heading``, before the appendix. |
