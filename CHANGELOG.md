@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)
 
 ### Changed results
