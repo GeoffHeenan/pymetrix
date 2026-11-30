@@ -67,6 +67,9 @@ _ALIASES = {"span": "sample", "samples": "sample", "lag": "lags", "orderings": "
 _DETERMINISTIC = {"n": "none", "c": "constant", "ct": "constant and trend", "cs": "constant and seasonals",
                   "cts": "constant, trend and seasonals"}
 _MAX_SPECIFICATIONS = 5000
+_NAMES = {"equation": "equation", "var": "VAR", "vecm": "VECM", "lp": "local projection"}
+_APPLIES = {"deterministic": ("equation", "var", "vecm"), "rank": ("vecm",), "identification": ("var", "vecm"),
+            "method": ("equation", "var", "lp")}
 
 
 # --- what each fit is reduced to --------------------------------------------------------------------------
@@ -1099,10 +1102,12 @@ def specification_grid(base: Any, data: Any, vary: Mapping[str, Any] | None = No
         choices = {d: tuple(v if not isinstance(v, (list, dict)) else repr(v) for v in vals) for d, vals in zip(dims, lists)}
     if len(cells) > _MAX_SPECIFICATIONS:
         raise SpecificationError(f"{len(cells)} specifications: more than {_MAX_SPECIFICATIONS}; vary fewer dimensions or choices")
-    for d in dims:
-        if d in DIMENSIONS or d in [f.name for f in fields(b.spec) if f.init]:
-            continue
-        _apply_one(_Variant(b.kind, b.spec, None, None, None), d, None, data)  # an unknown dimension fails now, once
+    for d in dims:  # a dimension the model does not have fails now, once, not in every specification
+        allowed = _APPLIES.get(d)
+        if allowed is not None and b.kind not in allowed:
+            raise SpecificationError(f"{d} cannot be varied for a {_NAMES[b.kind]}: it applies to {', '.join(_NAMES[k] for k in allowed)}")
+        if d not in DIMENSIONS and d not in [f.name for f in fields(b.spec) if f.init]:
+            _apply_one(_Variant(b.kind, b.spec, None, None, None), d, None, data)
     labels = [tuple(_label(d, v, b) for d, v in cell) for cell in cells]
     base_labels = tuple(_label(d, _base_value(d, b), b) for d in dims)
     base_row = next((i for i, lab in enumerate(labels) if lab == base_labels), None)
