@@ -1,0 +1,14 @@
+{"realtime_start":"1776-07-04","realtime_end":"9999-12-31","observation_start":"1600-01-01","observation_end":"9999-12-31","units":"lin","output_type":1,"file_type":"json","order_by":"observation_date","sort_order":"asc","count":12,"offset":0,"limit":100000,"observations":[
+{"realtime_start":"2019-04-26","realtime_end":"2019-05-29","date":"2019-01-01","value":"18900.0"},
+{"realtime_start":"2019-05-30","realtime_end":"2019-06-26","date":"2019-01-01","value":"18920.0"},
+{"realtime_start":"2019-06-27","realtime_end":"2019-07-25","date":"2019-01-01","value":"18930.0"},
+{"realtime_start":"2019-07-26","realtime_end":"9999-12-31","date":"2019-01-01","value":"18950.0"},
+{"realtime_start":"2019-07-26","realtime_end":"2019-08-28","date":"2019-04-01","value":"19020.0"},
+{"realtime_start":"2019-08-29","realtime_end":"2019-09-25","date":"2019-04-01","value":"19030.0"},
+{"realtime_start":"2019-09-26","realtime_end":"9999-12-31","date":"2019-04-01","value":"19035.0"},
+{"realtime_start":"2019-10-30","realtime_end":"2019-11-26","date":"2019-07-01","value":"19120.0"},
+{"realtime_start":"2019-11-27","realtime_end":"2019-12-19","date":"2019-07-01","value":"19125.0"},
+{"realtime_start":"2019-12-20","realtime_end":"9999-12-31","date":"2019-07-01","value":"19122.0"},
+{"realtime_start":"2020-01-30","realtime_end":"2020-02-26","date":"2019-10-01","value":"19220.0"},
+{"realtime_start":"2020-02-27","realtime_end":"9999-12-31","date":"2019-10-01","value":"19230.0"}
+]}

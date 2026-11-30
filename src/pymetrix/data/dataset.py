@@ -1177,12 +1177,12 @@ class Dataset:
         return self.frame[names_].notna().all(axis=1)
 
     @api("pymetrix:dataset.as_of")
-    def as_of(self, when: Any, lags: Mapping[str, int] | None = None) -> Dataset:
+    def as_of(self, when: Any, lags: Mapping[str, int] | None = None, calendar: Any = None) -> Dataset:
         """The data as known on ``when``: values not yet published (period end plus each series' ``release_lag``
-        days) removed. See ``pymetrix.nowcast``."""
+        days, or the release dates of a ``ReleaseCalendar``) removed. See ``pymetrix.nowcast``."""
         from ..nowcast import as_of
 
-        return as_of(self, when, lags)
+        return as_of(self, when, lags, calendar)
 
     @api("pymetrix:dataset.ragged_edge")
     def ragged_edge(self, when: Any = None, lags: Mapping[str, int] | None = None) -> Table:

@@ -182,7 +182,7 @@ def _fit(spec: Any, low: Dataset, high: Dataset) -> Any:
 @api("pymetrix:nowcast_tracking")
 def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, quarter: Any, days: tuple[int, int] = (-180, 30),
                      step: int = 7, groups: Mapping[str, Sequence[str]] | None = None, reestimate: Any = "once",
-                     lags: Mapping[str, int] | None = None, label: str = "") -> NowcastTracking:
+                     lags: Mapping[str, int] | None = None, label: str = "", calendar: Any = None) -> NowcastTracking:
     """Follow the nowcast of ``variable`` for ``quarter`` from ``days[0]`` to ``days[1]`` days around the quarter's end,
     every ``step`` days (stopping when the quarter's figure comes out), from the data as known on each day.
 
@@ -191,12 +191,14 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
     ``nowcast_backtest``. ``groups``: names for sets of series, e.g. {"surveys": ["pmi"], "real": ["gr", "gip"]}, whose
     news is added up; series in no group stand alone. ``reestimate``: "once" (on the first day; the default, so every
     change is news), on the first day of each "quarter" or "year", "each" day, or a number of days. ``lags``:
-    publication lags, as for ``as_of``.
+    publication lags, as for ``as_of``. ``calendar``: a ``ReleaseCalendar``, the actual release dates (as for
+    ``as_of``); series in no group then have their news added up by the release they come out in (the Employment
+    Situation's payrolls, unemployment and hours together), and with ``step=0`` the days are the calendar's release
+    days in the window instead of a fixed grid.
 
     The parts of each day's change (news by figure, revisions, re-estimation) add up to the change exactly."""
     from .metadata import Provenance
-    from .nowcast import as_of
-    from .nowcast_backtest import _REESTIMATE, _reestimate_text
+    from .nowcast_backtest import _REESTIMATE, _calendar_text, _Known, _reestimate_text
 
     if variable not in low.names:
         raise SpecificationError(f"no series {variable!r} in the quarterly data")
@@ -208,10 +210,20 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
     spec = _model(model, variable)
     group_of = _group_of(groups)
     lags = {**_inherited_lags(high, None), **_inherited_lags(low, None), **dict(lags or {})} or None
-    dates = [_quarter_end(q) + pd.Timedelta(days=d) for d in _offsets(days, int(step))]
+    if calendar is not None:
+        resolved = calendar.for_data(high).for_data(low)
+        group_of = {**{s: resolved.release_of(s) for s in [*high.names, *low.names] if s in set(resolved.series)}, **group_of}
+    if int(step) == 0:
+        if calendar is None:
+            raise SpecificationError("step=0 means the release days of a calendar: give calendar=")
+        first_day, last_day = _quarter_end(q) + pd.Timedelta(days=int(days[0])), _quarter_end(q) + pd.Timedelta(days=int(days[1]))
+        dates = [first_day, *[d for d in calendar.release_days(first_day, last_day) if d > first_day]]
+    else:
+        dates = [_quarter_end(q) + pd.Timedelta(days=d) for d in _offsets(days, int(step))]
+    at = _Known(lags, calendar)
     known = []
     for day in dates:  # only the days before the quarter's figure is out
-        lo = as_of(low, day, lags)
+        lo = at(low, low, day)[0]
         last = lo.frame[variable].last_valid_index()
         if last is not None and pd.Period(str(last), freq="Q") >= q:
             break
@@ -222,7 +234,7 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
     rows, news_rows = [], []
     fitted, previous_key, value = None, None, np.nan
     for k, (day, new) in enumerate(zip(known, flags)):
-        lo, hi = as_of(low, day, lags), as_of(high, day, lags)
+        lo, hi, _ = at(low, high, day)
         key = _information(lo, hi)
         row = {"date": day, "stage": _stage(day, q)}
         parts = {"news": 0.0, REVISIONS: 0.0, REESTIMATION: 0.0} if spec.is_factor else {NEW_DATA: 0.0, REESTIMATION: 0.0}
@@ -272,7 +284,8 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
         data_vintages={n: d.variables[n].vintage for d in (low, high) for n in d.names if n in d.variables},
         spec={"what": what, "target": variable, "quarter": str(q), "days": [int(days[0]), int(days[1])], "step": int(step),
               "reestimate": _reestimate_text(spec, reestimate), "groups": {g: list(v) for g, v in (groups or {}).items()},
-              "publication lags": dict(lags) if lags else "each series' release_lag"},
+              "publication lags": dict(lags) if lags else "each series' release_lag",
+              **({"release calendar": _calendar_text(calendar)} if calendar is not None else {})},
         method={"type": "nowcast tracking: news chained between days (data as known on each day, not revised)" if spec.is_factor
                 else "nowcast tracking: changes split into new data and re-estimation", "estimations": int(sum(flags)) if spec.refits else 0},
         sample=(str(known[0].date()), str(known[-1].date())), nobs=len(path), dropped=len(dates) - len(known), package_version=__version__,

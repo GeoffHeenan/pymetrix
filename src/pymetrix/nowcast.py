@@ -68,14 +68,25 @@ def _time_index(data: Dataset) -> pd.PeriodIndex:
     return index
 
 
-def as_of(data: Dataset, when: Any, lags: Mapping[str, int] | None = None) -> Dataset:
+def as_of(data: Dataset, when: Any, lags: Mapping[str, int] | None = None, calendar: Any = None) -> Dataset:
     """The data as known on ``when``: values published later (period end plus ``release_lag`` days) removed.
-    ``lags`` overrides series' publication lags; series without one count as published when the period ends."""
+    ``lags`` overrides series' publication lags; series without one count as published when the period ends.
+
+    ``calendar``, a ``ReleaseCalendar``, gives the actual release dates instead: a value is known from the day the
+    calendar says it was published. Series and periods the calendar does not list keep the lag rule; a series made
+    from others (``with_series``) takes the latest date of the series its formula names."""
     index = _time_index(data)
     day = _day(when)
     frame = data.frame.copy()
+    if calendar is not None:
+        calendar = calendar.for_data(data)
+        listed = set(calendar.series)
     for name, lag in _lags(data, lags).items():
-        frame.loc[_published(index, lag) > day, name] = np.nan
+        if calendar is not None and name in listed:
+            published = calendar.published(name, index, fallback=lag)
+        else:
+            published = _published(index, lag)
+        frame.loc[published > day, name] = np.nan
     from .data import Dataset
 
     return Dataset(frame, data.axes, data.variables, data.flags, data.meta)

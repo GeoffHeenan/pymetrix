@@ -1,0 +1,429 @@
+"""Real-time data: every vintage of a series, and how its figures were revised.
+
+    gdp = read_vintages("GDPC1")                         # every ALFRED vintage (needs a FRED API key)
+    gdp = read_vintages("GDPC1", vintages=["2020-01-30", "2021-07-29"])   # the data as they stood on those days
+    gdp.values                                           # rows: reference periods; columns: vintage dates
+    gdp.as_of("2020-02-15")                              # the series as it stood that day
+    gdp.first_release(), gdp.latest(), gdp.triangle()    # first estimates, latest, each release by number
+    revision_analysis(gdp.transform("400*dlog"))         # revisions by release, news against noise (Mankiw-Shapiro)
+    nowcast_backtest(..., vintages={"y": gdp})           # real-time evaluation: each day's vintage
+
+A vintage table holds what was published when: its columns are the days the series was published or revised (ALFRED's
+vintage dates), each the series as it stood from that day. A figure's first release is its value in the first vintage
+that has it; its k-th release is its value in the k-th vintage that has it; its latest, the value in the last vintage.
+
+ALFRED (the St. Louis Fed's archive of FRED data) is read through FRED's web service, ``fred/series/observations``
+with ``realtime_start``, ``realtime_end`` and ``output_type=1`` (each value with the period of real time it held),
+which needs an API key (free from FRED): ``FRED_API_KEY`` in the environment or ``pymetrix.connectors.set_api_key``.
+The key is never kept in results, provenance or messages. Reading one vintage (``fred://GDPC1?vintage=...``) needs
+none.
+
+Revision analysis follows Mankiw and Shapiro (1986) and Aruoba (2008): with ``r = final - first`` the revision,
+"news" says the first release is an efficient forecast of the final value, so ``r`` is unrelated to the first release
+(``r = a + b*first + e``, a = b = 0); "noise" says the first release is the final value measured with error, so ``r``
+is unrelated to the final value (``r = a + b*final + e``, a = b = 0). Each is tested by OLS with an F test.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.parse
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import pandas as pd
+
+from ._api import api
+from .errors import PyMetrixError, SpecificationError
+from .output import Table
+
+if TYPE_CHECKING:
+    from .data import Dataset
+
+__all__ = ["RevisionAnalysis", "VintageError", "VintageTable", "read_vintages", "revision_analysis"]
+
+ALFRED_API = "https://api.stlouisfed.org/fred/series/observations"
+EARLIEST, LATEST = "1776-07-04", "9999-12-31"  # ALFRED's whole real-time range
+PAGE = 100000  # FRED's largest page of observations
+
+
+class VintageError(PyMetrixError, ValueError):
+    """Vintages that cannot be read or used as asked (no API key, no vintage before a day, a table of another series)."""
+
+
+def _day(when: Any) -> pd.Timestamp:
+    return pd.Timestamp(str(when)).normalize()
+
+
+@dataclass(frozen=True, eq=False)
+class VintageTable:
+    """A series' vintages: ``values`` has a row per reference period (a period index) and a column per vintage date
+    (the day that vintage was published), each column the series as it stood from that day to the next vintage.
+    ``source`` says where it came from; ``retrieved`` when."""
+
+    variable: str
+    values: pd.DataFrame
+    source: str = ""
+    retrieved: str = ""
+
+    def __post_init__(self) -> None:
+        frame = self.values.copy()
+        if not isinstance(frame.index, pd.PeriodIndex):
+            frame.index = pd.PeriodIndex([pd.Period(str(p)) for p in frame.index])
+        frame.columns = pd.DatetimeIndex(pd.to_datetime([str(c) for c in frame.columns])).normalize()
+        frame = frame.astype(float).sort_index().sort_index(axis=1)
+        frame = frame.loc[:, ~frame.columns.duplicated(keep="last")]
+        frame.index.name, frame.columns.name = "period", "vintage"
+        object.__setattr__(self, "values", frame)
+
+    @classmethod
+    def from_datasets(cls, vintages: Mapping[Any, Dataset], variable: str, source: str = "datasets") -> VintageTable:
+        """From datasets of the same series as published on several days: {vintage date: dataset}."""
+        columns = {}
+        for when, data in vintages.items():
+            if variable not in data.names:
+                raise VintageError(f"the vintage of {when} has no series {variable!r}")
+            columns[_day(when)] = data.frame[variable].astype(float)
+        return cls(variable, pd.DataFrame(columns), source)
+
+    # -- the vintages ----------------------------------------------------------------------------------------------
+
+    @property
+    def vintage_dates(self) -> list[pd.Timestamp]:
+        return list(self.values.columns)
+
+    @property
+    def periods(self) -> pd.PeriodIndex:
+        return pd.PeriodIndex(self.values.index)
+
+    def vintage_on(self, when: Any) -> pd.Timestamp | None:
+        """The date of the vintage in force on ``when`` (the latest published on or before it); None if none was."""
+        day = _day(when)
+        dates = [d for d in self.values.columns if d <= day]
+        return dates[-1] if dates else None
+
+    def as_of(self, when: Any) -> pd.Series:
+        """The series as it stood on ``when``: the latest vintage published on or before that day (all missing if none
+        was)."""
+        used = self.vintage_on(when)
+        if used is None:
+            return pd.Series(np.nan, index=self.values.index, name=self.variable)
+        return self.values[used].rename(self.variable)
+
+    def release(self, k: int) -> pd.Series:
+        """Each period's ``k``-th release (1: the first): its value in the k-th vintage that has a value for it."""
+        if int(k) < 1:
+            raise SpecificationError("releases are numbered from 1 (the first)")
+        return self.triangle(int(k)).get(int(k), pd.Series(np.nan, index=self.values.index)).rename(f"release {int(k)}")
+
+    def first_release(self) -> pd.Series:
+        """Each period's first published value."""
+        return self.release(1).rename("first release")
+
+    def first_release_dates(self) -> pd.Series:
+        """The day each period's first value was published (the first vintage that has it)."""
+        has = self.values.notna().to_numpy()
+        dates = np.array(self.values.columns, dtype="datetime64[ns]")
+        out = [dates[np.argmax(row)] if row.any() else np.datetime64("NaT") for row in has]
+        return pd.Series(pd.DatetimeIndex(out), index=self.values.index, name="first release date")
+
+    def latest(self) -> pd.Series:
+        """Each period's value in the latest vintage that has it."""
+        return self.values.ffill(axis=1).iloc[:, -1].rename("latest") if self.values.shape[1] else pd.Series(dtype=float)
+
+    def triangle(self, releases: int | None = None) -> pd.DataFrame:
+        """The revision triangle: a row per period, a column per release number (1: first, 2: second...), each the
+        period's value in that vintage that has it. ``releases``: the most to keep."""
+        values = self.values.to_numpy(float)
+        rows = []
+        for row in values:
+            seen = row[np.isfinite(row)]
+            rows.append(seen[:releases] if releases else seen)
+        width = max((len(r) for r in rows), default=0)
+        out = np.full((len(rows), width), np.nan)
+        for i, r in enumerate(rows):
+            out[i, :len(r)] = r
+        return pd.DataFrame(out, index=self.values.index, columns=pd.Index(range(1, width + 1), name="release"))
+
+    def revisions(self, final: Any = "latest") -> pd.Series:
+        """Each period's total revision: its ``final`` value (``"latest"``, or a release number) less its first release."""
+        last = self.latest() if final == "latest" else self.release(int(final))
+        return (last - self.first_release()).rename("revision")
+
+    def transform(self, how: str, scale: float | None = None) -> VintageTable:
+        """Each vintage transformed alike, within the vintage: ``"dlog"`` (log difference), ``"pch"`` (percent change),
+        ``"d"`` (difference), or ``"400*dlog"``-style with a factor in front; ``scale`` multiplies the result."""
+        factor, _, kind = how.replace(" ", "").rpartition("*")
+        factor_value = float(factor) if factor else 1.0
+        v = self.values
+        if kind == "dlog":
+            out = np.log(v).diff()
+        elif kind == "pch":
+            out = 100 * v.pct_change(fill_method=None)
+        elif kind == "d":
+            out = v.diff()
+        else:
+            raise SpecificationError(f"transform is dlog, pch or d (with a factor, e.g. 400*dlog), not {how!r}")
+        out = out * factor_value * (scale if scale is not None else 1.0)
+        return VintageTable(self.variable, out, f"{self.source}; {how}" if self.source else how, self.retrieved)
+
+    def to_frame(self) -> pd.DataFrame:
+        frame = self.values.copy()
+        frame.columns = [str(c.date()) for c in frame.columns]
+        frame.index = frame.index.astype(str)
+        return frame
+
+    def to_dataset(self, when: Any = None) -> Dataset:
+        """The series as a dataset: as of ``when`` (default: the latest vintage)."""
+        from .data import Dataset
+        from .metadata import Variable, Vintage
+
+        used = self.vintage_on(when) if when is not None else (self.values.columns[-1] if self.values.shape[1] else None)
+        if used is None:
+            raise VintageError(f"no vintage of {self.variable} was published by {when}")
+        series = self.values[used].rename(self.variable)
+        frame = series.to_frame()
+        frame.index.name = "time"
+        var = Variable(self.variable, source=self.source, vintage=Vintage(used.date()))
+        return Dataset.from_frame(frame, variables={self.variable: var})
+
+    def summary(self) -> Table:
+        first = self.first_release_dates()
+        periods = self.values.index
+        notes = [f"{self.variable}: {len(periods)} periods ({periods[0]} to {periods[-1]}), {self.values.shape[1]} vintages "
+                 f"({self.vintage_dates[0].date()} to {self.vintage_dates[-1].date()})" if len(periods) and self.values.shape[1] else self.variable]
+        if self.source:
+            notes.append(f"Source: {self.source}")
+        tail = self.triangle(4).tail(8)
+        frame = pd.concat([tail, self.latest().reindex(tail.index).rename("latest"),
+                           first.reindex(tail.index).dt.strftime("%Y-%m-%d").rename("first published")], axis=1)
+        frame.columns = [f"release {c}" if isinstance(c, (int, np.integer)) else c for c in frame.columns]
+        frame.index = frame.index.astype(str)
+        return Table.from_frame(frame, title=f"Vintages of {self.variable} (latest periods)", notes=notes)
+
+    def plot(self, periods: int = 24) -> Any:
+        """The revision triangle of the last ``periods`` periods: each release less the first, by release number."""
+        from .figures import Figure, Heatmap, Panel
+
+        tri = self.triangle().tail(int(periods))
+        revised = tri.sub(tri[1], axis=0) if 1 in tri.columns else tri
+        revised.index = revised.index.astype(str)
+        revised.columns = [str(c) for c in revised.columns]
+        return Figure((Panel((Heatmap(revised, label="revision from the first release"),), xlabel="release",
+                             ylabel="period"),), title=f"{self.variable}: revisions by release")
+
+    def __repr__(self) -> str:
+        return f"<VintageTable {self.variable}: {self.values.shape[0]} periods, {self.values.shape[1]} vintages>"
+
+    def _repr_html_(self) -> str:
+        return self.summary()._repr_html_()
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# ALFRED
+
+
+def _alfred_key(api_key: str | None) -> str:
+    from .connectors import api_key as stored
+
+    key = api_key or stored("fred")
+    if not key:
+        raise VintageError("reading ALFRED's vintages needs a FRED API key (free, from fred.stlouisfed.org/docs/api/api_key.html): set "
+                           "FRED_API_KEY or call pymetrix.connectors.set_api_key('fred', ...). Reading one vintage "
+                           "(fred://GDPC1?vintage=2020-01-30) needs none.")
+    return key
+
+
+def _fetch(url: str) -> dict[str, Any]:
+    from .connectors import redact
+    from .ext import connectors as transport
+
+    try:
+        payload = json.loads(transport._get(url))  # looked up when called: tests answer from recorded responses
+    except ConnectionError as exc:
+        raise VintageError(f"ALFRED could not be read: {redact(str(exc))}".replace(url, redact(url))) from None
+    if "error_message" in payload:
+        raise VintageError(f"FRED: {payload['error_message']}")
+    return payload
+
+
+@api("pymetrix:read_vintages")
+def read_vintages(series: str, vintages: Sequence[Any] | None = None, start: Any = None, end: Any = None,
+                  api_key: str | None = None) -> VintageTable:
+    """Every ALFRED vintage of FRED series ``series`` (e.g. "GDPC1"), or the data as they stood on each day of
+    ``vintages``: a ``VintageTable`` with a row per period and a column per vintage date. ``start`` and ``end``
+    (periods) keep the periods between them. Needs a FRED API key (``FRED_API_KEY``, ``set_api_key``, or ``api_key``,
+    which is used for the request only and never kept)."""
+    from .ext.connectors import _from_dates, _ident
+
+    sid = str(series).strip().upper()
+    if not sid:
+        raise SpecificationError("give a FRED series ID, e.g. GDPC1")
+    key = _alfred_key(api_key)
+    chosen = sorted({_day(v) for v in vintages}) if vintages else []
+    window = (str(chosen[0].date()), str(chosen[-1].date())) if chosen else (EARLIEST, LATEST)
+    rows: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        query = {"series_id": sid, "realtime_start": window[0], "realtime_end": window[1], "output_type": 1, "file_type": "json",
+                 "limit": PAGE, "offset": offset, "api_key": key}
+        payload = _fetch(f"{ALFRED_API}?{urllib.parse.urlencode(query)}")
+        found = payload.get("observations", [])
+        rows += found
+        offset += len(found)
+        if not found or offset >= int(payload.get("count", offset)):
+            break
+    if not rows:
+        raise VintageError(f"ALFRED returned no observations of {sid}")
+    obs = pd.DataFrame(rows)
+    obs["value"] = pd.to_numeric(obs["value"].replace(".", np.nan), errors="coerce")
+    dates = pd.DatetimeIndex(pd.to_datetime(sorted(set(obs["date"]))))
+    periods = _from_dates(dates)
+    period_of = dict(zip(dates.strftime("%Y-%m-%d"), periods))
+    starts = pd.to_datetime(obs["realtime_start"])
+    ends = pd.to_datetime(obs["realtime_end"].replace(LATEST, "2262-04-11"))
+    columns = chosen or sorted(set(starts))
+    table = pd.DataFrame(np.nan, index=periods, columns=pd.DatetimeIndex(columns))
+    values = np.full(table.shape, np.nan)
+    row = {p: i for i, p in enumerate(periods)}
+    cols = np.array(table.columns, dtype="datetime64[ns]")
+    for d, s, e, v in zip(obs["date"], starts, ends, obs["value"]):
+        live = (cols >= np.datetime64(s)) & (cols <= np.datetime64(e))
+        values[row[period_of[str(d)[:10]]], live] = v
+    frame = pd.DataFrame(values, index=periods, columns=table.columns)
+    if start is not None or end is not None:
+        lo = pd.Period(str(start), freq=periods.freq) if start is not None else periods[0]
+        hi = pd.Period(str(end), freq=periods.freq) if end is not None else periods[-1]
+        frame = frame.loc[(frame.index >= lo) & (frame.index <= hi)]
+    note = f"ALFRED, Federal Reserve Bank of St. Louis: {sid}" + (f", vintages of {', '.join(str(c.date()) for c in chosen)}" if chosen else ", every vintage")
+    return VintageTable(_ident(sid), frame, note, datetime.now().isoformat(timespec="seconds"))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# revision analysis
+
+
+def _ols(y: np.ndarray, x: np.ndarray) -> dict[str, float]:
+    """OLS of y on a constant and x, and the F test that both coefficients are zero."""
+    from scipy import stats
+
+    X = np.column_stack([np.ones(len(x)), x])
+    n, k = X.shape
+    beta, *_ = np.linalg.lstsq(X, y, rcond=None)
+    u = y - X @ beta
+    s2 = float(u @ u) / (n - k)
+    cov = s2 * np.linalg.inv(X.T @ X)
+    se = np.sqrt(np.diag(cov))
+    F = float(beta @ np.linalg.solve(cov, beta)) / k
+    return {"n": float(n), "constant": float(beta[0]), "constant se": float(se[0]), "slope": float(beta[1]), "slope se": float(se[1]),
+            "F": F, "p-value": float(stats.f.sf(F, k, n - k))}
+
+
+@dataclass(frozen=True, eq=False)
+class RevisionAnalysis:
+    """How a series' figures were revised: ``by_release`` (from the first release to each later one and to the final
+    value: n, mean, standard deviation, mean absolute revision, the noise-to-signal ratio and the t statistic of the
+    mean), and ``tests`` (Mankiw and Shapiro's news and noise regressions of the total revision)."""
+
+    variable: str
+    by_release: pd.DataFrame
+    tests: pd.DataFrame
+    revisions: pd.DataFrame  # by period: first release, final value and the revision
+    vintages: VintageTable
+    final: str = "latest"
+
+    def summary(self) -> Table:
+        frame = self.by_release.copy()
+        frame.index = [str(i) for i in frame.index]
+        notes = [f"{self.variable}: revisions from the first release; final value: {self.final}",
+                 "noise/signal: the standard deviation of the revision over that of the final value"]
+        news, noise = self.tests.loc["news"], self.tests.loc["noise"]
+        notes.append(f"News (revision unrelated to the first release): F = {news['F']:.3f}, p = {news['p-value']:.4f}; "
+                     f"noise (revision unrelated to the final value): F = {noise['F']:.3f}, p = {noise['p-value']:.4f}")
+        return Table.from_frame(frame, title=f"Revisions: {self.variable}", notes=notes)
+
+    def tests_table(self) -> Table:
+        return Table.from_frame(self.tests, title="News or noise (Mankiw and Shapiro 1986)",
+                                notes=["revision = constant + slope x (first release: news; final value: noise); F tests both are zero",
+                                       "rejecting news: the first release could have been improved on with what was known; rejecting noise: "
+                                       "the revisions are correlated with the final value"])
+
+    def plot(self) -> Any:
+        """The first release against the final value, and the revision triangle."""
+        from .figures import Figure, Line, Panel
+
+        r = self.revisions
+        index = pd.PeriodIndex(r.index)
+        first = Panel((Line(pd.Series(r["first release"].to_numpy(), index=index), "first release"),
+                       Line(pd.Series(r["final"].to_numpy(), index=index), f"final ({self.final})", style="--")),
+                      title=f"{self.variable}: first release and final")
+        return Figure((first, *self.vintages.plot().panels), title=f"Revisions of {self.variable}")
+
+    def __repr__(self) -> str:
+        return f"<RevisionAnalysis {self.variable}: {len(self.revisions)} periods>"
+
+    def _repr_html_(self) -> str:
+        return self.summary()._repr_html_()
+
+
+@api("pymetrix:revision_analysis")
+def revision_analysis(vintages: VintageTable, releases: int = 4, final: Any = "latest", periods: tuple[Any, Any] | None = None) -> RevisionAnalysis:
+    """Revisions of a series from its vintages: from the first release to releases 2 ... ``releases`` and to the
+    ``final`` value ("latest" or a release number), over the periods between ``periods`` (first, last); and Mankiw
+    and Shapiro's news and noise regressions of the total revision (first release to final)."""
+    if not isinstance(vintages, VintageTable):
+        raise SpecificationError(f"give a VintageTable (read_vintages), not {type(vintages).__name__}")
+    tri = vintages.triangle()
+    last = vintages.latest() if final == "latest" else vintages.release(int(final))
+    first = tri[1] if 1 in tri.columns else pd.Series(np.nan, index=tri.index)
+    keep = pd.Series(True, index=tri.index)
+    if periods is not None:
+        freq = vintages.periods.freq
+        lo = pd.Period(str(periods[0]), freq=freq) if periods[0] is not None else tri.index[0]
+        hi = pd.Period(str(periods[1]), freq=freq) if periods[1] is not None else tri.index[-1]
+        keep = (tri.index >= lo) & (tri.index <= hi)
+    rows = {}
+    targets = [(f"release {k}", tri[k]) for k in range(2, int(releases) + 1) if k in tri.columns] + [(f"final ({final})", last)]
+    for label, later in targets:
+        both = pd.concat([first, later, last], axis=1, keys=["first", "later", "last"])[keep].dropna()
+        r = both["later"] - both["first"]
+        n = len(r)
+        sd = float(r.std(ddof=1)) if n > 1 else np.nan
+        rows[label] = {"n": n, "mean": float(r.mean()) if n else np.nan, "sd": sd, "mean absolute": float(r.abs().mean()) if n else np.nan,
+                       "noise/signal": sd / float(both["later"].std(ddof=1)) if n > 1 else np.nan,
+                       "t (mean)": float(r.mean()) / (sd / np.sqrt(n)) if n > 1 and sd > 0 else np.nan}
+    by_release = pd.DataFrame.from_dict(rows, orient="index")
+    by_release.index.name = "revision to"
+    both = pd.concat([first, last], axis=1, keys=["first release", "final"])[keep].dropna()
+    both["revision"] = both["final"] - both["first release"]
+    if len(both) < 4:
+        raise VintageError(f"too few periods with a first release and a final value of {vintages.variable} ({len(both)})")
+    tests = pd.DataFrame({"news": _ols(both["revision"].to_numpy(), both["first release"].to_numpy()),
+                          "noise": _ols(both["revision"].to_numpy(), both["final"].to_numpy())}).T
+    tests.index.name = "hypothesis"
+    both.index.name = "period"
+    return RevisionAnalysis(vintages.variable, by_release, tests, both, vintages, str(final))
+
+
+def vintage_for(tables: Mapping[str, VintageTable], when: Any) -> dict[str, pd.Timestamp | None]:
+    """The vintage date in force on ``when`` for each series."""
+    return {name: t.vintage_on(when) for name, t in tables.items()}
+
+
+def as_tables(vintages: Any) -> dict[str, VintageTable]:
+    """{series: VintageTable} from one table (named by its ``variable``) or a dict of them."""
+    if vintages is None:
+        return {}
+    if isinstance(vintages, VintageTable):
+        return {vintages.variable: vintages}
+    if isinstance(vintages, Mapping):
+        out = {}
+        for name, table in vintages.items():
+            if not isinstance(table, VintageTable):
+                raise SpecificationError(f"the vintages of {name} are a VintageTable (read_vintages), not {type(table).__name__}")
+            out[str(name)] = table
+        return out
+    raise SpecificationError(f"vintages is a VintageTable or a dict of them by series, not {type(vintages).__name__}")
