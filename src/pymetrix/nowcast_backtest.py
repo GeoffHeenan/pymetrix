@@ -59,7 +59,13 @@ class NowcastBacktestError(PyMetrixError, ValueError):
 # models: what to fit once, and how to nowcast with it on each day's data
 
 
-def _as_quarterly(values: Any) -> pd.Series:
+def _as_quarterly(values: Any) -> pd.Series | pd.DataFrame:
+    if isinstance(values, pd.DataFrame):  # a nowcast with its quantiles or the series it selected: column "nowcast" and more
+        index = values.index if isinstance(values.index, pd.PeriodIndex) else pd.PeriodIndex([pd.Period(str(i), freq="Q") for i in values.index])
+        if index.freqstr[0] != "Q":
+            index = index.asfreq("Q")
+        out = values.set_axis(index)
+        return out[~out.index.duplicated(keep="last")]
     series = pd.Series(values).astype(float)
     index = series.index
     if not isinstance(index, pd.PeriodIndex):
@@ -112,7 +118,24 @@ class _Model:
         known = low.frame[self.variable].last_valid_index() if self.variable in low.names else None
         if known is not None and known >= through:
             return pd.Series(dtype=float)
-        return _as_quarterly(fitted.nowcast(low, high, through=str(through)))
+        if callable(getattr(fitted, "nowcast_quantiles", None)):  # quantile nowcasts: the median, each quantile, the skewed t
+            from .nowcast_quantile import density_columns
+
+            now = fitted.nowcast_quantiles(low, high, through=str(through))
+            frame = now.to_frame()[density_columns(now.levels)]
+            frame.insert(0, "nowcast", now.median.to_numpy(float))
+            return _with_selection(_as_quarterly(frame), fitted)
+        return _with_selection(_as_quarterly(fitted.nowcast(low, high, through=str(through))), fitted)
+
+
+def _with_selection(values: pd.Series | pd.DataFrame, fitted: Any) -> pd.Series | pd.DataFrame:
+    """The series a model with a selection step kept (``fitted.kept``, targeted predictors), beside its nowcasts."""
+    kept = getattr(fitted, "kept", None)
+    if kept is None:
+        return values
+    frame = values.to_frame("nowcast") if isinstance(values, pd.Series) else values.copy()
+    frame["selected"] = ", ".join(kept)
+    return frame
 
 
 def _model(model: Any, variable: str) -> _Model:
@@ -363,6 +386,76 @@ class NowcastBacktest:
     label: str = ""
     benchmark_label: str = ""
     provenance: Any = None
+    densities: pd.DataFrame | None = None  # quantile models: each nowcast's quantiles and skewed t (rows as nowcasts)
+
+    def _densities(self) -> pd.DataFrame:
+        if self.densities is None:
+            raise NowcastBacktestError("this backtest has no densities: backtest a QuantileBridge (or a model whose fit has "
+                                       "nowcast_quantiles) for quantile and density scores")
+        return self.densities
+
+    @property
+    def levels(self) -> tuple[float, ...]:
+        """The quantile levels of a quantile model's nowcasts (empty without densities)."""
+        if self.densities is None:
+            return ()
+        return tuple(float(c[1:]) for c in self.densities.columns if c.startswith("q"))
+
+    def density_table(self) -> pd.DataFrame:
+        """Each nowcast's scores against the actual value: the pinball loss at each quantile and their mean, and the
+        skewed t's CRPS, log score and PIT (with the date, quarter, days and stage)."""
+        from .nowcast_quantile import score_row
+
+        d = self._densities()
+        rows = []
+        for i, row in self.nowcasts.iterrows():
+            if not np.isfinite(row["actual"]):
+                continue
+            below = {f"below {q:g}": float(row["actual"] <= d.loc[i, f"q{q:g}"]) for q in self.levels}
+            rows.append({"date": row["date"], "quarter": row["quarter"], "days": int(row["days"]), "stage": row["stage"],
+                         **score_row(float(row["actual"]), d.loc[i], self.levels), **below})
+        return pd.DataFrame(rows)
+
+    def quantile_scores(self) -> pd.DataFrame:
+        """By days from the quarter's end: n, the mean pinball (quantile) loss at each quantile and their mean, and the
+        share of outturns at or below each quantile (near its level when the quantiles are calibrated)."""
+        table = self.density_table()
+        rows = {}
+        for days, g in table.groupby("days"):
+            row = {"stage": g["stage"].mode().iloc[0], "n": len(g)}
+            row.update({f"pinball {q:g}": float(g[f"pinball {q:g}"].mean()) for q in self.levels})
+            row["pinball (mean)"] = float(g["pinball (mean)"].mean())
+            row.update({f"below {q:g}": float(g[f"below {q:g}"].mean()) for q in self.levels})
+            rows[int(days)] = row
+        frame = pd.DataFrame.from_dict(rows, orient="index")
+        frame.index.name = "days"
+        return frame
+
+    def density_scores(self) -> pd.DataFrame:
+        """By days from the quarter's end: n, the mean CRPS (lower is better), mean log score (higher is better) and the
+        PITs' mean and standard deviation (0.5 and 0.29 when uniform), of the skewed-t densities."""
+        table = self.density_table()
+        rows = {}
+        for days, g in table.groupby("days"):
+            rows[int(days)] = {"stage": g["stage"].mode().iloc[0], "n": len(g), "CRPS": float(g["CRPS"].mean()),
+                               "log score": float(g["log score"].mean()), "mean PIT": float(g["PIT"].mean()),
+                               "sd PIT": float(g["PIT"].std(ddof=0))}
+        frame = pd.DataFrame.from_dict(rows, orient="index")
+        frame.index.name = "days"
+        return frame
+
+    def pit(self, days: int | None = None) -> pd.Series:
+        """The PITs of the skewed-t densities (every horizon, or those ``days`` from the quarter's end), by quarter and days."""
+        table = self.density_table()
+        if days is not None:
+            table = table[table["days"] == int(days)]
+        return pd.Series(table["PIT"].to_numpy(float), index=pd.MultiIndex.from_frame(table[["quarter", "days"]]), name="PIT")
+
+    def selected(self) -> pd.DataFrame:
+        """The series a model with a selection step (targeted predictors) kept, by the day it was estimated."""
+        if "selected" not in self.nowcasts.columns:
+            raise NowcastBacktestError("this backtest's model selects no series (targeted predictors do)")
+        return self.nowcasts.drop_duplicates("estimated")[["estimated", "selected"]].set_index("estimated")
 
     @property
     def quarters(self) -> list[str]:
@@ -551,20 +644,30 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     runs = _run(spec, low, high, known, dates, through, reestimate, int(workers), "nowcast")
     bench_runs = _run(bench, low, high, known, dates, through, "each", 1, "benchmark") if bench is not None else {}
     actual = low.frame[variable].astype(float)
-    rows = []
+    rows, extras = [], []
     for q, d, day in grid:
         values, estimated, used = runs[day]
         if q not in values.index:
             continue  # already published that day, or no nowcast of that quarter from the model
-        value = float(values[q])
+        extra = {}
+        if isinstance(values, pd.DataFrame):
+            extra = values.loc[q].to_dict()
+            value = float(extra.pop("nowcast"))
+        else:
+            value = float(values[q])
         b = float(bench_runs[day][0].get(q, np.nan)) if bench is not None else np.nan
         a = float(actual.get(q, np.nan))
         rows.append({"date": day, "quarter": q, "days": d, "stage": _stage(day, q), "nowcast": value, "benchmark": b, "actual": a,
-                     "error": a - value, "benchmark error": a - b, "estimated": estimated, "vintage": used})
+                     "error": a - value, "benchmark error": a - b, "estimated": estimated, "vintage": used,
+                     **({"selected": extra.pop("selected")} if "selected" in extra else {})})
+        extras.append(extra)
     columns = ["date", "quarter", "days", "stage", "nowcast", "benchmark", "actual", "error", "benchmark error", "estimated"]
     if tables:
         columns.append("vintage")
+    if any("selected" in r for r in rows):
+        columns.append("selected")
     frame = pd.DataFrame(rows, columns=columns)
+    densities = pd.DataFrame(extras, index=frame.index).astype(float) if any(extras) else None
     if frame.empty:
         raise NowcastBacktestError(f"the model gave no nowcast of {variable} for {first} to {last} on any day: is it already published "
                                    "on every day of the grid, or do the indicators not reach those quarters?")
@@ -586,4 +689,4 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
                 "estimations": sum(_estimation_days(dates, reestimate if spec.refits else "each"))},
         sample=(str(dates[0].date()), str(dates[-1].date())), nobs=int(frame["error"].notna().sum()), dropped=int(frame["error"].isna().sum()),
         package_version=__version__, data_fingerprint=data_fingerprint(low, [variable]) or "")
-    return NowcastBacktest(frame, variable, label, bench_label, prov)
+    return NowcastBacktest(frame, variable, label, bench_label, prov, densities)
