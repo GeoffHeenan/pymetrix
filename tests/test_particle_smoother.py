@@ -230,7 +230,7 @@ def test_the_dialog(nk):
     s.run(EstimateModel("nk", "data", estimate="rho", filter="particle", particles=200, max_iter=10, smooth_paths=20, name="fit"))
     code = s.history[-1].code
     assert "smooth_paths=20" in code and "filter='particle'" in code
-    api = model.estimate(raw, ["rho"], filter="particle", particles=200, seed=1, max_iter=10, smooth_paths=20)
+    api = model.estimate(raw, ["rho"], filter="particle", particles=200, seed=0, max_iter=10, smooth_paths=20)
     assert np.allclose(s["fit"].smoothed.frame.to_numpy(), api.smoothed.frame.to_numpy())
     namespace = dict(s.namespace) | {"nk": model, "data": raw}
     exec(code, namespace)  # noqa: S102 - the session's own script

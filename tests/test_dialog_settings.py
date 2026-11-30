@@ -141,7 +141,7 @@ def test_model_settings_reach_their_calls():
     assert advanced == {"starts": 4, "seed": 11, "workers": 2, "start": "diffuse", "presample": 4, "max_iter": 500, "growth": True,
                         "bounds": {"kappa": (0.01, 1.0)}}
     assert EstimateModel("nk")._advanced() == {}
-    assert "seed=1" in EstimateModel("nk", starts=2).to_code()  # as before: several starts are seeded
+    assert "seed=0" in EstimateModel("nk", starts=2).to_code()  # several starts are seeded (0 by default)
     assert RunMCMC("fit", scale=0.3, adapt=False, jump=0.0).to_code().endswith("scale=0.3, adapt=False, jump=0.0)")
     assert CheckIdentification("fit", at="kappa=0.2").to_code() == "identification = fit.identification(lags=4, at={'kappa': 0.2})"
     assert DataContributions("fit", data="newer").to_code() == "contributions = fit.contributions(data=newer)"

@@ -164,7 +164,7 @@ def test_steps_and_calls_saved_with_target_replay(ar1):
                       "fields": {"source": "estimated", "particles": 200, "seed": 4, "name": "post", "target": 0.7,
                                  "workers": 1}})
     assert isinstance(step, RunSMC) and step.ess_fraction == 0.7 and not hasattr(step, "target")
-    assert to_json(step)["version"] == 2 and "target" not in to_json(step)["fields"]
+    assert to_json(step)["version"] == 3 and "target" not in to_json(step)["fields"]
     s = Session()
     s.objects["estimated"] = fit
     with warnings.catch_warnings():
