@@ -40,6 +40,9 @@ __all__ = ["Bridge", "DynamicFactor", "FittedBridge", "FittedDynamicFactor", "Ne
            "ragged_edge", "realign"]
 
 
+MASK_COLUMN = "masked_period"  # the indicator a bridge equation's mask adds to its quarterly data (where: masked_period == 0)
+
+
 def _day(when: Any) -> pd.Timestamp:
     return pd.Timestamp(when if not isinstance(when, date) else when.isoformat()).normalize()
 
@@ -328,6 +331,12 @@ class Bridge:
     how: str = "mean"
     fill_lags: int = 2
     method: Any = None
+    mask: Any = None  # quarters left out of the estimation sample, e.g. {"2020Q1": "2021Q2"} (pymetrix.nowcast_masks)
+
+    def __post_init__(self) -> None:
+        from .nowcast_masks import normalise_mask
+
+        object.__setattr__(self, "mask", normalise_mask(self.mask))
 
     def _quarterly(self, low: Dataset, high: Dataset, through: Any = None) -> Dataset:
         filled = fill_edge(high, self.fill_lags, through=through) if through is not None else high
@@ -351,8 +360,17 @@ class Bridge:
         from .estimation import OLS, Equation
 
         data = self._quarterly(low, high)
-        fit = Equation(self.formula).fit(data, method=self.method or OLS(), span=span)
-        return FittedBridge(self, fit)
+        if self.mask is None:
+            return FittedBridge(self, Equation(self.formula).fit(data, method=self.method or OLS(), span=span))
+        from .data import Dataset
+        from .nowcast_masks import mask_ranges, masked_rows
+
+        hit = masked_rows(data.frame.index, mask_ranges(self.mask))
+        frame = data.frame.copy()
+        frame[MASK_COLUMN] = hit.astype(float)
+        data = Dataset.from_frame(frame, variables=data.variables)
+        fit = Equation(self.formula).fit(data, method=self.method or OLS(), span=span, where=f"{MASK_COLUMN} == 0")
+        return FittedBridge(self, fit, tuple(str(p) for p in data.frame.index[hit]))
 
 
 @dataclass(frozen=True, eq=False)
@@ -361,6 +379,7 @@ class FittedBridge:
 
     spec: Bridge
     equation: Any  # FittedEquation on the quarterly averages
+    masked: tuple[str, ...] = ()  # the quarters the mask left out of the estimation sample
 
     @property
     def provenance(self) -> Any:
@@ -435,6 +454,11 @@ class FittedBridge:
         table = self.equation.summary()
         notes = [*table.notes, f"Bridge equation: indicators averaged within quarters ({self.spec.how}); missing months "
                  f"forecast by AR({self.spec.fill_lags})"]
+        if self.spec.mask is not None:
+            from .nowcast_masks import describe_mask
+
+            notes.append(f"Masked (left out of the sample): {describe_mask(self.spec.mask)}; {len(self.masked)} quarter(s)"
+                         + (f", {self.masked[0]} to {self.masked[-1]}" if self.masked else ""))
         return Table(table.columns, table.rows, index=table.index, title=table.title, notes=notes, index_name=table.index_name)
 
     def __repr__(self) -> str:
@@ -477,6 +501,13 @@ class DynamicFactor:
     conditioned when one series starts a little earlier. ``full_sample=True`` keeps each series' whole history, from
     the first month any of them has data, and EM treats the months before a series starts as missing: what a panel
     of series with very different start dates needs.
+
+    ``mask`` sets chosen periods to missing for estimation, so EM and the Kalman filter treat them as not observed:
+    ``{"2020-03": "2021-06"}`` (a range, for every series), a list of periods, or a dict from series to either
+    (``{"gip": {"2020-03": "2020-12"}}``); a quarter is masked when any of its months is. ``outliers``: values more
+    than that many interquartile ranges (``outlier_method="iqr"``) or scaled median absolute deviations ("mad") from
+    the series' median, after the mask, are set to missing too. What was removed is in ``masked``, the summary and
+    the provenance. The same masks and rule apply to the data given to ``update``.
     """
 
     monthly: tuple[str, ...]
@@ -487,15 +518,22 @@ class DynamicFactor:
     max_iter: int = 500
     backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other statsmodels arguments; model.x for the constructor")] = field(default_factory=dict)
     full_sample: bool = False
+    mask: Any = None
+    outliers: float | None = None
+    outlier_method: str = "iqr"
 
     adapter_spec: ClassVar[AdapterSpec] = statsmodels_adapter.DYNAMIC_FACTOR_MQ
 
     def __post_init__(self) -> None:
+        from .nowcast_masks import check_outliers, normalise_mask
+
         check_backend_options(self)
         object.__setattr__(self, "monthly", tuple(self.monthly))
         object.__setattr__(self, "quarterly", tuple(self.quarterly))
         if not self.monthly:
             raise SpecificationError("give the monthly series")
+        object.__setattr__(self, "mask", normalise_mask(self.mask, [*self.monthly, *self.quarterly]))
+        check_outliers(self.outliers, self.outlier_method)
         if isinstance(self.factors, Mapping):
             blocks = {str(k): [str(b) for b in ([v] if isinstance(v, str) else v)] for k, v in self.factors.items()}
             series = [*self.monthly, *self.quarterly]
@@ -529,6 +567,25 @@ class DynamicFactor:
                                             for b, names in self.blocks.items())
 
     def _frames(self, low: Dataset | None, high: Dataset) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+        month, quarter, _ = self._inputs(low, high)
+        return month, quarter
+
+    def _inputs(self, low: Dataset | None, high: Dataset) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None]:
+        """The monthly and quarterly frames the model is given, with masked periods and outliers set to missing, and
+        the values so removed (None without a mask or an outlier rule)."""
+        month, quarter = self._sample(low, high)
+        if self.mask is None and self.outliers is None:
+            return month, quarter, None
+        from .nowcast_masks import apply_masks, mask_ranges, masked_frame
+
+        ranges = mask_ranges(self.mask, [*self.monthly, *self.quarterly])
+        rows: list[dict[str, Any]] = []
+        month = apply_masks(month, ranges, self.outliers, self.outlier_method, rows)
+        if quarter is not None:
+            quarter = apply_masks(quarter, ranges, self.outliers, self.outlier_method, rows)
+        return month, quarter, masked_frame(rows)
+
+    def _sample(self, low: Dataset | None, high: Dataset) -> tuple[pd.DataFrame, pd.DataFrame | None]:
         missing = [n for n in self.monthly if n not in high.names] + [n for n in self.quarterly if low is None or n not in low.names]
         if missing:
             raise NotFoundError(f"no series {', '.join(missing)} in the data")
@@ -553,18 +610,33 @@ class DynamicFactor:
 
         from ._capture import capture
 
-        month, quarter = self._frames(low, high)
+        month, quarter, masked = self._inputs(low, high)
         with capture() as caught, statsmodels_adapter.ADAPTER.run(self.adapter_spec, self) as run:
             model = run.call("model", DynamicFactorMQ, month, endog_quarterly=quarter, factors=self.factors,
                              factor_orders=self.factor_order, idiosyncratic_ar1=self.idiosyncratic_ar1)
             result = run.call("fit", model.fit, maxiter=self.max_iter)
         iterations = int(result.mle_retvals.get("iter", 0)) if isinstance(result.mle_retvals, dict) else 0
-        prov = with_backend(_provenance(self, high, month, quarter, caught, iterations), run.record)
-        return FittedDynamicFactor(self, result, prov)
+        prov = with_backend(_provenance(self, high, month, quarter, caught, iterations, masked), run.record)
+        return FittedDynamicFactor(self, result, prov, masked)
+
+
+def _masked_record(masked: pd.DataFrame | None) -> dict[str, Any]:
+    """The values set to missing, for provenance: {series: [[first, last, reason], ...]}, consecutive periods as one run."""
+    if masked is None:
+        return {}
+    out: dict[str, list[list[str]]] = {}
+    for row in masked.itertuples(index=False):
+        runs = out.setdefault(row.series, [])
+        p = pd.Period(row.period)
+        if runs and runs[-1][2] == row.reason and pd.Period(runs[-1][1]) + 1 == p:
+            runs[-1][1] = row.period
+        else:
+            runs.append([row.period, row.period, row.reason])
+    return {"masked": out}
 
 
 def _provenance(spec: DynamicFactor, high: Dataset, month: pd.DataFrame, quarter: pd.DataFrame | None, caught: list[str],
-                iterations: int) -> Any:
+                iterations: int, masked: pd.DataFrame | None = None) -> Any:
     from ._capture import fingerprint
     from ._version import __version__
     from .metadata import Provenance
@@ -573,7 +645,10 @@ def _provenance(spec: DynamicFactor, high: Dataset, month: pd.DataFrame, quarter
     return Provenance(
         data_vintages={n: high.variables[n].vintage for n in spec.monthly if n in high.variables},
         spec={"type": "DynamicFactor", "monthly": list(spec.monthly), "quarterly": list(spec.quarterly), "factors": spec.factors,
-              "factor_order": spec.factor_order, **({"full_sample": True} if spec.full_sample else {})},
+              "factor_order": spec.factor_order, **({"full_sample": True} if spec.full_sample else {}),
+              **({"mask": spec.mask} if spec.mask is not None else {}),
+              **({"outliers": float(spec.outliers), "outlier_method": spec.outlier_method} if spec.outliers is not None else {}),
+              **_masked_record(masked)},
         method={"type": "dynamic factor (EM, Kalman filter)", "iterations": iterations},
         sample=(str(month.index[0]), str(month.index[-1])), nobs=len(month), dropped=0, package_version=__version__,
         data_fingerprint=fingerprint(used), warnings=tuple(caught), converged=iterations < spec.max_iter,
@@ -587,6 +662,7 @@ class FittedDynamicFactor(BackendResult):
     spec: DynamicFactor
     result: Any  # statsmodels DynamicFactorMQResults
     provenance: Any = None
+    masked: pd.DataFrame | None = None  # the values set to missing (series, period, value, reason); None: no mask or outlier rule
 
     needs_backend: ClassVar[bool] = True  # nowcasts and news call statsmodels' DynamicFactorMQResults: kept when pickled; projects recompute it
 
@@ -673,16 +749,16 @@ class FittedDynamicFactor(BackendResult):
         """The same model (parameters unchanged) on newer data: for nowcasts as new figures arrive, and for news."""
         from ._capture import capture
 
-        month, quarter = self.spec._frames(low, high)
+        month, quarter, masked = self.spec._inputs(low, high)
         with capture() as caught, statsmodels_adapter.ADAPTER.run(self.spec.adapter_spec) as run:
             result = run.call("apply", self.result.apply, month, endog_quarterly=quarter)
         # the new data's sample and fingerprint; the parameters, and whether their estimation converged, are the fit's
         old = self.provenance
         iterations = int((old.method or {}).get("iterations", 0))
-        prov = with_backend(_provenance(self.spec, high, month, quarter, caught, iterations), run.record)
+        prov = with_backend(_provenance(self.spec, high, month, quarter, caught, iterations, masked), run.record)
         prov = replace(prov, method={**prov.method, "parameters": f"estimated on {old.sample[0]} to {old.sample[1]}, not re-estimated"},
                        converged=old.converged)
-        return FittedDynamicFactor(self.spec, result, prov)
+        return FittedDynamicFactor(self.spec, result, prov, masked)
 
     def news(self, previous: FittedDynamicFactor, variable: str, period: Any = None) -> News:
         """How the new figures in this model's data, compared with ``previous`` (an earlier ``update``), moved the
@@ -708,6 +784,13 @@ class FittedDynamicFactor(BackendResult):
                  + ("" if not self.provenance or self.provenance.converged else " (did not converge)")]
         if self.spec.full_sample:
             notes.append("Full sample: each series from its first month, EM treating the months before a series starts as missing")
+        if self.spec.mask is not None or self.spec.outliers is not None:
+            from .nowcast_masks import describe
+
+            notes.append(describe(self.masked, self.spec.mask))
+            if self.spec.outliers is not None:
+                notes.append(f"Outliers: values more than {float(self.spec.outliers):g} {self.spec.outlier_method.upper()}s from the "
+                             "median set to missing")
         return Table.from_frame(self.loadings, title="Factor loadings", notes=notes)
 
     def plot(self) -> Any:

@@ -41,7 +41,7 @@ def test_the_wrapped_estimators_are_found():
     assert all(hasattr(c, "adapter_spec") for c in UNREGISTERED)
 
 
-UNREGISTERED = [pymetrix.MarkovSwitching, pymetrix.ARDL]  # model specifications used from code, not listed in a registry
+UNREGISTERED = [pymetrix.MarkovSwitching, pymetrix.ARDL, pymetrix.DynamicFactor]  # model specifications used from code, not listed in a registry
 
 
 @pytest.mark.parametrize("cls", [*WRAPPED, *UNREGISTERED], ids=lambda c: c.__name__)

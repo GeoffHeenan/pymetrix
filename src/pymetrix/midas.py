@@ -66,8 +66,12 @@ class MIDAS:
     weights: Weights = "exp_almon"
     ar: int = 0
     high_lag: int = 0  # high-frequency periods missing at the end of each low-frequency period (for nowcasts)
+    mask: Any = None  # low-frequency periods left out of the estimation sample, e.g. {"2020Q1": "2021Q2"} (pymetrix.nowcast_masks)
 
     def __post_init__(self) -> None:
+        from .nowcast_masks import normalise_mask
+
+        object.__setattr__(self, "mask", normalise_mask(self.mask))
         if self.lags < 2:
             raise SpecificationError("lags must be 2 or more")
         if self.ar < 0 or self.high_lag < 0:
@@ -113,8 +117,8 @@ class MIDAS:
         target, names, _ = self._parts()
         used = pd.concat([fitted.resid + fitted.fitted, *[high[n] for n in names]], axis=1)
         converged = fitted.provenance.converged if fitted.provenance is not None else None
-        prov = provenance_for(self, low, [target], fitted.resid.index, used, caught, {"type": "MIDAS", "weights": self.weights}, converged,
-                              span=span)
+        method = {"type": "MIDAS", "weights": self.weights, **({"mask": self.mask} if self.mask is not None else {})}
+        prov = provenance_for(self, low, [target], fitted.resid.index, used, caught, method, converged, span=span)
         vintages = {**prov.data_vintages, **{n: high.variables[n].vintage for n in names if n in high.variables}}  # indicators too
         return replace(fitted, provenance=replace(prov, data_vintages=vintages))
 
@@ -127,6 +131,10 @@ class MIDAS:
         for yl in ylags:
             ok &= np.isfinite(yl)
         ok &= np.asarray(low.sample_mask(span))  # the span, or else the low-frequency data's active sample
+        if self.mask is not None:  # masked periods (the pandemic): out of the sample, their values still lags
+            from .nowcast_masks import mask_ranges, masked_rows
+
+            ok &= ~masked_rows(lo, mask_ranges(self.mask))
         if ok.sum() < 10:
             raise SpecificationError("fewer than ten complete low-frequency periods to estimate on")
         yv = y[ok]
@@ -312,6 +320,10 @@ class FittedMIDAS:
                  f"Sample: {self.resid.index[0]} to {self.resid.index[-1]}, {len(self.resid)} observations",
                  f"R-squared: {self.stats['r2']:.4f}", f"S.E. of regression: {self.stats['se_regression']:.4f}",
                  f"Akaike info criterion: {self.stats['aic']:.3f}"]
+        if s.mask is not None:
+            from .nowcast_masks import describe_mask
+
+            notes.append(f"Masked (left out of the sample): {describe_mask(s.mask)}")
         return Table(["coef", "std err", "t", "p>|t|"], rows, index=list(p.names), title=f"MIDAS: {s.formula}", notes=notes)
 
     def plot(self) -> Any:
