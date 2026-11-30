@@ -721,6 +721,21 @@ def test_nowcast_gdp(ran):
 
     assert {"Summary", "Factors", "Nowcast"} <= {t for t, _ in sections(dfm)}
     assert [t for t, _ in sections(news)] == ["News", "By series"]
+    masked = s["masked"]
+    frame = masked.nowcast_density("gy").to_frame().round(2).iloc[0]
+    assert (frame["forecast"], frame["se"]) == (8.13, 3.0) and "2025Q1: 8.13, standard error 3.00" in text
+    assert len(masked.masked) == 70 and "70 values: 16 months of each indicator, 6 quarters of GDP" in text
+    assert masked.masked.groupby("series").size().to_dict() == {"gemp": 16, "gip": 16, "gr": 16, "gy": 6, "pmi": 16}
+    removed = s["feb"].frame[["gr", "gip", "gemp", "pmi"]].loc["2000-02":].copy()
+    removed.loc["2020-03":"2021-06"] = np.nan
+    quarterly = s["data"].frame[["gy"]].copy()
+    quarterly.loc["2020Q1":"2021Q2"] = np.nan
+    direct = DynamicFactorMQ(removed, endog_quarterly=quarterly, factors=blocks, factor_orders=2,
+                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500)
+    np.testing.assert_allclose(masked.result.params.to_numpy(), direct.params.to_numpy(), rtol=1e-8)
+    assert "Masked" in {t for t, _ in sections(masked)}
+    assert str(s["cal"].release_date("ip", "2025-01").date()) == "2025-03-17" and "17 March 2025" in text
+    assert s["raw"].frame.equals(__import__("pymetrix").Dataset.example("sample_monthly").as_of("2025-02-15").frame)
 
 
 # -- the steps in the app: the dialogs' commands, with the fields as the page names them ------------------------------

@@ -1456,6 +1456,89 @@ model's news from day to day, so every change in the nowcast is accounted for by
 figures published in between, revisions and, on days the model is re-estimated, the
 new parameters; the parts add up to the change exactly.
 
+#### Real-time data: masks, release calendars, vintages and a daily refresh
+
+```python
+dfm = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"],
+                    mask={"2020-03": "2021-06"}, outliers=10).fit(quarterly, monthly)
+dfm.masked                                    # what was set to missing: series, period, value, reason
+
+cal = ReleaseCalendar.from_table("releases.csv", releases={"Employment situation": ["emp", "unrate", "hours"]})
+monthly.as_of("2025-02-15", calendar=cal)     # what was known that day, by the actual release dates
+track = nowcast_tracking(dfm.spec, quarterly, monthly, "gy", "2025Q1", step=0, calendar=cal)   # on release days, news by release
+
+gdp = read_vintages("GDPC1")                  # every ALFRED vintage (needs FRED_API_KEY)
+revision_analysis(gdp.transform("400*dlog"))  # revisions by release; Mankiw-Shapiro news and noise tests
+bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2015Q1", "2019Q4"),
+                      vintages={"gdpc1": gdp})  # real time: each day's vintage, recorded in bt.nowcasts["vintage"]
+
+panel = apply_tcodes(panel, read_tcodes("fred-md.csv"))   # FRED-MD transformation codes 1-7
+```
+
+A factor model's `mask` sets chosen periods to missing before EM (a range for every series, a list of periods, or a
+dict per series; a quarter is masked when any of its months is), and `outliers=k` sets values more than k
+interquartile ranges from each series' median to missing (`outlier_method="mad"`: scaled median absolute
+deviations); a bridge equation's or MIDAS model's `mask` leaves those quarters out of the estimation sample. A
+`ReleaseCalendar` holds each figure's release day, by series or by release; `as_of`, `nowcast_backtest` and
+`nowcast_tracking` take it as `calendar=` (series and periods it does not list keep their publication lag;
+`ReleaseCalendar.from_lags` reproduces the lags exactly). `read_vintages` reads ALFRED through FRED's web service
+(`realtime_start`, `realtime_end`, `output_type=1`), and a `VintageTable` gives each period's first, k-th and latest
+release; with `vintages=` a backtest uses on each day the vintage in force then, recomputing series derived from
+it, so the evaluation is in real time (errors are still measured against the latest data).
+
+`nowcast_refresh` runs the models headless from a TOML or JSON specification and appends the day's nowcasts, bands
+and news to a store; `pymetrix-nowcast refresh nowcast.toml --store nowcasts.csv --report nowcast.md` does the same
+from a shell. A specification:
+
+```toml
+variable = "gy"
+calendar = "releases.csv"                     # optional
+
+[quarterly]
+source = "fred://GDPC1"
+derive = { gy = "400*dlog(gdpc1)" }
+release_lags = { gdpc1 = 30 }
+
+[monthly]
+source = "fred://INDPRO,PAYEMS"
+derive = { gip = "1200*dlog(indpro)", gemp = "1200*dlog(payems)" }
+release_lags = { indpro = 16, payems = 5 }
+
+[model]
+type = "DynamicFactor"
+monthly = ["gip", "gemp"]
+quarterly = ["gy"]
+mask = { "2020-03" = "2021-06" }
+```
+
+Run it from cron (`15 7 * * 1-5 pymetrix-nowcast refresh /srv/nowcast/nowcast.toml --store /srv/nowcast/nowcasts.csv`)
+or a scheduled GitHub Actions workflow in your own repository, committing the store back:
+
+```yaml
+name: nowcast
+on:
+  schedule: [{cron: "15 12 * * 1-5"}]       # weekdays, after the morning releases (UTC)
+  workflow_dispatch:
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pymetrix
+      - run: pymetrix-nowcast refresh nowcast.toml --store nowcasts.csv --report nowcast.md
+        env: {FRED_API_KEY: "${{ secrets.FRED_API_KEY }}"}
+      - run: |
+          git config user.name "nowcast bot" && git config user.email "nowcast@users.noreply.github.com"
+          git add nowcasts.csv nowcasts_news.csv nowcast.md && git commit -m "Nowcast $(date -u +%F)" || true
+          git push
+```
+
+Each run replaces that day's rows if it runs again, so a failed job can simply be re-run. Reading data from FRED by
+ID needs no key; `read_vintages` and FRED's search do.
+
 Known gaps: [Nowcasting](known-gaps.md#nowcasting).
 **Estimate → Mixed frequency → Bridge equation…** and **Estimate → Mixed frequency → Dynamic factor model (nowcasting)…** in the app,
 and in the same menu the data tools: **Ragged edge…**, **Data as known on a day…**, **Fill the ragged edge…**

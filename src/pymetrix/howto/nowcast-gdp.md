@@ -68,6 +68,21 @@ news.by_series                                    # gr -1.78, gip -1.57, pmi -1.
 april.nowcast_density("gy")                       # standard error 2.66, interval -0.52 to 8.22
 ```
 
+Real-time data: the pandemic months masked, and the release dates behind `as_of`.
+
+```python
+from pymetrix import ReleaseCalendar
+
+masked = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"], factors=blocks,
+                       mask={"2020-03": "2021-06"}).fit(data, feb)   # those months set to missing for estimation
+masked.nowcast_density("gy")                      # 2025Q1: 8.13, standard error 3.00
+len(masked.masked)                                # 70 values: 16 months of each indicator, 6 quarters of GDP
+
+cal = ReleaseCalendar.from_lags(Dataset.example("sample_monthly"))   # or ReleaseCalendar.from_table("releases.csv")
+cal.release_date("ip", "2025-01")                 # 17 March 2025: January's industrial production
+raw = Dataset.example("sample_monthly").as_of("2025-02-15", calendar=cal)   # the same data as the fixed lags give
+```
+
 ## Check the result
 
 - The nowcast for 2025Q1 on 15 February is 8.19 (annualised growth), with a standard error of 3.01 and a 90%
@@ -80,6 +95,9 @@ april.nowcast_density("gy")                       # standard error 2.66, interva
   revised data (none here). Weaker retail sales and industrial production in February and March account for most
   of it.
 - The band narrows as the quarter's data come in: a standard error of 2.66 in April against 3.01 in February.
+- With the pandemic months masked (March 2020 to June 2021, 70 values set to missing), the nowcast is 8.13 with a
+  standard error of 3.00: the same parameters as `DynamicFactorMQ` fitted on the data with those values set to NaN.
+  A calendar built from the fixed lags gives exactly the data `as_of` gives without one.
 
 ## Pitfalls
 
@@ -90,8 +108,15 @@ april.nowcast_density("gy")                       # standard error 2.66, interva
   known on the day: `nowcast_backtest` (Estimate → Mixed frequency → Nowcast backtest by release day…) scores the
   model by days from the quarter's end against a benchmark, and `nowcast_tracking` (Track a nowcast…) follows one
   quarter's nowcast with the news of each release.
-- **Values are removed, not revised.** `as_of` drops what was not yet published; earlier vintages of revised data
-  come from the provider (File → Load from connector…, Vintage).
+- **Values are removed, not revised.** `as_of` drops what was not yet published; it does not restore earlier
+  vintages. With a FRED API key, `read_vintages("GDPC1")` reads every ALFRED vintage of GDP, `revision_analysis`
+  shows how its figures were revised (news or noise), and `nowcast_backtest(..., vintages={"y": gdp})` uses on each
+  day the vintage published by then: a real-time evaluation, usually with larger errors.
+- **Fixed lags misdate releases.** Offices publish on set weekdays and move around holidays: give the actual dates
+  as a `ReleaseCalendar` (`calendar=` in `as_of`, the backtest and tracking), which also groups series published
+  together so news adds up by release.
+- **The pandemic months dominate the estimates.** Mask them (`mask=`, or Masked periods under Advanced settings in
+  the dialog) or set outliers to missing (`outliers=10`, ten interquartile ranges from the median).
 - **The sample starts when every monthly series has data.** A series with a short history cuts everyone's. Tick Keep
   each series' full history (under Advanced settings) to start with the earliest series instead, the months before
   the others start treated as missing.

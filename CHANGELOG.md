@@ -57,6 +57,40 @@
   model's news chained between days, by series or by named groups of series), revisions and re-estimation, adding up
   to the change exactly; the tracking chart (the nowcast as steps over stacked bars of the news) and its cumulative
   form. Bridge equations and MIDAS split their changes into new data and re-estimation.
+- **Masks and outliers in nowcasting models.** `DynamicFactor(mask=, outliers=, outlier_method=)`: chosen periods
+  (`{"2020-03": "2021-06"}`, a list of periods, or a dict per series) and values more than k interquartile ranges (or
+  scaled MADs) from a series' median are set to missing before EM, as the New York Fed and the ECB do since 2020; a
+  quarter is masked when any of its months is. What was removed is in `FittedDynamicFactor.masked`, the summary, the
+  window's Masked tab and the provenance, and carries to `update`. The fit equals statsmodels' `DynamicFactorMQ` on the
+  data with those values set to NaN (to 1e-10). `Bridge(mask=)` and `MIDAS(mask=)` leave masked quarters out of the
+  estimation sample (their values still serve as lags). The dialog takes masked periods and an outlier threshold
+  (under Advanced). Defaults unchanged.
+- **Release calendars (`ReleaseCalendar`).** The day each figure was published, by series or by release (a release
+  groups series published together, e.g. the Employment Situation): from a table (CSV or DataFrame of series or
+  release, period and date), from fixed lags (today's rule) or from ALFRED's vintage dates. `as_of(data, day,
+  calendar=)` and `Dataset.as_of(..., calendar=)` use it instead of the lags (series and periods it does not list
+  keep theirs; series made from others take their sources' dates); a calendar from fixed lags gives exactly today's
+  `as_of`. `nowcast_backtest(..., calendar=)` and `nowcast_tracking(..., calendar=)`: tracking adds news up by release
+  and, with `step=0`, tracks on the calendar's release days. `between`, `upcoming` and `release_days` list releases.
+- **ALFRED vintages and revision analysis.** `read_vintages("GDPC1")` reads every vintage of a FRED series (or those
+  in force on chosen days) through FRED's web service (`realtime_start`, `realtime_end`, `output_type=1`; a FRED API
+  key, never kept) into a `VintageTable`: rows are reference periods, columns vintage dates; `as_of`, `release(k)`,
+  `first_release`, `latest`, `triangle`, `transform("400*dlog")` within each vintage. `revision_analysis` gives the
+  mean, standard deviation, mean absolute revision and noise-to-signal ratio from the first release to each later
+  release and to the latest, Mankiw and Shapiro's news and noise regressions with their F tests (equal to statsmodels
+  OLS to 1e-10), and a revision-triangle figure.
+- **Real-time nowcast backtests.** `nowcast_backtest(..., vintages=)` (a `VintageTable` or a dict of them by series):
+  on each day each of those series is the vintage published by then, series derived from it are recomputed, and the
+  vintage used is in the nowcasts' `vintage` column and the provenance.
+- **Transformation codes (`apply_tcodes`).** FRED-MD's codes 1 to 7 (levels, differences, logs, log differences,
+  second differences, the change in the growth rate) applied per series from a mapping or a FRED-MD file's Transform
+  row (`read_tcodes`), each series keeping its metadata and publication lag and recording its code; `tcode_transform`
+  does one series.
+- **A headless nowcast refresh (`nowcast_refresh`, `pymetrix-nowcast refresh`).** From a TOML or JSON specification
+  (data sources, release lags, transformations, models): the data as known on the day, each model estimated, and each
+  quarter's nowcast, band and change since the previous refresh appended to a CSV or Parquet store, the change split
+  into a factor model's news (figure by figure, beside the store), revisions and the rest; a short Markdown report. For
+  cron or a scheduled CI job (an example workflow is in the guide).
 - **General-to-specific selection (`gets`)**, as Autometrics and R's gets: from a general unrestricted model, a
   multi-path search deletes insignificant terms one at a time while the reduced model passes the encompassing F test
   against the GUM and the diagnostic battery (Breusch-Godfrey's F form and ARCH by default; Jarque-Bera, White,

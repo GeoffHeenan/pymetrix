@@ -519,26 +519,31 @@ blocking you, say so: that is how priorities get set.
 
 Bridge equations, MIDAS and the mixed-frequency dynamic factor model each give a nowcast with a standard error, an
 interval and density scores against the outturn (`nowcast_density`); the factor model takes block structures and,
-optionally, each series' full history. `nowcast_backtest` scores nowcasts by release day (pseudo-real-time: the
-data are not revised) and `nowcast_tracking` follows a quarter's nowcast with each release's news. What remains, most useful first (from an audit of the nowcasting workflow
-against central-bank practice):
+optionally, each series' full history, period masks and an outlier rule (`mask=`, `outliers=`; bridge equations and
+MIDAS take masks too). `nowcast_backtest` scores nowcasts by release day, pseudo-real-time or, with ALFRED vintages
+(`read_vintages`, `vintages=`), in real time; `nowcast_tracking` follows a quarter's nowcast with each release's
+news, grouped by release with a `ReleaseCalendar`; `revision_analysis` describes a series' revisions;
+`apply_tcodes` applies FRED-MD transformation codes; `nowcast_refresh` (`pymetrix-nowcast refresh`) runs the models
+headless and keeps a store of each day's nowcasts. What remains, most useful first (from an audit of the nowcasting
+workflow against central-bank practice):
 
-- **News by release, and revisions by series.** `News` covers one pair of data sets, one target and one period: no
-  grouping of new figures into releases (an employment report, a GDP release) or blocks, a single number for the
-  impact of revised data (statsmodels' per-series revision details are not shown), and the effect of re-estimating
-  the parameters is not separated. Bridge equations and MIDAS have no news.
-- **Outliers and the pandemic.** No rule that turns outliers into missing values before the factor model is
-  estimated (the usual |x - median| > k IQR), no period mask (2020M3-2021M6), no fat-tailed or stochastic-volatility
-  errors; mask by hand with `with_series` and `iif`. `Dataset.validate(outlier=)` only flags.
-- **A release calendar.** Publication is a fixed lag in days after the period (`Variable.release_lag`): no release
-  dates, weekdays or holidays, no grouping of series into releases, no schedule of the next ones, and ALFRED's release
-  dates are not read.
-- **Real-time vintages.** One ALFRED vintage per read: no panel of every vintage of a series, no first release against
-  latest, no revision analysis, and `as_of` works on a single (usually the latest) vintage, so exercises are
-  pseudo-real-time.
-- **Running a nowcast every day.** No headless refresh of a project's data and steps, no store of each day's nowcast
-  and news, and no nowcast report template.
-- **Building large panels.** No FRED-MD-style transformation codes and no table of stationarity tests for a panel.
+- **News for every model, and revisions by series.** `News` gives a single number for the impact of revised data
+  (statsmodels' per-series revision details are not shown). Bridge equations and MIDAS have no figure-by-figure news:
+  their change is split into new data and re-estimation only, also in `nowcast_refresh`'s store.
+- **Fat tails after the pandemic.** Masks and the outlier rule set values to missing; there are no fat-tailed or
+  stochastic-volatility idiosyncratic errors, and no dummies in the factor model. A bridge equation's or MIDAS
+  model's mask leaves quarters out of the sample but keeps their values as lags.
+- **Release calendars from providers.** A calendar comes from a table, fixed lags or ALFRED's vintage dates: FRED's
+  release-dates service (`fred/release/dates`), weekday and holiday rules and the BEA's or BLS's own schedules are not
+  read, so future release days must be given in a table.
+- **Vintages beyond ALFRED.** `read_vintages` reads ALFRED (FRED API key) one series at a time, uncached; there is no
+  real-time panel from other providers (the ECB's or the Philadelphia Fed's real-time databases), no concurrent
+  seasonal adjustment within a real-time loop, and a real-time backtest still scores against the latest data (not
+  against a chosen release).
+- **The refresh runner.** It reads a TOML or JSON specification, not a saved project's steps; it re-estimates each
+  model on every run (no fixed parameters between re-estimations), and its report is Markdown only. Scheduling is
+  left to cron or a CI workflow (an example is in the guide).
+- **Building large panels.** No table of stationarity tests for a panel (the transformation codes are there).
 - **The bands.** The factor model's band leaves out the parameters' estimation error (it is the Kalman smoother's
   variance given the estimates); the bridge's leaves out the error in the AR coefficients that fill the missing
   months; all three are normal. `nowcast.combine` averages points only: no density of a combination. The factor
