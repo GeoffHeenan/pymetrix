@@ -132,6 +132,18 @@ def test_the_simulation_smoother_draws_the_conditional_normal(growth):
     np.testing.assert_allclose(np.cov(draws[:, unknown], rowvar=False), cond_cov[np.ix_(unknown, unknown)], atol=0.15 * sd.max() ** 2)
 
 
+def test_hyperparameters_by_the_marginal_likelihood(growth):
+    """optimize=True: the tightness is chosen once, after the burn-in, and the run is reproducible with it."""
+    quarterly, monthly = growth
+    spec = MixedFrequencyBVAR(monthly=("gr", "pmi"), quarterly=("gy",), lags=2, prior=Minnesota(own_mean=0.0, optimize=True),
+                              draws=10, burn=20)
+    fit = spec.fit(quarterly.as_of(DAY), monthly.as_of(DAY))
+    assert set(fit.hyperparameters) == {"tightness"} and fit.hyperparameters["tightness"] != 0.2
+    again = spec.fit(quarterly.as_of(DAY), monthly.as_of(DAY))
+    assert again.hyperparameters == fit.hyperparameters and np.array_equal(again.draws_z, fit.draws_z)
+    assert "chosen by the marginal likelihood" in fit.summary().notes[0]
+
+
 def test_the_backtest_takes_it(growth):
     quarterly, monthly = growth
     spec = MixedFrequencyBVAR(monthly=("gr", "pmi"), quarterly=("gy",), lags=2, draws=30, burn=10)
