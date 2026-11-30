@@ -261,6 +261,7 @@ class _Known:
     lags: Mapping[str, int] | None = None
     calendar: Any = None
     vintages: Mapping[str, Any] | None = None
+    weekly: Any = None  # weekly or daily data, made monthly as known each day (weekly_to_monthly) and put beside high
 
     def __call__(self, low: Dataset, high: Dataset, day: pd.Timestamp) -> tuple[Dataset, Dataset, str]:
         """Both datasets as known on ``day``, and the vintages used ("" without vintages)."""
@@ -269,7 +270,12 @@ class _Known:
         used = []
         if self.vintages:
             low, high = self._vintage(low, day, used), self._vintage(high, day, used)
-        return as_of(low, day, self.lags, self.calendar), as_of(high, day, self.lags, self.calendar), "; ".join(used)
+        known = as_of(high, day, self.lags, self.calendar)
+        if self.weekly is not None:
+            from .nowcast_weekly import join_monthly, weekly_to_monthly
+
+            known = join_monthly(known, weekly_to_monthly(self.weekly, day, lags=self.lags, calendar=self.calendar))
+        return as_of(low, day, self.lags, self.calendar), known, "; ".join(used)
 
     def _vintage(self, data: Dataset, day: pd.Timestamp, used: list[str]) -> Dataset:
         names = [n for n in self.vintages or {} if n in data.names]
@@ -585,7 +591,8 @@ def _reestimate_text(model: _Model, reestimate: Any) -> str:
 @api("pymetrix:nowcast_backtest")
 def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, quarters: tuple[Any, Any], days: tuple[int, int] = (-180, 30),
                      step: int = 7, reestimate: Any = "each", benchmark: Any = "ar", lags: Mapping[str, int] | None = None,
-                     workers: int = 1, label: str = "", calendar: Any = None, vintages: Any = None) -> NowcastBacktest:
+                     workers: int = 1, label: str = "", calendar: Any = None, vintages: Any = None,
+                     weekly: Dataset | None = None) -> NowcastBacktest:
     """Nowcast each quarter from ``quarters[0]`` to ``quarters[1]`` on days around its end, from the data as known then.
 
     ``model``: a ``Bridge``, ``MIDAS`` or ``DynamicFactor`` specification (or a fitted one: its specification is
@@ -607,6 +614,9 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     backtest: each day uses the vintage of each of those series published by then (the column ``vintage`` says
     which), instead of the latest data; series derived from them (``derive``) are recomputed. Errors are still
     measured against the target in ``low``.
+
+    ``weekly``: weekly or daily series for the model, made monthly on each day from what was known then
+    (``weekly_to_monthly``: complete months' means, and the month so far as ``name_mtd``) and put beside ``high``.
 
     Returns a ``NowcastBacktest``: the nowcasts by quarter and day, RMSE and MAE by horizon, the comparison with the
     benchmark (Diebold-Mariano at each horizon) and a figure of RMSE against the horizon."""
@@ -640,7 +650,7 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     unknown = [n for n in tables if n not in low.names and n not in high.names]
     if unknown:
         raise SpecificationError(f"vintages are given for {', '.join(unknown)}, which are in neither dataset")
-    known = _Known(lags, calendar, tables or None)
+    known = _Known(lags, calendar, tables or None, weekly)
     runs = _run(spec, low, high, known, dates, through, reestimate, int(workers), "nowcast")
     bench_runs = _run(bench, low, high, known, dates, through, "each", 1, "benchmark") if bench is not None else {}
     actual = low.frame[variable].astype(float)
@@ -682,6 +692,8 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
               "reestimate": _reestimate_text(spec, reestimate), "benchmark": bench_label or "none",
               "publication lags": dict(lags) if lags else "each series' release_lag",
               **({"release calendar": _calendar_text(calendar)} if calendar is not None else {}),
+              **({"weekly": f"{', '.join(weekly.names)} by {weekly.frame.index.freqstr}, made monthly on each day (month to date)"}
+                 if weekly is not None else {}),
               **({"vintages": {n: [str(t.vintage_dates[0].date()), str(t.vintage_dates[-1].date()), len(t.vintage_dates)]
                                for n, t in tables.items() if t.vintage_dates}} if tables else {})},
         method={"type": "real-time nowcast backtest (each series' vintage as published by each day)" if tables else
