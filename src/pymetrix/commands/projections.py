@@ -57,7 +57,7 @@ class FitLocalProjection(Command):
                                                                 "that the two are equal")),
     )
 
-    topics: ClassVar[tuple[str, ...]] = ("local-projections", "var")
+    topics: ClassVar[tuple[str, ...]] = ("local-projections", "var", "bootstrap-bands")
 
     response: Annotated[str, Widget("text", help="the response, e.g. 100*log(gdp) or infl")]
     shock: Annotated[str, Widget("text", help="the shock, e.g. an identified monetary surprise or the policy rate")]

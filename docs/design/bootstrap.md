@@ -1,6 +1,7 @@
 # One bootstrap interface: `Bootstrap(...)` wherever bands are made
 
-Design note, 30 November 2026 · **phase 1 built** for VARs and VECMs (`pymetrix.bootstrap`, section 8) · builds on
+Design note, 30 November 2026 · **phases 1 and 2 built**: VARs and VECMs, then local projections and single equations
+(`pymetrix.bootstrap`, sections 8 and 9) · builds on
 the VAR and VECM code as it is (`src/pymetrix/var.py`, `src/pymetrix/vecm.py`), the process machinery
 (`pymetrix._processes`), provenance ([provenance.md](provenance.md)) and the gaps listed in
 [`docs/known-gaps.md`](../known-gaps.md) (historical decompositions and bands)
@@ -32,8 +33,9 @@ the failures and how they were handled?
   re-estimate.
 - **Every banded result reports how its bands were made**: a `BootstrapReport` on the result (`irf.bootstrap`),
   copied into its provenance (`method["bootstrap"]`), a line in its table's notes, and a "Bootstrap" view.
-- **Phase 1:** VAR (`irf`, `girf`, `fevd`, `historical_decomposition`) and VECM (`irf`). Local projections and
-  single equations next; MS-VARs and proxy SVARs after (section 7).
+- **Phase 1:** VAR (`irf`, `girf`, `fevd`, `historical_decomposition`) and VECM (`irf`). **Phase 2:** local
+  projections (`LocalProjection.fit(..., bootstrap=)`) and single equations (`FittedEquation.bootstrap(...)`), with
+  studentized intervals (section 9). MS-VARs and proxy SVARs next (section 7).
 
 ## 1. Vocabulary
 
@@ -57,7 +59,7 @@ vecm.irf(20, bootstrap=Bootstrap("wild", draws=499))
 | `workers` | int or None | None | processes for the re-estimation (`pymetrix._processes`); None or 1: in this process |
 | `design` | recursive, fixed | recursive | rebuild the series from the initial values, or hold the regressors at the data |
 | `block_type` | moving, stationary | moving | Künsch's moving blocks, or Politis and Romano's stationary blocks (geometric lengths, wrapped) |
-| `interval` | percentile, hall | percentile | how the draws become a band |
+| `interval` | percentile, hall, studentized | percentile | how the draws become a band (studentized: regressions only) |
 | `explosive` | keep, redraw | keep | what to do with a draw whose estimate is not stable |
 
 The settings are a frozen dataclass, so a call records them (the codec saves dataclasses by field) and a step
@@ -74,6 +76,8 @@ rows) of draw *k* do not depend on `workers`, so the bands are the same with one
 | VECM | yes (default) | yes | yes | yes | no | no | no |
 | Bayesian VAR, BVAR-SV | no: bands from the posterior | | | | | | |
 | Sign-identified VAR | as the VAR, percentile only | | | | | | |
+| Local projection (least squares, time series) | yes (iid rows) | yes | yes | no | yes (blocks of periods) | always | no |
+| Single equation (OLS) | yes | yes | yes | no | yes (rows, or blocks) | always (pairs: rows) | no |
 
 - **Residual (iid)** resampling of the centred residuals assumes the errors are independent and identically
   distributed. It is the textbook bootstrap for VAR responses (Runkle 1987; Lütkepohl 2005, appendix D).
@@ -136,9 +140,11 @@ explosive draws kept"), `seed`, `block_length`, `wild_dist`, `design`, `bias_cor
 - **Hall's percentile** (the "basic" interval): 2θ̂ − q_{1−α/2}, 2θ̂ − q_{α/2}. It corrects for a draw
   distribution that is shifted from the estimate (the VAR's small-sample bias), at the cost of bands that can
   leave a variance share's [0, 1] range (clipped there).
-- **Studentised** intervals need a standard error for each draw. For coefficients and local projections that is
-  cheap and comes with the next batch; for VAR responses it needs a bootstrap inside each draw (or the delta
-  method's standard errors), so it is not offered for them yet.
+- **Studentized** (bootstrap-t) intervals, θ̂ − q*_{1−α/2} se(θ̂), θ̂ − q*_{α/2} se(θ̂), where q* are the quantiles of
+  t* = (θ* − θ̂) / se(θ*), need a standard error for each draw. For coefficients and local projections that is cheap:
+  each draw is re-estimated with the fit's own covariance (classic, White, HC, or HAC with the projection's h + 1
+  lags), and `interval="studentized"` is offered there (built, phase 2). For VAR responses it needs a bootstrap
+  inside each draw (or the delta method's standard errors), so VARs and VECMs refuse it.
 - Joint (sup-t) bands are left for later: the report and draws are kept on the result for them.
 
 ## 5. Workers and seeds
@@ -158,10 +164,12 @@ default, so steps saved before replay as they were.
 ## 7. Rollout
 
 1. **This batch:** the engine; VAR `irf`, `girf`, `fevd`, `historical_decomposition`; VECM `irf`; the dialogs.
-2. **Next:** local projections (block and wild bootstraps of the projections' residuals, and studentised
-   intervals from their HAC standard errors) and single equations (pairs, wild and block bootstraps for
-   coefficients, beside the existing robust covariances).
-3. **Later:** MS-VARs (a bootstrap of the EM fit, expensive: workers), proxy SVARs (their moving-block bootstrap
+2. **Built (phase 2):** local projections (wild, block, pairs and residual bootstraps of all horizons together, and
+   studentized intervals from their HAC or robust standard errors) and single equations (pairs, residual, wild and
+   block bootstraps of the coefficients, beside the existing robust covariances); the local-projection dialog's
+   Bootstrap group and Estimate ▸ Bootstrap intervals…; the old `pymetrix.simulation.Bootstrap` retired as a
+   deprecated alias (section 9).
+3. **Next:** MS-VARs (a bootstrap of the EM fit, expensive: workers), proxy SVARs (their moving-block bootstrap
    moved onto the engine, with the wild bootstrap of Mertens and Ravn 2013 as an option), VECM variance and
    historical decompositions, panel VARs, joint bands.
 
@@ -173,6 +181,66 @@ default, so steps saved before replay as they were.
 - `IRF`, `FEVD` and `Decomposition` have `bootstrap` (the report) and, for IRF and FEVD, `provenance` as their last
   fields.
 
+## 9. Built (phase 2): local projections and single equations
+
+**What the literature says, and the choice made.** Montiel Olea and Plagborg-Møller (2021) show that a local
+projection augmented with one extra lag of every variable, with heteroskedasticity-robust (Eicker-Huber-White)
+standard errors, gives valid inference at short and long horizons, persistent data included, without HAC
+corrections: the lag augmentation makes the regression's effective regressor the innovation, whose products with the
+h-step error are serially uncorrelated. So the analytic bands are often enough: `cov="white"` (the lag-augmented
+form) or `cov="hac"` (Newey-West with h + 1 lags), unchanged and still the default, bit for bit. They also find a
+bootstrap improves the bands' small-sample coverage. They use a recursive wild bootstrap from a VAR; a local
+projection here has no generative model of its own (its response, shock and controls are any expressions), so the
+bootstrap is **fixed-design**: each horizon's regressors are held at the data and only the regressand is redrawn,
+y*_{t+h} = x_t' b̂_h + e*_{t+h}, and all horizons are drawn **jointly**, from one draw of the periods, so the
+estimates' correlation across horizons is kept (as joint bands later will need):
+
+- `wild`: period t's residuals at every horizon times one multiplier η_t. Valid under
+  heteroskedasticity when the scores are serially uncorrelated, which is what lag augmentation gives: the choice to
+  pair with `cov="white"`, as Montiel Olea and Plagborg-Møller recommend.
+- `block`: blocks of consecutive periods' residual rows (moving, centred by position, or stationary), from the periods
+  every horizon has. It keeps the MA(h) overlap of multi-horizon errors: the choice without lag augmentation
+  (`cov="hac"`).
+- `pairs`: blocks of the data's periods, every horizon's regressand with its regressors (each horizon takes the drawn
+  periods it has); blocks are automatic (Jentsch and Lunsford's length) unless `block_length` is given, since the
+  errors overlap; robust to heteroskedasticity and to misspecified conditional means.
+- `residual`: periods' residual rows drawn one at a time: iid errors only (block length 1).
+- Intervals: percentile (default), Hall's, or studentized from each draw's re-estimated standard error (the fit's
+  own: White or Newey-West with h + 1 lags). The 68% and the 1 − α bands both come from the draws; `se` stays the
+  analytic standard error and the draws' standard deviation is a new `bootstrap se` column.
+- Not offered: parametric (no error distribution is estimated), the recursive design, Kilian's correction, panels
+  (clustered by entity: a cluster bootstrap would be needed) and LP-IV (a fixed-design bootstrap of 2SLS with a
+  drawn regressand but fixed first stage would understate the first stage's uncertainty); each is a
+  `SpecificationError`. State-dependent projections are bootstrapped, both states' responses from the same draws.
+
+**Single equations** (`fit.bootstrap(kind="pairs", draws=999, seed=0, alpha=0.05)`, a `CoefficientBootstrap`): pairs
+(rows drawn with replacement: Freedman 1981; valid under heteroskedasticity; with `block_length`, blocks of rows for
+time series), residual (fixed design, centred residuals: iid errors), wild (fixed design, Rademacher, Mammen or normal
+multipliers: Wu 1986, Liu 1988, Mammen 1993; heteroskedasticity of unknown form, and the most accurate of the three in
+small samples, Davidson and Flachaire 2008) and block (fixed design, blocks of residuals: dependent errors). Each draw
+is re-estimated with the fit's covariance, so the table gives the estimate, its analytic standard error, the bootstrap
+standard error, and percentile, Hall's and bootstrap-t intervals, with the `BootstrapReport` on `.bootstrap`, in its
+provenance and as notes. For linear OLS without weights, restrictions, absorbed `fe()` or clustered errors (refused
+with the reason).
+
+**Forecasts.** `FittedEquation.forecast(..., errors="bootstrap")` already resamples the residuals (iid) in its
+stochastic simulation of dynamic forecasts; it is left as it is (a `bootstrap=` there would add only the wild and block
+kinds to a simulation whose coefficient uncertainty is drawn from their normal approximation), and listed under
+phase 3.
+
+**The old class.** `pymetrix.simulation.Bootstrap` (kind, `reps`, block length, seed) was never taken by any method
+and is not in `pymetrix`'s namespace, but it is importable from a released module and, as a dataclass, could sit in
+a project's saved settings. Deleting it would break both; it is therefore a **deprecated alias**: the name warns
+(`DeprecationWarning`) and gives a function building `pymetrix.Bootstrap(kind, draws=reps, ...)`, and the codec reads
+a saved `pymetrix.simulation:Bootstrap` as `pymetrix:Bootstrap` with `reps` as `draws` (`TYPE_ALIASES`,
+`FIELD_ALIASES`). It can be removed in a later release.
+
+**Built:** `Regression`, `regression_draws`, `regression_bands`, `studentized`, `CoefficientBootstrap`,
+`bootstrap_equation` in `pymetrix.bootstrap`; `Bootstrap.interval` takes `"studentized"`; `FittedEquation.bootstrap`;
+`LocalProjection.fit(..., bootstrap=None)` and `FittedLocalProjection.bootstrap` (last field); the local-projection
+dialog's Bootstrap group (kind, draws, seed, block length and type, wild weights, band type) and **Estimate ▸ Bootstrap
+intervals…** (also a Next step after an equation).
+
 ## References
 
 - Brüggemann, R., C. Jentsch and C. Trenkler (2016), "Inference in VARs with conditional heteroskedasticity of
@@ -181,6 +249,9 @@ default, so steps saved before replay as they were.
   heteroskedasticity", *Econometric Theory* 26, 1719–1760.
 - Cavaliere, G., A. Rahbek and A. M. R. Taylor (2012), "Bootstrap determination of the co-integration rank in
   vector autoregressive models", *Econometrica* 80, 1721–1740.
+- Davidson, R. and E. Flachaire (2008), "The wild bootstrap, tamed at last", *Journal of Econometrics* 146,
+  162–169.
+- Freedman, D. A. (1981), "Bootstrapping regression models", *Annals of Statistics* 9, 1218–1228.
 - Gonçalves, S. and L. Kilian (2004), "Bootstrapping autoregressions with conditional heteroskedasticity of
   unknown form", *Journal of Econometrics* 123, 89–120.
 - Jentsch, C. and K. G. Lunsford (2019), "The dynamic effects of personal and corporate income tax changes in the
@@ -189,8 +260,15 @@ default, so steps saved before replay as they were.
   Statistics* 80, 218–230.
 - Künsch, H. R. (1989), "The jackknife and the bootstrap for general stationary observations", *Annals of
   Statistics* 17, 1217–1241.
+- Liu, R. Y. (1988), "Bootstrap procedures under some non-i.i.d. models", *Annals of Statistics* 16, 1696–1708.
 - Lütkepohl, H. (2005), *New Introduction to Multiple Time Series Analysis*, Springer.
+- Mammen, E. (1993), "Bootstrap and wild bootstrap for high dimensional linear models", *Annals of Statistics* 21,
+  255–285.
+- Montiel Olea, J. L. and M. Plagborg-Møller (2021), "Local projection inference is simpler and more robust than you
+  think", *Econometrica* 89, 1789–1823.
 - Politis, D. N. and J. P. Romano (1994), "The stationary bootstrap", *Journal of the American Statistical
   Association* 89, 1303–1313.
 - Runkle, D. E. (1987), "Vector autoregressions and reality", *Journal of Business and Economic Statistics* 5,
   437–442.
+- Wu, C. F. J. (1986), "Jackknife, bootstrap and other resampling methods in regression analysis", *Annals of
+  Statistics* 14, 1261–1295.
