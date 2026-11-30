@@ -252,8 +252,13 @@ class _Known:
         names = [n for n in self.vintages or {} if n in data.names]
         if not names:
             return data
+        from dataclasses import replace
+
+        from .data import Dataset
+        from .metadata import Vintage
+
         index = pd.PeriodIndex(data.frame.index)
-        series = {}
+        series, dated = {}, {}
         for name in names:
             table = self.vintages[name]
             when = table.vintage_on(day)
@@ -262,8 +267,16 @@ class _Known:
             if values.index.freqstr != index.freqstr:
                 raise NowcastBacktestError(f"the vintages of {name} are by {values.index.freqstr}, the data by {index.freqstr}")
             series[name] = values.reindex(index)
+            dated[name] = Vintage(when.date()) if when is not None else None
             used.append(f"{name} {when.date() if when is not None else 'none'}")
-        return data.with_series(**series)
+        out = data.with_series(**series)
+        variables = dict(out.variables)
+        for name in names:  # the same series, as published then: its publication lag and that vintage
+            old = data.variables.get(name)
+            if old is not None:
+                variables[name] = replace(variables[name], release_lag=old.release_lag, vintage=dated[name], source=old.source,
+                                          source_key=old.source_key)
+        return Dataset(out.frame, out.axes, variables, out.flags, out.meta)
 
 
 def _run_segment(model: _Model, low: Dataset, high: Dataset, known: _Known, days: list[pd.Timestamp],

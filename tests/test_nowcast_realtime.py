@@ -234,7 +234,8 @@ def test_a_real_time_backtest_uses_each_days_vintage(data):
     v = pd.DataFrame({"2023-01-01": early * 0.99, "2023-08-15": q.frame["y"] * 1.0})
     table = VintageTable("y", v)
     known = _Known(None, None, {"y": table})
-    for day, vintage, used in (("2023-05-22", early * 0.99, "y 2023-01-01"), ("2023-09-10", q.frame["y"], "y 2023-08-15")):
+    for day, vintage, used in (("2023-05-22", early * 0.99, "y 2023-01-01"), ("2023-07-15", early * 0.99, "y 2023-01-01"),
+                               ("2023-09-10", q.frame["y"], "y 2023-08-15")):
         lo, hi, said = known(q, m, pd.Timestamp(day))
         assert said == used and hi.frame.equals(m.as_of(day).frame)
         expected = vintage[vintage.index.to_timestamp(how="end").normalize() + pd.Timedelta(days=30) <= pd.Timestamp(day)]
@@ -242,6 +243,7 @@ def test_a_real_time_backtest_uses_each_days_vintage(data):
         np.testing.assert_allclose(got.to_numpy(), expected.dropna().to_numpy(), rtol=1e-12)  # that day's vintage, as published by then
         assert list(got.index) == list(expected.dropna().index)
         np.testing.assert_allclose(lo.frame["gy"].dropna().to_numpy(), (400 * np.log(got).diff()).dropna().to_numpy(), rtol=1e-10)
+        assert lo.variables["y"].release_lag == 30 and str(lo.variables["y"].vintage.released) == used[2:]
     bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q2", "2023Q3"), days=(-40, 0), step=20, benchmark=None,
                           vintages={"y": table})
     rows = bt.nowcasts.set_index("date")
