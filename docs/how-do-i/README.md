@@ -62,7 +62,7 @@ Notes on the list:
   from one VAR (output falls after a tightening) is checked across lag lengths, samples and Cholesky orderings, with
   the specification curve and the choice that moves the response most. Its data are made on the page from shocks drawn
   with seeds, so the true response is known.
-- **A policy change (16) is added** for forecasters and policy analysts: finding a break, splitting an effect into
+- **A policy change (17) is added** for forecasters and policy analysts: finding a break, splitting an effect into
   its temporary and persistent parts and forecasting as it unwinds come up after every tax or policy change, and the
   page joins indicator saturation, transfer functions and forecasts, which are documented apart.
 - **EViews models apart from IRIS and Dynare (9).** The route differs: the model editor reads an EViews model's
@@ -75,8 +75,9 @@ Notes on the list:
   the others; the summary topic is gone, and the help shows the page itself (`howto-solve-a-large-backward-looking-model`).
 - **Nowcast GDP (16) is added** with the nowcasting models' bands and block factors: the data as known on a day,
   the factor model with global, real and survey blocks, the nowcast with its interval, and the news of the next
-  figures. Its news step is typed in View → Immediate, since no dialog updates a model with newer data yet. The
-  nowcast backtest by release day and the tracking chart through the quarter will extend it; its Pitfalls say so.
+  figures. Its news step is typed in View → Immediate, since no dialog updates a model with newer data yet. Its
+  Pitfalls point to the nowcast backtest by release day, the tracking chart through the quarter and the real-time
+  tools (vintages, release calendars), and its code has a growth-at-risk section (a quantile bridge's backtest).
 - **Translate an EViews program (15) is added**, for EViews users with programs. Its task is a plugin's
   (`pymetrix-eviews`), but the page is here, in the core package, with the others: the reader who needs it most is the
   one who does not know the plugin exists, and finds the page in Help → How do I… or with Ctrl+K before installing

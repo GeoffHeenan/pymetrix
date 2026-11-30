@@ -728,8 +728,7 @@ an audit of the nowcasting workflow against central-bank practice):
   has no `PACK_DIR`. Models are imported by the user (Import…), never on start; EViews programs and FRB/US XML are
   not among a pack's model files. Packs are not translated, and the exercise folder's number orders exercises only within a pack.
 - **How do I… task pages:** the fifteen planned and three more are written (`docs/how-do-i/README.md` lists the
-  eighteen). Results windows'
-  Next ▸ menus and the dialogs' help pages link to them. The connector page's code is tested against
+  eighteen). Results windows' Next ▸ menus and the dialogs' help pages link to them. The connector page's code is tested against
   recorded responses only, not the providers themselves; the EViews translation page cannot show its bundle route
   running (the export program is untested in EViews), and its code runs only where `pymetrix-eviews` is installed.
 - The front window's accent title bar is checked automatically with the Fusion and Windows styles only; on the
