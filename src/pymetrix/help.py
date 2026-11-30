@@ -1179,7 +1179,7 @@ add_topic("nowcasting", "Nowcasting and the ragged edge", """
     """, ("Bańbura, M., Giannone, D., Modugno, M. and Reichlin, L. (2013). Now-casting and the real-time data flow. In Handbook of Economic Forecasting, vol. 2A, 195-237. Elsevier. doi:10.1016/B978-0-444-53683-9.00004-9",
           "Altissimo, F., Cristadoro, R., Forni, M., Lippi, M. and Veronese, G. (2010). New Eurocoin: tracking economic growth in real time. Review of Economics and Statistics 92(4), 1024-1034. doi:10.1162/REST_a_00045",
           "Baffigi, A., Golinelli, R. and Parigi, G. (2004). Bridge models to forecast the euro area GDP. International Journal of Forecasting 20(3), 447-460. doi:10.1016/S0169-2070(03)00067-0"),
-          ("midas", "forecast-workflow"))
+          ("midas", "forecast-workflow", "nowcasting-models"))
 add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     A nowcasting model is judged by how it would have done in real time, and its nowcast is followed through the
     quarter as the figures come out. Both rebuild the data as they were known on each day from each series'
@@ -1248,6 +1248,40 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
           "McCracken, M. W. and Ng, S. (2016). FRED-MD: a monthly database for macroeconomic research. Journal of Business and Economic "
           "Statistics 34(4), 574-589. doi:10.1080/07350015.2015.1086655"),
           ("nowcasting", "nowcast-evaluation", "data-connectors"))
+add_topic("nowcasting-models", "Quantile nowcasts, targeted predictors, weekly data and the mixed-frequency BVAR", """
+    Growth at risk now. QuantileBridge("gy ~ gr + pmi") estimates several quantiles of quarterly growth by quantile
+    regression on the monthly indicators, averaged within each quarter (or each month apart: form="umidas"), the
+    quarter's missing months forecast first by AR models. nowcast_quantiles() gives the current quarter's quantiles
+    and the skewed t that passes through the 5%, 25%, 75% and 95% ones, as growth_at_risk does for quarterly data
+    (Adrian, Boyarchenko and Giannone): growth at risk is its 5% quantile, the expected shortfall the mean below it.
+    In nowcast_backtest each nowcast keeps its quantiles, scored by the pinball loss of each quantile (and how often the
+    outturn fell below it), the CRPS, the log score and the PITs (uniform when the densities are right).
+
+    Targeted predictors. With many indicators, a factor model or bridge does better on those that help predict the
+    target (Bai and Ng). TargetedPredictors keeps the indicators whose t-statistic passes a threshold in a
+    regression of the target on its own lags and the indicator (hard thresholding), or the first few to enter least
+    angle regression or the elastic net (soft: an indicator that repeats what others say enters late). The backtest
+    chooses again at each estimation and lists what it kept.
+
+    Weekly and daily data. weekly_to_monthly(weekly, when=day) gives monthly means of the complete months up to the
+    ragged edge and the month so far as a series of its own ("claims, month to date": each month's weeks up to the
+    same day of the month), from what was published by the day, so weekly claims or a daily financial conditions
+    index can enter the factor model; nowcast_backtest(weekly=) does it on each day.
+
+    The mixed-frequency BVAR (Schorfheide and Song) is a monthly VAR in which GDP has unobserved monthly values that
+    average to the quarterly figures. A Gibbs sampler draws the coefficients from the Minnesota posterior given the
+    months, then the unknown months (GDP's, and the indicators' ragged edge) from their distribution given the data,
+    the averages imposed exactly; the nowcast and its band come from those draws.
+    """, ("Adrian, T., Boyarchenko, N. and Giannone, D. (2019). Vulnerable growth. American Economic Review 109(4), 1263-1289. "
+          "doi:10.1257/aer.20161923",
+          "Bai, J. and Ng, S. (2008). Forecasting economic time series using targeted predictors. Journal of Econometrics 146(2), "
+          "304-317. doi:10.1016/j.jeconom.2008.08.010",
+          "Schorfheide, F. and Song, D. (2015). Real-time forecasting with a mixed-frequency VAR. Journal of Business and Economic "
+          "Statistics 33(3), 366-380. doi:10.1080/07350015.2014.954707",
+          "Efron, B., Hastie, T., Johnstone, I. and Tibshirani, R. (2004). Least angle regression. Annals of Statistics 32(2), 407-499.",
+          "Chan, J. C. C. and Jeliazkov, I. (2009). Efficient simulation and integrated likelihood estimation in state space models. "
+          "International Journal of Mathematical Modelling and Numerical Optimisation 1(1-2), 101-120."),
+          ("nowcasting", "nowcast-evaluation", "growth-at-risk", "bayesian-var"))
 add_topic("factor-analysis", "Principal components and factor analysis", """
     Many series often move together because a few forces drive them. Principal
     components (Estimate → Factors → Principal components…) find the weighted averages

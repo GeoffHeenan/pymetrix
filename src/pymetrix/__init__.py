@@ -82,6 +82,10 @@ from .nowcast import Bridge, DynamicFactor, FittedBridge, FittedDynamicFactor, N
 from . import nowcast  # nowcast.combine and the ragged-edge tools, as scripts name them
 from .nowcast_backtest import NowcastBacktest, nowcast_backtest
 from .nowcast_tracking import NowcastTracking, nowcast_tracking
+from .nowcast_quantile import FittedQuantileBridge, QuantileBridge, QuantileNowcast
+from .nowcast_targeted import FittedTargetedPredictors, TargetedPredictors, select_predictors
+from .nowcast_weekly import weekly_to_monthly
+from .mfbvar import FittedMixedFrequencyBVAR, MixedFrequencyBVAR
 from .release_calendar import ReleaseCalendar
 from .vintages import RevisionAnalysis, VintageTable, read_vintages, revision_analysis
 from .tcodes import apply_tcodes, read_tcodes, tcode_transform
@@ -185,6 +189,8 @@ __all__ = [
     "choice_logit", "conditional_logit", "ConditionalLogitEffects", "clogit_effects",
     "FittedNestedLogit", "nested_logit", "FittedMixedLogit", "mixed_logit", "choice_margins", "hausman_mcfadden", "FittedKaplanMeier", "kaplan_meier", "FittedCoxPH", "cox_ph",
     "NowcastBacktest", "nowcast_backtest", "NowcastTracking", "nowcast_tracking",
+    "QuantileBridge", "FittedQuantileBridge", "QuantileNowcast", "TargetedPredictors", "FittedTargetedPredictors", "select_predictors",
+    "weekly_to_monthly", "MixedFrequencyBVAR", "FittedMixedFrequencyBVAR",
     "ReleaseCalendar", "VintageTable", "read_vintages", "RevisionAnalysis", "revision_analysis", "apply_tcodes", "read_tcodes", "tcode_transform",
     "NowcastRefresh", "nowcast_refresh",
     "CoxSurvivalCurves", "cox_survival_curves", "FittedCumulativeIncidence", "cumulative_incidence", "DurationCurves", "FittedDurationModel", "duration_model",

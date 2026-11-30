@@ -782,6 +782,33 @@ def test_nowcast_gdp(ran):
     assert "Masked" in {t for t, _ in sections(masked)}
     assert str(s["cal"].release_date("ip", "2025-01").date()) == "2025-03-17" and "17 March 2025" in text
     assert s["raw"].frame.equals(__import__("pymetrix").Dataset.example("sample_monthly").as_of("2025-02-15").frame)
+    # growth at risk now: each quantile against statsmodels' QuantReg on the complete quarters' averages
+    from statsmodels.regression.quantile_regression import QuantReg
+
+    from pymetrix.growth_at_risk import skewt_quantiles
+
+    qb, now, risk, bt = s["qb"], s["now"], s["risk"], s["bt"]
+    m = s["feb"].frame[["gr", "gip", "pmi"]]
+    means = m.groupby(m.index.asfreq("Q")).mean()[m.groupby(m.index.asfreq("Q")).count().min(axis=1) == 3]
+    both = pd.concat([s["data"].frame["gy"], means], axis=1).dropna()
+    X = np.column_stack([np.ones(len(both)), both[["gr", "gip", "pmi"]].to_numpy()])
+    for q in (0.05, 0.25, 0.5, 0.75, 0.95):
+        np.testing.assert_allclose(qb.params[q].to_numpy(), QuantReg(both["gy"].to_numpy(), X).fit(q=q).params, rtol=1e-8)
+    row = now.predicted.round(2).iloc[0]
+    assert (row[0.05], row[0.5], row[0.95]) == (4.64, 5.97, 8.4)
+    assert "5% quantile 4.64, median 5.97, 95% quantile 8.40" in text and "5% quantile at 4.64, its median at 5.97" in text
+    skew = now.skewt.iloc[0].round(2).to_dict()
+    assert skew == {"xi": 5.41, "omega": 1.27, "alpha": 1.37, "nu": 6.93} and "location 5.41, scale 1.27, shape 1.37, 6.93" in text
+    np.testing.assert_allclose(skewt_quantiles([0.05, 0.25, 0.75, 0.95], *now.skewt.iloc[0]),
+                               now.predicted.iloc[0][[0.05, 0.25, 0.75, 0.95]], atol=1e-6)
+    r = risk.round(2).iloc[0]
+    assert (r["growth at risk"], r["expected shortfall"], r["median"]) == (4.64, 4.17, 6.21)
+    assert "growth at risk 4.64, expected shortfall 4.17" in text and "Its median, 6.21" in text
+    qs, ds = bt.quantile_scores().round(2), bt.density_scores().round(2)
+    assert list(qs["n"]) == [14, 14] and "14 quarters from 2021Q3" in text
+    assert list(qs["pinball (mean)"]) == [0.68, 0.45] and list(ds["CRPS"]) == [1.48, 1.02]
+    assert "pinball loss 0.68 a month before the quarter ends, 0.45" in text and "CRPS 1.48 and 1.02" in text
+    assert qs.loc[0, "below 0.05"] == 0.07 and "7% of the outturns fell below the 5%" in text
 
 
 # -- the steps in the app: the dialogs' commands, with the fields as the page names them ------------------------------

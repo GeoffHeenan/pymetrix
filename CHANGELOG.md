@@ -52,6 +52,25 @@
   sd of statsmodels' SARIMAX maximum likelihood; the conditional AR(2) matches the normal-inverse-gamma posterior
   (means to MCSE, sd to 5%); a short simulation-based calibration is roughly uniform. The equation dialog's AR and
   MA orders now show for Bayes.
+- **Nowcasting models: quantile nowcasts, targeted predictors, weekly data and a mixed-frequency BVAR.**
+  `QuantileBridge("gy ~ gr + pmi")` fits quantile regressions (statsmodels' QuantReg) of a quarterly series on
+  monthly indicators, their quarterly averages (a bridge) or each month of the quarter (`form="umidas"`), the missing
+  months forecast by AR models; `nowcast_quantiles` gives each quarter's quantiles, rearranged where they cross, and
+  the skewed t matched to the 5%, 25%, 75% and 95% quantiles as `growth_at_risk` does (Adrian, Boyarchenko and
+  Giannone 2019): growth at risk, expected shortfall and the density (`QuantileNowcast`). `nowcast_backtest` records a
+  quantile model's quantiles and skewed t with each nowcast (`NowcastBacktest.densities`) and scores them by
+  `quantile_scores` (pinball loss and coverage of each quantile, by days from the quarter's end), `density_scores`
+  (CRPS, log score, PITs) and `pit`. `TargetedPredictors` (Bai and Ng 2008) keeps the indicators whose t-statistic,
+  with the target's lags, passes a threshold (hard), or the first to enter least angle regression (computed here) or
+  the elastic net (scikit-learn, the `[ml]` extra), then nowcasts with a factor model or bridge on them; in a backtest
+  the selection is made again at each estimation and `selected()` lists it. `weekly_to_monthly` turns weekly or daily
+  series into complete months' means up to the ragged edge and a month-to-date series (`name_mtd`), as known on a
+  day; `nowcast_backtest(weekly=)` does it afresh on each day. `MixedFrequencyBVAR` (Schorfheide and Song 2015) is a
+  monthly VAR with the quarterly variables' months unknown, the Minnesota prior of `pymetrix.bvar` (fixed, or chosen
+  by the marginal likelihood) and a Gibbs sampler whose simulation smoother imposes the quarterly averages exactly;
+  `nowcast`, `nowcast_density` and `predictive_draws`. `nowcast_backtest` takes a new last argument, `weekly`, and
+  `NowcastBacktest` a new last field, `densities`; nothing else changes. Code only (no dialogs yet); the task page
+  "Nowcast GDP" has a growth-at-risk section.
 
 - **Specification sensitivity (`specification_grid`).** Does a result survive another sample, lag order,
   deterministic terms, cointegration rank, identification, set of controls or estimator? `specification_grid(base,

@@ -550,8 +550,11 @@ MIDAS take masks too). `nowcast_backtest` scores nowcasts by release day, pseudo
 (`read_vintages`, `vintages=`), in real time; `nowcast_tracking` follows a quarter's nowcast with each release's
 news, grouped by release with a `ReleaseCalendar`; `revision_analysis` describes a series' revisions;
 `apply_tcodes` applies FRED-MD transformation codes; `nowcast_refresh` (`pymetrix-nowcast refresh`) runs the models
-headless and keeps a store of each day's nowcasts. What remains, most useful first (from an audit of the nowcasting
-workflow against central-bank practice):
+headless and keeps a store of each day's nowcasts. `QuantileBridge` gives quantile nowcasts and growth at risk from
+monthly data (scored in backtests by pinball loss, CRPS and PITs), `TargetedPredictors` chooses indicators by Bai and
+Ng's thresholding, `weekly_to_monthly` brings weekly and daily series in as monthly means with a month-to-date
+indicator, and `MixedFrequencyBVAR` is a Schorfheide-Song mixed-frequency BVAR. What remains, most useful first (from
+an audit of the nowcasting workflow against central-bank practice):
 
 - **News for every model, and revisions by series.** `News` gives a single number for the impact of revised data
   (statsmodels' per-series revision details are not shown). Bridge equations and MIDAS have no figure-by-figure news:
@@ -575,12 +578,25 @@ workflow against central-bank practice):
   months; all three are normal. `nowcast.combine` averages points only: no density of a combination. The factor
   model's `factor_multiplicities`, per-block VAR orders and `standardize` are reached only through `backend_options`,
   and the dialog's blocks are one factor each.
-- **Quantile nowcasts.** No quantile bridge or MIDAS, no nowcast-at-risk from monthly data, and no quantile scores
-  for such densities; `growth_at_risk` is single-frequency.
-- **Model breadth.** No targeted predictors (Bai and Ng's thresholding) or diffusion-index helper on unbalanced
-  panels; no mixed-frequency (B)VAR; no weekly or daily series in the factor model (statsmodels' model is monthly
-  and quarterly only) and one `high_lag` for all of a MIDAS model's indicators; no machine-learning MIDAS
-  (sparse-group lasso) or GDPNow-style component bridges aggregated through the national accounts.
+- **Quantile nowcasts.** `QuantileBridge` takes the quarter's averages or months (U-MIDAS), not restricted MIDAS lag
+  polynomials; its skewed t is matched to four quantiles by least squares, so when the quantiles have thinner tails
+  than a normal the match is not exact (`knot_gap`; the degrees of freedom stop at 60); quantile crossing is fixed by
+  sorting, not by a joint estimate; the quantiles treat the months filled by AR forecasts as known. No dialogs yet
+  for the quantile bridge, targeted predictors, the weekly aggregation or the mixed-frequency BVAR (code only).
+- **Targeted predictors.** Thresholding is by each indicator's quarterly average; the factor model's sample is the
+  kept series' common one, and soft thresholding keeps a number given (`keep`), not one chosen by an information
+  criterion. No diffusion-index helper on unbalanced panels (principal components still need a balanced one).
+- **The mixed-frequency BVAR** is a first version: monthly and quarterly only, the conjugate Minnesota prior (no
+  sum-of-coefficients or single-unit-root dummies, no GLP hierarchical sampling of the hyperparameters: they are fixed
+  or chosen once by the marginal likelihood after the burn-in), no stochastic volatility, no news decomposition, no
+  dialog; its simulation smoother works on the whole monthly path at once, so long samples with many variables are slow
+  (about 20 ms a draw for three variables over 25 years).
+- **Weekly and daily data** enter as monthly means and a month-to-date series (`weekly_to_monthly`), not in their own
+  frequency: no weekly factor model (statsmodels' model is monthly and quarterly only, and pymetrix has none of its
+  own), and `nowcast_tracking` does not take `weekly=` (the backtest does). One `high_lag` for all of a MIDAS model's
+  indicators.
+- **Model breadth.** No machine-learning MIDAS (sparse-group lasso) or GDPNow-style component bridges aggregated
+  through the national accounts.
 
 ## Results
 

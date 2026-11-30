@@ -1539,6 +1539,62 @@ jobs:
 Each run replaces that day's rows if it runs again, so a failed job can simply be re-run. Reading data from FRED by
 ID needs no key; `read_vintages` and FRED's search do.
 
+#### More nowcasting models: quantiles, targeted predictors, weekly data, a mixed-frequency BVAR
+
+```python
+from pymetrix import (Dataset, MixedFrequencyBVAR, Minnesota, QuantileBridge, TargetedPredictors, nowcast_backtest,
+                      weekly_to_monthly)
+
+q = Dataset.example("sample_macro").derive(gy="400*dlog(y)")
+m = Dataset.example("sample_monthly").derive(gr="1200*dlog(retail)", gip="1200*dlog(ip)", gemp="1200*dlog(emp)")
+feb, q_feb = m.as_of("2025-02-15"), q.as_of("2025-02-15")
+
+qb = QuantileBridge("gy ~ gr + gip + pmi").fit(q_feb, feb)     # five quantile regressions (form="umidas": by month)
+now = qb.nowcast_quantiles(q_feb, feb)       # 2025Q1's quantiles and the skewed t matched to them
+now.at_risk()                                # growth at risk (5%), expected shortfall, median
+bt = nowcast_backtest(QuantileBridge("gy ~ gr + pmi"), q, m, "gy", ("2022Q1", "2024Q4"), days=(-60, 0), step=30,
+                      reestimate="year")
+bt.quantile_scores(); bt.density_scores()    # pinball loss and coverage by quantile; CRPS, log score and PITs
+
+tp = TargetedPredictors("gy", ("gr", "gip", "gemp", "pmi"), rule="hard", threshold=1.65, model="factor").fit(q_feb, feb)
+tp.kept, tp.selection                        # which indicators passed, and each one's t-statistic
+
+mf = MixedFrequencyBVAR(monthly=("gr", "pmi"), quarterly=("gy",), lags=3, prior=Minnesota(own_mean=0.0),
+                        aggregation="growth", draws=500, burn=200).fit(q_feb, feb)
+mf.nowcast_density()                         # posterior predictive mean and standard deviation of 2025Q1
+```
+
+**Quantile nowcasts and growth at risk.** `QuantileBridge` is a bridge equation estimated by quantile regression at
+each of `quantiles` (which must include 0.05, 0.25, 0.75 and 0.95); the indicators enter as quarterly averages, or
+with `form="umidas"` as each month of the quarter (`gr_m1`, `gr_m2`, `gr_m3`), the missing months forecast first by
+AR models as a bridge does. Put financial conditions in as any indicator (a weekly index such as the NFCI through
+`weekly_to_monthly`). Each quarter's quantiles are sorted where they cross and matched by a skewed t, as
+`growth_at_risk` does (Adrian, Boyarchenko and Giannone 2019): `at_risk()` gives growth at risk and the expected
+shortfall, `density()` the density, `knot_gap` how closely the skewed t meets the quantiles. In `nowcast_backtest`
+each nowcast keeps its quantiles and skewed t (`densities`); `quantile_scores`, `density_scores` and `pit` score them.
+
+**Targeted predictors** (Bai and Ng 2008) choose indicators before the model: `rule="hard"` keeps those with a
+t-statistic above `threshold` in a regression of the target on its `lags` and the indicator's quarterly average;
+`rule="lars"` the first `keep` to enter least angle regression, and `rule="elastic_net"` the first on the elastic
+net's path (scikit-learn, `pip install pymetrix[ml]`). `model="factor"` or `"bridge"` is then estimated on those
+kept. Inside `nowcast_backtest` the choice is made again at each estimation; `bt.selected()` lists it.
+
+**Weekly and daily data.** The factor model is monthly and quarterly, so weekly series come in as months:
+`weekly_to_monthly(weekly, when=day)` gives each complete month's mean up to the ragged edge and a month-to-date
+series (`claims_mtd`: each month's weeks up to the day of the month of the latest week known, so it means the same in
+every month), using only what was published by `when` (publication lags or a release calendar).
+`nowcast_backtest(..., weekly=weekly)` does this on each day of the backtest and puts the series beside the monthly
+data.
+
+**The mixed-frequency BVAR** (Schorfheide and Song 2015) is a monthly VAR in which each quarterly variable has
+unobserved months that average to its figures (`aggregation="mean"`, or `"growth"` with Mariano and Murasawa's
+weights). It uses the Minnesota prior of `VAR(...).fit(method=Bayes(...))`, fixed or with `optimize=True`, and a Gibbs
+sampler: the coefficients from their conjugate posterior given the months, then all the unknown months at once from
+their distribution given the data and the coefficients, with the quarterly averages imposed exactly. `nowcast()`,
+`nowcast_density()` and `predictive_draws()` give the quarter to come; `monthly("gy")` the monthly path it infers.
+The same `seed` gives the same draws; `nowcast(low, high)` on newer data keeps the parameter draws and draws the
+months again.
+
 Known gaps: [Nowcasting](known-gaps.md#nowcasting).
 **Estimate → Mixed frequency → Bridge equation…** and **Estimate → Mixed frequency → Dynamic factor model (nowcasting)…** in the app,
 and in the same menu the data tools: **Ragged edge…**, **Data as known on a day…**, **Fill the ragged edge…**
