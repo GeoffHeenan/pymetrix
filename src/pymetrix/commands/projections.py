@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
+from .._api import complement
 from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
@@ -79,8 +80,10 @@ class FitLocalProjection(Command):
                                        help="external instruments for the shock (LP-IV); empty = none")] = ""
     smooth: Annotated[bool, Widget("checkbox", advanced=True,
                                    help="a smooth response: a penalised spline in the horizon, the penalty by cross-validation")] = False
-    alpha: Annotated[float, Widget("number", min=0.01, max=0.5, step=0.01, advanced=True,
-                                   help="1 - the wide bands' coverage, e.g. 0.1 for 90% (68% bands are drawn too)")] = 0.1
+    schema_version: ClassVar[int] = 2  # 2: alpha became coverage (1 - alpha)
+
+    coverage: Annotated[float, Widget("number", min=0.5, max=0.99, step=0.01, advanced=True,
+                                      help="the wide bands' coverage, e.g. 0.9 for 90% (68% bands are drawn too)")] = 0.9
     penalty: Annotated[float | None, Widget("number", min=0.0, max=1e8, step=1, advanced=True, show_if=("smooth", (True,)),
                                             help="the smoothing penalty; empty = by cross-validation")] = None
     order: Annotated[int, Widget("number", min=1, max=4, advanced=True, show_if=("smooth", (True,)),
@@ -144,7 +147,7 @@ class FitLocalProjection(Command):
         from ..codec import Ref
 
         call = "pymetrix:local_projection.fit_smooth" if self.smooth else "pymetrix:local_projection.fit"
-        changed = (("alpha", 0.1), ("penalty", None), ("order", 2), ("folds", 5)) if self.smooth else (("alpha", 0.1),)
+        changed = (("coverage", 0.9), ("penalty", None), ("order", 2), ("folds", 5)) if self.smooth else (("coverage", 0.9),)
         extra = {k: getattr(self, k) for k, d in changed if getattr(self, k) != d}
         if not self.smooth and self._bootstrap() is not None:
             extra["bootstrap"] = self._bootstrap()
@@ -155,6 +158,9 @@ class FitLocalProjection(Command):
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:fit_local_projection", 1, alpha=("coverage", complement))
 
 
 @command(menu="Estimate/Growth at risk...")

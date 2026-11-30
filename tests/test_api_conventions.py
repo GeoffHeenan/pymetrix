@@ -52,10 +52,15 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("pymetrix.ext.sklearn.Bagging", "reps"): "models in the ensemble, not draws of a statistic",
     ("pymetrix.ext.sklearn.FittedLearner.importance", "reps"): "permutation repeats (scikit-learn's n_repeats)",
     ("pymetrix.causal_forest.FittedCausalForest.blp", "covariates"): "effect modifiers of the best linear projection",
+    # a variance's forecast hook (FittedEquation.forecast calls it positionally with the size): a plugin's hook keeps
+    # its meaning; FittedEquation.forecast itself takes coverage
+    ("pymetrix.estimation.timeseries.forecast", "alpha"): "the variance hook's protocol, called with the size",
+    ("pymetrix.estimation.timeseries.GARCH.forecast", "alpha"): "the variance hook's protocol, called with the size",
+    ("pymetrix.ext.arch.forecast", "alpha"): "the variance hook's protocol, called with the size",
 }
 
 # The renames docs/notes/api-conventions.md proposes: (group, where, old, new). A group joins LANDED when it is done.
-LANDED: set[str] = {"H1", "H2", "H3", "S1", "S2", "S3", "S4", "S5", "R1", "R2", "R3", "R4", "I5", "I6"}
+LANDED: set[str] = {"I1", "I2", "I3", "I4", "I5", "I6", "H1", "H2", "H3", "S1", "S2", "S3", "S4", "S5", "R1", "R2", "R3", "R4"}
 PROPOSED = [
     ("I1", "pymetrix.var.FittedVAR.irf", "alpha", "coverage"),
     ("I1", "pymetrix.var.FittedVAR.fevd", "alpha", "coverage"),
@@ -90,9 +95,6 @@ PROPOSED = [
     ("I2", "pymetrix.interventions.FittedTransferFunction.forecast", "alpha", "coverage"),
     ("I2", "pymetrix.ext.sklearn.FittedLearner.forecast", "alpha", "coverage"),
     ("I2", "pymetrix.models.dsge_var.FittedDSGEVAR.forecast", "alpha", "coverage"),
-    ("I2", "pymetrix.estimation.timeseries.forecast", "alpha", "coverage"),
-    ("I2", "pymetrix.estimation.timeseries.GARCH.forecast", "alpha", "coverage"),
-    ("I2", "pymetrix.ext.arch.forecast", "alpha", "coverage"),
     ("I3", "pymetrix.nowcast.FittedBridge.nowcast_density", "level", "coverage"),
     ("I3", "pymetrix.nowcast.FittedDynamicFactor.nowcast_density", "level", "coverage"),
     ("I3", "pymetrix.midas.FittedMIDAS.nowcast_density", "level", "coverage"),
@@ -346,5 +348,12 @@ def test_a_landed_rename_keeps_the_old_name_as_a_deprecated_alias(group, where, 
 def test_every_allowed_exception_still_exists():
     present = {(w, p) for w, _, fn in public_callables() for p in _parameters(fn)}
     present |= {(w, f) for w, fields in dialog_fields() for f in fields}
-    stale = sorted(k for k in ALLOWED if k not in present)
+    def importable(where: str) -> bool:  # an optional dependency's module (ext.arch, ext.sklearn) may be missing here
+        try:
+            _resolve(where)
+            return True
+        except Exception:  # noqa: BLE001
+            return where.startswith("dialog ")
+
+    stale = sorted(k for k in ALLOWED if k not in present and importable(k[0]))
     assert not stale, f"allowed exceptions that no longer exist (delete them): {stale}"

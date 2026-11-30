@@ -47,7 +47,7 @@ import numpy as np
 import pandas as pd
 from scipy import linalg, special
 
-from .._api import api
+from .._api import api, complement, renamed_arguments, renamed_call
 from ..errors import DataError, SpecificationError
 from ..output import Table
 from .._random import generator as make_rng
@@ -639,12 +639,14 @@ class FittedDSGEVAR:
         return FittedBVAR(VAR(list(self.observables), p), p, est, arrays, Cholesky(), self.provenance, hyperparameters={"lambda": self.lambda_},
                           log_ml=float(self.fit.stats["loglike"]), draws_B=B, draws_sigma=S)
 
-    @api()
-    def forecast(self, span: tuple[Any, Any], data: Any = None, draws: int = 500, alpha: float = 0.1, seed: int | None = None) -> Any:
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, span: tuple[Any, Any], data: Any = None, draws: int = 500, coverage: float = 0.9, seed: int | None = None) -> Any:
         """Forecasts of the observables over ``span`` from the VAR's predictive distribution: each draw of (theta, Phi,
         Sigma) simulates a path with its own shocks, so the bands include parameter uncertainty. From the end of the
         estimation data, or of ``data`` (made into the observables by the measurement equations). Columns: mean,
-        ``_se``, ``_median`` and the ``1 - alpha`` interval, ``_lower`` and ``_upper`` (as ``FittedBVAR.forecast``)."""
+        ``_se``, ``_median`` and the ``coverage`` interval, ``_lower`` and ``_upper`` (as ``FittedBVAR.forecast``)."""
+        alpha = complement(coverage)
         from ..data import Dataset
         from ..metadata import DatasetMeta
 
@@ -761,3 +763,6 @@ class FittedDSGEVAR:
 
     def _repr_html_(self) -> str:
         return self.summary()._repr_html_()
+
+
+renamed_call("pymetrix:fitted_dsgevar.forecast", 1, alpha=("coverage", complement))

@@ -26,7 +26,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, renamed_arguments
+from ._api import api, complement, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -91,8 +91,9 @@ class ProxySVAR:
     def plot(self) -> Any:
         return self.irf.plot()
 
-    @api()
-    def historical_decomposition(self, draws: int = 0, alpha: float = 0.05, seed: int = 0) -> Any:
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def historical_decomposition(self, draws: int = 0, coverage: float = 0.95, seed: int = 0) -> Any:
         """Each variable over the VAR's sample, split into the identified shock's contribution, the other shocks'
         contribution combined, and the baseline (the path from the first observations and the deterministic terms,
         with no shocks). The parts add up to the data exactly.
@@ -101,10 +102,11 @@ class ProxySVAR:
         impact column b, whatever its scale; its contribution propagates ``b e(t)`` through the VAR, the other shocks'
         propagates ``u(t) - b e(t)``. The other shocks are not identified one by one, so they are shown together.
 
-        With ``draws``, ``1 - alpha`` bands: quantiles over the decompositions of the data under Jentsch and
+        With ``draws``, ``coverage`` bands: quantiles over the decompositions of the data under Jentsch and
         Lunsford's moving-block bootstrap draws (the residuals and the proxy resampled together, the VAR and the
         impact column estimated again), the draws the impulse-response bands use for the same ``seed``. Returns a
         ``Decomposition``."""
+        alpha = complement(coverage)
         from .historical_extra import proxy_historical
 
         return proxy_historical(self, draws, alpha, seed)
@@ -127,8 +129,10 @@ class ProxySVAR:
     target = deprecated_alias("normalise_on", "target", why="the variable the shock moves by one; target is its old name")
 
 
+@renamed_arguments(alpha=("coverage", complement))
 def proxy_svar(var: FittedVAR, data: Dataset, instrument: str, normalise_on: str | None = None, periods: int = 20, scale: Literal["sd", "unit"] = "sd",
-               draws: int = 500, block: int | None = None, alpha: float = 0.05, seed: int = 0) -> ProxySVAR:
+               draws: int = 500, block: int | None = None, coverage: float = 0.95, seed: int = 0) -> ProxySVAR:
+    alpha = complement(coverage)
     from .var import IRF, _ma
 
     variables = list(var.variables)
@@ -200,3 +204,6 @@ def bootstrap_draws(var: FittedVAR, z_all: np.ndarray, i: int, scale: str, draws
         except SpecificationError:
             continue
         yield _lag_matrices(est.B, d, K, p), est.B[:d], est.sigma, bs
+
+
+renamed_call("pymetrix:proxy_svar.historical_decomposition", 1, alpha=("coverage", complement))

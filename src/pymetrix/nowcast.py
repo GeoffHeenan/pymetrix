@@ -25,8 +25,8 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 import numpy as np
 import pandas as pd
 
-from ._api import api
-from .results import BackendResult
+from ._api import api, renamed_arguments, renamed_call
+from .results import BackendResult, deprecated_alias
 from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import AdapterSpec, BackendOptions, check_backend_options, with_backend
 from .errors import NotFoundError, SpecificationError
@@ -216,7 +216,7 @@ class NowcastDensity:
     """A nowcast with its standard error: a normal density for each period, its interval, and scores against outturns.
 
         density = dfm.nowcast_density("gy")         # or bridge.nowcast_density(q, m), midas.nowcast_density(q, m)
-        density.to_frame()                          # forecast, se, lower, upper (the ``level`` interval)
+        density.to_frame()                          # forecast, se, lower, upper (the ``coverage`` interval)
         density.crps(outturn), density.log_score(outturn)   # once the figure is out (a Series, or one number)
 
     ``forecast`` equals the model's ``nowcast``. How ``se`` is made depends on the model and is in ``source``.
@@ -225,18 +225,27 @@ class NowcastDensity:
     variable: str
     forecast: pd.Series
     se: pd.Series
-    level: float = 0.9
+    coverage: float = 0.9
     source: str = ""  # how the standard error was computed
 
-    def __post_init__(self) -> None:
-        if not 0 < self.level < 1:
-            raise SpecificationError(f"level is a probability between 0 and 1, e.g. 0.9 for 90%; got {self.level}")
+    level = deprecated_alias("coverage", "level", since="0.1.0a23", why="level is its old name")
 
-    def interval(self, level: float | None = None) -> pd.DataFrame:
-        """The central interval with probability ``level`` (default the density's own): columns lower and upper."""
+    def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
+        for old, new in {"level": "coverage"}.items():
+            if old in state:
+                state[new] = state.pop(old)
+        self.__dict__.update(state)
+
+    def __post_init__(self) -> None:
+        if not 0 < self.coverage < 1:
+            raise SpecificationError(f"level is a probability between 0 and 1, e.g. 0.9 for 90%; got {self.coverage}")
+
+    @renamed_arguments(level="coverage")
+    def interval(self, coverage: float | None = None) -> pd.DataFrame:
+        """The central interval with probability ``coverage`` (default the density's own): columns lower and upper."""
         from scipy import stats
 
-        z = float(stats.norm.ppf(0.5 + (self.level if level is None else level) / 2))
+        z = float(stats.norm.ppf(0.5 + (self.coverage if coverage is None else coverage) / 2))
         return pd.DataFrame({"lower": self.forecast - z * self.se, "upper": self.forecast + z * self.se})
 
     @property
@@ -301,7 +310,7 @@ class NowcastDensity:
                           self.pit(outturn)], axis=1)
 
     def summary(self) -> Table:
-        pct = f"{100 * self.level:g}%"
+        pct = f"{100 * self.coverage:g}%"
         frame = self.to_frame().rename(columns={"lower": f"lower {pct}", "upper": f"upper {pct}"})
         frame.index = frame.index.astype(str)
         notes = [f"Normal density; {pct} interval"] + ([f"Standard error: {self.source}"] if self.source else [])
@@ -310,14 +319,17 @@ class NowcastDensity:
     def plot(self) -> Any:
         from .figures import Fan, Figure, Panel
 
-        coverages = tuple(sorted({0.3, 0.6, round(self.level, 4)}))
+        coverages = tuple(sorted({0.3, 0.6, round(self.coverage, 4)}))
         return Figure((Panel((Fan.normal(self.forecast, self.se, coverages, label=self.variable),), title=f"Nowcast of {self.variable}"),))
 
     def __repr__(self) -> str:
-        return f"<NowcastDensity {self.variable}: {len(self.forecast)} period(s), {100 * self.level:g}% interval>"
+        return f"<NowcastDensity {self.variable}: {len(self.forecast)} period(s), {100 * self.coverage:g}% interval>"
 
     def _repr_html_(self) -> str:
         return self.summary()._repr_html_()
+
+
+NowcastDensity.__init__ = renamed_arguments(level="coverage")(NowcastDensity.__init__)  # type: ignore[method-assign]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -425,9 +437,10 @@ class FittedBridge:
         forecast = self.equation.forecast(data, (str(start), str(end)))
         return forecast["forecast"].rename(self._label())
 
-    @api("pymetrix:fitted_bridge.nowcast_density")
-    def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, level: float = 0.9) -> NowcastDensity:
-        """The nowcast (as ``nowcast``) with its standard error and a ``level`` interval.
+    @renamed_arguments(level="coverage")
+    @api("pymetrix:fitted_bridge.nowcast_density", version=2)
+    def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, coverage: float = 0.9) -> NowcastDensity:
+        """The nowcast (as ``nowcast``) with its standard error and a ``coverage`` interval.
 
         The variance adds two parts: the equation's forecast variance at the quarterly aggregates (residual and
         coefficient uncertainty, as ``FittedEquation.forecast``), and the uncertainty of the months filled by each
@@ -459,7 +472,7 @@ class FittedBridge:
             variance = variance + np.einsum("ij,jk,ik->i", grads, cov, grads)
         source = (f"the equation's forecast error, and {len(cells)} missing indicator month(s) filled by AR({self.spec.fill_lags}) "
                   "forecasts (delta method)") if cells else "the equation's forecast error (no months filled)"
-        return NowcastDensity(self._label(), point.rename(self._label()), np.sqrt(variance).rename("se"), level, source)
+        return NowcastDensity(self._label(), point.rename(self._label()), np.sqrt(variance).rename("se"), coverage, source)
 
     def summary(self) -> Table:
         table = self.equation.summary()
@@ -739,9 +752,10 @@ class FittedDynamicFactor(BackendResult):
         end = self._end_month(through)
         return self._after(variable, self.result.get_prediction(end=end, information_set="smoothed").predicted_mean[variable])
 
-    @api("pymetrix:fitted_dynamic_factor.nowcast_density")
-    def nowcast_density(self, variable: str, through: Any = None, level: float = 0.9) -> NowcastDensity:
-        """The nowcast (as ``nowcast``) with its standard error and a ``level`` interval: statsmodels' own variance of
+    @renamed_arguments(level="coverage")
+    @api("pymetrix:fitted_dynamic_factor.nowcast_density", version=2)
+    def nowcast_density(self, variable: str, through: Any = None, coverage: float = 0.9) -> NowcastDensity:
+        """The nowcast (as ``nowcast``) with its standard error and a ``coverage`` interval: statsmodels' own variance of
         the smoothed prediction (``get_prediction(...).var_pred_mean``), the uncertainty of the factors and the
         idiosyncratic terms given all the data. The parameters are taken as known (their estimation error is not in
         it), so the bands are narrower than the nowcast's error out of sample: check them with a backtest."""
@@ -754,7 +768,7 @@ class FittedDynamicFactor(BackendResult):
         frame = pd.DataFrame({"forecast": mean[variable].to_numpy(), "se": np.sqrt(np.clip(var, 0.0, None))}, index=mean.index)
         frame = self._after(variable, frame)
         return NowcastDensity(variable, frame["forecast"].rename(variable), frame["se"],
-                              level, "the Kalman smoother's prediction variance (statsmodels), parameters taken as known")
+                              coverage, "the Kalman smoother's prediction variance (statsmodels), parameters taken as known")
 
     def update(self, low: Dataset | None, high: Dataset) -> FittedDynamicFactor:
         """The same model (parameters unchanged) on newer data: for nowcasts as new figures arrive, and for news."""
@@ -859,3 +873,7 @@ def combine(nowcasts: Mapping[str, pd.Series], weights: Mapping[str, float] | No
         raise SpecificationError("weights must be non-negative and not all zero")
     frame = pd.concat([nowcasts[n].rename(n) for n in names], axis=1)
     return (frame * (w / w.sum())).sum(axis=1, min_count=len(names)).rename("combined")
+
+
+renamed_call("pymetrix:fitted_bridge.nowcast_density", 1, level="coverage")
+renamed_call("pymetrix:fitted_dynamic_factor.nowcast_density", 1, level="coverage")

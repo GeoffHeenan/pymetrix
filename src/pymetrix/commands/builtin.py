@@ -15,6 +15,7 @@ from ..plugins import installed, registry
 from ..var import VAR, Cholesky, LongRun
 from ..models import Model
 from ..stats import available_tests
+from .._api import complement
 from .registry import Command, MigrationError, Widget, command, existing_series, migration, renamed_fields
 from .session import Session
 
@@ -1475,17 +1476,17 @@ class ProxySVARCommand(Command):
     name: str = "proxy"
     block: Annotated[int | None, Widget("number", min=1, max=100, advanced=True,
                                         help="moving-block bootstrap: block length; empty = automatic")] = None
-    alpha: Annotated[float, Widget("number", min=0.01, max=0.5, step=0.01, advanced=True, help="1 - the bands' coverage, e.g. 0.05 for 95%")] = 0.05
+    coverage: Annotated[float, Widget("number", min=0.5, max=0.99, step=0.01, advanced=True, help="the bands' coverage, e.g. 0.95 for 95%")] = 0.95
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the bootstrap")] = 0
 
-    schema_version: ClassVar[int] = 2  # 2: target became normalise_on
+    schema_version: ClassVar[int] = 3  # 2: target became normalise_on; 3: alpha became coverage (1 - alpha)
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
         extra: dict[str, Any] = {"normalise_on": self.normalise_on} if self.normalise_on.strip() else {}
-        extra.update({k: getattr(self, k) for k, d in (("block", None), ("alpha", 0.05), ("seed", 0)) if getattr(self, k) != d})
+        extra.update({k: getattr(self, k) for k, d in (("block", None), ("coverage", 0.95), ("seed", 0)) if getattr(self, k) != d})
         return make_call("pymetrix:fitted_var.proxy_svar", Ref(self.var), output=self.name, recorded_by=self.command_id, data=Ref(self.data),
                          instrument=self.instrument, periods=self.periods, scale=self.scale, draws=self.draws, **extra)
 
@@ -1494,6 +1495,9 @@ class ProxySVARCommand(Command):
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:proxy_svar", 2, alpha=("coverage", complement))
 
 
 @migration("pymetrix:proxy_svar", 1)
@@ -2064,7 +2068,7 @@ class ImpulseResponse(Command):
         if self.draws != 500 or (vecm and self.draws):  # a VECM's irf draws none unless asked
             options["draws"] = self.draws
         if self.draws and self.coverage != 0.95:
-            options["alpha"] = round(1 - self.coverage, 6)
+            options["coverage"] = self.coverage
         if self.draws and self.seed:
             options["seed"] = self.seed
         setting = _bootstrap_setting(self, vecm) if self.draws else None
@@ -2281,7 +2285,7 @@ class VarianceDecomposition(Command):
         from dataclasses import replace as _replace
 
         setting = _replace(setting, draws=self.draws or None, seed=self.seed or None)
-        return {"bootstrap": setting, "alpha": round(1 - self.coverage, 6)}
+        return {"bootstrap": setting, "coverage": self.coverage}
 
     def validate(self, session: Session) -> list[str]:
         problems = _scheme_problems(self, session, "variance decomposition")
@@ -2404,7 +2408,7 @@ class HistoricalDecomposition(Command):
             return options
         options = {"draws": self.draws, **options}
         if self.coverage != 0.95:
-            options["alpha"] = round(1 - self.coverage, 6)
+            options["coverage"] = self.coverage
         if self.seed:
             options["seed"] = self.seed
         setting = _bootstrap_setting(self)
@@ -2811,7 +2815,7 @@ class Forecast(Command):
     def _options(self) -> dict[str, Any]:
         options: dict[str, Any] = {"dynamic": True} if self.dynamic else {}
         if self.coverage != 0.95:
-            options["alpha"] = round(1 - self.coverage, 6)
+            options["coverage"] = self.coverage
         options |= _simulation(self)
         for key, default in (("uncertainty", "auto"), ("errors", "normal"), ("coefficients", True)):
             if getattr(self, key) != default:
@@ -2896,7 +2900,7 @@ class ConditionalForecast(Command):
         return _simulation_problems(self, session, "conditional_forecast")
 
     def _options(self) -> dict[str, Any]:
-        out: dict[str, Any] = ({"alpha": round(1 - self.coverage, 6)} if self.coverage != 0.95 else {}) | _simulation(self)
+        out: dict[str, Any] = ({"coverage": self.coverage} if self.coverage != 0.95 else {}) | _simulation(self)
         if _names(self.shocks):
             out["shocks"] = _names(self.shocks)
         if self.shock_conditions.strip():

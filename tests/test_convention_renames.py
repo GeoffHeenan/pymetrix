@@ -46,6 +46,10 @@ def _replay_old(session, code, version, renames):
     assert call.version == version + 1, (call.function, call.version)
     saved = dict(call.arguments)
     for old, new in renames.items():
+        if old == "alpha" and new == "coverage" or old == "level" and new == "alpha":  # the value as saved before: 1 - x
+            assert new in saved, (new, sorted(saved))
+            saved[old] = round(1 - saved.pop(new), 12)
+            continue
         assert new in saved, (new, sorted(saved))
         saved[old] = saved.pop(new)
     w = _silent()
@@ -297,3 +301,113 @@ def test_i6_specification_grid():
     restored = object.__new__(type(grid))
     restored.__setstate__(saved)
     assert restored.diagnostics_alpha == 0.05
+
+
+# -- I1, I2: band and forecast alpha -> coverage (alpha=0.05 is coverage=0.95) ----------------------------------------
+
+
+def _var():
+    from pymetrix import VAR
+
+    return VAR(["dly", "dlc"], lags=1).fit(_macro_growth())
+
+
+def _macro_growth():
+    return _gallery._macro().derive(dly="100*dlog(y)", dlc="100*dlog(c)")
+
+
+def test_i1_band_alpha_converts():
+    from pymetrix.commands import Session
+
+    var = _var()
+    new = var.irf(6, draws=40, coverage=0.68, seed=1)
+    with pytest.warns(DeprecationWarning, match=r"argument 'alpha' of FittedVAR\.irf\(\) is now called 'coverage', with coverage = "
+                                                 r"1 - alpha: alpha=0\.32 is coverage=0\.68"):
+        old = var.irf(6, draws=40, alpha=0.32, seed=1)
+    assert old.coverage == new.coverage == pytest.approx(0.68)
+    assert np.array_equal(old.lower, new.lower) and np.array_equal(old.upper, new.upper)
+    s = Session()
+    s.objects["var"] = var
+    a, b, call = _replay_old(s, "r = var.irf(6, draws=40, coverage=0.68, seed=1)", 1, {"alpha": "coverage"})
+    assert call.arguments["coverage"] == 0.68 and np.array_equal(a.lower, b.lower)
+    # the default: saved before as alpha=0.05, replayed as coverage=0.95, the same bands bit for bit
+    a, b, _ = _replay_old(s, "r = var.irf(6, draws=40, seed=1)", 1, {"alpha": "coverage"})
+    assert b.coverage == a.coverage == 0.95 and np.array_equal(a.upper, b.upper)
+
+
+def test_i1_dialog_steps_saved_with_alpha():
+    step = from_json({"kind": "command", "id": "pymetrix:fit_local_projection", "version": 1,
+                      "fields": {"response": "y", "shock": "s", "alpha": 0.32}})
+    assert step.coverage == 0.68 and not hasattr(step, "alpha")
+    step = from_json({"kind": "command", "id": "pymetrix:proxy_svar", "version": 2, "fields": {"instrument": "z", "alpha": 0.1}})
+    assert step.coverage == 0.9
+    assert from_json({"kind": "command", "id": "pymetrix:proxy_svar", "version": 1,  # both renames, through two migrations
+                      "fields": {"instrument": "z", "target": "y", "alpha": 0.05}}).coverage == 0.95
+
+
+def test_i2_forecast_alpha_converts():
+    from pymetrix import Equation
+    from pymetrix.commands import Session
+
+    data = _gallery._macro()
+    fit = Equation("c ~ y + c[-1]").fit(data, span=("1960Q1", "2015Q4"))
+    span = ("2016Q1", "2017Q4")
+    new = fit.forecast(data, span, coverage=0.9).frame
+    with pytest.warns(DeprecationWarning, match=r"argument 'alpha' of FittedEquation\.forecast\(\) is now called 'coverage'"):
+        old = fit.forecast(data, span, alpha=0.1).frame
+    pd.testing.assert_frame_equal(old, new)
+    s = Session()
+    s.objects.update(data=data, fit=fit)
+    a, b, _ = _replay_old(s, "f = fit.forecast(data, ('2016Q1', '2017Q4'))", 1, {"alpha": "coverage"})
+    pd.testing.assert_frame_equal(a.frame, b.frame)
+
+
+def test_the_band_dialogs_write_coverage():
+    from pymetrix.commands import Session
+    from pymetrix.commands.builtin import ImpulseResponse
+
+    s = Session()
+    s.objects["var"] = _var()
+    s.objects["data"] = _macro_growth()
+    s.run(ImpulseResponse(var="var", periods=6, draws=40, coverage=0.68))
+    assert "coverage=0.68" in s.history[-1].code and "alpha" not in s.history[-1].code
+
+
+# -- I3: nowcast densities level -> coverage ----------------------------------------------------------------------------
+
+
+def test_i3_nowcast_density_coverage():
+    from pymetrix.nowcast import NowcastDensity
+
+    density = NowcastDensity("gy", pd.Series([1.0, 2.0]), pd.Series([0.5, 0.5]), 0.8)
+    assert density.coverage == 0.8
+    with pytest.warns(DeprecationWarning, match=r"NowcastDensity\.level is deprecated"):
+        assert density.level == 0.8
+    with _old("NowcastDensity", "level", "coverage"):
+        assert NowcastDensity("gy", pd.Series([1.0]), pd.Series([0.5]), level=0.8).coverage == 0.8
+    with _old(r"NowcastDensity\.interval", "level", "coverage"):
+        old = density.interval(level=0.5)
+    pd.testing.assert_frame_equal(old, density.interval(coverage=0.5))
+    state = dict(density.__dict__)
+    state["level"] = state.pop("coverage")  # pickled (a project's cache) before the rename
+    restored = object.__new__(NowcastDensity)
+    restored.__setstate__(state)
+    assert restored.coverage == 0.8
+
+
+# -- I4: parameter intervals level -> alpha (level=0.9 is alpha=0.1) ----------------------------------------------------
+
+
+def test_i4_coefficient_figure_and_its_dialog():
+    from pymetrix import Equation, coefficient_figure
+
+    fit = Equation("c ~ y").fit(_gallery._macro())
+    with _old("coefficient_figure", "level", "alpha"):
+        old = coefficient_figure(fit, level=0.9)
+    new = coefficient_figure(fit, alpha=0.1)
+    assert [(l.lower.tolist(), l.upper.tolist()) for l in old.panels[0].layers] == [(l.lower.tolist(), l.upper.tolist()) for l in new.panels[0].layers]
+    step = from_json({"kind": "command", "id": "pymetrix:coefficient_plot", "version": 1, "fields": {"results": "fit", "level": "90"}})
+    assert step.alpha == "0.1" and not hasattr(step, "level")
+    step = from_json({"kind": "command", "id": "pymetrix:double_ml_sensitivity_analysis", "version": 1,
+                      "fields": {"fit": "dml", "level": 0.9}})
+    assert step.alpha == 0.1

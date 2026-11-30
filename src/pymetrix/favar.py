@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
-from ._api import api
+from ._api import api, complement, renamed_arguments
 from .errors import SpecificationError
 from .output import Table
 from ._random import generator as make_rng
@@ -147,12 +147,14 @@ class FittedFAVAR:
             raise SpecificationError(f"{', '.join(unknown)} are not in the FAVAR's panel")
         return series
 
+    @renamed_arguments(alpha=("coverage", complement))
     def irf(self, series: Sequence[str] | None = None, periods: int = 20, draws: int = 0, bootstrap: Literal["favar", "var"] = "favar",
-            alpha: float = 0.05, seed: int = 0) -> Any:
+            coverage: float = 0.95, seed: int = 0) -> Any:
         """Responses of panel ``series`` (default: all) to the VAR's (recursively identified) shocks, in their units,
-        with (1 - alpha) percentile bands from ``draws`` bootstrap replications: of the whole two-step procedure
+        with (``coverage``) percentile bands from ``draws`` bootstrap replications: of the whole two-step procedure
         (``bootstrap="favar"``, Bernanke-Boivin-Eliasz, Kilian 1998), or of the VAR alone, factors and loadings held
         fixed (``"var"``)."""
+        alpha = complement(coverage)
         from .var import IRF
 
         if bootstrap not in ("favar", "var"):

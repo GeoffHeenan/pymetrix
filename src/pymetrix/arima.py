@@ -25,7 +25,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from .adapters import require
 from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import (
@@ -297,12 +297,14 @@ class FittedSARIMA(BackendResult):
                  "Exact maximum likelihood (Kalman filter); standard errors from the numerical Hessian."]
         return replace(self.params_table(), notes=tuple(notes))
 
-    @api()
-    def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, alpha: float = 0.05, dynamic: bool = True,
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample, for the periods of ``span`` (or the next ``horizon`` periods), with
-        standard errors and a (1 - alpha) interval. With regressors, their values for the forecast periods come from
+        standard errors and a (``coverage``) interval. With regressors, their values for the forecast periods come from
         ``data``."""
+        alpha = complement(coverage)
         last = self.data.index[-1]
         start, end = _forecast_periods(last, span, horizon, "ARIMA")
         steps = (end - last).n
@@ -437,10 +439,12 @@ class FittedTheta(BackendResult):
                  + (", after a seasonal adjustment" if self.deseasonalized else "") + ".")
         return Table(["estimate"], rows, index=list(p.names), index_name="parameter", title=f"Theta method for {self.dependent}", notes=notes)
 
-    @api()
-    def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, alpha: float = 0.05, dynamic: bool = True,
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample, with intervals from the exponential smoothing's variance."""
+        alpha = complement(coverage)
         last = self.data.index[-1]
         start, end = _forecast_periods(last, span, horizon, "theta")
         steps = (end - last).n
@@ -576,11 +580,13 @@ class FittedSTLForecast(BackendResult):
         return Table(["estimate"], rows, index=list(p.names), index_name="parameter", title=f"{self.spec.describe()} for {self.dependent}",
                      notes=notes)
 
-    @api()
-    def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, alpha: float = 0.05, dynamic: bool = True,
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample; the interval is the adjusted series' model's (the seasonal part is
         taken as known)."""
+        alpha = complement(coverage)
         last = self.data.index[-1]
         start, end = _forecast_periods(last, span, horizon, "STL")
         steps = (end - last).n
@@ -603,3 +609,8 @@ class FittedSTLForecast(BackendResult):
 register("models", SARIMA)
 register("models", Theta)
 register("models", STLForecast)
+
+
+renamed_call("pymetrix:fitted_sarima.forecast", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_theta.forecast", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_stl_forecast.forecast", 1, alpha=("coverage", complement))

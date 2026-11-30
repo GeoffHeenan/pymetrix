@@ -211,8 +211,8 @@
   "fixed_effect": "",
   "name": "effects"
  },
- "command pymetrix:coefficient_plot (schema 1)": {
-  "level": "95",
+ "command pymetrix:coefficient_plot (schema 2)": {
+  "alpha": "0.05",
   "name": "coefficients",
   "results": "<required>",
   "terms": "",
@@ -442,13 +442,13 @@
   "treatment": "<required>",
   "trim": 0.01
  },
- "command pymetrix:double_ml_sensitivity_analysis (schema 1)": {
+ "command pymetrix:double_ml_sensitivity_analysis (schema 2)": {
+  "alpha": 0.05,
   "benchmark": "",
   "cf_d": 0.03,
   "cf_y": 0.03,
   "data": "data",
   "fit": "<required>",
-  "level": 0.95,
   "name": "sensitivity",
   "null": 0.0,
   "rho": 1.0
@@ -878,8 +878,7 @@
   "outcome": "<required>",
   "regressors": "<required>"
  },
- "command pymetrix:fit_local_projection (schema 1)": {
-  "alpha": 0.1,
+ "command pymetrix:fit_local_projection (schema 2)": {
   "band_type": "percentile",
   "block_length": 0,
   "block_type": "moving",
@@ -887,6 +886,7 @@
   "contemporaneous": "",
   "controls": "",
   "cov": "hac",
+  "coverage": 0.9,
   "data": "data",
   "draws": 999,
   "end": "",
@@ -1774,9 +1774,9 @@
   "seed": 0,
   "treatment": "<required>"
  },
- "command pymetrix:proxy_svar (schema 2)": {
-  "alpha": 0.05,
+ "command pymetrix:proxy_svar (schema 3)": {
   "block": null,
+  "coverage": 0.95,
   "data": "data",
   "draws": 500,
   "instrument": "<required>",

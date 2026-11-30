@@ -1389,7 +1389,7 @@ bridge.nowcast_density(quarterly, known)                          # with its sta
 
 dfm = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"]).fit(quarterly, known)
 dfm.nowcast("gy"); dfm.factors; dfm.loadings
-band = dfm.nowcast_density("gy", level=0.9)                       # forecast, se, lower, upper
+band = dfm.nowcast_density("gy", coverage=0.9)                       # forecast, se, lower, upper
 band.crps(outturn); band.log_score(outturn)                       # once GDP is out (a Series by quarter, or a number)
 blocks = {"gr": ["Global", "Real"], "gip": ["Global", "Real"], "gemp": ["Global", "Real"],
           "pmi": ["Global", "Soft"], "gy": ["Global", "Real"]}
@@ -1920,7 +1920,7 @@ In the app, **Data → Plot series…** has the three kinds. Contributions take 
 **Coefficient plots and heatmaps.**
 
 ```python
-coefficient_figure({"short": short, "long": long}, level=0.9)        # estimates with 90% intervals, side by side
+coefficient_figure({"short": short, "long": long}, alpha=0.1)        # estimates with 90% intervals, side by side
 coefficient_figure(fit, terms=["dlog(y)", "dlog(c)[-1]"])           # some coefficients, in this order
 data.plot(["gy", "gc", "gi"], kind="correlation")                   # the correlations, as a heatmap
 heatmap_figure(table, label="response")                             # any table of values
@@ -2388,7 +2388,7 @@ var.irf(20, bootstrap="wild")                                        # wild boot
 var.irf(20, bootstrap=Bootstrap("block", block_length=8))            # moving blocks of residuals: dependent errors
 var.irf(20, bootstrap=Bootstrap("residual", bias_correct=True))      # Kilian's bootstrap-after-bootstrap
 var.irf(20, bootstrap=Bootstrap("wild", design="fixed", interval="hall", workers=4))
-var.fevd(20, bootstrap="residual", alpha=0.32).bands_table("dy")     # 68% bands for the variance shares
+var.fevd(20, bootstrap="residual", coverage=0.68).bands_table("dy")     # 68% bands for the variance shares
 var.historical_decomposition(draws=200, bootstrap="wild")
 vecm.irf(20, bootstrap=Bootstrap("wild", draws=499))                 # rebuilt and re-estimated with its rank held
 irf.bootstrap                                                        # the procedure, draws used, failures, explosive draws

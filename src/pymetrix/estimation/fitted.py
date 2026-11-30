@@ -11,7 +11,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from .._api import api
+from .._api import api, complement, renamed_arguments, renamed_call
 from ..errors import SpecificationError
 from ..expr import Coef, Expr, diff, evaluate
 from ..metadata import Provenance
@@ -260,13 +260,14 @@ class FittedEquation(BackendResult):
             out = pd.Series(self.equation.family.mean(out.to_numpy()), index=out.index)
         return out[data.sample_mask(span)].rename("predicted")
 
-    @api()
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
     def forecast(
         self,
         data: Dataset,
         span: tuple[Any, Any],
         dynamic: bool = False,
-        alpha: float = 0.05,
+        coverage: float = 0.95,
         uncertainty: Literal["auto", "analytic", "simulation"] = "auto",
         draws: int | None = None,
         seed: int | None = 0,
@@ -274,7 +275,7 @@ class FittedEquation(BackendResult):
         coefficients: bool = True,
         unseen: Literal["nan", "raise"] = "nan",
     ) -> Dataset:
-        """Forecasts of the left-hand side with standard errors and a (1 - alpha) interval.
+        """Forecasts of the left-hand side with standard errors and a (``coverage``) interval.
 
         Static forecasts use actual lagged values; their standard errors include residual and parameter uncertainty
         (``coefficients=False``: residual only). Dynamic forecasts use their own earlier forecasts of the target
@@ -293,6 +294,7 @@ class FittedEquation(BackendResult):
         effect's level gives a missing forecast (``unseen="nan"``) or an error (``unseen="raise"``); the fixed
         effects are taken as known (their estimation error is not in the standard errors).
         """
+        alpha = complement(coverage)
         from ..data import Dataset
         from .families import Gaussian
 
@@ -428,3 +430,6 @@ def _covariance_note(method: Any, nobs: Any, used: Any = None) -> str:
     if cov in ("robust", "sandwich"):
         return "; robust (sandwich) standard errors"
     return ""
+
+
+renamed_call("pymetrix:fitted_equation.forecast", 1, alpha=("coverage", complement))

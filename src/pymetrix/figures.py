@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
-from ._api import api, renamed_arguments
+from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .results import deprecated_alias
 from .themes import OKABE_ITO, Theme, get_theme
@@ -2967,13 +2967,15 @@ def contributions_figure(parts: Mapping[str, pd.Series] | pd.DataFrame, total: p
     return Figure((Panel(contribution_layers(parts, total, total_label), ylabel=ylabel),), title=title)
 
 
-@api("pymetrix:coefficient_figure")
-def coefficient_figure(results: Any, terms: Sequence[str] | None = None, level: float = 0.95, title: str = "") -> Figure:
-    """A coefficient plot: each estimate with its interval at ``level``, from one result or several (a mapping of names
+@renamed_arguments(level=("alpha", complement))
+@api("pymetrix:coefficient_figure", version=2)
+def coefficient_figure(results: Any, terms: Sequence[str] | None = None, alpha: float = 0.05, title: str = "") -> Figure:
+    """A coefficient plot: each estimate with its ``1 - alpha`` interval, from one result or several (a mapping of names
     to results, or a sequence), side by side for each coefficient. Any result whose ``params`` give ``interval``
     works (equations, and draws for Bayesian ones). ``terms`` picks and orders the coefficients."""
+    level = complement(alpha)
     if not 0 < level < 1:
-        raise SpecificationError(f"level is between 0 and 1, e.g. 0.95; got {level}")
+        raise SpecificationError(f"alpha is between 0 and 1, e.g. 0.05; got {alpha}")
     if isinstance(results, Mapping):
         named = list(results.items())
     elif isinstance(results, (list, tuple)):
@@ -3226,3 +3228,6 @@ def coefficient_paths_figure(rolling: Any, names: Sequence[str] | None = None) -
     names = list(names) if names else list(params.columns)
     panels = [Panel((Band(params[n] - 2 * se[n], params[n] + 2 * se[n], "±2 s.e."), Line(params[n], n)), title=n, legend=False) for n in names]
     return Figure(tuple(panels), title=f"{rolling._kind()} estimates: {rolling.equation.text}", columns=2 if len(panels) > 3 else 1)
+
+
+renamed_call("pymetrix:coefficient_figure", 1, level=("alpha", complement))

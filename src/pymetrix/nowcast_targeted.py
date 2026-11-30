@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .output import Table
 
@@ -240,12 +240,13 @@ class FittedTargetedPredictors:
             return self.model.update(low, high).nowcast(self.spec.variable, through=through)
         return self.model.nowcast(low, high, through=through)
 
-    @api("pymetrix:fitted_targeted_predictors.nowcast_density")
-    def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, level: float = 0.9) -> Any:
-        """The nowcast with its standard error and a ``level`` interval (the model's own ``nowcast_density``)."""
+    @renamed_arguments(level="coverage")
+    @api("pymetrix:fitted_targeted_predictors.nowcast_density", version=2)
+    def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, coverage: float = 0.9) -> Any:
+        """The nowcast with its standard error and a ``coverage`` interval (the model's own ``nowcast_density``)."""
         if self.spec.model == "factor":
-            return self.model.update(low, high).nowcast_density(self.spec.variable, through=through, level=level)
-        return self.model.nowcast_density(low, high, through=through, level=level)
+            return self.model.update(low, high).nowcast_density(self.spec.variable, through=through, coverage=coverage)
+        return self.model.nowcast_density(low, high, through=through, coverage=coverage)
 
     def selection_table(self) -> Table:
         frame = self.selection.copy()
@@ -267,3 +268,6 @@ class FittedTargetedPredictors:
 
     def _repr_html_(self) -> str:
         return self.summary()._repr_html_()
+
+
+renamed_call("pymetrix:fitted_targeted_predictors.nowcast_density", 1, level="coverage")

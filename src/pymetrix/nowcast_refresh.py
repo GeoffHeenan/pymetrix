@@ -180,8 +180,8 @@ def _density(fitted: Any, low: Dataset, high: Dataset, variable: str, level: flo
     from .nowcast import FittedDynamicFactor
 
     if isinstance(fitted, FittedDynamicFactor):
-        return fitted.nowcast_density(variable, level=level)
-    return fitted.nowcast_density(low, high, level=level)
+        return fitted.nowcast_density(variable, coverage=level)
+    return fitted.nowcast_density(low, high, coverage=level)
 
 
 def _news_since(fitted: Any, low: Dataset, high: Dataset, since: pd.Timestamp, variable: str, quarter: str, known: Any,

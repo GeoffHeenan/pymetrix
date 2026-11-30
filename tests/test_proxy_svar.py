@@ -107,7 +107,7 @@ def test_old_scripts_calls_and_dialog_steps_replay():
         warnings.simplefilter("ignore", DeprecationWarning)
         s.run_code('ps = var.proxy_svar(data, "z", target="x", draws=0)')
     arguments = s.history[-1].command.arguments
-    assert arguments["normalise_on"] == "x" and "target" not in arguments and s.history[-1].command.version == 2
+    assert arguments["normalise_on"] == "x" and "target" not in arguments and s.history[-1].command.version == 3
     assert "normalise_on='x'" in s.history[-1].code
     # a call saved at version 1, with target among its arguments
     saved = Call("pymetrix:fitted_var.proxy_svar", 1, {"$ref": "var"},

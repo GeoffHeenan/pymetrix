@@ -379,7 +379,7 @@ def test_a_ticked_list_has_one_slot_that_runs_every_handler(app):
     session.objects["data"] = Dataset.example("sample_macro")
     dialog = _dialog(FitCointegratingRegression, session)
     try:
-        editor = dialog.editors["x"]
+        editor = dialog.editors["regressors"]
         w = editor.widget
         assert w.count() and _slots(w) == 1
         dialog.formula_timer.stop()
@@ -405,7 +405,7 @@ def test_a_refresh_keeps_a_lists_items_when_its_choices_are_the_same(app):
     session.objects["data"] = Dataset.example("sample_macro")
     dialog = _dialog(FitCointegratingRegression, session)
     try:
-        editor = dialog.editors["x"]
+        editor = dialog.editors["regressors"]
         w = editor.widget
         names = [w.item(i).text() for i in range(w.count())]
         before = [shiboken6.getCppPointer(w.item(i))[0] for i in range(w.count())]

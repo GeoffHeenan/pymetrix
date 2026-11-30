@@ -29,7 +29,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -265,9 +265,11 @@ class FittedPanelVAR:
 
         return _impact(self.identification or Cholesky(), self.sigma, self.coefs, self.variables)
 
-    def irf(self, periods: int = 10, orthogonal: bool = True, cumulative: bool = False, draws: int = 500, alpha: float = 0.05,
+    @renamed_arguments(alpha=("coverage", complement))
+    def irf(self, periods: int = 10, orthogonal: bool = True, cumulative: bool = False, draws: int = 500, coverage: float = 0.95,
             seed: int = 0) -> IRF:
         """Impulse responses, with bands from ``draws`` draws of the coefficients from their estimated distribution."""
+        alpha = complement(coverage)
         from .var import IRF, Cholesky, _impact, _lag_matrices, _ma, _scheme_label
 
         scheme = self.identification or Cholesky()
@@ -298,8 +300,9 @@ class FittedPanelVAR:
         return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, list(self.variables),
                     _scheme_label(self.identification or Cholesky()))
 
-    @api()
-    def historical_decomposition(self, draws: int = 0, alpha: float = 0.05, seed: int = 0, entity: Any = None) -> Any:
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def historical_decomposition(self, draws: int = 0, coverage: float = 0.95, seed: int = 0, entity: Any = None) -> Any:
         """Each entity's data over its estimation sample, split into the contributions of the identified structural
         shocks and the baseline: the path from the entity's first lags and its fixed effect, with no shocks. The parts
         add up to the data exactly, entity by entity.
@@ -309,10 +312,11 @@ class FittedPanelVAR:
         residuals are the data less it and the lags; the shocks are ``P^-1 u(t)`` with the impact matrix of the
         current identification (Cholesky by default), as for a VAR.
 
-        With ``draws``, ``1 - alpha`` bands for each contribution: pointwise quantiles over the decompositions under
+        With ``draws``, ``coverage`` bands for each contribution: pointwise quantiles over the decompositions under
         draws of the coefficients from their estimated distribution (the draws the panel VAR's impulse-response bands
         use, same ``seed``), each with its own fixed effects, residuals, baseline and impact matrix. Returns a
         ``PanelDecomposition``: one ``Decomposition`` per entity; ``entity`` chooses the one its views show first."""
+        alpha = complement(coverage)
         from .historical_extra import panel_historical
 
         return panel_historical(self, draws, alpha, seed, entity)
@@ -399,3 +403,6 @@ def fit_panel(spec: VAR, data: Dataset, span: Any, p: int, transform: Literal["f
     levels = used[[*spec.variables, *[f"{v}[-{lag}]" for lag in range(1, p + 1) for v in spec.variables]]]
     return FittedPanelVAR(spec, p, transform, q, est["B"], est["cov"], est["U"], len(blocks), est["nobs"], est["J"], est["Jdf"],
                           None, frame.index, levels)
+
+
+renamed_call("pymetrix:fitted_panel_var.historical_decomposition", 1, alpha=("coverage", complement))

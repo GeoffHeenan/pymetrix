@@ -24,7 +24,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, renamed_arguments, renamed_call
+from ._api import api, complement, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .forms import Widget
@@ -259,10 +259,12 @@ class FittedThresholdAR:
             hist = np.column_stack([hist, new])
         return periods, paths[:, :, None]
 
-    @api()
-    def forecast(self, data: Dataset, span: tuple[Any, Any], alpha: float = 0.05, dynamic: bool = True, draws: int = 2000, seed: int = 0) -> Any:
-        """Forecasts by simulation (``draws`` paths): mean, sd and the 1 - alpha interval from the simulated quantiles.
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True, draws: int = 2000, seed: int = 0) -> Any:
+        """Forecasts by simulation (``draws`` paths): mean, sd and the ``coverage`` interval from the simulated quantiles.
         The one-step forecast is the regime's prediction, exactly."""
+        alpha = complement(coverage)
         from .data import Dataset as _Dataset
 
         if not dynamic:
@@ -331,3 +333,4 @@ register("models", ThresholdAR)
 
 
 renamed_call("pymetrix:fitted_threshold_ar.girf", 1, horizons="periods")
+renamed_call("pymetrix:fitted_threshold_ar.forecast", 1, alpha=("coverage", complement))

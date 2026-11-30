@@ -31,7 +31,7 @@ from scipy.special import logsumexp
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, renamed_arguments
+from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .forms import Widget
 from .output import Table
@@ -202,11 +202,13 @@ class FittedBMA:
         Z = np.column_stack([np.ones(len(frame)), frame[list(self.spec.always)].to_numpy(float)]) if self.spec.always else np.ones((len(frame), 1))
         return frame.index, Z, frame[list(self.spec.candidates)].to_numpy(float)
 
-    @api()
-    def forecast(self, data: Dataset, span: tuple[Any, Any], alpha: float = 0.05, dynamic: bool = False) -> Any:
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = False) -> Any:
         """Model-averaged forecasts for the periods of ``span`` whose regressors are known (like an equation's static
         forecasts): each model's predictive Student-t, averaged with the posterior probabilities. Columns: forecast, se
         (of the mixture), lower and upper (a normal approximation), and actual where known."""
+        alpha = complement(coverage)
         from .data import Dataset as _Dataset
 
         est = self.frame
@@ -258,3 +260,6 @@ class FittedBMA:
 
 BMA.__init__ = renamed_arguments(target="outcome")(BMA.__init__)  # type: ignore[method-assign]
 register("models", BMA)
+
+
+renamed_call("pymetrix:fitted_bma.forecast", 1, alpha=("coverage", complement))

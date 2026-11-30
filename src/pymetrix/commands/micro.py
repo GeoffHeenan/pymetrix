@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
-from .registry import Command, Widget, command
+from .._api import complement
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -253,7 +254,9 @@ class DoubleMLSensitivityAnalysis(Command):
     cf_y: Annotated[float, Widget("number", min=0.0, max=0.99, step=0.01, help="the share of the outcome's residual variation the confounder explains")] = 0.03
     cf_d: Annotated[float, Widget("number", min=0.0, max=0.99, step=0.01, help="the share the confounder adds to the Riesz representer's variation (the treatment's, in the partially linear model)")] = 0.03
     rho: Annotated[float, Widget("number", min=-1.0, max=1.0, step=0.1, help="the correlation of the confounder's two effects; 1 is the worst case")] = 1.0
-    level: Annotated[float, Widget("number", min=0.5, max=0.999, step=0.01, advanced=True, help="the confidence level of the one-sided confidence bounds")] = 0.95
+    schema_version: ClassVar[int] = 2  # 2: level became alpha (1 - level)
+
+    alpha: Annotated[float, Widget("number", min=0.001, max=0.5, step=0.01, advanced=True, help="the size of the one-sided confidence bounds (their level is 1 - alpha)")] = 0.05
     null: Annotated[float, Widget("number", advanced=True, help="the value the robustness values are about (0: no effect)")] = 0.0
     benchmark: Annotated[str, Widget("series", depends_on="data", multiple=True, help="controls to benchmark the strengths against, each dropped in turn (refits the model); empty: none")] = ""
     data: Annotated[str, Widget("object", source="Dataset", help="the data the fit used (for a benchmark)")] = "data"
@@ -264,7 +267,7 @@ class DoubleMLSensitivityAnalysis(Command):
         from ..codec import Ref
 
         extra: dict[str, Any] = {}
-        for key, default in (("cf_y", 0.03), ("cf_d", 0.03), ("rho", 1.0), ("level", 0.95), ("null", 0.0)):
+        for key, default in (("cf_y", 0.03), ("cf_d", 0.03), ("rho", 1.0), ("alpha", 0.05), ("null", 0.0)):
             if getattr(self, key) != default:
                 extra[key] = getattr(self, key)
         if _names(self.benchmark):
@@ -277,6 +280,9 @@ class DoubleMLSensitivityAnalysis(Command):
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:double_ml_sensitivity_analysis", 1, level=("alpha", complement))
 
 
 @command(menu="Estimate/Shift-share IV...")

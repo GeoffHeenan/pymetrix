@@ -41,7 +41,7 @@ from scipy import linalg, sparse
 
 from pymetrix._lazy import stats
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .bvar import Minnesota, _niw, _prior, _Setup
 from .errors import PyMetrixError, SpecificationError
@@ -357,12 +357,13 @@ class FittedMixedFrequencyBVAR:
             raise SpecificationError(f"{variable!r} is not a variable of the model ({', '.join(self.names)})")
         return variable
 
-    def monthly(self, variable: str | None = None, level: float = 0.9) -> pd.DataFrame:
-        """A variable's monthly path: the posterior mean and the central ``level`` band of the draws, by month (for a
+    @renamed_arguments(level="coverage")
+    def monthly(self, variable: str | None = None, coverage: float = 0.9) -> pd.DataFrame:
+        """A variable's monthly path: the posterior mean and the central ``coverage`` band of the draws, by month (for a
         quarterly variable, the monthly series the model infers)."""
         k = self.names.index(self._variable(variable))
         x = self.draws_z[:, :, k]
-        lo, hi = np.quantile(x, [(1 - level) / 2, (1 + level) / 2], axis=0)
+        lo, hi = np.quantile(x, [(1 - coverage) / 2, (1 + coverage) / 2], axis=0)
         return pd.DataFrame({"mean": x.mean(axis=0), "lower": lo, "upper": hi}, index=self.panel.index)
 
     def _states(self, low: Dataset | None, high: Dataset | None, through: Any) -> tuple[_Panel, np.ndarray]:
@@ -409,8 +410,9 @@ class FittedMixedFrequencyBVAR:
         draws = self.predictive_draws(variable, low, high, through)
         return pd.Series(draws.mean(axis=0).to_numpy(float), index=draws.columns, name=self._variable(variable))
 
-    @api("pymetrix:fitted_mixed_frequency_bvar.nowcast_density")
-    def nowcast_density(self, low: Dataset | None = None, high: Dataset | None = None, through: Any = None, level: float = 0.9,
+    @renamed_arguments(level="coverage")
+    @api("pymetrix:fitted_mixed_frequency_bvar.nowcast_density", version=2)
+    def nowcast_density(self, low: Dataset | None = None, high: Dataset | None = None, through: Any = None, coverage: float = 0.9,
                         variable: str | None = None) -> Any:
         """The nowcast with the posterior predictive standard deviation, as a ``NowcastDensity`` (its interval normal;
         ``predictive_draws`` has the draws for quantiles and sample-based scores)."""
@@ -419,7 +421,7 @@ class FittedMixedFrequencyBVAR:
         draws = self.predictive_draws(variable, low, high, through)
         name = self._variable(variable)
         return NowcastDensity(name, pd.Series(draws.mean(axis=0).to_numpy(float), index=draws.columns, name=name),
-                              pd.Series(draws.std(axis=0, ddof=1).to_numpy(float), index=draws.columns, name="se"), level,
+                              pd.Series(draws.std(axis=0, ddof=1).to_numpy(float), index=draws.columns, name="se"), coverage,
                               f"the posterior predictive draws of a mixed-frequency BVAR ({len(draws)} draws): mean and standard deviation")
 
     def summary(self) -> Table:
@@ -452,3 +454,6 @@ class FittedMixedFrequencyBVAR:
 
     def _repr_html_(self) -> str:
         return self.summary()._repr_html_()
+
+
+renamed_call("pymetrix:fitted_mixed_frequency_bvar.nowcast_density", 1, level="coverage")

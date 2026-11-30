@@ -46,6 +46,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ._api import complement as _complement
 from .errors import PyMetrixError
 
 __all__ = ["CODEC_VERSION", "Fields", "Ref", "SerialisationError", "TYPE_ALIASES", "allow_module", "decode", "encode", "register_codec",
@@ -97,6 +98,8 @@ FIELD_ALIASES: dict[str, dict[str, Any]] = {  # type name -> {old field name: cu
     "pymetrix.stats.panel_tests:ImPesaranShin": {"replications": "draws"},
     "pymetrix.stats.unit_root_extra:PerronBreak": {"reps": "draws"},
     "pymetrix:SpecificationResults": {"level": "diagnostics_alpha"},
+    "pymetrix:NowcastDensity": {"level": "coverage"},
+    "pymetrix:DoubleMLSensitivity": {"level": ("alpha", _complement)},
 }
 _CODECS: dict[type, tuple[str, Callable[[Any], Any], Callable[[Any], Any]]] = {}  # cls -> (name, encode, decode)
 _DECODERS: dict[str, Callable[[Any], Any]] = {}

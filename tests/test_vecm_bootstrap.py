@@ -59,7 +59,7 @@ def test_the_bands():
     assert irf.lower.shape == irf.values.shape and np.all(irf.lower <= irf.upper)
     inside = (irf.lower <= irf.values + 1e-12) & (irf.values <= irf.upper + 1e-12)
     assert inside.mean() > 0.95  # percentile bands around the estimates (not always, by their skew)
-    narrow = fit.irf(12, draws=200, seed=3, alpha=0.32)
+    narrow = fit.irf(12, draws=200, seed=3, coverage=0.68)
     assert np.all(narrow.upper - narrow.lower <= irf.upper - irf.lower + 1e-12)
     assert np.allclose(fit.irf(12, draws=200, seed=3).lower, irf.lower)
     assert "residual bootstrap, 200 draws" in irf.identification and irf.coverage == 0.95

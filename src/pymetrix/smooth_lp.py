@@ -24,6 +24,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats
 
+from ._api import complement, renamed_arguments
 from .errors import SpecificationError
 from .output import Table
 
@@ -146,8 +147,10 @@ def _solve(X: np.ndarray, y: np.ndarray, P: np.ndarray, lam: float) -> tuple[np.
     return theta, A
 
 
+@renamed_arguments(alpha=("coverage", complement))
 def fit_smooth(spec: LocalProjection, data: Dataset, span: Any = None, penalty: float | None = None, order: int = 2,
-               folds: int = 5, alpha: float = 0.10) -> FittedSmoothLocalProjection:
+               folds: int = 5, coverage: float = 0.9) -> FittedSmoothLocalProjection:
+    alpha = complement(coverage)
     if spec.state or spec.instruments or data.kind == "panel":
         raise SpecificationError("smooth local projections here are for time series, without a state or instruments")
     H = spec.horizons
