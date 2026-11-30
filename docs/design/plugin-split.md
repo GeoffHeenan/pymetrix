@@ -1,5 +1,9 @@
 # Splitting the core into plugins
 
+> **Status (30 November 2026).** A proposal. Built since: the seasonal-adjustment split
+> (`packages/pymetrix-seasonal`); the EViews, finance, guide, lab-book, assistant and heterogeneous-agent plugins
+> are packages of their own too. Left: the lazy `scipy.stats` import, and any further split.
+
 Design note, 29 October 2026 · pymetrix 0.1.0a8 at `main` 3266e7e · a proposal. *Built since:* the first split,
 seasonal adjustment with external engines (`packages/pymetrix-seasonal`, November 2026; see "Built" under the
 recommendation). Parallel tests in CI (pytest-xdist) were already in place; the lazy `scipy.stats` import is not done.

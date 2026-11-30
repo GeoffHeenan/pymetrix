@@ -1,5 +1,9 @@
 # Backend adapters: one per library, with an explicit mapping
 
+> **Status (30 November 2026).** Built: one adapter module per library (`pymetrix.adapters`: statsmodels,
+> linearmodels, arch, scikit-learn, LightGBM, XGBoost and native), with `backend_options`. Left: nothing planned
+> here.
+
 Plan item 5 · built 24 October 2026 · package `pymetrix.adapters`
 
 ## The problem

@@ -1,5 +1,8 @@
 # One time-series abstraction
 
+> **Status (30 November 2026).** Built: pymetrix's axes on every user-facing series and table. Left: nothing planned
+> here.
+
 Plan item 6 · built 24 October 2026 · `pymetrix.adapters.base.to_axes`, `pymetrix.testing.check_axes`
 
 ## The rule

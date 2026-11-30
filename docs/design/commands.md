@@ -1,5 +1,8 @@
 # Commands and the API: one step, wherever it came from
 
+> **Status (30 November 2026).** Built: the public function is the command (`pymetrix._api`, `pymetrix.calls`,
+> `pymetrix.commands`). Left: nothing planned here.
+
 Plan item 1 · built 24 October 2026 · modules `pymetrix._api`, `pymetrix.calls`, `pymetrix.commands`
 
 ## The problem

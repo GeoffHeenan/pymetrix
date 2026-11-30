@@ -1,5 +1,10 @@
 # R scripts into pymetrix: the `pymetrix-r` plugin
 
+> **Status (30 November 2026).** Built: phase 0, the translation framework in core (`pymetrix.translation`,
+> extension API 1.11; section 1 is the framework's design note), and two of the three core additions (HC0, HC2 and
+> HC3; a time axis from a first period; section 6). Left: the reference level for `C()` terms (`C(g, base=...)`),
+> and the R front end itself, the `pymetrix-r` plugin (phases 1 to 3, the dialog and validation): not started.
+
 Design note, 28 November 2026 · a proposal for the owner to approve or change; **phase 0 was approved and is
 done** (`pymetrix.translation` in core, extension API 1.11, section 1); the R front end is not built · builds on
 the EViews program translator ([eviews-plugin.md](eviews-plugin.md), section 2, and

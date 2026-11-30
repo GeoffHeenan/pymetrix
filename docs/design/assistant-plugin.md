@@ -1,5 +1,10 @@
 # An AI assistant as a plugin
 
+> **Status (30 November 2026).** Built: stage 1 (View → Assistant, Connect: the open session served over MCP) and
+> stage 2 (the Ask tab, proposals as filled-in dialogs, the record and the proposed mark, the `metadata_only`,
+> `full_context` and `local_model` modes, course mode), in `packages/pymetrix-assistant`, with `pymetrix.disclosure`
+> in core. Left: other providers' adapters and a shared credentials helper in core.
+
 Design note, 25 October 2026 · stage 1 built (`packages/pymetrix-assistant`, November 2026); stage 2 started (its core summary, `pymetrix.disclosure`) · builds on [`docs/notes/mcp-server.md`](../notes/mcp-server.md)
 (stage 1 built), [`docs/notes/ai-assistance-in-the-ui.md`](../notes/ai-assistance-in-the-ui.md) (the direction)
 and [plugins.md](plugins.md) (the extension API)

@@ -1,5 +1,8 @@
 # Serialisation: the typed codec and command schemas
 
+> **Status (30 November 2026).** Built: the typed codec and command schemas (`pymetrix.codec`, `pymetrix.schema`).
+> Left: nothing planned here.
+
 Plan item 2 · built 24 October 2026 · modules `pymetrix.codec`, `pymetrix.schema`, `pymetrix.commands.registry`
 
 ## The problem

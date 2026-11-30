@@ -1,5 +1,8 @@
 # Effective state in every result
 
+> **Status (30 November 2026).** Built: effective state in every result (`pymetrix._capture`, `Provenance`). Left:
+> nothing planned here.
+
 Plan item 3 · built 24 October 2026 · modules `pymetrix._capture`, `pymetrix.metadata.Provenance`, the estimators
 
 ## The problem

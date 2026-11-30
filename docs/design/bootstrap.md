@@ -1,5 +1,11 @@
 # One bootstrap interface: `Bootstrap(...)` wherever bands are made
 
+> **Status (30 November 2026).** Built: phase 1 (VAR `irf`, `girf`, `fevd`, `historical_decomposition`; VECM `irf`;
+> the dialogs' Bootstrap group) and phase 2 (local projections, single equations, studentized intervals, Estimate →
+> Bootstrap intervals…; the old `pymetrix.simulation.Bootstrap` deprecated), in `pymetrix.bootstrap`. Left (section
+> 7, Next): MS-VARs, proxy SVARs on the engine, VECM variance and historical decompositions, panel VARs, joint
+> bands, and removing the deprecated alias.
+
 Design note, 30 November 2026 · **phases 1 and 2 built**: VARs and VECMs, then local projections and single equations
 (`pymetrix.bootstrap`, sections 8 and 9) · builds on
 the VAR and VECM code as it is (`src/pymetrix/var.py`, `src/pymetrix/vecm.py`), the process machinery

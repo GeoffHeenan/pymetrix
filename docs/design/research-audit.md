@@ -1,5 +1,9 @@
 # A research lab book: an audit trail that can be verified
 
+> **Status (30 November 2026).** Built: stages 1 to 5 (the core hooks of extension API 1.3;
+> `packages/pymetrix-labbook`: the lab book and `verify`, the brief, notes, objectives and analysis plan, counting
+> what was tried, the read-only audit server). Left: stage 6 (external time-stamping and signed data releases).
+
 Design note, 26 October 2026, revised 27 October · proposed, to be built as a plugin (`pymetrix-labbook`) on hooks
 now in core (extension API 1.3) · builds on [commands.md](commands.md) (recorded calls),
 [provenance.md](provenance.md) (what a result records) and [assistant-plugin.md](assistant-plugin.md) (an AI over

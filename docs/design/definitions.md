@@ -1,5 +1,8 @@
 # Canonical definitions
 
+> **Status (30 November 2026).** Built: one function per statistic in `pymetrix.estimation.criteria`. Left: nothing
+> planned here; new statistics are added as they come.
+
 Plan item 4 · built 24 October 2026 · `pymetrix.estimation.criteria`
 
 pymetrix computes every fit statistic with one function per definition, in `pymetrix.estimation.criteria`, so

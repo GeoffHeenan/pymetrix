@@ -1,5 +1,8 @@
 # Results are their own record
 
+> **Status (30 November 2026).** Built: results keep their own numbers (`pymetrix.results`). Left: nothing planned
+> here.
+
 Plan item 7 · built 24 October 2026 · `pymetrix.results`, the result classes, `commands/project.py`
 
 ## The rule

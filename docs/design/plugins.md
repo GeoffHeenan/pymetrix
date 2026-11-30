@@ -1,5 +1,9 @@
 # Plugins: institutional data stores, data APIs, quantitative and graphics libraries
 
+> **Status (30 November 2026).** Built: the extension API it describes (`pymetrix.plugins`), now at version 1.11
+> (1.3 to 1.11 added after this note; see the guide's Plugins section). Left: the shortfalls it lists that later
+> versions did not close, such as a shared credentials store for data plugins (decision 2).
+
 Design note, 25 October 2026 · Extension API v1 (`pymetrix.plugins`) · describes what is built and where it falls
 short; nothing here is built by this note
 

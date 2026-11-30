@@ -1,5 +1,8 @@
 # Object model and backend wrappers: plan
 
+> **Status (30 November 2026).** Built: all twelve items (see Progress below). Left: nothing from this plan; later
+> work is in the notes it links.
+
 Status: **approved 24 October 2026**, with the recommendation taken on every decision (see [Decisions](#decisions-needed)) · 24 October 2026 · branch `claude/pymetrix-object-model-plan-uspus0`
 
 This plan covers the twelve items in the brief "Strengthen the object model and backend wrappers". Each item has

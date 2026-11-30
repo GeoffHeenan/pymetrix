@@ -1,5 +1,9 @@
 # Status against the design objectives
 
+> **Status (30 November 2026).** An assessment as of 0.1.0a8 (30 October 2026), not a plan, and not kept up to date:
+> several gaps it lists have been closed since (the lab book, the assistant, the EViews plugin); see features.md and
+> known-gaps.md for the current state.
+
 Design note, 30 October 2026 · pymetrix 0.1.0a8 at `main` 3266e7e, with the lab-book plugin as built · an
 assessment: nothing here is built by this note
 

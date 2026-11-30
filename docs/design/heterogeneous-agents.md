@@ -1,5 +1,10 @@
 # Heterogeneous-agent macro models: the `pymetrix-ha` plugin
 
+> **Status (30 November 2026).** Built: phase 1 (`packages/pymetrix-ha` 0.1.0a1: `HAModel` over sequence-jacobian's
+> blocks, steady state, Jacobians, impulse responses, nonlinear transitions, provenance, the Krusell-Smith example;
+> code only, with a help topic; not yet on PyPI). Left: phase 2 (HANK examples, standard blocks, decompositions, the
+> dialog and views), phase 3 (estimation) and phase 4 (model text, dated transitions).
+
 Design note, 28 November 2026 · approved the same day (questions 1 to 5 below, as recommended) · **phase 1 built**
 (`packages/pymetrix-ha`, "Built" under section 11) · builds on
 the modelling side as it is (`src/pymetrix/models/`), [plugin-split.md](plugin-split.md) ("Heterogeneous-agent
