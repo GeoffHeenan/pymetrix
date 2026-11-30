@@ -21,6 +21,9 @@ from .disaggregation import Disaggregate, Reconcile
 from .midas import FitMIDAS
 from .nowcast import CombineNowcasts, DataAsOf, FillEdge, FitBridge, FitDynamicFactor, RaggedEdge, RealignEdge
 from .nowcast_evaluation import BacktestNowcasts, TrackNowcast  # Estimate > Mixed frequency: nowcast backtests and tracking
+from .nowcast_tools import (AnalyseRevisions, ApplyTransformCodes, FitMixedFrequencyBVAR, FitQuantileBridge,  # noqa: F401 - the newer
+                            FitTargetedPredictors, NowcastQuantiles, ReadVintages, ReleaseCalendarFromTable,  # nowcasting tools
+                            WeeklyToMonthly)
 # data and nowcasting dialogs: frequency conversion, aggregation, connectors, factors (with the ragged-edge tools above)
 from .data_tools import AggregateEntities, ConvertFrequency, LoadFromConnector
 from .factors import FitFactorModel, FitPCA

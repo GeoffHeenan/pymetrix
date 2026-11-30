@@ -549,7 +549,8 @@ optionally, each series' full history, period masks and an outlier rule (`mask=`
 MIDAS take masks too). `nowcast_backtest` scores nowcasts by release day, pseudo-real-time or, with ALFRED vintages
 (`read_vintages`, `vintages=`), in real time; `nowcast_tracking` follows a quarter's nowcast with each release's
 news, grouped by release with a `ReleaseCalendar`; `revision_analysis` describes a series' revisions;
-`apply_tcodes` applies FRED-MD transformation codes; `nowcast_refresh` (`pymetrix-nowcast refresh`) runs the models
+`apply_tcodes` applies FRED-MD transformation codes; a real-time backtest is scored against the latest data or a chosen
+release (`outturn=`); `nowcast_refresh` (`pymetrix-nowcast refresh`) runs the models
 headless and keeps a store of each day's nowcasts. `QuantileBridge` gives quantile nowcasts and growth at risk from
 monthly data (scored in backtests by pinball loss, CRPS and PITs), `TargetedPredictors` chooses indicators by Bai and
 Ng's thresholding, `weekly_to_monthly` brings weekly and daily series in as monthly means with a month-to-date
@@ -567,8 +568,8 @@ an audit of the nowcasting workflow against central-bank practice):
   read, so future release days must be given in a table.
 - **Vintages beyond ALFRED.** `read_vintages` reads ALFRED (FRED API key) one series at a time, uncached; there is no
   real-time panel from other providers (the ECB's or the Philadelphia Fed's real-time databases), no concurrent
-  seasonal adjustment within a real-time loop, and a real-time backtest still scores against the latest data (not
-  against a chosen release).
+  seasonal adjustment within a real-time loop. The backtest and tracking dialogs take no vintages, release calendar,
+  weekly data or `outturn` (code only).
 - **The refresh runner.** It reads a TOML or JSON specification, not a saved project's steps; it re-estimates each
   model on every run (no fixed parameters between re-estimations), and its report is Markdown only. Scheduling is
   left to cron or a CI workflow (an example is in the guide).
@@ -581,20 +582,18 @@ an audit of the nowcasting workflow against central-bank practice):
 - **Quantile nowcasts.** `QuantileBridge` takes the quarter's averages or months (U-MIDAS), not restricted MIDAS lag
   polynomials; its skewed t is matched to four quantiles by least squares, so when the quantiles have thinner tails
   than a normal the match is not exact (`knot_gap`; the degrees of freedom stop at 60); quantile crossing is fixed by
-  sorting, not by a joint estimate; the quantiles treat the months filled by AR forecasts as known. No dialogs yet
-  for the quantile bridge, targeted predictors, the weekly aggregation or the mixed-frequency BVAR (code only).
+  sorting, not by a joint estimate; the quantiles treat the months filled by AR forecasts as known.
 - **Targeted predictors.** Thresholding is by each indicator's quarterly average; the factor model's sample is the
   kept series' common one, and soft thresholding keeps a number given (`keep`), not one chosen by an information
   criterion. No diffusion-index helper on unbalanced panels (principal components still need a balanced one).
 - **The mixed-frequency BVAR** is a first version: monthly and quarterly only, the conjugate Minnesota prior (no
   sum-of-coefficients or single-unit-root dummies, no GLP hierarchical sampling of the hyperparameters: they are fixed
-  or chosen once by the marginal likelihood after the burn-in), no stochastic volatility, no news decomposition, no
-  dialog; its simulation smoother works on the whole monthly path at once, so long samples with many variables are slow
+  or chosen once by the marginal likelihood after the burn-in), no stochastic volatility, no news decomposition; its
+  simulation smoother works on the whole monthly path at once, so long samples with many variables are slow
   (about 20 ms a draw for three variables over 25 years).
 - **Weekly and daily data** enter as monthly means and a month-to-date series (`weekly_to_monthly`), not in their own
   frequency: no weekly factor model (statsmodels' model is monthly and quarterly only, and pymetrix has none of its
-  own), and `nowcast_tracking` does not take `weekly=` (the backtest does). One `high_lag` for all of a MIDAS model's
-  indicators.
+  own). One `high_lag` for all of a MIDAS model's indicators.
 - **Model breadth.** No machine-learning MIDAS (sparse-group lasso) or GDPNow-style component bridges aggregated
   through the national accounts.
 

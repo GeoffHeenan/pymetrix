@@ -83,6 +83,10 @@ class FitBridge(Command):
     quarterly series: the mean for rates and indices, the sum for flows measured monthly, the last month for
     end-of-period stocks. Use stationary series (growth rates, survey balances) on both sides, and evaluate the
     nowcast out of sample, as the in-sample fit says little about real-time accuracy.
+
+    Masked periods (under Advanced) leave those quarters out of the estimation sample, e.g. 2020-03 to 2021-06 for
+    the pandemic (a quarter is masked when any of its months is): ranges and single periods separated by semicolons.
+    Their values are still used as lags.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("midas",)
@@ -93,14 +97,18 @@ class FitBridge(Command):
     how: Annotated[Literal["mean", "sum", "last"], Widget("choice", help="how three months make a quarter: mean for rates and indices, sum for flows, last for stocks")] = "mean"
     fill_lags: Annotated[int, Widget("number", min=1, max=12, advanced=True, help="lags of the autoregressions that forecast each indicator's missing months to complete the quarter")] = 2
     name: str = "bridge"
+    mask: Annotated[str, Widget("text", advanced=True, help="periods left out of the estimation sample, e.g. 2020-03 to 2021-06; "
+                                                            "ranges and periods separated by semicolons; empty = none")] = ""
 
     def _spec(self) -> Any:
         from ..nowcast import Bridge
 
+        if _mask(self.mask):
+            return Bridge(self.formula, self.how, self.fill_lags, mask=_mask(self.mask))
         return Bridge(self.formula, self.how, self.fill_lags)
 
     def validate(self, session: Session) -> list[str]:
-        return _datasets(session, self.low, self.high)
+        return _datasets(session, self.low, self.high) + _mask_errors(self.mask)
 
     def to_call(self) -> Any:
         from ..calls import make_call

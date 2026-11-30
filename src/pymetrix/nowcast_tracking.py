@@ -182,7 +182,8 @@ def _fit(spec: Any, low: Dataset, high: Dataset) -> Any:
 @api("pymetrix:nowcast_tracking")
 def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, quarter: Any, days: tuple[int, int] = (-180, 30),
                      step: int = 7, groups: Mapping[str, Sequence[str]] | None = None, reestimate: Any = "once",
-                     lags: Mapping[str, int] | None = None, label: str = "", calendar: Any = None) -> NowcastTracking:
+                     lags: Mapping[str, int] | None = None, label: str = "", calendar: Any = None,
+                     weekly: Dataset | None = None) -> NowcastTracking:
     """Follow the nowcast of ``variable`` for ``quarter`` from ``days[0]`` to ``days[1]`` days around the quarter's end,
     every ``step`` days (stopping when the quarter's figure comes out), from the data as known on each day.
 
@@ -194,7 +195,9 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
     publication lags, as for ``as_of``. ``calendar``: a ``ReleaseCalendar``, the actual release dates (as for
     ``as_of``); series in no group then have their news added up by the release they come out in (the Employment
     Situation's payrolls, unemployment and hours together), and with ``step=0`` the days are the calendar's release
-    days in the window instead of a fixed grid.
+    days in the window instead of a fixed grid. ``weekly``: weekly or daily series for the model, made monthly on each
+    day from what was known then (``weekly_to_monthly``: complete months' means, and the month so far as ``name_mtd``)
+    and put beside ``high``, as in ``nowcast_backtest``.
 
     The parts of each day's change (news by figure, revisions, re-estimation) add up to the change exactly."""
     from .metadata import Provenance
@@ -220,10 +223,10 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
         dates = [first_day, *[d for d in calendar.release_days(first_day, last_day) if d > first_day]]
     else:
         dates = [_quarter_end(q) + pd.Timedelta(days=d) for d in _offsets(days, int(step))]
-    at = _Known(lags, calendar)
+    at, plain = _Known(lags, calendar, None, weekly), _Known(lags, calendar)
     known = []
     for day in dates:  # only the days before the quarter's figure is out
-        lo = at(low, low, day)[0]
+        lo = plain(low, low, day)[0]
         last = lo.frame[variable].last_valid_index()
         if last is not None and pd.Period(str(last), freq="Q") >= q:
             break
@@ -285,7 +288,9 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
         spec={"what": what, "target": variable, "quarter": str(q), "days": [int(days[0]), int(days[1])], "step": int(step),
               "reestimate": _reestimate_text(spec, reestimate), "groups": {g: list(v) for g, v in (groups or {}).items()},
               "publication lags": dict(lags) if lags else "each series' release_lag",
-              **({"release calendar": _calendar_text(calendar)} if calendar is not None else {})},
+              **({"release calendar": _calendar_text(calendar)} if calendar is not None else {}),
+              **({"weekly": f"{', '.join(weekly.names)} by {weekly.frame.index.freqstr}, made monthly on each day (month to date)"}
+                 if weekly is not None else {})},
         method={"type": "nowcast tracking: news chained between days (data as known on each day, not revised)" if spec.is_factor
                 else "nowcast tracking: changes split into new data and re-estimation", "estimations": int(sum(flags)) if spec.refits else 0},
         sample=(str(known[0].date()), str(known[-1].date())), nobs=len(path), dropped=len(dates) - len(known), package_version=__version__,

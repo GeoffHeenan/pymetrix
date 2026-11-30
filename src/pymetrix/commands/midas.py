@@ -26,6 +26,10 @@ class FitMIDAS(Command):
     few lags. Inspect the estimated lag weights: they show which months carry the information. Series should be
     stationary (growth rates). Evaluate nowcasts out of sample with the high-frequency lag set to mimic the data
     available at the time.
+
+    Masked periods (under Advanced) leave those quarters out of the estimation sample, e.g. 2020-03 to 2021-06 for
+    the pandemic (a quarter is masked when any of its months is): ranges and single periods separated by semicolons.
+    Their values are still used as lags.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("midas", "temporal-disaggregation")
@@ -38,15 +42,22 @@ class FitMIDAS(Command):
     ar: Annotated[int, Widget("number", min=0, max=8, help="lags of the low-frequency dependent variable, for persistence; 0 = none")] = 0
     high_lag: Annotated[int, Widget("number", min=0, max=24, advanced=True, help="high-frequency periods missing at the end (nowcasting)")] = 0
     name: str = "midas"
+    mask: Annotated[str, Widget("text", advanced=True, help="periods left out of the estimation sample, e.g. 2020-03 to 2021-06; "
+                                                            "ranges and periods separated by semicolons; empty = none")] = ""
 
     def _spec(self) -> Any:
         from ..midas import MIDAS
+        from .nowcast import _mask
 
+        if _mask(self.mask):
+            return MIDAS(self.formula, self.lags, self.weights, self.ar, self.high_lag, mask=_mask(self.mask))
         return MIDAS(self.formula, self.lags, self.weights, self.ar, self.high_lag)
 
     def validate(self, session: Session) -> list[str]:
+        from .nowcast import _mask_errors
+
         missing = [n for n in (self.low, self.high) if n not in session.objects]
-        return [f"no dataset named {n!r}" for n in missing]
+        return [f"no dataset named {n!r}" for n in missing] + _mask_errors(self.mask)
 
     def to_call(self) -> Any:
         from ..calls import make_call

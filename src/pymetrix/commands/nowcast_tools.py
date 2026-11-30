@@ -1,0 +1,562 @@
+"""Dialogs for the newer nowcasting tools, in Estimate → Mixed frequency (and, for transformation codes, Data →
+Transform): the quantile bridge equation and its growth-at-risk nowcast (pymetrix.QuantileBridge), targeted
+predictors (pymetrix.TargetedPredictors), the mixed-frequency BVAR (pymetrix.MixedFrequencyBVAR), weekly data made
+monthly (pymetrix.weekly_to_monthly), ALFRED vintages and their revisions (pymetrix.read_vintages,
+pymetrix.revision_analysis), a release calendar from a table (pymetrix.ReleaseCalendar.from_table) and FRED-MD
+transformation codes (pymetrix.apply_tcodes)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
+
+from .nowcast import _RELEASE_LAGS_HELP, _datasets, _day_errors, _mask, _mask_errors, _names, _release_lag_errors, _release_lags, _time_series
+from .registry import Command, Widget, command
+
+if TYPE_CHECKING:
+    from .session import Session
+
+_MODELS_TOPICS: tuple[str, ...] = ("nowcasting-models", "nowcasting")
+_REAL_TIME_TOPICS: tuple[str, ...] = ("real-time-data", "nowcasting")
+_MASK_HELP = "periods left out of the estimation sample, e.g. 2020-03 to 2021-06; ranges and periods separated by semicolons; empty = none"
+
+
+def _numbers(text: str) -> list[float]:
+    return [float(x) for x in text.replace(";", ",").replace(" ", ",").split(",") if x.strip()]
+
+
+def _quarter_errors(text: str, what: str) -> list[str]:
+    import pandas as pd
+
+    if not text.strip():
+        return []
+    try:
+        pd.Period(text.strip(), freq="Q")
+    except ValueError:
+        return [f"{what} is a quarter written like 2025Q1, not {text!r}"]
+    return []
+
+
+def _series_errors(session: Session, dataset: str, names: list[str]) -> list[str]:
+    data = session.objects.get(dataset)
+    known = set(getattr(data, "names", ()))
+    return [f"no series {n!r} in {dataset}" for n in names if n not in known]
+
+
+def _call(call_id: str, receiver: Any = None, /, **arguments: Any) -> Any:
+    from ..calls import make_call
+
+    return make_call(call_id, receiver, **arguments) if receiver is not None else make_call(call_id, **arguments)
+
+
+class _Runs:
+    """run() and to_code() through the dialog's call, as every recorded dialog does."""
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)  # type: ignore[attr-defined]
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()  # type: ignore[attr-defined]
+
+
+# -- quantile nowcasts and growth at risk ---------------------------------------------------------------------------
+
+
+@command(menu="Estimate/Quantile bridge equation (growth at risk)...")
+@dataclass(frozen=True)
+class FitQuantileBridge(_Runs, Command):
+    """Quantile regressions of a quarterly series on monthly indicators: the quantiles of this quarter's growth, and
+    growth at risk, from the months already out.
+
+    As in a bridge equation, each indicator's missing months at the end are forecast by an autoregression, and the
+    indicators enter as their quarterly averages (Combine months by), or each month of the quarter apart
+    (Form: U-MIDAS, indicators written as plain names). Each quantile is its own quantile regression; the skewed t
+    (Azzalini and Capitanio) is matched to the 5%, 25%, 75% and 95% quantiles, as growth at risk does for quarterly
+    data. Next ▸ Quantile nowcast and growth at risk gives this quarter's quantiles, growth at risk (the skewed t's
+    5% quantile) and expected shortfall; Next ▸ Nowcast backtest scores the quantiles by pinball loss, CRPS and PITs.
+    Quantile regressions in the tails need many quarters: with 80 quarters a 5% quantile rests on four below it.
+
+    Masked periods (under Advanced) leave those quarters out of the estimation sample, e.g. 2020-03 to 2021-06 for
+    the pandemic (a quarter is masked when any of its months is): ranges and single periods separated by semicolons.
+    Their values are still used as lags.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = _MODELS_TOPICS
+    results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "each quantile's coefficients"),)
+
+    formula: Annotated[str, Widget("formula", help="e.g. gy ~ gr + pmi (the quarterly series on monthly indicators)")]
+    low: Annotated[str, Widget("object", source="Dataset", help="the quarterly data with the series in the formula")]
+    high: Annotated[str, Widget("object", source="Dataset", help="the monthly indicators; they may end in different months")] = "data"
+    form: Annotated[Literal["bridge", "umidas"], Widget("choice", help="bridge: each indicator's quarterly average; umidas: each month "
+                                                                       "of the quarter apart (indicators as plain names)")] = "bridge"
+    how: Annotated[Literal["mean", "sum", "last"], Widget("choice", help="how three months make a quarter (bridge form): mean for rates "
+                                                                         "and indices, sum for flows, last for stocks")] = "mean"
+    quantiles: Annotated[str, Widget("text", help="the quantiles estimated, e.g. 0.05, 0.25, 0.5, 0.75, 0.95; they must include 0.05, 0.25, "
+                                                  "0.75 and 0.95, which the skewed t is matched to")] = "0.05, 0.25, 0.5, 0.75, 0.95"
+    name: str = "qbridge"
+    fill_lags: Annotated[int, Widget("number", min=1, max=12, advanced=True, help="lags of the autoregressions that forecast each "
+                                                                                 "indicator's missing months")] = 2
+    mask: Annotated[str, Widget("text", advanced=True, help=_MASK_HELP)] = ""
+
+    def _spec(self) -> Any:
+        from ..nowcast_quantile import LEVELS, QuantileBridge
+
+        more: dict[str, Any] = {}
+        levels = tuple(sorted(_numbers(self.quantiles)))
+        if levels != LEVELS:
+            more["quantiles"] = levels
+        if self.form != "bridge":
+            more["form"] = self.form
+        if self.how != "mean":
+            more["how"] = self.how
+        if self.fill_lags != 2:
+            more["fill_lags"] = int(self.fill_lags)
+        if _mask(self.mask):
+            more["mask"] = _mask(self.mask)
+        return QuantileBridge(self.formula, **more)
+
+    def validate(self, session: Session) -> list[str]:
+        from ..errors import SpecificationError
+
+        errors = _datasets(session, self.low, self.high) + _mask_errors(self.mask)
+        try:
+            self._spec()
+        except ValueError as exc:
+            errors.append(str(exc) if isinstance(exc, SpecificationError) else f"write the quantiles as numbers, e.g. 0.05, 0.5, 0.95; not {self.quantiles!r}")
+        return errors
+
+    def to_call(self) -> Any:
+        from ..codec import Ref
+
+        return _call("pymetrix:quantile_bridge.fit", self._spec(), output=self.name, recorded_by=self.command_id, low=Ref(self.low),
+                     high=Ref(self.high))
+
+
+@command(menu="Estimate/Quantile nowcast and growth at risk...")
+@dataclass(frozen=True)
+class NowcastQuantiles(_Runs, Command):
+    """This quarter's quantiles from a quantile bridge equation, the skewed t matched to them, growth at risk and the
+    expected shortfall.
+
+    Give the data as known on the day (Estimate → Mixed frequency → Data as known on a day…): the quarters after the
+    quarterly series' last figure, through the indicators' latest quarter (or Through), are nowcast. Growth at risk
+    is the skewed t's 5% quantile, the expected shortfall its mean below it; the window draws the latest quarter's
+    density. Where the fitted quantiles cross they are put in order.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = _MODELS_TOPICS
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Summary", "each quarter's quantiles, the skewed t's parameters, growth at risk and expected shortfall"),
+        ("Graph", "the latest quarter's density, with growth at risk"),
+    )
+
+    model: Annotated[str, Widget("object", source="FittedQuantileBridge", help="a fitted quantile bridge equation")]
+    low: Annotated[str, Widget("object", source="Dataset", help="the quarterly data, as known on the day")]
+    high: Annotated[str, Widget("object", source="Dataset", help="the monthly indicators, as known on the day")] = "data"
+    name: str = "quantile_nowcast"
+    through: Annotated[str, Widget("period", advanced=True, help="nowcast through this quarter, e.g. 2025Q2; empty = the quarter of the "
+                                                                 "latest month")] = ""
+
+    def validate(self, session: Session) -> list[str]:
+        from ..nowcast_quantile import FittedQuantileBridge
+
+        if not isinstance(session.objects.get(self.model), FittedQuantileBridge):
+            return [f"{self.model or 'the model'} is not a fitted quantile bridge equation (Estimate → Mixed frequency → Quantile bridge equation)"]
+        return _datasets(session, self.low, self.high) + _quarter_errors(self.through, "through")
+
+    def to_call(self) -> Any:
+        from ..codec import Ref
+
+        return _call("pymetrix:fitted_quantile_bridge.nowcast_quantiles", Ref(self.model), output=self.name, recorded_by=self.command_id,
+                     low=Ref(self.low), high=Ref(self.high), through=self.through.strip() or None)
+
+
+# -- targeted predictors and the mixed-frequency BVAR ---------------------------------------------------------------
+
+
+@command(menu="Estimate/Targeted predictors...")
+@dataclass(frozen=True)
+class FitTargetedPredictors(_Runs, Command):
+    """Choose the monthly indicators that help predict a quarterly series (Bai and Ng's targeted predictors), then
+    nowcast it with a factor model or a bridge equation on those kept.
+
+    Each candidate's quarterly average is tested in a regression of the series on its own lags and that candidate:
+    hard thresholding keeps those whose t-statistic passes Threshold; soft thresholding keeps the first few (Keep) to
+    enter least angle regression or the elastic net, so an indicator that repeats what others say enters late. The
+    window lists every candidate, its t-statistic or the step it entered at, and whether it was kept. Choosing
+    again on each day's data is what Nowcast backtest by release day does with the result.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = _MODELS_TOPICS
+    results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "the indicators kept and the model estimated on them"),
+                                                      ("Selection", "each candidate: its statistic or entry step, and whether kept"))
+
+    variable: Annotated[str, Widget("text", help="the quarterly series to nowcast, e.g. gy")]
+    low: Annotated[str, Widget("object", source="Dataset", help="the quarterly data with that series")]
+    high: Annotated[str, Widget("object", source="Dataset", help="the monthly indicators to choose from")] = "data"
+    candidates: Annotated[str, Widget("series", depends_on="high", multiple=True, help="the indicators to choose from; empty = every series")] = ""
+    rule: Annotated[Literal["hard", "lars", "elastic_net"], Widget("choice", help="hard: t-tests one at a time; lars or elastic_net: the "
+                                                                                  "first to enter, jointly (soft thresholding)")] = "hard"
+    threshold: Annotated[float, Widget("number", min=0, max=10, step=0.05, help="hard thresholding: keep indicators whose |t| is above "
+                                                                                 "this (1.65: 10% two-sided)")] = 1.65
+    keep: Annotated[int, Widget("number", min=1, max=100, help="soft thresholding: how many of the first to enter are kept")] = 5
+    lags: Annotated[int, Widget("number", min=0, max=8, help="lags of the series in the selection regressions")] = 1
+    model: Annotated[Literal["factor", "bridge"], Widget("choice", help="the model on the indicators kept: a dynamic factor model or a "
+                                                                        "bridge equation")] = "factor"
+    factors: Annotated[int, Widget("number", min=1, max=5, help="factor model: the number of common factors")] = 1
+    name: str = "targeted"
+    l1_ratio: Annotated[float, Widget("number", min=0.01, max=1, step=0.05, advanced=True, help="elastic net: the weight on the lasso "
+                                                                                                "penalty (1 = the lasso)")] = 0.5
+
+    def _spec(self) -> Any:
+        from ..nowcast_targeted import TargetedPredictors
+
+        more: dict[str, Any] = {}
+        for field, default in (("rule", "hard"), ("threshold", 1.65), ("keep", 5), ("lags", 1), ("model", "factor"), ("factors", 1),
+                               ("l1_ratio", 0.5)):
+            if getattr(self, field) != default:
+                more[field] = getattr(self, field)
+        return TargetedPredictors(self.variable.strip(), tuple(_names(self.candidates)) or None, **more)
+
+    def validate(self, session: Session) -> list[str]:
+        errors = _datasets(session, self.low, self.high)
+        if errors:
+            return errors
+        if not self.variable.strip():
+            return ["name the quarterly series to nowcast, e.g. gy"]
+        errors = _series_errors(session, self.low, [self.variable.strip()]) + _series_errors(session, self.high, _names(self.candidates))
+        if self.rule == "elastic_net":
+            import importlib.util
+
+            if importlib.util.find_spec("sklearn") is None:
+                errors.append("the elastic net needs scikit-learn (pip install pymetrix[ml]); choose lars for soft thresholding without it")
+        return errors
+
+    def to_call(self) -> Any:
+        from ..codec import Ref
+
+        return _call("pymetrix:targeted_predictors.fit", self._spec(), output=self.name, recorded_by=self.command_id, low=Ref(self.low),
+                     high=Ref(self.high))
+
+
+@command(menu="Estimate/Mixed-frequency BVAR...")
+@dataclass(frozen=True)
+class FitMixedFrequencyBVAR(_Runs, Command):
+    """A monthly VAR in which each quarterly series has unobserved monthly values that average to its quarterly
+    figures (Schorfheide and Song), under a Minnesota prior, estimated by Gibbs sampling.
+
+    Each draw takes the coefficients from the Minnesota posterior given the months, then the months not observed
+    (the quarterly series' months and the indicators' ragged edge) from their distribution given the data, the
+    quarterly averages imposed exactly. The nowcast and its band come from those draws. Use growth rates (own-lag
+    prior mean 0); Choose the tightness by the marginal likelihood picks the overall tightness once, after the
+    burn-in. A long sample with many series is slow: about 20 ms a draw for three series over 25 years.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = ("nowcasting-models", "bayesian-var")
+    results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "the nowcast of each quarterly series with its band, and the prior"),
+                                                      ("Graph", "the monthly path of a quarterly series with its band"))
+
+    monthly: Annotated[str, Widget("text", help="monthly series, e.g. gr, gip, pmi")]
+    quarterly: Annotated[str, Widget("text", help="quarterly series, e.g. gy (each gets monthly values that average to its figures)")] = ""
+    high: Annotated[str, Widget("object", source="Dataset", help="the dataset with the monthly series")] = "data"
+    low: Annotated[str, Widget("object", source="Dataset", help="the quarterly data (if any quarterly series)")] = ""
+    lags: Annotated[int, Widget("number", min=1, max=12, help="the VAR's lags, in months")] = 3
+    tightness: Annotated[float, Widget("number", min=1e-4, max=10, step=0.05, help="the Minnesota prior's overall tightness (lambda); "
+                                                                                    "smaller shrinks more")] = 0.2
+    optimize: Annotated[bool, Widget("checkbox", help="choose the tightness by the marginal likelihood, once, after the burn-in")] = False
+    aggregation: Annotated[Literal["mean", "growth"], Widget("choice", help="mean: the quarter's three months averaged; growth: Mariano "
+                                                                            "and Murasawa's weights, for growth rates of levels")] = "mean"
+    draws: Annotated[int, Widget("number", min=1, max=100000, help="draws kept after the burn-in")] = 1000
+    burn: Annotated[int, Widget("number", min=0, max=100000, help="draws discarded at the start")] = 500
+    name: str = "mfbvar"
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="the sampler's seed: the same seed gives the same draws")] = 0
+
+    def _spec(self) -> Any:
+        from ..bvar import Minnesota
+        from ..mfbvar import MixedFrequencyBVAR
+
+        more: dict[str, Any] = {}
+        if self.tightness != 0.2 or self.optimize:
+            more["prior"] = Minnesota(tightness=float(self.tightness), own_mean=0.0, optimize=bool(self.optimize))
+        for field, default in (("lags", 3), ("aggregation", "mean"), ("draws", 1000), ("burn", 500), ("seed", 0)):
+            if getattr(self, field) != default:
+                more[field] = getattr(self, field)
+        return MixedFrequencyBVAR(tuple(_names(self.monthly)), tuple(_names(self.quarterly)), **more)
+
+    def validate(self, session: Session) -> list[str]:
+        errors = _datasets(session, self.high, self.low)
+        if errors:
+            return errors
+        if not _names(self.monthly):
+            return ["give the monthly series"]
+        if _names(self.quarterly) and not self.low:
+            return ["choose the quarterly data for the quarterly series"]
+        errors = _series_errors(session, self.high, _names(self.monthly))
+        return errors + (_series_errors(session, self.low, _names(self.quarterly)) if self.low else [])
+
+    def to_call(self) -> Any:
+        from ..codec import Ref
+
+        return _call("pymetrix:mixed_frequency_bvar.fit", self._spec(), output=self.name, recorded_by=self.command_id,
+                     low=Ref(self.low) if self.low else None, high=Ref(self.high))
+
+
+# -- weekly data ----------------------------------------------------------------------------------------------------
+
+
+@command(menu="Estimate/Weekly to monthly...")
+@dataclass(frozen=True)
+class WeeklyToMonthly(_Runs, Command):
+    """Weekly or daily series as monthly ones up to the ragged edge: each complete month's mean, and the month so far
+    as a series of its own (claims_mtd: the month's weeks up to the same day of the month).
+
+    With a day, only the values published by then are used (each series' publication lag), so the result is what a
+    nowcaster had on that day; put it beside the monthly indicators (in code, join_monthly) for a factor model or
+    a bridge equation. Month so far: a separate series (the default), filled into the latest month (Fill), or left
+    out (Drop). The backtest and the tracking chart do this afresh on each day (weekly=, in code).
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = _MODELS_TOPICS
+
+    data: Annotated[str, Widget("object", source="Dataset", help="the weekly or daily series")] = "data"
+    when: Annotated[str, Widget("text", label="On the day", help="a date, e.g. 2025-02-15: the data as known then; empty = all the data")] = ""
+    series: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the series to make monthly; empty = all")] = ""
+    how: Annotated[Literal["mean", "sum", "last"], Widget("choice", help="how a month's values make the month: mean, sum (flows) or the last")] = "mean"
+    partial: Annotated[Literal["separate", "fill", "drop"], Widget("choice", help="the month so far: a series of its own (name_mtd), "
+                                                                                  "filled into the latest month, or left out")] = "separate"
+    name: str = "weekly_monthly"
+    suffix: Annotated[str, Widget("text", advanced=True, help="the ending of the month-so-far series' names")] = "_mtd"
+    release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
+
+    def validate(self, session: Session) -> list[str]:
+        data, errors = _time_series(session, self.data)
+        if errors:
+            return errors
+        if data.frame.index.freqstr[0] not in ("W", "D", "B"):
+            return [f"{self.data} is by {data.frame.index.freqstr}: choose weekly or daily data"]
+        errors = _series_errors(session, self.data, _names(self.series)) + _day_errors(self.when, False)
+        if not self.suffix.strip():
+            errors.append("give the ending of the month-so-far series' names, e.g. _mtd")
+        return errors + _release_lag_errors(self.release_lags, list(data.names))
+
+    def to_call(self) -> Any:
+        from ..codec import Ref
+
+        more: dict[str, Any] = {}
+        if _names(self.series):
+            more["names"] = _names(self.series)
+        if self.how != "mean":
+            more["how"] = self.how
+        if self.partial != "separate":
+            more["partial"] = self.partial
+        if _release_lags(self.release_lags):
+            more["lags"] = _release_lags(self.release_lags)
+        if self.suffix.strip() != "_mtd":
+            more["suffix"] = self.suffix.strip()
+        return _call("pymetrix:weekly_to_monthly", output=self.name, recorded_by=self.command_id, data=Ref(self.data),
+                     when=self.when.strip() or None, **more)
+
+
+# -- real-time data: vintages, revisions, release calendars ---------------------------------------------------------
+
+
+@command(menu="Estimate/Vintages from ALFRED...")
+@dataclass(frozen=True)
+class ReadVintages(_Runs, Command):
+    """Every vintage of a FRED series, as ALFRED keeps them: a table of reference periods by vintage date, with each
+    period's first, second and latest release.
+
+    ALFRED needs a FRED API key (free from FRED): set FRED_API_KEY, or type it in File → Browse series… (kept for the
+    session only, never saved; the step's code does not hold it). Give dates under Vintages for the data as they
+    stood on those days only, instead of every vintage. Next ▸ Revision analysis describes the revisions; the table
+    makes a nowcast backtest real-time (vintages=, in code) and its first releases the outturns it is scored against
+    (outturn="first").
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = ("real-time-data", "data-connectors")
+    results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "each period's first, second and latest release"),
+                                                      ("Graph", "the vintages of the latest periods"))
+
+    series: Annotated[str, Widget("text", help="a FRED series ID, e.g. GDPC1")]
+    vintages: Annotated[str, Widget("text", help="vintage dates, e.g. 2020-01-30, 2020-04-29: the data as they stood on each; "
+                                                 "empty = every vintage")] = ""
+    start: Annotated[str, Widget("period", help="the first period kept, e.g. 2000Q1; empty = from the start")] = ""
+    end: Annotated[str, Widget("period", help="the last period kept; empty = to the latest")] = ""
+    name: str = "vintages"
+
+    def _dates(self) -> list[str]:
+        return _names(self.vintages)
+
+    def validate(self, session: Session) -> list[str]:
+        from ..connectors import api_key
+
+        errors = [] if self.series.strip() else ["give a FRED series ID, e.g. GDPC1"]
+        for d in self._dates():
+            errors += _day_errors(d, True)
+        if not api_key("fred"):
+            errors.append("ALFRED needs a FRED API key: set FRED_API_KEY, or enter it in File → Browse series… (kept for this session only)")
+        return errors
+
+    def to_call(self) -> Any:
+        return _call("pymetrix:read_vintages", output=self.name, recorded_by=self.command_id, series=self.series.strip(),
+                     vintages=self._dates() or None, start=self.start.strip() or None, end=self.end.strip() or None)
+
+
+@command(menu="Estimate/Revision analysis...")
+@dataclass(frozen=True)
+class AnalyseRevisions(_Runs, Command):
+    """Describe a series' revisions from its vintages, and test whether they are news or noise.
+
+    The revisions from each period's first release to its second, third... (up to Releases) and to its final value
+    (the latest, or a release number): their mean (and its t-statistic), spread, mean absolute size and size
+    relative to the series. Mankiw and Shapiro's regressions test two views of the total revision: news (the first
+    release is an efficient forecast, so the revision is unrelated to it) and noise (the first release is the truth
+    measured with error, so the revision is unrelated to the final value).
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = _REAL_TIME_TOPICS
+    results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "the revisions to each release and to the final value"),
+                                                      ("Tests", "the news and noise regressions"))
+
+    vintages: Annotated[str, Widget("object", source="VintageTable", help="a table of vintages (Vintages from ALFRED…)")]
+    releases: Annotated[int, Widget("number", min=1, max=40, help="revisions from the first release to each release up to this one")] = 4
+    final: Annotated[str, Widget("text", help="the final value: latest, or a release number, e.g. 8")] = "latest"
+    first: Annotated[str, Widget("period", help="the first period used, e.g. 1990Q1; empty = from the start")] = ""
+    last: Annotated[str, Widget("period", help="the last period used; empty = to the end")] = ""
+    name: str = "revisions"
+
+    def _final(self) -> Any:
+        text = self.final.strip() or "latest"
+        return int(text) if text.isdigit() else text
+
+    def validate(self, session: Session) -> list[str]:
+        from ..vintages import VintageTable
+
+        if not isinstance(session.objects.get(self.vintages), VintageTable):
+            return [f"{self.vintages or 'the vintages'} is not a table of vintages (Vintages from ALFRED…)"]
+        final = self._final()
+        return [] if final == "latest" or (isinstance(final, int) and final >= 1) else [f"the final value is latest or a release number, not {self.final!r}"]
+
+    def to_call(self) -> Any:
+        from ..codec import Ref
+
+        periods = (self.first.strip() or None, self.last.strip() or None)
+        return _call("pymetrix:revision_analysis", output=self.name, recorded_by=self.command_id, vintages=Ref(self.vintages),
+                     releases=int(self.releases), final=self._final(), periods=periods if any(periods) else None)
+
+
+def _releases(text: str) -> dict[str, list[str]] | None:
+    """``"employment: payrolls, unemp; prices: cpi"`` -> {"employment": ["payrolls", "unemp"], "prices": ["cpi"]}."""
+    out = {}
+    for part in [p for p in text.split(";") if p.strip()]:
+        release, _, members = part.partition(":")
+        out[release.strip()] = _names(members.replace(" ", ","))
+    return out or None
+
+
+@command(menu="Estimate/Release calendar from a table...")
+@dataclass(frozen=True)
+class ReleaseCalendarFromTable(_Runs, Command):
+    """The day each figure was (or will be) published, from a table: a CSV file with a series (or release) column, a
+    period (2025-01, 2025Q1) and the release date.
+
+    A row may name a release instead of a series (the Employment Situation, for payrolls, unemployment and hours):
+    Releases lists each release's series, e.g. employment: payrolls, unemp; and the row stands for each of them. In
+    code, as_of, nowcast_backtest and nowcast_tracking take the calendar (calendar=) and date each figure by its
+    release; tracking then adds the news up by release.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = _REAL_TIME_TOPICS
+    results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "each release, its series and the days it came out"),)
+
+    path: Annotated[str, Widget("file", source="Tables (*.csv);;All files (*)", help="a CSV file with series or release, period and date columns")]
+    releases: Annotated[str, Widget("text", help="release: series; release: series, e.g. employment: payrolls, unemp; empty = each "
+                                                 "row names a series")] = ""
+    name: str = "calendar"
+
+    def validate(self, session: Session) -> list[str]:
+        from pathlib import Path
+
+        errors = [] if self.path.strip() and Path(self.path.strip()).is_file() else [f"no file {self.path!r}" if self.path.strip() else "choose the CSV file"]
+        for part in [p for p in self.releases.split(";") if p.strip()]:
+            release, colon, members = (x.strip() for x in part.partition(":"))
+            if not colon or not release or not members:
+                errors.append(f"write each release as name: series, e.g. employment: payrolls, unemp; not {part.strip()!r}")
+        return errors
+
+    def to_call(self) -> Any:
+        return _call("pymetrix:release_calendar.from_table", output=self.name, recorded_by=self.command_id, table=self.path.strip(),
+                     releases=_releases(self.releases))
+
+
+# -- transformation codes (Data → Transform) ------------------------------------------------------------------------
+
+
+def _codes(text: str) -> dict[str, int]:
+    """``"indpro=5, unrate=2"`` -> {"indpro": 5, "unrate": 2}."""
+    out = {}
+    for part in _names(text):
+        series, _, code = part.partition("=")
+        out[series.strip()] = int(code.strip())
+    return out
+
+
+@command(menu="Data/Apply transformation codes...")
+@dataclass(frozen=True)
+class ApplyTransformCodes(_Runs, Command):
+    """Transform each series by its FRED-MD transformation code, to make a large monthly panel stationary.
+
+    The codes (McCracken and Ng): 1 the level, 2 the first difference, 3 the second difference, 4 the log, 5 the log
+    difference, 6 the second difference of the log, 7 the change in the percent change. Give them series by series
+    (indpro=5, unrate=2) or as a FRED-MD CSV file, whose Transform: row holds them; names are matched ignoring case.
+    Scale multiplies the results (1200 for annualised monthly log differences). Series without a code are kept as
+    they are, or left out (Only the series with a code). Each transformed series records its code.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = _REAL_TIME_TOPICS
+
+    data: Annotated[str, Widget("object", source="Dataset", help="the monthly panel")] = "data"
+    codes: Annotated[str, Widget("text", help="series=code, e.g. indpro=5, unrate=2; or give a FRED-MD file")] = ""
+    file: Annotated[str, Widget("file", source="FRED-MD files (*.csv);;All files (*)", help="a FRED-MD CSV file whose Transform: row "
+                                                                                        "holds the codes; empty = the codes typed")] = ""
+    scale: Annotated[float, Widget("number", help="multiply the results by this, e.g. 1200 for annualised monthly log differences")] = 1.0
+    drop: Annotated[bool, Widget("checkbox", help="keep only the series with a code")] = False
+    name: str = "transformed"
+
+    def validate(self, session: Session) -> list[str]:
+        from pathlib import Path
+
+        data = session.objects.get(self.data)
+        if data is None or not hasattr(data, "names"):
+            return [f"no dataset named {self.data!r}"]
+        if bool(self.codes.strip()) == bool(self.file.strip()):
+            return ["give the codes (series=code) or a FRED-MD file, not both" if self.codes.strip() else "give the codes (series=code) or a FRED-MD file"]
+        if self.file.strip():
+            return [] if Path(self.file.strip()).is_file() else [f"no file {self.file!r}"]
+        errors = []
+        for part in _names(self.codes):
+            series, eq, code = (x.strip() for x in part.partition("="))
+            if not eq or not series or not code.isdigit() or not 1 <= int(code) <= 7:
+                errors.append(f"write each code as series=code, a code from 1 to 7 (e.g. indpro=5), not {part!r}")
+        lower = {n.lower() for n in data.names}
+        return errors or [f"no series {s!r} in {self.data}" for s in _codes(self.codes) if s.lower() not in lower]
+
+    def to_call(self) -> Any:
+        from ..codec import Ref
+
+        more: dict[str, Any] = {}
+        if self.scale != 1.0:
+            more["scale"] = float(self.scale)
+        if self.drop:
+            more["drop"] = True
+        return _call("pymetrix:apply_tcodes", output=self.name, recorded_by=self.command_id, data=Ref(self.data),
+                     codes=self.file.strip() or _codes(self.codes), **more)
