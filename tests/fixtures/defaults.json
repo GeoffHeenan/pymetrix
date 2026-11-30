@@ -488,7 +488,7 @@
   "source": "<required>",
   "start": ""
  },
- "command pymetrix:estimate_model (schema 1)": {
+ "command pymetrix:estimate_model (schema 2)": {
   "bounds": "",
   "data": "data",
   "diffuse_terms": "include",
@@ -506,7 +506,7 @@
   "presample": null,
   "priors": "",
   "regimes": "",
-  "seed": 1,
+  "seed": 0,
   "smooth_paths": 100,
   "source": "<required>",
   "start": "",
@@ -1858,7 +1858,7 @@
   "code": "<required>",
   "source": "immediate"
  },
- "command pymetrix:run_mcmc (schema 1)": {
+ "command pymetrix:run_mcmc (schema 2)": {
   "adapt": true,
   "burn": 0,
   "chains": 2,
@@ -1869,19 +1869,19 @@
   "name": "posterior",
   "sampler": "rwmh",
   "scale": null,
-  "seed": 1,
+  "seed": 0,
   "source": "<required>",
   "target_accept": 0.8,
-  "workers": 0
+  "workers": null
  },
- "command pymetrix:run_smc (schema 2)": {
+ "command pymetrix:run_smc (schema 3)": {
   "ess_fraction": 0.5,
   "name": "posterior",
   "particles": 2000,
-  "seed": 1,
+  "seed": 0,
   "source": "<required>",
   "steps": 2,
-  "workers": 0
+  "workers": null
  },
  "command pymetrix:run_test (schema 2)": {
   "name": "test",
@@ -1980,7 +1980,7 @@
   "name": "panel_slice",
   "period": ""
  },
- "command pymetrix:solve_model (schema 2)": {
+ "command pymetrix:solve_model (schema 3)": {
   "adjust": "",
   "coefficients": false,
   "data": "data",
@@ -2015,7 +2015,7 @@
   "solver_settings": "",
   "start": "<required>",
   "unanticipated": "",
-  "workers": 0
+  "workers": 1
  },
  "command pymetrix:solve_optimal_policy (schema 1)": {
   "beta": 0.99,

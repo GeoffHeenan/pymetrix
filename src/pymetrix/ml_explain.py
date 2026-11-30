@@ -54,7 +54,7 @@ class ShapValues:
     title: str = ""
     background: pd.Index | None = field(default=None, repr=False)  # the training periods absent regressors are drawn from
     evaluations: int | None = None  # the permutation explainer's model evaluations per period
-    seed: int | None = None  # the seed of the background sample and the orderings
+    seed: int | None = 0  # the seed of the background sample and the orderings
     library: str = ""  # "shap 0.48.0"
 
     stage = "estimate"

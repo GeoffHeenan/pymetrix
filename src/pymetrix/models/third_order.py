@@ -162,7 +162,7 @@ class ThirdOrderSolution:
         Ex = self.ghx @ Es + drift
         return pd.Series({v: self.steady.values[v] + Ex[self.variables.index(v)] for v in self.endogenous}, name="mean")
 
-    def simulate(self, periods: int, seed: int | None = None, shocks: np.ndarray | None = None, burn: int = 0,
+    def simulate(self, periods: int, seed: int | None = 0, shocks: np.ndarray | None = None, burn: int = 0,
                  pruning: bool = True) -> pd.DataFrame:
         """A stochastic simulation in levels from the steady state (``shocks``: a periods x shocks array to use instead
         of draws; ``burn`` periods dropped first). Pruned unless ``pruning=False``: the plain third-order rule can

@@ -501,7 +501,7 @@ def occbin_filter(obj: Any, data: Any, measurement: Any = None, shock_sd: Mappin
 
 
 def occbin_forecast(model: Any, shocks: Sequence[str], guess: Mapping[str, float], smoothed: Any, span: Any, scenario: Any = None,
-                    draws: int | None = None, shock_sd: Mapping[str, float] | None = None, seed: int | None = None,
+                    draws: int | None = None, shock_sd: Mapping[str, float] | None = None, seed: int | None = 0,
                     horizon: int = 60, regimes: Any = None, shock_corr: Mapping[Any, float] | None = None
                     ) -> tuple[pd.DataFrame, pd.DataFrame, Any, pd.DataFrame]:
     """Piecewise-linear forecasts over ``span`` from the state in ``smoothed`` (levels) in the period before it: the

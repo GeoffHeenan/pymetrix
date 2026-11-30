@@ -524,7 +524,7 @@ class FittedDSGEVAR:
         post, _ = self._niw(self._values(at), lambda_)
         return self._frame(post.phi), self._square(post.sigma)
 
-    def var_draws(self, draws: int = 500, seed: int | None = None) -> tuple[np.ndarray, np.ndarray]:
+    def var_draws(self, draws: int = 500, seed: int | None = 0) -> tuple[np.ndarray, np.ndarray]:
         """Draws of the VAR's coefficients ``Phi`` (draws x k x n, regressors as ``regressors``) and covariance ``Sigma``
         (draws x n x n): one from the normal-inverse-Wishart posterior given each of ``draws`` draws of theta spread
         over the chains (after ``mcmc``), or given theta at the mode."""
@@ -573,7 +573,7 @@ class FittedDSGEVAR:
         return shocks
 
     @api()
-    def irf(self, periods: int = 20, draws: int = 500, coverage: float = 0.9, seed: int | None = None) -> Any:
+    def irf(self, periods: int = 20, draws: int = 500, coverage: float = 0.9, seed: int | None = 0) -> Any:
         """Impulse responses of the observables to the model's shocks (one standard deviation), identified by the
         model's rotation: for each draw of theta (after ``mcmc``; else at the mode) and of the VAR given it, the impact
         ``chol(Sigma) Omega(theta)`` (DS 2004). The median with the central ``coverage`` band (an ``IRF``); ``draws=0``:
@@ -641,7 +641,7 @@ class FittedDSGEVAR:
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
-    def forecast(self, span: tuple[Any, Any], data: Any = None, draws: int = 500, coverage: float = 0.9, seed: int | None = None) -> Any:
+    def forecast(self, span: tuple[Any, Any], data: Any = None, draws: int = 500, coverage: float = 0.9, seed: int | None = 0) -> Any:
         """Forecasts of the observables over ``span`` from the VAR's predictive distribution: each draw of (theta, Phi,
         Sigma) simulates a path with its own shocks, so the bands include parameter uncertainty. From the end of the
         estimation data, or of ``data`` (made into the observables by the measurement equations). Columns: mean,
@@ -663,7 +663,7 @@ class FittedDSGEVAR:
 
     @api()
     def mcmc(self, draws: int = 10000, chains: int = 2, burn: int | None = None, scale: float | None = None,
-             seed: int | None = None, progress: Any = None, workers: int | None = None, adapt: bool = True,
+             seed: int | None = 0, progress: Any = None, workers: int | str | None = "auto", adapt: bool = True,
              modes: Any = None, jump: float = 0.05) -> FittedDSGEVAR:
         """The posterior of theta (and lambda, when estimated) by random-walk Metropolis-Hastings from the mode, as
         ``FittedModel.mcmc`` (every parameter needs a prior; ``modes`` and ``jump`` as there): this DSGE-VAR with its

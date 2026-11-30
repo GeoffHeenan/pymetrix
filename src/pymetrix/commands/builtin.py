@@ -3058,7 +3058,7 @@ class SolveModel(Command):
     )
 
     topics: ClassVar[tuple[str, ...]] = ('model-solution',)
-    schema_version: ClassVar[int] = 2  # 2: target became hold
+    schema_version: ClassVar[int] = 3  # 2: target became hold; 3: workers 1 = this process (was 0)
 
     equations: Annotated[str, Widget("object", source="FittedEquation,Equation,Model,EViewsXmlModel", multiple=True,
                                      help="fitted equations and identities, or a model read (FRB/US XML)")]
@@ -3132,9 +3132,9 @@ class SolveModel(Command):
                                         help="the dataset's periods to resample from: last")] = ""
     error_scale: Annotated[str, Widget("text", advanced=True, group="Stochastic simulation",
                                        help="multiply the errors drawn in some periods, e.g. 2026Q2=0.5 (a backward-looking model)")] = ""
-    workers: Annotated[int, Widget("number", min=0, max=256, advanced=True, group="Stochastic simulation",
-                                   help="processes solving the draws (a backward-looking model); 0 = this one; the draws are "
-                                        "the same for any number")] = 0
+    workers: Annotated[int, Widget("number", min=1, max=256, advanced=True, group="Stochastic simulation",
+                                   help="processes solving the draws (a backward-looking model); 1 = this one; the draws are "
+                                        "the same for any number")] = 1
     adjust: Annotated[str, Widget("object", source="dict", advanced=True, group="Scenario", empty="empty: none",
                                   help="add factors (Model > Add factors) added to the equations, so the model tracks the data")] = ""
     partial: Annotated[bool, Widget("checkbox", advanced=True, group="Scenario",
@@ -3177,7 +3177,7 @@ class SolveModel(Command):
             out["errors"] = self.errors
         if self.error_scale.strip():
             out["error_scale"] = self._error_scale()
-        if self.workers:
+        if self.workers > 1:
             out["workers"] = self.workers
         if self.shock_sd.strip():
             out["shock_sd"] = _calibration(self.shock_sd)
@@ -3953,7 +3953,9 @@ class EstimateModel(Command):
     starts: Annotated[int, Widget("number", min=1, max=64, advanced=True,
                                   help="optimise from this many points (the starting values, then draws from the priors) and keep the best")] = 1
     name: str = "estimated"
-    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed of the draws from the priors (several starts)")] = 1
+    schema_version: ClassVar[int] = 2  # 2: seed 0 by default (was 1)
+
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed of the draws from the priors (several starts)")] = 0
     workers: Annotated[int | None, Widget("number", min=1, max=64, advanced=True,
                                           help="starts run at once in other processes; empty = automatic")] = None
     initial: Annotated[Literal["default", "auto", "stationary", "diffuse", "scaled"], Widget("choice", advanced=True, group="Kalman filter",
@@ -4268,11 +4270,13 @@ class RunMCMC(Command):
     draws: Annotated[int, Widget("number", help="draws kept per chain after the burn-in; more if R-hat or effective draws fall short",
                                  min=10, max=1000000)] = 5000
     chains: Annotated[int, Widget("number", help="independent chains, for the convergence checks", min=1, max=16)] = 2
-    seed: Annotated[int, Widget("number", advanced=True, help="random seed, for reproducible draws", min=0, max=2147483647)] = 1
+    schema_version: ClassVar[int] = 2  # 2: seed 0 by default (was 1); workers empty = automatic (was 0)
+
+    seed: Annotated[int, Widget("number", advanced=True, help="random seed, for reproducible draws", min=0, max=2147483647)] = 0
     burn: Annotated[int, Widget("number", min=0, max=1000000, advanced=True,
                                 help="draws discarded first, while the proposal is tuned; 0 = as many as kept")] = 0
-    workers: Annotated[int, Widget("number", min=0, max=64, advanced=True,
-                                   help="chains run at once in other processes; 0 = automatic (in parallel when it pays), 1 = here")] = 0
+    workers: Annotated[int | None, Widget("number", min=1, max=64, advanced=True,
+                                          help="chains run at once in other processes; empty = automatic (in parallel when it pays), 1 = here")] = None
     name: str = "posterior"
     scale: Annotated[float | None, Widget("number", min=0.01, max=10, step=0.05, advanced=True, group="Proposal",
                                           help="the proposal's scale; empty = 2.38 / sqrt(parameters), tuned during the burn-in")] = None
@@ -4332,20 +4336,20 @@ class RunSMC(Command):
     """
 
     topics: ClassVar[tuple[str, ...]] = ("forward-looking-models", "state-space")
-    schema_version: ClassVar[int] = 2  # 2: target became ess_fraction
+    schema_version: ClassVar[int] = 3  # 2: target became ess_fraction; 3: seed 0 by default (was 1), workers empty = automatic (was 0)
 
     source: Annotated[str, Widget("object", source="FittedModel", help="a model estimated with priors")]
     particles: Annotated[int, Widget("number", min=50, max=1000000, step=500,
                                      help="particles drawn from the prior; more give steadier means and marginal density")] = 2000
-    seed: Annotated[int, Widget("number", advanced=True, help="random seed, for reproducible draws", min=0, max=2147483647)] = 1
+    seed: Annotated[int, Widget("number", advanced=True, help="random seed, for reproducible draws", min=0, max=2147483647)] = 0
     name: str = "posterior"
     steps: Annotated[int, Widget("number", min=1, max=100, advanced=True,
                                  help="Metropolis-Hastings steps moving the particles at each stage")] = 2
     ess_fraction: Annotated[float, Widget("number", min=0.05, max=0.95, step=0.05, advanced=True,
                                           help="the particles' effective sample size kept at each tempering stage, as a share "
                                                "of the particles: higher means more, smaller stages")] = 0.5
-    workers: Annotated[int, Widget("number", min=0, max=64, advanced=True,
-                                   help="processes moving the particles at once; 0 = automatic (when it pays), 1 = here")] = 0
+    workers: Annotated[int | None, Widget("number", min=1, max=64, advanced=True,
+                                          help="processes moving the particles at once; empty = automatic (when it pays), 1 = here")] = None
 
     def _options(self) -> dict[str, Any]:
         options: dict[str, Any] = {k: getattr(self, k) for k, d in (("steps", 2), ("ess_fraction", 0.5)) if getattr(self, k) != d}
@@ -4474,3 +4478,28 @@ def _run_test_source(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2: tar
     if "target" in fields:
         fields["source"] = fields.pop("target")
     return fields
+
+
+@migration("pymetrix:solve_model", 2)
+def _solve_model_workers(fields: dict[str, Any]) -> dict[str, Any]:  # schema 3: 1 is this process (0 was)
+    if fields.get("workers") == 0:
+        fields["workers"] = 1
+    return fields
+
+
+@migration("pymetrix:estimate_model", 1)
+def _estimate_model_seed(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2: seed 0 by default; older steps kept 1
+    fields.setdefault("seed", 1)
+    return fields
+
+
+def _sampler_seed_and_workers(fields: dict[str, Any]) -> dict[str, Any]:
+    """Steps saved before: their seed (1 by default then) and workers 0, which meant automatic (now empty)."""
+    fields.setdefault("seed", 1)
+    if fields.get("workers") == 0:
+        fields["workers"] = None
+    return fields
+
+
+migration("pymetrix:run_mcmc", 1)(_sampler_seed_and_workers)
+migration("pymetrix:run_smc", 2)(_sampler_seed_and_workers)

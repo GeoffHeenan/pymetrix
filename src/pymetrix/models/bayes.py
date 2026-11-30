@@ -405,7 +405,7 @@ class Posterior:
 
     @api()
     def forecast(self, span: tuple[Any, Any], scenario: Any = None, data: Any = None, tunes: Any = None, draws: int = 500,
-                 shocks: bool = True, seed: int | None = None, occbin: bool | None = None, regimes: Any = None,
+                 shocks: bool = True, seed: int | None = 0, occbin: bool | None = None, regimes: Any = None,
                  measurement_errors: bool = False) -> Any:
         """Forecasts with parameter uncertainty: the forecast at the posterior mode (``fit.forecast``), with draws at
         ``draws`` posterior draws spread over the chains. At each, the model is solved and its variables filtered from
@@ -666,7 +666,7 @@ _PARALLEL_SECONDS = 3.0  # estimated run time above which chains go to other pro
 
 
 def mcmc(fit: Any, draws: int = 10000, chains: int = 2, burn: int | None = None, scale: float | None = None,
-           seed: int | None = None, progress: Callable[[float], Any] | None = None, workers: int | None = None,
+           seed: int | None = 0, progress: Callable[[float], Any] | None = None, workers: int | str | None = "auto",
            adapt: bool = True, modes: Any = None, jump: float = 0.05, sampler: str = "rwmh", target_accept: float = 0.8,
            max_depth: int = 10, gradient: str = "auto", metric: str = "dense") -> Posterior:
     """The work behind ``FittedModel.mcmc``: see the module docstring; ``sampler="nuts"``: ``pymetrix.models.bayes_nuts``."""
@@ -741,10 +741,12 @@ def _particle_likelihood(fit: Any) -> Any:
 
 
 def _sample(fit: Any, names: tuple[str, ...], mode: np.ndarray, jobs: list[tuple], chains: int, total: int,
-            advance: Callable[[int], Any], workers: int | None, burn: int, seed: int | None, found: Any = None,
+            advance: Callable[[int], Any], workers: int | str | None, burn: int, seed: int | None, found: Any = None,
             jump: float = 0.0) -> Posterior:
     logpost = fit.log_posterior
-    if workers is None:  # in parallel when the run is long enough to repay starting processes (about a second each)
+    if workers is None:  # in this process
+        workers = 1
+    elif workers == "auto":  # in parallel when the run is long enough to repay starting processes (about a second each)
         import os
         import time
 
@@ -803,8 +805,8 @@ def _mutate(logpost: Callable[[np.ndarray], float], priors: Sequence[Any], lows:
 
 
 @renamed_arguments(target="ess_fraction")
-def smc(fit: Any, particles: int = 2000, steps: int = 2, ess_fraction: float = 0.5, seed: int | None = None,
-        progress: Callable[[float], Any] | None = None, max_stages: int = 1000, workers: int | None = None) -> Posterior:
+def smc(fit: Any, particles: int = 2000, steps: int = 2, ess_fraction: float = 0.5, seed: int | None = 0,
+        progress: Callable[[float], Any] | None = None, max_stages: int = 1000, workers: int | str | None = "auto") -> Posterior:
     """The posterior by sequential Monte Carlo (Herbst and Schorfheide 2014), as Dynare 6's: ``particles`` drawn from
     the prior move to the posterior through the likelihood raised to powers 0 < phi(1) < ... < 1, each step chosen so
     that the particles' weights keep a conditional effective sample size of ``ess_fraction`` (a share of the particles,
@@ -894,7 +896,9 @@ def smc(fit: Any, particles: int = 2000, steps: int = 2, ess_fraction: float = 0
             blocks = np.array_split(np.arange(N), _SMC_BLOCKS)
             streams = seed_sequence(None if seed is None else [seed, len(schedule)]).spawn(len(blocks))
             jobs = [(logpost, priors, lows, highs, X[b], LL[b], LP[b], factor, c, phi, steps, st) for b, st in zip(blocks, streams)]
-            if workers is None:  # in processes when a stage takes long enough to repay starting them (about a second each)
+            if workers is None:  # in this process
+                workers = 1
+            elif workers == "auto":  # in processes when a stage takes long enough to repay starting them (about a second each)
                 import os
                 import time
 

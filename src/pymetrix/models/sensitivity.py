@@ -199,7 +199,7 @@ class StabilityMapping:
 
 
 @api("pymetrix:stability_mapping")
-def stability_mapping(source: Any, draws: int = 2000, seed: int | None = None, priors: Mapping[str, Any] | None = None,
+def stability_mapping(source: Any, draws: int = 2000, seed: int | None = 0, priors: Mapping[str, Any] | None = None,
                       params: Sequence[str] | None = None, pvalue_ks: float = 0.001) -> StabilityMapping:
     """A prior stability mapping of a model (see ``pymetrix.models.sensitivity``): ``draws`` draws of the parameters
     from their priors (a Dynare model's ``estimated_params``, a model's or template's parameter specs, or ``priors``),
