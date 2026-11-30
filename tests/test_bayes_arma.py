@@ -171,3 +171,22 @@ def test_simulation_based_calibration_short():
     ranks = np.array(ranks)
     assert 0.2 < ranks.mean() < 0.8
     assert ((ranks < 0.02) | (ranks > 0.98)).sum() <= 2
+
+
+def test_the_equation_dialog_takes_arma_orders_with_bayes(data):
+    from pymetrix.commands import Session
+    from pymetrix.commands.builtin import FitEquation
+
+    session = Session()
+    session.objects["data"] = data
+    cmd = FitEquation("y ~ x", method="Bayes", ar="1", ma="1", method_settings="draws=100, burn=50, chains=2, seed=4")
+    assert not cmd.validate(session)
+    fit = session.run(cmd)
+    assert isinstance(fit, FittedBayesARMA)
+    direct = Equation("y ~ x", errors=ARMA(1, 1)).fit(data, method=Bayes(draws=100, burn=50, chains=2, seed=4))
+    pd.testing.assert_frame_equal(fit.draws, direct.draws)
+    namespace: dict = {"data": data}
+    exec(session.script(), namespace)
+    pd.testing.assert_frame_equal(namespace["fit"].draws, fit.draws)
+    conditional = FitEquation("y ~ x", method="Bayes", ar="2", method_settings="draws=100, burn=50, likelihood='conditional'")
+    assert not conditional.validate(session)

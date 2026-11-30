@@ -184,3 +184,20 @@ def test_a_linear_var_matches_its_own_irf_through_identical_regimes(data):
     linear = replace(tv, coefs_low=B, coefs_high=B, sigma=sigma)
     r = linear.girf(horizons=5, draws=20, history="all")
     np.testing.assert_allclose(r.values[0, 0], irf.values, atol=1e-9)
+
+
+def test_the_dialog_records_the_call_and_its_script_replays(data):
+    from pymetrix.commands import Session
+    from pymetrix.commands.var_extra import GeneralisedImpulseResponses
+
+    session = Session()
+    session.objects["data"] = data
+    session.objects["tar"] = ThresholdAR("y", lags=1, delay=1).fit(data)
+    cmd = GeneralisedImpulseResponses("tar", size="1, -1", history="low, high", horizons=4, draws=40, regime="fixed", bands=3)
+    assert not cmd.validate(session)
+    r = session.run(cmd)
+    direct = session["tar"].girf(size=(1.0, -1.0), history=["low", "high"], horizons=4, draws=40, regime="fixed", bands=3)
+    np.testing.assert_array_equal(r.values, direct.values)
+    assert "tar.girf(" in session.script() and "regime='fixed'" in session.script()
+    assert GeneralisedImpulseResponses("tar", size="one").validate(session)
+    assert cmd.to_code().startswith("girf = tar.girf(size=(1.0, -1.0), history=['low', 'high']")

@@ -2133,6 +2133,29 @@ In the app: **Estimate → Equation…** with method Bayes, the family (Gaussian
 Method settings, the priors typed as `y=Normal(0.8, 0.1); sigma=InvGamma1(0.5, 1)` (`Bayes(prior="...")` reads the
 same text in code), the draws and chains.
 
+### ARMA errors and ARMA models
+
+```python
+arma = Equation("dy ~ 1", errors=ARMA(2, 1)).fit(data, method=Bayes(draws=2000, chains=4))   # an ARMA(2, 1) with a mean
+reg = Equation("c ~ y", errors="arma(1,1)").fit(data, method=Bayes(prior={"y": Normal(0.6, 0.1), "ar[1]": Uniform(0, 1)}))
+ar2 = Equation("dy ~ 1", errors="ar(2)").fit(data, method=Bayes(likelihood="conditional"))   # every step exact
+reg.forecast(data, ("2025Q1", "2026Q4"), dynamic=True)   # posterior predictive: mean, sd, median, 95% interval
+reg.fan_chart(data, ("2025Q1", "2026Q4")); reg.predictive_checks()
+periods, paths = reg.posterior_predictive(data, ("2025Q1", "2026Q4"), draws=2000)   # the draws themselves
+```
+
+The likelihood is exact (Kalman filter, the errors started at their stationary distribution). The AR and MA
+coefficients are sampled through their partial autocorrelations, each in (-1, 1), so every draw is stationary and
+invertible; their priors (`ar[1]`, `ma[1]`...) are on those, flat by default (`Uniform`, a truncated `Normal`, or
+`Beta` on (1 + r) / 2), and for one lag the partial autocorrelation is the coefficient itself. The coefficients take
+`Normal` priors (or none) and the error an inverse gamma: given the ARMA parameters both are drawn exactly, and the
+ARMA parameters by adaptive random-walk Metropolis (its acceptance rate in the notes). With
+`likelihood="conditional"` (AR errors only) the first p observations are conditioned on and the AR coefficients'
+priors are on the coefficients. Forecasts with `dynamic=True` draw each future path from a posterior draw, so the
+intervals include parameter uncertainty; the regressors over the span come from the data (not lags of the left-hand
+side: put the dynamics in the AR terms). In the app: **Estimate → Equation…** with method Bayes and the AR and MA
+orders under Error model.
+
 ## Bayesian VARs
 
 ```python
@@ -2477,6 +2500,26 @@ In the finance plugin, `mgarch(data, [...], model="deco")` gives every pair the 
 Kelly), and `model="diagonal_vech"` a free GARCH for each variance and covariance. In the app: **Estimate → Nonlinear
 → Threshold VAR…** (then Next ▸ or **Test → Threshold VAR linearity (Tsay)…** for the test), **Estimate → Nonlinear →
 Bilinear model…** and **Estimate → VARs and local projections → VARMA…**.
+
+### Generalised impulse responses
+
+```python
+tar = ThresholdAR("dgdp", lags=2).fit(data)
+r = tar.girf(size=(1, -1, 2), horizons=12, draws=500)   # each regime's histories; +1, -1 and +2 sd shocks
+r.summary(); r.differences(); r.scaled(); r.plot()      # by group, high minus low, per unit of size
+tar.girf(history="2008Q4", regime="fixed")              # one date's history, the regime held over the horizon
+tvar.girf(shock="r", bands=200)                         # a threshold VAR: Cholesky shocks; bands from parameter draws
+msvar.girf(history=["regimes", "2020Q2"], regime="evolve")   # Markov switching: future regimes drawn from the chain
+msvar.girf(history=1, regime="fixed")                   # equals msvar.irf(regime=1)
+```
+
+Koop, Pesaran and Potter's responses: the mean of simulated paths with the shock minus the mean without it, from each
+history, both with the same future shocks (and regimes), in mirrored pairs, so a linear model's are its impulse
+responses exactly. `history` groups the histories by the regime the shock arrives in (the default), or takes `"all"`,
+a regime (number or label), a period, or a list. `regime="evolve"` lets the regime change after the shock;
+`"fixed"` holds it, giving that regime's linear responses. `SmoothTransitionAR` and `MSVAR` fits (an MS-AR with one
+variable) have the same method. In the app: **Estimate → VARs and local projections → Generalised impulse
+responses…**, or Next ▸ from the fit.
 
 ## Monte Carlo experiments
 
