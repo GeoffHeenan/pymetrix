@@ -72,6 +72,10 @@ class Equation:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "params", tuple(self.params))  # a list or a tuple: the same equation, recorded the same way
+        if isinstance(self.errors, str):  # "arma(1,1)", "ar(2)", "ma(1)": an ARMA
+            from .bayes_arma import parse_errors
+
+            object.__setattr__(self, "errors", parse_errors(self.errors))
         specs = tuple(p if isinstance(p, Param) else Param(p) for p in self.params)
         names = [p.name for p in specs]
         if len(set(names)) != len(names):

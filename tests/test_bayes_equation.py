@@ -148,7 +148,7 @@ def test_the_equation_dialog_estimates_by_bayes():
     from pymetrix.plugins import registry
 
     entry = registry("methods").get("Bayes")
-    assert entry.kind == "bayes" and [s.name for s in settings_form(entry)] == ["prior", "draws", "sampler", "seed", "chains", "burn", "metric"]
+    assert entry.kind == "bayes" and [s.name for s in settings_form(entry)] == ["prior", "draws", "sampler", "seed", "chains", "burn", "metric", "likelihood"]
     assert "nuts" in next(s for s in settings_form(entry) if s.name == "sampler").choices
     rng = np.random.default_rng(4)
     n = 200
@@ -169,7 +169,7 @@ def test_the_equation_dialog_estimates_by_bayes():
     logit = session.run(FitEquation("b ~ x", method="Bayes", family="logit", method_settings="draws=800", name="lfit"))
     assert type(logit.equation.family).__name__ == "Logit"
     for cmd, message in ((FitEquation("y ~ x", method="Bayes", family="tobit"), "not tobit"),
-                         (FitEquation("y ~ x", method="Bayes", ar="1"), "ARMA errors or GARCH"),
+                         (FitEquation("y ~ x", method="Bayes", family="logit", ar="1"), "ARMA errors on gaussian"),
                          (FitEquation("y ~ x", method="Bayes", cov="white"), "posterior's uncertainty"),
                          (FitEquation("y ~ x", method="Bayes", method_settings="prior='x=Normal(1)'"), "two numbers")):
         problems = cmd.validate(session)

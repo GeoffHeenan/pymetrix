@@ -225,6 +225,11 @@ class Bayes:
     its mass matrix: ``"diag"``, ``"dense"`` or ``"mode"``, as ``FittedModel.mcmc``);
     ``chains`` chains of ``draws`` each after ``burn``. See pymetrix.estimation.bayes_equation.
 
+    An equation with ARMA errors (``Equation("y ~ x", errors=ARMA(1, 1))``, or ``errors="arma(1,1)"``) is sampled by
+    Metropolis within Gibbs on the exact likelihood, its AR and MA priors (``"ar[1]": Uniform(0, 1)``) on their partial
+    autocorrelations; ``likelihood="conditional"`` conditions on the first p observations for AR errors, every step
+    exact. See pymetrix.estimation.bayes_arma.
+
     A single equation's priors can also be typed, as the Estimate dialog gives them: ``prior="x=Normal(0.5, 0.1);
     sigma=InvGamma1(1, 1)"`` (by mean and standard deviation; read into the dictionary of priors)."""
 
@@ -279,6 +284,9 @@ class Bayes:
     metric: Annotated[Literal["diag", "dense", "mode"], Widget("choice", advanced=True, show_if=("sampler", ("nuts",)),
                       help="NUTS: the mass matrix; dense undoes correlations between coefficients (adapted in the "
                            "burn-in), mode keeps the inverse Hessian at the mode")] = "diag"  # single equations
+    likelihood: Annotated[Literal["exact", "conditional"], Widget("choice", advanced=True,
+                          help="ARMA errors: exact (Kalman filter), or conditional on the first p observations (AR errors "
+                               "only; every step exact, priors on the AR coefficients themselves)")] = "exact"  # ARMA errors
 
     def __post_init__(self) -> None:
         if isinstance(self.prior, str):  # typed priors: x=Normal(0.5, 0.1); ... (or nothing: flat)
