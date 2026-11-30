@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)
 
 ### Changed results
 
@@ -62,6 +62,8 @@ dialog steps open and replay silently, with the same numbers.
 - Results renamed with them (`TreatmentEffect.controls`, `.draws`, `GrowthAtRisk.regressors`,
   `NowcastDensity.coverage`, `SpecificationResults.diagnostics_alpha`, `DoubleMLSensitivity.alpha`) keep the old
   attribute as a deprecated alias, and read results cached before the rename.
+- **pymetrix-finance 0.1.0a2** carries its renames (the copulas' `n_boot` -> `draws`, `forecast(h=)` -> `horizon`; old
+  names still work) and still needs only pymetrix 0.1.0a8 or later.
 - For plugins (extension API 1.12, additive): `renamed_arguments(old=("new", convert))`, `renamed_call`,
   `renamed_fields` and `complement`. `tests/test_api_conventions.py` now fails on a name the conventions rule out.
 - **Also new: `summary()` on every derived result, and real `params`.** `IRF`, `FEVD`, `Decomposition`, `ForecastRound`,
