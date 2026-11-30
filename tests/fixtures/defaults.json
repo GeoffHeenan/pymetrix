@@ -1290,6 +1290,11 @@
   "sigma": "efficient"
  },
  "command pymetrix:historical_decomposition (schema 1)": {
+  "band_type": "percentile",
+  "bias_correct": false,
+  "block_length": 0,
+  "bootstrap_design": "recursive",
+  "bootstrap_kind": "model default",
   "coverage": 0.95,
   "draws": 0,
   "entity": "",
@@ -1309,6 +1314,7 @@
   "sign_seed": 0,
   "signs": "",
   "var": "<required>",
+  "wild_dist": "rademacher",
   "zeros": ""
  },
  "command pymetrix:identify_ab (schema 1)": {
@@ -1347,6 +1353,11 @@
   "trend_base": ""
  },
  "command pymetrix:impulse_response (schema 1)": {
+  "band_type": "percentile",
+  "bias_correct": false,
+  "block_length": 0,
+  "bootstrap_design": "recursive",
+  "bootstrap_kind": "model default",
   "breaks": "",
   "coverage": 0.95,
   "cumulative": false,
@@ -1371,6 +1382,7 @@
   "sign_seed": 0,
   "signs": "",
   "var": "<required>",
+  "wild_dist": "rademacher",
   "zeros": ""
  },
  "command pymetrix:instrument_tests (schema 1)": {
@@ -2074,6 +2086,11 @@
   "variables": "<required>"
  },
  "command pymetrix:variance_decomposition (schema 1)": {
+  "band_type": "percentile",
+  "bias_correct": false,
+  "block_length": 0,
+  "bootstrap_design": "recursive",
+  "bootstrap_kind": "model default",
   "breaks": "",
   "coverage": 0.68,
   "draws": 0,
@@ -2097,6 +2114,7 @@
   "sign_seed": 0,
   "signs": "",
   "var": "<required>",
+  "wild_dist": "rademacher",
   "zeros": ""
  },
  "command pymetrix:vecm_lag_order (schema 1)": {

@@ -1941,6 +1941,22 @@ class ImpulseResponse(Command):
                                   help="BVAR with stochastic volatility: the period whose volatilities size the shocks (empty: the last)")] = ""
     regime: Annotated[int, Widget("number", min=0, max=9, advanced=True, group="BVAR-SV and MS-VAR",
                                   help="Markov-switching VAR: the regime whose dynamics and covariance give the responses (0: the first)")] = 0
+    bootstrap_kind: Annotated[Literal["model default", "residual", "wild", "block", "parametric", "pairs"],
+                              Widget("choice", advanced=True, group="Bootstrap",
+                                     help="how the bands' draws are made: model default (a VAR's parametric bootstrap, a VECM's "
+                                          "residual one), residual, wild (heteroskedastic errors), block (dependent errors), "
+                                          "parametric (Gaussian) or pairs (VARs)")] = "model default"
+    block_length: Annotated[int, Widget("number", min=0, max=400, advanced=True, group="Bootstrap", show_if=("bootstrap_kind", ("block",)),
+                                        help="block bootstrap: periods in a block; 0 = automatic (5.03 T^(1/4))")] = 0
+    wild_dist: Annotated[Literal["rademacher", "mammen", "normal"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                           show_if=("bootstrap_kind", ("wild",)),
+                                                                           help="wild bootstrap: the multipliers, Rademacher (plus or minus one), Mammen's or normal")] = "rademacher"
+    bias_correct: Annotated[bool, Widget("checkbox", advanced=True, group="Bootstrap",
+                                         help="Kilian's bias correction of the VAR's coefficients before and in the bootstrap (VARs)")] = False
+    bootstrap_design: Annotated[Literal["recursive", "fixed"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                      help="recursive rebuilds each series from its first values; fixed keeps the lagged data (VARs)")] = "recursive"
+    band_type: Annotated[Literal["percentile", "hall"], Widget("choice", advanced=True, group="Bootstrap",
+                                                               help="percentile bands, or Hall's (the draws reflected about the estimate)")] = "percentile"
 
     def _options(self, vecm: bool = False) -> dict[str, Any]:
         options: dict[str, Any] = {}
@@ -1954,10 +1970,13 @@ class ImpulseResponse(Command):
             options["alpha"] = round(1 - self.coverage, 6)
         if self.draws and self.seed:
             options["seed"] = self.seed
+        setting = _bootstrap_setting(self, vecm) if self.draws else None
+        if setting is not None:
+            options["bootstrap"] = setting
         return options
 
     def validate(self, session: Session) -> list[str]:
-        return _scheme_problems(self, session)
+        return _scheme_problems(self, session) + _bootstrap_problems(self, session)
 
     def to_call(self, session: Session) -> Any:
         from ..vecm import FittedVECM
@@ -1976,13 +1995,65 @@ class ImpulseResponse(Command):
 
     def to_code(self) -> str:
         target, _ = _identified(self)
-        opts = "".join(f", {k}={v!r}" for k, v in self._options().items())
+        opts = _option_code(self._options())
         if self.scheme == "Heteroskedasticity":
             cumulative = ", cumulative=True" if self.cumulative else ""
             return f"{self.name} = {self.var}.heteroskedasticity_svar({_names(self.breaks)!r}).irf({self.periods}{cumulative})"
         if self.scheme == "Generalised":
             return f"{self.name} = {self.var}.girf({self.periods}{opts.replace(', orthogonal=False', '')})"
         return f"{self.name} = {target}.irf({self.periods}{opts})"
+
+
+def _option_code(options: dict[str, Any]) -> str:
+    """``, key=value`` for each option, settings objects (a Bootstrap) as code."""
+    from ..calls import python_code
+
+    return "".join(f", {k}={python_code(v) if is_dataclass(v) else repr(v)}" for k, v in options.items())
+
+
+def _bootstrap_changed(cmd: Any) -> bool:
+    return (cmd.bootstrap_kind != "model default" or bool(cmd.block_length) or cmd.wild_dist != "rademacher" or cmd.bias_correct
+            or cmd.bootstrap_design != "recursive" or cmd.band_type != "percentile")
+
+
+def _bootstrap_setting(cmd: Any, vecm: bool = False) -> Any:
+    """The dialog's Bootstrap group as a ``Bootstrap(...)``, or None when every field is at its default (the model's own
+    bootstrap, as before). Its draws and seed are the dialog's Draws and Seed."""
+    if not _bootstrap_changed(cmd):
+        return None
+    from ..bootstrap import Bootstrap
+
+    kind = cmd.bootstrap_kind if cmd.bootstrap_kind != "model default" else ("residual" if vecm else "parametric")
+    return Bootstrap(kind, block_length=cmd.block_length or None, wild_dist=cmd.wild_dist, bias_correct=cmd.bias_correct,
+                     design=cmd.bootstrap_design, interval=cmd.band_type)
+
+
+def _bootstrap_problems(cmd: Any, session: Session, what: str = "responses") -> list[str]:
+    """What is wrong with the Bootstrap group for the object the dialog acts on."""
+    if not _bootstrap_changed(cmd) or cmd.var not in session.objects:
+        return []
+    from ..var import FittedVAR
+    from ..vecm import FittedVECM
+
+    obj = session.objects[cmd.var]
+    kind = type(obj).__name__
+    if isinstance(obj, FittedVECM):
+        if what != "responses":
+            return [f"bootstrap settings for a VECM's {what} are not available yet: leave the Bootstrap group at its defaults"]
+        problems = []
+        if cmd.bootstrap_kind == "pairs" or cmd.bootstrap_design == "fixed":
+            problems.append("a VECM's bootstrap rebuilds the series from the VECM: choose residual, wild, block or parametric, recursive design")
+        if cmd.bias_correct:
+            problems.append("bias correction is for VARs: untick it for a VECM")
+        return problems
+    if kind != "FittedVAR" or not isinstance(obj, FittedVAR):
+        return [f"the Bootstrap group is for VARs and VECMs; a {kind}'s bands come from its own draws: leave it at its defaults"]
+    problems = []
+    if cmd.bias_correct and (cmd.bootstrap_design == "fixed" or cmd.bootstrap_kind == "pairs"):
+        problems.append("bias correction needs the recursive design (and not pairs)")
+    if cmd.scheme == "SignRestrictions" and (cmd.band_type != "percentile" or what != "responses"):
+        problems.append("under sign restrictions the bands are percentile bands over the draws, for responses only")
+    return problems
 
 
 def _sign_problems(cmd: Any) -> list[str]:
@@ -2085,15 +2156,44 @@ class VarianceDecomposition(Command):
     generalised: Annotated[bool, Widget("checkbox", advanced=True, group="Quantile VAR",
                                         help="quantile VAR: Pesaran and Shin's generalised decomposition, free of the order "
                                              "(Ando, Greenwood-Nimmo and Shin), rather than Cholesky")] = False
+    bootstrap_kind: Annotated[Literal["model default", "residual", "wild", "block", "parametric", "pairs"],
+                              Widget("choice", advanced=True, group="Bootstrap",
+                                     help="how the bands' draws are made: model default (a VAR's parametric bootstrap, a VECM's "
+                                          "residual one; for a VAR's shares, choose a kind for bands: Draws (0: 500) and Coverage), residual, wild (heteroskedastic errors), block (dependent errors), "
+                                          "parametric (Gaussian) or pairs (VARs)")] = "model default"
+    block_length: Annotated[int, Widget("number", min=0, max=400, advanced=True, group="Bootstrap", show_if=("bootstrap_kind", ("block",)),
+                                        help="block bootstrap: periods in a block; 0 = automatic (5.03 T^(1/4))")] = 0
+    wild_dist: Annotated[Literal["rademacher", "mammen", "normal"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                           show_if=("bootstrap_kind", ("wild",)),
+                                                                           help="wild bootstrap: the multipliers, Rademacher (plus or minus one), Mammen's or normal")] = "rademacher"
+    bias_correct: Annotated[bool, Widget("checkbox", advanced=True, group="Bootstrap",
+                                         help="Kilian's bias correction of the VAR's coefficients before and in the bootstrap (VARs)")] = False
+    bootstrap_design: Annotated[Literal["recursive", "fixed"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                      help="recursive rebuilds each series from its first values; fixed keeps the lagged data (VARs)")] = "recursive"
+    band_type: Annotated[Literal["percentile", "hall"], Widget("choice", advanced=True, group="Bootstrap",
+                                                               help="percentile bands, or Hall's (the draws reflected about the estimate)")] = "percentile"
+
+    def _options(self) -> dict[str, Any]:
+        """A VAR's bootstrap bands, when the Bootstrap group asks for them: Draws (0: 500), Coverage and Seed."""
+        setting = _bootstrap_setting(self)
+        if setting is None:
+            return {}
+        from dataclasses import replace as _replace
+
+        setting = _replace(setting, draws=self.draws or None, seed=self.seed or None)
+        return {"bootstrap": setting, "alpha": round(1 - self.coverage, 6)}
 
     def validate(self, session: Session) -> list[str]:
         problems = _scheme_problems(self, session, "variance decomposition")
         if self.generalised and type(session.objects.get(self.var)).__name__ != "FittedQuantileVAR":
             problems.append("the generalised decomposition here is for quantile VARs: untick Generalised")
+        problems += _bootstrap_problems(self, session, "variance decomposition")
+        if _bootstrap_changed(self) and self.scheme in ("SignRestrictions", "Heteroskedasticity"):
+            problems.append("bootstrap bands of a variance decomposition are for point-identified VARs (not sign restrictions or heteroskedasticity)")
         return problems
 
     def to_call(self, session: Session) -> Any:
-        return _structural_call(session, self, "fevd", periods=self.periods)
+        return _structural_call(session, self, "fevd", periods=self.periods, **self._options())
 
     def run(self, session: Session) -> Any:
         return self.to_call(session).run(session)
@@ -2102,7 +2202,7 @@ class VarianceDecomposition(Command):
         if self.scheme == "Heteroskedasticity":
             return f"{self.name} = {self.var}.heteroskedasticity_svar({_names(self.breaks)!r}).fevd({self.periods})"
         target, _ = _identified(self)
-        return f"{self.name} = {target}.fevd({self.periods}{', generalised=True' if self.generalised else ''})"
+        return f"{self.name} = {target}.fevd({self.periods}{', generalised=True' if self.generalised else ''}{_option_code(self._options())})"
 
 
 @command(menu="Estimate/Historical decomposition...")
@@ -2178,6 +2278,22 @@ class HistoricalDecomposition(Command):
                                            help="narrative restrictions: the shock's sign in named periods, e.g. monetary: 1979M10+, 1990M12-")] = ""
     narrative_major: Annotated[str, Widget("text", advanced=True, show_if=("scheme", ("SignRestrictions",)),
                                            help="narrative restrictions: the variable the shock moved most, e.g. monetary: 1979M10 ff")] = ""
+    bootstrap_kind: Annotated[Literal["model default", "residual", "wild", "block", "parametric", "pairs"],
+                              Widget("choice", advanced=True, group="Bootstrap",
+                                     help="how the bands' draws are made: model default (a VAR's parametric bootstrap, a VECM's "
+                                          "residual one), residual, wild (heteroskedastic errors), block (dependent errors), "
+                                          "parametric (Gaussian) or pairs (VARs)")] = "model default"
+    block_length: Annotated[int, Widget("number", min=0, max=400, advanced=True, group="Bootstrap", show_if=("bootstrap_kind", ("block",)),
+                                        help="block bootstrap: periods in a block; 0 = automatic (5.03 T^(1/4))")] = 0
+    wild_dist: Annotated[Literal["rademacher", "mammen", "normal"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                           show_if=("bootstrap_kind", ("wild",)),
+                                                                           help="wild bootstrap: the multipliers, Rademacher (plus or minus one), Mammen's or normal")] = "rademacher"
+    bias_correct: Annotated[bool, Widget("checkbox", advanced=True, group="Bootstrap",
+                                         help="Kilian's bias correction of the VAR's coefficients before and in the bootstrap (VARs)")] = False
+    bootstrap_design: Annotated[Literal["recursive", "fixed"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                      help="recursive rebuilds each series from its first values; fixed keeps the lagged data (VARs)")] = "recursive"
+    band_type: Annotated[Literal["percentile", "hall"], Widget("choice", advanced=True, group="Bootstrap",
+                                                               help="percentile bands, or Hall's (the draws reflected about the estimate)")] = "percentile"
 
     def _options(self) -> dict[str, Any]:
         options: dict[str, Any] = {"entity": self.entity.strip()} if self.entity.strip() else {}
@@ -2188,6 +2304,9 @@ class HistoricalDecomposition(Command):
             options["alpha"] = round(1 - self.coverage, 6)
         if self.seed:
             options["seed"] = self.seed
+        setting = _bootstrap_setting(self)
+        if setting is not None:
+            options["bootstrap"] = setting
         return options
 
     def validate(self, session: Session) -> list[str]:
@@ -2204,6 +2323,9 @@ class HistoricalDecomposition(Command):
                 problems.append("a proxy SVAR's shock is identified by its proxy: leave the scheme at Cholesky with no ordering")
             if self.entity.strip() and not isinstance(obj, FittedPanelVAR):
                 problems.append("Entity is for panel VARs; leave it empty")
+        problems += _bootstrap_problems(self, session, "historical decomposition")
+        if _bootstrap_changed(self) and self.scheme == "SignRestrictions":
+            problems.append("under sign restrictions the bands span the identified set: leave the Bootstrap group at its defaults")
         return problems
 
     def to_call(self, session: Session) -> Any:
@@ -2214,7 +2336,7 @@ class HistoricalDecomposition(Command):
 
     def to_code(self) -> str:
         target, _ = _identified(self)
-        opts = ", ".join(f"{k}={v!r}" for k, v in self._options().items())
+        opts = _option_code(self._options())[2:]
         return f"{self.name} = {target}.historical_decomposition({opts})"
 
 

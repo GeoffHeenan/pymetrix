@@ -446,6 +446,12 @@ def _readable(key: str, value: Any) -> Any:
     return value
 
 
+def _bootstrap_view(obj: Any) -> list[Section]:
+    """The "Bootstrap" tab of a result whose bands came from pymetrix.bootstrap: the procedure, draws and failures."""
+    report = getattr(obj, "bootstrap", None)
+    return [("Bootstrap", report.table())] if report is not None and hasattr(report, "table") else []
+
+
 def _provenance(obj: Any) -> list[Section]:
     prov = getattr(obj, "provenance", None)
     return [("Provenance", provenance_table(prov))] if prov is not None else []
@@ -1045,7 +1051,8 @@ def _register_late() -> None:
             bands = [*[("Bands graph", fig) for _, fig in _figure(obj.plot_bands)],
                      *[(f"Bands: {v}", obj.bands_table(v)) for v in obj.contributions]]
         return [*_figure(obj.plot), *[(f"Table: {v}", obj.table(v)) for v in obj.contributions], *bands,
-                *([("Shocks", _frame_table(obj.shocks, "Shocks recovered from the path"))] if not obj.shocks.empty else [])]
+                *([("Shocks", _frame_table(obj.shocks, "Shocks recovered from the path"))] if not obj.shocks.empty else []),
+                *_bootstrap_view(obj)]
 
     @register_view(Moments)
     def _(obj: Moments) -> list[Section]:
@@ -1465,13 +1472,13 @@ def _register_late() -> None:
     @register_view(IRF)
     def _(obj: IRF) -> list[Section]:
         return [*_figure(obj.plot), *[("Heatmap", f) for _, f in _figure(obj.heatmap)], ("Selected horizons", obj.table()),
-                ("All horizons", _frame_table(obj.to_frame(), "Impulse responses (with bands)"))]
+                ("All horizons", _frame_table(obj.to_frame(), "Impulse responses (with bands)")), *_bootstrap_view(obj)]
 
     @register_view(FEVD)
     def _(obj: FEVD) -> list[Section]:
         return ([("Decomposition", obj.table()), *[("Heatmap", f) for _, f in _figure(obj.heatmap)]]
                 + [(v, obj.table(v)) for v in obj.variables]
-                + ([(f"Bands: {v}", obj.bands_table(v)) for v in obj.variables] if obj.has_bands else []))
+                + ([(f"Bands: {v}", obj.bands_table(v)) for v in obj.variables] if obj.has_bands else []) + _bootstrap_view(obj))
 
     @register_view(RollingFit)
     def _(obj: RollingFit) -> list[Section]:

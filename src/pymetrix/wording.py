@@ -245,6 +245,12 @@ FIELD_LABELS: dict[str, str] = {
     "h_matrix": "H matrix",
     "normalise_on": "Normalise on",
     "block": "Block length",
+    "bootstrap_kind": "Bootstrap kind",
+    "block_length": "Block length",
+    "wild_dist": "Wild bootstrap weights",
+    "bias_correct": "Bias correction (Kilian)",
+    "bootstrap_design": "Bootstrap design",
+    "band_type": "Band type",
     "observed": "Observed series",
     "slow": "Slow-moving series",
     "max_factors": "Maximum factors",
@@ -920,6 +926,11 @@ def python_hint(name: str) -> str:
 # --------------------------------------------------------------------------------------------- choice labels
 
 CHOICE_LABELS: dict[str, dict[Any, str]] = {  # codes kept in scripts, words in forms
+    "bootstrap_kind": {"model default": "the model's own (as before)", "residual": "residual (iid)", "wild": "wild (heteroskedastic errors)",
+                       "block": "block (dependent errors)", "parametric": "parametric (Gaussian)", "pairs": "pairs (observations)"},
+    "wild_dist": {"rademacher": "Rademacher (plus or minus one)", "mammen": "Mammen's two-point", "normal": "standard normal"},
+    "bootstrap_design": {"recursive": "recursive (series rebuilt)", "fixed": "fixed (lagged data kept)"},
+    "band_type": {"percentile": "percentile", "hall": "Hall's (reflected about the estimate)"},
     "sampler": {"auto": "automatic (Gibbs where exact, else Metropolis-Hastings)", "rwmh": "random-walk Metropolis-Hastings",
                 "nuts": "No-U-Turn (NUTS)"},
     "metric": {"diag": "diagonal (Stan's default)", "dense": "dense, adapted in the burn-in",
