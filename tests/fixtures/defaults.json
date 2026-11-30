@@ -602,6 +602,7 @@
   "high": "data",
   "how": "mean",
   "low": "<required>",
+  "mask": "",
   "name": "bridge"
  },
  "command pymetrix:fit_bvarsv (schema 1)": {
@@ -891,6 +892,7 @@
   "high_lag": 0,
   "lags": 12,
   "low": "<required>",
+  "mask": "",
   "name": "midas",
   "weights": "exp_almon"
  },
