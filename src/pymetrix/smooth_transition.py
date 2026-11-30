@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .forms import Widget
 from .output import Table
@@ -241,8 +241,9 @@ class FittedSmoothTransitionAR:
         frame["actual"] = data[self.dependent].reindex(periods).to_numpy(float)
         return _Dataset(frame, data.axes)
 
-    @api()
-    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", horizons: int = 20, draws: int = 500, seed: int = 0,
+    @renamed_arguments(horizons="periods")
+    @api(version=2)
+    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", periods: int = 20, draws: int = 500, seed: int = 0,
              regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:
         """Generalised impulse responses (Koop, Pesaran and Potter 1996), by simulation: E[y_(t+h) | shock, history] -
         E[y_(t+h) | history], averaged over each group of histories (``history``: "regimes", the default, for each
@@ -252,7 +253,7 @@ class FittedSmoothTransitionAR:
         draws of the parameters for ``coverage`` bands. See ``pymetrix.girf``."""
         from .girf import smooth_transition_ar, generalised_irf
 
-        return generalised_irf(smooth_transition_ar(self), shock, size, history, horizons, draws, seed, regime, bands, coverage)
+        return generalised_irf(smooth_transition_ar(self), shock, size, history, periods, draws, seed, regime, bands, coverage)
 
     def plot(self) -> Any:
         from .figures import Figure, Line, Panel, Scatter
@@ -274,3 +275,6 @@ class FittedSmoothTransitionAR:
 
     def __repr__(self) -> str:
         return f"<FittedSmoothTransitionAR {self.dependent}: {self.spec.transition}, gamma {self.gamma:.4g}, c {self.c:.4g}>"
+
+
+renamed_call("pymetrix:fitted_smooth_transition_ar.girf", 1, horizons="periods")

@@ -9,20 +9,19 @@ Three checks:
   the old one still works as a deprecated alias (``pymetrix._api.renamed_arguments``, which records its renames);
 - every ``ALLOWED`` exception still exists, so the list does not outlive what it excuses.
 
-Skipped until the owner approves the note. To see what the rules find, delete the ``pytestmark`` line and call
-``violations()``.
+``violations(pending=False)`` lists every rule hit, landed or not.
 """
 
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import inspect
 import pkgutil
 import warnings
 
 import pytest
 
-pytestmark = pytest.mark.skip(reason="awaiting approval of docs/notes/api-conventions.md")
 
 # -- the conventions ---------------------------------------------------------------------------------------------------
 
@@ -56,7 +55,7 @@ ALLOWED: dict[tuple[str, str], str] = {
 }
 
 # The renames docs/notes/api-conventions.md proposes: (group, where, old, new). A group joins LANDED when it is done.
-LANDED: set[str] = set()
+LANDED: set[str] = {"H1", "H2", "H3", "S1", "S2", "S3", "S4", "S5", "R1", "R2", "R3", "R4", "I5", "I6"}
 PROPOSED = [
     ("I1", "pymetrix.var.FittedVAR.irf", "alpha", "coverage"),
     ("I1", "pymetrix.var.FittedVAR.fevd", "alpha", "coverage"),
@@ -334,6 +333,8 @@ def test_a_landed_rename_keeps_the_old_name_as_a_deprecated_alias(group, where, 
         fields = dict(dialog_fields())[where]
         assert new in fields and old not in fields
         return  # old saved steps open through the dialog's registry.migration, as in tests/test_target_renames.py
+    if where.startswith("pymetrix_") and importlib.util.find_spec(where.partition(".")[0]) is None:
+        pytest.skip(f"{where.partition('.')[0]} is not installed")
     obj = _resolve(where)
     params = _parameters(obj)
     assert new in params and old not in params, f"{where}: expected {new!r} and no {old!r}, got {params}"

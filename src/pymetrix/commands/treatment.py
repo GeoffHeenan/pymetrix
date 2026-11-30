@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .registry import Command, Widget, command
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -149,13 +149,15 @@ class FitStaggeredDiD(_Call):
     topics: ClassVar[tuple[str, ...]] = ("staggered-did",)
     call_id: ClassVar[str] = "pymetrix:staggered_did"
 
+    schema_version: ClassVar[int] = 2  # 2: covariates became controls
+
     outcome: Annotated[str, Widget("series", depends_on="data", help="the series the policy may affect")]
     treatment: Annotated[str, Widget("series", depends_on="data", help="0 before a unit adopts, 1 from then on")]
     data: Annotated[str, Widget("object", source="Dataset", help="a balanced panel of units and periods")] = "data"
     method: Annotated[Literal["callaway_santanna", "sun_abraham"], Widget("choice", help="Callaway and Sant'Anna (group-time effects, aggregated) or Sun and Abraham (interaction-weighted event study)")] = "callaway_santanna"
     control: Annotated[Literal["never", "notyet"], Widget("choice", help="the comparison units: never treated, or not yet treated")] = "never"
     draws: Annotated[int, Widget("number", min=0, max=10_000, step=100, advanced=True, help="bootstrap draws over units for Callaway and Sant'Anna's standard errors; more give steadier ones")] = 499
-    covariates: Annotated[str, Widget("series", depends_on="data", multiple=True,
+    controls: Annotated[str, Widget("series", depends_on="data", multiple=True,
                                       help="for conditional parallel trends: each unit's values in the first period (Callaway and Sant'Anna)")] = ""
     estimator: Annotated[Literal["dr", "or", "ipw"], Widget("choice", advanced=True,
                                                             help="with covariates: doubly robust, outcome regression or inverse probability weighting")] = "dr"
@@ -171,13 +173,16 @@ class FitStaggeredDiD(_Call):
         return []
 
     def _arguments(self) -> dict[str, Any]:
-        extra: dict[str, Any] = {"covariates": list(_names(self.covariates)), "estimator": self.estimator} if self.covariates.strip() else {}
+        extra: dict[str, Any] = {"controls": list(_names(self.controls)), "estimator": self.estimator} if self.controls.strip() else {}
         if self.first is not None and self.last is not None:
             extra["window"] = (self.first, self.last)
         if self.seed:
             extra["seed"] = self.seed
         return {"outcome": self.outcome, "treatment": self.treatment, "method": self.method, "control": self.control, "draws": self.draws,
                 **extra}
+
+
+renamed_fields("pymetrix:fit_staggered_did", 1, covariates="controls")
 
 
 @command(menu="Estimate/Bacon decomposition...")
@@ -247,19 +252,24 @@ class PropensityWeighting(_Call):
     topics: ClassVar[tuple[str, ...]] = _TOPICS
     call_id: ClassVar[str] = "pymetrix:treatment_effect"
 
+    schema_version: ClassVar[int] = 2  # 2: covariates became controls, reps became draws
+
     outcome: Annotated[str, Widget("series", depends_on="data", help="the series whose average the treatment may change")]
     treatment: Annotated[str, Widget("series", depends_on="data", help="0/1 indicator of treatment; both groups must be present")]
-    covariates: Annotated[str, Widget("series", depends_on="data", multiple=True, help="pre-treatment confounders the logit uses; all of them must be measured, none affected by treatment")]
+    controls: Annotated[str, Widget("series", depends_on="data", multiple=True, help="pre-treatment confounders the logit uses; all of them must be measured, none affected by treatment")]
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
     estimand: Annotated[Literal["ATE", "ATT"], Widget("choice", help="the average effect on everyone (ATE) or on the treated (ATT)")] = "ATE"
     method: Annotated[Literal["ipw", "aipw"], Widget("choice", help="ipw: weighting only; aipw: adds outcome regressions, consistent if either model is right")] = "ipw"
-    reps: Annotated[int, Widget("number", min=0, max=5000, advanced=True, help="bootstrap resamples for the standard error; 200 is fine for a rough s.e., use more for publication")] = 200
+    draws: Annotated[int, Widget("number", min=0, max=5000, advanced=True, help="bootstrap resamples for the standard error; 200 is fine for a rough s.e., use more for publication")] = 200
     name: str = "effect"
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the bootstrap")] = 0
 
     def _arguments(self) -> dict[str, Any]:
-        return {"outcome": self.outcome, "treatment": self.treatment, "covariates": _names(self.covariates), "estimand": self.estimand,
-                "method": self.method, "reps": self.reps, **({"seed": self.seed} if self.seed else {})}
+        return {"outcome": self.outcome, "treatment": self.treatment, "controls": _names(self.controls), "estimand": self.estimand,
+                "method": self.method, "draws": self.draws, **({"seed": self.seed} if self.seed else {})}
+
+
+renamed_fields("pymetrix:propensity_weighting", 1, covariates="controls", reps="draws")
 
 
 @command(menu="Estimate/Synthetic DiD...", id="pymetrix:fit_synthetic_did")

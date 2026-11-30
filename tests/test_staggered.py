@@ -104,7 +104,7 @@ def test_covariates_give_conditional_parallel_trends():
     plain = staggered_did(data, "y", "d", draws=0)
     assert plain.overall()["ATT"] > 1.5  # biased: the treated trend faster
     for estimator in ("dr", "or", "ipw"):
-        fit = staggered_did(data, "y", "d", covariates=["x"], estimator=estimator, draws=0)
+        fit = staggered_did(data, "y", "d", controls=["x"], estimator=estimator, draws=0)
         assert fit.overall()["ATT"] == pytest.approx(1.0, abs=0.1)
         assert abs(fit.event.loc[-2, "estimate"]) < 0.1  # no pre-trend once x is held fixed
     Y = data.frame["y"].unstack("year").to_numpy()  # outcome regression by hand for the 2003 cohort in 2005
@@ -112,7 +112,7 @@ def test_covariates_give_conditional_parallel_trends():
     dy_t, dy_c = Y[treated, 5] - Y[treated, 2], Y[ctrl, 5] - Y[ctrl, 2]
     m = np.polyfit(x[ctrl], dy_c, 1)
     by_hand = np.mean(dy_t - np.polyval(m, x[treated]))
-    orr = staggered_did(data, "y", "d", covariates=["x"], estimator="or", draws=0).att
+    orr = staggered_did(data, "y", "d", controls=["x"], estimator="or", draws=0).att
     assert orr[(orr["cohort"].astype(str) == "2003") & (orr["event"] == 2)]["ATT"].iloc[0] == pytest.approx(by_hand, rel=1e-10)
 
 
@@ -120,7 +120,7 @@ def test_uninformative_covariates_change_nothing():
     data, _, _ = _conditional_panel(N=400, seed=1)
     plain = staggered_did(data, "y", "d", draws=0).event["estimate"]
     for estimator in ("dr", "or", "ipw"):  # a covariate that is zero for everyone: the unconditional estimate exactly
-        fit = staggered_did(data, "y", "d", covariates=["zero"], estimator=estimator, draws=0).event["estimate"]
+        fit = staggered_did(data, "y", "d", controls=["zero"], estimator=estimator, draws=0).event["estimate"]
         assert fit.to_numpy() == pytest.approx(plain.to_numpy(), abs=1e-10)
     with pytest.raises(SpecificationError, match="Callaway"):
-        staggered_did(data, "y", "d", method="sun_abraham", covariates=["x"])
+        staggered_did(data, "y", "d", method="sun_abraham", controls=["x"])

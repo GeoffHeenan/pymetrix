@@ -49,6 +49,8 @@ import numpy as np
 
 from pymetrix._lazy import stats as sps
 
+from ..results import deprecated_alias
+from .._api import renamed_arguments
 from .._random import generator as make_rng
 from ..adapters import require
 from ..adapters import statsmodels as statsmodels_adapter
@@ -281,8 +283,16 @@ class ImPesaranShin(Test):
     variable: str
     lags: Annotated[str | int, advanced(help="lagged differences in each ADF regression, or aic / bic to choose entity by entity")] = "aic"
     trend: Annotated[Literal["c", "ct"], Widget("", help="each entity's own terms: c a constant, ct a constant and trend (trending series)")] = "c"
-    replications: Annotated[int, advanced(help="random walks simulated for the null mean and variance of each t-statistic; more, less simulation error")] = 100_000
+    draws: Annotated[int, advanced(help="random walks simulated for the null mean and variance of each t-statistic; more, less simulation error")] = 100_000
     seed: Annotated[int, advanced()] = 0
+
+    replications = deprecated_alias("draws", "replications", since="0.1.0a23", why="replications is its old name")
+
+    def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
+        for old, new in {"replications": "draws"}.items():
+            if old in state:
+                state[new] = state.pop(old)
+        self.__dict__.update(state)
 
     name = "im_pesaran_shin"
     topics = ("unit-roots", "panel-data")
@@ -297,7 +307,7 @@ class ImPesaranShin(Test):
         for key, x, _, p in entities:
             if len(x) - 2 * p - 1 - len(self.trend) - 1 < 3:
                 raise SpecificationError(f"entity {key} has too few periods ({len(x)}) for {p} lags")
-        reps, seed = int(self.replications), int(self.seed)
+        reps, seed = int(self.draws), int(self.seed)
         moments = [_ips_moments(len(x), p, self.trend, reps, seed) for _, x, _, p in entities]
         n = len(entities)
         tbar = float(np.mean([t for _, _, t, _ in entities]))
@@ -311,6 +321,9 @@ class ImPesaranShin(Test):
                      "lags": lags[0] if len(lags) == 1 else f"{lags[0]} to {lags[-1]}",
                      "simulation s.e. of W": float(np.sqrt(n / reps))},
         )
+
+
+ImPesaranShin.__init__ = renamed_arguments(replications="draws")(ImPesaranShin.__init__)  # type: ignore[method-assign]
 
 
 # Levin, Lin and Chu (2002), Table 2: mean and standard-deviation adjustments by T~ = T - p - 1, with
@@ -600,8 +613,16 @@ class CIPS(Test):
     lags: Annotated[int, advanced(help="lagged differences in each CADF regression, the same for every entity; too few distort the size")] = 0
     trend: Annotated[Literal["c", "ct", "n"], Widget("", help="each entity's own terms: c a constant, ct a constant and trend (trending series), n none")] = "c"
     truncated: Annotated[bool, advanced(help="truncate each CADF statistic (CIPS*), which matters only in very short panels")] = False
-    replications: Annotated[int, advanced(help="simulations of the null distribution for this panel's N, T and lags")] = 10_000
+    draws: Annotated[int, advanced(help="simulations of the null distribution for this panel's N, T and lags")] = 10_000
     seed: Annotated[int, advanced()] = 0
+
+    replications = deprecated_alias("draws", "replications", since="0.1.0a23", why="replications is its old name")
+
+    def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
+        for old, new in {"replications": "draws"}.items():
+            if old in state:
+                state[new] = state.pop(old)
+        self.__dict__.update(state)
 
     name = "cips"
     topics = ("unit-roots", "panel-data")
@@ -628,7 +649,7 @@ class CIPS(Test):
             cadf = _cadf_t(Y, p, self.trend)[0]
         used = np.clip(cadf, *_CIPS_BOUNDS[self.trend]) if self.truncated else cadf
         stat = float(used.mean())
-        null = _cips_null(N, T, p, self.trend, bool(self.truncated), int(self.replications), int(self.seed),
+        null = _cips_null(N, T, p, self.trend, bool(self.truncated), int(self.draws), int(self.seed),
                           missing.tobytes() if missing.any() else None)
         p_value = float((np.searchsorted(null, stat, side="right") + 1) / (len(null) + 1))
         crit = {f"{q}%": float(np.quantile(null, q / 100)) for q in (1, 5, 10)}
@@ -639,3 +660,6 @@ class CIPS(Test):
                      "entities' CADF statistics": ", ".join(f"{key} {t:.2f}" for (key, _), t in zip(series, cadf)),
                      "simulation replications": len(null)},
         )
+
+
+CIPS.__init__ = renamed_arguments(replications="draws")(CIPS.__init__)  # type: ignore[method-assign]

@@ -15,7 +15,7 @@ from ..plugins import installed, registry
 from ..var import VAR, Cholesky, LongRun
 from ..models import Model
 from ..stats import available_tests
-from .registry import Command, MigrationError, Widget, command, existing_series, migration
+from .registry import Command, MigrationError, Widget, command, existing_series, migration, renamed_fields
 from .session import Session
 
 
@@ -2630,10 +2630,10 @@ class FitCointegratingRegression(Command):
     """
 
     topics: ClassVar[tuple[str, ...]] = ("cointegration",)
-    schema_version: ClassVar[int] = 2  # 2: bandwidth_rule removed (its "legacy" rule left after 0.1.0a20)
+    schema_version: ClassVar[int] = 3  # 2: bandwidth_rule removed (its "legacy" rule left after 0.1.0a20); 3: y became outcome, x became regressors
 
-    y: Annotated[str, Widget("series", depends_on="data", help="the dependent series (in levels)")]
-    x: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the cointegrated regressors (in levels)")]
+    outcome: Annotated[str, Widget("series", depends_on="data", help="the dependent series (in levels)")]
+    regressors: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the cointegrated regressors (in levels)")]
     data: Annotated[str, Widget("object", source="Dataset",
                                 help="time series in levels, I(1) and cointegrated: test first (Johansen, or Engle-Granger)")] = "data"
     method: Annotated[Literal["fmols", "ccr", "dols"], Widget("choice", help="fully modified OLS, canonical cointegrating regression, or dynamic OLS")] = "fmols"
@@ -2660,13 +2660,16 @@ class FitCointegratingRegression(Command):
         if self.where.strip():
             extra["where"] = self.where.strip()
         return make_call("pymetrix:cointegrating_regression", output=self.name, recorded_by=self.command_id, data=Ref(self.data),
-                         y=self.y, x=_names(self.x), method=self.method, trend=self.trend, **extra)
+                         outcome=self.outcome, regressors=_names(self.regressors), method=self.method, trend=self.trend, **extra)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:fit_cointegrating_regression", 2, y="outcome", x="regressors")
 
 
 @migration("pymetrix:fit_cointegrating_regression", 1)
@@ -3729,7 +3732,6 @@ class SolveRationalExpectations(Command):
 
     def to_code(self) -> str:
         return self.to_call().to_code()
-
 
 
 _TEMPLATES = ("new_keynesian", "rbc", "gap_model")

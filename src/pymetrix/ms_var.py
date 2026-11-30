@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .output import Table
 from ._random import generator as make_rng
@@ -233,8 +233,9 @@ class FittedMSVAR:
         lo, hi = quantile_bands(sims, coverage)
         return IRF(values, self.variables, self.variables, lo, hi, False, f"{label}; bands from {band_source(self, draws)}", coverage)
 
-    @api()
-    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", horizons: int = 20, draws: int = 500, seed: int = 0,
+    @renamed_arguments(horizons="periods")
+    @api(version=2)
+    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", periods: int = 20, draws: int = 500, seed: int = 0,
              regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:
         """Generalised impulse responses (Koop, Pesaran and Potter 1996), by simulation: E[y_(t+h) | shock, history] -
         E[y_(t+h) | history], averaged over each group of histories (``history``: "regimes", the default, for each
@@ -244,7 +245,7 @@ class FittedMSVAR:
         draws of the parameters for ``coverage`` bands. See ``pymetrix.girf``."""
         from .girf import ms_var, generalised_irf
 
-        return generalised_irf(ms_var(self), shock, size, history, horizons, draws, seed, regime, bands, coverage)
+        return generalised_irf(ms_var(self), shock, size, history, periods, draws, seed, regime, bands, coverage)
 
     def parameter_covariance(self) -> np.ndarray:
         """The estimates' asymptotic covariance, on the scale ``parameter_draws`` draws on (intercepts; lag
@@ -402,3 +403,6 @@ class FittedMSVAR:
 
     def __repr__(self) -> str:
         return f"<FittedMSVAR {self.spec.regimes} regimes, {', '.join(self.variables)}: log likelihood {self.loglike:.4f}>"
+
+
+renamed_call("pymetrix:fitted_msvar.girf", 1, horizons="periods")

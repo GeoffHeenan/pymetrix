@@ -28,7 +28,7 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -321,16 +321,17 @@ def _regression(frame: pd.DataFrame, y_name: str, x_names: Sequence[str], kind: 
                             _r2(y, m), rule, X, y)
 
 
-@api("pymetrix:kernel_regression")
-def kernel_regression(data: Dataset, y: str, x: Sequence[str], kind: Literal["ll", "lc"] = "ll",
+@renamed_arguments(y="outcome", x="regressors")
+@api("pymetrix:kernel_regression", version=2)
+def kernel_regression(data: Dataset, outcome: str, regressors: Sequence[str], kind: Literal["ll", "lc"] = "ll",
                       bandwidth: Any = "cv", span: Any = None) -> KernelRegression:
-    """Kernel regression of ``y`` on the ``x`` series: local linear (``kind="ll"``) or Nadaraya-Watson (``"lc"``), with
+    """Kernel regression of ``outcome`` on the ``regressors`` series: local linear (``kind="ll"``) or Nadaraya-Watson (``"lc"``), with
     bandwidths by cross-validation, the normal reference rule, or given."""
-    x = [x] if isinstance(x, str) else list(x)
-    frame = pd.DataFrame({name: _column(data, name) for name in [y, *x]})
+    regressors = [regressors] if isinstance(regressors, str) else list(regressors)
+    frame = pd.DataFrame({name: _column(data, name) for name in [outcome, *regressors]})
     if span is not None:
         frame = frame[data.sample_mask(span)]
-    return _regression(frame, y, x, kind, bandwidth)
+    return _regression(frame, outcome, regressors, kind, bandwidth)
 
 
 @api("pymetrix:nonparametric_autoregression")
@@ -609,3 +610,6 @@ def semiparametric_garch(data: Dataset, variable: str, bandwidth: Any = "silverm
     vol = pd.Series(np.sqrt(_garch_variance(r - mu, om, a, b)), index=s.index, name="volatility")
     return SemiparametricGARCH(variable, np.array([mu, om, a, b]), cov, np.array(_garch_params(qml_theta)), np.sqrt(np.diag(qml_cov)),
                                density, vol, ll, int(rounds), int(draws))
+
+
+renamed_call("pymetrix:kernel_regression", 1, y="outcome", x="regressors")

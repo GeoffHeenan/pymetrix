@@ -180,17 +180,17 @@ def test_cips_critical_values_reproduce_pesaran_table_ii(trend, N, T, table):
 
 def test_cips_with_a_common_factor():
     unit_roots = _factor_panel(1.0)
-    result = run_test(unit_roots, "cips", "y", replications=2000)
+    result = run_test(unit_roots, "cips", "y", draws=2000)
     assert result.p_value > 0.05 and result.details["entities"] == 20 and set(result.critical_values) == {"1%", "5%", "10%"}
     assert result.critical_values["1%"] < result.critical_values["5%"] < result.critical_values["10%"]
-    stationary = run_test(_factor_panel(0.5), "cips", "y", replications=2000)
+    stationary = run_test(_factor_panel(0.5), "cips", "y", draws=2000)
     assert stationary.p_value < 0.01 and stationary.statistic < stationary.critical_values["1%"]
-    starred = run_test(unit_roots, "cips", "y", truncated=True, replications=2000)
+    starred = run_test(unit_roots, "cips", "y", truncated=True, draws=2000)
     assert starred.name.startswith("Pesaran CIPS*") and starred.statistic >= result.statistic
-    with_lags = run_test(unit_roots, "cips", "y", lags=2, trend="ct", replications=2000)
+    with_lags = run_test(unit_roots, "cips", "y", lags=2, trend="ct", draws=2000)
     assert with_lags.details["lags"] == 2
     unbalanced = Dataset.from_frame(unit_roots.frame.reset_index().iloc[3:], entity="id", time="t", freq="Y")
-    short = run_test(unbalanced, "cips", "y", replications=500)  # the null simulated with the same periods missing
+    short = run_test(unbalanced, "cips", "y", draws=500)  # the null simulated with the same periods missing
     assert short.details["periods"] == "57 to 60" and 0 < short.p_value < 1
 
 
@@ -210,7 +210,7 @@ def _grunfeld(unbalanced):
     (True, "c", 1, -1.4194063894), (True, "c", 2, -0.8255277488), (True, "ct", 1, -1.8165773042),
     (True, "ct", 2, -1.2427436547), (True, "n", 1, -1.5123737445), (True, "n", 2, -0.9218750299)])
 def test_cips_matches_plm(unbalanced, trend, lags, plm):
-    assert run_test(_grunfeld(unbalanced), "cips", "invest", lags=lags, trend=trend, replications=200).statistic == pytest.approx(plm, abs=1e-9)
+    assert run_test(_grunfeld(unbalanced), "cips", "invest", lags=lags, trend=trend, draws=200).statistic == pytest.approx(plm, abs=1e-9)
 
 
 def test_the_unbalanced_cadf_is_the_balanced_one_on_a_balanced_panel():

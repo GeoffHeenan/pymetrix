@@ -32,7 +32,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize
 
-from pymetrix.extension import api
+from pymetrix.extension import api, renamed_arguments
 from pymetrix.errors import SpecificationError
 from pymetrix.output import Table
 from pymetrix.extension import plugin_context
@@ -185,15 +185,16 @@ class FittedDNS:
         Z = loadings(self.maturities, self.lam)
         return pd.DataFrame(self.factors.to_numpy() @ Z.T, index=self.factors.index, columns=list(self.series))
 
-    def forecast(self, h: int = 12) -> pd.DataFrame:
-        """The yields forecast 1 to ``h`` periods ahead from the last filtered factors and the VAR(1)."""
+    @renamed_arguments(h="horizon")
+    def forecast(self, horizon: int = 12) -> pd.DataFrame:
+        """The yields forecast 1 to ``horizon`` periods ahead from the last filtered factors and the VAR(1)."""
         f = self.filtered.iloc[-1].to_numpy()
         out = []
-        for _ in range(h):
+        for _ in range(horizon):
             f = self.mu + self.A @ (f - self.mu)
             out.append(loadings(self.maturities, self.lam) @ f)
         last = self.filtered.index[-1]
-        index = pd.period_range(last + 1, periods=h, freq=last.freq) if isinstance(last, pd.Period) else pd.RangeIndex(1, h + 1)
+        index = pd.period_range(last + 1, periods=horizon, freq=last.freq) if isinstance(last, pd.Period) else pd.RangeIndex(1, horizon + 1)
         return pd.DataFrame(out, index=index, columns=list(self.series))
 
     def summary(self) -> Table:

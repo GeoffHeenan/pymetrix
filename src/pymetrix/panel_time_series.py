@@ -32,7 +32,7 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .output import Table
 
@@ -100,56 +100,58 @@ def _mg_summary(B: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return mean, D.T @ D / (N * (N - 1))
 
 
-@api("pymetrix:mean_group")
-def mean_group(data: Dataset, y: str, x: Sequence[str], trend: bool = False) -> PanelMeanGroup:
-    """Pesaran and Smith's mean group: least squares of ``y`` on ``x`` (a constant, and a trend with ``trend``) unit by
+@renamed_arguments(y="outcome", x="regressors")
+@api("pymetrix:mean_group", version=2)
+def mean_group(data: Dataset, outcome: str, regressors: Sequence[str], trend: bool = False) -> PanelMeanGroup:
+    """Pesaran and Smith's mean group: least squares of ``outcome`` on ``regressors`` (a constant, and a trend with ``trend``) unit by
     unit, the coefficients averaged."""
-    x = [x] if isinstance(x, str) else list(x)
+    regressors = [regressors] if isinstance(regressors, str) else list(regressors)
     rows, index, n = [], [], 0
-    for u, g in _units(data, [y, *x]):
+    for u, g in _units(data, [outcome, *regressors]):
         g = g.dropna()
-        X = np.column_stack([np.ones(len(g))] + ([np.arange(len(g), dtype=float)] if trend else []) + [g[x].to_numpy()])
+        X = np.column_stack([np.ones(len(g))] + ([np.arange(len(g), dtype=float)] if trend else []) + [g[regressors].to_numpy()])
         if len(g) <= X.shape[1]:
             raise SpecificationError(f"unit {u} has too few observations")
-        rows.append(np.linalg.lstsq(X, g[y].to_numpy(), rcond=None)[0])
+        rows.append(np.linalg.lstsq(X, g[outcome].to_numpy(), rcond=None)[0])
         index.append(u)
         n += len(g)
-    names = ("const", *(["trend"] if trend else []), *x)
+    names = ("const", *(["trend"] if trend else []), *regressors)
     B = np.array(rows)
     mean, cov = _mg_summary(B)
-    return PanelMeanGroup("mg", y, names, mean, cov, pd.DataFrame(B, index=index, columns=list(names)), n)
+    return PanelMeanGroup("mg", outcome, names, mean, cov, pd.DataFrame(B, index=index, columns=list(names)), n)
 
 
-@api("pymetrix:cce")
-def cce(data: Dataset, y: str, x: Sequence[str], pooled: bool = False) -> PanelMeanGroup:
-    """Pesaran's common correlated effects: each unit's regression with the cross-section averages of ``y`` and ``x``
+@renamed_arguments(y="outcome", x="regressors")
+@api("pymetrix:cce", version=2)
+def cce(data: Dataset, outcome: str, regressors: Sequence[str], pooled: bool = False) -> PanelMeanGroup:
+    """Pesaran's common correlated effects: each unit's regression with the cross-section averages of ``outcome`` and ``regressors``
     added; mean group (default) or pooled. The averages' coefficients are not reported."""
-    x = [x] if isinstance(x, str) else list(x)
+    regressors = [regressors] if isinstance(regressors, str) else list(regressors)
     unit = data.entity_axes[0].name if data.entity_axes else None
-    groups = _units(data, [y, *x])
-    frame = data.frame[[y, *x]].astype(float)
+    groups = _units(data, [outcome, *regressors])
+    frame = data.frame[[outcome, *regressors]].astype(float)
     if frame.isna().to_numpy().any():
         raise SpecificationError("CCE here needs a balanced panel with no missing values")
     averages = frame.groupby(level=data.time_axis.name).mean()
     H = np.column_stack([np.ones(len(averages)), averages.to_numpy()])  # the constant and the cross-section averages
-    k = len(x)
+    k = len(regressors)
     if not pooled:
         rows, index, n = [], [], 0
         for u, g in groups:
             Hu = H[averages.index.get_indexer(g.index)]
-            X = np.column_stack([g[x].to_numpy(), Hu])
-            rows.append(np.linalg.lstsq(X, g[y].to_numpy(), rcond=None)[0][:k])
+            X = np.column_stack([g[regressors].to_numpy(), Hu])
+            rows.append(np.linalg.lstsq(X, g[outcome].to_numpy(), rcond=None)[0][:k])
             index.append(u)
             n += len(g)
         B = np.array(rows)
         mean, cov = _mg_summary(B)
-        return PanelMeanGroup("ccemg", y, tuple(x), mean, cov, pd.DataFrame(B, index=index, columns=x), n)
+        return PanelMeanGroup("ccemg", outcome, tuple(regressors), mean, cov, pd.DataFrame(B, index=index, columns=regressors), n)
     # pooled: sum of X_i' M X_i and X_i' M y_i, M annihilating the averages
     XMX, XMy, parts, n = np.zeros((k, k)), np.zeros(k), [], 0
     for u, g in groups:
         Hu = H[averages.index.get_indexer(g.index)]
         M = np.eye(len(Hu)) - Hu @ np.linalg.pinv(Hu)
-        Xi, yi = g[x].to_numpy(), g[y].to_numpy()
+        Xi, yi = g[regressors].to_numpy(), g[outcome].to_numpy()
         XMX += Xi.T @ M @ Xi
         XMy += Xi.T @ M @ yi
         parts.append((Xi, yi, M))
@@ -168,7 +170,7 @@ def cce(data: Dataset, y: str, x: Sequence[str], pooled: bool = False) -> PanelM
     R /= N - 1
     psi_inv = np.linalg.inv(psi)
     cov = psi_inv @ R @ psi_inv / N  # the T's of Psi and R cancel
-    return PanelMeanGroup("ccep", y, tuple(x), b, cov, pd.DataFrame(bi, index=[u for u, _ in groups], columns=x), n)
+    return PanelMeanGroup("ccep", outcome, tuple(regressors), b, cov, pd.DataFrame(bi, index=[u for u, _ in groups], columns=regressors), n)
 
 
 # pooled mean group
@@ -273,14 +275,15 @@ class PooledMeanGroup:
         return f"<PooledMeanGroup {self.y_name}: long run {dict(zip(self.x_names, np.round(self.theta, 4)))}>"
 
 
-@api("pymetrix:pooled_mean_group")
-def pooled_mean_group(data: Dataset, y: str, x: Sequence[str], lags: int = 1) -> PooledMeanGroup:
+@renamed_arguments(y="outcome", x="regressors")
+@api("pymetrix:pooled_mean_group", version=2)
+def pooled_mean_group(data: Dataset, outcome: str, regressors: Sequence[str], lags: int = 1) -> PooledMeanGroup:
     """The pooled mean group estimator of an ARDL(lags, lags) in error-correction form, by concentrated maximum likelihood."""
-    x = [x] if isinstance(x, str) else list(x)
+    regressors = [regressors] if isinstance(regressors, str) else list(regressors)
     if lags < 1:
         raise SpecificationError("lags must be at least 1")
-    units = _pmg_units(data, y, x, lags)
-    k = len(x)
+    units = _pmg_units(data, outcome, regressors, lags)
+    k = len(regressors)
     own = []  # each unit's own long run, from its unrestricted error-correction regression
     for d in units:
         Z = np.column_stack([d.ylag, d.xlag, d.W])
@@ -301,9 +304,14 @@ def pooled_mean_group(data: Dataset, y: str, x: Sequence[str], lags: int = 1) ->
     cov = np.linalg.inv(H)
     ll, coefs = _concentrated(theta, units)
     C = np.array(coefs)
-    names = ["const"] + [f"d{y}[-{j}]" for j in range(1, lags)] + [f"d{v}" + (f"[-{j}]" if j else "") for j in range(lags) for v in x]
+    names = ["const"] + [f"d{outcome}[-{j}]" for j in range(1, lags)] + [f"d{v}" + (f"[-{j}]" if j else "") for j in range(lags) for v in regressors]
     index = [d.u for d in units]
     mg, mg_cov = _mg_summary(own)
-    return PooledMeanGroup(y, tuple(x), theta, cov, pd.Series(C[:, 0], index=index, name="phi"),
+    return PooledMeanGroup(outcome, tuple(regressors), theta, cov, pd.Series(C[:, 0], index=index, name="phi"),
                            pd.DataFrame(C[:, 1:], index=index, columns=names), mg, mg_cov, float(ll), lags,
                            int(sum(len(d.dy) for d in units)))
+
+
+renamed_call("pymetrix:mean_group", 1, y="outcome", x="regressors")
+renamed_call("pymetrix:cce", 1, y="outcome", x="regressors")
+renamed_call("pymetrix:pooled_mean_group", 1, y="outcome", x="regressors")

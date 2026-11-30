@@ -964,8 +964,8 @@ copula(data, ["a", "b"], family="gumbel", margins="t", method="joint")   # margi
 copula(data, ["a", "b"], family="clayton", method="itau")         # the parameter from Kendall's tau
 copula(data, ["a", "b"], family="t", garch=True, margins="t")     # GARCH(1,1) with t errors as each margin
 cop = copula(data, ["a", "b"], family="clayton", gof=True)        # Cramer-von Mises test, bootstrap p-value
-cop.aic, cop.bic, cop.se; cop.goodness_of_fit(n_boot=200, seed=1)
-copula(data, ["a", "b"], family="gumbel", gof=True, bootstrap="multiplier", n_boot=1000)   # no refitting: fast
+cop.aic, cop.bic, cop.se; cop.goodness_of_fit(draws=200, seed=1)
+copula(data, ["a", "b"], family="gumbel", gof=True, bootstrap="multiplier", draws=1000)   # no refitting: fast
 copula(data, ["a", "b"], family="tawn1")                          # theta and psi; the upper tail, asymmetric
 compare_copulas(data, ["a", "b"])                                # every family on the same data: AIC, BIC, tails
 compare_copulas(data, ["a", "b"], families=["t", "clayton", "bb1"], gof=True)
@@ -994,7 +994,7 @@ vine_copula(data, ["a", "b", "c"], structure="dvine", order=["b", "a", "c"], met
 vine_copula(data, ["a", "b", "c", "d"], criterion="bic", trunc_level=2, families=["gaussian", "t", "clayton", "indep"])
 vine.portfolio_var([0.25] * 4); vine.simulate(10_000); vine.logpdf(u); vine.to_vinecopula()
 vine_copula(data, ["a", "b", "c"], families="all")              # BB6, BB8, Tawn and rotated BB pairs as well
-vine = vine_copula(data, ["a", "b", "c"], gof=True, n_boot=100)  # Rosenblatt-transform goodness of fit
+vine = vine_copula(data, ["a", "b", "c"], gof=True, draws=100)  # Rosenblatt-transform goodness of fit
 vine.gof_result; vine.rosenblatt()
 ```
 
@@ -2487,7 +2487,7 @@ from pymetrix.sensitivity import forecast_at, irf, long_run
 
 grid = specification_grid(var, data, vary={"lags": [1, 2, 4, "bic"], "sample": [(None, None), ("2005Q1", None)],
                                            "identification": [["y", "pi", "r"], ["r", "y", "pi"]]},
-                          quantity=irf("r", "y", h=2, draws=200))   # the response of y to a shock to r, 2 periods on
+                          quantity=irf("r", "y", horizon=2, draws=200))   # the response of y to a shock to r, 2 periods on
 grid.table(); grid.summary(); grid.by_dimension()                 # every VAR; shares and range; the choice that moves it
 grid.curve()                                                      # the specification curve
 specification_grid(fit, data, vary={"sample": Windows("rolling", 40, step=4), "controls": [(), ("oil",)],
@@ -2626,7 +2626,7 @@ Bilinear model…** and **Estimate → VARs and local projections → VARMA…**
 
 ```python
 tar = ThresholdAR("dgdp", lags=2).fit(data)
-r = tar.girf(size=(1, -1, 2), horizons=12, draws=500)   # each regime's histories; +1, -1 and +2 sd shocks
+r = tar.girf(size=(1, -1, 2), periods=12, draws=500)   # each regime's histories; +1, -1 and +2 sd shocks
 r.summary(); r.differences(); r.scaled(); r.plot()      # by group, high minus low, per unit of size
 tar.girf(history="2008Q4", regime="fixed")              # one date's history, the regime held over the horizon
 tvar.girf(shock="r", bands=200)                         # a threshold VAR: Cholesky shocks; bands from parameter draws
@@ -2850,7 +2850,7 @@ staggered_did(panel, "y", "d", method="sun_abraham")                  # interact
 bacon_decomposition(panel, "y", "d").summary()                        # what two-way fixed effects averages
 ```
 
-`d` is 0 before a unit adopts and 1 from then on; the panel must be balanced. With `covariates=["x"]` (each unit's
+`d` is 0 before a unit adopts and 1 from then on; the panel must be balanced. With `controls=["x"]` (each unit's
 value in the first period), parallel trends need hold only among units alike in them: `estimator="dr"` (doubly
 robust, the default), `"or"` (outcome regression) or `"ipw"`. **Estimate → Treatment effects →
 Staggered DiD…, Bacon decomposition…** in the app.
@@ -3323,7 +3323,7 @@ shocks (Dynare's `stoch_simul(order=3)`; ghxxx, ghxxu, ghxuu, ghuuu, ghxss, ghus
 ```python
 s = templates.rbc().solve(order=3)
 s.simulate(200, seed=1)                        # pruned (Andreasen et al.); pruning=False for the plain rule
-s.irf(20, replications=500)                    # generalised responses, averaged over the other shocks
+s.irf(20, draws=500)                    # generalised responses, averaged over the other shocks
 s.irf(20, state={"k": 30})                     # from a given state rather than the stochastic steady state
 s.moments()                                    # mean, standard deviation, skewness, kurtosis: a long simulation
 ```

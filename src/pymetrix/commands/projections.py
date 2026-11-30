@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .registry import Command, Widget, command
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -176,8 +176,10 @@ class FitGrowthAtRisk(Command):
 
     topics: ClassVar[tuple[str, ...]] = ("growth-at-risk",)
 
+    schema_version: ClassVar[int] = 2  # 2: predictors became regressors
+
     growth: Annotated[str, Widget("text", help="the growth rate, e.g. dlog(gdp)*400")]
-    predictors: Annotated[str, Widget("series", depends_on="data", multiple=True, help="conditions at t: financial conditions, growth")]
+    regressors: Annotated[str, Widget("series", depends_on="data", multiple=True, help="conditions at t: financial conditions, growth")]
     data: Annotated[str, Widget("object", source="Dataset", help="the time-series dataset holding the growth series and predictors")] = "data"
     horizons: Annotated[str, Widget("text", help="horizons in periods, e.g. 1, 4: growth is averaged over the next h periods for each")] = "1, 4"
     start: Annotated[str, Widget("period", group="Sample")] = ""
@@ -201,10 +203,13 @@ class FitGrowthAtRisk(Command):
         span = (self.start or None, self.end or None) if self.start or self.end else None
         extra = {"quantiles": quantiles} if quantiles != [0.05, 0.25, 0.5, 0.75, 0.95] else {}
         return make_call("pymetrix:growth_at_risk", output=self.name, recorded_by=self.command_id, data=Ref(self.data),
-                         growth=self.growth, predictors=_names(self.predictors), horizons=horizons, span=span, **extra)
+                         growth=self.growth, regressors=_names(self.regressors), horizons=horizons, span=span, **extra)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:fit_growth_at_risk", 1, predictors="regressors")

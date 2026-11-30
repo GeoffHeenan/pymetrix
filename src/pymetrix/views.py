@@ -916,10 +916,10 @@ def _register_late() -> None:
     def _(obj: FittedThresholdAR) -> list[Section]:
         from .nonlinear import _series_data
 
-        tests = [obj.linearity_test(reps=199), terasvirta(_series_data(obj.data), obj.dependent, obj.spec.lags, obj.delay, span=obj.span)]
+        tests = [obj.linearity_test(draws=199), terasvirta(_series_data(obj.data), obj.dependent, obj.spec.lags, obj.delay, span=obj.span)]
         rows = [[t.name, t.statistic, t.p_value] for t in tests]
         table = Table(["test", "statistic", "p-value"], rows, title="Tests of linearity",
-                      notes=("Hansen's p-value is bootstrapped (199 replications here; linearity_test(reps=...) for more). "
+                      notes=("Hansen's p-value is bootstrapped (199 replications here; linearity_test(draws=...) for more). "
                              "Small p-values reject the linear AR.",))
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Tests", table)]
 

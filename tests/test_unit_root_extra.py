@@ -84,13 +84,13 @@ def test_perron_against_his_tables_and_ols():
 
     tables = {"A": -3.76, "B": -3.96, "C": -4.24}  # Perron (1989), 5%, lambda = 0.5
     for model, value in tables.items():
-        sims = ur.perron_simulated(100, 49, model, 0, reps=3000, seed=1)
+        sims = ur.perron_simulated(100, 49, model, 0, draws=3000, seed=1)
         assert np.quantile(sims, 0.05) == pytest.approx(value, abs=0.12), model
     rng = np.random.default_rng(3)
     t = np.arange(1, 121)
     y = 0.5 * t / 10 + 3.0 * (t > 60) + np.cumsum(rng.normal(size=120)) * 0.3 + rng.normal(size=120)
     data = _dataset(y)
-    res = data.test("perron_break", "y", date=str(data.frame.index[60]), model="A", lags=1, reps=500)
+    res = data.test("perron_break", "y", date=str(data.frame.index[60]), model="A", lags=1, draws=500)
     dy = np.diff(y)
     DU, DTB = (t > 60).astype(float), (t == 61).astype(float)
     X = np.column_stack([np.ones(118), t[2:], DU[2:], DTB[2:], y[1:-1], dy[:-1]])

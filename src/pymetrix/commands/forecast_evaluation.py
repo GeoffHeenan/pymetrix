@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
 from .forecasting import _LINEX, _LOSS, _TAU, _backtests, _names
-from .registry import Command, Widget, command
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -39,7 +39,7 @@ class SuperiorPredictiveAbility(Command):
         ar = backtest(Equation("c ~ c[-1]").fit(data), data, origins, horizon=1)                 # the benchmark
         with_y = backtest(Equation("c ~ c[-1] + y[-1]").fit(data), data, origins, horizon=1)
         with_i = backtest(Equation("c ~ c[-1] + i[-1]").fit(data), data, origins, horizon=1)
-        result = ar.spa({"with_y": with_y, "with_i": with_i}, "c", horizon=1, reps=500)      # does either beat it?
+        result = ar.spa({"with_y": with_y, "with_i": with_i}, "c", horizon=1, draws=500)      # does either beat it?
         result.p_value, result.details["lowest average loss"]
     """
     results: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -49,6 +49,8 @@ class SuperiorPredictiveAbility(Command):
     )
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
+    schema_version: ClassVar[int] = 2  # 2: reps became draws
+
     benchmark: Annotated[str, Widget("object", source="Backtest", help="the backtest to beat, e.g. a random walk or the current model")]
     models: Annotated[str, Widget("object", source="Backtest", multiple=True, help="the competing backtests, over the same origins")]
     variable: Annotated[str, Widget("text", help="the variable they all forecast")]
@@ -57,7 +59,7 @@ class SuperiorPredictiveAbility(Command):
     tau: Annotated[float, _TAU] = 0.5
     linex_a: Annotated[float, _LINEX] = 1.0
     name: str = "spa_test"
-    reps: Annotated[int, Widget("number", min=100, max=100_000, step=100, advanced=True, help="bootstrap resamples for the p-value")] = 1000
+    draws: Annotated[int, Widget("number", min=100, max=100_000, step=100, advanced=True, help="bootstrap resamples for the p-value")] = 1000
     block: Annotated[int | None, Widget("number", min=1, max=200, advanced=True,
                                         help="the stationary bootstrap's mean block length; empty = automatic")] = None
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the bootstrap")] = 0
@@ -74,13 +76,16 @@ class SuperiorPredictiveAbility(Command):
 
         return make_call("pymetrix:backtest.spa", Ref(self.benchmark), output=self.name, recorded_by=self.command_id,
                          models={n: Ref(n) for n in _names(self.models)}, variable=self.variable, horizon=self.horizon, loss=self.loss,
-                         tau=self.tau, a=self.linex_a, reps=self.reps, block=self.block, seed=self.seed)
+                         tau=self.tau, a=self.linex_a, draws=self.draws, block=self.block, seed=self.seed)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:superior_predictive_ability", 1, reps="draws")
 
 
 @command(menu="Forecast/Binary forecast scores...")

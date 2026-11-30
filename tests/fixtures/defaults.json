@@ -244,15 +244,15 @@
   "test": "diebold-mariano",
   "variable": "<required>"
  },
- "command pymetrix:compare_many_forecasts (schema 1)": {
+ "command pymetrix:compare_many_forecasts (schema 2)": {
   "alpha": 0.1,
   "backtests": "<required>",
   "block": null,
+  "draws": 1000,
   "horizon": 1,
   "linex_a": 1.0,
   "loss": "squared",
   "name": "confidence_set",
-  "reps": 1000,
   "seed": 0,
   "tau": 0.5,
   "variable": "<required>"
@@ -678,7 +678,7 @@
   "name": "choice",
   "regressors": "<required>"
  },
- "command pymetrix:fit_cointegrating_regression (schema 2)": {
+ "command pymetrix:fit_cointegrating_regression (schema 3)": {
   "bandwidth": null,
   "data": "data",
   "end": "",
@@ -686,11 +686,11 @@
   "leads": null,
   "method": "fmols",
   "name": "coint",
+  "outcome": "<required>",
+  "regressors": "<required>",
   "start": "",
   "trend": "c",
-  "where": "",
-  "x": "<required>",
-  "y": "<required>"
+  "where": ""
  },
  "command pymetrix:fit_conditional_logit (schema 1)": {
   "cov": "hessian",
@@ -826,14 +826,14 @@
   "panel": "<required>",
   "slow": ""
  },
- "command pymetrix:fit_growth_at_risk (schema 1)": {
+ "command pymetrix:fit_growth_at_risk (schema 2)": {
   "data": "data",
   "end": "",
   "growth": "<required>",
   "horizons": "1, 4",
   "name": "gar",
-  "predictors": "<required>",
   "quantiles": "0.05, 0.25, 0.5, 0.75, 0.95",
+  "regressors": "<required>",
   "start": ""
  },
  "command pymetrix:fit_interactive_fe (schema 1)": {
@@ -870,13 +870,13 @@
   "points": 256,
   "variable": "<required>"
  },
- "command pymetrix:fit_kernel_regression (schema 1)": {
+ "command pymetrix:fit_kernel_regression (schema 2)": {
   "bandwidth": "cv",
   "data": "data",
   "kind": "ll",
   "name": "kreg",
-  "x": "<required>",
-  "y": "<required>"
+  "outcome": "<required>",
+  "regressors": "<required>"
  },
  "command pymetrix:fit_local_projection (schema 1)": {
   "alpha": 0.1,
@@ -989,14 +989,14 @@
   "nests": "<required>",
   "regressors": "<required>"
  },
- "command pymetrix:fit_panel_mean_group (schema 1)": {
+ "command pymetrix:fit_panel_mean_group (schema 2)": {
   "data": "data",
   "lags": 1,
   "method": "mean group",
   "name": "panel_mg",
-  "trend": false,
-  "x": "<required>",
-  "y": "<required>"
+  "outcome": "<required>",
+  "regressors": "<required>",
+  "trend": false
  },
  "command pymetrix:fit_panel_var (schema 1)": {
   "by": "<required>",
@@ -1077,9 +1077,9 @@
   "start": "",
   "transition": "logistic"
  },
- "command pymetrix:fit_staggered_did (schema 1)": {
+ "command pymetrix:fit_staggered_did (schema 2)": {
   "control": "never",
-  "covariates": "",
+  "controls": "",
   "data": "data",
   "draws": 499,
   "estimator": "dr",
@@ -1334,14 +1334,14 @@
   "name": "selection",
   "t_pval": 0.05
  },
- "command pymetrix:generalised_impulse_responses (schema 1)": {
+ "command pymetrix:generalised_impulse_responses (schema 2)": {
   "bands": 0,
   "coverage": 0.68,
   "draws": 500,
   "fit": "<required>",
   "history": "regimes",
-  "horizons": 20,
   "name": "girf",
+  "periods": 20,
   "regime": "evolve",
   "seed": 0,
   "shock": "",
@@ -1358,18 +1358,18 @@
   "start": "",
   "within": ""
  },
- "command pymetrix:gregory_hansen_test (schema 1)": {
+ "command pymetrix:gregory_hansen_test (schema 2)": {
   "data": "data",
+  "draws": 500,
   "end": "",
   "lags": 1,
   "model": "level",
   "name": "gregory_hansen_test",
-  "reps": 500,
+  "outcome": "<required>",
+  "regressors": "<required>",
   "seed": 0,
   "start": "",
-  "trim": 0.15,
-  "x": "<required>",
-  "y": "<required>"
+  "trim": 0.15
  },
  "command pymetrix:hausman (schema 1)": {
   "consistent": "<required>",
@@ -1763,14 +1763,14 @@
   "total": "",
   "transform": "none"
  },
- "command pymetrix:propensity_weighting (schema 1)": {
-  "covariates": "<required>",
+ "command pymetrix:propensity_weighting (schema 2)": {
+  "controls": "<required>",
   "data": "data",
+  "draws": 200,
   "estimand": "ATE",
   "method": "ipw",
   "name": "effect",
   "outcome": "<required>",
-  "reps": 200,
   "seed": 0,
   "treatment": "<required>"
  },
@@ -2114,15 +2114,15 @@
   "ymin": "",
   "yscale": ""
  },
- "command pymetrix:superior_predictive_ability (schema 1)": {
+ "command pymetrix:superior_predictive_ability (schema 2)": {
   "benchmark": "<required>",
   "block": null,
+  "draws": 1000,
   "horizon": 1,
   "linex_a": 1.0,
   "loss": "squared",
   "models": "<required>",
   "name": "spa_test",
-  "reps": 1000,
   "seed": 0,
   "tau": 0.5,
   "variable": "<required>"
@@ -2437,8 +2437,8 @@
   "at": "<required>"
  },
  "tests cips": {
+  "draws": 10000,
   "lags": 0,
-  "replications": 10000,
   "seed": 0,
   "trend": "c",
   "truncated": false,
@@ -2483,8 +2483,8 @@
  },
  "tests hansen_j": {},
  "tests im_pesaran_shin": {
+  "draws": 100000,
   "lags": "aic",
-  "replications": 100000,
   "seed": 0,
   "trend": "c",
   "variable": "<required>"
@@ -2524,17 +2524,17 @@
  "tests normality": {},
  "tests pedroni": {
   "bandwidth": "auto",
+  "draws": 20000,
   "lags": "aic",
-  "replications": 20000,
   "seed": 0,
   "trend": "c",
   "variables": "<required>"
  },
  "tests perron_break": {
   "date": "",
+  "draws": 2000,
   "lags": 0,
   "model": "C",
-  "reps": 2000,
   "seed": 0,
   "variable": "<required>"
  },
@@ -2562,9 +2562,9 @@
  },
  "tests westerlund": {
   "bandwidth": "auto",
+  "draws": 20000,
   "lags": 1,
   "leads": 0,
-  "replications": 20000,
   "seed": 0,
   "trend": "c",
   "variables": "<required>"

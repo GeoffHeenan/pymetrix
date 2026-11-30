@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
-from .registry import Command, Widget, command
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -373,6 +373,8 @@ class CompareManyForecasts(Command):
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
+    schema_version: ClassVar[int] = 2  # 2: reps became draws
+
     backtests: Annotated[str, Widget("object", source="Backtest", multiple=True, help="the competing backtests; their common forecast targets are compared")]
     variable: Annotated[str, Widget("text", help="the variable they all forecast")]
     horizon: Annotated[int, Widget("number", min=1, max=40, help="which horizon to compare; also the shortest default bootstrap block")] = 1
@@ -381,7 +383,7 @@ class CompareManyForecasts(Command):
     linex_a: Annotated[float, _LINEX] = 1.0
     alpha: Annotated[float, Widget("number", min=0.01, max=0.5, step=0.05, help="the set holds the best model with probability 1 - alpha")] = 0.1
     name: str = "confidence_set"
-    reps: Annotated[int, Widget("number", min=100, max=100_000, step=100, advanced=True, help="bootstrap resamples for the p-values; 1000 is usual, more steadies p-values near alpha")] = 1000
+    draws: Annotated[int, Widget("number", min=100, max=100_000, step=100, advanced=True, help="bootstrap resamples for the p-values; 1000 is usual, more steadies p-values near alpha")] = 1000
     block: Annotated[int | None, Widget("number", min=1, max=200, advanced=True,
                                         help="the stationary bootstrap's mean block length; empty = automatic")] = None
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the bootstrap")] = 0
@@ -390,7 +392,7 @@ class CompareManyForecasts(Command):
         return _backtests(session, self.backtests) + ([] if self.variable else ["name the variable to compare"])
 
     def _bootstrap(self) -> dict[str, Any]:
-        return {k: getattr(self, k) for k, d in (("reps", 1000), ("block", None), ("seed", 0)) if getattr(self, k) != d}
+        return {k: getattr(self, k) for k, d in (("draws", 1000), ("block", None), ("seed", 0)) if getattr(self, k) != d}
 
     def run(self, session: Session) -> Any:
         from ..stats.evaluation import model_confidence_set
@@ -405,3 +407,6 @@ class CompareManyForecasts(Command):
         losses = ", ".join(f"{n!r}: {n}.losses({self.variable!r}, {self.horizon}{options})" for n in _names(self.backtests))
         extra = "".join(f", {k}={v!r}" for k, v in self._bootstrap().items())
         return f"{self.name} = model_confidence_set({{{losses}}}, {self.alpha}, {self.horizon}{extra})"
+
+
+renamed_fields("pymetrix:compare_many_forecasts", 1, reps="draws")

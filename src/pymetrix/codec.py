@@ -89,6 +89,14 @@ FIELD_ALIASES: dict[str, dict[str, Any]] = {  # type name -> {old field name: cu
     "pymetrix.models.model:ModelEquation": {"target": "dependent"},
     "pymetrix.models.system:SystemEquation": {"target": "dependent"},
     "pymetrix:Bootstrap": {"reps": "draws"},  # saved as pymetrix.simulation:Bootstrap
+    "pymetrix:TreatmentEffect": {"covariates": "controls", "reps": "draws"},
+    "pymetrix:GrowthAtRisk": {"predictors": "regressors"},
+    "pymetrix.stats.panel_cointegration:Pedroni": {"replications": "draws"},
+    "pymetrix.stats.panel_cointegration:Westerlund": {"replications": "draws"},
+    "pymetrix.stats.panel_tests:CIPS": {"replications": "draws"},
+    "pymetrix.stats.panel_tests:ImPesaranShin": {"replications": "draws"},
+    "pymetrix.stats.unit_root_extra:PerronBreak": {"reps": "draws"},
+    "pymetrix:SpecificationResults": {"level": "diagnostics_alpha"},
 }
 _CODECS: dict[type, tuple[str, Callable[[Any], Any], Callable[[Any], Any]]] = {}  # cls -> (name, encode, decode)
 _DECODERS: dict[str, Callable[[Any], Any]] = {}

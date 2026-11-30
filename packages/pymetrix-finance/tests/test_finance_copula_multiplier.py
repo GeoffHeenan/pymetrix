@@ -94,22 +94,22 @@ def test_size_400_replications():
 
 def test_power_and_against_the_parametric_bootstrap(data):
     U = cp.pseudo_observations(data[4])  # Gumbel data
-    assert cp.gof_test(U, "clayton", n_boot=500, bootstrap="multiplier")["pvalue"] < 0.01
+    assert cp.gof_test(U, "clayton", draws=500, bootstrap="multiplier")["pvalue"] < 0.01
     U = cp.pseudo_observations(data[2])  # Clayton data
-    mult = cp.gof_test(U, "clayton", n_boot=1000, seed=3, bootstrap="multiplier")
-    par = cp.gof_test(U, "clayton", n_boot=200, seed=3)
+    mult = cp.gof_test(U, "clayton", draws=1000, seed=3, bootstrap="multiplier")
+    par = cp.gof_test(U, "clayton", draws=200, seed=3)
     assert mult["statistic"] == par["statistic"]
     assert abs(mult["pvalue"] - par["pvalue"]) < 0.15
-    assert cp.gof_test(U, "clayton", n_boot=300, seed=4, bootstrap="multiplier") == cp.gof_test(U, "clayton", n_boot=300, seed=4, bootstrap="multiplier")
+    assert cp.gof_test(U, "clayton", draws=300, seed=4, bootstrap="multiplier") == cp.gof_test(U, "clayton", draws=300, seed=4, bootstrap="multiplier")
 
 
 def test_through_the_api(data):
     x = np.log(data[2]) * 0.01  # any increasing transform of the margins: the same ranks
     ds = Dataset.from_frame(pd.DataFrame(x, columns=["a", "b"], index=pd.period_range("2001-01-01", periods=300, freq="D", name="time")))
-    fit = copula(ds, ["a", "b"], family="clayton", gof=True, n_boot=500, bootstrap="multiplier")
+    fit = copula(ds, ["a", "b"], family="clayton", gof=True, draws=500, bootstrap="multiplier")
     assert fit.gof_bootstrap == "multiplier" and fit.gof_result["n_boot"] == 500
     assert "multiplier bootstrap" in str(fit.summary())
-    table = compare_copulas(ds, ["a", "b"], families=["clayton", "gumbel"], gof=True, n_boot=300, bootstrap="multiplier")
+    table = compare_copulas(ds, ["a", "b"], families=["clayton", "gumbel"], gof=True, draws=300, bootstrap="multiplier")
     assert "multiplier" in " ".join(table.notes)
     with pytest.raises(SpecificationError, match="multiplier"):
         copula(ds, ["a", "b"], family="t", gof=True, bootstrap="multiplier")
@@ -127,7 +127,7 @@ def test_the_dialogs_replay(data):
     s.objects["data"] = ds
     s.run(COMMANDS["FitCopula"].cls("a, b", family="clayton", gof=True, bootstrap="multiplier"))
     code = s.history[-1].code
-    assert "bootstrap='multiplier'" in code and "n_boot=1000" in code
+    assert "bootstrap='multiplier'" in code and "draws=1000" in code
     namespace = dict(s.namespace) | {"data": ds}
     exec("from pymetrix_finance import *\n" + code, namespace)
     assert namespace["copula_fit"].gof_result == s.objects["copula_fit"].gof_result

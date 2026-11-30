@@ -39,7 +39,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -199,28 +199,29 @@ def _r2(y: np.ndarray, resid: np.ndarray, trend: str) -> float:
     return float(1 - resid @ resid / np.sum((y - centre) ** 2))
 
 
-@api("pymetrix:cointegrating_regression")
-def cointegrating_regression(data: Dataset, y: str, x: Sequence[str], method: Literal["fmols", "ccr", "dols"] = "fmols",
+@renamed_arguments(y="outcome", x="regressors")
+@api("pymetrix:cointegrating_regression", version=2)
+def cointegrating_regression(data: Dataset, outcome: str, regressors: Sequence[str], method: Literal["fmols", "ccr", "dols"] = "fmols",
                              trend: Literal["n", "c", "ct", "ctt"] = "c", bandwidth: float | None = None,
                              leads: int | None = None, lags: int | None = None, span: Any = None,
                              where: str | None = None, bandwidth_rule: Literal["newey-west"] = "newey-west") -> CointegratingRegression:
-    """The cointegrating regression of ``y`` on ``x`` (and ``trend``) by FMOLS, CCR or DOLS, over the rows of ``span`` (first,
+    """The cointegrating regression of ``outcome`` on ``regressors`` (and ``trend``) by FMOLS, CCR or DOLS, over the rows of ``span`` (first,
     last) and ``where`` (a condition on the rows, e.g. ``"year >= 1990"``). ``bandwidth_rule`` is "newey-west" (Newey and
     West 1994, as arch 9.0 and R's sandwich), the only rule; "legacy" (pymetrix 0.1.0a18's) was removed after 0.1.0a20
     and raises a SpecificationError that says so. See ``long_run_covariance``."""
-    x = [x] if isinstance(x, str) else list(x)
+    regressors = [regressors] if isinstance(regressors, str) else list(regressors)
     _check_rule(bandwidth_rule)
     if method not in ("fmols", "ccr", "dols"):
         raise SpecificationError("method is 'fmols', 'ccr' or 'dols'")
     if trend not in ("n", "c", "ct", "ctt"):
         raise SpecificationError("trend is 'n', 'c', 'ct' or 'ctt'")
-    frame = _frame(data, y, x, span, where)
-    Y, X = frame[y].to_numpy(), frame[x].to_numpy()
+    frame = _frame(data, outcome, regressors, span, where)
+    Y, X = frame[outcome].to_numpy(), frame[regressors].to_numpy()
     T, k = X.shape
     D = _trend(T, trend)
-    names = [*x, *{"n": [], "c": ["const"], "ct": ["const", "trend"], "ctt": ["const", "trend", "trend^2"]}[trend]]
+    names = [*regressors, *{"n": [], "c": ["const"], "ct": ["const", "trend"], "ctt": ["const", "trend", "trend^2"]}[trend]]
     if method == "dols":
-        return _dols(frame, y, x, Y, X, D, trend, names, bandwidth, leads, lags, bandwidth_rule)
+        return _dols(frame, outcome, regressors, Y, X, D, trend, names, bandwidth, leads, lags, bandwidth_rule)
     Z = np.column_stack([X, D])
     b_ols = np.linalg.lstsq(Z, Y, rcond=None)[0]
     u = Y - Z @ b_ols
@@ -246,7 +247,7 @@ def cointegrating_regression(data: Dataset, y: str, x: Sequence[str], method: Li
         params = np.linalg.lstsq(Zs, y_star, rcond=None)[0]
         cov = omega_112 * np.linalg.inv(Zs.T @ Zs)
     resid = Y - Z @ params
-    return CointegratingRegression(method, y, tuple(names), params, cov, pd.Series(resid, index=frame.index, name="resid"),
+    return CointegratingRegression(method, outcome, tuple(names), params, cov, pd.Series(resid, index=frame.index, name="resid"),
                                    omega_112, b, None, None, _r2(Y, resid, trend), bandwidth_rule)
 
 
@@ -343,27 +344,32 @@ def _gh_statistic(Y: np.ndarray, X: np.ndarray, model: str, lags: int, trim: flo
     return best, at
 
 
-@api("pymetrix:gregory_hansen")
-def gregory_hansen(data: Dataset, y: str, x: Sequence[str], model: Literal["level", "trend", "regime"] = "level", lags: int = 1,
-                   trim: float = 0.15, reps: int = 500, seed: int = 0, span: Any = None, where: str | None = None) -> Any:
+@renamed_arguments(y="outcome", x="regressors", reps="draws")
+@api("pymetrix:gregory_hansen", version=2)
+def gregory_hansen(data: Dataset, outcome: str, regressors: Sequence[str], model: Literal["level", "trend", "regime"] = "level", lags: int = 1,
+                   trim: float = 0.15, draws: int = 500, seed: int = 0, span: Any = None, where: str | None = None) -> Any:
     """Gregory and Hansen's test of no cointegration against cointegration with one break at an unknown date: a level
     shift, a level shift with a trend, or a regime shift (level and slopes)."""
     from .stats.base import TestResult
 
-    x = [x] if isinstance(x, str) else list(x)
+    regressors = [regressors] if isinstance(regressors, str) else list(regressors)
     if model not in GH_CRITICAL:
         raise SpecificationError("model is 'level', 'trend' or 'regime'")
-    frame = _frame(data, y, x, span, where)
-    Y, X = frame[y].to_numpy(), frame[x].to_numpy()
+    frame = _frame(data, outcome, regressors, span, where)
+    Y, X = frame[outcome].to_numpy(), frame[regressors].to_numpy()
     T, m = X.shape
     stat, tb = _gh_statistic(Y, X, model, lags, trim)
     rng = make_rng(seed)
     sims = np.array([_gh_statistic(np.cumsum(rng.standard_normal(T)), np.cumsum(rng.standard_normal((T, m)), axis=0), model, lags, trim)[0]
-                     for _ in range(int(reps))])
+                     for _ in range(int(draws))])
     p = float((np.sum(sims <= stat) + 1) / (len(sims) + 1))
     crit = {f"{q:.0%}": float(np.quantile(sims, q)) for q in (0.01, 0.05, 0.10)}
-    details: dict[str, Any] = {"break": str(frame.index[tb + 1]), "lags": lags, "replications": int(reps)}
+    details: dict[str, Any] = {"break": str(frame.index[tb + 1]), "lags": lags, "replications": int(draws)}
     if m in GH_CRITICAL[model]:
         details.update({f"asymptotic {lv}": v for lv, v in zip(("1%", "5%", "10%"), GH_CRITICAL[model][m])})
     return TestResult(f"Gregory-Hansen ({model} shift)", "no cointegration (against cointegration with one break)", stat, None, p,
                       "simulated", critical_values=crit, details=details)
+
+
+renamed_call("pymetrix:cointegrating_regression", 1, y="outcome", x="regressors")
+renamed_call("pymetrix:gregory_hansen", 1, y="outcome", x="regressors", reps="draws")

@@ -25,7 +25,7 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .output import Table
 
@@ -75,11 +75,12 @@ def _arrays(data: Dataset, y: str, x: Sequence[str], W: Any, row_standardise: bo
     return frame[y].to_numpy(), X, _weights(W, n, row_standardise), ["const", *x]
 
 
-@api("pymetrix:spatial_diagnostics")
-def spatial_diagnostics(data: Dataset, y: str, x: Sequence[str], W: Any, row_standardise: bool = True) -> Table:
+@renamed_arguments(y="outcome", x="regressors")
+@api("pymetrix:spatial_diagnostics", version=2)
+def spatial_diagnostics(data: Dataset, outcome: str, regressors: Sequence[str], W: Any, row_standardise: bool = True) -> Table:
     """Moran's I of the OLS residuals and Anselin's LM tests for a spatial lag and a spatial error, with robust forms."""
-    x = [x] if isinstance(x, str) else list(x)
-    Y, X, Wm, _ = _arrays(data, y, x, W, row_standardise)
+    regressors = [regressors] if isinstance(regressors, str) else list(regressors)
+    Y, X, Wm, _ = _arrays(data, outcome, regressors, W, row_standardise)
     n, k = X.shape
     b = np.linalg.lstsq(X, Y, rcond=None)[0]
     e = Y - X @ b
@@ -105,10 +106,10 @@ def spatial_diagnostics(data: Dataset, y: str, x: Sequence[str], W: Any, row_sta
             ["robust LM lag", float(rlm_lag), np.nan, float(sps.chi2.sf(rlm_lag, 1))],
             ["LM error", float(lm_err), np.nan, float(sps.chi2.sf(lm_err, 1))],
             ["robust LM error", float(rlm_err), np.nan, float(sps.chi2.sf(rlm_err, 1))]]
-    notes = (f"OLS of {y} on {', '.join(x)}; {n} observations; {'row-standardised ' if row_standardise else ''}weights. Moran's I with its exact "
+    notes = (f"OLS of {outcome} on {', '.join(regressors)}; {n} observations; {'row-standardised ' if row_standardise else ''}weights. Moran's I with its exact "
              "moments under normality (z); the LM statistics are chi-squared(1). Where both LM tests reject, the larger robust one "
              "suggests the model (Anselin et al. 1996).",)
-    return Table(["test", "statistic", "z", "p-value"], rows, title=f"Spatial diagnostics: {y}", notes=notes)
+    return Table(["test", "statistic", "z", "p-value"], rows, title=f"Spatial diagnostics: {outcome}", notes=notes)
 
 
 @dataclass(frozen=True, eq=False)
@@ -153,14 +154,15 @@ class SpatialModel:
         return f"<SpatialModel {self.model} {self.y_name}: {self.names[-1]} = {self.params[-1]:.4f}>"
 
 
-@api("pymetrix:spatial_regression")
-def spatial_regression(data: Dataset, y: str, x: Sequence[str], W: Any, model: Literal["lag", "error"] = "lag",
+@renamed_arguments(y="outcome", x="regressors")
+@api("pymetrix:spatial_regression", version=2)
+def spatial_regression(data: Dataset, outcome: str, regressors: Sequence[str], W: Any, model: Literal["lag", "error"] = "lag",
                        row_standardise: bool = True) -> SpatialModel:
     """The spatial lag (y = rho W y + X b + e) or spatial error (u = lambda W u + e) model by maximum likelihood."""
-    x = [x] if isinstance(x, str) else list(x)
+    regressors = [regressors] if isinstance(regressors, str) else list(regressors)
     if model not in ("lag", "error"):
         raise SpecificationError("model is 'lag' or 'error'")
-    Y, X, Wm, names = _arrays(data, y, x, W, row_standardise)
+    Y, X, Wm, names = _arrays(data, outcome, regressors, W, row_standardise)
     n, k = X.shape
     omega = np.linalg.eigvals(Wm)
     real = omega.real
@@ -207,4 +209,8 @@ def spatial_regression(data: Dataset, y: str, x: Sequence[str], W: Any, model: L
         info[k + 1, k + 1] = n / (2 * s2**2)
     cov = np.linalg.inv(info)[:k + 1, :k + 1]
     e = (Y - r * (Wm @ Y) - X @ b) if model == "lag" else (I - r * Wm) @ (Y - X @ b)
-    return SpatialModel(model, y, (*names, "rho" if model == "lag" else "lambda"), np.r_[b, r], cov, s2, ll, n, e)
+    return SpatialModel(model, outcome, (*names, "rho" if model == "lag" else "lambda"), np.r_[b, r], cov, s2, ll, n, e)
+
+
+renamed_call("pymetrix:spatial_diagnostics", 1, y="outcome", x="regressors")
+renamed_call("pymetrix:spatial_regression", 1, y="outcome", x="regressors")

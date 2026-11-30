@@ -141,7 +141,7 @@ def test_panel_tests_on_short_series_use_the_cap():
     for _, g in panel.frame.groupby(level=0):
         p.append(_quiet(adfuller, g["y"].to_numpy(), maxlag=A.default_max_lag(16, 0), regression="n", autolag="AIC")[1])
     assert fisher.statistic == pytest.approx(-2 * np.sum(np.log(p)), rel=1e-12)
-    pedroni = panel.test("pedroni", "y, x", replications=500)
+    pedroni = panel.test("pedroni", "y, x", draws=500)
     lags = pedroni.details["lags"]
     top = int(str(lags).split()[-1])
     assert top <= A.default_max_lag(16, 0, 2) and np.isfinite(pedroni.statistic)

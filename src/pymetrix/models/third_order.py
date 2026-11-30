@@ -4,7 +4,7 @@
     sol3.ghxxx, sol3.ghxxu, sol3.ghxuu, sol3.ghuuu, sol3.ghxss, sol3.ghuss   # Dynare's names for the third-order terms
     sol3.mean()                          # the ergodic mean of the pruned process
     sol3.simulate(200, seed=1)           # pruned (Andreasen et al. 2018); pruning=False for the plain rule
-    sol3.irf(20)                         # from the stochastic steady state; replications=500: generalised responses
+    sol3.irf(20)                         # from the stochastic steady state; draws=500: generalised responses
     sol3.moments()                       # mean, standard deviation, skewness, kurtosis: a long pruned simulation
 
 The decision rule, in deviations from the steady state, with ``s`` the predetermined variables last period (the
@@ -46,6 +46,7 @@ import numpy as np
 import pandas as pd
 from scipy import linalg
 
+from .._api import renamed_arguments
 from .._random import generator as make_rng
 from ..output import Table
 from .solvers import ModelError
@@ -170,11 +171,12 @@ class ThirdOrderSolution:
         x, _ = self._run(U[:, None, :], pruning)
         return self._levels(x[burn:, 0])
 
+    @renamed_arguments(replications="draws")
     def irf(self, periods: int = 20, shock_sd: Mapping[str, float] | None = None, state: Mapping[str, float] | None = None,
-            replications: int = 0, seed: int | None = 0, pruning: bool = True) -> Any:
+            draws: int = 0, seed: int | None = 0, pruning: bool = True) -> Any:
         """Responses to one-standard-deviation shocks (or ``shock_sd``), as differences from the path without the
         shock; an ``IRF``. They start from the stochastic steady state, or from ``state`` (levels of some of the
-        states; the others at the stochastic steady state). With ``replications`` > 0 they are generalised responses
+        states; the others at the stochastic steady state). With ``draws`` > 0 they are generalised responses
         (Koop, Pesaran and Potter 1996): the mean difference over that many draws of the other shocks, the same
         draws with and without the impulse; with 0, no other shocks occur. Unlike first-order responses they depend
         on the size and sign of the shock and on the starting point. With pruning, a given start's distance from the
@@ -194,8 +196,8 @@ class ThirdOrderSolution:
             for v, level in state.items():
                 first[self.states.index(v)] = float(level) - self.steady.values[v]
             base = (first[None, :], np.zeros_like(first)[None, :], np.zeros_like(first)[None, :]) if pruning else (first[None, :],)
-        m = max(int(replications), 1)
-        U = self._draws((periods + 1, m), make_rng(seed)) if replications else np.zeros((periods + 1, m, k))
+        m = max(int(draws), 1)
+        U = self._draws((periods + 1, m), make_rng(seed)) if draws else np.zeros((periods + 1, m, k))
         start = tuple(np.repeat(b, m, axis=0) for b in base)
         calm, _ = self._run(U, pruning, start)
         out = np.empty((periods + 1, len(self.endogenous), k))
@@ -205,7 +207,7 @@ class ThirdOrderSolution:
             hit[0, :, j] += sizes[j]
             x, _ = self._run(hit, pruning, start)
             out[:, :, j] = (x - calm).mean(axis=1)[:, keep]
-        kind = f"generalised, {replications} replications" if replications else "no other shocks"
+        kind = f"generalised, {draws} replications" if draws else "no other shocks"
         start = "from the given state" if state else "from the stochastic steady state"
         return IRF(out, list(self.endogenous), list(self.shocks), identification=f"model, third order ({kind}, {start})")
 

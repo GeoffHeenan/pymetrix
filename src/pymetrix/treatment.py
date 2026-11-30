@@ -22,7 +22,8 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from .results import deprecated_alias
+from ._api import api, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -381,22 +382,31 @@ class TreatmentEffect:
 
     outcome: str
     treatment: str
-    covariates: tuple[str, ...]
+    controls: tuple[str, ...]
     estimand: str
     method: str
     estimate: float
     se: float
     propensity: pd.Series = field(repr=False)
-    reps: int = 0
+    draws: int = 0
     treated: pd.Series | None = field(default=None, repr=False)  # the 0/1 treatment, on the propensity score's rows
+
+    covariates = deprecated_alias("controls", "covariates", since="0.1.0a23", why="covariates is its old name")
+    reps = deprecated_alias("draws", "reps", since="0.1.0a23", why="reps is its old name")
+
+    def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
+        for old, new in {"covariates": "controls", "reps": "draws"}.items():
+            if old in state:
+                state[new] = state.pop(old)
+        self.__dict__.update(state)
 
     def summary(self) -> Table:
         p = self.propensity
         return Table(_EST_COLUMNS, [_estimate_row(self.estimate, self.se)], index=[self.estimand], index_name="effect",
                      title=f"{'Doubly robust (AIPW)' if self.method == 'aipw' else 'Inverse probability weighting'}: {self.treatment} on {self.outcome}",
-                     notes=(f"Propensity score by logit on {', '.join(self.covariates)}; it ranges from {p.min():.3f} to {p.max():.3f}"
+                     notes=(f"Propensity score by logit on {', '.join(self.controls)}; it ranges from {p.min():.3f} to {p.max():.3f}"
                             + (" (values near 0 or 1 make the weights unstable)" if p.min() < 0.02 or p.max() > 0.98 else "") + ".",
-                            f"Standard error by the bootstrap ({self.reps} replications, the propensity score re-estimated in each)."))
+                            f"Standard error by the bootstrap ({self.draws} replications, the propensity score re-estimated in each)."))
 
     def plot(self) -> Figure:
         from .figures import Figure, Histogram, Panel
@@ -417,6 +427,9 @@ class TreatmentEffect:
 
     def __repr__(self) -> str:
         return f"<TreatmentEffect {self.estimand} {self.estimate:.4g} (s.e. {self.se:.3g}) by {self.method}>"
+
+
+TreatmentEffect.__init__ = renamed_arguments(covariates="controls", reps="draws")(TreatmentEffect.__init__)  # type: ignore[method-assign]
 
 
 def _ipw_point(y: np.ndarray, d: np.ndarray, X: np.ndarray, estimand: str, method: str) -> tuple[float, np.ndarray]:
@@ -440,38 +453,39 @@ def _ipw_point(y: np.ndarray, d: np.ndarray, X: np.ndarray, estimand: str, metho
     return float(np.sum(w1 * y) / np.sum(w1) - np.sum(w0 * y) / np.sum(w0)), p
 
 
-@api("pymetrix:treatment_effect")
-def treatment_effect(data: Dataset, outcome: str, treatment: str, covariates: Sequence[str], estimand: Literal["ATE", "ATT"] = "ATE",
-                     method: Literal["ipw", "aipw"] = "ipw", reps: int = 200, seed: int = 0) -> TreatmentEffect:
+@renamed_arguments(covariates="controls", reps="draws")
+@api("pymetrix:treatment_effect", version=2)
+def treatment_effect(data: Dataset, outcome: str, treatment: str, controls: Sequence[str], estimand: Literal["ATE", "ATT"] = "ATE",
+                     method: Literal["ipw", "aipw"] = "ipw", draws: int = 200, seed: int = 0) -> TreatmentEffect:
     """The average effect of the 0/1 ``treatment`` on ``outcome`` (ATE, or on the treated, ATT), assuming selection
-    on the ``covariates``: inverse probability weighting with normalised weights, or ``method="aipw"`` (doubly
+    on the ``controls``: inverse probability weighting with normalised weights, or ``method="aipw"`` (doubly
     robust: also a regression of the outcome on the covariates in each group). Bootstrap standard errors."""
     from .progress import report
 
-    covariates = _names(covariates)
-    if not covariates:
+    controls = _names(controls)
+    if not controls:
         raise SpecificationError("give the covariates the treatment depends on")
     if estimand not in ("ATE", "ATT") or method not in ("ipw", "aipw"):
         raise SpecificationError("estimand 'ATE' or 'ATT'; method 'ipw' or 'aipw'")
-    _check(data, [outcome, treatment, *covariates])
-    frame = data.frame[[outcome, treatment, *covariates]].dropna()
+    _check(data, [outcome, treatment, *controls])
+    frame = data.frame[[outcome, treatment, *controls]].dropna()
     y, d = frame[outcome].to_numpy(float), frame[treatment].to_numpy(float)
     if not np.isin(d, (0.0, 1.0)).all() or d.min() == d.max():
         raise SpecificationError(f"{treatment} must be 0 or 1, with some of each")
-    X = np.column_stack([np.ones(len(d)), frame[covariates].to_numpy(float)])
+    X = np.column_stack([np.ones(len(d)), frame[controls].to_numpy(float)])
     est, p = _ipw_point(y, d, X, estimand, method)
     rng = make_rng(seed)
-    draws = []
-    for r in range(reps):
-        report(r / max(reps, 1), f"bootstrap {r + 1} of {reps}")
+    estimates = []
+    for r in range(draws):
+        report(r / max(draws, 1), f"bootstrap {r + 1} of {draws}")
         i = rng.integers(0, len(d), len(d))
         try:
-            draws.append(_ipw_point(y[i], d[i], X[i], estimand, method)[0])
+            estimates.append(_ipw_point(y[i], d[i], X[i], estimand, method)[0])
         except Exception:  # noqa: BLE001 - a resample with perfect prediction is skipped
             continue
-    se = float(np.std(draws, ddof=1)) if len(draws) > 1 else float("nan")
+    se = float(np.std(estimates, ddof=1)) if len(estimates) > 1 else float("nan")
     pscore = pd.Series(p, index=frame.index, name="propensity score")
-    return TreatmentEffect(outcome, treatment, tuple(covariates), estimand, method, est, se, pscore, len(draws),
+    return TreatmentEffect(outcome, treatment, tuple(controls), estimand, method, est, se, pscore, len(estimates),
                            pd.Series(d, index=frame.index, name=treatment))
 
 
@@ -595,3 +609,6 @@ def synthetic_control(data: Dataset, outcome: str, treated: Any, start: Any, don
     p = (1 + sum(x >= r for x in ranks)) / (1 + len(ranks))
     return SyntheticControl(outcome, treated, start_p, weights.rename("weight"), wide[treated_key].rename("actual"),
                             synth.rename("synthetic"), gaps, r, float(p))
+
+
+renamed_call("pymetrix:treatment_effect", 1, covariates="controls", reps="draws")

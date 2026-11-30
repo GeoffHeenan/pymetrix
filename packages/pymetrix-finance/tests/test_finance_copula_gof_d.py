@@ -68,7 +68,7 @@ def test_size_power_and_seed():
     assert cp.gof_test(P, "gaussian", "ml", 50, seed=1)["pvalue"] < 0.05
     idx = pd.period_range("2000-01-01", periods=250, freq="D", name="time")
     data = Dataset.from_frame(pd.DataFrame(stats.norm.ppf(U), columns=["a", "b", "c"], index=idx))
-    fit = copula(data, ["a", "b", "c"], family="t", gof=True, n_boot=30, seed=4)
+    fit = copula(data, ["a", "b", "c"], family="t", gof=True, draws=30, seed=4)
     assert 0 < fit.gof_result["pvalue"] <= 1 and fit.goodness_of_fit(30, seed=4) == fit.gof_result
     assert "goodness of fit p-value" in str(fit.summary())
 

@@ -64,7 +64,7 @@ def test_a_simulated_threshold_is_recovered():
 
 def test_linearity_tests(data):
     fit = ThresholdAR("y", lags=2).fit(data)
-    hansen = fit.linearity_test(reps=99, seed=1)
+    hansen = fit.linearity_test(draws=99, seed=1)
     n = fit.n_low + fit.n_high
     assert hansen.statistic == pytest.approx(n * (fit.ssr_linear - fit.ssr) / fit.ssr) and hansen.p_value < 0.05
     rng = np.random.default_rng(4)
@@ -72,7 +72,7 @@ def test_linearity_tests(data):
     for t in range(1, 300):
         linear[t] = 0.5 * linear[t - 1] + rng.normal()
     lin = Dataset.from_frame(pd.DataFrame({"y": linear}, index=pd.period_range("1950Q1", periods=300, freq="Q", name="time")))
-    assert ThresholdAR("y", lags=1).fit(lin).linearity_test(reps=99, seed=1).p_value > 0.05
+    assert ThresholdAR("y", lags=1).fit(lin).linearity_test(draws=99, seed=1).p_value > 0.05
     # Terasvirta: the F test of the auxiliary regression, against statsmodels' nested-model F test
     result = terasvirta(data, "y", lags=2, delay=1)
     y_all = data["y"].to_numpy()

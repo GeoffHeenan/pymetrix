@@ -32,6 +32,8 @@ from typing import Annotated, Any, ClassVar, Literal
 import numpy as np
 import pandas as pd
 
+from ..results import deprecated_alias
+from .._api import renamed_arguments
 from ..data import Dataset
 from ..errors import SpecificationError
 from ..forms import Widget, advanced
@@ -234,9 +236,10 @@ def _perron_regression(y: np.ndarray, tb: int, model: str, k: int) -> float:
     return float(b[j] / np.sqrt(s2 * XtX[j, j]))
 
 
-def perron_simulated(T: int, tb: int, model: str, k: int, reps: int = 2000, seed: int = 0) -> np.ndarray:
+@renamed_arguments(reps="draws")
+def perron_simulated(T: int, tb: int, model: str, k: int, draws: int = 2000, seed: int = 0) -> np.ndarray:
     rng = make_rng(seed)
-    return np.array([_perron_regression(np.cumsum(rng.standard_normal(T)), tb, model, k) for _ in range(reps)])
+    return np.array([_perron_regression(np.cumsum(rng.standard_normal(T)), tb, model, k) for _ in range(draws)])
 
 
 @register
@@ -259,8 +262,16 @@ class PerronBreak(Test):
     date: Annotated[str, Widget("period", help="the first period of the new regime, known from outside the data")] = ""
     model: Annotated[Literal["A", "B", "C"], Widget("choice", help="A: a level shift; B: a change of slope; C: both")] = "C"
     lags: Annotated[int, advanced(help="lagged differences absorbing serial correlation; too few distort the size")] = 0
-    reps: Annotated[int, advanced(help="replications for the simulated p-value; more, less simulation error")] = 2000
+    draws: Annotated[int, advanced(help="replications for the simulated p-value; more, less simulation error")] = 2000
     seed: Annotated[int, advanced(help="random seed for the simulated p-value")] = 0
+
+    reps = deprecated_alias("draws", "reps", since="0.1.0a23", why="reps is its old name")
+
+    def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
+        for old, new in {"reps": "draws"}.items():
+            if old in state:
+                state[new] = state.pop(old)
+        self.__dict__.update(state)
 
     name = "perron_break"
     topics = ("unit-roots",)
@@ -285,9 +296,12 @@ class PerronBreak(Test):
         if tb < 2 + self.lags or tb > T - 4:
             raise SpecificationError("the break must leave a few periods on each side")
         stat = _perron_regression(y, tb, self.model, self.lags)
-        sims = perron_simulated(T, tb, self.model, self.lags, self.reps, self.seed)
+        sims = perron_simulated(T, tb, self.model, self.lags, self.draws, self.seed)
         p = float((np.sum(sims <= stat) + 1) / (len(sims) + 1))
         crit = {f"{q:.0%}": float(np.quantile(sims, q)) for q in (0.01, 0.05, 0.10)}
         return TestResult(f"Perron break test, model {self.model} ({self.variable})", self.null, stat, None, p,
                           "simulated", critical_values=crit,
-                          details={"break fraction": (tb + 1) / T, "break date": self.date, "lags": self.lags, "replications": self.reps})
+                          details={"break fraction": (tb + 1) / T, "break date": self.date, "lags": self.lags, "replications": self.draws})
+
+
+PerronBreak.__init__ = renamed_arguments(reps="draws")(PerronBreak.__init__)  # type: ignore[method-assign]
