@@ -47,6 +47,7 @@ class Decomposition:
     upper: dict[str, pd.DataFrame] | None = None
     coverage: float | None = None  # the bands' probability, e.g. 0.95
     band_source: str = ""  # what the draws are, e.g. "500 posterior draws"
+    bootstrap: Any = None  # a BootstrapReport (pymetrix.bootstrap), for bands from a VAR's bootstrap
 
     @property
     def has_bands(self) -> bool:
@@ -89,6 +90,7 @@ class Decomposition:
         frame.index = frame.index.astype(str)
         notes = [f"{self.coverage:.0%} bands: pointwise quantiles over {self.band_source}" if self.coverage else self.band_source,
                  "Each draw's contributions and baseline add up to the data; the point column is the decomposition at the estimates"]
+        notes += [self.bootstrap.line] if self.bootstrap is not None else []
         return Table.from_frame(frame, title=f"{self.title}: {variable}, bands", notes=notes)
 
     def plot_bands(self, variables: Sequence[str] | None = None) -> Any:

@@ -928,36 +928,71 @@ class FittedVAR:
         return IRF(np.median(point, axis=0), self.variables, self.shocks, lower, upper, cumulative, f"{label} ({detail})", 1 - alpha)
 
     @api()
-    def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int = 500, alpha: float = 0.05, seed: int = 0) -> IRF:
+    def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int = 500, alpha: float = 0.05, seed: int = 0,
+            bootstrap: Any = None) -> IRF:
         """Impulse responses to one-standard-deviation structural shocks (or unit reduced-form
-        shocks with ``orthogonal=False``). Bands: parametric bootstrap with ``draws`` replications.
+        shocks with ``orthogonal=False``). Bands: parametric bootstrap with ``draws`` replications, or the bootstrap
+        ``bootstrap`` gives (``Bootstrap("wild")``, ``"residual"``, ``"block"``, ``"pairs"``, with Kilian's bias
+        correction and Hall's intervals as options; see ``pymetrix.bootstrap``); ``irf.bootstrap`` reports what was done.
         Under sign restrictions: the median of the accepted rotations, with bands from a rotation for each
         bootstrap draw (or, with ``draws=0``, spanning the identified set at the estimates); with zero restrictions
         too, ARW's draws, importance-weighted and resampled."""
         if orthogonal and isinstance(self.identification, SignRestrictions):
-            pairs = self._bootstrap(draws, seed) if draws and not self.identification.narrative else None  # narratives need the residuals
-            return self._sign_irf(pairs, periods, cumulative, alpha, seed, _scheme_label(self.identification))
+            pairs, report = None, None
+            if bootstrap is not None and self.identification.narrative:
+                raise SpecificationError("under narrative restrictions the bands span the identified set: leave bootstrap out")
+            if (draws or bootstrap is not None) and not self.identification.narrative:  # narratives need the residuals
+                got, report, setting = self._boot_draws(bootstrap, draws, seed, percentile_only=True)
+                pairs = [(A, S) for A, S, _ in got] if got else None
+            return self._reported(self._sign_irf(pairs, periods, cumulative, alpha, seed, _scheme_label(self.identification)),
+                                  report, alpha)
         values = self._responses(self.coefs, self.estimate.sigma, periods, orthogonal, cumulative)
         lower = upper = None
-        if draws:
-            sims = np.stack([self._responses(A, S, periods, orthogonal, cumulative) for A, S in self._bootstrap(draws, seed)])
-            lower, upper = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
+        got, report, setting = self._boot_draws(bootstrap, draws, seed)
+        if got:
+            sims = np.stack([self._responses(A, S, periods, orthogonal, cumulative) for A, S, _ in got])
+            lower, upper = _band(values, sims, alpha, setting.interval)
         label = _scheme_label(self.identification) if orthogonal else "reduced-form (unit) shocks"
         shocks = self.shocks if orthogonal else self.variables
-        return IRF(values, self.variables, shocks, lower, upper, cumulative, label, 1 - alpha)
+        return self._reported(IRF(values, self.variables, shocks, lower, upper, cumulative, label, 1 - alpha), report, alpha)
 
     @api()
-    def girf(self, periods: int = 20, cumulative: bool = False, draws: int = 500, alpha: float = 0.05, seed: int = 0) -> IRF:
+    def girf(self, periods: int = 20, cumulative: bool = False, draws: int = 500, alpha: float = 0.05, seed: int = 0,
+             bootstrap: Any = None) -> IRF:
         """Generalised impulse responses (Pesaran and Shin 1998; Koop, Pesaran and Potter 1996): the response to a
         one-standard-deviation shock in each equation, the other shocks at their expected values given it, so
         Phi_h Sigma e_j / sqrt(sigma_jj). Invariant to the ordering; shock j's response is the Cholesky response with
-        variable j first. The shocks are correlated, so there is no variance decomposition."""
+        variable j first. The shocks are correlated, so there is no variance decomposition. Bands as ``irf``'s."""
         values = self._generalised(self.coefs, self.estimate.sigma, periods, cumulative)
         lower = upper = None
-        if draws:
-            sims = np.stack([self._generalised(A, S, periods, cumulative) for A, S in self._bootstrap(draws, seed)])
-            lower, upper = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
-        return IRF(values, self.variables, self.variables, lower, upper, cumulative, "generalised (Pesaran-Shin)", 1 - alpha)
+        got, report, setting = self._boot_draws(bootstrap, draws, seed)
+        if got:
+            sims = np.stack([self._generalised(A, S, periods, cumulative) for A, S, _ in got])
+            lower, upper = _band(values, sims, alpha, setting.interval)
+        return self._reported(IRF(values, self.variables, self.variables, lower, upper, cumulative, "generalised (Pesaran-Shin)", 1 - alpha),
+                              report, alpha)
+
+    def _boot_draws(self, bootstrap: Any, draws: int, seed: int, percentile_only: bool = False) -> tuple[list, Any, Any]:
+        """The bootstrap's draws (A, sigma, Bd), its report and settings; ([], None, None) when there are none. The
+        default (``bootstrap=None``) is the parametric bootstrap with ``draws`` and ``seed``."""
+        from .bootstrap import resolve, var_draws
+
+        setting = resolve(bootstrap, draws, seed, "parametric")
+        if setting is None:
+            return [], None, None
+        if percentile_only and setting.interval != "percentile":
+            raise SpecificationError("under sign restrictions the bands are percentile bands over the draws: interval='percentile'")
+        got, report = var_draws(self, setting)
+        return got, report, setting
+
+    def _reported(self, result: Any, report: Any, alpha: float) -> Any:
+        """The result with the bootstrap's report on it and in its provenance."""
+        if report is None:
+            return result
+        from .bootstrap import provenance_with
+
+        report = replace(report, coverage=1 - alpha)
+        return replace(result, bootstrap=report, provenance=provenance_with(self.provenance, report))
 
     @staticmethod
     def _generalised(A: np.ndarray, sigma: np.ndarray, periods: int, cumulative: bool) -> np.ndarray:
@@ -1002,12 +1037,29 @@ class FittedVAR:
                 yield _lag_matrices(est.B, d, K, p), est.sigma
 
     @api()
-    def fevd(self, periods: int = 20) -> FEVD:
-        """Forecast-error variance decomposition under the current identification."""
+    def fevd(self, periods: int = 20, bootstrap: Any = None, alpha: float = 0.05) -> FEVD:
+        """Forecast-error variance decomposition under the current identification. With ``bootstrap`` (a
+        ``Bootstrap(...)`` or a kind's name, 500 draws unless it says), ``1 - alpha`` bands for each share: quantiles
+        of the shares over the re-estimated VARs (point identification only)."""
         theta = _ma(self.coefs, periods - 1) @ self.impact()
         contributions = np.cumsum(theta**2, axis=0)  # (h, variable, shock)
         shares = contributions / contributions.sum(axis=2, keepdims=True)
-        return FEVD(shares, self.variables, self.shocks, _scheme_label(self.identification))
+        result = FEVD(shares, self.variables, self.shocks, _scheme_label(self.identification))
+        if bootstrap is None:
+            return result
+        if isinstance(self.identification, SignRestrictions):
+            raise SpecificationError("bootstrap bands of a variance decomposition are for point-identified VARs, not sign restrictions")
+        got, report, setting = self._boot_draws(bootstrap, 500, 0)
+        if not got:
+            return result
+        sims = []
+        for A, S, _ in got:
+            th = _ma(A, periods - 1) @ _impact(self.identification, S, A, self.variables)
+            c = np.cumsum(th**2, axis=0)
+            sims.append(c / c.sum(axis=2, keepdims=True))
+        lower, upper = _band(shares, np.stack(sims), alpha, setting.interval, bounds=(0.0, 1.0))
+        result = replace(result, lower=lower, upper=upper, coverage=1 - alpha, band_source=f"{report.succeeded} draws of the {report.procedure}")
+        return self._reported(result, report, alpha)
 
     @api()
     def forecast(self, data: Dataset, span: tuple[Any, Any], alpha: float = 0.05, dynamic: bool = True) -> Dataset:
@@ -1161,7 +1213,7 @@ class FittedVAR:
         return periods, D, history
 
     @api()
-    def historical_decomposition(self, draws: int = 0, alpha: float = 0.05, seed: int = 0) -> Any:
+    def historical_decomposition(self, draws: int = 0, alpha: float = 0.05, seed: int = 0, bootstrap: Any = None) -> Any:
         """Each variable over the estimation sample, split into the contributions of the identified structural shocks
         and the baseline: the path from the first observations and the deterministic and exogenous terms, with no
         shocks. The parts add up to the data exactly.
@@ -1179,7 +1231,8 @@ class FittedVAR:
         VAR ``draws`` replications of the parametric bootstrap that gives ``irf``'s bands (each re-estimated VAR's
         coefficients, deterministic terms and impact matrix, applied to the data). Every draw's parts add up to
         the data. The point decomposition is unchanged (at a BVAR's posterior mean); ``lower``, ``median`` and
-        ``upper`` hold the bands, ``bands_table()`` and ``plot_bands()`` show them."""
+        ``upper`` hold the bands, ``bands_table()`` and ``plot_bands()`` show them. A point-identified VAR's
+        ``bootstrap`` (a ``Bootstrap(...)`` or a kind's name) chooses another bootstrap than the parametric one."""
         a, K = self.arrays, len(self.variables)
         d = len(a.d_names)
         A, Bd = self.coefs, self.estimate.B[:d]
@@ -1188,19 +1241,38 @@ class FittedVAR:
             raise SpecificationError(f"a historical decomposition needs as many shocks as variables ({K}); the identification gives {P.shape[1]}")
         U, baseline = self._hd_parts(A, Bd)  # at the coefficients used (a BVAR's posterior mean)
         result = _historical(A, P, U, a.Y, baseline, a.index, self.variables, self.shocks, _scheme_label(self.identification))
-        if not draws:
+        if not draws and bootstrap is None:
             return result
         if not 0 < alpha < 1:
             raise SpecificationError(f"alpha is between 0 and 1, e.g. 0.05; got {alpha}")
-        contributions, _, source = self._hd_samples(int(draws), seed)
+        report, how = None, "percentile"
+        own = type(self)._hd_draws is FittedVAR._hd_draws  # a Bayesian VAR's bands come from its posterior draws
+        if bootstrap is not None:
+            if not own:
+                raise SpecificationError("bootstrap= is for VARs estimated by least squares; these bands come from the model's own draws")
+            if isinstance(self.identification, SignRestrictions):
+                raise SpecificationError("under sign restrictions the bands span the identified set: leave bootstrap out")
+        if own and not isinstance(self.identification, SignRestrictions):
+            got, report, setting = self._boot_draws(bootstrap, int(draws), seed)
+            how = setting.interval
+            inputs = [(A_, Bd_, _impact(self.identification, S_, A_, self.variables)) for A_, S_, Bd_ in got]
+            source = ("parametric bootstrap replications" if setting.kind == "parametric" and not setting.bias_correct
+                      else f"replications of the {report.procedure}") + " (each re-estimated VAR applied to the data)"
+            contributions, _ = self._hd_from_inputs(inputs)
+        else:
+            contributions, _, source = self._hd_samples(int(draws), seed)
         lower, median, upper = np.quantile(contributions, [alpha / 2, 0.5, 1 - alpha / 2], axis=0)
+        if how == "hall":
+            point = _contributions(A, P, U)
+            lower, upper = 2 * point - upper, 2 * point - lower
         names = list(self.shocks)
 
         def frames(x: np.ndarray) -> dict[str, pd.DataFrame]:
             return {v: pd.DataFrame(x[:, i, :], index=a.index, columns=names) for i, v in enumerate(self.variables)}
 
-        return replace(result, lower=frames(lower), median=frames(median), upper=frames(upper), coverage=1 - alpha,
-                       band_source=f"{len(contributions)} {source}")
+        out = replace(result, lower=frames(lower), median=frames(median), upper=frames(upper), coverage=1 - alpha,
+                      band_source=f"{len(contributions)} {source}")
+        return out if report is None else replace(out, bootstrap=replace(report, coverage=1 - alpha))
 
     def _hd_parts(self, A: np.ndarray, Bd: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The residuals and the baseline (the path with no shocks) of the data under coefficients (A, Bd)."""
@@ -1232,6 +1304,11 @@ class FittedVAR:
         """The decomposition under each draw: contributions (draws, periods, variable, shock) and baselines (draws,
         periods, variable). For each draw the contributions and the baseline add up to the data."""
         inputs, source = self._hd_draws(draws, seed)
+        contributions, baselines = self._hd_from_inputs(inputs)
+        return contributions, baselines, source
+
+    def _hd_from_inputs(self, inputs: Sequence[tuple[np.ndarray, np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
+        """The contributions and baselines of the data under each draw's (A, Bd, P)."""
         if not inputs:
             raise SpecificationError("no draw gives an impact matrix for the bands")
         T, K = self.arrays.Y.shape
@@ -1240,7 +1317,7 @@ class FittedVAR:
         for n, (A, Bd, P) in enumerate(inputs):
             U, baselines[n] = self._hd_parts(A, Bd)
             contributions[n] = _contributions(A, P, U)
-        return contributions, baselines, source
+        return contributions, baselines
 
     # tests
 
@@ -1380,6 +1457,12 @@ def _scheme_label(scheme: Any) -> str:
     return type(scheme).__name__
 
 
+def _band(point: np.ndarray, sims: np.ndarray, alpha: float, how: str, bounds: tuple[float, float] | None = None) -> tuple[np.ndarray, np.ndarray]:
+    from .bootstrap import interval
+
+    return interval(point, sims, alpha, how, bounds)
+
+
 def _horizon_rows(n: int) -> list[int]:
     return [h for h in (0, 1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 32, 40) if h < n] or list(range(n))
 
@@ -1396,6 +1479,8 @@ class IRF:
     cumulative: bool = False
     identification: str = ""
     coverage: float = 0.95
+    bootstrap: Any = None  # a BootstrapReport (pymetrix.bootstrap): how the bands were made, draws used, failures
+    provenance: Any = None  # the model's provenance with the bootstrap under method["bootstrap"]
 
     def __getitem__(self, key: tuple[str, str]) -> pd.Series:
         response, shock = key
@@ -1434,7 +1519,10 @@ class IRF:
         kind = "Cumulative responses" if self.cumulative else "Impulse responses"
         notes = [f"Identification: {self.identification}"]
         if self.lower is not None:
-            notes.append(f"{self.coverage:.0%} bands available via to_frame() (parametric bootstrap)")
+            how = "parametric bootstrap" if self.bootstrap is None or self.bootstrap.kind == "parametric" else self.bootstrap.kind + " bootstrap"
+            notes.append(f"{self.coverage:.0%} bands available via to_frame() ({how})")
+        if self.bootstrap is not None:
+            notes.append(self.bootstrap.line)
         return Table.from_frame(frame, title=kind, notes=notes)
 
     def plot(self, response: str | None = None, shock: str | None = None) -> Figure:
@@ -1473,6 +1561,8 @@ class FEVD:
     upper: np.ndarray | None = None
     coverage: float | None = None  # the bands' probability, e.g. 0.68
     band_source: str = ""  # what the draws are, e.g. "500 posterior draws"
+    bootstrap: Any = None  # a BootstrapReport (pymetrix.bootstrap), for bands from a VAR's bootstrap
+    provenance: Any = None  # the model's provenance with the bootstrap under method["bootstrap"]
 
     @property
     def has_bands(self) -> bool:
@@ -1503,6 +1593,7 @@ class FEVD:
             i = list(self.variables).index(v)
             frames.append(pd.DataFrame(100 * self.values[[h - 1 for h in rows_h], i, :], index=pd.Index(rows_h, name="horizon"), columns=[f"{v}: {s}" for s in self.shocks]))
         notes = [f"Identification: {self.identification}"] + ([f"Bands ({self.coverage:.0%}) from {self.band_source}: bands_table(variable)"] if self.has_bands else [])
+        notes += [self.bootstrap.line] if self.bootstrap is not None else []
         return Table.from_frame(pd.concat(frames, axis=1), title="Variance decomposition (%)", notes=notes)
 
     def heatmap(self, horizon: int | None = None) -> Figure:

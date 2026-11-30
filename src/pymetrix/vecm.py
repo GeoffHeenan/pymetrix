@@ -557,21 +557,65 @@ class FittedVECM(BackendResult):
 
     @api()
     def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int = 0, alpha: float = 0.05,
-            seed: int = 0, **_: Any) -> IRF:
+            seed: int = 0, bootstrap: Any = None, **_: Any) -> IRF:
         """Impulse responses of the levels, with ``draws`` bootstrap replications for (1 - alpha) percentile bands.
 
         The bootstrap resamples the centred residuals, builds each series again from the estimated VECM (its
         cointegrating relations, adjustment, short-run, deterministic and exogenous terms) from the first lags + 1
-        observations, and re-estimates it with the same rank, lags and deterministic case, as JMulTi and R's vars."""
+        observations, and re-estimates it with the same rank, lags and deterministic case, as JMulTi and R's vars.
+        ``bootstrap`` (a ``Bootstrap(...)`` or a kind's name: residual, wild, block or parametric; 500 draws unless it
+        or ``draws`` says) chooses how the residuals are drawn, as Cavaliere, Rahbek and Taylor's bootstrap of a VECM
+        with its rank held; ``irf.bootstrap`` reports the draws used, the failures and whether every draw kept the
+        rank."""
+        from .bootstrap import interval, provenance_with, resolve
+
         values = self._responses(self.coefs, np.asarray(self.results.sigma_u), periods, orthogonal, cumulative)
         lower = upper = None
-        if draws:
-            sims = np.stack([self._responses(A, S, periods, orthogonal, cumulative) for A, S in self._bootstrap(draws, seed)])
-            lower, upper = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
+        setting = resolve(bootstrap, draws, seed, "residual")
+        report = None
+        if setting is not None:
+            got, report = self._boot_draws(setting)
+            sims = np.stack([self._responses(A, S, periods, orthogonal, cumulative) for A, S in got])
+            lower, upper = interval(values, sims, alpha, setting.interval)
         label = _scheme_label(self.identification) if orthogonal else "reduced-form (unit) shocks"
-        if draws:
-            label += f"; residual bootstrap, {draws} draws"
-        return IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha)
+        if report is not None:
+            label += f"; residual bootstrap, {draws} draws" if bootstrap is None else f"; {report.kind} bootstrap, {report.succeeded} draws"
+        result = IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha)
+        if report is None:
+            return result
+        report = replace(report, coverage=1 - alpha)
+        return replace(result, bootstrap=report, provenance=provenance_with(self.provenance, report))
+
+    def _boot_draws(self, setting: Any) -> tuple[list[tuple[np.ndarray, np.ndarray]], Any]:
+        """The bootstrap's draws of (levels VAR coefficients, residual covariance) and its report: each series rebuilt
+        from the estimated VECM with errors drawn as ``setting`` says, re-estimated with the same rank."""
+        from .bootstrap import default_block_length, resample_errors, run_draws
+
+        if setting.kind not in ("residual", "wild", "block", "parametric"):
+            raise SpecificationError(f"a VECM's bootstrap is residual, wild, block or parametric, not {setting.kind}: resampling "
+                                     "observations would not give a cointegrated series")
+        if setting.design != "recursive":
+            raise SpecificationError("a VECM's bootstrap rebuilds the series from the estimated VECM (design='recursive')")
+        if setting.bias_correct:
+            raise SpecificationError("Kilian's bias correction is for VARs; a VECM's bootstrap has none")
+        r, spec = self.results, self.spec
+        U = np.asarray(r.resid)
+        sigma = np.asarray(r.sigma_u)
+        det = self._deterministic()
+        rng = make_rng(setting.seed)
+        length = (setting.block_length or default_block_length(len(U))) if setting.kind == "block" else None
+
+        def inputs(n: int) -> list[np.ndarray]:
+            return [self._simulate(resample_errors(U, setting, rng, sigma, length), det) for _ in range(n)]
+
+        K, rank = len(self.variables), self.rank
+        args = (getattr(r.model, "exog", None), getattr(r.model, "exog_coint", None), spec.lags, rank, spec.deterministic,
+                spec.seasons, spec.first_season)
+        got, report = run_draws(setting, _vecm_chunk, args, inputs, explosive=lambda out: _max_root(out[0]) > 1 + 1e-6,
+                                block_length=length)
+        kept = sum(_unit_roots(A) == K - rank for A, _ in got)
+        return got, replace(report, rank=rank, rank_kept=int(kept))
+
 
     def _responses(self, A: np.ndarray, sigma: np.ndarray, periods: int, orthogonal: bool, cumulative: bool) -> np.ndarray:
         phi = _ma(A, periods)
@@ -716,3 +760,39 @@ class FittedVECM(BackendResult):
 
 
 register("models", VECM)
+
+
+def _vecm_chunk(exog: Any, exog_coint: Any, lags: int, rank: int, deterministic: str, seasons: int, first_season: int,
+                levels: Any) -> list[Any]:
+    """The VECM re-estimated on each bootstrap series ``levels`` with the rank, lags and deterministic terms held:
+    (levels VAR coefficients, residual covariance) each, or the error's message."""
+    vecm = require("statsmodels.tsa.vector_ar.vecm")
+    out: list[Any] = []
+    for Y in levels:
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                res = vecm.VECM(Y, exog=exog, exog_coint=exog_coint, k_ar_diff=lags, coint_rank=rank, deterministic=deterministic,
+                                seasons=seasons, first_season=first_season).fit()
+            A, S = np.asarray(res.var_rep), np.asarray(res.sigma_u)
+            if not (np.all(np.isfinite(A)) and np.all(np.isfinite(S))):
+                raise FloatingPointError("the estimates are not finite")
+            out.append((A, S))
+        except Exception as exc:  # noqa: BLE001 - a failed draw is counted and replaced, not fatal
+            out.append(f"{type(exc).__name__}: {exc}")
+    return out
+
+
+def _moduli(A: np.ndarray) -> np.ndarray:
+    from .var import _companion_eigenvalues
+
+    return np.abs(_companion_eigenvalues(A))
+
+
+def _max_root(A: np.ndarray) -> float:
+    return float(_moduli(A)[0])
+
+
+def _unit_roots(A: np.ndarray, tol: float = 1e-6) -> int:
+    """How many of the levels VAR's companion roots are one (to ``tol``): K - rank for a VECM of rank ``rank``."""
+    return int((np.abs(_moduli(A) - 1) < tol).sum())
