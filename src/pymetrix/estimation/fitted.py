@@ -330,6 +330,24 @@ class FittedEquation(BackendResult):
         frame["actual"] = self._over(data, evaluate(self.equation.lhs, data.lagged)).reindex(frame.index)
         return Dataset(frame, data.axes)
 
+    @api()
+    def bootstrap(self, kind: Any = "pairs", draws: int = 999, seed: int | None = 0, alpha: float = 0.05) -> Any:
+        """Bootstrap intervals and standard errors for the coefficients of a linear OLS fit, beside its analytic ones:
+        a table of the estimates, their standard errors, the bootstrap standard errors and percentile, Hall's and
+        studentized (bootstrap-t) intervals at ``1 - alpha``, with the bootstrap's report (``.bootstrap``).
+
+        ``kind`` is a ``Bootstrap(...)`` or one of: ``"pairs"`` (rows drawn with replacement, regressand and regressors
+        together: valid under heteroskedasticity; with ``block_length``, blocks of rows for time series),
+        ``"residual"`` (fixed design, the centred residuals drawn with replacement: iid errors), ``"wild"`` (fixed
+        design, each residual times a Rademacher, Mammen or normal multiplier: heteroskedasticity of unknown form) and
+        ``"block"`` (fixed design, blocks of consecutive residuals: dependent errors in time series). Each draw is
+        re-estimated with the fit's own covariance (classic, White, HC or HAC), which the bootstrap-t uses. ``draws``
+        and ``seed`` fill a ``Bootstrap`` whose own are None. For OLS without weights, restrictions, absorbed fixed
+        effects or clustered errors (see ``pymetrix.bootstrap``)."""
+        from ..bootstrap import bootstrap_equation
+
+        return bootstrap_equation(self, kind, draws, seed, alpha)
+
     # tests
 
     @api()
