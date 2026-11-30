@@ -1471,6 +1471,8 @@ gdp = read_vintages("GDPC1")                  # every ALFRED vintage (needs FRED
 revision_analysis(gdp.transform("400*dlog"))  # revisions by release; Mankiw-Shapiro news and noise tests
 bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2015Q1", "2019Q4"),
                       vintages={"gdpc1": gdp})  # real time: each day's vintage, recorded in bt.nowcasts["vintage"]
+first = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2015Q1", "2019Q4"),
+                         vintages={"gdpc1": gdp}, outturn="first")  # scored against each quarter's first release
 
 panel = apply_tcodes(panel, read_tcodes("fred-md.csv"))   # FRED-MD transformation codes 1-7
 ```
@@ -1484,7 +1486,16 @@ deviations); a bridge equation's or MIDAS model's `mask` leaves those quarters o
 `ReleaseCalendar.from_lags` reproduces the lags exactly). `read_vintages` reads ALFRED through FRED's web service
 (`realtime_start`, `realtime_end`, `output_type=1`), and a `VintageTable` gives each period's first, k-th and latest
 release; with `vintages=` a backtest uses on each day the vintage in force then, recomputing series derived from
-it, so the evaluation is in real time (errors are still measured against the latest data).
+it, so the evaluation is in real time. The errors are measured against the latest data unless `outturn="first"` (or
+a release number k) scores them against each quarter's first (or k-th) release: from the target's own vintage table,
+or, for a target derived from quarterly series with vintages (`gy = 400*dlog(gdpc1)`), the target recomputed in each
+of their vintages; a quarter without that release is not scored.
+
+In the app: **Masked periods** under Advanced in the bridge, MIDAS and factor model dialogs; **Estimate → Mixed
+frequency → Vintages from ALFRED…** (`read_vintages`; the FRED API key from `FRED_API_KEY` or File → Browse series…,
+never in the step's code), **Revision analysis…** (`revision_analysis`, also Next ▸ from a vintage table) and
+**Release calendar from a table…** (`ReleaseCalendar.from_table`); **Data → Transform → Apply transformation codes…**
+(`apply_tcodes`, from series=code pairs or a FRED-MD file).
 
 `nowcast_refresh` runs the models headless from a TOML or JSON specification and appends the day's nowcasts, bands
 and news to a store; `pymetrix-nowcast refresh nowcast.toml --store nowcasts.csv --report nowcast.md` does the same
@@ -1583,8 +1594,8 @@ kept. Inside `nowcast_backtest` the choice is made again at each estimation; `bt
 `weekly_to_monthly(weekly, when=day)` gives each complete month's mean up to the ragged edge and a month-to-date
 series (`claims_mtd`: each month's weeks up to the day of the month of the latest week known, so it means the same in
 every month), using only what was published by `when` (publication lags or a release calendar).
-`nowcast_backtest(..., weekly=weekly)` does this on each day of the backtest and puts the series beside the monthly
-data.
+`nowcast_backtest(..., weekly=weekly)` and `nowcast_tracking(..., weekly=weekly)` do this on each day and put the
+series beside the monthly data.
 
 **The mixed-frequency BVAR** (Schorfheide and Song 2015) is a monthly VAR in which each quarterly variable has
 unobserved months that average to its figures (`aggregation="mean"`, or `"growth"` with Mariano and Murasawa's
@@ -1594,6 +1605,10 @@ their distribution given the data and the coefficients, with the quarterly avera
 `nowcast_density()` and `predictive_draws()` give the quarter to come; `monthly("gy")` the monthly path it infers.
 The same `seed` gives the same draws; `nowcast(low, high)` on newer data keeps the parameter draws and draws the
 months again.
+
+In the app, Estimate → Mixed frequency has **Quantile bridge equation (growth at risk)…** (Next ▸ **Quantile nowcast
+and growth at risk…** and **Nowcast backtest by release day…**), **Targeted predictors…**, **Mixed-frequency BVAR…**
+and **Weekly to monthly…**; each records the call above, so its code replays the step.
 
 Known gaps: [Nowcasting](known-gaps.md#nowcasting).
 **Estimate → Mixed frequency → Bridge equation…** and **Estimate → Mixed frequency → Dynamic factor model (nowcasting)…** in the app,

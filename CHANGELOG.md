@@ -4,6 +4,23 @@
 
 ### New
 
+- **Dialogs for the newer nowcasting tools; real-time backtests scored against a chosen release.** Estimate → Mixed
+  frequency gains Quantile bridge equation (growth at risk)…, Quantile nowcast and growth at risk…, Targeted
+  predictors…, Mixed-frequency BVAR…, Weekly to monthly…, Vintages from ALFRED… (FRED API key: `FRED_API_KEY` or File →
+  Browse series…, never in the step's code), Revision analysis… and Release calendar from a table…; Data → Transform
+  gains Apply transformation codes…. Each records the API call (`QuantileBridge(...).fit`, `nowcast_quantiles`,
+  `TargetedPredictors(...).fit`, `MixedFrequencyBVAR(...).fit`, `weekly_to_monthly`, `read_vintages`,
+  `revision_analysis`, `ReleaseCalendar.from_table`, `apply_tcodes`), so its code replayed gives the same result
+  (tested for each); Next ▸ from a quantile bridge to its nowcast and to Nowcast backtest by release day (which now
+  takes quantile bridges and targeted predictors), from targeted predictors to the backtest, and from a vintage table
+  to Revision analysis; display names and icons for the results. The bridge equation and MIDAS dialogs have Masked
+  periods under Advanced, worded as the factor model's (a new last field each). `nowcast_backtest(..., outturn=)`
+  (a new last argument) scores a real-time backtest against `"latest"` (the data given, the default, unchanged),
+  `"first"` or the k-th release from the vintages: the target's own table, or a target derived from quarterly series
+  with vintages (`derive(gy="400*dlog(y)")`) recomputed in each of their vintages; checked by hand on crafted
+  vintages. `nowcast_tracking(..., weekly=)` (a new last argument) makes weekly and daily series monthly on each day,
+  as the backtest does; each day's data equal `weekly_to_monthly` on that day (tested).
+
 - **Bootstrap bands for VARs and VECMs (`Bootstrap`, `bootstrap=`).** One settings object for the bands' draws,
   accepted by `FittedVAR.irf`, `girf`, `fevd` and `historical_decomposition` and `FittedVECM.irf`:
   `Bootstrap(kind="residual" | "wild" | "block" | "parametric" | "pairs", draws=, block_length=, wild_dist="rademacher" |
@@ -69,7 +86,7 @@
   monthly VAR with the quarterly variables' months unknown, the Minnesota prior of `pymetrix.bvar` (fixed, or chosen
   by the marginal likelihood) and a Gibbs sampler whose simulation smoother imposes the quarterly averages exactly;
   `nowcast`, `nowcast_density` and `predictive_draws`. `nowcast_backtest` takes a new last argument, `weekly`, and
-  `NowcastBacktest` a new last field, `densities`; nothing else changes. Code only (no dialogs yet); the task page
+  `NowcastBacktest` a new last field, `densities`; nothing else changes. Dialogs: see above; the task page
   "Nowcast GDP" has a growth-at-risk section.
 
 - **Specification sensitivity (`specification_grid`).** Does a result survive another sample, lag order,
