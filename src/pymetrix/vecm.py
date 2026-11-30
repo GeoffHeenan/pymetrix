@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from .results import BackendResult
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from ._serial import to_jsonable
 from ._capture import data_fingerprint, records_warnings, with_effective_sample
@@ -555,10 +555,11 @@ class FittedVECM(BackendResult):
     def impact(self) -> np.ndarray:
         return _impact(self.identification, np.asarray(self.results.sigma_u), self.coefs, self.variables)
 
-    @api()
-    def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int = 0, alpha: float = 0.05,
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int = 0, coverage: float = 0.95,
             seed: int = 0, bootstrap: Any = None, **_: Any) -> IRF:
-        """Impulse responses of the levels, with ``draws`` bootstrap replications for (1 - alpha) percentile bands.
+        """Impulse responses of the levels, with ``draws`` bootstrap replications for (``coverage``) percentile bands.
 
         The bootstrap resamples the centred residuals, builds each series again from the estimated VECM (its
         cointegrating relations, adjustment, short-run, deterministic and exogenous terms) from the first lags + 1
@@ -567,6 +568,7 @@ class FittedVECM(BackendResult):
         or ``draws`` says) chooses how the residuals are drawn, as Cavaliere, Rahbek and Taylor's bootstrap of a VECM
         with its rank held; ``irf.bootstrap`` reports the draws used, the failures and whether every draw kept the
         rank."""
+        alpha = complement(coverage)
         from .bootstrap import interval, provenance_with, resolve
 
         values = self._responses(self.coefs, np.asarray(self.results.sigma_u), periods, orthogonal, cumulative)
@@ -699,9 +701,11 @@ class FittedVECM(BackendResult):
         contributions = np.cumsum(theta**2, axis=0)
         return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, self.variables, _scheme_label(self.identification))
 
-    @api()
-    def forecast(self, data: Dataset, span: tuple[Any, Any], alpha: float = 0.05, dynamic: bool = True) -> Dataset:
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:
         """Forecasts of the levels from the end of the estimation sample (statsmodels ``predict``)."""
+        alpha = complement(coverage)
         from .data import Dataset
         from .estimation.design import instrument_series
         from .metadata import DatasetMeta
@@ -799,3 +803,7 @@ def _max_root(A: np.ndarray) -> float:
 def _unit_roots(A: np.ndarray, tol: float = 1e-6) -> int:
     """How many of the levels VAR's companion roots are one (to ``tol``): K - rank for a VECM of rank ``rank``."""
     return int((np.abs(_moduli(A) - 1) < tol).sum())
+
+
+renamed_call("pymetrix:fitted_vecm.irf", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_vecm.forecast", 1, alpha=("coverage", complement))

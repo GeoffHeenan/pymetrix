@@ -41,7 +41,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from .adapters import require
 from .errors import SpecificationError
 from .forms import Widget
@@ -520,10 +520,12 @@ class FittedTransferFunction(BackendResult):
         return Table.from_frame(frame, title="Effect path", notes=(f"After the sample ({self.data.index[-1]}): forecast periods, "
                                                                    "the inputs extended (dates are known in advance).",))
 
-    @api()
-    def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, alpha: float = 0.05, horizon: int | None = None) -> Any:
-        """Forecasts after the sample with standard errors and a (1 - alpha) interval; the interventions' effects
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, horizon: int | None = None) -> Any:
+        """Forecasts after the sample with standard errors and a (``coverage``) interval; the interventions' effects
         carry on as they unwind (``effect`` column), and ``counterfactual`` is the forecast without them."""
+        alpha = complement(coverage)
         from .arima import _forecast_dataset, _forecast_periods
 
         last = self.data.index[-1]
@@ -561,3 +563,6 @@ class FittedTransferFunction(BackendResult):
 
     def __repr__(self) -> str:
         return f"<FittedTransferFunction {self.spec.describe()} for {self.dependent}, {len(self.data)} observations>"
+
+
+renamed_call("pymetrix:fitted_transfer_function.forecast", 1, alpha=("coverage", complement))

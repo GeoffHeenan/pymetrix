@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .registry import Command, Widget, command
+from .._api import complement
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -79,8 +80,10 @@ class FitLocalProjection(Command):
                                        help="external instruments for the shock (LP-IV); empty = none")] = ""
     smooth: Annotated[bool, Widget("checkbox", advanced=True,
                                    help="a smooth response: a penalised spline in the horizon, the penalty by cross-validation")] = False
-    alpha: Annotated[float, Widget("number", min=0.01, max=0.5, step=0.01, advanced=True,
-                                   help="1 - the wide bands' coverage, e.g. 0.1 for 90% (68% bands are drawn too)")] = 0.1
+    schema_version: ClassVar[int] = 2  # 2: alpha became coverage (1 - alpha)
+
+    coverage: Annotated[float, Widget("number", min=0.5, max=0.99, step=0.01, advanced=True,
+                                      help="the wide bands' coverage, e.g. 0.9 for 90% (68% bands are drawn too)")] = 0.9
     penalty: Annotated[float | None, Widget("number", min=0.0, max=1e8, step=1, advanced=True, show_if=("smooth", (True,)),
                                             help="the smoothing penalty; empty = by cross-validation")] = None
     order: Annotated[int, Widget("number", min=1, max=4, advanced=True, show_if=("smooth", (True,)),
@@ -144,7 +147,7 @@ class FitLocalProjection(Command):
         from ..codec import Ref
 
         call = "pymetrix:local_projection.fit_smooth" if self.smooth else "pymetrix:local_projection.fit"
-        changed = (("alpha", 0.1), ("penalty", None), ("order", 2), ("folds", 5)) if self.smooth else (("alpha", 0.1),)
+        changed = (("coverage", 0.9), ("penalty", None), ("order", 2), ("folds", 5)) if self.smooth else (("coverage", 0.9),)
         extra = {k: getattr(self, k) for k, d in changed if getattr(self, k) != d}
         if not self.smooth and self._bootstrap() is not None:
             extra["bootstrap"] = self._bootstrap()
@@ -155,6 +158,9 @@ class FitLocalProjection(Command):
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:fit_local_projection", 1, alpha=("coverage", complement))
 
 
 @command(menu="Estimate/Growth at risk...")
@@ -176,8 +182,10 @@ class FitGrowthAtRisk(Command):
 
     topics: ClassVar[tuple[str, ...]] = ("growth-at-risk",)
 
+    schema_version: ClassVar[int] = 2  # 2: predictors became regressors
+
     growth: Annotated[str, Widget("text", help="the growth rate, e.g. dlog(gdp)*400")]
-    predictors: Annotated[str, Widget("series", depends_on="data", multiple=True, help="conditions at t: financial conditions, growth")]
+    regressors: Annotated[str, Widget("series", depends_on="data", multiple=True, help="conditions at t: financial conditions, growth")]
     data: Annotated[str, Widget("object", source="Dataset", help="the time-series dataset holding the growth series and predictors")] = "data"
     horizons: Annotated[str, Widget("text", help="horizons in periods, e.g. 1, 4: growth is averaged over the next h periods for each")] = "1, 4"
     start: Annotated[str, Widget("period", group="Sample")] = ""
@@ -201,10 +209,13 @@ class FitGrowthAtRisk(Command):
         span = (self.start or None, self.end or None) if self.start or self.end else None
         extra = {"quantiles": quantiles} if quantiles != [0.05, 0.25, 0.5, 0.75, 0.95] else {}
         return make_call("pymetrix:growth_at_risk", output=self.name, recorded_by=self.command_id, data=Ref(self.data),
-                         growth=self.growth, predictors=_names(self.predictors), horizons=horizons, span=span, **extra)
+                         growth=self.growth, regressors=_names(self.regressors), horizons=horizons, span=span, **extra)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:fit_growth_at_risk", 1, predictors="regressors")

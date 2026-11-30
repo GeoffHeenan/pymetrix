@@ -1,7 +1,7 @@
 """Generalised impulse responses of nonlinear models (Koop, Pesaran and Potter 1996), by simulation.
 
     tar = ThresholdAR("g", lags=2).fit(data)
-    r = tar.girf(size=(1, -1, 2), horizons=12, draws=400)   # each regime's histories: +1, -1 and +2 sd shocks
+    r = tar.girf(size=(1, -1, 2), periods=12, draws=400)   # each regime's histories: +1, -1 and +2 sd shocks
     r.summary(); r.differences(); r.plot()                   # by history group, and the high regime minus the low
     msvar.girf(shock="pi", history="2008Q4", regime="evolve")   # one date's history, regimes drawn from the chain
     msvar.girf(history=1, regime="fixed")                    # regime 1 held: the within-regime irf(regime=1)
@@ -47,6 +47,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import numpy as np
 import pandas as pd
 
+from ._api import renamed_arguments
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -384,15 +385,16 @@ def _start_regimes(sim: _Simulator, label: str, rows: np.ndarray, rng: np.random
     return np.minimum((rng.uniform(size=len(rows))[:, None] > np.cumsum(p, axis=1)).sum(axis=1), p.shape[1] - 1)
 
 
-def generalised_irf(sim: _Simulator, shock: Any = None, size: Any = 1.0, history: Any = "regimes", horizons: int = 20,
+@renamed_arguments(horizons="periods")
+def generalised_irf(sim: _Simulator, shock: Any = None, size: Any = 1.0, history: Any = "regimes", periods: int = 20,
                     draws: int = 500, seed: int = 0, regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> GeneralisedIRF:
     """The generalised responses of the model ``sim`` (see the module's notes)."""
     if regime not in ("evolve", "fixed"):
         raise SpecificationError(f"regime is 'evolve' (regimes move after the shock) or 'fixed' (held), not {regime!r}")
     if regime == "evolve" and sim.evolve_ok:
         raise SpecificationError(sim.evolve_ok)
-    if int(horizons) < 0 or int(draws) < 2:
-        raise SpecificationError("horizons must be 0 or more and draws at least 2")
+    if int(periods) < 0 or int(draws) < 2:
+        raise SpecificationError("periods must be 0 or more and draws at least 2")
     if bands and not 0 < coverage < 1:
         raise SpecificationError("coverage is between 0 and 1")
     if bands and sim.draws is None:
@@ -422,7 +424,7 @@ def generalised_irf(sim: _Simulator, shock: Any = None, size: Any = 1.0, history
     from .progress import report
 
     report(0.0, "Generalised impulse responses")
-    values = _responses(sim, sim.theta, groups, shocks, sizes, int(horizons), int(draws), int(seed), fixed)
+    values = _responses(sim, sim.theta, groups, shocks, sizes, int(periods), int(draws), int(seed), fixed)
     lower = upper = dlo = dhi = None
     if bands:
         subset = []
@@ -433,7 +435,7 @@ def generalised_irf(sim: _Simulator, shock: Any = None, size: Any = 1.0, history
         sims = []
         for b, th in enumerate(thetas):
             report((b + 1) / (len(thetas) + 1), "Generalised impulse responses: parameter draws")
-            sims.append(_responses(sim, th, subset, shocks, sizes, int(horizons), int(draws), int(seed) + 1 + b, fixed))
+            sims.append(_responses(sim, th, subset, shocks, sizes, int(periods), int(draws), int(seed) + 1 + b, fixed))
         stack = np.stack(sims)
         q = [(1 - coverage) / 2, (1 + coverage) / 2]
         lower, upper = np.quantile(stack, q, axis=0)

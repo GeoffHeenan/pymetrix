@@ -976,7 +976,7 @@ NumPy, pandas and SciPy are in the session namespace as `np`, `pd` and `sp`; scr
   - orthogonalised ADF regressions, entity by entity;
   - the ratio of each entity's long-run standard deviation to its short-run one, with Bartlett truncation at floor(3.21 T\~^(1/3));
   - one pooled regression, whose t-statistic is adjusted by the means and standard deviations of LLC's Table 2. The row is the first whose T\~ is at least T − p̄ − 1, as gretl does.
-- **`im_pesaran_shin`** (`ImPesaranShin(variable, lags="aic", trend="c"|"ct", replications=100_000, seed=0)`): W t-bar from the entities' ADF t-statistics, computed by statsmodels.
+- **`im_pesaran_shin`** (`ImPesaranShin(variable, lags="aic", trend="c"|"ct", draws=100_000, seed=0)`): W t-bar from the entities' ADF t-statistics, computed by statsmodels.
   - The null mean and variance of each t-statistic are **simulated** for that entity's own T and lag order: 100,000 seeded random walks, vectorised, and cached.
   - IPS's Table 3 is not used, because it covers only a grid of T values and recalling it is not checkable. Simulation handles unbalanced panels and any T.
   - The simulation standard error of W, about sqrt(N / replications), is reported alongside the statistic.
@@ -989,7 +989,7 @@ NumPy, pandas and SciPy are in the session namespace as `np`, `pd` and `sp`; scr
 
 ### Pesaran's CIPS (built 11 October 2026)
 
-- **`cips`** (`CIPS(variable, lags=0, trend="c"|"ct"|"n", truncated=False, replications=10_000, seed=0)`), native, for panels whose entities share a common factor. It needs a balanced panel.
+- **`cips`** (`CIPS(variable, lags=0, trend="c"|"ct"|"n", truncated=False, draws=10_000, seed=0)`), native, for panels whose entities share a common factor. It needs a balanced panel.
   - Each entity's ADF regression is augmented with the cross-section mean's lagged level and its current and lagged differences: Pesaran's CADF regression. CIPS is the average of the CADF t-statistics.
   - `truncated=True` gives CIPS\*, with each statistic clipped to Pesaran's bounds (equation 34).
 - **Critical values and p-value are simulated** for the panel's own N, T and lags: independent Gaussian random walks, vectorised over replications, seeded and cached.

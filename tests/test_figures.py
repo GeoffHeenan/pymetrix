@@ -1479,7 +1479,7 @@ def test_coefficient_plots_show_each_estimate_and_interval(data):
     from pymetrix.figures import Estimates
 
     short, long = _two_fits(data)
-    fig = coefficient_figure({"short": short, "long": long}, level=0.9)
+    fig = coefficient_figure({"short": short, "long": long}, alpha=0.1)
     layers = fig.panels[0].layers
     assert [type(l).__name__ + ":" + l.label for l in layers] == ["Estimates:short", "Estimates:long"]
     se = np.sqrt(np.diag(short.params.cov))  # an independent check: estimate ± z(0.95) × standard error
@@ -1499,8 +1499,8 @@ def test_coefficient_plots_show_each_estimate_and_interval(data):
     assert list(picked.panels[0].layers[0].estimate.index) == ["dlog(i)", "dlog(y)"]
     with pytest.raises(SpecificationError, match="none of x among"):
         coefficient_figure(long, terms=["x"])
-    with pytest.raises(SpecificationError, match="level is between 0 and 1"):
-        coefficient_figure(long, level=95)
+    with pytest.raises(SpecificationError, match="alpha is between 0 and 1"):
+        coefficient_figure(long, alpha=95)
     with pytest.raises(SpecificationError, match="has no estimates with intervals"):
         coefficient_figure(data)
     styled = fig.line("long", marker="s", color="C4")  # the markers style as a line
@@ -1572,11 +1572,11 @@ def test_the_coefficient_plot_dialog(data):
     s.objects["short"], s.objects["long"] = _two_fits(data)
     field = next(f for f in form_spec(CoefficientPlot) if f.name == "results")
     assert s.choices(field, {}) == ["long", "short"]
-    command = CoefficientPlot("short, long", terms="dlog(y), dlog(c)[-1]", level="90", title="Consumption")
+    command = CoefficientPlot("short, long", terms="dlog(y), dlog(c)[-1]", alpha="0.1", title="Consumption")
     assert command.validate(s) == []
     s.run(command)
     assert s.history[-1].code == ("coefficients = coefficient_figure({'short': short, 'long': long}, "
-                                  "terms=['dlog(y)', 'dlog(c)[-1]'], level=0.9, title='Consumption')")
+                                  "terms=['dlog(y)', 'dlog(c)[-1]'], alpha=0.1, title='Consumption')")
     ns = {"short": s["short"], "long": s["long"]}
     exec("from pymetrix import *\n" + s.history[-1].code, ns)  # replays as plain Python
     assert ns["coefficients"].png() == s["coefficients"].png()

@@ -19,7 +19,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, call_migration, renamed_arguments
+from ._api import api, call_migration, complement, renamed_arguments, renamed_call
 from ._capture import (
     _sample_fields,
     data_fingerprint,
@@ -872,10 +872,10 @@ class FittedVAR:
 
         return heteroskedasticity_svar(self, breaks)
 
-    @renamed_arguments(target="normalise_on")
-    @api(version=2)
+    @renamed_arguments(target="normalise_on", alpha=("coverage", complement))
+    @api(version=3)
     def proxy_svar(self, data: Dataset, instrument: str, normalise_on: str | None = None, periods: int = 20,
-                   scale: Literal["sd", "unit"] = "sd", draws: int = 500, block: int | None = None, alpha: float = 0.05,
+                   scale: Literal["sd", "unit"] = "sd", draws: int = 500, block: int | None = None, coverage: float = 0.95,
                    seed: int = 0) -> Any:
         """The shock of ``normalise_on`` (default: the VAR's first variable) identified by the external ``instrument``:
         its impact, responses with moving-block bootstrap bands, and the first stage (see ``pymetrix.proxy``). With
@@ -883,7 +883,7 @@ class FittedVAR:
         old name still works, with a DeprecationWarning.)"""
         from .proxy import proxy_svar
 
-        return proxy_svar(self, data, instrument, normalise_on, periods, scale, draws, block, alpha, seed)
+        return proxy_svar(self, data, instrument, normalise_on, periods, scale, draws, block, coverage, seed)
 
     def structural(self) -> Any:
         """Under A-B restrictions: A and B by maximum likelihood, with standard errors, the log likelihood and the
@@ -927,8 +927,9 @@ class FittedVAR:
         lower, upper = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
         return IRF(np.median(point, axis=0), self.variables, self.shocks, lower, upper, cumulative, f"{label} ({detail})", 1 - alpha)
 
-    @api()
-    def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int = 500, alpha: float = 0.05, seed: int = 0,
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int = 500, coverage: float = 0.95, seed: int = 0,
             bootstrap: Any = None) -> IRF:
         """Impulse responses to one-standard-deviation structural shocks (or unit reduced-form
         shocks with ``orthogonal=False``). Bands: parametric bootstrap with ``draws`` replications, or the bootstrap
@@ -937,6 +938,7 @@ class FittedVAR:
         Under sign restrictions: the median of the accepted rotations, with bands from a rotation for each
         bootstrap draw (or, with ``draws=0``, spanning the identified set at the estimates); with zero restrictions
         too, ARW's draws, importance-weighted and resampled."""
+        alpha = complement(coverage)
         if orthogonal and isinstance(self.identification, SignRestrictions):
             pairs, report = None, None
             if bootstrap is not None and self.identification.narrative:
@@ -956,13 +958,15 @@ class FittedVAR:
         shocks = self.shocks if orthogonal else self.variables
         return self._reported(IRF(values, self.variables, shocks, lower, upper, cumulative, label, 1 - alpha), report, alpha)
 
-    @api()
-    def girf(self, periods: int = 20, cumulative: bool = False, draws: int = 500, alpha: float = 0.05, seed: int = 0,
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def girf(self, periods: int = 20, cumulative: bool = False, draws: int = 500, coverage: float = 0.95, seed: int = 0,
              bootstrap: Any = None) -> IRF:
         """Generalised impulse responses (Pesaran and Shin 1998; Koop, Pesaran and Potter 1996): the response to a
         one-standard-deviation shock in each equation, the other shocks at their expected values given it, so
         Phi_h Sigma e_j / sqrt(sigma_jj). Invariant to the ordering; shock j's response is the Cholesky response with
         variable j first. The shocks are correlated, so there is no variance decomposition. Bands as ``irf``'s."""
+        alpha = complement(coverage)
         values = self._generalised(self.coefs, self.estimate.sigma, periods, cumulative)
         lower = upper = None
         got, report, setting = self._boot_draws(bootstrap, draws, seed)
@@ -1036,11 +1040,13 @@ class FittedVAR:
             else:
                 yield _lag_matrices(est.B, d, K, p), est.sigma
 
-    @api()
-    def fevd(self, periods: int = 20, bootstrap: Any = None, alpha: float = 0.05) -> FEVD:
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def fevd(self, periods: int = 20, bootstrap: Any = None, coverage: float = 0.95) -> FEVD:
         """Forecast-error variance decomposition under the current identification. With ``bootstrap`` (a
-        ``Bootstrap(...)`` or a kind's name, 500 draws unless it says), ``1 - alpha`` bands for each share: quantiles
+        ``Bootstrap(...)`` or a kind's name, 500 draws unless it says), ``coverage`` bands for each share: quantiles
         of the shares over the re-estimated VARs (point identification only)."""
+        alpha = complement(coverage)
         theta = _ma(self.coefs, periods - 1) @ self.impact()
         contributions = np.cumsum(theta**2, axis=0)  # (h, variable, shock)
         shares = contributions / contributions.sum(axis=2, keepdims=True)
@@ -1061,9 +1067,11 @@ class FittedVAR:
         result = replace(result, lower=lower, upper=upper, coverage=1 - alpha, band_source=f"{report.succeeded} draws of the {report.procedure}")
         return self._reported(result, report, alpha)
 
-    @api()
-    def forecast(self, data: Dataset, span: tuple[Any, Any], alpha: float = 0.05, dynamic: bool = True) -> Dataset:
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:
         """Dynamic forecasts from the period before ``span``; intervals reflect shock uncertainty only."""
+        alpha = complement(coverage)
         from .data import Dataset
         from .estimation.design import instrument_series
         from .metadata import DatasetMeta
@@ -1095,8 +1103,9 @@ class FittedVAR:
         meta = DatasetMeta(title=f"VAR({p}) forecast", description="Intervals reflect shock uncertainty only, not parameter uncertainty.")
         return Dataset(pd.DataFrame(cols, index=periods), data.axes, meta=meta)
 
-    @api()
-    def conditional_forecast(self, data: Dataset, span: tuple[Any, Any], conditions: Mapping[str, Any], alpha: float = 0.05,
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def conditional_forecast(self, data: Dataset, span: tuple[Any, Any], conditions: Mapping[str, Any], coverage: float = 0.95,
                              draws: int | None = None, seed: int = 0, shocks: Sequence[str] | None = None,
                              shock_conditions: Mapping[str, Any] | None = None) -> Dataset:
         """Forecasts given conditions on some variables: exact paths (Waggoner and Zha 1999) or ranges, met by all the
@@ -1115,8 +1124,9 @@ class FittedVAR:
         Exact conditions alone give the closed form: columns ``<v>``, ``<v>_se``, ``<v>_lower``, ``<v>_upper``
         (mean +/- z se); conditioned values have no uncertainty. With a range, the forecast is simulated (``draws``
         paths, default 5,000, with ``seed``; see ``pymetrix.var_conditions``) and the columns are the mean, sd,
-        median and the ``1 - alpha`` quantile interval; every draw meets every bound. Intervals reflect the shocks,
+        median and the ``coverage`` quantile interval; every draw meets every bound. Intervals reflect the shocks,
         not parameter uncertainty (a Bayesian VAR's include that)."""
+        alpha = complement(coverage)
         from . import var_conditions as vc
         from .data import Dataset
         from .metadata import DatasetMeta
@@ -1212,8 +1222,9 @@ class FittedVAR:
             D.append(terms)
         return periods, D, history
 
-    @api()
-    def historical_decomposition(self, draws: int = 0, alpha: float = 0.05, seed: int = 0, bootstrap: Any = None) -> Any:
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def historical_decomposition(self, draws: int = 0, coverage: float = 0.95, seed: int = 0, bootstrap: Any = None) -> Any:
         """Each variable over the estimation sample, split into the contributions of the identified structural shocks
         and the baseline: the path from the first observations and the deterministic and exogenous terms, with no
         shocks. The parts add up to the data exactly.
@@ -1224,7 +1235,7 @@ class FittedVAR:
         ``Decomposition``: ``contributions[variable]`` (periods x shocks), ``deviations`` (the data less the
         baseline), ``baseline`` and ``shocks``; ``plot()`` draws the contributions as stacked bars.
 
-        With ``draws``, ``1 - alpha`` bands for each contribution, pointwise quantiles over the decompositions of the
+        With ``draws``, ``coverage`` bands for each contribution, pointwise quantiles over the decompositions of the
         data under each draw: a Bayesian VAR's posterior draws (each with its own coefficients, residuals, baseline and
         impact matrix: under sign or zero and sign restrictions, a rotation accepted for that draw), under sign
         restrictions the identified set at the estimates (``draws`` accepted rotations), or for a point-identified
@@ -1233,6 +1244,7 @@ class FittedVAR:
         the data. The point decomposition is unchanged (at a BVAR's posterior mean); ``lower``, ``median`` and
         ``upper`` hold the bands, ``bands_table()`` and ``plot_bands()`` show them. A point-identified VAR's
         ``bootstrap`` (a ``Bootstrap(...)`` or a kind's name) chooses another bootstrap than the parametric one."""
+        alpha = complement(coverage)
         a, K = self.arrays, len(self.variables)
         d = len(a.d_names)
         A, Bd = self.coefs, self.estimate.B[:d]
@@ -1511,6 +1523,10 @@ class IRF:
                     cols[f"{r} <- {s} upper"] = self.upper[:, i, k]  # type: ignore[index]
         return pd.DataFrame(cols, index=pd.RangeIndex(len(self.values), name="horizon"))
 
+    def summary(self) -> Table:
+        """The responses as a table, as ``table()`` gives them (every shock): what every result answers."""
+        return self.table()
+
     def table(self, shock: str | None = None) -> Table:
         shocks = [shock] if shock else list(self.shocks)
         rows_h = _horizon_rows(len(self.values))
@@ -1585,6 +1601,10 @@ class FEVD:
                  "The point shares add up to 100 at each horizon; the bands' ends do not"]
         return Table.from_frame(frame, title=f"Variance decomposition (%): {variable}, bands", notes=notes)
 
+    def summary(self) -> Table:
+        """The decomposition as a table, as ``table()`` gives it: what every result answers."""
+        return self.table()
+
     def table(self, variable: str | None = None) -> Table:
         variables = [variable] if variable else list(self.variables)
         rows_h = [h for h in _horizon_rows(len(self.values) + 1) if h >= 1]
@@ -1622,3 +1642,12 @@ def _proxy_svar_normalise_on(arguments: dict[str, Any]) -> dict[str, Any]:  # ve
 
 
 register("models", VAR)
+
+
+renamed_call("pymetrix:fitted_var.irf", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_var.fevd", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_var.girf", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_var.historical_decomposition", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_var.proxy_svar", 2, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_var.conditional_forecast", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_var.forecast", 1, alpha=("coverage", complement))

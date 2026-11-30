@@ -30,7 +30,7 @@ from scipy import linalg, optimize, special
 
 from pymetrix._lazy import stats
 
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from ._capture import _sample_fields, data_fingerprint
 from ._random import generator as make_rng
 from ._serial import to_jsonable
@@ -548,13 +548,15 @@ class FittedBVAR(FittedVAR):
     def __repr__(self) -> str:
         return f"<FittedBVAR BVAR({self.lags}) in {', '.join(self.variables)}; {self.provenance.nobs if self.provenance else '?'} observations>"
 
-    @api()
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
     def irf(self, periods: int = 20, orthogonal: bool = True, cumulative: bool = False, draws: int | None = None,
-            alpha: float = 0.05, seed: int = 0) -> IRF:
-        """Posterior median responses with ``1 - alpha`` credible bands, from the posterior draws (all, or the
+            coverage: float = 0.95, seed: int = 0) -> IRF:
+        """Posterior median responses with ``coverage`` credible bands, from the posterior draws (all, or the
         first ``draws``; 0 for the responses at the posterior mean without bands). Under sign restrictions, one
         accepted rotation for each posterior draw; with zero restrictions too, ARW's draws, importance-weighted and
         resampled (see ``pymetrix.zerosign``)."""
+        alpha = complement(coverage)
         from .var import SignRestrictions
 
         if orthogonal and isinstance(self.identification, SignRestrictions):
@@ -591,11 +593,13 @@ class FittedBVAR(FittedVAR):
         """Variance decomposition at the posterior mean."""
         return super().fevd(periods)
 
-    @api()
-    def forecast(self, data: Dataset, span: tuple[Any, Any], alpha: float = 0.05, dynamic: bool = True, draws: int | None = None,
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True, draws: int | None = None,
                  seed: int = 0) -> Dataset:
         """Forecasts from the predictive distribution: each posterior draw simulates a path with its own shocks,
-        so the intervals include parameter uncertainty. Columns: mean, sd, median and the ``1 - alpha`` interval."""
+        so the intervals include parameter uncertainty. Columns: mean, sd, median and the ``coverage`` interval."""
+        alpha = complement(coverage)
         from .data import Dataset
         from .metadata import DatasetMeta
 
@@ -606,8 +610,9 @@ class FittedBVAR(FittedVAR):
             title=f"Bayesian VAR({self.lags}) forecast",
             description=f"Predictive mean and {1 - alpha:.0%} interval from {len(paths)} posterior draws, including parameter uncertainty."))
 
-    @api()
-    def conditional_forecast(self, data: Dataset, span: tuple[Any, Any], conditions: Mapping[str, Any], alpha: float = 0.05,
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def conditional_forecast(self, data: Dataset, span: tuple[Any, Any], conditions: Mapping[str, Any], coverage: float = 0.95,
                              draws: int | None = None, seed: int = 0, shocks: Sequence[str] | None = None,
                              shock_conditions: Mapping[str, Any] | None = None, update_posterior: bool = False) -> Dataset:
         """Forecasts given conditions on some variables, from the predictive distribution: for each posterior draw, a
@@ -622,6 +627,7 @@ class FittedBVAR(FittedVAR):
         (the path treated as extra observations under the same prior and hyperparameters), so the conditions also
         inform the parameters; it needs every shock free to move (``shocks=None``, no ``shock_conditions``), keeps
         ``draws`` iterations (default: as many as the posterior draws) after 200 of burn-in, and is slower."""
+        alpha = complement(coverage)
         from . import var_conditions as vc
         from .metadata import DatasetMeta
         from .var import SignRestrictions, _conditional_moments, _impact, _point_path
@@ -746,3 +752,8 @@ class FittedBVAR(FittedVAR):
                 paths[n, i] = y
                 hist.append(y)
         return periods, paths
+
+
+renamed_call("pymetrix:fitted_bvar.irf", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_bvar.conditional_forecast", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:fitted_bvar.forecast", 1, alpha=("coverage", complement))

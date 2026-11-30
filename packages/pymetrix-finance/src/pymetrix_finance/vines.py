@@ -27,7 +27,7 @@ absolute empirical Kendall's tau between the conditional pseudo-observations of 
 root with the largest sum of |tau|; D-vines: the order that maximises the sum of |tau| along the path, exactly by
 dynamic programming up to 12 series, otherwise greedily). Each edge's family is the one of lowest AIC (or BIC) among
 those that fit the sign of its Kendall's tau (independence included), optionally after an independence test
-(Genest and Favre 2007: the copula is independence when |tau| is not significant at ``level``). Above a truncation
+(Genest and Favre 2007: the copula is independence when |tau| is not significant at ``alpha``). Above a truncation
 level every pair copula is independence and the trees are any that satisfy the proximity condition.
 
 **Estimation** is sequential, tree by tree: each pair copula by maximum likelihood on the pseudo-observations of
@@ -60,7 +60,7 @@ from scipy import optimize
 from scipy import stats as sps
 
 from pymetrix.errors import SpecificationError
-from pymetrix.extension import api, plugin_context, random_number_generator
+from pymetrix.extension import api, call_migration, plugin_context, random_number_generator, renamed_arguments
 from pymetrix.output import Table
 from . import PLUGIN
 from .copulas import (ARCH, EXTRA_2, MARGINS, ROTATABLE_2, Margin, _prepare, _quiet, _se_from, copula_h, copula_hinv,
@@ -695,24 +695,25 @@ def refit(u: np.ndarray, trees: Sequence[Sequence[Edge]], method: str = "sequent
     return refine_joint(u, out) if method == "joint" else out
 
 
+@renamed_arguments(n_boot="draws")
 @_quiet
-def vine_gof_test(u: np.ndarray, trees: Sequence[Sequence[Edge]], n_boot: int = 100, seed: int | None = 0,
+def vine_gof_test(u: np.ndarray, trees: Sequence[Sequence[Edge]], draws: int = 100, seed: int | None = 0,
                   method: str = "sequential") -> dict[str, float]:
     """The ECP2 statistic of the vine ``trees`` fitted to pseudo-observations ``u``, with a parametric bootstrap
     p-value that refits the vine: each sample drawn from the fitted vine, made pseudo-observations, its parameters
     re-estimated on the same structure and families (as the vine was: ``sequential`` or ``joint``), and its statistic
     computed with its own fit; p = (#{S_b >= S} + 1/2) / (B + 1). (VineCopula's own ECP2 p-value resamples the data
     with the parameters fixed; the parametric bootstrap here accounts for their estimation.)"""
-    if n_boot < 1:
+    if draws < 1:
         raise SpecificationError("the goodness-of-fit bootstrap needs at least one sample")
     n, d = u.shape
     stat = vine_gof_statistic(u, trees)
     rng = random_number_generator(seed)
-    boot = np.empty(int(n_boot))
-    for b in range(int(n_boot)):
+    boot = np.empty(int(draws))
+    for b in range(int(draws)):
         Ub = pseudo_observations(simulate_vine(trees, d, n, rng))
         boot[b] = vine_gof_statistic(Ub, refit(Ub, trees, method))
-    return {"statistic": stat, "pvalue": float((np.sum(boot >= stat) + 0.5) / (n_boot + 1)), "n_boot": float(n_boot)}
+    return {"statistic": stat, "pvalue": float((np.sum(boot >= stat) + 0.5) / (draws + 1)), "n_boot": float(draws)}
 
 
 # -- the fitted vine ---------------------------------------------------------------------------------------------------
@@ -803,13 +804,14 @@ class FittedVine:
         if the vine is right."""
         return rosenblatt(self.u if u is None else np.atleast_2d(np.asarray(u, float)), self.trees)
 
-    def goodness_of_fit(self, n_boot: int = 100, seed: int | None = 0) -> dict[str, float]:
+    @renamed_arguments(n_boot="draws")
+    def goodness_of_fit(self, draws: int = 100, seed: int | None = 0) -> dict[str, float]:
         """The Rosenblatt-transform test of the vine (VineCopula's ECP2 Cramer-von Mises statistic) with a parametric
         bootstrap p-value that refits the vine's parameters on each sample (structure and families kept), on the
         pseudo-observations whatever the margins (refitted there first when the margins are parametric)."""
         U = pseudo_observations(self.residuals)
         trees = self.trees if self.margins == "empirical" else refit(U, self.trees, self.method)
-        return vine_gof_test(U, trees, n_boot, seed, self.method)
+        return vine_gof_test(U, trees, draws, seed, self.method)
 
     def tau_matrix(self, n: int = 20_000, seed: int | None = 0) -> np.ndarray:
         """Kendall's tau between every two series, from ``n`` draws (the first tree's pairs exactly)."""
@@ -932,14 +934,15 @@ def fit_vine(u: np.ndarray, structure: str = "rvine", order: Sequence[int] | Non
 
 
 with plugin_context(PLUGIN):
-    @api("finance:vine_copula")
+    @renamed_arguments(n_boot="draws", level="alpha")
+    @api("finance:vine_copula", version=2)
     def vine_copula(data: Dataset, series: Sequence[str], structure: Literal["rvine", "cvine", "dvine"] = "rvine",
                     order: Sequence[str] | None = None, families: Sequence[str] | None = None,
-                    criterion: Literal["aic", "bic"] = "aic", indeptest: bool = False, level: float = 0.05,
+                    criterion: Literal["aic", "bic"] = "aic", indeptest: bool = False, alpha: float = 0.05,
                     trunc_level: int | None = None, method: Literal["sequential", "joint"] = "sequential",
                     garch: bool = False, dist: Literal["normal", "t"] | None = None,
                     margins: Literal["empirical", "normal", "t", "skewt"] = "empirical",
-                    matrix: Sequence[Sequence[int]] | None = None, gof: bool = False, n_boot: int = 100,
+                    matrix: Sequence[Sequence[int]] | None = None, gof: bool = False, draws: int = 100,
                     seed: int = 0) -> FittedVine:
         """A vine copula of the returns ``series``: an R-vine (or a C- or D-vine) whose trees are selected by
         Dissmann et al.'s maximum spanning trees of |Kendall's tau|, each pair copula's family by AIC or BIC among
@@ -947,7 +950,7 @@ with plugin_context(PLUGIN):
         ``joint``; ``order`` fixes a D-vine's path or a C-vine's roots, ``matrix`` an R-vine matrix (VineCopula's,
         variables numbered from 1); ``trunc_level`` makes the trees above it independence; ``families="all"`` adds
         BB6, BB8, Tawn and the rotated two-parameter families to those selected among. Margins as for ``copula``;
-        ``gof`` adds the Rosenblatt-transform goodness-of-fit test (``n_boot`` parametric bootstrap samples, each
+        ``gof`` adds the Rosenblatt-transform goodness-of-fit test (``draws`` parametric bootstrap samples, each
         refitted)."""
         series = [series] if isinstance(series, str) else list(series)
         if margins not in MARGINS:
@@ -968,13 +971,21 @@ with plugin_context(PLUGIN):
                 idx += [j for j in range(len(series)) if j not in idx]
         if matrix is not None:
             structure = "rvine"
-        trees = fit_vine(prep.u, structure, idx, matrix, families, criterion, indeptest, level, trunc_level, method)
+        trees = fit_vine(prep.u, structure, idx, matrix, families, criterion, indeptest, alpha, trunc_level, method)
         fit = FittedVine(tuple(series), structure, tuple(tuple(t) for t in trees), prep.u, prep.resid, prep.scale, prep.mean,
                          bool(garch), prep.frame.index, margins, method, criterion, trunc_level, prep.margin_fits,
                          prep.margin_loglike)
         if gof:
-            fit = replace(fit, gof_result=fit.goodness_of_fit(int(n_boot), seed))
+            fit = replace(fit, gof_result=fit.goodness_of_fit(int(draws), seed))
         return fit
+
+
+@call_migration("finance:vine_copula", 1)
+def _vine_copula_draws_alpha(arguments: dict[str, Any]) -> dict[str, Any]:  # version 2: n_boot became draws, level alpha
+    for old, new in (("n_boot", "draws"), ("level", "alpha")):
+        if old in arguments:
+            arguments[new] = arguments.pop(old)
+    return arguments
 
 
 __all__ = ["FittedVine", "vine_copula", "fit_vine", "pseudo_observations", "rosenblatt", "vine_gof_test"]

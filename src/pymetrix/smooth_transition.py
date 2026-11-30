@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize
 
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .forms import Widget
 from .output import Table
@@ -176,6 +176,16 @@ class FittedSmoothTransitionAR:
         """G(s_t) over the sample: the weight on the second regime in each period."""
         return pd.Series(transition(self.switch, self.gamma, self.c, self.scale, self.spec.transition), index=self.index, name="transition")
 
+    @property
+    def params(self) -> Any:
+        """The estimates as a ``PointEstimate``: both regimes' coefficients ("G = 0: constant", "G = 1: y[-1]", ...),
+        gamma and c, with their Gauss-Newton covariance."""
+        from .estimation.params import point
+
+        names = ["constant"] + [f"{self.dependent}[-{j}]" for j in range(1, self.spec.lags + 1)]
+        return point([f"G = 0: {n}" for n in names] + [f"G = 1: {n}" for n in names] + ["gamma", "c"],
+                     np.r_[self.phi1, self.phi2, self.gamma, self.c], self.cov)
+
     def summary(self) -> Table:
         k = len(self.phi1)
         names = ["constant"] + [f"{self.dependent}[-{j}]" for j in range(1, self.spec.lags + 1)]
@@ -217,9 +227,11 @@ class FittedSmoothTransitionAR:
             hist = np.column_stack([hist, new])
         return periods, paths[:, :, None]
 
-    @api()
-    def forecast(self, data: Dataset, span: tuple[Any, Any], alpha: float = 0.05, dynamic: bool = True, draws: int = 2000, seed: int = 0) -> Any:
-        """Forecasts by simulation: mean, sd and the 1 - alpha interval from the simulated quantiles."""
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True, draws: int = 2000, seed: int = 0) -> Any:
+        """Forecasts by simulation: mean, sd and the ``coverage`` interval from the simulated quantiles."""
+        alpha = complement(coverage)
         from .data import Dataset as _Dataset
 
         if not dynamic:
@@ -231,8 +243,9 @@ class FittedSmoothTransitionAR:
         frame["actual"] = data[self.dependent].reindex(periods).to_numpy(float)
         return _Dataset(frame, data.axes)
 
-    @api()
-    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", horizons: int = 20, draws: int = 500, seed: int = 0,
+    @renamed_arguments(horizons="periods")
+    @api(version=2)
+    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", periods: int = 20, draws: int = 500, seed: int = 0,
              regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:
         """Generalised impulse responses (Koop, Pesaran and Potter 1996), by simulation: E[y_(t+h) | shock, history] -
         E[y_(t+h) | history], averaged over each group of histories (``history``: "regimes", the default, for each
@@ -242,7 +255,7 @@ class FittedSmoothTransitionAR:
         draws of the parameters for ``coverage`` bands. See ``pymetrix.girf``."""
         from .girf import smooth_transition_ar, generalised_irf
 
-        return generalised_irf(smooth_transition_ar(self), shock, size, history, horizons, draws, seed, regime, bands, coverage)
+        return generalised_irf(smooth_transition_ar(self), shock, size, history, periods, draws, seed, regime, bands, coverage)
 
     def plot(self) -> Any:
         from .figures import Figure, Line, Panel, Scatter
@@ -264,3 +277,7 @@ class FittedSmoothTransitionAR:
 
     def __repr__(self) -> str:
         return f"<FittedSmoothTransitionAR {self.dependent}: {self.spec.transition}, gamma {self.gamma:.4g}, c {self.c:.4g}>"
+
+
+renamed_call("pymetrix:fitted_smooth_transition_ar.girf", 1, horizons="periods")
+renamed_call("pymetrix:fitted_smooth_transition_ar.forecast", 1, alpha=("coverage", complement))

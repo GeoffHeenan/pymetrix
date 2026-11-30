@@ -157,7 +157,7 @@ def test_the_removed_legacy_rule_says_so():
             call()
     s = Session()
     s.objects["data"] = data
-    saved = make_call("pymetrix:cointegrating_regression", output="old", data=Ref("data"), y="y", x=["a", "b"],
+    saved = make_call("pymetrix:cointegrating_regression", output="old", data=Ref("data"), outcome="y", regressors=["a", "b"],
                       method="dols", trend="c", bandwidth_rule="legacy")  # as the 0.1.0a20 dialog recorded it
     with pytest.raises(SpecificationError, match="removed after 0.1.0a20"):
         saved.run(s)
@@ -178,7 +178,7 @@ def test_dialog_steps_saved_with_a_bandwidth_rule():
              "fields": {**fields, "bandwidth_rule": "newey-west"}}
     step = from_json(saved)
     assert step == FitCointegratingRegression("y", "a, b", method="dols")
-    assert to_json(step)["version"] == 2 and "bandwidth_rule" not in to_json(step)["fields"]
+    assert to_json(step)["version"] == 3 and "bandwidth_rule" not in to_json(step)["fields"]
     with pytest.raises(MigrationError, match="Bandwidth rule = legacy"):
         from_json({**saved, "fields": {**fields, "bandwidth_rule": "legacy"}})
     data = Dataset.from_frame(_system())

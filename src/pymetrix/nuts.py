@@ -472,7 +472,7 @@ def _chain(logp_grad: Callable[[np.ndarray], tuple[float, np.ndarray]], x0: np.n
 
 
 def sample(logp_grad: Callable[[np.ndarray], tuple[float, np.ndarray]], starts: Any, draws: int = 1000, warmup: int = 1000,
-           seed: int | None = None, target_accept: float = 0.8, max_depth: int = 10, inv_metric: Any = None,
+           seed: int | None = 0, target_accept: float = 0.8, max_depth: int = 10, inv_metric: Any = None,
            adapt_metric: bool = True, progress: Callable[[float], Any] | None = None, workers: int = 1,
            metric: str = "diag") -> NUTSRun:
     """NUTS chains from ``starts`` (one row per chain): ``draws`` kept after ``warmup`` adapting ones each. See the module

@@ -54,7 +54,7 @@ class SpecificationSensitivity(Command):
         var = VAR(["dy", "dc", "di"], lags=2).fit(data)
         grid = specification_grid(var, data, vary={"lags": [1, 2, 4, "bic"], "sample": [(None, None), ("2005Q1", None)],
                                                    "identification": [["dy", "dc", "di"], ["di", "dc", "dy"]]},
-                                  quantity=irf("di", "dy", h=4))   # the response of dy to a shock to di, 4 quarters on
+                                  quantity=irf("di", "dy", horizon=4))   # the response of dy to a shock to di, 4 quarters on
         print(grid.summary())       # the share with the base's sign, the share significant, median and range
         grid.by_dimension()         # the mean by each choice, and each dimension's share of the variance
         grid.curve()                # the specification curve

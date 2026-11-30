@@ -152,13 +152,13 @@ def test_spa_and_the_model_confidence_set_find_the_best_forecast(forecasts):
     rng = np.random.default_rng(3)
     noisy = good + rng.normal(scale=0.8, size=len(y))
     losses = {"good": (y - good) ** 2, "biased": (y - biased) ** 2, "noisy": (y - noisy) ** 2}
-    beaten = spa(losses["biased"], {"good": losses["good"], "noisy": losses["noisy"]}, reps=500, seed=1)
+    beaten = spa(losses["biased"], {"good": losses["good"], "noisy": losses["noisy"]}, draws=500, seed=1)
     assert beaten.p_value < 0.05 and beaten.details["lowest average loss"] == "good"
     assert beaten.details["p-value, lower"] <= beaten.p_value <= beaten.details["p-value, upper (Reality Check)"]
     # the best forecast as the benchmark is not beaten: its p-value is far from 10% (seeds 1 to 10 give 0.48 to 0.55
     # with arch 8 and 0.37 to 0.43 with arch 9, whose SPA p-values moved, so a bound of 0.5 is not the test's point)
-    assert spa(losses["good"], {"biased": losses["biased"]}, reps=500, seed=1).p_value > 0.2
-    table = model_confidence_set(losses, alpha=0.1, reps=500, seed=1)
+    assert spa(losses["good"], {"biased": losses["biased"]}, draws=500, seed=1).p_value > 0.2
+    table = model_confidence_set(losses, alpha=0.1, draws=500, seed=1)
     inside = dict(zip(table.index, [r[2] for r in table.rows]))
     assert inside["good"] == "yes" and inside["biased"] == "no" and table.index[0] == "good"
     # through the arch adapter: SPA's provenance names arch and its arguments; the tables say what computed them
@@ -452,6 +452,6 @@ def test_stepm_finds_the_superior_models(forecasts):
 
     y, good, biased, _ = forecasts
     noisy = good + np.random.default_rng(4).normal(scale=0.3, size=len(y))
-    table = stepm((y - biased) ** 2, {"good": (y - good) ** 2, "noisy": (y - noisy) ** 2, "same": (y - biased) ** 2}, reps=500, seed=2)
+    table = stepm((y - biased) ** 2, {"good": (y - good) ** 2, "noisy": (y - noisy) ** 2, "same": (y - biased) ** 2}, draws=500, seed=2)
     superior = dict(zip(table.index, [r[1] for r in table.rows]))
     assert superior["good"] == "yes" and superior["same"] == "no" and table.index[0] == "good"

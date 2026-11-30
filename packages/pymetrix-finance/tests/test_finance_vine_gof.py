@@ -105,13 +105,13 @@ def test_through_the_api():
     U = V.simulate_vine(TRUE, 3, 300, np.random.default_rng(8))
     x = np.log(U / (1 - U)) * 0.01
     ds = Dataset.from_frame(pd.DataFrame(x, columns=["a", "b", "c"], index=pd.period_range("2001-01-01", periods=300, freq="D", name="time")))
-    fit = vine_copula(ds, ["a", "b", "c"], families=["clayton", "gumbel", "frank"], gof=True, n_boot=19, seed=2)
+    fit = vine_copula(ds, ["a", "b", "c"], families=["clayton", "gumbel", "frank"], gof=True, draws=19, seed=2)
     g = fit.gof_result
     assert g["n_boot"] == 19 and 0 < g["pvalue"] < 1 and g["statistic"] == pytest.approx(V.vine_gof_statistic(fit.u, fit.trees))
     assert "ECP2" in str(fit.summary())
     assert fit.goodness_of_fit(19, 2) == g
     assert fit.rosenblatt().shape == (300, 3)
-    fit_t = vine_copula(ds, ["a", "b", "c"], families=["clayton", "gumbel", "frank"], margins="t", gof=True, n_boot=5)
+    fit_t = vine_copula(ds, ["a", "b", "c"], families=["clayton", "gumbel", "frank"], margins="t", gof=True, draws=5)
     assert fit_t.gof_result["n_boot"] == 5
 
 

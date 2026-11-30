@@ -67,12 +67,12 @@ def test_pedronis_group_adf_term_is_the_residuals_adf_t():
 def test_pedroni_size_and_power():
     reject = np.zeros(7)
     for seed in range(80):
-        r = run_test(_panel(15, 60, False, seed=seed), "pedroni", "y, x0", lags=1, replications=5000)
+        r = run_test(_panel(15, 60, False, seed=seed), "pedroni", "y, x0", lags=1, draws=5000)
         reject += [_p(r, name) < 0.05 for name in PEDRONI]
     size = dict(zip(PEDRONI, reject / 80))
     assert all(v < 0.16 for v in size.values()), size  # panel v and rho over-reject a little in short panels
     assert size["group PP t"] < 0.1 and size["group ADF t"] < 0.1
-    r = run_test(_panel(15, 60, True, m=2, seed=1), "pedroni", "y, x0, x1", replications=5000)
+    r = run_test(_panel(15, 60, True, m=2, seed=1), "pedroni", "y, x0, x1", draws=5000)
     assert all(_p(r, name) < 0.01 for name in PEDRONI) and r.details["regressors"] == 2
     assert r.statistic == pytest.approx(float(r.details["group ADF t"].split(" ")[0]), abs=1e-3)  # the headline: group ADF t
     with pytest.raises(ValueError, match="two or more"):
@@ -108,7 +108,7 @@ def test_kao_size_and_power():
 def test_westerlund_gt_is_the_average_error_correction_t():
     data = _panel(4, 50, True, seed=4)
     p, q = 1, 1
-    r = run_test(data, "westerlund", "y, x0", lags=p, leads=q, replications=2000)
+    r = run_test(data, "westerlund", "y, x0", lags=p, leads=q, draws=2000)
     ts = []
     for _, g in data.frame.groupby(level="id"):
         y, x = g["y"].to_numpy(), g["x0"].to_numpy()
@@ -124,9 +124,9 @@ def test_westerlund_size_and_power():
     names = ("Gt", "Ga", "Pt", "Pa")
     reject = np.zeros(4)
     for seed in range(100):
-        r = run_test(_panel(15, 60, False, seed=seed), "westerlund", "y, x0", replications=5000)
+        r = run_test(_panel(15, 60, False, seed=seed), "westerlund", "y, x0", draws=5000)
         reject += [_p(r, name) < 0.05 for name in names]
     size = dict(zip(names, reject / 100))
     assert all(v < 0.13 for v in size.values()), size
-    r = run_test(_panel(15, 60, True, seed=1), "westerlund", "y, x0", trend="ct", replications=5000)
+    r = run_test(_panel(15, 60, True, seed=1), "westerlund", "y, x0", trend="ct", draws=5000)
     assert all(_p(r, name) < 0.01 for name in names)

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
-from .registry import Command, Widget, command
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -336,7 +336,7 @@ class GeneralisedImpulseResponses(Command):
             y[t] = (0.9 if y[t - 1] <= 0 else 0.1) * y[t - 1] + rng.standard_normal()
         data = Dataset.from_frame(pd.DataFrame({"y": y}, index=pd.period_range("1950Q1", periods=300, freq="Q", name="time")))
         tar = ThresholdAR("y", lags=1, delay=1).fit(data)
-        girf = tar.girf(size=(1, -1), horizons=12, draws=200)   # each regime's histories, +1 and -1 sd shocks
+        girf = tar.girf(size=(1, -1), periods=12, draws=200)   # each regime's histories, +1 and -1 sd shocks
         print(girf.summary())                            # impact, peak and sum of each response
         girf.differences()                               # the high regime's responses minus the low regime's
     """
@@ -348,12 +348,14 @@ class GeneralisedImpulseResponses(Command):
         ("Differences", "each group's responses minus the first group's, with bands from the same parameter draws"),
     )
 
+    schema_version: ClassVar[int] = 2  # 2: horizons became periods
+
     fit: Annotated[str, Widget("object", source=_NONLINEAR, help="a threshold, smooth-transition or Markov-switching model")]
     shock: Annotated[str, Widget("text", help="the variable whose shock is traced; empty = every variable's")] = ""
     size: Annotated[str, Widget("text", help="shock sizes in standard deviations, e.g. 1, -1, 2 (signs and sizes compared)")] = "1"
     history: Annotated[str, Widget("text", help="regimes (each regime's histories), all, a regime number, a period such as 2008Q4, "
                                                 "or several, comma-separated")] = "regimes"
-    horizons: Annotated[int, Widget("number", min=0, max=400, help="periods after the shock to trace")] = 20
+    periods: Annotated[int, Widget("number", min=0, max=400, help="periods after the shock to trace")] = 20
     regime: Annotated[Literal["evolve", "fixed"], Widget("choice", help="evolve: the regime may change after the shock; "
                                                                          "fixed: held where the shock arrives")] = "evolve"
     name: str = "girf"
@@ -381,7 +383,7 @@ class GeneralisedImpulseResponses(Command):
             options["size"] = _sizes(self.size)
         if _history(self.history) != "regimes":
             options["history"] = _history(self.history)
-        options["horizons"] = self.horizons
+        options["periods"] = self.periods
         if self.draws != 500:
             options["draws"] = self.draws
         if self.seed:
@@ -406,6 +408,9 @@ class GeneralisedImpulseResponses(Command):
     def to_code(self) -> str:
         opts = ", ".join(f"{k}={v!r}" for k, v in self._options().items())
         return f"{self.name} = {self.fit}.girf({opts})"
+
+
+renamed_fields("pymetrix:generalised_impulse_responses", 1, horizons="periods")
 
 
 @command(menu="Estimate/Bilinear model...")

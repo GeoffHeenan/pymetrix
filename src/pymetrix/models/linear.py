@@ -63,6 +63,10 @@ class SteadyState:
         """The value of ``name`` ``t`` periods after the reference period."""
         return self.values[name] + self.growth.get(name, 0.0) * t
 
+    def summary(self) -> Table:
+        """The steady state as a table, as ``table()`` gives it: what every result answers."""
+        return self.table()
+
     def table(self) -> Table:
         endo = set(self.model.endogenous) if self.model is not None else set(self.values)
         if not self.growth:
@@ -446,7 +450,7 @@ class LinearSolution:
         return IRF(values, list(self.model.observed), chosen,
                    identification="rational-expectations solution" + ("" if factor is None else ", correlated shocks orthogonalised (Cholesky)"))
 
-    def simulate(self, periods: int, shock_sd: Mapping[str, float], seed: int | None = None, levels: bool = True,
+    def simulate(self, periods: int, shock_sd: Mapping[str, float], seed: int | None = 0, levels: bool = True,
                  shock_corr: Mapping[Any, float] | None = None) -> pd.DataFrame:
         """A stochastic simulation: shocks drawn with standard deviations ``shock_sd`` (and correlations
         ``shock_corr``); levels or deviations."""
@@ -492,7 +496,7 @@ class LinearSolution:
         return fevd(self, periods, shock_sd, shock_corr)
 
     def solve(self, data: Dataset | None, span: tuple[Any, Any], scenario: Any = None, draws: int | None = None,
-              shock_sd: Mapping[str, float] | None = None, seed: int | None = None, regimes: Any = None,
+              shock_sd: Mapping[str, float] | None = None, seed: int | None = 0, regimes: Any = None,
               shock_corr: Mapping[Any, float] | None = None) -> Any:
         """Simulate over ``span`` under a ``Scenario``: shock paths (anticipated unless named ``unanticipated``), and
         targets held by free shocks (exogenize and endogenize). Starting values come from ``data`` (levels), or the

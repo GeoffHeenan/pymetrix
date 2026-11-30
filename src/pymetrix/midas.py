@@ -27,7 +27,7 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, renamed_arguments
 from .errors import NotFoundError, SpecificationError
 from .output import Table
 
@@ -267,8 +267,9 @@ class FittedMIDAS:
         out, _ = self._predict(self.params.as_dict(), X, y)
         return pd.Series(out, index=periods, name=f"{target} (MIDAS)").dropna()
 
-    def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, level: float = 0.9) -> Any:
-        """The nowcasts (as ``nowcast``) with forecast standard errors and a ``level`` interval (a ``NowcastDensity``).
+    @renamed_arguments(level="coverage")
+    def nowcast_density(self, low: Dataset, high: Dataset, through: Any = None, coverage: float = 0.9) -> Any:
+        """The nowcasts (as ``nowcast``) with forecast standard errors and a ``coverage`` interval (a ``NowcastDensity``).
 
         The variance is the regression's residual variance plus the coefficients' uncertainty at the period's
         indicator values: for U-MIDAS without autoregressive terms exactly least squares' prediction variance,
@@ -306,7 +307,7 @@ class FittedMIDAS:
         se = np.sqrt(parameters + shocks)
         kind = "least squares' prediction variance" if self.spec.weights == "unrestricted" and not self.spec.ar else "delta method"
         return NowcastDensity(target, pd.Series(out, index=periods, name=f"{target} (MIDAS)")[ok],
-                              pd.Series(se, index=periods, name="se")[ok], level,
+                              pd.Series(se, index=periods, name="se")[ok], coverage,
                               f"residual variance and the coefficients' uncertainty ({kind})")
 
     def summary(self) -> Table:

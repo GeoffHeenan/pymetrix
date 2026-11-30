@@ -48,7 +48,7 @@ def _adds_up(fit, draws):
 
 def test_posterior_bands(bvar):
     point = bvar.historical_decomposition()
-    banded = bvar.historical_decomposition(draws=200, alpha=0.1)
+    banded = bvar.historical_decomposition(draws=200, coverage=0.9)
     assert point.lower is None and not point.has_bands
     for v in NAMES:
         assert banded.contributions[v].equals(point.contributions[v])  # the point decomposition is unchanged
@@ -107,7 +107,7 @@ def test_the_dialog(data):
     session.run(HistoricalDecomposition("var", scheme="SignRestrictions", signs="s1: a+, b+", zeros="s1: c", rotations=40,
                                         draws=40, coverage=0.68))
     script = session.script()
-    assert "historical_decomposition(draws=40, alpha=0.32)" in script
+    assert "historical_decomposition(draws=40, coverage=0.68)" in script
     assert session["hd"].has_bands
     ns = {"data": session["data"]}
     exec(script, ns)  # noqa: S102
@@ -116,7 +116,7 @@ def test_the_dialog(data):
 
 def test_bootstrap_bands_of_a_point_identified_var(data):
     var = VAR(NAMES, lags=2).fit(data)
-    hd = var.historical_decomposition(draws=40, alpha=0.1, seed=3)
+    hd = var.historical_decomposition(draws=40, coverage=0.9, seed=3)
     assert "bootstrap" in hd.band_source and hd.coverage == pytest.approx(0.9)
     point = var.historical_decomposition()
     for v in NAMES:
@@ -137,7 +137,7 @@ def test_the_dialog_bootstraps_a_point_identified_var(data):
     session.objects["data"] = data
     session.run(FitVAR("a, b, c", lags="1", name="var"))
     session.run(HistoricalDecomposition("var", draws=20, coverage=0.68, seed=2))
-    assert "historical_decomposition(draws=20, alpha=0.32, seed=2)" in session.script()
+    assert "historical_decomposition(draws=20, coverage=0.68, seed=2)" in session.script()
     ns = {"data": session["data"]}
     exec(session.script(), ns)  # noqa: S102
     assert np.allclose(ns["hd"].upper["a"].to_numpy(), session["hd"].upper["a"].to_numpy())

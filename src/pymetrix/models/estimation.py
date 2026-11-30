@@ -157,7 +157,7 @@ class FittedModel:
 
     @api()
     def forecast(self, span: tuple[Any, Any], scenario: Any = None, data: Any = None, tunes: Any = None,
-                 draws: int | None = None, seed: int | None = None, occbin: bool | None = None, tune_sd: Any = None,
+                 draws: int | None = None, seed: int | None = 0, occbin: bool | None = None, tune_sd: Any = None,
                  regimes: Any = None) -> Any:
         """Forecasts from the end of the data: the model's variables start at their Kalman-smoothed values (from
         ``data`` if given, filtered again with the estimated model; otherwise the data it was estimated on), follow
@@ -231,8 +231,8 @@ class FittedModel:
 
     @renamed_arguments(target="ess_fraction")
     @api(version=2)  # 2: target became ess_fraction
-    def smc(self, particles: int = 2000, steps: int = 2, ess_fraction: float = 0.5, seed: int | None = None,
-            progress: Any = None, workers: int | None = None) -> Any:
+    def smc(self, particles: int = 2000, steps: int = 2, ess_fraction: float = 0.5, seed: int | None = 0,
+            progress: Any = None, workers: int | str | None = "auto") -> Any:
         """The posterior distribution by sequential Monte Carlo (a ``Posterior``, as ``mcmc`` gives): particles from the
         prior moved to the posterior through tempered likelihoods, as Dynare 6's (Herbst and Schorfheide 2014), with
         the log marginal data density from the same run. More robust than Metropolis-Hastings where the posterior has
@@ -302,7 +302,7 @@ class FittedModel:
 
     @api()
     def mcmc(self, draws: int = 10000, chains: int = 2, burn: int | None = None, scale: float | None = None,
-               seed: int | None = None, progress: Any = None, workers: int | None = None, adapt: bool = True,
+               seed: int | None = 0, progress: Any = None, workers: int | str | None = "auto", adapt: bool = True,
                modes: Any = None, jump: float = 0.05, sampler: str = "rwmh", target_accept: float = 0.8, max_depth: int = 10,
                gradient: str = "auto", metric: str = "dense") -> Any:
         """The posterior distribution by random-walk Metropolis-Hastings, started around the posterior mode (a
@@ -735,7 +735,7 @@ def estimate_model(model: Any, data: Any, measurement: Any, shocks: Sequence[str
                    estimate: Sequence[str] | None = None, priors: Mapping[str, Any] | None = None,
                    bounds: Mapping[str, tuple[float, float]] | None = None, span: Any = None, guess: Mapping[str, float] | None = None,
                    cov: str = "classic", max_iter: int = 2000, growth: bool = False, start: str = "auto",
-                   presample: int = 0, starts: int = 1, seed: int | None = None, workers: int | None = None,
+                   presample: int = 0, starts: int = 1, seed: int | None = 0, workers: int | str | None = "auto",
                    occbin: bool = False, horizon: int = 40, regimes: Any = None,
                    shock_corr: Mapping[Any, float] | None = None, order: int = 1, filter: str | None = None,
                    particles: int = 2000, gradient: str = "auto", smooth_paths: int = 100,
@@ -945,6 +945,7 @@ def _estimate(model: Any, data: Any, measurement: Any, shocks: Sequence[str] | N
     began = time.perf_counter()
     runs = [_optimise(*jobs[0])]  # the starting values first, here: how long it takes decides where the others run
     rest = None
+    workers = None if workers == "auto" else 1 if workers is None else int(workers)  # below, None: as many as pay
     if len(jobs) > 1 and (workers is None or workers > 1) and (workers is not None or time.perf_counter() - began > _PARALLEL_SECONDS):
         import os
 

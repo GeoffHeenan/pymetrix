@@ -195,7 +195,7 @@ def test_responses_moments_and_rules():
     up = s.irf(12, shock_sd={"e": 0.05}).values[:, :, 0]
     down = s.irf(12, shock_sd={"e": -0.05}).values[:, :, 0]
     assert not np.allclose(up, -down)
-    girf = s.irf(12, replications=300, seed=1)
+    girf = s.irf(12, draws=300, seed=1)
     assert np.allclose(girf.values, s.irf(12).values, rtol=0.05, atol=1e-5)  # with other shocks: close here
     high = s.irf(12, state={"k": rbc.steady_state()["k"] * 1.1}).values
     assert not np.allclose(high, s.irf(12).values, rtol=1e-6)  # responses depend on where they start

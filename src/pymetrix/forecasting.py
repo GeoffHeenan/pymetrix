@@ -35,7 +35,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api, call_migration, renamed_arguments
+from ._api import api, call_migration, renamed_arguments, renamed_call
 from .errors import NotFoundError, SpecificationError
 from .output import Table
 
@@ -175,6 +175,10 @@ class ForecastRound:
                 cond = f"{lo:g} to {hi:g}" if lo is not None and hi is not None else (f">= {lo:g}" if lo is not None else f"<= {hi:g}")
             rows.append([what, c.get("period", "every period"), cond, ", ".join(c.get("shocks") or []) or "all"])
         return Table(["variable", "period", "condition", "met by shocks"], rows, title=f"Conditions of {self.name}")
+
+    def summary(self) -> Table:
+        """The round's paths as a table, as ``table()`` gives them: what every result answers."""
+        return self.table()
 
     def table(self, variables: Sequence[str] | None = None) -> Table:
         cols = list(variables) if variables else self.variables
@@ -658,19 +662,20 @@ class Backtest:
         both = pd.concat([a["actual"].rename("y"), a["forecast"].rename("f1"), b["forecast"].rename("f2")], axis=1, join="inner").dropna()
         return encompassing(both["y"], both["f1"], both["f2"], horizon)
 
-    @api()
+    @renamed_arguments(reps="draws")
+    @api(version=2)
     def spa(self, models: Mapping[str, Backtest], variable: str, horizon: int = 1, loss: str = "squared", tau: float = 0.5,
-            a: float = 1.0, reps: int = 1000, block: int | None = None, seed: int = 0) -> TestResult:
+            a: float = 1.0, draws: int = 1000, block: int | None = None, seed: int = 0) -> TestResult:
         """Hansen's (2005) test for superior predictive ability, these forecasts the benchmark: does any of ``models``
         (backtests, by name) forecast ``variable`` at ``horizon`` with lower expected loss? Each backtest's ``losses``
-        (``loss``, ``tau``, ``a`` as there) go to ``pymetrix.spa``, with its stationary bootstrap (``reps``, mean
+        (``loss``, ``tau``, ``a`` as there) go to ``pymetrix.spa``, with its stationary bootstrap (``draws``, mean
         ``block`` length, ``seed``). Needs the arch package."""
         from .stats.evaluation import spa
 
         if not models:
             raise SpecificationError("give at least one backtest to compare with the benchmark")
         return spa(self.losses(variable, horizon, loss, tau, a),
-                   {str(k): m.losses(variable, horizon, loss, tau, a) for k, m in dict(models).items()}, horizon, reps, block, seed)
+                   {str(k): m.losses(variable, horizon, loss, tau, a) for k, m in dict(models).items()}, horizon, draws, block, seed)
 
     def efficiency(self, variable: str, horizon: int = 1) -> TestResult:
         """Mincer-Zarnowitz test that the forecasts are efficient: outcome = a + b forecast, with a = 0 and b = 1."""
@@ -814,6 +819,10 @@ class Backtest:
         hits = ((u < (1 - coverage) / 2) | (u > 1 - (1 - coverage) / 2)).astype(int)
         result = christoffersen(hits, coverage)
         return replace(result, details={**dict(result.details), "variable": variable, "horizon": int(horizon)})
+
+    def summary(self) -> Table:
+        """The backtest's evaluation table, as ``evaluation()`` gives it: what every result answers."""
+        return self.evaluation()
 
     def evaluation(self, variables: Sequence[str] | None = None, coverage: float = 0.9) -> Table:
         """The tests of each variable and horizon at a glance (p-values): Mincer-Zarnowitz efficiency, and for
@@ -1175,3 +1184,6 @@ def _combination_weights(method: str, F: np.ndarray, a: np.ndarray, min_history:
     kkt = np.block([[2 * F.T @ F, np.ones((k, 1))], [np.ones((1, k)), np.zeros((1, 1))]])
     rhs = np.concatenate([2 * F.T @ a, [1.0]])
     return np.linalg.lstsq(kkt, rhs, rcond=None)[0][:k], n
+
+
+renamed_call("pymetrix:backtest.spa", 1, reps="draws")

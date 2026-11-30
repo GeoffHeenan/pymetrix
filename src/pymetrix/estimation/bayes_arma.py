@@ -50,6 +50,7 @@ from scipy.linalg import solve_discrete_lyapunov
 
 from pymetrix._lazy import signal
 
+from .._api import complement, renamed_arguments
 from .._random import generator as make_rng, seed_sequence
 from ..errors import SpecificationError
 from ..output import Table
@@ -594,18 +595,20 @@ class FittedBayesARMA(FittedBayesEquation):
             out[i] = Xp[n0:] @ beta + path
         return periods, out
 
-    def forecast(self, data: Dataset, span: tuple[Any, Any], dynamic: bool = False, alpha: float = 0.05, uncertainty: str = "auto",
+    @renamed_arguments(alpha=("coverage", complement))
+    def forecast(self, data: Dataset, span: tuple[Any, Any], dynamic: bool = False, coverage: float = 0.95, uncertainty: str = "auto",
                  draws: int | None = None, seed: int | None = 0, errors: str = "normal", coefficients: bool = True,
                  unseen: str = "nan") -> Dataset:
         """Dynamic forecasts (``dynamic=True``) from the posterior predictive distribution (``posterior_predictive``,
-        ``draws`` of them, 1,000 unless given): the mean, sd, median and the 1 - alpha interval of the draws, so the
+        ``draws`` of them, 1,000 unless given): the mean, sd, median and the ``coverage`` interval of the draws, so the
         intervals include parameter uncertainty; ``uncertainty="analytic"``, and static forecasts, are those of the
         equation at the posterior mean (shock uncertainty only)."""
+        alpha = complement(coverage)
         from ..data import Dataset as _Dataset
         from ..metadata import DatasetMeta
 
         if not dynamic or uncertainty == "analytic":
-            return super().forecast(data, span, dynamic=dynamic, alpha=alpha)
+            return super().forecast(data, span, dynamic=dynamic, coverage=coverage)
         periods, paths = self.posterior_predictive(data, span, 1000 if draws is None else draws, 0 if seed is None else seed)
         lo, med, hi = np.quantile(paths, [alpha / 2, 0.5, 1 - alpha / 2], axis=0)
         frame = pd.DataFrame({"forecast": paths.mean(axis=0), "se": paths.std(axis=0, ddof=1), "median": med, "lower": lo, "upper": hi},

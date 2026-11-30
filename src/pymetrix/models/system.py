@@ -125,6 +125,10 @@ class ParameterSet:
     def by_status(self, status: Status) -> tuple[str, ...]:
         return tuple(p.name for p in self.parameters if p.status == status)
 
+    def summary(self) -> Table:
+        """The parameters as a table, as ``table()`` gives them: what every result answers."""
+        return self.table()
+
     def table(self) -> Table:
         rows = []
         for p in self.parameters:
@@ -371,6 +375,10 @@ class ModelCheck:
 
     def errors(self) -> list[str]:
         return [f"{check}: {detail}" for check, result, detail in self.rows if result == "error"]
+
+    def summary(self) -> Table:
+        """The checks as a table, as ``table()`` gives them: what every result answers."""
+        return self.table()
 
     def table(self) -> Table:
         status = "passes" if self.ok else f"{len(self.errors())} error(s)"

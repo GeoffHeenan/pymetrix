@@ -72,6 +72,14 @@ Windows (Python 3.11) and every Python on Linux run once per release (docs/relea
      smoothing parameter), put the value used in `provenance.resolved`, next to the request.
 6. **Style.** Match the code around you: names, comments, docstrings. Defaults that differ from
    other packages are documented on the help page on defaults.
+7. **One name per concept.** Arguments and dialog fields use the names in
+   [docs/notes/api-conventions.md](docs/notes/api-conventions.md): `coverage` for a band or a prediction interval,
+   `alpha` for a test or a parameter's interval, `level` only for a risk quantile; `periods` for a path's length,
+   `horizon` for steps ahead; `draws`, `seed` (an int, 0 by default) and `workers` (`None` this process, `"auto"` as many
+   as pay); `outcome`, `regressors`, `controls`, `series`. `tests/test_api_conventions.py` fails on a name the conventions
+   rule out. To rename an argument, keep the old name working with `renamed_arguments(old="new")` (or
+   `old=("new", convert)` when the value changes, as `alpha=("coverage", complement)`), raise the call's version with
+   `renamed_call`, and a dialog's schema with `renamed_fields`.
 
 Keep pull requests small and focused; open an issue first for anything large. Until the 0.1
 release (see the [roadmap](docs/roadmap.md)), broad code contributions wait until

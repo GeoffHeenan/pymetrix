@@ -23,7 +23,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from .adapters import require
 from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import (
@@ -198,12 +198,14 @@ class FittedExponentialSmoothing(BackendResult):
                  "Smoothing parameters share each forecast error between the level, trend and seasonal states; initial states are estimated."]
         return replace(table, notes=tuple(notes))
 
-    @api()
-    def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, alpha: float = 0.05, dynamic: bool = True,
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample, for the periods of ``span`` (or the next ``horizon`` periods), with
-        standard errors and a (1 - alpha) interval. Columns: forecast, se, lower, upper, and actual where ``data``
+        standard errors and a (``coverage``) interval. Columns: forecast, se, lower, upper, and actual where ``data``
         has the series."""
+        alpha = complement(coverage)
         from .data import Dataset
         from .metadata import DatasetMeta
 
@@ -246,3 +248,6 @@ class FittedExponentialSmoothing(BackendResult):
 
 
 register("models", ExponentialSmoothing)
+
+
+renamed_call("pymetrix:fitted_exponential_smoothing.forecast", 1, alpha=("coverage", complement))

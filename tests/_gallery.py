@@ -523,7 +523,7 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "DiD": lambda: __import__("pymetrix").did(__import__("pymetrix").Dataset.example("policy_panel"), "y", "d"),
     "EventStudy": lambda: __import__("pymetrix").event_study(__import__("pymetrix").Dataset.example("policy_panel"), "y", "d", window=(-3, 3)),
     "RDD": lambda: __import__("pymetrix").rdd(__import__("pymetrix").Dataset.example("rd_sample"), "y", "score", bandwidth=0.5),
-    "TreatmentEffect": lambda: __import__("pymetrix").treatment_effect(__import__("pymetrix").Dataset.example("policy_panel"), "y", "treated", ["x"], reps=20),
+    "TreatmentEffect": lambda: __import__("pymetrix").treatment_effect(__import__("pymetrix").Dataset.example("policy_panel"), "y", "treated", ["x"], draws=20),
     "SyntheticControl": lambda: __import__("pymetrix").synthetic_control(__import__("pymetrix").Dataset.example("synth_panel"), "y", 1, 2005),
     "FittedMGARCH": lambda: __import__("pymetrix").mgarch(_two_returns(), ["x", "y"], model="ccc"),
     "Performance": lambda: __import__("pymetrix").performance(_two_returns(), ["x", "y"], benchmark="y"),
@@ -602,7 +602,7 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "FittedSTLForecast": lambda: __import__("pymetrix").STLForecast("c").fit(_macro()),
     "FittedBMA": lambda: __import__("pymetrix").BMA("dlog(c)", ["dlog(y)", "dlog(i)", "dlog(c)[-1]"]).fit(_macro()),
     "FittedThresholdAR": lambda: __import__("pymetrix").ThresholdAR("g", lags=1).fit(_macro()),
-    "GeneralisedIRF": lambda: __import__("pymetrix").ThresholdAR("g", lags=1).fit(_macro()).girf(size=(1, -1), horizons=4, draws=10, bands=3),
+    "GeneralisedIRF": lambda: __import__("pymetrix").ThresholdAR("g", lags=1).fit(_macro()).girf(size=(1, -1), periods=4, draws=10, bands=3),
     "FittedBayesARMA": lambda: __import__("pymetrix").Equation("g ~ 1", errors="arma(1,1)").fit(
         _macro(), method=__import__("pymetrix").Bayes(draws=30, burn=20, chains=2)),
     **({"FittedLearner": lambda: __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(

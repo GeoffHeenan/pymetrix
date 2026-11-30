@@ -59,7 +59,7 @@ import numpy as np
 import pandas as pd
 from scipy import linalg, optimize
 
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import NotFoundError, SpecificationError
 from ._capture import data_fingerprint, records_warnings, with_effective_sample
 from ._version import __version__
@@ -1293,13 +1293,15 @@ class FittedStateSpace:
         estimation = self.provenance.method["estimation"] if self.provenance else ""
         return Table(["parameter", "value", "std err"], rows, title=f"State space ({estimation}): {', '.join(self.model.states)}", notes=notes)
 
-    @api()
-    def forecast(self, data: Dataset, span: tuple[Any, Any], alpha: float = 0.05, dynamic: bool = True) -> Dataset:
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:
         """Forecasts of the observed series (and states) for the periods in ``span``, with intervals.
 
         The filter runs on the data up to the start of the span and on beyond it with
         the observations treated as missing, so forecasts condition on the data before
         the span."""
+        alpha = complement(coverage)
         from scipy import stats as sps
 
         from .data import Dataset
@@ -1469,3 +1471,6 @@ class UnobservedComponents:
 
 
 register("models", UnobservedComponents)
+
+
+renamed_call("pymetrix:fitted_state_space.forecast", 1, alpha=("coverage", complement))

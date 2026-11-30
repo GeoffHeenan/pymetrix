@@ -5,7 +5,7 @@
     cop.portfolio_var([0.5, 0.3, 0.2], level=0.99)                   # VaR and ES by simulation
     copula(data, ["a", "b"], family="bb1", margins="skewt")           # parametric margins, IFM
     copula(data, ["a", "b"], family="clayton", gof=True)             # with a goodness-of-fit test
-    copula(data, ["a", "b"], family="tawn1", gof=True, bootstrap="multiplier", n_boot=1000)   # asymmetric, fast test
+    copula(data, ["a", "b"], family="tawn1", gof=True, bootstrap="multiplier", draws=1000)   # asymmetric, fast test
     compare_copulas(data, ["a", "b"])                                # every family on the same data: AIC, BIC
 
 **Families.** ``gaussian`` and ``t`` for any number of series; the Archimedean ``clayton``, ``gumbel``, ``frank`` and
@@ -95,7 +95,7 @@ from scipy import integrate, optimize
 from scipy import stats as sps
 from scipy.special import digamma, gammaln, logsumexp, ndtr, ndtri
 
-from pymetrix.extension import api
+from pymetrix.extension import api, call_migration, renamed_arguments
 from pymetrix.errors import SpecificationError
 from pymetrix.output import Table
 from pymetrix.extension import plugin_context
@@ -1413,11 +1413,12 @@ class FittedCopula:
         """``n`` draws of the copula's uniforms, one column a series."""
         return sample_copula(self.family, self.params, int(n), len(self.series), make_rng(seed))
 
-    def goodness_of_fit(self, n_boot: int = 100, seed: int | None = 0, bootstrap: str = "parametric") -> dict[str, float]:
+    @renamed_arguments(n_boot="draws")
+    def goodness_of_fit(self, draws: int = 100, seed: int | None = 0, bootstrap: str = "parametric") -> dict[str, float]:
         """The Cramer-von Mises test of the family against the empirical copula, its p-value by parametric bootstrap
         (Genest, Remillard and Beaudoin 2009) or with ``bootstrap="multiplier"`` Kojadinovic and Yan's (2011)
         multiplier bootstrap, on the pseudo-observations whatever the margins."""
-        return gof_test(pseudo_observations(self.residuals), self.family, "itau" if self.method == "itau" else "ml", n_boot, seed,
+        return gof_test(pseudo_observations(self.residuals), self.family, "itau" if self.method == "itau" else "ml", draws, seed,
                         bootstrap)
 
     def portfolio_var(self, weights: Sequence[float], level: float = 0.99, n: int = 100_000, margins: str | None = None,
@@ -1547,8 +1548,9 @@ def cramer_von_mises(U: np.ndarray, family: str, params: dict[str, Any]) -> floa
 BOOTSTRAPS = ("parametric", "multiplier")
 
 
+@renamed_arguments(n_boot="draws")
 @_quiet
-def gof_test(U: np.ndarray, family: str, method: str = "ml", n_boot: int = 100, seed: int | None = 0,
+def gof_test(U: np.ndarray, family: str, method: str = "ml", draws: int = 100, seed: int | None = 0,
              bootstrap: str = "parametric") -> dict[str, float]:
     """Genest, Remillard and Beaudoin's (2009) Cramer-von Mises test on pseudo-observations ``U`` with a parametric
     bootstrap p-value: each bootstrap sample is drawn from the fitted copula, made pseudo-observations and refitted.
@@ -1556,19 +1558,19 @@ def gof_test(U: np.ndarray, family: str, method: str = "ml", n_boot: int = 100, 
     ``bootstrap="multiplier"``: Kojadinovic and Yan's (2011) multiplier p-value instead (``multiplier_test``)."""
     if bootstrap not in BOOTSTRAPS:
         raise SpecificationError(f"bootstrap is one of {', '.join(BOOTSTRAPS)}")
-    if n_boot < 1:
+    if draws < 1:
         raise SpecificationError("the goodness-of-fit bootstrap needs at least one sample")
     if bootstrap == "multiplier":
-        return multiplier_test(U, family, method, n_boot, seed)
+        return multiplier_test(U, family, method, draws, seed)
     n, d = U.shape
     params = fit_copula(U, family, method)
     stat = cramer_von_mises(U, family, params)
     rng = make_rng(seed)
-    boot = np.empty(n_boot)
-    for b in range(n_boot):
+    boot = np.empty(draws)
+    for b in range(draws):
         Ub = pseudo_observations(sample_copula(family, params, n, d, rng))
         boot[b] = cramer_von_mises(Ub, family, fit_copula(Ub, family, method))
-    return {"statistic": stat, "pvalue": float((np.sum(boot >= stat) + 0.5) / (n_boot + 1)), "n_boot": float(n_boot)}
+    return {"statistic": stat, "pvalue": float((np.sum(boot >= stat) + 0.5) / (draws + 1)), "n_boot": float(draws)}
 
 
 def _multiplier_names(family: str, d: int, method: str) -> list[str]:
@@ -1640,14 +1642,15 @@ def multiplier_influence(U: np.ndarray, family: str, params: dict[str, Any], met
     return dC, np.linalg.solve(Sigma, (score - S).T).T
 
 
+@renamed_arguments(n_boot="draws")
 @_quiet
-def multiplier_test(U: np.ndarray, family: str, method: str = "ml", n_boot: int = 1000, seed: int | None = 0) -> dict[str, float]:
+def multiplier_test(U: np.ndarray, family: str, method: str = "ml", draws: int = 1000, seed: int | None = 0) -> dict[str, float]:
     """The Cramer-von Mises test S_n of ``gof_test`` with Kojadinovic and Yan's (2011) multiplier bootstrap p-value
     (as the copula package's gofCopula(..., simulation="mult")): no refitting; each replicate is
     S_n^(b) = (1/n) sum_i G_b(U_i)^2 with G_b(u) = n^-1/2 sum_k [(Z_k - Zbar)(1{U_k <= u} - sum_j D_j(u) 1{U_kj <= u_j})
     - Z_k dC_theta(u)/dtheta . J(U_k)], Z_k standard normal multipliers, D_j the empirical copula's partial
     derivatives by finite differences of width 2 / sqrt(n), J the estimator's influence (``multiplier_influence``)."""
-    if n_boot < 1:
+    if draws < 1:
         raise SpecificationError("the goodness-of-fit bootstrap needs at least one sample")
     n, d = U.shape
     params = fit_copula(U, family, method)
@@ -1661,7 +1664,7 @@ def multiplier_test(U: np.ndarray, family: str, method: str = "ml", n_boot: int 
         dn[:, j] -= b
         der[:, j] = (empirical_copula(U, up) - empirical_copula(U, dn)) / (2 * b)
     rng = make_rng(seed)
-    Z = rng.standard_normal((int(n_boot), n))
+    Z = rng.standard_normal((int(draws), n))
     Zc = Z - Z.mean(axis=1, keepdims=True)
     G = -((Z @ J) @ dC.T)
     step = max(1, 2_000_000 // max(n * d, 1))
@@ -1671,7 +1674,7 @@ def multiplier_test(U: np.ndarray, family: str, method: str = "ml", n_boot: int 
         M = below.all(axis=2) - np.einsum("kbj,bj->kb", below, der[lo:lo + step])
         G[:, lo:lo + step] += Zc @ M
     boot = (G**2).sum(axis=1) / n**2
-    return {"statistic": stat, "pvalue": float((np.sum(boot >= stat) + 0.5) / (n_boot + 1)), "n_boot": float(n_boot)}
+    return {"statistic": stat, "pvalue": float((np.sum(boot >= stat) + 0.5) / (draws + 1)), "n_boot": float(draws)}
 
 
 # -- estimation with the margins ---------------------------------------------------------------------------------------
@@ -1845,15 +1848,16 @@ def default_families(d: int, tau: float) -> list[str]:
 
 
 with plugin_context(PLUGIN):
-    @api("finance:copula")
+    @renamed_arguments(n_boot="draws")
+    @api("finance:copula", version=2)
     def copula(data: Dataset, series: Sequence[str], family: Family = "t", garch: bool = False, dist: Literal["normal", "t"] | None = None,
                margins: Literal["empirical", "normal", "t", "skewt"] = "empirical", method: Literal["ml", "itau", "joint"] = "ml",
-               gof: bool = False, n_boot: int = 100, seed: int = 0,
+               gof: bool = False, draws: int = 100, seed: int = 0,
                bootstrap: Literal["parametric", "multiplier"] = "parametric") -> FittedCopula:
         """A copula of the returns ``series`` (Gaussian, t, Clayton, Gumbel, Frank or Joe for any number; BB1, BB7 and
         the rotated families for two), of the returns or, with ``garch``, of each one's GARCH(1,1) standardised
         residuals; ``margins`` by ranks or fitted (normal, t, Hansen's skewed t), ``method`` maximum likelihood (IFM
-        with fitted margins), Kendall's tau or joint; ``gof`` adds the Cramer-von Mises test (``n_boot`` samples of the
+        with fitted margins), Kendall's tau or joint; ``gof`` adds the Cramer-von Mises test (``draws`` samples of the
         parametric bootstrap, or of Kojadinovic and Yan's multiplier bootstrap with ``bootstrap="multiplier"``)."""
         series = [series] if isinstance(series, str) else list(series)
         if family not in FAMILIES:
@@ -1866,13 +1870,14 @@ with plugin_context(PLUGIN):
         if bootstrap not in BOOTSTRAPS:
             raise SpecificationError(f"bootstrap is one of {', '.join(BOOTSTRAPS)}")
         if gof:
-            fit = replace(fit, gof_result=fit.goodness_of_fit(int(n_boot), seed, bootstrap), gof_bootstrap=bootstrap)
+            fit = replace(fit, gof_result=fit.goodness_of_fit(int(draws), seed, bootstrap), gof_bootstrap=bootstrap)
         return fit
 
-    @api("finance:compare_copulas")
+    @renamed_arguments(n_boot="draws")
+    @api("finance:compare_copulas", version=2)
     def compare_copulas(data: Dataset, series: Sequence[str], families: Sequence[str] | None = None, garch: bool = False,
                         dist: Literal["normal", "t"] | None = None, margins: Literal["empirical", "normal", "t", "skewt"] = "empirical",
-                        method: Literal["ml", "itau", "joint"] = "ml", gof: bool = False, n_boot: int = 100, seed: int = 0,
+                        method: Literal["ml", "itau", "joint"] = "ml", gof: bool = False, draws: int = 100, seed: int = 0,
                         bootstrap: Literal["parametric", "multiplier"] = "parametric") -> Table:
         """Copula families fitted to the same returns and margins, side by side: log likelihood, AIC, BIC, Kendall's
         tau, tail dependence and, with ``gof``, the Cramer-von Mises test (parametric or ``bootstrap="multiplier"``).
@@ -1905,7 +1910,7 @@ with plugin_context(PLUGIN):
                 shown = ", ".join(filter(None, [f"rho {params['R'][0, 1]:.4g}" + (" ..." if d > 2 else ""), shown]))
             row = [shown, fit.k, fit.loglike, fit.aic, fit.bic, fit.tau, float(lo), float(hi)]
             if gof:
-                g = fit.goodness_of_fit(int(n_boot), seed, bootstrap)
+                g = fit.goodness_of_fit(int(draws), seed, bootstrap)
                 row += [g["statistic"], g["pvalue"]]
             rows.append(row)
         aic = [r[3] for r in rows]
@@ -1915,10 +1920,24 @@ with plugin_context(PLUGIN):
         notes.append(f"Copulas of {what} of {', '.join(series)}, {len(prep.u)} periods, margins {margins}, method {method}; "
                      "log likelihood, AIC and BIC of the copula. Tail dependence and Kendall's tau of the first two series.")
         if gof:
-            notes.append(f"Goodness of fit: Cramer-von Mises statistic and {bootstrap} bootstrap p-value ({n_boot} samples, seed {seed}).")
+            notes.append(f"Goodness of fit: Cramer-von Mises statistic and {bootstrap} bootstrap p-value ({draws} samples, seed {seed}).")
         cols = ["parameters", "k", "log likelihood", "AIC", "BIC", "Kendall's tau", "lower tail", "upper tail"] + (["CvM", "p-value"] if gof else [])
         return Table(cols, rows, index=list(families), index_name="family", title="Copula families compared", notes=tuple(notes))
 
 
 with plugin_context(PLUGIN):  # a recorded call: the Copula portfolio VaR dialog (app.py) builds it
     FittedCopula.portfolio_var = api("finance:fitted_copula.portfolio_var")(FittedCopula.portfolio_var)  # type: ignore[method-assign]
+
+
+@call_migration("finance:copula", 1)
+def _copula_draws(arguments: dict[str, Any]) -> dict[str, Any]:  # version 2: n_boot became draws
+    if "n_boot" in arguments:
+        arguments["draws"] = arguments.pop("n_boot")
+    return arguments
+
+
+@call_migration("finance:compare_copulas", 1)
+def _compare_copulas_draws(arguments: dict[str, Any]) -> dict[str, Any]:  # version 2: n_boot became draws
+    if "n_boot" in arguments:
+        arguments["draws"] = arguments.pop("n_boot")
+    return arguments

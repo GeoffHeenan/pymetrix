@@ -35,7 +35,7 @@ def _session(**objects):
     (FitCointegratingRegression("y", "x", trend="ctt", bandwidth=4.0), "trend='ctt', bandwidth=4.0"),
     (FitCointegratingRegression("y", "x", method="dols", leads=2, lags=1), "leads=2, lags=1"),
     (FitTVPVAR("a, b", kq=0.02, thin=5), "kq=0.02, thin=5"),
-    (ProxySVARCommand("v", "z", block=4, alpha=0.1, seed=3), "block=4, alpha=0.1, seed=3"),
+    (ProxySVARCommand("v", "z", block=4, coverage=0.9, seed=3), "block=4, coverage=0.9, seed=3"),
     (FitKernelDensity("y", points=512, cut=1.0), "points=512, cut=1.0"),
     (OccasionallyBinding("m", "e[1]=1", horizon=200, max_iter=50), "horizon=200, max_iter=50"),
     (FitGrowthAtRisk("g", "x", quantiles="0.1, 0.5, 0.9"), "quantiles=[0.1, 0.5, 0.9]"),
@@ -46,7 +46,7 @@ def _session(**objects):
     (FitSyntheticDiD("y", "d", se="placebo", placebos=50, seed=2), "se='placebo', placebos=50, seed=2"),
     (FitSARIMA("y", backend_options="fit.maxiter=80, model.enforce_stationarity=False"),
      "backend_options={'fit.maxiter': 80, 'model.enforce_stationarity': False}"),
-    (FitLocalProjection("y", "s", alpha=0.32), "alpha=0.32"),
+    (FitLocalProjection("y", "s", coverage=0.68), "coverage=0.68"),
     (FitLocalProjection("y", "s", smooth=True, penalty=10.0, order=1, folds=4), "penalty=10.0, order=1, folds=4"),
     (IdentifyStructuralVAR(A="1 0; * 1", starts=3, seed=9), "starts=3, seed=9"),
     (LoadTemplate(shock_sd="ey=0.5"), "shock_sd={'ey': 0.5}"),
@@ -141,7 +141,7 @@ def test_model_settings_reach_their_calls():
     assert advanced == {"starts": 4, "seed": 11, "workers": 2, "start": "diffuse", "presample": 4, "max_iter": 500, "growth": True,
                         "bounds": {"kappa": (0.01, 1.0)}}
     assert EstimateModel("nk")._advanced() == {}
-    assert "seed=1" in EstimateModel("nk", starts=2).to_code()  # as before: several starts are seeded
+    assert "seed=0" in EstimateModel("nk", starts=2).to_code()  # several starts are seeded (0 by default)
     assert RunMCMC("fit", scale=0.3, adapt=False, jump=0.0).to_code().endswith("scale=0.3, adapt=False, jump=0.0)")
     assert CheckIdentification("fit", at="kappa=0.2").to_code() == "identification = fit.identification(lags=4, at={'kappa': 0.2})"
     assert DataContributions("fit", data="newer").to_code() == "contributions = fit.contributions(data=newer)"
@@ -174,8 +174,8 @@ def test_figure_layout_options(ts):
 def test_panel_axis_and_compare_settings(panel):
     assert "by='id'" in PanelStatistics(show="variation", by="id").to_call().to_code()
     assert "by=" not in PanelStatistics(by="id").to_call().to_code()  # coverage takes no axis
-    code = CompareManyForecasts("a, b", "y", reps=200, block=4, seed=1).to_code()
-    assert code.endswith("0.1, 1, reps=200, block=4, seed=1)")
+    code = CompareManyForecasts("a, b", "y", draws=200, block=4, seed=1).to_code()
+    assert code.endswith("0.1, 1, draws=200, block=4, seed=1)")
 
 
 def test_state_space_settings():

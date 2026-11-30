@@ -111,7 +111,7 @@ def test_gregory_hansen():
     x = np.cumsum(rng.normal(size=T))
     y = 1 + x + np.where(np.arange(T) > 120, 3.0, 0.0) + rng.normal(size=T) * 0.5  # cointegrated, the level shifts at 121
     data = Dataset.from_frame(pd.DataFrame({"y": y, "x": x}, index=pd.period_range("1950Q1", periods=T, freq="Q")))
-    res = gregory_hansen(data, "y", ["x"], model="level", reps=200)
+    res = gregory_hansen(data, "y", ["x"], model="level", draws=200)
     stat, tb = _gh_statistic(y, x[:, None], "level", 1, 0.15)
     Z = np.column_stack([np.ones(T), (np.arange(T) > tb).astype(float), x])
     u = y - Z @ np.linalg.lstsq(Z, y, rcond=None)[0]
@@ -124,7 +124,7 @@ def test_simulated_critical_values_against_the_table(model, table):
     rng = np.random.default_rng(4)
     walk = lambda: np.cumsum(rng.standard_normal(300))  # noqa: E731
     data = Dataset.from_frame(pd.DataFrame({"y": walk(), "x": walk()}, index=pd.period_range("1900Q1", periods=300, freq="Q")))
-    res = gregory_hansen(data, "y", ["x"], model=model, reps=400, seed=5)
+    res = gregory_hansen(data, "y", ["x"], model=model, draws=400, seed=5)
     assert res.critical_values["5%"] == pytest.approx(table, abs=0.25)  # Gregory and Hansen's asymptotic value, m = 1
     with pytest.raises(SpecificationError, match="model"):
         gregory_hansen(data, "y", ["x"], model="bad")

@@ -107,9 +107,9 @@ def start_metric(metric: str, cov: Any, dx_dz: np.ndarray, var_z: np.ndarray) ->
     return (vecs * vals) @ vecs.T
 
 
-def nuts(fit: Any, draws: int = 1000, chains: int = 2, burn: int | None = None, seed: int | None = None,
+def nuts(fit: Any, draws: int = 1000, chains: int = 2, burn: int | None = None, seed: int | None = 0,
          progress: Callable[[float], Any] | None = None, target_accept: float = 0.8, max_depth: int = 10,
-         gradient: str = "auto", workers: int | None = None, metric: str = "dense") -> Any:
+         gradient: str = "auto", workers: int | str | None = "auto", metric: str = "dense") -> Any:
     """The work behind ``FittedModel.mcmc(..., sampler="nuts")``: a ``Posterior`` with ``sampler == "nuts"``."""
     from .._random import generator as make_rng, seed_sequence
     from ..nuts import Transform, sample
@@ -166,7 +166,9 @@ def nuts(fit: Any, draws: int = 1000, chains: int = 2, burn: int | None = None, 
             progress(share)
         report(share, "NUTS: drawing from the posterior")  # the app's progress bar; Cancel stops
 
-    if workers is None:  # in parallel when the run is long enough to repay starting processes (about a second each)
+    if workers is None:  # in this process
+        workers = 1
+    elif workers == "auto":  # in parallel when the run is long enough to repay starting processes (about a second each)
         import os
         import time
 

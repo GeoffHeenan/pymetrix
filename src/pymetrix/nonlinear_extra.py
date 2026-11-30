@@ -27,7 +27,7 @@ from scipy import optimize
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -112,6 +112,16 @@ class FittedThresholdVAR:
                 rows.append([float(x) for x in b[r]])
         return Table(list(self.variables), rows, index=index, index_name="", title="Threshold VAR coefficients (columns: equations)")
 
+    @property
+    def params(self) -> Any:
+        """The coefficients of both regimes as a ``PointEstimate`` ("regime 1 y: x[-1]", ...); no covariance (the
+        threshold is estimated, and the regimes' least-squares covariances ignore it)."""
+        from .estimation.params import point
+
+        regs = ["const"] + [f"{v}[-{lag}]" for lag in range(1, self.lags + 1) for v in self.variables]
+        names = [f"regime {r} {eq}: {reg}" for r in (1, 2) for eq in self.variables for reg in regs]
+        return point(names, np.r_[self.coefs_low.T.reshape(-1), self.coefs_high.T.reshape(-1)])
+
     def summary(self) -> Table:
         n1 = int((self.regime == 1).sum())
         rows = [["threshold variable", f"{self.threshold_variable}[-{self.delay}]"], ["threshold", self.gamma],
@@ -156,8 +166,9 @@ class FittedThresholdVAR:
         return TestResult("Threshold VAR sup-LR (Tsay)", "the VAR is linear (one regime)", float(self.LR), None, p_value,
                           "bootstrap", details={"draws": len(stats), "threshold": self.gamma})
 
-    @api()
-    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", horizons: int = 20, draws: int = 500, seed: int = 0,
+    @renamed_arguments(horizons="periods")
+    @api(version=2)
+    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", periods: int = 20, draws: int = 500, seed: int = 0,
              regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:
         """Generalised impulse responses (Koop, Pesaran and Potter 1996), by simulation: E[y_(t+h) | shock, history] -
         E[y_(t+h) | history], averaged over each group of histories (``history``: "regimes", the default, for each
@@ -167,7 +178,7 @@ class FittedThresholdVAR:
         draws of the parameters for ``coverage`` bands. See ``pymetrix.girf``."""
         from .girf import threshold_var, generalised_irf
 
-        return generalised_irf(threshold_var(self), shock, size, history, horizons, draws, seed, regime, bands, coverage)
+        return generalised_irf(threshold_var(self), shock, size, history, periods, draws, seed, regime, bands, coverage)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         if view is not None:
@@ -251,3 +262,6 @@ def bilinear(data: Dataset, variable: str, span: Any = None) -> Any:
     return SeriesModel("Bilinear BL(1, 0, 1, 1)", variable, ("mu", "phi", "b"), theta, cov, ll, n, fitted,
                        ("Conditional least squares from e_1 = 0 (Gaussian ML given the start); Gauss-Newton standard errors. "
                         "|phi| and b^2 var(e) must keep the process stable.",))
+
+
+renamed_call("pymetrix:fitted_threshold_var.girf", 1, horizons="periods")

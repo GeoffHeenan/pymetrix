@@ -258,7 +258,7 @@ def test_the_dialog_and_metropolis_hastings_from_the_app(nk_data):
     assert s["post"].posterior.draws.shape == (1, 30, 3)
     script = s.script()
     assert "dv = nk.dsge_var(data, lags=2, lambda_=priors.Gamma(mean=1.0, sd=0.5), estimate=['kappa', 'rho'], priors=" in script
-    assert "post = dv.mcmc(draws=30, chains=1, burn=20, seed=1, workers=1)" in script
+    assert "post = dv.mcmc(draws=30, chains=1, burn=20, workers=1)" in script
     grid = EstimateDSGEVAR("nk", lags=1, lambdas="0.5, 1", estimate="rho", priors="rho=Beta(0.7, 0.1)", name="g")
     assert grid.to_code() == "g = nk.dsge_var(data, lags=1, lambda_='grid', lambdas=[0.5, 1.0], estimate=['rho'], priors={'rho': priors.Beta(0.7, 0.1)})"
     assert EstimateDSGEVAR("nk", lambda_="Nope(1)").validate(s)

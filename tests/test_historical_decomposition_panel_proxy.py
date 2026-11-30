@@ -81,7 +81,7 @@ def test_panel_identification_bands_and_selection(panel):
     from pymetrix import Cholesky
 
     fit = VAR(["a", "b"], lags=1, by="firm").fit(panel).identify(Cholesky(["b", "a"]))
-    hd = fit.historical_decomposition(draws=60, alpha=0.1, seed=2, entity="f3")
+    hd = fit.historical_decomposition(draws=60, coverage=0.9, seed=2, entity="f3")
     assert hd.entity == "f3"
     d = hd["f3"]
     assert d.has_bands and hd.has_bands and d.coverage == pytest.approx(0.9)
@@ -102,7 +102,7 @@ def test_panel_identification_bands_and_selection(panel):
     assert "firm f3" in hd.table("a").title and "firm f1" in hd.select("f1").table("a").title
     long = hd.to_frame()
     assert set(long.columns) == {"firm", "variable", "period", "part", "value"} and len(long) == 6 * 2 * 2 * len(d.deviations)
-    same = fit.historical_decomposition(draws=60, alpha=0.1, seed=2)
+    same = fit.historical_decomposition(draws=60, coverage=0.9, seed=2)
     assert np.array_equal(same["f0"].upper["a"].to_numpy(), hd["f0"].upper["a"].to_numpy())  # seeded
 
 
@@ -142,7 +142,7 @@ def test_proxy_bands_from_the_block_bootstrap():
     data, _ = _proxy_dgp(T=300, seed=5, noise=1.0)
     var = VAR(["r", "x"], lags=1).fit(data)
     ps = var.proxy_svar(data, "z", draws=40, seed=7)
-    hd = ps.historical_decomposition(draws=40, alpha=0.1, seed=7)
+    hd = ps.historical_decomposition(draws=40, coverage=0.9, seed=7)
     Y = var.arrays.Y
     for A, Bd, sigma, b in bootstrap_draws(var, ps.z, 0, ps.scale, 40, ps.block, 7):  # every draw adds up
         c, base, _ = _proxy_parts(var, A, Bd, sigma, b)

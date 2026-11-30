@@ -763,7 +763,7 @@ with plugin_context(PLUGIN):
         if gof:
             extra["gof"] = True
             if bootstrap == "multiplier":
-                extra.update(n_boot=1000, bootstrap="multiplier")
+                extra.update(draws=1000, bootstrap="multiplier")
         return extra
 
 

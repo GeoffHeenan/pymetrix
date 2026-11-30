@@ -15,7 +15,8 @@ from ..plugins import installed, registry
 from ..var import VAR, Cholesky, LongRun
 from ..models import Model
 from ..stats import available_tests
-from .registry import Command, MigrationError, Widget, command, existing_series, migration
+from .._api import complement
+from .registry import Command, MigrationError, Widget, command, existing_series, migration, renamed_fields
 from .session import Session
 
 
@@ -1475,17 +1476,17 @@ class ProxySVARCommand(Command):
     name: str = "proxy"
     block: Annotated[int | None, Widget("number", min=1, max=100, advanced=True,
                                         help="moving-block bootstrap: block length; empty = automatic")] = None
-    alpha: Annotated[float, Widget("number", min=0.01, max=0.5, step=0.01, advanced=True, help="1 - the bands' coverage, e.g. 0.05 for 95%")] = 0.05
+    coverage: Annotated[float, Widget("number", min=0.5, max=0.99, step=0.01, advanced=True, help="the bands' coverage, e.g. 0.95 for 95%")] = 0.95
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the bootstrap")] = 0
 
-    schema_version: ClassVar[int] = 2  # 2: target became normalise_on
+    schema_version: ClassVar[int] = 3  # 2: target became normalise_on; 3: alpha became coverage (1 - alpha)
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
         extra: dict[str, Any] = {"normalise_on": self.normalise_on} if self.normalise_on.strip() else {}
-        extra.update({k: getattr(self, k) for k, d in (("block", None), ("alpha", 0.05), ("seed", 0)) if getattr(self, k) != d})
+        extra.update({k: getattr(self, k) for k, d in (("block", None), ("coverage", 0.95), ("seed", 0)) if getattr(self, k) != d})
         return make_call("pymetrix:fitted_var.proxy_svar", Ref(self.var), output=self.name, recorded_by=self.command_id, data=Ref(self.data),
                          instrument=self.instrument, periods=self.periods, scale=self.scale, draws=self.draws, **extra)
 
@@ -1494,6 +1495,9 @@ class ProxySVARCommand(Command):
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:proxy_svar", 2, alpha=("coverage", complement))
 
 
 @migration("pymetrix:proxy_svar", 1)
@@ -2064,7 +2068,7 @@ class ImpulseResponse(Command):
         if self.draws != 500 or (vecm and self.draws):  # a VECM's irf draws none unless asked
             options["draws"] = self.draws
         if self.draws and self.coverage != 0.95:
-            options["alpha"] = round(1 - self.coverage, 6)
+            options["coverage"] = self.coverage
         if self.draws and self.seed:
             options["seed"] = self.seed
         setting = _bootstrap_setting(self, vecm) if self.draws else None
@@ -2281,7 +2285,7 @@ class VarianceDecomposition(Command):
         from dataclasses import replace as _replace
 
         setting = _replace(setting, draws=self.draws or None, seed=self.seed or None)
-        return {"bootstrap": setting, "alpha": round(1 - self.coverage, 6)}
+        return {"bootstrap": setting, "coverage": self.coverage}
 
     def validate(self, session: Session) -> list[str]:
         problems = _scheme_problems(self, session, "variance decomposition")
@@ -2404,7 +2408,7 @@ class HistoricalDecomposition(Command):
             return options
         options = {"draws": self.draws, **options}
         if self.coverage != 0.95:
-            options["alpha"] = round(1 - self.coverage, 6)
+            options["coverage"] = self.coverage
         if self.seed:
             options["seed"] = self.seed
         setting = _bootstrap_setting(self)
@@ -2630,10 +2634,10 @@ class FitCointegratingRegression(Command):
     """
 
     topics: ClassVar[tuple[str, ...]] = ("cointegration",)
-    schema_version: ClassVar[int] = 2  # 2: bandwidth_rule removed (its "legacy" rule left after 0.1.0a20)
+    schema_version: ClassVar[int] = 3  # 2: bandwidth_rule removed (its "legacy" rule left after 0.1.0a20); 3: y became outcome, x became regressors
 
-    y: Annotated[str, Widget("series", depends_on="data", help="the dependent series (in levels)")]
-    x: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the cointegrated regressors (in levels)")]
+    outcome: Annotated[str, Widget("series", depends_on="data", help="the dependent series (in levels)")]
+    regressors: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the cointegrated regressors (in levels)")]
     data: Annotated[str, Widget("object", source="Dataset",
                                 help="time series in levels, I(1) and cointegrated: test first (Johansen, or Engle-Granger)")] = "data"
     method: Annotated[Literal["fmols", "ccr", "dols"], Widget("choice", help="fully modified OLS, canonical cointegrating regression, or dynamic OLS")] = "fmols"
@@ -2660,13 +2664,16 @@ class FitCointegratingRegression(Command):
         if self.where.strip():
             extra["where"] = self.where.strip()
         return make_call("pymetrix:cointegrating_regression", output=self.name, recorded_by=self.command_id, data=Ref(self.data),
-                         y=self.y, x=_names(self.x), method=self.method, trend=self.trend, **extra)
+                         outcome=self.outcome, regressors=_names(self.regressors), method=self.method, trend=self.trend, **extra)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:fit_cointegrating_regression", 2, y="outcome", x="regressors")
 
 
 @migration("pymetrix:fit_cointegrating_regression", 1)
@@ -2808,7 +2815,7 @@ class Forecast(Command):
     def _options(self) -> dict[str, Any]:
         options: dict[str, Any] = {"dynamic": True} if self.dynamic else {}
         if self.coverage != 0.95:
-            options["alpha"] = round(1 - self.coverage, 6)
+            options["coverage"] = self.coverage
         options |= _simulation(self)
         for key, default in (("uncertainty", "auto"), ("errors", "normal"), ("coefficients", True)):
             if getattr(self, key) != default:
@@ -2893,7 +2900,7 @@ class ConditionalForecast(Command):
         return _simulation_problems(self, session, "conditional_forecast")
 
     def _options(self) -> dict[str, Any]:
-        out: dict[str, Any] = ({"alpha": round(1 - self.coverage, 6)} if self.coverage != 0.95 else {}) | _simulation(self)
+        out: dict[str, Any] = ({"coverage": self.coverage} if self.coverage != 0.95 else {}) | _simulation(self)
         if _names(self.shocks):
             out["shocks"] = _names(self.shocks)
         if self.shock_conditions.strip():
@@ -3051,7 +3058,7 @@ class SolveModel(Command):
     )
 
     topics: ClassVar[tuple[str, ...]] = ('model-solution',)
-    schema_version: ClassVar[int] = 2  # 2: target became hold
+    schema_version: ClassVar[int] = 3  # 2: target became hold; 3: workers 1 = this process (was 0)
 
     equations: Annotated[str, Widget("object", source="FittedEquation,Equation,Model,EViewsXmlModel", multiple=True,
                                      help="fitted equations and identities, or a model read (FRB/US XML)")]
@@ -3125,9 +3132,9 @@ class SolveModel(Command):
                                         help="the dataset's periods to resample from: last")] = ""
     error_scale: Annotated[str, Widget("text", advanced=True, group="Stochastic simulation",
                                        help="multiply the errors drawn in some periods, e.g. 2026Q2=0.5 (a backward-looking model)")] = ""
-    workers: Annotated[int, Widget("number", min=0, max=256, advanced=True, group="Stochastic simulation",
-                                   help="processes solving the draws (a backward-looking model); 0 = this one; the draws are "
-                                        "the same for any number")] = 0
+    workers: Annotated[int, Widget("number", min=1, max=256, advanced=True, group="Stochastic simulation",
+                                   help="processes solving the draws (a backward-looking model); 1 = this one; the draws are "
+                                        "the same for any number")] = 1
     adjust: Annotated[str, Widget("object", source="dict", advanced=True, group="Scenario", empty="empty: none",
                                   help="add factors (Model > Add factors) added to the equations, so the model tracks the data")] = ""
     partial: Annotated[bool, Widget("checkbox", advanced=True, group="Scenario",
@@ -3170,7 +3177,7 @@ class SolveModel(Command):
             out["errors"] = self.errors
         if self.error_scale.strip():
             out["error_scale"] = self._error_scale()
-        if self.workers:
+        if self.workers > 1:
             out["workers"] = self.workers
         if self.shock_sd.strip():
             out["shock_sd"] = _calibration(self.shock_sd)
@@ -3731,7 +3738,6 @@ class SolveRationalExpectations(Command):
         return self.to_call().to_code()
 
 
-
 _TEMPLATES = ("new_keynesian", "rbc", "gap_model")
 
 
@@ -3947,7 +3953,9 @@ class EstimateModel(Command):
     starts: Annotated[int, Widget("number", min=1, max=64, advanced=True,
                                   help="optimise from this many points (the starting values, then draws from the priors) and keep the best")] = 1
     name: str = "estimated"
-    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed of the draws from the priors (several starts)")] = 1
+    schema_version: ClassVar[int] = 2  # 2: seed 0 by default (was 1)
+
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed of the draws from the priors (several starts)")] = 0
     workers: Annotated[int | None, Widget("number", min=1, max=64, advanced=True,
                                           help="starts run at once in other processes; empty = automatic")] = None
     initial: Annotated[Literal["default", "auto", "stationary", "diffuse", "scaled"], Widget("choice", advanced=True, group="Kalman filter",
@@ -4262,11 +4270,13 @@ class RunMCMC(Command):
     draws: Annotated[int, Widget("number", help="draws kept per chain after the burn-in; more if R-hat or effective draws fall short",
                                  min=10, max=1000000)] = 5000
     chains: Annotated[int, Widget("number", help="independent chains, for the convergence checks", min=1, max=16)] = 2
-    seed: Annotated[int, Widget("number", advanced=True, help="random seed, for reproducible draws", min=0, max=2147483647)] = 1
+    schema_version: ClassVar[int] = 2  # 2: seed 0 by default (was 1); workers empty = automatic (was 0)
+
+    seed: Annotated[int, Widget("number", advanced=True, help="random seed, for reproducible draws", min=0, max=2147483647)] = 0
     burn: Annotated[int, Widget("number", min=0, max=1000000, advanced=True,
                                 help="draws discarded first, while the proposal is tuned; 0 = as many as kept")] = 0
-    workers: Annotated[int, Widget("number", min=0, max=64, advanced=True,
-                                   help="chains run at once in other processes; 0 = automatic (in parallel when it pays), 1 = here")] = 0
+    workers: Annotated[int | None, Widget("number", min=1, max=64, advanced=True,
+                                          help="chains run at once in other processes; empty = automatic (in parallel when it pays), 1 = here")] = None
     name: str = "posterior"
     scale: Annotated[float | None, Widget("number", min=0.01, max=10, step=0.05, advanced=True, group="Proposal",
                                           help="the proposal's scale; empty = 2.38 / sqrt(parameters), tuned during the burn-in")] = None
@@ -4326,20 +4336,20 @@ class RunSMC(Command):
     """
 
     topics: ClassVar[tuple[str, ...]] = ("forward-looking-models", "state-space")
-    schema_version: ClassVar[int] = 2  # 2: target became ess_fraction
+    schema_version: ClassVar[int] = 3  # 2: target became ess_fraction; 3: seed 0 by default (was 1), workers empty = automatic (was 0)
 
     source: Annotated[str, Widget("object", source="FittedModel", help="a model estimated with priors")]
     particles: Annotated[int, Widget("number", min=50, max=1000000, step=500,
                                      help="particles drawn from the prior; more give steadier means and marginal density")] = 2000
-    seed: Annotated[int, Widget("number", advanced=True, help="random seed, for reproducible draws", min=0, max=2147483647)] = 1
+    seed: Annotated[int, Widget("number", advanced=True, help="random seed, for reproducible draws", min=0, max=2147483647)] = 0
     name: str = "posterior"
     steps: Annotated[int, Widget("number", min=1, max=100, advanced=True,
                                  help="Metropolis-Hastings steps moving the particles at each stage")] = 2
     ess_fraction: Annotated[float, Widget("number", min=0.05, max=0.95, step=0.05, advanced=True,
                                           help="the particles' effective sample size kept at each tempering stage, as a share "
                                                "of the particles: higher means more, smaller stages")] = 0.5
-    workers: Annotated[int, Widget("number", min=0, max=64, advanced=True,
-                                   help="processes moving the particles at once; 0 = automatic (when it pays), 1 = here")] = 0
+    workers: Annotated[int | None, Widget("number", min=1, max=64, advanced=True,
+                                          help="processes moving the particles at once; empty = automatic (when it pays), 1 = here")] = None
 
     def _options(self) -> dict[str, Any]:
         options: dict[str, Any] = {k: getattr(self, k) for k, d in (("steps", 2), ("ess_fraction", 0.5)) if getattr(self, k) != d}
@@ -4468,3 +4478,28 @@ def _run_test_source(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2: tar
     if "target" in fields:
         fields["source"] = fields.pop("target")
     return fields
+
+
+@migration("pymetrix:solve_model", 2)
+def _solve_model_workers(fields: dict[str, Any]) -> dict[str, Any]:  # schema 3: 1 is this process (0 was)
+    if fields.get("workers") == 0:
+        fields["workers"] = 1
+    return fields
+
+
+@migration("pymetrix:estimate_model", 1)
+def _estimate_model_seed(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2: seed 0 by default; older steps kept 1
+    fields.setdefault("seed", 1)
+    return fields
+
+
+def _sampler_seed_and_workers(fields: dict[str, Any]) -> dict[str, Any]:
+    """Steps saved before: their seed (1 by default then) and workers 0, which meant automatic (now empty)."""
+    fields.setdefault("seed", 1)
+    if fields.get("workers") == 0:
+        fields["workers"] = None
+    return fields
+
+
+migration("pymetrix:run_mcmc", 1)(_sampler_seed_and_workers)
+migration("pymetrix:run_smc", 2)(_sampler_seed_and_workers)

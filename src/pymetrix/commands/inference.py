@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
-from .registry import Command, Widget, command
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -379,8 +379,10 @@ class GregoryHansenTest(Command):
     )
     topics: ClassVar[tuple[str, ...]] = ("cointegration",)
 
-    y: Annotated[str, Widget("series", depends_on="data", help="the dependent series, in levels")]
-    x: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the regressors, in levels (up to four for the asymptotic values)")]
+    schema_version: ClassVar[int] = 2  # 2: y became outcome, x became regressors, reps became draws
+
+    outcome: Annotated[str, Widget("series", depends_on="data", help="the dependent series, in levels")]
+    regressors: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the regressors, in levels (up to four for the asymptotic values)")]
     data: Annotated[str, Widget("object", source="Dataset", help="time series in levels, I(1)")] = "data"
     model: Annotated[Literal["level", "trend", "regime"],
                      Widget("choice", help="what breaks: the level, the level with a trend, or the level and the slopes")] = "level"
@@ -388,7 +390,7 @@ class GregoryHansenTest(Command):
     name: str = "gregory_hansen_test"
     trim: Annotated[float, Widget("number", min=0.05, max=0.45, step=0.05, advanced=True,
                                   help="the share of the sample at each end where no break is considered")] = 0.15
-    reps: Annotated[int, Widget("number", min=50, max=100_000, step=100, advanced=True,
+    draws: Annotated[int, Widget("number", min=50, max=100_000, step=100, advanced=True,
                                 help="random-walk replications for the p-value and critical values")] = 500
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed of the replications")] = 0
     start: Annotated[str, Widget("period", advanced=True)] = ""
@@ -396,21 +398,24 @@ class GregoryHansenTest(Command):
 
     def validate(self, session: Session) -> list[str]:
         problems = [] if self.data in session.objects else [f"no object named {self.data!r}"]
-        return problems + ([] if self.y and _names(self.x) else ["choose the dependent series and at least one regressor"])
+        return problems + ([] if self.outcome and _names(self.regressors) else ["choose the dependent series and at least one regressor"])
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
         span = (self.start or None, self.end or None) if self.start or self.end else None
-        return make_call("pymetrix:gregory_hansen", output=self.name, recorded_by=self.command_id, data=Ref(self.data), y=self.y,
-                         x=_names(self.x), model=self.model, lags=self.lags, trim=self.trim, reps=self.reps, seed=self.seed, span=span)
+        return make_call("pymetrix:gregory_hansen", output=self.name, recorded_by=self.command_id, data=Ref(self.data), outcome=self.outcome,
+                         regressors=_names(self.regressors), model=self.model, lags=self.lags, trim=self.trim, draws=self.draws, seed=self.seed, span=span)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:gregory_hansen_test", 1, y="outcome", x="regressors", reps="draws")
 
 
 # -- quantile process ------------------------------------------------------------------------------------------------
@@ -526,8 +531,10 @@ class FitPanelMeanGroup(Command):
     )
     topics: ClassVar[tuple[str, ...]] = ("panel-data", "cointegration")
 
-    y: Annotated[str, Widget("series", depends_on="data", help="the dependent series")]
-    x: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the regressors")]
+    schema_version: ClassVar[int] = 2  # 2: y became outcome, x became regressors
+
+    outcome: Annotated[str, Widget("series", depends_on="data", help="the dependent series")]
+    regressors: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the regressors")]
     data: Annotated[str, Widget("object", source="Dataset", help="a panel with long time series: an entity and a time axis")] = "data"
     method: Annotated[Literal["mean group", "cce mean group", "cce pooled", "pooled mean group"],
                       Widget("choice", help="unit-by-unit slopes averaged; with cross-section averages (CCE), averaged or pooled; "
@@ -541,7 +548,7 @@ class FitPanelMeanGroup(Command):
         data = session.objects.get(self.data)
         if data is None:
             return [f"no object named {self.data!r}"]
-        problems = [] if self.y and _names(self.x) else ["choose the dependent series and at least one regressor"]
+        problems = [] if self.outcome and _names(self.regressors) else ["choose the dependent series and at least one regressor"]
         if not getattr(data, "entity_axes", None):
             problems.append(f"{self.data} is not a panel: it needs an entity axis (Data > Panel > Wide to panel)")
         return problems
@@ -550,7 +557,7 @@ class FitPanelMeanGroup(Command):
         from ..calls import make_call
         from ..codec import Ref
 
-        common = {"output": self.name, "recorded_by": self.command_id, "data": Ref(self.data), "y": self.y, "x": _names(self.x)}
+        common = {"output": self.name, "recorded_by": self.command_id, "data": Ref(self.data), "outcome": self.outcome, "regressors": _names(self.regressors)}
         if self.method == "mean group":
             return make_call("pymetrix:mean_group", trend=self.trend, **common)
         if self.method == "pooled mean group":
@@ -562,3 +569,6 @@ class FitPanelMeanGroup(Command):
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:fit_panel_mean_group", 1, y="outcome", x="regressors")

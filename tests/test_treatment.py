@@ -82,16 +82,16 @@ def test_ipw_is_subclassification_with_one_binary_covariate():
     d = (rng.random(n) < np.where(z == 1, 0.7, 0.3)).astype(float)
     y = 1 + 2 * z + 1.5 * d + rng.normal(size=n)
     data = Dataset.from_frame(pd.DataFrame({"i": range(n), "y": y, "d": d, "z": z.astype(float)}), entity="i")
-    ate = treatment_effect(data, "y", "d", ["z"], reps=0)
+    ate = treatment_effect(data, "y", "d", ["z"], draws=0)
     cells = pd.DataFrame({"y": y, "d": d, "z": z}).groupby("z")
     by_cell = sum((g["y"][g["d"] == 1].mean() - g["y"][g["d"] == 0].mean()) * len(g) / n for _, g in cells)
     assert ate.estimate == pytest.approx(by_cell, rel=1e-8)  # saturated logit weights: exactly the stratified difference
-    att = treatment_effect(data, "y", "d", ["z"], estimand="ATT", reps=0)
+    att = treatment_effect(data, "y", "d", ["z"], estimand="ATT", draws=0)
     treated_share = cells.apply(lambda g: g["d"].sum()) / d.sum()
     by_cell_att = sum((g["y"][g["d"] == 1].mean() - g["y"][g["d"] == 0].mean()) * treated_share[k] for k, g in cells)
     assert att.estimate == pytest.approx(by_cell_att, rel=1e-8)
-    aipw = treatment_effect(data, "y", "d", ["z"], method="aipw", reps=30)
-    assert abs(aipw.estimate - 1.5) < 4 * aipw.se and aipw.reps == 30
+    aipw = treatment_effect(data, "y", "d", ["z"], method="aipw", draws=30)
+    assert abs(aipw.estimate - 1.5) < 4 * aipw.se and aipw.draws == 30
     with pytest.raises(SpecificationError, match="0 or 1"):
         treatment_effect(data, "d", "y", ["z"])  # y as the treatment: not 0/1
 

@@ -24,7 +24,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .forms import Widget
@@ -183,6 +183,18 @@ class FittedThresholdAR:
     def variables(self) -> list[str]:
         return [self.spec.series]
 
+    @property
+    def params(self) -> Any:
+        """The coefficients of both regimes as a ``PointEstimate`` ("low: constant", "high: y[-1]", ...), with their
+        covariance (the regimes' blocks; the threshold and delay are treated as known, as in ``summary()``)."""
+        from .estimation.params import point
+
+        names = ["constant"] + [f"{self.dependent}[-{j}]" for j in range(1, self.spec.lags + 1)]
+        k = len(names)
+        cov = np.zeros((2 * k, 2 * k))
+        cov[:k, :k], cov[k:, k:] = self.cov_low, self.cov_high
+        return point([f"low: {n}" for n in names] + [f"high: {n}" for n in names], np.r_[self.low, self.high], cov)
+
     def summary(self) -> Table:
         """The coefficients and standard errors in each regime, with the threshold, the delay and the fit."""
         names = ["constant"] + [f"{self.dependent}[-{j}]" for j in range(1, self.spec.lags + 1)]
@@ -197,7 +209,8 @@ class FittedThresholdAR:
         return Table(["low regime", "std err", "high regime", "std err "], rows, index=names, index_name="coefficient",
                      title=f"Threshold autoregression for {self.dependent}", notes=notes)
 
-    def linearity_test(self, reps: int = 500, seed: int = 0) -> Any:
+    @renamed_arguments(reps="draws")
+    def linearity_test(self, draws: int = 500, seed: int = 0) -> Any:
         """Hansen's (1996, 1997) test of the linear AR against the threshold model: sup-F over the thresholds (and
         delays, when chosen), F = n (SSR_linear - SSR_threshold) / SSR_threshold, with a fixed-regressor bootstrap
         p-value (the threshold is not identified under the null, so the usual F distribution does not apply)."""
@@ -209,14 +222,14 @@ class FittedThresholdAR:
         rng = make_rng(seed)
         e = y - X @ np.linalg.lstsq(X, y, rcond=None)[0]
         exceed = 0
-        for _ in range(int(reps)):
+        for _ in range(int(draws)):
             ystar = e * rng.standard_normal(n)  # Hansen's fixed-regressor bootstrap
             s0, _ = _ssr(ystar, X)
             s1, _, _ = _search(ystar, X, q, self.spec.trim)
             exceed += n * (s0 - s1) / s1 >= stat
-        p = (exceed + 1) / (reps + 1)
+        p = (exceed + 1) / (draws + 1)
         return TestResult("Hansen threshold test (sup-F)", "the series is a linear AR (no threshold)", float(stat), None, float(p), "bootstrap",
-                          details={"threshold": self.threshold, "delay": self.delay, "observations": n, "replications": int(reps)})
+                          details={"threshold": self.threshold, "delay": self.delay, "observations": n, "replications": int(draws)})
 
     def predictive_draws(self, data: Dataset, span: tuple[Any, Any], draws: int | None = None, seed: int = 0) -> tuple[pd.PeriodIndex, np.ndarray]:
         """Simulated forecast paths (draws, periods, 1) from the end of ``data`` before ``span``: each draw follows the
@@ -246,10 +259,12 @@ class FittedThresholdAR:
             hist = np.column_stack([hist, new])
         return periods, paths[:, :, None]
 
-    @api()
-    def forecast(self, data: Dataset, span: tuple[Any, Any], alpha: float = 0.05, dynamic: bool = True, draws: int = 2000, seed: int = 0) -> Any:
-        """Forecasts by simulation (``draws`` paths): mean, sd and the 1 - alpha interval from the simulated quantiles.
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True, draws: int = 2000, seed: int = 0) -> Any:
+        """Forecasts by simulation (``draws`` paths): mean, sd and the ``coverage`` interval from the simulated quantiles.
         The one-step forecast is the regime's prediction, exactly."""
+        alpha = complement(coverage)
         from .data import Dataset as _Dataset
 
         if not dynamic:
@@ -261,8 +276,9 @@ class FittedThresholdAR:
         frame["actual"] = data[self.dependent].reindex(periods).to_numpy(float)
         return _Dataset(frame, data.axes)
 
-    @api()
-    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", horizons: int = 20, draws: int = 500, seed: int = 0,
+    @renamed_arguments(horizons="periods")
+    @api(version=2)
+    def girf(self, shock: Any = None, size: Any = 1.0, history: Any = "regimes", periods: int = 20, draws: int = 500, seed: int = 0,
              regime: str = "evolve", bands: int = 0, coverage: float = 0.68) -> Any:
         """Generalised impulse responses (Koop, Pesaran and Potter 1996), by simulation: E[y_(t+h) | shock, history] -
         E[y_(t+h) | history], averaged over each group of histories (``history``: "regimes", the default, for each
@@ -272,7 +288,7 @@ class FittedThresholdAR:
         draws of the parameters for ``coverage`` bands. See ``pymetrix.girf``."""
         from .girf import threshold_ar, generalised_irf
 
-        return generalised_irf(threshold_ar(self), shock, size, history, horizons, draws, seed, regime, bands, coverage)
+        return generalised_irf(threshold_ar(self), shock, size, history, periods, draws, seed, regime, bands, coverage)
 
     def plot(self) -> Any:
         """The series, with the threshold."""
@@ -314,3 +330,7 @@ def terasvirta(data: Dataset, series: str, lags: int = 1, delay: int = 1, span: 
 
 
 register("models", ThresholdAR)
+
+
+renamed_call("pymetrix:fitted_threshold_ar.girf", 1, horizons="periods")
+renamed_call("pymetrix:fitted_threshold_ar.forecast", 1, alpha=("coverage", complement))

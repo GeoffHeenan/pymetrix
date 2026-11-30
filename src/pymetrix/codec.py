@@ -46,6 +46,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ._api import complement as _complement
 from .errors import PyMetrixError
 
 __all__ = ["CODEC_VERSION", "Fields", "Ref", "SerialisationError", "TYPE_ALIASES", "allow_module", "decode", "encode", "register_codec",
@@ -81,7 +82,7 @@ class Fields:
 TYPE_ALIASES: dict[str, str] = {  # old type name -> current, for classes that moved or were renamed
     "pymetrix.simulation:Bootstrap": "pymetrix:Bootstrap",  # the old settings class, its reps now draws
 }
-FIELD_ALIASES: dict[str, dict[str, str]] = {  # type name -> {old field name: current}, for renamed fields
+FIELD_ALIASES: dict[str, dict[str, Any]] = {  # type name -> {old field name: current, or (current, convert)}, for renamed fields
     "pymetrix:Scenario": {"target": "hold"},
     "pymetrix:BMA": {"target": "outcome"},
     "pymetrix:MaxShare": {"target": "variable"},
@@ -89,6 +90,16 @@ FIELD_ALIASES: dict[str, dict[str, str]] = {  # type name -> {old field name: cu
     "pymetrix.models.model:ModelEquation": {"target": "dependent"},
     "pymetrix.models.system:SystemEquation": {"target": "dependent"},
     "pymetrix:Bootstrap": {"reps": "draws"},  # saved as pymetrix.simulation:Bootstrap
+    "pymetrix:TreatmentEffect": {"covariates": "controls", "reps": "draws"},
+    "pymetrix:GrowthAtRisk": {"predictors": "regressors"},
+    "pymetrix.stats.panel_cointegration:Pedroni": {"replications": "draws"},
+    "pymetrix.stats.panel_cointegration:Westerlund": {"replications": "draws"},
+    "pymetrix.stats.panel_tests:CIPS": {"replications": "draws"},
+    "pymetrix.stats.panel_tests:ImPesaranShin": {"replications": "draws"},
+    "pymetrix.stats.unit_root_extra:PerronBreak": {"reps": "draws"},
+    "pymetrix:SpecificationResults": {"level": "diagnostics_alpha"},
+    "pymetrix:NowcastDensity": {"level": "coverage"},
+    "pymetrix:DoubleMLSensitivity": {"level": ("alpha", _complement)},
 }
 _CODECS: dict[type, tuple[str, Callable[[Any], Any], Callable[[Any], Any]]] = {}  # cls -> (name, encode, decode)
 _DECODERS: dict[str, Callable[[Any], Any]] = {}
@@ -278,8 +289,12 @@ def _decode_object(value: Mapping[str, Any], refs: Any) -> Any:
     if not dataclasses.is_dataclass(cls):
         raise SerialisationError(f"{name} is not a settings class")
     known = {f.name for f in dataclasses.fields(cls) if f.init}
-    renamed = FIELD_ALIASES.get(name, {})
-    kwargs = {renamed.get(k, k): _decode(v, refs) for k, v in value.items() if k != "$type"}
+    kwargs = {k: _decode(v, refs) for k, v in value.items() if k != "$type"}
+    renamed = FIELD_ALIASES.get(name)
+    if renamed:  # fields saved under an old name, their values converted where the rename says how
+        from ._api import rename_values
+
+        kwargs = rename_values(kwargs, renamed)
     upgrade = getattr(cls, "_saved_fields", None)  # a class may say what fields missing from older saves meant
     if callable(upgrade):
         kwargs = upgrade(kwargs)

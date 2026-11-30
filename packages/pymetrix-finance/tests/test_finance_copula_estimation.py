@@ -103,7 +103,7 @@ def test_goodness_of_fit():
     assert wrong.gof_result["pvalue"] < 0.01 and right.gof_result["pvalue"] > 0.05
     assert right.goodness_of_fit(100, seed=0) == right.gof_result  # seeded
     assert "goodness of fit p-value" in str(right.summary())
-    t = copula(data, ["x0", "x1"], family="t", gof=True, n_boot=40)  # the t copula's CDF by quadrature
+    t = copula(data, ["x0", "x1"], family="t", gof=True, draws=40)  # the t copula's CDF by quadrature
     assert 0 < t.gof_result["pvalue"] <= 1
 
 
@@ -210,7 +210,7 @@ def test_compare_copulas():
         single = copula(data, ["x0", "x1"], family=family)
         assert frame.loc[family, "log likelihood"] == pytest.approx(single.loglike)
         assert frame.loc[family, "AIC"] == pytest.approx(single.aic)
-    small = compare_copulas(data, ["x0", "x1"], families=["clayton", "frank"], gof=True, n_boot=30).to_frame()
+    small = compare_copulas(data, ["x0", "x1"], families=["clayton", "frank"], gof=True, draws=30).to_frame()
     assert small.loc["clayton", "p-value"] > small.loc["frank", "p-value"]
     negative = compare_copulas(_data(-stats.norm.ppf(U) * [1, -1]), ["x0", "x1"]).to_frame()
     assert "clayton90" in negative.index and "clayton" not in negative.index

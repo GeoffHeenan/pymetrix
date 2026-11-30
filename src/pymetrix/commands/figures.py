@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .registry import Command, Widget, command
+from .. import _api
+from .._api import percent_complement
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -1225,7 +1227,9 @@ class CoefficientPlot(Command):
 
     results: Annotated[str, Widget("object", source="FittedEquation", multiple=True, help="estimated equations; several are compared coefficient by coefficient")]
     terms: Annotated[str, Widget("text", help="the coefficients to show, in order, e.g. dlog(y), dlog(c)[-1] (empty: all)")] = ""
-    level: Annotated[Literal["90", "95", "99"], Widget("choice", help="confidence level of the intervals, in %; 95 is conventional; 90 gives narrower intervals at less confidence")] = "95"
+    schema_version: ClassVar[int] = 2  # 2: level (a coverage in %) became alpha
+
+    alpha: Annotated[Literal["0.1", "0.05", "0.01"], Widget("choice", help="the intervals' size: 0.05 for 95% intervals, the conventional; 0.1 gives narrower (90%) intervals at less confidence")] = "0.05"
     title: Annotated[str, Widget("text", help="a title for the figure (optional)")] = ""
     name: str = "coefficients"
 
@@ -1237,7 +1241,7 @@ class CoefficientPlot(Command):
     def _call(self) -> str:
         names = _names(self.results)
         target = names[0] if len(names) == 1 else "{" + ", ".join(f"{n!r}: {n}" for n in names) + "}"
-        options = (f", terms={self._terms()!r}" if self._terms() else "") + (f", level={int(self.level) / 100}" if self.level != "95" else "")
+        options = (f", terms={self._terms()!r}" if self._terms() else "") + (f", alpha={float(self.alpha)}" if self.alpha != "0.05" else "")
         return f"coefficient_figure({target}{options}{f', title={self.title!r}' if self.title else ''})"
 
     def validate(self, session: Session) -> list[str]:
@@ -1258,7 +1262,7 @@ class CoefficientPlot(Command):
 
         names = _names(self.results)
         results = session[names[0]] if len(names) == 1 else {n: session[n] for n in names}
-        return coefficient_figure(results, self._terms() or None, int(self.level) / 100, self.title)
+        return coefficient_figure(results, self._terms() or None, float(self.alpha), self.title)
 
     def to_call(self) -> Any:
         from ..calls import make_call
@@ -1267,13 +1271,22 @@ class CoefficientPlot(Command):
         names = _names(self.results)
         return make_call("pymetrix:coefficient_figure", output=self.name, recorded_by=self.command_id,
                          results=Ref(names[0]) if len(names) == 1 else {n: Ref(n) for n in names}, terms=self._terms() or None,
-                         level=int(self.level) / 100, title=self.title)
+                         alpha=float(self.alpha), title=self.title)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+def _alpha_of_level(level: str) -> str:
+    """A Coefficient plot's saved level in % ("95") as its alpha ("0.05")."""
+    return f"{percent_complement(level):g}"
+
+
+_alpha_of_level.formula = "1 - {old}/100"  # type: ignore[attr-defined]
+renamed_fields("pymetrix:coefficient_plot", 1, level=("alpha", _alpha_of_level))
 
 
 @command(menu=None)  # opened by a table's Heatmap button

@@ -59,7 +59,7 @@ var.irf(12, draws=0)["gap", "rate"]                         # -0.24 after one qu
 choices = {"lags": [1, 2, 3, 4, "bic"],
            "sample": [(None, None), ("2005Q1", None), (None, "2019Q4")],
            "identification": [["gap", "infl", "rate"], ["rate", "gap", "infl"]]}
-grid = specification_grid(var, data, vary=choices, quantity=irf("rate", "gap", h=2, draws=200))
+grid = specification_grid(var, data, vary=choices, quantity=irf("rate", "gap", horizon=2, draws=200))
 grid.summary()        # 30 specifications: all negative, 83% significant; median -0.24, from -0.34 to -0.07
 grid.by_dimension()   # lags: 71% of the variance (one lag: -0.09 on average); ordering 10%; sample 1%
 grid.curve()

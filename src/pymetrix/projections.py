@@ -47,7 +47,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats
 
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import NotFoundError, SpecificationError
 from .estimation import IV, OLS, Cluster, Equation
 from .expr import BinOp, parse_expression
@@ -129,24 +129,27 @@ class LocalProjection:
             terms.append(f"fe({panel_entity})")
         return f"{lhs} ~ " + " + ".join(terms).replace("+ - 1", "- 1")
 
-    @api("pymetrix:local_projection.fit_smooth")
+    @renamed_arguments(alpha=("coverage", complement))
+    @api("pymetrix:local_projection.fit_smooth", version=2)
     def fit_smooth(self, data: Dataset, span: Any = None, penalty: float | None = None, order: int = 2, folds: int = 5,
-                   alpha: float = 0.10) -> Any:
+                   coverage: float = 0.9) -> Any:
         """A smooth local projection (Barnichon and Brownlees 2019): the response a penalised cubic spline in the
         horizon, all horizons estimated together; ``penalty`` by cross-validation unless given (0: the ordinary local
         projection on the periods where every horizon is observed). See ``pymetrix.smooth_lp``."""
         from .smooth_lp import fit_smooth
 
-        return fit_smooth(self, data, span, penalty, order, folds, alpha)
+        return fit_smooth(self, data, span, penalty, order, folds, coverage)
 
-    @api("pymetrix:local_projection.fit")
-    def fit(self, data: Dataset, span: Any = None, alpha: float = 0.10, bootstrap: Any = None) -> FittedLocalProjection:
-        """Estimate the regression at every horizon. ``alpha`` sets the wide bands (68% bands are always given).
+    @renamed_arguments(alpha=("coverage", complement))
+    @api("pymetrix:local_projection.fit", version=2)
+    def fit(self, data: Dataset, span: Any = None, coverage: float = 0.9, bootstrap: Any = None) -> FittedLocalProjection:
+        """Estimate the regression at every horizon. ``coverage`` sets the wide bands (68% bands are always given).
 
         ``bootstrap`` (a ``Bootstrap(...)`` or a kind's name: wild, block, pairs or residual) makes the bands from
         bootstrap draws of all the horizons' regressions together, each held at its data, in place of the analytic
         (HAC or robust) bands; the analytic standard error stays in ``se``, the draws' in ``bootstrap se``, and
         ``.bootstrap`` reports what was done. None (the default): the analytic bands, as before."""
+        alpha = complement(coverage)
         from .selection import Results
 
         if data.time_axis is None:
@@ -296,3 +299,7 @@ class FittedLocalProjection:
 
 
 register("models", LocalProjection)
+
+
+renamed_call("pymetrix:local_projection.fit", 1, alpha=("coverage", complement))
+renamed_call("pymetrix:local_projection.fit_smooth", 1, alpha=("coverage", complement))

@@ -41,6 +41,8 @@ need LightGBM or XGBoost (``pip install pymetrix[lightgbm]``, ``pymetrix[xgboost
 
 from __future__ import annotations
 
+import warnings
+
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
@@ -51,7 +53,7 @@ import pandas as pd
 from pymetrix._lazy import stats as sps
 
 from . import _micro
-from ._api import api
+from ._api import api, complement, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -462,11 +464,13 @@ class FittedDoubleML:
         upper = pd.concat([t["upper"], pd.Series([hi], index=["aggregate"])])
         return Figure((Panel((Estimates(est, lower, upper, f"{self.treatment}"),), title=f"Double ML: {self.treatment} on {self.outcome}, by sample split"),))
 
-    def sensitivity(self, cf_y: float = 0.03, cf_d: float = 0.03, rho: float = 1.0, level: float = 0.95, null: float = 0.0,
+    @renamed_arguments(level=("alpha", complement))
+    def sensitivity(self, cf_y: float = 0.03, cf_d: float = 0.03, rho: float = 1.0, alpha: float = 0.05, null: float = 0.0,
                     benchmark: Sequence[str] | None = None, data: Dataset | None = None) -> DoubleMLSensitivity:
         """Sensitivity of the estimate to omitted confounding (Chernozhukov, Cinelli, Newey, Sharma and Syrgkanis
         2022): ``dml_sensitivity``."""
-        return dml_sensitivity(self, cf_y=cf_y, cf_d=cf_d, rho=rho, level=level, null=null, benchmark=benchmark, data=data)
+        level = complement(alpha)
+        return dml_sensitivity(self, cf_y=cf_y, cf_d=cf_d, rho=rho, alpha=alpha, null=null, benchmark=benchmark, data=data)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         if view is not None:
@@ -666,13 +670,27 @@ class DoubleMLSensitivity:
     cf_y: float
     cf_d: float
     rho: float
-    level: float
+    alpha: float
     null: float
     bounds: dict[str, float]
     rv: float
     rva: float
     benchmark: pd.DataFrame | None = field(default=None, repr=False)  # one row per benchmark set: cf_y, cf_d, rho, delta theta
     provenance: Any = field(default=None, repr=False)
+
+    @property
+    def level(self) -> Any:  # the old name, as it read: 1 - alpha
+        warnings.warn(f"{type(self).__name__}.level is deprecated; use .alpha (= 1 - level)", DeprecationWarning, stacklevel=2)
+        return complement(self.alpha)
+
+    @property
+    def _level(self) -> float:  # the bounds' confidence level, 1 - alpha
+        return complement(self.alpha)
+
+    def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
+        if "level" in state:
+            state["alpha"] = complement(state.pop("level"))
+        self.__dict__.update(state)
 
     stage = "estimate"
 
@@ -685,8 +703,8 @@ class DoubleMLSensitivity:
     def summary(self) -> Table:
         f, b = self.fit, self.bounds
         rows = [["theta", f.theta], ["lower bound", b["theta lower"]], ["upper bound", b["theta upper"]],
-                [f"lower confidence bound ({self.level:.0%})", b["ci lower"]], [f"upper confidence bound ({self.level:.0%})", b["ci upper"]],
-                [f"robustness value RV (null {self.null:g})", self.rv], [f"robustness value RVa (null {self.null:g}, {self.level:.0%})", self.rva]]
+                [f"lower confidence bound ({self._level:.0%})", b["ci lower"]], [f"upper confidence bound ({self._level:.0%})", b["ci upper"]],
+                [f"robustness value RV (null {self.null:g})", self.rv], [f"robustness value RVa (null {self.null:g}, {self._level:.0%})", self.rva]]
         notes = [f"A confounder explaining {self.cf_y:.1%} of {f.outcome}'s residual variation (cf_y) and {self.cf_d:.1%} of the Riesz "
                  f"representer's (cf_d), with |rho| = {abs(self.rho):g}, could move the estimate by at most "
                  f"{b['theta upper'] - f.theta:.4g}.",
@@ -709,7 +727,7 @@ class DoubleMLSensitivity:
         ds = np.linspace(0, top, 31) if cf_d is None else np.asarray(cf_d, float)
         el = self.fit.sensitivity_elements
         side = "upper" if self.null > self.fit.theta else "lower"
-        cells = [[_bounds(el, self.fit.thetas, _strength(a, b, self.rho), self.level)[f"{value} {side}"] for b in ds] for a in ys]  # type: ignore[arg-type]
+        cells = [[_bounds(el, self.fit.thetas, _strength(a, b, self.rho), self._level)[f"{value} {side}"] for b in ds] for a in ys]  # type: ignore[arg-type]
         return pd.DataFrame(cells, index=pd.Index(np.round(ys, 6), name="cf_y"), columns=pd.Index(np.round(ds, 6), name="cf_d"))
 
     def plot(self, value: Literal["theta", "ci"] = "theta") -> Any:
@@ -723,7 +741,7 @@ class DoubleMLSensitivity:
             for name, row in self.benchmark.iterrows():
                 layers.append(Scatter(pd.Series([row["cf_d"]]), pd.Series([row["cf_y"]]), label=f"benchmark: {name}"))
         side = "upper" if self.null > self.fit.theta else "lower"
-        what = "bound" if value == "theta" else f"{self.level:.0%} confidence bound"
+        what = "bound" if value == "theta" else f"{self._level:.0%} confidence bound"
         return Figure((Panel(tuple(layers), title=f"Sensitivity of {self.fit.treatment}'s effect: the {side} {what}, |rho| = {abs(self.rho):g}",
                              xlabel="cf_d (Riesz representer)", ylabel="cf_y (outcome)"),))
 
@@ -739,16 +757,21 @@ class DoubleMLSensitivity:
         return f"<DoubleMLSensitivity {self.fit.treatment}: [{b['theta lower']:.4g}, {b['theta upper']:.4g}], RV {self.rv:.3g}>"
 
 
-@api("pymetrix:dml_sensitivity")
-def dml_sensitivity(fit: FittedDoubleML, cf_y: float = 0.03, cf_d: float = 0.03, rho: float = 1.0, level: float = 0.95, null: float = 0.0,
+DoubleMLSensitivity.__init__ = renamed_arguments(level=("alpha", complement))(DoubleMLSensitivity.__init__)  # type: ignore[method-assign]
+
+
+@renamed_arguments(level=("alpha", complement))
+@api("pymetrix:dml_sensitivity", version=2)
+def dml_sensitivity(fit: FittedDoubleML, cf_y: float = 0.03, cf_d: float = 0.03, rho: float = 1.0, alpha: float = 0.05, null: float = 0.0,
                     benchmark: Sequence[str] | None = None, data: Dataset | None = None) -> DoubleMLSensitivity:
     """Sensitivity of a double ML estimate (partially linear regression, or the interactive model's ATE or ATT) to an
     omitted confounder (Chernozhukov, Cinelli, Newey, Sharma and Syrgkanis 2022), as DoubleML's
     ``sensitivity_analysis``: the bounds on theta when the confounder explains a share ``cf_y`` of the outcome's
     residual variation and ``cf_d`` of the Riesz representer's, correlated ``rho``, their one-sided confidence bounds
-    at ``level`` and the robustness values for ``null``. ``benchmark``: observed controls to judge the strengths by,
+    at ``1 - alpha`` and the robustness values for ``null``. ``benchmark``: observed controls to judge the strengths by,
     the model refitted on ``data`` without each (comma-separated names in one string drop together), with the same
     folds and learners (DoubleML's ``sensitivity_benchmark``)."""
+    level = complement(alpha)
     if not isinstance(fit, FittedDoubleML):
         raise SpecificationError("a sensitivity analysis needs a double ML fit (double_ml)")
     if fit.model == "pliv":
@@ -789,4 +812,7 @@ def dml_sensitivity(fit: FittedDoubleML, cf_y: float = 0.03, cf_d: float = 0.03,
 
         prov = dataclasses.replace(fit.provenance, spec={**dict(fit.provenance.spec), "sensitivity": {
             "cf_y": cf_y, "cf_d": cf_d, "rho": rho, "level": level, "null": null, "benchmark": [", ".join(s) for s in sets]}})
-    return DoubleMLSensitivity(fit, float(cf_y), float(cf_d), float(rho), float(level), float(null), bounds, rv, rva, table, prov)
+    return DoubleMLSensitivity(fit, float(cf_y), float(cf_d), float(rho), float(alpha), float(null), bounds, rv, rva, table, prov)
+
+
+renamed_call("pymetrix:dml_sensitivity", 1, level=("alpha", complement))

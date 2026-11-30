@@ -30,7 +30,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from .._api import api
+from .._api import api, complement, renamed_arguments, renamed_call
 from .._random import generator as make_rng
 from .._version import __version__
 from ..adapters import require
@@ -535,12 +535,14 @@ class FittedLearner(BackendResult):
             out[period] = float(frame.loc[period, target])
         return out, slope
 
-    @api()
-    def forecast(self, data: Dataset, span: tuple[Any, Any], dynamic: bool = False, alpha: float = 0.05) -> Any:
-        """Forecasts over ``span`` with a (1 - alpha) interval from the cross-validated RMSE. Static forecasts are of the
+    @renamed_arguments(alpha=("coverage", complement))
+    @api(version=2)
+    def forecast(self, data: Dataset, span: tuple[Any, Any], dynamic: bool = False, coverage: float = 0.95) -> Any:
+        """Forecasts over ``span`` with a (``coverage``) interval from the cross-validated RMSE. Static forecasts are of the
         left-hand side; dynamic ones of the target series (as for equations). Dynamic forecasts that feed on themselves
         (lags of the target among the regressors, or in a transformed left-hand side) have the interval one step ahead
         only: later steps compound errors, and their standard error is left missing."""
+        alpha = complement(coverage)
         from ..data import Dataset as _Dataset
 
         if dynamic:
@@ -838,3 +840,6 @@ class NearestNeighbours:
 for _cls in (Ridge, Lasso, ElasticNet, RandomForest, GradientBoosting, NeuralNetwork, NearestNeighbours):
     register("methods", _cls, plugin=PLUGIN)
 register("methods", Bagging)  # needs only NumPy
+
+
+renamed_call("pymetrix:fitted_learner.forecast", 1, alpha=("coverage", complement))

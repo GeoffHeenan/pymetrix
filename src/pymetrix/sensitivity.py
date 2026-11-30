@@ -9,7 +9,7 @@ controls and estimators?
         "lags": [1, 2, 4, "bic"],
         "sample": [(None, None), ("1990Q1", None), (None, "2007Q4")],
         "identification": [["y", "pi", "r"], ["pi", "y", "r"]],     # Cholesky orderings
-    }, quantity=irf("r", "y", h=8))                                 # the response of y to a shock to r, 8 periods on
+    }, quantity=irf("r", "y", horizon=8))                                 # the response of y to a shock to r, 8 periods on
     grid.table()              # every specification: its settings, the estimate, its interval, BIC, diagnostics
     grid.summary()            # the share with the base's sign, the share significant, median and range
     grid.by_dimension()       # which choice moves the estimate most: means by choice, and each dimension's variance share
@@ -36,7 +36,7 @@ and identification are then the base's). ``vary`` maps a dimension to the choice
 - any other field of the specification by its name (``"horizons"``, ``"max_lags"``, ``"seasons"``...).
 
 Every combination is run (``specifications=[{...}, ...]`` gives a list instead). ``quantity`` is what each fit is
-reduced to: a coefficient by name (``"x"``, or ``coefficient("x")``), ``irf(shock, response, h=8)`` (or the whole path
+reduced to: a coefficient by name (``"x"``, or ``coefficient("x")``), ``irf(shock, response, horizon=8)`` (or the whole path
 without ``h``), ``long_run("x")`` (an equation's long-run multiplier; a VAR's or VECM's long-run response with
 ``shock=``), ``forecast_at("y", "2025Q4")``, or any function of the fit returning a number, a series (a path), a
 ``(value, se)`` pair or a dict with ``value``, ``se``, ``lower``, ``upper``. A run that fails keeps its error and does
@@ -54,7 +54,8 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
-from ._api import api
+from .results import deprecated_alias
+from ._api import api, renamed_arguments, renamed_call
 from .errors import NotFoundError, SpecificationError
 from .output import Table
 
@@ -144,11 +145,12 @@ def coefficient(name: str) -> EstimateOf:
     return EstimateOf(str(name))
 
 
-def irf(shock: str = "", response: str = "", h: int | None = None, periods: int | None = None, cumulative: bool = False,
+@renamed_arguments(h="horizon")
+def irf(shock: str = "", response: str = "", horizon: int | None = None, periods: int | None = None, cumulative: bool = False,
         draws: int = 0, seed: int = 0) -> ResponseAt:
-    """The response of ``response`` to a shock to ``shock``: ``irf("r", "y", h=8)`` at horizon 8, ``irf("r", "y")`` the
+    """The response of ``response`` to a shock to ``shock``: ``irf("r", "y", horizon=8)`` at horizon 8, ``irf("r", "y")`` the
     path (to ``periods``, 20 by default)."""
-    return ResponseAt(str(shock), str(response), None if h is None else int(h), periods, bool(cumulative), int(draws), int(seed))
+    return ResponseAt(str(shock), str(response), None if horizon is None else int(horizon), periods, bool(cumulative), int(draws), int(seed))
 
 
 def long_run(variable: str, shock: str = "") -> LongRunEffect:
@@ -598,7 +600,7 @@ def _response(q: ResponseAt, fit: Any, kind: str) -> dict[str, Any]:
         return {"value": series.to_numpy(float), "se": se.to_numpy(float), "lower": np.full(len(frame), np.nan),
                 "upper": np.full(len(frame), np.nan), "index": list(frame.index)}
     if not q.shock or not q.response:
-        raise SpecificationError("name the shock and the response: irf('r', 'y', h=8) is the response of y to a shock to r")
+        raise SpecificationError("name the shock and the response: irf('r', 'y', horizon=8) is the response of y to a shock to r")
     periods = int(q.horizon if q.horizon is not None else (q.periods or 20))
     resp = fit.irf(periods, cumulative=q.cumulative, draws=int(q.draws), seed=int(q.seed))
     if q.response not in list(resp.responses):
@@ -796,8 +798,16 @@ class SpecificationResults:
     nobs: tuple[int, ...] = ()
     samples: tuple[str, ...] = ()
     fits: tuple[Any, ...] = ()  # with keep_fits=True: each specification's fit (None where it failed)
-    level: float = 0.05  # the diagnostics' level
+    diagnostics_alpha: float = 0.05  # the diagnostics' level
     choices: Mapping[str, tuple[Any, ...]] = field(default_factory=dict)  # each dimension's choices as given
+
+    level = deprecated_alias("diagnostics_alpha", "level", since="0.1.0a23", why="level is its old name")
+
+    def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
+        for old, new in {"level": "diagnostics_alpha"}.items():
+            if old in state:
+                state[new] = state.pop(old)
+        self.__dict__.update(state)
 
     def __len__(self) -> int:
         return len(self.settings)
@@ -876,7 +886,7 @@ class SpecificationResults:
                  f"Information criteria as each model reports them (a VAR's and VECM's per observation, an equation's in "
                  f"total); compare them only between specifications of the same variables on "
                  f"the same sample. The lowest {self.criterion.upper()} is marked, as one specification among the others.",
-                 f"Diagnostics at the {self.level:g} level: autocorrelation (Breusch-Godfrey for an equation, the portmanteau "
+                 f"Diagnostics at the {self.diagnostics_alpha:g} level: autocorrelation (Breusch-Godfrey for an equation, the portmanteau "
                  f"test for a VAR or VECM) and, for a VAR, stability."]
         return Table.from_frame(self.frame(horizon), title=f"Specification sensitivity: {self._what(horizon)}", notes=notes)
 
@@ -1038,6 +1048,9 @@ class SpecificationResults:
         return self.summary()._repr_html_()
 
 
+SpecificationResults.__init__ = renamed_arguments(level="diagnostics_alpha")(SpecificationResults.__init__)  # type: ignore[method-assign]
+
+
 # --- the grid ---------------------------------------------------------------------------------------------
 
 
@@ -1066,17 +1079,18 @@ def _expand(dim: str, values: Any, base: _Base, base_fit: Any) -> list[Any]:
     return out
 
 
-@api("pymetrix:specification_grid")
+@renamed_arguments(level="diagnostics_alpha")
+@api("pymetrix:specification_grid", version=2)
 def specification_grid(base: Any, data: Any, vary: Mapping[str, Any] | None = None, quantity: Any = None,
                        specifications: Sequence[Mapping[str, Any]] | None = None, span: Any = None, method: Any = None,
-                       alpha: float = 0.05, criterion: Literal["bic", "aic"] = "bic", level: float = 0.05, max_lags: int = 8,
+                       alpha: float = 0.05, criterion: Literal["bic", "aic"] = "bic", diagnostics_alpha: float = 0.05, max_lags: int = 8,
                        workers: int | None = None, keep_fits: bool = False) -> SpecificationResults:
     """Fit ``base`` again for every combination of the choices in ``vary`` (lags, samples, deterministic terms, ranks,
     identifications, controls, estimators) and compare one quantity across the fits: see ``pymetrix.sensitivity``.
 
     ``vary`` maps each dimension to its choices (every combination is run) or ``specifications`` lists them, each a
     dict of choices. ``span`` and ``method``: the base's sample and estimator, when ``base`` is not fitted. ``alpha``:
-    the intervals' level (1 - alpha); ``criterion``: the information criterion marked; ``level``: the diagnostics'
+    the intervals' level (1 - alpha); ``criterion``: the information criterion marked; ``diagnostics_alpha``: the diagnostics'
     level; ``max_lags``: the largest lag a criterion searches. ``workers=n``: in ``n`` processes. ``keep_fits``: keep
     each fit (``fits``)."""
     q = _quantity(quantity)
@@ -1087,7 +1101,7 @@ def specification_grid(base: Any, data: Any, vary: Mapping[str, Any] | None = No
     b = _base(base, span, method, int(max_lags))
     if b.kind == "lp" and isinstance(q, ResponseAt):  # a local projection's response and shock are its own
         q = replace(q, shock=q.shock or b.spec.shock, response=q.response or b.spec.response)
-    base_run, base_error = _guarded(b, data, (), q, float(level), True)
+    base_run, base_error = _guarded(b, data, (), q, float(diagnostics_alpha), True)
     if base_error:
         raise SpecificationError(f"the base specification does not run: {base_error}")
     base_fit = base_run.pop("fit")
@@ -1121,13 +1135,13 @@ def specification_grid(base: Any, data: Any, vary: Mapping[str, Any] | None = No
     labels = [tuple(_label(d, v, b) for d, v in cell) for cell in cells]
     base_labels = tuple(_label(d, _base_value(d, b), b) for d in dims)
     base_row = next((i for i, lab in enumerate(labels) if lab == base_labels), None)
-    runs = _run_all([(b, data, cell, q, float(level), bool(keep_fits)) for cell in cells], workers)
+    runs = _run_all([(b, data, cell, q, float(diagnostics_alpha), bool(keep_fits)) for cell in cells], workers)
     if base_row is None:  # the base is not in the grid: it is shown beside the others
         cells.append(tuple((d, _base_value(d, b)) for d in dims))
         labels.append(base_labels)
         runs.append((base_run if not keep_fits else {**base_run, "fit": base_fit}, None))
         base_row = len(cells) - 1
-    return _results(b, q, dims, labels, runs, base_row, float(alpha), criterion, float(level), choices)
+    return _results(b, q, dims, labels, runs, base_row, float(alpha), criterion, float(diagnostics_alpha), choices)
 
 
 def _results(b: _Base, q: Any, dims: list[str], labels: list[tuple[str, ...]], runs: list[tuple[Any, str | None]], base_row: int | None,
@@ -1172,3 +1186,6 @@ def _results(b: _Base, q: Any, dims: list[str], labels: list[tuple[str, ...]], r
     return SpecificationResults(b.kind, _quantity_label(q), tuple(dims), settings, est, se, lo, hi, ic, checks, tuple(errors), base_row,
                                 alpha, criterion, horizons, tuple(nobs), tuple(samples), tuple(fits) if any(f is not None for f in fits) else (),
                                 level, dict(choices))
+
+
+renamed_call("pymetrix:specification_grid", 1, level="diagnostics_alpha")

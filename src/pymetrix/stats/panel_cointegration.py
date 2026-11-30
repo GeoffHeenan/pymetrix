@@ -28,6 +28,8 @@ import numpy as np
 
 from pymetrix._lazy import stats as sps
 
+from ..results import deprecated_alias
+from .._api import renamed_arguments
 from .._random import generator as make_rng
 from . import adf_arrays
 from ..data import Dataset
@@ -209,8 +211,16 @@ class Pedroni(Test):
     trend: Annotated[Literal["c", "ct", "n"], Widget("", help="each entity's terms in its cointegrating regression: c constant, ct constant and trend, n none")] = "c"
     lags: Annotated[str | int, advanced(help="lagged differences in the ADF statistics' regressions, or aic / bic to choose entity by entity")] = "aic"
     bandwidth: Annotated[str | int, advanced(help="Bartlett lags for the long-run variances; auto = 4 (T / 100)^(2/9)")] = "auto"
-    replications: Annotated[int, advanced(help="simulated entities for the moments under the null")] = 20_000
+    draws: Annotated[int, advanced(help="simulated entities for the moments under the null")] = 20_000
     seed: Annotated[int, advanced()] = 0
+
+    replications = deprecated_alias("draws", "replications", since="0.1.0a23", why="replications is its old name")
+
+    def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
+        for old, new in {"replications": "draws"}.items():
+            if old in state:
+                state[new] = state.pop(old)
+        self.__dict__.update(state)
 
     name = "pedroni"
     topics = ("cointegration", "panel-data")
@@ -228,7 +238,7 @@ class Pedroni(Test):
             raise SpecificationError("Pedroni's test takes up to seven regressors")
         entities = _entities(data, names, "Pedroni's test")
         chosen = _int_or(self.lags, ("aic", "bic"))
-        reps, seed = int(self.replications), int(self.seed)
+        reps, seed = int(self.draws), int(self.seed)
         per_entity, keys_used = [], []
         for key, v in entities:
             T = len(v)
@@ -274,6 +284,9 @@ class Pedroni(Test):
         z, p_value = values["group ADF t"]
         return TestResult(f"Pedroni panel cointegration ({', '.join(names)})", self.null, z, None, p_value, "normal",
                           details=details)
+
+
+Pedroni.__init__ = renamed_arguments(replications="draws")(Pedroni.__init__)  # type: ignore[method-assign]
 
 
 @register
@@ -437,8 +450,16 @@ class Westerlund(Test):
     lags: Annotated[int, advanced(help="lagged differences of every variable in each entity's error-correction regression")] = 1
     leads: Annotated[int, advanced(help="leads of the regressors' differences, absorbing their correlation with the errors; 0 = none")] = 0
     bandwidth: Annotated[str | int, advanced(help="Bartlett lags for the long-run variances; auto = 4 (T / 100)^(2/9)")] = "auto"
-    replications: Annotated[int, advanced(help="simulated entities for the moments under the null")] = 20_000
+    draws: Annotated[int, advanced(help="simulated entities for the moments under the null")] = 20_000
     seed: Annotated[int, advanced()] = 0
+
+    replications = deprecated_alias("draws", "replications", since="0.1.0a23", why="replications is its old name")
+
+    def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cache) before the rename
+        for old, new in {"replications": "draws"}.items():
+            if old in state:
+                state[new] = state.pop(old)
+        self.__dict__.update(state)
 
     name = "westerlund"
     topics = ("cointegration", "panel-data")
@@ -453,7 +474,7 @@ class Westerlund(Test):
         m = len(names) - 1
         entities = _entities(data, names, "Westerlund's test")
         p, q = int(self.lags), int(self.leads)
-        reps, seed = int(self.replications), int(self.seed)
+        reps, seed = int(self.draws), int(self.seed)
         parts, nulls = [], []
         for key, v in entities:
             T = len(v)
@@ -487,3 +508,6 @@ class Westerlund(Test):
                         "lags": p, "leads": q, "simulated entities for the moments": reps})
         return TestResult(f"Westerlund panel cointegration ({', '.join(names)})", self.null, z["Gt"], None,
                           float(sps.norm.cdf(z["Gt"])), "normal", details=details)
+
+
+Westerlund.__init__ = renamed_arguments(replications="draws")(Westerlund.__init__)  # type: ignore[method-assign]

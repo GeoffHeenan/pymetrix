@@ -58,6 +58,11 @@ class Decomposition:
         """The part of each path the shocks and initial conditions do not explain (zero for a path of the model)."""
         return pd.DataFrame({v: self.deviations[v] - frame.sum(axis=1) for v, frame in self.contributions.items()})
 
+    def summary(self, variable: str | None = None) -> Table:
+        """The contributions to ``variable`` (the first by default) as a table, as ``table(variable)`` gives them:
+        what every result answers."""
+        return self.table(variable if variable is not None else next(iter(self.contributions)))
+
     def table(self, variable: str) -> Table:
         frame = self.contributions[variable].copy()
         frame["total"] = self.deviations[variable]

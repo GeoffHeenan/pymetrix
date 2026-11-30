@@ -162,7 +162,7 @@ def test_a_dynare_file_imported_in_the_app_is_estimated_with_its_own_data_and_pr
     assert s["post"].draws.shape == (1, 50, 2) and s["post"].burn == 20
     script = s.script()
     assert "fit = ar.estimate(estimate=['rho', 'sd_e'])" in script
-    assert "post = fit.mcmc(draws=50, chains=1, burn=20, seed=1, workers=1)" in script
+    assert "post = fit.mcmc(draws=50, chains=1, burn=20, workers=1)" in script
     with pytest.raises(Exception, match="choose the data"):
         from pymetrix import templates
 

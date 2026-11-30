@@ -44,7 +44,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -276,28 +276,29 @@ def _sun_abraham(Y: pd.DataFrame, G: np.ndarray, window: tuple[int, int] | None)
     return event, coefs, total, cohort
 
 
-@api("pymetrix:staggered_did")
+@renamed_arguments(covariates="controls")
+@api("pymetrix:staggered_did", version=2)
 def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["callaway_santanna", "sun_abraham"] = "callaway_santanna",
                   control: Literal["never", "notyet"] = "never", window: tuple[int, int] | None = None, draws: int = 499,
-                  seed: int = 0, covariates: Any = (), estimator: Literal["dr", "or", "ipw"] = "dr") -> StaggeredDiD:
+                  seed: int = 0, controls: Any = (), estimator: Literal["dr", "or", "ipw"] = "dr") -> StaggeredDiD:
     """Effects of a staggered treatment by event time, cohort and overall: Callaway and Sant'Anna's group-time
-    effects, or Sun and Abraham's interaction-weighted event study (see the module notes). ``covariates`` (each unit's
+    effects, or Sun and Abraham's interaction-weighted event study (see the module notes). ``controls`` (each unit's
     values in the first period) make parallel trends conditional on them, by ``estimator``: doubly robust, outcome
     regression or inverse probability weighting."""
     Y, first, periods, unit, time = _wide(data, outcome, treatment)
     G = first.to_numpy()
     Yv = Y.to_numpy(float)
-    covariates = [covariates] if isinstance(covariates, str) else list(covariates)
+    controls = [controls] if isinstance(controls, str) else list(controls)
     Xc = None
-    if covariates:
+    if controls:
         if method != "callaway_santanna":
             raise SpecificationError("covariates are for Callaway and Sant'Anna's estimator")
         if estimator not in ("dr", "or", "ipw"):
             raise SpecificationError("estimator is 'dr' (doubly robust), 'or' (outcome regression) or 'ipw'")
-        missing = [c for c in covariates if c not in data.names]
+        missing = [c for c in controls if c not in data.names]
         if missing:
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
-        Xc = np.column_stack([data.frame[c].unstack(time).reindex(Y.index).iloc[:, 0].to_numpy(float) for c in covariates])
+        Xc = np.column_stack([data.frame[c].unstack(time).reindex(Y.index).iloc[:, 0].to_numpy(float) for c in controls])
         if not np.isfinite(Xc).all():
             raise SpecificationError("the covariates must be observed in the first period for every unit")
     if method not in ("callaway_santanna", "sun_abraham"):
@@ -429,3 +430,6 @@ def bacon_decomposition(data: Dataset, outcome: str, treatment: str) -> BaconDec
             s_l = ((n[k] + n[l]) * share[k]) ** 2 * nkl * (1 - nkl) * (share[l] / share[k]) * ((share[k] - share[l]) / share[k]) / VD
             rows.append({"type": "later vs earlier treated", "treated": periods[l], "control": periods[k], "estimate": b_l, "weight": s_l})
     return BaconDecomposition(outcome, treatment, twfe, pd.DataFrame(rows))
+
+
+renamed_call("pymetrix:staggered_did", 1, covariates="controls")

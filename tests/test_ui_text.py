@@ -101,8 +101,8 @@ def test_the_audit_s_cryptic_labels_are_spelt_out(registered):
     assert by["FitEquation"]["dist"] == "Error distribution"
     assert by["ImportFRBUS"]["mce"] == "Model-consistent expectations"
     assert by["FitMIDAS"]["low"] == "Low-frequency data" and by["FitMIDAS"]["high"] == "High-frequency data"
-    assert by["FitCointegratingRegression"]["y"] == "Dependent series (levels)"
-    assert by["PropensityWeighting"]["reps"] == "Bootstrap replications"
+    assert by["FitCointegratingRegression"]["outcome"] == "Dependent series (levels)"
+    assert by["PropensityWeighting"]["draws"] == "Bootstrap replications"
     assert by["ImpulseResponse"]["periods"] == "Horizon"  # one word for steps ahead
     assert by["FitVAR"]["variables"] == "Series" and by["MakeRound"]["variables"] == "Variables"  # columns vs model variables
     assert by["LoadData"]["path"] == "Data file"
@@ -162,11 +162,11 @@ def test_a_choice_picked_by_its_name_records_its_code(app, ts):
     buttons = {b.text(): b for b in box.group.buttons()}
     buttons["DOLS (dynamic)"].setChecked(True)
     assert box.get() == "dols" and "Python: method='dols'" in buttons["DOLS (dynamic)"].toolTip()
-    dialog.editors["y"].set("yd")
-    dialog.editors["x"].set("c")
+    dialog.editors["outcome"].set("yd")
+    dialog.editors["regressors"].set("c")
     picked = FitCointegratingRegression(**{k: e.get() for k, e in dialog.editors.items()})
-    assert picked == FitCointegratingRegression(y="yd", x="c", method="dols")
-    assert picked.to_code() == FitCointegratingRegression(y="yd", x="c", method="dols").to_code()
+    assert picked == FitCointegratingRegression(outcome="yd", regressors="c", method="dols")
+    assert picked.to_code() == FitCointegratingRegression(outcome="yd", regressors="c", method="dols").to_code()
     assert "method='dols'" in picked.to_code()
     eq = command_dialog(FitEquation, s)
     eq.editors["missing"].set("raise")

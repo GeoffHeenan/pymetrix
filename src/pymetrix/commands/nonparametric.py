@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .registry import Command, Widget, command
+from .registry import Command, Widget, command, renamed_fields
 
 if TYPE_CHECKING:
     from .session import Session
@@ -85,8 +85,10 @@ class FitKernelRegression(Command):
 
     topics: ClassVar[tuple[str, ...]] = ("nonparametric",)
 
-    y: Annotated[str, Widget("series", depends_on="data", help="the series whose conditional mean E[y | x] is estimated")]
-    x: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the conditioning series; one or two, as the fit gets noisy quickly with more")]
+    schema_version: ClassVar[int] = 2  # 2: y became outcome, x became regressors
+
+    outcome: Annotated[str, Widget("series", depends_on="data", help="the series whose conditional mean E[y | x] is estimated")]
+    regressors: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the conditioning series; one or two, as the fit gets noisy quickly with more")]
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
     kind: Annotated[Literal["ll", "lc"], Widget("choice", help="ll: local linear; lc: Nadaraya-Watson (local constant)")] = "ll"
     bandwidth: Annotated[str, Widget("text", help="cv, normal, or a number for each regressor")] = "cv"
@@ -96,8 +98,8 @@ class FitKernelRegression(Command):
         from ..calls import make_call
         from ..codec import Ref
 
-        x = [s.strip() for s in self.x.split(",") if s.strip()]
-        return make_call("pymetrix:kernel_regression", output=self.name, recorded_by=self.command_id, data=Ref(self.data), y=self.y, x=x,
+        x = [s.strip() for s in self.regressors.split(",") if s.strip()]
+        return make_call("pymetrix:kernel_regression", output=self.name, recorded_by=self.command_id, data=Ref(self.data), outcome=self.outcome, regressors=x,
                          kind=self.kind, bandwidth=_bandwidth(self.bandwidth, ("cv", "normal")))
 
     def run(self, session: Session) -> Any:
@@ -105,3 +107,6 @@ class FitKernelRegression(Command):
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+renamed_fields("pymetrix:fit_kernel_regression", 1, y="outcome", x="regressors")

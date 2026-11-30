@@ -28,7 +28,7 @@ import pandas as pd
 from scipy import optimize
 from scipy.special import gammaln, stdtr
 
-from ._api import api
+from ._api import api, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .output import Table
 from .results import deprecated_alias
@@ -117,12 +117,14 @@ class GrowthAtRisk:
     """Quantile projections of future growth, and the skewed-t distribution fitted to each period's quantiles."""
 
     dependent: str  # was target
-    predictors: tuple[str, ...]
+    regressors: tuple[str, ...]
     horizons: tuple[int, ...]
     levels: tuple[float, ...]
     fits: dict[tuple[int, float], Any] = field(repr=False)  # (horizon, quantile) -> FittedEquation
     predicted: dict[int, pd.DataFrame] = field(repr=False)  # horizon -> period by quantile
     skewt: dict[int, pd.DataFrame] = field(repr=False)  # horizon -> period by xi, omega, alpha, nu
+
+    predictors = deprecated_alias("regressors", "predictors", since="0.1.0a23", why="predictors is its old name")
 
     stage = "forecast"
 
@@ -160,9 +162,9 @@ class GrowthAtRisk:
                 cols.append(f"h={h} q={q:g}")
         for i, n in enumerate(names):
             rows.append([float(self.fits[(h, q)].params.values[i]) for h in self.horizons for q in self.levels])
-        shown = [self.predictors[int(n[1:])] if n.startswith("x") and n[1:].isdigit() else n for n in names]
+        shown = [self.regressors[int(n[1:])] if n.startswith("x") and n[1:].isdigit() else n for n in names]
         return Table(cols, rows, index=shown, index_name="", title=f"Growth at risk: quantile projections of {self.dependent}",
-                     notes=(f"Quantile regressions of {self.dependent} averaged over the next h periods on {', '.join(self.predictors)} "
+                     notes=(f"Quantile regressions of {self.dependent} averaged over the next h periods on {', '.join(self.regressors)} "
                             "at t; robust (kernel) standard errors are in each fit.",))
 
     def plot(self) -> Figure:
@@ -196,16 +198,20 @@ class GrowthAtRisk:
     target = deprecated_alias("dependent", "target", why="the dependent variable; target is its old name")
 
 
-@api("pymetrix:growth_at_risk")
-def growth_at_risk(data: Dataset, growth: str, predictors: Sequence[str], horizons: Sequence[int] = (1, 4),
+GrowthAtRisk.__init__ = renamed_arguments(predictors="regressors")(GrowthAtRisk.__init__)  # type: ignore[method-assign]
+
+
+@renamed_arguments(predictors="regressors")
+@api("pymetrix:growth_at_risk", version=2)
+def growth_at_risk(data: Dataset, growth: str, regressors: Sequence[str], horizons: Sequence[int] = (1, 4),
                    quantiles: Sequence[float] = (0.05, 0.25, 0.5, 0.75, 0.95), span: Any = None) -> GrowthAtRisk:
-    """Quantile local projections of ``growth`` averaged over each horizon on ``predictors``, and a skewed t fitted to
+    """Quantile local projections of ``growth`` averaged over each horizon on ``regressors``, and a skewed t fitted to
     each period's predicted quantiles (see the module notes)."""
     from .data import Dataset as _D
     from .estimation import Equation
     from .estimation.quantile import Quantile
 
-    predictors = [predictors] if isinstance(predictors, str) else list(predictors)
+    regressors = [regressors] if isinstance(regressors, str) else list(regressors)
     horizons = tuple(int(h) for h in horizons)
     levels = tuple(sorted(float(q) for q in quantiles))
     if not all(m in levels for m in MATCHED):
@@ -215,7 +221,7 @@ def growth_at_risk(data: Dataset, growth: str, predictors: Sequence[str], horizo
     if not horizons or min(horizons) < 1:
         raise SpecificationError("horizons are at least 1 period")
     y = data.eval(growth)
-    X = pd.DataFrame({f"x{i}": data.eval(p) for i, p in enumerate(predictors)})
+    X = pd.DataFrame({f"x{i}": data.eval(p) for i, p in enumerate(regressors)})
     fits, predicted, skew = {}, {}, {}
     for h in horizons:
         future = sum(y.shift(-k) for k in range(1, h + 1)) / h
@@ -237,5 +243,8 @@ def growth_at_risk(data: Dataset, growth: str, predictors: Sequence[str], horizo
             previous = fit_skewt(MATCHED, row[idx], previous)
             params.append(previous)
         skew[h] = pd.DataFrame(params, index=full.index, columns=["xi", "omega", "alpha", "nu"])
-    renamed = {f"x{i}": p for i, p in enumerate(predictors)}
+    renamed = {f"x{i}": p for i, p in enumerate(regressors)}
     return GrowthAtRisk(growth, tuple(renamed.values()), horizons, levels, fits, predicted, skew)
+
+
+renamed_call("pymetrix:growth_at_risk", 1, predictors="regressors")

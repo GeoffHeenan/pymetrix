@@ -31,7 +31,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
-from .._api import api
+from .._api import api, renamed_arguments
 from ..errors import SpecificationError
 from .base import TestResult
 
@@ -243,7 +243,8 @@ def _block(n: int, block: int | None, horizon: int) -> int:
     return int(block) if block else max(int(horizon), int(round(n ** (1 / 3))))
 
 
-def spa(benchmark: Any, models: Mapping[str, Any], horizon: int = 1, reps: int = 1000, block: int | None = None, seed: int = 0) -> TestResult:
+@renamed_arguments(reps="draws")
+def spa(benchmark: Any, models: Mapping[str, Any], horizon: int = 1, draws: int = 1000, block: int | None = None, seed: int = 0) -> TestResult:
     """Hansen's (2005) test for superior predictive ability: does any of ``models`` have lower expected loss than
     the ``benchmark``? From the losses (one series per model), with the stationary bootstrap (arch's ``SPA``).
 
@@ -262,10 +263,10 @@ def spa(benchmark: Any, models: Mapping[str, Any], horizon: int = 1, reps: int =
     from ..adapters import arch as arch_adapter
 
     with arch_adapter.ADAPTER.run(arch_adapter.SPA) as run:
-        test = run.call("model", SPA, bench.to_numpy(), rest.to_numpy(), block_size=size, reps=reps, seed=seed)
+        test = run.call("model", SPA, bench.to_numpy(), rest.to_numpy(), block_size=size, reps=draws, seed=seed)
         run.call("fit", test.compute)
         pv = test.pvalues
-    prov = _bootstrap_provenance("spa", frame.assign(benchmark=bench), {"horizon": horizon, "reps": reps, "block": size}, seed, run.record)
+    prov = _bootstrap_provenance("spa", frame.assign(benchmark=bench), {"horizon": horizon, "reps": draws, "block": size}, seed, run.record)
     d = bench.to_numpy()[:, None] - rest.to_numpy()  # positive: the model loses less than the benchmark
     sd = np.sqrt(np.array([newey_west(d[:, k] - d[:, k].mean(), size - 1)[0, 0] for k in range(d.shape[1])]) / n)
     tstats = np.where(sd > 0, d.mean(axis=0) / np.where(sd > 0, sd, 1), 0.0)
@@ -274,10 +275,11 @@ def spa(benchmark: Any, models: Mapping[str, Any], horizon: int = 1, reps: int =
                       float(pv["consistent"]), "bootstrap",
                       details={"p-value, lower": float(pv["lower"]), "p-value, upper (Reality Check)": float(pv["upper"]),
                                "models": len(rest.columns), "lowest average loss": str(best), "observations": n,
-                               "block length": size, "replications": reps}, provenance=prov)
+                               "block length": size, "replications": draws}, provenance=prov)
 
 
-def model_confidence_set(losses: Mapping[str, Any], alpha: float = 0.1, horizon: int = 1, reps: int = 1000, block: int | None = None,
+@renamed_arguments(reps="draws")
+def model_confidence_set(losses: Mapping[str, Any], alpha: float = 0.1, horizon: int = 1, draws: int = 1000, block: int | None = None,
                          seed: int = 0) -> Any:
     """The model confidence set of Hansen, Lunde and Nason (2011): the models that contain the best one with
     probability 1 - ``alpha``, from their losses (one series per model), with the stationary bootstrap (arch's
@@ -294,7 +296,7 @@ def model_confidence_set(losses: Mapping[str, Any], alpha: float = 0.1, horizon:
     from ..adapters import arch as arch_adapter
 
     with arch_adapter.ADAPTER.run(arch_adapter.MCS) as run:
-        mcs = run.call("model", MCS, frame, size=alpha, reps=reps, block_size=size, method="R", seed=seed)
+        mcs = run.call("model", MCS, frame, size=alpha, reps=draws, block_size=size, method="R", seed=seed)
         run.call("fit", mcs.compute)
         pv = mcs.pvalues.iloc[:, 0]
         included = set(mcs.included)
@@ -303,10 +305,11 @@ def model_confidence_set(losses: Mapping[str, Any], alpha: float = 0.1, horizon:
     return Table(["average loss", "MCS p-value", f"in the {1 - alpha:.0%} set"], rows, index=[str(m) for m in order],
                  title="Model confidence set (Hansen, Lunde and Nason)",
                  notes=(f"{len(included)} of {frame.shape[1]} models in the set; {n} forecasts, stationary bootstrap with mean block "
-                        f"length {size} and {reps} replications.", _computed_by(run.record)))
+                        f"length {size} and {draws} replications.", _computed_by(run.record)))
 
 
-def stepm(benchmark: Any, models: Mapping[str, Any], alpha: float = 0.05, horizon: int = 1, reps: int = 1000, block: int | None = None,
+@renamed_arguments(reps="draws")
+def stepm(benchmark: Any, models: Mapping[str, Any], alpha: float = 0.05, horizon: int = 1, draws: int = 1000, block: int | None = None,
           seed: int = 0) -> Any:
     """Romano and Wolf's (2005) stepwise multiple test (StepM): which of ``models`` have lower expected loss than the
     ``benchmark``, controlling the familywise error rate at ``alpha``? From the losses, with the stationary bootstrap
@@ -324,7 +327,7 @@ def stepm(benchmark: Any, models: Mapping[str, Any], alpha: float = 0.05, horizo
     from ..adapters import arch as arch_adapter
 
     with arch_adapter.ADAPTER.run(arch_adapter.STEPM) as run:
-        test = run.call("model", StepM, bench.to_numpy(), frame, size=alpha, block_size=size, reps=reps, seed=seed)
+        test = run.call("model", StepM, bench.to_numpy(), frame, size=alpha, block_size=size, reps=draws, seed=seed)
         run.call("fit", test.compute)
         superior = {str(m) for m in test.superior_models}
     diff = frame.sub(bench, axis=0).mean().sort_values()
@@ -332,7 +335,7 @@ def stepm(benchmark: Any, models: Mapping[str, Any], alpha: float = 0.05, horizo
     return Table(["average loss less the benchmark's", "superior"], rows, index=[str(m) for m in diff.index],
                  title="Superior models (Romano-Wolf StepM)",
                  notes=(f"{len(superior)} of {frame.shape[1]} models beat the benchmark, familywise error rate {alpha:.0%}; {n} forecasts, "
-                        f"stationary bootstrap with mean block length {size} and {reps} replications.", _computed_by(run.record)))
+                        f"stationary bootstrap with mean block length {size} and {draws} replications.", _computed_by(run.record)))
 
 
 # ---------------------------------------------------------------------------------------------

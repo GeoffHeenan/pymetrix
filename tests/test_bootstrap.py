@@ -125,7 +125,7 @@ def _coverage(kind, reps, garch=False, seed=0):
     hits = []
     for r in range(reps):
         fit = VAR(["a", "b"], lags=1).fit(_var_data(rng, garch=garch))
-        irf = fit.irf(4, draws=99, alpha=0.1, seed=r, bootstrap=kind)
+        irf = fit.irf(4, draws=99, coverage=0.9, seed=r, bootstrap=kind)
         hits.append(((irf.lower[1:] <= truth) & (truth <= irf.upper[1:])).mean())
     return float(np.mean(hits))
 
@@ -154,7 +154,7 @@ def test_vecm_bands_cover_on_a_simulated_cointegrated_system():
         for t in range(1, 150):
             Y[t] = A[0] @ Y[t - 1] + chol @ rng.standard_normal(2)
         fit = VECM(["a", "b"], lags=0, rank=1, deterministic="n").fit(_frame(Y, ["a", "b"]))
-        irf = fit.irf(4, alpha=0.1, bootstrap=Bootstrap("residual", draws=99, seed=r))
+        irf = fit.irf(4, coverage=0.9, bootstrap=Bootstrap("residual", draws=99, seed=r))
         assert irf.bootstrap.rank_kept == irf.bootstrap.succeeded
         hits.append(((irf.lower[1:] <= truth) & (truth <= irf.upper[1:])).mean())
     assert 0.75 < np.mean(hits) < 0.99
@@ -192,7 +192,7 @@ def test_every_kind_gives_bands_and_says_what_it_did(var):
         assert irf.bootstrap.succeeded == 30 and irf.bootstrap.kind == setting.kind
         assert irf.bootstrap.procedure.split()[0] in irf.table().notes[-1]
     assert var.irf(6, draws=30, bootstrap="block").bootstrap.block_length == default_block_length(len(var.arrays.Y))
-    fevd = var.fevd(6, bootstrap=Bootstrap("wild", draws=30), alpha=0.32)
+    fevd = var.fevd(6, bootstrap=Bootstrap("wild", draws=30), coverage=0.68)
     assert fevd.has_bands and fevd.coverage == pytest.approx(0.68) and np.all((fevd.lower >= 0) & (fevd.upper <= 1))
     hd = var.historical_decomposition(bootstrap=Bootstrap("residual", draws=20))
     assert hd.has_bands and hd.bootstrap.succeeded == 20 and "residual bootstrap" in hd.band_source
@@ -290,7 +290,7 @@ def test_the_dialogs_record_the_bootstrap_and_replay(macro):
     s.run(ImpulseResponse("var", periods=6, draws=30, name="plain"))
     script = s.script()
     assert "bootstrap=Bootstrap('wild', wild_dist='mammen')" in script
-    assert "fevd(periods=6, bootstrap=Bootstrap(draws=30), alpha=0.32)" in script  # the dialog's coverage, 0.68
+    assert "fevd(periods=6, bootstrap=Bootstrap(draws=30), coverage=0.68)" in script  # the dialog's coverage, 0.68
     assert "plain = var.irf(periods=6, draws=30)\n" in script  # the defaults record nothing new
     ref = s["var"].irf(6, draws=30, bootstrap=Bootstrap("wild", wild_dist="mammen"))
     assert np.array_equal(s["irf"].lower, ref.lower) and s["irf"].bootstrap.wild_dist == "mammen"

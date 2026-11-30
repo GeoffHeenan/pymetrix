@@ -123,8 +123,8 @@ def test_non_nested_tests():
 
 def test_gregory_hansen():
     s = _macro_session()
-    s.run(GregoryHansenTest("lc", "ly", model="regime", lags=2, reps=40, seed=3, name="gh"))
-    by_api = gregory_hansen(s["data"], "lc", ["ly"], model="regime", lags=2, reps=40, seed=3)
+    s.run(GregoryHansenTest("lc", "ly", model="regime", lags=2, draws=40, seed=3, name="gh"))
+    by_api = gregory_hansen(s["data"], "lc", ["ly"], model="regime", lags=2, draws=40, seed=3)
     _same_test(s["gh"], by_api)
     assert s["gh"].details["break"] == by_api.details["break"]
     _typed_again(s, _macro_session)
@@ -178,8 +178,8 @@ def _forecast_session():
 def test_superior_predictive_ability():
     pytest.importorskip("arch")
     s = _forecast_session()
-    s.run(SuperiorPredictiveAbility("bt_a", "bt_b", "c", horizon=2, loss="absolute", reps=200, seed=4, name="spa_ab"))
-    by_api = s["bt_a"].spa({"bt_b": s["bt_b"]}, "c", horizon=2, loss="absolute", reps=200, seed=4)
+    s.run(SuperiorPredictiveAbility("bt_a", "bt_b", "c", horizon=2, loss="absolute", draws=200, seed=4, name="spa_ab"))
+    by_api = s["bt_a"].spa({"bt_b": s["bt_b"]}, "c", horizon=2, loss="absolute", draws=200, seed=4)
     _same_test(s["spa_ab"], by_api)
     from pymetrix import spa
 

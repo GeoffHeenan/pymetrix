@@ -212,7 +212,7 @@ def test_dialog_fields_say_what_defaults_mean(window):
 
     session = window.state["session"]
     mcmc = command_dialog(next(i.cls for i in COMMANDS.values() if i.cls.__name__ == "RunMCMC"), session)
-    assert mcmc.editors["workers"].widget.specialValueText() == "automatic" and mcmc.editors["workers"].get() == 0
+    assert mcmc.editors["workers"].widget.specialValueText() == "automatic" and mcmc.editors["workers"].get() is None
     assert mcmc.editors["burn"].widget.specialValueText() == "as many as kept"
     log = next(s for s in form_spec(STL) if s.name == "log")
     assert log.choices == (None, True, False) and [log.display(c) for c in log.choices] == ["Automatic", "Yes", "No"]

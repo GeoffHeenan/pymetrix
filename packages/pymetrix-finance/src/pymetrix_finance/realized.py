@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats as sps
 
-from pymetrix.extension import api
+from pymetrix.extension import api, renamed_arguments
 from pymetrix.errors import SpecificationError
 from pymetrix.output import Table
 from pymetrix.extension import plugin_context
@@ -83,18 +83,19 @@ class FittedHAR:
     def _transform(self, x: np.ndarray) -> np.ndarray:
         return np.log(x) if self.log else x
 
-    def forecast(self, h: int = 22) -> pd.Series:
-        """Realised variance forecast 1 to ``h`` days ahead (in levels; from logs by exponentiating, with no correction)."""
+    @renamed_arguments(h="horizon")
+    def forecast(self, horizon: int = 22) -> pd.Series:
+        """Realised variance forecast 1 to ``horizon`` days ahead (in levels; from logs by exponentiating, with no correction)."""
         b = self.params.to_numpy()
         hist = list(self._transform(self.rv.dropna().to_numpy(float)))
         out = []
-        for _ in range(h):
+        for _ in range(horizon):
             x = [1.0] + [float(np.mean(hist[-k:])) for k in self.lags]
             nxt = float(np.dot(b, x))
             hist.append(nxt)
             out.append(np.exp(nxt) if self.log else nxt)
         last = self.rv.dropna().index[-1]
-        index = pd.period_range(last + 1, periods=h, freq=last.freq) if isinstance(last, pd.Period) else pd.RangeIndex(1, h + 1)
+        index = pd.period_range(last + 1, periods=horizon, freq=last.freq) if isinstance(last, pd.Period) else pd.RangeIndex(1, horizon + 1)
         return pd.Series(out, index=index, name=f"{self.series} forecast")
 
     def value_at_risk(self, level: float = 0.99, mean: float = 0.0) -> dict[str, float]:

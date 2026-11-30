@@ -31,7 +31,7 @@ def test_var_cells_are_the_var_fitted_directly(data):
     orders = [["dy", "dc", "di"], ["di", "dc", "dy"]]
     spans = [(None, None), ("2005Q1", None), (None, "2019Q4")]
     grid = specification_grid(base, data, vary={"lags": [1, 2, 3], "sample": spans, "identification": orders},
-                              quantity=irf("di", "dy", h=4))
+                              quantity=irf("di", "dy", horizon=4))
     assert len(grid) == 18 and grid.ok.all() and grid.base == 6  # lags 2, all, the VAR's own order
     k = 0
     for p in (1, 2, 3):
@@ -52,7 +52,7 @@ def test_a_path_quantity_and_bootstrap_bands(data):
     grid = specification_grid(base, data, vary={"lags": [1, 2]}, quantity=irf("dc", "dy", periods=6))
     assert grid.is_path and grid.estimates.shape == (2, 7) and grid.horizons == tuple(range(7))
     _close(grid.estimates[1], VAR(["dy", "dc"], lags=2).fit(data).irf(6, draws=0)["dy", "dc"])
-    banded = specification_grid(base, data, vary={"lags": [1, 2]}, quantity=irf("dc", "dy", h=2, draws=40, seed=3))
+    banded = specification_grid(base, data, vary={"lags": [1, 2]}, quantity=irf("dc", "dy", horizon=2, draws=40, seed=3))
     direct = VAR(["dy", "dc"], lags=2).fit(data).irf(2, draws=40, seed=3)
     _close([banded.lower[1], banded.upper[1]], [direct.lower[2, 0, 1], direct.upper[2, 0, 1]])
     assert np.isnan(banded.se).all()
@@ -67,11 +67,11 @@ def test_identification_objects_and_shock_names_by_scheme(data):
 
     base = VAR(["dy", "dc", "di"], lags=2).fit(data)
     signs = SignRestrictions({"demand": {"dy": "+", "dc": "+"}}, rotations=50, seed=1)
-    grid = specification_grid(base, data, vary={"identification": [["dy", "dc", "di"], signs]}, quantity=irf("dy|demand", "dc", h=1))
+    grid = specification_grid(base, data, vary={"identification": [["dy", "dc", "di"], signs]}, quantity=irf("dy|demand", "dc", horizon=1))
     assert grid.ok.all() and grid.settings["identification"].iloc[1].startswith("Sign restrictions")
     _close(grid.estimates[1], base.identify(signs).irf(1, draws=0)["dc", "demand"].iloc[1])
     _close(grid.estimates[0], base.irf(1, draws=0)["dc", "dy"].iloc[1])
-    wrong = specification_grid(base, data, vary={"identification": [["dy", "dc", "di"], signs]}, quantity=irf("dy", "dc", h=1))
+    wrong = specification_grid(base, data, vary={"identification": [["dy", "dc", "di"], signs]}, quantity=irf("dy", "dc", horizon=1))
     assert "no shock 'dy'" in wrong.errors[1]
 
 
@@ -138,7 +138,7 @@ def test_rolling_and_recursive_windows(data):
 
 def test_vecm_ranks_and_local_projections(data):
     vecm = VECM(["lc", "ly", "li"], lags=1, rank=1)
-    grid = specification_grid(vecm, data, vary={"rank": [1, 2], "deterministic": ["co", "ci"]}, quantity=irf("ly", "lc", h=8))
+    grid = specification_grid(vecm, data, vary={"rank": [1, 2], "deterministic": ["co", "ci"]}, quantity=irf("ly", "lc", horizon=8))
     k = 0
     for rank in (1, 2):
         for det in ("co", "ci"):
@@ -148,7 +148,7 @@ def test_vecm_ranks_and_local_projections(data):
     assert grid.base == 0 and np.isfinite(grid.ic["bic"]).all()
     lp = LocalProjection("dy", "dc", horizons=4, lags=2)
     grid = specification_grid(lp, data, vary={"lags": [1, 2], "method": ["hac", "white"], "controls": [(), ("di",)]},
-                              quantity=irf(h=3))
+                              quantity=irf(horizon=3))
     assert grid.quantity == "response of dy to dc at h=3"
     fit = LocalProjection("dy", "dc", horizons=4, lags=1, controls=("di",), cov="white").fit(data)
     _close([grid.estimates[3], grid.se[3]], [fit.irf.loc[3, "response"], fit.irf.loc[3, "se"]])
@@ -211,7 +211,7 @@ def test_robustness_summaries_match_a_hand_computation(data):
 
 def test_the_curve_and_the_table(data):
     grid = specification_grid(VAR(["dy", "dc"], lags=1).fit(data), data, vary={"lags": [1, 2, 4], "sample": [(None, None), ("2005Q1", None)]},
-                              quantity=irf("dc", "dy", h=1, draws=30))
+                              quantity=irf("dc", "dy", horizon=1, draws=30))
     fig = grid.curve()
     top, bottom = fig.panels
     estimates = next(layer for layer in top.layers if getattr(layer, "label", "") == "estimate").y
@@ -244,7 +244,7 @@ def test_parallel_equals_serial(data):
 
 def test_a_failing_specification_is_recorded_and_the_others_returned(data):
     grid = specification_grid(VECM(["lc", "ly"], lags=1, rank=1), data, vary={"rank": [1, "trace"], "lags": [1, 2]},
-                              quantity=irf("ly", "lc", h=4))
+                              quantity=irf("ly", "lc", horizon=4))
     assert len(grid) == 4 and grid.ok.tolist() == [True, True, False, False]
     assert all("SpecificationError" in e for e in grid.errors[2:])
     frame = grid.frame()
@@ -291,7 +291,7 @@ def test_the_dialog_records_the_call_and_round_trips_through_projects(data, tmp_
     grid = s.objects["sensitivity"]
     direct = specification_grid(s.objects["var"], data, vary={"lags": [1, 2, "bic"], "sample": [("2000Q1", None), ("2005Q1", None)],
                                                               "identification": [["dy", "dc", "di"], ["di", "dc", "dy"]]},
-                                quantity=irf("di", "dy", h=4))
+                                quantity=irf("di", "dy", horizon=4))
     np.testing.assert_array_equal(grid.estimates, direct.estimates)
     namespace = {"data": data}
     exec(s.script(), namespace)  # noqa: S102 - the generated script reproduces the result

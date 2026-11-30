@@ -137,10 +137,10 @@ def test_monte_carlo_coverage_of_analytic_and_simulated_intervals():
         data = Dataset.from_frame(pd.DataFrame({"y": known}, index=idx))
         fit = Equation("y ~ y[-1]").fit(data, span=(str(idx[1]), str(idx[n - 1])))
         span = (str(idx[n]), str(idx[n + h - 1]))
-        a = fit.forecast(data, span, dynamic=True, alpha=0.1).frame
+        a = fit.forecast(data, span, dynamic=True, coverage=0.9).frame
         hits["analytic"].append((a["lower"].to_numpy() <= truth) & (truth <= a["upper"].to_numpy()))
         if r < 150:
-            s = fit.forecast(data, span, dynamic=True, alpha=0.1, uncertainty="simulation", draws=200, seed=r).frame
+            s = fit.forecast(data, span, dynamic=True, coverage=0.9, uncertainty="simulation", draws=200, seed=r).frame
             hits["simulation"].append((s["lower"].to_numpy() <= truth) & (truth <= s["upper"].to_numpy()))
     for kind, h_ in hits.items():
         rate = np.mean(h_)
