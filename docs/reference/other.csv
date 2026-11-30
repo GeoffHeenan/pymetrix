@@ -28,6 +28,7 @@ DoubleMLSensitivity,class,"DoubleMLSensitivity(fit, cf_y, cf_d, rho, level, null
 Draws,class,"Draws(names, draws)",pymetrix,,,"Posterior or bootstrap draws; rows are draws, columns parameters."
 DurationCurves,class,"DurationCurves(duration, dist, profiles, table, alpha=0.05)",pymetrix,,,"Survival and hazard curves of a parametric duration model at covariate profiles, with pointwise intervals."
 EntityAxis,class,"EntityAxis(name, codes=None)",pymetrix,,,"EntityAxis(name: 'str', codes: 'CodeList | None' = None)"
+EstimateOf,class,EstimateOf(name),pymetrix,,,"A coefficient of the fit, by the name its summary gives it (``""x""``; a VAR's ``""y: r[-1]""``)."
 EventStudy,class,"EventStudy(fit, outcome, relative, reference)",pymetrix,scipy.stats.norm.ppf,scipy,"Effects by period relative to adoption, from a two-way fixed effects regression on leads and lags."
 Fallback,class,"Fallback(*attempts, solvers=())",pymetrix,,,"Period-by-period solvers tried in order: a period the first cannot solve is solved again by the next, from the same starting values, and so on; periods the first solves are as it solves them."
 FEVD,class,"FEVD(values, variables, shocks, identification='', lower=None, upper=None, coverage=None, band_source='')",pymetrix,,,"Shares ``values[h, variable, shock]`` of the h+1-step forecast-error variance."
@@ -58,6 +59,7 @@ FittedSystem,class,"FittedSystem(system, method, params, equations, sigma, resid
 FittedTVPVAR,class,"FittedTVPVAR(spec, index, beta, a, h, training=40, m=1, settings=<factory>)",pymetrix,,,"Posterior draws of a TVP-VAR-SV's paths: coefficients, contemporaneous relations and volatilities."
 FittedVARMA,class,"FittedVARMA(variables, p, q, c, A, M, sigma, cov, loglike=0.0, nobs=0, resid=None)",pymetrix,scipy.stats.norm.sf,scipy,"A VARMA(p, q) estimated by conditional maximum likelihood."
 forecast_accuracy,function,"forecast_accuracy(actual, forecasts)",pymetrix,,,"RMSE, MAE, MAPE and Theil's U for one or more forecasts of the same series."
+ForecastAt,class,"ForecastAt(variable, at, start=None, dynamic=True)",pymetrix,,,"The forecast of ``variable`` at the period ``at``, from ``start`` (the period after the fit's sample by default)."
 get_blas_threads,function,get_blas_threads(),pymetrix,,,"BLAS threads used during estimation, sampling, identification and sweeps (None: the library's own setting)."
 get_random_generator,function,get_random_generator(),pymetrix,,,"The bit generator pymetrix draws with: ``""pcg64""`` (the default), ``""mt19937""``, ``""philox""`` or ``""sfc64""``."
 get_theme,function,get_theme(theme=None),pymetrix,,,"A theme by name, the theme itself, or (``None``) the session's default."
@@ -77,6 +79,7 @@ Link,class,"Link(name, variable, weights)",pymetrix,,,A variable each entity tak
 load_result,function,load_result(path),pymetrix,,,Read a result saved by ``save_result``.
 Logit,class,Logit(),pymetrix,scipy.special.expit,scipy,Logit()
 LongRun,class,LongRun(),pymetrix,,,Blanchard-Quah: the long-run effects of the shocks are lower triangular.
+LongRunEffect,class,"LongRunEffect(variable, shock='')",pymetrix,,,"A long-run multiplier: an equation's sum of the coefficients on ``variable`` and its lags over one less the sum on the dependent variable's lags (with a delta-method standard error); a VAR's or VECM's long-run (cumulated, for a VAR) response of ``variable``…"
 Matrix,class,"Matrix(values, rows=(), cols=(), title='')",pymetrix,,,A two-dimensional array of numbers with names for its rows and columns.
 MaxShare,class,"MaxShare(variable='', horizon=40, start=0, zero_impact=False)",pymetrix,,,"One shock: the one that explains the largest share of ``variable``'s forecast-error variance between ``start`` and ``horizon`` periods ahead (``zero_impact``: none of it on impact, as for news shocks)."
 Measure,class,Measure(*values),pymetrix,,,What a series measures; sets default aggregation.
@@ -135,6 +138,7 @@ register_sdmx_provider,function,"register_sdmx_provider(name, url, structure_url
 registry,function,registry(group),pymetrix,,,
 Report,class,"Report(title, author='', date=<factory>, provenance=True, theme=None, span=None, template='', figure_size=(6.0, None), blocks=<factory>, _sources=<factory>)",pymetrix,,,"A document of headings, text, tables and figures, saved as .xlsx, .docx, .html or .md."
 report_templates,function,report_templates(),pymetrix,,,"The names of the report templates, the built-in ones and plugins'."
+ResponseAt,class,"ResponseAt(shock='', response='', horizon=None, periods=None, cumulative=False, draws=0, seed=0)",pymetrix,,,"The impulse response of ``response`` to a shock to ``shock``: at ``horizon``, or the whole path to ``periods`` (20 by default) without one. ``draws``: bootstrap draws for a VAR's or VECM's interval (0: none). A local projection's response and shock are its…"
 Restricted,class,"Restricted(zeros=<factory>, block_exogenous=(), iterate=False, max_iter=100)",pymetrix,,,"Zero restrictions on a VAR's coefficients, estimated by feasible GLS (seemingly unrelated regressions, Lutkepohl 2005, section 5.2): each equation's own regressors; the residual covariance from least squares on them, then GLS (``iterate=True``: until the es…"
 Results,class,"Results(results, failed=None, title='')",pymetrix,,,"Results by series (or by any name), in order, with side-by-side tables."
 Role,class,Role(*values),pymetrix,,,A variable's role in a model.
@@ -158,6 +162,7 @@ Solution,class,"Solution(frame, axes, variables=<factory>, flags=None, meta=<fac
 spa,function,"spa(benchmark, models, horizon=1, reps=1000, block=None, seed=0)",wrapper,arch.bootstrap.SPA,arch,"Hansen's (2005) test for superior predictive ability: does any of ``models`` have lower expected loss than the ``benchmark``? From the losses (one series per model), with the stationary bootstrap (arch's ``SPA``)."
 SpatialModel,class,"SpatialModel(model, y_name, names, params, cov, sigma2=0.0, loglike=0.0, nobs=0, resid=None)",pymetrix,scipy.stats.norm.sf,scipy,A spatial lag or spatial error model estimated by maximum likelihood.
 SpecificationError,class,SpecificationError(),pymetrix,,,"A formula, option or argument that cannot be used as given."
+SpecificationResults,class,"SpecificationResults(kind, quantity, dimensions, settings, estimates, se, lower, upper, ic, checks, errors, base=None, alpha=0.05, criterion='bic', horizons=(), nobs=(), samples=(), fits=(), level=0.05, choices=<factory>)",pymetrix,,,"Every specification's estimate of one quantity, side by side: see the module docstring."
 Spectrum,class,"Spectrum(variable, frequency, density, bandwidth, nobs)",pymetrix,,,A periodogram or smoothed spectral density by frequency.
 StabilityMapping,class,"StabilityMapping(names, draws, priors=<factory>, seed=None, pvalue_ks=0.001)",pymetrix,scipy.stats.ks_2samp,scipy,A prior stability mapping: see the module docstring.
 StaggeredDiD,class,"StaggeredDiD(outcome, treatment, method, control, periods, event, cohorts, att, total=(nan, nan), units=0)",pymetrix,scipy.stats.norm.sf,scipy,"Group-time or interaction-weighted effects of a staggered treatment, by event time, cohort and overall."
@@ -182,4 +187,5 @@ Transfer,class,"Transfer(input, num=0, den=0, delay=0)",pymetrix,,,"One input of
 TreatmentEffect,class,"TreatmentEffect(outcome, treatment, covariates, estimand, method, estimate, se, propensity, reps=0, treated=None)",pymetrix,,,"An average treatment effect under selection on observables, by inverse probability weighting or doubly robust (augmented) weighting."
 Variable,class,"Variable(name, label='', description='', units='', scale=0, measure=None, prices=<Prices.NONE: 'none'>, base_period=None, adjustment=<Adjustment.NSA: 'nsa'>, source='', source_key='', vintage=None, release_lag=None, derived_from=None, symbol=None, extra=<factory>, recipe=None, retrieved='', external_ref='')",pymetrix,,,Metadata for one series (one column of a ``Dataset``).
 Vintage,class,"Vintage(released, retrieved=None, revision=None)",pymetrix,,,"When data was released. ``released`` is the release date, never the load date."
+Windows,class,"Windows(kind='rolling', size=40, step=1)",pymetrix,,,"Sample windows over the base's own sample: ``""rolling""`` windows of ``size`` periods, or ``""recursive""`` ones from its start, the first ``size`` periods long, each ``step`` periods after the last."
 ZeroInflatedPoisson,class,ZeroInflatedPoisson(inflate=''),pymetrix,,,"Counts with extra zeros: a structural zero with probability logistic(inflate terms), else a Poisson count. ``inflate`` lists the regressors of that probability ("""" = a constant only)."

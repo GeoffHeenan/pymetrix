@@ -62,6 +62,19 @@ def test_a_path_quantity_and_bootstrap_bands(data):
     assert grid.values(horizon=3)["estimate"].tolist() == list(grid.estimates[:, 3])
 
 
+def test_identification_objects_and_shock_names_by_scheme(data):
+    from pymetrix import SignRestrictions
+
+    base = VAR(["dy", "dc", "di"], lags=2).fit(data)
+    signs = SignRestrictions({"demand": {"dy": "+", "dc": "+"}}, rotations=50, seed=1)
+    grid = specification_grid(base, data, vary={"identification": [["dy", "dc", "di"], signs]}, quantity=irf("dy|demand", "dc", h=1))
+    assert grid.ok.all() and grid.settings["identification"].iloc[1].startswith("Sign restrictions")
+    _close(grid.estimates[1], base.identify(signs).irf(1, draws=0)["dc", "demand"].iloc[1])
+    _close(grid.estimates[0], base.irf(1, draws=0)["dc", "dy"].iloc[1])
+    wrong = specification_grid(base, data, vary={"identification": [["dy", "dc", "di"], signs]}, quantity=irf("dy", "dc", h=1))
+    assert "no shock 'dy'" in wrong.errors[1]
+
+
 def test_equation_cells_are_the_equations_fitted_directly(data):
     base = Equation("dc ~ dc[-1] + dy").fit(data)
     grid = specification_grid(base, data, vary={"lags": [0, 2], "deterministic": ["c", "ct", "n"], "controls": [(), ("di",)],

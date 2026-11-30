@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import itertools
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from typing import Any, Literal
 
@@ -89,7 +89,8 @@ class EstimateOf:
 @dataclass(frozen=True)
 class ResponseAt:
     """The impulse response of ``response`` to a shock to ``shock``: at ``horizon``, or the whole path to ``periods``
-    (20 by default) without one. ``draws``: bootstrap draws for a VAR's or VECM's interval (0: none). A local
+    (20 by default) without one. Shocks named differently under different identifications are given as alternatives,
+    ``"r|monetary"``: the first the fit has is used. ``draws``: bootstrap draws for a VAR's or VECM's interval (0: none). A local
     projection's response and shock are its own (left empty, or as the projection names them)."""
 
     shock: str = ""
@@ -602,9 +603,11 @@ def _response(q: ResponseAt, fit: Any, kind: str) -> dict[str, Any]:
     resp = fit.irf(periods, cumulative=q.cumulative, draws=int(q.draws), seed=int(q.seed))
     if q.response not in list(resp.responses):
         raise NotFoundError(f"no response {q.response!r}; the variables are {', '.join(resp.responses)}")
-    if q.shock not in list(resp.shocks):
-        raise NotFoundError(f"no shock {q.shock!r}; the shocks are {', '.join(resp.shocks)}")
-    i, k = list(resp.responses).index(q.response), list(resp.shocks).index(q.shock)
+    names = _shock_names(q.shock)
+    shock = next((n for n in names if n in list(resp.shocks)), None)
+    if shock is None:
+        raise NotFoundError(f"no shock {' or '.join(map(repr, names))}; the shocks are {', '.join(resp.shocks)}")
+    i, k = list(resp.responses).index(q.response), list(resp.shocks).index(shock)
     value = resp.values[:, i, k]
     lower = resp.lower[:, i, k] if resp.lower is not None else np.full(len(value), np.nan)
     upper = resp.upper[:, i, k] if resp.upper is not None else np.full(len(value), np.nan)
@@ -615,6 +618,12 @@ def _response(q: ResponseAt, fit: Any, kind: str) -> dict[str, Any]:
                 "coverage": resp.coverage}
     return {"value": np.asarray(value, float), "se": se, "lower": np.asarray(lower, float), "upper": np.asarray(upper, float),
             "index": list(range(len(value))), "coverage": resp.coverage}
+
+
+def _shock_names(shock: Any) -> list[str]:
+    """A shock's names: one, or several separated by "|" ("r|monetary"), the first the fit has being used, so that a
+    Cholesky shock and a sign-restricted one can be compared."""
+    return [n.strip() for n in str(shock).split("|") if n.strip()]
 
 
 def _long_run(q: LongRunEffect, fit: Any, kind: str) -> dict[str, Any]:
@@ -1062,7 +1071,8 @@ def specification_grid(base: Any, data: Any, vary: Mapping[str, Any] | None = No
                        specifications: Sequence[Mapping[str, Any]] | None = None, span: Any = None, method: Any = None,
                        alpha: float = 0.05, criterion: Literal["bic", "aic"] = "bic", level: float = 0.05, max_lags: int = 8,
                        workers: int | None = None, keep_fits: bool = False) -> SpecificationResults:
-    """Fit ``base`` once for each specification and compare one quantity across them: see the module docstring.
+    """Fit ``base`` again for every combination of the choices in ``vary`` (lags, samples, deterministic terms, ranks,
+    identifications, controls, estimators) and compare one quantity across the fits: see ``pymetrix.sensitivity``.
 
     ``vary`` maps each dimension to its choices (every combination is run) or ``specifications`` lists them, each a
     dict of choices. ``span`` and ``method``: the base's sample and estimator, when ``base`` is not fitted. ``alpha``:

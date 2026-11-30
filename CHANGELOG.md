@@ -4,6 +4,24 @@
 
 ### New
 
+- **Specification sensitivity (`specification_grid`).** Does a result survive another sample, lag order,
+  deterministic terms, cointegration rank, identification, set of controls or estimator? `specification_grid(base,
+  data, vary={...}, quantity=...)` refits an `Equation`, `VAR`, `VECM` or `LocalProjection` (or a fitted one, with its
+  sample, estimator and identification) for every combination of the choices, or for a list (`specifications=`):
+  `"lags"` (numbers, `"aic"`, `"bic"`), `"sample"` (spans, or `Windows("rolling", 40)` / `Windows("recursive", 40)`),
+  `"deterministic"`, `"rank"`, `"identification"` (Cholesky orderings or identification objects), `"controls"`,
+  `"method"` (`OLS()`, `IV(...)`, `"hac"`...) or any field of the specification. Each fit gives one quantity: a
+  coefficient by name, `irf(shock, response, h=8)` or the whole path, `long_run(...)`, `forecast_at(variable, date)`
+  or a function of the fit, with its standard error and interval where the fit has one. `SpecificationResults` has a
+  table of every specification (its choices, estimate, interval, significance, AIC and BIC, Breusch-Godfrey or
+  portmanteau and stability checks, the base and the lowest-criterion one marked, and the error of any that failed),
+  `summary` (shares with the base's sign and significant, median, range), `by_dimension` (means by choice and each
+  dimension's share of the variance), the specification curve (`curve`, Simonsohn, Simmons and Nelson 2020) and, for
+  paths, `fan`. `workers=n` runs the fits in processes, as sweeps do. Each specification's estimate equals that
+  specification fitted directly to 1e-12 (tested for VARs, equations, VECMs and local projections), and parallel runs
+  equal serial ones. Estimate → Model selection → Specification sensitivity…, and Next ▸ Specification sensitivity…
+  from a fitted equation, VAR, VECM or local projection; a help topic, and the task page "Check whether a result
+  survives other specifications" (page 18).
 - **Discrete choice: margins at chosen values (`choice_margins`).** After `choice_logit`, `nested_logit` and
   `mixed_logit`: effects on the choice probabilities at `at=` profiles (`at={"cost": [2, 4]}` sets every
   alternative's cost, or with `alternative="car"` the car's only), discrete changes (`change={"cost": (2, 4)}` or
