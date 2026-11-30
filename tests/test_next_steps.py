@@ -92,11 +92,11 @@ def test_the_next_menu_opens_the_step_filled_in_and_in_its_workspace(window, mon
                           "Omitted variables…", "General to specific…", "Indicator saturation…", "Specification sensitivity…",
                           "Bootstrap intervals…"]
     assert menu.actions()[12].isSeparator()  # then the task pages, opened in the help
-    assert labels[12:] == ["How do I… Estimate an equation and test its residuals", "How do I… Check a forecast's record (backtest)",
+    assert labels[13:] == ["How do I… Estimate an equation and test its residuals", "How do I… Check a forecast's record (backtest)",
                           "How do I… Make a report"]
     helped = []
     monkeypatch.setattr(win, "open_help", lambda start=None: helped.append(start))
-    menu.actions()[13].trigger()
+    menu.actions()[14].trigger()
     assert helped == ["pymetrix:topic/howto-check-a-forecasts-record"]
     menu.actions()[labels.index("Forecast…")].trigger()  # in All: stays in All
     assert type(opened[-1]).__name__ == "Forecast" and opened[-1].fit == "fit" and win.workspace == "all"

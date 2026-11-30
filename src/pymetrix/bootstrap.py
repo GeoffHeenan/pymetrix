@@ -699,7 +699,12 @@ class CoefficientBootstrap:
     bootstrap: BootstrapReport | None = None
     provenance: Any = field(default=None, repr=False)
 
-    def to_frame(self) -> Any:
+    def to_frame(self, view: str | None = None) -> Any:
+        """The intervals table as a frame; or one of its views by name ("Bootstrap"), as for every result."""
+        if view is not None:
+            from .views import _views_to_frame
+
+            return _views_to_frame(self, view)
         import pandas as pd
 
         level = f"{1 - self.alpha:.0%}"

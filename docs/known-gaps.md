@@ -430,7 +430,9 @@ blocking you, say so: that is how priorities get set.
   instruments (no panels, no LP-IV); an equation's is for linear OLS without weights, restrictions, absorbed `fe()` or
   clustered errors (no cluster or wild-cluster bootstrap), and a dynamic forecast's `errors="bootstrap"` remains iid
   resampling of the residuals. Studentized intervals are for those regressions only (a VAR's responses would need a
-  bootstrap inside each draw), and there are no joint (sup-t) bands. Kilian's correction adjusts the lag coefficients, not the intercepts, and the
+  bootstrap inside each draw), and there are no joint (sup-t) bands. In a Monte Carlo on an AR(1) (T = 150) a local
+  projection's 90% percentile bands cover 0.85 (wild) and 0.86 (blocks of residuals), but blocks of the data's periods
+  (pairs) only 0.80: prefer wild or block there. Kilian's correction adjusts the lag coefficients, not the intercepts, and the
   point estimate stays the least-squares one. Monte Carlo coverage of 90% percentile bands on a small VAR (T = 100) is
   about 84%, the usual shortfall of percentile intervals in short samples.
 - **Historical decompositions** are for VARs, Bayesian VARs, VECMs, panel VARs, proxy SVARs, BVAR-SVs and MS-VARs (not
