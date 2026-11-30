@@ -48,7 +48,7 @@ _GROUPS = {
     "system": ("System", "FittedSystem", "VAR", "FittedVAR", "FittedBVAR", "FittedBVARSV", "FittedVECM", "FittedVARMA",
                "FittedPanelVAR", "FittedQuantileVAR", "FittedTVPVAR", "FittedThresholdVAR", "FittedMSVAR", "FittedFAVAR",
                "FittedDSGEVAR", "FittedDynamicFactor", "FittedFactorModel", "FittedLocalProjection",
-               "FittedSmoothLocalProjection", "IRF", "FEVD", "ImpulseResponse", "VarianceDecomposition",
+               "FittedSmoothLocalProjection", "IRF", "GeneralisedIRF", "FEVD", "ImpulseResponse", "VarianceDecomposition",
                "HistoricalDecomposition", "LagSelection", "VARLagOrder", "VECMLagOrder"),
     "model": ("Model", "Template", "DynareModel", "ModelSystem", "FittedModel", "Solution", "LinearSolution", "LinearModel",
               "SecondOrderSolution", "ThirdOrderSolution", "PanelSolution", "StateSpace", "StateSpaceSystem", "FittedStateSpace", "Decomposition",
