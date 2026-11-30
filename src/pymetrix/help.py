@@ -2026,6 +2026,26 @@ add_topic("smooth-transition", "Smooth-transition autoregressions", """
     are not identified when there is none.
     """, ("Teräsvirta, T. (1994). Specification, estimation, and evaluation of smooth transition autoregressive models. Journal of the American Statistical Association 89(425), 208-218. doi:10.1080/01621459.1994.10476462",
           "van Dijk, D., Teräsvirta, T. and Franses, P. H. (2002). Smooth transition autoregressive models: a survey of recent developments. Econometric Reviews 21(1), 1-47. doi:10.1081/etc-120008723"), ("forecast-workflow",))
+add_topic("generalised-impulse-responses", "Generalised impulse responses of nonlinear models", """
+    In a linear model a shock's effect is the same whenever it arrives, scaled by its size, and a negative shock's is
+    the mirror image of a positive one's. In a threshold, smooth-transition or Markov-switching model none of this
+    holds: the response depends on the state the shock arrives in, its size and its sign. Koop, Pesaran and Potter's
+    generalised impulse response compares two futures from the same history: one where the shock hits, one where it
+    does not, both simulated with the same future shocks (and regimes) and averaged over many draws. The difference,
+    period by period, is the response to that shock given that history.
+
+    Histories are grouped by the regime the shock arrives in, say recession and expansion, and averaged within each
+    group; the difference between the groups is the state dependence. Shocks of +1 and -1 standard deviations show
+    sign asymmetry, of 1 and 2 whether responses scale. With the regime evolving, a large shock may push the model into
+    the other regime; holding it fixed gives that regime's linear responses, the comparison that isolates the
+    switching. A Markov-switching model's regimes follow their own chain, which the shock does not move, so with lag
+    coefficients common to the regimes the responses differ only through the shock's impact. The simulated futures
+    share their shocks and come in mirrored pairs, so for a linear model the generalised response is the ordinary
+    one exactly; bands come from draws of the parameters.
+    """, ("Koop, G., Pesaran, M. H. and Potter, S. M. (1996). Impulse response analysis in nonlinear multivariate models. Journal of Econometrics 74(1), 119-147. doi:10.1016/0304-4076(95)01753-4",
+          "Potter, S. M. (2000). Nonlinear impulse response functions. Journal of Economic Dynamics and Control 24(10), 1425-1446. doi:10.1016/s0165-1889(99)00013-5",
+          "Kilian, L. and Lütkepohl, H. (2017). Structural Vector Autoregressive Analysis. Cambridge University Press. doi:10.1017/9781108164818"),
+          ("smooth-transition", "markov-switching", "large-and-switching-vars"))
 add_topic("growth-at-risk", "Growth at risk", """
     Growth at risk asks how bad growth could be, not only what it is expected to be. Quantile regressions of future
     growth on today's conditions show that tight financial conditions lower the low quantiles of growth much more
@@ -2077,10 +2097,21 @@ add_topic("bayesian-equations", "Bayesian estimation of an equation", """
     the precision you report. A quantile (a band's edge) has an MCSE too, larger than the
     mean's: mcse() on a Bayesian equation, VAR or DSGE posterior gives both, from the
     effective sample size or from batch means (the means of consecutive blocks of draws).
+
+    An equation with ARMA errors (AR and MA orders in the dialog) is sampled too, on the
+    exact likelihood. Its AR and MA coefficients are drawn through their partial
+    autocorrelations, each between -1 and 1, so every draw is stationary and invertible,
+    and their priors (ar[1], ma[1]...) are on those: for one lag, the coefficient itself.
+    The posterior predictive distribution, each future path from a posterior draw with
+    its own shocks, gives density forecasts and fan charts that include parameter
+    uncertainty; predictive checks compare the data's mean, spread and autocorrelations
+    with those of samples replicated from the model.
     """, ("Hoffman, M. D. and Gelman, A. (2014). The No-U-Turn sampler: adaptively setting path lengths in Hamiltonian Monte Carlo. Journal of Machine Learning Research 15, 1593-1623.",
           "Betancourt, M. (2017). A conceptual introduction to Hamiltonian Monte Carlo. arXiv:1701.02434.",
           "Gelman, A., Carlin, J. B., Stern, H. S., Dunson, D. B., Vehtari, A. and Rubin, D. B. (2013). Bayesian Data Analysis, 3rd ed. CRC Press. doi:10.1201/b16018",
-          "Koop, G. (2003). Bayesian Econometrics. Wiley."), ("bayesian-var", "least-squares"))
+          "Koop, G. (2003). Bayesian Econometrics. Wiley.",
+          "Monahan, J. F. (1984). A note on enforcing stationarity in autoregressive-moving average models. Biometrika 71(2), 403-404. doi:10.1093/biomet/71.2.403",
+          "Haario, H., Saksman, E. and Tamminen, J. (2001). An adaptive Metropolis algorithm. Bernoulli 7(2), 223-242. doi:10.2307/3318737"), ("bayesian-var", "least-squares"))
 add_topic("bayesian-var", "Bayesian VARs", """
     A VAR has many coefficients for the data available: with 4 variables and 4 lags,
     each equation estimates 17. Least squares then fits noise, and forecasts suffer.

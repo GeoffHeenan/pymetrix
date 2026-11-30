@@ -1259,6 +1259,19 @@
   "name": "selection",
   "t_pval": 0.05
  },
+ "command pymetrix:generalised_impulse_responses (schema 1)": {
+  "bands": 0,
+  "coverage": 0.68,
+  "draws": 500,
+  "fit": "<required>",
+  "history": "regimes",
+  "horizons": 20,
+  "name": "girf",
+  "regime": "evolve",
+  "seed": 0,
+  "shock": "",
+  "size": "1"
+ },
  "command pymetrix:generate_series (schema 3)": {
   "data": "data",
   "end": "",
@@ -2165,6 +2178,7 @@
   "burn": 1000,
   "chains": 2,
   "draws": 5000,
+  "likelihood": "exact",
   "metric": "diag",
   "prior": null,
   "sampler": "auto",

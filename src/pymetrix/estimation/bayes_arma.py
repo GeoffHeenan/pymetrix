@@ -464,6 +464,7 @@ def estimate(method: Any, eq: Any, data: Dataset, span: Any, where: Any, weights
     columns = names + arma_names + ["sigma2"]
     D = pd.DataFrame(np.vstack(out), columns=columns)
     D.insert(0, "chain", np.repeat(np.arange(1, chains + 1), draws))
+    D.index.name = "draw"
     theta = D[columns].to_numpy()
     mean = theta.mean(axis=0)
     beta, ar, ma = mean[:k], mean[k:k + p], mean[k + p:k + p + q]

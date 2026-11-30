@@ -18,7 +18,7 @@ from .registry import Command, Widget, command
 if TYPE_CHECKING:
     from .session import Session
 
-__all__ = ["FitBVARSV", "FitBilinear", "FitMSVAR", "FitQuantileVAR", "FitThresholdVAR", "FitVARMA", "LongMemory", "SpectralAnalysis",
+__all__ = ["FitBVARSV", "FitBilinear", "FitMSVAR", "GeneralisedImpulseResponses", "FitQuantileVAR", "FitThresholdVAR", "FitVARMA", "LongMemory", "SpectralAnalysis",
            "ThresholdLinearityTest", "VECMRestrictionTest"]
 
 
@@ -281,6 +281,131 @@ class ThresholdLinearityTest(Command):
     def to_code(self) -> str:
         seed = f", seed={self.seed}" if self.seed else ""
         return f"{self.name} = {self.tvar}.test(draws={self.draws}{seed})"
+
+
+_NONLINEAR = "FittedThresholdAR,FittedSmoothTransitionAR,FittedThresholdVAR,FittedMSVAR"
+
+
+def _history(text: str) -> Any:
+    """The dialog's histories: "regimes", "all", a regime's number or label, a period, or several, comma-separated."""
+    items: list[Any] = [int(t) if t.isdigit() else t for t in _names(text)] or ["regimes"]
+    return items[0] if len(items) == 1 else items
+
+
+def _sizes(text: str) -> Any:
+    try:
+        values = [float(t) for t in _names(text)]
+    except ValueError:
+        raise SpecificationError(f"shock sizes are numbers of standard deviations, e.g. 1, -1, 2; not {text!r}") from None
+    if not values:
+        raise SpecificationError("give at least one shock size, e.g. 1")
+    return values[0] if len(values) == 1 else tuple(values)
+
+
+@command(menu="Estimate/Generalised impulse responses...")
+@dataclass(frozen=True)
+class GeneralisedImpulseResponses(Command):
+    """Generalised impulse responses of a nonlinear model (Koop, Pesaran and Potter 1996): threshold and
+    smooth-transition autoregressions, threshold VARs and Markov-switching VARs.
+
+    A nonlinear model's response depends on when the shock arrives, how large it is and its sign. Each response is the
+    difference between the simulated paths with and without the shock, averaged over future shocks (and future regimes)
+    from each history, and over the histories of each group: Histories "regimes" gives one group per regime (say
+    recession and expansion) and their difference; "all", a regime's number, a period such as 2008Q4, or several of
+    them, comma-separated, give others. Sizes are in standard deviations of the shock: 1, -1 shows whether the
+    responses are symmetric, 1, 2 whether they scale. Regime dynamics: evolve lets the regime change after the shock
+    (through the simulated series for threshold models, by the transition matrix for Markov switching); fixed holds
+    the regime the shock arrives in, which gives that regime's linear responses (for a Markov-switching VAR, those of
+    Impulse responses… in that regime). Shocks are recursive (Cholesky) in the model's order.
+
+    Bands, from Bands draws of the parameters (their asymptotic normal distribution), are pointwise quantiles; each
+    draw averages at most 50 histories per group. Draws sets the simulated paths per history: if the responses move
+    with the seed, raise it.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = ("generalised-impulse-responses", "smooth-transition", "markov-switching")
+    example: ClassVar[str] = """
+        import numpy as np
+        import pandas as pd
+        from pymetrix import Dataset, ThresholdAR
+
+        rng = np.random.default_rng(0)                  # persistent at or below zero, short-lived above
+        y = np.zeros(300)
+        for t in range(1, 300):
+            y[t] = (0.9 if y[t - 1] <= 0 else 0.1) * y[t - 1] + rng.standard_normal()
+        data = Dataset.from_frame(pd.DataFrame({"y": y}, index=pd.period_range("1950Q1", periods=300, freq="Q", name="time")))
+        tar = ThresholdAR("y", lags=1, delay=1).fit(data)
+        girf = tar.girf(size=(1, -1), horizons=12, draws=200)   # each regime's histories, +1 and -1 sd shocks
+        print(girf.summary())                            # impact, peak and sum of each response
+        girf.differences()                               # the high regime's responses minus the low regime's
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Graph", "a panel per response and shock, a line per history group and size (divided by the size), then the "
+                  "differences between groups"),
+        ("Summary", "impact, peak and sum of each response; the notes say whether the regimes evolved or were held"),
+        ("Responses", "the responses at selected horizons, a column 'group, size: response <- shock' each"),
+        ("Differences", "each group's responses minus the first group's, with bands from the same parameter draws"),
+    )
+
+    fit: Annotated[str, Widget("object", source=_NONLINEAR, help="a threshold, smooth-transition or Markov-switching model")]
+    shock: Annotated[str, Widget("text", help="the variable whose shock is traced; empty = every variable's")] = ""
+    size: Annotated[str, Widget("text", help="shock sizes in standard deviations, e.g. 1, -1, 2 (signs and sizes compared)")] = "1"
+    history: Annotated[str, Widget("text", help="regimes (each regime's histories), all, a regime number, a period such as 2008Q4, "
+                                                "or several, comma-separated")] = "regimes"
+    horizons: Annotated[int, Widget("number", min=0, max=400, help="periods after the shock to trace")] = 20
+    regime: Annotated[Literal["evolve", "fixed"], Widget("choice", help="evolve: the regime may change after the shock; "
+                                                                         "fixed: held where the shock arrives")] = "evolve"
+    name: str = "girf"
+    draws: Annotated[int, Widget("number", min=2, max=100_000, step=100, advanced=True,
+                                 help="simulated paths from each history (in mirrored pairs)")] = 500
+    bands: Annotated[int, Widget("number", min=0, max=10_000, step=50, advanced=True,
+                                 help="parameter draws for bands; 0 = none")] = 0
+    coverage: Annotated[float, Widget("number", min=0.5, max=0.999, step=0.05, advanced=True, help="probability the bands cover")] = 0.68
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed of the simulated paths")] = 0
+
+    def validate(self, session: Session) -> list[str]:
+        problems = [] if self.fit in session.objects else [f"no model named {self.fit!r}"]
+        try:
+            _sizes(self.size)
+        except SpecificationError as exc:
+            problems.append(str(exc))
+        return problems
+
+    def _options(self) -> dict[str, Any]:
+        options: dict[str, Any] = {}
+        if _names(self.shock):
+            names = _names(self.shock)
+            options["shock"] = names[0] if len(names) == 1 else names
+        if _sizes(self.size) != 1.0:
+            options["size"] = _sizes(self.size)
+        if _history(self.history) != "regimes":
+            options["history"] = _history(self.history)
+        options["horizons"] = self.horizons
+        if self.draws != 500:
+            options["draws"] = self.draws
+        if self.seed:
+            options["seed"] = self.seed
+        if self.regime != "evolve":
+            options["regime"] = self.regime
+        if self.bands:
+            options["bands"] = self.bands
+            if self.coverage != 0.68:
+                options["coverage"] = self.coverage
+        return options
+
+    def to_call(self, session: Session) -> Any:
+        from ..calls import method_call
+        from ..codec import Ref
+
+        return method_call(type(session[self.fit]), "girf", Ref(self.fit), output=self.name, recorded_by=self.command_id, **self._options())
+
+    def run(self, session: Session) -> Any:
+        return self.to_call(session).run(session)
+
+    def to_code(self) -> str:
+        opts = ", ".join(f"{k}={v!r}" for k, v in self._options().items())
+        return f"{self.name} = {self.fit}.girf({opts})"
 
 
 @command(menu="Estimate/Bilinear model...")

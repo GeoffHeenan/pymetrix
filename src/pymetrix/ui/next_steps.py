@@ -46,11 +46,14 @@ NEXT_STEPS: dict[str, tuple[tuple[str, str, str, str], ...]] = {
                      ("Variance decomposition…", "VarianceDecomposition", "var", "estimate"),
                      ("Historical decomposition…", "HistoricalDecomposition", "var", "estimate")),
     "FittedMSVAR": (("Impulse responses…", "ImpulseResponse", "var", "estimate"),
+                    ("Generalised impulse responses…", "GeneralisedImpulseResponses", "fit", "estimate"),
                     ("Variance decomposition…", "VarianceDecomposition", "var", "estimate"),
                     ("Historical decomposition…", "HistoricalDecomposition", "var", "estimate")),
+    "FittedThresholdAR": (("Generalised impulse responses…", "GeneralisedImpulseResponses", "fit", "estimate"),),
     "FittedQuantileVAR": (("Impulse responses…", "ImpulseResponse", "var", "estimate"),
                           ("Variance decomposition…", "VarianceDecomposition", "var", "estimate")),
-    "FittedThresholdVAR": (("Threshold VAR linearity (Tsay)…", "ThresholdLinearityTest", "tvar", "estimate"),),
+    "FittedThresholdVAR": (("Threshold VAR linearity (Tsay)…", "ThresholdLinearityTest", "tvar", "estimate"),
+                           ("Generalised impulse responses…", "GeneralisedImpulseResponses", "fit", "estimate")),
     "Equation": (("Check…", "CheckModel", "equations", "model"), ("Solve…", "SolveModel", "equations", "model"),
                  ("Rational expectations…", "SolveRationalExpectations", "equations", "model")),
     "Template": (("Estimate model…", "EstimateModel", "source", "model"), ("State-space form…", "StateSpaceForm", "source", "model"),
@@ -78,7 +81,8 @@ NEXT_STEPS: dict[str, tuple[tuple[str, str, str, str], ...]] = {
 # steps added with the dialogs of 1 November 2026 (forecast evaluation; forecasts from smooth-transition models)
 NEXT_STEPS["Backtest"] = (("Superior predictive ability…", "SuperiorPredictiveAbility", "benchmark", "forecast"),
                           ("Compare backtests…", "CompareBacktests", "first", "forecast"))
-NEXT_STEPS["FittedSmoothTransitionAR"] = (("Forecast…", "Forecast", "fit", "forecast"),)
+NEXT_STEPS["FittedSmoothTransitionAR"] = (("Forecast…", "Forecast", "fit", "forecast"),
+                                          ("Generalised impulse responses…", "GeneralisedImpulseResponses", "fit", "estimate"))
 # a solved linear (rational-expectations) model: its impulse responses (Model > Analysis > Impulse responses)
 NEXT_STEPS["LinearSolution"] = (("Impulse responses…", "ModelImpulseResponses", "solution", "model"),)
 

@@ -394,9 +394,16 @@ blocking you, say so: that is how priorities get set.
   `PYMETRIX_FRBUS` and `PYMETRIX_FRBUS_DATA` point at them.
 - **Simulation plans:** least-norm plans and soft holds are for first-order solutions only; the nonlinear solvers
   hold targets exactly, one free variable per hold.
-- **Bayesian single equations** are linear (Gaussian, logit, probit, Poisson), without ARMA or GARCH errors or
-  explicit forms; samplers are Gibbs, random-walk Metropolis-Hastings and NUTS (diagonal or dense mass matrix; no
-  Riemannian metric for funnels). Monte Carlo standard errors are for means and quantiles (`mcse()`, also for
+- **Bayesian single equations** are linear (Gaussian, logit, probit, Poisson), without GARCH errors or explicit
+  forms; samplers are Gibbs, random-walk Metropolis-Hastings and NUTS (diagonal or dense mass matrix; no
+  Riemannian metric for funnels). ARMA errors (`Equation(..., errors=ARMA(p, q))` with `Bayes`) take consecutive
+  lags only (no subset lags such as `ar=[1, 4]`), Gaussian errors, normal or flat priors on the coefficients and
+  inverse gamma on the variance (no other families; no NUTS or a Gibbs step for the ARMA parameters themselves: they
+  are sampled by adaptive random-walk Metropolis on their partial autocorrelations, which mixes more slowly near the
+  unit circle and when AR and MA roots nearly cancel); the conditional likelihood is for AR errors only. Their
+  posterior predictive paths (`posterior_predictive`, `forecast(dynamic=True)`, `fan_chart`) need regressors that
+  are not lags of the left-hand side (the dynamics go in the AR terms), and are not yet used by backtests' density
+  scores; posterior predictive checks use a fixed set of statistics. Monte Carlo standard errors are for means and quantiles (`mcse()`, also for
   Bayesian VARs and DSGE posteriors), not for HPD bounds; for sequential Monte Carlo they rest on the particles'
   effective sample size, not on a run-to-run variance.
 - **Bayesian VARs** take the Minnesota prior in its conjugate form (`Minnesota`), its hierarchical form (`GLP`:
@@ -426,7 +433,7 @@ blocking you, say so: that is how priorities get set.
 - **BVAR-SV, MS-VAR and quantile VAR decompositions** are recursive (Cholesky in the VAR's order) only. A BVAR-SV's
   variance decomposition holds the volatilities at one date's values over the horizon (not their expected future
   path); its point values are posterior means. An MS-VAR's variance decomposition holds the regime fixed (no
-  switching over the horizon); its historical decomposition conditions on the most likely regime path (smoothed
+  switching over the horizon; its generalised impulse responses, `girf(regime="evolve")`, let it switch); its historical decomposition conditions on the most likely regime path (smoothed
   probabilities). An MS-VAR's bands (responses, variance and historical decompositions) come from draws of the
   parameters from the ML estimates' asymptotic normal distribution, not a bootstrap: they rest on the asymptotics
   (responses' 90% bands covered the truth 87 to 88% of the time in a 300-period Monte Carlo), keep the estimates'
@@ -634,7 +641,14 @@ workflow against central-bank practice):
   - `update_posterior=True` (Waggoner and Zha's Gibbs sampler, the posterior updated by the conditions) keeps the
     prior's hyperparameters fixed at the fitted values, and needs every shock free to move;
   - threshold and smooth-transition autoregressions have two regimes, split by a lag of the series itself; no neural
-    networks;
+    networks; there is no smooth-transition VAR;
+  - generalised impulse responses (`girf`, Koop, Pesaran and Potter) are for threshold and smooth-transition ARs,
+    threshold VARs and Markov-switching VARs (`MSVAR`, an MS-AR with one variable; not the statsmodels-based
+    `MarkovSwitching` regressions), with recursive (Cholesky) shocks only; a threshold VAR whose threshold variable
+    is not one of its variables takes `regime="fixed"` only; bands hold the threshold, delay and error covariance at
+    their estimates (and an MS-VAR's regime labels), and each parameter draw averages at most 50 histories per group;
+    the regime groups are by the regime the shock arrives in (an MS-VAR's most likely, by the smoothed
+    probabilities), not by a user-given dating such as NBER recessions;
   - shrinkage and machine learning need scikit-learn (`[ml]`); learners give no standard errors beyond one step
     ahead for dynamic forecasts that feed on themselves, no classification learners, and no hyperparameter search
     beyond the shrinkage penalty (LightGBM and XGBoost included: no early stopping, no categorical features);

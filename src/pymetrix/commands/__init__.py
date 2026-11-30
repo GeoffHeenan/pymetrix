@@ -39,7 +39,7 @@ from .sensitivity import MapStability  # noqa: F401 - Model > Analysis > Stabili
 from .model_irf import ModelImpulseResponses  # noqa: F401 - Model > Analysis > Impulse responses
 from .policy import OptimalSimpleRule, SolveOptimalPolicy
 from .contributions import DataContributions
-from .var_extra import (FitBilinear, FitBVARSV, FitMSVAR, FitQuantileVAR, FitThresholdVAR, FitVARMA, LongMemory,  # noqa: F401 - more VAR
+from .var_extra import (FitBilinear, FitBVARSV, FitMSVAR, GeneralisedImpulseResponses, FitQuantileVAR, FitThresholdVAR, FitVARMA, LongMemory,  # noqa: F401 - more VAR
                         SpectralAnalysis, ThresholdLinearityTest, VECMRestrictionTest)  # and time-series dialogs (dlg/var)
 from .data_edit import DropSeries, EditData, FreezeSeries, GenerateSeries, RenameSeries, SeriesInfo
 # dialogs added 1 November 2026: weak-instrument, non-nested and Gregory-Hansen tests, the quantile process, panel mean

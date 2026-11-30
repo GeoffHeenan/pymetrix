@@ -52,7 +52,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
                                         "FitMSVAR", "FitQuantileVAR", "FitVARMA", SEPARATOR,
                                         "FitVECM", "FitCointegratingRegression", SEPARATOR,
                                         "FitLocalProjection", "FitGrowthAtRisk", SEPARATOR,
-                                        "IdentifyStructuralVAR", "ProxySVARCommand", "ImpulseResponse", "VarianceDecomposition",
+                                        "IdentifyStructuralVAR", "ProxySVARCommand", "ImpulseResponse", "GeneralisedImpulseResponses", "VarianceDecomposition",
                                         "HistoricalDecomposition", SEPARATOR,
                                         "VARLagOrder", "VECMLagOrder"]),
         SEPARATOR,

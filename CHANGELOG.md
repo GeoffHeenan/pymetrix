@@ -4,6 +4,33 @@
 
 ### New
 
+- **Generalised impulse responses of nonlinear models (`girf`).** Koop, Pesaran and Potter's (1996) responses,
+  E[y(t+h) | shock, history] - E[y(t+h) | history], by simulation, for `ThresholdAR`, `SmoothTransitionAR`,
+  `threshold_var` and `MSVAR` fits: `fit.girf(shock=..., size=(1, -1, 2), history="regimes", horizons=20,
+  draws=500, seed=0, regime="evolve", bands=0)`. Histories are grouped by the regime the shock arrives in (or all of
+  them, a regime, a date such as `"2008Q4"`, or a list); `regime="evolve"` lets the regime change after the shock
+  (through the simulated switching variable, or for Markov switching by drawing the regimes from the transition
+  matrix), `"fixed"` holds it; shocks are recursive (Cholesky), sized in standard deviations, so +1 against -1 and 1
+  against 2 show the asymmetry. Future shocks are shared between the shocked and baseline paths and mirrored
+  (antithetic), so a linear model's (or identical regimes') generalised responses are its impulse responses exactly,
+  for any size; an MS-VAR's held-regime responses equal `irf(regime=...)` to 1e-12. Bands from parameter draws (each
+  regime's coefficients' asymptotic normal; an MS-VAR's `parameter_draws`). `GeneralisedIRF` gives the responses by
+  group, their differences (e.g. high minus low regime), per-unit-of-size responses, tables and a figure. Estimate →
+  VARs and local projections → Generalised impulse responses…, and Next ▸ from the four fits; a help topic.
+- **Bayesian ARMA and regressions with ARMA errors.** `Equation("y ~ x", errors=ARMA(p, q))` (or
+  `errors="arma(1,1)"`, `"ar(2)"`, `"ma(1)"`) now fits with `method=Bayes(...)`: the exact Gaussian likelihood by the
+  Kalman filter (the steady-state recursion once its gain has converged), the AR and MA polynomials sampled through
+  their partial autocorrelations (Jones; Monahan), so every draw is stationary and invertible, by adaptive random-walk
+  Metropolis, and the coefficients and variance by exact Gibbs steps given them. Priors: `Normal` or flat on the
+  coefficients, `Uniform`, truncated `Normal` or `Beta` on each `ar[j]` and `ma[j]` partial autocorrelation (flat on
+  (-1, 1) by default), inverse gamma on the variance. `Bayes(likelihood="conditional")` (a new last field) conditions
+  on the first p observations for AR errors, every step exact. R-hat, ESS and MCSE as for every Bayesian equation.
+  `FittedBayesARMA` adds `posterior_predictive`, density forecasts (`forecast(dynamic=True)`: mean, sd, median,
+  interval from the predictive draws), `fan_chart`, `replicates` and `predictive_checks` (posterior predictive
+  p-values). On 400 periods of a regression with ARMA(1, 1) errors, the posterior means are within three posterior
+  sd of statsmodels' SARIMAX maximum likelihood; the conditional AR(2) matches the normal-inverse-gamma posterior
+  (means to MCSE, sd to 5%); a short simulation-based calibration is roughly uniform. The equation dialog's AR and
+  MA orders now show for Bayes.
 - **Specification sensitivity (`specification_grid`).** Does a result survive another sample, lag order,
   deterministic terms, cointegration rank, identification, set of controls or estimator? `specification_grid(base,
   data, vary={...}, quantity=...)` refits an `Equation`, `VAR`, `VECM` or `LocalProjection` (or a fitted one, with its

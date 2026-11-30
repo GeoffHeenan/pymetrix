@@ -44,7 +44,7 @@ _ACCENT = {"dataset": "link", "series": "link", "equation": "success", "system":
 _GROUPS = {
     "dataset": ("Dataset", "Vintage"),
     "series": ("Series", "Variable", "Selection", "SeasonallyAdjusted", "Filtered"),
-    "equation": ("Equation", "FittedEquation", "FittedBayesEquation", "RollingFit", "Results", "OrderSelection"),
+    "equation": ("Equation", "FittedEquation", "FittedBayesEquation", "FittedBayesARMA", "RollingFit", "Results", "OrderSelection"),
     "system": ("System", "FittedSystem", "VAR", "FittedVAR", "FittedBVAR", "FittedBVARSV", "FittedVECM", "FittedVARMA",
                "FittedPanelVAR", "FittedQuantileVAR", "FittedTVPVAR", "FittedThresholdVAR", "FittedMSVAR", "FittedFAVAR",
                "FittedDSGEVAR", "FittedDynamicFactor", "FittedFactorModel", "FittedLocalProjection",
