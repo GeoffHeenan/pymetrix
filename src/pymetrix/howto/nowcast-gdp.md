@@ -83,6 +83,20 @@ cal.release_date("ip", "2025-01")                 # 17 March 2025: January's ind
 raw = Dataset.example("sample_monthly").as_of("2025-02-15", calendar=cal)   # the same data as the fixed lags give
 ```
 
+Growth at risk now: quantile regressions on the monthly indicators, and the skewed t through their quantiles.
+
+```python
+from pymetrix import QuantileBridge, nowcast_backtest
+
+qb = QuantileBridge("gy ~ gr + gip + pmi").fit(data, feb)   # quantile regressions at 5%, 25%, 50%, 75% and 95%
+now = qb.nowcast_quantiles(data, feb)             # 2025Q1: 5% quantile 4.64, median 5.97, 95% quantile 8.40
+risk = now.at_risk()                              # growth at risk 4.64, expected shortfall 4.17
+bt = nowcast_backtest(QuantileBridge("gy ~ gr + gip + pmi"), data, monthly, "gy", ("2021Q3", "2024Q4"),
+                      days=(-30, 0), step=30, reestimate="once")
+bt.quantile_scores()                              # mean pinball loss 0.68 a month before the quarter ends, 0.45 at its end
+bt.density_scores()                               # CRPS 1.48 and 1.02
+```
+
 ## Check the result
 
 - The nowcast for 2025Q1 on 15 February is 8.19 (annualised growth), with a standard error of 3.01 and a 90%
@@ -98,6 +112,15 @@ raw = Dataset.example("sample_monthly").as_of("2025-02-15", calendar=cal)   # th
 - With the pandemic months masked (March 2020 to June 2021, 70 values set to missing), the nowcast is 8.13 with a
   standard error of 3.00: the same parameters as `DynamicFactorMQ` fitted on the data with those values set to NaN.
   A calendar built from the fixed lags gives exactly the data `as_of` gives without one.
+- Growth at risk on 15 February: the quantile regressions put 2025Q1's 5% quantile at 4.64, its median at 5.97 and
+  its 95% quantile at 8.40; each quantile's coefficients are statsmodels' `QuantReg` on the quarterly averages of the
+  indicators, and the months not yet out are forecast first by AR(2) models, as in a bridge equation. The skewed t
+  (location 5.41, scale 1.27, shape 1.37, 6.93 degrees of freedom) passes through the 5%, 25%, 75% and 95% quantiles,
+  so growth at risk is the 5% quantile, 4.64, and the expected shortfall below it 4.17. Its median, 6.21, is the
+  skewed t's, not the regression's.
+- Over the 14 quarters from 2021Q3, a month before each quarter ends and at its end, the mean pinball loss falls from
+  0.68 to 0.45 and the CRPS from 1.48 to 1.02, as the quarter's figures come in; 7% of the outturns fell below the 5%
+  quantile at the quarter's end.
 
 ## Pitfalls
 
@@ -122,10 +145,14 @@ raw = Dataset.example("sample_monthly").as_of("2025-02-15", calendar=cal)   # th
   the others start treated as missing.
 - **Growth rates, not levels.** The quarterly series enters as the average of the monthly factors' growth (Mariano
   and Murasawa), so give growth rates of the same kind on both sides, annualised alike.
+- **A 5% quantile rests on few quarters.** With a hundred quarters, about five lie below it: its coefficients are
+  imprecise and its coverage in a backtest of 14 quarters says little. Read growth at risk with the density's spread,
+  and score it by the pinball loss and the CRPS over as many quarters as there are.
 
 ## See also
 
-- [Nowcasting and the ragged edge](pymetrix:topic/nowcasting), in the help.
+- [Nowcasting and the ragged edge](pymetrix:topic/nowcasting), in the help, and [Quantile nowcasts, targeted predictors,
+  weekly data and the mixed-frequency BVAR](pymetrix:topic/nowcasting-models).
 - [Check a forecast's record (backtest)](check-a-forecasts-record.md): density scores and tests of forecasts.
 - [The user guide's Nowcasting tools](../../../docs/guide.md#nowcasting-tools): bridge equations, MIDAS and combining
   nowcasts, each with its band.

@@ -32,9 +32,11 @@ scipy,scipy.optimize.newton,FittedLearner (_dynamic),
 scipy,scipy.optimize.root,and 2 internal helpers,models.calibrate.calibrate; models.linear.steady_state
 scipy,scipy.signal.lfilter,and 7 internal helpers,count_series._intensity; count_series._psi; estimation.timeseries.arma_innovations; estimation.timeseries.garch_variance; interventions._filter; nonparametric._garch_variance; spectral._arfima_resid
 scipy,scipy.signal.lfiltic,and 1 internal helper,estimation.timeseries.garch_variance
-scipy,scipy.sparse.csr_matrix,and 4 internal helpers,estimation.covariance.fixed_effect_leverage; models.perfect_foresight._compiled.jacobian; models.perfect_foresight._stacked.jacobian; models.perfect_foresight._stacked.scales
-scipy,scipy.sparse.diags,and 1 internal helper,filters.hp_trend
+scipy,scipy.sparse.csr_matrix,and 5 internal helpers,estimation.covariance.fixed_effect_leverage; mfbvar._draw_states; models.perfect_foresight._compiled.jacobian; models.perfect_foresight._stacked.jacobian; models.perfect_foresight._stacked.scales
+scipy,scipy.sparse.diags,and 2 internal helpers,filters.hp_trend; mfbvar._draw_states
 scipy,scipy.sparse.eye,and 1 internal helper,filters.hp_trend
+scipy,scipy.sparse.identity,and 1 internal helper,mfbvar._draw_states
+scipy,scipy.sparse.kron,and 1 internal helper,mfbvar._draw_states
 scipy,scipy.sparse.linalg.splu,and 1 internal helper,models.perfect_foresight._factorise
 scipy,scipy.sparse.linalg.spsolve,and 1 internal helper,filters.hp_trend
 scipy,scipy.special.erf,and 1 internal helper,expr.functions.numeric
@@ -63,7 +65,7 @@ scipy,scipy.stats.invgamma.logpdf,and 1 internal helper,estimation.priors.InvGam
 scipy,scipy.stats.invgamma.ppf,and 1 internal helper,estimation.priors.quantile
 scipy,scipy.stats.invwishart,FittedBVAR (_updated_paths); FittedDSGEVAR (_draws); and 2 internal helpers,bvar.fit_bayes; bvar_hierarchical.fit_glp.draw
 scipy,scipy.stats.invwishart.logpdf,and 1 internal helper,bvar_hierarchical._gibbs_log_ml
-scipy,scipy.stats.invwishart.rvs,and 2 internal helpers,bvar._gibbs_step; tvpvar._iw
+scipy,scipy.stats.invwishart.rvs,and 3 internal helpers,bvar._gibbs_step; mfbvar._draw_parameters; tvpvar._iw
 scipy,scipy.stats.ks_2samp,StabilityMapping (_test),
 scipy,scipy.stats.kurtosis,JarqueBera (tests) (run),
 scipy,scipy.stats.logistic.cdf,and 2 internal helpers,parametric_survival._d_log_f; parametric_survival._d_log_s
