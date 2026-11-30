@@ -2,8 +2,66 @@
 
 ## Unreleased
 
+### Changed results
+
+Two defaults that had drifted are now one rule each (docs/notes/api-conventions.md, section 3). Saved projects and
+recorded calls keep what they saved.
+
+- **`seed=0` where a random draw had `seed=None`**: MCMC, SMC and NUTS (`mcmc`, `smc`, `nuts`, `FittedModel.mcmc`,
+  `.smc`, `FittedDSGEVAR.mcmc`), posterior forecasts and draws (`Posterior.forecast`, `FittedModel.forecast`,
+  `FittedDSGEVAR.forecast`, `.irf`, `.var_draws`), multi-start estimation (`estimate_model`, `Model.estimate`),
+  stochastic solutions and simulations (`Model.solve`, `LinearSolution.solve`, `.simulate`, the second- and third-order
+  `simulate`), `occbin_forecast`, `stability_mapping`, `nuts.sample` and `ShapValues`. What users see: the same call twice
+  gives the same numbers (before, a new draw each time); the Estimate model, MCMC and SMC dialogs start at seed 0 (was
+  1; steps saved before keep their seed).
+- **`workers` means one thing**: `None` this process, `"auto"` as many processes as pay, `n` that many. MCMC, SMC, NUTS
+  and multi-start estimation default to `"auto"`, as their `None` did, so nothing runs differently by default; an
+  explicit `workers=None` (or a call recorded with it) now runs in this process, with the same draws. In the dialogs 1
+  is this process and an empty box automatic: the MCMC and SMC dialogs' 0 (automatic) is now empty, the Solve model
+  dialog's 0 (this process) is now 1; steps saved before are read that way.
+
+### Renamed (old names still work)
+
+One name per concept (docs/notes/api-conventions.md): `coverage` for bands and prediction intervals, `alpha` for tests
+and parameter intervals, `periods` for a path's length, `horizon` for steps ahead, `draws` for simulation counts,
+`outcome`, `regressors` and `controls` for an estimator's variables. Each old keyword still works with a
+DeprecationWarning (a converted value says so: `alpha=0.32 is coverage=0.68`); old saved settings, recorded calls and
+dialog steps open and replay silently, with the same numbers.
+
+- **Bands and forecasts, `alpha` -> `coverage` (1 - alpha)**: `irf`, `fevd`, `girf`, `historical_decomposition`,
+  `proxy_svar` and `conditional_forecast` of the VAR family (VAR, VECM, BVAR, FAVAR, panel VAR, proxy SVAR),
+  `LocalProjection.fit` and `.fit_smooth` (`coverage=0.9`), and `forecast` on 16 fitted types (`FittedEquation`, VAR,
+  VECM, BVAR, SARIMA, Theta, STL, ETS, state space, BMA, threshold and smooth-transition AR, transfer functions,
+  learners, Bayesian ARMA, DSGE-VAR). The Local projection and Proxy SVAR dialogs ask for the coverage; the Forecast,
+  Impulse responses, Variance and Historical decomposition dialogs, which already did, now write `coverage=` in their
+  code.
+- **Nowcast densities, `level` -> `coverage`** (same value): `nowcast_density` on the bridge, factor, MIDAS,
+  mixed-frequency BVAR and targeted-predictor models, `FittedMixedFrequencyBVAR.monthly`, `NowcastDensity`.
+- **Parameter intervals, `level` -> `alpha` (1 - level)**: `coefficient_figure` (and the Coefficient plot dialog: 95%
+  is alpha 0.05), `dml_sensitivity`, `FittedDoubleML.sensitivity`, `DoubleMLSensitivity`. Test levels:
+  `vine_copula(level=)` -> `alpha`, `specification_grid(level=)` -> `diagnostics_alpha`.
+- **Paths and steps**: the nonlinear models' GIRFs `horizons` -> `periods` (and their dialog); the finance plugin's
+  `forecast(h=)` -> `horizon`; `sensitivity.irf(h=)` -> `horizon`.
+- **Simulation counts -> `draws`**: `reps` of `spa`, `model_confidence_set`, `stepm`, `Backtest.spa`, `gregory_hansen`,
+  `linearity_test`, `treatment_effect`, `PerronBreak`; the copulas' `n_boot`; `replications` of
+  `ThirdOrderSolution.irf` and the Pedroni, Westerlund, CIPS and IPS tests; four dialogs.
+- **Variables**: `y`, `x` -> `outcome`, `regressors` on `cointegrating_regression`, `gregory_hansen`,
+  `kernel_regression`, `mean_group`, `pooled_mean_group`, `cce`, `spatial_regression` and `spatial_diagnostics` (four
+  dialogs); `covariates` -> `controls` (`treatment_effect`, `staggered_did`); `predictors` -> `regressors`
+  (`growth_at_risk`).
+- Results renamed with them (`TreatmentEffect.controls`, `.draws`, `GrowthAtRisk.regressors`,
+  `NowcastDensity.coverage`, `SpecificationResults.diagnostics_alpha`, `DoubleMLSensitivity.alpha`) keep the old
+  attribute as a deprecated alias, and read results cached before the rename.
+- For plugins (extension API 1.12, additive): `renamed_arguments(old=("new", convert))`, `renamed_call`,
+  `renamed_fields` and `complement`. `tests/test_api_conventions.py` now fails on a name the conventions rule out.
+
 ### New
 
+- **`summary()` on every derived result, and real `params`.** `IRF`, `FEVD`, `Decomposition`, `ForecastRound`,
+  `SteadyState`, `ParameterSet`, `ModelCheck` and `MeasurementMap` answer `summary()` with their default `table()`, and
+  `Backtest` with its `evaluation()`. `FittedVARMA`, `FittedPanelVAR`, `FittedThresholdAR`, `FittedSmoothTransitionAR`,
+  `FittedThresholdVAR` and `FittedMSVAR` give their coefficients as `params` (a `PointEstimate`, with the covariance where
+  one is estimated) in place of an error.
 - **Dialogs for the newer nowcasting tools; real-time backtests scored against a chosen release.** Estimate → Mixed
   frequency gains Quantile bridge equation (growth at risk)…, Quantile nowcast and growth at risk…, Targeted
   predictors…, Mixed-frequency BVAR…, Weekly to monthly…, Vintages from ALFRED… (FRED API key: `FRED_API_KEY` or File →

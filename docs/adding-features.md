@@ -99,6 +99,19 @@ Rules:
 - Avoid passing raw upstream objects through public settings.
 - Keep defaults explicit and documented.
 
+### Names
+
+Name arguments and fields as [docs/notes/api-conventions.md](notes/api-conventions.md) says, so a user who knows one
+method knows the next: `coverage` (0.95) for bands and prediction intervals, `alpha` (0.05) for tests and parameter
+intervals, `level` only for a risk quantile (VaR); `periods` for a response path's length, `horizon` for steps ahead,
+`horizons` for one regression per horizon; `draws`, `seed=0`, `workers` (`None` in this process, `"auto"` as many as pay,
+`n` that many; in a dialog 1 is this process and empty automatic), `burn`, `bootstrap=`; `outcome` and `regressors` for
+an estimator's two sides, `controls` beside a treatment or shock, `series` for the one series a univariate tool models,
+`variable` to pick from a result. `tests/test_api_conventions.py` checks every public signature and dialog field; a
+deliberate exception goes in its `ALLOWED`, with the reason. Renaming an existing argument keeps the old one working:
+`renamed_arguments` (with a conversion when the value changes), `renamed_call` for recorded calls, `renamed_fields` for
+dialog steps, `codec.FIELD_ALIASES` for saved settings (see tests/test_convention_renames.py).
+
 ## 4. Registry Entry
 
 Register the feature in the appropriate registry:
