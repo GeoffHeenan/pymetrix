@@ -102,6 +102,17 @@
   "probabilities": "<required>",
   "threshold": 0.5
  },
+ "command pymetrix:bootstrap_intervals (schema 1)": {
+  "block_length": 0,
+  "block_type": "moving",
+  "bootstrap_kind": "pairs",
+  "coverage": 0.95,
+  "draws": 999,
+  "fit": "<required>",
+  "name": "boot",
+  "seed": 0,
+  "wild_dist": "rademacher"
+ },
  "command pymetrix:calendar_regressors (schema 1)": {
   "data": "data",
   "easter": 8,
@@ -852,10 +863,15 @@
  },
  "command pymetrix:fit_local_projection (schema 1)": {
   "alpha": 0.1,
+  "band_type": "percentile",
+  "block_length": 0,
+  "block_type": "moving",
+  "bootstrap_kind": "analytic",
   "contemporaneous": "",
   "controls": "",
   "cov": "hac",
   "data": "data",
+  "draws": 999,
   "end": "",
   "folds": 5,
   "horizons": 12,
@@ -867,10 +883,12 @@
   "penalty": null,
   "response": "<required>",
   "scale": 1.0,
+  "seed": 0,
   "shock": "<required>",
   "smooth": false,
   "start": "",
-  "state": ""
+  "state": "",
+  "wild_dist": "rademacher"
  },
  "command pymetrix:fit_markov_switching (schema 1)": {
   "ar": 0,

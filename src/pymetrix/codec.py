@@ -78,7 +78,9 @@ class Fields:
     fields: Mapping[str, Any]
 
 
-TYPE_ALIASES: dict[str, str] = {}  # old type name -> current, for classes that moved or were renamed
+TYPE_ALIASES: dict[str, str] = {  # old type name -> current, for classes that moved or were renamed
+    "pymetrix.simulation:Bootstrap": "pymetrix:Bootstrap",  # the old settings class, its reps now draws
+}
 FIELD_ALIASES: dict[str, dict[str, str]] = {  # type name -> {old field name: current}, for renamed fields
     "pymetrix:Scenario": {"target": "hold"},
     "pymetrix:BMA": {"target": "outcome"},
@@ -86,6 +88,7 @@ FIELD_ALIASES: dict[str, dict[str, str]] = {  # type name -> {old field name: cu
     "pymetrix.figures:StyleCall": {"target": "kind"},
     "pymetrix.models.model:ModelEquation": {"target": "dependent"},
     "pymetrix.models.system:SystemEquation": {"target": "dependent"},
+    "pymetrix:Bootstrap": {"reps": "draws"},  # saved as pymetrix.simulation:Bootstrap
 }
 _CODECS: dict[type, tuple[str, Callable[[Any], Any], Callable[[Any], Any]]] = {}  # cls -> (name, encode, decode)
 _DECODERS: dict[str, Callable[[Any], Any]] = {}
