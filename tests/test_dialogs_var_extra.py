@@ -237,7 +237,7 @@ def test_menus_and_next_steps(session):
     assert places["LongMemory"] == "Estimate → Time series → Long memory…"
     assert places["FitThresholdVAR"] == "Estimate → Nonlinear → Threshold VAR…"
     assert places["VECMRestrictionTest"] == "Test → VECM restrictions and stability…"
-    decompositions = {"sv": ["VarianceDecomposition", "HistoricalDecomposition"], "msv": ["VarianceDecomposition", "HistoricalDecomposition"],
+    decompositions = {"sv": ["VarianceDecomposition", "HistoricalDecomposition"], "msv": ["GeneralisedImpulseResponses", "VarianceDecomposition", "HistoricalDecomposition"],
                       "qv": ["VarianceDecomposition"]}
     for name in ("sv", "msv", "qv"):
         if name in session.objects:
