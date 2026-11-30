@@ -64,7 +64,7 @@ The settings are a frozen dataclass, so a call records them (the codec saves dat
 replays them. Fields are added last; existing ones keep their defaults.
 
 The draws are made in one random stream from `seed`, in order, before any re-estimation: the resampled errors (or
-rows) of draw *k* do not depend on `workers`, so the bands are the same with one process or eight.
+rows) of draw *k* do not depend on `workers`, so the bands are the same with one process or eight (to rounding: each process's linear algebra may differ in the last bits).
 
 ## 2. Which kinds are valid for which model
 

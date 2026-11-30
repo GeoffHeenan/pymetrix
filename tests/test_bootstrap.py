@@ -237,7 +237,8 @@ def test_failed_fits_are_counted_and_redrawn():
 def test_workers_give_the_same_draws(var):
     one = var.irf(4, draws=12, bootstrap=Bootstrap("wild", seed=3))
     two = var.irf(4, draws=12, bootstrap=Bootstrap("wild", seed=3, workers=2))
-    assert np.array_equal(one.lower, two.lower) and two.bootstrap.workers == 2
+    # the same draws in every process; each process's own BLAS may round the refits differently in the last bits (macOS)
+    assert np.allclose(one.lower, two.lower, rtol=1e-12, atol=1e-12) and two.bootstrap.workers == 2
 
 
 def test_settings_are_checked(var):
