@@ -302,7 +302,8 @@ class TrackNowcast(Command):
     groups: Annotated[str, Widget("text", help="name: series for each group, e.g. surveys: pmi; real: gr gip; empty = each series alone")] = ""
     before: Annotated[int, Widget("number", min=0, max=730, help="start this many days before the quarter's end (180: half a year)")] = 180
     after: Annotated[int, Widget("number", min=0, max=365, help="and stop this many days after it, or when its figure comes out")] = 30
-    step: Annotated[int, Widget("number", min=1, max=92, help="days between nowcasts: 7 weekly")] = 7
+    step: Annotated[int, Widget("number", min=0, max=92, help="days between nowcasts: 7 weekly; 0 = on the release calendar's release "
+                                                              "days (choose the calendar under Advanced)")] = 7
     reestimate: Annotated[Literal["once", "quarter", "year", "each"], Widget("choice", help="when to re-estimate: only on the first day (every "
                                                                                     "change is then news), once a quarter or a year, or each day")] = "once"
     name: str = "tracking"
@@ -316,7 +317,13 @@ class TrackNowcast(Command):
         if errors:
             return errors
         names = _all_names(session, self.low, self.high)
-        return (_quarter_errors(self.quarter) + _day_errors(self.before, self.after, self.step) + _group_errors(self.groups, names)
+        if int(self.step) == 0:  # on the calendar's release days (the API's step=0)
+            days = [] if self.calendar.strip() else ["Every 0 days means on the release calendar's release days: choose a Release "
+                                                     "calendar under Advanced, or give the days between nowcasts"]
+            days += _day_errors(self.before, self.after, 1)
+        else:
+            days = _day_errors(self.before, self.after, self.step)
+        return (_quarter_errors(self.quarter) + days + _group_errors(self.groups, names)
                 + _release_lag_errors(self.release_lags, names) + _real_time_errors(session, self.calendar, self.weekly))
 
     def to_call(self) -> Any:

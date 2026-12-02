@@ -1205,7 +1205,8 @@ add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     into new data and re-estimation.
 
     Both dialogs take, under Advanced, a Release calendar (dating each figure by its actual release instead of a
-    fixed lag; tracking then adds up the news of series in no group by release) and Weekly data (weekly or daily
+    fixed lag; tracking then adds up the news of series in no group by release, and with Every 0 days it nowcasts on
+    the calendar's release days) and Weekly data (weekly or daily
     series made monthly on each day, with the month so far, beside the monthly indicators). The backtest also takes
     Vintages, tables of vintages one per series, which make it a real-time evaluation, and Score against: the latest
     data, or each quarter's first or a chosen release, read from the vintages (so it needs them).

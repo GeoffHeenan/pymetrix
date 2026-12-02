@@ -149,6 +149,27 @@ def test_tracking_with_a_release_calendar_and_weekly_data(data, calendar):
     assert "weekly" in direct.provenance.spec
 
 
+def test_tracking_on_the_calendars_release_days(data, calendar):
+    """Every 0 days: on the calendar's release days, as the API's step=0; refused without a calendar. The field's
+    default (7) and the steps saved before are unchanged."""
+    from pymetrix.forms import form_spec
+
+    q, m = data
+    s = _session(q, m, cal=calendar)
+    step = next(spec for spec in form_spec(TrackNowcast) if spec.name == "step")
+    assert step.default == 7 and step.min == 0
+    refused = TrackNowcast("bridge", "gy", "2024Q4", low="quarterly", high="monthly", before=60, after=20, step=0).validate(s)
+    assert len(refused) == 1 and "release calendar" in refused[0]
+    track = TrackNowcast("bridge", "gy", "2024Q4", low="quarterly", high="monthly", before=60, after=20, step=0, calendar="cal")
+    assert track.validate(s) == []
+    assert track.to_code().endswith("step=0, calendar=cal)")
+    direct = nowcast_tracking(SPEC, q, m, "gy", "2024Q4", days=(-60, 20), step=0, calendar=calendar)
+    _same(s.run(track), _replayed(s, track), direct)
+    weekly = TrackNowcast("bridge", "gy", "2024Q4", low="quarterly", high="monthly", before=60, after=20)
+    assert weekly.to_code().endswith("days=(-60, 20))")  # the default step (7) is left out, as before
+    assert TrackNowcast("bridge", "gy", "2024Q4", low="quarterly", high="monthly", step=14).to_code().endswith("step=14)")
+
+
 def test_validation(data, calendar, vintages):
     q, m = data
     vy, vr = vintages

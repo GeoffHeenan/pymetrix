@@ -75,6 +75,9 @@
   Word reports shade them, HTML reports colour them, and saved results keep them.
 - **How do I… page 19:** make a surveillance heatmap (groups, flips, percentile ranks over a rolling window, the latest
   snapshot, clustered rows and k-means regime bands).
+- **Track a nowcast… on the release days.** Every (days) takes 0, meaning on the release calendar's release days,
+  as `nowcast_tracking(step=0)` does; the dialog refuses it without a Release calendar. The field's default (7) is
+  unchanged and steps saved before replay as they were.
 - **Release calendar on the Surveillance heatmap dialog** (under Advanced, written only when set, so saved steps replay
   unchanged); it needs Fill latest.
 - **Next ▸ to the nowcasting and policy-change task pages.** A fitted dynamic factor model's Next menu offers How do
