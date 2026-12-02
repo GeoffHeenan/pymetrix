@@ -10,6 +10,7 @@ Metropolis-Hastings, only when PYMETRIX_SLOW=1 (about ten minutes and half an ho
 likelihood there against differences."""
 
 import json
+from dataclasses import replace
 import os
 import urllib.request
 from pathlib import Path
@@ -107,8 +108,8 @@ def test_the_posterior_with_both_modes_matches_dynares(sw):
     """The posterior has two modes of almost equal height (risk-premium persistence about 0.14 and 0.82), which
     Dynare's 2 x 200,000 draws also visit. Eight starts find both; Metropolis-Hastings jumps between them. Measured:
     every posterior mean within 0.25 of Dynare's posterior standard deviation (median 0.09), the persistence's 90%
-    interval 0.07-0.80 against Dynare's HPD 0.08-0.82, modified harmonic mean 0.3 apart. The tolerances allow for
-    Monte Carlo error on both sides (Dynare's chains cross between the modes rarely).
+    interval 0.07-0.80 against Dynare's HPD 0.08-0.82, modified harmonic mean 0.3 and 0.7 apart in two runs. The
+    tolerances allow for Monte Carlo error on both sides (Dynare's chains cross between the modes rarely).
 
     R-hat is only checked for gross failure (below 1.3). Measured 1.03 to 1.22 at these lengths. The worst is the
     price-markup shock's persistence (crhopinf): a thin tail towards 0.87, with ctrend and cmap lower too, which a
@@ -126,7 +127,15 @@ def test_the_posterior_with_both_modes_matches_dynares(sw):
     assert low == pytest.approx(dynare["posterior_hpdinf"]["crhob"], abs=0.06)
     assert high == pytest.approx(dynare["posterior_hpdsup"]["crhob"], abs=0.06)
     assert max(rhat(post.draws[:, :, i]) for i in range(len(fit.params.names))) < 1.3
-    assert post.marginal_likelihood() == pytest.approx(dynare["marginal_density"]["modified_harmonic_mean"], abs=0.6)
+    # The modified harmonic mean's Monte Carlo error, from its spread chain by chain (measured: single chains 1.2 apart,
+    # so about 0.5 for the four together); Dynare's, from twice as many kept draws, taken as this side's over sqrt(2).
+    # The two estimates differed by 0.3 and 0.7 in two runs (processes or not, rounding sends the chains apart).
+    singles = [replace(post, draws=post.draws[c:c + 1], logpost=post.logpost[c:c + 1], acceptance=post.acceptance[c:c + 1],
+                       scale=post.scale[c:c + 1], _cache={}).marginal_likelihood() for c in range(post.draws.shape[0])]
+    error = np.std(singles, ddof=1) / np.sqrt(len(singles))
+    kept_here, kept_there = post.draws.shape[0] * post.draws.shape[1], dynare["mh_nblocks"] * dynare["mh_replic"] * (1 - dynare["mh_drop"])
+    limit = 3 * error * np.sqrt(1 + kept_here / kept_there)
+    assert post.marginal_likelihood() == pytest.approx(dynare["marginal_density"]["modified_harmonic_mean"], abs=limit)
 
 
 def test_the_log_posterior_away_from_the_modes(sw):

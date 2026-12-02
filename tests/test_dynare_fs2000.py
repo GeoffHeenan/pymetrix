@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from pymetrix import read_mod
+from pymetrix.models.bayes import ess, mcse
 
 REFERENCE = json.loads((Path(__file__).parent / "fixtures" / "dynare-fs2000.json").read_text(encoding="utf-8"))
 FILES = ("fs2000.mod", "fs2000_data.m")
@@ -66,9 +67,18 @@ def test_the_posterior_by_metropolis_hastings_matches_dynares(fs2000):
     kept = int(REFERENCE["mh_replic"] * (1 - REFERENCE["mh_drop"]))
     post = fit.mcmc(draws=kept, chains=int(REFERENCE["mh_nblocks"]), seed=1)
     names = post.names
-    sd = _reference("posterior_std", names)
-    means = np.array([post[n].mean() for n in names])
-    assert np.all(np.abs(means - _reference("posterior_mean", names)) < 0.15 * sd), dict(zip(names, (means - _reference("posterior_mean", names)) / sd))
-    stds = np.array([post[n].std() for n in names])
-    assert np.allclose(stds, sd, rtol=0.1), dict(zip(names, stds / sd))
+    sd, mean = _reference("posterior_std", names), _reference("posterior_mean", names)
+    # Both sides are Monte Carlo estimates from chains of the same length and tuning, so each carries about the same
+    # error: the gap is allowed four times its standard error (sqrt(2) times this side's). Measured over four seeds:
+    # Monte Carlo errors of 0.04-0.06 posterior standard deviations, so limits of about 0.25; the largest gap 0.15
+    # (del, the depreciation rate near its bound of 0, whose right tail is also where the standard deviations differ most)
+    gaps, limits, ratios, std_limits = {}, {}, {}, {}
+    for i, n in enumerate(names):
+        chains = post.draws[:, :, i]
+        x = chains.ravel()
+        gaps[n], limits[n] = abs(x.mean() - mean[i]), 4 * np.sqrt(2) * mcse(chains)
+        kurtosis = np.mean((x - x.mean()) ** 4) / x.var() ** 2  # the standard deviation's relative error: sqrt((k - 1) / 4 ess)
+        ratios[n], std_limits[n] = x.std() / sd[i], 4 * np.sqrt(2) * np.sqrt((kurtosis - 1) / (4 * ess(chains)))
+    assert all(gaps[n] < limits[n] for n in names), {n: gaps[n] / limits[n] for n in names}
+    assert all(abs(ratios[n] - 1) < std_limits[n] for n in names), {n: (ratios[n], std_limits[n]) for n in names}
     assert post.marginal_likelihood() == pytest.approx(REFERENCE["marginal_density"]["modified_harmonic_mean"], abs=0.3)
