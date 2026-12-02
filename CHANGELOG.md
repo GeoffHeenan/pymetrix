@@ -4,6 +4,19 @@
 
 ### Nowcasting
 
+- **Component bridges, GDPNow style (`ComponentBridge`, `FittedComponentBridge`, `ComponentNowcast`).** An aggregate
+  such as GDP nowcast bottom up: each component's growth by its own model (bridge, MIDAS, dynamic factor, quantile
+  bridge or targeted predictors, each exactly as fitted alone), aggregated by the previous quarter's nominal shares or
+  by the BEA's chained (Fisher) contributions to growth, with deflators if given; the contributions add up to the
+  aggregate exactly, and a quarter whose previous levels are not out has them rolled forward by the nowcasts. The
+  band combines the components' densities with the correlation of their errors (estimated from the models'
+  residuals or a backtest, or assumed). `nowcast_components` gives each component's nowcast, share, contribution and
+  standard error, a summary and a contributions bar figure. `nowcast_backtest` takes a component bridge and scores
+  each component too (`component_scores`, `component_errors`); `nowcast_tracking` splits each day's change by
+  component and, within each, by release (a factor model's news by figure), revisions, re-estimation and shares
+  (`NowcastTracking.within`), the parts adding up to the change. In the app: Estimate → Mixed frequency → Component
+  bridge (GDPNow style)… and Component nowcast…, with Next steps to the backtest and tracking; a help topic and a
+  bottom-up section on the Nowcast GDP page.
 - **Real-time fields on the backtest and tracking dialogs.** Nowcast backtest by release day… and Track a nowcast…
   take, under Advanced, a Release calendar (`calendar=`) and Weekly data (`weekly=`); the backtest also takes
   Vintages, one table per series (`vintages=`), and Score against: the latest data, the first release or a chosen

@@ -97,6 +97,27 @@ bt.quantile_scores()                              # mean pinball loss 0.68 a mon
 bt.density_scores()                               # CRPS 1.48 and 1.02
 ```
 
+Bottom up, as the Atlanta Fed's GDPNow does: each expenditure component nowcast by its own bridge equation, then
+added up with the previous quarter's nominal shares. The sample economy's GDP is consumption, investment and
+government spending (y = c + i + g), so its components make a small illustrative set, not a real GDPNow.
+
+```python
+from pymetrix import Bridge, ComponentBridge, nowcast_tracking
+
+comp = data.derive(gc="400*dlog(c)", gi="400*dlog(i)", gg="400*dlog(g)")   # GDP and its components
+parts = {"gc": Bridge("gc ~ gr + gemp"), "gi": Bridge("gi ~ gip + pmi"), "gg": Bridge("gg ~ gemp")}
+cb = ComponentBridge(parts, levels={"gc": "c", "gi": "i", "gg": "g"}, name="gy").fit(comp, feb)
+known = comp.as_of("2025-02-15", lags={"gc": 60, "gi": 60, "gg": 60})   # the components come out with their levels
+bottom = cb.nowcast_components(known, feb)        # 2024Q4: 7.54; 2025Q1: 7.14, standard error 2.44
+bottom.contributions                              # 2025Q1: consumption 5.40, investment 0.45, government 1.29
+bottom.plot()                                     # the contributions as stacked bars, GDP as a line
+cbt = nowcast_backtest(ComponentBridge(parts, levels={"gc": "c", "gi": "i", "gg": "g"}, name="gy"), comp, monthly, "gy",
+                       ("2021Q3", "2024Q4"), days=(-30, 0), step=30, reestimate="once")
+cbt.component_scores()                            # RMSE 1.94 at the quarter's end: consumption 2.03, government 8.18
+track = nowcast_tracking(cb, comp, monthly, "gy", "2024Q4", step=30)
+track.by_group()                                  # consumption +1.89, investment +0.12, government +0.75
+```
+
 ## Check the result
 
 - The nowcast for 2025Q1 on 15 February is 8.19 (annualised growth), with a standard error of 3.01 and a 90%
@@ -122,6 +143,18 @@ bt.density_scores()                               # CRPS 1.48 and 1.02
   0.68 to 0.45 and the CRPS from 1.48 to 1.02, as the quarter's figures come in; 7% of the outturns fell below the 5%
   quantile at the quarter's end.
 
+- Bottom up, on 15 February: consumption's bridge equation nowcasts 2025Q1 at 7.01, investment's at 4.27 and
+  government's at 10.38; with the shares of 2024Q4 (0.77, 0.11 and 0.12, its levels rolled forward from 2024Q3 by
+  the 2024Q4 nowcasts, since the components for 2024Q4 are not out until March) GDP grows 7.14, the shares times the
+  components' growth. Each component's nowcast is its bridge equation's alone. The standard error, 2.44 (90%
+  interval 3.13 to 11.16), combines the components' own with the correlation of their equations' residuals
+  (-0.29 between consumption and investment). 2024Q4's 7.54 compares with GDP's published 7.24. Chained (Fisher)
+  aggregation (`aggregation="chained"`) gives 7.14 too: without deflators it differs from the shares only by the log
+  growth rates' second-order term, 0.003 points.
+- Over the same 14 quarters the component bridge's RMSE falls from 2.85 a month before each quarter ends to 1.94 at
+  its end (0.53 of the AR(1)'s); tracking 2024Q4 from July, its nowcast rises from 3.40 to 6.17 by 31 December, of
+  which consumption +1.89, investment +0.12 and government +0.75, the parts adding up to each day's change.
+
 ## Pitfalls
 
 - **The band leaves out the parameters' uncertainty.** It is the uncertainty of the factors given the data and the
@@ -145,6 +178,10 @@ bt.density_scores()                               # CRPS 1.48 and 1.02
   the others start treated as missing.
 - **Growth rates, not levels.** The quarterly series enters as the average of the monthly factors' growth (Mariano
   and Murasawa), so give growth rates of the same kind on both sides, annualised alike.
+- **Components must add up to the aggregate.** A component bridge weights the components by their nominal shares,
+  so they must exhaust GDP (give imports with a negative level), and each component's series must be published on
+  its own schedule: give the growth rates the publication lag of their levels (`lags=` in `as_of`), as the backtest
+  and tracking do by themselves.
 - **A 5% quantile rests on few quarters.** With a hundred quarters, about five lie below it: its coefficients are
   imprecise and its coverage in a backtest of 14 quarters says little. Read growth at risk with the density's spread,
   and score it by the pinball loss and the CRPS over as many quarters as there are.
@@ -152,7 +189,8 @@ bt.density_scores()                               # CRPS 1.48 and 1.02
 ## See also
 
 - [Nowcasting and the ragged edge](pymetrix:topic/nowcasting), in the help, and [Quantile nowcasts, targeted predictors,
-  weekly data and the mixed-frequency BVAR](pymetrix:topic/nowcasting-models).
+  weekly data and the mixed-frequency BVAR](pymetrix:topic/nowcasting-models), and [Component bridges: GDP nowcast
+  from its components](pymetrix:topic/component-bridges).
 - [Check a forecast's record (backtest)](check-a-forecasts-record.md): density scores and tests of forecasts.
 - [The user guide's Nowcasting tools](../../../docs/guide.md#nowcasting-tools): bridge equations, MIDAS and combining
   nowcasts, each with its band.

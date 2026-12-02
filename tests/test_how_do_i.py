@@ -857,6 +857,41 @@ def test_nowcast_gdp(ran):
     assert list(qs["pinball (mean)"]) == [0.68, 0.45] and list(ds["CRPS"]) == [1.48, 1.02]
     assert "pinball loss 0.68 a month before the quarter ends, 0.45" in text and "CRPS 1.48 and 1.02" in text
     assert qs.loc[0, "below 0.05"] == 0.07 and "7% of the outturns fell below the 5%" in text
+    # bottom up: each component its bridge equation alone, the shares from the levels by hand, the band g' D R D g
+    from pymetrix import Bridge, ComponentBridge
+
+    bottom, known, feb, cbt, track = s["bottom"], s["known"], s["feb"], s["cbt"], s["track"]
+    agg = bottom.aggregate.round(2)
+    assert list(agg.index.astype(str)) == ["2024Q4", "2025Q1"] and tuple(agg) == (7.54, 7.14)
+    assert "2024Q4: 7.54; 2025Q1: 7.14, standard error 2.44" in text and round(float(bottom.se.iloc[1]), 2) == 2.44
+    q1 = bottom.components.iloc[1]
+    for c, formula in (("gc", "gc ~ gr + gemp"), ("gi", "gi ~ gip + pmi"), ("gg", "gg ~ gemp")):
+        alone = Bridge(formula).fit(s["comp"], feb).nowcast(known, feb)
+        assert alone.iloc[-1] == q1[c] and np.isclose(alone.iloc[0], bottom.components[c].iloc[0], rtol=0, atol=0)
+    assert tuple(q1.round(2)) == (7.01, 4.27, 10.38) and "2025Q1 at 7.01, investment's at 4.27" in text and "government's at 10.38" in text
+    levels = known.frame.loc["2024Q3", ["c", "i", "g"]].to_numpy(float) * np.exp(bottom.components.iloc[0].to_numpy(float) / 400)
+    shares = levels / levels.sum()
+    assert tuple(shares.round(2)) == (0.77, 0.11, 0.12) and "(0.77, 0.11 and 0.12" in text
+    assert abs(float(bottom.aggregate.iloc[1]) - float(shares @ q1.to_numpy(float))) < 1e-12
+    assert tuple(bottom.contributions.iloc[1].round(2)) == (5.4, 0.45, 1.29) and "consumption 5.40, investment 0.45, government 1.29" in text
+    band = bottom.interval().round(2).iloc[1]
+    assert (band["lower"], band["upper"]) == (3.13, 11.16) and "interval 3.13 to 11.16" in text
+    d = shares * bottom.component_se.iloc[1].to_numpy(float)
+    R = bottom.correlation.to_numpy(float)
+    assert abs(float(bottom.se.iloc[1]) - np.sqrt(d @ R @ d)) < 1e-12 and round(R[0, 1], 2) == -0.29 and "(-0.29 between" in text
+    assert round(float(s["comp"].frame.loc["2024Q4", "gy"]), 2) == 7.24 and "published 7.24" in text
+    chained = ComponentBridge(s["parts"], levels={"gc": "c", "gi": "i", "gg": "g"}, aggregation="chained").fit(s["comp"], feb)
+    gap = float(chained.nowcast_components(known, feb).aggregate.iloc[1] - bottom.aggregate.iloc[1])
+    assert round(gap, 3) == 0.003 and "second-order term, 0.003 points" in text
+    scores = cbt.scores().round(2)
+    assert list(scores["RMSE"]) == [2.85, 1.94] and scores.loc[0, "relative RMSE"] == 0.53
+    assert "from 2.85 a month before each quarter ends to 1.94 at" in text and "(0.53 of the AR(1)'s)" in text
+    parts = cbt.component_scores().round(2).loc[0]
+    assert (parts["RMSE gc"], parts["RMSE gg"]) == (2.03, 8.18) and "consumption 2.03, government 8.18" in text
+    p = track.path["nowcast"].round(2)
+    assert (p.iloc[0], p.iloc[-1], str(track.path.index[-1])) == (3.40, 6.17, "2024-12-31") and "from 3.40 to 6.17 by 31 December" in text
+    assert track.by_group().round(2).to_dict() == {"gc": 1.89, "gi": 0.12, "gg": 0.75} and track.discrepancy < 1e-10
+    assert "consumption +1.89, investment +0.12, government +0.75" in text
 
 
 # -- the steps in the app: the dialogs' commands, with the fields as the page names them ------------------------------

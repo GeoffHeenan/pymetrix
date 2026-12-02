@@ -65,6 +65,7 @@ class NowcastTracking:
     groups: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     label: str = ""
     provenance: Any = None
+    components: tuple[str, ...] = ()  # a component bridge's components: the parts of each day's change (news rows by component)
 
     @property
     def parts(self) -> list[str]:
@@ -123,7 +124,26 @@ class NowcastTracking:
                      notes=notes)
 
     def _path_parts(self) -> list[str]:
+        if self.components:
+            return [c for c in self.components if c in self.path.columns]
         return [c for c in ("news", NEW_DATA, REVISIONS, REESTIMATION) if c in self.path.columns]
+
+    def within(self, component: str, cumulative: bool = False) -> pd.DataFrame:
+        """A component bridge's tracking: one component's contribution to each day's change, by release (each
+        series' figures, or the release a calendar puts it in, for a dynamic factor model's news) and by part (new
+        data for a model without news, revisions, re-estimation, its own published figure, and changes in the shares
+        or in the other components that move its contribution). Each row adds up to the component's column of
+        ``contributions``."""
+        if not self.components:
+            raise NowcastBacktestError("this tracking is not of a component bridge: contributions() splits its change")
+        if component not in self.components:
+            raise NowcastBacktestError(f"no component {component!r}; the components are {', '.join(self.components)}")
+        days = self.path.index[1:]
+        rows = self.news[self.news["group"] == component]
+        frame = rows.groupby(["date", "release"])["impact"].sum().unstack(fill_value=0.0) if len(rows) else pd.DataFrame(index=days)
+        frame.index = pd.PeriodIndex(frame.index, freq="D") if len(frame) else days
+        frame = frame.reindex(days, fill_value=0.0)
+        return frame.cumsum() if cumulative else frame
 
     def news_table(self) -> Table:
         """Every new figure, with its group."""
@@ -211,6 +231,12 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
         raise SpecificationError(f"reestimate is one of {', '.join(_REESTIMATE)} or a number of days; not {reestimate!r}")
     q = pd.Period(str(quarter), freq="Q")
     spec = _model(model, variable)
+    from .nowcast_components import ComponentBridge
+
+    if isinstance(spec.spec, ComponentBridge):  # each day's change by component, and within each by release
+        from .nowcast_components import track_components
+
+        return track_components(spec.spec, low, high, variable, q, days, step, groups, reestimate, lags, label, calendar, weekly)
     group_of = _group_of(groups)
     lags = {**_inherited_lags(high, None), **_inherited_lags(low, None), **dict(lags or {})} or None
     if calendar is not None:

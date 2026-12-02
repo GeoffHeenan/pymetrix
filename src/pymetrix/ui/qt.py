@@ -1667,6 +1667,8 @@ _KINDS = {
     "QuantileNowcast": "Quantile nowcast",
     "FittedTargetedPredictors": "Targeted predictors",
     "FittedMixedFrequencyBVAR": "Mixed-frequency BVAR",
+    "FittedComponentBridge": "Component bridge",
+    "ComponentNowcast": "Component nowcast",
     "VintageTable": "Vintages",
     "RevisionAnalysis": "Revision analysis",
     "SurveillanceHeatmap": "Surveillance heatmap",

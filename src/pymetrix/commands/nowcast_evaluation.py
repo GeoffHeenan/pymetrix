@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from .session import Session
 
 _TOPICS: tuple[str, ...] = ("nowcast-evaluation", "nowcasting")
-_MODELS = "FittedBridge,FittedMIDAS,FittedDynamicFactor"
+_MODELS = "FittedBridge,FittedMIDAS,FittedDynamicFactor,FittedComponentBridge"  # a component bridge: tracked by component
 _BACKTEST_MODELS = _MODELS + ",FittedQuantileBridge,FittedTargetedPredictors"  # the backtest also scores quantiles and re-selects
 _EXAMPLE = """
     from pymetrix import Bridge, Dataset, DynamicFactor, nowcast_backtest, nowcast_tracking
@@ -28,6 +28,7 @@ def _model_errors(session: Session, model: str, variable: str, low: str, high: s
     from ..data import Dataset
     from ..midas import FittedMIDAS
     from ..nowcast import FittedBridge, FittedDynamicFactor
+    from ..nowcast_components import FittedComponentBridge
     from ..nowcast_quantile import FittedQuantileBridge
     from ..nowcast_targeted import FittedTargetedPredictors
 
@@ -36,10 +37,10 @@ def _model_errors(session: Session, model: str, variable: str, low: str, high: s
     obj = session.objects.get(model)
     if obj is None:
         return [f"no model named {model!r}"]
-    kinds = (FittedBridge, FittedMIDAS, FittedDynamicFactor) + ((FittedQuantileBridge, FittedTargetedPredictors) if more else ())
+    kinds = (FittedBridge, FittedMIDAS, FittedDynamicFactor, FittedComponentBridge) + ((FittedQuantileBridge, FittedTargetedPredictors) if more else ())
     if not isinstance(obj, kinds):
         extra = ", a quantile bridge equation, targeted predictors" if more else ""
-        return [f"{model} is not a bridge equation, a MIDAS regression{extra} or a dynamic factor model"]
+        return [f"{model} is not a bridge equation, a MIDAS regression{extra}, a component bridge or a dynamic factor model"]
     errors = _datasets(session, low, high) if low else ["choose the quarterly data, with the series to nowcast"]
     if errors:
         return errors
@@ -137,7 +138,8 @@ class BacktestNowcasts(Command):
     kept from the last re-estimation. Days before the quarter starts give forecasts, days inside it nowcasts, days
     after it (before the figure is out) backcasts. The result gives RMSE and MAE by days from the quarter's end, which
     should fall as the quarter's figures come out, beside a benchmark (an autoregression of the quarterly series, or
-    its mean, as known each day) with a Diebold-Mariano test at each horizon. Values are not revised (a pseudo-real-time
+    its mean, as known each day) with a Diebold-Mariano test at each horizon; for a component bridge, each component's
+    RMSE too. Values are not revised (a pseudo-real-time
     evaluation), unless Vintages are given. Weekly days are thorough but slow for a factor model re-estimated each day:
     nowcast every 14 or 30 days, or re-estimate once a quarter.
 
@@ -163,8 +165,8 @@ class BacktestNowcasts(Command):
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
     model: Annotated[str, Widget("object", source=_BACKTEST_MODELS, help="a fitted bridge equation, MIDAS regression or dynamic factor model "
-                                                                         "(or quantile bridge, targeted predictors): its specification is "
-                                                                         "re-estimated on each day's data")]
+                                                                         "(or quantile bridge, targeted predictors, component bridge): its "
+                                                                         "specification is re-estimated on each day's data")]
     variable: Annotated[str, Widget("text", help="the quarterly series nowcast, e.g. gy")]
     first: Annotated[str, Widget("period", help="the first quarter to nowcast, e.g. 2019Q1")]
     last: Annotated[str, Widget("period", help="the last quarter to nowcast, e.g. 2024Q4 (its figure must be in the data to score it)")]
@@ -270,8 +272,10 @@ class TrackNowcast(Command):
     stacked bars by series or by group of series (Groups, e.g. surveys: pmi; real: gr gip), the effect of revised
     figures, and the effect of re-estimating the parameters on the days they are re-estimated; the parts add up to the
     change exactly. With the parameters estimated once (the default) every change is news. A bridge equation's or a
-    MIDAS regression's change is split into new data and re-estimation. The chart stops when the quarter's figure
-    comes out and shows it as the outturn.
+    MIDAS regression's change is split into new data and re-estimation. A component bridge's change is split by
+    component (the change in each one's contribution), and within each by release: its factor model's news by figure,
+    or its new data, re-estimation and changes in the shares. The chart stops when the quarter's figure comes out and
+    shows it as the outturn.
 
     Advanced settings: a Release calendar dates each figure by its actual release day instead of a fixed lag, and
     adds up the news of series in no group by the release they come out in; Weekly data are made monthly on each day
@@ -293,8 +297,8 @@ class TrackNowcast(Command):
     )
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
-    model: Annotated[str, Widget("object", source=_MODELS, help="a fitted dynamic factor model (news figure by figure), bridge equation or "
-                                                                "MIDAS regression")]
+    model: Annotated[str, Widget("object", source=_MODELS, help="a fitted dynamic factor model (news figure by figure), bridge equation, "
+                                                                "MIDAS regression or component bridge (each day's change by component)")]
     variable: Annotated[str, Widget("text", help="the quarterly series nowcast, e.g. gy")]
     quarter: Annotated[str, Widget("period", help="the quarter to follow, e.g. 2024Q4")]
     low: Annotated[str, Widget("object", source="Dataset", help="the quarterly data with the series nowcast")] = ""

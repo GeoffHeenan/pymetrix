@@ -710,6 +710,20 @@
   "trend": "c",
   "where": ""
  },
+ "command pymetrix:fit_component_bridge (schema 1)": {
+  "aggregate": "",
+  "aggregation": "shares",
+  "common": 0.0,
+  "components": "<required>",
+  "correlation": "residuals",
+  "deflators": "",
+  "growth": "log",
+  "high": "data",
+  "levels": "<required>",
+  "low": "<required>",
+  "name": "component_bridge",
+  "scale": 400.0
+ },
  "command pymetrix:fit_conditional_logit (schema 1)": {
   "cov": "hessian",
   "data": "data",
@@ -1694,6 +1708,14 @@
   "second": "<required>",
   "start": "",
   "test": "j"
+ },
+ "command pymetrix:nowcast_components (schema 1)": {
+  "coverage": 0.9,
+  "high": "data",
+  "low": "<required>",
+  "model": "<required>",
+  "name": "component_nowcast",
+  "through": ""
  },
  "command pymetrix:nowcast_quantiles (schema 1)": {
   "high": "data",

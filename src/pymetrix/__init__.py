@@ -84,6 +84,7 @@ from .nowcast_backtest import NowcastBacktest, nowcast_backtest
 from .nowcast_tracking import NowcastTracking, nowcast_tracking
 from .nowcast_quantile import FittedQuantileBridge, QuantileBridge, QuantileNowcast
 from .nowcast_targeted import FittedTargetedPredictors, TargetedPredictors, select_predictors
+from .nowcast_components import ComponentBridge, ComponentNowcast, FittedComponentBridge
 from .nowcast_weekly import weekly_to_monthly
 from .mfbvar import FittedMixedFrequencyBVAR, MixedFrequencyBVAR
 from .release_calendar import ReleaseCalendar
@@ -192,7 +193,7 @@ __all__ = [
     "FittedNestedLogit", "nested_logit", "FittedMixedLogit", "mixed_logit", "choice_margins", "hausman_mcfadden", "FittedKaplanMeier", "kaplan_meier", "FittedCoxPH", "cox_ph",
     "NowcastBacktest", "nowcast_backtest", "NowcastTracking", "nowcast_tracking",
     "QuantileBridge", "FittedQuantileBridge", "QuantileNowcast", "TargetedPredictors", "FittedTargetedPredictors", "select_predictors",
-    "weekly_to_monthly", "MixedFrequencyBVAR", "FittedMixedFrequencyBVAR",
+    "weekly_to_monthly", "MixedFrequencyBVAR", "FittedMixedFrequencyBVAR", "ComponentBridge", "FittedComponentBridge", "ComponentNowcast",
     "ReleaseCalendar", "VintageTable", "read_vintages", "RevisionAnalysis", "revision_analysis", "SurveillanceHeatmap", "SurveillanceSpec", "surveillance_heatmap",
     "KMeansChoice", "KMeansClusters", "kmeans", "kmeans_k", "apply_tcodes", "read_tcodes", "tcode_transform",
     "NowcastRefresh", "nowcast_refresh",
