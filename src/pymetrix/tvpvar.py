@@ -191,8 +191,14 @@ class TVPVAR:
                 keep_beta.append(beta.copy())
                 keep_A.append(np.hstack(a_blocks) if K > 1 else np.zeros((T, 0)))
                 keep_h.append(h.copy())
+        from ._capture import fit_provenance
+
+        prov = fit_provenance(self, data, self.variables, index, {
+            "type": "TVP-VAR with stochastic volatility", "estimation": "Gibbs sampler", "draws": draws, "burn": burn,
+            "thin": thin, "training": int(training), "prior": {"kq": kq, "ks": ks, "kw": kw}},
+            before=p, presample=frame.index[:p], seed=seed)
         return FittedTVPVAR(self, index, np.array(keep_beta), np.array(keep_A), np.array(keep_h), int(training), m,
-                            {"kq": kq, "ks": ks, "kw": kw, "burn": burn, "thin": thin})
+                            {"kq": kq, "ks": ks, "kw": kw, "burn": burn, "thin": thin}, prov)
 
     @staticmethod
     def _A_paths(a_blocks: list[np.ndarray], T: int, K: int) -> np.ndarray:
@@ -214,6 +220,7 @@ class FittedTVPVAR:
     training: int = 40
     m: int = 1
     settings: dict[str, Any] = field(default_factory=dict)
+    provenance: Any = field(default=None, repr=False)  # data, sample, the sampler's settings and seed
 
     stage = "estimate"
 

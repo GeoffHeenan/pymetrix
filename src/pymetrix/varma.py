@@ -84,6 +84,7 @@ class FittedVARMA:
     loglike: float = 0.0
     nobs: int = 0
     resid: pd.DataFrame = field(default=None, repr=False)
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     stage = "estimate"
 
@@ -186,9 +187,11 @@ def varma(data: Dataset, variables: Sequence[str], p: int = 1, q: int = 1, span:
         sign, ld = np.linalg.slogdet(E.T @ E / n)
         return float(n / 2 * ld) if sign > 0 else 1e300
 
+    converged = None
     if q:
         found = optimize.minimize(negll, theta0, method="BFGS", options={"gtol": 1e-7, "maxiter": 10_000})
-        theta = optimize.minimize(negll, found.x, method="BFGS", options={"gtol": 1e-9, "maxiter": 10_000}).x  # a restart, to settle
+        settled = optimize.minimize(negll, found.x, method="BFGS", options={"gtol": 1e-9, "maxiter": 10_000})  # a restart, to settle
+        theta, converged = settled.x, bool(settled.success)
     else:
         theta = theta0
     E = _residuals(Y, theta, p, q)
@@ -208,5 +211,10 @@ def varma(data: Dataset, variables: Sequence[str], p: int = 1, q: int = 1, span:
                                  + ll_full(theta - ei - ej)) / (4 * h[i] * h[j])
     cov = np.linalg.pinv(-H)
     c, A, M = _unpack(theta, K, p, q)
+    from ._capture import fit_provenance
+
+    prov = fit_provenance({"type": "VARMA", "variables": variables, "p": p, "q": q}, data, variables, frame.index[p:],
+                          {"type": "VARMA", "estimation": "conditional maximum likelihood (BFGS from the VAR's least squares)"},
+                          span=span, before=p, presample=frame.index[:p], converged=converged, wraps="pymetrix.varma")
     return FittedVARMA(tuple(variables), p, q, c, A, M, sigma, cov, float(ll_full(theta)), n,
-                       pd.DataFrame(E, index=frame.index[p:], columns=variables))
+                       pd.DataFrame(E, index=frame.index[p:], columns=variables), prov)

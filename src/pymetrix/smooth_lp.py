@@ -69,6 +69,7 @@ class FittedSmoothLocalProjection:
     order: int
     nobs: int
     cv: pd.Series | None = field(default=None, repr=False)  # cross-validation error by penalty
+    provenance: Any = field(default=None, repr=False)  # data, sample, the penalty and how it was chosen
 
     stage = "estimate"
 
@@ -207,4 +208,12 @@ def fit_smooth(spec: LocalProjection, data: Dataset, span: Any = None, penalty: 
     irf = pd.DataFrame({"response": resp * spec.scale, "se": se * spec.scale, "lower": (resp - z * se) * spec.scale,
                         "upper": (resp + z * se) * spec.scale, "ordinary": (B @ ordinary[start:]) * spec.scale},
                        index=pd.RangeIndex(H + 1, name="horizon"))
-    return FittedSmoothLocalProjection(spec, irf, float(penalty), int(order), T, cv)
+    from ._capture import fit_provenance, names_in
+
+    names = names_in(data, spec.response, spec.shock, spec.controls, spec.contemporaneous)
+    prov = fit_provenance(spec, data, names, index, {
+        "type": "smooth local projection", "estimation": "penalised B-spline responses (Barnichon and Brownlees 2019)",
+        "order": int(order), "penalty": float(penalty), "coverage": 1 - alpha, "cov": "Newey-West by period"},
+        span=span, resolved={"penalty": float(penalty), "chosen by": f"{folds}-fold cross-validation"} if cv is not None else None,
+        wraps="pymetrix.LocalProjection (smooth)")
+    return FittedSmoothLocalProjection(spec, irf, float(penalty), int(order), T, cv, prov)

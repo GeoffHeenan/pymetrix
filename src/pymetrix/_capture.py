@@ -86,6 +86,56 @@ def provenance_for(spec: Any, data: Any, names: Any, index: Any, used: Any, caug
     return with_effective_sample(prov, data, index, span=span, where=where, variables=names, presample=presample)
 
 
+def fit_provenance(spec: Any, data: Any, names: Any, index: Any, method: Any, *, span: Any = None, before: int = 0,
+                   presample: Any = (), seed: int | None = None, converged: bool | None = None, resolved: Any = None,
+                   caught: Any = (), wraps: str = "", where: str | None = None) -> Any:
+    """Provenance for an estimator that works on the columns ``names`` of ``data`` over the rows ``index`` (with the
+    ``before`` rows preceding them for lags; ``presample``: those rows by label): data vintages, the sample and how
+    it was chosen, the rows used, the method, a fingerprint of the data, the seed and any warnings. ``wraps`` names
+    the estimator in the backend record (the spec's type by default)."""
+    from ._serial import to_jsonable
+    from ._version import __version__
+    from .adapters.native import backend_record
+    from .metadata import Provenance
+
+    names = [n for n in dict.fromkeys(names)]
+    try:
+        spec_record = to_jsonable(spec)
+    except Exception:  # noqa: BLE001 - a spec the codec cannot write is named instead
+        spec_record = {"type": type(spec).__name__}
+    vintages = {n: data.variables[n].vintage for n in names if n in getattr(data, "variables", {})}
+    prov = Provenance(data_vintages=vintages, spec=spec_record, method=dict(method), sample=None,
+                      nobs=len(index) if index is not None else 0, dropped=0, seed=seed, package_version=__version__,
+                      data_fingerprint=data_fingerprint(data, names, index, before) or "", warnings=tuple(caught),
+                      converged=converged, resolved=dict(resolved) if resolved else None,
+                      backend=backend_record(wraps or f"pymetrix.{type(spec).__name__}"), **_sample_fields(data, span))
+    if index is None:
+        return prov
+    return with_effective_sample(prov, data, index, span=span, where=where, variables=names, presample=presample)
+
+
+def names_in(data: Any, *texts: Any) -> list[str]:
+    """The data's variables that the expressions or names ``texts`` mention (``"100*log(gdp)"``: gdp), in order."""
+    import re
+
+    known = set(getattr(data, "names", ()) or ())
+    out: list[str] = []
+    for text in texts:
+        for item in ([text] if isinstance(text, str) else list(text or ())):
+            out += [w for w in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*", str(item)) if w in known]
+    return list(dict.fromkeys(out))
+
+
+def derived_provenance(base: Any, **method: Any) -> Any:
+    """A derived result's provenance (a band, a decomposition, an effect): the estimate's ``base``, with ``method``'s
+    entries added under its method (``band=``, ``bootstrap=``, ...). None without a base."""
+    from dataclasses import replace
+
+    if base is None:
+        return None
+    return replace(base, method={**dict(base.method), **{k: v for k, v in method.items() if v is not None}})
+
+
 # -- the rows actually used ---------------------------------------------------------------------------------------------
 
 _LISTED = 50  # dropped rows listed one by one; beyond that, only counted

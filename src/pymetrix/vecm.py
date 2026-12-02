@@ -529,6 +529,60 @@ class FittedVECM(BackendResult):
         notes.append("beta: cointegrating vectors, normalised (first rank rows fixed); alpha: adjustment speeds. Short-run terms: short_run().")
         return Table(["block", "relation", "coef", "std err"], rows, index=index, title=f"VECM: {', '.join(self.variables)}", notes=notes)
 
+    @property
+    def params(self) -> Any:
+        """The estimates as a ``PointEstimate`` with their covariance, equation by equation: each equation's
+        adjustment to the cointegrating relations (``"da: ce1"``, alpha), its short-run coefficients (``"da: db[-1]"``,
+        as ``short_run()``) and its deterministic terms outside the relations (``"da: const"``); then the free
+        elements of the cointegrating vectors (``"ce1: c"``: the rows below the first ``rank``, which are normalised
+        to the identity, and any deterministic terms inside the relations). The first block's covariance is the
+        library's (Lütkepohl 2005, 7.2.21: given the cointegrating vectors); the vectors' block is Lütkepohl's
+        (p. 297), and the two are uncorrelated asymptotically (the vectors converge at rate T)."""
+        from scipy.linalg import block_diag
+
+        from .estimation.params import point
+
+        r, K, rank = self.results, len(self.variables), self.rank
+        model = getattr(r, "model", None)
+        alpha, gamma, det = np.asarray(r.alpha), np.asarray(r.gamma), np.asarray(r.det_coef)
+        dc = np.asarray(r.det_coef_coint).shape[0]
+        p = gamma.shape[1] // K if K else 0
+        lagged = list(getattr(model, "_lagged_param_names", []) or [])
+        det_terms = [lagged[k * K].rsplit(".", 1)[0] if len(lagged) > k * K else f"det{k + 1}" for k in range(det.shape[1])]
+        short = [f"d{v}[-{l}]" for l in range(1, p + 1) for v in self.variables]
+        cov_all = np.asarray(r.cov_params_default)
+        names, values, idx = [], [], []
+        for i, v in enumerate(self.variables):
+            for j in range(rank):  # Pi's first rank columns are alpha (beta's first rows are the identity)
+                names.append(f"d{v}: ce{j + 1}")
+                values.append(alpha[i, j])
+                idx.append(j * K + i)
+            for c, term in enumerate(short):
+                names.append(f"d{v}: {term}")
+                values.append(gamma[i, c])
+                idx.append((K + dc + c) * K + i)
+            for d, term in enumerate(det_terms):
+                names.append(f"d{v}: {term}")
+                values.append(det[i, d])
+                idx.append((K + dc + gamma.shape[1] + d) * K + i)
+        cov = cov_all[np.ix_(idx, idx)]
+        if rank and rank < K + dc:
+            from statsmodels.tsa.vector_ar.vecm import _r_matrices
+
+            beta = np.vstack([np.asarray(r.beta), np.asarray(r.det_coef_coint)])
+            coint = [n.split(".")[0] for n in getattr(model, "_coint_param_names", [])[K * rank::rank]]
+            rows = [*self.variables, *(coint or [f"det{k + 1}" for k in range(dc)])][rank:]
+            _, r1 = _r_matrices(r._delta_y_1_T, r._y_lag1, r._delta_x)
+            r12 = r1[rank:]
+            a_inv = np.linalg.inv(r12 @ r12.T)
+            b_inv = np.linalg.inv(alpha.T @ np.linalg.inv(np.asarray(r.sigma_u)) @ alpha)
+            for a, row in enumerate(rows):  # vec of the free rows' transpose: row a, relation b at a * rank + b
+                for b in range(rank):
+                    names.append(f"ce{b + 1}: {row}")
+                    values.append(beta[rank + a, b])
+            cov = block_diag(cov, np.kron(a_inv.T, b_inv))
+        return point(names, np.real(np.asarray(values, float)), np.real(cov))
+
     def short_run(self) -> Table:
         r = self.results
         K, p = len(self.variables), self.spec.lags

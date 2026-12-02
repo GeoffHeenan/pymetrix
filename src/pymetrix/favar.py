@@ -137,6 +137,7 @@ class FittedFAVAR:
     observed_data: pd.DataFrame | None = field(default=None, repr=False)
     slow: tuple[str, ...] = ()
     factor_selection: Table | None = field(default=None, repr=False)  # Bai-Ng criteria, when they chose the factors
+    provenance: Any = field(default=None, repr=False)  # the panel and observed series, sample and two-step method
 
     stage = "estimate"
 
@@ -292,6 +293,15 @@ def favar(data: Dataset, panel: Sequence[str], observed: Sequence[str], factors:
     fnames = [f"factor{i + 1}" for i in range(factors)]
     slow_idx = [panel.index(s) for s in (slow or [])]
     F, var, Lam, r2 = _two_step(Zp, frame[observed].to_numpy(), factors, slow_idx, lags, max_lags, frame.index, [*fnames, *observed])
+    from ._capture import fit_provenance
+
+    chosen = {k: v for k, v in (("factors", factors if selection is not None else None),
+                                ("lags", var.lags if isinstance(lags, str) else None)) if v is not None}
+    prov = fit_provenance({"type": "FAVAR", "panel": panel, "observed": observed, "factors": factors, "lags": var.lags,
+                           "slow": list(slow or ())}, data, names, frame.index[var.lags:],
+                          {"type": "FAVAR", "estimation": "two-step: principal components of the standardised panel, then a VAR by OLS",
+                           "factors": factors, "lags": var.lags}, span=span, before=var.lags, presample=frame.index[:var.lags],
+                          resolved=chosen, wraps="pymetrix.favar")
     return FittedFAVAR(var, tuple(fnames), tuple(observed), pd.DataFrame(Lam, index=panel, columns=[*fnames, *observed]),
                        scale, centre, pd.Series(r2, index=panel, name="R2"), pd.DataFrame(F, index=frame.index, columns=fnames),
-                       pd.DataFrame(Zp, index=frame.index, columns=panel), frame[observed], tuple(slow or ()), selection)
+                       pd.DataFrame(Zp, index=frame.index, columns=panel), frame[observed], tuple(slow or ()), selection, prov)

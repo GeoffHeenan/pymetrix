@@ -97,6 +97,7 @@ from scipy.special import digamma, gammaln, logsumexp, ndtr, ndtri
 
 from pymetrix.extension import api, call_migration, renamed_arguments
 from pymetrix.errors import SpecificationError
+from pymetrix.metadata import Provenance
 from pymetrix.output import Table
 from pymetrix.extension import plugin_context
 from . import PLUGIN
@@ -1376,6 +1377,7 @@ class FittedCopula:
     gof_result: dict[str, float] | None = None
     margin_loglike: float | None = None  # the margins' log likelihood (parametric margins)
     gof_bootstrap: str = "parametric"  # how gof_result's p-value was bootstrapped
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -1869,9 +1871,16 @@ with plugin_context(PLUGIN):
                            margins, method, fits, se, None, mll)
         if bootstrap not in BOOTSTRAPS:
             raise SpecificationError(f"bootstrap is one of {', '.join(BOOTSTRAPS)}")
+        how = {"type": f"{family} copula", "estimation": {"ml": "maximum likelihood (IFM)", "itau": "inversion of Kendall's tau",
+                                                           "joint": "joint maximum likelihood"}.get(method, method),
+               "margins": margins, "garch": bool(garch)}
         if gof:
+            how["goodness of fit"] = {"test": "Cramer-von Mises", "bootstrap": bootstrap, "draws": int(draws)}
             fit = replace(fit, gof_result=fit.goodness_of_fit(int(draws), seed, bootstrap), gof_bootstrap=bootstrap)
-        return fit
+        prov = Provenance.from_data({"type": "copula", "series": series, "family": family, "garch": bool(garch), "dist": dist,
+                                     "margins": margins, "method": method}, data, series, prep.frame.index, how,
+                                    seed=seed if gof else None, wraps="pymetrix_finance.copula")
+        return replace(fit, provenance=prov)
 
     @renamed_arguments(n_boot="draws")
     @api("finance:compare_copulas", version=2)

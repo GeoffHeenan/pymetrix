@@ -1607,6 +1607,7 @@
  },
  "command pymetrix:make_surveillance_heatmap (schema 1)": {
   "annotate": false,
+  "calendar": "",
   "changes": "3, 6, 12",
   "clusters": "",
   "composite": "auto",

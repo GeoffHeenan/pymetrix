@@ -110,6 +110,37 @@ def test_hansen_j_granger_and_responses():
     assert fit.fevd(5).values[-1].sum(axis=1) == pytest.approx([1, 1])
 
 
+@pytest.mark.parametrize("transform", ["fod", "within"])
+def test_the_entities_bootstrap(transform):
+    """bootstrap="pairs": entities resampled and re-estimated. The blocks rebuilt from the kept rows give the fit's own
+    estimates; the bands' spread is near the clustered standard errors'; the default bands are unchanged."""
+    from pymetrix import Bootstrap
+    from pymetrix.panelvar import _gmm
+
+    data = _panel(N=300, seed=4)
+    fit = VAR(["x", "z"], lags=1, by="firm").fit(data, transform=transform)
+    assert _gmm(fit._blocks(), 2, two_step=True)["B"] == pytest.approx(fit.B, abs=1e-12)
+    default = fit.irf(4, draws=50)
+    assert np.array_equal(default.lower, fit.irf(4, draws=50, bootstrap=None).lower) and default.bootstrap is None
+    boot = fit.irf(4, bootstrap=Bootstrap("pairs", draws=200, seed=1))
+    assert boot.bootstrap.requested == 200 and boot.bootstrap.succeeded == 200 and boot.bootstrap.seed == 1
+    assert "entities" in boot.bootstrap.procedure and boot.provenance.method["bootstrap"]["kind"] == "pairs"
+    assert np.array_equal(boot.values, default.values)
+    assert np.all(boot.lower <= boot.values + 1e-12) and np.all(boot.values <= boot.upper + 1e-12)
+    width = (boot.upper - boot.lower)[1] / (2 * 1.96)  # horizon 1's responses: the lag coefficients times the impact
+    assert np.median(width / np.maximum(np.abs((default.upper - default.lower)[1]) / (2 * 1.96), 1e-12)) == pytest.approx(1, abs=0.35)
+    again = fit.irf(4, bootstrap=Bootstrap("pairs", draws=200, seed=1))
+    assert np.array_equal(again.lower, boot.lower)  # seeded
+    hd = fit.historical_decomposition(bootstrap=Bootstrap("pairs", draws=40, seed=2))
+    assert hd.has_bands and hd.selected.bootstrap.succeeded == 40 and "pairs" in hd.provenance.method["bootstrap"]["kind"]
+    with pytest.raises(SpecificationError, match="pairs"):
+        fit.irf(4, bootstrap="wild")
+    if transform == "fod":
+        over = VAR(["x", "z"], lags=1, by="firm").fit(data, instrument_lags=2)
+        with pytest.raises(SpecificationError, match="instrument_lags"):
+            over.irf(4, bootstrap="pairs")
+
+
 def test_refusals_and_the_dialog():
     data = _panel(N=40)
     with pytest.raises(SpecificationError, match="entity axis"):

@@ -62,3 +62,15 @@ def test_quantiles_differ_where_the_spread_responds():
     data = Dataset.from_frame(pd.DataFrame({"x": x, "y": y}, index=pd.period_range("1500Q1", periods=T, freq="Q")))
     lo, hi = (QuantileVAR(["x", "y"], lags=1, quantile=q).fit(data).irf(2).values[1, 1, 0] for q in (0.1, 0.9))
     assert lo == pytest.approx(-0.64, abs=0.2) and hi == pytest.approx(0.64, abs=0.2)  # 0.5 z: the 10% quantile falls, the 90% rises
+
+
+def test_params_are_the_equations_as_estimated(gaussian):
+    data, y = gaussian
+    fit = QuantileVAR(["a", "b"], lags=1, quantile=0.3).fit(data)
+    p = fit.params
+    assert p.names == ("a: const", "a: a[-1]", "a: b[-1]", "b: const", "b: a", "b: a[-1]", "b: b[-1]")
+    X = np.column_stack([np.ones(399), y[1:, 0], y[:-1]])
+    ref = sm.QuantReg(y[1:, 1], X).fit(q=0.3, max_iter=5000, p_tol=1e-10).params
+    assert p.values[3:] == pytest.approx(ref, abs=1e-5)
+    assert p.cov is None and np.isnan(p.se).all()  # quantile regressions here estimate no covariance
+    assert p["a: b[-1]"] == fit.A[0, 0, 1]

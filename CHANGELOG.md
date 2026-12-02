@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Changed results
+
+- **`provenance` on 32 more result types, with a Provenance tab.** The eleven core `Fitted*` types that lacked it
+  (`FittedBVARSV`, `FittedMSVAR`, `FittedTVPVAR`, `FittedFAVAR`, `FittedPanelVAR`, `FittedQuantileVAR`,
+  `FittedVARMA`, `FittedThresholdVAR`, `FittedSmoothTransitionAR`, `FittedSmoothLocalProjection`, `FittedARFIMA`),
+  the finance plugin's eight (`FittedCopula`, `FittedDCCCopula`, `FittedDNS`, `FittedHAR`, `FittedMGARCH`,
+  `FittedTVCopula`, `FittedVine`, `FittedVolSurface`) and the treatment results (`DiD`, `EventStudy`, `RDD`,
+  `SyntheticControl`, `SyntheticDiD`, `StaggeredDiD`, `TreatmentEffect`, `BaconDecomposition`) record the data's
+  vintages, the sample and the rows used, the method, a fingerprint of the data, the seed and whether an optimiser
+  converged, as `FittedVAR` does. The band results `GeneralisedIRF`, `ProxySVAR`, `PanelDecomposition`,
+  `NowcastDensity` and `QuantileNowcast` carry their model's provenance with the band's or density's method (and the
+  draws' seed). Each is a new last field (`None` in results saved before); the numbers are unchanged.
+  `Provenance.from_data(...)` makes one for a plugin's estimator, and `Provenance.table()` is the standard tab.
+- **`params` on `FittedVECM` and `FittedQuantileVAR`**, replacing the stubs. A VECM's is a `PointEstimate` with its
+  covariance, equation by equation: the adjustment to each relation (`"da: ce1"`), the short run (`"da: db[-1]"`)
+  and the deterministic terms (`"da: const"`), with statsmodels' covariance (the summary's standard errors), then
+  the cointegrating vectors' free elements (`"ce1: c"`) with Lütkepohl's (2005, p. 297). A quantile VAR's is each
+  equation as estimated (`"b: const"`, `"b: a"`, `"b: a[-1]"`), without a covariance (none is estimated).
+
 ### Nowcasting
 
 - **Component bridges, GDPNow style (`ComponentBridge`, `FittedComponentBridge`, `ComponentNowcast`).** An aggregate
@@ -25,6 +44,16 @@
 
 ### Time series and macro
 
+- **`bootstrap=` on panel VAR responses and historical decompositions, and on a VAR's conditional forecasts.**
+  `FittedPanelVAR.irf(..., bootstrap="pairs")` and `.historical_decomposition(..., bootstrap="pairs")` resample whole
+  entities and estimate the panel VAR again on each draw (with its own residual covariance), through the common engine
+  (draws, seed, workers, failures, a `BootstrapReport` on the result and in its provenance).
+  `FittedVAR.conditional_forecast(..., bootstrap=Bootstrap(...))` draws one path meeting the conditions under each
+  bootstrap re-estimate of the VAR, so the intervals include parameter uncertainty; the report is in
+  `meta.extra["bootstrap"]`. Each is a new last argument; `bootstrap=None` keeps the bands as they were, bit for bit.
+  `FittedEquation.forecast` keeps `errors="bootstrap"` (the residual bootstrap of its simulation's shocks) and gets no
+  `bootstrap=`: the bootstrap design note (section 10) says why.
+
 - **Where a value stands in its window, in formulas.** `movzscore(x, n)`, `movrzscore(x, n)` (median and scaled MAD),
   `movpctrank(x, n)` (0 to 100, the value itself counted, ties sharing their average rank) and `movquantile(x, n, q)`;
   `expzscore`, `exprzscore` and `exppctrank` over every period up to t. Compiled and interpreted alike, missing as the
@@ -41,6 +70,10 @@
   `starts`, seeded; dates into regimes or series by their standardised paths; labels, centres (standardised and in
   units, and as a heatmap), within-cluster sums of squares, sizes and silhouettes; the elbow and silhouette by k. The
   same partition and sum of squares as scikit-learn's `KMeans`, and the same silhouette to 1e-10.
+- **The surveillance heatmap takes a release calendar.** `surveillance_heatmap(..., calendar=)` and
+  `SurveillanceSpec.draw(..., calendar=)` (each a new last argument) date the lower-frequency readings under
+  `fill="latest"` by the day a `ReleaseCalendar` says each was published, as `as_of(..., calendar=)` does; the
+  periods it does not list keep the series' publication lag. Refused with any other fill.
 - **The `Heatmap` layer** takes `hatch` (missing cells), `thresholds` (colour by bands), `separators` (lines between
   groups), `date_format` (dates thinned to about twelve labels) and `bands` (regimes above the cells), in the figure,
   its saved form and its matplotlib code.
@@ -102,6 +135,22 @@
   functions that pymetrix's namespace does not give (`from pymetrix_ha.app import example_result`).
 - **How do I… page 19:** make a surveillance heatmap (groups, flips, percentile ranks over a rolling window, the latest
   snapshot, clustered rows and k-means regime bands).
+- **Track a nowcast… on the release days.** Every (days) takes 0, meaning on the release calendar's release days,
+  as `nowcast_tracking(step=0)` does; the dialog refuses it without a Release calendar. The field's default (7) is
+  unchanged and steps saved before replay as they were.
+- **Release calendar on the Surveillance heatmap dialog** (under Advanced, written only when set, so saved steps replay
+  unchanged); it needs Fill latest.
+- **Next ▸ to the nowcasting and policy-change task pages.** A fitted dynamic factor model's Next menu offers How do
+  I… Nowcast GDP (page 16); indicator saturation and a transfer function offer How do I… Estimate the effect of a
+  policy change (page 17), each below the result's own next steps and opened in the help.
+
+### Fixed
+
+- **Error messages name the renamed arguments.** Methods whose arguments were renamed in 0.1.0a23 said the old name
+  when refusing a value: a VAR's, panel VAR's and proxy SVAR's historical decompositions now say "coverage is between
+  0 and 1, e.g. 0.95; got …" (the coverage given, not alpha), a nowcast density "coverage is a probability…",
+  `dml_sensitivity` "alpha is between 0 and 1" (not "the level"), `treatment_effect` and `staggered_did` name
+  `controls` (not "covariates"), and the specification grid's quantity hints write `irf(..., horizon=...)` (not `h=`).
 
 ### Development
 

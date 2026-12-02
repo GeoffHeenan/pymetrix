@@ -783,7 +783,7 @@ def dml_sensitivity(fit: FittedDoubleML, cf_y: float = 0.03, cf_d: float = 0.03,
     if not -1 <= rho <= 1:
         raise SpecificationError("rho is a correlation, in [-1, 1]")
     if not 0 < level < 1:
-        raise SpecificationError("the level is between 0 and 1")
+        raise SpecificationError(f"alpha is between 0 and 1, e.g. 0.05 for 95% bounds; got {alpha}")
     el = fit.sensitivity_elements
     bounds = _bounds(el, fit.thetas, _strength(cf_y, cf_d, rho), level)
     rv, rva = _robustness(el, fit.thetas, fit.theta, rho, level, null)

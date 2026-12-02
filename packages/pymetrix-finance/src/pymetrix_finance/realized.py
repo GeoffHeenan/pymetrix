@@ -73,6 +73,7 @@ class FittedHAR:
     fit: Any = field(repr=False)  # the FittedEquation
     rv: pd.Series = field(repr=False)  # the realised variance, as given
     names: tuple[str, ...] = ()
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -178,6 +179,12 @@ with plugin_context(PLUGIN):
         names = ["d" if k == 1 else f"avg{k}" for k in lags]
         frame = pd.DataFrame(X[:-1], columns=names, index=rv.index[1:])
         frame.insert(0, "target", y[1:])
-        fit = Equation(f"target ~ {' + '.join(names)}").fit(_D.from_frame(frame.dropna()), method=OLS(cov="hac"))
+        used = frame.dropna()
+        fit = Equation(f"target ~ {' + '.join(names)}").fit(_D.from_frame(used), method=OLS(cov="hac"))
         labels = ("const", *(f"{'log ' if log else ''}RV {'day' if k == 1 else f'{k}-day average'}" for k in lags))
-        return FittedHAR(series, lags, bool(log), fit, rv, labels)
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "HAR", "series": series, "lags": list(lags), "log": bool(log)}, data, [series], used.index,
+                                    {"type": "HAR (Corsi 2009)", "estimation": "least squares, Newey-West standard errors",
+                                     "log": bool(log)}, before=lags[-1], wraps="pymetrix_finance.har")
+        return FittedHAR(series, lags, bool(log), fit, rv, labels, prov)

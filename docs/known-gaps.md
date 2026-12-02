@@ -212,9 +212,9 @@ blocking you, say so: that is how priorities get set.
 
 ## Time series and macro
 
-- **Surveillance heatmaps and k-means:** the heatmap takes time series, not a panel (take one entity first); `"latest"`
-  alignment uses each series' fixed publication lag, not a release calendar (cut the data with `as_of(...,
-  calendar=)` first); a window longer than a series' history leaves it blank rather than shortening the window; the
+- **Surveillance heatmaps and k-means:** the heatmap takes time series, not a panel (take one entity first); a release
+  calendar (`calendar=`) dates only the lower-frequency readings under `fill="latest"` (a series at the heatmap's own
+  frequency is shown in its own period, as before); a window longer than a series' history leaves it blank rather than shortening the window; the
   composite's PCA weights come from the periods where every series is observed; the heatmap is a picture in reports,
   with its tables coloured cell by cell; there is no interactive drill-down from a cell to its series. K-means uses
   Euclidean distances only (no k-medoids, Gaussian mixtures or other linkages), drops or refuses dates with missing
@@ -237,13 +237,17 @@ blocking you, say so: that is how priorities get set.
   form is slow (a Gibbs run for each trial, minutes on large VARs) and only as precise as Chib's estimate from its
   shorter runs. GLP's published replication results were not reproduced here (their data and code were not
   available offline); the marginal likelihood is checked against the conjugate one and the MCMC against a grid.
+- **A VECM's cointegrating vectors' standard errors at rank 2 or more:** the summary shows statsmodels'
+  `stderr_beta`, which places the diagonal of Lütkepohl's (2005, p. 297) covariance in the wrong cells when there is
+  more than one relation; `fit.params` computes that covariance itself, so its `se` for `"ce1: c"` and the summary's
+  can differ above rank 1 (they agree at rank 1). A quantile VAR's `params` have no covariance.
 - **The eigenvalue fluctuation test** (`vecm.fluctuation_test`) takes its p-values from a bootstrap, not Hansen and
   Johansen's asymptotic distribution, which could not be made to hold its size here; it costs a few seconds, and its
   power is moderate (54% at 5% for a large fall in adjustment, T = 200).
 - **Historical decompositions** are for VARs, Bayesian VARs, VECMs, panel VARs, proxy SVARs, BVAR-SVs and MS-VARs (not
   quantile VARs or DSGE-VARs, below and above); bands come from a Bayesian VAR's or BVAR-SV's posterior draws, a
   sign-identified set, a panel VAR's coefficient draws (with the residual covariance held at its estimate, as its
-  impulse-response bands do), a proxy SVAR's moving-block bootstrap, an MS-VAR's draws from its estimates'
+  impulse-response bands do; or, with `bootstrap="pairs"`, from re-estimates on resampled entities), a proxy SVAR's moving-block bootstrap, an MS-VAR's draws from its estimates'
   asymptotic distribution or a point-identified VAR's bootstrap (parametric by default, as its responses' bands;
   residual, wild, block or pairs with `bootstrap=`); a VECM's have no bands. A panel VAR's are
   entity by entity (the result window shows one entity, chosen in the dialog or by `hd.select(entity)`, not with a
@@ -455,12 +459,16 @@ an audit of the nowcasting workflow against central-bank practice):
 - **Bootstrap bands** (`bootstrap=Bootstrap(...)`, [design note](design/bootstrap.md)) are for least-squares and
   restricted VARs (`irf`, `girf`, `fevd`, `historical_decomposition`), VECMs (`irf` only: a VECM's variance and
   historical decompositions have no bands), local projections (`fit(..., bootstrap=)`) and single equations
-  (`fit.bootstrap(...)`). MS-VARs (still drawn from the estimates' asymptotic distribution), proxy SVARs (their own
-  moving-block bootstrap), panel and Bayesian VARs do not take it yet. A local projection's bootstrap is fixed-design
+  (`fit.bootstrap(...)`), panel VARs (`irf` and `historical_decomposition`: `"pairs"` only, whole entities resampled,
+  and only with as many instrument lags as lags, since the bootstrap rebuilds each entity from the rows the fit kept)
+  and a VAR's `conditional_forecast` (one conditioned path per re-estimated VAR; percentile intervals). MS-VARs (still
+  drawn from the estimates' asymptotic distribution), proxy SVARs (their own moving-block bootstrap) and Bayesian VARs
+  (bands from the posterior) do not take it; nor does a single equation's `forecast`, whose `errors="bootstrap"` is
+  the residual bootstrap of the shocks in its simulation, with the coefficients drawn from their normal approximation
+  (see the bootstrap design note, section 9). The panel VAR and conditional forecast dialogs have no Bootstrap group. A local projection's bootstrap is fixed-design
   (no recursive design from a VAR, as Montiel Olea and Plagborg-Møller's), for a single time series without
   instruments (no panels, no LP-IV); an equation's is for linear OLS without weights, restrictions, absorbed `fe()` or
-  clustered errors (no cluster or wild-cluster bootstrap), and a dynamic forecast's `errors="bootstrap"` remains iid
-  resampling of the residuals. Studentized intervals are for those regressions only (a VAR's responses would need a
+  clustered errors (no cluster or wild-cluster bootstrap). Studentized intervals are for those regressions only (a VAR's responses would need a
   bootstrap inside each draw), and there are no joint (sup-t) bands. In a Monte Carlo on an AR(1) (T = 150) a local
   projection's 90% percentile bands cover 0.85 (wild) and 0.86 (blocks of residuals), but blocks of the data's periods
   (pairs) only 0.80: prefer wild or block there. Kilian's correction adjusts the lag coefficients, not the intercepts, and the
@@ -695,9 +703,11 @@ an audit of the nowcasting workflow against central-bank practice):
   the numbers) is recorded for every result estimated from data, and for tests on data; backtests, combinations,
   rolling and recursive fits and quantile processes gather their fits' (a report's appendix gives a backtest's origins
   and the estimation samples of its first and last re-estimates). A rolling fit's data fingerprint is left blank (no
-  one window holds every row); a recursive fit's is its last window's. Results computed
-  from a model alone (impulse responses, decompositions, OccBin paths, sweeps, optimal policy) have none: they depend
-  on the model, not on data.
+  one window holds every row); a recursive fit's is its last window's. Bands made from an estimate (bootstrapped
+  impulse responses and variance decompositions, generalised impulse responses, proxy SVARs, panel VAR historical
+  decompositions, nowcast densities and quantile nowcasts) carry the estimate's provenance with the band's method;
+  a VAR's responses and decompositions without bands, and results computed from a model alone (a DSGE model's
+  responses, OccBin paths, sweeps, optimal policy), have none: they depend on the model, not on data.
 - **Saving a single result** (`save_result`, File → Save result…) keeps its views, summary and provenance, not the
   live object: a saved result cannot be forecast from or estimated again (its project can). Its call is kept only for a
   result a session step made (a dialog, or typed code recorded as calls): a result made in a plain script, or by

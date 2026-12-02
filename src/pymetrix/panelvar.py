@@ -161,6 +161,7 @@ class FittedPanelVAR:
     identification: Any = None
     index: Any = field(default=None, repr=False)
     levels: Any = field(default=None, repr=False)  # the rows used, in levels: each variable and its lags (historical decompositions)
+    provenance: Any = field(default=None, repr=False)  # data, sample (entities and periods used), the estimator
 
     stage = "estimate"
 
@@ -267,30 +268,90 @@ class FittedPanelVAR:
 
     @renamed_arguments(alpha=("coverage", complement))
     def irf(self, periods: int = 10, orthogonal: bool = True, cumulative: bool = False, draws: int = 500, coverage: float = 0.95,
-            seed: int = 0) -> IRF:
-        """Impulse responses, with bands from ``draws`` draws of the coefficients from their estimated distribution."""
+            seed: int = 0, bootstrap: Any = None) -> IRF:
+        """Impulse responses, with bands from ``draws`` draws of the coefficients from their estimated distribution.
+        ``bootstrap="pairs"`` (or a ``Bootstrap("pairs", ...)``) draws them instead from a bootstrap of the entities:
+        whole entities resampled with replacement and the panel VAR re-estimated on each draw, each with its own
+        residual covariance (``pymetrix.bootstrap``; the report is on ``irf.bootstrap`` and in its provenance)."""
         alpha = complement(coverage)
         from .var import IRF, Cholesky, _impact, _lag_matrices, _ma, _scheme_label
 
         scheme = self.identification or Cholesky()
         K, p = len(self.variables), self.lags
 
-        def responses(B: np.ndarray) -> np.ndarray:
+        def responses(B: np.ndarray, sigma: np.ndarray | None = None) -> np.ndarray:
             A = _lag_matrices(B, 0, K, p)
             phi = _ma(A, periods)
-            out = phi @ _impact(scheme, self.sigma, A, self.variables) if orthogonal else phi
+            out = phi @ _impact(scheme, self.sigma if sigma is None else sigma, A, self.variables) if orthogonal else phi
             return np.cumsum(out, axis=0) if cumulative else out
 
         values = responses(self.B)
         lower = upper = None
+        label = _scheme_label(scheme) if orthogonal else "reduced-form (unit) shocks"
+        if bootstrap is not None:
+            from .bootstrap import interval, provenance_with
+
+            got, report, setting = self._entity_bootstrap(bootstrap, draws, seed)
+            sims = np.stack([responses(B, sigma) for B, sigma in got])
+            lower, upper = interval(values, sims, alpha, setting.interval)
+            report = replace(report, coverage=1 - alpha)
+            return IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha, report,
+                       provenance_with(self.provenance, report))
         if draws:
             rng = make_rng(seed)
             chol = np.linalg.cholesky(self.cov + 1e-14 * np.eye(len(self.cov)))
             b = self.B.T.reshape(-1)
             sims = np.stack([responses((b + chol @ rng.standard_normal(len(b))).reshape(K, -1).T) for _ in range(draws)])
             lower, upper = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
-        label = _scheme_label(scheme) if orthogonal else "reduced-form (unit) shocks"
         return IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha)
+
+    def _entity_bootstrap(self, bootstrap: Any, draws: int, seed: int) -> tuple[list[tuple[np.ndarray, np.ndarray]], Any, Any]:
+        """The pairs (entity) bootstrap's re-estimates [(B, sigma), ...], its report and settings."""
+        from .bootstrap import resolve, run_draws
+
+        setting = resolve(bootstrap, draws or 500, seed, "pairs")
+        if setting is None:
+            raise SpecificationError("bootstrap bands need draws: give draws above 0, or Bootstrap(draws=...)")
+        if setting.kind != "pairs":
+            raise SpecificationError(f"a panel VAR's bootstrap is 'pairs' (whole entities resampled, then re-estimated); not "
+                                     f"{setting.kind!r}: its residuals, transformed by forward orthogonal deviations or "
+                                     "demeaning, cannot be resampled or rebuilt period by period")
+        if setting.bias_correct or setting.block_length is not None or setting.design != "recursive" or setting.block_type != "moving":
+            raise SpecificationError("a panel VAR's pairs bootstrap resamples entities: it takes no bias correction, blocks or design")
+        if setting.interval == "studentized":
+            raise SpecificationError("studentized intervals are for coefficients and local projections; use percentile or hall")
+        blocks = self._blocks()
+        rng = make_rng(setting.seed)
+        n_entities = len(blocks)
+
+        def inputs(n: int) -> list[np.ndarray]:
+            return [rng.integers(0, n_entities, n_entities) for _ in range(n)]
+
+        got, report = run_draws(setting, _entity_draw_chunk, (blocks, len(self.variables)), inputs)
+        report = replace(report, procedure=f"pairs bootstrap of the entities ({n_entities} drawn with replacement), "
+                         f"re-estimated by {'GMM' if self.transform == 'fod' else 'within least squares'}")
+        return got, report, setting
+
+    def _blocks(self) -> list[tuple[Any, np.ndarray, np.ndarray, np.ndarray]]:
+        """Each entity's transformed data and instruments, rebuilt from the rows the fit used (``levels``), as the
+        fit made them."""
+        if self.levels is None:
+            raise SpecificationError("this panel VAR was fitted before it kept its data: fit it again to bootstrap it")
+        if self.transform == "fod" and self.instrument_lags != self.lags:
+            raise SpecificationError("the pairs bootstrap rebuilds each entity from the rows the fit kept, which hold its "
+                                     "lags only: fit with instrument_lags equal to lags (the default) to bootstrap it")
+        lag_cols = [f"{v}[-{lag}]" for lag in range(1, self.lags + 1) for v in self.variables]
+        time = [n for n in self.levels.index.names if n != self.spec.by][0]
+        out = []
+        for key, g in self.levels.groupby(level=self.spec.by, sort=True):
+            g = g.sort_index(level=time)
+            Y, X = g[list(self.variables)].to_numpy(float), g[lag_cols].to_numpy(float)
+            if self.transform == "fod":
+                out.append((key, forward_orthogonal(Y), forward_orthogonal(X), X[:-1]))
+            else:
+                Xd = X - X.mean(axis=0)
+                out.append((key, Y - Y.mean(axis=0), Xd, Xd))
+        return out
 
     def fevd(self, periods: int = 10) -> FEVD:
         from .var import FEVD, Cholesky, _ma, _scheme_label
@@ -302,7 +363,8 @@ class FittedPanelVAR:
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
-    def historical_decomposition(self, draws: int = 0, coverage: float = 0.95, seed: int = 0, entity: Any = None) -> Any:
+    def historical_decomposition(self, draws: int = 0, coverage: float = 0.95, seed: int = 0, entity: Any = None,
+                                 bootstrap: Any = None) -> Any:
         """Each entity's data over its estimation sample, split into the contributions of the identified structural
         shocks and the baseline: the path from the entity's first lags and its fixed effect, with no shocks. The parts
         add up to the data exactly, entity by entity.
@@ -314,11 +376,15 @@ class FittedPanelVAR:
 
         With ``draws``, ``coverage`` bands for each contribution: pointwise quantiles over the decompositions under
         draws of the coefficients from their estimated distribution (the draws the panel VAR's impulse-response bands
-        use, same ``seed``), each with its own fixed effects, residuals, baseline and impact matrix. Returns a
-        ``PanelDecomposition``: one ``Decomposition`` per entity; ``entity`` chooses the one its views show first."""
+        use, same ``seed``), each with its own fixed effects, residuals, baseline and impact matrix. ``bootstrap="pairs"``:
+        the draws come from the entities' bootstrap instead (as ``irf(bootstrap=)``), each with its own residual
+        covariance. Returns a ``PanelDecomposition``: one ``Decomposition`` per entity; ``entity`` chooses the one its
+        views show first."""
         alpha = complement(coverage)
         from .historical_extra import panel_historical
 
+        if bootstrap is not None:
+            return panel_historical(self, draws, alpha, seed, entity, bootstrap)
         return panel_historical(self, draws, alpha, seed, entity)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
@@ -387,6 +453,18 @@ def select_order(spec: VAR, data: Dataset, max_lags: int, span: Any = None, tran
     return LagSelection(Table.from_frame(frame, title=f"Panel VAR lag selection: {', '.join(spec.variables)}", notes=notes), best)
 
 
+def _entity_draw_chunk(blocks: list[tuple[Any, np.ndarray, np.ndarray, np.ndarray]], K: int, inputs: list[np.ndarray]) -> list[Any]:
+    """The panel VAR re-estimated on each draw of the entities: (B, sigma), or the error's message."""
+    out: list[Any] = []
+    for pick in inputs:
+        try:
+            est = _gmm([blocks[i] for i in pick], K, two_step=True)
+            out.append((est["B"], est["U"].T @ est["U"] / len(est["U"])))
+        except (np.linalg.LinAlgError, SpecificationError) as exc:
+            out.append(f"{type(exc).__name__}: {exc}")
+    return out
+
+
 def fit_panel(spec: VAR, data: Dataset, span: Any, p: int, transform: Literal["fod", "within"] = "fod",
               instrument_lags: int | None = None) -> FittedPanelVAR:
     if transform not in ("fod", "within"):
@@ -401,8 +479,14 @@ def fit_panel(spec: VAR, data: Dataset, span: Any, p: int, transform: Literal["f
     est = _gmm(blocks, K, two_step=True)
     used = frame.loc[frame.index.get_level_values(spec.by).isin([b[0] for b in blocks])]  # entities with two periods or more
     levels = used[[*spec.variables, *[f"{v}[-{lag}]" for lag in range(1, p + 1) for v in spec.variables]]]
+    from ._capture import fit_provenance
+
+    method = ({"type": "panel VAR", "estimation": "GMM on forward orthogonal deviations (two-step)", "instrument_lags": q}
+              if transform == "fod" else {"type": "panel VAR", "estimation": "least squares on within deviations"})
+    prov = fit_provenance(spec, data, spec.variables, used.index, {**method, "lags": p, "entities": len(blocks)}, span=span,
+                          wraps="pymetrix.VAR (panel)")
     return FittedPanelVAR(spec, p, transform, q, est["B"], est["cov"], est["U"], len(blocks), est["nobs"], est["J"], est["Jdf"],
-                          None, frame.index, levels)
+                          None, frame.index, levels, prov)
 
 
 renamed_call("pymetrix:fitted_panel_var.historical_decomposition", 1, alpha=("coverage", complement))

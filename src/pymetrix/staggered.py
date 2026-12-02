@@ -170,6 +170,7 @@ class StaggeredDiD:
     att: pd.DataFrame = field(repr=False)  # ATT(g, t) or the cohort-by-event coefficients
     total: tuple[float, float] = (np.nan, np.nan)
     units: int = 0
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     stage = "estimate"
 
@@ -292,7 +293,7 @@ def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["
     Xc = None
     if controls:
         if method != "callaway_santanna":
-            raise SpecificationError("covariates are for Callaway and Sant'Anna's estimator")
+            raise SpecificationError("controls (covariates) are for Callaway and Sant'Anna's estimator")
         if estimator not in ("dr", "or", "ipw"):
             raise SpecificationError("estimator is 'dr' (doubly robust), 'or' (outcome regression) or 'ipw'")
         missing = [c for c in controls if c not in data.names]
@@ -300,7 +301,7 @@ def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
         Xc = np.column_stack([data.frame[c].unstack(time).reindex(Y.index).iloc[:, 0].to_numpy(float) for c in controls])
         if not np.isfinite(Xc).all():
-            raise SpecificationError("the covariates must be observed in the first period for every unit")
+            raise SpecificationError("the controls must be observed in the first period for every unit")
     if method not in ("callaway_santanna", "sun_abraham"):
         raise SpecificationError("method is 'callaway_santanna' or 'sun_abraham'")
     if control not in ("never", "notyet"):
@@ -341,7 +342,18 @@ def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["
     event_frame["upper"] = event_frame["estimate"] + 1.96 * event_frame["se"]
     cohorts = pd.DataFrame({"ATT": cohort}).rename(index=lambda g: periods[int(g)])
     cohorts.index.name = "cohort"
-    return StaggeredDiD(outcome, treatment, method, control, periods, event_frame, cohorts, att_frame, total, len(G))
+    from ._capture import fit_provenance
+
+    how = ({"type": "group-time effects (Callaway and Sant'Anna 2021)", "control": control,
+            "standard errors": {"bootstrap": "units", "draws": int(draws)}}
+           if method == "callaway_santanna" else {"type": "interaction-weighted event study (Sun and Abraham 2021)"})
+    if controls:
+        how["estimator"] = estimator
+    prov = fit_provenance({"type": "staggered DiD", "outcome": outcome, "treatment": treatment, "method": method, "control": control,
+                           "window": list(window) if window else None, "controls": controls, "estimator": estimator},
+                          data, [outcome, treatment, *controls], data.frame[[outcome, treatment]].dropna().index, how,
+                          seed=seed if method == "callaway_santanna" else None, wraps="pymetrix.staggered_did")
+    return StaggeredDiD(outcome, treatment, method, control, periods, event_frame, cohorts, att_frame, total, len(G), prov)
 
 
 @dataclass(frozen=True, eq=False)
@@ -352,6 +364,7 @@ class BaconDecomposition:
     treatment: str
     twfe: float
     comparisons: pd.DataFrame  # type, treated, control, estimate, weight
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     stage = "estimate"
 
@@ -429,7 +442,13 @@ def bacon_decomposition(data: Dataset, outcome: str, treatment: str) -> BaconDec
             b_l = (mean(ml, range(l, T)) - mean(ml, range(k, l))) - (mean(mk, range(l, T)) - mean(mk, range(k, l)))
             s_l = ((n[k] + n[l]) * share[k]) ** 2 * nkl * (1 - nkl) * (share[l] / share[k]) * ((share[k] - share[l]) / share[k]) / VD
             rows.append({"type": "later vs earlier treated", "treated": periods[l], "control": periods[k], "estimate": b_l, "weight": s_l})
-    return BaconDecomposition(outcome, treatment, twfe, pd.DataFrame(rows))
+    from ._capture import fit_provenance
+
+    prov = fit_provenance({"type": "Bacon decomposition", "outcome": outcome, "treatment": treatment}, data, [outcome, treatment],
+                          data.frame[[outcome, treatment]].dropna().index,
+                          {"type": "decomposition of the two-way fixed effects estimate (Goodman-Bacon 2021)"},
+                          wraps="pymetrix.bacon_decomposition")
+    return BaconDecomposition(outcome, treatment, twfe, pd.DataFrame(rows), prov)
 
 
 renamed_call("pymetrix:staggered_did", 1, covariates="controls")

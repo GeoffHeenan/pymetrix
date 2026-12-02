@@ -710,7 +710,7 @@ def _register_late() -> None:
         out = [("Responses", obj.summary()), *_figure(obj.plot)]
         if obj.cv is not None:
             out.append(("Cross-validation", _frame_table(obj.cv, "Cross-validation error by penalty")))
-        return out
+        return [*out, *_provenance(obj)]
 
     from .bootstrap import CoefficientBootstrap
 
@@ -811,24 +811,24 @@ def _register_late() -> None:
         out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot)]
         if obj.means is not None:
             out.append(("Means", _frame_table(obj.means, "Mean outcome before and after")))
-        return out + [("Regression", obj.fit.summary())]
+        return out + [("Regression", obj.fit.summary()), *_provenance(obj)]
 
     @register_view(EventStudy)
     def _(obj: EventStudy) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot)]
+        return [("Summary", obj.summary()), *_figure(obj.plot), *_provenance(obj)]
 
     @register_view(RDD)
     def _(obj: RDD) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Bandwidths", obj.sensitivity_table())]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Bandwidths", obj.sensitivity_table()), *_provenance(obj)]
 
     @register_view(TreatmentEffect)
     def _(obj: TreatmentEffect) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot)]
+        return [("Summary", obj.summary()), *_figure(obj.plot), *_provenance(obj)]
 
     @register_view(SyntheticControl)
     def _(obj: SyntheticControl) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Weights", obj.weights_table()),
-                ("Paths", _frame_table(obj.to_frame(), "Actual, synthetic and the gap"))]
+                ("Paths", _frame_table(obj.to_frame(), "Actual, synthetic and the gap")), *_provenance(obj)]
 
     @register_view(StructuralBreaks)
     def _(obj: StructuralBreaks) -> list[Section]:
@@ -933,7 +933,7 @@ def _register_late() -> None:
         table = Table(["test", "statistic", "p-value"], [[test.name, test.statistic, test.p_value]], title="Test of linearity",
                       notes=("Teräsvirta's LM test of the linear AR against smooth transition; a small p-value supports the model.",))
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Transition", _frame_table(obj.transition_path(), "Weight on the second regime")),
-                ("Tests", table)]
+                ("Tests", table), *_provenance(obj)]
 
     @register_view(FittedBMA)
     def _(obj: FittedBMA) -> list[Section]:
@@ -1026,7 +1026,7 @@ def _register_late() -> None:
 
     @register_view(NowcastDensity)
     def _(obj: NowcastDensity) -> list[Section]:
-        return [("Nowcast", obj.summary()), *_figure(obj.plot)]
+        return [("Nowcast", obj.summary()), *_figure(obj.plot), *_provenance(obj)]
 
     @register_view(FittedFactorModel)
     def _(obj: FittedFactorModel) -> list[Section]:
@@ -1322,17 +1322,18 @@ def _register_late() -> None:
     def _(obj: SyntheticDiD) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot),
                 ("Unit weights", _frame_table(obj.unit_weights.to_frame(), "Control units' weights (omega)")),
-                ("Time weights", _frame_table(obj.time_weights.to_frame(), "Pre-treatment periods' weights (lambda)"))]
+                ("Time weights", _frame_table(obj.time_weights.to_frame(), "Pre-treatment periods' weights (lambda)")), *_provenance(obj)]
 
     @register_view(FittedThresholdVAR)
     def _(obj: FittedThresholdVAR) -> list[Section]:
         return [("Summary", obj.summary()), ("Coefficients", obj.regime_table()),
-                ("Regimes", _frame_table(obj.regime.to_frame(), "Regime by period (1: at or below the threshold)"))]
+                ("Regimes", _frame_table(obj.regime.to_frame(), "Regime by period (1: at or below the threshold)")), *_provenance(obj)]
 
     @register_view(FittedVARMA)
     def _(obj: FittedVARMA) -> list[Section]:
         return [("Summary", obj.summary()), ("Responses", obj.irf().table()),
-                ("Residual covariance", _frame_table(pd.DataFrame(obj.sigma, index=list(obj.variables), columns=list(obj.variables)), "Residual covariance"))]
+                ("Residual covariance", _frame_table(pd.DataFrame(obj.sigma, index=list(obj.variables), columns=list(obj.variables)), "Residual covariance")),
+                *_provenance(obj)]
 
     @register_view(KernelDensity)
     def _(obj: KernelDensity) -> list[Section]:
@@ -1381,11 +1382,12 @@ def _register_late() -> None:
     @register_view(StaggeredDiD)
     def _(obj: StaggeredDiD) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("By cohort", _frame_table(obj.cohorts, "ATT by cohort")),
-                ("Group-time", _frame_table(obj.att, "Group-time effects" if obj.method == "callaway_santanna" else "Cohort-by-event coefficients"))]
+                ("Group-time", _frame_table(obj.att, "Group-time effects" if obj.method == "callaway_santanna" else "Cohort-by-event coefficients")),
+                *_provenance(obj)]
 
     @register_view(BaconDecomposition)
     def _(obj: BaconDecomposition) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Comparisons", _frame_table(obj.comparisons, "Each 2x2 comparison"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Comparisons", _frame_table(obj.comparisons, "Each 2x2 comparison")), *_provenance(obj)]
     from .proxy import ProxySVAR
     from .tvpvar import FittedTVPVAR
     from .bvar_sv import FittedBVARSV
@@ -1396,7 +1398,7 @@ def _register_late() -> None:
 
     @register_view(FittedQuantileVAR)
     def _(obj: FittedQuantileVAR) -> list[Section]:
-        return [("Summary", obj.summary()), ("Responses", obj.irf().table())]
+        return [("Summary", obj.summary()), ("Responses", obj.irf().table()), *_provenance(obj)]
 
     @register_view(SpatialModel)
     def _(obj: SpatialModel) -> list[Section]:
@@ -1413,12 +1415,12 @@ def _register_late() -> None:
 
     @register_view(FittedARFIMA)
     def _(obj: FittedARFIMA) -> list[Section]:
-        return [("Summary", obj.summary()), ("Residuals", _frame_table(obj.resid.to_frame(), "Residuals"))]
+        return [("Summary", obj.summary()), ("Residuals", _frame_table(obj.resid.to_frame(), "Residuals")), *_provenance(obj)]
 
     @register_view(FittedBVARSV)
     def _(obj: FittedBVARSV) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Volatilities", _frame_table(obj.volatilities(), "Shock standard deviations (median and 68% bands)")),
-                ("Responses, last period", obj.irf().table())]
+                ("Responses, last period", obj.irf().table()), *_provenance(obj)]
 
     @register_view(FittedFAVAR)
     def _(obj: FittedFAVAR) -> list[Section]:
@@ -1427,11 +1429,12 @@ def _register_late() -> None:
                ("Factors", _frame_table(obj.factors, "Estimated factors")), ("VAR", obj.var.summary())]
         if obj.factor_selection is not None:
             out.insert(1, ("Number of factors", obj.factor_selection))
-        return out
+        return [*out, *_provenance(obj)]
 
     @register_view(FittedMSVAR)
     def _(obj: FittedMSVAR) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Probabilities", _frame_table(obj.smoothed, "Smoothed regime probabilities"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Probabilities", _frame_table(obj.smoothed, "Smoothed regime probabilities")),
+                *_provenance(obj)]
     from .girf import GeneralisedIRF
 
     @register_view(GeneralisedIRF)
@@ -1441,7 +1444,7 @@ def _register_late() -> None:
             out.append(("Differences", obj.difference_table()))
         if len(obj.sizes) > 1:
             out.append(("Per unit of size", _frame_table(obj.scaled(), "Responses divided by the shock's size")))
-        return [*out, ("All horizons", _frame_table(obj.to_frame(), "Every horizon, with the bands if any"))]
+        return [*out, ("All horizons", _frame_table(obj.to_frame(), "Every horizon, with the bands if any")), *_provenance(obj)]
 
     from .estimation.bayes_arma import FittedBayesARMA
 
@@ -1469,23 +1472,23 @@ def _register_late() -> None:
     @register_view(FittedTVPVAR)
     def _(obj: FittedTVPVAR) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Volatilities", _frame_table(obj.volatilities(), "Shock standard deviations (median and 68% bands)")),
-                ("Responses, last period", obj.irf().table()), *[("Responses over time", f) for _, f in _figure(obj.irf_surface)]]
+                ("Responses, last period", obj.irf().table()), *[("Responses over time", f) for _, f in _figure(obj.irf_surface)], *_provenance(obj)]
 
     @register_view(ProxySVAR)
     def _(obj: ProxySVAR) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Responses", _frame_table(obj.irf.to_frame(), "Responses (with bands)"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Responses", _frame_table(obj.irf.to_frame(), "Responses (with bands)")), *_provenance(obj)]
 
     from .historical_extra import PanelDecomposition
 
     @register_view(PanelDecomposition)
     def _(obj: PanelDecomposition) -> list[Section]:  # the entities, then the selected entity's decomposition
-        return [("Entities", obj.summary()), *sections(obj.selected)]
+        return [("Entities", obj.summary()), *sections(obj.selected), *_provenance(obj)]
 
     @register_view(FittedPanelVAR)
     def _(obj: FittedPanelVAR) -> list[Section]:
         return [("Summary", obj.summary()), ("Granger causality", obj.granger()),
                 ("Residual covariance", _frame_table(pd.DataFrame(obj.sigma, index=list(obj.variables), columns=list(obj.variables)), "Residual covariance")),
-                ("Roots", _frame_table(pd.Series(obj.roots, name="modulus"), "Companion-matrix roots"))]
+                ("Roots", _frame_table(pd.Series(obj.roots, name="modulus"), "Companion-matrix roots")), *_provenance(obj)]
 
     @register_view(FittedVECM)
     def _(obj: FittedVECM) -> list[Section]:
@@ -1793,7 +1796,7 @@ def _register_nowcast_models() -> None:
         risk = obj.at_risk()
         return [("Summary", obj.summary()), *_figure(obj.plot),
                 ("Growth at risk", _frame_table(risk, "Growth at risk (5%), expected shortfall and median, from the skewed t")),
-                ("Density", _frame_table(obj.density().to_frame(), f"The skewed-t density of {obj.skewt.index[-1]}"))]
+                ("Density", _frame_table(obj.density().to_frame(), f"The skewed-t density of {obj.skewt.index[-1]}")), *_provenance(obj)]
 
     @register_view(FittedTargetedPredictors)
     def _(obj: FittedTargetedPredictors) -> list[Section]:

@@ -211,6 +211,14 @@ def realign(data: Dataset) -> Dataset:
 # nowcast densities
 
 
+def density_provenance(model: Any, source: str, coverage: float, **more: Any) -> Any:
+    """A nowcast density's provenance: its model's, with the density (how its spread was made, the coverage)."""
+    from ._capture import derived_provenance
+
+    density = {k: v for k, v in {"source": source, "coverage": coverage, **more}.items() if v is not None}
+    return derived_provenance(getattr(model, "provenance", None), density=density)
+
+
 @dataclass(frozen=True, eq=False)
 class NowcastDensity:
     """A nowcast with its standard error: a normal density for each period, its interval, and scores against outturns.
@@ -227,6 +235,7 @@ class NowcastDensity:
     se: pd.Series
     coverage: float = 0.9
     source: str = ""  # how the standard error was computed
+    provenance: Any = field(default=None, repr=False)  # the model's, with how the density was made
 
     level = deprecated_alias("coverage", "level", since="0.1.0a23", why="level is its old name")
 
@@ -238,7 +247,7 @@ class NowcastDensity:
 
     def __post_init__(self) -> None:
         if not 0 < self.coverage < 1:
-            raise SpecificationError(f"level is a probability between 0 and 1, e.g. 0.9 for 90%; got {self.coverage}")
+            raise SpecificationError(f"coverage is a probability between 0 and 1, e.g. 0.9 for 90%; got {self.coverage}")
 
     @renamed_arguments(level="coverage")
     def interval(self, coverage: float | None = None) -> pd.DataFrame:
@@ -472,7 +481,8 @@ class FittedBridge:
             variance = variance + np.einsum("ij,jk,ik->i", grads, cov, grads)
         source = (f"the equation's forecast error, and {len(cells)} missing indicator month(s) filled by AR({self.spec.fill_lags}) "
                   "forecasts (delta method)") if cells else "the equation's forecast error (no months filled)"
-        return NowcastDensity(self._label(), point.rename(self._label()), np.sqrt(variance).rename("se"), coverage, source)
+        return NowcastDensity(self._label(), point.rename(self._label()), np.sqrt(variance).rename("se"), coverage, source,
+                              density_provenance(self, source, coverage))
 
     def summary(self) -> Table:
         table = self.equation.summary()
@@ -767,8 +777,9 @@ class FittedDynamicFactor(BackendResult):
         var = var[:, j, j] if var.ndim == 3 else (var[:, j] if var.ndim == 2 else var)
         frame = pd.DataFrame({"forecast": mean[variable].to_numpy(), "se": np.sqrt(np.clip(var, 0.0, None))}, index=mean.index)
         frame = self._after(variable, frame)
-        return NowcastDensity(variable, frame["forecast"].rename(variable), frame["se"],
-                              coverage, "the Kalman smoother's prediction variance (statsmodels), parameters taken as known")
+        source = "the Kalman smoother's prediction variance (statsmodels), parameters taken as known"
+        return NowcastDensity(variable, frame["forecast"].rename(variable), frame["se"], coverage, source,
+                              density_provenance(self, source, coverage))
 
     def update(self, low: Dataset | None, high: Dataset) -> FittedDynamicFactor:
         """The same model (parameters unchanged) on newer data: for nowcasts as new figures arrive, and for news."""

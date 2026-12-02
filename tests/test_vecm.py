@@ -148,3 +148,30 @@ def test_phillips_ouliaris_by_hand_and_against_arch():
     # arch 9.0 changed the automatic bandwidth, so the details say which arch computed the test
     assert zt.details["arch version"] == arch.__version__ and ours.details["bandwidth"] == pytest.approx(ref.bandwidth)
     assert not data.test("phillips_ouliaris", "y, w").reject()  # independent random walks
+
+
+@pytest.mark.parametrize("rank, deterministic", [(1, "co"), (2, "ci"), (2, "colo")])
+def test_params_with_the_covariance(rank, deterministic):
+    """Alpha, the short run and the deterministic terms with statsmodels' covariance (the summary's standard errors);
+    the cointegrating vectors' free rows with Lutkepohl's (p. 297), equal to statsmodels' standard errors at rank 1."""
+    rng = np.random.default_rng(3)
+    T = 300
+    trend = np.cumsum(rng.normal(size=T))
+    frame = pd.DataFrame({"a": trend + rng.normal(scale=0.5, size=T), "b": 0.8 * trend + rng.normal(scale=0.5, size=T),
+                          "c": -trend + rng.normal(scale=0.5, size=T), "d": np.cumsum(rng.normal(size=T))},
+                         index=pd.period_range("1950Q1", periods=T, freq="Q", name="time"))
+    fit = VECM(list(frame), lags=2, rank=rank, deterministic=deterministic).fit(Dataset.from_frame(frame))
+    ref = SMVECM(frame.to_numpy(), k_ar_diff=2, coint_rank=rank, deterministic=deterministic).fit()
+    p = fit.params
+    assert len(set(p.names)) == len(p.names) and p.cov.shape == (len(p.names),) * 2
+    assert np.allclose(p.cov, p.cov.T) and np.linalg.eigvalsh(p.cov).min() > -1e-12
+    se = dict(zip(p.names, p.se))
+    assert p["dc: ce1"] == pytest.approx(ref.alpha[2, 0]) and se["dc: ce1"] == pytest.approx(ref.stderr_alpha[2, 0])
+    assert p["db: da[-2]"] == pytest.approx(ref.gamma[1, 4]) and se["db: da[-2]"] == pytest.approx(ref.stderr_gamma[1, 4])
+    assert p[f"ce{rank}: d"] == pytest.approx(ref.beta[3, rank - 1])
+    if deterministic == "colo":
+        assert p["dd: const"] == pytest.approx(ref.det_coef[3, 0]) and p["dd: lin_trend"] == pytest.approx(ref.det_coef[3, 1])
+    if deterministic == "ci":
+        assert p["ce1: const"] == pytest.approx(ref.det_coef_coint[0, 0])
+    if rank == 1:
+        assert se["ce1: c"] == pytest.approx(ref.stderr_beta[2, 0])

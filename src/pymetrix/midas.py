@@ -306,9 +306,11 @@ class FittedMIDAS:
         shocks = self.stats["se_regression"] ** 2 * np.sum(weights**2, axis=1)
         se = np.sqrt(parameters + shocks)
         kind = "least squares' prediction variance" if self.spec.weights == "unrestricted" and not self.spec.ar else "delta method"
+        from .nowcast import density_provenance
+
+        source = f"residual variance and the coefficients' uncertainty ({kind})"
         return NowcastDensity(target, pd.Series(out, index=periods, name=f"{target} (MIDAS)")[ok],
-                              pd.Series(se, index=periods, name="se")[ok], coverage,
-                              f"residual variance and the coefficients' uncertainty ({kind})")
+                              pd.Series(se, index=periods, name="se")[ok], coverage, source, density_provenance(self, source, coverage))
 
     def summary(self) -> Table:
         p = self.params
