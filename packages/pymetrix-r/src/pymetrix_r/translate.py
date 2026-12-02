@@ -1134,6 +1134,9 @@ class Translator:
         cov = self._cov(vcov, model.value)
         if m.kind != "lm":
             raise Gap(f"coeftest() with a sandwich covariance of a {m.kind} model is not translated")
+        if cov.cov == "hac" and not any(f.var == m.data and f.time for f in self.frames.values()):
+            raise Gap("NeweyWest() on data without a time axis (R orders by row) is not translated: pymetrix's HAC "
+                      "covariance needs a time series; read the data with ts() or a date column")
         if cov.note:
             notes.append(cov.note)
         label = {"white": "hc1", "hc0": "hc0", "hc2": "hc2", "hc3": "hc3", "hac": "hac", "classic": "classic"}
@@ -1222,8 +1225,7 @@ class Translator:
             lags = int(float(order.value)) if order is not None and order.kind == "num" else 1
             opts["lags"] = lags
             test = "breusch_godfrey"
-            notes.append("bgtest's chi-squared (LM) form; its missing first residuals are set to 0, as bgtest's fill = 0 "
-                         "(check pymetrix's convention in the result's notes)")
+            notes.append("bgtest's chi-squared (LM) form, the first lagged residuals set to 0 as bgtest's fill = 0")
         out = self.name(name or f"{model.value}_{'bp' if fn == 'bptest' else 'bg'}", "test", notes)
         self.objects[name or out] = out
         args = [Arg("name", test, "pos")] + ([Arg("opts", opts, "varkw")] if opts else [])

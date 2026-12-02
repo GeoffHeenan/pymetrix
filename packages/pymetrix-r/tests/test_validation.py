@@ -218,3 +218,20 @@ def test_var_irf_and_fevd_equal_statsmodels(macro: dict) -> None:
             column = shares[f"{variable}: {shock}"]  # by horizon (1 = the impact period), some horizons shown
             horizons = np.asarray(column.index, dtype=int)
             np.testing.assert_allclose(column.to_numpy() / 100, decomp[i, horizons - 1, j], rtol=1e-8)
+
+
+def test_neweywest_and_bgtest() -> None:
+    """NeweyWest(m, lag = 3, prewhite = FALSE) (Bartlett weights, adjust = FALSE): statsmodels' HAC with maxlags=3 and
+    no small-sample correction; bgtest(m, order = 2) (residual lags filled with 0): statsmodels'
+    acorr_breusch_godfrey, which fills them the same way."""
+    from statsmodels.stats.diagnostic import acorr_breusch_godfrey
+
+    script = ('library(sandwich)\nlibrary(lmtest)\nd <- read.csv("macro.csv")\nq <- ts(d, start = c(1990, 1), frequency = 4)\n'
+              "m <- lm(growth ~ inflation, data = d)\nnw <- coeftest(m, vcov = NeweyWest(m, lag = 3, prewhite = FALSE))\n"
+              "bg <- bgtest(m, order = 2)\n")
+    objects = translate_r(script, DATA).run()["session"].objects
+    d = pd.read_csv(FIXTURES / "macro.csv")
+    ref = smf.ols("growth ~ inflation", d).fit(cov_type="HAC", cov_kwds={"maxlags": 3, "use_correction": False})
+    _check(objects["nw"], ref)
+    lm, p, _, _ = acorr_breusch_godfrey(smf.ols("growth ~ inflation", d).fit(), nlags=2)
+    assert objects["bg"].statistic == pytest.approx(lm, rel=1e-8)

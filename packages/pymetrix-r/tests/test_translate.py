@@ -123,8 +123,6 @@ HEAD = 'library(dplyr)\nd <- read.csv("wages.csv")\n'
      'm = Equation("wage ~ educ + exper + educ*exper").fit(d, weights="educ", where="female == 1")'),
     ('m <- glm(union ~ educ, family = binomial(link = "probit"), data = d)',
      'm = Equation("union ~ educ", family=Probit()).fit(d, method=ML())'),
-    ("m <- lm(wage ~ educ, data = d)\nm2 <- coeftest(m, vcov = NeweyWest(m, lag = 3, prewhite = FALSE))",
-     'm2 = Equation("wage ~ educ").fit(d, method=OLS(cov="hac", hac_lags=3, hac_correction=False))'),
 ])
 def test_constructs(line: str, python: str) -> None:
     row = last(HEAD + line + "\n")
@@ -148,11 +146,18 @@ def test_constructs(line: str, python: str) -> None:
     ("install.packages('fixest')", LEFT, "R's setup"),
     ("m <- lm(wage ~ educ, data = d)\ncoeftest(m, vcov = NeweyWest(m))", LEFT, "automatic bandwidth"),
     ("d2 <- d %>% filter(educ > 12) %>% mutate(m = mean(wage))", LEFT, "after a filter"),
+    ("m <- lm(wage ~ educ, data = d)\ncoeftest(m, vcov = NeweyWest(m, lag = 3, prewhite = FALSE))", LEFT, "time axis"),
 ])
 def test_what_is_not_translated_says_why(line: str, status: str, words: str) -> None:
     row = last(HEAD + line + "\n")
     assert row.status == status
     assert words in row.reason
+
+
+def test_neweywest_on_a_time_series() -> None:
+    text = ('m <- read.csv("macro.csv")\nq <- ts(m, start = c(1990, 1), frequency = 4)\nf <- lm(growth ~ inflation, data = m)\n'
+            "nw <- coeftest(f, vcov = NeweyWest(f, lag = 3, prewhite = FALSE))\n")
+    assert last(text).python == 'nw = Equation("growth ~ inflation").fit(m, method=OLS(cov="hac", hac_lags=3, hac_correction=False))'
 
 
 def test_r_defaults_that_differ_are_notes() -> None:
