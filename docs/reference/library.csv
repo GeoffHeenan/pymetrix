@@ -20,6 +20,9 @@ linearmodels,linearmodels.panel.BetweenOLS,Between (estimation methods),
 linearmodels,linearmodels.panel.FamaMacBeth,FamaMacBeth (estimation methods),
 linearmodels,linearmodels.panel.FirstDifferenceOLS,FirstDifference (estimation methods),
 linearmodels,linearmodels.panel.RandomEffects,RandomEffects (estimation methods),
+scipy,scipy.cluster.hierarchy.dendrogram,SurveillanceHeatmap (dendrogram),
+scipy,scipy.cluster.hierarchy.leaves_list,and 1 internal helper,heatmap._cluster_order
+scipy,scipy.cluster.hierarchy.linkage,and 1 internal helper,heatmap._cluster_order
 scipy,scipy.integrate.quad,and 2 internal helpers,estimation.timeseries.negative_share; growth_at_risk.skewt_shortfall
 scipy,scipy.interpolate.BSpline.design_matrix,and 1 internal helper,smooth_lp.spline_basis
 scipy,scipy.io.loadmat,DynareModel (mode_file); and 1 internal helper,models.dynare.read_mat_data
@@ -39,6 +42,8 @@ scipy,scipy.sparse.identity,and 1 internal helper,mfbvar._draw_states
 scipy,scipy.sparse.kron,and 1 internal helper,mfbvar._draw_states
 scipy,scipy.sparse.linalg.splu,and 1 internal helper,models.perfect_foresight._factorise
 scipy,scipy.sparse.linalg.spsolve,and 1 internal helper,filters.hp_trend
+scipy,scipy.spatial.distance.cdist,and 1 internal helper,clusters.silhouette_samples
+scipy,scipy.spatial.distance.squareform,and 1 internal helper,heatmap._cluster_order
 scipy,scipy.special.erf,and 1 internal helper,expr.functions.numeric
 scipy,scipy.special.erfc,and 1 internal helper,expr.functions.numeric
 scipy,scipy.special.expit,Logit (mean); and 4 internal helpers,clogit_effects._panel.change; clogit_effects._panel.effects; estimation.limited._zip.mean; estimation.ml._score_hessian

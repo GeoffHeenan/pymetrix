@@ -149,7 +149,7 @@ ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estim
          "run-a-forecast-round", "save-and-share-a-project", "cointegration-in-a-short-sample", "seasonally-adjust-a-series",
          "bring-in-an-eviews-model", "run-a-script-in-the-app", "make-a-report", "check-a-forecasts-record",
          "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program",
-         "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives"]
+         "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives", "make-a-surveillance-heatmap"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -624,6 +624,54 @@ def test_estimate_the_effect_of_a_policy_change(ran):
     assert round(data["infl"].loc[:"2020Q4"].mean(), 2) == 1.98 and "averages 1.98" in text
 
 
+def test_make_a_surveillance_heatmap(ran):
+    """The numbers the page quotes; the ranks against the formula function, the composite by hand, the clusters against
+    scikit-learn where it is installed."""
+    import importlib.util
+
+    text = _flat(PAGES["make-a-surveillance-heatmap"].text)
+    s = ran["make-a-surveillance-heatmap"]
+    choice, regimes, heatmap, monthly, z = s["choice"], s["regimes"], s["heatmap"], s["monthly"], s["z"]
+    t = choice.to_frame()
+    assert (round(t.loc[2, "silhouette"], 3), round(t.loc[3, "silhouette"], 3)) == (0.281, 0.223) and choice.best == 2
+    assert (round(t.loc[3, "fall in within SS"]), round(t.loc[4, "fall in within SS"])) == (140, 85)
+    assert "silhouette 0.281 at k = 2, 0.223 at 3; within SS falls 140, then 85" in text
+    assert list(regimes.sizes) == [148, 73, 81] and regimes.dropped == ("2000-01",) and "148, 73 and 81 months" in text
+    c = regimes.centres.round(1)
+    assert (c.loc[2, "gip"], c.loc[2, "gr"], c.loc[2, "pmi"], c.loc[3, "gip"], c.loc[3, "gr"], c.loc[3, "pmi"]) == (16.0, 10.4, 52.1, -3.1, -1.4, 46.6)
+    assert list(regimes.labels.loc["2025-02":]) == [3, 3] and round(regimes.mean_silhouette, 3) == 0.223
+    latest = heatmap.latest
+    assert (round(latest.loc["gr", "normalised"], 1), round(latest.loc["gr", "value"], 1), round(latest.loc["pmi", "normalised"], 1),
+            round(latest.loc["Composite", "normalised"], 1)) == (93.3, -9.8, 83.3, 64.7)
+    assert latest.loc["gy", "date"] == "2024-12" and round(latest.loc["gy", "normalised"], 1) == 5.0
+    assert "retail 93.3 (growth -9.8), PMI 83.3, composite 64.7; GDP 5.0 in 2024Q4" in text
+    # by hand: the flipped percentile rank is 100 - movpctrank over 60 months; 56 of the 60 were higher
+    assert latest.loc["gr", "normalised"] == pytest.approx(100 - monthly.eval("movpctrank(gr, 60)").iloc[-1], abs=1e-12)
+    window = monthly.frame["gr"].iloc[-60:]
+    assert (window > window.iloc[-1]).sum() == 56 and "lower than in 56 of the 60 months" in text
+    # the composite: the average of the three groups' averages
+    h = heatmap.history
+    groups = pd.concat([h["activity (average)"], h["labour (average)"], h["surveys (average)"]], axis=1).mean(axis=1)
+    np.testing.assert_allclose(h["Composite"].to_numpy(), groups.to_numpy(), equal_nan=True)
+    shown = heatmap.values.loc["Composite"]
+    assert round(shown.max(), 1) == 92.2 and str(shown.idxmax()) == "2023-12" and "92.2, in December 2023" in text
+    assert list(heatmap.values.index)[1:4] == ["gr", "gip", "gy"]  # clustered within the activity group
+    assert heatmap.values.loc["gy", pd.Period("2025-01", "M"):].isna().all()  # hatched: GDP ends in 2024Q4
+    assert heatmap.bands.loc["clusters"].equals(regimes.labels.reindex(heatmap.values.columns).astype(float).rename("clusters"))
+    pd.testing.assert_frame_equal(s["again"].values, heatmap.values)
+    assert round(float(z["gr"].iloc[-1]), 2) == -1.94 and "-1.94 against the 2010s" in text
+    assert "background:" in (s["__folder__"] / "surveillance.html").read_text(encoding="utf-8")
+    if importlib.util.find_spec("sklearn") is not None:
+        from sklearn.cluster import KMeans
+        from sklearn.metrics import silhouette_score
+
+        f = monthly.frame[["gip", "gr", "gemp", "pmi"]].dropna()
+        X = ((f - f.mean()) / f.std()).to_numpy()
+        sk = KMeans(3, n_init=10, random_state=0).fit(X)
+        assert (pd.crosstab(regimes.labels.to_numpy(), sk.labels_) > 0).sum(axis=1).eq(1).all()
+        assert abs(silhouette_score(X, regimes.labels.to_numpy()) - regimes.mean_silhouette) < 1e-10
+
+
 def test_check_whether_a_result_survives(ran):
     """The grid's numbers as the page quotes them; each cell against its VAR fitted directly; the shares by hand."""
     from pymetrix import VAR, Cholesky
@@ -951,6 +999,22 @@ STEPS = {
                                  "Inputs whose effect decays": 'pulse("2021Q1")', "Disturbance order (p, d, q)": "1, 0, 0",
                                  "Save as": "tf"}, {}),
         ("Forecast", {"Estimated model": "tf", "Forecast start": "2025Q1", "Forecast end": "2026Q4", "Save as": "fc"}, {}),
+    ],
+    "make-a-surveillance-heatmap": [
+        ("LoadExample", {"Example dataset": "sample_macro", "Save as": "data"}, {}),
+        ("LoadExample", {"Example dataset": "sample_monthly", "Save as": "monthly"}, {}),
+        ("DeriveSeries", {"Data": "data", "New series name": "gy", "Formula": "400*dlog(y)"}, {}),
+        ("DeriveSeries", {"Data": "monthly", "New series name": "gr", "Formula": "1200*dlog(retail)"}, {}),
+        ("DeriveSeries", {"Data": "monthly", "New series name": "gip", "Formula": "1200*dlog(ip)"}, {}),
+        ("DeriveSeries", {"Data": "monthly", "New series name": "gemp", "Formula": "1200*dlog(emp)"}, {}),
+        ("ChooseKMeansClusters", {"Series": "gip, gr, gemp, pmi", "Data": "monthly", "Most clusters": "6", "Save as": "choice"}, {}),
+        ("FitKMeans", {"Series": "gip, gr, gemp, pmi", "Data": "monthly", "Number of clusters": "3", "Save as": "regimes"}, {}),
+        ("MakeSurveillanceHeatmap", {"Indicators": "gip, gr, gy, gemp, pmi", "Data": "monthly", "Data of another frequency": "data",
+                                     "Colour by": "Percentile rank (0 to 100)", "Window (periods)": "60",
+                                     "Higher is better for": "gip, gr, gy, gemp, pmi",
+                                     "Groups of indicators": "activity: gip gr gy; labour: gemp; surveys: pmi",
+                                     "Order of rows": "By clustering", "Show the last (periods)": "36",
+                                     "K-means clusters as a band": "regimes", "Save as": "heatmap"}, {}),
     ],
     "check-whether-a-result-survives": [
         EXAMPLE,

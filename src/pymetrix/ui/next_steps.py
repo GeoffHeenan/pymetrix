@@ -107,6 +107,9 @@ NEXT_PAGES: dict[str, tuple[str, ...]] = {
     "Solution": ("run-a-forecast-round", "solve-a-large-backward-looking-model"),
     "ForecastRound": ("run-a-forecast-round",),
     "Backtest": ("check-a-forecasts-record",),
+    "SurveillanceHeatmap": ("make-a-surveillance-heatmap",),
+    "KMeansClusters": ("make-a-surveillance-heatmap",),
+    "KMeansChoice": ("make-a-surveillance-heatmap",),
 }
 
 

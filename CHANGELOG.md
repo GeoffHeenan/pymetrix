@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+### Time series and macro
+
+- **Where a value stands in its window, in formulas.** `movzscore(x, n)`, `movrzscore(x, n)` (median and scaled MAD),
+  `movpctrank(x, n)` (0 to 100, the value itself counted, ties sharing their average rank) and `movquantile(x, n, q)`;
+  `expzscore`, `exprzscore` and `exppctrank` over every period up to t. Compiled and interpreted alike, missing as the
+  other moving functions are; equal to pandas' rolling and expanding computations to 1e-12.
+- **Surveillance heatmaps (`surveillance_heatmap`, `SurveillanceSpec`, `pymetrix.heatmap.normalise`).** Indicators
+  down the side, dates across, each reading coloured by its z-score, robust z-score, percentile rank, level or gap
+  from a trend (HP, Hamilton or a trailing mean), over a rolling window, every period up to the date, or a fixed
+  reference span. Per-series flips (`higher_is_worse`), thresholds, groups with average rows and a composite (equal,
+  or weighted by the first principal component), rows ordered by group or by hierarchical clustering (with a
+  dendrogram), mixed frequencies on one calendar (repeated, once, or from release), `span` and `last`, a latest
+  snapshot with changes over 3, 6 and 12 periods, and regime bands above the dates. The spec is kept:
+  `spec.draw(newer)` draws the same heatmap on new data.
+- **K-means cluster analysis (`kmeans`, `kmeans_k`).** Lloyd's algorithm from greedy k-means++ starts, the best of
+  `starts`, seeded; dates into regimes or series by their standardised paths; labels, centres (standardised and in
+  units, and as a heatmap), within-cluster sums of squares, sizes and silhouettes; the elbow and silhouette by k. The
+  same partition and sum of squares as scikit-learn's `KMeans`, and the same silhouette to 1e-10.
+- **The `Heatmap` layer** takes `hatch` (missing cells), `thresholds` (colour by bands), `separators` (lines between
+  groups), `date_format` (dates thinned to about twelve labels) and `bands` (regimes above the cells), in the figure,
+  its saved form and its matplotlib code.
+
+### App and dialogs
+
+- **Surveillance heatmaps and clusters in the app.** Data → Statistics → Surveillance heatmap…, Estimate → Clusters →
+  K-means clusters… and Number of clusters (k-means)…, each recording its API call (the heatmap its
+  `SurveillanceSpec`, so File → Refresh data… draws it again on the new figures), with Next ▸ Surveillance heatmap
+  with these clusters…, display names, icons and two help topics.
+- **Reports colour heatmap tables.** A table's cells may carry colours (`Table.fills`); Excel reports fill the cells,
+  Word reports shade them, HTML reports colour them, and saved results keep them.
+- **How do I… page 19:** make a surveillance heatmap (groups, flips, percentile ranks over a rolling window, the latest
+  snapshot, clustered rows and k-means regime bands).
+
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)
 
 ### Changed results

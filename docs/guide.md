@@ -452,6 +452,19 @@ models.
 data = data.derive(trend="cmovavg(y, 9)", record="cummax(y)", running_mean="cumavg(dlog(p))")
 ```
 
+**Where a value stands in its window**: `movzscore(x, n)` is (x - mean) / standard deviation over the last n periods,
+`movrzscore(x, n)` the robust form, (x - median) / (1.4826 × the median absolute deviation), `movpctrank(x, n)` the
+percentile rank of x among the n values of its window, itself included (100/n for the smallest, 100 for the largest;
+tied values share the average of their ranks, 100 (below + (equal + 1) / 2) / n), and `movquantile(x, n, q)` the q
+quantile of the window (linear interpolation, as pandas and numpy). They are missing as the other moving functions
+are, and a constant window's z-score is missing rather than infinite. `expzscore(x)`, `exprzscore(x)` and
+`exppctrank(x)` use every period up to t (data only). Against a fixed reference span,
+`pymetrix.heatmap.normalise(data, series, "pctrank", reference=("2010", "2019"))`.
+
+```python
+data = data.derive(stress="movpctrank(spread, 60)", surprise="movrzscore(dlog(ip), 36)", p90="movquantile(gr, 120, 0.9)")
+```
+
 **Conditions** give 1 where they hold and 0 where they don't:
 - comparisons: `<`, `<=`, `>`, `>=`, `==` and `!=`;
 - joined with `and`, `or` and `not`;
@@ -1615,6 +1628,62 @@ Known gaps: [Nowcasting](known-gaps.md#nowcasting).
 and in the same menu the data tools: **Ragged edge…**, **Data as known on a day…**, **Fill the ragged edge…**
 (`known.fill_edge(lags=2)`), **Realign the ragged edge…** (`known.realign()`), **Combine nowcasts…**
 (`nowcast.combine(...)` of bridge and dynamic factor models' nowcasts), **Nowcast backtest by release day…** and **Track a nowcast…**.
+
+## Surveillance heatmaps and clusters
+
+`surveillance_heatmap` draws many indicators at once, the way central banks' and the IMF's surveillance charts do:
+the indicators down the side, the dates across, each cell coloured by how unusual the reading is
+(Data → Statistics → Surveillance heatmap…).
+
+```python
+from pymetrix import Dataset, SurveillanceSpec, kmeans, kmeans_k, surveillance_heatmap
+
+data = Dataset.example("sample_macro").derive(gy="400*dlog(y)")
+monthly = Dataset.example("sample_monthly").derive(gr="1200*dlog(retail)", gip="1200*dlog(ip)", gemp="1200*dlog(emp)")
+regimes = kmeans(monthly, ["gip", "gr", "gemp", "pmi"], k=3)
+hm = surveillance_heatmap([monthly, data], ["gip", "gr", "gy", "gemp", "pmi"], normalise="pctrank", window=60,
+                          higher_is_worse=False, groups={"activity": ["gip", "gr", "gy"], "labour": ["gemp"], "surveys": ["pmi"]},
+                          order="cluster", last=36, regimes=regimes)
+hm.plot(); hm.latest_table(); hm.dendrogram()
+```
+
+- **How unusual** (`normalise`): `"zscore"`, `"robust_zscore"` (median and scaled MAD), `"pctrank"` (0 to 100),
+  `"level"`, or `"gap"` from a trend (`gap_filter`: the HP filter, Hamilton's, or a trailing mean over `window`).
+  Over a trailing `window` of periods (the formula functions' numbers: `movzscore`, `movrzscore`, `movpctrank`),
+  every period up to each date (`window=None`: `expzscore`...), or a fixed `reference=(first, last)` span, where a
+  percentile rank is the mean of the strict and weak ranks (scipy's `percentileofscore(kind="mean")`). Each series is
+  normalised over its whole history before `span` and `last` cut the dates shown.
+- **Colour means worse**: `higher_is_worse` (True, a list of the series where it is, or `{"gy": False}`) flips the
+  others: a z-score or gap changes sign, a rank p becomes 100 - p. `thresholds=(10, 25, 75, 90)` colours by bands;
+  otherwise a diverging scale centred on 50 (ranks) or 0 (z-scores, clipped at ±3, and gaps). Missing cells are
+  hatched.
+- **Groups**: an ordered mapping adds each group's average row and a composite: the average of the groups
+  (`composite="equal"`) or weighted by the first principal component's loadings on the normalised series (`"pca"`,
+  `PCA(...)`'s pc1 scaled to add up to one; a period's weights rescaled over the series observed then).
+- **Order**: as given, by group, or by clustering (`order="cluster"`: average linkage on 1 - correlation over the
+  dates shown, scipy's leaves order; within each group when there are groups), with `dendrogram()`.
+- **Mixed frequencies**: several datasets on one calendar (`frequency`, default the highest): a lower-frequency series
+  is repeated through its period (`fill="repeat"`), shown in its last only (`"once"`), or from its release, by its
+  `release_lag`, until the next (`"latest"`); `window` counts calendar periods, converted to each series' own; a
+  higher-frequency series is converted down with `Dataset.to_freq`.
+- **Latest**: `latest` and `latest_table()` give each row's latest reading, its date, normalised value and the change
+  over `changes` periods (3, 6 and 12), and `latest_plot()` the one-column heatmap.
+- **Regimes** above the dates: a `kmeans` result, any series (a recession dummy, an MS-VAR's most likely regime), the
+  name of a series in the data, or a mapping of band names to them.
+- **The spec is kept**: `SurveillanceSpec(series, ...)` holds every setting, `spec.draw(data)` draws it, and
+  `hm.redraw(newer)` draws the same heatmap on refreshed data; the dialog records the spec, so File → Refresh data…
+  and replaying the project draw it again.
+- **Reports**: tables carry each cell's colour (`Table.fills`), which Excel (filled cells), Word (shaded cells) and
+  HTML reports keep; the heatmap itself goes in as a picture.
+
+`kmeans(data, series, k=3, standardize=True, starts=10, seed=0, max_iter=300, by="observations")` clusters the
+dates into regimes (`by="series"`: the series by their standardised paths) with Lloyd's algorithm from greedy
+k-means++ starts, the best of `starts` kept; dates with a missing value are dropped (`missing="drop"`, listed in
+`dropped`) or refused. The result has `labels` (1 to k, in order of first appearance), `centroids` (standardised;
+`centroid_plot()`), `centres` (in the series' units), `within`, `inertia`, `sizes`, `silhouette` and
+`mean_silhouette`. `kmeans_k(data, series, k=range(2, 9))` gives the elbow and silhouette table and chart, and
+`best`, the k with the highest silhouette (Estimate → Clusters → K-means clusters… and Number of clusters
+(k-means)…).
 
 ## Seasonal adjustment
 
