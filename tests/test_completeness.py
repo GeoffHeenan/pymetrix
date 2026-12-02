@@ -387,7 +387,7 @@ def fields_without_help() -> list[str]:
 
 def _complete_install() -> bool:
     """The bundled plugins are importable, so every allow-listed name should exist."""
-    return all(importlib.util.find_spec(p) is not None for p in ("pymetrix_finance", "PySide6"))
+    return all(importlib.util.find_spec(p) is not None for p in ("pymetrix_finance", "pymetrix_ha", "PySide6"))
 
 
 def _check(what: str, missing: set[str], allowed: dict[str, str], known: set[str], capsys) -> None:

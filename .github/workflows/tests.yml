@@ -61,7 +61,8 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
       # the tests marked slow run in the release and slow scopes (tests/conftest.py reads this)
-      PYMETRIX_SLOW: ${{ (needs.scope.outputs.scope == 'release' || needs.scope.outputs.scope == 'slow') && '1' || '0' }}
+      # (empty otherwise, not "0": older tests skip unless the variable is set to anything at all)
+      PYMETRIX_SLOW: ${{ (needs.scope.outputs.scope == 'release' || needs.scope.outputs.scope == 'slow') && '1' || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
