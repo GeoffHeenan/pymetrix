@@ -72,8 +72,13 @@ class HASteadyState:
         return Table(["value", "role", "target", "residual"], rows, index=index, title=f"Steady state: {self.model.name}",
                      notes=notes, index_name="aggregate")
 
-    def to_frame(self) -> Any:
-        return self.table().to_frame()
+    def to_frame(self, view: str | None = None) -> Any:
+        """The steady state's table as a DataFrame, or one of its views by name (``to_frame("Distribution")``)."""
+        if view is None:
+            return self.table().to_frame()
+        from pymetrix.extension import views_frame
+
+        return views_frame(self, view)
 
     def _het(self, block: str | None) -> str:
         names = [str(b.name) for b in het_blocks(self.model.blocks)]

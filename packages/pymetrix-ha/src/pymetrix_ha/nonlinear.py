@@ -53,6 +53,27 @@ class HATransition(Solution):
             frame[c] = frame[c] - (self.steady_values or {}).get(c, 0.0)
         return Dataset.from_frame(frame)
 
+    def plot_paths(self, variables: list[str] | None = None, periods: int = 40) -> Any:
+        """A panel per variable (the shocks and the main aggregates, by default): the path as a deviation from the
+        steady state, with the linear transition dashed beside a nonlinear one, over the first ``periods``."""
+        from pymetrix.figures import Figure, Line, Panel, Rule
+
+        dev = self.deviations().frame.iloc[: int(periods) + 1]
+        lin = self.linear.deviations().frame.iloc[: int(periods) + 1] if self.linear is not None else None
+        if variables is None:
+            shocks = list((self.provenance.spec or {}).get("shock_paths", {})) if self.provenance is not None else []
+            main = [v for v in ("Y", "C", "K", "pi", "r", "w", "N", "A", "B") if v in dev.columns and v not in shocks]
+            variables = [v for v in shocks if v in dev.columns][:2] + main
+            variables = variables[:6] or list(dev.columns[:6])
+        panels = []
+        for v in variables:
+            layers = [Line(dev[v], "nonlinear" if self.nonlinear else "linear")]
+            if lin is not None and v in lin.columns:
+                layers.append(Line(lin[v], "linear", style="--"))
+            panels.append(Panel((*layers, Rule(0.0)), title=v, legend=not panels))
+        kind = "Nonlinear and linear transitions" if self.linear is not None else "Transition"
+        return Figure(tuple(panels), title=f"{kind}: deviations from the steady state", columns=2 if len(panels) > 1 else 1)
+
     @classmethod
     def build(cls, model: Any, steady: Any, paths: dict[str, np.ndarray], lin: Any, nonlin: Any,
               errors: list[dict[str, float]], calls: dict[str, Any], seconds: float, start: str,

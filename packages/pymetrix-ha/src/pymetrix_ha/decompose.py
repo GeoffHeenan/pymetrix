@@ -82,9 +82,13 @@ class HADecomposition:
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         """The parts and the total, a row per horizon (``view="relative"``: each group's response as a percentage of
-        its own steady state)."""
+        its own steady state; any other view by name, as the app's tabs show it)."""
         if view is not None and view.lower() == "relative":
             return self.relative()
+        if view is not None:
+            from pymetrix.extension import views_frame
+
+            return views_frame(self, view)
         frame = self.parts.copy()
         frame["total"] = self.total
         return frame
