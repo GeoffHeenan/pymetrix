@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-251 checks of 197 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
+252 checks of 198 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -49,6 +49,7 @@ Each row is one test that checks an estimator or function against something outs
 | `combine_forecasts` | hand calculation | combination weights and forecasts | 1e-9 | `tests/test_forecast_evaluation.py::test_combination_weights_by_hand` |  |
 | `compare` | statsmodels compare_lr_test | likelihood-ratio statistic, df and p-value | 1e-10 (p 1e-8) | `tests/test_crosschecks.py::test_likelihood_ratio_test` |  |
 | `compare_solutions` | none | collects solutions side by side: checked only against the solutions given (tests/test_sweeps.py) |  |  |  |
+| `ComponentBridge` | closed form (the Fisher ideal quantity index, computed by hand) | chained aggregate growth with deflators | 1e-12 | `tests/test_nowcast_components.py::test_chained_with_deflators` |  |
 | `conditional_logit` | statsmodels ConditionalLogit | coefficients and standard errors | 1e-6 | `tests/test_conditional_logit.py::test_panel_against_statsmodels` |  |
 | `conformal` | MAPIE | intervals | 1e-10 | `tests/test_conformal.py::test_against_mapie` | ml; test only: mapie |
 | `conformal` | hand calculation | intervals | 1e-12 | `tests/test_conformal.py::test_split_conformal_by_hand` |  |

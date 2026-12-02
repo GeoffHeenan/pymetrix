@@ -40,6 +40,7 @@ cointegrating_regression,"arch DynamicOLS, FullyModifiedOLS, CanonicalCointegrat
 combine_forecasts,hand calculation,combination weights and forecasts,1e-9,tests/test_forecast_evaluation.py::test_combination_weights_by_hand,
 compare,statsmodels compare_lr_test,"likelihood-ratio statistic, df and p-value",1e-10 (p 1e-8),tests/test_crosschecks.py::test_likelihood_ratio_test,
 compare_solutions,none,collects solutions side by side: checked only against the solutions given (tests/test_sweeps.py),,,
+ComponentBridge,"closed form (the Fisher ideal quantity index, computed by hand)",chained aggregate growth with deflators,1e-12,tests/test_nowcast_components.py::test_chained_with_deflators,
 conditional_logit,statsmodels ConditionalLogit,coefficients and standard errors,1e-6,tests/test_conditional_logit.py::test_panel_against_statsmodels,
 conformal,MAPIE,intervals,1e-10,tests/test_conformal.py::test_against_mapie,ml; test only: mapie
 conformal,hand calculation,intervals,1e-12,tests/test_conformal.py::test_split_conformal_by_hand,

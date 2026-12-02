@@ -137,6 +137,8 @@ def test_chained_and_shares_agree_exactly_for_simple_growth_without_deflators(da
                                rtol=0, atol=1e-12)
 
 
+@pytest.mark.reference("ComponentBridge", ref="closed form (the Fisher ideal quantity index, computed by hand)",
+                       what="chained aggregate growth with deflators", tol="1e-12")
 def test_chained_with_deflators(data):
     q, m = data
     t = np.arange(len(q.frame))
