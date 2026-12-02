@@ -689,9 +689,11 @@ an audit of the nowcasting workflow against central-bank practice):
   the numbers) is recorded for every result estimated from data, and for tests on data; backtests, combinations,
   rolling and recursive fits and quantile processes gather their fits' (a report's appendix gives a backtest's origins
   and the estimation samples of its first and last re-estimates). A rolling fit's data fingerprint is left blank (no
-  one window holds every row); a recursive fit's is its last window's. Results computed
-  from a model alone (impulse responses, decompositions, OccBin paths, sweeps, optimal policy) have none: they depend
-  on the model, not on data.
+  one window holds every row); a recursive fit's is its last window's. Bands made from an estimate (bootstrapped
+  impulse responses and variance decompositions, generalised impulse responses, proxy SVARs, panel VAR historical
+  decompositions, nowcast densities and quantile nowcasts) carry the estimate's provenance with the band's method;
+  a VAR's responses and decompositions without bands, and results computed from a model alone (a DSGE model's
+  responses, OccBin paths, sweeps, optimal policy), have none: they depend on the model, not on data.
 - **Saving a single result** (`save_result`, File → Save result…) keeps its views, summary and provenance, not the
   live object: a saved result cannot be forecast from or estimated again (its project can). Its call is kept only for a
   result a session step made (a dialog, or typed code recorded as calls): a result made in a plain script, or by

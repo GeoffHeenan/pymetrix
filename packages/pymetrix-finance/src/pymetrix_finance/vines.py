@@ -738,6 +738,7 @@ class FittedVine:
     margin_fits: tuple[Margin, ...] = ()
     margin_loglike: float | None = None
     gof_result: dict[str, float] | None = None
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -975,9 +976,19 @@ with plugin_context(PLUGIN):
         fit = FittedVine(tuple(series), structure, tuple(tuple(t) for t in trees), prep.u, prep.resid, prep.scale, prep.mean,
                          bool(garch), prep.frame.index, margins, method, criterion, trunc_level, prep.margin_fits,
                          prep.margin_loglike)
+        how = {"type": f"{structure} copula", "estimation": f"{method}, families by {criterion.upper()}", "margins": margins,
+               "garch": bool(garch)}
+        if trunc_level is not None:
+            how["truncated at"] = int(trunc_level)
         if gof:
+            how["goodness of fit"] = {"test": "Rosenblatt transform", "bootstrap": "parametric", "draws": int(draws)}
             fit = replace(fit, gof_result=fit.goodness_of_fit(int(draws), seed))
-        return fit
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "vine copula", "series": series, "structure": structure, "criterion": criterion,
+                                     "method": method, "margins": margins, "garch": bool(garch), "dist": dist}, data, series,
+                                    prep.frame.index, how, seed=seed if gof else None, wraps="pymetrix_finance.vine_copula")
+        return replace(fit, provenance=prov)
 
 
 @call_migration("finance:vine_copula", 1)

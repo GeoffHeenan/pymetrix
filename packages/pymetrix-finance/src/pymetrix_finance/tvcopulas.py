@@ -59,6 +59,7 @@ from scipy.special import ndtri, stdtrit
 
 from pymetrix.errors import SpecificationError
 from pymetrix.extension import api, plugin_context, random_number_generator
+from pymetrix.metadata import Provenance
 from pymetrix.output import Table
 from . import PLUGIN
 from .copulas import ARCH, MARGINS, Margin, _portfolio_from_uniforms, _prepare, _quiet, _se_from, gumbel_logpdf
@@ -327,6 +328,7 @@ class FittedTVCopula:
     margins: str = "empirical"
     margin_fits: tuple[Margin, ...] = ()
     constant_loglike: float | None = None
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -552,6 +554,7 @@ class FittedDCCCopula:
     margins: str = "empirical"
     margin_fits: tuple[Margin, ...] = ()
     constant_loglike: float | None = None
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -688,8 +691,12 @@ with plugin_context(PLUGIN):
             raise SpecificationError(f"margins is one of {', '.join(MARGINS)}")
         prep = _prepare(data, series, garch, dist, margins)
         fit = fit_dcc_copula(prep.u, family)
+        prov = Provenance.from_data({"type": "DCC copula", "series": series, "family": family, "garch": bool(garch), "dist": dist,
+                                     "margins": margins}, data, series, prep.frame.index,
+                                    {"type": f"DCC {family} copula", "estimation": "maximum likelihood on the margins' uniforms",
+                                     "margins": margins, "garch": bool(garch)}, wraps="pymetrix_finance.dcc_copula")
         return FittedDCCCopula(tuple(series), family, fit["params"], fit["se"], fit["loglike"], prep.u, prep.resid, prep.scale,
-                               prep.mean, bool(garch), prep.frame.index, margins, prep.margin_fits, fit["constant_loglike"])
+                               prep.mean, bool(garch), prep.frame.index, margins, prep.margin_fits, fit["constant_loglike"], prov)
 
     @api("finance:tv_copula")
     def tv_copula(data: Dataset, series: Sequence[str], family: Literal["gaussian", "t", "clayton", "gumbel", "sjc"] = "gaussian",
@@ -731,8 +738,13 @@ with plugin_context(PLUGIN):
                                     bounds=[b[i] for i in free])
             if found is None or got.fun < found.fun:
                 found = got
+        prov = Provenance.from_data({"type": "time-varying copula", "series": series, "family": family, "lags": int(lags),
+                                     "garch": bool(garch), "dist": dist, "margins": margins}, data, series, prep.frame.index,
+                                    {"type": f"time-varying {family} copula (Patton 2006)",
+                                     "estimation": "maximum likelihood on the margins' uniforms", "margins": margins, "garch": bool(garch)},
+                                    wraps="pymetrix_finance.tv_copula")
         return FittedTVCopula(tuple(series), family, fit["params"], fit["se"], fit["loglike"], prep.u, prep.resid, prep.scale,
-                              prep.mean, int(lags), bool(garch), prep.frame.index, margins, prep.margin_fits, float(-found.fun))
+                              prep.mean, int(lags), bool(garch), prep.frame.index, margins, prep.margin_fits, float(-found.fun), prov)
 
 
 __all__ = ["FittedTVCopula", "FittedDCCCopula", "tv_copula", "dcc_copula", "fit_tv_copula", "fit_dcc_copula", "tv_filter"]

@@ -271,6 +271,7 @@ class FittedARFIMA:
     sigma2: float = 0.0
     nobs: int = 0
     resid: pd.Series = field(default=None, repr=False)
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     stage = "estimate"
 
@@ -316,4 +317,9 @@ def arfima(data: Dataset, variable: str, p: int = 0, q: int = 0, span: Any = Non
     n = len(e)
     s2 = float(e @ e / n)
     cov = s2 * np.linalg.pinv(found.jac.T @ found.jac)
-    return FittedARFIMA(variable, p, q, theta, cov, mu, s2, n, pd.Series(e, index=s.index, name="resid"))
+    from ._capture import fit_provenance
+
+    prov = fit_provenance({"type": "ARFIMA", "variable": variable, "p": p, "q": q}, data, [variable], s.index,
+                          {"type": "ARFIMA", "estimation": "conditional sum of squares (Levenberg-Marquardt), the mean removed first"},
+                          span=span, converged=bool(found.success), wraps="pymetrix.arfima")
+    return FittedARFIMA(variable, p, q, theta, cov, mu, s2, n, pd.Series(e, index=s.index, name="resid"), prov)

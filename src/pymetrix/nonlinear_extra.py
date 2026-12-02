@@ -98,6 +98,7 @@ class FittedThresholdVAR:
     trim: float = 0.15
     Y: np.ndarray = field(default=None, repr=False)  # the variables over the whole sample, presample included
     z: np.ndarray = field(default=None, repr=False)  # the threshold variable, aligned with the estimation sample
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     stage = "estimate"
 
@@ -222,7 +223,14 @@ def threshold_var(data: Dataset, variables: Sequence[str], lags: int = 1, thresh
     e_lin = y - X @ np.linalg.lstsq(X, y, rcond=None)[0]
     LR = T * (np.linalg.slogdet(e_lin.T @ e_lin / T)[1] - ld)
     regime = pd.Series(np.where(low, 1, 2), index=frame.index[m:], name="regime")
-    return FittedThresholdVAR(tuple(variables), lags, threshold, delay, gamma, b1, b2, U.T @ U / T, regime, float(LR), trim, Y, z)
+    from ._capture import fit_provenance
+
+    names = list(dict.fromkeys([*variables, threshold]))
+    prov = fit_provenance({"type": "threshold VAR", "variables": variables, "lags": lags, "threshold": threshold, "delay": delay,
+                           "trim": trim}, data, names, frame.index[m:],
+                          {"type": "threshold VAR", "estimation": "least squares by regime; threshold by grid search (Tsay 1998)",
+                           "threshold": float(gamma)}, span=span, before=m, presample=frame.index[:m], wraps="pymetrix.threshold_var")
+    return FittedThresholdVAR(tuple(variables), lags, threshold, delay, gamma, b1, b2, U.T @ U / T, regime, float(LR), trim, Y, z, prov)
 
 
 # bilinear

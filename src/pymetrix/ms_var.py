@@ -138,10 +138,16 @@ class MSVAR:
         order = np.argsort([c[0] for c in best["C"]])  # regimes by the first variable's intercept
         best = {**best, "C": best["C"][order], "B": best["B"][order], "S": best["S"][order], "P": best["P"][np.ix_(order, order)],
                 "filt": best["filt"][:, order], "smooth": best["smooth"][:, order]}
+        from ._capture import fit_provenance
+
+        prov = fit_provenance(self, data, self.variables, frame.index[self.lags:], {
+            "type": "Markov-switching VAR", "estimation": "maximum likelihood (EM, then the exact likelihood)",
+            "regimes": M, "switching": self.switching, "starts": starts, "max_iter": max_iter, "tol": tol,
+            "iterations": int(best["iterations"])}, span=span, before=self.lags, presample=frame.index[:self.lags], seed=seed)
         return FittedMSVAR(self, best["C"], best["B"], best["S"], best["P"], best["ll"], best["iterations"],
                            pd.DataFrame(best["filt"], index=frame.index[self.lags:], columns=[f"regime {j}" for j in range(M)]),
                            pd.DataFrame(best["smooth"], index=frame.index[self.lags:], columns=[f"regime {j}" for j in range(M)]),
-                           T, frame)
+                           T, frame, prov)
 
     def _mstep(self, Y: np.ndarray, Xl: np.ndarray, w: np.ndarray, S: np.ndarray | None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         T, K = Y.shape
@@ -202,6 +208,7 @@ class FittedMSVAR:
     smoothed: pd.DataFrame = field(default=None, repr=False)
     nobs: int = 0
     sample_rows: pd.DataFrame | None = field(default=None, repr=False)  # the data fitted, with the first lags observations (not `observations`: that is the tidy-table verb)
+    provenance: Any = field(default=None, repr=False)  # data, sample, EM's settings and the seed of its starts
 
     stage = "estimate"
 

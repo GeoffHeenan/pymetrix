@@ -73,6 +73,7 @@ class DiD:
     treatment: str
     means: pd.DataFrame | None  # ever-treated and never-treated, before and after (one adoption date only)
     by_time: pd.DataFrame | None = field(default=None, repr=False)  # the two groups' mean outcome in each period
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     @property
     def estimate(self) -> float:
@@ -137,7 +138,11 @@ def did(data: Dataset, outcome: str, treatment: str, controls: Sequence[str] = (
         after = np.asarray(times >= starts.iloc[0])
         means = frame[outcome].groupby([np.where(ever, "treated", "control"), np.where(after, "after", "before")]).mean().unstack(1)
         means = means[["before", "after"]]
-    return DiD(fit, outcome, treatment, means, by_time)
+    from ._capture import derived_provenance
+
+    prov = derived_provenance(getattr(fit, "provenance", None), type="difference in differences (two-way fixed effects)",
+                              treatment=treatment)
+    return DiD(fit, outcome, treatment, means, by_time, prov)
 
 
 # -- event study ------------------------------------------------------------------------------------------------------
@@ -150,6 +155,7 @@ class EventStudy:
     outcome: str
     relative: tuple[int, ...]  # the relative periods estimated
     reference: int
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     def coefficients(self) -> pd.DataFrame:
         names = list(self.fit.params.names)
@@ -227,7 +233,14 @@ def event_study(data: Dataset, outcome: str, treatment: str, window: tuple[int, 
     augmented = _D(new, data.axes, data.variables, data.flags, data.meta)
     formula = f"{outcome} ~ {' + '.join([*extra, *controls])} + fe({unit}) + fe({time})"
     fit = Equation(formula).fit(augmented, method=OLS(cov=Cluster(unit)))
-    return EventStudy(fit, outcome, relative, reference)
+    from ._capture import fit_provenance
+
+    base = getattr(fit, "provenance", None)
+    prov = fit_provenance({"type": "event study", "outcome": outcome, "treatment": treatment, "window": [lo, hi], "reference": reference,
+                           "controls": controls}, data, [outcome, treatment, *controls], fit.resid.index if fit.resid is not None else None,
+                          {**(dict(base.method) if base is not None else {}), "type": "event study (two-way fixed effects on leads and lags)",
+                           "window": [lo, hi], "reference": reference}, wraps="pymetrix.event_study")
+    return EventStudy(fit, outcome, relative, reference, prov)
 
 
 # -- regression discontinuity ----------------------------------------------------------------------------------------
@@ -294,6 +307,7 @@ class RDD:
     x: np.ndarray = field(repr=False)
     y: np.ndarray = field(repr=False)
     chosen_by: str = ""
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     def summary(self) -> Table:
         return Table(_EST_COLUMNS, [_estimate_row(self.estimate, self.se)], index=["jump at the cutoff"], index_name="effect",
@@ -370,7 +384,14 @@ def rdd(data: Dataset, outcome: str, running: str, cutoff: float = 0.0, bandwidt
             continue
     sens = pd.DataFrame(rows, index=["bandwidth", "estimate", "std err", "observations"]).T
     sens.index.name = "multiple"
-    return RDD(outcome, running, float(cutoff), h, est, se, nl, nr, sens, x, y, how)
+    from ._capture import fit_provenance
+
+    prov = fit_provenance({"type": "regression discontinuity", "outcome": outcome, "running": running, "cutoff": float(cutoff),
+                           "bandwidth": bandwidth}, data, [running, outcome], frame.index,
+                          {"type": "sharp regression discontinuity", "estimation": "local linear regression, triangular kernel",
+                           "bandwidth": float(h)}, resolved={"bandwidth": float(h), "chosen by": "cross-validation"} if bandwidth is None else None,
+                          wraps="pymetrix.rdd")
+    return RDD(outcome, running, float(cutoff), h, est, se, nl, nr, sens, x, y, how, prov)
 
 
 # -- weighting on the propensity score --------------------------------------------------------------------------------
@@ -390,6 +411,7 @@ class TreatmentEffect:
     propensity: pd.Series = field(repr=False)
     draws: int = 0
     treated: pd.Series | None = field(default=None, repr=False)  # the 0/1 treatment, on the propensity score's rows
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     covariates = deprecated_alias("controls", "covariates", since="0.1.0a23", why="covariates is its old name")
     reps = deprecated_alias("draws", "reps", since="0.1.0a23", why="reps is its old name")
@@ -485,8 +507,15 @@ def treatment_effect(data: Dataset, outcome: str, treatment: str, controls: Sequ
             continue
     se = float(np.std(estimates, ddof=1)) if len(estimates) > 1 else float("nan")
     pscore = pd.Series(p, index=frame.index, name="propensity score")
+    from ._capture import fit_provenance
+
+    prov = fit_provenance({"type": "treatment effect", "outcome": outcome, "treatment": treatment, "controls": controls,
+                           "estimand": estimand, "method": method}, data, [outcome, treatment, *controls], frame.index,
+                          {"type": f"{estimand} by {'doubly robust (augmented) ' if method == 'aipw' else 'inverse probability '}weighting",
+                           "propensity": "logit", "standard errors": {"bootstrap": "pairs", "draws": int(draws), "used": len(estimates)}},
+                          seed=seed, wraps="pymetrix.treatment_effect")
     return TreatmentEffect(outcome, treatment, tuple(controls), estimand, method, est, se, pscore, len(estimates),
-                           pd.Series(d, index=frame.index, name=treatment))
+                           pd.Series(d, index=frame.index, name=treatment), prov)
 
 
 # -- synthetic control ------------------------------------------------------------------------------------------------
@@ -523,6 +552,7 @@ class SyntheticControl:
     placebo_gaps: pd.DataFrame = field(repr=False)
     ratio: float
     p_value: float
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     @property
     def gap(self) -> pd.Series:
@@ -607,8 +637,17 @@ def synthetic_control(data: Dataset, outcome: str, treated: Any, start: Any, don
     r = ratio(gap)
     ranks = [ratio(gaps[c]) for c in gaps.columns]
     p = (1 + sum(x >= r for x in ranks)) / (1 + len(ranks))
+    from ._capture import fit_provenance
+
+    index = data.frame.index
+    used = index[index.get_level_values(unit).isin([treated_key, *pool])
+                 & pd.PeriodIndex(index.get_level_values(time)).isin(wide.index)]
+    prov = fit_provenance({"type": "synthetic control", "outcome": outcome, "treated": treated, "start": str(start_p),
+                           "donors": [str(k) for k in pool]}, data, [outcome], used,
+                          {"type": "synthetic control (Abadie, Diamond and Hainmueller 2010)",
+                           "inference": f"in-space placebos ({len(pool)})"}, wraps="pymetrix.synthetic_control")
     return SyntheticControl(outcome, treated, start_p, weights.rename("weight"), wide[treated_key].rename("actual"),
-                            synth.rename("synthetic"), gaps, r, float(p))
+                            synth.rename("synthetic"), gaps, r, float(p), prov)
 
 
 renamed_call("pymetrix:treatment_effect", 1, covariates="controls", reps="draws")

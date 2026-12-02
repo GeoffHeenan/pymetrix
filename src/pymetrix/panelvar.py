@@ -161,6 +161,7 @@ class FittedPanelVAR:
     identification: Any = None
     index: Any = field(default=None, repr=False)
     levels: Any = field(default=None, repr=False)  # the rows used, in levels: each variable and its lags (historical decompositions)
+    provenance: Any = field(default=None, repr=False)  # data, sample (entities and periods used), the estimator
 
     stage = "estimate"
 
@@ -401,8 +402,14 @@ def fit_panel(spec: VAR, data: Dataset, span: Any, p: int, transform: Literal["f
     est = _gmm(blocks, K, two_step=True)
     used = frame.loc[frame.index.get_level_values(spec.by).isin([b[0] for b in blocks])]  # entities with two periods or more
     levels = used[[*spec.variables, *[f"{v}[-{lag}]" for lag in range(1, p + 1) for v in spec.variables]]]
+    from ._capture import fit_provenance
+
+    method = ({"type": "panel VAR", "estimation": "GMM on forward orthogonal deviations (two-step)", "instrument_lags": q}
+              if transform == "fod" else {"type": "panel VAR", "estimation": "least squares on within deviations"})
+    prov = fit_provenance(spec, data, spec.variables, used.index, {**method, "lags": p, "entities": len(blocks)}, span=span,
+                          wraps="pymetrix.VAR (panel)")
     return FittedPanelVAR(spec, p, transform, q, est["B"], est["cov"], est["U"], len(blocks), est["nobs"], est["J"], est["Jdf"],
-                          None, frame.index, levels)
+                          None, frame.index, levels, prov)
 
 
 renamed_call("pymetrix:fitted_panel_var.historical_decomposition", 1, alpha=("coverage", complement))

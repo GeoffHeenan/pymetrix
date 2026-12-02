@@ -164,8 +164,14 @@ class BVARSV:
                 keep_w.append(w.copy())
             del Ainv
         report(1.0, "done")
+        from ._capture import fit_provenance
+
+        prov = fit_provenance(self, data, self.variables, frame.index[p:], {
+            "type": "Bayesian VAR with stochastic volatility", "estimation": "Gibbs sampler", "draws": draws, "burn": burn,
+            "prior": {"tightness": tightness, "decay": decay, "own_mean": own_mean, "kw": kw}},
+            span=span, before=p, presample=frame.index[:p], seed=seed)
         return FittedBVARSV(self, np.array(keep_B), np.array(keep_A), np.array(keep_h), np.array(keep_w),
-                            frame.index[p:], X, Y)
+                            frame.index[p:], X, Y, prov)
 
 
 @dataclass(frozen=True, eq=False)
@@ -180,6 +186,7 @@ class FittedBVARSV:
     index: pd.Index = field(repr=False)
     X: np.ndarray = field(repr=False)
     Y: np.ndarray = field(repr=False)
+    provenance: Any = field(default=None, repr=False)  # data, sample, the sampler's settings and seed
 
     stage = "estimate"
 

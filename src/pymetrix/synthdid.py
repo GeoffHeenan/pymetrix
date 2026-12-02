@@ -99,6 +99,7 @@ class SyntheticDiD:
     start: Any
     zeta: float
     paths: pd.DataFrame = field(repr=False)  # the treated average and the omega-weighted controls by period
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     stage = "estimate"
 
@@ -206,5 +207,12 @@ def synthetic_did(data: Dataset, outcome: str, treatment: str, se: Literal["auto
     co_path = est["omega"] @ Ys[:n_co]
     shift = (tr_path[:t_pre] - co_path[:t_pre]) @ est["lambda"]
     paths = pd.DataFrame({"treated": tr_path, "synthetic": co_path + shift}, index=periods)
+    from ._capture import fit_provenance
+
+    prov = fit_provenance({"type": "synthetic DiD", "outcome": outcome, "treatment": treatment, "se": se, "placebos": int(placebos)},
+                          data, [outcome, treatment], data.frame[[outcome, treatment]].index,
+                          {"type": "synthetic difference in differences (Arkhangelsky et al. 2021)",
+                           "standard errors": method if method == "jackknife" else {"placebo": int(placebos)}},
+                          seed=seed if method == "placebo" else None, wraps="pymetrix.synthetic_did")
     return SyntheticDiD(outcome, est["tau"], se_value, est["did"], est["sc"], unit_weights, time_weights, method,
-                        tuple(units[n_co:]), periods[t_pre], est["zeta"], paths)
+                        tuple(units[n_co:]), periods[t_pre], est["zeta"], paths, prov)

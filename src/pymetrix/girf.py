@@ -91,6 +91,7 @@ class _Simulator:
     evolve_note: str = ""
     fixed_ok: bool = True
     evolve_ok: str = ""  # why regime="evolve" cannot be simulated (empty: it can)
+    provenance: Any = None  # the fitted model's
 
 
 @dataclass(frozen=True, eq=False)
@@ -118,6 +119,7 @@ class GeneralisedIRF:
     band_draws: int = 0
     band_source: str = ""
     notes: tuple[str, ...] = ()
+    provenance: Any = field(default=None, repr=False)  # the model's, with the responses' method (and their bands')
 
     stage = "estimate"
 
@@ -445,7 +447,20 @@ def generalised_irf(sim: _Simulator, shock: Any = None, size: Any = 1.0, history
     return GeneralisedIRF(values, tuple(label for label, _ in parsed), tuple(sizes), sim.variables,
                           tuple(sim.variables[j] for j in shocks), regime, "Cholesky, in the model's order" if K > 1 else
                           "the error, in standard deviations", sim.label, tuple(len(rows) for _, rows in parsed), 2 * max(int(draws) // 2, 1),
-                          int(seed), lower, upper, dlo, dhi, coverage, int(bands), sim.band_source if bands else "", notes)
+                          int(seed), lower, upper, dlo, dhi, coverage, int(bands), sim.band_source if bands else "", notes,
+                          _girf_provenance(sim, int(draws), int(seed), regime, int(bands), coverage))
+
+
+def _girf_provenance(sim: _Simulator, draws: int, seed: int, regime: str, bands: int, coverage: float) -> Any:
+    """The model's provenance, with the responses (Monte Carlo paths, their seed) and the bands under its method."""
+    from dataclasses import replace
+
+    from ._capture import derived_provenance
+
+    band = {"source": sim.band_source, "draws": bands, "coverage": coverage} if bands else None
+    out = derived_provenance(getattr(sim, "provenance", None), responses={"type": "generalised impulse responses (Koop, Pesaran and "
+                             "Potter 1996)", "paths": draws, "regime": regime}, band=band)
+    return replace(out, seed=seed, random_generator=None) if out is not None else None
 
 
 # --- the models -------------------------------------------------------------------------------------------------------
@@ -490,7 +505,7 @@ def threshold_ar(fit: Any) -> _Simulator:
 
     return _Simulator(f"a threshold AR({p}) of {fit.dependent}", (fit.dependent,), ("low", "high"),
                       _Histories(index, lags, regime), (fit.low, fit.high, float(np.sqrt(fit.sigma2))), step, regime_of, draws=draws,
-                      band_source="draws of each regime's coefficients from their asymptotic normal distribution (threshold, delay and error variance held)")
+                      band_source="draws of each regime's coefficients from their asymptotic normal distribution (threshold, delay and error variance held)", provenance=getattr(fit, "provenance", None))
 
 
 def smooth_transition_ar(fit: Any) -> _Simulator:
@@ -524,7 +539,7 @@ def smooth_transition_ar(fit: Any) -> _Simulator:
     return _Simulator(f"a {kind} smooth-transition AR({p}) of {fit.dependent}", (fit.dependent,), ("low", "high"),
                       _Histories(fit.index, lags, regime), (fit.phi1, fit.phi2, fit.gamma, fit.c, float(np.sqrt(fit.sigma2))), step,
                       regime_of, draws=draws, band_source="draws of the coefficients, gamma and c from their asymptotic normal distribution (the error variance held)",
-                      evolve_note="Regime groups: the transition weight G at the shock below one half (low) or not (high)")
+                      evolve_note="Regime groups: the transition weight G at the shock below one half (low) or not (high)", provenance=getattr(fit, "provenance", None))
 
 
 def threshold_var(fit: Any) -> _Simulator:
@@ -566,7 +581,7 @@ def threshold_var(fit: Any) -> _Simulator:
     return _Simulator(f"a threshold VAR({p}) of {', '.join(fit.variables)}", tuple(fit.variables), ("regime 1", "regime 2"),
                       _Histories(fit.regime.index, lags, regime), (fit.coefs_low, fit.coefs_high, np.linalg.cholesky(fit.sigma)),
                       step, regime_of if zi is not None else None, draws=draws, evolve_ok=why,
-                      band_source="draws of each regime's coefficients from their asymptotic normal distribution (threshold, delay and covariance held)")
+                      band_source="draws of each regime's coefficients from their asymptotic normal distribution (threshold, delay and covariance held)", provenance=getattr(fit, "provenance", None))
 
 
 def ms_var(fit: Any) -> _Simulator:
@@ -606,4 +621,4 @@ def ms_var(fit: Any) -> _Simulator:
     return _Simulator(f"a Markov-switching VAR({p}) of {', '.join(fit.variables)}", tuple(fit.variables),
                       tuple(f"regime {j}" for j in range(M)), _Histories(fit.smoothed.index, lags, regime, pred), theta, step,
                       transition=lambda th: th[3], draws=draws, band_source="parameter draws: " + band_source(fit, 1).replace("1 draws of ", ""),
-                      evolve_note=note if fit.spec.switching != "all" else "")
+                      evolve_note=note if fit.spec.switching != "all" else "", provenance=getattr(fit, "provenance", None))

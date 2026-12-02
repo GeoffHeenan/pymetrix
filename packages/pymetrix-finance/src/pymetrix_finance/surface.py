@@ -155,6 +155,7 @@ class FittedVolSurface:
     dividend: float = 0.0
     beta: float = 1.0
     at_bounds: tuple[str, ...] = ()  # parameters the fit left at a bound
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -330,8 +331,16 @@ with plugin_context(PLUGIN):
             at_bounds = tuple(n for n, e in zip(params.columns, edge) if e)
             fitted[:] = model_vols(found.x)
         q["fitted vol"] = fitted
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "volatility surface", "price": price, "strike": strike, "expiry": expiry, "spot": S,
+                                     "rate": r, "dividend": d, "kind": kind, "model": model, "beta": float(beta)},
+                                    data, [price, strike, expiry], q.index,
+                                    {"type": f"{model.upper() if model != 'heston' else 'Heston'} volatility surface",
+                                     "estimation": "least squares on implied volatilities" if model != "heston"
+                                     else "least squares on vega-weighted prices"}, wraps="pymetrix_finance.vol_surface")
         return FittedVolSurface(model, params, q[["strike", "expiry", "k", "kind", "price", "market vol", "fitted vol"]], S, r, d, float(beta),
-                                at_bounds)
+                                at_bounds, prov)
 
 
 with plugin_context(PLUGIN):  # a recorded call: the Heston option price dialog (app.py) builds it

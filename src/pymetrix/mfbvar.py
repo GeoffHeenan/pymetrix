@@ -420,9 +420,12 @@ class FittedMixedFrequencyBVAR:
 
         draws = self.predictive_draws(variable, low, high, through)
         name = self._variable(variable)
+        from .nowcast import density_provenance
+
+        source = f"the posterior predictive draws of a mixed-frequency BVAR ({len(draws)} draws): mean and standard deviation"
         return NowcastDensity(name, pd.Series(draws.mean(axis=0).to_numpy(float), index=draws.columns, name=name),
                               pd.Series(draws.std(axis=0, ddof=1).to_numpy(float), index=draws.columns, name="se"), coverage,
-                              f"the posterior predictive draws of a mixed-frequency BVAR ({len(draws)} draws): mean and standard deviation")
+                              source, density_provenance(self, source, coverage))
 
     def summary(self) -> Table:
         frame = self.params

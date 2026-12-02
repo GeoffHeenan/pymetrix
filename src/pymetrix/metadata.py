@@ -251,6 +251,26 @@ class Provenance:
 
             object.__setattr__(self, "build", build_info())
 
+    def table(self) -> Any:
+        """The standard Provenance view of a result (its window's Provenance tab), as a ``Table``."""
+        from .views import provenance_table
+
+        return provenance_table(self)
+
+    @classmethod
+    def from_data(cls, spec: Any, data: Any, names: Any, index: Any, method: Mapping[str, Any], *, span: Any = None,
+                  before: int = 0, seed: int | None = None, converged: bool | None = None, resolved: Any = None,
+                  wraps: str = "") -> Provenance:
+        """The provenance of an estimate made from the columns ``names`` of the dataset ``data``, over the rows
+        ``index`` (with the ``before`` rows preceding them for lags): the data's vintages, the sample and how it was
+        chosen (``span``), the rows used and dropped, ``method``, a fingerprint of the data, the ``seed`` and whether
+        an optimiser ``converged``. ``wraps`` names the estimator (the spec's type by default). For plugins' results,
+        as pymetrix's own estimators make theirs."""
+        from ._capture import fit_provenance
+
+        return fit_provenance(spec, data, names, index, method, span=span, before=before, seed=seed, converged=converged,
+                              resolved=resolved, wraps=wraps)
+
     @classmethod
     def _saved_fields(cls, fields: dict[str, Any]) -> dict[str, Any]:
         """A provenance saved before a field existed, as it was then: a seeded result saved before the random

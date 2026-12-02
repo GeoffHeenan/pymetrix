@@ -178,6 +178,7 @@ class FittedDNS:
     yields: pd.DataFrame = field(repr=False)
     full: bool = False
     converged: bool = True
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -267,9 +268,16 @@ with plugin_context(PLUGIN):
         smooth, _ = kalman_smoother(kf, system)
         names = ["level", "slope", "curvature"]
         idx = two.yields.index
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "dynamic Nelson-Siegel", "series": series, "maturities": [float(x) for x in m], "var": var,
+                                     "maxiter": int(maxiter)}, data, series, idx,
+                                    {"type": "dynamic Nelson-Siegel", "estimation": "maximum likelihood by the Kalman filter (L-BFGS-B), "
+                                     "from the two-step fit", "var": var}, converged=bool(found.success),
+                                    wraps="pymetrix_finance.dynamic_nelson_siegel")
         return FittedDNS(tuple(series), m, parts["lam"], parts["mu"], parts["A"], parts["Q"], parts["H"], float(kf.loglike),
                          pd.DataFrame(smooth + parts["mu"], index=idx, columns=names),
-                         pd.DataFrame(kf.a_filt + parts["mu"], index=idx, columns=names), two.yields, full, bool(found.success))
+                         pd.DataFrame(kf.a_filt + parts["mu"], index=idx, columns=names), two.yields, full, bool(found.success), prov)
 
 
 with plugin_context(PLUGIN):  # a recorded call: the Bond measures dialog (app.py) builds it

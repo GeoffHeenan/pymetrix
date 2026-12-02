@@ -95,7 +95,12 @@ class QuantileVAR:
             lagb = b[1 + i:]
             for l in range(p):
                 A[l, i] = lagb[K * l:K * (l + 1)]
-        return FittedQuantileVAR(self, c, A0, A, frame.index[p:], T, frame)
+        from ._capture import fit_provenance
+
+        prov = fit_provenance(self, data, self.variables, frame.index[p:], {
+            "type": "recursive quantile VAR", "estimation": "quantile regression, equation by equation (linear programme)",
+            "quantile": self.quantile}, span=span, before=p, presample=frame.index[:p])
+        return FittedQuantileVAR(self, c, A0, A, frame.index[p:], T, frame, prov)
 
 
 def generalised_fevd_shares(psi: np.ndarray, sigma: np.ndarray) -> np.ndarray:
@@ -119,6 +124,7 @@ class FittedQuantileVAR:
     index: pd.Index = field(repr=False)
     nobs: int = 0
     sample_rows: pd.DataFrame | None = field(default=None, repr=False)  # the data fitted, with the first lags observations (not `observations`: that is the tidy-table verb)
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     stage = "estimate"
 

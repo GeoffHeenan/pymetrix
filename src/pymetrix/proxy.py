@@ -74,6 +74,7 @@ class ProxySVAR:
     nobs: int = 0
     z: Any = field(default=None, repr=False)  # the proxy over the VAR's sample (NaN where missing): for the bootstrap
     block: int | None = None  # the bootstrap's block length (None: Jentsch and Lunsford's rule)
+    provenance: Any = field(default=None, repr=False)  # the VAR's, with the proxy and the bands' bootstrap
 
     stage = "estimate"
 
@@ -159,8 +160,26 @@ def proxy_svar(var: FittedVAR, data: Dataset, instrument: str, normalise_on: str
             lower, upper = np.quantile(np.stack(sims), [alpha / 2, 1 - alpha / 2], axis=0)
     shock = f"{target} shock ({instrument})"
     irf = IRF(values, tuple(variables), (shock,), lower, upper, False, f"proxy SVAR ({instrument})", 1 - alpha)
+    prov = _proxy_provenance(var, data, instrument, target, scale, draws, block, 1 - alpha, seed)
     return ProxySVAR(var, instrument, target, scale, pd.Series(b, index=variables, name="impact"), irf, first_stage(U[ok, i], z_all[ok]),
-                     int(ok.sum()), z_all, block)
+                     int(ok.sum()), z_all, block, prov)
+
+
+def _proxy_provenance(var: Any, data: Dataset, instrument: str, target: str, scale: str, draws: int, block: int | None,
+                      coverage: float, seed: int) -> Any:
+    """The VAR's provenance, with the proxy's vintage, the identification and the bands' bootstrap under its method."""
+    from dataclasses import replace
+
+    from ._capture import derived_provenance, names_in
+
+    band = ({"bootstrap": "moving block, residuals and proxy together (Jentsch and Lunsford)", "draws": int(draws),
+             "block": block, "coverage": coverage} if draws else None)
+    out = derived_provenance(getattr(var, "provenance", None), identification={"type": "proxy SVAR", "instrument": instrument,
+                             "normalise_on": target, "scale": scale}, band=band)
+    if out is None:
+        return None
+    vintages = {**dict(out.data_vintages), **{n: data.variables[n].vintage for n in names_in(data, instrument) if n in data.variables}}
+    return replace(out, data_vintages=vintages, seed=int(seed) if draws else out.seed, random_generator=None)
 
 
 def bootstrap_draws(var: FittedVAR, z_all: np.ndarray, i: int, scale: str, draws: int, block: int | None, seed: int) -> Any:

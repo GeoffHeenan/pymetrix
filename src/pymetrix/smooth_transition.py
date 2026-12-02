@@ -135,8 +135,14 @@ class SmoothTransitionAR:
             J[:, j] = (fitted(up) - fitted(dn)) / (2 * h)
         cov = sigma2 * np.linalg.pinv(J.T @ J)
         ssr_linear = float(np.sum((y - X @ np.linalg.lstsq(X, y, rcond=None)[0]) ** 2))
+        from ._capture import fit_provenance
+
+        prov = fit_provenance(self, data, [self.series], index, {
+            "type": "smooth-transition autoregression", "transition": self.transition,
+            "estimation": "nonlinear least squares, concentrated on (gamma, c): a grid, then Nelder-Mead"},
+            span=span, converged=bool(found.success), resolved={"delay": d, "chosen by": "least squares"} if not self.delay else None)
         return FittedSmoothTransitionAR(self, data[self.series], d, gamma, c, scale, b[:k], b[k:], cov, float(sigma2), float(ssr),
-                                        ssr_linear, index, s, span, bool(found.success))
+                                        ssr_linear, index, s, span, bool(found.success), prov)
 
 
 @dataclass(frozen=True, eq=False)
@@ -159,6 +165,7 @@ class FittedSmoothTransitionAR:
     switch: np.ndarray = field(repr=False, default_factory=lambda: np.zeros(0))  # s_t over the sample
     span: Any = None
     converged: bool = True
+    provenance: Any = field(default=None, repr=False)  # data, sample and method
 
     stage = "estimate"
 

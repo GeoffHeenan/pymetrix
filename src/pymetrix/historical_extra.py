@@ -19,7 +19,7 @@ and the other shocks' contribution, combined, propagates u(t) - b e(t).
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -108,6 +108,7 @@ class PanelDecomposition:
     title: str = "Historical decomposition"
     coverage: float | None = None
     band_source: str = ""
+    provenance: Any = field(default=None, repr=False)  # the panel VAR's, with the decomposition and its bands
 
     @property
     def entities(self) -> list[Any]:
@@ -251,7 +252,10 @@ def panel_historical(fit: FittedPanelVAR, draws: int = 0, alpha: float = 0.05, s
                                              "relative to the baseline: the entity's fixed effect and initial conditions")
     effects = pd.DataFrame([v[3] for v in point.values()], index=pd.Index(list(point), name=axis), columns=list(fit.variables))
     chosen = entity if entity is not None else next(iter(decompositions))
-    result = PanelDecomposition(decompositions, axis, None, effects, f"Historical decomposition ({label})")
+    from ._capture import derived_provenance
+
+    prov = derived_provenance(getattr(fit, "provenance", None), decomposition={"type": "historical decomposition", "identification": label})
+    result = PanelDecomposition(decompositions, axis, None, effects, f"Historical decomposition ({label})", provenance=prov)
     result = result.select(chosen)
     if not draws:
         return result
@@ -270,7 +274,10 @@ def panel_historical(fit: FittedPanelVAR, draws: int = 0, alpha: float = 0.05, s
         lower, median, upper = _bands(np.stack(samples[key]), alpha, d.deviations.index, fit.variables, shocks)
         decompositions[key] = replace(d, lower=lower, median=median, upper=upper, coverage=1 - alpha,
                                       band_source=f"{int(draws)} draws of the coefficients")
-    return replace(result, decompositions=decompositions, coverage=1 - alpha, band_source=f"{int(draws)} draws of the coefficients")
+    band = {"source": "draws of the coefficients from their asymptotic normal distribution", "draws": int(draws), "coverage": 1 - alpha}
+    prov = derived_provenance(prov, band=band)
+    return replace(result, decompositions=decompositions, coverage=1 - alpha, band_source=f"{int(draws)} draws of the coefficients",
+                   provenance=replace(prov, seed=int(seed), random_generator=None) if prov is not None else None)
 
 
 # proxy SVARs

@@ -224,7 +224,11 @@ class FittedQuantileBridge:
         skew = pd.DataFrame(params, index=frame.index, columns=list(SKEWT))
         source = (f"quantile regressions ({self.spec.form}) at {', '.join(f'{q:g}' for q in self.spec.quantiles)}; "
                   f"missing months forecast by AR({self.spec.fill_lags})")
-        return QuantileNowcast(self.variable, frame, skew, source)
+        from .nowcast import density_provenance
+
+        return QuantileNowcast(self.variable, frame, skew, source,
+                               density_provenance(self, source, None, quantiles=list(self.spec.quantiles),
+                                                  matched="a skewed t at " + ", ".join(f"{q:g}" for q in MATCHED)))
 
     @api("pymetrix:fitted_quantile_bridge.nowcast")
     def nowcast(self, low: Dataset, high: Dataset, through: Any = None) -> pd.Series:
@@ -267,6 +271,7 @@ class QuantileNowcast:
     predicted: pd.DataFrame  # period by quantile level (rearranged)
     skewt: pd.DataFrame  # period by xi, omega, alpha, nu
     source: str = ""
+    provenance: Any = field(default=None, repr=False)  # the model's, with how the quantiles were made
 
     @property
     def levels(self) -> tuple[float, ...]:

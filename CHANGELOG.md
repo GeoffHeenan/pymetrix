@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Changed results
+
+- **`provenance` on 32 more result types, with a Provenance tab.** The eleven core `Fitted*` types that lacked it
+  (`FittedBVARSV`, `FittedMSVAR`, `FittedTVPVAR`, `FittedFAVAR`, `FittedPanelVAR`, `FittedQuantileVAR`,
+  `FittedVARMA`, `FittedThresholdVAR`, `FittedSmoothTransitionAR`, `FittedSmoothLocalProjection`, `FittedARFIMA`),
+  the finance plugin's eight (`FittedCopula`, `FittedDCCCopula`, `FittedDNS`, `FittedHAR`, `FittedMGARCH`,
+  `FittedTVCopula`, `FittedVine`, `FittedVolSurface`) and the treatment results (`DiD`, `EventStudy`, `RDD`,
+  `SyntheticControl`, `SyntheticDiD`, `StaggeredDiD`, `TreatmentEffect`, `BaconDecomposition`) record the data's
+  vintages, the sample and the rows used, the method, a fingerprint of the data, the seed and whether an optimiser
+  converged, as `FittedVAR` does. The band results `GeneralisedIRF`, `ProxySVAR`, `PanelDecomposition`,
+  `NowcastDensity` and `QuantileNowcast` carry their model's provenance with the band's or density's method (and the
+  draws' seed). Each is a new last field (`None` in results saved before); the numbers are unchanged.
+  `Provenance.from_data(...)` makes one for a plugin's estimator, and `Provenance.table()` is the standard tab.
+
 ### Nowcasting
 
 - **Real-time fields on the backtest and tracking dialogs.** Nowcast backtest by release day… and Track a nowcast…

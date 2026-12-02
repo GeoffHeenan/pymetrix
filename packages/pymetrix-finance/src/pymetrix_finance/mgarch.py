@@ -292,6 +292,7 @@ class FittedMGARCH:
     se: np.ndarray = field(default_factory=lambda: np.zeros(0), repr=False)
     loglike: float = float("nan")
     state: dict[str, Any] = field(default_factory=dict, repr=False)  # what forecasts need
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -542,8 +543,15 @@ with plugin_context(PLUGIN):
                 names = [f"a {v}" for v in variables] + [f"b {v}" for v in variables]
                 values = list(theta)
             se = list(_hessian_se(lambda th: -gaussian_loglike(e, bekk_path(e, S, *_bekk_matrices(th, model, N))), theta))
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "multivariate GARCH", "variables": list(variables), "model": model, "asymmetric": bool(asymmetric)},
+                                    data, variables, frame.index,
+                                    {"type": f"{model.replace('_', ' ')} multivariate GARCH", "estimation": "maximum likelihood"
+                                     + (" in two steps (GARCH volatilities, then the correlations)" if model in ("ccc", "dcc", "adcc", "deco") else ""),
+                                     "asymmetric": bool(asymmetric)}, wraps="pymetrix_finance.mgarch")
         return FittedMGARCH(model, tuple(variables), frame.index, r, mu, H, tuple(names), np.asarray(values, float),
-                            np.asarray(se, float), float(loglike), state)
+                            np.asarray(se, float), float(loglike), state, prov)
 
 
 def _q_at(z: np.ndarray, a: float, b: float, Qbar: np.ndarray, g: float = 0.0, Nbar: Any = None) -> np.ndarray:

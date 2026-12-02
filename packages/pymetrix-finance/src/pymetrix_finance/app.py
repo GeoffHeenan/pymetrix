@@ -1413,12 +1413,18 @@ with plugin_context(PLUGIN):
 FittedCopula.next_steps = (("Portfolio VaR…", "CopulaPortfolioVaR", "copula", "finance"),)  # type: ignore[attr-defined] - its window's Next
 
 
+def _provenance_view(obj: Any) -> list[Any]:
+    """The standard Provenance tab, for a result that has a provenance."""
+    prov = getattr(obj, "provenance", None)
+    return [("Provenance", prov.table())] if prov is not None and hasattr(prov, "table") else []
+
+
 def _mgarch_views(obj: FittedMGARCH) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
     return [("Summary", obj.summary()), *figure_views(obj.plot), ("Covariance", obj.covariance_table()),
             ("Correlations", frame_table(obj.correlations, "Conditional correlations by period")),
-            ("Volatilities", frame_table(obj.volatilities, "Conditional standard deviations by period"))]
+            ("Volatilities", frame_table(obj.volatilities, "Conditional standard deviations by period")), *_provenance_view(obj)]
 
 
 register_view(FittedMGARCH, _mgarch_views, plugin=PLUGIN)
@@ -1531,7 +1537,8 @@ register_view(AbnormalReturns, _event_views, plugin=PLUGIN)
 def _har_views(obj: FittedHAR) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
-    return [("Summary", obj.summary()), *figure_views(obj.plot), ("Forecast", frame_table(obj.forecast(22), "Realised variance forecast"))]
+    return [("Summary", obj.summary()), *figure_views(obj.plot), ("Forecast", frame_table(obj.forecast(22), "Realised variance forecast")),
+            *_provenance_view(obj)]
 
 
 register_view(FittedHAR, _har_views, plugin=PLUGIN)
@@ -1551,7 +1558,7 @@ def _dns_views(obj: FittedDNS) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
     return [("Summary", obj.summary()), *figure_views(obj.plot), ("Factors", frame_table(obj.factors, "Smoothed factors")),
-            ("Forecast", frame_table(obj.forecast(12), "Yields forecast"))]
+            ("Forecast", frame_table(obj.forecast(12), "Yields forecast")), *_provenance_view(obj)]
 
 
 register_view(FittedDNS, _dns_views, plugin=PLUGIN)
@@ -1560,7 +1567,7 @@ register_view(FittedDNS, _dns_views, plugin=PLUGIN)
 def _copula_views(obj: FittedCopula) -> list[Any]:
     from pymetrix.extension import figure_views
 
-    return [("Summary", obj.summary()), *figure_views(obj.plot)]
+    return [("Summary", obj.summary()), *figure_views(obj.plot), *_provenance_view(obj)]
 
 
 register_view(FittedCopula, _copula_views, plugin=PLUGIN)
@@ -1569,7 +1576,7 @@ register_view(FittedCopula, _copula_views, plugin=PLUGIN)
 def _vine_views(obj: FittedVine) -> list[Any]:
     from pymetrix.extension import figure_views
 
-    return [("Summary", obj.summary()), *figure_views(obj.plot)]
+    return [("Summary", obj.summary()), *figure_views(obj.plot), *_provenance_view(obj)]
 
 
 register_view(FittedVine, _vine_views, plugin=PLUGIN)
@@ -1578,7 +1585,8 @@ register_view(FittedVine, _vine_views, plugin=PLUGIN)
 def _tv_copula_views(obj: FittedTVCopula) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
-    return [("Summary", obj.summary()), *figure_views(obj.plot), ("Path", frame_table(obj.path, "The dependence parameter by period"))]
+    return [("Summary", obj.summary()), *figure_views(obj.plot), ("Path", frame_table(obj.path, "The dependence parameter by period")),
+            *_provenance_view(obj)]
 
 
 register_view(FittedTVCopula, _tv_copula_views, plugin=PLUGIN)
@@ -1587,7 +1595,8 @@ register_view(FittedTVCopula, _tv_copula_views, plugin=PLUGIN)
 def _dcc_copula_views(obj: FittedDCCCopula) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
-    return [("Summary", obj.summary()), *figure_views(obj.plot), ("Path", frame_table(obj.path, "The correlations by period"))]
+    return [("Summary", obj.summary()), *figure_views(obj.plot), ("Path", frame_table(obj.path, "The correlations by period")),
+            *_provenance_view(obj)]
 
 
 register_view(FittedDCCCopula, _dcc_copula_views, plugin=PLUGIN)
@@ -1618,7 +1627,7 @@ def _surface_views(obj: FittedVolSurface) -> list[Any]:
              ("Quotes", frame_table(obj.quotes, "Market and model implied volatility"))]
     if obj.model == "svi":
         views.append(("Arbitrage", obj.arbitrage()))
-    return views
+    return [*views, *_provenance_view(obj)]
 
 
 register_view(FittedVolSurface, _surface_views, plugin=PLUGIN)
