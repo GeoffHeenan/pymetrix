@@ -15,6 +15,11 @@
   `NowcastDensity` and `QuantileNowcast` carry their model's provenance with the band's or density's method (and the
   draws' seed). Each is a new last field (`None` in results saved before); the numbers are unchanged.
   `Provenance.from_data(...)` makes one for a plugin's estimator, and `Provenance.table()` is the standard tab.
+- **`params` on `FittedVECM` and `FittedQuantileVAR`**, replacing the stubs. A VECM's is a `PointEstimate` with its
+  covariance, equation by equation: the adjustment to each relation (`"da: ce1"`), the short run (`"da: db[-1]"`)
+  and the deterministic terms (`"da: const"`), with statsmodels' covariance (the summary's standard errors), then
+  the cointegrating vectors' free elements (`"ce1: c"`) with Lütkepohl's (2005, p. 297). A quantile VAR's is each
+  equation as estimated (`"b: const"`, `"b: a"`, `"b: a[-1]"`), without a covariance (none is estimated).
 
 ### Nowcasting
 

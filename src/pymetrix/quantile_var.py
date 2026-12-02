@@ -132,6 +132,27 @@ class FittedQuantileVAR:
     def variables(self) -> tuple[str, ...]:
         return tuple(self.spec.variables)
 
+    @property
+    def params(self) -> Any:
+        """The estimates as a ``PointEstimate``, equation by equation as they were estimated: each equation's constant
+        (``"y: const"``), its coefficients on the variables ordered before it in the same period (``"y: x"``, which
+        is ``-A0[i, j]``) and on the lags (``"y: x[-1]"``, ``A[l][i, j]``). Quantile regressions here estimate no
+        covariance, so ``cov`` is None (the standard errors are missing)."""
+        from .estimation.params import point
+
+        names, values = [], []
+        for i, v in enumerate(self.variables):
+            names.append(f"{v}: const")
+            values.append(self.intercepts[i])
+            for j in range(i):
+                names.append(f"{v}: {self.variables[j]}")
+                values.append(-self.A0[i, j])
+            for lag in range(self.spec.lags):
+                for j, w in enumerate(self.variables):
+                    names.append(f"{v}: {w}[-{lag + 1}]")
+                    values.append(self.A[lag, i, j])
+        return point(names, values)
+
     @api()
     def irf(self, periods: int = 20) -> Any:
         """Responses of the quantile system to a one-unit structural shock in each equation."""

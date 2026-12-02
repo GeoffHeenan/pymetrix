@@ -1,6 +1,6 @@
 # PyMetrix command and function reference
 
-Generated from the code at version 0.1.0a23: 243 dialog commands, 377 API calls, 102 settings classes, 201 other public names and 124 external library functions (`python scripts/make_api_reference.py`).
+Generated from the code at version 0.1.0a23: 243 dialog commands, 377 API calls, 102 settings classes, 201 other public names and 125 external library functions (`python scripts/make_api_reference.py`).
 
 **How to read it.** *UI* means a dialog in the desktop app records it; everything here can also be used headlessly (scripts, notebooks, the MCP server), since every dialog step is recorded as the Python call shown. *Wrapper* means PyMetrix passes the work to one library function, mapping its settings to that function's arguments (the adapter); *PyMetrix* means PyMetrix's own code, with the library functions it calls listed. The library functions are found by scanning the source, following calls up to two steps through PyMetrix's own functions and methods.
 
@@ -1145,6 +1145,7 @@ Every function or class of statsmodels, SciPy, linearmodels, arch and scikit-lea
 | `statsmodels.tsa.stattools.kpss` | KPSS (tests) |
 | `statsmodels.tsa.vector_ar.vecm._endog_matrices` | FittedVECM (_design); FittedVECM (_reduced_rank_data) |
 | `statsmodels.tsa.vector_ar.vecm._linear_trend` | FittedVECM (relations) |
+| `statsmodels.tsa.vector_ar.vecm._r_matrices` | FittedVECM (params) |
 | `statsmodels.tsa.vector_ar.vecm.coint_johansen` | johansen [adapter] |
 | `statsmodels.tsa.vector_ar.vecm.select_order` | VECM.select_order [adapter] |
 | `statsmodels.tsa.vector_ar.vecm.VECM` | VECM (model types) |
