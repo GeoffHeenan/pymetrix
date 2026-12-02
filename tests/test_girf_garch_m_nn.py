@@ -47,6 +47,7 @@ def _garch_m(T=2000, seed=0, delta=0.1):
     return Dataset.from_frame(pd.DataFrame({"r": r}, index=pd.period_range("2000-01-01", periods=T, freq="D"))), r
 
 
+@pytest.mark.reference("garch_in_mean", ref="arch GARCH", what="parameters and log likelihood", tol="1e-5")
 def test_garch_without_the_in_mean_term_is_arch():
     arch = pytest.importorskip("arch")
     data, r = _garch_m()

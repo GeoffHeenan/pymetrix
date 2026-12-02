@@ -34,6 +34,8 @@ def _glm(mroz, **kw):
     return sm.GLM(f["inlf"], sm.add_constant(f[COLS]), family=Binomial(link=links.CLogLog())).fit(method="newton", tol=1e-12, **kw)
 
 
+@pytest.mark.reference("CLogLog", ref="statsmodels GLM (binomial, cloglog link)",
+                       what="coefficients, standard errors, log likelihood", tol="1e-8")
 def test_binary_matches_statsmodels_glm(mroz):
     fit = Equation(EQ, family=CLogLog()).fit(mroz, method=ML())
     ref = _glm(mroz)
@@ -89,6 +91,8 @@ def ordered():
 
 
 @pytest.mark.filterwarnings("ignore:Maximum Likelihood optimization")
+@pytest.mark.reference("OrderedCLogLog", ref="statsmodels OrderedModel with a cloglog distribution",
+                       what="coefficients, cut points, standard errors", tol="1e-10 (s.e. 1e-5)")
 def test_ordered_matches_statsmodels_ordered_model(ordered):
     from statsmodels.miscmodels.ordinal_model import OrderedModel
 

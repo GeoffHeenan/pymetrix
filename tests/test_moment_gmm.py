@@ -61,6 +61,8 @@ def reference():
     return data, fit
 
 
+@pytest.mark.reference("MomentGMM", ref="statsmodels GMM",
+                       what="one-step, two-step and iterated estimates and standard errors", tol="1e-6 (s.e. 1e-5)")
 def test_one_and_two_step_and_iterated_match_statsmodels(reference):
     data, fit = reference
     one = MomentGMM(euler, START, weights="identity").fit(data)

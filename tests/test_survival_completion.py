@@ -41,6 +41,8 @@ def _data(frame, entity="id"):
 # -- Cox survival curves ----------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("ties", ["breslow", "efron"])
+@pytest.mark.reference("cox_survival_curves", ref="statsmodels PHReg baseline cumulative hazard (Breslow)",
+                       what="baseline hazard and survival curves", tol="1e-12")
 def test_cox_curves_baseline_is_statsmodels_breslow_hazard(ties):
     """At every regressor 0 the curve's H0 is statsmodels' baseline_cumulative_hazard, which statsmodels gives just before
     each event time (cumsum(h0) - h0): ours is right-continuous, so theirs at t_j is ours at t_(j-1)."""
@@ -399,6 +401,8 @@ def aft_data():
     return pd.DataFrame({"id": range(n), "t": t, "d": (T <= C) * 1.0, "x1": x1, "x2": x2, "e": e, "T": T})
 
 
+@pytest.mark.reference("duration_model", ref="statsmodels Poisson with a log-time offset",
+                       what="coefficients and standard errors", tol="1e-8")
 def test_exponential_is_poisson_with_an_offset(aft_data):
     """The exponential likelihood is the Poisson likelihood of the event indicator with log t as offset, less sum d log t;
     the Poisson coefficients are minus the AFT ones (and equal the PH ones)."""
@@ -414,6 +418,8 @@ def test_exponential_is_poisson_with_an_offset(aft_data):
     assert fit.stats["aic"] == pytest.approx(-2 * fit.loglike + 6) and fit.names == ("const", "x1", "x2")
 
 
+@pytest.mark.reference("duration_model", ref="scipy.stats fit and closed forms",
+                       what="Weibull, log-normal, log-logistic parameters", tol="1e-9")
 def test_uncensored_fits_against_scipy_stats(aft_data):
     """No censoring and no regressors: scipy.stats' weibull_min and fisk fits (location 0) and the log-normal's closed form."""
     import scipy.stats as st
@@ -524,6 +530,8 @@ def test_cumulative_incidence_identities():
     assert cif.causes == (1, 2) and len(cif.summary().rows) == 4 and len(cif.plot().panels) == 2
 
 
+@pytest.mark.reference("cumulative_incidence", ref="the Aalen-Johansen variance formula by hand loops",
+                       what="cumulative incidence and its variance", tol="1e-13")
 def test_cumulative_incidence_variance_by_its_formula():
     """Marubini and Valsecchi's variance written term by term in loops, and an entry time against the risk sets."""
     f = _risks(80, 7)

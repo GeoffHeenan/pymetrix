@@ -144,6 +144,8 @@ def test_giacomini_white_is_n_r_squared(forecasts):
     assert unconditional.df == 1 and unconditional.p_value < 0.05
 
 
+@pytest.mark.reference("spa", "model_confidence_set", ref="arch.bootstrap SPA and MCS (wrapped), simulation",
+                       what="the best forecast found; provenance names arch", tol="exact")
 def test_spa_and_the_model_confidence_set_find_the_best_forecast(forecasts):
     pytest.importorskip("arch")
     from pymetrix.stats import model_confidence_set, spa
@@ -301,6 +303,8 @@ def test_rolling_windows_estimate_on_the_last_periods(macro):
 # combination
 
 
+@pytest.mark.reference("combine_forecasts", ref="hand calculation",
+                       what="combination weights and forecasts", tol="1e-9")
 def test_combination_weights_by_hand(backtests):
     eq, var, bvar = backtests
     pair = {"ols": eq, "var": var}
@@ -411,6 +415,7 @@ def test_backtests_compare_under_asymmetric_losses(backtests):
     assert result.details["loss"] == "linex" and np.isfinite(result.statistic)
 
 
+@pytest.mark.reference("binary_scores", ref="hand calculation", what="Brier and log scores, hit rates", tol="default")
 def test_binary_scores_by_hand():
     from pymetrix.stats import binary_log_score, binary_scores, brier_score, kuipers_score, roc_auc, roc_curve
 

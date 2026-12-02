@@ -67,6 +67,8 @@ def test_gibbs_given_a_known_sigma_is_the_closed_form_normal():
     assert Bs.std(axis=0) == pytest.approx(se, rel=0.05)
 
 
+@pytest.mark.reference("NormalWishart", ref="closed form limits (loose prior near least squares, tight near the prior)",
+                       what="posterior means", tol="0.01")
 def test_the_prior_shrinks_as_documented():
     data = _var_data()
     tight = VAR(["a", "b", "c"], lags=2).fit(data, method=Bayes(prior=NormalWishart(tightness=1e-3, own_mean=0.3), draws=500))

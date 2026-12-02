@@ -50,6 +50,8 @@ def test_the_volatility_break_is_found(fitted):
     assert 0.7 < b_late / b_early < 1.4
 
 
+@pytest.mark.reference("BVARSV", ref="least squares (a loose prior), and the median of the drawn responses",
+                       what="coefficients and impulse responses", tol="0.08 (responses 1e-12)")
 def test_coefficients_and_responses(fitted):
     fit, y = fitted
     Y, X = bsv._design(y, 1)

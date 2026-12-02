@@ -177,6 +177,8 @@ def _crafted(seed=0, periods=40, vintages=6):
     return VintageTable("g", values, "crafted")
 
 
+@pytest.mark.reference("revision_analysis", ref="hand calculation and statsmodels OLS",
+                       what="revision statistics and tests", tol="1e-12")
 def test_revision_statistics_match_a_hand_computation():
     import statsmodels.api as sm
 

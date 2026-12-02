@@ -17,6 +17,8 @@ def wages():
     return Dataset.example("wage_panel").with_series(hours_k="hours / 1000")
 
 
+@pytest.mark.reference("conditional_logit", ref="statsmodels ConditionalLogit",
+                       what="coefficients and standard errors", tol="1e-6")
 def test_panel_against_statsmodels(wages):
     sm = pytest.importorskip("statsmodels.discrete.conditional_models")
     fit = conditional_logit(wages, "union", ["married", "hours_k", "exper"])
@@ -67,6 +69,7 @@ def _trips(n=400, seed=0):
     return Dataset.from_frame(pd.DataFrame(rows), entity=["trip", "mode"])
 
 
+@pytest.mark.reference("choice_logit", ref="hand likelihood", what="log likelihood and gradient", tol="1e-8")
 def test_choice_model_against_its_likelihood_by_hand():
     data = _trips()
     fit = choice_logit(data, "chosen", ["cost", "time"], alternative_constants=True, case_variables=["income"])

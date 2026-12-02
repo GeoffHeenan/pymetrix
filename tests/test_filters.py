@@ -20,6 +20,8 @@ def gdp() -> Dataset:
     return Dataset.from_frame(pd.DataFrame({"ly": y}, index=pd.period_range("1985Q1", periods=n, freq="Q", name="time")))
 
 
+@pytest.mark.reference("HP", "BaxterKing", "ChristianoFitzgerald", ref="statsmodels hpfilter, bkfilter, cffilter",
+                       what="trends and cycles", tol="default")
 def test_match_statsmodels(gdp):
     y = gdp["ly"].to_numpy()
     hp = gdp.filter("ly", HP())
@@ -41,6 +43,7 @@ def test_one_sided_hp_is_real_time(gdp):
     assert np.isclose(one[-1], two[-1]) and not np.isclose(one[80], two[80])
 
 
+@pytest.mark.reference("Hamilton", ref="statsmodels OLS of y(t+h) on its lags", what="cycle", tol="default")
 def test_hamilton_is_a_regression(gdp):
     out = gdp.filter("ly", Hamilton())
     y = gdp["ly"].to_numpy()

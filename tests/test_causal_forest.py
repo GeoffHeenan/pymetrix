@@ -36,6 +36,8 @@ def binary_fit():
     return causal_forest(data, "y", "d", MODIFIERS, confounders=["w"], trees=600, learner="ols", seed=1), tau
 
 
+@pytest.mark.reference("causal_forest", ref="recovery from simulation",
+                       what="conditional effects and interval coverage", tol="RMSE 0.35")
 def test_the_forest_finds_the_step_in_the_effect_and_its_intervals_cover(binary_fit):
     fit, tau = binary_fit
     c = fit.cate
@@ -47,6 +49,8 @@ def test_the_forest_finds_the_step_in_the_effect_and_its_intervals_cover(binary_
     assert fit.importance.idxmax() == "x0" and fit.importance.sum() == pytest.approx(1.0)
 
 
+@pytest.mark.reference("causal_forest", ref="closed form (the doubly robust scores averaged by hand)",
+                       what="average effect and its standard error", tol="1e-12")
 def test_the_average_effects_are_the_doubly_robust_scores(binary_fit):
     fit, tau = binary_fit
     s = fit.scores

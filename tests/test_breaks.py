@@ -87,6 +87,8 @@ def test_the_dynamic_programme_finds_the_brute_force_partition():
         assert total == pytest.approx(best[0], rel=1e-9) and tuple(dates) == best[1]
 
 
+@pytest.mark.reference("bai_perron", ref="recovery from simulation",
+                       what="break dates and their number", tol="a few periods")
 def test_bai_perron_recovers_two_breaks_and_chooses_their_number():
     data = _data(n=240, breaks=(80, 160), levels=(0.0, 3.0, 1.0), seed=5)
     found = bai_perron(Equation("y ~ x").fit(data), max_breaks=4)

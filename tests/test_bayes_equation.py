@@ -60,6 +60,8 @@ def _exact_conjugate(x, y, priors, a, b):
 
 
 @pytest.mark.parametrize("sampler, error", [("auto", "sigma"), ("auto", "sigma2"), ("rwmh", "sigma"), ("rwmh", "sigma2")])
+@pytest.mark.reference("Bayes", ref="closed form (normal-inverse-gamma posterior)",
+                       what="posterior means and standard deviations", tol="Monte Carlo error")
 def test_normal_priors_against_the_exact_posterior(sampler, error):
     data, x, y = _data(1)
     priors = [Normal(0.0, 1.0), Normal(0.5, 0.2)]

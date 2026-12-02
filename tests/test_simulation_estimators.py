@@ -24,6 +24,8 @@ def _ar3(y):
     return se.ar_coefficients(y, 3)[1:4]
 
 
+@pytest.mark.reference("efficient_method_of_moments", "indirect_inference", ref="statsmodels ARIMA maximum likelihood",
+                       what="MA(1) estimates", tol="1.5 s.e.")
 def test_ma1_by_indirect_inference_and_emm_near_ml():
     from statsmodels.tsa.arima.model import ARIMA
 
@@ -36,6 +38,7 @@ def test_ma1_by_indirect_inference_and_emm_near_ml():
     assert ii.summary().title.endswith("indirect inference")
 
 
+@pytest.mark.reference("indirect_inference", ref="closed form (GBM)", what="estimates", tol="0.02")
 def test_gbm_by_indirect_inference_is_the_closed_form():
     rng = np.random.default_rng(1)
     mu, sigma, dt, T = 0.08, 0.2, 1 / 252, 2000
@@ -51,6 +54,8 @@ def test_gbm_by_indirect_inference_is_the_closed_form():
     assert fit.values[0] == pytest.approx(mu_ml, abs=0.05)
 
 
+@pytest.mark.reference("simulated_moments", ref="recovery from simulation",
+                       what="mean and standard deviation", tol="0.03")
 def test_simulated_moments_recover_a_normal():
     x = np.random.default_rng(2).normal(2.0, 1.5, 800)
     fit = se.simulated_moments(x, lambda th, s: th[0] + abs(th[1]) * s[1:], lambda z: np.column_stack([z, z**2, z**3]),

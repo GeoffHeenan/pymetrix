@@ -54,6 +54,8 @@ def test_recovers_the_regimes(simulated):
     assert "Expected durations: " in str(fit.summary())
 
 
+@pytest.mark.reference("MarkovSwitching", ref="statsmodels MarkovRegression",
+                       what="log likelihood and parameters", tol="1e-6 (parameters 1e-4)")
 def test_matches_statsmodels(simulated):
     from statsmodels.tsa.regime_switching.markov_regression import MarkovRegression
 

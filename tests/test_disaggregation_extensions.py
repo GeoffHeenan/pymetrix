@@ -420,6 +420,7 @@ def test_reconciled_components_add_up_and_keep_their_totals(accounts, method):
     assert table.index[-1] == "gdp (sum of components)" and table.rows[2][0] == "yes" and table.rows[2][2] == 0
 
 
+@pytest.mark.reference("reconcile", ref="hand calculation (pro rata)", what="balanced values", tol="1e-12")
 def test_least_squares_balancing_without_totals_is_pro_rata(accounts):
     """With only the total to meet, each period's gap is shared in proportion to the values (Stone's rule, by hand)."""
     quarterly, _ = accounts

@@ -25,6 +25,8 @@ def gaussian():
     return Dataset.from_frame(pd.DataFrame(y, columns=["a", "b"], index=pd.period_range("1900Q1", periods=400, freq="Q"))), y
 
 
+@pytest.mark.reference("QuantileVAR", ref="statsmodels QuantReg equation by equation",
+                       what="coefficients and standard errors", tol="1e-10 (s.e. 1e-5)")
 def test_equations_against_quantreg(gaussian):
     data, y = gaussian
     fit = QuantileVAR(["a", "b"], lags=1, quantile=0.3).fit(data)

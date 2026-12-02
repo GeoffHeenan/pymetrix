@@ -49,6 +49,8 @@ def noisy():
     return zlb, path, data
 
 
+@pytest.mark.reference("occbin_filter", ref="the linear Kalman filter",
+                       what="filtered states and log likelihood", tol="1e-9")
 def test_a_constraint_that_never_binds_is_the_linear_filter(exact):
     _, _, data = exact
     far = templates.new_keynesian(lower_bound=-100.0)

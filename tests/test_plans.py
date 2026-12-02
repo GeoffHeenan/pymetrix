@@ -27,6 +27,7 @@ def _pf(nk, flat, shocks):
     return nk.model.solve(flat, ("2025Q1", "2074Q4"), Scenario(set=shocks), solver=PerfectForesight(terminal="steady_state"))
 
 
+@pytest.mark.reference("FirstOrder", ref="the linear solution's impulse responses", what="paths", tol="1e-12")
 def test_an_unanticipated_shock_is_an_impulse_response(nk):
     sol = nk.solve()
     path = sol.solve(None, SPAN, Scenario(set={"ei": {"2025Q1": 1.0}}, unanticipated=["ei"]))

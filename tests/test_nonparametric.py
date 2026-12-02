@@ -31,6 +31,7 @@ def bimodal():
     return np.r_[rng.normal(size=200), rng.normal(3, 0.5, 100)]
 
 
+@pytest.mark.reference("kde", ref="statsmodels KDEUnivariate", what="densities and bandwidths", tol="default")
 def test_densities_against_statsmodels(bimodal):
     data = _frame(x=bimodal)
     k = kde(data, "x")
@@ -57,6 +58,7 @@ def surface():
 
 
 @pytest.mark.parametrize("kind", ["lc", "ll"])
+@pytest.mark.reference("kernel_regression", ref="statsmodels KernelReg", what="fitted values", tol="1e-10")
 def test_kernel_regression_against_kernelreg(surface, kind):
     data, X, y = surface
     ours = kernel_regression(data, "y", ["a", "b"], kind=kind, bandwidth=[0.4, 0.5])
@@ -76,6 +78,8 @@ def test_cross_validated_bandwidths_against_kernelreg(surface):
     assert ours.bandwidth == pytest.approx(ref.bw, rel=0.01)
 
 
+@pytest.mark.reference("partially_linear", ref="Robinson's estimator by hand, and recovery",
+                       what="coefficients", tol="1e-12")
 def test_partially_linear():
     rng = np.random.default_rng(2)
     n = 400
@@ -92,6 +96,8 @@ def test_partially_linear():
     assert np.corrcoef(cv.g, np.sin(2 * z))[0, 1] > 0.9
 
 
+@pytest.mark.reference("nonparametric_autoregression", ref="hand kernel regression on the lags",
+                       what="fitted values", tol="1e-12")
 def test_nonparametric_autoregression():
     rng = np.random.default_rng(3)
     T = 500
@@ -120,6 +126,7 @@ def _garch_returns(seed, T=1500):
     return Dataset.from_frame(pd.DataFrame({"r": r}, index=pd.period_range("2000-01-01", periods=T, freq="D"))), r
 
 
+@pytest.mark.reference("semiparametric_garch", ref="arch GARCH and recovery", what="parameters", tol="2e-3")
 def test_semiparametric_garch():
     arch = pytest.importorskip("arch")
     data, r = _garch_returns(0, T=2000)

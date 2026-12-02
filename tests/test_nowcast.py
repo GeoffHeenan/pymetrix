@@ -68,6 +68,8 @@ def growth(monthly):
     return quarterly, indicators
 
 
+@pytest.mark.reference("Bridge", ref="hand calculation (quarterly averages and OLS)",
+                       what="bridge nowcasts", tol="1e-10")
 def test_bridge_equations(growth):
     from pymetrix import OLS, Bridge, Equation
 
@@ -107,6 +109,8 @@ def test_midas_with_a_ragged_edge_and_combination(growth):
         combine({"midas": from_midas}, {"midas": -1})
 
 
+@pytest.mark.reference("DynamicFactor", ref="statsmodels DynamicFactorMQ",
+                       what="log likelihood, parameters and nowcasts", tol="1e-8")
 def test_the_dynamic_factor_model_is_statsmodels(growth):
     pytest.importorskip("statsmodels")
     from statsmodels.tsa.statespace.dynamic_factor_mq import DynamicFactorMQ
@@ -151,6 +155,7 @@ def test_news_adds_up_to_the_revision(growth):
     assert february.provenance.options["stages"]["fit"] == {"disp": False, "maxiter": 500}
 
 
+@pytest.mark.reference("PCA", ref="hand SVD", what="factors and loadings", tol="1e-10")
 def test_principal_components_by_hand(growth):
     from pymetrix import PCA
 

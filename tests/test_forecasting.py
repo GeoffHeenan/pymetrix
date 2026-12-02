@@ -81,6 +81,8 @@ def test_fan_chart(data, round_2022):
     assert bands[0].upper.index[0] == last.index[-1] and bands[0].upper.iloc[0] == bands[0].lower.iloc[0] == last.iloc[-1]
 
 
+@pytest.mark.reference("diebold_mariano", ref="scipy.stats t-test of the loss differential; the small-sample factor by its formula",
+                       what="statistic and p-value", tol="default")
 def test_diebold_mariano():
     rng = np.random.default_rng(1)
     e1, e2 = rng.normal(0, 1, 120), rng.normal(0, 1.3, 120)

@@ -61,6 +61,7 @@ def test_huber_reproduces_statsmodels(wrappers, data):
     assert fit.provenance.method["backend"].startswith("statsmodels ")
 
 
+@pytest.mark.reference("Theta", ref="statsmodels ThetaModel", what="forecasts and parameters", tol="default")
 def test_theta_reproduces_statsmodels(wrappers, data):
     from statsmodels.tsa.forecasting.theta import ThetaModel
 

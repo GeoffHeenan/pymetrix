@@ -28,6 +28,8 @@ def _ar1_data(T=200, seed=0, rho=0.6):
     return Dataset.from_frame(pd.DataFrame({"y": y, "x": x, "z": z}, index=pd.period_range("1950Q1", periods=T, freq="Q"))), y, x, z
 
 
+@pytest.mark.reference("CochraneOrcutt", ref="statsmodels GLSAR",
+                       what="coefficients, rho, standard errors", tol="1e-10 (s.e. 1e-9)")
 def test_cochrane_orcutt_against_glsar():
     data, y, x, _ = _ar1_data()
     fit = Equation("y ~ x").fit(data, method=CochraneOrcutt())
@@ -40,6 +42,8 @@ def test_cochrane_orcutt_against_glsar():
     assert one.stats["iterations"] == 1
 
 
+@pytest.mark.reference("PraisWinsten", ref="statsmodels GLS with the AR(1) covariance",
+                       what="coefficients and standard errors", tol="1e-10 (s.e. 1e-8)")
 def test_prais_winsten_is_gls():
     data, y, x, _ = _ar1_data(seed=1)
     fit = Equation("y ~ x").fit(data, method=PraisWinsten())
@@ -51,6 +55,8 @@ def test_prais_winsten_is_gls():
     assert r == pytest.approx(0.6, abs=0.15)
 
 
+@pytest.mark.reference("MultiplicativeHeteroskedasticity", ref="the likelihood maximised directly (scipy BFGS)",
+                       what="coefficients, variance parameters, log likelihood", tol="1e-5")
 def test_multiplicative_heteroskedasticity():
     rng = np.random.default_rng(2)
     n = 2000
@@ -72,6 +78,10 @@ def test_multiplicative_heteroskedasticity():
         Equation("y ~ x").fit(data, method=MultiplicativeHeteroskedasticity())
 
 
+@pytest.mark.reference("StochasticFrontier",
+                       ref="the half-normal frontier likelihood maximised with scipy, and recovery",
+                       what="coefficients and variance parameters",
+                       tol="1e-5")
 def test_the_stochastic_frontier():
     rng = np.random.default_rng(3)
     n = 3000
@@ -98,6 +108,8 @@ def test_the_stochastic_frontier():
     assert cost.stats["sigma_u"] == pytest.approx(0.8, abs=0.08) and cost.params["x"] == pytest.approx(0.7, abs=0.03)
 
 
+@pytest.mark.reference("j_test", "cox_test", ref="statsmodels compare_j_test, compare_cox",
+                       what="statistics and p-values", tol="1e-10 (p 1e-8)")
 def test_non_nested_against_statsmodels():
     from statsmodels.stats.diagnostic import compare_cox, compare_j
 

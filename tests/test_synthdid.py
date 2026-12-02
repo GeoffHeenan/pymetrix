@@ -29,6 +29,8 @@ def _panel(N=40, T=20, n_tr=5, t0=15, seed=0, effect=2.0):
     return Dataset.from_frame(pd.DataFrame(rows, columns=["unit", "year", "y", "d"]), entity="unit", time="year", freq="Y"), Y, D
 
 
+@pytest.mark.reference("synthetic_did", "did", ref="statsmodels WLS (weighted two-way fixed effects)",
+                       what="estimate", tol="1e-10")
 def test_the_weighted_twfe_identity_and_did():
     sm = pytest.importorskip("statsmodels.api")
     data, Y, D = _panel()

@@ -37,6 +37,7 @@ def sw(tmp_path_factory):
     return read_mod(folder / "Smets_Wouters_2007.mod")
 
 
+@pytest.mark.reference("read_mod", ref="Dynare 6.0 (recorded), Smets-Wouters 2007", what="decision rules", tol="1e-8")
 def test_the_decision_rules_at_the_published_mode(sw):
     at = REFERENCE["at_published_mode"]
     values = dict(zip(at["param_names"], at["params"]))

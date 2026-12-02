@@ -31,6 +31,8 @@ def data(frame) -> Dataset:
     return Dataset.from_frame(frame)
 
 
+@pytest.mark.reference("johansen", ref="statsmodels coint_johansen",
+                       what="trace and maximum eigenvalue statistics, eigenvalues", tol="default")
 def test_johansen_matches_statsmodels(frame, data):
     result = data.johansen(["a", "b", "c"], lags=1)
     ref = coint_johansen(frame.to_numpy(), 0, 1)
@@ -45,6 +47,7 @@ def test_johansen_matches_statsmodels(frame, data):
     assert prov.nobs == len(frame) - 2 and prov.presample == ("1960Q1", "1960Q2")
 
 
+@pytest.mark.reference("VECM", ref="statsmodels VECM", what="alpha, beta, short-run coefficients", tol="default")
 def test_vecm_matches_statsmodels(frame, data):
     fit = VECM(["a", "b", "c"], lags=1, rank="trace").fit(data)
     ref = SMVECM(frame.to_numpy(), k_ar_diff=1, coint_rank=1, deterministic="co").fit()

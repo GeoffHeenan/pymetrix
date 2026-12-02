@@ -42,6 +42,8 @@ def _sm(model, **kw):
 
 @pytest.mark.parametrize("family, sm_name", [(Logit(), "Logit"), (Probit(), "Probit"), (Poisson(), "Poisson")])
 @pytest.mark.parametrize("at", ["overall", "mean"])
+@pytest.mark.reference("marginal_effects", ref="statsmodels get_margeff",
+                       what="average marginal effects and standard errors", tol="1e-5 (s.e. 2e-3)")
 def test_against_statsmodels_get_margeff(mroz, family, sm_name, at):
     import statsmodels.api as sm
 
@@ -99,6 +101,8 @@ def test_a_log_term_by_hand_finite_difference(mroz):
     assert got["faminc"][0] == pytest.approx((mean_p(f["faminc"] + h) - mean_p(f["faminc"] - h)) / (2 * h), rel=1e-5)
 
 
+@pytest.mark.reference("predictive_margins", ref="hand calculation (predictions averaged over the sample)",
+                       what="predictive margins, contrasts and standard errors", tol="1e-10 (s.e. 1e-6)")
 def test_profiles_contrasts_and_predictive_margins(mroz):
     fit = _fit(Equation("inlf ~ educ + exper + age + kidslt6 + city", family=Logit()), mroz)
     X = fit.design.copy()

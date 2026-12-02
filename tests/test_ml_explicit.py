@@ -40,6 +40,8 @@ def test_a_linear_index_written_out(data, family, y):
         assert explicit.stats["loglike"] == pytest.approx(linear.stats["loglike"], rel=1e-12)
 
 
+@pytest.mark.reference("ML", ref="statsmodels GenericLikelihoodModel",
+                       what="coefficients and standard errors of explicit-form likelihoods", tol="1e-6 (s.e. 1e-5)")
 def test_nonlinear_indexes_against_statsmodels(data):
     from statsmodels.base.model import GenericLikelihoodModel
 

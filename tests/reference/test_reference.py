@@ -112,6 +112,8 @@ def test_longley_replayed_as_a_call(longley):
 
 
 @pytest.mark.parametrize("case", ["y_arma11c", "y_arma22c"])
+@pytest.mark.reference("ARMA", ref="gretl exact ML (recorded)",
+                       what="coefficients, log likelihood, standard errors", tol="1e-5 (s.e. 1e-3)")
 def test_arma_against_gretl(case):
     ref = _fixture("arma_gretl")["cases"][case]
     data = Dataset.from_frame(pd.DataFrame({"y": ref["data"]}, index=pd.period_range("1800", periods=len(ref["data"]), freq="Y")))
@@ -149,6 +151,8 @@ def _check_var(fit, ref) -> None:
             assert abs(rows.loc[term, "std_error"] - ref["std_errors"][eq][term]) <= tol, f"{eq}: s.e. {term}"
 
 
+@pytest.mark.reference("VAR", ref="JMulTi (recorded)",
+                       what="every coefficient and standard error", tol="three printed decimals")
 def test_var_against_jmulti(jmulti):
     ref, data = jmulti
     _check_var(VAR(ref["variables"], lags=ref["lags"]).fit(data), ref)

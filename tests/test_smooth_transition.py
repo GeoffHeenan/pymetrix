@@ -26,6 +26,8 @@ def _simulate(kind, gamma, T=2000, seed=1):
 
 
 @pytest.mark.parametrize("kind, gamma", [("logistic", 4.0), ("exponential", 1.5)])
+@pytest.mark.reference("SmoothTransitionAR", ref="recovery from simulation",
+                       what="parameters near the true values", tol="a few standard errors")
 def test_known_parameters_recovered(kind, gamma):
     fit = SmoothTransitionAR("y", lags=1, transition=kind).fit(_simulate(kind, gamma))
     se = np.sqrt(np.diag(fit.cov))
@@ -35,6 +37,8 @@ def test_known_parameters_recovered(kind, gamma):
     assert fit.ssr < fit.ssr_linear and fit.converged
 
 
+@pytest.mark.reference("SmoothTransitionAR", ref="least squares at fixed transition parameters (closed form)",
+                       what="sums of squares and coefficients", tol="1e-10")
 def test_the_sums_of_squares():
     data = _simulate("logistic", 4.0, T=800, seed=2)
     fit = SmoothTransitionAR("y", lags=1).fit(data)

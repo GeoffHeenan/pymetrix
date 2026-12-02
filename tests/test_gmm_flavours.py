@@ -55,6 +55,8 @@ def test_the_cue_minimises_its_objective(iv_data):
         Equation("y ~ x + w").fit(iv_data, method=GMM(instruments=["w", "z1", "z2"], steps="cue", weights="identity"))
 
 
+@pytest.mark.reference("c_test", ref="linearmodels IVGMM C statistic, and by hand",
+                       what="difference-in-Sargan statistic", tol="1e-8")
 def test_c_test_against_linearmodels():
     pytest.importorskip("linearmodels")
     from linearmodels.iv import IVGMM
@@ -109,6 +111,8 @@ def test_c_test_finds_an_invalid_instrument():
     assert c_test(Equation("y ~ x + w"), data, m, ["z2"]).statistic >= 0  # same S, so never negative
 
 
+@pytest.mark.reference("anderson_rubin", ref="hand calculation (F test of the instruments in the reduced form)",
+                       what="statistic and p-value", tol="1e-10")
 def test_anderson_rubin_by_hand(iv_data):
     eq = Equation("y ~ x + w")
     ar = anderson_rubin(eq, iv_data, "x", ["z1", "z2"], 2.0)
@@ -141,6 +145,10 @@ def test_anderson_rubin_keeps_its_size_under_weak_instruments():
     assert wald_rejects / trials > 0.2  # the usual t test is badly over-sized
 
 
+@pytest.mark.reference("anderson_rubin_set", "stock_wright",
+                       ref="the Anderson-Rubin and Stock-Wright statistics at each grid point, computed directly",
+                       what="confidence set and statistics",
+                       tol="1e-10")
 def test_the_anderson_rubin_set_and_stock_wright(iv_data):
     eq = Equation("y ~ x + w")
     grid = np.linspace(1.5, 2.5, 101)
@@ -159,6 +167,8 @@ def test_the_anderson_rubin_set_and_stock_wright(iv_data):
         stock_wright(eq, iv_data, m, {"x": 2.0})
 
 
+@pytest.mark.reference("minimum_distance", ref="closed form (GLS in the linear case)",
+                       what="estimates and standard errors", tol="1e-8 (s.e. 1e-6)")
 def test_minimum_distance_in_the_linear_case_is_gls():
     rng = np.random.default_rng(7)
     H = rng.normal(size=(6, 2))

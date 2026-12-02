@@ -25,6 +25,7 @@ def spatial():
     return data, W, Wr, xy, y, np.column_stack([x1, x2])
 
 
+@pytest.mark.reference("spatial_regression", ref="hand likelihood", what="log likelihood", tol="1e-10")
 def test_the_lag_likelihood_by_hand(spatial):
     data, W, Wr, _, y, X = spatial
     fit = spatial_regression(data, "y", ["x1", "x2"], W, "lag")
@@ -41,6 +42,8 @@ def test_the_lag_likelihood_by_hand(spatial):
 
 
 @pytest.mark.parametrize("model", ["lag", "error"])
+@pytest.mark.reference("spatial_regression", ref="spreg ML_Lag, ML_Error",
+                       what="coefficients, standard errors, log likelihood", tol="1e-6")
 def test_against_spreg(spatial, model):
     spreg = pytest.importorskip("spreg")
     libpysal = pytest.importorskip("libpysal")
@@ -55,6 +58,8 @@ def test_against_spreg(spatial, model):
     assert fit.loglike == pytest.approx(float(ref.logll), rel=1e-10)
 
 
+@pytest.mark.reference("spatial_diagnostics", ref="spreg diagnostics",
+                       what="Moran's I and LM statistics", tol="default")
 def test_diagnostics_against_spreg(spatial):
     spreg = pytest.importorskip("spreg")
     libpysal = pytest.importorskip("libpysal")

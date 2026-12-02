@@ -94,6 +94,7 @@ def test_hc0_with_fixed_effects_equals_the_dummy_regression(panel):
     _close(fit.params.se[0], ref.bse["x"])
 
 
+@pytest.mark.reference("IV", ref="linearmodels IV2SLS (robust, not debiased)", what="HC0 standard errors", tol="1e-10")
 def test_iv_hc0_matches_linearmodels():
     linearmodels = pytest.importorskip("linearmodels")
     card = Dataset.example("card")

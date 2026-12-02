@@ -22,6 +22,8 @@ def macro():
     return Dataset.read(str(DATA)).with_series(ly="100*log(y)", lc="100*log(c)")
 
 
+@pytest.mark.reference("OLS", "Cluster", ref="statsmodels OLS (two-way cluster)",
+                       what="coefficients and two-way clustered standard errors", tol="1e-8")
 def test_two_way_cluster_covariance():
     rng = np.random.default_rng(3)
     rows = [{"country": c, "year": y, "x": rng.normal(), "e": rng.normal()} for c in range(25) for y in range(2000, 2016)]
@@ -36,6 +38,8 @@ def test_two_way_cluster_covariance():
     assert np.allclose(ours.params.se, ref.bse.values, rtol=1e-8)
 
 
+@pytest.mark.reference("Equation", "OLS", ref="scipy.optimize.curve_fit",
+                       what="nonlinear least-squares coefficients and standard errors", tol="1e-6 (s.e. 1e-4)")
 def test_nonlinear_least_squares_against_scipy():
     from scipy.optimize import curve_fit
 
@@ -49,6 +53,8 @@ def test_nonlinear_least_squares_against_scipy():
     assert np.allclose(ours.params.se, np.sqrt(np.diag(pcov)), rtol=1e-4)
 
 
+@pytest.mark.reference("compare", ref="statsmodels compare_lr_test",
+                       what="likelihood-ratio statistic, df and p-value", tol="1e-10 (p 1e-8)")
 def test_likelihood_ratio_test(macro):
     from pymetrix.stats.compare import compare
 
@@ -64,6 +70,8 @@ def test_likelihood_ratio_test(macro):
     assert ours.statistic == pytest.approx(stat, rel=1e-10) and ours.df == df and ours.p_value == pytest.approx(p, rel=1e-8)
 
 
+@pytest.mark.reference("LocalProjection", ref="statsmodels OLS with HAC, horizon by horizon",
+                       what="responses, standard errors, observations", tol="1e-10 (s.e. 1e-8)")
 def test_local_projections_are_horizon_by_horizon_ols(macro):
     lp = LocalProjection("lc", "ly", horizons=4, lags=2).fit(macro)
     f = macro.frame
@@ -93,6 +101,7 @@ def test_rolling_regressions_against_rolling_ols(macro):
     assert np.allclose(ours.loc[common, ["const", "ly"]].to_numpy(), ref_params.loc[common, ["const", "ly"]].to_numpy())
 
 
+@pytest.mark.reference("HP", ref="statsmodels hpfilter on expanding samples", what="one-sided HP trend", tol="1e-8")
 def test_one_sided_hp_is_the_end_point_of_expanding_two_sided_filters(macro):
     from statsmodels.tsa.filters.hp_filter import hpfilter
 
@@ -102,6 +111,7 @@ def test_one_sided_hp_is_the_end_point_of_expanding_two_sided_filters(macro):
     assert np.allclose(ours, ref, atol=1e-8)
 
 
+@pytest.mark.reference("MovingAverage", ref="pandas rolling mean", what="filtered series", tol="default")
 def test_moving_average_is_pandas_rolling(macro):
     for centered in (True, False):
         ours = macro.filter("ly", MovingAverage(window=5, centered=centered), derived=False)["ly_trend"]

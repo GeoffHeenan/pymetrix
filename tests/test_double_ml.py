@@ -57,6 +57,7 @@ def test_without_cross_fitting_pliv_is_2sls():
     assert fit.theta == pytest.approx(tsls.params["d"], abs=1e-10)
 
 
+@pytest.mark.reference("double_ml", ref="hand loop over the folds", what="estimate and standard error", tol="1e-12")
 def test_cross_fitted_plr_by_hand():
     """The cross-fitted partialling-out estimate and its score variance, coded from the folds the result used."""
     data = _plr(seed=1)
@@ -164,6 +165,7 @@ def test_scikit_learn_learners():
     assert "l1-penalised logit" in fit.learners["m(X) = P(D=1|X)"] and abs(fit.theta - 1.0) < 0.5
 
 
+@pytest.mark.reference("double_ml", ref="DoubleML DoubleMLPLR", what="estimate and standard error", tol="1e-8")
 def test_against_the_doubleml_package():
     """With the same folds and least-squares learners, DoubleML's PLR (partialling out) and IRM (ATE) agree."""
     dml = pytest.importorskip("doubleml")
@@ -299,6 +301,8 @@ def _doubleml_two_way_splits(frame, folds, k):
     return [smpls], [cl]
 
 
+@pytest.mark.reference("double_ml", ref="DoubleML (IV type, two-way clusters)",
+                       what="estimate and standard error", tol="1e-10")
 def test_iv_type_and_two_way_against_the_doubleml_package():
     """With the same folds and least-squares learners: DoubleML's IV-type PLR and PLIV, and its two-way clustered
     (DoubleMLData with two cluster_cols) PLR, PLIV and IRM, estimates and standard errors."""
@@ -346,6 +350,8 @@ def test_two_way_monte_carlo_coverage():
     assert 0.85 <= np.mean(cover) <= 1.0
 
 
+@pytest.mark.reference("dml_sensitivity", ref="DoubleML sensitivity_analysis",
+                       what="bounds and robustness values", tol="1e-8")
 def test_sensitivity_against_the_doubleml_package():
     """Bounds, robustness values and the benchmark equal DoubleML's sensitivity_analysis and sensitivity_benchmark
     (PLR, both scores; IRM, ATE and ATT). The confidence bounds use the bound's own influence function, IF -+ c psi_S:

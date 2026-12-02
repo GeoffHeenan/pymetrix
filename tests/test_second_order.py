@@ -26,6 +26,8 @@ def exact_model():
     return m, kb
 
 
+@pytest.mark.reference("second_order", ref="closed form (a model with a known exact solution)",
+                       what="every second-order term", tol="1e-12")
 def test_every_term_equals_the_exact_solution(exact_model):
     m, kb = exact_model
     yb = kb**ALPHA

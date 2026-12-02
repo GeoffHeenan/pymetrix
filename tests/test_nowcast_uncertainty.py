@@ -62,6 +62,7 @@ def test_the_factor_models_variance_is_statsmodels(growth, dfm):
 # -- bridge equations ------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.reference("Bridge", ref="statsmodels OLS", what="standard errors", tol="1e-10")
 def test_the_bridges_standard_error_is_ols_with_nothing_filled(growth):
     import statsmodels.api as sm
 

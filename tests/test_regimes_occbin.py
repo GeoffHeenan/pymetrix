@@ -339,6 +339,8 @@ def _hand_rules(zlb, ss, run, n, regime_params, last_params):
     return out
 
 
+@pytest.mark.reference("occbin_filter", ref="statsmodels Kalman filter with the regimes' matrices",
+                       what="filtered states and log likelihood", tol="default")
 def test_the_occbin_filter_with_regimes_and_correlations_is_statsmodels_given_the_regimes():
     from statsmodels.tsa.statespace.kalman_filter import KalmanFilter
 

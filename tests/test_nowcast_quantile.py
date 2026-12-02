@@ -39,6 +39,7 @@ def _months(monthly: pd.DataFrame, names: list[str]) -> pd.DataFrame:
 
 
 @pytest.mark.parametrize("form", ["bridge", "umidas"])
+@pytest.mark.reference("QuantileBridge", ref="statsmodels QuantReg", what="coefficients at each quantile", tol="1e-8")
 def test_each_quantile_is_quantreg(growth, form):
     from statsmodels.regression.quantile_regression import QuantReg
 

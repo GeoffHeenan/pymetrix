@@ -29,6 +29,8 @@ def test_without_ma_terms_it_is_the_var(simulated):
     assert fit.A == pytest.approx(var.coefs, abs=1e-10)
 
 
+@pytest.mark.reference("varma", ref="statsmodels VARMAX, and the residual recursion by hand",
+                       what="residuals and log likelihood", tol="1e-10")
 def test_the_residuals_and_statsmodels(simulated):
     data, Y = simulated
     fit = varma(data, ["a", "b"], p=1, q=1)

@@ -90,6 +90,8 @@ def test_offset_is_the_analytic_constant_at_every_parameter_value(series, model,
     (TREND, dict(se=0.5, sw=0.1, su=1.0), dict(level="lltrend"), [1.0, 0.25, 0.01]),
     (SEASONAL, dict(se=0.5, sw=0.1, sg=0.3, su=1.0), dict(level="lltrend", seasonal=4), [1.0, 0.25, 0.01, 0.09]),
 ])
+@pytest.mark.reference("UnobservedComponents", ref="statsmodels UnobservedComponents",
+                       what="log likelihood and parameters", tol="1e-8")
 def test_matches_statsmodels_unobserved_components(series, model, values, sm_kw, sm_params):
     data = _data(series)
     full, burned, default = _sm_exact(sm.tsa.UnobservedComponents, series, sm_params, **sm_kw)
@@ -101,6 +103,7 @@ def test_matches_statsmodels_unobserved_components(series, model, values, sm_kw,
     assert default.loglikelihood_burn == full.nobs_diffuse and excluded == pytest.approx(default.llf, abs=1e-3)
 
 
+@pytest.mark.reference("StateSpace", ref="statsmodels SARIMAX", what="log likelihood and estimates", tol="1e-8")
 def test_arima_with_a_diffuse_start_matches_sarimax():
     rng = np.random.default_rng(3)
     e = rng.normal(0, 0.8, N + 1)

@@ -81,6 +81,7 @@ def test_the_responses_by_hand(fit):
     assert irf.values == pytest.approx(np.median(np.stack(sims), axis=0)) and one.shape == irf.values.shape
 
 
+@pytest.mark.reference("TVPVAR", ref="least squares VAR (simulation)", what="posterior mean coefficients", tol="0.25")
 def test_coefficients_centre_on_least_squares_and_the_dialog():
     data = _simulated(seed=2)
     fit = TVPVAR(["a", "b"], lags=1).fit(data, draws=150, burn=150, training=40, seed=2)

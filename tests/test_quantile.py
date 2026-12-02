@@ -20,6 +20,7 @@ def data():
     return Dataset.from_frame(pd.DataFrame({"i": range(500), "x": x, "y": y}), entity="i")
 
 
+@pytest.mark.reference("Quantile", ref="statsmodels QuantReg", what="coefficients and standard errors", tol="default")
 def test_matches_statsmodels(data):
     for q, cov in ((0.5, "robust"), (0.9, "iid")):
         ours = Equation("y ~ x").fit(data, method=Quantile(q=q, vcov=cov))

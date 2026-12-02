@@ -28,6 +28,8 @@ def _factor_panel(N=30, T=60, seed=0):
     return data, np.mean(slopes)
 
 
+@pytest.mark.reference("mean_group", "cce", ref="statsmodels OLS by entity, averaged by hand",
+                       what="coefficients and standard errors", tol="1e-10")
 def test_mean_group_and_cce_by_hand():
     data, true = _factor_panel()
     fr = data.frame.reset_index()
@@ -65,6 +67,8 @@ def _ardl_panel(N=20, T=80, seed=1, theta=2.0):
     return pd.DataFrame(rows, columns=["u", "t", "y", "x"])
 
 
+@pytest.mark.reference("pooled_mean_group", ref="statsmodels OLS by entity and the likelihood by hand",
+                       what="long-run coefficients and log likelihood", tol="1e-6")
 def test_the_pooled_mean_group():
     frame = _ardl_panel()
     data = Dataset.from_frame(frame, entity="u", time="t", freq="Y")

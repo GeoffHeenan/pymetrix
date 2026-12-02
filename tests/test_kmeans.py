@@ -37,6 +37,7 @@ def _same_partition(a: np.ndarray, b: np.ndarray) -> bool:
     return bool(((table > 0).sum(axis=1) == 1).all() and ((table > 0).sum(axis=0) == 1).all())
 
 
+@pytest.mark.reference("kmeans", ref="scikit-learn KMeans", what="labels, centres and inertia", tol="1e-10")
 def test_well_separated_data_give_scikit_learns_clusters():
     sklearn = pytest.importorskip("sklearn.cluster")
     frame, truth = _separated()
@@ -75,6 +76,7 @@ def test_on_generic_data_no_worse_than_scikit_learn(k):
     assert km.converged and min(km.inertias) == pytest.approx(km.inertia, rel=1e-14)
 
 
+@pytest.mark.reference("kmeans", ref="scikit-learn silhouette_score", what="silhouette", tol="1e-10")
 def test_silhouette_equals_scikit_learns():
     metrics = pytest.importorskip("sklearn.metrics")
     for frame, k in [(_separated()[0], 3), (_generic(), 4), (_generic(5, 60, 2), 5)]:

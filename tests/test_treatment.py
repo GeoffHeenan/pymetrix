@@ -17,6 +17,7 @@ def _panel(frame, unit="unit", time="year"):
     return Dataset.from_frame(frame, entity=unit, time=time, freq="Y")
 
 
+@pytest.mark.reference("did", ref="hand calculation (difference of means)", what="estimate", tol="1e-10")
 def test_twfe_is_the_difference_in_differences_of_means():
     rng = np.random.default_rng(1)
     rows = []
@@ -32,6 +33,8 @@ def test_twfe_is_the_difference_in_differences_of_means():
     assert result.means.loc["treated", "after"] == pytest.approx(g[True, 2001])
 
 
+@pytest.mark.reference("event_study", "did", ref="recovery from simulation (the policy_panel example, true effect 2)",
+                       what="leads near zero, lags near the true effect", tol="3 s.e.")
 def test_the_policy_panel_and_its_event_study():
     panel = Dataset.example("policy_panel")
     result = did(panel, "y", "d", controls=["x"])
@@ -46,6 +49,8 @@ def test_the_policy_panel_and_its_event_study():
         event_study(panel, "y", "d", window=(1, 4))
 
 
+@pytest.mark.reference("rdd", ref="hand weighted least squares and cross-validation",
+                       what="estimate and bandwidth", tol="1e-10")
 def test_rd_is_weighted_least_squares_and_the_bandwidth_minimises_cv():
     data = Dataset.example("rd_sample")
     rd = rdd(data, "y", "score", bandwidth=0.4)
@@ -75,6 +80,7 @@ def test_rd_is_weighted_least_squares_and_the_bandwidth_minimises_cv():
     assert "cross-validation" in chosen.summary().notes[0] and abs(chosen.estimate - 1.5) < 3 * chosen.se
 
 
+@pytest.mark.reference("treatment_effect", ref="closed form (subclassification)", what="IPW estimate", tol="1e-8")
 def test_ipw_is_subclassification_with_one_binary_covariate():
     rng = np.random.default_rng(4)
     n = 4000
@@ -96,6 +102,8 @@ def test_ipw_is_subclassification_with_one_binary_covariate():
         treatment_effect(data, "d", "y", ["z"])  # y as the treatment: not 0/1
 
 
+@pytest.mark.reference("synthetic_control", ref="closed form (a treated unit that is an exact combination)",
+                       what="weights", tol="1e-4")
 def test_synthetic_control_recovers_exact_weights():
     rng = np.random.default_rng(2)
     years = np.arange(1990, 2010)

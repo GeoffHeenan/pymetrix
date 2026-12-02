@@ -56,6 +56,7 @@ def test_first_order_converges_to_the_kalman_likelihood(nk):
     assert guided.std(ddof=1) < spread[4000]  # the guided proposal with 1000 particles beats the bootstrap with 4000 here
 
 
+@pytest.mark.reference("particle_filter", ref="the Kalman filter", what="filtered means", tol="Monte Carlo error")
 def test_first_order_filtered_means_match_kalman(nk):
     from pymetrix.statespace import kalman_filter
 
@@ -95,6 +96,8 @@ def _grid_loglike_ar1(y, rho, sd, err, measure, grid=2001):
     return ll
 
 
+@pytest.mark.reference("particle_filter", ref="a grid filter (numerical integration)",
+                       what="filtered means", tol="Monte Carlo error")
 def test_nonlinear_measurement_against_a_grid_filter():
     rho, sd, err = 0.8, 0.5, 0.3
     model = Model([Equation("z ~ rho*z[-1] + e", params=["rho"])], params={"rho": rho}, roles={"e": Role.SHOCK})

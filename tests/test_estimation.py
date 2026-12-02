@@ -16,6 +16,8 @@ def _sm(ts, **fit_kw):
     return sm.OLS(ts["y"], X).fit(**fit_kw)
 
 
+@pytest.mark.reference("OLS", "Equation", ref="statsmodels OLS",
+                       what="coefficients, standard errors, R-squared, AIC", tol="default")
 def test_ols_matches_statsmodels(ts):
     fit = Equation("y ~ x + z").fit(ts)
     ref = _sm(ts)
@@ -35,6 +37,8 @@ def test_robust_covariances(ts, cov, kw):
     assert np.allclose(fit.params.se, _sm(ts, **kw).bse.to_numpy())
 
 
+@pytest.mark.reference("OLS", "Cluster", ref="statsmodels OLS (cluster covariance)",
+                       what="clustered standard errors", tol="default")
 def test_cluster_matches_statsmodels(panel):
     fit = Equation("y ~ x").fit(panel, method=OLS(cov=Cluster("country")))
     groups = pd.factorize(panel.values_of("country"))[0]

@@ -74,6 +74,8 @@ def test_the_mode_is_a_maximum(three):
     assert "Giannone, Lenza and Primiceri" in str(fit.summary()) and fit.hyperparameter_draws is None
 
 
+@pytest.mark.reference("GLP", ref="numerical integration on a grid",
+                       what="posterior of the hyperparameters", tol="Monte Carlo error")
 def test_mcmc_over_the_hyperparameters_matches_their_posterior_on_a_grid():
     data = _var_data(T=80, K=1, seed=3)
     prior = GLP(mcmc=True, sum_of_coefficients=False, initial_observation=False, burn=600)

@@ -48,6 +48,8 @@ def _fit(spec, data, **kw):
         return spec.fit(data, **kw)
 
 
+@pytest.mark.reference("SARIMA", ref="R arima (recorded)",
+                       what="coefficients and log likelihood of the airline model", tol="as printed")
 def test_the_airline_model_matches_r(air):
     # R: arima(log(AirPassengers), c(0, 1, 1), seasonal = c(0, 1, 1)) gives ma1 -0.4018 (s.e. 0.0896), sma1 -0.5569
     # (0.0731), sigma^2 0.001348, log likelihood 244.7, AIC -483.4; predict(n.ahead = 1) 6.110186 (s.e. 0.03671)
@@ -75,6 +77,7 @@ def test_the_fit_uses_bfgs_unless_told_otherwise(air):
     assert fit.stats["loglike"] >= lbfgs.stats["loglike"] - 1e-9
 
 
+@pytest.mark.reference("SARIMA", ref="hand recursion", what="forecasts and forecast variances", tol="1e-6")
 def test_seasonal_ar_forecasts_and_variances_by_hand(ar_data):
     fit = _fit(SARIMA("y", (1, 0, 0), (1, 0, 0)), ar_data, span=(None, "2015Q4"))
     names = list(fit.params.names)
@@ -121,6 +124,7 @@ def test_the_theta_drift_is_half_the_trend_slope(air):
     assert seasonal.deseasonalized and "seasonal adjustment" in seasonal.summary().notes[-1]
 
 
+@pytest.mark.reference("STLForecast", ref="statsmodels STL and ARIMA", what="forecasts", tol="1e-10")
 def test_stl_forecasts_are_the_adjusted_forecast_plus_last_years_season(air):
     from statsmodels.tsa.arima.model import ARIMA
 

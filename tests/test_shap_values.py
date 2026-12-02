@@ -35,6 +35,7 @@ def _check_additive(sv, tol):
 
 
 @pytest.mark.parametrize("method", [RandomForest(trees=30, seed=1), GradientBoosting(trees=40, seed=1)], ids=["forest", "boosting"])
+@pytest.mark.reference("shap_values", ref="shap TreeExplainer; additivity", what="SHAP values", tol="1e-12")
 def test_tree_shap_for_scikit_learn_trees(data, method):
     fit = Equation(FORMULA).fit(data, method=method)
     sv = shap_values(fit)

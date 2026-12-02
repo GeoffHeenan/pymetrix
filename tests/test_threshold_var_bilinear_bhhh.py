@@ -21,6 +21,8 @@ def _tvar_data(T=600, seed=0, linear=False):
     return Dataset.from_frame(pd.DataFrame(Y, columns=["a", "b"], index=pd.period_range("1900Q1", periods=T, freq="Q"))), Y
 
 
+@pytest.mark.reference("threshold_var", ref="hand calculation (least squares by regime over the threshold grid)",
+                       what="threshold and coefficients", tol="1e-10")
 def test_the_threshold_var_by_hand():
     data, Y = _tvar_data()
     fit = threshold_var(data, ["a", "b"], lags=1)
@@ -50,6 +52,8 @@ def test_a_linear_var_is_not_rejected():
     assert threshold_var(data, ["a", "b"], lags=1).test(draws=60, seed=2).p_value > 0.05
 
 
+@pytest.mark.reference("bilinear", ref="hand loop (the bilinear recursion) and recovery",
+                       what="residuals and estimates", tol="1e-10")
 def test_bilinear():
     rng = np.random.default_rng(4)
     T = 1000

@@ -26,6 +26,8 @@ def _simulate(T, omega, a, b, seed):
     return x
 
 
+@pytest.mark.reference("ach", ref="hand loop (the likelihood) and recovery from simulation",
+                       what="log likelihood; parameters", tol="1e-10")
 def test_the_likelihood_by_a_loop_and_recovery():
     x = _simulate(6000, 2.0, 0.3, 0.5, 0)
     fit = ach(_ds(x), "e")

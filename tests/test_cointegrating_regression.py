@@ -69,6 +69,8 @@ def test_the_long_run_covariance_against_arch():
 
 @pytest.mark.parametrize("trend", ["c", "ct"])
 @pytest.mark.parametrize("method", ["fmols", "ccr", "dols"])
+@pytest.mark.reference("cointegrating_regression", ref="arch DynamicOLS, FullyModifiedOLS, CanonicalCointegratingReg",
+                       what="coefficients and standard errors", tol="1e-10")
 def test_against_arch(system, method, trend):
     data, Y, X = system
     ours = cointegrating_regression(data, "y", ["a", "b"], method=method, trend=trend)
@@ -103,6 +105,8 @@ def test_dols_with_given_leads_and_lags(system):
     assert given.se == pytest.approx(ref.std_errors.to_numpy()[:3], abs=1e-10)
 
 
+@pytest.mark.reference("gregory_hansen", ref="statsmodels OLS and ADF at each break date",
+                       what="statistics and break dates", tol="1e-10")
 def test_gregory_hansen():
     from statsmodels.tsa.stattools import adfuller
 

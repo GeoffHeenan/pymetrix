@@ -51,6 +51,8 @@ def _by_hand(fit, modes, gc=None, hinc=None, only=None):
     return P / P.sum(1, keepdims=True), b
 
 
+@pytest.mark.reference("choice_margins", ref="hand calculation",
+                       what="probabilities and effects at a profile", tol="1e-10")
 def test_at_a_profile_by_hand(clogit, modes):
     out = _frame(choice_margins(clogit, at={"gc": 50}, dydx=["gc"]))
     P, b = _by_hand(clogit, modes, gc=50)

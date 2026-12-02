@@ -24,6 +24,8 @@ def _market(n=600, seed=0, extra=False):
     return Dataset.from_frame(frame, entity="id")
 
 
+@pytest.mark.reference("FIML", "TwoSLS", ref="closed form (exactly identified FIML is 2SLS)",
+                       what="coefficients", tol="1e-6")
 def test_exactly_identified_equations_give_2sls():
     data = _market()
     sys = System({"demand": Equation("q ~ p + income"), "supply": Equation("q ~ p + rain")}, endogenous=["p"])
@@ -33,6 +35,8 @@ def test_exactly_identified_equations_give_2sls():
     assert fiml.params.as_dict()["demand.p"] == pytest.approx(-1.0, abs=0.15)
 
 
+@pytest.mark.reference("FIML", ref="linearmodels IVLIML (FIML of one structural equation is LIML)",
+                       what="coefficients", tol="1e-6")
 def test_one_structural_equation_and_the_reduced_form_give_liml():
     pytest.importorskip("linearmodels")
     from linearmodels.iv import IVLIML

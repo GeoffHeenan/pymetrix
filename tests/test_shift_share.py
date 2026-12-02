@@ -34,6 +34,8 @@ def test_the_coefficient_is_2sls_with_the_built_instrument():
 
 
 @pytest.mark.parametrize("weights", [None, "pop"])
+@pytest.mark.reference("shift_share", ref="closed form (the shock-level IV equals the regional IV)",
+                       what="estimate and standard error", tol="1e-10")
 def test_bhj_shock_level_iv_equals_the_regional_iv_exactly(weights):
     data, names, shocks = _regions(seed=1)
     fit = shift_share(data, "y", "x", names, list(shocks.values()), controls=["w"], weights=weights)
@@ -57,6 +59,7 @@ def test_bhj_shock_level_iv_equals_the_regional_iv_exactly(weights):
     assert fit.se_bhj == pytest.approx(np.sqrt(np.sum((sk * g * ebar) ** 2)) / abs(np.sum(sk * g * xbar)), rel=1e-10)
 
 
+@pytest.mark.reference("shift_share", ref="hand loops", what="AKM and AKM0 standard errors and intervals", tol="1e-10")
 def test_akm_and_akm0_against_loops_on_a_tiny_example():
     """Six regions, three industries, no controls but the constant: AKM's variance written out with loops."""
     S = np.array([[0.5, 0.3, 0.2], [0.1, 0.6, 0.3], [0.7, 0.1, 0.2], [0.2, 0.2, 0.6], [0.4, 0.4, 0.2], [0.3, 0.1, 0.6]])

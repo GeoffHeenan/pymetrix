@@ -34,6 +34,8 @@ def panel():
 NAMES = [f"x{i}" for i in range(60)]
 
 
+@pytest.mark.reference("favar", ref="hand calculation (principal components and a VAR by least squares)",
+                       what="factors, loadings and responses", tol="1e-10")
 def test_factors_loadings_and_responses(panel):
     data, *_ = panel
     fv = favar(data, NAMES, ["r"], factors=2, lags=1)

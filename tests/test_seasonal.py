@@ -129,6 +129,8 @@ def test_dialogs_record_and_replay(monthly, tmp_path):
     assert os.path.getsize(parquet) > 0
 
 
+@pytest.mark.reference("STL", "Classical", ref="statsmodels STL, seasonal_decompose",
+                       what="components under every setting", tol="1e-12")
 def test_every_stl_and_classical_setting_reaches_statsmodels(monthly):
     data, _ = monthly
     y = data["sales"].to_numpy()

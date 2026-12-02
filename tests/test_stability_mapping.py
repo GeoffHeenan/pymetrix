@@ -43,6 +43,8 @@ def _within(share, p, n, k=4.0):
     return abs(share - p) < k * math.sqrt(p * (1 - p) / n)
 
 
+@pytest.mark.reference("stability_mapping", ref="closed form (the Taylor principle)",
+                       what="share of determinate draws", tol="Monte Carlo error")
 def test_taylor_principle_share_in_closed_form():
     n = 2000
     st = stability_mapping(templates.new_keynesian(rho=0.0, phi_y=0.0), draws=n, seed=1, priors={"phi_pi": Uniform(0, 3)})

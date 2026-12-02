@@ -77,6 +77,8 @@ def test_derivatives_and_elasticities_against_finite_differences(trips, fit):
     assert np.allclose(el, me.table("income", "elasticity")["income"].to_numpy(), atol=1e-6)
 
 
+@pytest.mark.reference("clogit_effects", ref="closed-form effects and finite differences",
+                       what="marginal effects and elasticities", tol="1e-10")
 def test_effects_at_the_means_by_the_formulas_and_finite_differences(trips, fit):
     me = fit.marginal_effects(at="mean")
     f = trips.frame.reset_index()
@@ -134,6 +136,8 @@ def test_delta_method_against_draws_of_the_coefficients(trips, fit):
     assert np.allclose(sd, se, rtol=0.08), np.c_[sd, se]
 
 
+@pytest.mark.reference("choice_logit", ref="statsmodels MNLogit",
+                       what="coefficients, standard errors, log likelihood", tol="1e-6")
 def test_anes96_party_identification_against_statsmodels_mnlogit():
     """Party identification (seven categories) on the respondents' characteristics, statsmodels' documented MNLogit
     example: the same model as a conditional logit with alternative constants and case variables."""

@@ -33,6 +33,8 @@ def pair(frame):
     return VAR(["a", "b", "c"], lags=2).fit(Dataset.from_frame(frame)), ref
 
 
+@pytest.mark.reference("VAR", ref="statsmodels VAR",
+                       what="coefficients, standard errors, residual covariance, criteria", tol="default")
 def test_estimates_match_statsmodels(pair):
     ours, ref = pair
     assert np.allclose(ours.estimate.B, ref.params.to_numpy())

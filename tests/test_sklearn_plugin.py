@@ -42,6 +42,7 @@ def _standardized(X, y):
     return (X - mean) / sd, y - y.mean(), mean, sd
 
 
+@pytest.mark.reference("Ridge", ref="closed form", what="coefficients", tol="1e-8")
 def test_ridge_is_its_closed_form(data):
     X, y = _arrays(data)
     alpha = 25.0
@@ -56,6 +57,7 @@ def test_ridge_is_its_closed_form(data):
 
 
 @pytest.mark.parametrize("method, l1", [(Lasso(alpha=0.05), 1.0), (ElasticNet(alpha=0.08, l1_ratio=0.4), 0.4)])
+@pytest.mark.reference("Lasso", "ElasticNet", ref="the optimality (KKT) conditions", what="coefficients", tol="1e-7")
 def test_lasso_and_elastic_net_meet_their_optimality_conditions(data, method, l1):
     X, y = _arrays(data)
     fit = Equation(FORMULA).fit(data, method=method)
@@ -94,6 +96,7 @@ def test_the_penalty_is_chosen_by_time_series_cross_validation(data):
     assert lasso.params.values[3] == 0 and lasso.params.values[1] > 0.6  # x3 dropped, x1 kept
 
 
+@pytest.mark.reference("Bagging", ref="hand bootstrap aggregation with statsmodels OLS", what="predictions", tol="1e-8")
 def test_bagging_by_hand(data):
     X, y = _arrays(data)
     Xc = np.column_stack([np.ones(len(y)), X])
@@ -134,6 +137,10 @@ def test_learners_are_scikit_learn_with_cross_validated_errors(data):
         assert np.isfinite(other.cv_rmse) and other.summary().rows[3][1] == pytest.approx(other.cv_rmse)
 
 
+@pytest.mark.reference("RandomForest", "GradientBoosting", "NeuralNetwork", "NearestNeighbours",
+                       ref="scikit-learn (wrapped), fitted directly",
+                       what="predictions under every setting",
+                       tol="1e-9")
 def test_every_learner_setting_reaches_scikit_learn(data):
     """Each new setting, changed from its default, gives what scikit-learn gives with that argument (the regressors
     standardized for the network and neighbours, the network's target too); left alone, it is not passed at all."""

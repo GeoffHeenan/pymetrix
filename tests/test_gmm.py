@@ -35,6 +35,8 @@ def test_one_step_gmm_is_two_stage_least_squares(iv_data):
     assert gmm.params["x"] == pytest.approx(2.0, abs=0.15) and first.stats["steps"] == 1
 
 
+@pytest.mark.reference("GMM", "IVGMM", ref="linearmodels IVGMM",
+                       what="two-step coefficients, standard errors, J statistic", tol="1e-8 (s.e. 1e-6)")
 def test_two_step_gmm_matches_linearmodels(iv_data):
     pytest.importorskip("linearmodels")
     from linearmodels.iv import IVGMM

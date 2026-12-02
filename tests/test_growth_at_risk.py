@@ -45,6 +45,7 @@ def _data(T=160, seed=0):
     return Dataset.from_frame(pd.DataFrame({"g": y, "nfci": x}, index=pd.period_range("1980Q1", periods=T, freq="Q", name="time")))
 
 
+@pytest.mark.reference("growth_at_risk", ref="statsmodels QuantReg", what="quantile projections", tol="1e-6")
 def test_the_projections_against_quantreg_and_by_construction():
     from statsmodels.regression.quantile_regression import QuantReg
 

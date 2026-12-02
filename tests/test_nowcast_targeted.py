@@ -43,6 +43,8 @@ def _design(quarterly, monthly, lags=1):
 
 
 @pytest.mark.parametrize("lags", [1, 2])
+@pytest.mark.reference("select_predictors", ref="statsmodels OLS t-tests in a loop",
+                       what="kept series and t statistics", tol="1e-10")
 def test_hard_thresholding_is_a_loop_of_t_tests(growth, lags):
     import statsmodels.api as sm
 
@@ -92,6 +94,8 @@ def test_lars_is_scikit_learns_order(growth):
 
 
 @pytest.mark.skipif(not HAS_SKLEARN, reason="the [ml] extra (scikit-learn) is not installed")
+@pytest.mark.reference("select_predictors", ref="scikit-learn enet_path",
+                       what="selection order and coefficients", tol="1e-8")
 def test_the_elastic_net_is_scikit_learns_path(growth):
     from sklearn.linear_model import ElasticNet
 

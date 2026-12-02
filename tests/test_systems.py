@@ -30,6 +30,8 @@ def _X(frame, *cols):
     return pd.concat([pd.Series(1.0, index=frame.index, name="const"), frame[list(cols)]], axis=1)
 
 
+@pytest.mark.reference("SUR", "System", ref="linearmodels SUR",
+                       what="coefficients, standard errors, residual covariance", tol="1e-10")
 def test_sur_matches_linearmodels(sim):
     lm = pytest.importorskip("linearmodels.system")
     frame, data = sim
@@ -52,6 +54,8 @@ def test_sur_matches_linearmodels(sim):
     assert list(ours.params.names) == ["y1.const", "y1.x1", "y1.x3", "y2.const", "y2.x2", "y2.z1"]
 
 
+@pytest.mark.reference("ThreeSLS", "System", ref="linearmodels IV3SLS",
+                       what="coefficients and standard errors", tol="1e-10")
 def test_three_stage_least_squares_matches_linearmodels(sim):
     lm = pytest.importorskip("linearmodels.system")
     frame, data = sim
@@ -71,6 +75,8 @@ def test_three_stage_least_squares_matches_linearmodels(sim):
     assert "Hansen-Sargan" in str(ours) and "Instruments: const, x1, x2, z1, z2, x3" in str(ours)
 
 
+@pytest.mark.reference("SystemOLS", "TwoSLS", ref="pymetrix OLS and IV equation by equation (closed-form relations)",
+                       what="coefficients", tol="default")
 def test_simpler_methods_and_their_relations(sim):
     _, data = sim
     same = System([Equation("y1 ~ x1 + x2"), Equation("y2 ~ x1 + x2")])

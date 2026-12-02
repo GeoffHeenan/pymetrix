@@ -55,6 +55,8 @@ def paneldata():
     return pdf, Dataset.from_frame(df, entity="country", time="year", freq="Y")
 
 
+@pytest.mark.reference("LIML", ref="linearmodels IVLIML, IVGMM (wrapped)",
+                       what="coefficients and standard errors", tol="default")
 def test_liml_and_gmm_match_linearmodels(ivdata):
     df, data = ivdata
     exog = df[["w"]].assign(const=1.0)[["const", "w"]]
@@ -83,6 +85,10 @@ def test_k_class_with_kappa_one_is_our_2sls(ivdata):
     (FirstDifference(), "FirstDifferenceOLS", True),
     (FamaMacBeth(), "FamaMacBeth", False),
 ])
+@pytest.mark.reference("RandomEffects", "Between", "FirstDifference", "FamaMacBeth",
+                       ref="linearmodels RandomEffects, BetweenOLS, FirstDifferenceOLS, FamaMacBeth (wrapped)",
+                       what="coefficients and standard errors",
+                       tol="default")
 def test_panel_estimators_match_linearmodels(paneldata, method, cls, drop_const):
     pdf, data = paneldata
     X = pdf[["x", "w"]].assign(const=1.0)[["const", "x", "w"]]
@@ -94,6 +100,7 @@ def test_panel_estimators_match_linearmodels(paneldata, method, cls, drop_const)
     assert np.allclose(ours.params.values, ref.params[names]) and np.allclose(ours.params.se, ref.std_errors[names])
 
 
+@pytest.mark.reference("Between", ref="statsmodels OLS on entity means", what="coefficients", tol="default")
 def test_between_is_ols_on_entity_means_and_clustering(paneldata):
     pdf, data = paneldata
     means = pdf.groupby(level=0)[["y", "x", "w"]].mean()

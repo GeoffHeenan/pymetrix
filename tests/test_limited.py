@@ -52,6 +52,8 @@ def _sm(model, **kw):
         return model.fit(disp=False, maxiter=2000, **kw)
 
 
+@pytest.mark.reference("Tobit", ref="published (Wooldridge, MROZ hours equation)",
+                       what="coefficients and standard errors as printed", tol="0.01")
 def test_tobit_matches_wooldridge(mroz):
     # Wooldridge, Introductory Econometrics, Table 17.2: hours of married women, censored at zero
     fit = _fit(Equation("hours ~ nwifeinc + educ + exper + expersq + age + kidslt6 + kidsge6", family=Tobit(left=0)), mroz)
@@ -66,6 +68,8 @@ def test_tobit_matches_wooldridge(mroz):
     assert np.all(fit.fitted >= 0)  # E[y] of a variable censored at zero
 
 
+@pytest.mark.reference("Heckman", ref="published (Wooldridge, MROZ)",
+                       what="two-step coefficients and standard errors", tol="5e-4")
 def test_heckman_two_step_matches_wooldridge(mroz):
     # Wooldridge, Example 17.5: log wage, selected by labour-force participation
     fit = _fit(Equation("lwage ~ educ + exper + expersq"), mroz,
@@ -82,6 +86,8 @@ def test_heckman_two_step_matches_wooldridge(mroz):
     assert abs(ml.params["rho"]) < 0.5 and ml.stats["lambda"] == pytest.approx(ml.params["rho"] * ml.params["sigma"])
 
 
+@pytest.mark.reference("Heckman", ref="recovery from simulation",
+                       what="ML coefficients, rho and sigma near the true values", tol="0.08")
 def test_heckman_ml_recovers_a_simulated_selection():
     rng = np.random.default_rng(5)
     n = 4000
@@ -97,6 +103,8 @@ def test_heckman_ml_recovers_a_simulated_selection():
     assert abs(ols.params["const"] - 1.0) > abs(fit.params["const"] - 1.0)  # least squares on the selected is biased
 
 
+@pytest.mark.reference("NegativeBinomial", ref="statsmodels NegativeBinomial",
+                       what="coefficients, standard errors, log likelihood", tol="1e-4 (s.e. 2e-3)")
 def test_negative_binomial_matches_statsmodels(sim):
     import statsmodels.api as sm
 
@@ -109,6 +117,8 @@ def test_negative_binomial_matches_statsmodels(sim):
     assert fit.params["alpha"] == pytest.approx(0.6, abs=0.1)
 
 
+@pytest.mark.reference("ZeroInflatedPoisson", ref="statsmodels ZeroInflatedPoisson",
+                       what="coefficients and standard errors", tol="1e-4 (s.e. 1e-3)")
 def test_zero_inflated_poisson_matches_statsmodels(sim):
     import statsmodels.api as sm
     from statsmodels.discrete.count_model import ZeroInflatedPoisson as SMZIP
@@ -123,6 +133,8 @@ def test_zero_inflated_poisson_matches_statsmodels(sim):
 
 
 @pytest.mark.parametrize("family, distr", [(OrderedLogit(), "logit"), (OrderedProbit(), "probit")])
+@pytest.mark.reference("OrderedLogit", "OrderedProbit", ref="statsmodels OrderedModel",
+                       what="coefficients, cut points, standard errors", tol="1e-4")
 def test_ordered_models_match_statsmodels(sim, family, distr):
     from statsmodels.miscmodels.ordinal_model import OrderedModel
 
@@ -137,6 +149,8 @@ def test_ordered_models_match_statsmodels(sim, family, distr):
     assert "const" not in fit.params.names and list(fit.params.names[3:]) == ["cut1", "cut2", "cut3"]
 
 
+@pytest.mark.reference("Multinomial", ref="statsmodels MNLogit",
+                       what="coefficients and standard errors", tol="1e-4 (s.e. 2e-3)")
 def test_multinomial_logit_matches_statsmodels(sim):
     import statsmodels.api as sm
 

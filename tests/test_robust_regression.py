@@ -32,6 +32,7 @@ NORMS = {"huber": sm.robust.norms.HuberT(), "bisquare": sm.robust.norms.TukeyBiw
 
 
 @pytest.mark.parametrize("norm", ["huber", "bisquare"])
+@pytest.mark.reference("RobustLS", ref="statsmodels RLM", what="coefficients, scale and standard errors", tol="1e-8")
 def test_against_statsmodels_rlm(sample, norm):
     data, y, X = sample
     fit = Equation("y ~ x1 + x2").fit(data, method=RobustLS(norm=norm))

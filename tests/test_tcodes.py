@@ -15,6 +15,8 @@ def _series():
 
 
 @pytest.mark.parametrize("code", sorted(TCODES))
+@pytest.mark.reference("tcode_transform", ref="the FRED-MD transformation formulas",
+                       what="transformed series", tol="1e-12")
 def test_each_code_matches_its_formula(code):
     x = _series()
     v = x.to_numpy()

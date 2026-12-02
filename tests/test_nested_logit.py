@@ -56,6 +56,8 @@ def _as_lambda(name, value, se):
     return (f"lambda:{name[3:]}", 1 / value, se / value**2) if name.startswith("mu:") else (name, value, se)
 
 
+@pytest.mark.reference("nested_logit", ref="Biogeme (recorded)",
+                       what="coefficients, standard errors, log likelihood", tol="1e-4")
 def test_against_biogeme(modes):
     fit = nested_logit(modes, "choice", nests="group", **SPEC)
     robust = nested_logit(modes, "choice", nests="group", cov="cluster", **SPEC)
@@ -154,6 +156,7 @@ def _draw_choices(frame, theta_fn, seed):
     return out
 
 
+@pytest.mark.reference("nested_logit", ref="hand calculation", what="probabilities and gradient", tol="1e-12")
 def test_probabilities_and_gradient_by_hand():
     frame = _nested_trips(n=150, seed=1)
     frame = _draw_choices(frame, lambda r: -0.4 * r["cost"] - 0.8 * r["time"], seed=2)

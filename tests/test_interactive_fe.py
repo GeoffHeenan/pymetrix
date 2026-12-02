@@ -21,6 +21,8 @@ def _panel(N=80, T=40, r=2, seed=0, sd=1.0):
     return Dataset.from_frame(frame, entity="unit", time="year", freq="Y")
 
 
+@pytest.mark.reference("interactive_fe", ref="recovery from simulation",
+                       what="coefficients", tol="a few standard errors")
 def test_recovers_beta_where_two_way_fixed_effects_fail():
     data = _panel()
     ife = interactive_fe(data, "y", ["x1", "x2"], factors=2)
@@ -84,6 +86,8 @@ def test_number_of_factors_by_bai_ng():
     assert int(fit.criteria["pcp2"].idxmin()) == 2 and int(fit.criteria["icp2"].idxmin()) == 2
 
 
+@pytest.mark.reference("interactive_fe", ref="hand loops of the bias formula",
+                       what="bias-corrected coefficients", tol="1e-10")
 def test_bias_correction_against_the_formula_with_loops():
     data = _panel(N=30, T=12, r=1, seed=5)
     raw = interactive_fe(data, "y", ["x1", "x2"], factors=1, effects="twoway")

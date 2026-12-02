@@ -42,6 +42,7 @@ def mroz():
 
 
 @pytest.mark.parametrize("k, rotation", list(R))
+@pytest.mark.reference("FactorModel", ref="R factanal (recorded)", what="loadings and uniquenesses", tol="1e-7")
 def test_factanal(mroz, k, rotation):
     fit = FactorModel(VARIABLES, k, rotation=rotation).fit(mroz)
     ref = R[(k, rotation)]

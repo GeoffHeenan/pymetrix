@@ -37,6 +37,7 @@ def test_every_method_meets_the_totals(economy, method):
         assert str(fit.series.index[-1]) == "2024Q3"  # extrapolated with the indicator
 
 
+@pytest.mark.reference("TemporalDisaggregation", ref="statsmodels GLS", what="the GLS step and rho", tol="0.1")
 def test_chow_lin_estimates_and_its_gls_step(economy):
     sm = pytest.importorskip("statsmodels.api")
     annual, quarterly, _ = economy
@@ -51,6 +52,8 @@ def test_chow_lin_estimates_and_its_gls_step(economy):
     assert "rho = " in str(fit.summary()) and "maximum likelihood" in str(fit.summary())
 
 
+@pytest.mark.reference("TemporalDisaggregation", ref="closed form (a proportional indicator)",
+                       what="the disaggregated series", tol="1e-9")
 def test_denton_recovers_a_series_proportional_to_its_indicator(economy):
     annual, quarterly, _ = economy
     truth = 1.7 * quarterly["ip"].loc["2000Q1":"2023Q4"]

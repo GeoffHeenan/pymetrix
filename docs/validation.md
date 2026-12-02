@@ -28,6 +28,13 @@ rjd3tramoseats), published tables, closed forms, simulation and recovery; about 
 volatility and credit against QuantLib, arch, statsmodels and scipy; the rest against closed forms, published
 examples (He and Litterman 1999), hand calculations and recovery from simulation.
 
+**The register.** [reference/validation-register.md](reference/validation-register.md) (and the same rows as
+[CSV](reference/validation-register.csv)) lists, for every public estimator and result-producing function, each test that
+checks it against an outside reference: the reference, what is compared, the tolerance, the test's node id and the
+extras it needs. It is written from the tests' `@pytest.mark.reference(...)` markers by
+`scripts/make_validation_register.py`, and names the estimators that have no outside check yet, with the reason.
+`tests/test_validation_register.py` fails when it is out of date or when a public estimator is in neither list.
+
 Apart from these, two checks keep code and app in step. The script the app writes for each demo project,
 run in a fresh Python process with no display, reproduces the project's numbers to 1e-8 and loads no Qt
 or plotting library. The code in [building and estimating models](modelling-quickstart.md) runs as written.
@@ -609,4 +616,6 @@ another package.
 ## Contributing a check
 
 Run the same estimation in another package, record the output and the package version, and add
-a test (see [CONTRIBUTING.md](../CONTRIBUTING.md)). Validators are credited here.
+a test (see [CONTRIBUTING.md](../CONTRIBUTING.md)). Mark the test with `@pytest.mark.reference("Estimator",
+ref="...", what="...", tol="...")` and rerun `python scripts/make_validation_register.py`, so that it joins
+[the register](reference/validation-register.md). Validators are credited here.

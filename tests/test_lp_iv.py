@@ -30,6 +30,8 @@ def test_the_shock_as_its_own_instrument_is_least_squares():
     assert iv.irf["se"].to_numpy() == pytest.approx(ols.irf["se"].to_numpy(), rel=1e-8)
 
 
+@pytest.mark.reference("LocalProjection", ref="linearmodels IV2SLS",
+                       what="LP-IV responses and standard errors", tol="1e-10")
 def test_each_horizon_against_iv2sls():
     lm = pytest.importorskip("linearmodels")
     data = _data(T=800, seed=1)

@@ -26,6 +26,8 @@ def _panel(N=300, T=12, seed=0, never=True):
     return Dataset.from_frame(pd.DataFrame(rows), entity="unit", time="year", freq="Y"), cohort
 
 
+@pytest.mark.reference("staggered_did", ref="hand calculation and recovery from simulation",
+                       what="group-time effects", tol="1e-12")
 def test_att_by_hand_and_the_effects_recovered():
     data, cohort = _panel()
     cs = staggered_did(data, "y", "d", draws=99)
@@ -51,6 +53,8 @@ def test_sun_abraham_equals_callaway_santanna():
     assert (sa.event["se"] > 0).all()
 
 
+@pytest.mark.reference("bacon_decomposition", ref="linearmodels PanelOLS (two-way fixed effects)",
+                       what="weights and estimates that add to the TWFE estimate", tol="1e-10")
 def test_the_bacon_decomposition():
     lm = pytest.importorskip("linearmodels")
     data, cohort = _panel(N=200, seed=2)

@@ -36,6 +36,8 @@ def _spells(n=300, seed=11):
                          "age": age, "treated": treated, "score": score})
 
 
+@pytest.mark.reference("kaplan_meier", ref="hand product-limit formula",
+                       what="survival curve and Greenwood variance", tol="1e-15")
 def test_kaplan_meier_by_hand():
     """Six subjects: events at 2, 3 (two), 5 and 8; censored at 3 and 6. At risk 6, 5, 2, 1."""
     frame = pd.DataFrame({"id": range(7), "t": [2, 3, 3, 3, 5, 6, 8], "d": [1, 1, 1, 0, 1, 0, 1]})
@@ -53,6 +55,8 @@ def test_kaplan_meier_by_hand():
     assert km.groups.loc["all", "median"] == 5.0
 
 
+@pytest.mark.reference("kaplan_meier", ref="published (Freireich data) and statsmodels SurvfuncRight",
+                       what="survival curve and standard errors", tol="5e-5")
 def test_freireich_published_and_statsmodels(trial):
     from statsmodels.duration.survfunc import SurvfuncRight, survdiff
 
@@ -78,6 +82,8 @@ def test_freireich_published_and_statsmodels(trial):
     assert km.groups.loc[1, "median"] == 8.0 and km.groups.loc[0, "median"] == 23.0 and np.isnan(km.groups.loc[0, "median upper"])
 
 
+@pytest.mark.reference("cox_ph", ref="published and statsmodels PHReg",
+                       what="coefficients and standard errors", tol="5e-4")
 def test_cox_published_and_statsmodels(trial):
     from statsmodels.duration.hazard_regression import PHReg
 
@@ -136,6 +142,8 @@ def test_global_ph_test_by_hand():
     assert table.loc["global", "chi-squared"] == pytest.approx(stat, rel=1e-12) and table.loc["global", "df"] == 3
 
 
+@pytest.mark.reference("cox_ph", "kaplan_meier", ref="statsmodels PHReg, SurvfuncRight",
+                       what="estimates with entry times, strata and clusters", tol="1e-12")
 def test_entry_strata_and_clusters_against_statsmodels():
     from statsmodels.duration.hazard_regression import PHReg
     from statsmodels.duration.survfunc import SurvfuncRight, survdiff

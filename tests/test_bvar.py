@@ -37,12 +37,16 @@ def test_marginal_likelihood_is_exact():
     assert np.allclose(post.B, expected)
 
 
+@pytest.mark.reference("Minnesota", ref="closed form (a loose prior gives least squares)",
+                       what="posterior mean", tol="1e-6")
 def test_loose_prior_gives_least_squares(data):
     ols = VAR(["ly", "lc", "li"], lags=2).fit(data)
     loose = VAR(["ly", "lc", "li"], lags=2).fit(data, method=Bayes(prior=Minnesota(tightness=1e6, deterministic=1e12), draws=10))
     assert np.allclose(loose.estimate.B, ols.estimate.B, atol=1e-6)
 
 
+@pytest.mark.reference("Minnesota", ref="closed form (a tight prior gives the prior mean)",
+                       what="posterior mean", tol="1e-4")
 def test_tight_prior_gives_the_prior_mean(data):
     tight = VAR(["ly", "lc"], lags=2).fit(data, method=Bayes(prior=Minnesota(tightness=1e-5, own_mean={"lc": 0.5}), draws=10))
     A = tight.coefs

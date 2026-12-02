@@ -32,6 +32,8 @@ def fitted(growth):
     return spec.fit(quarterly.as_of(DAY), monthly.as_of(DAY))
 
 
+@pytest.mark.reference("MixedFrequencyBVAR", ref="the pymetrix Minnesota BVAR on monthly data (a special case)",
+                       what="posterior means", tol="0.05")
 def test_monthly_only_is_the_bvar(growth):
     _, monthly = growth
     prior = Minnesota(tightness=0.2, own_mean=0.0)
@@ -93,6 +95,8 @@ def test_the_nowcast_and_its_density(growth, fitted):
     assert "Nowcast of gy" in fitted.summary().notes[-1]
 
 
+@pytest.mark.reference("MixedFrequencyBVAR", ref="closed form (the conditional normal)",
+                       what="mean and covariance of the draws", tol="0.15")
 def test_the_simulation_smoother_draws_the_conditional_normal(growth):
     """For fixed parameters, the months' draws have the mean and covariance of their normal distribution given the data
     and the constraints, computed densely: the joint normal of every month, conditioned on what is known."""

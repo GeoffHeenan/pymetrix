@@ -57,6 +57,8 @@ def data():
     return Dataset.from_frame(pd.DataFrame({"y": y, "x1": x1, "x2": x2, "x3": x3}, index=idx))
 
 
+@pytest.mark.reference("BMA", ref="hand enumeration with statsmodels OLS",
+                       what="posterior model probabilities, coefficients, inclusion", tol="1e-9")
 def test_posteriors_coefficients_and_inclusion_by_hand(data):
     fit = BMA("y", ["x1", "x2", "x3"]).fit(data)
     frame = data.frame

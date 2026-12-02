@@ -23,6 +23,7 @@ def gali():
                  params=dict(bet=B, kap=K, sig=S, rho=RHO, phi=1.5), roles={"eu": Role.SHOCK})
 
 
+@pytest.mark.reference("optimal_policy", ref="closed form", what="policy rules", tol="1e-9")
 def test_discretion_equals_the_closed_form(gali):
     dis = optimal_policy(gali, "i", LOSS, kind="discretion", beta=B)
     irf = dis.irf(12, {"eu": 1.0})
@@ -32,6 +33,7 @@ def test_discretion_equals_the_closed_form(gali):
     assert dis.dropped == "rule"
 
 
+@pytest.mark.reference("optimal_policy", ref="closed form", what="policy rules", tol="1e-12")
 def test_commitment_equals_the_closed_form(gali):
     com = optimal_policy(gali, "i", LOSS, kind="commitment", beta=B)
     irf = com.irf(12, {"eu": 1.0})
@@ -46,6 +48,7 @@ def test_commitment_equals_the_closed_form(gali):
     assert com.loss() < dis.loss()  # the gain from commitment
 
 
+@pytest.mark.reference("osr", ref="grid search", what="optimal coefficients and loss", tol="3e-3")
 def test_optimal_simple_rules_match_a_grid_search(gali):
     from pymetrix.models.policy import _rule_loss
 

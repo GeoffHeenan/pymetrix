@@ -21,6 +21,8 @@ def _nk(phi=1.5):
                  params=dict(s=1.0, b=0.99, k=0.1, r=0.8, phi=phi))
 
 
+@pytest.mark.reference("PerfectForesight", ref="closed form (the analytic forward solution)",
+                       what="solved path", tol="default")
 def test_perfect_foresight_matches_the_analytic_forward_solution():
     z = np.zeros(20)
     z[10] = 1.0
@@ -33,6 +35,8 @@ def test_perfect_foresight_matches_the_analytic_forward_solution():
     assert np.allclose(x, expected, atol=1e-10)
 
 
+@pytest.mark.reference("PerfectForesight", "Newton", ref="Newton period by period on a backward-looking model",
+                       what="solved path", tol="default")
 def test_perfect_foresight_equals_newton_on_a_backward_model():
     rng = np.random.default_rng(0)
     data, idx = _quarters(30, y=1.0, g=rng.normal(size=30) + 2)

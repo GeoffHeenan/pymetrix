@@ -30,6 +30,7 @@ def test_lag_weights():
     assert np.allclose(lag_weights("exp_almon", (0, 0), 6), 1 / 6)
 
 
+@pytest.mark.reference("MIDAS", ref="recovery from simulation", what="weight parameters", tol="0.2")
 def test_parametric_midas_recovers_the_weights(data):
     low, high, true_w = data
     fit = MIDAS("gdp ~ ip", lags=12).fit(low, high)
@@ -41,6 +42,7 @@ def test_parametric_midas_recovers_the_weights(data):
     assert "exp_almon weights, 12 high-frequency lags" in str(fit.summary())
 
 
+@pytest.mark.reference("MIDAS", ref="statsmodels OLS", what="U-MIDAS coefficients", tol="default")
 def test_unrestricted_midas_is_least_squares(data):
     sm = pytest.importorskip("statsmodels.api")
     low, high, _ = data

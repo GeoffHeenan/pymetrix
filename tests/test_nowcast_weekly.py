@@ -41,6 +41,7 @@ def _by_hand(weekly: Dataset, day: str) -> tuple[pd.Series, pd.Series]:
 
 
 @pytest.mark.parametrize("day", ["2025-02-15", "2025-02-14", "2025-03-05", "2024-12-31", "2025-01-06"])
+@pytest.mark.reference("weekly_to_monthly", ref="hand calculation", what="month-to-date means", tol="1e-12")
 def test_month_to_date_means_by_hand(day):
     weekly = _weekly()
     out = weekly_to_monthly(weekly, when=day)
@@ -124,6 +125,8 @@ def test_a_factor_model_takes_the_monthly_and_month_to_date_series():
     assert list(fit.nowcast("gy").index.astype(str)) == ["2025Q1"]
 
 
+@pytest.mark.reference("nowcast_tracking", ref="hand calculation (the data made monthly as of each day)",
+                       what="tracked nowcasts", tol="exact")
 def test_tracking_makes_weekly_data_monthly_each_day():
     """nowcast_tracking(weekly=) hands the model, each day, the monthly data as known then beside weekly_to_monthly
     of the weekly data on that day, as the backtest does."""

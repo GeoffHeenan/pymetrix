@@ -48,6 +48,8 @@ def test_normalised_values_are_the_formula_functions(method, window, formula):
         np.testing.assert_allclose(got[name].to_numpy(), want.to_numpy(), atol=1e-12, equal_nan=True, err_msg=name)
 
 
+@pytest.mark.reference("surveillance_heatmap", ref="hand calculation (z-scores, percentiles)",
+                       what="normalised values", tol="1e-12")
 def test_normalised_values_by_hand():
     from scipy import stats
 
@@ -131,6 +133,8 @@ def test_the_pca_composite_is_the_packages_first_component():
     assert hm.history.loc[t, "Composite"] == pytest.approx(float((z.loc[t, seen] * weights[seen]).sum() / weights[seen].sum()))
 
 
+@pytest.mark.reference("surveillance_heatmap", ref="scipy.cluster.hierarchy leaves_list",
+                       what="series order", tol="exact")
 def test_cluster_order_is_scipys_leaves_order():
     from scipy.cluster.hierarchy import leaves_list, linkage
     from scipy.spatial.distance import squareform

@@ -43,6 +43,8 @@ RELEVANT = {"y[-1]", "x", "z[-1]"}
 
 # -- GETS ---------------------------------------------------------------------------------------------------------------
 
+@pytest.mark.reference("gets", ref="simulation (known data-generating processes)",
+                       what="potency and gauge", tol="Monte Carlo error")
 def test_potency_and_gauge_on_simulated_dgps():
     kept_relevant, kept_irrelevant, irrelevant = 0, 0, 0
     for seed in range(6):
@@ -158,6 +160,7 @@ def _planted():
     return pm.Dataset.from_frame(pd.DataFrame({"y": y, "x": x}, index=idx))
 
 
+@pytest.mark.reference("isat", ref="simulation (a planted outlier and break)", what="dates found", tol="exact")
 def test_iis_and_sis_find_a_planted_outlier_and_break():
     sat = isat("y ~ x", _planted(), iis=True, sis=True, t_pval=0.01)
     found = sat.retained
@@ -203,6 +206,7 @@ def test_intervention_regressors_in_formulas():
     assert fit.params.names[-2:] == ('pulse("2005Q1")', 'step("2010Q1")')
 
 
+@pytest.mark.reference("intervention", ref="hand recursion", what="the intervention series", tol="1e-15")
 def test_the_decaying_pulse_is_the_hand_recursion():
     idx = pd.period_range("2000Q1", periods=20, freq="Q")
     delta = 0.7
@@ -224,6 +228,8 @@ def _series(T=160, seed=5, sd=0.3):
     return idx, n
 
 
+@pytest.mark.reference("TransferFunction", ref="statsmodels SARIMAX with the step as a regressor",
+                       what="coefficients and log likelihood", tol="1e-8")
 def test_a_step_with_arima_errors_is_sarimax_with_that_column():
     sm = pytest.importorskip("statsmodels.api")
     idx, n = _series()

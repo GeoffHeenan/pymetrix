@@ -44,6 +44,7 @@ def test_the_rank_is_ceil_n_plus_1_times_1_minus_alpha():
     assert conformal_quantile([1.0, 2.0], 1.0)[0] == -math.inf
 
 
+@pytest.mark.reference("conformal", ref="hand calculation", what="intervals", tol="1e-12")
 def test_split_conformal_by_hand():
     data = _data(120, 0)
     fit = Equation(FORMULA).fit(data, span=(None, "1984Q4"))  # 100 periods: 75 to train, 25 to calibrate
@@ -199,6 +200,7 @@ def test_learners_are_estimated_again_on_the_training_periods():
     np.testing.assert_allclose(cqr.scores.to_numpy(), scores, rtol=1e-12, atol=1e-12)
 
 
+@pytest.mark.reference("conformal", ref="MAPIE", what="intervals", tol="1e-10")
 def test_against_mapie():
     """MAPIE's split conformal regressor (1.x), given the same model trained on the same periods and the same
     calibration periods, gives the same interval."""

@@ -41,6 +41,7 @@ def _cv_rmse(make, X, y, folds):
     return float(np.sqrt(np.mean(np.concatenate(errors) ** 2)))
 
 
+@pytest.mark.reference("LightGBM", ref="lightgbm (wrapped), fitted directly", what="predictions", tol="1e-12")
 def test_lightgbm_is_lightgbm(data):
     lgb = pytest.importorskip("lightgbm")
     from pymetrix import LightGBM
@@ -70,6 +71,7 @@ def test_lightgbm_is_lightgbm(data):
     assert not np.array_equal(other.fitted.to_numpy(), again.fitted.to_numpy())  # the seed draws the row samples
 
 
+@pytest.mark.reference("XGBoost", ref="xgboost (wrapped), fitted directly", what="predictions", tol="1e-12")
 def test_xgboost_is_xgboost(data):
     xgb = pytest.importorskip("xgboost")
     from pymetrix import XGBoost

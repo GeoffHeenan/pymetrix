@@ -32,6 +32,7 @@ def ivdata() -> Dataset:
 # IV
 
 
+@pytest.mark.reference("IV", ref="statsmodels IV2SLS", what="2SLS coefficients and standard errors", tol="default")
 def test_iv_matches_statsmodels(ivdata):
     fit = Equation("y ~ x + w").fit(ivdata, method=IV(endog=["x"], instruments=["z1", "z2"]))
     f = ivdata.frame
@@ -126,6 +127,8 @@ def mldata() -> Dataset:
 
 
 @pytest.mark.parametrize("family, sm_model, dep", [(Logit(), sm.Logit, "b"), (Probit(), sm.Probit, "b"), (Poisson(), sm.Poisson, "count")])
+@pytest.mark.reference("ML", "Logit", "Probit", "Poisson", ref="statsmodels Logit, Probit, Poisson",
+                       what="coefficients, standard errors, log likelihood", tol="1e-6")
 def test_ml_matches_statsmodels(mldata, family, sm_model, dep):
     fit = Equation(f"{dep} ~ x1 + x2", family=family).fit(mldata, method=ML())
     X = sm.add_constant(mldata.frame[["x1", "x2"]])
@@ -153,6 +156,8 @@ def test_ml_checks(mldata):
 # forecasts
 
 
+@pytest.mark.reference("forecast_accuracy", ref="statsmodels OLS predictions",
+                       what="forecasts and accuracy measures", tol="default")
 def test_static_forecast_matches_statsmodels(ts):
     fit = Equation("y ~ x + z").fit(ts, span=("2000Q1", "2019Q4"))
     fc = fit.forecast(ts, span=("2020Q1", "2024Q4"))

@@ -410,6 +410,7 @@ def _mixed():
 @pytest.mark.parametrize("compiled", [True, False], ids=["compiled", "interpreted"])
 @pytest.mark.parametrize("solver", [Newton(), GaussSeidel(tol=1e-13), Fallback(GaussSeidel(max_iter=3), Newton())],
                          ids=["newton", "gauss_seidel", "fallback"])
+@pytest.mark.reference("GaussSeidel", "Newton", ref="the joint (unblocked) solution", what="solved paths", tol="1e-10")
 def test_blocks_give_the_joint_solution(solver, compiled, monkeypatch):
     if not compiled:
         monkeypatch.setattr(fast, "ENABLED", False)

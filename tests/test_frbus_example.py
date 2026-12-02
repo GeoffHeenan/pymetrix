@@ -579,6 +579,10 @@ def _toy_policy_model() -> Model:
                  params={"a": 0.8, "s": 0.3, "k": 0.2, "phi": 1.5}, roles={"ey": Role.SHOCK, "epi": Role.SHOCK})
 
 
+@pytest.mark.reference("optimal_control",
+                       ref="optimal policy under commitment (closed form on a linear-quadratic model)",
+                       what="paths",
+                       tol="1e-6")
 def test_optimal_control_equals_commitment_on_a_linear_quadratic_model():
     """ocpolicy.prg's method checked where the answer is known: a small backward-looking model (an IS curve, a
     Phillips curve, a rule and the rate's change) with the loss y^2 + pi^2 + di^2, discounted at 0.99. The funds-rate

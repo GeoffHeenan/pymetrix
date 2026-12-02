@@ -35,6 +35,8 @@ def test_vasicek_is_the_mapped_ar1():
         assert v == pytest.approx(true, abs=3 * s)
 
 
+@pytest.mark.reference("diffusion", ref="closed form (the exact CIR transition density)",
+                       what="log likelihood and estimates", tol="1e-10")
 def test_cir():
     rng = np.random.default_rng(1)
     k, th, sg, T = 0.8, 0.06, 0.1, 1500

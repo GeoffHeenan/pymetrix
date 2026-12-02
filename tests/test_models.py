@@ -35,6 +35,8 @@ def test_structure():
 
 
 @pytest.mark.parametrize("solver", [Newton(), GaussSeidel()])
+@pytest.mark.reference("Newton", "GaussSeidel", ref="the data the model was built from",
+                       what="solved paths and identities", tol="default")
 def test_solve_reproduces_the_data(solver):
     model, data = _economy()
     blank = data.with_series(c=data["c"].where(data["c"].index < pd.Period("2005Q1", "Q")))

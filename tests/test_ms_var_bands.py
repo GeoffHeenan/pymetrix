@@ -43,6 +43,8 @@ def _intercept_only(T=300, seed=11):
     return fit, Dataset.from_frame(frame), s
 
 
+@pytest.mark.reference("MSVAR", ref="statsmodels MarkovRegression",
+                       what="log likelihood and standard errors", tol="1e-9 (s.e. 1e-4)")
 def test_loglike_and_standard_errors_match_statsmodels():
     sm = pytest.importorskip("statsmodels.api")
     data = _two_regimes()

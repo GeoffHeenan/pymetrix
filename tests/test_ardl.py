@@ -23,6 +23,8 @@ def _quiet():
         yield
 
 
+@pytest.mark.reference("ARDL", ref="statsmodels ARDL; the long run by hand",
+                       what="coefficients, standard errors, long-run multipliers", tol="1e-8")
 def test_matches_statsmodels_and_the_long_run_by_hand(data):
     from statsmodels.tsa.ardl import ARDL as SMARDL
 

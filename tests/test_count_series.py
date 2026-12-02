@@ -29,6 +29,8 @@ def counts():
     return y
 
 
+@pytest.mark.reference("inar", ref="the likelihood by hand and recovery from simulation",
+                       what="log likelihood; parameters within 3 s.e.", tol="1e-10")
 def test_inar(counts):
     fit = inar(_ds(counts), "y")
     alpha, lam = fit.values
@@ -41,6 +43,8 @@ def test_inar(counts):
         inar(_ds(counts + 0.5), "y")
 
 
+@pytest.mark.reference("poisson_autoregression", ref="the likelihood by hand and recovery from simulation",
+                       what="log likelihood; parameters within 3 s.e.", tol="1e-10")
 def test_poisson_autoregression():
     rng = np.random.default_rng(1)
     T = 1000
@@ -76,6 +80,8 @@ def durations():
     return x
 
 
+@pytest.mark.reference("acd", ref="arch GARCH on the square roots of the durations",
+                       what="parameters and log likelihood", tol="1e-10")
 def test_exponential_acd_is_garch_on_the_square_roots(durations):
     arch = pytest.importorskip("arch")
     fit = acd(_ds(durations), "y")

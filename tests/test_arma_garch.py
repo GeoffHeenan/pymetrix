@@ -32,6 +32,7 @@ def series():
     return _series()
 
 
+@pytest.mark.reference("ARMA", "GARCH", ref="arch ARX with GARCH", what="parameters and log likelihood", tol="1e-4")
 def test_ar_errors_with_garch_match_arch(series):
     arch = pytest.importorskip("arch")
     data, idx = series

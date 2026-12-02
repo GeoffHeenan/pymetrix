@@ -28,6 +28,8 @@ def ar1():
     return x
 
 
+@pytest.mark.reference("periodogram", "spectrum", ref="scipy.signal periodogram and Welch",
+                       what="periodogram and spectral estimates", tol="1e-10")
 def test_the_periodogram_and_spectra(ar1):
     from scipy.signal import periodogram as scipy_periodogram
 
@@ -42,6 +44,8 @@ def test_the_periodogram_and_spectra(ar1):
     assert s.density[j] == pytest.approx(p.density[j - 10:j + 11].mean(), rel=1e-12)  # the Daniell average
 
 
+@pytest.mark.reference("cross_spectrum", ref="closed form (known gain and coherence of a filtered series)",
+                       what="gain and coherence", tol="0.02")
 def test_coherence_and_gain(ar1):
     rng = np.random.default_rng(1)
     cs = cross_spectrum(_ds(y=2 * ar1 + rng.normal(size=2000) * 0.1, x=ar1), "y", "x")
@@ -55,6 +59,8 @@ def fractional():
     return sp.fractional_difference(e, -0.3)[3000:]  # (1 - L)^-0.3 e: d = 0.3
 
 
+@pytest.mark.reference("gph", "local_whittle", ref="hand regression on the log periodogram, and recovery",
+                       what="d estimates", tol="1e-10")
 def test_gph_and_local_whittle(fractional):
     data = _ds(y=fractional)
     res = gph(data, "y")
@@ -71,6 +77,8 @@ def test_gph_and_local_whittle(fractional):
     assert lw.statistic == pytest.approx(0.3, abs=3 * lw.details["std err"])
 
 
+@pytest.mark.reference("arfima", ref="the residual variance by hand and recovery",
+                       what="sigma^2; d and AR within 3 s.e.", tol="1e-12")
 def test_arfima(fractional, ar1):
     fit = arfima(_ds(y=fractional), "y")
     assert fit.params[0] == pytest.approx(0.3, abs=3 * fit.se[0])

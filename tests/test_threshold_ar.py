@@ -33,6 +33,8 @@ def data():
     return _setar()
 
 
+@pytest.mark.reference("ThresholdAR", ref="statsmodels OLS over every threshold and delay",
+                       what="threshold, delay, coefficients and sums of squares", tol="1e-10")
 def test_least_squares_over_thresholds_and_delays_by_brute_force(data):
     fit = ThresholdAR("y", lags=2).fit(data)
     y_all = data["y"].to_numpy()
@@ -62,6 +64,8 @@ def test_a_simulated_threshold_is_recovered():
     assert fit.low == pytest.approx([0.5, 0.6, -0.2], abs=0.08) and fit.sigma2 == pytest.approx(0.25, rel=0.1)
 
 
+@pytest.mark.reference("terasvirta", ref="statsmodels OLS auxiliary regressions",
+                       what="statistics and p-values", tol="1e-9")
 def test_linearity_tests(data):
     fit = ThresholdAR("y", lags=2).fit(data)
     hansen = fit.linearity_test(draws=99, seed=1)

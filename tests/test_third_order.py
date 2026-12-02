@@ -118,6 +118,7 @@ def exact():
     return s, sl, kb
 
 
+@pytest.mark.reference("third_order", ref="closed form (the exact rule)", what="levels", tol="1e-11")
 def test_levels_equal_the_exact_rule(exact):
     """k' = alpha beta exp(e) k^alpha: each third-order term is a third derivative of it at the steady state."""
     s, _, kb = exact

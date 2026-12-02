@@ -27,6 +27,8 @@ def _sm(mroz, cols):
     return frame["lwage"].to_numpy(), sm.add_constant(frame[cols]).to_numpy()
 
 
+@pytest.mark.reference("omitted_variables", ref="statsmodels compare_f_test, compare_lr_test",
+                       what="statistics and p-values", tol="1e-10 (p 1e-8)")
 def test_matches_statsmodels_compare_tests(mroz):
     res = omitted_variables(Equation("lwage ~ educ + exper"), mroz, "expersq, kidslt6")
     y, X0 = _sm(mroz, ["educ", "exper"])

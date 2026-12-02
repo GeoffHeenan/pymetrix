@@ -50,6 +50,7 @@ def _ours(x):
 
 
 @pytest.mark.parametrize("panel", ["panel", "cases"])
+@pytest.mark.reference("mixed_logit", ref="xlogit (recorded)", what="coefficients and log likelihood", tol="1e-5")
 def test_against_xlogit(shop, panel):
     fit = mixed_logit(shop, "chosen", ["mprice", "quality"], random={"mprice": "lognormal", "quality": "normal"},
                       panel="person" if panel == "panel" else None, alternative_constants=True, draws=100)
@@ -129,6 +130,7 @@ def test_recovers_true_values():
     assert fit.loglike > fit.loglike_logit + 100  # heterogeneity the conditional logit misses
 
 
+@pytest.mark.reference("mixed_logit", ref="hand calculation", what="conditional means and effects", tol="1e-12")
 def test_conditional_means_and_effects_by_hand(shop):
     fit = mixed_logit(shop, "chosen", ["mprice", "quality"], random={"quality": "normal"}, panel="person", alternative_constants=True, draws=60)
     sim = fit.design["sim"]

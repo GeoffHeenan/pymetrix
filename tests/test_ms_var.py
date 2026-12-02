@@ -27,6 +27,8 @@ def _regimes(T, seed):
     return s, rng
 
 
+@pytest.mark.reference("MSVAR", ref="statsmodels MarkovRegression",
+                       what="log likelihood, coefficients, transition probabilities", tol="1e-8 (coefficients 1e-3)")
 def test_one_equation_is_statsmodels_markov_regression():
     s, rng = _regimes(500, 0)
     y = np.zeros(500)

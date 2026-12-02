@@ -39,6 +39,7 @@ def _ref(r, **kw):
     (GARCH(), dict(vol="GARCH", p=1, q=1), None, 0.0),
     (GARCH(asym=1, dist="t"), dict(vol="GARCH", p=1, o=1, q=1, dist="t"), 8, 0.1),
 ])
+@pytest.mark.reference("GARCH", ref="arch arch_model", what="parameters and log likelihood", tol="5e-4")
 def test_native_garch_agrees_with_arch(spec, kw, nu, gamma):
     r = _simulate(3000, 0.05, 0.03 if gamma else 0.08, gamma, 0.88, nu=nu, seed=2 if nu else 1)
     ours = Equation("r ~ 1", variance=spec).fit(_data(r))
@@ -61,6 +62,8 @@ def returns():
     (GARCH(dist="skewt", backend="arch"), dict(vol="GARCH", p=1, q=1, dist="skewt")),
     (GARCH(backend="arch"), dict(vol="GARCH", p=1, q=1)),
 ])
+@pytest.mark.reference("EGARCH", "TARCH", "FIGARCH", "APARCH", ref="arch arch_model (wrapped)",
+                       what="parameters and standard errors", tol="default")
 def test_arch_backed_models_match_arch(returns, spec, kw):
     fit = Equation("r ~ 1", variance=spec).fit(_data(returns), method=ML(cov="classic"))
     ref = _ref(returns, **kw)

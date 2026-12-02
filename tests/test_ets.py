@@ -32,6 +32,8 @@ def _params(fit):
     return dict(zip(fit.result.param_names, np.asarray(fit.result.params, float)))
 
 
+@pytest.mark.reference("ExponentialSmoothing", ref="hand recursion and the textbook variance",
+                       what="level, forecasts and forecast variances", tol="default")
 def test_simple_smoothing_is_the_level_recursion_with_the_textbook_variance(macro):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -50,6 +52,7 @@ def test_simple_smoothing_is_the_level_recursion_with_the_textbook_variance(macr
     assert fc["actual"].to_numpy() == pytest.approx(macro["y"].loc["2021Q1":"2021Q4"].to_numpy())
 
 
+@pytest.mark.reference("ExponentialSmoothing", ref="hand recursion", what="damped-trend forecasts", tol="1e-8")
 def test_damped_trend_forecasts_by_hand(macro):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

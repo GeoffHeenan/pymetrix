@@ -59,6 +59,7 @@ def test_the_factor_model_at_fixed_parameters_is_a_direct_fit(growth):
     assert bt.provenance.spec["reestimate"].startswith("re-estimated on the first day of each quarter")
 
 
+@pytest.mark.reference("nowcast_backtest", ref="hand calculation", what="errors and RMSE by horizon", tol="1e-12")
 def test_rmse_by_horizon_by_hand(growth):
     from pymetrix import diebold_mariano
 
