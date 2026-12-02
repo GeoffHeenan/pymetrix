@@ -32,6 +32,24 @@
   groups), `date_format` (dates thinned to about twelve labels) and `bands` (regimes above the cells), in the figure,
   its saved form and its matplotlib code.
 
+### Plugins
+
+- **R scripts into pymetrix: a new plugin, `pymetrix-r`** (`packages/pymetrix-r`, 0.1.0a1; `pymetrix[r]`, not in
+  `[all]`), phase 1 of docs/design/r-translator.md. `translate_r(script, data=...)` gives a readable pymetrix script
+  (each R line a comment above what it became), a report with a row per line (translated, translated with a note,
+  left out, error, each with its reason) and `run(session)`, the same work as recorded steps (`r:script`), on core's
+  `pymetrix.translation`. `python -m pymetrix_r script.R` does it from a terminal.
+  - R is parsed by the plugin (a Pratt parser written from `?Syntax`): no R is needed.
+  - Translated: `read.csv`, readr, readxl and haven's `read_dta` (a `.dta` reader comes with the plugin), with the
+    file's axes from `ts()`, `pdata.frame()`, `read_options` or its first rows; dplyr's verbs and base subsetting
+    (a filter is a sample); `lm` and `glm` with `summary`; sandwich's `vcovHC`, `vcovCL` and `NeweyWest` in
+    `coeftest`, `bptest` and `bgtest`; `feols` with fixed effects and clusters; `plm`; `ts` and `window`; tseries'
+    and urca's ADF and KPSS tests; vars' `VAR`, `VARselect`, `irf` and `fevd`.
+  - R's defaults that change numbers are notes on their lines (vcovHC's HC3, factor levels, `round`, `NA` in
+    summaries, dplyr's `lag`, fixest's covariance by version, written out with `fixest_vcov=`).
+  - Checked against statsmodels and R's formulas written out on fixture scripts and data. A help topic, *R scripts
+    (the pymetrix-r plugin)*. No dialog or panel yet; control flow is phase 3 (known gaps).
+
 ### Estimation
 
 - **A reference level for categorical terms: `C(g, base="b")`** (or `C(size, base=2)` for numbers). The level named

@@ -59,8 +59,9 @@ written against this API only, and `tests/sample_plugin.py` is a minimal outside
 worked examples.
 
 The first-party plugins in `packages/` are packages of their own, written against the same API and listed in
-`plugins.FIRST_PARTY`: pymetrix-finance, -labbook, -guide, -assistant, -psets, -seasonal, -eviews and -ha
-(heterogeneous-agent models by sequence-jacobian; [heterogeneous-agents.md](heterogeneous-agents.md)).
+`plugins.FIRST_PARTY`: pymetrix-finance, -labbook, -guide, -assistant, -psets, -seasonal, -eviews, -ha
+(heterogeneous-agent models by sequence-jacobian; [heterogeneous-agents.md](heterogeneous-agents.md)) and -r (R
+scripts translated; [r-translator.md](r-translator.md)).
 
 ### What a plugin imports, and the API's versions
 

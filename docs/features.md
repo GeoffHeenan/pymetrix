@@ -45,6 +45,7 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | Conditions in formulas, giving 1/0 (missing where an input is) | `<`, `==`, `and`, `or`, `not` | beta | *Derived series* |
 | Distribution functions (MATLAB/Dynare names, exact derivatives) and moving-window statistics | `normcdf`, `poissinv`, `movavg`, `cmovavg`, `cumavg`... | beta | *Distribution functions and moments* |
 | Seasonal dummies in formulas | `seasonal()`, `C(quarter)`, `C(month)` | beta | *Least squares* |
+| The reference level of a categorical term (R's `relevel`, patsy's `Treatment(reference=)`) | `C(g, base="b")` | beta | [guide](guide.md#seasonal-adjustment) |
 | Generate series for each, from name and formula templates | `Dataset.with_each`; Data → Generate series… (For each) | beta | *Generate series for each* |
 | Moments: descriptive statistics, correlations, co-skewness and co-kurtosis | `describe`, `corr`, `partial_corr`, `coskewness`; Data → Statistics → Descriptive statistics… | beta | [guide](guide.md#descriptive-statistics-and-correlations) |
 | Example cross sections and panels (Mroz, Card, Grunfeld, ...) and simulated panels with known effects | `Dataset.example(...)` | stable | [guide](guide.md#example-cross-sections-and-panels) |
@@ -300,3 +301,4 @@ workspace; its help topic *Finance: which tool for which question* is the map.
 | EViews programs, phase 2: equations, systems, VARs, tests, forecasts, models | `translate_program` | experimental | *EViews programs (the pymetrix-eviews plugin)* |
 | EViews programs, phase 3: loops, conditions, subroutines, names from variables, date functions | `translate_program` | experimental | *EViews programs (the pymetrix-eviews plugin)* |
 | EViews programs in the app: the translation panel, Run as steps | File → Translate EViews program… | experimental | [guide](guide.md#eviews-programs) |
+| R scripts (`pymetrix-r`, phase 1): a parser of R without R; reading data, dplyr and base subsetting, `lm`, `glm`, sandwich in `coeftest`, `feols`, `plm`, `ts`, ADF and KPSS tests, `vars`; a report on every line with R's differing defaults as notes; steps mode; code and command line only | `translate_r`; `python -m pymetrix_r script.R` | experimental | *R scripts (the pymetrix-r plugin)* |

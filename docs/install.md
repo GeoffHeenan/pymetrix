@@ -85,6 +85,10 @@ in a clone, `python -m pip install -e packages/pymetrix-finance`.
 Its export program, run in EViews, writes a bundle that File → Import EViews workfile… reads. The program is experimental (it
 has not been run in EViews); saving the workfile from EViews as CSV or Excel needs no plugin and is the supported way.
 
+**R scripts** are translated by the plugin `pymetrix-r`, a package of its own and not yet on PyPI. In a clone:
+`python -m pip install -e packages/pymetrix-r`; `"pymetrix[r]"` installs it once it is published. It needs nothing
+but pymetrix: no R, no native code.
+
 **Heterogeneous-agent models** (Krusell-Smith so far, by sequence-jacobian) are in the plugin `pymetrix-ha`, a
 package of its own and not yet on PyPI. In a clone: `python -m pip install -e packages/pymetrix-ha`; `"pymetrix[ha]"`
 installs it once it is published. It is not in `[all]`: it brings numba, which has wheels for Python 3.11 to 3.13 on

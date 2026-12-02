@@ -55,8 +55,8 @@ def _help() -> None:
         errors use the expected information, pymetrix's the observed.
 
         **Not yet.** Control flow, functions and source() (phase 3); joins, data.table, purrr and R Markdown;
-        readRDS and load (write the data as Parquet or CSV in R); random draws; the dialog File > Translate R
-        script and the R translation panel. The list is in docs/known-gaps.md.
+        readRDS and load (write the data as Parquet or CSV in R); random draws; a dialog to translate an R
+        script in the app, and the R translation panel. The list is in docs/known-gaps.md.
         """, see_also=("eviews-programs", "translation-framework"))
 
 

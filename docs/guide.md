@@ -1269,6 +1269,34 @@ the row you select; a filter for each status, with its count; **Copy** and **Cop
 which makes the program's work steps of the session, one at a time, each in the History and undoable. It stops at
 the first step that fails and marks that row.
 
+## R scripts (the R plugin)
+
+The `pymetrix-r` plugin (`pip install -e packages/pymetrix-r` in a clone; experimental) translates an R script into a
+pymetrix script, without R: it parses R itself.
+
+```python
+from pymetrix_r import translate_r
+
+t = translate_r("wages.R", data={"wages.csv": "C:/work/wages.csv"})
+print(t.script)            # each R line as a comment above what it became
+t.report.summary()         # a row per line: translated, translated with a note, left out or error, and why
+t.run(session)             # the same work as steps, recorded in the session's History
+```
+
+`python -m pymetrix_r wages.R --report` does the same from a terminal. Phase 1 translates reading data (`read.csv`,
+readr, readxl, haven's `read_dta`), dplyr's verbs and base subsetting, `lm` and `glm` with `summary`, sandwich's
+covariances in `coeftest` (the equation fitted again with `cov="hc3"`, `"white"`, `Cluster(...)` or `"hac"`),
+`feols` with fixed effects and clusters, `plm`, `ts` and `window`, the ADF and KPSS tests of tseries and urca, and
+vars' `VAR`, `irf` and `fevd`. A file's axes come from the script (`ts(d, start = c(1990, 1), frequency = 4)` reads
+it with a quarterly time axis from 1990Q1; `pdata.frame(d, index = c("firm", "year"))` as a panel), from
+`read_options`, or from its first rows as File → Load data guesses them.
+
+R's defaults that change numbers are notes on their lines: vcovHC's HC3, factor levels sorted as numbers
+(`relevel(factor(g), ref = "b")` becomes `C(g, base="b")`), `round` to even, `NA` in summaries without `na.rm`,
+dplyr's `lag` by row order, a filter as a sample (the rows stay), fixest's default covariance by version
+(`fixest_vcov=`) and its small-sample adjustment. Control flow and functions (phase 3) and a dialog are not yet
+built; the help topic *R scripts (the pymetrix-r plugin)* has the details.
+
 ## Reports
 
 Task page: [Make a report](../src/pymetrix/howto/make-a-report.md).

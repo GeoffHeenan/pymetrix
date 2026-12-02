@@ -41,6 +41,10 @@ every detail.
   through a bundle its export program writes, and translates EViews programs into readable pymetrix scripts with a
   report on every line: data work, estimation, tests, models and control flow (loops, ifs, subroutines), in code or
   with File → Translate EViews program… and its panel.
+- **R scripts.** The `pymetrix-r` plugin (experimental, `packages/pymetrix-r`, `pip install -e packages/pymetrix-r`
+  in a clone) translates R scripts into readable pymetrix scripts with a report on every line, without R: data work
+  with dplyr, `lm` and `glm`, sandwich's covariances, `feols`, `plm`, unit-root tests and `vars`, in code or from the
+  command line.
 - **Heterogeneous-agent models.** The `pymetrix-ha` plugin (experimental, `packages/pymetrix-ha`,
   `pip install -e packages/pymetrix-ha` in a clone) solves models with households that differ in income and wealth, such as
   Krusell-Smith, by wrapping sequence-jacobian. It gives steady states, Jacobians, impulse responses and nonlinear
