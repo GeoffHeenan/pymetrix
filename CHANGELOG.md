@@ -86,6 +86,11 @@
 
 ### Fixed
 
+- **A VECM summary's cointegrating-vector standard errors at rank 2 or more.** The summary took statsmodels'
+  `stderr_beta`, which reshapes the diagonal of Lütkepohl's (2005, p. 297) covariance in the wrong order, so with two
+  or more relations a free row's standard error could be shown against the wrong variable or relation. It now comes
+  from the same computation as `fit.params` (whose `se` for `"ce1: c"` it matches); the numbers shown change above
+  rank 1 and are unchanged at rank 1.
 - **Error messages name the renamed arguments.** Methods whose arguments were renamed in 0.1.0a23 said the old name
   when refusing a value: a VAR's, panel VAR's and proxy SVAR's historical decompositions now say "coverage is between
   0 and 1, e.g. 0.95; got …" (the coverage given, not alpha), a nowcast density "coverage is a probability…",

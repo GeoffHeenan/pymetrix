@@ -240,6 +240,30 @@ class VECM:
         return FittedVECM(self, int(rank), res, index, Cholesky(), prov, johansen_result)
 
 
+def _beta_cov(results: Any, rank: int) -> np.ndarray:
+    """The covariance of the cointegrating vectors' free elements (the rows below the first ``rank``, normalised to
+    the identity, and any deterministic terms inside the relations): Lütkepohl (2005, p. 297),
+    kron(inv(R12 R12')', inv(alpha' Sigma^-1 alpha)), ordered as vec of the free rows' transpose, so free row a,
+    relation b is element a * rank + b. statsmodels' ``stderr_beta`` takes the same diagonal but reshapes it in
+    Fortran order, which misplaces it at rank 2 or more."""
+    from statsmodels.tsa.vector_ar.vecm import _r_matrices
+
+    alpha = np.asarray(results.alpha)
+    _, r1 = _r_matrices(results._delta_y_1_T, results._y_lag1, results._delta_x)
+    r12 = r1[rank:]
+    a_inv = np.linalg.inv(r12 @ r12.T)
+    b_inv = np.linalg.inv(alpha.T @ np.linalg.inv(np.asarray(results.sigma_u)) @ alpha)
+    return np.real(np.kron(a_inv.T, b_inv))
+
+
+def _beta_se(results: Any, rank: int) -> np.ndarray:
+    """Standard errors of the cointegrating vectors' free rows, (free rows, rank), from ``_beta_cov``."""
+    free = np.asarray(results.beta).shape[0] + np.asarray(results.det_coef_coint).shape[0] - rank
+    if not rank or free <= 0:
+        return np.empty((max(free, 0), rank))
+    return np.sqrt(np.diag(_beta_cov(results, rank))).reshape(free, rank)
+
+
 @dataclass(frozen=True, eq=False)
 class FittedVECM(BackendResult):
     spec: VECM
@@ -512,9 +536,10 @@ class FittedVECM(BackendResult):
     def summary(self) -> Table:
         r = self.results
         rows, index = [], []
+        beta_se = _beta_se(r, self.rank)
         for i, v in enumerate(self.variables):
             for j in range(self.rank):
-                rows.append(["beta", f"ce{j + 1}", r.beta[i, j], r.stderr_beta[i, j] if i >= self.rank else np.nan])
+                rows.append(["beta", f"ce{j + 1}", r.beta[i, j], beta_se[i - self.rank, j] if i >= self.rank else np.nan])
                 index.append(v)
         for i, v in enumerate(self.variables):
             for j in range(self.rank):
@@ -567,20 +592,14 @@ class FittedVECM(BackendResult):
                 idx.append((K + dc + gamma.shape[1] + d) * K + i)
         cov = cov_all[np.ix_(idx, idx)]
         if rank and rank < K + dc:
-            from statsmodels.tsa.vector_ar.vecm import _r_matrices
-
             beta = np.vstack([np.asarray(r.beta), np.asarray(r.det_coef_coint)])
             coint = [n.split(".")[0] for n in getattr(model, "_coint_param_names", [])[K * rank::rank]]
             rows = [*self.variables, *(coint or [f"det{k + 1}" for k in range(dc)])][rank:]
-            _, r1 = _r_matrices(r._delta_y_1_T, r._y_lag1, r._delta_x)
-            r12 = r1[rank:]
-            a_inv = np.linalg.inv(r12 @ r12.T)
-            b_inv = np.linalg.inv(alpha.T @ np.linalg.inv(np.asarray(r.sigma_u)) @ alpha)
             for a, row in enumerate(rows):  # vec of the free rows' transpose: row a, relation b at a * rank + b
                 for b in range(rank):
                     names.append(f"ce{b + 1}: {row}")
                     values.append(beta[rank + a, b])
-            cov = block_diag(cov, np.kron(a_inv.T, b_inv))
+            cov = block_diag(cov, _beta_cov(r, rank))
         return point(names, np.real(np.asarray(values, float)), np.real(cov))
 
     def short_run(self) -> Table:

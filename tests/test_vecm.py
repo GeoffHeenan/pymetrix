@@ -172,3 +172,35 @@ def test_params_with_the_covariance(rank, deterministic):
         assert p["ce1: const"] == pytest.approx(ref.det_coef_coint[0, 0])
     if rank == 1:
         assert se["ce1: c"] == pytest.approx(ref.stderr_beta[2, 0])
+
+
+def test_summary_beta_std_errors_at_rank_two():
+    """The summary's cointegrating-vector standard errors are params' (Lutkepohl 2005, p. 297), placed by free row
+    and relation: statsmodels' stderr_beta reshapes the same diagonal in Fortran order, misplacing it above rank 1."""
+    rng = np.random.default_rng(3)
+    T, K, rank, lags = 300, 4, 2, 2
+    trend = np.cumsum(rng.normal(size=T))
+    frame = pd.DataFrame({"a": trend + rng.normal(scale=0.5, size=T), "b": 0.8 * trend + rng.normal(scale=0.5, size=T),
+                          "c": -trend + rng.normal(scale=0.5, size=T), "d": np.cumsum(rng.normal(size=T))},
+                         index=pd.period_range("1950Q1", periods=T, freq="Q", name="time"))
+    fit = VECM(list(frame), lags=lags, rank=rank, deterministic="co").fit(Dataset.from_frame(frame))
+    ref = SMVECM(frame.to_numpy(), k_ar_diff=lags, coint_rank=rank, deterministic="co").fit()
+    summary = fit.summary().to_frame()
+    beta_se = {(v, rel): se for v, (block, rel, _, se) in zip(summary.index, summary.to_numpy()) if block == "beta"}
+    se = dict(zip(fit.params.names, fit.params.se))
+    # by hand: the free rows of y_{t-1}, net of the lagged differences and the constant, and alpha' Sigma^-1 alpha
+    y = frame.to_numpy()
+    dy = np.diff(y, axis=0)
+    t = np.arange(lags, len(dy))  # dy[t] is Delta y_{t+1}; its regressors are y_t and dy[t-1], ..., dy[t-lags]
+    dx = np.column_stack([dy[t - l] for l in range(1, lags + 1)] + [np.ones(len(t))])
+    y2 = y[t, rank:]  # the rows below the normalised identity
+    m = y2 - dx @ np.linalg.lstsq(dx, y2, rcond=None)[0]
+    alpha, sigma = np.asarray(ref.alpha), np.asarray(ref.sigma_u)
+    cov = np.kron(np.linalg.inv(m.T @ m), np.linalg.inv(alpha.T @ np.linalg.inv(sigma) @ alpha))
+    by_hand = np.sqrt(np.diag(cov)).reshape(K - rank, rank)  # free row a, relation b at a * rank + b
+    for a, v in enumerate(["c", "d"]):
+        for b in range(rank):
+            assert beta_se[(v, f"ce{b + 1}")] == pytest.approx(se[f"ce{b + 1}: {v}"])
+            assert beta_se[(v, f"ce{b + 1}")] == pytest.approx(by_hand[a, b], rel=1e-6)
+    assert np.isnan(beta_se[("a", "ce1")]) and np.isnan(beta_se[("b", "ce2")])  # normalised: no standard error
+    assert not np.allclose(by_hand, np.asarray(ref.stderr_beta)[rank:])  # statsmodels' places them differently
