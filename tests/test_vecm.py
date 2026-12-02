@@ -175,3 +175,18 @@ def test_params_with_the_covariance(rank, deterministic):
         assert p["ce1: const"] == pytest.approx(ref.det_coef_coint[0, 0])
     if rank == 1:
         assert se["ce1: c"] == pytest.approx(ref.stderr_beta[2, 0])
+    # the summary shows the same standard errors for the vectors (statsmodels' stderr_beta permutes them above rank 1)
+    table = fit.summary()
+    shown = {(v, row[1]): row[3] for v, row in zip(table.index, table.rows) if row[0] == "beta"}
+    for b in range(rank):
+        for v in list(frame)[rank:]:
+            assert shown[(v, f"ce{b + 1}")] == pytest.approx(se[f"ce{b + 1}: {v}"], rel=1e-12)
+    # Lutkepohl (2005, p. 297) by hand: Cov(vec(beta_2')) = (R12 R12')^-1 kron (alpha' Sigma^-1 alpha)^-1, row by row
+    from statsmodels.tsa.vector_ar.vecm import _r_matrices
+
+    _, r1 = _r_matrices(ref._delta_y_1_T, ref._y_lag1, ref._delta_x)
+    a_inv = np.linalg.inv(r1[rank:] @ r1[rank:].T)
+    b_inv = np.linalg.inv(ref.alpha.T @ np.linalg.inv(ref.sigma_u) @ ref.alpha)
+    for a, v in enumerate(list(frame)[rank:]):
+        for b in range(rank):
+            assert shown[(v, f"ce{b + 1}")] == pytest.approx(np.sqrt(a_inv[a, a] * b_inv[b, b]), rel=1e-10)
