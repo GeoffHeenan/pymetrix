@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pymetrix-r"
+dynamic = ["version"]
+description = "R scripts into pymetrix: a readable script, a report with a row per line, and the same work as recorded steps (no R needed)"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Geoffrey Heenan" }]
+dependencies = ["pymetrix>=0.1.0a23"]  # with the extension API 1.11 (pymetrix.translation) and C(g, base=...)
+
+[project.urls]
+Homepage = "https://github.com/GeoffHeenan/pymetrix"
+Source = "https://github.com/GeoffHeenan/pymetrix/tree/main/packages/pymetrix-r"
+Issues = "https://github.com/GeoffHeenan/pymetrix/issues"
+Changelog = "https://github.com/GeoffHeenan/pymetrix/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+test = ["pytest>=9.0.3"]
+
+[project.scripts]
+pymetrix-r = "pymetrix_r.__main__:main"
+
+# importing the package registers the .dta reader and the help topic
+[project.entry-points."pymetrix.plugins"]
+r = "pymetrix_r:register"
+[project.entry-points."pymetrix.io"]
+r = "pymetrix_r:register"
+
+[tool.hatch.version]
+path = "src/pymetrix_r/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pymetrix_r"]

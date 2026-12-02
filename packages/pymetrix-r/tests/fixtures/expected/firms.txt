@@ -1,0 +1,14 @@
+    1  translated              # A panel of firms: fixest and plm  [a comment]
+    2  translated with a note  library(fixest)  [pymetrix covers fixest's feols with fixed effects, clusters and vcov; its other functions are reported where they are used]
+    3  translated with a note  library(plm)  [pymetrix covers plm's plm (within, twoways, pooling, random, fd, between) and pdata.frame; its other functions are reported where they are used]
+    5  translated with a note  firms <- read.csv("firms.csv")  [a panel by firm and year, as line 6 says; firms.csv is read from {fixtures}/firms.csv]
+    6  translated with a note  pfirms <- pdata.frame(firms, index = c("firm", "year"))  [pfirms is firms: read as a panel by firm, year where the file is read (line 5)]
+    8  translated with a note  fe1 <- feols(y ~ x1 + x2 | firm, data = firms)  [feols() without vcov=: clustered by the first fixed effect, firm, written out: fixest's default in the versions up to 0.12 (fixest_vcov="cluster"); newer versions may default to iid: give vcov= in R, or translate with fixest_vcov="iid"; fixest adjusts clustered standard errors by G/(G-1) and (n-1)/(n-K) with K counting only the fixed effects not nested in the cluster (ssc defaults); pymetrix counts the absorbed effects in K, so standard errors can differ slightly]
+    9  translated with a note  fe2 <- feols(y ~ x1 + x2 | firm + year, data = firms, cluster = ~firm)  [clustered by firm; fixest adjusts clustered standard errors by G/(G-1) and (n-1)/(n-K) with K counting only the fixed effects not nested in the cluster (ssc defaults); pymetrix counts the absorbed effects in K, so standard errors can differ slightly]
+   10  translated with a note  fe3 <- feols(y ~ x1 + x2 | firm, data = firms, vcov = "iid")  [vcov = "iid": classic standard errors]
+   11  translated              summary(fe2)
+   13  translated with a note  within <- plm(y ~ x1 + x2, data = pfirms, model = "within")  [within: the fixed effects absorbed (fe()), with plm's degrees of freedom (n - N - k)]
+   14  translated with a note  twoway <- plm(y ~ x1 + x2, data = pfirms, model = "within", effect = "twoways")  [within: the fixed effects absorbed (fe()), with plm's degrees of freedom (n - N - k)]
+   15  translated with a note  pooled <- plm(y ~ x1 + x2, data = pfirms, model = "pooling")  [pooling: least squares on the stacked data]
+   16  translated              summary(within)
+   17  left out                coeftest(within, vcov = vcovHC(within, type = "HC1"))  [plm's vcovHC (Arellano's clustered covariance, type HC0 by default, without the G/(G-1) adjustment) is not translated: pymetrix's Cluster adjusts by G/(G-1) and (n-1)/(n-k)]

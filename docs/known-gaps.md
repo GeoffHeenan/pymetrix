@@ -9,8 +9,8 @@ blocking you, say so: that is how priorities get set.
 
 - **A development build, pre-release on PyPI.** pymetrix 0.1.0a22 is on PyPI (`pip install --pre pymetrix`), and so
   are the plugins pymetrix-eviews (0.1.0a2), pymetrix-seasonal, pymetrix-finance, pymetrix-guide, pymetrix-labbook and
-  pymetrix-assistant (0.1.0a1, `pip install --pre pymetrix-seasonal`, say); pymetrix-psets and pymetrix-ha are
-  installed from the repository. Alpha versions: APIs may still change. No installer yet; see [installing pymetrix](install.md). A one-step installer for
+  pymetrix-assistant (0.1.0a1, `pip install --pre pymetrix-seasonal`, say); pymetrix-psets, pymetrix-ha and
+  pymetrix-r are installed from the repository. Alpha versions: APIs may still change. No installer yet; see [installing pymetrix](install.md). A one-step installer for
   locked-down Windows machines is not started; `pymetrix-gui --shortcut` makes a desktop shortcut once installed.
 - **One developer so far.** Most code was written quickly, with AI assistance, and checked
   against other implementations (see [validation](validation.md)). It has not yet been reviewed
@@ -802,6 +802,37 @@ an audit of the nowcasting workflow against central-bank practice):
   here); add factors used in every scenario; the alias series outside the solved span holding the data. A declared
   scalar starts as NA and `x.label` without an option sets the description; both are marked to verify. In the app,
   the plugin's Translate EViews program dialog and translation panel (see the entry above).
+- **R scripts are translated for phase 1 only** by `pymetrix-r` (`translate_r`; docs/design/r-translator.md), in
+  code and from the command line: there is no "Translate R script" dialog or R translation panel yet (section
+  8 of the note), and no validation workflow that runs R (`r-reference.yml`, R's recorded numbers, the parser
+  compared token by token with R's `getParseData`): the numbers are checked against statsmodels and R's formulas
+  written out. Left out, each line with its reason in the report:
+  - control flow, functions, `source()`, `<<-`, `assign`/`get` and names made as the script runs (phase 3);
+  - joins (`left_join`, `merge`, `bind_rows`: core has no join), `pivot_*`, `distinct`, `slice`, `count`, `n()`
+    outside a grouped `mutate`, `transmute`, `across()` and select helpers
+    (`starts_with`), `data.table`, purrr, R Markdown;
+  - `summarise` with more than one group, of an expression, or after a filter; a filter after `group_by`; a
+    group-wise statistic, lag or `cumsum` after a filter;
+  - text in series' formulas (`g == "a"` works only in a filter), text functions (`paste`, `gsub`), `diff(x)` not
+    padded, `%%`, random draws, `as.factor` inside a series;
+  - in formulas: `.`, `poly`, `ns`, `bs`, `offset`, interactions with factors (`factor(g):x`), `cbind` responses,
+    terms taken out (`- x`);
+  - `glm` families other than binomial (logit, probit), poisson and gaussian, `MASS::glm.nb`; `ivreg` and feols's IV
+    part; `feols` combined fixed effects (`a^b`), `feglm`, `fepois`, and `summary(m, vcov = ...)`; `plm`'s
+    random-effects time and twoway effects, its `vcovHC` (Arellano's, without G/(G-1): pymetrix's Cluster adjusts);
+  - sandwich's covariances of models other than `lm`, `vcovHC` types HC4 and HC5, `NeweyWest` without `lag =` and
+    `prewhite = FALSE`, `vcovHAC`, `kernHAC`, `vcovPL`; `car::linearHypothesis`, `waldtest`, `dwtest`,
+    `resettest`; `AIC`, `BIC`, `logLik`, `coef`, `residuals` and the other values read from results;
+  - `pp.test`, `ur.pp`, `ur.ers`, `ur.za`, `ca.jo`; `forecast`'s `Arima`, `auto.arima`, `ets` and `forecast()`;
+    `VAR`'s `exogen`, `season` and `type = "trend"`; `causality`, `serial.test`, `normality.test`, `arch.test`,
+    `SVAR`; zoo and xts, `ts()` with frequencies other than 1, 4 and 12, and `ts()` of data not read from a file;
+  - `readRDS`, `load`, `data()` (write the data as Parquet or CSV in R), SPSS and SAS files; writing data out.
+  Translated with a note, to check against R: a filter is a sample (rows kept); `factor(g)` sorts levels as text;
+  `round` to even; summaries without `na.rm = TRUE`; dplyr's `lag` by row order; the `feols` covariance without
+  `vcov=` (by the fixest version, `fixest_vcov=`) and its small-sample K (pinned in the tests); `plm`'s random and
+  first-difference models; tseries' table p-values; urca's lag search from 1; vars' bootstrap bands and its
+  criteria's constants; glm probit's standard errors (expected against observed information); `.dta` value labels
+  not read. A file without an identifying column needs `read_options`.
 - **EViews expression functions pymetrix's expressions lack** (the audit of phase 1): `@date` (each observation's
   date number: use `@year`, `@quarter`, `@month`, `@day`), `@trend`, `@seas` and `@elem` in data work
   (`eviews_series` makes them for a model), `@obssmpl` inside a series' formula (it is translated as a scalar's

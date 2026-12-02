@@ -1,12 +1,22 @@
 # R scripts into pymetrix: the `pymetrix-r` plugin
 
-> **Status (30 November 2026).** Built: phase 0, the translation framework in core (`pymetrix.translation`,
-> extension API 1.11; section 1 is the framework's design note), and two of the three core additions (HC0, HC2 and
-> HC3; a time axis from a first period; section 6). Left: the reference level for `C()` terms (`C(g, base=...)`),
-> and the R front end itself, the `pymetrix-r` plugin (phases 1 to 3, the dialog and validation): not started.
+> **Status (2 December 2026).** Built: phase 0, the translation framework in core (`pymetrix.translation`,
+> extension API 1.11; section 1 is the framework's design note); the three core additions of section 6 (HC0, HC2 and
+> HC3; a time axis from a first period; the reference level `C(g, base="b")`); and phase 1 of the R front end, the
+> `pymetrix-r` plugin (`packages/pymetrix-r`, 0.1.0a1), in code and from the command line: the parser (option A,
+> without R), reading data, dplyr's verbs and base subsetting, and the first estimation set the owner asked for with
+> it (`lm`/`glm` with `summary`, sandwich in `coeftest`, `bptest`/`bgtest`, `feols`, `plm`, `ts`/`window`, tseries' and
+> urca's ADF and KPSS tests, `vars`' `VAR`, `VARselect`, `irf`, `fevd`). Checked against statsmodels and R's formulas
+> written out (`packages/pymetrix-r/tests/test_validation.py`). Where the build differs from the note: a filter is a
+> sample (`with_sample`), as `Dataset.select` is not a recorded call; `.dta` files are read by the plugin's own reader
+> (core has none), `.sav` is a gap; `feols` without `vcov=` follows `fixest_vcov=` ("cluster" or "iid"), the dialog
+> option of question 5 being an argument until the dialog exists. Left: the rest of phase 2 (`ivreg`, `forecast`,
+> `car`, `dwtest`, `resettest`, values read from results, zoo/xts), phase 3 (control flow, functions, `source()`),
+> the dialog and panel (section 8, with the app phase), and the R validation workflow (recorded R numbers, the parser
+> against `getParseData`; section 7). The list of what is left out is in `docs/known-gaps.md`.
 
 Design note, 28 November 2026 · a proposal for the owner to approve or change; **phase 0 was approved and is
-done** (`pymetrix.translation` in core, extension API 1.11, section 1); the R front end is not built · builds on
+done** (`pymetrix.translation` in core, extension API 1.11, section 1); phase 1 of the R front end is built · builds on
 the EViews program translator ([eviews-plugin.md](eviews-plugin.md), section 2, and
 [`packages/pymetrix-eviews`](../../packages/pymetrix-eviews/README.md)), the core expression language (with
 `round`, `iif`, `isna`, `fillna` and `log10` since 0.1.0a21), the canonical definitions

@@ -980,6 +980,9 @@ add_topic("seasonal-adjustment", "Seasonal adjustment and calendar effects", """
     quarterly data or month of monthly data, leaving out the first when the equation has
     a constant (named seasonal[Q2], seasonal[Q3], ...; with - 1 every season has one).
     C(quarter) and C(month) do the same with the quarter or month taken from the dates.
+    C(g, base="b") leaves out the level b instead of the first, as R's relevel and
+    patsy's Treatment(reference="b"): the fit is the same, the coefficients are each
+    level's difference from b.
     The dummies follow each observation's period, whatever the sample's start; a Wald
     test of them all being zero (seasonal[Q2] = 0, seasonal[Q3] = 0, seasonal[Q4] = 0)
     tests for deterministic seasonality.

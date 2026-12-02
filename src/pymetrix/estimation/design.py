@@ -82,9 +82,10 @@ def as_series(value: Any, index: pd.Index) -> pd.Series:
     return pd.Series(np.broadcast_to(np.asarray(value, dtype=float), (len(index),)), index=index)
 
 
-def dummies(values: pd.Series, name: str, drop_first: bool) -> dict[str, pd.Series]:
-    """One 0/1 column per category (the first left out when ``drop_first``), named ``C(name)[category]``; the
-    seasons of ``seasonal()`` are named ``seasonal[Q2]`` or ``seasonal[M2]`` and ordered by period of the year."""
+def dummies(values: pd.Series, name: str, drop_first: bool, base: Any = None) -> dict[str, pd.Series]:
+    """One 0/1 column per category (the first left out when ``drop_first``, or the reference level ``base`` when it
+    is given: ``C(g, base="b")``), named ``C(name)[category]``; the seasons of ``seasonal()`` are named
+    ``seasonal[Q2]`` or ``seasonal[M2]`` and ordered by period of the year."""
     if name == "seasonal()":
         cats = sorted(values.dropna().unique())
         prefix = "Q" if values.name == "seasonal(Q)" else "M"
@@ -92,9 +93,30 @@ def dummies(values: pd.Series, name: str, drop_first: bool) -> dict[str, pd.Seri
     else:
         cats = sorted(values.dropna().unique(), key=None if values.attrs.get("calendar") else str)
         label = lambda c: f"C({name})[{c}]"  # noqa: E731
-    if drop_first:
+    if drop_first and base is not None:
+        at = reference_index(cats, base)
+        if at is None:
+            raise SpecificationError(f"C({name}, base={base!r}): {base!r} is not a level of {name} in the sample (its levels: "
+                                     f"{', '.join(map(str, cats[:12]))}{', ...' if len(cats) > 12 else ''})")
+        cats = cats[:at] + cats[at + 1:]
+    elif drop_first:
         cats = cats[1:]
     return {label(c): (values == c).astype(float).where(values.notna()) for c in cats}
+
+
+def reference_index(levels: Sequence[Any], base: Any) -> int | None:
+    """Where the reference level ``base`` (a name, or a number) is among a categorical's ``levels``: equal, equal as
+    text (``"2"`` and the level 2), or equal as a number (``2`` and the level ``"2.0"``); None when it is not one."""
+    for i, level in enumerate(levels):
+        if level == base or str(level) == str(base):
+            return i
+    for i, level in enumerate(levels):
+        try:
+            if float(level) == float(base):
+                return i
+        except (TypeError, ValueError):
+            continue
+    return None
 
 
 def absorb(M: np.ndarray, codes: Sequence[np.ndarray], tol: float = 1e-11, max_iter: int = 10_000) -> np.ndarray:
@@ -133,8 +155,9 @@ def linear_design(
         cols["const"] = pd.Series(1.0, index=index)
     for term in eq.terms:
         cols[term.label] = as_series(evaluate(term.expr, data.lagged), index)
+    bases = dict(eq.reference_levels)
     for name in eq.categoricals:
-        cols.update(dummies(data.values_of(name), name, drop_first=eq.intercept or bool(eq.fixed_effects)))
+        cols.update(dummies(data.values_of(name), name, drop_first=eq.intercept or bool(eq.fixed_effects), base=bases.get(name)))
     if weights:
         cols["__w__"] = data[weights].astype(float)
     cols.update(_prefixed(instruments or {}, "__z__"))
