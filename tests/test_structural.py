@@ -80,6 +80,7 @@ def test_standard_errors_of_a_diagonal_b(fitted):
     assert "A[b, a]" in est.summary().to_frame().index
 
 
+@pytest.mark.slow  # some 20 s: 100 simulated samples of 300, each a VAR and a structural fit
 def test_a_true_restriction_keeps_its_size():
     A0 = np.array([[1, 0, 0], [-0.5, 1, 0], [0.0, -0.4, 1.0]])  # A[c, a] is truly zero
     P = np.linalg.solve(A0, np.diag([1.0, 0.7, 0.5]))

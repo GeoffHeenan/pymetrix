@@ -69,6 +69,7 @@ def _exact_share_below_zero(fit):
     return integrate.trapezoid(w * (g < 0), g) / integrate.trapezoid(w, g)
 
 
+@pytest.mark.slow  # some 25 s: 12000 draws, enough for the share below zero to within 0.04
 def test_a_bimodal_posterior_matches_the_exact_one(squared):
     _, _, fit = squared
     exact = _exact_share_below_zero(fit)
@@ -90,10 +91,10 @@ def test_the_modes_come_from_the_estimates_starts(squared):
                          workers=1)
     ends = sorted(r["to"]["rho"] for r in fit.provenance.method["starts"])
     assert ends[0] < 0 < ends[-1]  # the starts found both modes
-    post = fit.mcmc(draws=3000, chains=2, seed=3, workers=1)
+    post = fit.mcmc(draws=1000, chains=2, seed=3, workers=1)  # which modes, not their shares: few draws will do
     assert post.modes is not None and len(post.modes) == 2
     assert post.modes[:, 0].min() < 0 < post.modes[:, 0].max()  # near plus and minus rho (the prior moves them a little)
-    plain = fit.mcmc(draws=3000, chains=2, seed=3, workers=1, modes=False)
+    plain = fit.mcmc(draws=1000, chains=2, seed=3, workers=1, modes=False)
     assert plain.modes is None
     for c in range(2):  # without jumps each chain keeps to one mode
         assert np.all(plain.draws[c, :, 0] > 0) or np.all(plain.draws[c, :, 0] < 0)
