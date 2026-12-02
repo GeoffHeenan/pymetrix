@@ -103,4 +103,5 @@ testpaths = ["tests", "packages/pymetrix-finance/tests", "packages/pymetrix-labb
 pythonpath = ["src"]
 filterwarnings = ["ignore:.*returns a plain tuple:FutureWarning", "ignore:For consistency across implementations:PendingDeprecationWarning"]
 markers = ["timing: a wall-clock check, with generous slack (best of three runs) so a loaded machine does not fail it",
-           "reference(*estimators, ref, what, tol): the test checks these estimators against an outside reference; scripts/make_validation_register.py lists them (docs/reference/validation-register.md)"]
+           "reference(*estimators, ref, what, tol): the test checks these estimators against an outside reference; scripts/make_validation_register.py lists them (docs/reference/validation-register.md)",
+           "slow: over about 20 seconds; skipped unless --run-slow or PYMETRIX_SLOW=1 (CI runs them nightly)"]

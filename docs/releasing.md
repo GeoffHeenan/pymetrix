@@ -18,8 +18,19 @@ The repository is public, so its standard GitHub-hosted runners are free.
 
 | Event | Jobs |
 |---|---|
-| push to `main`; pull request; Run workflow with scope `linux` (the default); weekly (Mondays) | full on Linux (Python 3.11 and 3.13) and macOS (3.13), oldest supported versions, installed wheel on Linux, no extras (3.13) |
-| Run workflow with scope `release` | full on Linux (3.11, 3.12, 3.13), macOS (3.13) and Windows (3.11), installed wheel on Linux, Windows and macOS, no extras (3.11, 3.13), oldest supported versions |
+| push to `main`; pull request; Run workflow with scope `linux` (the default) | full on Linux (Python 3.11 and 3.13) and macOS (3.13), oldest supported versions, installed wheel on Linux, no extras (3.13); tests marked `slow` skipped |
+| Run workflow with scope `release`; weekly (Mondays, 06:00 UTC, on `main`) | full on Linux (3.11, 3.12, 3.13), macOS (3.13) and Windows (3.11), with the `slow` tests; installed wheel on Linux, Windows and macOS, no extras (3.11, 3.13), oldest supported versions, without them |
+| Run workflow with scope `slow`; nightly (03:00 UTC, on `main`) | the `slow` tests only, on Linux (3.13) with every extra |
+
+The weekly `release` run shows a Windows or macOS problem between releases; when it fails, fix it before the next
+release rather than at the release commit. A scheduled run that fails emails whoever last changed the schedule in
+`tests.yml` (GitHub's rule), so check the Actions page on Mondays as well.
+
+**Slow tests.** A test that still takes more than about 20 seconds after trimming (smaller samples, fewer draws, a
+fitted object shared by a module- or session-scoped fixture) is marked `@pytest.mark.slow`. Everyday runs, local and
+CI, skip it; `pytest --run-slow` or `PYMETRIX_SLOW=1 pytest` runs it, and `pytest -m slow --run-slow` runs only those.
+Run the slow tests of the files you change before pushing; the nightly run catches the rest within a day. Trim before
+marking: a marked test is checked once a day rather than on every push.
 
 Branches merged into `main` are deleted by `branch-cleanup.yml`, on Mondays and by hand (Actions → branch cleanup → Run
 workflow; tick "dry run" to see the list first): only a branch with no commit that `main` lacks, no open pull request
@@ -44,13 +55,21 @@ CI's jobs differ from a developer's machine in ways that have each broken `main`
 |---|---|---|
 | full, Windows | the offscreen Qt platform has no fonts: every character is drawn as a box as wide as the font size | run layout and font tests with the box-font emulation used in the November 2026 fixes (commit ee96dd9 describes it) |
 | full, Python 3.11 | the newest PySide6 on the oldest Python | keep a 3.11 environment with current dependencies |
-| oldest supported versions | every dependency at its lowest pin (`.github/oldest-supported.txt`) | an environment built from those pins |
+| oldest supported versions | every dependency at its lowest pin (`.github/oldest-supported.txt`) | `python scripts/oldest_env.py` builds `.venv-oldest` with Python 3.11 from those pins, installed as the CI job installs them (`--venv` elsewhere, `--recreate` to start again); then `.venv-oldest/bin/python -m pytest -n 2 <files>`. Do not install an old pin into a current environment: statsmodels 0.14.0-0.14.4 do not work with the newest SciPy |
+| full, macOS | Accelerate's BLAS: a result computed with `workers=` (other processes) equals the serial one only to rounding | compare parallel with serial results with `assert_close_to_rounding` (`tests/_helpers.py`), never exact equality |
 | installed wheel | the core wheel only: no first-party plugins are registered | run the tests with plugin loading switched off |
 | no extras | no optional dependencies | an environment with `pip install .` only |
 
 Tests must not depend on the fonts, screen size, installed plugins or the order tests run in: take expected sizes
 from the widgets' own content and font metrics, count only what is installed, and start window tests from a clean
 saved layout (the `first_run` fixture in `tests/conftest.py`).
+
+**Parallel equals serial only to rounding on macOS.** `workers=` sends replications, chains or bootstrap draws to
+other processes. They use the same random numbers as a serial run, but each process does its own floating-point
+arithmetic, and on macOS a refit or likelihood in another process can differ from the same one in the main process in
+the last bits. A test that compares a parallel run with a serial one uses `assert_close_to_rounding` from
+`tests/_helpers.py` (relative 1e-9), not `np.array_equal` or `assert_array_equal`; exact equality passes on Linux and
+fails on macOS CI.
 
 A test worker that crashes writes every thread's stack to a file that CI prints when a job fails; read it before
 guessing at a cause. Where a crash report appears in a failed job:

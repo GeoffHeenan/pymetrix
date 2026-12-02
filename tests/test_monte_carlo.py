@@ -11,6 +11,7 @@ import pytest
 from pymetrix import Dataset, Equation, MonteCarlo
 
 X = np.linspace(-2, 2, 40)  # a fixed design: the slope's sampling s.d. is sigma / sqrt(sum (x - xbar)^2)
+REPS = 1000  # every tolerance below is in Monte Carlo standard errors of this many replications
 
 
 def _dgp(rng):
@@ -19,28 +20,30 @@ def _dgp(rng):
 
 
 def test_ols_sampling_distribution_and_a_true_nulls_size():
-    mc = MonteCarlo(_dgp, lambda d: Equation("y ~ x").fit(d), reps=2000, truth={"x": 0.5, "const": 1.0}).run()
+    mc = MonteCarlo(_dgp, lambda d: Equation("y ~ x").fit(d), reps=REPS, truth={"x": 0.5, "const": 1.0}).run()
     m = mc.moments()
     sd = 2.0 / np.sqrt(np.sum((X - X.mean()) ** 2))
-    assert m.loc["x", "mean"] == pytest.approx(0.5, abs=3 * sd / np.sqrt(2000))  # unbiased
-    assert m.loc["x", "s.d."] == pytest.approx(sd, rel=0.05)
-    assert m.loc["x", "RMSE"] == pytest.approx(sd, rel=0.05) and abs(m.loc["x", "bias"]) < 3 * sd / np.sqrt(2000)
-    assert m.loc["x", "replications"] == 2000 and not mc.failures
-    tests = MonteCarlo(_dgp, lambda d: Equation("y ~ x").fit(d).test("wald", "x = 0.5"), reps=2000).run()
+    sd_rel = 3 / np.sqrt(2 * (REPS - 1))  # three standard errors of a sample s.d., relative, under normality
+    assert m.loc["x", "mean"] == pytest.approx(0.5, abs=3 * sd / np.sqrt(REPS))  # unbiased
+    assert m.loc["x", "s.d."] == pytest.approx(sd, rel=sd_rel)
+    assert m.loc["x", "RMSE"] == pytest.approx(sd, rel=sd_rel) and abs(m.loc["x", "bias"]) < 3 * sd / np.sqrt(REPS)
+    assert m.loc["x", "replications"] == REPS and not mc.failures
+    tests = MonteCarlo(_dgp, lambda d: Equation("y ~ x").fit(d).test("wald", "x = 0.5"), reps=REPS).run()
     r = tests.rejection()
     assert abs(r["5%"] - 0.05) < 3 * r["5% s.e."] and abs(r["10%"] - 0.10) < 3 * r["10% s.e."]  # exact F under normality
     assert "Rejection rates" in str(tests.summary())
 
 
 def test_the_same_draws_whatever_the_number_of_workers():
+    from _helpers import assert_close_to_rounding
     dgp = operator.methodcaller("normal", size=30)  # picklable, so the replications can go to other processes
     one = MonteCarlo(dgp, np.mean, reps=40, seed=7).run()
     two = MonteCarlo(dgp, np.mean, reps=40, seed=7, workers=2).run()
-    pd.testing.assert_frame_equal(one.draws, two.draws)
+    assert_close_to_rounding(two.draws, one.draws)  # equal but for rounding (macOS)
     assert not two.notes  # it did run in other processes
     assert one.moments().loc["value", "s.d."] == pytest.approx(1 / np.sqrt(30), rel=0.3)
     here = MonteCarlo(lambda rng: rng.normal(size=30), np.mean, reps=40, seed=7, workers=2).run()  # a lambda: run here
-    pd.testing.assert_frame_equal(one.draws, here.draws)
+    assert_close_to_rounding(here.draws, one.draws)
     assert "could not be sent" in here.notes[0]
 
 

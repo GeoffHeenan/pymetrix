@@ -339,6 +339,7 @@ def test_the_adjoint_against_differences_of_a_textbook_filter(stationary):
 def test_parallel_nuts_chains_give_the_same_draws(nk):
     """NUTS chains in other processes (workers=2) give the draws of chains run here, one after another; the dialog's
     Workers field writes the same call, and its script replays."""
+    from _helpers import assert_close_to_rounding
     from pymetrix.commands import Session
     from pymetrix.commands.builtin import RunMCMC
 
@@ -351,7 +352,7 @@ def test_parallel_nuts_chains_give_the_same_draws(nk):
     s.objects["fit"] = fit
     s.run(RunMCMC("fit", draws=10, chains=2, seed=4, burn=10, workers=2, sampler="nuts", name="post"))
     assert s.history[-1].code == "post = fit.mcmc(draws=10, burn=10, seed=4, workers=2, sampler='nuts')"
-    assert np.array_equal(s["post"].draws, here.draws)
+    assert_close_to_rounding(s["post"].draws, here.draws)  # equal but for rounding (macOS)
     namespace = {"fit": fit}
     exec(s.history[-1].code, namespace)  # noqa: S102 - the session's own script
-    assert np.array_equal(namespace["post"].draws, here.draws)
+    assert_close_to_rounding(namespace["post"].draws, here.draws)

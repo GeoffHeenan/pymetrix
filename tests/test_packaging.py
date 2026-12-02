@@ -40,6 +40,21 @@ def test_oldest_supported_pins_are_the_floors():
     assert not differ, f"floor in pyproject.toml vs pin in .github/oldest-supported.txt: {differ}"
 
 
+def test_the_local_oldest_environment_installs_what_ci_does():
+    """scripts/oldest_env.py builds CI's oldest job locally: the same packages, the same test tools, the same pins."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("oldest_env", ROOT / "scripts" / "oldest_env.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+    line = next(line for line in workflow.splitlines() if "-c .github/oldest-supported.txt" in line)
+    assert re.findall(r"-e packages/([\w-]+)", line) == list(script.PLUGINS)
+    assert '-e ".[all]"' in line and all(f'"{tool}"' in line for tool in script.TEST_TOOLS)
+    args = script.install_arguments()
+    assert args[-2:] == ["-c", str(ROOT / ".github" / "oldest-supported.txt")] and args[:3] == ["install", "-e", f"{ROOT}[all]"]
+
+
 def test_the_version_is_the_same_everywhere():
     """It is written once, in src/pymetrix/_version.py: pyproject.toml reads it from there (hatch's dynamic version),
     and the release workflow checks the tag against it."""

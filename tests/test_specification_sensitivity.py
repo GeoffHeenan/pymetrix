@@ -233,13 +233,14 @@ def test_the_curve_and_the_table(data):
 # -- parallel equals serial; failures are recorded --------------------------------------------------------------------
 
 def test_parallel_equals_serial(data):
+    from _helpers import assert_close_to_rounding
     vary = {"lags": [1, 2, 3], "sample": [(None, None), ("2006Q1", None)], "controls": [(), ("nosuch",)]}
     serial = specification_grid(Equation("dc ~ dc[-1] + dy"), data, vary=vary, quantity="dy")
     parallel = specification_grid(Equation("dc ~ dc[-1] + dy"), data, vary=vary, quantity="dy", workers=2)
-    np.testing.assert_array_equal(serial.estimates, parallel.estimates)
-    np.testing.assert_array_equal(serial.se, parallel.se)
+    assert_close_to_rounding(parallel.estimates, serial.estimates)  # equal but for rounding (macOS)
+    assert_close_to_rounding(parallel.se, serial.se)
     assert serial.errors == parallel.errors and sum(e is not None for e in serial.errors) == 6
-    pd.testing.assert_frame_equal(serial.frame(), parallel.frame())
+    assert_close_to_rounding(parallel.frame(), serial.frame())
 
 
 def test_a_failing_specification_is_recorded_and_the_others_returned(data):

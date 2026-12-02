@@ -569,8 +569,9 @@ BUILDERS: dict[str, Callable[[], Any]] = {
                                                                       estimation=(-200, -11)),
     "FittedHAR": lambda: __import__("pymetrix").har(__import__("pymetrix").realized_measures(_intraday(), "r"), "rv"),
     "StrategyBacktest": lambda: __import__("pymetrix").backtest_strategy(_two_returns(), ["x", "y"], window=100, rebalance=20),
+    # 20 iterations: a third of the time of 50; the windows show the fit, converged or not
     "FittedDNS": lambda: __import__("pymetrix").dynamic_nelson_siegel(_yields(), ["m3", "y1", "y2", "y5", "y10", "y30"], [0.25, 1, 2, 5, 10, 30],
-                                                                   maxiter=50),
+                                                                   maxiter=20),
     "FittedCopula": lambda: __import__("pymetrix").copula(_two_returns(), ["x", "y"], family="t"),
     "FittedVine": lambda: __import__("pymetrix").vine_copula(_three_returns(), ["x", "y", "z"]),
     "FittedTVCopula": lambda: __import__("pymetrix").tv_copula(_two_returns(), ["x", "y"]),

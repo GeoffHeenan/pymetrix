@@ -118,6 +118,15 @@
   dialog field has help text. Today's exceptions are allow-listed with a reason each (provenance 88, icons 63,
   function help 62, dialog topics 24, field help 9, summary 3, gallery 3, views 1); the counts print with each run,
   and a list can only shrink.
+- **Slow tests run nightly.** Tests marked `@pytest.mark.slow` (over about 20 seconds after trimming) are skipped
+  unless `--run-slow` or `PYMETRIX_SLOW=1` is given; CI runs them nightly (scope `slow`) and with the `release` scope.
+  Several long tests are cheaper with the same checks (fewer Monte Carlo replications with tolerances in their standard
+  errors, fewer posterior draws or particles where only reproducibility is checked, a coarser exact-posterior grid).
+- **Weekly Windows run.** The Monday scheduled run of the tests workflow now uses the `release` scope, Windows included.
+- **`scripts/oldest_env.py`** builds CI's oldest-supported-versions environment locally (Python 3.11, the pins in
+  `.github/oldest-supported.txt`).
+- **Parallel equals serial to rounding.** Tests comparing `workers=` runs with serial ones use
+  `assert_close_to_rounding` (`tests/_helpers.py`): on macOS they agree only to rounding.
 
 
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)

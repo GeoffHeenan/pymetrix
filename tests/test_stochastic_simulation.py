@@ -254,7 +254,7 @@ def ar1_posterior():
 
 def test_posterior_forecasts_solve_the_model_at_each_draw(ar1_posterior):
     post, last = ar1_posterior
-    n = 1000
+    n = 600  # the tolerances below are in standard errors of n draws
     rho = np.array([v["rho"] for v in post._subsample(n)])
     sd = np.array([v["sd_e"] for v in post._subsample(n)])
     alone = post.forecast(("2025Q1", "2026Q4"), draws=n, shocks=False)  # each draw: rho^h y_T, exactly
@@ -267,7 +267,8 @@ def test_posterior_forecasts_solve_the_model_at_each_draw(ar1_posterior):
     assert abs(np.var(one, ddof=1) / variance - 1) < 4 * np.sqrt(2 / n)
     info = full.simulation.info
     assert (info["draws"], info["parameter draws"], info["failed"], info["shocks"]) == (n, n, 0, True)
-    assert np.array_equal(full.simulation.values, post.forecast(("2025Q1", "2026Q4"), draws=n, seed=2).simulation.values)
+    few = post.forecast(("2025Q1", "2026Q4"), draws=50, seed=2).simulation.values  # reproducible: the same seed, the same draws
+    assert np.array_equal(few, post.forecast(("2025Q1", "2026Q4"), draws=50, seed=2).simulation.values)
 
 
 def test_posterior_forecast_refusals_and_dialog(ar1_posterior):

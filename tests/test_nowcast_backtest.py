@@ -111,6 +111,7 @@ def test_errors_fall_as_the_quarter_ends(growth):
 
 
 def test_midas_a_function_and_workers(growth):
+    from _helpers import assert_close_to_rounding
     quarterly, monthly = growth
     midas = nowcast_backtest(MIDAS("gy ~ gr + pmi", lags=6), quarterly, monthly, "gy", quarters=("2024Q3", "2024Q4"), days=(-60, 0), step=30,
                              benchmark=None)
@@ -125,7 +126,7 @@ def test_midas_a_function_and_workers(growth):
     bridge = Bridge("gy ~ gr + pmi")
     one = nowcast_backtest(bridge, quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), days=(-60, 0), step=30, benchmark=None)
     two = nowcast_backtest(bridge, quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), days=(-60, 0), step=30, benchmark=None, workers=2)
-    pd.testing.assert_frame_equal(one.nowcasts, two.nowcasts)
+    assert_close_to_rounding(two.nowcasts, one.nowcasts)  # equal but for rounding (macOS)
     fitted = bridge.fit(quarterly, monthly)  # a fitted model: its specification is used
     pd.testing.assert_frame_equal(one.nowcasts, nowcast_backtest(fitted, quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), days=(-60, 0),
                                                                  step=30, benchmark=None).nowcasts)
