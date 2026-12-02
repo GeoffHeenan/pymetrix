@@ -1623,6 +1623,61 @@ In the app, Estimate → Mixed frequency has **Quantile bridge equation (growth 
 and growth at risk…** and **Nowcast backtest by release day…**), **Targeted predictors…**, **Mixed-frequency BVAR…**
 and **Weekly to monthly…**; each records the call above, so its code replays the step.
 
+#### Component bridges: GDP from its components (GDPNow style)
+
+```python
+from pymetrix import Bridge, ComponentBridge, Dataset, nowcast_backtest, nowcast_tracking
+
+q = Dataset.example("sample_macro").derive(gy="400*dlog(y)", gc="400*dlog(c)", gi="400*dlog(i)", gg="400*dlog(g)")
+m = Dataset.example("sample_monthly").derive(gr="1200*dlog(retail)", gip="1200*dlog(ip)", gemp="1200*dlog(emp)")
+parts = {"gc": Bridge("gc ~ gr + gemp"), "gi": Bridge("gi ~ gip + pmi"), "gg": Bridge("gg ~ gemp")}
+cb = ComponentBridge(parts, levels={"gc": "c", "gi": "i", "gg": "g"}, name="gy").fit(q, m)
+now = cb.nowcast_components(q, m)            # each component's nowcast, share, contribution; GDP and its band
+now.contributions, now.interval()            # the contributions add up to the aggregate
+now.plot()                                   # stacked bars by component, the aggregate as a line
+chained = ComponentBridge(parts, levels={"gc": "c", "gi": "i", "gg": "g"}, aggregation="chained")   # Fisher, as the BEA
+bt = nowcast_backtest(cb, q, m, "gy", ("2023Q1", "2024Q4"), days=(-30, 0), step=30, reestimate="once")
+bt.component_scores()                        # RMSE of each component and of the aggregate, by days
+track = nowcast_tracking(cb, q, m, "gy", "2024Q4", step=30)
+track.contributions(), track.within("gc")    # each day's change by component; consumption's by release and part
+```
+
+The Atlanta Fed's GDPNow nowcasts GDP bottom up, each expenditure component from its own source data, aggregated as
+the national accounts do. `ComponentBridge` takes each component's quarterly growth series and its model (`Bridge`,
+`MIDAS`, `DynamicFactor`, `QuantileBridge` or `TargetedPredictors`; a fitted model's specification is used), and each
+component's nominal level series (`levels`). Every component is fitted and nowcast exactly as alone (a component
+already published enters with its figure). The sample economy's GDP is c + i + g, so the example is illustrative.
+
+**Nominal shares** (the default): with s_i component i's share of the previous quarter's nominal total, the aggregate
+is the sum of s_i x_i and the contribution of i is s_i x_i: the growth of a chained Laspeyres index, exact for simple
+growth rates (`growth="percent"`, `scale * (x / x[-1] - 1)`); for log growth rates (`growth="log"`, 400*dlog) it falls
+short of the Laspeyres log growth by about the shares' variance of the components' growth over 2 x 400 (0.005 points
+when two equal components grow 4 points apart).
+
+**Chained contributions** (`aggregation="chained"`, with `deflators=` each component's price index): with previous
+levels V_i, quantity relatives r_i and price relatives p_i, the Fisher quantity index Q = sqrt(L x Paasche) and price
+index P give contributions C_i = (p_i / P + 1) V_i (r_i - 1) / sum_j (p_j / P + 1) V_j, which add up to Q - 1 exactly
+(the BEA's formula, Reinsdorf, Diewert and Ehemann 2002); they are scaled to the aggregate's units (400 log Q for log
+growth) so they still add up. With no deflators, or all prices moving together, Q is the Laspeyres index and the two
+aggregations agree exactly for simple growth. The approximation is the aggregation of a few components rather than
+the BEA's hundreds of series (second order). A quarter whose previous levels are not out has them rolled forward by
+the components' nowcasts (and the deflators' last quarterly change).
+
+**Bands**: each component's `nowcast_density` gives its standard error; the aggregate's is sqrt(g' D R D g), g the
+aggregate's derivatives with respect to the components (the shares), D their standard errors and R the correlation of
+their errors: `correlation="residuals"` (the default: the models' in-sample errors), a number for every pair, a matrix,
+a frame of historical errors, or a `NowcastBacktest` of a component bridge (its `component_errors()`).
+
+**Backtests and tracking**: `nowcast_backtest` records each component's growth used beside its outturn
+(`components`, `component_errors`, `component_scores`). `nowcast_tracking` splits each day's change in the aggregate
+into the change of each component's contribution, and within a component (`within(component)`) by release: a dynamic
+factor model's news figure by figure (by `groups` of series, or a calendar's releases) and revisions; another model's
+new data; re-estimation; the component's own figure once out; and its share's change. The parts add up to the change.
+
+In the app: fit each component's model, then **Estimate → Mixed frequency → Component bridge (GDPNow style)…** (the
+components as `gc: c_bridge; gi: i_bridge`), Next ▸ **Component nowcast…**, **Nowcast backtest by release day…** or
+**Track a nowcast…**.
+
 Known gaps: [Nowcasting](known-gaps.md#nowcasting).
 **Estimate → Mixed frequency → Bridge equation…** and **Estimate → Mixed frequency → Dynamic factor model (nowcasting)…** in the app,
 and in the same menu the data tools: **Ragged edge…**, **Data as known on a day…**, **Fill the ragged edge…**

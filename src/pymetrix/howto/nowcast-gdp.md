@@ -189,7 +189,8 @@ track.by_group()                                  # consumption +1.89, investmen
 ## See also
 
 - [Nowcasting and the ragged edge](pymetrix:topic/nowcasting), in the help, and [Quantile nowcasts, targeted predictors,
-  weekly data and the mixed-frequency BVAR](pymetrix:topic/nowcasting-models).
+  weekly data and the mixed-frequency BVAR](pymetrix:topic/nowcasting-models), and [Component bridges: GDP nowcast
+  from its components](pymetrix:topic/component-bridges).
 - [Check a forecast's record (backtest)](check-a-forecasts-record.md): density scores and tests of forecasts.
 - [The user guide's Nowcasting tools](../../../docs/guide.md#nowcasting-tools): bridge equations, MIDAS and combining
   nowcasts, each with its band.

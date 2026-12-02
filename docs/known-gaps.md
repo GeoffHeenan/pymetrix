@@ -384,8 +384,13 @@ an audit of the nowcasting workflow against central-bank practice):
 - **Weekly and daily data** enter as monthly means and a month-to-date series (`weekly_to_monthly`), not in their own
   frequency: no weekly factor model (statsmodels' model is monthly and quarterly only, and pymetrix has none of its
   own). One `high_lag` for all of a MIDAS model's indicators.
-- **Model breadth.** No machine-learning MIDAS (sparse-group lasso) or GDPNow-style component bridges aggregated
-  through the national accounts.
+- **Model breadth.** No machine-learning MIDAS (sparse-group lasso).
+- **Component bridges** aggregate the components given, not the BEA's detailed series (a Fisher index of a few
+  components differs from the published one at second order); inventories and net exports enter as growth rates
+  with a (possibly negative) level, not as contributions modelled directly; a deflator not yet published repeats its
+  last quarterly change rather than having a model of its own; the band leaves out the uncertainty of rolled-forward
+  shares and treats the components' errors as jointly normal; tracking splits a component's change by release only
+  for a dynamic factor model (other models' changes are new data and re-estimation).
 
 ## Forecasting and evaluation
 

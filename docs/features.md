@@ -159,6 +159,7 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | Quantile nowcasts and growth at risk | `QuantileBridge`, `nowcast_quantiles`; Estimate → Mixed frequency → Quantile bridge equation (growth at risk)… | beta | *Quantile nowcasts, targeted predictors, weekly data and the mixed-frequency BVAR* |
 | Targeted predictors (Bai and Ng) | `TargetedPredictors`; Estimate → Mixed frequency → Targeted predictors… | beta | *Quantile nowcasts, targeted predictors, weekly data and the mixed-frequency BVAR* |
 | Weekly and daily series made monthly up to the ragged edge | `weekly_to_monthly`; Estimate → Mixed frequency → Weekly to monthly… | beta | *Quantile nowcasts, targeted predictors, weekly data and the mixed-frequency BVAR* |
+| Component bridges (GDPNow style): components' models aggregated by nominal shares or chained (Fisher) contributions, with bands, backtests and tracking by component | `ComponentBridge`, `nowcast_components`; Estimate → Mixed frequency → Component bridge (GDPNow style)… | beta | *Component bridges: GDP nowcast from its components (GDPNow style)* |
 | A mixed-frequency BVAR (Schorfheide and Song) | `MixedFrequencyBVAR`; Estimate → Mixed frequency → Mixed-frequency BVAR… | beta | *Quantile nowcasts, targeted predictors, weekly data and the mixed-frequency BVAR* |
 | A headless refresh with a store of each day's nowcasts and news | `nowcast_refresh`, `pymetrix-nowcast refresh` | beta | [guide](guide.md#real-time-data-masks-release-calendars-vintages-and-a-daily-refresh) |
 
