@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from .._api import api
 from ..expr import BinOp, Call, Coef, Expr, ExpressionError, Num, parse_equation
-from ..expr.nodes import add, mul
+from ..expr.nodes import Level, add, mul
 from ..metadata import Param
 from ..results import deprecated_alias
 from .families import Family, Gaussian
@@ -69,6 +69,8 @@ class Equation:
     intercept: bool = field(init=False, repr=False)
     fixed_effects: tuple[str, ...] = field(init=False, repr=False)
     categoricals: tuple[str, ...] = field(init=False, repr=False)
+    # C(g, base=...): each categorical's reference level, the one left out (by name; the first level when not given)
+    reference_levels: tuple[tuple[str, Any], ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "params", tuple(self.params))  # a list or a tuple: the same equation, recorded the same way
@@ -89,6 +91,7 @@ class Equation:
         set_("intercept", False)
         set_("fixed_effects", ())
         set_("categoricals", ())
+        set_("reference_levels", ())
         has_markers = any(side.calls(m) for side in (lhs, rhs) for m in ("fe", "C", "seasonal"))
         if lhs.params():
             raise ExpressionError("parameters belong on the right-hand side")
@@ -126,6 +129,7 @@ class Equation:
         terms: list[Term] = []
         fes: list[str] = []
         cats: list[str] = []
+        bases: list[tuple[str, Any]] = []
         for sign, e in _split(rhs):
             if isinstance(e, Num) and e.value in (0.0, 1.0):
                 intercept = sign > 0 and e.value == 1.0
@@ -139,6 +143,9 @@ class Equation:
                 fes.append(e.args[0].id)  # type: ignore[attr-defined]
             elif isinstance(e, Call) and e.fn == "C":
                 cats.append(e.args[0].id)  # type: ignore[attr-defined]
+                if len(e.args) == 2:  # C(g, base="b"): a level in quotes (Text) or a number (Num)
+                    level = e.args[1]
+                    bases.append((e.args[0].id, level.id if isinstance(level, Level) else float(level.value)))  # type: ignore[attr-defined]
             elif isinstance(e, Call) and e.fn == "seasonal":
                 cats.append("seasonal()")  # dummies of the period of the year, from the time axis
             else:
@@ -152,6 +159,7 @@ class Equation:
         object.__setattr__(self, "intercept", intercept and not fes)
         object.__setattr__(self, "fixed_effects", tuple(fes))
         object.__setattr__(self, "categoricals", tuple(cats))
+        object.__setattr__(self, "reference_levels", tuple(bases))
 
     # properties
 

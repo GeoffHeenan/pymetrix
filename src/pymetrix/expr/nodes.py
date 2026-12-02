@@ -317,6 +317,8 @@ class Call(Expr):
             while params and params[-1] == Num(defaults[len(params) - 1]):
                 params.pop()
             return f"{self.fn}({', '.join([*(str(a) for a in params), f'seed={seed}'])})"
+        if self.fn == "C" and len(self.args) == 2:  # the reference level by name: C(region, base="north")
+            return f"C({self.args[0]}, base={self.args[1]})"
         if self.fn == "temporary" and len(self.args) == 2:
             return f"temporary({self.args[0]}, decay={self.args[1]})"
         if self.fn in ELEMENTWISE and len(self.args) == 2 and isinstance(self.args[1], Level):

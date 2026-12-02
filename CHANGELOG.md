@@ -32,6 +32,14 @@
   groups), `date_format` (dates thinned to about twelve labels) and `bands` (regimes above the cells), in the figure,
   its saved form and its matplotlib code.
 
+### Estimation
+
+- **A reference level for categorical terms: `C(g, base="b")`** (or `C(size, base=2)` for numbers). The level named
+  is the one left out, as patsy's `C(g, Treatment(reference="b"))` and R's `relevel(factor(g), ref = "b")`, checked
+  against statsmodels (OLS and logit, coefficients and standard errors). Without `base=` nothing changes: the first
+  level in sorted order is left out. A level that is not in the sample is an error naming the levels. The third core
+  addition of docs/design/r-translator.md, section 6.
+
 ### App and dialogs
 
 - **Surveillance heatmaps and clusters in the app.** Data → Statistics → Surveillance heatmap…, Estimate → Clusters →

@@ -1712,6 +1712,12 @@ taken from the time axis when the data have no series of that name (a fiscal axi
 quarters). Each row's dummy is its own period's, whatever the sample's start or gaps. Annual data have none, and
 saying so is an error.
 
+`C(g)` makes a dummy for each level of the series or axis `g`, leaving out the first in sorted order when the
+equation has a constant. `C(g, base="north")` (or `C(size, base=2)` for numbers) leaves out that level instead, as
+R's `relevel(factor(g), ref = "north")` and patsy's `C(g, Treatment(reference="north"))`: the fitted values do not
+change, and each coefficient `C(g)[south]` is that level's difference from the reference. A reference level that is
+not in the sample is an error.
+
 Positive series are adjusted multiplicatively (the seasonal factor is around 1)
 unless `log=False`. Adjusted series are derived series, so they are recomputed when
 the data are revised. X-13ARIMA-SEATS and TRAMO-SEATS come with the seasonal plugin,

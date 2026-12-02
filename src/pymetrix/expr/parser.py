@@ -14,6 +14,7 @@ Grammar (lowest to highest precedence)::
     postfix  := atom ("[" signed-integer "]")*  # x[-1] lags, x[+1] leads
     atom     := number | name | name "(" args ")" | "(" expr ")" | "\"" date "\""   # a date only in pulse("2024Q1") etc.
     args     := arg ("," arg)*        arg := expr | "by" "=" name | "seed" "=" integer | "decay" "=" number   # by= groups; seed= seeds draws
+              | "base" "=" (string | number)                                      # C(g, base="b"): the reference level
 
 Names listed in ``params`` become parameters (``Coef``); every other name is
 a variable. ``d``, ``dlog`` and ``pch`` are expanded into primitive
@@ -218,9 +219,17 @@ class _Parser:
                 args: list[Expr] = []
                 by: Name | None = None
                 seed: int | None = None
+                base: Expr | None = None
                 if not self.at(")"):
                     while True:
-                        if self.peek_keyword("seed"):
+                        if self.peek_keyword("base"):
+                            if value != "C":
+                                self.error(f"{value}() does not take base=; base= is the reference level of a categorical "
+                                           'term, as in C(region, base="north")', tok)
+                            self.next()
+                            self.next()
+                            base = self.base_level(tok)
+                        elif self.peek_keyword("seed"):
                             self.next()
                             self.next()
                             given = self.next()
@@ -255,6 +264,10 @@ class _Parser:
                     self.error(f"{value}() does not take seed=; seed= seeds random draws, as in normrnd(seed=1)", tok)
                 if value in RANDOM:
                     return self.random(value, args, seed, tok)
+                if base is not None:
+                    if len(args) != 1 or not isinstance(args[0], Name) or args[0].lag != 0:
+                        self.error('C() takes one variable name and, optionally, its reference level: C(region, base="north")', tok)
+                    return Call("C", (args[0], base))
                 return self.call(value, args, tok, by)
             if value == NA and value not in self.params:
                 return Call(NA, ())
@@ -308,6 +321,18 @@ class _Parser:
                        "computed and when the session is replayed", tok)
         full = list(args) + [Num(d) for d in RANDOM[fn][len(args):]]
         return Call(fn, (*full, Num(float(seed))))
+
+    def base_level(self, tok: Token) -> Expr:
+        """``C(g, base=...)``'s reference level: a level in quotes (``"north"``, kept as a ``Text``) or a number
+        (``2``, ``-1``, kept as a ``Num``)."""
+        if self.peek()[0] == "str":
+            return Text(self.next()[1][1:-1])
+        level = self.unary()
+        if isinstance(level, Neg) and isinstance(level.operand, Num):
+            level = Num(-level.operand.value)
+        if not isinstance(level, Num):
+            self.error('base= takes a level in quotes or a number, as in C(region, base="north") or C(size, base=2)', tok)
+        return level
 
     def peek_keyword(self, word: str) -> bool:
         """The next tokens are ``word =`` (a keyword argument)."""
