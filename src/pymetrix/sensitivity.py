@@ -14,7 +14,7 @@ controls and estimators?
     grid.summary()            # the share with the base's sign, the share significant, median and range
     grid.by_dimension()       # which choice moves the estimate most: means by choice, and each dimension's variance share
     grid.curve()              # the specification curve (Simonsohn, Simmons and Nelson 2020)
-    grid.fan()                # for a path quantity (irf without h): every specification's path, the base highlighted
+    grid.fan()                # for a path quantity (irf without horizon): every specification's path, the base highlighted
 
 ``base`` is an ``Equation``, a ``VAR``, a ``VECM`` or a ``LocalProjection``, or one of them fitted (its sample, method
 and identification are then the base's). ``vary`` maps a dimension to the choices to try:
@@ -165,7 +165,7 @@ def forecast_at(variable: str, at: str, start: str | None = None, dynamic: bool 
 
 def _quantity(q: Any) -> Any:
     if q is None:
-        raise SpecificationError("give the quantity to compare: a coefficient's name, irf(shock, response, h=...), long_run(...), "
+        raise SpecificationError("give the quantity to compare: a coefficient's name, irf(shock, response, horizon=...), long_run(...), "
                                  "forecast_at(...) or a function of the fit")
     if isinstance(q, str):
         return EstimateOf(q)
@@ -564,7 +564,7 @@ def _evaluate(q: Any, fit: Any, kind: str, data: Any) -> dict[str, Any]:
         return {"value": float(out), "se": nan, "lower": nan, "upper": nan, "index": None}
     if isinstance(q, EstimateOf):
         if kind == "lp":
-            raise SpecificationError("a local projection's quantity is its response: irf(h=...)")
+            raise SpecificationError("a local projection's quantity is its response: irf(horizon=...)")
         p = getattr(fit, "params", None)
         if p is None:
             raise SpecificationError(f"a {type(fit).__name__} has no coefficients by name: give a function of the fit")
@@ -661,7 +661,7 @@ def _long_run(q: LongRunEffect, fit: Any, kind: str) -> dict[str, Any]:
             total = np.linalg.solve(np.eye(len(variables)) - fit.coefs.sum(axis=0), fit.impact())
             return {"value": float(total[i, k]), "se": nan, "lower": nan, "upper": nan, "index": None}
         return {"value": float(resp.values[-1, i, k]), "se": nan, "lower": nan, "upper": nan, "index": None}
-    raise SpecificationError("a local projection's long-run effect: use irf(h=...) at a long horizon, or cumulative=True")
+    raise SpecificationError("a local projection's long-run effect: use irf(horizon=...) at a long horizon, or cumulative=True")
 
 
 def _forecast(q: ForecastAt, fit: Any, kind: str, data: Any) -> dict[str, Any]:
@@ -1019,7 +1019,7 @@ class SpecificationResults:
         from .figures import Band, Figure, Line, Panel, Rule
 
         if not self.is_path:
-            raise SpecificationError("fan() draws paths: give the quantity as a whole response, irf(shock, response) without h")
+            raise SpecificationError("fan() draws paths: give the quantity as a whole response, irf(shock, response) without horizon")
         index = pd.Index(list(self.horizons), name="horizon")
         rows = [i for i in range(len(self)) if self.ok[i]]
         if not rows:

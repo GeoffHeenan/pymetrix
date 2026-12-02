@@ -1311,7 +1311,7 @@ class FittedVAR:
         if not draws and bootstrap is None:
             return result
         if not 0 < alpha < 1:
-            raise SpecificationError(f"alpha is between 0 and 1, e.g. 0.05; got {alpha}")
+            raise SpecificationError(f"coverage is between 0 and 1, e.g. 0.95; got {complement(alpha):g}")
         report, how = None, "percentile"
         own = type(self)._hd_draws is FittedVAR._hd_draws  # a Bayesian VAR's bands come from its posterior draws
         if bootstrap is not None:

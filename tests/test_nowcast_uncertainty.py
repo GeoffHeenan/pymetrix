@@ -197,7 +197,7 @@ def test_scores_against_an_outturn():
         density.crps(3.1)
     with pytest.raises(PyMetrixError, match="no outturn"):
         density.crps(pd.Series({"2024Q1": 1.0}))
-    with pytest.raises(PyMetrixError, match="level"):
+    with pytest.raises(PyMetrixError, match="coverage is a probability"):
         NowcastDensity("gy", one.forecast, one.se, 90)
     assert "90% interval" in str(one.summary()) and "lower 90%" in str(one.summary())
 

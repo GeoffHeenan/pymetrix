@@ -8,7 +8,8 @@ and real `params` on six of the eight types listed there; the two drifts of sect
 three dialogs, and one meaning for `workers`); since then (see the CHANGELOG), `provenance` and a Provenance tab on
 the 32 types of section 6 (`Provenance.from_data` for the finance plugin's), and `params` on `FittedVECM` (with its
 covariance) and `FittedQuantileVAR` (none is estimated), and `bootstrap=` on the panel VAR's `irf` and
-`historical_decomposition` (entities resampled) and on `FittedVAR.conditional_forecast`. Not done: V1 (`variable` ->
+`historical_decomposition` (entities resampled) and on `FittedVAR.conditional_forecast`; and error messages that
+still named the old arguments now name the new ones. Not done: V1 (`variable` ->
 `series`) and P1 (`start` -> `start_params`), which the owner did not approve; `bootstrap=` on
 `FittedEquation.forecast`, decided against (its `errors="bootstrap"` is the residual kind for the shocks; see the
 bootstrap design note, section 10). The three variance-hook `forecast(..., alpha)` functions of I2 stay as they are: they are a plugin

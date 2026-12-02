@@ -486,7 +486,7 @@ def treatment_effect(data: Dataset, outcome: str, treatment: str, controls: Sequ
 
     controls = _names(controls)
     if not controls:
-        raise SpecificationError("give the covariates the treatment depends on")
+        raise SpecificationError("give the controls: the covariates the treatment depends on")
     if estimand not in ("ATE", "ATT") or method not in ("ipw", "aipw"):
         raise SpecificationError("estimand 'ATE' or 'ATT'; method 'ipw' or 'aipw'")
     _check(data, [outcome, treatment, *controls])

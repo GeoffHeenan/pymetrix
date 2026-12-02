@@ -247,7 +247,7 @@ class NowcastDensity:
 
     def __post_init__(self) -> None:
         if not 0 < self.coverage < 1:
-            raise SpecificationError(f"level is a probability between 0 and 1, e.g. 0.9 for 90%; got {self.coverage}")
+            raise SpecificationError(f"coverage is a probability between 0 and 1, e.g. 0.9 for 90%; got {self.coverage}")
 
     @renamed_arguments(level="coverage")
     def interval(self, coverage: float | None = None) -> pd.DataFrame:

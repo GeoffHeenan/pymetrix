@@ -293,7 +293,7 @@ def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["
     Xc = None
     if controls:
         if method != "callaway_santanna":
-            raise SpecificationError("covariates are for Callaway and Sant'Anna's estimator")
+            raise SpecificationError("controls (covariates) are for Callaway and Sant'Anna's estimator")
         if estimator not in ("dr", "or", "ipw"):
             raise SpecificationError("estimator is 'dr' (doubly robust), 'or' (outcome regression) or 'ipw'")
         missing = [c for c in controls if c not in data.names]
@@ -301,7 +301,7 @@ def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
         Xc = np.column_stack([data.frame[c].unstack(time).reindex(Y.index).iloc[:, 0].to_numpy(float) for c in controls])
         if not np.isfinite(Xc).all():
-            raise SpecificationError("the covariates must be observed in the first period for every unit")
+            raise SpecificationError("the controls must be observed in the first period for every unit")
     if method not in ("callaway_santanna", "sun_abraham"):
         raise SpecificationError("method is 'callaway_santanna' or 'sun_abraham'")
     if control not in ("never", "notyet"):

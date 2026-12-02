@@ -72,6 +72,14 @@
 - **How do I… page 19:** make a surveillance heatmap (groups, flips, percentile ranks over a rolling window, the latest
   snapshot, clustered rows and k-means regime bands).
 
+### Fixed
+
+- **Error messages name the renamed arguments.** Methods whose arguments were renamed in 0.1.0a23 said the old name
+  when refusing a value: a VAR's, panel VAR's and proxy SVAR's historical decompositions now say "coverage is between
+  0 and 1, e.g. 0.95; got …" (the coverage given, not alpha), a nowcast density "coverage is a probability…",
+  `dml_sensitivity` "alpha is between 0 and 1" (not "the level"), `treatment_effect` and `staggered_did` name
+  `controls` (not "covariates"), and the specification grid's quantity hints write `irf(..., horizon=...)` (not `h=`).
+
 
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)
 

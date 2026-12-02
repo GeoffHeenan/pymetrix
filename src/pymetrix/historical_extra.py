@@ -89,8 +89,9 @@ def _decomposition(contributions: np.ndarray, Y: np.ndarray, baseline: np.ndarra
 
 
 def _check_alpha(alpha: float) -> None:
+    """The bands' size, from a method that takes their ``coverage`` (= 1 - alpha): the message names coverage."""
     if not 0 < alpha < 1:
-        raise SpecificationError(f"alpha is between 0 and 1, e.g. 0.05; got {alpha}")
+        raise SpecificationError(f"coverage is between 0 and 1, e.g. 0.95; got {1 - alpha:g}")
 
 
 # panel VARs
