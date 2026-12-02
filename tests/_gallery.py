@@ -382,6 +382,29 @@ def _mfbvar():
         quarterly.select(span=("2010Q1", "2018Q4")), monthly.select(span=("2010-01", "2019-02")))
 
 
+def _component_data():
+    """The bundled quarterly economy's components (y = c + i + g) and monthly indicators, as growth rates."""
+    from pymetrix import Dataset
+
+    q = Dataset.example("sample_macro").with_series(gc="400*dlog(c)", gi="400*dlog(i)", gg="400*dlog(g)", gy="400*dlog(y)")
+    m = Dataset.example("sample_monthly").with_series(gr="1200*dlog(retail)", gip="1200*dlog(ip)", gemp="1200*dlog(emp)")
+    return q, m
+
+
+def _component_bridge():
+    """A component bridge of three bridge equations (consumption, investment, government) aggregated by shares."""
+    from pymetrix import Bridge, ComponentBridge
+
+    q, m = _component_data()
+    return ComponentBridge({"gc": Bridge("gc ~ gr + gemp"), "gi": Bridge("gi ~ gip + pmi"), "gg": Bridge("gg ~ gemp")},
+                           levels={"gc": "c", "gi": "i", "gg": "g"}, name="gy").fit(q, m)
+
+
+def _component_nowcast():
+    q, m = _component_data()
+    return _component_bridge().nowcast_components(q, m)
+
+
 def _session_with_loops():
     from pymetrix.commands import FitEach, SelectSeries, Session
 
@@ -521,6 +544,8 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "QuantileNowcast": _quantile_nowcast,
     "FittedTargetedPredictors": _targeted,
     "FittedMixedFrequencyBVAR": _mfbvar,
+    "FittedComponentBridge": _component_bridge,
+    "ComponentNowcast": _component_nowcast,
     "Validation": lambda: _macro().validate(),
     "ndarray": lambda: np.arange(12.0).reshape(3, 4),
     "Selection": lambda: _session_with_loops()["spend"],

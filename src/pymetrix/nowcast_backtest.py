@@ -43,6 +43,7 @@ import pandas as pd
 
 from ._api import api
 from .errors import PyMetrixError, SpecificationError
+from .nowcast_components import COMPONENT_COLUMN
 from .output import Table
 
 if TYPE_CHECKING:
@@ -120,6 +121,8 @@ class _Model:
         known = low.frame[self.variable].last_valid_index() if self.variable in low.names else None
         if known is not None and known >= through:
             return pd.Series(dtype=float)
+        if callable(getattr(fitted, "nowcast_frame", None)):  # a component bridge: the aggregate and each component's growth
+            return _as_quarterly(fitted.nowcast_frame(low, high, through=str(through)))
         if callable(getattr(fitted, "nowcast_quantiles", None)):  # quantile nowcasts: the median, each quantile, the skewed t
             from .nowcast_quantile import density_columns
 
@@ -396,6 +399,7 @@ class NowcastBacktest:
     benchmark_label: str = ""
     provenance: Any = None
     densities: pd.DataFrame | None = None  # quantile models: each nowcast's quantiles and skewed t (rows as nowcasts)
+    components: pd.DataFrame | None = None  # a component bridge: each component's growth used and its outturn (rows as nowcasts)
 
     def _densities(self) -> pd.DataFrame:
         if self.densities is None:
@@ -459,6 +463,35 @@ class NowcastBacktest:
         if days is not None:
             table = table[table["days"] == int(days)]
         return pd.Series(table["PIT"].to_numpy(float), index=pd.MultiIndex.from_frame(table[["quarter", "days"]]), name="PIT")
+
+    @property
+    def component_names(self) -> list[str]:
+        """The components of a component bridge's backtest (empty for any other model)."""
+        if self.components is None:
+            return []
+        return [c[:-len(": nowcast")] for c in self.components.columns if c.endswith(": nowcast")]
+
+    def _components(self) -> pd.DataFrame:
+        if self.components is None:
+            raise NowcastBacktestError("this backtest has no components: backtest a ComponentBridge for each component's errors")
+        return self.components
+
+    def component_errors(self) -> pd.DataFrame:
+        """Each component's error (its outturn less the growth the component bridge used: its nowcast, or its figure
+        where already published), by nowcast (rows as ``nowcasts``; columns the components). A
+        ``ComponentBridge(correlation=backtest)`` estimates the components' error correlation from them."""
+        frame = self._components()
+        return pd.DataFrame({c: frame[f"{c}: actual"] - frame[f"{c}: nowcast"] for c in self.component_names}, index=frame.index)
+
+    def component_scores(self) -> pd.DataFrame:
+        """By days from the quarter's end: each component's RMSE, and the aggregate's (the ``nowcast`` column)."""
+        errors = self.component_errors()
+        errors[self.variable] = self.nowcasts["error"]
+        errors["days"] = self.nowcasts["days"].to_numpy()
+        frame = errors.dropna(subset=[self.variable]).groupby("days").agg(lambda x: _rmse(x.dropna()))
+        frame.columns = [f"RMSE {c}" for c in frame.columns]
+        frame.index = frame.index.astype(int)
+        return frame
 
     def selected(self) -> pd.DataFrame:
         """The series a model with a selection step (targeted predictors) kept, by the day it was estimated."""
@@ -700,7 +733,7 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     known = _Known(lags, calendar, tables or None, weekly)
     runs = _run(spec, low, high, known, dates, through, reestimate, int(workers), "nowcast")
     bench_runs = _run(bench, low, high, known, dates, through, "each", 1, "benchmark") if bench is not None else {}
-    rows, extras = [], []
+    rows, extras, parts = [], [], []
     for q, d, day in grid:
         values, estimated, used = runs[day]
         if q not in values.index:
@@ -709,6 +742,14 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
         if isinstance(values, pd.DataFrame):
             extra = values.loc[q].to_dict()
             value = float(extra.pop("nowcast"))
+            named = [k for k in list(extra) if str(k).startswith(COMPONENT_COLUMN)]
+            if named:  # a component bridge: each component's growth used, beside its outturn
+                part = {}
+                for k in named:
+                    c = str(k)[len(COMPONENT_COLUMN):]
+                    part[f"{c}: nowcast"] = float(extra.pop(k))
+                    part[f"{c}: actual"] = float(low.frame[c].astype(float).get(q, np.nan)) if c in low.names else np.nan
+                parts.append(part)
         else:
             value = float(values[q])
         b = float(bench_runs[day][0].get(q, np.nan)) if bench is not None else np.nan
@@ -724,6 +765,7 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
         columns.append("selected")
     frame = pd.DataFrame(rows, columns=columns)
     densities = pd.DataFrame(extras, index=frame.index).astype(float) if any(extras) else None
+    components = pd.DataFrame(parts, index=frame.index).astype(float) if parts and len(parts) == len(frame) else None
     if frame.empty:
         raise NowcastBacktestError(f"the model gave no nowcast of {variable} for {first} to {last} on any day: is it already published "
                                    "on every day of the grid, or do the indicators not reach those quarters?")
@@ -748,4 +790,4 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
                 "estimations": sum(_estimation_days(dates, reestimate if spec.refits else "each"))},
         sample=(str(dates[0].date()), str(dates[-1].date())), nobs=int(frame["error"].notna().sum()), dropped=int(frame["error"].isna().sum()),
         package_version=__version__, data_fingerprint=data_fingerprint(low, [variable]) or "")
-    return NowcastBacktest(frame, variable, label, bench_label, prov, densities)
+    return NowcastBacktest(frame, variable, label, bench_label, prov, densities, components)

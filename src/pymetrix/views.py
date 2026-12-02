@@ -1751,6 +1751,8 @@ def _register_nowcast_evaluation() -> None:
         if "selected" in obj.nowcasts.columns:
             chosen = obj.selected()
             out.append(("Selected", Table.from_frame(chosen, "The series kept at each estimation")))
+        if obj.components is not None:  # a component bridge: each component's accuracy beside the aggregate's
+            out.append(("Components", _frame_table(obj.component_scores(), "RMSE of each component and of the aggregate, by days")))
         table = obj.table()
         table.columns = [str(c) for c in table.columns]
         return [*out, ("By quarter", _frame_table(table, "Each quarter's nowcast by days from its end")),
@@ -1763,6 +1765,10 @@ def _register_nowcast_evaluation() -> None:
         out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot),
                               *[("Cumulative news", f) for _, f in _figure(lambda: obj.plot(cumulative=True))],
                               ("Contributions", _frame_table(contributions, "The change in the nowcast on each day, by part"))]
+        for component in obj.components:  # a component bridge: each component's change by release
+            within = obj.within(component)
+            within.index = within.index.astype(str)
+            out.append((f"Within {component}", _frame_table(within, f"{component}'s contribution to each day's change, by release and part")))
         if len(obj.news):
             out.append(("News", obj.news_table()))
         return [*out, *_provenance(obj)]
@@ -1808,6 +1814,29 @@ def _register_nowcast_models() -> None:
 
 
 _register_nowcast_models()
+
+
+def _register_component_bridges() -> None:
+    """Component bridges and their nowcasts (pymetrix.nowcast_components)."""
+    from .nowcast_components import ComponentNowcast, FittedComponentBridge
+
+    @register_view(FittedComponentBridge)
+    def _(obj: FittedComponentBridge) -> list[Section]:
+        models = [(f"Model {c}", f.summary()) for c, f in obj.fits.items() if callable(getattr(f, "summary", None))]
+        return [("Summary", obj.summary()), *models,
+                ("Correlation", _frame_table(obj.correlation, "Correlation of the components' errors", [obj.correlation_source])),
+                *_provenance(obj)]
+
+    @register_view(ComponentNowcast)
+    def _(obj: ComponentNowcast) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Contributions", obj.contributions_table()),
+                ("Density", _frame_table(obj.density().to_frame(), f"{obj.name}: nowcast, standard error and interval")),
+                ("Shares", _frame_table(obj.weights, "Each component's share of the previous quarter's nominal total")),
+                ("Correlation", _frame_table(obj.correlation, "Correlation of the components' errors", [obj.correlation_source])),
+                *_provenance(obj)]
+
+
+_register_component_bridges()
 
 
 def _register_realtime() -> None:
