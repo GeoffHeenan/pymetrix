@@ -350,8 +350,7 @@ an audit of the nowcasting workflow against central-bank practice):
   read, so future release days must be given in a table.
 - **Vintages beyond ALFRED.** `read_vintages` reads ALFRED (FRED API key) one series at a time, uncached; there is no
   real-time panel from other providers (the ECB's or the Philadelphia Fed's real-time databases), no concurrent
-  seasonal adjustment within a real-time loop. The backtest and tracking dialogs take no vintages, release calendar,
-  weekly data or `outturn` (code only).
+  seasonal adjustment within a real-time loop.
 - **The refresh runner.** It reads a TOML or JSON specification, not a saved project's steps; it re-estimates each
   model on every run (no fixed parameters between re-estimations), and its report is Markdown only. Scheduling is
   left to cron or a CI workflow (an example is in the guide).

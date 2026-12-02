@@ -87,16 +87,21 @@
   "after": 30,
   "before": 180,
   "benchmark": "ar",
+  "calendar": "",
   "first": "<required>",
   "high": "data",
   "last": "<required>",
   "low": "",
   "model": "<required>",
   "name": "nowcast_bt",
+  "outturn": "latest",
   "reestimate": "each",
+  "release": 2,
   "release_lags": "",
   "step": 7,
   "variable": "<required>",
+  "vintages": "",
+  "weekly": "",
   "workers": 1
  },
  "command pymetrix:bacon_decompose (schema 1)": {
@@ -2166,6 +2171,7 @@
  "command pymetrix:track_nowcast (schema 1)": {
   "after": 30,
   "before": 180,
+  "calendar": "",
   "groups": "",
   "high": "data",
   "low": "",
@@ -2175,7 +2181,8 @@
   "reestimate": "once",
   "release_lags": "",
   "step": 7,
-  "variable": "<required>"
+  "variable": "<required>",
+  "weekly": ""
  },
  "command pymetrix:use_house_style (schema 1)": {
   "notes": false,

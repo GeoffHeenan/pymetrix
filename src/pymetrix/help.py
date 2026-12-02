@@ -1203,6 +1203,12 @@ add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     are shown apart; the parts add up to the change exactly. Keep the parameters fixed (estimated once) to read
     every change as news. A bridge equation or a MIDAS regression has no figure-by-figure news: its change is split
     into new data and re-estimation.
+
+    Both dialogs take, under Advanced, a Release calendar (dating each figure by its actual release instead of a
+    fixed lag; tracking then adds up the news of series in no group by release) and Weekly data (weekly or daily
+    series made monthly on each day, with the month so far, beside the monthly indicators). The backtest also takes
+    Vintages, tables of vintages one per series, which make it a real-time evaluation, and Score against: the latest
+    data, or each quarter's first or a chosen release, read from the vintages (so it needs them).
     """, ("Bańbura, M. and Modugno, M. (2014). Maximum likelihood estimation of factor models on datasets with arbitrary pattern of missing "
           "data. Journal of Applied Econometrics 29(1), 133-160. doi:10.1002/jae.2306",
           "Giannone, D., Reichlin, L. and Small, D. (2008). Nowcasting: the real-time informational content of macroeconomic data. Journal of "
@@ -1244,7 +1250,10 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
     In the app: Masked periods under Advanced in the bridge equation, MIDAS and dynamic factor model dialogs; Estimate
     → Mixed frequency → Vintages from ALFRED… (the FRED API key from FRED_API_KEY, or typed in File → Browse series…:
     kept for the session, never in the step's code), Revision analysis… (Next ▸ from a vintage table) and Release
-    calendar from a table…; Data → Transform → Apply transformation codes….
+    calendar from a table…; Data → Transform → Apply transformation codes…. The Nowcast backtest by release day… and
+    Track a nowcast… dialogs take the calendar (Release calendar) and weekly data (Weekly data) under Advanced, and the
+    backtest the vintage tables (Vintages) and the outturn (Score against: the latest data, the first release or a
+    chosen release).
 
     Large monthly panels are prepared with FRED-MD's transformation codes (apply_tcodes: 1 levels, 2 differences, 4
     logs, 5 log differences...), and nowcast_refresh (pymetrix-nowcast refresh) runs the models each day from a

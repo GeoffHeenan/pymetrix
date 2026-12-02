@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Nowcasting
+
+- **Real-time fields on the backtest and tracking dialogs.** Nowcast backtest by release day… and Track a nowcast…
+  take, under Advanced, a Release calendar (`calendar=`) and Weekly data (`weekly=`); the backtest also takes
+  Vintages, one table per series (`vintages=`), and Score against: the latest data, the first release or a chosen
+  release (`outturn=`), refused without vintages. Each argument is written only when its field is set, so saved steps
+  replay unchanged. `nowcast_backtest(vintages=)` also takes a list of vintage tables, each named by its series.
+
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)
 
 ### Changed results
