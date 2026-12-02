@@ -141,6 +141,9 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | Temporal disaggregation: Chow-Lin, Fernández, Litterman, Denton-Cholette | `TemporalDisaggregation` | beta | *Temporal disaggregation* |
 | Two-way reconciliation of components to totals | `reconcile` | beta | *Temporal disaggregation* |
 | Principal components and factor analysis (R factanal's algorithm) | `FactorModel`; Estimate → Factors | beta | *Principal components and factor analysis* |
+| Where a value stands in its window: rolling and expanding z-scores, robust z-scores, percentile ranks, quantiles | `movzscore`, `movrzscore`, `movpctrank`, `movquantile`, `expzscore`... | beta | *Distribution functions and moments* |
+| Surveillance heatmaps: normalised indicators by date, flips, groups and composites, clustered rows, mixed frequencies, latest snapshot, regime bands | `surveillance_heatmap`, `SurveillanceSpec`; Data → Statistics → Surveillance heatmap… | beta | *Surveillance heatmaps* |
+| K-means cluster analysis of dates (regimes) or series, silhouettes, the number of clusters | `kmeans`, `kmeans_k`; Estimate → Clusters | beta | *K-means cluster analysis* |
 
 ## Nowcasting
 
@@ -254,6 +257,7 @@ workspace; its help topic *Finance: which tool for which question* is the map.
 | Feature | API / dialog | Maturity | Detail |
 | --- | --- | --- | --- |
 | Reports to Excel, Word, HTML and Markdown, with templates, themes and a provenance appendix | `Report` | stable | *Reports* |
+| Coloured table cells in reports (filled in Excel, shaded in Word, coloured in HTML): heatmap tables | `Table.fills` | beta | *Surveillance heatmaps* |
 | Series plots: lines, bars, areas, scatter, histograms; axes, transforms, shading, recession dates | `data.plot`; Data → Plot series… | beta | [guide](guide.md#figures) |
 | Styling and annotation in matplotlib's terms, recorded and replayable; any Axes method as data | `fig.line`, `fig.set`, `fig.call`, Edit… → Style | beta | *How charts look* |
 | One house look, dark charts under a dark palette, house styles and style sheets as themes | `pymetrix.figure_style`, `set_house_style`, `Theme.from_mplstyle` | beta | *How charts look* |

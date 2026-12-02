@@ -127,6 +127,9 @@ def _no_partial(node: Call, i: int) -> str:
     if DISTRIBUTIONS.get(node.fn, ("", ""))[1] == "inv" and DISTRIBUTIONS[node.fn][0] in ("poiss", "bino"):
         return (f"{node} cannot be differentiated: {node.fn}() is a step function of its arguments (an integer quantile), "
                 "so it has no derivative and cannot be linearised; make it a number, a parameter or a derived series")
+    if node.fn in ("movzscore", "movrzscore", "movpctrank", "movquantile"):
+        return (f"{node} cannot be differentiated: {node.fn}() says where a value stands in its window (a rank, a "
+                "quantile or a standardised value), and no derivative is offered; make it a derived series")
     if node.fn in MOVING:
         return (f"{node} cannot be differentiated (a moving minimum or maximum jumps between periods); "
                 "write it with max() or min() of the lags to linearise it")

@@ -208,6 +208,19 @@
   "name": "cmargins",
   "values": ""
  },
+ "command pymetrix:choose_k_means_clusters (schema 1)": {
+  "by": "observations",
+  "data": "data",
+  "end": "",
+  "largest": 8,
+  "name": "cluster_choice",
+  "seed": 0,
+  "series": "<required>",
+  "smallest": 2,
+  "standardize": true,
+  "start": "",
+  "starts": 10
+ },
  "command pymetrix:clogit_marginal_effects (schema 1)": {
   "at": "average",
   "changes": "",
@@ -853,6 +866,20 @@
   "name": "ife",
   "outcome": "<required>",
   "regressors": "<required>"
+ },
+ "command pymetrix:fit_k_means (schema 1)": {
+  "by": "observations",
+  "data": "data",
+  "end": "",
+  "k": 3,
+  "max_iter": 300,
+  "missing": "drop",
+  "name": "clusters",
+  "seed": 0,
+  "series": "<required>",
+  "standardize": true,
+  "start": "",
+  "starts": 10
  },
  "command pymetrix:fit_kaplan_meier (schema 1)": {
   "bands": false,
@@ -1563,6 +1590,33 @@
   "notes": "",
   "round_name": "<required>",
   "variables": ""
+ },
+ "command pymetrix:make_surveillance_heatmap (schema 1)": {
+  "annotate": false,
+  "changes": "3, 6, 12",
+  "clusters": "",
+  "composite": "auto",
+  "data": "data",
+  "date_format": "",
+  "end": "",
+  "fill": "repeat",
+  "frequency": "",
+  "gap_filter": "hp",
+  "groups": "",
+  "higher_is_better": "",
+  "last": 0,
+  "more_data": "",
+  "name": "heatmap",
+  "normalise": "zscore",
+  "order": "given",
+  "reference_end": "",
+  "reference_start": "",
+  "regime_series": "",
+  "series": "<required>",
+  "start": "",
+  "thresholds": "",
+  "title": "",
+  "window": 0
  },
  "command pymetrix:map_stability (schema 1)": {
   "draws": 2000,

@@ -32,7 +32,8 @@ def test_every_next_page_is_a_task_page_that_uses_a_next_dialog_or_this_result()
              "FittedVAR": {"FitVAR"}, "TestResult": {"RunTest"}, "Equation": {"DefineModel"}, "Template": {"ImportIris", "DefineModel"},
              "DynareModel": {"ImportDynare"}, "Solution": {"SolveModel", "ConditionalForecast"}, "ForecastRound": {"MakeRound"},
              "Backtest": {"RunBacktest"}, "EViewsXmlModel": {"SolveModel", "CheckModel"},
-             "SpecificationResults": {"SpecificationSensitivity"}}
+             "SpecificationResults": {"SpecificationSensitivity"}, "SurveillanceHeatmap": {"MakeSurveillanceHeatmap"},
+             "KMeansClusters": {"FitKMeans"}, "KMeansChoice": {"ChooseKMeansClusters"}}
     for kind, names in NEXT_PAGES.items():
         assert len(set(names)) == len(names), kind
         for n in names:

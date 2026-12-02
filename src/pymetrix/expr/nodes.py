@@ -60,10 +60,23 @@ _TRAILING: dict[str, int] = {"movavg": 1, "movsum": 1, "movsd": 1, "movvar": 1, 
 # Centred windows (``cmovavg(x, 5)``: x[+2] ... x[-2]; an even n has one more lag than leads, as pandas'
 # rolling(n, center=True)) are stored the same way, their leads explicit, so models see them as leads.
 CENTRED: dict[str, str] = {f"c{fn}": fn for fn in _TRAILING}
-MOVING: dict[str, int] = {**_TRAILING, **{c: _TRAILING[fn] for c, fn in CENTRED.items()}}
+# Where the current value stands in its trailing window (pymetrix.expr.functions): movzscore(x, n), its robust form
+# movrzscore(x, n) (median and scaled MAD), movpctrank(x, n) (percentile rank, 0 to 100, the value itself included)
+# and movquantile(x, n, q). Trailing only. movquantile keeps q after the lags, a number: WINDOW_EXTRA counts such
+# trailing arguments, so movquantile(x, 3, 0.9) is Call("movquantile", (x, x[-1], x[-2], Num(0.9))).
+_STANDING: dict[str, int] = {"movzscore": 1, "movrzscore": 1, "movpctrank": 1, "movquantile": 1}
+WINDOW_EXTRA: dict[str, int] = {"movquantile": 1}
+MOVING: dict[str, int] = {**_TRAILING, **{c: _TRAILING[fn] for c, fn in CENTRED.items()}, **_STANDING}
 # Expanding windows (``cumavg(x)``: every period up to t, within each entity) cannot be written with fixed lags: like
 # the group-wise functions they need series (data.eval, derived series, linear-form regressors), not model solvers.
-EXPANDING: dict[str, str] = {"cum" + fn[3:]: fn for fn in _TRAILING}
+# expzscore, exprzscore and exppctrank are the expanding forms of the standing functions.
+EXPANDING: dict[str, str] = {**{"cum" + fn[3:]: fn for fn in _TRAILING},
+                             **{"exp" + fn[3:]: fn for fn in _STANDING if fn not in WINDOW_EXTRA}}
+
+
+def window_width(fn: str, nargs: int) -> int:
+    """The window length n of a moving call to ``fn`` with ``nargs`` arguments (its lags, then any extra numbers)."""
+    return (nargs - WINDOW_EXTRA.get(fn, 0)) // MOVING[fn]
 
 
 def window_lead(fn: str, n: int) -> int:
@@ -292,9 +305,10 @@ class Call(Expr):
     def __str__(self) -> str:
         if self.fn in MOVING:  # written with its window, not its lags: movavg(x, 4)
             k = MOVING[self.fn]
-            n = len(self.args) // k
+            n = window_width(self.fn, len(self.args))
             at = window_lead(self.fn, n)  # the argument without a lead or lag
-            return f"{self.fn}({', '.join(str(self.args[i * n + at]) for i in range(k))}, {n})"
+            extra = [str(a) for a in self.args[k * n:]]  # movquantile's q
+            return f"{self.fn}({', '.join([*(str(self.args[i * n + at]) for i in range(k)), str(n), *extra])})"
         if self.fn == NA and not self.args:
             return NA
         if self.fn in RANDOM and self.args:  # the defaults left out, the seed by name: normrnd(seed=7)

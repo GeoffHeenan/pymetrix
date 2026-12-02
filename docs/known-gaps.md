@@ -212,6 +212,15 @@ blocking you, say so: that is how priorities get set.
 
 ## Time series and macro
 
+- **Surveillance heatmaps and k-means:** the heatmap takes time series, not a panel (take one entity first); `"latest"`
+  alignment uses each series' fixed publication lag, not a release calendar (cut the data with `as_of(...,
+  calendar=)` first); a window longer than a series' history leaves it blank rather than shortening the window; the
+  composite's PCA weights come from the periods where every series is observed; the heatmap is a picture in reports,
+  with its tables coloured cell by cell; there is no interactive drill-down from a cell to its series. K-means uses
+  Euclidean distances only (no k-medoids, Gaussian mixtures or other linkages), drops or refuses dates with missing
+  values rather than imputing them, and its silhouette is O(n²) in memory (fine to some thousands of dates). The
+  standing functions (`movzscore`...) have no derivative and no centred forms; `movquantile` has no expanding form.
+
 - **Interventions and transfer functions:** a transfer function's decays come from a short grid of the profile
   likelihood then a joint BFGS (a multimodal likelihood can need other starting decays, not settable yet); the
   filters start from zero before an input's first value (no backcasting of presample values for series inputs);

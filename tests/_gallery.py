@@ -511,6 +511,12 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "NowcastTracking": lambda: (lambda mq: __import__("pymetrix").nowcast_tracking(
         __import__("pymetrix").DynamicFactor(monthly=["gr", "pmi"], quarterly=["gy"]), mq[1], mq[0], "gy", "2018Q4", days=(-60, 0), step=30,
         groups={"surveys": ["pmi"]}))(_monthly_quarterly()),
+    "SurveillanceHeatmap": lambda: (lambda mq: __import__("pymetrix").surveillance_heatmap(
+        list(mq), ["gy", "pmi", "gr"], normalise="pctrank", window=24, higher_is_worse={"gy": False, "pmi": False},
+        groups={"activity": ["gy", "gr"], "surveys": ["pmi"]}, order="cluster", last=24,
+        regimes=__import__("pymetrix").kmeans(mq[0], ["pmi", "gr"], k=2, starts=2)))(_monthly_quarterly()),
+    "KMeansClusters": lambda: __import__("pymetrix").kmeans(_monthly_quarterly()[0], ["pmi", "gr"], k=3, starts=2),
+    "KMeansChoice": lambda: __import__("pymetrix").kmeans_k(_monthly_quarterly()[0], ["pmi", "gr"], k=range(2, 5), starts=2),
     "FittedQuantileBridge": _quantile_bridge,
     "QuantileNowcast": _quantile_nowcast,
     "FittedTargetedPredictors": _targeted,

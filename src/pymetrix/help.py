@@ -1323,6 +1323,72 @@ add_topic("factor-analysis", "Principal components and factor analysis", """
           "Lawley, D. N. and Maxwell, A. E. (1971). Factor Analysis as a Statistical Method, 2nd ed. Butterworths.",
           "Bai, J. and Ng, S. (2002). Determining the number of factors in approximate factor models. Econometrica 70(1), 191-221. doi:10.1111/1468-0262.00273"),
           ("nowcasting",))
+add_topic("surveillance-heatmaps", "Surveillance heatmaps", """
+    A surveillance heatmap (Data → Statistics → Surveillance heatmap…) is the chart central banks and
+    the IMF publish to watch many indicators at once: the indicators down the side, the
+    dates across, and each cell coloured by how unusual that reading is. Each series is
+    normalised over its own history: a z-score (distance from the mean in standard
+    deviations), a robust z-score (from the median, in median absolute deviations, which
+    one outlier hardly moves), a percentile rank from 0 to 100, its level, or its gap
+    from a trend (the HP filter, Hamilton's filter or a trailing mean). The comparison is
+    over a rolling window of periods, every period up to each date, or a fixed reference
+    period (2010 to 2019). In formulas the same numbers are movzscore(x, n),
+    movrzscore(x, n), movpctrank(x, n) and expzscore(x), exprzscore(x), exppctrank(x).
+
+    Colour should mean the same thing on every row: Higher is better for flips the
+    series where a high reading is good (growth, surveys), so red means worse
+    everywhere; a z-score changes sign and a percentile rank p becomes 100 - p. Groups
+    add each group's average and a composite row: the average of the groups, or weighted
+    by the first principal component of the normalised indicators. Colour bands at
+    (10, 25, 75, 90) colour by bands of cut-offs rather than a continuous scale, as a
+    traffic-light table does; missing readings are hatched. Ordering the rows by
+    clustering puts indicators that move together side by side (average linkage on one
+    minus their correlation), with the dendrogram in the window. Quarterly indicators
+    beside monthly ones are put on the monthly calendar, repeated through their quarter,
+    shown in its last month only, or from the day they are released until the next
+    (their publication lag). K-means clusters of the dates, an MS-VAR's most likely
+    regime or a recession dummy can be drawn as bands of colour above the dates.
+
+    The Latest tab is each indicator's latest reading, where it stands, and how that
+    changed over 3, 6 and 12 periods. Reports export the tables with coloured cells
+    (Excel, Word and HTML) and the heatmap as a picture. The settings are kept with the
+    step (in code, a SurveillanceSpec): File → Refresh data… and replaying the project
+    draw the same heatmap on the new data.
+    """, ("International Monetary Fund (2020). Global Financial Stability Report, October: the financial stability heatmaps (chapter 1).",
+          "Aikman, D., Kiley, M., Lee, S. J., Palumbo, M. G. and Warusawitharana, M. (2017). Mapping heat in the U.S. financial system. "
+          "Journal of Banking and Finance 81, 36-64. doi:10.1016/j.jbankfin.2017.04.013",
+          "Rousseeuw, P. J. and Croux, C. (1993). Alternatives to the median absolute deviation. Journal of the American Statistical "
+          "Association 88(424), 1273-1283. doi:10.1080/01621459.1993.10476408"),
+          ("k-means-clusters", "distributions-and-moments", "factor-analysis", "trend-cycle-filters"))
+add_topic("k-means-clusters", "K-means cluster analysis", """
+    K-means (Estimate → Clusters → K-means clusters…) splits observations into k groups
+    so that each is as close as it can be to its group's centre: it minimises the
+    within-cluster sum of squared distances. Clustering the dates of a set of
+    indicators finds regimes (expansion, slowdown, stress) without a model; clustering
+    the series by their standardised paths finds the indicators that move together.
+    Standardising first (the default) lets each series count equally whatever its units.
+
+    The algorithm (Lloyd's) alternates two steps: each observation goes to its nearest
+    centre, and each centre moves to the mean of its observations, until nothing moves.
+    It finds a local minimum, so it starts several times from k-means++ centres (spread
+    out at random, in proportion to the squared distance from those already chosen) and
+    keeps the best; the seed fixes the starts, so the clusters are the same each time.
+    Clusters are numbered in the order they first appear.
+
+    The silhouette of an observation compares its mean distance to its own cluster (a)
+    with that to the nearest other cluster (b): (b - a) / max(a, b), near 1 when it sits
+    well inside its cluster, near 0 between two, negative when it is closer to another.
+    Number of clusters (k-means)… fits each k in a range: the within-cluster sum of
+    squares always falls as k rises, so look for the elbow where it stops falling
+    steeply, and for a high mean silhouette. Next ▸ draws the clusters as a band above a
+    surveillance heatmap.
+    """, ("MacQueen, J. (1967). Some methods for classification and analysis of multivariate observations. Proceedings of the Fifth "
+          "Berkeley Symposium on Mathematical Statistics and Probability 1, 281-297.",
+          "Arthur, D. and Vassilvitskii, S. (2007). k-means++: the advantages of careful seeding. Proceedings of the 18th ACM-SIAM "
+          "Symposium on Discrete Algorithms, 1027-1035.",
+          "Rousseeuw, P. J. (1987). Silhouettes: a graphical aid to the interpretation and validation of cluster analysis. Journal of "
+          "Computational and Applied Mathematics 20, 53-65. doi:10.1016/0377-0427(87)90125-7"),
+          ("surveillance-heatmaps", "factor-analysis"))
 add_topic("data-connectors", "Data connectors", """
     Data services are read through connectors, each named by the start of an address:
     fred:// for FRED (and ALFRED's vintages), worldbank:// for the World Bank's
@@ -2331,6 +2397,19 @@ add_topic("distributions-and-moments", "Distribution functions and moments", """
     leads. Expanding windows use every period up to t, within each entity: cumavg(x),
     cumsum, cumsd, cumvar, cummin, cummax, cumcov(x, y), cumcorr(x, y) and
     cumbeta(y, x), as pandas' expanding(); they work on data only, not in models.
+
+    Where the latest value stands in its window, for surveillance charts and alerts:
+    movzscore(x, n) is (x - mean) / standard deviation over the last n periods;
+    movrzscore(x, n) the robust form, (x - median) / (1.4826 x the median absolute
+    deviation), which a single outlier in the window hardly moves; movpctrank(x, n)
+    the percentile rank of x among the n values of its window, itself included, from
+    100/n for the smallest to 100 for the largest, tied values sharing the average of
+    their ranks (100 (below + (equal + 1) / 2) / n); and movquantile(x, n, q) the q
+    quantile of the window (0.5 the median). Like the other moving functions they are
+    missing until the window is full or when a value in it is missing, and a constant
+    window's z-score is missing. expzscore(x), exprzscore(x) and exppctrank(x) use
+    every period up to t (data only). Against a fixed reference period, use
+    pymetrix.heatmap.normalise(data, series, reference=("2010", "2019")).
 
     For a dataset, describe() gives count, mean, standard deviation, percentiles,
     skewness and excess kurtosis (bias-corrected, as pandas and Excel compute them; 0

@@ -138,7 +138,8 @@ def _kwargs(props: dict[str, Any], dates: tuple[str, ...] = ()) -> str:
 def matplotlib_code(figure: Any) -> str:
     """The script (see the module's description)."""
     from .figures import (QQ, Band, Bars, Box, Contour, Ecdf, Estimates, Heatmap, Hexbin, Hist2d, Histogram, Line, Line3d, Rule, Scatter,  # noqa: F401
-                          Scatter3d, Surface, Violin, _estimate_names, _heatmap_mode, _heatmap_scale, _panel_indexes, _runs)
+                          Scatter3d, Surface, Violin, _estimate_names, _heatmap_mode, _heatmap_scale, _panel_indexes, _runs,
+                          band_colour, column_labels, heatmap_bounds)
     from .figures import _BLACK_TEXT, _DARK_TEXT, _WHITE_TEXT, COLUMN_SCALE_NOTE
     from .recessions import recessions
     from .themes import get_theme
@@ -374,13 +375,38 @@ def matplotlib_code(figure: Any) -> str:
                 if by_column:
                     sc.add("lo, hi = np.nanmin(cells, axis=0), np.nanmax(cells, axis=0)  # each column on its own scale")
                     sc.add("shades = np.where(hi > lo, (cells - lo) / np.where(hi > lo, hi - lo, 1), np.where(np.isnan(cells), np.nan, 0.5))")
-                sc.add(f"image = {ax}.imshow({'shades' if by_column else 'cells'}, cmap={cmap!r}, vmin={_value(lo)}, vmax={_value(hi)}, "
-                       "aspect='auto', interpolation='nearest')")
-                rows_, cols_ = [str(r) for r in frame.index], [str(c) for c in frame.columns]
+                if layer.thresholds and not by_column:  # colour by band of cut-offs
+                    edges = [float(e) for e in heatmap_bounds(layer)]
+                    sc.add(f"edges = {edges!r}  # the thresholds, between the scale's ends")
+                    sc.add(f"image = {ax}.imshow(cells, cmap=plt.get_cmap({cmap!r}).resampled(len(edges) - 1), "
+                           "norm=mcolors.BoundaryNorm(edges, len(edges) - 1), aspect='auto', interpolation='nearest')")
+                else:
+                    sc.add(f"image = {ax}.imshow({'shades' if by_column else 'cells'}, cmap={cmap!r}, vmin={_value(lo)}, vmax={_value(hi)}, "
+                           "aspect='auto', interpolation='nearest')")
+                rows_ = [str(r) for r in frame.index]
+                at_, cols_ = column_labels(layer)
                 long = max(map(len, cols_), default=0) * len(cols_) > 60
                 sc.add(f"{ax}.set_yticks(range({len(rows_)}), {rows_!r})")
-                sc.add(f"{ax}.set_xticks(range({len(cols_)}), {cols_!r}" + (", rotation=45, ha='right')" if long else ")"))
+                ticks_ = f"range({len(cols_)})" if at_ == list(range(len(cols_))) else repr(at_)
+                sc.add(f"{ax}.set_xticks({ticks_}, {cols_!r}" + (", rotation=45, ha='right')" if long else ")"))
                 sc.add(f"{ax}.grid(False); {ax}.tick_params(length=0)")
+                if layer.hatch:
+                    sc.add("for r, c in zip(*np.nonzero(~np.isfinite(cells))):  # missing cells hatched")
+                    sc.add(f"    {ax}.add_patch(plt.Rectangle((c - 0.5, r - 0.5), 1, 1, fill=False, hatch={layer.hatch!r}, "
+                           "edgecolor='#9a9a9a', linewidth=0))")
+                for row_ in layer.separators:
+                    if 0 < row_ < len(rows_):
+                        sc.add(f"{ax}.axhline({row_ - 0.5}, color='#333333', linewidth=1.2)  # between groups")
+                if layer.bands is not None and len(layer.bands):
+                    colours_ = [[None if not np.isfinite(v) else band_colour(v) for v in row] for row in layer.bands.to_numpy(float)]
+                    sc.add(f"band_colours = {colours_!r}  # each regime's colour, period by period")
+                    sc.add(f"top = {ax}.inset_axes([0.0, 1.01, 1.0, {0.055 * len(layer.bands)!r}])")
+                    sc.add("top.imshow([[mcolors.to_rgba(c) if c else (1, 1, 1, 0) for c in row] for row in band_colours], "
+                           "aspect='auto', interpolation='nearest')")
+                    sc.add(f"top.set_xlim({ax}.get_xlim()); top.set_xticks([]); "
+                           f"top.set_yticks(range({len(layer.bands)}), {[str(i) for i in layer.bands.index]!r}); top.tick_params(length=0)")
+                    sc.add("for side in top.spines.values():")
+                    sc.add("    side.set_visible(False)")
                 if by_column:
                     sc.add(f"{ax}.set_xlabel({COLUMN_SCALE_NOTE!r}, style='italic', color='#555555')  # in place of a colour bar")
                 else:

@@ -31,7 +31,7 @@ from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any, Literal
 
 from .errors import SpecificationError
-from .expr.nodes import MOVING, NA, BinOp, Call, Coef, Expr, Level, Name, Neg, Num, Text, window_lead
+from .expr.nodes import MOVING, NA, BinOp, Call, Coef, Expr, Level, Name, Neg, Num, Text, window_lead, window_width
 
 if TYPE_CHECKING:
     from .estimation import Equation
@@ -256,9 +256,9 @@ class _Writer:
             return "\\text{NA}" if latex else "NA"
         if e.fn in MOVING:  # the window, not its lags: movavg(x, 4)
             k = MOVING[e.fn]
-            n = len(e.args) // k
+            n = window_width(e.fn, len(e.args))
             at = window_lead(e.fn, n)
-            shown = [self(e.args[i * n + at]) for i in range(k)] + [str(n)]
+            shown = [self(e.args[i * n + at]) for i in range(k)] + [str(n)] + [self(a) for a in e.args[k * n:]]
             name = f"\\operatorname{{{e.fn}}}" if latex else e.fn
             return f"{name}\\left({', '.join(shown)}\\right)" if latex else f"{name}({', '.join(shown)})"
         if e.fn in _NORMAL:  # Φ(x), φ(x), Φ⁻¹(p); with a mean and standard deviation, Φ(x; μ, σ)
