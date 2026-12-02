@@ -24,6 +24,7 @@ from .nowcast_evaluation import BacktestNowcasts, TrackNowcast  # Estimate > Mix
 from .nowcast_tools import (AnalyseRevisions, ApplyTransformCodes, FitMixedFrequencyBVAR, FitQuantileBridge,  # noqa: F401 - the newer
                             FitTargetedPredictors, NowcastQuantiles, ReadVintages, ReleaseCalendarFromTable,  # nowcasting tools
                             WeeklyToMonthly)
+from .component_bridges import FitComponentBridge, NowcastComponents  # noqa: F401 - Estimate > Mixed frequency: component bridges
 # data and nowcasting dialogs: frequency conversion, aggregation, connectors, factors (with the ragged-edge tools above)
 from .data_tools import AggregateEntities, ConvertFrequency, LoadFromConnector
 from .factors import FitFactorModel, FitPCA

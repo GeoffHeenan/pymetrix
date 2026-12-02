@@ -212,5 +212,7 @@
   "pymetrix:spectral_analysis": 1,
   "pymetrix:long_memory": 1,
   "pymetrix:mark_change": 1,
-  "pymetrix:model_impulse_responses": 1
+  "pymetrix:model_impulse_responses": 1,
+  "pymetrix:fit_component_bridge": 1,
+  "pymetrix:nowcast_components": 1
 }

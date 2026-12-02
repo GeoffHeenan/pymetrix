@@ -39,7 +39,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
         ("Nonlinear", ["FitMarkovSwitching", "FitThresholdAR", "FitSmoothTransitionAR", "FitThresholdVAR", "FitBilinear"]),
         ("Nonparametric", ["FitKernelDensity", "FitKernelRegression"]),
         ("Mixed frequency", [("FitMIDAS", "MIDAS..."), "FitBridge", "FitDynamicFactor", "FitQuantileBridge", "NowcastQuantiles",
-                             "FitTargetedPredictors", "FitMixedFrequencyBVAR", SEPARATOR,
+                             "FitTargetedPredictors", "FitMixedFrequencyBVAR", "FitComponentBridge", "NowcastComponents", SEPARATOR,
                              "RaggedEdge", "DataAsOf", "FillEdge", "RealignEdge", "WeeklyToMonthly", SEPARATOR,
                              "ReadVintages", "AnalyseRevisions", "ReleaseCalendarFromTable", SEPARATOR, "CombineNowcasts",
                              "BacktestNowcasts", "TrackNowcast"]),
