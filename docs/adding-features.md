@@ -315,6 +315,22 @@ Fuller columns (test file, coverage, known differences, status) may be added as 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | New method | Estimator | statsmodels direct call | `tests/test_new_method.py` | `1e-8` | time series, missing ends | upstream uses different small-sample correction by default | working |
 
+### The register and complete result types
+
+Two tests keep every feature to the same standard, and fail on a new one that falls short:
+
+- **A register entry for every estimator.** Mark the test that checks it against an outside reference with
+  `@pytest.mark.reference("NewMethod", ref="statsmodels X", what="coefficients and standard errors", tol="1e-8")`
+  (several estimators may share one test), then run `python scripts/make_validation_register.py` to rewrite
+  [reference/validation-register.md](reference/validation-register.md) and its CSV. A public estimator with no such
+  check goes in `NO_REFERENCE` in that script, with the reason; `tests/test_validation_register.py` fails on an
+  estimator in neither, and on a stale register.
+- **A complete result type.** A new result type has `provenance`, `summary()`, at least one view, a builder in
+  `tests/_gallery.py` and an icon (`pymetrix.ui.icons.CLASS_KINDS`); a new dialog names help `topics`, a new public
+  function is reached from a dialog or shown in a help topic, and every dialog field has help text.
+  `tests/test_completeness.py` checks each, with today's exceptions in allow-lists that may only shrink: do not add
+  to them, take a name off when you fix it.
+
 ## 12. Defaults And Differences
 
 If defaults differ from EViews, Stata, MATLAB/IRIS, statsmodels, linearmodels, arch or another reference package, document them in the help page `defaults` (in `pymetrix/help.py`; a copy under `docs/` is planned).

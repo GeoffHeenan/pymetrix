@@ -43,6 +43,22 @@
 - **How do I… page 19:** make a surveillance heatmap (groups, flips, percentile ranks over a rolling window, the latest
   snapshot, clustered rows and k-means regime bands).
 
+### Development
+
+- **A validation register.** Tests that check an estimator against something outside pymetrix carry a marker,
+  `@pytest.mark.reference("OLS", ref="statsmodels OLS", what=..., tol=...)`, on 215 tests;
+  `scripts/make_validation_register.py` reads them into
+  [docs/reference/validation-register.md](docs/reference/validation-register.md) and its CSV: the estimator, the
+  reference, what is compared, the tolerance, the test and the extras it needs. 192 of the 202 public estimators have
+  an outside check; the 10 that are checked only against pymetrix's own pieces (`ols`, `backtest`, `sweep`, ...) are
+  listed with the reason. `tests/test_validation_register.py` fails when the register is stale or an estimator is in
+  neither list.
+- **Completeness tests (`tests/test_completeness.py`).** Every result type has provenance, `summary()`, a view, a
+  gallery example and an icon; every dialog names help topics that exist; every public function has help; every
+  dialog field has help text. Today's exceptions are allow-listed with a reason each (provenance 88, icons 63,
+  function help 62, dialog topics 24, field help 9, summary 3, gallery 3, views 1); the counts print with each run,
+  and a list can only shrink.
+
 
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)
 

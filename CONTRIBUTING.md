@@ -47,7 +47,10 @@ Windows (Python 3.11) and every Python on Linux run once per release (docs/relea
    - a hand formula;
    - recovery of known true values in a simulation.
 
-   Add the check to the [validation page](docs/validation.md).
+   Add the check to the [validation page](docs/validation.md), and mark its test with
+   `@pytest.mark.reference("Estimator", ref=..., what=..., tol=...)` so that it joins the
+   [validation register](docs/reference/validation-register.md) (`python scripts/make_validation_register.py`
+   rewrites it). Every public estimator needs a register entry: `tests/test_validation_register.py` fails otherwise.
 3. **Library first.** If a mature, maintained library already does it, wrap it. Write it natively
    only when no library does, or the library's version cannot do what is needed. Say which in
    the pull request.
@@ -70,9 +73,13 @@ Windows (Python 3.11) and every Python on Linux run once per release (docs/relea
      refresh the snapshot (`python tests/test_defaults_guard.py`).
    - **Record what was used.** Where a method chooses something itself (a lag, a bandwidth, a
      smoothing parameter), put the value used in `provenance.resolved`, next to the request.
-6. **Style.** Match the code around you: names, comments, docstrings. Defaults that differ from
+6. **Complete result types.** A new result type has `provenance`, `summary()`, a view, a gallery
+   builder (`tests/_gallery.py`) and an icon; a new dialog names help topics and every field has help
+   text. `tests/test_completeness.py` checks these; its allow-lists of today's exceptions may only
+   shrink.
+7. **Style.** Match the code around you: names, comments, docstrings. Defaults that differ from
    other packages are documented on the help page on defaults.
-7. **One name per concept.** Arguments and dialog fields use the names in
+8. **One name per concept.** Arguments and dialog fields use the names in
    [docs/notes/api-conventions.md](docs/notes/api-conventions.md): `coverage` for a band or a prediction interval,
    `alpha` for a test or a parameter's interval, `level` only for a risk quantile; `periods` for a path's length,
    `horizon` for steps ahead; `draws`, `seed` (an int, 0 by default) and `workers` (`None` this process, `"auto"` as many
