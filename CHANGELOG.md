@@ -71,6 +71,9 @@
   Word reports shade them, HTML reports colour them, and saved results keep them.
 - **How do I… page 19:** make a surveillance heatmap (groups, flips, percentile ranks over a rolling window, the latest
   snapshot, clustered rows and k-means regime bands).
+- **Next ▸ to the nowcasting and policy-change task pages.** A fitted dynamic factor model's Next menu offers How do
+  I… Nowcast GDP (page 16); indicator saturation and a transfer function offer How do I… Estimate the effect of a
+  policy change (page 17), each below the result's own next steps and opened in the help.
 
 ### Fixed
 

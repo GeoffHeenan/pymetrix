@@ -33,13 +33,30 @@ def test_every_next_page_is_a_task_page_that_uses_a_next_dialog_or_this_result()
              "DynareModel": {"ImportDynare"}, "Solution": {"SolveModel", "ConditionalForecast"}, "ForecastRound": {"MakeRound"},
              "Backtest": {"RunBacktest"}, "EViewsXmlModel": {"SolveModel", "CheckModel"},
              "SpecificationResults": {"SpecificationSensitivity"}, "SurveillanceHeatmap": {"MakeSurveillanceHeatmap"},
-             "KMeansClusters": {"FitKMeans"}, "KMeansChoice": {"ChooseKMeansClusters"}}
+             "KMeansClusters": {"FitKMeans"}, "KMeansChoice": {"ChooseKMeansClusters"}, "FittedDynamicFactor": {"FitDynamicFactor"},
+             "IndicatorSaturation": {"SaturateIndicators"}, "FittedTransferFunction": {"FitTransferFunction"}}
     for kind, names in NEXT_PAGES.items():
         assert len(set(names)) == len(names), kind
         for n in names:
             assert PREFIX + n in by_id, (kind, n)
             related = {cls for _, cls, _, _ in NEXT_STEPS.get(kind, ())} | makes.get(kind, set())
             assert related & set(dialogs(by_id[PREFIX + n])), (kind, n)
+
+
+def test_nowcasts_and_interventions_lead_to_their_task_pages():
+    """A fitted dynamic factor model's Next menu offers How do I… Nowcast GDP; indicator saturation and a transfer
+    function offer the policy-change page (both build those results)."""
+    from pymetrix.gets import IndicatorSaturation
+    from pymetrix.interventions import FittedTransferFunction
+    from pymetrix.nowcast import FittedDynamicFactor
+
+    def titles(cls: type) -> list[str]:
+        return [t for t, _ in pages_for(object.__new__(cls))]
+
+    assert titles(FittedDynamicFactor) == ["Nowcast GDP"]
+    policy = "Estimate the effect of a policy change like a VAT increase"
+    assert titles(IndicatorSaturation) == [policy] and titles(FittedTransferFunction) == [policy]
+    assert pages_for(object.__new__(FittedTransferFunction))[0][1] == "pymetrix:topic/howto-estimate-the-effect-of-a-policy-change"
 
 
 def test_steps_follow_the_type_of_the_result():
