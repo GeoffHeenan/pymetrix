@@ -226,7 +226,8 @@ def _panel_parts(fit: FittedPanelVAR, B: np.ndarray, P: np.ndarray,
     return out
 
 
-def panel_historical(fit: FittedPanelVAR, draws: int = 0, alpha: float = 0.05, seed: int = 0, entity: Any = None) -> PanelDecomposition:
+def panel_historical(fit: FittedPanelVAR, draws: int = 0, alpha: float = 0.05, seed: int = 0, entity: Any = None,
+                     bootstrap: Any = None) -> PanelDecomposition:
     from .var import Cholesky, _impact, _lag_matrices, _scheme_label
 
     if fit.levels is None:
@@ -257,6 +258,8 @@ def panel_historical(fit: FittedPanelVAR, draws: int = 0, alpha: float = 0.05, s
     prov = derived_provenance(getattr(fit, "provenance", None), decomposition={"type": "historical decomposition", "identification": label})
     result = PanelDecomposition(decompositions, axis, None, effects, f"Historical decomposition ({label})", provenance=prov)
     result = result.select(chosen)
+    if bootstrap is not None:
+        return _panel_bootstrap_bands(fit, result, point, arrays, scheme, shocks, alpha, draws, seed, bootstrap)
     if not draws:
         return result
     _check_alpha(alpha)
@@ -278,6 +281,34 @@ def panel_historical(fit: FittedPanelVAR, draws: int = 0, alpha: float = 0.05, s
     prov = derived_provenance(prov, band=band)
     return replace(result, decompositions=decompositions, coverage=1 - alpha, band_source=f"{int(draws)} draws of the coefficients",
                    provenance=replace(prov, seed=int(seed), random_generator=None) if prov is not None else None)
+
+
+def _panel_bootstrap_bands(fit: FittedPanelVAR, result: PanelDecomposition, point: dict, arrays: list, scheme: Any, shocks: list[str],
+                           alpha: float, draws: int, seed: int, bootstrap: Any) -> PanelDecomposition:
+    """Bands from the entities' pairs bootstrap (``FittedPanelVAR._entity_bootstrap``): the data decomposed under each
+    draw's coefficients and residual covariance."""
+    from .bootstrap import provenance_with
+    from .var import _impact, _lag_matrices
+
+    _check_alpha(alpha)
+    got, report, setting = fit._entity_bootstrap(bootstrap, draws, seed)
+    if setting.interval != "percentile":
+        raise SpecificationError("a historical decomposition's bootstrap bands are percentile bands (with the draws' median)")
+    K, p = len(fit.variables), fit.lags
+    samples: dict[Any, list[np.ndarray]] = {key: [] for key in point}
+    for Bn, sigma in got:
+        Pn = _impact(scheme, sigma, _lag_matrices(Bn, 0, K, p), fit.variables)
+        for key, (c, *_rest) in _panel_parts(fit, Bn, Pn, arrays).items():
+            samples[key].append(c)
+    report = replace(report, coverage=1 - alpha)
+    source = report.line.replace("Bootstrap: ", "")
+    decompositions = {}
+    for key, d in result.decompositions.items():
+        lower, median, upper = _bands(np.stack(samples[key]), alpha, d.deviations.index, fit.variables, shocks)
+        decompositions[key] = replace(d, lower=lower, median=median, upper=upper, coverage=1 - alpha, band_source=source,
+                                      bootstrap=report)
+    return replace(result, decompositions=decompositions, coverage=1 - alpha, band_source=source,
+                   provenance=provenance_with(result.provenance, report))
 
 
 # proxy SVARs

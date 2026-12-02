@@ -1107,7 +1107,7 @@ class FittedVAR:
     @api(version=2)
     def conditional_forecast(self, data: Dataset, span: tuple[Any, Any], conditions: Mapping[str, Any], coverage: float = 0.95,
                              draws: int | None = None, seed: int = 0, shocks: Sequence[str] | None = None,
-                             shock_conditions: Mapping[str, Any] | None = None) -> Dataset:
+                             shock_conditions: Mapping[str, Any] | None = None, bootstrap: Any = None) -> Dataset:
         """Forecasts given conditions on some variables: exact paths (Waggoner and Zha 1999) or ranges, met by all the
         shocks or by the identified ``shocks`` named (a structural scenario), with intervals.
 
@@ -1125,7 +1125,14 @@ class FittedVAR:
         (mean +/- z se); conditioned values have no uncertainty. With a range, the forecast is simulated (``draws``
         paths, default 5,000, with ``seed``; see ``pymetrix.var_conditions``) and the columns are the mean, sd,
         median and the ``coverage`` quantile interval; every draw meets every bound. Intervals reflect the shocks,
-        not parameter uncertainty (a Bayesian VAR's include that)."""
+        not parameter uncertainty (a Bayesian VAR's include that).
+
+        ``bootstrap`` (``Bootstrap(...)`` or a kind's name, as ``irf``) adds parameter uncertainty: the VAR is
+        re-estimated on each bootstrap draw (``pymetrix.bootstrap``) and, as a Bayesian VAR does with its posterior
+        draws, one path meeting the conditions is drawn under each draw's coefficients, covariance and impact; the
+        columns are then the paths' mean, sd, median and interval, and the report is in the metadata
+        (``meta.extra["bootstrap"]``). ``draws`` and ``seed`` stay the paths' when it is given; the bootstrap's draws
+        and seed are its own (500 and ``seed`` unless it says)."""
         alpha = complement(coverage)
         from . import var_conditions as vc
         from .data import Dataset
@@ -1142,6 +1149,9 @@ class FittedVAR:
         info = vc.record(conds, periods, self.variables, names, shocks)
         how = vc.summary(conds, self.variables, names) + (f", met by the shocks {', '.join(shocks)}" if shocks is not None else "")
         title = f"VAR({self.lags}) conditional forecast"
+        if bootstrap is not None:
+            return self._bootstrapped_conditional(data, periods, D, history, conds, structural, names, shocks, alpha, seed,
+                                                  bootstrap, title, how, info)
         if all(c.exact for c in conds):
             if not structural:  # Waggoner-Zha
                 exact = [(c.i, c.k, c.value) for c in conds]
@@ -1172,6 +1182,51 @@ class FittedVAR:
         return self._summarised(data, periods, paths, alpha, DatasetMeta(title=title, description=(
             f"Given {how}: mean and {1 - alpha:.0%} interval of {n} simulated paths (ranges by Gibbs sampling from the "
             "truncated normal). Intervals reflect the shocks, not parameter uncertainty."), extra=info))
+
+    def _bootstrapped_conditional(self, data: Dataset, periods: pd.PeriodIndex, D: Any, history: Any, conds: Any, structural: bool,
+                                  names: Sequence[str], shocks: Sequence[str] | None, alpha: float, seed: int, bootstrap: Any,
+                                  title: str, how: str, info: dict[str, Any]) -> Dataset:
+        """A conditional forecast over bootstrap draws of the VAR: one path meeting the conditions under each draw."""
+        from . import var_conditions as vc
+        from .bootstrap import resolve, var_draws
+        from .metadata import DatasetMeta
+
+        setting = resolve(bootstrap, None, seed, "parametric")
+        if setting is None:
+            raise SpecificationError("a bootstrapped conditional forecast needs bootstrap draws: Bootstrap(draws=...) above 0")
+        if setting.interval != "percentile":
+            raise SpecificationError("a conditional forecast's intervals are quantiles of its paths: use interval='percentile'")
+        got, report = var_draws(self, setting)
+        report = replace(report, coverage=1 - alpha)
+        K, H = len(self.variables), len(periods)
+        rng = make_rng(seed)  # the paths' own stream; the bootstrap drew from setting.seed
+        paths = np.empty((len(got), H, K))
+        if not structural and all(c.exact for c in conds):  # Waggoner-Zha, draw by draw (as a Bayesian VAR's posterior draws)
+            exact = [(c.i, c.k, c.value) for c in conds]
+            for n, (A, S, Bd) in enumerate(got):
+                point = _point_path(A, Bd, D, history, H)
+                mean, _, M, free = _conditional_moments(A, S, point, exact)
+                paths[n] = mean + (M @ (free @ rng.standard_normal(H * K))).reshape(H, K)
+        else:
+            driving = vc.driving_mask(shocks, names, H)
+            parts = []
+            for A, S, Bd in got:
+                point = _point_path(A, Bd, D, history, H)
+                impact = _impact(self.identification, S, A, self.variables) if structural else np.linalg.cholesky(S)
+                parts.append(vc.prepare(A, impact, point, conds, driving, 1, rng))
+            joint = vc.Prepared(np.vstack([p.y0 for p in parts]), np.vstack([p.c for p in parts]), np.stack([p.W for p in parts]),
+                                np.stack([p.S for p in parts]), parts[0].lower, parts[0].upper)
+            if joint.c.shape[1]:
+                z = vc.box_gibbs(joint.c, joint.S, joint.lower, joint.upper, rng)
+                flat = joint.y0 + np.einsum("nij,nj->ni", joint.W, z - joint.c)
+            else:
+                flat = joint.y0
+            paths[:] = flat.reshape(len(got), H, K)
+        info = {**info, "bootstrap": report.to_dict()}
+        return self._summarised(data, periods, paths, alpha, DatasetMeta(title=title, description=(
+            f"Given {how} (draw by draw): mean and {1 - alpha:.0%} interval of {len(got)} paths, one under each of "
+            f"{report.succeeded} bootstrap draws of the VAR ({report.procedure}), so the intervals include parameter "
+            "uncertainty."), extra=info))
 
     def _summarised(self, data: Dataset, periods: pd.PeriodIndex, paths: np.ndarray, alpha: float, meta: Any) -> Dataset:
         """Simulated paths (draws, periods, variables) as forecast columns: mean, sd, median and the 1 - alpha interval."""

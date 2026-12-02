@@ -1,10 +1,12 @@
 # One bootstrap interface: `Bootstrap(...)` wherever bands are made
 
-> **Status (30 November 2026).** Built: phase 1 (VAR `irf`, `girf`, `fevd`, `historical_decomposition`; VECM `irf`;
-> the dialogs' Bootstrap group) and phase 2 (local projections, single equations, studentized intervals, Estimate →
-> Bootstrap intervals…; the old `pymetrix.simulation.Bootstrap` deprecated), in `pymetrix.bootstrap`. Left (section
-> 7, Next): MS-VARs, proxy SVARs on the engine, VECM variance and historical decompositions, panel VARs, joint
-> bands, and removing the deprecated alias.
+> **Status (2 December 2026).** Built: phase 1 (VAR `irf`, `girf`, `fevd`, `historical_decomposition`; VECM `irf`;
+> the dialogs' Bootstrap group), phase 2 (local projections, single equations, studentized intervals, Estimate →
+> Bootstrap intervals…; the old `pymetrix.simulation.Bootstrap` deprecated) and, in phase 3, panel VARs (`irf` and
+> `historical_decomposition`, the entities' pairs bootstrap) and a VAR's `conditional_forecast` (section 10), in
+> `pymetrix.bootstrap`. Decided against: `bootstrap=` on `FittedEquation.forecast` (section 10). Left (section 7,
+> Next): MS-VARs, proxy SVARs on the engine, VECM variance and historical decompositions, joint bands, the panel VAR
+> and conditional forecast dialogs' Bootstrap group, and removing the deprecated alias.
 
 Design note, 30 November 2026 · **phases 1 and 2 built**: VARs and VECMs, then local projections and single equations
 (`pymetrix.bootstrap`, sections 8 and 9) · builds on
@@ -84,6 +86,8 @@ rows) of draw *k* do not depend on `workers`, so the bands are the same with one
 | Sign-identified VAR | as the VAR, percentile only | | | | | | |
 | Local projection (least squares, time series) | yes (iid rows) | yes | yes | no | yes (blocks of periods) | always | no |
 | Single equation (OLS) | yes | yes | yes | no | yes (rows, or blocks) | always (pairs: rows) | no |
+| Panel VAR (GMM or within) | no | no | no | no | yes: whole entities (the only kind) | (pairs) | no |
+| VAR conditional forecast | as the VAR | | | | | | |
 
 - **Residual (iid)** resampling of the centred residuals assumes the errors are independent and identically
   distributed. It is the textbook bootstrap for VAR responses (Runkle 1987; Lütkepohl 2005, appendix D).
@@ -177,7 +181,8 @@ default, so steps saved before replay as they were.
    deprecated alias (section 9).
 3. **Next:** MS-VARs (a bootstrap of the EM fit, expensive: workers), proxy SVARs (their moving-block bootstrap
    moved onto the engine, with the wild bootstrap of Mertens and Ravn 2013 as an option), VECM variance and
-   historical decompositions, panel VARs, joint bands.
+   historical decompositions, joint bands. Built from this list: panel VARs and the VAR's conditional forecast
+   (section 10).
 
 ## 8. Built (phase 1)
 
@@ -230,9 +235,7 @@ provenance and as notes. For linear OLS without weights, restrictions, absorbed 
 with the reason).
 
 **Forecasts.** `FittedEquation.forecast(..., errors="bootstrap")` already resamples the residuals (iid) in its
-stochastic simulation of dynamic forecasts; it is left as it is (a `bootstrap=` there would add only the wild and block
-kinds to a simulation whose coefficient uncertainty is drawn from their normal approximation), and listed under
-phase 3.
+stochastic simulation of dynamic forecasts; it is left as it is (section 10 says why).
 
 **The old class.** `pymetrix.simulation.Bootstrap` (kind, `reps`, block length, seed) was never taken by any method
 and is not in `pymetrix`'s namespace, but it is importable from a released module and, as a dataclass, could sit in
@@ -246,6 +249,39 @@ a saved `pymetrix.simulation:Bootstrap` as `pymetrix:Bootstrap` with `reps` as `
 `LocalProjection.fit(..., bootstrap=None)` and `FittedLocalProjection.bootstrap` (last field); the local-projection
 dialog's Bootstrap group (kind, draws, seed, block length and type, wild weights, band type) and **Estimate ▸ Bootstrap
 intervals…** (also a Next step after an equation).
+
+## 10. Built (phase 3, part): panel VARs and conditional forecasts; equation forecasts decided against
+
+**Panel VARs** (`FittedPanelVAR.irf(..., bootstrap=None)`, `.historical_decomposition(..., bootstrap=None)`). The
+default bands are unchanged, bit for bit: draws of the coefficients from their estimated (entity-clustered)
+distribution, the residual covariance held. The bootstrap is the **pairs** kind, and only it: whole entities are drawn
+with replacement (the cluster bootstrap; the asymptotics of a short panel are in the number of entities, and drawing
+entities keeps each one's dependence over time and heteroskedasticity across them), and the panel VAR is estimated
+again on each draw by the same GMM (or within least squares), each with its own residual covariance and so its own
+impact matrix. Residual, wild, block and parametric kinds are refused: the transformed residuals (forward orthogonal
+deviations or demeaned) are not the model's errors, and rebuilding an entity recursively would need its presample
+values and fixed effect, a different procedure (a wild cluster bootstrap) left for later. The draws are rebuilt from
+the rows the fit kept (`levels`), which hold the lags only, so a fit with more instrument lags than lags is refused.
+Draws, seed, workers, failure accounting and the report come from `run_draws`; the report is on the `IRF` and every
+entity's `Decomposition`, and in the provenance.
+
+**A VAR's conditional forecast** (`FittedVAR.conditional_forecast(..., bootstrap=None)`). By default its intervals
+reflect the shocks only. With `bootstrap=`, the VAR is re-estimated on each draw (`var_draws`: any kind a VAR takes,
+Kilian's correction included) and one path meeting the conditions is drawn under each draw's coefficients,
+covariance and impact matrix, as a Bayesian VAR does with its posterior draws (Waggoner and Zha for exact
+conditions; the truncated-normal Gibbs sampler for ranges). The columns are then the paths' mean, sd, median and
+percentile interval (other interval types are refused), and the report is in the metadata. `draws` and `seed` stay
+the paths'; the bootstrap's draws default to 500 and its seed to the method's.
+
+**A single equation's forecast: no `bootstrap=`.** Its dynamic forecasts simulate the equation as a one-equation
+model (`Model.solve(draws=...)`), with errors drawn `"normal"` or resampled (`errors="bootstrap"`, which is the
+residual kind applied to the shocks) and, with `coefficients=True`, the coefficients drawn from their normal
+approximation once a path. A `bootstrap=` in this vocabulary means re-estimating on resampled data (as the engine does
+everywhere else); here it would have to replace the model solver's coefficient draws with `regression_draws`'
+re-estimates (only for linear OLS without weights, restrictions or absorbed effects) and its error draws with wild or
+block draws, inside a simulation shared with every model. That changes the simulation's contract for one case, so the
+argument is not added: `errors="bootstrap"` keeps its meaning and is documented as the residual bootstrap of the
+shocks, and `fit.bootstrap(...)` gives the coefficients' bootstrap.
 
 ## References
 

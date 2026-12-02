@@ -31,6 +31,16 @@
 
 ### Time series and macro
 
+- **`bootstrap=` on panel VAR responses and historical decompositions, and on a VAR's conditional forecasts.**
+  `FittedPanelVAR.irf(..., bootstrap="pairs")` and `.historical_decomposition(..., bootstrap="pairs")` resample whole
+  entities and estimate the panel VAR again on each draw (with its own residual covariance), through the common engine
+  (draws, seed, workers, failures, a `BootstrapReport` on the result and in its provenance).
+  `FittedVAR.conditional_forecast(..., bootstrap=Bootstrap(...))` draws one path meeting the conditions under each
+  bootstrap re-estimate of the VAR, so the intervals include parameter uncertainty; the report is in
+  `meta.extra["bootstrap"]`. Each is a new last argument; `bootstrap=None` keeps the bands as they were, bit for bit.
+  `FittedEquation.forecast` keeps `errors="bootstrap"` (the residual bootstrap of its simulation's shocks) and gets no
+  `bootstrap=`: the bootstrap design note (section 10) says why.
+
 - **Where a value stands in its window, in formulas.** `movzscore(x, n)`, `movrzscore(x, n)` (median and scaled MAD),
   `movpctrank(x, n)` (0 to 100, the value itself counted, ties sharing their average rank) and `movquantile(x, n, q)`;
   `expzscore`, `exprzscore` and `exppctrank` over every period up to t. Compiled and interpreted alike, missing as the

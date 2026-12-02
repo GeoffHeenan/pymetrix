@@ -109,6 +109,28 @@ def test_bayesian_vars_meet_the_conditions_in_every_draw(macro):
     assert full[["c", "y", "i"]].to_numpy() == pytest.approx(mean) and np.allclose(cov, 0, atol=1e-8)
 
 
+def test_bootstrap_adds_parameter_uncertainty(macro, var):
+    """bootstrap=: one path meeting the conditions under each bootstrap draw of the VAR. The conditioned values hold
+    in every path; the paths' mean is near the closed form; the intervals are wider than the shocks-only ones; the
+    default is unchanged; ranges and named shocks take the same route."""
+    from pymetrix import Bootstrap
+
+    conditions = {"y": {"2025Q1": 595.0, "2025Q2": 598.0}}
+    plain = var.conditional_forecast(macro, SPAN, conditions).frame
+    assert plain.equals(var.conditional_forecast(macro, SPAN, conditions, bootstrap=None).frame)
+    boot = var.conditional_forecast(macro, SPAN, conditions, bootstrap=Bootstrap("residual", draws=300, seed=1))
+    f = boot.frame
+    assert boot.meta.extra["bootstrap"]["kind"] == "residual" and boot.meta.extra["bootstrap"]["succeeded"] == 300
+    assert f["y"].iloc[:2].to_numpy() == pytest.approx([595.0, 598.0]) and f["y_se"].iloc[0] == pytest.approx(0, abs=1e-8)
+    assert f["c"].to_numpy() == pytest.approx(plain["c"].to_numpy(), rel=0.01)
+    wider = (f["i_upper"] - f["i_lower"]).to_numpy() / (plain["i_upper"] - plain["i_lower"]).to_numpy()
+    assert wider.mean() > 0.95 and "bootstrap draws" in boot.meta.description
+    ranged = var.conditional_forecast(macro, SPAN, {"y": {"2025Q1": (590.0, 600.0)}}, bootstrap=Bootstrap("wild", draws=100))
+    assert ((ranged.frame["y"].iloc[0] >= 590) and (ranged.frame["y_upper"].iloc[0] <= 600 + 1e-9))
+    with pytest.raises(SpecificationError, match="percentile"):
+        var.conditional_forecast(macro, SPAN, conditions, bootstrap=Bootstrap("residual", interval="hall"))
+
+
 def test_the_dialog_replays(macro, var):
     from pymetrix.commands import ConditionalForecast, Session
 

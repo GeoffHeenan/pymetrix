@@ -7,9 +7,11 @@ names still work, saved calls, settings and dialog steps migrate); `summary()` o
 and real `params` on six of the eight types listed there; the two drifts of section 3 (`seed=0` on 22 callables and the
 three dialogs, and one meaning for `workers`); since then (see the CHANGELOG), `provenance` and a Provenance tab on
 the 32 types of section 6 (`Provenance.from_data` for the finance plugin's), and `params` on `FittedVECM` (with its
-covariance) and `FittedQuantileVAR` (none is estimated). Not done: V1 (`variable` -> `series`) and P1 (`start` ->
-`start_params`), which the owner did not approve; `bootstrap=` on the panel VAR, `conditional_forecast` and
-`FittedEquation.forecast`. The three variance-hook `forecast(..., alpha)` functions of I2 stay as they are: they are a plugin
+covariance) and `FittedQuantileVAR` (none is estimated), and `bootstrap=` on the panel VAR's `irf` and
+`historical_decomposition` (entities resampled) and on `FittedVAR.conditional_forecast`. Not done: V1 (`variable` ->
+`series`) and P1 (`start` -> `start_params`), which the owner did not approve; `bootstrap=` on
+`FittedEquation.forecast`, decided against (its `errors="bootstrap"` is the residual kind for the shocks; see the
+bootstrap design note, section 10). The three variance-hook `forecast(..., alpha)` functions of I2 stay as they are: they are a plugin
 protocol, called positionally with the size, and are listed in the test's `ALLOWED`. The enforcement test is on.
 The text below is the proposal as reviewed. It audits
 the public API as it is on `integrate/followups` (after the bootstrap rollout) and proposes one name for each concept,

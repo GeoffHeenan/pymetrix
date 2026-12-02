@@ -1649,6 +1649,13 @@ add_topic("bootstrap-bands", "Bootstrap bands and intervals", """
     coefficients can be bootstrapped by pairs (whole observations, robust to heteroskedasticity), residual, wild or
     block draws. Because each draw is estimated again with its own standard errors, studentized (bootstrap-t) intervals
     are offered too, and are often the most accurate.
+
+    A panel VAR is bootstrapped by its entities: whole entities are drawn with replacement and the panel VAR is
+    estimated again on each draw, which keeps each entity's dependence over time and any heteroskedasticity across
+    entities. A VAR's conditional forecast with a bootstrap draws one path meeting the conditions under each
+    re-estimated VAR, so its intervals include the coefficients' uncertainty as well as the shocks'. A single
+    equation's dynamic forecast with resampled errors (errors="bootstrap") is the residual bootstrap of its shocks
+    only; its coefficients' uncertainty comes from their normal approximation.
     """, ("Kilian, L. (1998). Small-sample confidence intervals for impulse response functions. Review of Economics and Statistics 80(2), 218-230. doi:10.1162/003465398557465",
           "Gonçalves, S. and Kilian, L. (2004). Bootstrapping autoregressions with conditional heteroskedasticity of unknown form. Journal of Econometrics 123(1), 89-120. doi:10.1016/j.jeconom.2003.10.030",
           "Brüggemann, R., Jentsch, C. and Trenkler, C. (2016). Inference in VARs with conditional heteroskedasticity of unknown form. Journal of Econometrics 191(1), 69-85. doi:10.1016/j.jeconom.2015.10.004",
@@ -2215,6 +2222,10 @@ add_topic("panel-var", "Panel VARs", """
     A historical decomposition is entity by entity: each entity's data split into the shocks' contributions and a
     baseline from its first observations and its fixed effect (its mean of the data less the lags' effect). The
     window shows one entity at a time; the dialog's Entity, or hd.select(entity), picks it.
+
+    Bands for responses and historical decompositions come from draws of the coefficients from their estimated
+    (clustered) distribution, with the residual covariance held at its estimate; bootstrap="pairs" instead resamples
+    whole entities and estimates the panel VAR again on each draw, each with its own residual covariance.
     """, ("Abrigo, M. R. M. and Love, I. (2016). Estimation of panel vector autoregression in Stata. Stata Journal 16(3), 778-804. doi:10.1177/1536867x1601600314",
           "Arellano, M. and Bover, O. (1995). Another look at the instrumental variable estimation of error-components models. Journal of Econometrics 68(1), 29-51. doi:10.1016/0304-4076(94)01642-d",
           "Holtz-Eakin, D., Newey, W. and Rosen, H. S. (1988). Estimating vector autoregressions with panel data. Econometrica 56(6), 1371-1395. doi:10.2307/1913103",

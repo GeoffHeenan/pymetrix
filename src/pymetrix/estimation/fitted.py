@@ -285,8 +285,9 @@ class FittedEquation(BackendResult):
         shocks only, as statsmodels' ``AutoReg`` and ``ARIMA`` give). Otherwise (a transformed left-hand side such
         as ``dlog(c)``, a nonlinear function of a lag, explicit form) they come from a stochastic simulation of the
         equation as a one-equation model (``Model.solve(draws=...)``): ``draws`` paths (1,000 unless given), errors
-        drawn ``"normal"`` or ``"bootstrap"`` (the residuals resampled), and with ``coefficients`` the coefficients
-        drawn once a path; the interval is then the draws' quantiles, the same each time for a ``seed`` (0 unless
+        drawn ``"normal"`` or ``"bootstrap"`` (the residuals resampled: ``pymetrix.bootstrap``'s residual kind, for the
+        shocks only), and with ``coefficients`` the coefficients drawn from their normal approximation once a path (not
+        re-estimated: ``bootstrap(...)`` bootstraps the coefficients); the interval is then the draws' quantiles, the same each time for a ``seed`` (0 unless
         given; ``None`` for fresh draws).
         ``uncertainty`` chooses: ``"auto"`` (analytic where it can be), ``"analytic"`` or ``"simulation"``.
 

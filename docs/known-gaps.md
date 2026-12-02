@@ -247,7 +247,7 @@ blocking you, say so: that is how priorities get set.
 - **Historical decompositions** are for VARs, Bayesian VARs, VECMs, panel VARs, proxy SVARs, BVAR-SVs and MS-VARs (not
   quantile VARs or DSGE-VARs, below and above); bands come from a Bayesian VAR's or BVAR-SV's posterior draws, a
   sign-identified set, a panel VAR's coefficient draws (with the residual covariance held at its estimate, as its
-  impulse-response bands do), a proxy SVAR's moving-block bootstrap, an MS-VAR's draws from its estimates'
+  impulse-response bands do; or, with `bootstrap="pairs"`, from re-estimates on resampled entities), a proxy SVAR's moving-block bootstrap, an MS-VAR's draws from its estimates'
   asymptotic distribution or a point-identified VAR's bootstrap (parametric by default, as its responses' bands;
   residual, wild, block or pairs with `bootstrap=`); a VECM's have no bands. A panel VAR's are
   entity by entity (the result window shows one entity, chosen in the dialog or by `hd.select(entity)`, not with a
@@ -454,12 +454,16 @@ an audit of the nowcasting workflow against central-bank practice):
 - **Bootstrap bands** (`bootstrap=Bootstrap(...)`, [design note](design/bootstrap.md)) are for least-squares and
   restricted VARs (`irf`, `girf`, `fevd`, `historical_decomposition`), VECMs (`irf` only: a VECM's variance and
   historical decompositions have no bands), local projections (`fit(..., bootstrap=)`) and single equations
-  (`fit.bootstrap(...)`). MS-VARs (still drawn from the estimates' asymptotic distribution), proxy SVARs (their own
-  moving-block bootstrap), panel and Bayesian VARs do not take it yet. A local projection's bootstrap is fixed-design
+  (`fit.bootstrap(...)`), panel VARs (`irf` and `historical_decomposition`: `"pairs"` only, whole entities resampled,
+  and only with as many instrument lags as lags, since the bootstrap rebuilds each entity from the rows the fit kept)
+  and a VAR's `conditional_forecast` (one conditioned path per re-estimated VAR; percentile intervals). MS-VARs (still
+  drawn from the estimates' asymptotic distribution), proxy SVARs (their own moving-block bootstrap) and Bayesian VARs
+  (bands from the posterior) do not take it; nor does a single equation's `forecast`, whose `errors="bootstrap"` is
+  the residual bootstrap of the shocks in its simulation, with the coefficients drawn from their normal approximation
+  (see the bootstrap design note, section 9). The panel VAR and conditional forecast dialogs have no Bootstrap group. A local projection's bootstrap is fixed-design
   (no recursive design from a VAR, as Montiel Olea and Plagborg-Møller's), for a single time series without
   instruments (no panels, no LP-IV); an equation's is for linear OLS without weights, restrictions, absorbed `fe()` or
-  clustered errors (no cluster or wild-cluster bootstrap), and a dynamic forecast's `errors="bootstrap"` remains iid
-  resampling of the residuals. Studentized intervals are for those regressions only (a VAR's responses would need a
+  clustered errors (no cluster or wild-cluster bootstrap). Studentized intervals are for those regressions only (a VAR's responses would need a
   bootstrap inside each draw), and there are no joint (sup-t) bands. In a Monte Carlo on an AR(1) (T = 150) a local
   projection's 90% percentile bands cover 0.85 (wild) and 0.86 (blocks of residuals), but blocks of the data's periods
   (pairs) only 0.80: prefer wild or block there. Kilian's correction adjusts the lag coefficients, not the intercepts, and the

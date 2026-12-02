@@ -2497,7 +2497,11 @@ for panels or LP-IV. An equation's `bootstrap(kind, draws=999, seed=0, alpha=0.0
 or blocks of rows with `block_length`), residual, wild or block; each draw is re-estimated with the fit's own standard
 errors, which the bootstrap-t uses. In the app: the local-projection dialog's Bootstrap group, and **Estimate →
 Bootstrap intervals…** (or Next ▸ Bootstrap intervals… after an equation). `forecast(..., errors="bootstrap")` still
-resamples the residuals in a dynamic forecast's simulation, as before. The old `pymetrix.simulation.Bootstrap`
+resamples the residuals in a dynamic forecast's simulation, as before (the residual kind, for the shocks only; it has
+no `bootstrap=`, for the reasons in the bootstrap design note's section 10). A panel VAR's `irf(..., bootstrap="pairs")`
+and `historical_decomposition(..., bootstrap="pairs")` resample whole entities and re-estimate; a VAR's
+`conditional_forecast(..., bootstrap=Bootstrap(...))` draws one conditioned path under each re-estimated VAR, so its
+intervals include parameter uncertainty. The old `pymetrix.simulation.Bootstrap`
 (with `reps`) is deprecated: it warns and gives `pymetrix.Bootstrap` with `reps` as `draws`.
 
 ## More unit-root tests
