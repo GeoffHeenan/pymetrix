@@ -37,7 +37,10 @@ def test_every_method_meets_the_totals(economy, method):
         assert str(fit.series.index[-1]) == "2024Q3"  # extrapolated with the indicator
 
 
-@pytest.mark.reference("TemporalDisaggregation", ref="statsmodels GLS", what="the GLS step and rho", tol="0.1")
+@pytest.mark.reference("TemporalDisaggregation",
+                       ref="statsmodels GLS at a fixed rho",
+                       what="GLS-step coefficients and standard errors",
+                       tol="default")
 def test_chow_lin_estimates_and_its_gls_step(economy):
     sm = pytest.importorskip("statsmodels.api")
     annual, quarterly, _ = economy

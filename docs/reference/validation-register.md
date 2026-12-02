@@ -140,7 +140,7 @@ Each row is one test that checks an estimator or function against something outs
 | `minimum_distance` | closed form (GLS in the linear case) | estimates and standard errors | 1e-8 (s.e. 1e-6) | `tests/test_gmm_flavours.py::test_minimum_distance_in_the_linear_case_is_gls` |  |
 | `Minnesota` | closed form (a loose prior gives least squares) | posterior mean | 1e-6 | `tests/test_bvar.py::test_loose_prior_gives_least_squares` |  |
 | `Minnesota` | closed form (a tight prior gives the prior mean) | posterior mean | 1e-4 | `tests/test_bvar.py::test_tight_prior_gives_the_prior_mean` |  |
-| `mixed_logit` | xlogit (recorded) | coefficients and log likelihood | 1e-5 | `tests/test_mixed_logit.py::test_against_xlogit` |  |
+| `mixed_logit` | xlogit 0.2.7 (recorded) | coefficients and log likelihood | 1e-5 | `tests/test_mixed_logit.py::test_against_xlogit` |  |
 | `mixed_logit` | hand calculation | conditional means and effects | 1e-12 | `tests/test_mixed_logit.py::test_conditional_means_and_effects_by_hand` |  |
 | `MixedFrequencyBVAR` | the pymetrix Minnesota BVAR on monthly data (a special case) | posterior means | 0.05 | `tests/test_mfbvar.py::test_monthly_only_is_the_bvar` |  |
 | `MixedFrequencyBVAR` | closed form (the conditional normal) | mean and covariance of the draws | 0.15 | `tests/test_mfbvar.py::test_the_simulation_smoother_draws_the_conditional_normal` |  |
@@ -247,7 +247,7 @@ Each row is one test that checks an estimator or function against something outs
 | `TARCH` | arch arch_model (wrapped) | parameters and standard errors | default | `tests/test_arch.py::test_arch_backed_models_match_arch` | arch |
 | `TargetedPredictors` | none | select_predictors followed by a factor model: checked only against the two run directly (tests/test_nowcast_targeted.py::test_the_model_is_fitted_on_the_kept_series) |  |  |  |
 | `tcode_transform` | the FRED-MD transformation formulas | transformed series | 1e-12 | `tests/test_tcodes.py::test_each_code_matches_its_formula` |  |
-| `TemporalDisaggregation` | statsmodels GLS | the GLS step and rho | 0.1 | `tests/test_disaggregation.py::test_chow_lin_estimates_and_its_gls_step` |  |
+| `TemporalDisaggregation` | statsmodels GLS at a fixed rho | GLS-step coefficients and standard errors | default | `tests/test_disaggregation.py::test_chow_lin_estimates_and_its_gls_step` |  |
 | `TemporalDisaggregation` | closed form (a proportional indicator) | the disaggregated series | 1e-9 | `tests/test_disaggregation.py::test_denton_recovers_a_series_proportional_to_its_indicator` |  |
 | `terasvirta` | statsmodels OLS auxiliary regressions | statistics and p-values | 1e-9 | `tests/test_threshold_ar.py::test_linearity_tests` |  |
 | `Theta` | statsmodels ThetaModel | forecasts and parameters | default | `tests/test_wrapper_example.py::test_theta_reproduces_statsmodels` |  |
@@ -264,7 +264,7 @@ Each row is one test that checks an estimator or function against something outs
 | `UnobservedComponents` | statsmodels UnobservedComponents | log likelihood and parameters | 1e-8 | `tests/test_diffuse_loglike_convention.py::test_matches_statsmodels_unobserved_components` |  |
 | `VAR` | JMulTi (recorded) | every coefficient and standard error | three printed decimals | `tests/reference/test_reference.py::test_var_against_jmulti` |  |
 | `VAR` | statsmodels VAR | coefficients, standard errors, residual covariance, criteria | default | `tests/test_var.py::test_estimates_match_statsmodels` |  |
-| `varma` | statsmodels VARMAX, and the residual recursion by hand | residuals and log likelihood | 1e-10 | `tests/test_varma.py::test_the_residuals_and_statsmodels` |  |
+| `varma` | the residual recursion by hand; statsmodels VARMAX | residuals and log likelihood; estimates against VARMAX's exact likelihood | 1e-10 (VARMAX 0.04) | `tests/test_varma.py::test_the_residuals_and_statsmodels` |  |
 | `VECM` | statsmodels VECM | alpha, beta, short-run coefficients | default | `tests/test_vecm.py::test_vecm_matches_statsmodels` |  |
 | `weekly_to_monthly` | hand calculation | month-to-date means | 1e-12 | `tests/test_nowcast_weekly.py::test_month_to_date_means_by_hand` |  |
 | `XGBoost` | xgboost (wrapped), fitted directly | predictions | 1e-12 | `tests/test_boosting_learners.py::test_xgboost_is_xgboost` | ml, xgboost |

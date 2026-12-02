@@ -50,7 +50,7 @@ def _ours(x):
 
 
 @pytest.mark.parametrize("panel", ["panel", "cases"])
-@pytest.mark.reference("mixed_logit", ref="xlogit (recorded)", what="coefficients and log likelihood", tol="1e-5")
+@pytest.mark.reference("mixed_logit", ref="xlogit 0.2.7 (recorded)", what="coefficients and log likelihood", tol="1e-5")
 def test_against_xlogit(shop, panel):
     fit = mixed_logit(shop, "chosen", ["mprice", "quality"], random={"mprice": "lognormal", "quality": "normal"},
                       panel="person" if panel == "panel" else None, alternative_constants=True, draws=100)
