@@ -511,10 +511,12 @@ class FittedVECM(BackendResult):
 
     def summary(self) -> Table:
         r = self.results
+        p = self.params  # the vectors' standard errors from params (statsmodels' stderr_beta misplaces them above rank 1)
+        se = dict(zip(p.names, p.se))
         rows, index = [], []
         for i, v in enumerate(self.variables):
             for j in range(self.rank):
-                rows.append(["beta", f"ce{j + 1}", r.beta[i, j], r.stderr_beta[i, j] if i >= self.rank else np.nan])
+                rows.append(["beta", f"ce{j + 1}", r.beta[i, j], se[f"ce{j + 1}: {v}"] if i >= self.rank else np.nan])
                 index.append(v)
         for i, v in enumerate(self.variables):
             for j in range(self.rank):

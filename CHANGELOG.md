@@ -20,6 +20,11 @@
   and the deterministic terms (`"da: const"`), with statsmodels' covariance (the summary's standard errors), then
   the cointegrating vectors' free elements (`"ce1: c"`) with Lütkepohl's (2005, p. 297). A quantile VAR's is each
   equation as estimated (`"b: const"`, `"b: a"`, `"b: a[-1]"`), without a covariance (none is estimated).
+- **A VECM summary's standard errors for the cointegrating vectors at rank 2 or more.** The summary showed
+  statsmodels' `stderr_beta`, which computes the diagonal of Lütkepohl's (2005, p. 297) covariance row by row but
+  reshapes it column by column, so above rank 1 each relation's standard errors were another cell's (and could be a
+  deterministic term's). The summary now shows `params`' standard errors, checked against the formula by hand.
+  Coefficients, alpha's standard errors and every result at rank 1 are unchanged.
 
 ### Nowcasting
 
