@@ -69,18 +69,19 @@ def het(exogenous: Any, policy: Any, backward: Any, backward_init: Callable[...,
     return decorate
 
 
-def blocks_from_source(text: str, name: str = "blocks") -> dict[str, Any]:
+def blocks_from_source(text: str, name: str = "blocks", names: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Run Python text that defines blocks, with its source registered for ``inspect`` (as a file would be), and
     return what it defined: ``ns = blocks_from_source(text); HAModel([ns["household"], ns["firm"]], ...)``. This is
     how blocks typed into a console or kept as text in a project work despite sequence-jacobian reading blocks from
-    their source. The text is run as code: only run text you trust."""
+    their source. ``names``: values the text uses (arrays, say), given to it as globals. The text is run as code:
+    only run text you trust."""
     digest = hashlib.sha256(text.encode()).hexdigest()[:12]
     filename = f"<pymetrix-ha {name} {digest}>"
     lines = [line if line.endswith("\n") else line + "\n" for line in text.splitlines()]
     linecache.cache[filename] = (len(text), None, lines, filename)  # no modification time: never dropped as stale
-    namespace: dict[str, Any] = {"__name__": f"pymetrix_ha_blocks_{digest}"}
+    namespace: dict[str, Any] = {**(names or {}), "__name__": f"pymetrix_ha_blocks_{digest}"}
     exec(compile(text, filename, "exec"), namespace)  # noqa: S102 - the user's own model code, run as asked
-    return {k: v for k, v in namespace.items() if not k.startswith("__")}
+    return {k: v for k, v in namespace.items() if not k.startswith("__") and k not in (names or {})}
 
 
 def leaves(block: Any) -> list[Any]:
