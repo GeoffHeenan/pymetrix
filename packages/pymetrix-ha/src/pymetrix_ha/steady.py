@@ -162,12 +162,14 @@ class HASteadyState:
         for label, mass, vals in [("all", D.ravel(), values.ravel())] + [
                 (f"income state {k + 1}", D[k].ravel() / D[k].sum(), values[k].ravel()) for k in range(D.shape[0])]:
             order = np.argsort(vals, kind="stable")
-            cdf = np.cumsum(mass[order]) / mass.sum()
-            lines.append(Line(pd.Series(cdf, index=pd.Index(vals[order], name="wealth")), label,
+            cdf = pd.Series(np.cumsum(mass[order]) / mass.sum(), index=pd.Index(vals[order], name="wealth"))
+            cdf = cdf.groupby(level=0, sort=False).last()  # one point per wealth level (grid points can repeat), so the data exports
+            lines.append(Line(cdf, label,
                               width=2.4 if label == "all" else 1.2, step=True))
         curve = self.lorenz(name)
-        lorenz_panel = Panel((Line(pd.Series(curve["wealth"].to_numpy(), index=pd.Index(curve["households"].to_numpy(), name="households")),
-                                   "Lorenz curve"),
+        lorenz = pd.Series(curve["wealth"].to_numpy(), index=pd.Index(curve["households"].to_numpy(), name="households"))
+        lorenz = lorenz.groupby(level=0, sort=False).last()  # points with no households repeat the share: keep one
+        lorenz_panel = Panel((Line(lorenz, "Lorenz curve"),
                               Line(pd.Series([0.0, 1.0], index=pd.Index([0.0, 1.0], name="households")), "equality", style="--",
                                    color="#888888")),
                              title="Lorenz curve of wealth", xlabel="share of households", ylabel="share of wealth")

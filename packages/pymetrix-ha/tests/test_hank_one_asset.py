@@ -183,6 +183,7 @@ def test_the_distribution_summary_is_the_distributions(ss):
 def test_the_steady_state_figures_draw(ss):
     fig = ss.plot()
     assert len(fig.panels) == 2
+    assert fig.data().index.is_unique  # one point per wealth level and household share, so the graph's data exports
     assert len(ss.policy_plot("c").panels[0].layers) == 3  # one line per income state
     with pytest.raises(SpecificationError, match="no policy"):
         ss.policy_plot("x")

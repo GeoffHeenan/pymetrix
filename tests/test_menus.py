@@ -103,7 +103,7 @@ def test_the_notebook_lists_commands_in_the_same_order():
 
 
 def test_model_follows_the_workflow_and_vars_put_estimation_first():
-    infos = [i for i in COMMANDS.values() if i.menu]
+    infos = [i for i in COMMANDS.values() if i.menu and i.cls.__module__.split(".")[0] == "pymetrix"]  # plugins add their own
     model = menu_entries("Model", infos)
     top = [e.label for e in model if e.kind != "separator"]
     assert top == ["Model editor…", "Define equation…", "Template model…", "Import", "Export model…", "Check model…",
