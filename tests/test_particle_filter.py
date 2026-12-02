@@ -56,7 +56,7 @@ def test_first_order_converges_to_the_kalman_likelihood(nk):
     assert guided.std(ddof=1) < spread[4000]  # the guided proposal with 1000 particles beats the bootstrap with 4000 here
 
 
-@pytest.mark.reference("particle_filter", ref="the Kalman filter", what="filtered means", tol="Monte Carlo error")
+@pytest.mark.reference("particle_filter", ref="the Kalman filter", what="filtered means", tol="0.15 s.d.")
 def test_first_order_filtered_means_match_kalman(nk):
     from pymetrix.statespace import kalman_filter
 

@@ -22,7 +22,7 @@ def _nk(phi=1.5):
 
 
 @pytest.mark.reference("PerfectForesight", ref="closed form (the analytic forward solution)",
-                       what="solved path", tol="default")
+                       what="solved path", tol="1e-10")
 def test_perfect_foresight_matches_the_analytic_forward_solution():
     z = np.zeros(20)
     z[10] = 1.0

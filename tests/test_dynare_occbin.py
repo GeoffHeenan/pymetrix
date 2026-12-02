@@ -27,7 +27,7 @@ def _same(frame, key):  # Dynare's paths start in period 1, after the steady sta
     assert np.allclose(frame[REFERENCE["variables"]].to_numpy(), expected, atol=1e-9), key
 
 
-@pytest.mark.reference("occbin", ref="Dynare OccBin (recorded)", what="simulated paths", tol="1e-8")
+@pytest.mark.reference("occbin", ref="Dynare OccBin (recorded)", what="simulated paths", tol="1e-9")
 def test_surprises_equal_dynare_occbin(nk_zlb):
     path = occbin(nk_zlb, SHOCKS, periods=20)
     _same(path.deviations, "occbin_surprise")
@@ -35,7 +35,7 @@ def test_surprises_equal_dynare_occbin(nk_zlb):
     assert not path.binding.any().any()  # as surprises the rate never reaches the floor
 
 
-@pytest.mark.reference("occbin", ref="Dynare perfect_foresight (recorded)", what="simulated paths", tol="1e-8")
+@pytest.mark.reference("occbin", ref="Dynare perfect_foresight (recorded)", what="simulated paths", tol="1e-9")
 def test_anticipated_shocks_equal_dynare_perfect_foresight(nk_zlb):
     """The demo's zero-lower-bound episode: with the shocks known in advance the floor binds in periods 1-3, and the
     path without it (dashed in the graph) is Dynare's perfect-foresight path of the model without the floor, which

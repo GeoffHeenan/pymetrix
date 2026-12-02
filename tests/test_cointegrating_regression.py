@@ -105,8 +105,10 @@ def test_dols_with_given_leads_and_lags(system):
     assert given.se == pytest.approx(ref.std_errors.to_numpy()[:3], abs=1e-10)
 
 
-@pytest.mark.reference("gregory_hansen", ref="statsmodels OLS and ADF at each break date",
-                       what="statistics and break dates", tol="1e-10")
+@pytest.mark.reference("gregory_hansen",
+                       ref="statsmodels adfuller on the residuals at the break chosen; recovery of the break date",
+                       what="ADF statistic and break date",
+                       tol="1e-10")
 def test_gregory_hansen():
     from statsmodels.tsa.stattools import adfuller
 

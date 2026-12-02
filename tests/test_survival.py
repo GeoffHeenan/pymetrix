@@ -83,7 +83,7 @@ def test_freireich_published_and_statsmodels(trial):
 
 
 @pytest.mark.reference("cox_ph", ref="published and statsmodels PHReg",
-                       what="coefficients and standard errors", tol="5e-4")
+                       what="coefficients and standard errors", tol="5e-4 (published), 1e-12 (statsmodels)")
 def test_cox_published_and_statsmodels(trial):
     from statsmodels.duration.hazard_regression import PHReg
 

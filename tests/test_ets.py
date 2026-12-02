@@ -33,7 +33,7 @@ def _params(fit):
 
 
 @pytest.mark.reference("ExponentialSmoothing", ref="hand recursion and the textbook variance",
-                       what="level, forecasts and forecast variances", tol="default")
+                       what="level, forecasts and forecast variances", tol="1e-9")
 def test_simple_smoothing_is_the_level_recursion_with_the_textbook_variance(macro):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

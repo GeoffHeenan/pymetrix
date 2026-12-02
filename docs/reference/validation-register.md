@@ -52,7 +52,7 @@ Each row is one test that checks an estimator or function against something outs
 | `conditional_logit` | statsmodels ConditionalLogit | coefficients and standard errors | 1e-6 | `tests/test_conditional_logit.py::test_panel_against_statsmodels` |  |
 | `conformal` | MAPIE | intervals | 1e-10 | `tests/test_conformal.py::test_against_mapie` | ml; test only: mapie |
 | `conformal` | hand calculation | intervals | 1e-12 | `tests/test_conformal.py::test_split_conformal_by_hand` |  |
-| `cox_ph` | published and statsmodels PHReg | coefficients and standard errors | 5e-4 | `tests/test_survival.py::test_cox_published_and_statsmodels` |  |
+| `cox_ph` | published and statsmodels PHReg | coefficients and standard errors | 5e-4 (published), 1e-12 (statsmodels) | `tests/test_survival.py::test_cox_published_and_statsmodels` |  |
 | `cox_ph` | statsmodels PHReg, SurvfuncRight | estimates with entry times, strata and clusters | 1e-12 | `tests/test_survival.py::test_entry_strata_and_clusters_against_statsmodels` |  |
 | `cox_survival_curves` | statsmodels PHReg baseline cumulative hazard (Breslow) | baseline hazard and survival curves | 1e-12 | `tests/test_survival_completion.py::test_cox_curves_baseline_is_statsmodels_breslow_hazard` |  |
 | `cox_test` | statsmodels compare_j_test, compare_cox | statistics and p-values | 1e-10 (p 1e-8) | `tests/test_regression_extras.py::test_non_nested_against_statsmodels` |  |
@@ -77,7 +77,7 @@ Each row is one test that checks an estimator or function against something outs
 | `Equation` | statsmodels OLS | coefficients, standard errors, R-squared, AIC | default | `tests/test_estimation.py::test_ols_matches_statsmodels` |  |
 | `event_study` | recovery from simulation (the policy_panel example, true effect 2) | leads near zero, lags near the true effect | 3 s.e. | `tests/test_treatment.py::test_the_policy_panel_and_its_event_study` |  |
 | `ExponentialSmoothing` | hand recursion | damped-trend forecasts | 1e-8 | `tests/test_ets.py::test_damped_trend_forecasts_by_hand` |  |
-| `ExponentialSmoothing` | hand recursion and the textbook variance | level, forecasts and forecast variances | default | `tests/test_ets.py::test_simple_smoothing_is_the_level_recursion_with_the_textbook_variance` |  |
+| `ExponentialSmoothing` | hand recursion and the textbook variance | level, forecasts and forecast variances | 1e-9 | `tests/test_ets.py::test_simple_smoothing_is_the_level_recursion_with_the_textbook_variance` |  |
 | `FactorModel` | R factanal (recorded) | loadings and uniquenesses | 1e-7 | `tests/test_factor_model.py::test_factanal` |  |
 | `FamaMacBeth` | linearmodels RandomEffects, BetweenOLS, FirstDifferenceOLS, FamaMacBeth (wrapped) | coefficients and standard errors | default | `tests/test_linearmodels.py::test_panel_estimators_match_linearmodels` | panel |
 | `favar` | hand calculation (principal components and a VAR by least squares) | factors, loadings and responses | 1e-10 | `tests/test_favar.py::test_factors_loadings_and_responses` |  |
@@ -97,10 +97,10 @@ Each row is one test that checks an estimator or function against something outs
 | `GMM` | linearmodels IVGMM | two-step coefficients, standard errors, J statistic | 1e-8 (s.e. 1e-6) | `tests/test_gmm.py::test_two_step_gmm_matches_linearmodels` | panel |
 | `gph` | hand regression on the log periodogram, and recovery | d estimates | 1e-10 | `tests/test_spectral.py::test_gph_and_local_whittle` |  |
 | `GradientBoosting` | scikit-learn (wrapped), fitted directly | predictions under every setting | 1e-9 | `tests/test_sklearn_plugin.py::test_every_learner_setting_reaches_scikit_learn` | ml |
-| `gregory_hansen` | statsmodels OLS and ADF at each break date | statistics and break dates | 1e-10 | `tests/test_cointegrating_regression.py::test_gregory_hansen` | arch |
+| `gregory_hansen` | statsmodels adfuller on the residuals at the break chosen; recovery of the break date | ADF statistic and break date | 1e-10 | `tests/test_cointegrating_regression.py::test_gregory_hansen` | arch |
 | `growth_at_risk` | statsmodels QuantReg | quantile projections | 1e-6 | `tests/test_growth_at_risk.py::test_the_projections_against_quantreg_and_by_construction` |  |
 | `Hamilton` | statsmodels OLS of y(t+h) on its lags | cycle | default | `tests/test_filters.py::test_hamilton_is_a_regression` |  |
-| `hausman_mcfadden` | statsmodels MNLogit on the restricted choice set, and the statistic by hand | statistic and p-value | 1e-5 | `tests/test_iia_hausman.py::test_dropping_air_against_statsmodels` |  |
+| `hausman_mcfadden` | statsmodels MNLogit on the restricted choice set, and spec_hausman | restricted coefficients, standard errors and the statistic | 1e-6 | `tests/test_iia_hausman.py::test_dropping_air_against_statsmodels` |  |
 | `Heckman` | recovery from simulation | ML coefficients, rho and sigma near the true values | 0.08 | `tests/test_limited.py::test_heckman_ml_recovers_a_simulated_selection` |  |
 | `Heckman` | published (Wooldridge, MROZ) | two-step coefficients and standard errors | 5e-4 | `tests/test_limited.py::test_heckman_two_step_matches_wooldridge` |  |
 | `HP` | statsmodels hpfilter on expanding samples | one-sided HP trend | 1e-8 | `tests/test_crosschecks.py::test_one_sided_hp_is_the_end_point_of_expanding_two_sided_filters` |  |
@@ -166,8 +166,8 @@ Each row is one test that checks an estimator or function against something outs
 | `nowcast_backtest` | hand calculation | errors and RMSE by horizon | 1e-12 | `tests/test_nowcast_backtest.py::test_rmse_by_horizon_by_hand` |  |
 | `nowcast_refresh` | none | runs nowcasts and news day by day: checked only against those run directly (tests/test_nowcast_refresh.py) |  |  |  |
 | `nowcast_tracking` | hand calculation (the data made monthly as of each day) | tracked nowcasts | exact | `tests/test_nowcast_weekly.py::test_tracking_makes_weekly_data_monthly_each_day` |  |
-| `occbin` | Dynare perfect_foresight (recorded) | simulated paths | 1e-8 | `tests/test_dynare_occbin.py::test_anticipated_shocks_equal_dynare_perfect_foresight` |  |
-| `occbin` | Dynare OccBin (recorded) | simulated paths | 1e-8 | `tests/test_dynare_occbin.py::test_surprises_equal_dynare_occbin` |  |
+| `occbin` | Dynare perfect_foresight (recorded) | simulated paths | 1e-9 | `tests/test_dynare_occbin.py::test_anticipated_shocks_equal_dynare_perfect_foresight` |  |
+| `occbin` | Dynare OccBin (recorded) | simulated paths | 1e-9 | `tests/test_dynare_occbin.py::test_surprises_equal_dynare_occbin` |  |
 | `occbin_filter` | the linear Kalman filter | filtered states and log likelihood | 1e-9 | `tests/test_occbin_filter.py::test_a_constraint_that_never_binds_is_the_linear_filter` |  |
 | `occbin_filter` | statsmodels Kalman filter with the regimes' matrices | filtered states and log likelihood | default | `tests/test_regimes_occbin.py::test_the_occbin_filter_with_regimes_and_correlations_is_statsmodels_given_the_regimes` |  |
 | `OLS` | scipy.optimize.curve_fit | nonlinear least-squares coefficients and standard errors | 1e-6 (s.e. 1e-4) | `tests/test_crosschecks.py::test_nonlinear_least_squares_against_scipy` |  |
@@ -184,15 +184,15 @@ Each row is one test that checks an estimator or function against something outs
 | `OrderedProbit` | statsmodels OrderedModel | coefficients, cut points, standard errors | 1e-4 | `tests/test_limited.py::test_ordered_models_match_statsmodels` |  |
 | `osr` | grid search | optimal coefficients and loss | 3e-3 | `tests/test_policy.py::test_optimal_simple_rules_match_a_grid_search` |  |
 | `partially_linear` | Robinson's estimator by hand, and recovery | coefficients | 1e-12 | `tests/test_nonparametric.py::test_partially_linear` |  |
-| `particle_filter` | the Kalman filter | filtered means | Monte Carlo error | `tests/test_particle_filter.py::test_first_order_filtered_means_match_kalman` |  |
+| `particle_filter` | the Kalman filter | filtered means | 0.15 s.d. | `tests/test_particle_filter.py::test_first_order_filtered_means_match_kalman` |  |
 | `particle_filter` | a grid filter (numerical integration) | filtered means | Monte Carlo error | `tests/test_particle_filter.py::test_nonlinear_measurement_against_a_grid_filter` |  |
 | `PCA` | hand SVD | factors and loadings | 1e-10 | `tests/test_nowcast.py::test_principal_components_by_hand` |  |
 | `PerfectForesight` | Newton period by period on a backward-looking model | solved path | default | `tests/test_forward.py::test_perfect_foresight_equals_newton_on_a_backward_model` |  |
-| `PerfectForesight` | closed form (the analytic forward solution) | solved path | default | `tests/test_forward.py::test_perfect_foresight_matches_the_analytic_forward_solution` |  |
+| `PerfectForesight` | closed form (the analytic forward solution) | solved path | 1e-10 | `tests/test_forward.py::test_perfect_foresight_matches_the_analytic_forward_solution` |  |
 | `periodogram` | scipy.signal periodogram and Welch | periodogram and spectral estimates | 1e-10 | `tests/test_spectral.py::test_the_periodogram_and_spectra` |  |
 | `Poisson` | statsmodels Logit, Probit, Poisson | coefficients, standard errors, log likelihood | 1e-6 | `tests/test_single_equation.py::test_ml_matches_statsmodels` |  |
 | `poisson_autoregression` | the likelihood by hand and recovery from simulation | log likelihood; parameters within 3 s.e. | 1e-10 | `tests/test_count_series.py::test_poisson_autoregression` |  |
-| `pooled_mean_group` | statsmodels OLS by entity and the likelihood by hand | long-run coefficients and log likelihood | 1e-6 | `tests/test_panel_time_series.py::test_the_pooled_mean_group` |  |
+| `pooled_mean_group` | the likelihood by hand; statsmodels OLS for one entity; recovery from simulation | long-run coefficients and log likelihood | 1e-10 (one entity 1e-6) | `tests/test_panel_time_series.py::test_the_pooled_mean_group` |  |
 | `PraisWinsten` | statsmodels GLS with the AR(1) covariance | coefficients and standard errors | 1e-10 (s.e. 1e-8) | `tests/test_regression_extras.py::test_prais_winsten_is_gls` |  |
 | `predictive_margins` | hand calculation (predictions averaged over the sample) | predictive margins, contrasts and standard errors | 1e-10 (s.e. 1e-6) | `tests/test_margins.py::test_profiles_contrasts_and_predictive_margins` |  |
 | `Probit` | statsmodels Logit, Probit, Poisson | coefficients, standard errors, log likelihood | 1e-6 | `tests/test_single_equation.py::test_ml_matches_statsmodels` |  |
@@ -203,9 +203,9 @@ Each row is one test that checks an estimator or function against something outs
 | `RandomEffects` | linearmodels RandomEffects, BetweenOLS, FirstDifferenceOLS, FamaMacBeth (wrapped) | coefficients and standard errors | default | `tests/test_linearmodels.py::test_panel_estimators_match_linearmodels` | panel |
 | `RandomForest` | scikit-learn (wrapped), fitted directly | predictions under every setting | 1e-9 | `tests/test_sklearn_plugin.py::test_every_learner_setting_reaches_scikit_learn` | ml |
 | `rdd` | hand weighted least squares and cross-validation | estimate and bandwidth | 1e-10 | `tests/test_treatment.py::test_rd_is_weighted_least_squares_and_the_bandwidth_minimises_cv` |  |
-| `read_mod` | Dynare 6.0 (recorded), Smets-Wouters 2007 | decision rules | 1e-8 | `tests/test_dynare_sw2007.py::test_the_decision_rules_at_the_published_mode` |  |
+| `read_mod` | Dynare 6.0 (recorded), Smets-Wouters 2007 | decision rules and steady state | 1e-10 (steady state 1e-12) | `tests/test_dynare_sw2007.py::test_the_decision_rules_at_the_published_mode` |  |
 | `reconcile` | hand calculation (pro rata) | balanced values | 1e-12 | `tests/test_disaggregation_extensions.py::test_least_squares_balancing_without_totals_is_pro_rata` |  |
-| `regime_filter` | statsmodels KalmanFilter (time-varying matrices) | filtered states and log likelihood | default | `tests/test_regimes.py::test_the_regime_filter_is_statsmodels_kalman_filter_with_the_time_varying_matrices` |  |
+| `regime_filter` | statsmodels KalmanFilter (time-varying matrices) | filtered states and log likelihood | 1e-8 | `tests/test_regimes.py::test_the_regime_filter_is_statsmodels_kalman_filter_with_the_time_varying_matrices` |  |
 | `revision_analysis` | hand calculation and statsmodels OLS | revision statistics and tests | 1e-12 | `tests/test_nowcast_realtime.py::test_revision_statistics_match_a_hand_computation` |  |
 | `Ridge` | closed form | coefficients | 1e-8 | `tests/test_sklearn_plugin.py::test_ridge_is_its_closed_form` | ml |
 | `RobustLS` | statsmodels RLM | coefficients, scale and standard errors | 1e-8 | `tests/test_robust_regression.py::test_against_statsmodels_rlm` |  |

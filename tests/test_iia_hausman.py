@@ -44,9 +44,9 @@ def _statsmodels_subset(modes, drop, others, case_variables=()):
 
 
 @pytest.mark.reference("hausman_mcfadden",
-                       ref="statsmodels MNLogit on the restricted choice set, and the statistic by hand",
-                       what="statistic and p-value",
-                       tol="1e-5")
+                       ref="statsmodels MNLogit on the restricted choice set, and spec_hausman",
+                       what="restricted coefficients, standard errors and the statistic",
+                       tol="1e-6")
 def test_dropping_air_against_statsmodels(modes):
     """Air is the base: the subset's constants are against bus, so only the attributes are compared."""
     from statsmodels.sandbox.regression.gmm import spec_hausman

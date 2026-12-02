@@ -67,8 +67,10 @@ def _ardl_panel(N=20, T=80, seed=1, theta=2.0):
     return pd.DataFrame(rows, columns=["u", "t", "y", "x"])
 
 
-@pytest.mark.reference("pooled_mean_group", ref="statsmodels OLS by entity and the likelihood by hand",
-                       what="long-run coefficients and log likelihood", tol="1e-6")
+@pytest.mark.reference("pooled_mean_group",
+                       ref="the likelihood by hand; statsmodels OLS for one entity; recovery from simulation",
+                       what="long-run coefficients and log likelihood",
+                       tol="1e-10 (one entity 1e-6)")
 def test_the_pooled_mean_group():
     frame = _ardl_panel()
     data = Dataset.from_frame(frame, entity="u", time="t", freq="Y")

@@ -159,7 +159,7 @@ def _hand_rules(model, ss, shocks, keys_by_period, final_params):
 
 
 @pytest.mark.reference("regime_filter", ref="statsmodels KalmanFilter (time-varying matrices)",
-                       what="filtered states and log likelihood", tol="default")
+                       what="filtered states and log likelihood", tol="1e-8")
 def test_the_regime_filter_is_statsmodels_kalman_filter_with_the_time_varying_matrices():
     from statsmodels.tsa.statespace.mlemodel import MLEModel
 
