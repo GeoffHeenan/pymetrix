@@ -129,6 +129,9 @@ class MakeSurveillanceHeatmap(Command):
     date_format: Annotated[str, Widget("text", advanced=True, help="how dates are written under the cells, e.g. %b %y; empty = as periods")] = ""
     title: Annotated[str, Widget("text", advanced=True, help="the heatmap's title; empty = Surveillance heatmap")] = ""
     name: str = "heatmap"
+    calendar: Annotated[str, Widget("object", source="ReleaseCalendar", advanced=True, empty="fixed publication lags",
+                                    help="with Fill latest: each lower-frequency reading from its actual release day (Release "
+                                         "calendar from a table…); empty = each series' fixed publication lag")] = ""
 
     def validate(self, session: Session) -> list[str]:
         errors = _datasets(session, self.data, self.more_data)
@@ -170,6 +173,13 @@ class MakeSurveillanceHeatmap(Command):
             elif obj.by != "observations":
                 errors.append(f"{self.clusters} clusters series, not dates: cluster by observations for a band")
         errors += [f"no series {n!r} in the data for a band" for n in _names(self.regime_series) if n not in known]
+        if self.calendar:
+            from ..release_calendar import ReleaseCalendar
+
+            if not isinstance(session.objects.get(self.calendar), ReleaseCalendar):
+                errors.append(f"no release calendar named {self.calendar!r}")
+            elif self.fill != "latest":
+                errors.append("a release calendar dates each reading from its release: choose Fill latest, or leave the calendar empty")
         return errors
 
     def _spec(self) -> Any:
@@ -194,8 +204,9 @@ class MakeSurveillanceHeatmap(Command):
         data: Any = [Ref(self.data), Ref(self.more_data)] if self.more_data else Ref(self.data)
         bands: list[Any] = ([Ref(self.clusters)] if self.clusters else []) + _names(self.regime_series)
         regimes = None if not bands else bands[0] if len(bands) == 1 else bands
+        extra = {"calendar": Ref(self.calendar)} if self.calendar else {}  # written only when set: older steps replay unchanged
         return make_call("pymetrix:surveillance_spec.draw", self._spec(), output=self.name, recorded_by=self.command_id, data=data,
-                         span=_span(self.start, self.end), regimes=regimes)
+                         span=_span(self.start, self.end), regimes=regimes, **extra)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)

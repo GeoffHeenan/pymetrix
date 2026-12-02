@@ -191,6 +191,26 @@ def test_mixed_frequencies_on_one_calendar():
         else:  # published 30 days after the quarter ends (late July), the latest known until the next
             assert gy[pd.Period("2011-06", "M")] == q[pd.Period("2011Q1", "Q")]
             assert gy[pd.Period("2011-07", "M")] == gy[pd.Period("2011-09", "M")] == q[pd.Period("2011Q2", "Q")]
+    # a release calendar dates the readings it lists by their release day, the lag the rest, as as_of does
+    from pymetrix import ReleaseCalendar
+
+    calendar = ReleaseCalendar.from_table(pd.DataFrame({"series": ["gy", "gy"], "period": ["2011Q1", "2011Q2"],
+                                                        "date": ["2011-05-20", "2011-08-03"]}))
+    dated = surveillance_heatmap([monthly, quarterly], ["ip", "gy"], "level", fill="latest", calendar=calendar).raw.loc["gy"]
+    assert dated[pd.Period("2011-04", "M")] == q[pd.Period("2010Q4", "Q")]  # Q1 not out until 20 May
+    assert dated[pd.Period("2011-05", "M")] == dated[pd.Period("2011-07", "M")] == q[pd.Period("2011Q1", "Q")]
+    assert dated[pd.Period("2011-08", "M")] == q[pd.Period("2011Q2", "Q")]  # 3 August, not late July
+    assert dated[pd.Period("2011-12", "M")] == gy[pd.Period("2011-12", "M")]  # Q3 is not listed: the 30-day lag
+    for when in ("2011-04-30", "2011-07-31", "2011-08-31"):  # the column for a month holds what as_of that month's end knows
+        known = quarterly.as_of(when, calendar=calendar).frame["gy"].dropna()
+        assert dated[pd.Period(when[:7], "M")] == known.iloc[-1]
+    spec = SurveillanceSpec(["ip", "gy"], "level", fill="latest")
+    assert spec.draw([monthly, quarterly], calendar=calendar).raw.loc["gy"].equals(dated)
+    assert spec.draw([monthly, quarterly], calendar=calendar).provenance.method["release calendar"]
+    with pytest.raises(PyMetrixError, match="fill='latest'"):
+        surveillance_heatmap([monthly, quarterly], ["ip", "gy"], "level", fill="repeat", calendar=calendar)
+    with pytest.raises(PyMetrixError, match="ReleaseCalendar"):
+        surveillance_heatmap([monthly, quarterly], ["ip", "gy"], "level", fill="latest", calendar="calendar")
     # normalised at its own frequency: a 24-month window is 8 quarters for gy
     hm = surveillance_heatmap([monthly, quarterly], ["ip", "gy"], "zscore", window=24, fill="once")
     own = quarterly.eval("movzscore(gy, 8)")

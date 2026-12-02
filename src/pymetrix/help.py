@@ -1346,7 +1346,8 @@ add_topic("surveillance-heatmaps", "Surveillance heatmaps", """
     minus their correlation), with the dendrogram in the window. Quarterly indicators
     beside monthly ones are put on the monthly calendar, repeated through their quarter,
     shown in its last month only, or from the day they are released until the next
-    (their publication lag). K-means clusters of the dates, an MS-VAR's most likely
+    (their publication lag, or, with a Release calendar under Advanced, the day the
+    calendar says each was published, as Data as known on a day… cuts the data). K-means clusters of the dates, an MS-VAR's most likely
     regime or a recession dummy can be drawn as bands of colour above the dates.
 
     The Latest tab is each indicator's latest reading, where it stands, and how that

@@ -42,8 +42,9 @@ group when there are groups).
 Mixed frequencies: give several datasets (``[monthly, quarterly]``) and the ``frequency`` of the calendar (default the
 highest). A series of a lower frequency is shown in each period of its own (``fill="repeat"``), only in its last
 (``"once"``), or from the day it is published, by its ``release_lag``, until the next (``"latest"``: the latest value
-known at each date, as ``as_of`` would cut it); ``window`` then counts periods of the calendar, converted to each
-series' own frequency. A series of a higher frequency is converted down by ``Dataset.to_freq`` (its measure says how).
+known at each date, as ``as_of`` would cut it; with ``calendar=``, a ``ReleaseCalendar``, from the day the calendar
+says it was published, the lag still dating the periods it does not list, as ``as_of(..., calendar=)`` does);
+``window`` then counts periods of the calendar, converted to each series' own frequency. A series of a higher frequency is converted down by ``Dataset.to_freq`` (its measure says how).
 """
 
 from __future__ import annotations
@@ -216,9 +217,10 @@ def _sources(data: Any, series: Sequence[str]) -> dict[str, Any]:
     return out
 
 
-def _onto(s: pd.Series, calendar: pd.PeriodIndex, fill: str, lag: int) -> pd.Series:
+def _onto(s: pd.Series, calendar: pd.PeriodIndex, fill: str, lag: int, published: pd.DatetimeIndex | None = None) -> pd.Series:
     """A lower-frequency series on the calendar: repeated through its period, once in its last, or from the day it
-    is published until the next value."""
+    is published until the next value (``published``: each period's release day, from a release calendar; else the
+    period's end plus ``lag`` days)."""
     own = pd.PeriodIndex(s.index)
     if fill == "repeat":
         keys = calendar.asfreq(own.freq)
@@ -226,6 +228,8 @@ def _onto(s: pd.Series, calendar: pd.PeriodIndex, fill: str, lag: int) -> pd.Ser
     out = pd.Series(np.nan, index=calendar, name=s.name)
     if fill == "once":
         at = own.asfreq(calendar.freq, how="end")
+    elif published is not None:
+        at = pd.PeriodIndex(published, freq=calendar.freq)
     else:
         from .nowcast import _published
 
@@ -237,11 +241,13 @@ def _onto(s: pd.Series, calendar: pd.PeriodIndex, fill: str, lag: int) -> pd.Ser
 
 
 def _aligned(data: Any, series: Sequence[str], frequency: str | None, fill: str, window: int | None, method: str,
-             reference: tuple[Any, Any] | None, gap_filter: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The raw values and their normalised values, every series on one calendar."""
+             reference: tuple[Any, Any] | None, gap_filter: str, releases: Any = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The raw values and their normalised values, every series on one calendar (``releases``: a ReleaseCalendar
+    dating the lower-frequency readings under ``fill="latest"``)."""
     if fill not in _FILLS:
         raise SpecificationError(f"fill is one of {', '.join(_FILLS)}, not {fill!r}")
     sources = _sources(data, series)
+    by_data: dict[int, Any] = {}  # each dataset's calendar, with rows for its series made from others
     freqs = {name: d.frame.index.freq for name, d in sources.items()}
     target = pd.PeriodIndex([], freq=frequency).freq if frequency else max(freqs.values(), key=_per_year)
     raw, normalised = {}, {}
@@ -259,7 +265,12 @@ def _aligned(data: Any, series: Sequence[str], frequency: str | None, fill: str,
             raw[name], normalised[name] = s, z
         else:
             lag = d.variables[name].release_lag if name in d.variables and d.variables[name].release_lag is not None else 0
-            raw[name], normalised[name] = (_onto(x.rename(name), _calendar(x, target), fill, int(lag)) for x in (s, z))
+            published = None
+            if releases is not None and fill == "latest":
+                cal = by_data.setdefault(id(d), releases.for_data(d))
+                if name in set(cal.series):
+                    published = cal.published(name, pd.PeriodIndex(s.index), fallback=int(lag))
+            raw[name], normalised[name] = (_onto(x.rename(name), _calendar(x, target), fill, int(lag), published) for x in (s, z))
     start = min(v.index[0] for v in raw.values() if len(v))
     end = max(v.index[-1] for v in raw.values() if len(v))
     index = pd.period_range(start, end, freq=target)
@@ -372,12 +383,14 @@ class SurveillanceSpec:
         return self.composite
 
     @api("pymetrix:surveillance_spec.draw")
-    def draw(self, data: Any, span: tuple[Any, Any] | None = None, regimes: Any = None) -> SurveillanceHeatmap:
+    def draw(self, data: Any, span: tuple[Any, Any] | None = None, regimes: Any = None, calendar: Any = None) -> SurveillanceHeatmap:
         """The heatmap of ``data`` (a Dataset, or several of different frequencies), showing the periods of ``span``
         (first, last) and then the ``last`` of them; ``regimes`` are drawn as bands of colour above the dates: a
         k-means result (``kmeans(...)``, its clusters by date), a series (a recession dummy, an MS-VAR's most likely
-        regime), the name of a series in the data, or a mapping of band names to any of those (or a list of them)."""
-        return _draw(self, data, span, regimes)
+        regime), the name of a series in the data, or a mapping of band names to any of those (or a list of them).
+        ``calendar``, a ``ReleaseCalendar``, dates the lower-frequency readings by their actual release days under
+        ``fill="latest"`` (instead of each series' fixed publication lag)."""
+        return _draw(self, data, span, regimes, calendar)
 
 
 @dataclass(frozen=True, eq=False)
@@ -666,9 +679,17 @@ def _band_name(item: Any) -> str:
     return "regime"
 
 
-def _draw(spec: SurveillanceSpec, data: Any, span: tuple[Any, Any] | None, regimes: Any) -> SurveillanceHeatmap:
+def _draw(spec: SurveillanceSpec, data: Any, span: tuple[Any, Any] | None, regimes: Any, calendar: Any = None) -> SurveillanceHeatmap:
     names = list(spec.series)
-    raw, z = _aligned(data, names, spec.frequency, spec.fill, spec.window, spec.normalise, spec.reference, spec.gap_filter)
+    if calendar is not None:
+        from .release_calendar import ReleaseCalendar
+
+        if not isinstance(calendar, ReleaseCalendar):
+            raise SpecificationError(f"calendar is a ReleaseCalendar (ReleaseCalendar.from_table(...)), not {type(calendar).__name__}")
+        if spec.fill != "latest":
+            raise SpecificationError("a release calendar dates each reading from the day it was published: it is for "
+                                     "fill='latest' (the latest value known at each date)")
+    raw, z = _aligned(data, names, spec.frequency, spec.fill, spec.window, spec.normalise, spec.reference, spec.gap_filter, calendar)
     worse = _worse(spec.higher_is_worse, names)
     for n in names:
         if not worse[n]:
@@ -746,7 +767,8 @@ def _draw(spec: SurveillanceSpec, data: Any, span: tuple[Any, Any] | None, regim
     first = next(iter(_sources(data, names).values()))
     prov = provenance_for(spec, first, [n for n in names if n in first.names], first.frame.index, raw[shown], [],
                           {"type": "surveillance heatmap", "normalise": spec.normalise, "window": spec.window,
-                           "reference": None if spec.reference is None else [str(x) for x in spec.reference]})
+                           "reference": None if spec.reference is None else [str(x) for x in spec.reference],
+                           **({"release calendar": getattr(calendar, "source", "") or "given"} if calendar is not None else {})})
     return SurveillanceHeatmap(spec, values, raw_shown, latest, history, weights, row_group, kinds, tree, leaves, bands, prov)
 
 
@@ -795,12 +817,14 @@ def surveillance_heatmap(data: Any, series: Sequence[str], normalise: Literal["z
                          order: Literal["given", "group", "cluster"] = "given", frequency: str | None = None,
                          fill: Literal["repeat", "once", "latest"] = "repeat", last: int | None = None, changes: Sequence[int] = (3, 6, 12),
                          span: tuple[Any, Any] | None = None, regimes: Any = None, dendrogram: bool = False, cmap: str = "",
-                         annotate: bool = False, hatch: str = "///", date_format: str = "", title: str = "") -> SurveillanceHeatmap:
+                         annotate: bool = False, hatch: str = "///", date_format: str = "", title: str = "",
+                         calendar: Any = None) -> SurveillanceHeatmap:
     """A surveillance heatmap of ``series`` in ``data`` (a Dataset, or a list of datasets of different frequencies):
     each reading coloured by how unusual it is (``normalise``: "zscore", "robust_zscore", "pctrank", "level" or "gap")
     over a trailing ``window``, every period up to the date (``window=None``) or a ``reference`` span. See
     ``pymetrix.heatmap`` for every option; ``SurveillanceSpec(series, ...).draw(data)`` is the same, with the
-    settings kept to draw again on newer data."""
+    settings kept to draw again on newer data. ``calendar``, a ``ReleaseCalendar``, dates the lower-frequency readings
+    by their release days under ``fill="latest"``, as ``as_of(..., calendar=)`` cuts the data."""
     spec = SurveillanceSpec(series, normalise, window, reference, gap_filter, higher_is_worse, thresholds, groups, composite, order,
                             frequency, fill, last, changes, dendrogram, cmap, annotate, hatch, date_format, title)
-    return _draw(spec, data, span, regimes)
+    return _draw(spec, data, span, regimes, calendar)

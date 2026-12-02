@@ -212,9 +212,9 @@ blocking you, say so: that is how priorities get set.
 
 ## Time series and macro
 
-- **Surveillance heatmaps and k-means:** the heatmap takes time series, not a panel (take one entity first); `"latest"`
-  alignment uses each series' fixed publication lag, not a release calendar (cut the data with `as_of(...,
-  calendar=)` first); a window longer than a series' history leaves it blank rather than shortening the window; the
+- **Surveillance heatmaps and k-means:** the heatmap takes time series, not a panel (take one entity first); a release
+  calendar (`calendar=`) dates only the lower-frequency readings under `fill="latest"` (a series at the heatmap's own
+  frequency is shown in its own period, as before); a window longer than a series' history leaves it blank rather than shortening the window; the
   composite's PCA weights come from the periods where every series is observed; the heatmap is a picture in reports,
   with its tables coloured cell by cell; there is no interactive drill-down from a cell to its series. K-means uses
   Euclidean distances only (no k-medoids, Gaussian mixtures or other linkages), drops or refuses dates with missing

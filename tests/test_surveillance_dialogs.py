@@ -85,6 +85,30 @@ def test_mixed_frequency_and_regime_series_in_the_dialog(tmp_path):
     direct = surveillance_heatmap([s.objects["data"], q], ["gip", "gy"], "zscore", window=24, fill="once", regimes="recession")
     pd.testing.assert_frame_equal(s.objects["hm"].values, direct.values)
     assert list(s.objects["hm"].bands.index) == ["recession"]
+    assert "calendar" not in cmd.to_code()  # written only when set
+
+
+def test_a_release_calendar_in_the_dialog(tmp_path):
+    from pymetrix import ReleaseCalendar
+
+    s = _session(tmp_path)
+    rng = np.random.default_rng(2)
+    q = Dataset.from_frame(pd.DataFrame({"gy": 2 + rng.standard_normal(32)},
+                                        index=pd.period_range("2015Q1", periods=32, freq="Q", name="time")))
+    s.objects["q"] = q
+    s.objects["releases"] = ReleaseCalendar.from_table(pd.DataFrame({"series": ["gy"] * 3, "period": ["2016Q1", "2016Q2", "2016Q3"],
+                                                                     "date": ["2016-05-25", "2016-08-24", "2016-11-23"]}))
+    assert any("Fill latest" in e for e in MakeSurveillanceHeatmap("gip, gy", more_data="q", calendar="releases").validate(s))
+    assert any("no release calendar" in e for e in MakeSurveillanceHeatmap("gip, gy", more_data="q", fill="latest",
+                                                                             calendar="nope").validate(s))
+    cmd = MakeSurveillanceHeatmap("gip, gy", more_data="q", fill="latest", normalise="level", calendar="releases", name="hm")
+    assert cmd.validate(s) == []
+    s.run(cmd)
+    assert "calendar=releases" in cmd.to_code()
+    direct = surveillance_heatmap([s.objects["data"], q], ["gip", "gy"], "level", fill="latest", calendar=s.objects["releases"])
+    pd.testing.assert_frame_equal(s.objects["hm"].raw, direct.raw)
+    assert s.objects["hm"].raw.loc["gy", pd.Period("2016-05", "M")] == q.frame["gy"].loc["2016Q1"]
+    pd.testing.assert_frame_equal(_replayed(s, "hm").raw, direct.raw)
 
 
 def test_refreshing_the_data_redraws_the_heatmap(tmp_path):

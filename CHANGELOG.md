@@ -57,6 +57,10 @@
   `starts`, seeded; dates into regimes or series by their standardised paths; labels, centres (standardised and in
   units, and as a heatmap), within-cluster sums of squares, sizes and silhouettes; the elbow and silhouette by k. The
   same partition and sum of squares as scikit-learn's `KMeans`, and the same silhouette to 1e-10.
+- **The surveillance heatmap takes a release calendar.** `surveillance_heatmap(..., calendar=)` and
+  `SurveillanceSpec.draw(..., calendar=)` (each a new last argument) date the lower-frequency readings under
+  `fill="latest"` by the day a `ReleaseCalendar` says each was published, as `as_of(..., calendar=)` does; the
+  periods it does not list keep the series' publication lag. Refused with any other fill.
 - **The `Heatmap` layer** takes `hatch` (missing cells), `thresholds` (colour by bands), `separators` (lines between
   groups), `date_format` (dates thinned to about twelve labels) and `bands` (regimes above the cells), in the figure,
   its saved form and its matplotlib code.
@@ -71,6 +75,8 @@
   Word reports shade them, HTML reports colour them, and saved results keep them.
 - **How do I… page 19:** make a surveillance heatmap (groups, flips, percentile ranks over a rolling window, the latest
   snapshot, clustered rows and k-means regime bands).
+- **Release calendar on the Surveillance heatmap dialog** (under Advanced, written only when set, so saved steps replay
+  unchanged); it needs Fill latest.
 - **Next ▸ to the nowcasting and policy-change task pages.** A fitted dynamic factor model's Next menu offers How do
   I… Nowcast GDP (page 16); indicator saturation and a transfer function offer How do I… Estimate the effect of a
   policy change (page 17), each below the result's own next steps and opened in the help.
