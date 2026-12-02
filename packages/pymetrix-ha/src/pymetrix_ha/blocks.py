@@ -148,11 +148,24 @@ def find(blocks: Iterable[Any], name: str | Any) -> Any:
     return found[name]
 
 
+def _all_outputs(block: Any) -> list[Any]:
+    """A block's outputs and those of every block inside it: a solved block's own unknowns (``Q`` and ``K`` of a
+    solved production block) are outputs of it, which its inner blocks take as inputs."""
+    out = list(getattr(block, "outputs", []))
+    inner = getattr(block, "blocks", None)
+    if isinstance(inner, (list, tuple)):
+        out += [o for b in inner for o in _all_outputs(b)]
+    if type(block).__name__ == "SolvedBlock":
+        out += _all_outputs(block.block)
+    return out
+
+
 def check_inputs(blocks: Iterable[Any], given: Mapping[str, Any] | Iterable[str]) -> None:
     """Every block input is given (calibrated, an unknown, a shock) or another block's output: raise ``BlockError``
     naming the block and the input otherwise."""
+    blocks = list(blocks)
     singles = [leaf for b in blocks for leaf in leaves(b)]
-    made = {str(o) for leaf in singles for o in leaf.outputs}
+    made = {str(o) for leaf in singles for o in leaf.outputs} | {str(o) for b in blocks for o in _all_outputs(b)}
     known = set(map(str, given)) | made
     for leaf in singles:
         missing = [str(i) for i in leaf.inputs if str(i) not in known]
