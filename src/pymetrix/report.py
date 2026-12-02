@@ -84,6 +84,38 @@ def report_templates() -> list[str]:
     return list(_all_templates())
 
 
+def _fills(t: Table) -> list[list[str | None]] | None:
+    """A table's cell colours by row, aligned with its columns as written (the row labels' column first, uncoloured)."""
+    fills = getattr(t, "fills", None)
+    if not fills:
+        return None
+    lead = [None] if t.index is not None else []
+    return [lead + list(row) for row in fills]
+
+
+def _ink(colour: str) -> str:
+    """Dark grey or white type, whichever reads better on a cell of ``colour`` (as a heatmap writes its values)."""
+    from .figures import _text_colour
+
+    return _text_colour(colour)
+
+
+def _shade_word_cell(cell: Any, colour: str) -> None:
+    """A Word table cell shaded with ``colour`` (hex), its type in the colour that reads on it."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import RGBColor
+
+    shading = OxmlElement("w:shd")
+    shading.set(qn("w:val"), "clear")
+    shading.set(qn("w:color"), "auto")
+    shading.set(qn("w:fill"), colour[1:].upper())
+    cell._tc.get_or_add_tcPr().append(shading)
+    ink = _ink(colour)
+    for run in cell.paragraphs[0].runs:
+        run.font.color.rgb = RGBColor.from_string(ink[1:].upper())
+
+
 @dataclass
 class _Block:
     kind: str  # heading, text, table, figure
@@ -310,9 +342,10 @@ class Report:
             ws.cell(r, 1, t.title).font = Font(bold=True)
             r += 2
         frame = self._frame(t)
+        fills = _fills(t)
         for c, name in enumerate(frame.columns, 1):
             ws.cell(r, c, str(name)).font = Font(bold=True)
-        for values in frame.itertuples(index=False):
+        for i, values in enumerate(frame.itertuples(index=False)):
             r += 1
             for c, v in enumerate(values, 1):
                 if isinstance(v, (float, np.floating)):
@@ -323,6 +356,13 @@ class Report:
                     ws.cell(r, c, int(v))
                 elif v is not None:
                     ws.cell(r, c, str(v))
+                colour = fills[i][c - 1] if fills else None
+                if colour:  # a heatmap's cell: filled with its colour, the type dark or white to read on it
+                    from openpyxl.styles import PatternFill
+
+                    cell = ws.cell(r, c)
+                    cell.fill = PatternFill(fill_type="solid", start_color=colour[1:].upper(), end_color=colour[1:].upper())
+                    cell.font = Font(color=_ink(colour)[1:].upper())
         for note in t.notes:
             r += 1
             ws.cell(r + 1, 1, str(note)).font = Font(italic=True, size=9)
@@ -365,12 +405,16 @@ class Report:
                 table.style = "Light List Accent 1" if "Light List Accent 1" in [s.name for s in doc.styles] else "Table Grid"
                 for c, name in enumerate(frame.columns):
                     table.cell(0, c).text = str(name)
+                fills = _fills(t)
                 for r, values in enumerate(frame.itertuples(index=False), 1):
                     for c, v in enumerate(values):
                         cell = table.cell(r, c)
                         cell.text = _fmt(v, self.digits)
                         if isinstance(v, (int, float, np.number)) and not isinstance(v, bool):
                             cell.paragraphs[0].alignment = 2  # right
+                        colour = fills[r - 1][c] if fills else None
+                        if colour:  # a heatmap's cell: shaded with its colour
+                            _shade_word_cell(cell, colour)
                 for row in table.rows:
                     for cell in row.cells:
                         for run in cell.paragraphs[0].runs:
@@ -421,11 +465,16 @@ class Report:
         from .summary_layout import notes_html
 
         frame = self._frame(t)
+        fills = _fills(t)
         head = "".join(f"<th>{html.escape(str(c))}</th>" for c in frame.columns)
         body = []
-        for values in frame.itertuples(index=False):
-            cells = "".join(f"<td class='n'>{_fmt(v, self.digits)}</td>" if isinstance(v, (int, float, np.number)) and not isinstance(v, bool)
-                            else f"<td>{html.escape(_fmt(v, self.digits))}</td>" for v in values)
+        for i, values in enumerate(frame.itertuples(index=False)):
+            def style(j: int) -> str:
+                colour = fills[i][j] if fills else None
+                return f" style='background:{colour};color:{_ink(colour)}'" if colour else ""
+
+            cells = "".join(f"<td class='n'{style(j)}>{_fmt(v, self.digits)}</td>" if isinstance(v, (int, float, np.number)) and not isinstance(v, bool)
+                            else f"<td{style(j)}>{html.escape(_fmt(v, self.digits))}</td>" for j, v in enumerate(values))
             body.append(f"<tr>{cells}</tr>")
         title = html.escape(caption or t.title)
         notes = f"<div class='note'>{notes_html(t.notes)}</div>" if t.notes else ""  # statistics grouped, as in a notebook

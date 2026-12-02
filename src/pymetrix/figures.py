@@ -191,7 +191,16 @@ class Heatmap:
     (correlations, covariances), for columns that are horizons, lags or dates (responses by horizon), for columns
     that all take values above and below zero (responses by shock, residuals), and for shares
     (no value below zero, and every row, or every column, adding up to the same whole multiple of 1 or of 100:
-    variance decompositions)."""
+    variance decompositions).
+
+    For surveillance charts (indicators down the side, dates across): ``hatch`` draws a hatch pattern (``"///"``) on
+    missing cells, so a gap reads as missing rather than as the colour of zero; ``thresholds`` colours by bands of
+    cut-offs (``(10, 25, 75, 90)`` on percentile ranks: five colours from the colour map) instead of a continuous
+    scale; ``separators`` draws a line under the given rows (counted from the top: ``(3, 7)`` after the third and the
+    seventh), between groups; ``date_format`` writes columns that are dates with that ``strftime`` format ("%Y",
+    "%b %y", or "%YQ%q" for quarters) and labels at most about twelve of them; ``bands`` is a table of regimes drawn as strips of colour above
+    the cells, one row per band (its name the row label), one column per column of ``values`` in the same order, each
+    value a category (cluster 1, 2, ...; 0 and 1 for a recession dummy; missing left blank)."""
 
     values: pd.DataFrame
     label: str = ""  # the colour bar's label
@@ -202,10 +211,20 @@ class Heatmap:
     annotate: bool = True
     fmt: str = "{:.2f}"
     scale: Literal["table", "column", "auto"] = "table"
+    hatch: str = ""  # a hatch pattern drawn on missing cells, e.g. "///"
+    thresholds: tuple[float, ...] = ()  # cut-offs: colour by band instead of a continuous scale
+    separators: tuple[int, ...] = ()  # rows after which a line is drawn (between groups)
+    date_format: str = ""  # strftime format for columns that are dates; labels thinned to about twelve
+    bands: pd.DataFrame | None = None  # regimes drawn above the cells: one row per band, one column per column
 
     def __post_init__(self) -> None:
         if self.scale not in ("table", "column", "auto"):
             raise SpecificationError(f"a heatmap's scale is 'table', 'column' or 'auto', not {self.scale!r}")
+        if list(self.thresholds) != sorted(self.thresholds):
+            raise SpecificationError("a heatmap's thresholds go from the lowest to the highest")
+        if self.bands is not None and self.bands.shape[1] != self.values.shape[1]:
+            raise SpecificationError(f"a heatmap's bands have one column per column of its values ({self.values.shape[1]}), "
+                                     f"not {self.bands.shape[1]}")
 
 
 @dataclass(frozen=True, eq=False)
@@ -2246,7 +2265,8 @@ def _draw_panel(ax: Any, panel: Panel, theme: Theme | None = None, figure: Figur
     if categories is not None:
         _category_ticks(ax, categories, horizontal)
     if panel.title:
-        ax.set_title(panel.title, fontsize=theme.title_size, loc="left")
+        pad = getattr(ax, "pymetrix_title_pad", None)  # above a heatmap's regime bands
+        ax.set_title(panel.title, fontsize=theme.title_size, loc="left", **({"pad": pad} if pad else {}))
     if panel.ylabel and not any(isinstance(layer, Scatter) for layer in panel.layers):
         ax.set_ylabel(panel.ylabel, fontsize=theme.font_size)
     if panel.xlabel and not any(isinstance(layer, Scatter) for layer in panel.layers):
@@ -2424,20 +2444,92 @@ def _cell_text(fmt: str, value: float) -> str:
     return text[1:] if text.startswith("-") and not text.strip("-0.,% ") else text
 
 
+def heatmap_bounds(layer: Heatmap) -> list[float]:
+    """The edges of a thresholded heatmap's colour bands: the scale's ends around the thresholds."""
+    _, lo, hi = _heatmap_scale(layer)
+    cuts = [float(t) for t in layer.thresholds]
+    lo, hi = min(lo, cuts[0]), max(hi, cuts[-1])
+    span = (hi - lo) or 1.0
+    return [lo - 1e-9 * span if lo == cuts[0] else lo, *cuts, hi + 1e-9 * span if hi == cuts[-1] else hi]
+
+
+def column_labels(layer: Heatmap) -> tuple[list[int], list[str]]:
+    """Where a heatmap's columns are labelled and with what: every column, or with ``date_format`` and dates as
+    columns, that format at about twelve of them."""
+    columns = layer.values.columns
+    if layer.date_format and isinstance(columns, (pd.PeriodIndex, pd.DatetimeIndex)):
+        step = max(1, int(np.ceil(len(columns) / 12)))
+        at = list(range(0, len(columns), step))
+        return at, [columns[k].strftime(layer.date_format) for k in at]  # a period's own strftime: %q is its quarter
+    return list(range(len(columns))), [str(c) for c in columns]
+
+
+BAND_COLOURS = ("#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442", "#999999", "#000000")
+
+
+def band_colour(value: float) -> str:
+    """The colour of a regime band's category: 0 light grey (no recession), 1, 2, ... the categorical palette."""
+    if value == 0:
+        return "#E6E6E6"
+    return BAND_COLOURS[(int(round(value)) - 1) % len(BAND_COLOURS)]
+
+
+def _draw_heatmap_bands(ax: Any, layer: Heatmap, theme: Theme) -> None:
+    """Each band a strip of colour above the cells, named on the left."""
+    from matplotlib.colors import to_rgba
+
+    bands = layer.bands
+    assert bands is not None
+    height = 0.055 * len(bands)
+    top = ax.inset_axes([0.0, 1.01, 1.0, height])
+    rgba = np.ones((len(bands), bands.shape[1], 4))
+    rgba[..., 3] = 0.0
+    for i, row in enumerate(bands.to_numpy(float)):
+        for j, value in enumerate(row):
+            if np.isfinite(value):
+                rgba[i, j] = to_rgba(band_colour(value))
+    top.imshow(rgba, aspect="auto", interpolation="nearest")
+    top.grid(False)
+    top.set_xlim(ax.get_xlim())
+    top.set_xticks([])
+    top.set_yticks(range(len(bands)), [str(i) for i in bands.index], fontsize=theme.font_size - 1.5)
+    top.tick_params(length=0)
+    for side in ("top", "right", "bottom", "left"):
+        top.spines[side].set_visible(False)
+    ax.pymetrix_title_pad = 6 + 72 * height * ax.get_position().height * ax.figure.get_figheight() + 4
+
+
 def _draw_heatmap(ax: Any, layer: Heatmap, theme: Theme) -> Any:
     cmap, lo, hi = _heatmap_scale(layer)
     v = layer.values.to_numpy(float)
     by_column = _heatmap_mode(layer) == "column"
     shades = _column_shades(v) if by_column else v  # what is coloured; the cells still show their own values
-    image = ax.imshow(shades, cmap=cmap, vmin=lo, vmax=hi, aspect="auto", interpolation="nearest")
+    if layer.thresholds and not by_column:  # colour by band: one colour of the map for each band of cut-offs
+        from matplotlib import colormaps
+        from matplotlib.colors import BoundaryNorm
+
+        edges = heatmap_bounds(layer)
+        image = ax.imshow(shades, cmap=colormaps[cmap].resampled(len(edges) - 1), norm=BoundaryNorm(edges, len(edges) - 1),
+                          aspect="auto", interpolation="nearest")
+    else:
+        image = ax.imshow(shades, cmap=cmap, vmin=lo, vmax=hi, aspect="auto", interpolation="nearest")
     image.pymetrix_values = v  # the values under the colours, for the readout and a click
-    rows, cols = [str(i) for i in layer.values.index], [str(c) for c in layer.values.columns]
+    rows = [str(i) for i in layer.values.index]
     ax.set_yticks(range(len(rows)), rows)
+    at, cols = column_labels(layer)
     long = max(map(len, cols), default=0) * len(cols) > 60
-    ax.set_xticks(range(len(cols)), cols, rotation=45 if long else 0, ha="right" if long else "center")
+    ax.set_xticks(at, cols, rotation=45 if long else 0, ha="right" if long else "center")
     ax.grid(False)
     ax.spines[["left", "bottom"]].set_visible(False)
     ax.tick_params(length=0)
+    if layer.hatch:  # missing cells hatched, so a gap does not read as the colour of zero
+        from matplotlib.patches import Rectangle
+
+        for i, j in zip(*np.nonzero(~np.isfinite(v))):
+            ax.add_patch(Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, hatch=layer.hatch, edgecolor="#9a9a9a", linewidth=0))
+    for row in layer.separators:
+        if 0 < row < len(rows):
+            ax.axhline(row - 0.5, color="#333333", linewidth=1.2)
     if by_column:  # no one colour bar fits: a note says how the colours were chosen
         ax.set_xlabel(COLUMN_SCALE_NOTE, fontsize=theme.font_size - 0.5, style="italic", color="#555555")
     else:
@@ -2445,6 +2537,8 @@ def _draw_heatmap(ax: Any, layer: Heatmap, theme: Theme) -> Any:
         bar.ax.tick_params(labelsize=theme.font_size - 1)
         if layer.label:
             bar.set_label(layer.label, fontsize=theme.font_size)
+    if layer.bands is not None and len(layer.bands):
+        _draw_heatmap_bands(ax, layer, theme)
     if layer.annotate and v.size <= 400:
         for i in range(v.shape[0]):
             for j in range(v.shape[1]):

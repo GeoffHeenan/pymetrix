@@ -1852,6 +1852,35 @@ def _register_realtime() -> None:
 _register_realtime()
 
 
+def _register_surveillance() -> None:
+    """Surveillance heatmaps and k-means clusters (pymetrix.heatmap, pymetrix.clusters)."""
+    from .clusters import KMeansChoice, KMeansClusters
+    from .heatmap import SurveillanceHeatmap
+
+    @register_view(SurveillanceHeatmap)
+    def _(obj: SurveillanceHeatmap) -> list[Section]:
+        out: list[Section] = [*_figure(obj.plot), ("Latest", obj.latest_table()), *[("Latest heatmap", f) for _, f in _figure(obj.latest_plot)],
+                              ("Normalised", obj.table()), ("Readings", obj.raw_table())]
+        if obj.spec.composite_rule != "none":
+            out.append(("Composite weights", obj.weights_table()))
+        if obj.linkage is not None:
+            out += [("Dendrogram", f) for _, f in _figure(obj.dendrogram)]
+        return [*out, *_provenance(obj)]
+
+    @register_view(KMeansClusters)
+    def _(obj: KMeansClusters) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), *[("Centres", f) for _, f in _figure(obj.centroid_plot)],
+                ("Clusters", obj.labels_table()),
+                ("Centres in units", _frame_table(obj.centres, "Each cluster's centre in the series' own units")), *_provenance(obj)]
+
+    @register_view(KMeansChoice)
+    def _(obj: KMeansChoice) -> list[Section]:
+        return [("Summary", obj.table()), *_figure(obj.plot)]
+
+
+_register_surveillance()
+
+
 # -- plain results of recorded calls (1 November 2026 dialogs: bond measures, Merton at a point, copula portfolio
 # VaR): a dict of numbers as a table of its entries, a tuple of arrays as one table per item ----------------
 

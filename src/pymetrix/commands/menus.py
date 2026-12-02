@@ -27,7 +27,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
     "Data": [
         "PlotSeries", SPREADSHEET, SEPARATOR,
         "SelectSeries", "GenerateSeries", "DeriveSeries", "DeriveEach", "AddToDataset", SEPARATOR,
-        "CheckData", ("Sample", ["SetSample", "NewSample"]), ("Statistics", ["DescriptiveStatistics", "Correlations"]), SEPARATOR,
+        "CheckData", ("Sample", ["SetSample", "NewSample"]), ("Statistics", ["DescriptiveStatistics", "Correlations", "MakeSurveillanceHeatmap"]), SEPARATOR,
         ("Transform", [("Filter", "Filter (trend and cycle)..."), "SeasonalAdjust", "CalendarRegressors", "ConvertFrequency", "Disaggregate", "Reconcile",
                        "ApplyTransformCodes"]),
         ("Panel", ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities"]),
@@ -44,6 +44,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
                              "ReadVintages", "AnalyseRevisions", "ReleaseCalendarFromTable", SEPARATOR, "CombineNowcasts",
                              "BacktestNowcasts", "TrackNowcast"]),
         ("Factors", ["FitPCA", "FitFactorModel"]),
+        ("Clusters", ["FitKMeans", "ChooseKMeansClusters"]),
         ("Treatment effects", ["DifferenceInDifferences", "FitEventStudy", "FitStaggeredDiD", "BaconDecompose",
                                "RegressionDiscontinuity", "PropensityWeighting", "FitSyntheticControl", "FitSyntheticDiD"]),
         ("Microeconometrics", ["DoubleMachineLearning", "DoubleMLSensitivityAnalysis", "FitCausalForest", "ShiftShareIV", "FitInteractiveFE", "FitConditionalLogit", "FitChoiceLogit", "ClogitMarginalEffects", "ChoiceMargins", "IIATest",

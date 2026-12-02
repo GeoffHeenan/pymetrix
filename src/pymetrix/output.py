@@ -39,6 +39,7 @@ class Table:
     title: str = ""
     notes: Sequence[str] = ()
     index_name: str = ""
+    fills: Sequence[Sequence[str | None]] | None = None  # each body cell's background colour (hex, or None), as a heatmap's
 
     @classmethod
     def from_frame(cls, df: pd.DataFrame, title: str = "", notes: Sequence[str] = ()) -> Table:
