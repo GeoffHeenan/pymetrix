@@ -267,3 +267,43 @@ def test_tracking_a_factor_component_splits_its_news_by_release(data):
     np.testing.assert_allclose(within.sum(axis=1).to_numpy(float), track.contributions()["gc"].to_numpy(float), rtol=0, atol=1e-10)
     figures = track.news[(track.news["component"] == "gc") & track.news["series"].isin(["gr", "gemp"])]
     assert len(figures) and figures["observed"].notna().all()
+
+
+def test_dialogs_replay_their_code_and_lead_on(data):
+    from pymetrix.commands import BacktestNowcasts, COMMANDS, FitBridge, FitComponentBridge, NowcastComponents, Session, TrackNowcast
+    from pymetrix.commands.menus import menu_order
+    from pymetrix.ui.next_steps import steps_for
+
+    q, m = data
+    s = Session()
+    s.objects.update(quarterly=q, monthly=m)
+    for name, formula in (("c_bridge", "gc ~ gr + gemp"), ("i_bridge", "gi ~ gip + pmi"), ("g_bridge", "gg ~ gemp")):
+        s.run(FitBridge(formula, "quarterly", "monthly", name=name))
+    fit = FitComponentBridge("gc: c_bridge; gi: i_bridge; gg: g_bridge", "gc: c; gi: i; gg: g", "quarterly", "monthly",
+                             aggregation="chained", aggregate="gy", correlation="assumed", common=0.2)
+    assert fit.validate(s) == []
+    assert "ComponentBridge(components={'gc': c_bridge, 'gi': i_bridge, 'gg': g_bridge}" in fit.to_code()
+    fitted = s.run(fit)
+    direct = ComponentBridge(_models(), LEVELS, aggregation="chained", correlation=0.2, name="gy").fit(q, m)
+    now = s.run(NowcastComponents("component_bridge", "quarterly", "monthly", coverage=0.8))
+    expected = direct.nowcast_components(q, m, coverage=0.8)
+    pd.testing.assert_series_equal(now.aggregate, expected.aggregate)
+    pd.testing.assert_series_equal(now.se, expected.se)
+    replay = Session()
+    replay.objects.update(quarterly=q, monthly=m, c_bridge=s["c_bridge"], i_bridge=s["i_bridge"], g_bridge=s["g_bridge"])
+    replay.run_code(fit.to_code())
+    assert replay["component_bridge"].nowcast(q, m).equals(fitted.nowcast(q, m))
+    assert FitComponentBridge("gc c_bridge", "gc: c", "quarterly", "monthly").validate(s)[0].startswith("write each component")
+    assert FitComponentBridge("gc: nope", "gc: c", "quarterly", "monthly").validate(s) == ["no model named 'nope'"]
+    assert FitComponentBridge("gc: c_bridge; gi: i_bridge", "gc: c", "quarterly", "monthly").validate(s)[0].startswith("give levels")
+    assert NowcastComponents("quarterly", "quarterly", "monthly").validate(s)[0].startswith("quarterly is not a fitted component bridge")
+    track = TrackNowcast("component_bridge", "gy", "2024Q4", "quarterly", "monthly", step=30, before=60)
+    assert track.validate(s) == [] and s.run(track).components == ("gc", "gi", "gg")
+    backtest = BacktestNowcasts("component_bridge", "gy", "2024Q4", "2024Q4", "quarterly", "monthly", before=30, after=0, step=30)
+    assert backtest.validate(s) == [] and s.run(backtest).component_names == ["gc", "gi", "gg"]
+    paths = {info.cls.__name__: path for info, path in menu_order(list(COMMANDS.values()))}
+    assert paths["FitComponentBridge"] == "Estimate → Mixed frequency → Component bridge (GDPNow style)…"
+    assert paths["NowcastComponents"] == "Estimate → Mixed frequency → Component nowcast…"
+    assert [(label, cls.__name__) for label, cls, _, _ in steps_for(fitted)] == [
+        ("Component nowcast…", "NowcastComponents"), ("Nowcast backtest by release day…", "BacktestNowcasts"),
+        ("Track a nowcast…", "TrackNowcast")]
