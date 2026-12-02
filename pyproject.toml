@@ -101,4 +101,5 @@ only-include = ["src/pymetrix", "src/pymetrix_app", "PYPI.md", "CHANGELOG.md", "
 testpaths = ["tests", "packages/pymetrix-finance/tests", "packages/pymetrix-labbook/tests", "packages/pymetrix-guide/tests", "packages/pymetrix-assistant/tests", "packages/pymetrix-psets/tests", "packages/pymetrix-seasonal/tests", "packages/pymetrix-eviews/tests", "packages/pymetrix-ha/tests"]
 pythonpath = ["src"]
 filterwarnings = ["ignore:.*returns a plain tuple:FutureWarning", "ignore:For consistency across implementations:PendingDeprecationWarning"]
-markers = ["timing: a wall-clock check, with generous slack (best of three runs) so a loaded machine does not fail it"]
+markers = ["timing: a wall-clock check, with generous slack (best of three runs) so a loaded machine does not fail it",
+           "slow: over about 20 seconds; skipped unless --run-slow or PYMETRIX_SLOW=1 (CI runs them nightly)"]

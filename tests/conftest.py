@@ -14,6 +14,27 @@ import pytest  # noqa: E402
 from pymetrix import Dataset  # noqa: E402
 
 
+def pytest_addoption(parser):
+    parser.addoption("--run-slow", action="store_true", default=False,
+                     help="also run the tests marked slow (as does PYMETRIX_SLOW=1); CI runs them nightly")
+
+
+def _run_slow(config) -> bool:
+    return config.getoption("--run-slow", default=False) or os.environ.get("PYMETRIX_SLOW", "") not in ("", "0")
+
+
+def pytest_collection_modifyitems(config, items):
+    """Tests marked ``slow`` (each over about 20 seconds even after trimming) are skipped unless --run-slow or
+    PYMETRIX_SLOW=1 asks for them: the everyday runs stay short, and the nightly CI run (tests.yml, scope "slow")
+    runs them. ``-m slow`` alone selects them but still skips them, so the nightly run passes both."""
+    if _run_slow(config):
+        return
+    skip = pytest.mark.skip(reason="slow: run with --run-slow or PYMETRIX_SLOW=1")
+    for item in items:
+        if item.get_closest_marker("slow") is not None:
+            item.add_marker(skip)
+
+
 def pytest_configure(config):
     """The app's settings (window layout, course folders, recent projects) go to a folder of the test run, not the
     user's own: QSettings("pymetrix", "desktop") takes the default format, set here to INI files in that folder.

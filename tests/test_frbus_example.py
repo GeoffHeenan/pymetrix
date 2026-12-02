@@ -534,6 +534,7 @@ def test_resampled_residuals_give_the_analytic_variance():
 def test_resampled_residuals_seed_scale_zero_and_workers():
     """Reproducible by seed and generator; error_scale multiplies a period's errors; a sample of zeros gives the
     deterministic solution in every draw; workers solve the same draws in other processes."""
+    from _helpers import assert_close_to_rounding
     from pymetrix import random_generator
     from pymetrix.errors import SpecificationError
 
@@ -557,8 +558,9 @@ def test_resampled_residuals_seed_scale_zero_and_workers():
     base = model.solve(data, span).frame.loc["2000Q2":"2001Q4"]
     assert np.max(np.abs(zero.values - base[list(zero.names)].to_numpy()[None])) < 1e-12
     parallel = run(workers=2)
-    assert parallel.info["workers"] == 2 and np.array_equal(parallel.errors, a.errors)
-    np.testing.assert_allclose(parallel.values, a.values, rtol=0, atol=1e-12)
+    assert parallel.info["workers"] == 2
+    assert_close_to_rounding(parallel.errors, a.errors)  # equal but for rounding (macOS)
+    assert_close_to_rounding(parallel.values, a.values)
     for kwargs, message in (({"errors": sample.rename(columns={"y": "w"})}, "not equations solved here"),
                             ({"errors": sample, "shock_sd": {"y": 1.0}}, "scale its columns"),
                             ({"errors": sample.iloc[:1]}, "at least 2 periods"),

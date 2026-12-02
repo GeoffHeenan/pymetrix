@@ -43,6 +43,18 @@
 - **How do I… page 19:** make a surveillance heatmap (groups, flips, percentile ranks over a rolling window, the latest
   snapshot, clustered rows and k-means regime bands).
 
+### Development
+
+- **Slow tests run nightly.** Tests marked `@pytest.mark.slow` (over about 20 seconds after trimming) are skipped
+  unless `--run-slow` or `PYMETRIX_SLOW=1` is given; CI runs them nightly (scope `slow`) and with the `release` scope.
+  Several long tests are cheaper with the same checks (fewer Monte Carlo replications with tolerances in their standard
+  errors, fewer posterior draws or particles where only reproducibility is checked, a coarser exact-posterior grid).
+- **Weekly Windows run.** The Monday scheduled run of the tests workflow now uses the `release` scope, Windows included.
+- **`scripts/oldest_env.py`** builds CI's oldest-supported-versions environment locally (Python 3.11, the pins in
+  `.github/oldest-supported.txt`).
+- **Parallel equals serial to rounding.** Tests comparing `workers=` runs with serial ones use
+  `assert_close_to_rounding` (`tests/_helpers.py`): on macOS they agree only to rounding.
+
 
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)
 

@@ -38,7 +38,9 @@ def ar1_posterior(ar1_fit):
 
 
 def _grid(fit):
-    g = np.linspace(0.2, 1.0, 1601)
+    # 401 points, 0.002 apart (the posterior s.d. is some 0.07): finer than test_smc.py's grid, whose moments and log
+    # density move by under 1e-8 with eight times the points
+    g = np.linspace(0.2, 1.0, 401)
     lp = np.array([fit.log_posterior([v]) for v in g])
     top = lp[np.isfinite(lp)].max()
     w = np.exp(np.where(np.isfinite(lp), lp - top, -np.inf))
