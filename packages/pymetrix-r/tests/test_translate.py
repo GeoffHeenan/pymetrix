@@ -19,7 +19,7 @@ DATA = {name: str(FIXTURES / name) for name in ("wages.csv", "firms.csv", "macro
 COUNTS = {
     "wages.R": {TRANSLATED: 5, NOTE: 18, LEFT: 6, ERROR: 0},
     "firms.R": {TRANSLATED: 3, NOTE: 10, LEFT: 1, ERROR: 0},
-    "macro.R": {TRANSLATED: 5, NOTE: 15, LEFT: 5, ERROR: 0},
+    "macro.R": {TRANSLATED: 4, NOTE: 16, LEFT: 5, ERROR: 0},
 }
 
 

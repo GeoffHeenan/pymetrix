@@ -58,6 +58,7 @@ r = v.irf(periods=12, draws=0)
 # 21: plot(r)
 #   left out: graphs are not translated: their formatting has no one-to-one mapping; in pymetrix: data.plot(...), a result's .plot(), Figure; Data > Plot series in the app
 # 22: f <- fevd(v, n.ahead = 8)
+#   note: pymetrix's shares are percentages (0 to 100), vars' fractions (0 to 1)
 f = v.fevd(periods=8)
 # 23: recent <- window(mts, start = c(2000, 1), end = c(2019, 4))
 #   note: window: a sample of the periods, the rows kept

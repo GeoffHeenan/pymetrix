@@ -1461,6 +1461,7 @@ class Translator:
             for a in node.args:
                 if a.name not in (None, "x", "n.ahead"):
                     raise left(f"fevd()'s option {a.name} is not translated")
+            notes.append("pymetrix's shares are percentages (0 to 100), vars' fractions (0 to 1)")
         out = self.name(name or f"{x.value}_{fn}", fn, notes)
         self.objects[name or out] = out
         ops: list[Any] = [Step(f"pymetrix:fitted_var.{fn}", m.var, out, f"{m.var}.{fn}",
