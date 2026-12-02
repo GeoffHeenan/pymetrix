@@ -237,10 +237,7 @@ blocking you, say so: that is how priorities get set.
   form is slow (a Gibbs run for each trial, minutes on large VARs) and only as precise as Chib's estimate from its
   shorter runs. GLP's published replication results were not reproduced here (their data and code were not
   available offline); the marginal likelihood is checked against the conjugate one and the MCMC against a grid.
-- **A VECM's cointegrating vectors' standard errors at rank 2 or more:** the summary shows statsmodels'
-  `stderr_beta`, which places the diagonal of Lütkepohl's (2005, p. 297) covariance in the wrong cells when there is
-  more than one relation; `fit.params` computes that covariance itself, so its `se` for `"ce1: c"` and the summary's
-  can differ above rank 1 (they agree at rank 1). A quantile VAR's `params` have no covariance.
+- **A quantile VAR's `params` have no covariance** (none is estimated).
 - **The eigenvalue fluctuation test** (`vecm.fluctuation_test`) takes its p-values from a bootstrap, not Hansen and
   Johansen's asymptotic distribution, which could not be made to hold its size here; it costs a few seconds, and its
   power is moderate (54% at 5% for a large fall in adjustment, T = 200).

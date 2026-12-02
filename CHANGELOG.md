@@ -63,6 +63,14 @@
   snapshot, clustered rows and k-means regime bands).
 
 
+### Fixed
+
+- **A VECM's cointegrating vectors' standard errors at rank 2 or more.** `summary()` showed statsmodels'
+  `stderr_beta`, which reshapes the diagonal of Lütkepohl's (2005, p. 297) covariance in the wrong order and so put
+  each standard error in another cell when there is more than one relation. The summary now takes them from the same
+  computation as `params` (its `se` for `"ce1: c"`), so the beta block's "std err" column changes at rank 2 or more;
+  rank 1 is unchanged.
+
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)
 
 ### Changed results

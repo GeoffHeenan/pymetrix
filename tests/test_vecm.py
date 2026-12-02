@@ -172,3 +172,41 @@ def test_params_with_the_covariance(rank, deterministic):
         assert p["ce1: const"] == pytest.approx(ref.det_coef_coint[0, 0])
     if rank == 1:
         assert se["ce1: c"] == pytest.approx(ref.stderr_beta[2, 0])
+
+
+@pytest.mark.parametrize("deterministic", ["co", "ci"])
+def test_summary_beta_std_errors_at_rank_2(deterministic):
+    """At rank 2 the summary's standard errors of the cointegrating vectors are params.se and Lutkepohl's (2005,
+    p. 297) diag of kron(inv(R12 R12')', inv(alpha' Sigma^-1 alpha)) computed by hand, element by element; statsmodels'
+    stderr_beta puts that diagonal in the wrong cells (a Fortran-order reshape of a row-major vec)."""
+    rng = np.random.default_rng(11)
+    T = 300
+    t1, t2 = np.cumsum(rng.normal(size=T)), np.cumsum(rng.normal(size=T))
+    frame = pd.DataFrame({"a": t1 + rng.normal(scale=0.5, size=T), "b": t2 + rng.normal(scale=0.5, size=T),
+                          "c": 0.7 * t1 - 0.4 * t2 + rng.normal(scale=0.5, size=T),
+                          "d": -0.3 * t1 + 1.2 * t2 + rng.normal(scale=0.5, size=T)},
+                         index=pd.period_range("1950Q1", periods=T, freq="Q", name="time"))
+    rank, K = 2, 4
+    fit = VECM(list(frame), lags=1, rank=rank, deterministic=deterministic).fit(Dataset.from_frame(frame))
+    ref = SMVECM(frame.to_numpy(), k_ar_diff=1, coint_rank=rank, deterministic=deterministic).fit()
+    # by hand: concentrate the lagged levels (with any terms inside the relations) on the short-run regressors
+    y1, dx = np.asarray(ref._y_lag1), np.asarray(ref._delta_x)
+    r1 = y1 - y1 @ dx.T @ np.linalg.solve(dx @ dx.T, dx)
+    a_inv = np.linalg.inv(r1[rank:] @ r1[rank:].T)
+    alpha, sigma = np.asarray(ref.alpha), np.asarray(ref.sigma_u)
+    b_inv = np.linalg.inv(alpha.T @ np.linalg.solve(sigma, alpha))
+    by_hand = np.sqrt(np.outer(np.diag(a_inv), np.diag(b_inv)))  # free row a, relation b
+    se = dict(zip(fit.params.names, fit.params.se))
+    frame_out = fit.summary().to_frame()
+    beta = frame_out[frame_out["block"] == "beta"]
+    for i, v in enumerate(list(frame)[rank:]):
+        for b in range(rank):
+            shown = beta.loc[v][beta.loc[v]["relation"] == f"ce{b + 1}"]["std err"].item()
+            assert shown == pytest.approx(se[f"ce{b + 1}: {v}"], rel=1e-10)
+            assert shown == pytest.approx(by_hand[i, b], rel=1e-8)
+    if deterministic == "ci":
+        assert se["ce2: const"] == pytest.approx(by_hand[K - rank, 1], rel=1e-8)
+    # statsmodels' cells disagree with the by-hand ones (the ordering issue this works around)
+    assert not np.allclose(np.asarray(ref.stderr_beta)[rank:], by_hand[: K - rank])
+    for i in range(rank):
+        assert np.isnan(beta.loc[list(frame)[i]]["std err"]).all()

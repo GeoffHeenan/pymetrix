@@ -512,9 +512,11 @@ class FittedVECM(BackendResult):
     def summary(self) -> Table:
         r = self.results
         rows, index = [], []
+        _, _, cov = self._coint_cov()
+        se = np.sqrt(np.real(np.diag(cov))).reshape(-1, self.rank) if self.rank else np.empty((0, 0))  # row a, relation b at a * rank + b
         for i, v in enumerate(self.variables):
             for j in range(self.rank):
-                rows.append(["beta", f"ce{j + 1}", r.beta[i, j], r.stderr_beta[i, j] if i >= self.rank else np.nan])
+                rows.append(["beta", f"ce{j + 1}", r.beta[i, j], se[i - self.rank, j] if i >= self.rank else np.nan])
                 index.append(v)
         for i, v in enumerate(self.variables):
             for j in range(self.rank):
@@ -566,22 +568,35 @@ class FittedVECM(BackendResult):
                 values.append(det[i, d])
                 idx.append((K + dc + gamma.shape[1] + d) * K + i)
         cov = cov_all[np.ix_(idx, idx)]
-        if rank and rank < K + dc:
-            from statsmodels.tsa.vector_ar.vecm import _r_matrices
-
-            beta = np.vstack([np.asarray(r.beta), np.asarray(r.det_coef_coint)])
-            coint = [n.split(".")[0] for n in getattr(model, "_coint_param_names", [])[K * rank::rank]]
-            rows = [*self.variables, *(coint or [f"det{k + 1}" for k in range(dc)])][rank:]
-            _, r1 = _r_matrices(r._delta_y_1_T, r._y_lag1, r._delta_x)
-            r12 = r1[rank:]
-            a_inv = np.linalg.inv(r12 @ r12.T)
-            b_inv = np.linalg.inv(alpha.T @ np.linalg.inv(np.asarray(r.sigma_u)) @ alpha)
-            for a, row in enumerate(rows):  # vec of the free rows' transpose: row a, relation b at a * rank + b
-                for b in range(rank):
-                    names.append(f"ce{b + 1}: {row}")
-                    values.append(beta[rank + a, b])
-            cov = block_diag(cov, np.kron(a_inv.T, b_inv))
+        free, free_values, free_cov = self._coint_cov()
+        names += free
+        values += free_values
+        cov = block_diag(cov, free_cov)
         return point(names, np.real(np.asarray(values, float)), np.real(cov))
+
+    def _coint_cov(self) -> tuple[list[str], list[float], np.ndarray]:
+        """The cointegrating vectors' free elements (the rows below the first ``rank``, then any deterministic terms
+        inside the relations), named ``"ce1: c"``, with Lütkepohl's (2005, p. 297) covariance
+        kron(inv(r12 r12')', inv(alpha' Sigma^-1 alpha)), ordered as vec of the free rows' transpose: row a, relation
+        b at a * rank + b. statsmodels' ``stderr_beta`` (and ``tvalues_beta``, ``pvalues_beta``) reshape that diagonal
+        in Fortran order, which puts it in the wrong cells above rank 1, so ``summary()`` and ``params`` read this."""
+        r, K, rank = self.results, len(self.variables), self.rank
+        dc = np.asarray(r.det_coef_coint).shape[0]
+        if not rank or rank >= K + dc:
+            return [], [], np.zeros((0, 0))
+        from statsmodels.tsa.vector_ar.vecm import _r_matrices
+
+        alpha = np.asarray(r.alpha)
+        beta = np.vstack([np.asarray(r.beta), np.asarray(r.det_coef_coint)])
+        coint = [n.split(".")[0] for n in getattr(getattr(r, "model", None), "_coint_param_names", [])[K * rank::rank]]
+        rows = [*self.variables, *(coint or [f"det{k + 1}" for k in range(dc)])][rank:]
+        _, r1 = _r_matrices(r._delta_y_1_T, r._y_lag1, r._delta_x)
+        r12 = r1[rank:]
+        a_inv = np.linalg.inv(r12 @ r12.T)
+        b_inv = np.linalg.inv(alpha.T @ np.linalg.inv(np.asarray(r.sigma_u)) @ alpha)
+        names = [f"ce{b + 1}: {row}" for row in rows for b in range(rank)]
+        values = [beta[rank + a, b] for a in range(len(rows)) for b in range(rank)]
+        return names, values, np.kron(a_inv.T, b_inv)
 
     def short_run(self) -> Table:
         r = self.results
