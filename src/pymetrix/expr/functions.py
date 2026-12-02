@@ -43,6 +43,19 @@ Expanding windows use every period up to t, within each entity of a panel: ``cum
 be written with fixed lags, so, as the group-wise functions, they work on series (``data.eval``, derived series,
 linear-form regressors) and are refused in models, with no derivative.
 
+Where the current value stands in its window: ``movzscore(x, n)`` is (x[t] - mean) / sd over the trailing window
+(sd with n - 1), ``movrzscore(x, n)`` its robust form, (x[t] - median) / (1.4826 MAD), the median absolute deviation
+scaled to equal the standard deviation of normal data (1 / Φ⁻¹(0.75)); ``movpctrank(x, n)`` the percentile rank of
+x[t] among the n values of its window, itself included, from 100/n (the smallest) to 100 (the largest); and
+``movquantile(x, n, q)`` the q quantile of the window (linear interpolation between order statistics, as pandas'
+``rolling().quantile`` and numpy's default). Ties in ``movpctrank`` share the average of their ranks (pandas'
+``rank(method="average", pct=True)``): with ``less`` values below x[t] and ``equal`` values equal to it (itself
+counted), the rank is 100 (less + (equal + 1) / 2) / n, so a window of n equal values gives 100 (n + 1) / (2n). A
+window with a missing value gives a missing value, as for the other moving functions, and so does a scale of zero (a
+constant window's z-score). ``expzscore(x)``, ``exprzscore(x)`` and ``exppctrank(x)`` are the expanding forms, over
+every period up to t (missing values skipped, as pandas' ``expanding()``): data only, like ``cumavg``. They have no
+derivative.
+
 Derivatives: ``partials`` gives each argument's partial derivative as an expression, or None where none is offered
 (the degrees of freedom of t, chi-squared and F, the shape parameters of gamma and beta, the binomial's n, the
 moving minimum and maximum, the Poisson and binomial quantiles and the expanding windows); differentiating through one of those is refused with a message rather than
@@ -58,10 +71,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .nodes import CENTRED, EXPANDING, MOVING, Call, Expr, Num, add, div, mul, neg, power, sub
+from .nodes import CENTRED, EXPANDING, MOVING, WINDOW_EXTRA, Call, Expr, Num, add, div, mul, neg, power, sub, window_width
 
-__all__ = ["CENTRED", "DISTRIBUTIONS", "EXPANDING", "FUNCTIONS", "MOVING", "SPECIAL", "arity", "expanding", "numeric", "partials",
-           "signature", "window"]
+MAD_SCALE = 1.482602218505602  # 1 / Φ⁻¹(0.75): the MAD of normal data times this is its standard deviation
+STANDING = ("movzscore", "movrzscore", "movpctrank", "movquantile")  # where the current value stands in its window
+
+__all__ = ["CENTRED", "DISTRIBUTIONS", "EXPANDING", "FUNCTIONS", "MAD_SCALE", "MOVING", "SPECIAL", "STANDING", "arity", "expanding",
+           "numeric", "partials", "pctrank", "robust_scale", "signature", "window"]
 
 
 @dataclass(frozen=True)
@@ -110,6 +126,8 @@ def full_args(fn: str, args: Sequence[Any], number: Callable[[float], Any] = flo
 
 def signature(fn: str) -> str:
     """``tcdf(x, df)``, ``normcdf(x, mu = 0, sigma = 1)``: for messages and help."""
+    if fn in WINDOW_EXTRA:
+        return f"{fn}(x, n, q)"
     if fn in MOVING:
         return f"{fn}(x, y, n)" if MOVING[fn] == 2 else f"{fn}(x, n)"
     if fn in EXPANDING:
@@ -225,12 +243,14 @@ def window(fn: str, args: Sequence[Any]) -> Any:
     centred window's from its longest lead down."""
     fn = CENTRED.get(fn, fn)
     k = MOVING[fn]
-    n = len(args) // k
+    n = window_width(fn, len(args))
     arrays = [np.asarray(a.to_numpy(float) if isinstance(a, pd.Series) else a, dtype=float) for a in args]
     stacked = np.stack(np.broadcast_arrays(*arrays))
     x = stacked[:n]
     with np.errstate(all="ignore"):
-        if fn == "movavg":
+        if fn in STANDING:
+            out = _standing(fn, x, stacked[k * n:])
+        elif fn == "movavg":
             out = x.mean(axis=0)
         elif fn == "movsum":
             out = x.sum(axis=0)
@@ -253,6 +273,41 @@ def window(fn: str, args: Sequence[Any]) -> Any:
                 out = sxy / syy
     out = out[()] if out.ndim == 0 else out
     return _keep_series(out, args)
+
+
+def robust_scale(x: np.ndarray, axis: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """The median and the scaled median absolute deviation (``MAD_SCALE`` times the MAD) along ``axis``."""
+    med = np.median(x, axis=axis)
+    return med, MAD_SCALE * np.median(np.abs(x - np.expand_dims(med, axis)), axis=axis)
+
+
+def pctrank(x: np.ndarray, value: np.ndarray) -> np.ndarray:
+    """The percentile rank of ``value`` among the values of ``x`` along axis 0 (which include it): 100 (less + (equal
+    + 1) / 2) / n, ties sharing the average of their ranks; missing where any value is missing."""
+    n = x.shape[0]
+    less = (x < value).sum(axis=0)
+    equal = (x == value).sum(axis=0)
+    out = 100.0 * (less + (equal + 1) / 2.0) / n
+    return np.where(np.isnan(x).any(axis=0) | np.isnan(value), np.nan, out)
+
+
+def _standing(fn: str, x: np.ndarray, extra: np.ndarray) -> np.ndarray:
+    """movzscore, movrzscore, movpctrank and movquantile from the window's values ``x`` (x[t] first)."""
+    current = x[0]
+    if fn == "movquantile":
+        q = extra[0]
+        if np.ndim(q) and q.size and np.all(q == q.flat[0]):
+            q = q.flat[0]
+        if np.ndim(q) == 0:
+            return np.quantile(x, float(q), axis=0)
+        return np.array([np.quantile(x[:, i], q[i]) for i in range(x.shape[1])])
+    if fn == "movpctrank":
+        return pctrank(x, current)
+    if fn == "movzscore":
+        centre, scale = x.mean(axis=0), x.std(axis=0, ddof=1)
+    else:
+        centre, scale = robust_scale(x)
+    return np.where(scale > 0, (current - centre) / np.where(scale > 0, scale, 1.0), np.nan)
 
 
 # derivatives
@@ -401,7 +456,9 @@ def expanding(fn: str, args: Sequence[Any], time: str | None = None) -> pd.Serie
     for code in np.unique(codes):
         rows = np.flatnonzero(codes == code)
         a = xs.iloc[rows].reset_index(drop=True)
-        if base in ("movavg", "movsum", "movmin", "movmax", "movvar", "movsd"):
+        if base in STANDING:
+            values = _expanding_standing(base, a)
+        elif base in ("movavg", "movsum", "movmin", "movmax", "movvar", "movsd"):
             stat = {"movavg": "mean", "movsum": "sum", "movmin": "min", "movmax": "max", "movvar": "var", "movsd": "std"}[base]
             values = getattr(a.expanding(), stat)()
         else:
@@ -420,12 +477,33 @@ def expanding(fn: str, args: Sequence[Any], time: str | None = None) -> pd.Serie
     return pd.Series(result, index=index)
 
 
+def _expanding_standing(base: str, a: pd.Series) -> pd.Series:
+    """expzscore, exprzscore and exppctrank of one entity's series ``a`` (in time order), over every observation up
+    to t; missing values skipped, and missing where x[t] is."""
+    if base == "movzscore":
+        mean, sd = a.expanding().mean(), a.expanding().std()
+        return ((a - mean) / sd.where(sd > 0)).where(a.notna())
+    values = a.to_numpy(float)
+    out = np.full(len(values), np.nan)
+    for t in range(len(values)):
+        if np.isnan(values[t]):
+            continue
+        seen = values[: t + 1]
+        seen = seen[~np.isnan(seen)]
+        if base == "movpctrank":
+            out[t] = pctrank(seen[:, None], np.array([values[t]]))[0]
+        else:
+            med, scale = robust_scale(seen)
+            out[t] = (values[t] - med) / scale if scale > 0 else np.nan
+    return pd.Series(out, index=a.index)
+
+
 def _moving_partials(node: Call) -> list[Expr | None]:
-    if node.fn in EXPANDING:
+    if node.fn in EXPANDING or node.fn in STANDING:
         return [None] * len(node.args)
     fn, args = CENTRED.get(node.fn, node.fn), node.args
     k = MOVING[fn]
-    n = len(args) // k
+    n = window_width(fn, len(args))
     xs = args[:n]
     if fn == "movavg":
         return [Num(1.0 / n)] * n

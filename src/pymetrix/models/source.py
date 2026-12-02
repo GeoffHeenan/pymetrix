@@ -1545,7 +1545,13 @@ _MOVING_WORDS = {"movavg": "average", "movsum": "sum", "movsd": "standard deviat
                  "movmax": "maximum", "movcov": "covariance of x and y", "movcorr": "correlation of x and y",
                  "movbeta": "slope of x on y"}
 _CENTRED_WORDS = {f"c{fn}": what for fn, what in _MOVING_WORDS.items()}
-_EXPANDING_WORDS = {"cum" + fn[3:]: what for fn, what in _MOVING_WORDS.items()}
+_STANDING_WORDS = {"movzscore": "z-score of x[t] (its distance from the mean in standard deviations)",
+                   "movrzscore": "robust z-score of x[t] (from the median, in scaled median absolute deviations)",
+                   "movpctrank": "percentile rank of x[t] (0 to 100, itself included; ties share their average rank)",
+                   "movquantile": "q quantile (0 to 1)"}
+_EXPANDING_WORDS = {**{"cum" + fn[3:]: what for fn, what in _MOVING_WORDS.items()},
+                    **{"exp" + fn[3:]: what for fn, what in _STANDING_WORDS.items()}}
+_MOVING_WORDS.update(_STANDING_WORDS)
 
 
 def function_help(name: str) -> str:

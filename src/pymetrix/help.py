@@ -2323,6 +2323,19 @@ add_topic("distributions-and-moments", "Distribution functions and moments", """
     cumsum, cumsd, cumvar, cummin, cummax, cumcov(x, y), cumcorr(x, y) and
     cumbeta(y, x), as pandas' expanding(); they work on data only, not in models.
 
+    Where the latest value stands in its window, for surveillance charts and alerts:
+    movzscore(x, n) is (x - mean) / standard deviation over the last n periods;
+    movrzscore(x, n) the robust form, (x - median) / (1.4826 x the median absolute
+    deviation), which a single outlier in the window hardly moves; movpctrank(x, n)
+    the percentile rank of x among the n values of its window, itself included, from
+    100/n for the smallest to 100 for the largest, tied values sharing the average of
+    their ranks (100 (below + (equal + 1) / 2) / n); and movquantile(x, n, q) the q
+    quantile of the window (0.5 the median). Like the other moving functions they are
+    missing until the window is full or when a value in it is missing, and a constant
+    window's z-score is missing. expzscore(x), exprzscore(x) and exppctrank(x) use
+    every period up to t (data only). Against a fixed reference period, use
+    pymetrix.heatmap.normalise(data, series, reference=("2010", "2019")).
+
     For a dataset, describe() gives count, mean, standard deviation, percentiles,
     skewness and excess kurtosis (bias-corrected, as pandas and Excel compute them; 0
     for a normal); corr() Pearson, Spearman or Kendall correlations; cov() covariances;

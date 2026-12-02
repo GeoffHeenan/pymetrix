@@ -375,20 +375,29 @@ class _Parser:
             if not low <= len(args) <= high:
                 self.error(f"{fn}() takes {low if low == high else f'{low} to {high}'} argument{'s' * (high > 1)}: {signature(fn)}", tok)
             return Call(fn, tuple(args))
+        if fn == "movquantile":
+            if len(args) != 3:
+                self.error("movquantile() takes a series, the window length and the quantile: movquantile(x, 20, 0.9)", tok)
+            q = args[2]
+            if not (isinstance(q, Num) and 0 <= q.value <= 1):
+                self.error("movquantile(): the quantile is a number from 0 to 1, as in movquantile(x, 20, 0.9)", tok)
+            args, extra = args[:2], (q,)
+        else:
+            extra = ()
         if fn in MOVING:
             k = MOVING[fn]
             if len(args) != k + 1:
                 self.error(f"{fn}() takes {'two series' if k == 2 else 'a series'} and the window length: "
                            f"{fn}({'x, y' if k == 2 else 'x'}, 4)", tok)
             n = args[-1]
-            least = 1 if CENTRED.get(fn, fn) in ("movavg", "movsum", "movmin", "movmax") else 2
+            least = 1 if CENTRED.get(fn, fn) in ("movavg", "movsum", "movmin", "movmax", "movquantile") else 2
             if not (isinstance(n, Num) and float(n.value).is_integer() and n.value >= least):
                 self.error(f"{fn}(): the window length must be an integer of at least {least}", tok)
             width = int(n.value)  # type: ignore[union-attr]
             if width > 1000:
                 self.error(f"{fn}(): a window of at most 1000 periods", tok)
             lead = window_lead(fn, width)
-            return Call(fn, tuple(s.shift(lead - j) for s in args[:k] for j in range(width)))
+            return Call(fn, tuple(s.shift(lead - j) for s in args[:k] for j in range(width)) + extra)
         if fn in EXPANDING:
             k = MOVING[EXPANDING[fn]]
             if len(args) != k:
