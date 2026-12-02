@@ -226,7 +226,7 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | Second-order estimation and the particle filter; the particle smoother | `estimate(order=2)` | experimental | *The particle smoother* |
 | Third-order perturbation | `solve(order=3)`, `third_order`; Model → Solution → Second-order solution… | experimental | *Second- and third-order solutions* |
 | Prior stability mapping (Ratto 2008) | `stability_mapping`; Model → Analysis → Stability mapping… | experimental | *Global sensitivity analysis: prior stability mapping* |
-| Heterogeneous-agent models (`pymetrix-ha`, phase 1, code only) | `HAModel` | experimental | *Heterogeneous-agent models (pymetrix-ha)* |
+| Heterogeneous-agent models (`pymetrix-ha`): Krusell-Smith, one- and two-asset HANK; decompositions by channel and by group of households | `HAModel`, `pymetrix_ha.examples`; Model → Heterogeneous-agent model… | experimental | *Heterogeneous-agent models (pymetrix-ha)* |
 
 ## Finance (plugin)
 

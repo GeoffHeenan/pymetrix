@@ -478,19 +478,20 @@ an audit of the nowcasting workflow against central-bank practice):
 
 ## Models: solution and estimation
 
-- **Heterogeneous-agent models** (`pymetrix-ha`, phase 1 of docs/design/heterogeneous-agents.md) are code only:
-  no dialog, result views, figures of the distribution or policies, or saving and replaying a model in a project.
-  Models are sequence-jacobian's Python blocks; there are no standard household blocks of the plugin's own and no
-  one- or two-asset HANK examples (phase 2). Not yet built:
-  - decompositions by channel and distributional responses (phase 2);
-  - moments, simulation and variance decompositions from the MA representation (phase 2);
+- **Heterogeneous-agent models** (`pymetrix-ha`, phases 1 and 2 of docs/design/heterogeneous-agents.md). The dialog
+  (Model → Heterogeneous-agent model…) offers the three examples only: a model of the user's own blocks is code, and
+  is not saved and replayed in a project. A step cannot be cancelled while the library solves, and reports no
+  progress from inside it. The DAG is not drawn. Not yet built:
+  - moments, simulation and variance decompositions from the MA representation (deferred from phase 2);
+  - distributional responses along a nonlinear transition (they are first order), and the intertemporal MPCs;
   - estimation: the likelihood, missing data, `mcmc`, recovery checks (phase 3);
   - model text for the aggregate equations, and transitions on dated data as scenarios (phase 4).
   Responses are first order in aggregate shocks; transitions are nonlinear but perfect foresight. There is no
   aggregate risk beyond first order, no occasionally binding aggregate constraint, and no estimation of household
-  parameters by MCMC. Continuous-time and life-cycle models are not covered. The checks against pymetrix's
-  perfect foresight and Kalman likelihood in the representative-agent limit wait for phases 2 and 3. numba's
-  threads are not yet set to match `set_blas_threads`.
+  parameters by MCMC. Continuous-time and life-cycle models are not covered. The representative-agent check against
+  the Kalman likelihood waits for phase 3. numba's threads are not yet set to match `set_blas_threads`. The HANK
+  notebooks' own grids take a minute (the two-asset model's Jacobians several seconds each); their checks run only
+  with `PYMETRIX_HA_NOTEBOOKS=1`.
 - **Stochastic simulation** draws equation errors (and optionally coefficients) for backward-looking models, and
   shocks for first-order solutions; not yet: nonlinear models with expectations (perfect foresight is one path),
   or targets with first-order draws.
