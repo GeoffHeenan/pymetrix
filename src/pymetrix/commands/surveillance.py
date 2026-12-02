@@ -115,7 +115,7 @@ class MakeSurveillanceHeatmap(Command):
     end: Annotated[str, Widget("period", group="Sample")] = ""
     reference_start: Annotated[str, Widget("period", group="Reference period", help="normalise against this period's readings instead "
                                                                                     "of a window")] = ""
-    reference_end: Annotated[str, Widget("period", group="Reference period")] = ""
+    reference_end: Annotated[str, Widget("period", group="Reference period", help="the reference period's last date")] = ""
     composite: Annotated[Literal["auto", "equal", "pca", "none"],
                          Widget("choice", advanced=True, help="the composite row: the average of the groups, weighted by the first "
                                                               "principal component, or none; automatic: an average when there are groups")] = "auto"
@@ -127,7 +127,7 @@ class MakeSurveillanceHeatmap(Command):
     changes: Annotated[str, Widget("text", advanced=True, help="periods over which the latest table shows changes")] = "3, 6, 12"
     annotate: Annotated[bool, Widget("checkbox", advanced=True, help="write each value in its cell (small heatmaps)")] = False
     date_format: Annotated[str, Widget("text", advanced=True, help="how dates are written under the cells, e.g. %b %y; empty = as periods")] = ""
-    title: Annotated[str, Widget("text", advanced=True)] = ""
+    title: Annotated[str, Widget("text", advanced=True, help="the heatmap's title; empty = Surveillance heatmap")] = ""
     name: str = "heatmap"
 
     def validate(self, session: Session) -> list[str]:
@@ -242,7 +242,7 @@ class FitKMeans(Command):
     standardize: Annotated[bool, Widget("checkbox", help="scale each series to mean 0 and standard deviation 1 first, so each counts "
                                                          "equally")] = True
     starts: Annotated[int, Widget("number", min=1, max=1000, help="k-means++ starts; the best is kept")] = 10
-    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, help="random seed for the starts: the same seed, the same clusters")] = 0
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the starts: the same seed, the same clusters")] = 0
     start: Annotated[str, Widget("period", group="Sample")] = ""
     end: Annotated[str, Widget("period", group="Sample")] = ""
     max_iter: Annotated[int, Widget("number", min=1, max=100000, advanced=True, help="rounds of Lloyd's algorithm at most, per start")] = 300
@@ -314,7 +314,7 @@ class ChooseKMeansClusters(Command):
     by: Annotated[Literal["observations", "series"], Widget("choice", help="cluster the dates or the series")] = "observations"
     standardize: Annotated[bool, Widget("checkbox", help="scale each series to mean 0 and standard deviation 1 first")] = True
     starts: Annotated[int, Widget("number", min=1, max=1000, help="k-means++ starts for each k; the best is kept")] = 10
-    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, help="random seed for the starts")] = 0
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the starts")] = 0
     start: Annotated[str, Widget("period", group="Sample")] = ""
     end: Annotated[str, Widget("period", group="Sample")] = ""
     name: str = "cluster_choice"

@@ -14,7 +14,7 @@ Lloyd's algorithm from ``starts`` k-means++ starts (greedy k-means++: each new c
 candidates drawn in proportion to the squared distance to the nearest centre chosen, as scikit-learn draws them),
 each run until no observation changes cluster (or ``max_iter`` rounds); the start with the smallest within-cluster sum
 of squares is kept. A cluster left empty in a round takes the observation farthest from its centre. The starts are
-drawn from ``numpy.random.default_rng(seed)``: the same seed gives the same clusters.
+drawn from the generator ``pymetrix.set_random_generator`` chose, seeded with ``seed``: the same seed gives the same clusters.
 
 ``by="observations"`` clusters the dates: each date a point whose coordinates are the series (standardised to mean 0
 and standard deviation 1 with ``standardize=True``, the default, so each series counts equally whatever its units).
@@ -342,7 +342,9 @@ def _fit(X: np.ndarray, k: int, starts: int, seed: int, max_iter: int) -> tuple[
         raise SpecificationError(f"k is between 2 and {len(X) - 1} (one less than the observations clustered), not {k}")
     if starts < 1 or max_iter < 1:
         raise SpecificationError("starts and max_iter are at least 1")
-    rng = np.random.default_rng(seed)
+    from ._random import generator
+
+    rng = generator(seed)  # the session's generator (pymetrix.set_random_generator), seeded
     best = None
     inertias = []
     for _ in range(int(starts)):
