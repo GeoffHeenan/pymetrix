@@ -651,9 +651,9 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     (each run of days between two re-estimations goes to one); a function defined in a script runs here.
 
     ``calendar``: a ``ReleaseCalendar``, the actual release date of each figure (series and periods it does not list
-    keep their lag). ``vintages``: a ``VintageTable`` (``read_vintages``) or a dict of them by series, for a real-time
-    backtest: each day uses the vintage of each of those series published by then (the column ``vintage`` says
-    which), instead of the latest data; series derived from them (``derive``) are recomputed.
+    keep their lag). ``vintages``: a ``VintageTable`` (``read_vintages``), a list of them or a dict of them by series,
+    for a real-time backtest: each day uses the vintage of each of those series published by then (the column
+    ``vintage`` says which), instead of the latest data; series derived from them (``derive``) are recomputed.
 
     ``outturn``: what the nowcasts are scored against: ``"latest"`` (the target in ``low``, the default), ``"first"``
     (each quarter's first release) or a number k (its k-th release, 1 the first), read from the vintages: the

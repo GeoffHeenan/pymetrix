@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .nowcast import _RELEASE_LAGS_HELP, _datasets, _release_lag_errors, _release_lags
+from .nowcast import _RELEASE_LAGS_HELP, _datasets, _names, _release_lag_errors, _release_lags
 from .registry import Command, Widget, command
 
 if TYPE_CHECKING:
@@ -72,6 +72,60 @@ def _all_names(session: Session, *datasets: str) -> list[str]:
     return [n for d in datasets if d and d in session.objects for n in getattr(session.objects[d], "names", [])]
 
 
+_CALENDAR_HELP = ("the actual release day of each figure (Release calendar from a table…); empty = each series' fixed "
+                  "publication lag")
+_WEEKLY_HELP = ("weekly or daily series, made monthly on each day from what was known then (complete months' means, and "
+                "the month so far as name_mtd) and put beside the monthly data; empty = none")
+
+
+def _object_errors(session: Session, name: str, kind: type, what: str) -> list[str]:
+    if not name:
+        return []
+    obj = session.objects.get(name)
+    if obj is None:
+        return [f"no object named {name!r}"]
+    return [] if isinstance(obj, kind) else [f"{name} is not {what}"]
+
+
+def _real_time_errors(session: Session, calendar: str, weekly: str, vintages: str = "", outturn: str = "latest") -> list[str]:
+    """The release calendar, weekly data and vintages exist and are of their kinds; an outturn other than the latest
+    data needs vintages to read the releases from."""
+    from ..data import Dataset
+    from ..release_calendar import ReleaseCalendar
+    from ..vintages import VintageTable
+
+    errors = _object_errors(session, calendar, ReleaseCalendar, "a release calendar")
+    errors += _object_errors(session, weekly, Dataset, "a dataset")
+    tables = _names(vintages)
+    for n in tables:
+        errors += _object_errors(session, n, VintageTable, "a table of vintages (Vintages from ALFRED…)")
+    if not errors and len(tables) > 1:
+        seen: dict[str, str] = {}
+        for n in tables:
+            series = session.objects[n].variable
+            if series in seen:
+                errors.append(f"{seen[series]} and {n} are both vintages of {series}: choose one")
+            seen[series] = n
+    if outturn != "latest" and not tables:
+        errors.append("scoring against the first or a later release reads each quarter's releases from vintages: choose the "
+                      "vintages of the series nowcast (or of the quarterly series it is made from), or score against the latest data")
+    return errors
+
+
+def _real_time_arguments(calendar: str, weekly: str, vintages: str = "") -> dict[str, Any]:
+    from ..codec import Ref
+
+    extra: dict[str, Any] = {}
+    if calendar.strip():
+        extra["calendar"] = Ref(calendar.strip())
+    tables = _names(vintages)
+    if tables:
+        extra["vintages"] = Ref(tables[0]) if len(tables) == 1 else [Ref(n) for n in tables]
+    if weekly.strip():
+        extra["weekly"] = Ref(weekly.strip())
+    return extra
+
+
 @command(menu="Estimate/Nowcast backtest by release day...")
 @dataclass(frozen=True)
 class BacktestNowcasts(Command):
@@ -84,8 +138,14 @@ class BacktestNowcasts(Command):
     after it (before the figure is out) backcasts. The result gives RMSE and MAE by days from the quarter's end, which
     should fall as the quarter's figures come out, beside a benchmark (an autoregression of the quarterly series, or
     its mean, as known each day) with a Diebold-Mariano test at each horizon. Values are not revised (a pseudo-real-time
-    evaluation). Weekly days are thorough but slow for a factor model re-estimated each day: nowcast every 14 or 30
-    days, or re-estimate once a quarter.
+    evaluation), unless Vintages are given. Weekly days are thorough but slow for a factor model re-estimated each day:
+    nowcast every 14 or 30 days, or re-estimate once a quarter.
+
+    Advanced settings: a Release calendar dates each figure by its actual release day instead of a fixed lag; Vintages
+    (tables of vintages, one per series) make the backtest real time, each day using the vintage published by then;
+    Score against chooses the outturn, the latest data or, read from the vintages, each quarter's first or k-th
+    release; Weekly data are made monthly on each day (complete months' means and the month so far) and put beside
+    the monthly indicators.
     """
 
     maturity: ClassVar[str] = "beta"
@@ -120,13 +180,32 @@ class BacktestNowcasts(Command):
     name: str = "nowcast_bt"
     release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
     workers: Annotated[int, Widget("number", min=1, max=64, advanced=True, help="processes to run the re-estimations in at once")] = 1
+    calendar: Annotated[str, Widget("object", source="ReleaseCalendar", advanced=True, empty="fixed publication lags",
+                                    help=_CALENDAR_HELP)] = ""
+    vintages: Annotated[str, Widget("object", source="VintageTable", multiple=True, advanced=True,
+                                    help="tables of vintages, one per series (Vintages from ALFRED…): each day uses the vintage "
+                                         "published by then, a real-time backtest; empty = the latest data (pseudo-real time)")] = ""
+    outturn: Annotated[Literal["latest", "first", "release"], Widget("choice", advanced=True,
+                                                                      help="what the nowcasts are scored against: the latest data, "
+                                                                           "each quarter's first release, or its k-th release; a "
+                                                                           "release is read from the vintages")] = "latest"
+    release: Annotated[int, Widget("number", min=1, max=40, advanced=True, show_if=("outturn", ("release",)),
+                                   help="which release to score against: 1 the first, 2 the second...")] = 2
+    weekly: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="no weekly data", help=_WEEKLY_HELP)] = ""
 
     def validate(self, session: Session) -> list[str]:
         errors = _model_errors(session, self.model, self.variable, self.low, self.high, more=True)
         if errors:
             return errors
         errors = _quarter_errors(self.first, self.last) + _day_errors(self.before, self.after, self.step)
-        return errors + _release_lag_errors(self.release_lags, _all_names(session, self.low, self.high))
+        errors += _real_time_errors(session, self.calendar, self.weekly, self.vintages, self.outturn)
+        names = _all_names(session, self.low, self.high)
+        if not errors:
+            errors += [f"{n} holds the vintages of {session.objects[n].variable}, which is in neither dataset"
+                       for n in _names(self.vintages) if session.objects[n].variable not in names]
+        if self.outturn == "release" and int(self.release) < 1:
+            errors.append("the release to score against: 1 or more")
+        return errors + _release_lag_errors(self.release_lags, names)
 
     def to_call(self) -> Any:
         from ..calls import make_call
@@ -141,6 +220,9 @@ class BacktestNowcasts(Command):
             extra["lags"] = _release_lags(self.release_lags)
         if self.workers > 1:
             extra["workers"] = self.workers
+        extra.update(_real_time_arguments(self.calendar, self.weekly, self.vintages))
+        if self.outturn != "latest":
+            extra["outturn"] = "first" if self.outturn == "first" else int(self.release)
         return make_call("pymetrix:nowcast_backtest", output=self.name, recorded_by=self.command_id, model=Ref(self.model), low=Ref(self.low),
                          high=Ref(self.high), variable=self.variable.strip(), quarters=(self.first.strip(), self.last.strip()),
                          days=(-int(self.before), int(self.after)), step=int(self.step), **extra)
@@ -190,6 +272,10 @@ class TrackNowcast(Command):
     change exactly. With the parameters estimated once (the default) every change is news. A bridge equation's or a
     MIDAS regression's change is split into new data and re-estimation. The chart stops when the quarter's figure
     comes out and shows it as the outturn.
+
+    Advanced settings: a Release calendar dates each figure by its actual release day instead of a fixed lag, and
+    adds up the news of series in no group by the release they come out in; Weekly data are made monthly on each day
+    (complete months' means and the month so far) and put beside the monthly indicators.
     """
 
     maturity: ClassVar[str] = "beta"
@@ -221,6 +307,9 @@ class TrackNowcast(Command):
                                                                                     "change is then news), once a quarter or a year, or each day")] = "once"
     name: str = "tracking"
     release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
+    calendar: Annotated[str, Widget("object", source="ReleaseCalendar", advanced=True, empty="fixed publication lags",
+                                    help=_CALENDAR_HELP + "; series in no group then have their news added up by release")] = ""
+    weekly: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="no weekly data", help=_WEEKLY_HELP)] = ""
 
     def validate(self, session: Session) -> list[str]:
         errors = _model_errors(session, self.model, self.variable, self.low, self.high)
@@ -228,7 +317,7 @@ class TrackNowcast(Command):
             return errors
         names = _all_names(session, self.low, self.high)
         return (_quarter_errors(self.quarter) + _day_errors(self.before, self.after, self.step) + _group_errors(self.groups, names)
-                + _release_lag_errors(self.release_lags, names))
+                + _release_lag_errors(self.release_lags, names) + _real_time_errors(session, self.calendar, self.weekly))
 
     def to_call(self) -> Any:
         from ..calls import make_call
@@ -241,6 +330,7 @@ class TrackNowcast(Command):
             extra["reestimate"] = self.reestimate
         if self.release_lags.strip():
             extra["lags"] = _release_lags(self.release_lags)
+        extra.update(_real_time_arguments(self.calendar, self.weekly))
         return make_call("pymetrix:nowcast_tracking", output=self.name, recorded_by=self.command_id, model=Ref(self.model), low=Ref(self.low),
                          high=Ref(self.high), variable=self.variable.strip(), quarter=self.quarter.strip(),
                          days=(-int(self.before), int(self.after)), step=int(self.step), **extra)

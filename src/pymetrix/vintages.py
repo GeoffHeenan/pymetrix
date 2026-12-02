@@ -419,11 +419,21 @@ def vintage_for(tables: Mapping[str, VintageTable], when: Any) -> dict[str, pd.T
 
 
 def as_tables(vintages: Any) -> dict[str, VintageTable]:
-    """{series: VintageTable} from one table (named by its ``variable``) or a dict of them."""
+    """{series: VintageTable} from one table (named by its ``variable``), a list of them (each named by its
+    ``variable``) or a dict of them."""
     if vintages is None:
         return {}
     if isinstance(vintages, VintageTable):
         return {vintages.variable: vintages}
+    if isinstance(vintages, (list, tuple)):
+        listed: dict[str, VintageTable] = {}
+        for table in vintages:
+            if not isinstance(table, VintageTable):
+                raise SpecificationError(f"each of the vintages is a VintageTable (read_vintages), not {type(table).__name__}")
+            if table.variable in listed:
+                raise SpecificationError(f"two vintage tables of {table.variable}: give one per series")
+            listed[table.variable] = table
+        return listed
     if isinstance(vintages, Mapping):
         out = {}
         for name, table in vintages.items():
@@ -431,4 +441,4 @@ def as_tables(vintages: Any) -> dict[str, VintageTable]:
                 raise SpecificationError(f"the vintages of {name} are a VintageTable (read_vintages), not {type(table).__name__}")
             out[str(name)] = table
         return out
-    raise SpecificationError(f"vintages is a VintageTable or a dict of them by series, not {type(vintages).__name__}")
+    raise SpecificationError(f"vintages is a VintageTable, a list of them or a dict of them by series, not {type(vintages).__name__}")
