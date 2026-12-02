@@ -40,7 +40,7 @@ def _model_errors(session: Session, model: str, variable: str, low: str, high: s
     kinds = (FittedBridge, FittedMIDAS, FittedDynamicFactor, FittedComponentBridge) + ((FittedQuantileBridge, FittedTargetedPredictors) if more else ())
     if not isinstance(obj, kinds):
         extra = ", a quantile bridge equation, targeted predictors" if more else ""
-        return [f"{model} is not a bridge equation, a MIDAS regression{extra}, a dynamic factor model or a component bridge"]
+        return [f"{model} is not a bridge equation, a MIDAS regression{extra}, a component bridge or a dynamic factor model"]
     errors = _datasets(session, low, high) if low else ["choose the quarterly data, with the series to nowcast"]
     if errors:
         return errors

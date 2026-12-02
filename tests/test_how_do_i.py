@@ -866,7 +866,7 @@ def test_nowcast_gdp(ran):
     assert "2024Q4: 7.54; 2025Q1: 7.14, standard error 2.44" in text and round(float(bottom.se.iloc[1]), 2) == 2.44
     q1 = bottom.components.iloc[1]
     for c, formula in (("gc", "gc ~ gr + gemp"), ("gi", "gi ~ gip + pmi"), ("gg", "gg ~ gemp")):
-        alone = Bridge(formula).fit(s["data"], feb).nowcast(known, feb)
+        alone = Bridge(formula).fit(s["comp"], feb).nowcast(known, feb)
         assert alone.iloc[-1] == q1[c] and np.isclose(alone.iloc[0], bottom.components[c].iloc[0], rtol=0, atol=0)
     assert tuple(q1.round(2)) == (7.01, 4.27, 10.38) and "2025Q1 at 7.01, investment's at 4.27" in text and "government's at 10.38" in text
     levels = known.frame.loc["2024Q3", ["c", "i", "g"]].to_numpy(float) * np.exp(bottom.components.iloc[0].to_numpy(float) / 400)
@@ -879,8 +879,8 @@ def test_nowcast_gdp(ran):
     d = shares * bottom.component_se.iloc[1].to_numpy(float)
     R = bottom.correlation.to_numpy(float)
     assert abs(float(bottom.se.iloc[1]) - np.sqrt(d @ R @ d)) < 1e-12 and round(R[0, 1], 2) == -0.29 and "(-0.29 between" in text
-    assert round(float(s["data"].frame.loc["2024Q4", "gy"]), 2) == 7.24 and "published 7.24" in text
-    chained = ComponentBridge(s["parts"], levels={"gc": "c", "gi": "i", "gg": "g"}, aggregation="chained").fit(s["data"], feb)
+    assert round(float(s["comp"].frame.loc["2024Q4", "gy"]), 2) == 7.24 and "published 7.24" in text
+    chained = ComponentBridge(s["parts"], levels={"gc": "c", "gi": "i", "gg": "g"}, aggregation="chained").fit(s["comp"], feb)
     gap = float(chained.nowcast_components(known, feb).aggregate.iloc[1] - bottom.aggregate.iloc[1])
     assert round(gap, 3) == 0.003 and "second-order term, 0.003 points" in text
     scores = cbt.scores().round(2)

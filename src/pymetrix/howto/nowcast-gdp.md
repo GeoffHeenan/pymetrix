@@ -104,17 +104,17 @@ government spending (y = c + i + g), so its components make a small illustrative
 ```python
 from pymetrix import Bridge, ComponentBridge, nowcast_tracking
 
-data = data.derive(gc="400*dlog(c)", gi="400*dlog(i)", gg="400*dlog(g)")
+comp = data.derive(gc="400*dlog(c)", gi="400*dlog(i)", gg="400*dlog(g)")   # GDP and its components
 parts = {"gc": Bridge("gc ~ gr + gemp"), "gi": Bridge("gi ~ gip + pmi"), "gg": Bridge("gg ~ gemp")}
-cb = ComponentBridge(parts, levels={"gc": "c", "gi": "i", "gg": "g"}, name="gy").fit(data, feb)
-known = data.as_of("2025-02-15", lags={"gc": 60, "gi": 60, "gg": 60})   # the components come out with their levels
+cb = ComponentBridge(parts, levels={"gc": "c", "gi": "i", "gg": "g"}, name="gy").fit(comp, feb)
+known = comp.as_of("2025-02-15", lags={"gc": 60, "gi": 60, "gg": 60})   # the components come out with their levels
 bottom = cb.nowcast_components(known, feb)        # 2024Q4: 7.54; 2025Q1: 7.14, standard error 2.44
 bottom.contributions                              # 2025Q1: consumption 5.40, investment 0.45, government 1.29
 bottom.plot()                                     # the contributions as stacked bars, GDP as a line
-cbt = nowcast_backtest(ComponentBridge(parts, levels={"gc": "c", "gi": "i", "gg": "g"}, name="gy"), data, monthly, "gy",
+cbt = nowcast_backtest(ComponentBridge(parts, levels={"gc": "c", "gi": "i", "gg": "g"}, name="gy"), comp, monthly, "gy",
                        ("2021Q3", "2024Q4"), days=(-30, 0), step=30, reestimate="once")
 cbt.component_scores()                            # RMSE 1.94 at the quarter's end: consumption 2.03, government 8.18
-track = nowcast_tracking(cb, data, monthly, "gy", "2024Q4", step=30)
+track = nowcast_tracking(cb, comp, monthly, "gy", "2024Q4", step=30)
 track.by_group()                                  # consumption +1.89, investment +0.12, government +0.75
 ```
 
