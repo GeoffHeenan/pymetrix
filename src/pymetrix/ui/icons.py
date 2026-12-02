@@ -54,7 +54,8 @@ _GROUPS = {
               "SecondOrderSolution", "ThirdOrderSolution", "PanelSolution", "StateSpace", "StateSpaceSystem", "FittedStateSpace", "Decomposition",
               "SweepResult", "Scenario", "ScenarioSet", "ParticleFilter", "OptimalPolicy", "OSRResult", "OptimalControl",
               "Posterior", "Identification", "OccBinPath", "ModelCheck", "Translation", "EViewsXmlModel", "SteadyState",
-              "Calibration", "MonteCarloResult"),
+              "Calibration", "MonteCarloResult",
+              "HASteadyState", "HALinear", "HADecomposition", "HATransition"),  # the heterogeneous-agent plugin's (pymetrix-ha)
     "forecast": ("Forecast", "ForecastRound", "Backtest", "ForecastStore", "Nowcast", "ComponentNowcast"),
     "figure": ("Figure", "SurveillanceHeatmap"),
     "report": ("Report", "ReportTemplate"),

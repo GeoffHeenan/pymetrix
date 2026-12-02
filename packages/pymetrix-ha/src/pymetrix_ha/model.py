@@ -95,6 +95,13 @@ def _floats(values: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _has_solved(model: Any) -> bool:
+    """Whether a combined model holds a solved block, at any depth."""
+    if type(model).__name__ == "SolvedBlock":
+        return True
+    return any(_has_solved(b) for b in getattr(model, "blocks", None) or [])
+
+
 class HAModel:
     """A heterogeneous-agent model: sequence-jacobian blocks (``@sj.simple``, ``@sj.het``, or ``pymetrix_ha.simple``
     and ``het``, which check them), with
@@ -105,7 +112,10 @@ class HAModel:
     - ``equilibrium``: ``{"unknowns": [...], "targets": [...]}`` for the dynamics (the targets are zero along a path);
     - ``shocks``: ``{name: AR1(rho, sd)}``, the exogenous inputs whose responses are asked for;
     - ``horizon``: T, the length of the sequences (the Jacobians are T x T);
-    - ``options``: ``HAOptions``, every tolerance and iteration limit.
+    - ``options``: ``HAOptions``, every tolerance and iteration limit;
+    - ``steady_blocks``: the blocks the calibration is solved on, when they differ from the model's (the HANK
+      notebooks solve it with ``w = Z / mu`` in place of the Phillips curve). The model's own blocks are then
+      evaluated at the calibration found, as the notebooks do (``model.steady_state(calibration)``).
 
     The blocks are checked when the model is made: their outputs are names, and every input is calibrated, an
     unknown, a shock or another block's output.
@@ -113,7 +123,7 @@ class HAModel:
 
     def __init__(self, blocks: Sequence[Any], calibration: Mapping[str, Any], steady_state: Mapping[str, Any],
                  equilibrium: Mapping[str, Any], shocks: Mapping[str, AR1] | None = None, horizon: int = 300,
-                 name: str = "", options: HAOptions | None = None) -> None:
+                 name: str = "", options: HAOptions | None = None, steady_blocks: Sequence[Any] | None = None) -> None:
         sj = library()
         self.blocks = list(blocks)
         if not self.blocks:
@@ -144,13 +154,25 @@ class HAModel:
         if int(horizon) != horizon or horizon < 2:
             raise SpecificationError(f"horizon is T, a whole number of periods (300, say), not {horizon!r}")
         self.horizon = int(horizon)
-        _blocks.check_inputs(self.blocks, [*self.calibration, *self.ss_unknowns, *self.unknowns, *self.shocks])
         self.name = name or "HA model"
+        self.steady_blocks = list(steady_blocks) if steady_blocks is not None else None
+        self.steady_model = None
+        found_in_steady: list[str] = []
+        if self.steady_blocks is not None:
+            if not self.steady_blocks:
+                raise SpecificationError("steady_blocks: give at least one block, or None to solve the calibration on the model's own")
+            _blocks.check_blocks(self.steady_blocks)
+            _blocks.check_inputs(self.steady_blocks, [*self.calibration, *self.ss_unknowns])
+            self.steady_model = sj.create_model(self.steady_blocks, name=f"{self.name} (steady state)")
+            found_in_steady = [str(o) for o in self.steady_model.outputs]
+        _blocks.check_inputs(self.blocks, [*self.calibration, *self.ss_unknowns, *self.unknowns, *self.shocks, *found_in_steady])
         self.model = sj.create_model(self.blocks, name=self.name)
         made = set(map(str, self.model.outputs)) | set(map(str, self.model.inputs))
-        for what, names in (("steady-state target", self.ss_targets), ("equilibrium target", self.targets),
-                            ("equilibrium unknown", self.unknowns), ("shock", self.shocks)):
-            missing = [n for n in names if n not in made]
+        steady_made = made if self.steady_model is None else (set(map(str, self.steady_model.outputs))
+                                                              | set(map(str, self.steady_model.inputs)))
+        for what, names, where in (("steady-state target", self.ss_targets, steady_made), ("equilibrium target", self.targets, made),
+                                   ("equilibrium unknown", self.unknowns, made), ("shock", self.shocks, made)):
+            missing = [n for n in names if n not in where]
             if missing:
                 raise SpecificationError(f"{what} {', '.join(map(repr, missing))} is not an input or output of any block")
 
@@ -166,7 +188,20 @@ class HAModel:
         per = {"steady_state": {"backward_tol": o.backward_tol, "backward_maxit": o.backward_maxit,
                                 "forward_tol": o.forward_tol, "forward_maxit": o.forward_maxit},
                "jacobian": {"h": o.h, "twosided": o.twosided}}[method]
-        return {str(b.name): dict(per) for b in _blocks.het_blocks(self.blocks)}
+        found = _blocks.het_blocks([*self.blocks, *(self.steady_blocks or [])])
+        return {str(b.name): dict(per) for b in found}
+
+    def household(self, block: str | None = None) -> Any:
+        """The het block called ``block`` (the model's first by default)."""
+        found = _blocks.het_blocks(self.blocks)
+        if not found:
+            raise SpecificationError("the model has no het block (no households)")
+        if block is None:
+            return found[0]
+        for b in found:
+            if str(b.name) == block:
+                return b
+        raise SpecificationError(f"no het block {block!r}; the model's are {', '.join(str(b.name) for b in found)}")
 
     def spec(self) -> dict[str, Any]:
         """The model as provenance records it: calibration, blocks (with a fingerprint of their source), the
@@ -175,25 +210,28 @@ class HAModel:
                 "blocks": [_blocks.describe(leaf) for b in self.blocks for leaf in _blocks.leaves(b)],
                 "steady_state": {"unknowns": _floats(self.ss_unknowns), "targets": _floats(self.ss_targets)},
                 "equilibrium": {"unknowns": list(self.unknowns), "targets": list(self.targets)},
-                "shocks": {k: v.to_dict() for k, v in self.shocks.items()}, "horizon": self.horizon}
+                "shocks": {k: v.to_dict() for k, v in self.shocks.items()}, "horizon": self.horizon,
+                **({"steady_blocks": [_blocks.describe(leaf) for b in self.steady_blocks for leaf in _blocks.leaves(b)]}
+                   if self.steady_blocks is not None else {})}
 
     @contextmanager
-    def _counting(self, method: str) -> Iterator[list[Any]]:
+    def _counting(self, method: str, model: Any = None) -> Iterator[list[Any]]:
         """Each call of the combined model's ``method`` inside the block, recorded (the library's steady-state
         solver and Newton loop return no count of their own): the wrapper passes the call through unchanged."""
         calls: list[Any] = []
-        original = getattr(self.model, method)
+        counted_model = self.model if model is None else model
+        original = getattr(counted_model, method)
 
         def counted(*args: Any, **kwargs: Any) -> Any:
             out = original(*args, **kwargs)
             calls.append(out)
             return out
 
-        setattr(self.model, method, counted)
+        setattr(counted_model, method, counted)
         try:
             yield calls
         finally:
-            delattr(self.model, method)
+            delattr(counted_model, method)
 
     # the verbs ----------------------------------------------------------------------------------------------------
 
@@ -210,12 +248,23 @@ class HAModel:
         het = self._het_options("steady_state")
         call = {"solver": solver, "ttol": o.ttol, "ctol": o.ctol, "verbose": False}
         start = time.perf_counter()
-        with capture() as caught, quiet() as printed, blas_threads(), self._counting("steady_state") as calls:
-            ss = self.model.solve_steady_state(self.calibration, self.ss_unknowns, self.ss_targets,
-                                               options=het, **call)
+        solving = self.model if self.steady_model is None else self.steady_model
+        made_calls: dict[str, Any] = {"solve_steady_state": {**call, "options": het}}
+        # sequence-jacobian 1.0.0's solved blocks pass their options on as `dissolve` in the steady state, so with a
+        # solved block the het blocks' options go as keywords (every het block takes the same; other blocks ignore them)
+        uniform = next(iter(het.values()), {})
+        by_block = (lambda m: {"options": het} if not _has_solved(m) else dict(uniform))  # noqa: E731
+        with capture() as caught, quiet() as printed, blas_threads(), self._counting("steady_state", solving) as calls:
+            ss = solving.solve_steady_state(self.calibration, self.ss_unknowns, self.ss_targets, **by_block(solving), **call)
+        caught, printed = list(caught), list(printed)
+        if self.steady_model is not None:  # the model's own blocks at the calibration found, as the notebooks do
+            with capture() as caught2, quiet() as printed2, blas_threads():
+                ss = self.model.steady_state(ss, **by_block(self.model))
+            caught += list(caught2)
+            printed += list(printed2)
+            made_calls["steady_state"] = {"options": het, "at": "the calibration found, on the model's own blocks"}
         seconds = time.perf_counter() - start
-        return HASteadyState(self, ss, {"solve_steady_state": {**call, "options": het}}, len(calls), seconds,
-                             tuple(caught), tuple(printed))
+        return HASteadyState(self, ss, made_calls, len(calls), seconds, tuple(caught), tuple(printed))
 
     def _steady(self, steady: Any) -> Any:
         return self.steady_state() if steady is None else steady

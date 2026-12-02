@@ -691,6 +691,28 @@ if __import__("importlib.util").util.find_spec("pymetrix_finance") is None:
         BUILDERS.pop(_name, None)
 
 
+# the heterogeneous-agent plugin's results, where it and sequence-jacobian (with numba) are installed: Krusell-Smith on
+# a small grid, so the steady state takes a second
+_HA_READY = all(__import__("importlib.util").util.find_spec(m) is not None for m in ("pymetrix_ha", "sequence_jacobian", "numba"))
+
+
+@functools.cache
+def _ha_linear() -> Any:
+    from pymetrix_ha.examples import krusell_smith
+
+    ks = krusell_smith(nA=40, nE=3, horizon=40)
+    return ks.linearize(ks.steady_state())
+
+
+if _HA_READY:
+    BUILDERS.update({
+        "HASteadyState": lambda: _ha_linear().steady,
+        "HALinear": _ha_linear,
+        "HADecomposition": lambda: _ha_linear().distribution_response(groups=5, periods=12),
+        "HATransition": lambda: _ha_linear().model.solve(steady=_ha_linear().steady),
+    })
+
+
 def build(name: str) -> Any:
     return BUILDERS[name]()
 

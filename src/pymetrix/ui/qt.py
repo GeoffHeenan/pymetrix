@@ -1676,6 +1676,10 @@ _KINDS = {
     "KMeansChoice": "Number of clusters",
     "ReleaseCalendar": "Release calendar",
     "Decomposition": "Shock decomposition",
+    "HASteadyState": "Heterogeneous-agent steady state",  # pymetrix-ha's results
+    "HALinear": "Heterogeneous-agent linearisation",
+    "HADecomposition": "Heterogeneous-agent decomposition",
+    "HATransition": "Heterogeneous-agent transition",
     "Table": "Table",
 }
 

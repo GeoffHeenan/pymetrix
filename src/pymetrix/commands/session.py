@@ -129,6 +129,16 @@ def _plugin_imports(code: str) -> str:
             ours = isinstance(core, type) and core.__module__.split(".")[0] == "pymetrix"
             if isinstance(cls, type) and name in used and core is not cls and not ours:
                 lines.add(f"from {cls.__module__} import {name}")
+    # a plugin's recorded functions (``ha:example`` -> example_result(...)) that pymetrix's namespace does not give
+    from .._api import API_CALLS
+
+    called = set(re.findall(r"(?<![\w.])([a-z_]\w*)\(", code))
+    for spec in API_CALLS.values():
+        fn = spec.function
+        name = getattr(fn, "__name__", "")
+        if (spec.plugin != "pymetrix" and spec.kind == "function" and name in called and "." not in fn.__qualname__
+                and getattr(pymetrix, name, None) is None and fn.__module__.split(".")[0] != "pymetrix"):
+            lines.add(f"from {fn.__module__} import {name}")
     return "".join(f"{line}\n" for line in sorted(lines))
 
 

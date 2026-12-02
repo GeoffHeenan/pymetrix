@@ -1,12 +1,15 @@
 # Heterogeneous-agent macro models: the `pymetrix-ha` plugin
 
-> **Status (30 November 2026).** Built: phase 1 (`packages/pymetrix-ha` 0.1.0a1: `HAModel` over sequence-jacobian's
-> blocks, steady state, Jacobians, impulse responses, nonlinear transitions, provenance, the Krusell-Smith example;
-> code only, with a help topic; not yet on PyPI). Left: phase 2 (HANK examples, standard blocks, decompositions, the
-> dialog and views), phase 3 (estimation) and phase 4 (model text, dated transitions).
+> **Status (2 December 2026).** Built: phase 1 (`packages/pymetrix-ha` 0.1.0a1: `HAModel` over sequence-jacobian's
+> blocks, steady state, Jacobians, impulse responses, nonlinear transitions, provenance, the Krusell-Smith example)
+> and phase 2 (the one- and two-asset HANK examples, standard household and aggregate blocks, decompositions by
+> channel and by group of households, the steady-state distribution's summaries, the Model > Heterogeneous-agent
+> model... dialog and the results' views; "Built (phase 2)" under section 11). Not yet on PyPI. Left: moments,
+> simulation and variance decompositions from the MA representation, the DAG figure and a dialog for the user's own
+> blocks (deferred from phase 2), phase 3 (estimation) and phase 4 (model text, dated transitions).
 
-Design note, 28 November 2026 · approved the same day (questions 1 to 5 below, as recommended) · **phase 1 built**
-(`packages/pymetrix-ha`, "Built" under section 11) · builds on
+Design note, 28 November 2026 · approved the same day (questions 1 to 5 below, as recommended) · **phases 1 and 2
+built** (`packages/pymetrix-ha`, "Built" under section 11) · builds on
 the modelling side as it is (`src/pymetrix/models/`), [plugin-split.md](plugin-split.md) ("Heterogeneous-agent
 (HANK) models", which first proposed wrapping sequence-jacobian), the extension API ([plugins.md](plugins.md),
 `pymetrix.plugins.API` 1.10) and the adapters ([adapters.md](adapters.md))
@@ -459,6 +462,42 @@ not in `[all]`.
     and 3).
 - In the app: the help topic only (`heterogeneous-agents`); the dialog is phase 2. CI's full job installs the plugin
   (numba has wheels for Python 3.11 to 3.13 on Linux, macOS and Windows).
+
+*Built (phase 2, 2 December 2026):* in the same package (still 0.1.0a1, not yet published).
+- **Examples:** `examples.hank_one_asset()` and `hank_two_asset()`, the models of sequence-jacobian's HANK and
+  two-asset notebooks with their calibrations and grids, beside `krusell_smith()`; `examples.example(name)` and
+  `EXAMPLES`. `HAModel(steady_blocks=...)` solves the calibration on other blocks than the model's and then evaluates
+  the model's own at it, as the notebooks do. Models with solved blocks work (the library passes options on as
+  `dissolve` in their steady state, so the het blocks' options go as keywords there).
+- **Standard blocks:** `households.one_asset()`, `one_asset_labor()` and `two_asset()` (the library's `hh_sim`,
+  `hh_labor` and `hh_twoasset` with the notebooks' grids and income), and `standard`: a Cobb-Douglas firm, a
+  sticky-price firm, the Phillips curve and its steady state, Taylor rules for the real and the nominal rate, two
+  fiscal rules and the market-clearing blocks of Krusell-Smith and the one-asset HANK. `parameters(name)` gives
+  each one's inputs, outputs and parameters, with what each is (checked against the blocks in a test).
+- **Decompositions** (`HADecomposition`): `lin.decompose(output, shock)` by the household block's inputs, the
+  household Jacobian times each input's path from G, with the direct effect (the interest rates) and the indirect
+  effects summed, as Kaplan, Moll and Violante (2018); `lin.distribution_response(shock, by=, groups=)` by quantile
+  group of wealth or of one asset, or by income state, through a hetoutput per group (the policy times the group's
+  weights at each state), so both add up to G's response. `relative()` gives each group's response as a percentage
+  of its own steady state.
+- **The distribution:** `ss.distribution_summary()` (mean, median, Gini, the shares of the bottom 50%, top 10% and
+  top 1%, the mass at each asset's lowest point), `ss.lorenz()`, `ss.plot()` (wealth by income state, the Lorenz
+  curve), `ss.policy_plot()`.
+- **In the app:** Model > Heterogeneous-agent model... (`ha:heterogeneous_agent_model`), which writes a recorded
+  `ha:example` call (scripts import it: `from pymetrix_ha.app import example_result`); views for the steady state,
+  G, decompositions and transitions (the core Solution view reads model text, which an `HAModel` has not); display
+  names and icons for the results; gallery builders.
+- **Checks:** the HANK notebooks' printed numbers at their grids (liquid wealth 1.04, the goods markets' residuals,
+  every Newton error of four transitions; `PYMETRIX_HA_NOTEBOOKS=1`, a minute); sequence-jacobian called directly,
+  with its shipped blocks, on small grids (1e-10 or better: the steady states are identical, G within 3e-14);
+  decompositions adding up to G's response (1e-10; residuals about 1e-15); the distribution's summaries against
+  direct computation (Gini by the mean absolute difference); the RBC limit's nonlinear transition against pymetrix's
+  `PerfectForesight` (1e-10, with both solvers' tolerances tightened).
+- **Deferred:** moments, simulation and FEVD from the MA representation; distributional responses along a nonlinear
+  transition (they are first order); the intertemporal MPCs; the DAG as a figure; progress and Cancel from inside
+  the library's solvers (a step runs in the background as every step does, but cannot stop mid-solve); a model of
+  the user's own blocks in the dialog (a .py file attached to the project); the representative-agent likelihood
+  check, with estimation (phase 3).
 
 ## 12. Left out
 

@@ -99,6 +99,27 @@ class HALinear:
         return {k: {o: self.jacobians[o, k] @ dz for o in self.outputs if (o, k) in self.jacobians.matrices}
                 for k, dz in given.items()}
 
+    def decompose(self, output: str = "C", shock: str | None = None, periods: int = 40, block: str | None = None,
+                  path: Sequence[float] | None = None, direct: Sequence[str] | None = None) -> Any:
+        """``output``'s response to ``shock`` (the first by default, along its AR(1), or ``path``) split by channel:
+        the household block's Jacobian on each of its inputs times that input's general-equilibrium path (an
+        ``HADecomposition``). ``direct``: the channels that make the direct effect (by default the interest rates
+        ``r``, ``ra``, ``rb``), as Kaplan, Moll and Violante (2018) separate a monetary shock's direct effect from the
+        indirect effects through income and transfers. The parts add up to ``G`` times the shock's path."""
+        from .decompose import by_channel
+
+        return by_channel(self, output, shock, periods, block, path, direct)
+
+    def distribution_response(self, policy: str = "c", shock: str | None = None, by: str = "wealth", groups: int = 10,
+                              periods: int = 40, block: str | None = None, path: Sequence[float] | None = None) -> Any:
+        """The aggregate of ``policy`` (consumption by default) after ``shock``, split by group of households:
+        ``groups`` quantile groups of steady-state wealth (deciles by default; ``by="b"`` for one asset) or the
+        income states (``by="income"``). An ``HADecomposition`` whose parts are each group's contribution, adding up
+        to the aggregate response; ``relative()`` gives each as a percentage of the group's own steady state."""
+        from .decompose import by_group
+
+        return by_group(self, policy, shock, by, groups, periods, block, path)
+
     def irf(self, periods: int = 40, shocks: Mapping[str, Any] | None = None,
             responses: Sequence[str] | None = None) -> Any:
         """Impulse responses, as deviations from the steady state, to each shock's path: its ``AR1`` (``sd *

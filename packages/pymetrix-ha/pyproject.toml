@@ -5,10 +5,10 @@ build-backend = "hatchling.build"
 [project]
 name = "pymetrix-ha"
 dynamic = ["version"]
-description = "Heterogeneous-agent macro models for pymetrix by the sequence-space Jacobian method (sequence-jacobian)"
+description = "Heterogeneous-agent macro models for pymetrix (Krusell-Smith, one- and two-asset HANK) by the sequence-space Jacobian method (sequence-jacobian)"
 readme = "README.md"
 license = "BSD-3-Clause"
-license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md"]  # in the sdist and the wheel: the example adapts sequence-jacobian's notebook (MIT)
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md"]  # in the sdist and the wheel: the examples and standard blocks adapt sequence-jacobian's notebooks (MIT)
 requires-python = ">=3.11"
 authors = [{ name = "Geoffrey Heenan" }]
 # sequence-jacobian 1.0.0 declares no dependencies of its own (its setup.cfg asks for numpy, scipy and numba), so they
@@ -24,8 +24,13 @@ Changelog = "https://github.com/GeoffHeenan/pymetrix/blob/main/CHANGELOG.md"
 [project.optional-dependencies]
 test = ["pytest>=9.0.3"]
 
-# importing the package registers its help topic; sequence-jacobian and numba load only when a model is solved
+# importing the package registers its help topic, the Model > Heterogeneous-agent model... dialog and its results'
+# views; sequence-jacobian and numba load only when a model is solved
 [project.entry-points."pymetrix.plugins"]
+ha = "pymetrix_ha:register"
+[project.entry-points."pymetrix.commands"]
+ha = "pymetrix_ha:register"
+[project.entry-points."pymetrix.views"]
 ha = "pymetrix_ha:register"
 
 [tool.hatch.version]

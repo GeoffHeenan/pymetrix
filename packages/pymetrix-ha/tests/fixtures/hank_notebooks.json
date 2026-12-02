@@ -1,0 +1,175 @@
+{
+ "source": "sequence-jacobian's notebooks notebooks/hank.ipynb and notebooks/two_asset.ipynb at commit eb4ac4c (9 September 2024): numbers as their saved outputs print them",
+ "package": "sequence-jacobian",
+ "package_version": "1.0.0",
+ "hank_one_asset": {
+  "cells": {
+   "steady_state": 26,
+   "newton_1pct": 42,
+   "newton_10pct": 44
+  },
+  "goods_mkt_printed": "-5.26e-09",
+  "newton": [
+   {
+    "rho": 0.61,
+    "sd": -0.0025,
+    "printed": [
+     {
+      "nkpc_res": "0.00E+00",
+      "asset_mkt": "1.46E-02",
+      "labor_mkt": "2.73E-03"
+     },
+     {
+      "nkpc_res": "1.16E-06",
+      "asset_mkt": "1.33E-04",
+      "labor_mkt": "6.89E-06"
+     },
+     {
+      "nkpc_res": "4.81E-08",
+      "asset_mkt": "2.21E-06",
+      "labor_mkt": "1.42E-07"
+     },
+     {
+      "nkpc_res": "1.26E-09",
+      "asset_mkt": "3.46E-08",
+      "labor_mkt": "8.41E-10"
+     },
+     {
+      "nkpc_res": "2.10E-11",
+      "asset_mkt": "5.01E-10",
+      "labor_mkt": "1.26E-11"
+     }
+    ]
+   },
+   {
+    "rho": 0.61,
+    "sd": -0.025,
+    "printed": [
+     {
+      "nkpc_res": "0.00E+00",
+      "asset_mkt": "1.41E-01",
+      "labor_mkt": "2.68E-02"
+     },
+     {
+      "nkpc_res": "9.66E-05",
+      "asset_mkt": "1.30E-02",
+      "labor_mkt": "5.55E-04"
+     },
+     {
+      "nkpc_res": "2.62E-05",
+      "asset_mkt": "2.19E-03",
+      "labor_mkt": "7.31E-04"
+     },
+     {
+      "nkpc_res": "3.84E-06",
+      "asset_mkt": "3.80E-04",
+      "labor_mkt": "9.03E-05"
+     },
+     {
+      "nkpc_res": "1.50E-06",
+      "asset_mkt": "6.39E-05",
+      "labor_mkt": "1.83E-05"
+     },
+     {
+      "nkpc_res": "1.26E-07",
+      "asset_mkt": "1.05E-05",
+      "labor_mkt": "2.52E-06"
+     },
+     {
+      "nkpc_res": "3.47E-08",
+      "asset_mkt": "1.72E-06",
+      "labor_mkt": "4.66E-07"
+     },
+     {
+      "nkpc_res": "3.43E-09",
+      "asset_mkt": "2.87E-07",
+      "labor_mkt": "6.90E-08"
+     },
+     {
+      "nkpc_res": "8.33E-10",
+      "asset_mkt": "4.63E-08",
+      "labor_mkt": "1.23E-08"
+     },
+     {
+      "nkpc_res": "1.02E-10",
+      "asset_mkt": "7.80E-09",
+      "labor_mkt": "1.88E-09"
+     }
+    ]
+   }
+  ]
+ },
+ "hank_two_asset": {
+  "cells": {
+   "steady_state": 22,
+   "newton": 36,
+   "newton_small": 40
+  },
+  "liquid_assets_printed": " 1.04",
+  "goods_mkt_printed": " 3.29e-08",
+  "newton": [
+   {
+    "rho": 0.6,
+    "sd": -0.0025,
+    "printed": [
+     {
+      "asset_mkt": "3.92E-06",
+      "fisher": "2.50E-03",
+      "wnkpc": "4.72E-08"
+     },
+     {
+      "asset_mkt": "2.66E-04",
+      "fisher": "1.55E-06",
+      "wnkpc": "2.15E-05"
+     },
+     {
+      "asset_mkt": "7.56E-06",
+      "fisher": "9.69E-08",
+      "wnkpc": "6.57E-07"
+     },
+     {
+      "asset_mkt": "4.01E-07",
+      "fisher": "2.24E-09",
+      "wnkpc": "1.64E-08"
+     },
+     {
+      "asset_mkt": "2.20E-08",
+      "fisher": "1.06E-10",
+      "wnkpc": "7.46E-10"
+     },
+     {
+      "asset_mkt": "1.23E-09",
+      "fisher": "5.44E-12",
+      "wnkpc": "3.72E-11"
+     }
+    ]
+   },
+   {
+    "rho": 0.6,
+    "sd": -0.00025,
+    "printed": [
+     {
+      "asset_mkt": "3.92E-06",
+      "fisher": "2.50E-04",
+      "wnkpc": "4.72E-08"
+     },
+     {
+      "asset_mkt": "3.20E-06",
+      "fisher": "1.63E-08",
+      "wnkpc": "2.10E-06"
+     },
+     {
+      "asset_mkt": "7.71E-08",
+      "fisher": "2.53E-10",
+      "wnkpc": "5.83E-09"
+     },
+     {
+      "asset_mkt": "8.07E-10",
+      "fisher": "1.50E-12",
+      "wnkpc": "5.69E-11"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -44,6 +44,22 @@
 - **The `Heatmap` layer** takes `hatch` (missing cells), `thresholds` (colour by bands), `separators` (lines between
   groups), `date_format` (dates thinned to about twelve labels) and `bands` (regimes above the cells), in the figure,
   its saved form and its matplotlib code.
+- **Heterogeneous-agent models, phase 2 (`pymetrix-ha`, still 0.1.0a1 and not yet on PyPI;**
+  docs/design/heterogeneous-agents.md):
+  - HANK examples: `examples.hank_one_asset()` and `hank_two_asset()`, the models of sequence-jacobian's HANK and
+    two-asset notebooks, with their calibrations; `HAModel(steady_blocks=...)` solves the calibration on other
+    blocks than the model's, as the notebooks do, and models with solved blocks work.
+  - Standard blocks with their parameters documented: `households.one_asset()`, `one_asset_labor()`, `two_asset()`;
+    `standard`'s firms, Phillips curves, Taylor rules, fiscal rules and market clearing (`parameters(name)`).
+  - Decompositions (`HADecomposition`): `lin.decompose("C", "rstar")` by the household's inputs, with the direct
+    effect of the interest rate and the indirect effects through income and transfers (Kaplan, Moll and Violante
+    2018); `lin.distribution_response()` by wealth decile, one asset's quantiles or income state, as contributions
+    and as percentages of each group's own consumption. Both add up to G's response.
+  - The distribution: `ss.distribution_summary()` (mean, median, Gini, the shares of the bottom 50%, top 10% and top
+    1%, the mass at each borrowing limit), `ss.lorenz()`, `ss.plot()`, `ss.policy_plot()`.
+  - Checked against the HANK notebooks' printed numbers at their grids (with `PYMETRIX_HA_NOTEBOOKS=1`), against
+    sequence-jacobian called directly with its shipped blocks (1e-10 or better), and the RBC limit's nonlinear
+    transition against pymetrix's perfect foresight (1e-10).
 
 ### Plugins
 
@@ -79,6 +95,11 @@
   with these clusters…, display names, icons and two help topics.
 - **Reports colour heatmap tables.** A table's cells may carry colours (`Table.fills`); Excel reports fill the cells,
   Word reports shade them, HTML reports colour them, and saved results keep them.
+- **Model → Heterogeneous-agent model…** (the `pymetrix-ha` plugin): an example's steady state, impulse responses,
+  decomposition by channel or by group of households, or nonlinear transition, with its calibration changed, as a
+  recorded `ha:example` step; views for the plugin's results (the distribution and policies, the parts as stacked
+  bars, the transition beside the linear one), display names and icons. A script now imports a plugin's recorded
+  functions that pymetrix's namespace does not give (`from pymetrix_ha.app import example_result`).
 - **How do I… page 19:** make a surveillance heatmap (groups, flips, percentile ranks over a rolling window, the latest
   snapshot, clustered rows and k-means regime bands).
 

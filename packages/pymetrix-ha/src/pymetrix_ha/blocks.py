@@ -69,18 +69,19 @@ def het(exogenous: Any, policy: Any, backward: Any, backward_init: Callable[...,
     return decorate
 
 
-def blocks_from_source(text: str, name: str = "blocks") -> dict[str, Any]:
+def blocks_from_source(text: str, name: str = "blocks", names: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Run Python text that defines blocks, with its source registered for ``inspect`` (as a file would be), and
     return what it defined: ``ns = blocks_from_source(text); HAModel([ns["household"], ns["firm"]], ...)``. This is
     how blocks typed into a console or kept as text in a project work despite sequence-jacobian reading blocks from
-    their source. The text is run as code: only run text you trust."""
+    their source. ``names``: values the text uses (arrays, say), given to it as globals. The text is run as code:
+    only run text you trust."""
     digest = hashlib.sha256(text.encode()).hexdigest()[:12]
     filename = f"<pymetrix-ha {name} {digest}>"
     lines = [line if line.endswith("\n") else line + "\n" for line in text.splitlines()]
     linecache.cache[filename] = (len(text), None, lines, filename)  # no modification time: never dropped as stale
-    namespace: dict[str, Any] = {"__name__": f"pymetrix_ha_blocks_{digest}"}
+    namespace: dict[str, Any] = {**(names or {}), "__name__": f"pymetrix_ha_blocks_{digest}"}
     exec(compile(text, filename, "exec"), namespace)  # noqa: S102 - the user's own model code, run as asked
-    return {k: v for k, v in namespace.items() if not k.startswith("__")}
+    return {k: v for k, v in namespace.items() if not k.startswith("__") and k not in (names or {})}
 
 
 def leaves(block: Any) -> list[Any]:
@@ -148,11 +149,24 @@ def find(blocks: Iterable[Any], name: str | Any) -> Any:
     return found[name]
 
 
+def _all_outputs(block: Any) -> list[Any]:
+    """A block's outputs and those of every block inside it: a solved block's own unknowns (``Q`` and ``K`` of a
+    solved production block) are outputs of it, which its inner blocks take as inputs."""
+    out = list(getattr(block, "outputs", []))
+    inner = getattr(block, "blocks", None)
+    if isinstance(inner, (list, tuple)):
+        out += [o for b in inner for o in _all_outputs(b)]
+    if type(block).__name__ == "SolvedBlock":
+        out += _all_outputs(block.block)
+    return out
+
+
 def check_inputs(blocks: Iterable[Any], given: Mapping[str, Any] | Iterable[str]) -> None:
     """Every block input is given (calibrated, an unknown, a shock) or another block's output: raise ``BlockError``
     naming the block and the input otherwise."""
+    blocks = list(blocks)
     singles = [leaf for b in blocks for leaf in leaves(b)]
-    made = {str(o) for leaf in singles for o in leaf.outputs}
+    made = {str(o) for leaf in singles for o in leaf.outputs} | {str(o) for b in blocks for o in _all_outputs(b)}
     known = set(map(str, given)) | made
     for leaf in singles:
         missing = [str(i) for i in leaf.inputs if str(i) not in known]

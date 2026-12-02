@@ -72,8 +72,13 @@ class HASteadyState:
         return Table(["value", "role", "target", "residual"], rows, index=index, title=f"Steady state: {self.model.name}",
                      notes=notes, index_name="aggregate")
 
-    def to_frame(self) -> Any:
-        return self.table().to_frame()
+    def to_frame(self, view: str | None = None) -> Any:
+        """The steady state's table as a DataFrame, or one of its views by name (``to_frame("Distribution")``)."""
+        if view is None:
+            return self.table().to_frame()
+        from pymetrix.extension import views_frame
+
+        return views_frame(self, view)
 
     def _het(self, block: str | None) -> str:
         names = [str(b.name) for b in het_blocks(self.model.blocks)]
@@ -94,6 +99,102 @@ class HASteadyState:
     def distribution(self, block: str | None = None) -> np.ndarray:
         """The stationary distribution of a het block (``D``): the mass at each income state and asset point."""
         return self.internals(block)["D"]
+
+    def summary(self) -> Table:
+        """The steady state's table (``table()``): what every result answers."""
+        return self.table()
+
+    def wealth(self, block: str | None = None, by: str = "wealth") -> np.ndarray:
+        """Each state's wealth (the sum of its assets), one asset's holding (``by="b"``) or its income state
+        (``by="income"``), as an array the shape of the distribution."""
+        from .distribution import state_values
+
+        name = self._het(block)
+        return state_values(self.model.household(name), self.internals(name), by)
+
+    def distribution_summary(self, block: str | None = None, by: str = "wealth") -> Table:
+        """The distribution of wealth (or of one asset, ``by="b"``): its mean and median, the Gini coefficient, the
+        shares of the bottom 50%, top 10% and top 1%, and the mass at the lowest point of each asset's grid (the
+        borrowing limit; for the liquid asset, the hand-to-mouth). From the distribution ``D`` alone."""
+        from .distribution import gini, top_shares
+
+        name = self._het(block)
+        inner = self.internals(name)
+        D = inner["D"]
+        values = self.wealth(name, by)
+        order = np.argsort(values.ravel(), kind="stable")
+        cum = np.cumsum(D.ravel()[order])
+        median = float(values.ravel()[order][np.searchsorted(cum, 0.5 * cum[-1])])
+        rows = [["mean", float(np.vdot(D, values))], ["median", median], ["Gini coefficient", gini(values, D)]]
+        rows += [[f"share of the {k}", v] for k, v in top_shares(values, D).items()]
+        block_obj = self.model.household(name)
+        for k, p in enumerate(str(q) for q in block_obj.policy):
+            index = [slice(None)] * D.ndim
+            index[1 + k] = 0
+            rows.append([f"mass at the lowest {p} ({float(inner[f'{p}_grid'][0]):g})", float(D[tuple(index)].sum())])
+        what = "wealth" if by == "wealth" else by
+        return Table(["value"], [[r[1]] for r in rows], index=[r[0] for r in rows],
+                     title=f"Distribution of {what}: {self.model.name}", index_name="statistic",
+                     notes=[f"Het block {name!r}: {D.size} states (income states by asset points); from the stationary "
+                            "distribution D (Young's method)", "Shares from percentile groups, the state at each cut split"])
+
+    def lorenz(self, block: str | None = None, by: str = "wealth") -> Any:
+        """The Lorenz curve of wealth (or one asset): a DataFrame of the share of households and the share of
+        wealth they hold, households ordered by wealth."""
+        import pandas as pd
+
+        from .distribution import lorenz
+
+        name = self._het(block)
+        F, L = lorenz(self.wealth(name, by), self.internals(name)["D"])
+        return pd.DataFrame({"households": F, "wealth": L})
+
+    def plot(self, block: str | None = None) -> Any:
+        """The distribution: the share of households with wealth up to each level (overall and by income state),
+        and the Lorenz curve with the line of equality."""
+        import pandas as pd
+
+        from pymetrix.figures import Figure, Line, Panel
+
+        name = self._het(block)
+        D, values = self.internals(name)["D"], self.wealth(name)
+        lines = []
+        for label, mass, vals in [("all", D.ravel(), values.ravel())] + [
+                (f"income state {k + 1}", D[k].ravel() / D[k].sum(), values[k].ravel()) for k in range(D.shape[0])]:
+            order = np.argsort(vals, kind="stable")
+            cdf = np.cumsum(mass[order]) / mass.sum()
+            lines.append(Line(pd.Series(cdf, index=pd.Index(vals[order], name="wealth")), label,
+                              width=2.4 if label == "all" else 1.2, step=True))
+        curve = self.lorenz(name)
+        lorenz_panel = Panel((Line(pd.Series(curve["wealth"].to_numpy(), index=pd.Index(curve["households"].to_numpy(), name="households")),
+                                   "Lorenz curve"),
+                              Line(pd.Series([0.0, 1.0], index=pd.Index([0.0, 1.0], name="households")), "equality", style="--",
+                                   color="#888888")),
+                             title="Lorenz curve of wealth", xlabel="share of households", ylabel="share of wealth")
+        return Figure((Panel(tuple(lines), title="Households with wealth up to each level", xlabel="wealth",
+                             ylabel="share of households"), lorenz_panel), title=f"Steady-state distribution: {self.model.name}")
+
+    def policy_plot(self, policy: str = "c", block: str | None = None) -> Any:
+        """A policy (consumption ``c`` by default) against the first asset, a line per income state (with two
+        assets, at the lowest point of the other's grid)."""
+        import pandas as pd
+
+        from pymetrix.figures import Figure, Line, Panel
+
+        name = self._het(block)
+        inner = self.internals(name)
+        if policy not in inner:
+            raise SpecificationError(f"no policy {policy!r} in the het block {name!r}; it has {', '.join(k for k in inner if np.ndim(inner[k]) >= 2)}")
+        first = str(self.model.household(name).policy[0])
+        grid = np.asarray(inner[f"{first}_grid"], dtype=float)
+        values = np.asarray(inner[policy])
+        layers = []
+        for k in range(values.shape[0]):
+            v = values[k] if values.ndim == 2 else values[k][(slice(None),) + (0,) * (values.ndim - 2)]
+            layers.append(Line(pd.Series(v, index=pd.Index(grid, name=first)), f"income state {k + 1}"))
+        note = "" if values.ndim == 2 else ", at the lowest point of the other assets' grids"
+        return Figure((Panel(tuple(layers), title=f"{policy} against {first}{note}", xlabel=first, ylabel=policy),),
+                      title=f"Policy {policy}: {self.model.name}")
 
     def checks(self) -> Table:
         """For each het block: the distribution's total mass less 1 and its smallest entry; each aggregate output

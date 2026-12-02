@@ -92,7 +92,7 @@ guessing at a cause. Where a crash report appears in a failed job:
 
 ## Releasing a plugin
 
-Each plugin in `packages/` (pymetrix-assistant, -eviews, -finance, -guide, -labbook, -psets, -seasonal) is its own package on
+Each plugin in `packages/` (pymetrix-assistant, -eviews, -finance, -guide, -ha, -labbook, -psets, -seasonal) is its own package on
 PyPI, released when it changes, by the same `release` workflow:
 
 1. Set its version in `packages/<plugin>/src/<module>/_version.py`. If it needs a newer pymetrix, raise the floor in
@@ -108,3 +108,14 @@ pending publisher: the package's name, owner GeoffHeenan, repository pymetrix, w
 workflow, and PyPI prefers a publisher that names the job's environment over one that names none, so a package whose
 publisher has no environment gets another package's token and its upload is refused ("OIDC scoped token is not valid
 for project", as 0.1.0a22's first upload was).
+
+**A plugin's first release.** A package that has never been published has no publisher yet, so add *pending*
+publishers before its first run: on PyPI and on TestPyPI, Your account → Publishing → Add a pending publisher, with
+the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.yml`, and environment `pypi` on PyPI and
+`testpypi` on TestPyPI. Without them both uploads are refused. **pymetrix-ha** (0.1.0a1) has never been published and
+needs this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-ha, also check that:
+- its floor, `pymetrix>=0.1.0a22`, is on PyPI (it is; 0.1.0a23 too) and that the plugin works with it;
+- `python -m build packages/pymetrix-ha` gives an sdist and a wheel with `LICENSE` and `THIRD-PARTY-NOTICES.md`, and
+  `twine check` passes on both (the README is plain Markdown, with no relative links PyPI cannot follow);
+- the TestPyPI install brings sequence-jacobian 1.0.0 and numba (it declares them itself, as sequence-jacobian's
+  release declares none), and loads its entry points.

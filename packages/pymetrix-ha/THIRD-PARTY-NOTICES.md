@@ -5,7 +5,11 @@ data. It depends on sequence-jacobian (MIT), which is installed from PyPI and is
 
 The Krusell-Smith example (`src/pymetrix_ha/examples/_krusell_smith.py`) adapts the blocks of sequence-jacobian's
 Krusell-Smith notebook (`notebooks/krusell_smith.ipynb`), so that its results can be checked against the numbers the
-notebook prints. sequence-jacobian's licence:
+notebook prints. The HANK examples (`src/pymetrix_ha/examples/_hank.py`), the standard household hetinputs
+(`src/pymetrix_ha/households.py`) and the standard aggregate blocks (`src/pymetrix_ha/standard.py`) likewise adapt the
+grids, income processes and simple blocks of its HANK and two-asset notebooks (`notebooks/hank.ipynb`,
+`notebooks/two_asset.ipynb`) and of `sequence_jacobian/examples`. The test fixture
+`tests/fixtures/hank_notebooks.json` holds numbers those notebooks print. sequence-jacobian's licence:
 
 > MIT License
 >
