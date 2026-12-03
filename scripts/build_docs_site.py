@@ -14,7 +14,9 @@ time), where mkdocs.yml's ``docs_dir`` points:
   repository (code, notebooks, examples, tests, internal notes), as an absolute link to it on GitHub's ``main``;
 - ``pymetrix:topic/...`` help links become links to the exported help topic (or the How do I page, or the
   Defaults page); other ``pymetrix:`` links (to a dialog's help) become their text;
-- the task pages' front matter is dropped, its ``summary`` kept as the page's description;
+- the task pages' front matter is dropped, its ``summary`` kept as the page's description, and a page that is a
+  walkthrough (``pymetrix.howto.has_walkthrough``) gets a tip under "In the app": follow it step by step in the app,
+  View → Guide → How do I → its title (``WALKTHROUGH_TIP``);
 - the help topics are written as pages under help/, grouped in the navigation by ``HELP_GROUPS`` below;
 - the generated images (``docs/images.toml``; scripts/make_docs_images.py makes them into build/docs-images/) are
   placed: on the How do I pages, a result's window above the first section and a dialog under "In the app"; the
@@ -108,6 +110,16 @@ HOWTO_DIR = "src/pymetrix/howto/"
 GALLERY_PAGE = "gallery.md"
 GALLERY_MARK = "<!-- gallery-strip -->"  # in docs/index.md: the home page's strip of charts goes here
 HERO_MARK = "<!-- hero-picture -->"  # and the picture beside its title (docs/images.toml: [home])
+
+# under "In the app" on a task page that is a walkthrough (the Guide panel of pymetrix-guide); the link is relative to
+# the page's source, src/pymetrix/howto/
+WALKTHROUGH_TIP = """!!! tip "Follow this step by step in the app"
+    **View → Guide → How do I → {title}**. The Guide panel takes you through these steps one at a time: **Open…**
+    opens each step's dialog filled in, **Show me** runs it, and each step is ticked when its result is there. In
+    the app's help, the page's **Walk me through this** opens it. The Guide is in the
+    [pymetrix-guide plugin](../../../packages/pymetrix-guide/README.md), which is experimental
+    (`pip install --pre "pymetrix[guide]"`; the walkthroughs come with its release after 0.1.0a1).
+"""
 
 IMAGE_SUFFIXES = {".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp"}
 
@@ -273,6 +285,7 @@ class Assembler:
         from pymetrix.help import _front_matter
 
         meta, text = _front_matter((ROOT / repo_path).read_text(encoding="utf-8"))
+        text = self.walkthrough_tip(repo_path, text)
         text = self.rewrite_links(text, repo_path, site_path)
         if repo_path.startswith(HOWTO_DIR):
             text = in_tabs(self.place_images(text, Path(repo_path).stem, site_path))
@@ -434,6 +447,16 @@ class Assembler:
             dest = self.staging / target
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(self.images / target.removeprefix("images/"), dest)
+
+    def walkthrough_tip(self, repo_path: str, text: str) -> str:
+        """A task page that is a walkthrough, with the tip under "In the app"; any other page as it is."""
+        from pymetrix.howto import has_walkthrough
+
+        page = next((p for p in _howto_pages() if p.path.relative_to(ROOT).as_posix() == repo_path), None)
+        if page is None or not has_walkthrough(page):
+            return text
+        tip = WALKTHROUGH_TIP.format(title=page.title)
+        return re.sub(r"^## In the app\n", lambda m: f"{m.group(0)}\n{tip}", text, count=1, flags=re.MULTILINE)
 
     def topic_page(self, t) -> None:
         from pymetrix.help import _TOPICS, reference_markdown

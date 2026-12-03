@@ -2,8 +2,9 @@
 
 The panel docks on the right (View → Guide). It shows:
 
-- a choice of the case studies in the loaded courses, the chosen one's summary, and its problems if a block could
-  not be read;
+- a choice of the case studies in the loaded courses, then, under "How do I", the walkthroughs of the task pages
+  (``howto``: each page's steps in the app, made from the page); the chosen one's summary, and its problems if a block
+  could not be read;
 - if the case study starts from a demo project that is not open, an offer to open it;
 - its introduction first, a page at a time (the ``##`` sections before the first step: an overview, the scenario);
 - the stages of the workflow, as a strip with the current one in bold, when the case study names them;
@@ -13,6 +14,8 @@ The panel docks on the right (View → Guide). It shows:
   is written), **Back**, **Next** (through the introduction, then the steps) and **Start over** (the introduction's
   first page, and the demo again);
 - every step, ticked when its check passes. Ticks follow the history: Undo takes one back, Redo gives it again.
+
+The help's **Walk me through this**, on a task page, comes here: the app calls ``walk_through(topic)`` on the panel.
 
 It works the app only through the panel interface (``AppInterface``): the steps run as the app runs any step,
 recorded, undoable and in the script, so the guide keeps no record of its own. Qt is imported only here.
@@ -94,6 +97,7 @@ def _make_panel_class() -> type:
             super().__init__()
             self.app = app
             self.studies: list[CaseStudy] = []
+            self._rows: list[int | None] = []  # the choice's rows -> the case study each shows (None: a heading)
             self.study: CaseStudy | None = None
             self.index = 0  # the step (len(steps): the finished page)
             self.page: int | None = None  # the introduction's page shown, or None for a step
@@ -245,12 +249,29 @@ def _make_panel_class() -> type:
             except Exception as exc:  # noqa: BLE001 - a bad folder must not stop the panel
                 self.studies = []
                 self.app.status(f"Guide: could not read the case studies: {exc}")
+            from .howto import walkthroughs
+
+            try:
+                self.studies += walkthroughs()  # the task pages, under "How do I"
+            except Exception as exc:  # noqa: BLE001 - as for a bad folder
+                self.app.status(f"Guide: could not make the How do I walkthroughs: {exc}")
             self._courses_seen = tuple(getattr(self._session(), "courses", []) or [])
             self.choice.blockSignals(True)
             self.choice.clear()
-            for study in self.studies:
+            self._rows = []
+            heading = ""
+            for at, study in enumerate(self.studies):
+                if study.course != heading:  # a heading row, not to be chosen: "How do I"
+                    heading = study.course
+                    if self.choice.count():
+                        self.choice.insertSeparator(self.choice.count())
+                        self._rows.append(None)
+                    self.choice.addItem(heading)
+                    self.choice.model().item(self.choice.count() - 1).setEnabled(False)
+                    self._rows.append(None)
                 self.choice.addItem(study.title + (f" · {study.level}" if study.level else "")
                                     + (" (with problems)" if study.problems else ""))
+                self._rows.append(at)
                 if study.summary:
                     self.choice.setItemData(self.choice.count() - 1, study.summary, Qt.ItemDataRole.ToolTipRole)
             self.choice.blockSignals(False)
@@ -261,7 +282,7 @@ def _make_panel_class() -> type:
             else:
                 self.choice.setEnabled(True)
                 at = next((i for i, s in enumerate(self.studies) if s.path == current), 0)
-                self.choice.setCurrentIndex(at)
+                self.choice.setCurrentIndex(self._rows.index(at))
                 self.study = self.studies[at]
                 self._restore()
             self.refresh()
@@ -281,10 +302,23 @@ def _make_panel_class() -> type:
         def choose(self, title: str) -> None:
             """Choose a case study by its title."""
             at = next(i for i, s in enumerate(self.studies) if s.title == title)
-            self.choice.setCurrentIndex(at)
+            self.choice.setCurrentIndex(self._rows.index(at))
 
-        def _chosen(self, at: int) -> None:
-            if 0 <= at < len(self.studies):
+        def walk_through(self, topic: str) -> bool:
+            """Show the walkthrough of the task page whose help topic is ``topic`` ("howto-estimate-a-var"), where it
+            was left, or its introduction: the help's Walk me through this. False when there is none."""
+            from .howto import TOPIC
+
+            at = next((i for i, s in enumerate(self.studies) if s.meta.get(TOPIC) == topic), None)
+            if at is None:
+                return False
+            if self.choice.currentIndex() != self._rows.index(at):
+                self.choice.setCurrentIndex(self._rows.index(at))
+            return True
+
+        def _chosen(self, row: int) -> None:
+            at = self._rows[row] if 0 <= row < len(self._rows) else None
+            if at is not None:
                 self._remember()
                 self.study = self.studies[at]
                 self._restore()
@@ -347,7 +381,18 @@ def _make_panel_class() -> type:
             step = self.step()
             return build_command(step.command, step.settings) if step is not None and step.command else None
 
+        def _write_files(self) -> None:
+            """The files the case study's steps read (a task page's), written where its steps look for them."""
+            for path, text in self.study.files if self.study is not None else ():
+                try:
+                    if not path.exists() or path.read_text(encoding="utf-8") != text:
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_text(text, encoding="utf-8")
+                except OSError as exc:
+                    self.app.status(f"Guide: could not write {path}: {exc}")
+
         def open_step(self) -> None:
+            self._write_files()
             try:
                 cmd = self.command()
             except CaseStudyError as exc:
@@ -358,6 +403,7 @@ def _make_panel_class() -> type:
                 self.refresh()
 
         def show_me(self) -> None:
+            self._write_files()
             try:
                 cmd = self.command()
                 if cmd is None:
@@ -465,7 +511,10 @@ def _make_panel_class() -> type:
             self.stages.setVisible(bool(strip))
             self.stages.setText(strip)
             has_command = step is not None and bool(step.command)
-            self.open_button.setEnabled(has_command)
+            typed = has_command and step.command == "RunCode"  # code to type: no dialog to open; Show me runs it
+            self.open_button.setEnabled(has_command and not typed)
+            self.open_button.setToolTip("Type the code where the step says; Show me runs it for you" if typed else
+                                        "Open the step's dialog filled in: run it as it is, or change it first")
             self.show_button.setEnabled(has_command)
             self.back_button.setEnabled(bool(self.page) if self.page is not None else (self.index > 0 or bool(study.intro)))
             self.next_button.setEnabled(self.page is not None or self.index < n)

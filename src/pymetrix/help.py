@@ -400,7 +400,14 @@ def page_for_link(url: str) -> str:
     if kind in ("", "home"):  # pymetrix:home/commands,tests: the contents with those sections open
         return home_markdown([k for k in key.split(",") if k and k != "none"])
     if kind == "topic":
-        return topic_markdown(topic(key))
+        from .howto import PREFIX, with_walkthrough
+
+        text = topic_markdown(topic(key))
+        return with_walkthrough(key, text) if key.startswith(PREFIX) else text  # a task page: its walkthrough
+    if kind == "walkthrough":  # where nothing opens the Guide (the app follows these links itself)
+        from .howto import walkthrough_markdown
+
+        return walkthrough_markdown(key)
     if kind == "note":
         note = next((n for n in _notes() if n.id == key), None)
         if note is None:

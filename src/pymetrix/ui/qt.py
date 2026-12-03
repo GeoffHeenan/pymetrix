@@ -5030,9 +5030,23 @@ def main_window(session: Session) -> Any:
 
         plugin_manager(window).exec()
 
+    from .. import howto as _howto
     from .help_qt import course_dialog, help_window, restore_courses
 
     help_windows: list[Any] = []
+
+    def walk_through(topic_id: str) -> bool:
+        """A task page's Walk me through this: the Guide panel (the pymetrix-guide plugin) on the page's walkthrough.
+        False where there is no Guide, or it has no walkthrough of the page: the help then says how to get one."""
+        dock = getattr(window, "plugin_docks", {}).get("Guide")
+        open_on = getattr(dock.widget(), "walk_through", None) if dock is not None else None
+        if not callable(open_on) or not open_on(topic_id):
+            return False
+        dock.show()
+        dock.raise_()
+        window.raise_()
+        window.activateWindow()
+        return True
 
     def open_help(start: str | None = None) -> Any:
         if help_windows and help_windows[0].isVisible():
@@ -5043,6 +5057,7 @@ def main_window(session: Session) -> Any:
         else:
             help_windows[:] = [help_window(window, start)]
             target = help_windows[0]
+            target.view.actions[_howto.WALKTHROUGH] = walk_through
         target.show()
         target.raise_()
         target.activateWindow()
@@ -5051,10 +5066,9 @@ def main_window(session: Session) -> Any:
     contents_action = help_menu.addAction("Help contents")
     contents_action.setShortcut(QKeySequence(QKeySequence.StandardKey.HelpContents))
     contents_action.triggered.connect(lambda: open_help())
-    from .. import howto as _howto
-
     howto_action = help_menu.addAction(_howto.INDEX_TITLE)  # the task pages' index (pymetrix.howto)
-    howto_action.setToolTip("Pages that take one task from start to finish, in the app and in code")
+    howto_action.setToolTip("Pages that take one task from start to finish, in the app and in code; most can be followed "
+                            "step by step in the Guide (Walk me through this)")
     howto_action.triggered.connect(lambda: open_help(f"pymetrix:topic/{_howto.INDEX}"))
     from .exercises_qt import install as install_exercises
 
@@ -5078,7 +5092,7 @@ def main_window(session: Session) -> Any:
     help_menu.addAction("Plugins…").triggered.connect(show_plugins)
     help_menu.addSeparator()
     help_menu.addAction(f"About {NAME}").triggered.connect(lambda: about_dialog(window).exec())
-    window.help_menu, window.open_help = help_menu, open_help
+    window.help_menu, window.open_help, window.walk_through = help_menu, open_help, walk_through
     problems = restore_courses(settings)
     if problems:
         window.statusBar().showMessage("Some course folders could not be loaded: " + "; ".join(problems), 10000)
