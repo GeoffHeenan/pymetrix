@@ -151,15 +151,16 @@ class Model:
 
     @api()
     def check(self, data: Dataset | None = None, span: tuple[Any, Any] | None = None, shocks: Sequence[str] = (),
-              steady: bool | None = None, guess: Mapping[str, float] | None = None, scenario: Scenario | None = None) -> Any:
+              steady: bool | None = None, guess: Mapping[str, float] | None = None, scenario: Scenario | None = None,
+              growth: bool = False) -> Any:
         """Diagnostics before solving (a ``ModelCheck``): equations and their targets, solvability of simultaneous
         blocks, parameters, timing, shocks, and with ``data`` and ``span``, whether the data cover the solution, and
         the inputs each equation lacks in each period (``ModelCheck.missing``, as ``missing_inputs`` gives it, under
         ``scenario`` if one is given). For models with leads (or ``steady=True``), also the steady state and the
-        Blanchard-Kahn conditions."""
+        Blanchard-Kahn conditions; ``growth=True`` looks for a balanced growth path (``steady_state(growth=True)``)."""
         from .system import check_model
 
-        return check_model(self, data, span, shocks, steady, guess, scenario)
+        return check_model(self, data, span, shocks, steady, guess, scenario, growth)
 
     @api()
     def missing_inputs(self, data: Dataset, span: tuple[Any, Any], scenario: Scenario | None = None) -> pd.DataFrame:

@@ -516,6 +516,8 @@ def export_model(obj: Any, syntax: str, origin: str = "", form: str = "program")
                      + ": give them to solve, estimate or forecast (regimes=...)")
     if p.guess and syntax == "iris":
         notes.append("steady-state guesses are not written: give them to read_iris(guess=...)")
+    if getattr(obj, "growth", False) and syntax == "iris":
+        notes.append("the levels trend (a balanced growth path): read the file with read_iris(..., growth=True)")
     if syntax == "iris" and any(s.prior is not None or tuple(s.bounds) != (-np.inf, np.inf) or s.fixed for s in p.specs.values()):
         notes.append("priors, bounds and fixed parameters are not written: IRIS keeps them with the estimation, not in the model file")
     if syntax == "iris" and any(s.symbol for s in p.specs.values()):
@@ -547,6 +549,10 @@ def export_model(obj: Any, syntax: str, origin: str = "", form: str = "program")
             written = read_eviews(text, params=values, name="written")
         else:
             written = ModelSource(text, syntax, "written").build()
+        if getattr(obj, "growth", False) and type(written).__name__ == "Template":  # trending levels: the same path
+            from dataclasses import replace as _replace
+
+            written = _replace(written, guess={**written.guess, **obj.guess}, growth=True)
         difference, checked = _compare(obj, written, p.shocks, renamed=renamed), True
         if difference > 1e-8:
             notes.append(f"the written model differs from the original by {difference:.3g} (responses or steady state): check it")

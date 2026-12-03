@@ -35,7 +35,7 @@ from ..metadata import Param, Role
 from .measurement import MeasurementMap
 from .model import Model
 
-__all__ = ["Template", "gap_model", "new_keynesian", "rbc"]
+__all__ = ["Template", "gap_model", "new_keynesian", "qpm", "rbc"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -52,12 +52,14 @@ class Template:
     labels: Mapping[str, str] = field(default_factory=dict)  # descriptions of variables, where given
     shock_corr: Mapping[Any, float] = field(default_factory=dict)  # correlations of the shocks, {(a, b): r}; none by default
     regimes: tuple[Any, ...] = ()  # known-date regimes (pymetrix.models.regimes), which solve, estimate and forecasts follow
+    growth: bool = False  # a balanced growth path rather than a constant steady state (trending levels; pymetrix.models.growth)
 
     def check(self, data: Any = None, span: Any = None) -> Any:
-        return self.model.check(data, span, shocks=self.shocks, steady=True, guess=dict(self.guess) or None)
+        return self.model.check(data, span, shocks=self.shocks, steady=True, guess=dict(self.guess) or None, growth=self.growth)
 
     def steady_state(self) -> Any:
-        return self.model.steady_state(guess=dict(self.guess) or None)
+        """The steady state, or with ``growth`` the balanced growth path (levels in the reference period, growth rates)."""
+        return self.model.steady_state(guess=dict(self.guess) or None, growth=self.growth)
 
     @api()
     def solve(self, order: int = 1) -> Any:
@@ -99,7 +101,7 @@ class Template:
         if regimes is None and span is not None:
             regimes = self.regimes or None
         return self.model.identification(measurement or self.measurement, params, self.shocks, self.shock_sd, lags, at,
-                                         elasticity, guess=dict(self.guess) or None, regimes=regimes, span=span)
+                                         elasticity, guess=dict(self.guess) or None, growth=self.growth, regimes=regimes, span=span)
 
     @api()
     def estimate(self, data: Any, estimate: Any = None, priors: Mapping[str, Any] | None = None, span: Any = None,
@@ -109,6 +111,7 @@ class Template:
         ``regimes`` are given, the template's own: those that start inside the sample are estimated with, those
         after it are kept for the fit's forecasts (``FittedModel.ahead``)."""
         kw.setdefault("shock_corr", dict(self.shock_corr) or None)
+        kw.setdefault("growth", self.growth)
         ahead: tuple[Any, ...] = ()
         if "regimes" not in kw and self.regimes:
             kw["regimes"], ahead = _within(self.regimes, data, span)
@@ -209,3 +212,142 @@ def gap_model(a1: float = 0.75, a2: float = 0.1, a3: float = 0.1, b1: float = 0.
     guess = {"y_gap": 0.0, "pi": pi_target, "i": rr_bar + pi_target, "rr": rr_bar}
     return Template("gap_model", model, ("e_y", "e_pi", "e_i"), dict(shock_sd or {"e_y": 0.5, "e_pi": 0.6, "e_i": 0.3}),
                     measurement, guess, description="Output gap (unobserved), inflation, policy rate and real rate.")
+
+
+# The QPM's parameters: name -> (bounds, description). "BKL" is Berg, Karam and Laxton (2006b), the how-to guide, whose
+# Table 1 (p. 51) gives the behavioural values for Canada; the steady-state values are close to the end of its baseline
+# (Table 3, p. 52: Canadian inflation 2, GDP growth about 3, short rate 4.7; US inflation 2.5, short rate 4.8). The
+# persistence of the trends and the foreign block, and the shock sizes, are pymetrix's: BKL publish none.
+_QPM_PARAMS: dict[str, tuple[tuple[float, float], str]] = {
+    "beta_ld": ((0, 1), "IS curve: lead of the output gap (BKL Table 1: 0.10)"),
+    "beta_lag": ((0, 1), "IS curve: lag of the output gap (BKL Table 1: 0.85)"),
+    "beta_rrgap": ((0, 1e9), "IS curve: lagged real interest-rate gap (BKL Table 1: 0.10)"),
+    "beta_zgap": ((0, 1e9), "IS curve: lagged real exchange-rate gap (BKL Table 1: 0.05)"),
+    "beta_rw": ((0, 1e9), "IS curve: foreign output gap (BKL Table 1: 0.25)"),
+    "alpha_pild": ((0, 1), "Phillips curve: weight on year-on-year inflation four quarters ahead (BKL Table 1: 0.20)"),
+    "alpha_ygap": ((0, 1e9), "Phillips curve: lagged output gap (BKL Table 1: 0.30)"),
+    "alpha_z": ((0, 1e9), "Phillips curve: change in the real exchange rate, imported inflation (BKL Table 1: 0.10)"),
+    "delta_z": ((0, 1), "UIP: weight on the model-consistent expected exchange rate (BKL Table 1: 0.50)"),
+    "gamma_rslag": ((0, 1), "policy rule: lagged policy rate (BKL Table 1: 0.50)"),
+    "gamma_pi": ((0, 1e9), "policy rule: inflation gap four quarters ahead, year on year (BKL Table 1: 2.0)"),
+    "gamma_ygap": ((0, 1e9), "policy rule: output gap (BKL Table 1: 0.50)"),
+    "pi_ss": ((-1e9, 1e9), "inflation target in the steady state, percent a year"),
+    "g_ss": ((-1e9, 1e9), "potential output growth in the steady state, percent a year"),
+    "rr_bar_ss": ((-1e9, 1e9), "equilibrium real interest rate in the steady state, percent a year"),
+    "dz_ss": ((-1e9, 1e9), "trend real depreciation in the steady state, percent a year"),
+    "rho_g": ((0, 1), "persistence of potential output growth"),
+    "rho_rr_bar": ((0, 1), "persistence of the equilibrium real interest rate"),
+    "rho_pi_tar": ((0, 1), "persistence of the inflation target"),
+    "rho_dz_bar": ((0, 1), "persistence of the trend in the equilibrium real exchange rate"),
+    "rho_y_rw": ((0, 1), "persistence of the foreign output gap (as BKL Table 2's lag of the US gap, 0.85)"),
+    "rho_pi_rw": ((0, 1), "persistence of foreign inflation"),
+    "rho_rs_rw": ((0, 1), "persistence of the foreign interest rate"),
+    "rho_rr_bar_rw": ((0, 1), "persistence of the foreign equilibrium real interest rate"),
+    "pi_rw_ss": ((-1e9, 1e9), "foreign inflation in the steady state, percent a year"),
+    "rr_bar_rw_ss": ((-1e9, 1e9), "foreign equilibrium real interest rate in the steady state, percent a year"),
+}
+_QPM_OPEN_ONLY = ("beta_zgap", "beta_rw", "alpha_z", "delta_z", "dz_ss", "rho_dz_bar", "rho_y_rw", "rho_pi_rw", "rho_rs_rw",
+                  "rho_rr_bar_rw", "pi_rw_ss", "rr_bar_rw_ss")
+_QPM_SHOCKS = {  # shock -> (standard deviation, open economy only)
+    "e_y_gap": (0.5, False), "e_pi": (1.0, False), "e_rs": (0.5, False), "e_z": (2.0, True),
+    "e_l_gdp_bar": (0.5, False), "e_g_bar": (0.1, False), "e_rr_bar": (0.1, False), "e_pi_tar": (0.1, False),
+    "e_z_bar": (0.5, True), "e_dz_bar": (0.2, True),
+    "e_y_gap_rw": (0.5, True), "e_pi_rw": (1.0, True), "e_rs_rw": (0.5, True), "e_rr_bar_rw": (0.1, True),
+}
+_QPM_LABELS = {
+    "y_gap": "output gap, percent of potential", "l_gdp": "real GDP, 100*log", "l_gdp_bar": "potential output, 100*log",
+    "g_bar": "potential output growth, percent a year", "pi": "CPI inflation, quarter on quarter, percent a year",
+    "pi4": "CPI inflation, year on year, percent", "l_cpi": "CPI, 100*log", "pi_tar": "inflation target, percent a year",
+    "rs": "policy interest rate, percent a year", "rr": "real interest rate, percent a year",
+    "rr_bar": "equilibrium real interest rate, percent a year", "rr_gap": "real interest-rate gap, percentage points",
+    "z": "real exchange rate, 100*log (up: depreciation)", "z_bar": "equilibrium real exchange rate, 100*log",
+    "dz_bar": "trend real depreciation, percent a year", "z_gap": "real exchange-rate gap, percent",
+    "prem": "equilibrium risk premium, percent a year", "l_s": "nominal exchange rate, 100*log (domestic per foreign)",
+    "y_gap_rw": "foreign output gap, percent", "pi_rw": "foreign inflation, percent a year", "l_cpi_rw": "foreign CPI, 100*log",
+    "rs_rw": "foreign interest rate, percent a year", "rr_rw": "foreign real interest rate, percent a year",
+    "rr_bar_rw": "foreign equilibrium real interest rate, percent a year",
+    "dl_gdp": "real GDP growth, quarter on quarter, percent a year",
+    "dl_s": "nominal depreciation, quarter on quarter, percent a year",
+}
+
+
+@api("pymetrix:templates.qpm")
+def qpm(open: bool = True, beta_ld: float = 0.10, beta_lag: float = 0.85, beta_rrgap: float = 0.10, beta_zgap: float = 0.05,
+        beta_rw: float = 0.25, alpha_pild: float = 0.20, alpha_ygap: float = 0.30, alpha_z: float = 0.10, delta_z: float = 0.50,
+        gamma_rslag: float = 0.50, gamma_pi: float = 2.0, gamma_ygap: float = 0.50, pi_ss: float = 2.0, g_ss: float = 3.0,
+        rr_bar_ss: float = 2.7, dz_ss: float = 0.0, rho_g: float = 0.9, rho_rr_bar: float = 0.9, rho_pi_tar: float = 0.9,
+        rho_dz_bar: float = 0.9, rho_y_rw: float = 0.85, rho_pi_rw: float = 0.8, rho_rs_rw: float = 0.8,
+        rho_rr_bar_rw: float = 0.9, pi_rw_ss: float = 2.5, rr_bar_rw_ss: float = 2.3,
+        shock_sd: Mapping[str, float] | None = None) -> Template:
+    """The quarterly projection model (QPM) of Berg, Karam and Laxton (2006), for a small open economy: an IS curve, a
+    Phillips curve, uncovered interest parity with partly backward-looking expectations and a forward-looking policy
+    rule, in gaps from the trends (potential output and its growth, the equilibrium real interest rate, the equilibrium
+    real exchange rate and its trend, the inflation target), with a foreign block (output gap, inflation, interest rate).
+    Real GDP, the CPI and the nominal exchange rate are levels (100*log) on a balanced growth path, observed as they are.
+    ``open=False`` is the closed economy: no exchange rate and no foreign block. Defaults: BKL's calibration for Canada."""
+    values = {k: v for k, v in locals().items() if k in _QPM_PARAMS}
+    if not open:
+        values = {k: v for k, v in values.items() if k not in _QPM_OPEN_ONLY}
+    used: set[str] = set()
+
+    def eq(text: str, name: str, *params: str) -> Equation:
+        listed: list[Any] = [p if p in used else Param(p, label=_QPM_PARAMS[p][1], bounds=_QPM_PARAMS[p][0]) for p in params]
+        used.update(params)  # each parameter's description given once
+        return Equation(text, params=listed, name=name)
+
+    foreign = " + beta_zgap*z_gap[-1] + beta_rw*y_gap_rw" if open else ""
+    imported = " + alpha_z*(z - z[-1] - dz_bar/4)" if open else ""
+    eqs = [
+        eq(f"y_gap ~ beta_ld*y_gap[+1] + beta_lag*y_gap[-1] - beta_rrgap*rr_gap[-1]{foreign} + e_y_gap", "IS curve",
+           "beta_ld", "beta_lag", "beta_rrgap", *(("beta_zgap", "beta_rw") if open else ())),
+        eq(f"pi ~ alpha_pild*pi4[+4] + (1 - alpha_pild)*pi4[-1] + alpha_ygap*y_gap[-1]{imported} + e_pi", "Phillips curve",
+           "alpha_pild", "alpha_ygap", *(("alpha_z",) if open else ())),
+        eq("rs ~ gamma_rslag*rs[-1] + (1 - gamma_rslag)*(rr_bar + pi4 + gamma_pi*(pi4[+4] - pi_tar[+4]) + gamma_ygap*y_gap) + e_rs",
+           "policy rule", "gamma_rslag", "gamma_pi", "gamma_ygap"),
+        Equation("rr = rs - pi[+1]", name="real interest rate"),
+        Equation("rr_gap = rr - rr_bar", name="real interest-rate gap"),
+        Equation("l_gdp = l_gdp_bar + y_gap", name="output"),
+        Equation("l_gdp_bar = l_gdp_bar[-1] + (g_bar + e_l_gdp_bar)/4", name="potential output"),
+        eq("g_bar ~ rho_g*g_bar[-1] + (1 - rho_g)*g_ss + e_g_bar", "potential growth", "rho_g", "g_ss"),
+        eq("rr_bar ~ rho_rr_bar*rr_bar[-1] + (1 - rho_rr_bar)*rr_bar_ss + e_rr_bar", "equilibrium real rate", "rho_rr_bar", "rr_bar_ss"),
+        eq("pi_tar ~ rho_pi_tar*pi_tar[-1] + (1 - rho_pi_tar)*pi_ss + e_pi_tar", "inflation target", "rho_pi_tar", "pi_ss"),
+        Equation("l_cpi = l_cpi[-1] + pi/4", name="CPI"),
+        Equation("pi4 = (pi + pi[-1] + pi[-2] + pi[-3])/4", name="year-on-year inflation"),
+    ]
+    if open:
+        eqs += [
+            eq("z ~ delta_z*z[+1] + (1 - delta_z)*(z[-1] + dz_bar/2) - (rr - rr_rw - prem)/4 + e_z", "UIP", "delta_z"),
+            Equation("z_gap = z - z_bar", name="real exchange-rate gap"),
+            Equation("z_bar = z_bar[-1] + dz_bar/4 + e_z_bar", name="equilibrium real exchange rate"),
+            eq("dz_bar ~ rho_dz_bar*dz_bar[-1] + (1 - rho_dz_bar)*dz_ss + e_dz_bar", "trend real depreciation", "rho_dz_bar", "dz_ss"),
+            Equation("prem = 4*(z_bar - z_bar[+1]) + rr_bar - rr_bar_rw", name="equilibrium risk premium"),
+            Equation("l_s = z + l_cpi - l_cpi_rw", name="nominal exchange rate"),
+            eq("y_gap_rw ~ rho_y_rw*y_gap_rw[-1] + e_y_gap_rw", "foreign output gap", "rho_y_rw"),
+            eq("pi_rw ~ rho_pi_rw*pi_rw[-1] + (1 - rho_pi_rw)*pi_rw_ss + e_pi_rw", "foreign inflation", "rho_pi_rw", "pi_rw_ss"),
+            eq("rr_bar_rw ~ rho_rr_bar_rw*rr_bar_rw[-1] + (1 - rho_rr_bar_rw)*rr_bar_rw_ss + e_rr_bar_rw", "foreign equilibrium real rate",
+               "rho_rr_bar_rw", "rr_bar_rw_ss"),
+            eq("rs_rw ~ rho_rs_rw*rs_rw[-1] + (1 - rho_rs_rw)*(rr_bar_rw + pi_rw_ss) + e_rs_rw", "foreign interest rate", "rho_rs_rw", "pi_rw_ss"),
+            Equation("rr_rw = rs_rw - pi_rw[+1]", name="foreign real interest rate"),
+            Equation("l_cpi_rw = l_cpi_rw[-1] + pi_rw/4", name="foreign CPI"),
+        ]
+    shocks = tuple(s for s, (_, open_only) in _QPM_SHOCKS.items() if open or not open_only)
+    model = Model(eqs, params=values, roles={s: Role.SHOCK for s in shocks})
+    observed = {"obs_l_gdp": "l_gdp", "obs_l_cpi": "l_cpi", "obs_rs": "rs"}
+    reported = {"dl_gdp": "4*(l_gdp - l_gdp[-1])"}
+    if open:
+        observed.update(obs_l_s="l_s", obs_y_gap_rw="y_gap_rw", obs_l_cpi_rw="l_cpi_rw", obs_rs_rw="rs_rw")
+        reported["dl_s"] = "4*(l_s - l_s[-1])"
+    measurement = MeasurementMap([f"{o} = {v}" for o, v in observed.items()], reported=[f"{k} = {v}" for k, v in reported.items()],
+                                 labels={**{o: _QPM_LABELS[v] for o, v in observed.items()}, **{k: _QPM_LABELS[k] for k in reported}})
+    rr_rw, pi_rw = values.get("rr_bar_rw_ss", 0.0), values.get("pi_rw_ss", 0.0)
+    guess = {"y_gap": 0.0, "l_gdp": 0.0, "l_gdp_bar": 0.0, "g_bar": g_ss, "pi": pi_ss, "pi4": pi_ss, "l_cpi": 0.0, "pi_tar": pi_ss,
+             "rs": rr_bar_ss + pi_ss, "rr": rr_bar_ss, "rr_bar": rr_bar_ss, "rr_gap": 0.0}
+    if open:
+        guess.update(z=0.0, z_bar=0.0, z_gap=0.0, dz_bar=dz_ss, prem=rr_bar_ss - rr_rw - dz_ss, l_s=0.0, y_gap_rw=0.0, pi_rw=pi_rw,
+                     rs_rw=rr_rw + pi_rw, rr_rw=rr_rw, rr_bar_rw=rr_rw, l_cpi_rw=0.0)
+    sd = {s: _QPM_SHOCKS[s][0] for s in shocks}
+    sd.update(shock_sd or {})
+    labels = {k: v for k, v in _QPM_LABELS.items() if k in model.endogenous}
+    return Template("qpm", model, shocks, sd, measurement, guess, labels=labels, growth=True,
+                    description=f"Berg, Karam and Laxton's quarterly projection model, {'open' if open else 'closed'} economy: "
+                                "gaps, trends and levels; quarterly.")

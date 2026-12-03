@@ -401,7 +401,7 @@ class ModelCheck:
 
 
 def check_model(model: Any, data: Any = None, span: Any = None, shocks: Sequence[str] = (), steady: bool | None = None,
-                guess: Mapping[str, float] | None = None, scenario: Any = None) -> ModelCheck:
+                guess: Mapping[str, float] | None = None, scenario: Any = None, growth: bool = False) -> ModelCheck:
     """The diagnostics behind ``Model.check``."""
     import numpy as np
     import pandas as pd
@@ -494,8 +494,8 @@ def check_model(model: Any, data: Any = None, span: Any = None, shocks: Sequence
         from .solvers import ModelError
 
         try:
-            ss = model.steady_state(guess=dict(guess) if guess else None)
-            add("steady state", "ok", "found")
+            ss = model.steady_state(guess=dict(guess) if guess else None, growth=growth)
+            add("steady state", "ok", "found" + (" (a balanced growth path)" if growth else ""))
             try:
                 model.linearize(ss, shocks=[s for s in shock_names if s in system.exogenous]).solve()
                 add("Blanchard-Kahn", "ok", "a unique stable solution exists")

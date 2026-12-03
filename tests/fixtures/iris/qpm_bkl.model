@@ -1,0 +1,95 @@
+// The small open-economy quarterly projection model of Berg, Karam and Laxton (2006), written for pymetrix's tests in
+// the QPM toolkit's IRIS dialect, from the papers' equations alone (IMF Working Papers 06/80 and 06/81): the how-to
+// guide's Appendix II (pp. 39-40) without oil and core inflation, its Table 1 (p. 51) for the parameter names and
+// values. Written independently of pymetrix's templates.qpm, with other names and the identities in their level form
+// (Appendix II.C), and read back with read_iris; tests/test_qpm.py compares the two models' solutions.
+!modelname
+"BKL quarterly projection model, small open economy"
+
+!variables:transition
+"Real GDP, 100*log" L_GDP, "Potential output, 100*log" L_GDP_BAR, "Output gap" L_GDP_GAP
+"Potential growth, % a year" DLA_GDP_BAR
+"CPI, 100*log" L_CPI, "Inflation, q/q annualised" PIE, "Inflation, y/y" PIE4, "Inflation target" PIE_TAR
+"Policy rate" RS, "Real rate" RR, "Equilibrium real rate" RR_BAR, "Real rate gap" RR_GAP
+"Real exchange rate, 100*log" L_Z, "Equilibrium real exchange rate" L_Z_BAR, "Real exchange-rate gap" L_Z_GAP
+"Trend real depreciation, % a year" DLA_Z_BAR, "Equilibrium risk premium" PREM
+"Nominal exchange rate, 100*log" L_S
+"Foreign output gap" L_GDP_RW_GAP, "Foreign inflation" PIE_RW, "Foreign CPI, 100*log" L_CPI_RW
+"Foreign policy rate" RS_RW, "Foreign real rate" RR_RW, "Foreign equilibrium real rate" RR_RW_BAR
+
+!shocks:transition
+SHK_L_GDP_GAP, SHK_PIE, SHK_RS, SHK_L_Z
+SHK_L_GDP_BAR, SHK_DLA_GDP_BAR, SHK_RR_BAR, SHK_PIE_TAR, SHK_L_Z_BAR, SHK_DLA_Z_BAR
+SHK_L_GDP_RW_GAP, SHK_PIE_RW, SHK_RS_RW, SHK_RR_RW_BAR
+
+!parameters
+// Table 1, Canada
+BETA_YGAPLD, BETA_YGAPLAG, BETA_RRGAP, BETA_ZGAP, BETA_RW_GAP
+ALPHA_PIE, ALPHA_YGAP, ALPHA_ZGAP
+GAMMA_RSLAG, GAMMA_PIE, GAMMA_YGAP
+DELTA_ZLD
+// the trends' steady states and persistence (lambda in Appendix II.B), and the foreign block
+SS_PIE, SS_DLA_GDP_BAR, SS_RR_BAR, SS_DLA_Z_BAR
+LAMBDA_G, LAMBDA_RR, LAMBDA_PIE, LAMBDA_Z
+RHO_RW_GAP, RHO_PIE_RW, RHO_RS_RW, RHO_RR_RW_BAR, SS_PIE_RW, SS_RR_RW_BAR
+std_SHK_L_GDP_GAP, std_SHK_PIE, std_SHK_RS, std_SHK_L_Z
+std_SHK_L_GDP_BAR, std_SHK_DLA_GDP_BAR, std_SHK_RR_BAR, std_SHK_PIE_TAR, std_SHK_L_Z_BAR, std_SHK_DLA_Z_BAR
+std_SHK_L_GDP_RW_GAP, std_SHK_PIE_RW, std_SHK_RS_RW, std_SHK_RR_RW_BAR
+
+!parameter-values
+BETA_YGAPLD = 0.10; BETA_YGAPLAG = 0.85; BETA_RRGAP = 0.10; BETA_ZGAP = 0.05; BETA_RW_GAP = 0.25;
+ALPHA_PIE = 0.20; ALPHA_YGAP = 0.30; ALPHA_ZGAP = 0.10;
+GAMMA_RSLAG = 0.50; GAMMA_PIE = 2.00; GAMMA_YGAP = 0.50;
+DELTA_ZLD = 0.50;
+SS_PIE = 2; SS_DLA_GDP_BAR = 3; SS_RR_BAR = 2.7; SS_DLA_Z_BAR = 0;
+LAMBDA_G = 0.9; LAMBDA_RR = 0.9; LAMBDA_PIE = 0.9; LAMBDA_Z = 0.9;
+RHO_RW_GAP = 0.85; RHO_PIE_RW = 0.8; RHO_RS_RW = 0.8; RHO_RR_RW_BAR = 0.9; SS_PIE_RW = 2.5; SS_RR_RW_BAR = 2.3;
+std_SHK_L_GDP_GAP = 0.5; std_SHK_PIE = 1; std_SHK_RS = 0.5; std_SHK_L_Z = 2;
+std_SHK_L_GDP_BAR = 0.5; std_SHK_DLA_GDP_BAR = 0.1; std_SHK_RR_BAR = 0.1; std_SHK_PIE_TAR = 0.1;
+std_SHK_L_Z_BAR = 0.5; std_SHK_DLA_Z_BAR = 0.2;
+std_SHK_L_GDP_RW_GAP = 0.5; std_SHK_PIE_RW = 1; std_SHK_RS_RW = 0.5; std_SHK_RR_RW_BAR = 0.1;
+
+!variables:measurement
+OBS_L_GDP, OBS_L_CPI, OBS_RS, OBS_L_S, OBS_L_GDP_RW_GAP, OBS_L_CPI_RW, OBS_RS_RW
+
+!dynamic-equations
+// II.A, behavioural equations
+is_curve: L_GDP_GAP = BETA_YGAPLD*L_GDP_GAP{+1} + BETA_YGAPLAG*L_GDP_GAP{-1} - BETA_RRGAP*RR_GAP{-1}
+    + BETA_ZGAP*L_Z_GAP{-1} + BETA_RW_GAP*L_GDP_RW_GAP + SHK_L_GDP_GAP;
+phillips: PIE = ALPHA_PIE*PIE4{+4} + (1 - ALPHA_PIE)*PIE4{-1} + ALPHA_YGAP*L_GDP_GAP{-1}
+    + ALPHA_ZGAP*(L_Z - L_Z{-1} - DLA_Z_BAR/4) + SHK_PIE;
+policy: RS = GAMMA_RSLAG*RS{-1} + (1 - GAMMA_RSLAG)*(RR_BAR + PIE4 + GAMMA_PIE*(PIE4{+4} - PIE_TAR{+4})
+    + GAMMA_YGAP*L_GDP_GAP) + SHK_RS;
+uip: L_Z = DELTA_ZLD*L_Z{+1} + (1 - DELTA_ZLD)*(L_Z{-1} + 2*DLA_Z_BAR/4) - (RR - RR_RW - PREM)/4 + SHK_L_Z;
+// II.B, steady state and equilibrium equations
+potential: 4*(L_GDP_BAR - L_GDP_BAR{-1}) = DLA_GDP_BAR + SHK_L_GDP_BAR;
+growth: DLA_GDP_BAR = (1 - LAMBDA_G)*SS_DLA_GDP_BAR + LAMBDA_G*DLA_GDP_BAR{-1} + SHK_DLA_GDP_BAR;
+target: PIE_TAR = (1 - LAMBDA_PIE)*SS_PIE + LAMBDA_PIE*PIE_TAR{-1} + SHK_PIE_TAR;
+rr_bar: RR_BAR = (1 - LAMBDA_RR)*SS_RR_BAR + LAMBDA_RR*RR_BAR{-1} + SHK_RR_BAR;
+z_bar: L_Z_BAR = L_Z_BAR{-1} + DLA_Z_BAR/4 + SHK_L_Z_BAR;
+dz_bar: DLA_Z_BAR = (1 - LAMBDA_Z)*SS_DLA_Z_BAR + LAMBDA_Z*DLA_Z_BAR{-1} + SHK_DLA_Z_BAR;
+premium: PREM = 4*(L_Z_BAR - L_Z_BAR{+1}) + (RR_BAR - RR_RW_BAR);
+// II.C, identities
+gap: L_GDP_GAP = L_GDP - L_GDP_BAR;
+rr_gap: RR_GAP = RR - RR_BAR;
+z_gap: L_Z_GAP = L_Z - L_Z_BAR;
+pie: PIE = 4*(L_CPI - L_CPI{-1});
+pie4: PIE4 = L_CPI - L_CPI{-4};
+rr: RR = RS - PIE{+1};
+rer: L_Z = L_S + L_CPI_RW - L_CPI;
+// the foreign block
+rw_gap: L_GDP_RW_GAP = RHO_RW_GAP*L_GDP_RW_GAP{-1} + SHK_L_GDP_RW_GAP;
+rw_pie: PIE_RW = RHO_PIE_RW*PIE_RW{-1} + (1 - RHO_PIE_RW)*SS_PIE_RW + SHK_PIE_RW;
+rw_rr_bar: RR_RW_BAR = RHO_RR_RW_BAR*RR_RW_BAR{-1} + (1 - RHO_RR_RW_BAR)*SS_RR_RW_BAR + SHK_RR_RW_BAR;
+rw_rs: RS_RW = RHO_RS_RW*RS_RW{-1} + (1 - RHO_RS_RW)*(RR_RW_BAR + SS_PIE_RW) + SHK_RS_RW;
+rw_rr: RR_RW = RS_RW - PIE_RW{+1};
+rw_cpi: PIE_RW = 4*(L_CPI_RW - L_CPI_RW{-1});
+
+!measurement-equations
+OBS_L_GDP = L_GDP;
+OBS_L_CPI = L_CPI;
+OBS_RS = RS;
+OBS_L_S = L_S;
+OBS_L_GDP_RW_GAP = L_GDP_RW_GAP;
+OBS_L_CPI_RW = L_CPI_RW;
+OBS_RS_RW = RS_RW;

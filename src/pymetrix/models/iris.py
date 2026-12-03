@@ -36,7 +36,10 @@ assigned in the file), as IRIS's preprocessor does; MATLAB's ``==``, ``~=``, ``&
 
 ``!dtrends`` (``obs += g*ttrend``) become the measurement map's deterministic trends, added to the observed series by
 the filter, the likelihood and forecasts; ``ttrend`` counts periods from ``trend_base=`` (IRIS's ``baseYear``, e.g.
-``"2020Q1"``), which must be given when it is used. Their parameters are held at the values read. Ignored with a
+``"2020Q1"``), which must be given when it is used. Their parameters are held at the values read. A model whose levels
+trend (a QPM's 100*log GDP, CPI and exchange rate, written as ``l_gdp = l_gdp{-1} + g/4``) is read with ``growth=True``:
+the template then solves around its balanced growth path (``pymetrix.models.growth``), as IRIS's ``sstate`` with growth
+does. Ignored with a
 note: ``!links``, ``!autoswaps``, ``!preprocessor`` and ``!postprocessor``. The file is read as text: no IRIS
 code is used or needed.
 
@@ -283,8 +286,9 @@ def _to_pymetrix(expr: str, log_vars: set[str], steady_refs: str = "error") -> s
 
 @api("pymetrix:read_iris")
 def read_iris(source: str | Path, params: Mapping[str, float] | None = None, guess: Mapping[str, float] | None = None,
-              name: str | None = None, trend_base: str | None = None) -> Any:
-    """Read an IRIS model file (a path, or the file's text) into a ``Template``: see the module docstring."""
+              name: str | None = None, trend_base: str | None = None, growth: bool = False) -> Any:
+    """Read an IRIS model file (a path, or the file's text) into a ``Template``: see the module docstring. ``growth=True``
+    for a model whose levels trend (a QPM's 100*log GDP and CPI): its steady state is then a balanced growth path."""
     from ..estimation import Equation
     from .dynare import _evaluate, _match, _single_current
     from ..metadata import Param
@@ -428,7 +432,7 @@ def read_iris(source: str | Path, params: Mapping[str, float] | None = None, gue
         start_guess.setdefault(v, 0.0)
     steady_values: dict[str, float] = {}
     if refs:  # the steady state, where &x is x; then &x as fixed parameters ss_x
-        found = build("variable", {}).steady_state(guess=start_guess or None)
+        found = build("variable", {}).steady_state(guess=start_guess or None, growth=growth)
         steady_values = {f"ss_{r}": (math.exp(found[r]) if r in log_vars else float(found[r])) for r in refs}
     model = build("parameter", steady_values)
     if steady_values:
@@ -501,7 +505,7 @@ def read_iris(source: str | Path, params: Mapping[str, float] | None = None, gue
     if log_vars:
         description += f"; log variables (the model's values are their logs): {', '.join(sorted(log_vars))}"
     return Template(name or (path.stem if path else "iris"), model, tuple(shocks), shock_sd, measurement_map, start, description,
-                    labels=labels, shock_corr=shock_corr)
+                    labels=labels, shock_corr=shock_corr, growth=growth)
 
 
 def _correlations(param_names: list[str], shocks: list[str], errors: list[str], values: Mapping[str, float]
