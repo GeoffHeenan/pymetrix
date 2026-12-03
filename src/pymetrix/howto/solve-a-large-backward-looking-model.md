@@ -140,9 +140,12 @@ Without a fallback, a period the solver cannot solve stops the solve with an err
 on every period and, where it fails, `b` and then `c`, each from the period's starting values; the periods `a`
 solves are exactly as `a` alone solves them. When every solver fails, the error lists each attempt with its worst
 equation. With `ordering="blocks"` the solvers are tried block by block, so one hard block does not re-solve the
-rest. A sequence that works well: first the fast solver for the model; then Newton with a line search, for a start
-too far away; last, damped Gauss-Seidel, which needs no Jacobian, for a period where the Jacobian is singular or
-nearly so, with a generous `max_iter`, as damping slows it down.
+rest. A sequence that works well:
+
+- first the fast solver for the model
+- then Newton with a line search, for a start too far away
+- last, damped Gauss-Seidel, which needs no Jacobian, for a period where the Jacobian is singular or nearly so, with
+  a generous `max_iter`, as damping slows it down
 
 ### A recommended starting configuration
 
@@ -156,9 +159,13 @@ solution = model.solve(data, span, solver=recommended, ordering="blocks")
 assert np.allclose(solution.solved().frame, base.solved().frame, rtol=1e-8)
 ```
 
-The blocks evaluate each identity once; the step test does not depend on the equations' units; the kept Jacobian
-makes each block's iterations cheap; and a period that fails is retried, first with a line search, then by damped
-Gauss-Seidel, rather than stopping the solve. Check the convergence table of the first solve (below); then drop
+- The blocks evaluate each identity once.
+- The step test does not depend on the equations' units.
+- The kept Jacobian makes each block's iterations cheap.
+- A period that fails is retried, first with a line search, then by damped Gauss-Seidel, rather than stopping the
+  solve.
+
+Check the convergence table of the first solve (below); then drop
 what the model does not need. If `recursive` is small, solve jointly; if the `solver` column never names a retry,
 the fallback costs nothing and can stay.
 
