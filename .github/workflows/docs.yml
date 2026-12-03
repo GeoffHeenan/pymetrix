@@ -10,7 +10,9 @@ name: docs
 #   under "Use workflow from"): the same build from that ref, then a deploy to the Cloudflare Pages project
 #   pymetrix-docs with Wrangler. The deploy needs the repository secrets CLOUDFLARE_API_TOKEN and
 #   CLOUDFLARE_ACCOUNT_ID (docs/releasing.md, "The documentation site", sets them up); without them it is skipped
-#   with a notice rather than failing.
+#   with a notice rather than failing. The same job then deploys the landing page, site/pymetrix.org (no build: the
+#   folder as it is), to the Pages project named by the repository variable LANDING_PAGES_PROJECT, which serves
+#   https://pymetrix.org; without that variable this step is skipped with a notice.
 on:
   push:
     branches: [main]
@@ -99,3 +101,29 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # the production branch of the Pages project is main, so this is a production deployment
           command: pages deploy site --project-name=pymetrix-docs --branch=main --commit-hash=${{ github.sha }} --commit-dirty=true
+      # the landing page, https://pymetrix.org: site/pymetrix.org from the same ref, to its own Pages project
+      - name: Is the landing page's project named?
+        id: landing
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          LANDING_PAGES_PROJECT: ${{ vars.LANDING_PAGES_PROJECT }}
+        run: |
+          if [ -n "$LANDING_PAGES_PROJECT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Landing page not deployed::The repository variable LANDING_PAGES_PROJECT (the Cloudflare Pages project that serves pymetrix.org) is not set, so site/pymetrix.org was not deployed. docs/releasing.md (The documentation site) says how to set it."
+          fi
+      - uses: actions/checkout@v5
+        if: steps.landing.outputs.ready == 'true'
+        with:
+          path: repo
+          sparse-checkout: site/pymetrix.org
+          sparse-checkout-cone-mode: false
+      - name: Deploy the landing page
+        if: steps.landing.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0  # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy repo/site/pymetrix.org --project-name=${{ vars.LANDING_PAGES_PROJECT }} --branch=main --commit-hash=${{ github.sha }} --commit-dirty=true

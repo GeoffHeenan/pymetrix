@@ -205,3 +205,10 @@ First-time setup, once, by the owner:
 5. **Add the custom domain.** In the Pages project → Custom domains → Set up a custom domain → `docs.pymetrix.org`.
    The pymetrix.org zone is on Cloudflare, so Cloudflare creates the DNS record (a CNAME to
    `pymetrix-docs.pages.dev`) and the certificate itself; it is live within minutes.
+6. **The landing page (optional).** The same deploy job also publishes `site/pymetrix.org` (the landing page,
+   https://pymetrix.org) to the Pages project that serves pymetrix.org, once it knows that project's name: GitHub →
+   Settings → Secrets and variables → Actions → **Variables** → New repository variable `LANDING_PAGES_PROJECT`, the
+   project's name as Workers & Pages lists it (a variable, not a secret: the name is not sensitive). The token above
+   already covers it, as its permission is for all of the account's Pages projects. The project's production branch
+   should be `main`, as for `pymetrix-docs`; if it is another, set it to `main` (Settings → Builds & deployments) or
+   the deploy lands as a preview. Until the variable exists the landing page is skipped with a notice.
