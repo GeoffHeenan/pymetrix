@@ -373,7 +373,7 @@ def rdd(data: Dataset, outcome: str, running: str, cutoff: float = 0.0, bandwidt
     """A sharp regression discontinuity: the jump in ``outcome`` where ``running`` reaches ``cutoff``, by local linear
     regression with a triangular kernel; ``bandwidth`` by cross-validation unless given."""
     _check(data, [outcome, running])
-    frame = data.frame[[running, outcome]].dropna()
+    frame = data.frame.loc[data.sample_mask(), [running, outcome]].dropna()  # the active sample's rows
     x, y = frame[running].to_numpy(float), frame[outcome].to_numpy(float)
     if (x < cutoff).sum() < 10 or (x >= cutoff).sum() < 10:
         raise SpecificationError(f"too few observations on one side of {running} = {cutoff:g}")
@@ -500,7 +500,7 @@ def treatment_effect(data: Dataset, outcome: str, treatment: str, controls: Sequ
     if estimand not in ("ATE", "ATT") or method not in ("ipw", "aipw"):
         raise SpecificationError("estimand 'ATE' or 'ATT'; method 'ipw' or 'aipw'")
     _check(data, [outcome, treatment, *controls])
-    frame = data.frame[[outcome, treatment, *controls]].dropna()
+    frame = data.frame.loc[data.sample_mask(), [outcome, treatment, *controls]].dropna()  # the active sample's rows
     y, d = frame[outcome].to_numpy(float), frame[treatment].to_numpy(float)
     if not np.isin(d, (0.0, 1.0)).all() or d.min() == d.max():
         raise SpecificationError(f"{treatment} must be 0 or 1, with some of each")
@@ -613,7 +613,7 @@ def synthetic_control(data: Dataset, outcome: str, treated: Any, start: Any, don
     ``donors`` (default: every other unit), weighted to match its path before ``start``."""
     unit, time = _panel_axes(data, "synthetic control")
     _check(data, [outcome])
-    wide = data.frame[outcome].unstack(unit)
+    wide = data.frame.loc[data.sample_mask(), outcome].unstack(unit)  # the active sample's rows
     wide.index = pd.PeriodIndex(wide.index) if not isinstance(wide.index, pd.PeriodIndex) else wide.index
     keys = {str(k): k for k in wide.columns}
     if str(treated) not in keys:

@@ -144,8 +144,9 @@ def synthetic_did(data: Dataset, outcome: str, treatment: str, se: Literal["auto
 
     unit, time = _panel_axes(data, "synthetic difference-in-differences")
     _check(data, [outcome, treatment])
-    Y = data.frame[outcome].unstack(unit).T  # units by periods
-    D = data.frame[treatment].unstack(unit).T
+    rows = data.frame[data.sample_mask()]  # the active sample's rows
+    Y = rows[outcome].unstack(unit).T  # units by periods
+    D = rows[treatment].unstack(unit).T
     if Y.isna().to_numpy().any() or D.isna().to_numpy().any():
         raise SpecificationError("synthetic DiD needs a balanced panel with no missing outcomes or treatments")
     Dv = D.to_numpy(float)
@@ -210,7 +211,7 @@ def synthetic_did(data: Dataset, outcome: str, treatment: str, se: Literal["auto
     from ._capture import fit_provenance
 
     prov = fit_provenance({"type": "synthetic DiD", "outcome": outcome, "treatment": treatment, "se": se, "placebos": int(placebos)},
-                          data, [outcome, treatment], data.frame[[outcome, treatment]].index,
+                          data, [outcome, treatment], rows[[outcome, treatment]].index,
                           {"type": "synthetic difference in differences (Arkhangelsky et al. 2021)",
                            "standard errors": method if method == "jackknife" else {"placebo": int(placebos)}},
                           seed=seed if method == "placebo" else None, wraps="pymetrix.synthetic_did")

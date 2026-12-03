@@ -18,6 +18,9 @@
   titled **Unadjusted group means**, and the note that the estimate is their difference in differences appears only
   for a balanced, single-date fit without controls (`DiD.two_by_two`, a new last field); otherwise a note says the
   means are descriptive. The estimate and its standard error are unchanged.
+- **More treatment estimators use the active sample.** `rdd`, `treatment_effect`, `synthetic_control`,
+  `synthetic_did` and `interactive_fe` also took every row of the dataset, ignoring a sample set with
+  `with_sample`; they now use the sample's rows, the same as trimming the data (and record them in the provenance).
 - **A VECM's automatic rank is tested on the rows it is fitted to.** With `rank="trace"` or `"maxeig"`, the Johansen
   tests ran on every row where the endogenous series were observed, while the model was fitted only where its
   exogenous terms were too: with a control observed from 1982Q3, the trace test used 1890Q3-2012Q2 (rank-zero
