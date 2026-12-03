@@ -207,6 +207,7 @@ quantity_index,"hand calculation of the Laspeyres, Paasche, Fisher and Törnqvis
 RandomEffects,"linearmodels RandomEffects, BetweenOLS, FirstDifferenceOLS, FamaMacBeth (wrapped)",coefficients and standard errors,default,tests/test_linearmodels.py::test_panel_estimators_match_linearmodels,panel
 RandomForest,"scikit-learn (wrapped), fitted directly",predictions under every setting,1e-9,tests/test_sklearn_plugin.py::test_every_learner_setting_reaches_scikit_learn,ml
 rdd,hand weighted least squares and cross-validation,estimate and bandwidth,1e-10,tests/test_treatment.py::test_rd_is_weighted_least_squares_and_the_bandwidth_minimises_cv,
+read_iris,"the model written from BKL's equations (2006b, Appendix II) in the QPM toolkit's IRIS dialect, independently","impulse responses of every variable to every shock, shock sizes, the growth path",1e-10,tests/test_qpm.py::test_the_model_written_in_the_qpm_toolkits_dialect,
 read_mod,"Dynare 6.0 (recorded), Smets-Wouters 2007",decision rules and steady state,1e-10 (steady state 1e-12),tests/test_dynare_sw2007.py::test_the_decision_rules_at_the_published_mode,
 rebase,hand calculation (x / its average over the base x 100),rebased values,1e-12,tests/test_indexnumbers.py::test_rebase_by_hand,
 reconcile,hand calculation (pro rata),balanced values,1e-12,tests/test_disaggregation_extensions.py::test_least_squares_balancing_without_totals_is_pro_rata,
@@ -256,6 +257,11 @@ SystemOLS,pymetrix OLS and IV equation by equation (closed-form relations),coeff
 TARCH,arch arch_model (wrapped),parameters and standard errors,default,tests/test_arch.py::test_arch_backed_models_match_arch,arch
 TargetedPredictors,none,select_predictors followed by a factor model: checked only against the two run directly (tests/test_nowcast_targeted.py::test_the_model_is_fitted_on_the_kept_series),,,
 tcode_transform,the FRED-MD transformation formulas,transformed series,1e-12,tests/test_tcodes.py::test_each_code_matches_its_formula,
+templates,recovery of the simulated model's variables,smoothed gaps against the truth,correlation above 0.95,tests/test_qpm.py::test_filtering_forecasting_and_a_policy_scenario,
+templates,"hand derivation of the model's steady state (BKL 2006b, section II.E, p. 13)","gaps zero, real rate at its equilibrium, inflation at target, growth rates of the levels",1e-9,tests/test_qpm.py::test_the_balanced_growth_path,
+templates,"templates.gap_model, where the equations coincide","impulse responses of the output gap, inflation, the policy and real rates",1e-10,tests/test_qpm.py::test_the_closed_economy_against_the_gap_model,
+templates,"the model written from BKL's equations (2006b, Appendix II) in the QPM toolkit's IRIS dialect, independently","impulse responses of every variable to every shock, shock sizes, the growth path",1e-10,tests/test_qpm.py::test_the_model_written_in_the_qpm_toolkits_dialect,
+templates,"BKL (2006b), pp. 32-34 (Tables 7, 9 and 11) and BKL (2006a), p. 17: the responses described","signs and shapes of the responses to policy, demand, cost-push, risk-premium and foreign demand shocks",signs,tests/test_qpm.py::test_the_responses_have_the_shapes_bkl_describe,
 TemporalDisaggregation,statsmodels GLS at a fixed rho,GLS-step coefficients and standard errors,default,tests/test_disaggregation.py::test_chow_lin_estimates_and_its_gls_step,
 TemporalDisaggregation,closed form (a proportional indicator),the disaggregated series,1e-9,tests/test_disaggregation.py::test_denton_recovers_a_series_proportional_to_its_indicator,
 TemporalDisaggregation,"published (IMF QNA Manual 2017, Example 6.2, proportional Denton)","16 benchmarked quarters (2013 extrapolated), quarterly BI ratios, annual totals",half the last printed digit (0.05; 0.00005 for the ratios),tests/test_qna_manual_examples.py::test_proportional_denton_reproduces_example_6_2,

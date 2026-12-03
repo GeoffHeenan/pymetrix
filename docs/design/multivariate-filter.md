@@ -104,6 +104,7 @@ rather than assume the MVF does better.
 | What moved the gap: data contributions to smoothed variables and forecasts | `FittedModel.contributions(horizon=, data=)`; shock decompositions `FittedModel.decompose()` | exists |
 | Calibration of the steady state to targets (FINEX's first stage) | `Model.calibrate` (`models/calibrate.py`) | exists |
 | A small QPM-style gap model | `templates.gap_model` (Berg, Karam and Laxton 2006: gap, inflation, policy rate, real rate; the gap unobserved; potential not modelled) | exists |
+| The open-economy QPM | `templates.qpm` (Berg, Karam and Laxton 2006, small open economy, with trends and levels on a balanced growth path; its trend block is `l_gdp_bar`, `g_bar`, `rr_bar`, `z_bar`, `dz_bar` and `pi_tar`, the names the MVF's output block should use; `open=False` for the closed economy) | exists (December 2026) |
 | Vintages: ALFRED, SDMX and World Bank vintages; `VintageTable.as_of`, `first_release`, `triangle`; `revision_analysis`; `backtest(vintages=)` | `pymetrix.vintages`, `pymetrix.forecasting` | exists |
 | Standard errors of a linearised model's smoothed variables | `StateSpaceSystem.filter` returns the smoothed variables and fitted observables, without `_se` columns | **gap** |
 | Bands on smoothed states from posterior draws (parameter uncertainty) | not found in `models/bayes.py` | **gap** |
@@ -252,6 +253,9 @@ with vintages it adds the data revisions Orphanides and van Norden showed matter
   filtered with tunes, forecast with `Scenario`s, and kept as a `ForecastRound` in a `ForecastStore`, is the natural
   next template; it is the same machinery and belongs in the same plugin. A how-to page joins the two: filter,
   read the contributions, forecast, publish the round.
+  *Since landed:* `templates.qpm` and the how-to page *Build a QPM forecast for a small open economy*; its trends
+  (potential output `l_gdp_bar` and growth `g_bar`, the equilibrium real rate `rr_bar`) are the block the MVF will
+  supply, and the MVF's quarterly variant should keep those names and units (100*log, percent a year).
 
 ## 8. Where it lives and the interfaces it needs
 

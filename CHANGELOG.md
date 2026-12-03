@@ -86,6 +86,22 @@
 
 ### Time series and macro
 
+- **The quarterly projection model (QPM) of Berg, Karam and Laxton (2006), for a small open economy:
+  `templates.qpm()`** (**Model → Template model…**, Template: Quarterly projection model). The IS curve, Phillips
+  curve (year-on-year inflation four quarters ahead, the lagged gap, the change in the real exchange rate), uncovered
+  interest parity with partly backward-looking expectations and BKL's equilibrium risk premium, and the forward-looking
+  policy rule, in gaps from trends (potential output and growth, the equilibrium real rate, the equilibrium real
+  exchange rate and its trend, the inflation target), with a foreign block; real GDP, the CPI and the nominal exchange
+  rate are levels (100*log) on a balanced growth path, observed as published. Defaults: BKL's calibration for Canada
+  (how-to guide, Table 1); `open=False` is the closed economy. Checked against BKL's steady state and the responses
+  they describe, against `gap_model` where the equations coincide, and against the model written independently from
+  the papers in the QPM toolkit's IRIS dialect and read back (the same responses to 1e-10). A help topic, a guide
+  section, the example dataset `sample_open_economy` (simulated from it) and a How do I page, *Build a QPM forecast
+  for a small open economy* (filter, forecast, a policy scenario, a forecast round), with its walkthrough.
+- **Templates with trending levels:** `Template.growth` solves a template around its balanced growth path
+  (steady state, check, solve, state-space form, estimation and identification); `Model.check(growth=True)` and
+  `read_iris(path, growth=True)` for model files whose levels trend (a QPM's), and `export_model` checks a trending
+  template's translation along its growth path.
 - **Index numbers: rebasing, splicing, deflating, index formulas, chain-linking and contributions to growth**
   (`pymetrix.indexnumbers`; **Data → Transform → Index numbers…**). `rebase(x, 2020)`, `splice(old, new)` and
   `deflate(nominal, price, 2020)` are formula functions (derived series stay up to date) and pandas functions, with

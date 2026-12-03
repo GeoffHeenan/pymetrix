@@ -5,7 +5,7 @@
     "functions": 406,
     "dialogs": 229,
     "groups": 16,
-    "validated": 213,
+    "validated": 214,
     "public_names": 665
   },
   "rows": [
@@ -277,7 +277,7 @@
       "group": "DSGE & model solution",
       "functions": 23,
       "dialogs": 20,
-      "validated": 9,
+      "validated": 10,
       "basic": {
         "label": "First-order solution of a Dynare model",
         "name": "FirstOrder",

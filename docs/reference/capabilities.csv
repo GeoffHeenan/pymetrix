@@ -457,7 +457,7 @@ DSGE & model solution,pymetrix_ha.HAModel,class,pymetrix-ha,
 DSGE & model solution,pymetrix_ha.HAOptions,class,pymetrix-ha,
 DSGE & model solution,pymetrix_ha.het,function,pymetrix-ha,
 DSGE & model solution,pymetrix_ha.simple,function,pymetrix-ha,
-DSGE & model solution,read_iris,function,pymetrix,
+DSGE & model solution,read_iris,function,pymetrix,yes
 DSGE & model solution,read_mod,function,pymetrix,yes
 DSGE & model solution,Regime,class,pymetrix,
 DSGE & model solution,regime_filter,function,pymetrix,yes
