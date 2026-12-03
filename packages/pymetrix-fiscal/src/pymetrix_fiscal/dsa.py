@@ -202,9 +202,9 @@ class DSA:
 
 
 def _core_version() -> str:
-    from pymetrix import __version__
+    import pymetrix
 
-    return __version__
+    return str(pymetrix.__version__)
 
 
 def _plugin_version() -> str:
