@@ -132,6 +132,20 @@ pip install --pre pymetrix
 
 <!-- gallery-strip -->
 
+<div class="pmx-mission" markdown>
+
+## A public good for economics
+
+- **Free, for every seat.** No licence fees, under BSD-3-Clause: for ministries, central banks and statistics
+  offices that cannot spend on licences.
+- **For classrooms.** A course, exercise packs and case studies, and every dialog shows its Python.
+- **A home for practitioners.** Models, plugins and course material to share; the community is being built.
+- **Auditable, by people and AI.** Every step recorded and replayable, whether a person or an AI agent took it.
+
+[:octicons-arrow-right-24: Why PyMetrix](why.md)
+
+</div>
+
 <div class="pmx-trust" markdown>
 
 <div markdown>
@@ -150,7 +164,7 @@ published tables and hand calculations, test by test.
 
 **Every step replayable.** Each dialog records the Python it runs; a project saves the data and the steps, and
 rebuilds its results when it opens.
-[Concepts](concepts.md)
+[How PyMetrix works](how-it-works.md)
 
 </div>
 

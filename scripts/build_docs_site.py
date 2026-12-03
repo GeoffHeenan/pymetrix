@@ -20,7 +20,9 @@ time), where mkdocs.yml's ``docs_dir`` points:
   placed: on the How do I pages, a result's window above the first section and a dialog under "In the app"; the
   charts on gallery.md (written here) and in the home page's strip. An image that was not made is left out, so the
   site builds without them;
-- each How do I page's "In the app" and "In code" sections become two content tabs (``in_tabs``).
+- each How do I page's "In the app" and "In code" sections become two content tabs (``in_tabs``);
+- the diagrams are put in place of their marks (``DIAGRAM_MARK``: docs/assets/diagrams/, hand-written SVG and HTML;
+  ``GENERATED_MARK``: the result cards make_docs_images.py draws), with their links made URLs from the page.
 
 The order of the How do I pages and the help topics' groups are not written in mkdocs.yml: this script writes them to
 build/docs-nav.json, and ``on_config`` below (mkdocs.yml loads this file as a hook) puts them into the navigation.
@@ -108,6 +110,17 @@ GALLERY_MARK = "<!-- gallery-strip -->"  # in docs/index.md: the home page's str
 HERO_MARK = "<!-- hero-picture -->"  # and the picture beside its title (docs/images.toml: [home])
 
 IMAGE_SUFFIXES = {".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp"}
+
+# the diagrams: a page's line "<!-- diagram: <name> -->" becomes docs/assets/diagrams/<name>.html (hand-written inline SVG
+# and HTML, coloured by the site's CSS variables so it follows the light and dark schemes), and "<!-- generated:
+# cards/<name>.html -->" the fragment make_docs_images.py drew from a real result (docs/images.toml: [[card]]). In
+# both, "pmx-image:<name>" is a generated image and "pmx-page:<page>.md" a page of the site, as URLs from the page.
+DIAGRAMS = ROOT / "docs" / "assets" / "diagrams"
+DIAGRAM_MARK = re.compile(r"^<!-- diagram: ([\w-]+) -->[ \t]*$", re.M)
+GENERATED_MARK = re.compile(r"^<!-- generated: ([\w/.-]+\.html) -->[ \t]*$", re.M)
+_PLACEHOLDER = re.compile(r"pmx-(image|page):([^\"'\s>]+)")
+NOT_DRAWN = ('<p class="pmx-not-drawn"><em>This picture is drawn from a real result when the site is built with its '
+             "images (<code>python scripts/build_docs_site.py --images --build</code>).</em></p>")
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1")
@@ -265,6 +278,8 @@ class Assembler:
             text = in_tabs(self.place_images(text, Path(repo_path).stem, site_path))
         if GALLERY_MARK in text:
             text = text.replace(GALLERY_MARK, self.gallery_strip(site_path))
+        text = DIAGRAM_MARK.sub(lambda m: self.fragment(diagram(m.group(1)), site_path) or "", text)
+        text = GENERATED_MARK.sub(lambda m: self.generated(m.group(1), site_path), text)
         if HERO_MARK in text:
             hero = self.image_spec.get("home", {}).get("hero")
             picture = hero and self.picture(hero["file"], hero["alt"], site_path,
@@ -312,6 +327,37 @@ class Assembler:
         if caption:
             lines.append(f"<figcaption>{html.escape(caption)}</figcaption>")
         return "\n".join([*lines, "</figure>"]) + "\n"
+
+    def fragment(self, text: str, site_path: str) -> str | None:
+        """A diagram's HTML with its ``pmx-image:`` and ``pmx-page:`` links as URLs from the page (raw HTML's links are
+        not rewritten by MkDocs, and a page is served as a folder: ``why.md`` at ``why/``); None when an image it
+        shows was not made."""
+        here = _page_url(site_path)
+        missing = False
+
+        def fix(m: re.Match) -> str:
+            nonlocal missing
+            kind, target = m.group(1), m.group(2)
+            if kind == "page":
+                if target not in self.pages.values() and not (self.staging / target).is_file():
+                    self.unresolved.append((site_path, m.group(0)))
+                return _url_from(_page_url(target), here)
+            if self.image(target, site_path) is None:
+                missing = True
+                return ""
+            return _url_from(f"images/{target}", here)
+
+        text = _PLACEHOLDER.sub(fix, text).strip("\n")
+        return None if missing else text + "\n"
+
+    def generated(self, name: str, site_path: str) -> str:
+        """A fragment make_docs_images.py drew (``cards/<name>.html``), or a line saying it is drawn with the images."""
+        path = self.images / name
+        if not path.is_file():
+            if name not in self.missing:
+                self.missing.append(name)
+            return NOT_DRAWN
+        return self.fragment(path.read_text(encoding="utf-8"), site_path) or NOT_DRAWN
 
     def place_images(self, text: str, stem: str, site_path: str) -> str:
         """A How do I page with its images (docs/images.toml): ``place = "top"`` above its first section,
@@ -464,6 +510,30 @@ def png_size(path: Path) -> tuple[int, int] | None:
     if path.suffix.lower() != ".png" or head[:8] != b"\x89PNG\r\n\x1a\n":
         return None
     return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+def diagram(name: str) -> str:
+    """docs/assets/diagrams/<name>.html without its opening comment (which says what it is, for the repository)."""
+    text = (DIAGRAMS / f"{name}.html").read_text(encoding="utf-8")
+    return re.sub(r"\A\s*<!--.*?-->\s*", "", text, flags=re.S)
+
+
+def _page_url(site_path: str) -> str:
+    """The URL folder a page is served at (``a/b.md`` at ``a/b/``, ``a/index.md`` at ``a/``), or a file's own path."""
+    if not site_path.endswith(".md"):
+        return site_path
+    stem = site_path[:-3]
+    if stem == "index" or stem.endswith("/index"):
+        return stem[:-len("index")]
+    return stem + "/"
+
+
+def _url_from(target: str, here: str) -> str:
+    """``target`` (a site URL path) relative to the folder URL ``here``."""
+    rel = posixpath.relpath(target or ".", here.rstrip("/") or ".")
+    if target.endswith("/") and rel != ".":
+        rel += "/"
+    return "./" if rel == "." else rel
 
 
 def _alt(text: str) -> str:

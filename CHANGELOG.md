@@ -196,6 +196,14 @@
   SVG), as `docs/images.toml` lists them, in about a minute when the `docs` workflow builds the site; without PySide6
   the app's pictures are left out and the site still builds. `tests/test_docs_site.py` checks that each image is
   placed, exists and has alternative text, and that the home page's cards link to pages that exist.
+- **Why PyMetrix, and How PyMetrix works.** Two documentation pages, under Get started: the mission (`docs/why.md`: a
+  public good for institutions with limited resources, teaching, communities of practice, and work that people and AI
+  agents leave replayable and auditable) and the design in plain terms (`docs/how-it-works.md`, from
+  `docs/concepts.md`), with a mission strip on the home page and its trust strip linking to the second. Their
+  diagrams are inline SVG and HTML in the site's colours, for the light and dark schemes and a phone
+  (`docs/assets/diagrams/`); the anatomy of a result and "one result, every surface" are drawn from a real fitted
+  equation by `scripts/make_docs_images.py` (`[[card]]` in `docs/images.toml`). `tests/test_docs_site.py` checks that
+  every diagram has a text alternative and that the audit trail's numbers are the example's.
 - **A validation register.** Tests that check an estimator against something outside pymetrix carry a marker,
   `@pytest.mark.reference("OLS", ref="statsmodels OLS", what=..., tol=...)`, on 215 tests;
   `scripts/make_validation_register.py` reads them into

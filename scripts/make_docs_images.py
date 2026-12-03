@@ -14,6 +14,8 @@ What is made, and where each image goes on the site, is in ``docs/images.toml``:
   the trust question of a project, the Report panel and the EViews translation panel.
 - ``[[gallery]]``: a chart, the figure of a result (``figure_of``) made by a page's steps or a demo project, or an
   expression of them; saved as PNG (at 2x) and SVG.
+- ``[[card]]``: a result drawn as HTML for the How PyMetrix works page (the anatomy of a result, and the result on
+  every surface), from the object a page's steps made: its real parameters, statistics, provenance and views.
 
 scripts/build_docs_site.py copies what is there into the site and places it (``--images`` runs this script first).
 An image that could not be made is reported and left out; without PySide6 the app's images are all left out, with a
@@ -298,6 +300,185 @@ def chart(item: dict, pages: Pages | None, folder: Path) -> list[Path]:
     return out
 
 
+# the result cards -------------------------------------------------------------------------------------------------
+#
+# HTML fragments drawn from a real result, for the How PyMetrix works page: build_docs_site.py puts each in place of
+# its mark (<!-- generated: cards/<name>.html -->). They are HTML, not pictures, so their text follows the site's
+# light and dark schemes and wraps on a phone; "pmx-image:<name>" in them is a generated image, linked by the builder.
+
+def _esc(value: Any) -> str:
+    import html
+
+    return html.escape(str(value), quote=True)
+
+
+def _number(x: float, digits: int = 4) -> str:
+    return f"{x:.{digits}f}".replace("-", "\N{MINUS SIGN}")
+
+
+def _provenance_rows(p: Any) -> list[tuple[str, str, str]]:
+    """(label, the field's name, its value as text) for the anatomy card."""
+    method = dict(p.method or {})
+    how = method.pop("type", "?")
+    cov = method.get("cov")
+    dropped = (p.dropped_rows or {}).get("by_reason") or {}
+    reasons = ", ".join("lags" if why == "lag" else str(why) for why in dropped)
+    request = p.vintage_request or {}
+    data = (f"example data {request.get('name')}" if request.get("policy") == "example"
+            else request.get("name") or "as loaded")
+    vintages = p.data_vintages or {}
+    if vintages and all(v is None for v in vintages.values()):
+        vintage_text = f"{', '.join(sorted(vintages))}: no release dates (example data)"
+    else:
+        vintage_text = "; ".join(f"{k}: {v}" for k, v in sorted(vintages.items())) or "none recorded"
+    return [
+        ("sample", "sample", f"{p.sample[0]} to {p.sample[1]}"),
+        ("observations", "nobs", f"{p.nobs}" + (f" ({p.dropped} dropped, for {reasons})" if p.dropped else "")),
+        ("method", "method", how + (f", {cov} standard errors" if cov else "")),
+        ("data", "vintage_request", data),
+        ("data vintages", "data_vintages", vintage_text),
+        ("data fingerprint", "data_fingerprint", p.data_fingerprint or "none"),
+        ("seed", "seed", "none: nothing random" if p.seed is None else str(p.seed)),
+        ("pymetrix", "package_version", p.package_version),
+        ("warnings", "warnings", "; ".join(map(str, p.warnings)) or "none"),
+    ]
+
+
+def anatomy_card(name: str, fit: Any, code: str) -> str:
+    """A fitted equation drawn as an annotated card: what it estimated, how it was made, how it shows itself, and the
+    step that made it, each with the field a script reads it from."""
+    from pymetrix.views import titles
+
+    p = fit.provenance
+    params = fit.params
+    ses = params.cov.diagonal() ** 0.5
+    stats = fit.stats
+    coef_rows = "".join(
+        f"<tr><td><code>{_esc(n)}</code></td><td>{_number(v)}</td><td>{_number(s)}</td></tr>"
+        for n, v, s in zip(params.names, params.values, ses))
+    stat_rows = "".join(f"<tr><td>{label}</td><td>{value}</td></tr>" for label, value in (
+        ("R²", _number(stats["r2"])), ("s.e. of regression", _number(stats["se_regression"])),
+        ("Durbin-Watson", _number(stats["durbin_watson"], 2)), ("observations", f"{int(stats['nobs'])}")))
+    prov_rows = "".join(f"<tr><td>{_esc(label)} <code>.{_esc(field)}</code></td><td>{_esc(value)}</td></tr>"
+                        for label, field, value in _provenance_rows(p))
+    chips = "".join(f"<li>{_esc(t)}</li>" for t in titles(fit))
+    formula = p.spec.get("text", "") if isinstance(p.spec, dict) else ""
+    coef = dict(zip(params.names, params.values))
+    first = next(n for n in params.names if n != "const")
+    label = (f"An annotated card of a real result: {name}, a FittedEquation estimated by "
+             f"{p.method.get('type')} on the example data, {formula}. Its coefficients (the one on {first} is "
+             f"{coef[first]:.4f}) and statistics; its provenance: sample {p.sample[0]} to {p.sample[1]}, {p.nobs} "
+             f"observations, data fingerprint {p.data_fingerprint}; its {len(titles(fit))} views; and the step that "
+             f"made it: {code}")
+
+    def row(n: int, title: str, field: str, body: str, note: str) -> str:
+        return (f'<div class="pmx-anatomy__row"><div class="pmx-anatomy__label"><span class="pmx-anatomy__n">{n}</span>'
+                f'<strong>{title}</strong><code>{field}</code><span class="pmx-anatomy__note">{note}</span></div>'
+                f'<div class="pmx-anatomy__body">{body}</div></div>')
+
+    return "\n".join([
+        f'<figure class="pmx-diagram pmx-anatomy" role="group" aria-label="{_esc(label)}">',
+        '<div class="pmx-anatomy__card">',
+        f'<div class="pmx-anatomy__head"><code class="pmx-anatomy__name">{_esc(name)}</code>'
+        f'<span class="pmx-anatomy__type">{type(fit).__name__}</span>'
+        f'<span class="pmx-anatomy__formula"><code>{_esc(formula)}</code></span></div>',
+        row(1, "What it estimated", f"{name}.params", f'<table class="pmx-anatomy__table"><thead><tr><th></th><th>coef</th>'
+            f"<th>std err</th></tr></thead><tbody>{coef_rows}</tbody></table>",
+            "named numbers, not text in a summary"),
+        row(2, "How well it fits", f"{name}.stats", f'<table class="pmx-anatomy__table pmx-anatomy__table--kv"><tbody>'
+            f"{stat_rows}</tbody></table>", "statistics, by name"),
+        row(3, "How it was made", f"{name}.provenance", f'<table class="pmx-anatomy__table pmx-anatomy__table--kv">'
+            f"<tbody>{prov_rows}</tbody></table>", "recorded when it was estimated"),
+        row(4, "How it shows itself", f"views.titles({name})", f'<ul class="pmx-chips">{chips}</ul>',
+            "defined once, in pymetrix.views"),
+        row(5, "The step that made it", f'session.producer("{name}")', f"<pre><code>{_esc(code)}</code></pre>",
+            "a recorded command, replayed when a project opens"),
+        "</div>",
+        f"<figcaption>A real result, drawn when this site was built: <code>{_esc(name)}</code> from the "
+        "<a href=\"pmx-page:how-do-i/estimate-and-test-an-equation.md\">Estimate and test an equation</a> page, fitted on the "
+        "example data installed with pymetrix. Every line is a field a script can read.</figcaption>",
+        "</figure>",
+    ])
+
+
+def _report_tables(fit: Any, folder: Path) -> tuple[str, Path]:
+    """The report's coefficient table and its appendix ("where the numbers come from"), and the report itself."""
+    import re
+
+    from pymetrix import Report
+
+    report = Report("Consumption and income", date="")
+    report.add(fit, sections="Summary")
+    path = folder / "fit-report.html"
+    report.save(path)
+    text = path.read_text(encoding="utf-8")
+    first = re.search(r"<p><b>[^<]*</b></p><table>.*?</table>", text, re.S)
+    appendix = re.search(r"<h3>Appendix[^<]*</h3>.*?</table>", text, re.S)
+    if not (first and appendix):
+        raise LookupError("the report's tables were not found in its HTML")
+    return first.group(0) + appendix.group(0).replace("<h3>", "<h4>").replace("</h3>", "</h4>"), path
+
+
+def surfaces_card(name: str, fit: Any, script: str, made_by: str, window: str, window_alt: str, folder: Path) -> str:
+    """One result, every surface: the result in the middle, and around it the desktop app's window, a notebook's
+    output, a report's table and the Python, each made from it."""
+    from pymetrix.views import titles
+
+    tables, report = _report_tables(fit, folder)
+    views = titles(fit)
+    chips = "".join(f"<li>{_esc(t)}</li>" for t in views)
+    lines = [line for line in script.strip().split("\n") if line.strip()]  # no blank lines in raw HTML
+    script = "\n".join(lines[:lines.index(made_by) + 1] if made_by in lines else lines)  # the steps up to this one
+    notebook = fit._repr_html_()
+    notebook = notebook[:notebook.index("</table>") + len("</table>")] if "</table>" in notebook else notebook
+    label = (f"One result, every surface: the fitted equation {name} in the middle, with its {len(views)} views, and "
+             "around it four places it shows: the desktop app's window on its Diagnostics view, the Python script "
+             f"that rebuilds it, the output of {name} in a Jupyter notebook, and a report's coefficient table with "
+             "its appendix of where the numbers come from.")
+
+    def spoke(where: str, title: str, how: str, body: str) -> str:
+        return (f'<div class="pmx-hub__spoke pmx-hub__spoke--{where}"><div class="pmx-hub__title"><strong>{title}</strong>'
+                f'<code>{_esc(how)}</code></div><div class="pmx-hub__surface">{body}</div></div>')
+
+    return "\n".join([
+        f'<figure class="pmx-diagram pmx-hub pmx-hub--stack pmx-surfaces" role="group" aria-label="{_esc(label)}">',
+        f'<div class="pmx-hub__centre"><span class="pmx-hub__kicker">one result</span><code class="pmx-anatomy__name">'
+        f'{_esc(name)}</code><span class="pmx-anatomy__type">{type(fit).__name__}</span>'
+        f'<span class="pmx-hub__views">{len(views)} views, defined once:</span><ul class="pmx-chips">{chips}</ul></div>',
+        spoke("a", "Desktop window", "View → Diagnostics",
+              f'<a href="pmx-image:{window}"><img src="pmx-image:{window}" alt="{_esc(window_alt)}" loading="lazy"></a>'),
+        spoke("b", "Python", "session.script()", f'<pre class="pmx-code"><code>{_esc(script)}</code></pre>'),
+        spoke("c", "Notebook", name, f'<div class="pmx-notebook"><div class="pmx-notebook__in"><span>In [3]:</span>'
+              f"<code>{_esc(name)}</code></div><div class=\"pmx-notebook__out\">{notebook}</div></div>"),
+        spoke("d", "Report", f"Report(...).add({name})",
+              f'<div class="pmx-paper">{tables}<p class="pmx-paper__link"><a href="pmx-image:cards/{report.name}">'
+              "The whole report (HTML)</a></p></div>"),
+        "<figcaption>Drawn from the same object when this site was built. The window, the notebook's output and the "
+        "report are all made from its views (the notebook's shown up to its coefficients); the script is the history of the "
+        "steps that made it.</figcaption>",
+        "</figure>",
+    ])
+
+
+def card(item: dict, pages: Pages, folder: Path) -> list[Path]:
+    """One of the result cards (docs/images.toml: [[card]]), as an HTML fragment."""
+    session, _, _ = pages.run(item["page"])
+    name = item["object"]
+    fit = session.objects[name]
+    if item["kind"] == "anatomy":
+        text = anatomy_card(name, fit, session.producer(name).code)
+        made = []
+    elif item["kind"] == "surfaces":
+        text = surfaces_card(name, fit, session.script(), session.producer(name).code, item["window"],
+                             item["window_alt"], folder)
+        made = [folder / "fit-report.html"]
+    else:
+        raise ValueError(f"no such card: {item['kind']}")
+    target = folder / f"{item['name']}.html"
+    target.write_text(text + "\n", encoding="utf-8")
+    return [target, *made]
+
+
 # the run ---------------------------------------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
@@ -360,6 +541,17 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             manifest["skipped"][f"gallery/{item['name']}.png"] = f"{type(exc).__name__}: {exc}"
             print(f"   gallery/{item['name']}: skipped, {type(exc).__name__}: {exc}", file=sys.stderr)
+            if os.environ.get("PYMETRIX_DOCS_IMAGES_DEBUG"):
+                traceback.print_exc()
+    (out / "cards").mkdir(parents=True, exist_ok=True)
+    for item in filter(wanted, spec.get("card", [])):
+        try:
+            for path in card(item, pages, out / "cards"):
+                manifest["made"].append(path.relative_to(out).as_posix())
+            print(f"   cards/{item['name']}")
+        except Exception as exc:
+            manifest["skipped"][f"cards/{item['name']}.html"] = f"{type(exc).__name__}: {exc}"
+            print(f"   cards/{item['name']}: skipped, {type(exc).__name__}: {exc}", file=sys.stderr)
             if os.environ.get("PYMETRIX_DOCS_IMAGES_DEBUG"):
                 traceback.print_exc()
     manifest["seconds"] = round(time.time() - started, 1)

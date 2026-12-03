@@ -1,0 +1,119 @@
+<!-- The pipeline: data, a specification and settings go into fit, solve or forecast; out comes a result with its
+     provenance, shown through its views; every step is a recorded command, replayed to rebuild the result.
+     Hand-written for how-it-works.md, from docs/concepts.md's "How the pieces fit"; coloured by the site's CSS
+     (docs/assets/extra.css: .pmx-svg) for the light and dark schemes; the tall version is the phone's. -->
+<figure class="pmx-diagram pmx-diagram--svg">
+<svg class="pmx-svg pmx-svg--wide" viewBox="0 0 760 392" role="img" aria-labelledby="pmx-pl-w-title" xmlns="http://www.w3.org/2000/svg">
+<title id="pmx-pl-w-title">How the pieces fit. Three separate inputs: data (a Dataset, with vintages and a sample), a specification (an Equation, Model or Scenario) and settings (OLS, IV, Bayes and other methods, solvers and filters). They go into a verb: fit, solve or forecast. Out comes a result: a value holding estimates, paths or tests, plus its provenance (data, sample, method, seed, version and a fingerprint of the data). The result's views, defined once in pymetrix.views, are shown in a desktop window, a notebook, a report, a saved project and generated Python. Every step is a recorded command: command, history, project file, replay. Replaying the steps rebuilds the result. Dialogs, notebooks, scripts and AI agents run the same commands.</title>
+<defs><marker id="pmx-pl-w-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="pmx-svg__head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<rect class="pmx-svg__box" x="1" y="1" width="170" height="72" rx="8"/>
+<rect class="pmx-svg__box" x="1" y="86" width="170" height="72" rx="8"/>
+<rect class="pmx-svg__box" x="1" y="171" width="170" height="72" rx="8"/>
+<rect class="pmx-svg__box pmx-svg__box--accent" x="215" y="76" width="110" height="92" rx="46"/>
+<rect class="pmx-svg__box pmx-svg__box--accent" x="365" y="36" width="170" height="172" rx="8"/>
+<rect class="pmx-svg__box" x="575" y="36" width="184" height="172" rx="8"/>
+<g text-anchor="middle">
+<text class="pmx-svg__head-text" x="86" y="26">Data</text>
+<text class="pmx-svg__muted" x="86" y="46">Dataset, vintages,</text>
+<text class="pmx-svg__muted" x="86" y="63">a sample</text>
+<text class="pmx-svg__head-text" x="86" y="111">Specification</text>
+<text class="pmx-svg__muted" x="86" y="131">Equation, Model,</text>
+<text class="pmx-svg__muted" x="86" y="148">Scenario</text>
+<text class="pmx-svg__head-text" x="86" y="196">Settings</text>
+<text class="pmx-svg__muted" x="86" y="216">OLS, IV, Bayes, …</text>
+<text class="pmx-svg__muted" x="86" y="233">solvers, filters</text>
+<text class="pmx-svg__mono pmx-svg__accent pmx-svg__verb" x="270" y="108">fit</text>
+<text class="pmx-svg__mono pmx-svg__accent pmx-svg__verb" x="270" y="128">solve</text>
+<text class="pmx-svg__mono pmx-svg__accent pmx-svg__verb" x="270" y="148">forecast</text>
+<text class="pmx-svg__head-text" x="450" y="62">Result</text>
+<text class="pmx-svg__muted" x="450" y="84">a value: estimates,</text>
+<text class="pmx-svg__muted" x="450" y="101">paths, tests</text>
+<text class="pmx-svg__accent pmx-svg__head-text" x="450" y="134">+ provenance</text>
+<text class="pmx-svg__small" x="450" y="156">data, sample, method,</text>
+<text class="pmx-svg__small" x="450" y="173">seed, version, a</text>
+<text class="pmx-svg__small" x="450" y="190">fingerprint of the data</text>
+<text class="pmx-svg__head-text" x="667" y="62">Views</text>
+<text class="pmx-svg__mono pmx-svg__code" x="667" y="82">pymetrix.views</text>
+<text class="pmx-svg__muted" x="667" y="106">defined once, shown in</text>
+<text class="pmx-svg__small" x="667" y="128">a desktop window,</text>
+<text class="pmx-svg__small" x="667" y="146">a notebook, a report,</text>
+<text class="pmx-svg__small" x="667" y="164">a saved project and</text>
+<text class="pmx-svg__small" x="667" y="182">generated Python</text>
+</g>
+<line class="pmx-svg__rule" x1="381" y1="114" x2="519" y2="114"/>
+<g class="pmx-svg__line">
+<path d="M171 37 C 195 37, 195 104, 213 108" marker-end="url(#pmx-pl-w-arrow)"/>
+<line x1="171" y1="122" x2="213" y2="122" marker-end="url(#pmx-pl-w-arrow)"/>
+<path d="M171 207 C 195 207, 195 140, 213 136" marker-end="url(#pmx-pl-w-arrow)"/>
+<line x1="325" y1="122" x2="362" y2="122" marker-end="url(#pmx-pl-w-arrow)"/>
+<line x1="535" y1="122" x2="572" y2="122" marker-end="url(#pmx-pl-w-arrow)"/>
+</g>
+<g class="pmx-svg__line pmx-svg__line--accent">
+<line x1="270" y1="170" x2="270" y2="294" marker-end="url(#pmx-pl-w-arrow)"/>
+<line x1="450" y1="294" x2="450" y2="212" marker-end="url(#pmx-pl-w-arrow)"/>
+</g>
+<text class="pmx-svg__label" x="280" y="246">each step recorded</text>
+<text class="pmx-svg__label" x="460" y="262">replay rebuilds it</text>
+<rect class="pmx-svg__band" x="1" y="298" width="758" height="92" rx="8"/>
+<g text-anchor="middle">
+<text class="pmx-svg__head-text" x="380" y="324">Every step is a recorded command</text>
+<text class="pmx-svg__mono pmx-svg__code" x="380" y="348">Command → history → project file (.pymx) → replay</text>
+<text class="pmx-svg__muted" x="380" y="372">dialogs, notebooks, scripts and AI agents run the same commands</text>
+</g>
+</svg>
+<svg class="pmx-svg pmx-svg--tall" viewBox="0 0 360 640" role="img" aria-labelledby="pmx-pl-t-title" xmlns="http://www.w3.org/2000/svg">
+<title id="pmx-pl-t-title">How the pieces fit. Three separate inputs: data (a Dataset, vintages, a sample), a specification (an Equation, Model or Scenario) and settings (OLS, IV, Bayes, solvers). They go into fit, solve or forecast. Out comes a result: a value holding estimates, paths or tests, plus its provenance (data, sample, method, seed, version and a fingerprint of the data). Its views, defined once in pymetrix.views, are shown in a window, a notebook, a report, a project and generated Python. Every step is a recorded command: command, history, project file, replay. Dialogs, notebooks, scripts and AI agents run the same commands.</title>
+<defs><marker id="pmx-pl-t-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="pmx-svg__head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<rect class="pmx-svg__box" x="1" y="1" width="112" height="92" rx="8"/>
+<rect class="pmx-svg__box" x="124" y="1" width="112" height="92" rx="8"/>
+<rect class="pmx-svg__box" x="247" y="1" width="112" height="92" rx="8"/>
+<rect class="pmx-svg__box pmx-svg__box--accent" x="70" y="134" width="220" height="48" rx="24"/>
+<rect class="pmx-svg__box pmx-svg__box--accent" x="1" y="220" width="358" height="122" rx="8"/>
+<rect class="pmx-svg__box" x="1" y="378" width="358" height="98" rx="8"/>
+<g text-anchor="middle">
+<text class="pmx-svg__head-text" x="57" y="26">Data</text>
+<text class="pmx-svg__label" x="57" y="48">Dataset,</text>
+<text class="pmx-svg__label" x="57" y="64">vintages,</text>
+<text class="pmx-svg__label" x="57" y="80">a sample</text>
+<text class="pmx-svg__head-text" x="180" y="26">Specification</text>
+<text class="pmx-svg__label" x="180" y="48">Equation,</text>
+<text class="pmx-svg__label" x="180" y="64">Model,</text>
+<text class="pmx-svg__label" x="180" y="80">Scenario</text>
+<text class="pmx-svg__head-text" x="303" y="26">Settings</text>
+<text class="pmx-svg__label" x="303" y="48">OLS, IV,</text>
+<text class="pmx-svg__label" x="303" y="64">Bayes, …</text>
+<text class="pmx-svg__label" x="303" y="80">solvers</text>
+<text class="pmx-svg__mono pmx-svg__accent pmx-svg__verb" x="180" y="163">fit · solve · forecast</text>
+<text class="pmx-svg__head-text" x="180" y="244">Result</text>
+<text class="pmx-svg__muted" x="180" y="266">a value: estimates, paths, tests</text>
+<text class="pmx-svg__accent pmx-svg__head-text" x="180" y="292">+ provenance</text>
+<text class="pmx-svg__small" x="180" y="314">data, sample, method, seed, version,</text>
+<text class="pmx-svg__small" x="180" y="332">a fingerprint of the data</text>
+<text class="pmx-svg__head-text" x="180" y="402">Views</text>
+<text class="pmx-svg__mono pmx-svg__code" x="180" y="422">pymetrix.views, defined once</text>
+<text class="pmx-svg__small" x="180" y="444">a window, a notebook, a report,</text>
+<text class="pmx-svg__small" x="180" y="464">a project and generated Python</text>
+</g>
+<g class="pmx-svg__line">
+<path d="M57 93 C 57 118, 150 112, 162 131" marker-end="url(#pmx-pl-t-arrow)"/>
+<line x1="180" y1="93" x2="180" y2="131" marker-end="url(#pmx-pl-t-arrow)"/>
+<path d="M303 93 C 303 118, 210 112, 198 131" marker-end="url(#pmx-pl-t-arrow)"/>
+<line x1="180" y1="182" x2="180" y2="217" marker-end="url(#pmx-pl-t-arrow)"/>
+<line x1="180" y1="342" x2="180" y2="375" marker-end="url(#pmx-pl-t-arrow)"/>
+</g>
+<g class="pmx-svg__line pmx-svg__line--accent">
+<line x1="180" y1="476" x2="180" y2="508" marker-start="url(#pmx-pl-t-arrow)" marker-end="url(#pmx-pl-t-arrow)"/>
+</g>
+<text class="pmx-svg__label" x="192" y="497">recorded, replayed</text>
+<rect class="pmx-svg__band" x="1" y="512" width="358" height="126" rx="8"/>
+<g text-anchor="middle">
+<text class="pmx-svg__head-text" x="180" y="538">Every step is a recorded command</text>
+<text class="pmx-svg__mono pmx-svg__code" x="180" y="562">Command → history</text>
+<text class="pmx-svg__mono pmx-svg__code" x="180" y="580">→ project (.pymx) → replay</text>
+<text class="pmx-svg__muted" x="180" y="606">dialogs, notebooks, scripts and AI</text>
+<text class="pmx-svg__muted" x="180" y="624">agents run the same commands</text>
+</g>
+</svg>
+<figcaption>Data, the specification and the settings stay separate; a verb brings them together and returns a result
+that knows how it was made. Every step is recorded, so the whole chain can be replayed.</figcaption>
+</figure>

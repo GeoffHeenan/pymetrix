@@ -14,6 +14,7 @@
 #   (page, object, view) or by a demo project (demo = "..."), or an expression of their objects (figure = "...").
 #   home = true puts it in the home page's strip too; link = the site page it is about.
 # [home]: the picture beside the home page's title (hero), one of the images above.
+# [[card]]: a result drawn as HTML for the How PyMetrix works page (cards/<name>.html), from a page's steps; see the end.
 
 [home.hero]
 file = "app/round-graph.png"
@@ -499,3 +500,21 @@ figure = "data.plot(['sales', 'sales_sa'], title='Sales, and seasonally adjusted
 caption = "A series and its seasonal adjustment"
 alt = "Quarterly sales with their fourth-quarter peaks, and the seasonally adjusted series running smoothly through them."
 link = "how-do-i/seasonally-adjust-a-series.md"
+
+# -- the result cards of the How PyMetrix works page (docs/how-it-works.md): HTML drawn from a real result
+#    kind = "anatomy": the result as an annotated card (its params, stats, provenance, views and the step that made it)
+#    kind = "surfaces": the result in the middle, with the app's window (window, an [[app]] image), a notebook's
+#                       output, a report's tables and the Python around it
+[[card]]
+name = "result-anatomy"
+kind = "anatomy"
+page = "estimate-and-test-an-equation"
+object = "fit"
+
+[[card]]
+name = "one-result"
+kind = "surfaces"
+page = "estimate-and-test-an-equation"
+object = "fit"
+window = "app/equation-diagnostics.png"
+window_alt = "The desktop app's window for fit on its Diagnostics view: Breusch-Godfrey, Breusch-Pagan, Jarque-Bera and RESET tests with their statistics and p-values."

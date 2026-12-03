@@ -42,6 +42,12 @@ def _fake_images(module, folder):
     for name in names:
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(PNG if name.endswith(".png") else b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+    for item in spec.get("card", []):  # a result card, showing an image as the real ones do
+        (folder / "cards").mkdir(parents=True, exist_ok=True)
+        image = f' <img src="pmx-image:{item["window"]}" alt="a window">' if "window" in item else ""
+        (folder / "cards" / f"{item['name']}.html").write_text(
+            f'<figure class="pmx-diagram" role="group" aria-label="a stand-in for {item["name"]}">{item["name"]}{image}'
+            '<a href="pmx-page:how-do-i/estimate-and-test-an-equation.md">the page</a></figure>\n', encoding="utf-8")
     return spec
 
 
@@ -254,6 +260,9 @@ def test_the_site_assembles_without_the_images(tmp_path):
     assert "No images in this build" in (staging / "gallery.md").read_text(encoding="utf-8")
     home = (staging / "index.md").read_text(encoding="utf-8")
     assert "](gallery.md)" in home and "images/" not in home
+    how = (staging / "how-it-works.md").read_text(encoding="utf-8")
+    assert how.count(module.NOT_DRAWN) == 2 and "images/" not in how  # the cards say they are drawn with the images
+    assert "pmx-svg--wide" in how  # the hand-drawn diagrams need no images
     assert assembler.unresolved == []
 
 
@@ -276,3 +285,111 @@ def test_make_docs_images_renders_a_pages_images(tmp_path):
         assert name in manifest["made"] and (tmp_path / name).stat().st_size > 1000, name
     width, height = module.png_size(tmp_path / "app" / "var-irf.png")
     assert width >= 2 * 1000  # drawn at twice the pixels
+
+
+# -- the mission and design pages, and their diagrams ------------------------------------------------------------------
+
+SVG = re.compile(r"<svg\b[^>]*>", re.S)
+FIGURE = re.compile(r"<figure\b[^>]*>", re.S)
+
+
+def test_the_why_and_how_pages_are_there_and_linked(site):
+    _, _, staging, _ = site
+    why = (staging / "why.md").read_text(encoding="utf-8")
+    how = (staging / "how-it-works.md").read_text(encoding="utf-8")
+    home = (staging / "index.md").read_text(encoding="utf-8")
+    assert why.split("\n# ", 1)[1].startswith("Why PyMetrix\n") and "\n# How PyMetrix works\n" in how
+    for heading in ("A public good for economic policy", "Built for teaching", "A home for communities of practice",
+                    "Replicable and auditable, by people and by AI"):
+        assert f"\n## {heading}\n" in why, heading
+    for heading in ("Separate pieces", "A result remembers how it was made", "One result, every surface",
+                    "Every click is code"):
+        assert f"\n## {heading}" in how, heading
+    assert "](how-it-works.md)" in why and "](why.md)" in how
+    assert "](why.md)" in home and "](how-it-works.md)" in home  # the mission strip, and the trust strip
+    assert 'class="pmx-mission"' in home
+    for text in (why, how):  # every mark filled in, every placeholder made a link
+        assert "<!-- diagram:" not in text and "<!-- generated:" not in text and "pmx-image:" not in text
+        assert "pmx-page:" not in text
+    assert why.count("pmx-svg--wide") == 1 and how.count("pmx-svg--wide") == 2  # the audit trail on both, the pipeline
+    assert "a stand-in for result-anatomy" in how and "a stand-in for one-result" in how
+    # the generated cards' links, as URLs from the page (how-it-works.md is served at how-it-works/)
+    assert 'src="../images/app/equation-diagnostics.png"' in how
+    assert 'href="../how-do-i/estimate-and-test-an-equation/"' in how
+
+
+def test_every_diagram_has_a_text_alternative(site):
+    """Each diagram is a figure with an aria-label, or an SVG with role="img" and a title it is labelled by; an image
+    in one has alternative text."""
+    _, _, staging, _ = site
+    seen = 0
+    for name in ("why.md", "how-it-works.md", "index.md"):
+        text = (staging / name).read_text(encoding="utf-8")
+        for tag in FIGURE.findall(text):
+            if "pmx-diagram" not in tag:
+                continue
+            seen += 1
+            assert "pmx-diagram--svg" in tag or re.search(r'aria-label="[^"]{40,}"', tag) or "stand-in" in tag, (name, tag)
+        for tag in SVG.findall(text):
+            seen += 1
+            assert 'role="img"' in tag, (name, tag)
+            label = re.search(r'aria-labelledby="([^"]+)"', tag)
+            assert label, (name, tag)
+            title = re.search(rf'<title id="{label.group(1)}">([^<]+)</title>', text)
+            assert title and len(title.group(1)) > 100, (name, label.group(1))
+        for tag in re.findall(r"<img\b[^>]*>", text):
+            assert re.search(r'alt="[^"]+"', tag), (name, tag)
+    assert seen >= 10  # the hub, the comparison, the audit trail (two SVGs) twice, the pipeline (two), the cards
+
+
+def test_the_diagrams_ids_are_unique_on_each_page(site):
+    _, _, staging, _ = site
+    for name in ("why.md", "how-it-works.md"):
+        ids = re.findall(r'\bid="([^"]+)"', (staging / name).read_text(encoding="utf-8"))
+        assert ids and len(ids) == len(set(ids)), name
+
+
+def test_the_audit_trails_numbers_are_the_examples():
+    """The hand-drawn audit trail quotes the example's result: its coefficient, sample, observations and data
+    fingerprint are checked against the real fit, so the picture cannot drift from the numbers."""
+    pymetrix = pytest.importorskip("pymetrix")
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        data = pymetrix.Dataset.example("sample_macro")
+        fit = pymetrix.Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(data, method=pymetrix.OLS())
+    text = (ROOT / "docs" / "assets" / "diagrams" / "audit-trail.html").read_text(encoding="utf-8")
+    coef = dict(zip(fit.params.names, fit.params.values))["dlog(y)"]
+    p = fit.provenance
+    for fact in (f"{coef:.4f}", f"{p.sample[0]} to {p.sample[1]}", f"{p.nobs} observations", p.data_fingerprint):
+        assert fact in text, fact
+
+
+def test_make_docs_images_draws_the_result_cards(tmp_path):
+    """The cards are drawn from the real result: its coefficients, provenance, views and the step that made it."""
+    pytest.importorskip("matplotlib")
+    import sys
+
+    spec = importlib.util.spec_from_file_location("make_docs_images", ROOT / "scripts" / "make_docs_images.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    items = {i["kind"]: i for i in module.load_spec()["card"]}
+    pages = module.Pages()
+    try:
+        anatomy = module.card(items["anatomy"], pages, tmp_path)[0].read_text(encoding="utf-8")
+        surfaces = module.card(items["surfaces"], pages, tmp_path)[0].read_text(encoding="utf-8")
+    finally:
+        sys.path[:] = [p for p in sys.path if p != str(ROOT / "tests")]
+    session = pages.run(items["anatomy"]["page"])[0]
+    fit = session.objects["fit"]
+    from pymetrix.views import titles
+
+    for text in (anatomy, surfaces):
+        assert text.startswith("<figure") and 'aria-label="' in text and "\n\n" not in text  # one raw HTML block
+    assert "1.0446" in anatomy and fit.provenance.data_fingerprint in anatomy
+    assert all(f"<li>{t}</li>" in anatomy for t in titles(fit))
+    assert session.producer("fit").code.replace("'", "&#x27;") in anatomy
+    assert 'src="pmx-image:app/equation-diagnostics.png"' in surfaces and "fit-report.html" in surfaces
+    assert "Appendix: where the numbers come from" in surfaces and "In [3]:" in surfaces
+    assert (tmp_path / "fit-report.html").stat().st_size > 1000
