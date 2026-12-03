@@ -57,20 +57,32 @@ Data & connectors,ToWide,dialog,Data → Panel to wide…,
 Transformations & seasonal adjustment,aggregation_matrix,function,pymetrix,
 Transformations & seasonal adjustment,apply_tcodes,function,pymetrix,
 Transformations & seasonal adjustment,BaxterKing,class,pymetrix,yes
+Transformations & seasonal adjustment,chain_link,function,pymetrix,yes
 Transformations & seasonal adjustment,ChristianoFitzgerald,class,pymetrix,yes
 Transformations & seasonal adjustment,Classical,class,pymetrix,yes
+Transformations & seasonal adjustment,contributions_to_growth,function,pymetrix,yes
+Transformations & seasonal adjustment,deflate,function,pymetrix,yes
 Transformations & seasonal adjustment,Hamilton,class,pymetrix,yes
 Transformations & seasonal adjustment,HP,class,pymetrix,yes
+Transformations & seasonal adjustment,implicit_deflator,function,pymetrix,yes
+Transformations & seasonal adjustment,link_factor,function,pymetrix,yes
 Transformations & seasonal adjustment,MovingAverage,class,pymetrix,yes
+Transformations & seasonal adjustment,price_index,function,pymetrix,yes
 Transformations & seasonal adjustment,pymetrix_seasonal.run_x13,function,pymetrix-seasonal,
 Transformations & seasonal adjustment,pymetrix_seasonal.x13_notes,function,pymetrix-seasonal,
 Transformations & seasonal adjustment,pymetrix_seasonal.x13_program,function,pymetrix-seasonal,
+Transformations & seasonal adjustment,quantity_index,function,pymetrix,yes
+Transformations & seasonal adjustment,rebase,function,pymetrix,yes
 Transformations & seasonal adjustment,reconcile,function,pymetrix,yes
+Transformations & seasonal adjustment,splice,function,pymetrix,yes
 Transformations & seasonal adjustment,STL,class,pymetrix,yes
 Transformations & seasonal adjustment,tcode_transform,function,pymetrix,yes
 Transformations & seasonal adjustment,TemporalDisaggregation,class,pymetrix,yes
 Transformations & seasonal adjustment,TramoSeats,class,seasonal registry (pymetrix-seasonal),
 Transformations & seasonal adjustment,weekly_to_monthly,function,pymetrix,yes
+Transformations & seasonal adjustment,with_chain_linked,function,pymetrix,
+Transformations & seasonal adjustment,with_contributions,function,pymetrix,
+Transformations & seasonal adjustment,with_index,function,pymetrix,
 Transformations & seasonal adjustment,X13,class,seasonal registry (pymetrix-seasonal),
 Transformations & seasonal adjustment,ApplyTransformCodes,dialog,Data → Apply transformation codes…,
 Transformations & seasonal adjustment,CalendarRegressors,dialog,Data → Calendar regressors…,
@@ -80,6 +92,7 @@ Transformations & seasonal adjustment,DeriveSeries,dialog,Data → Derived serie
 Transformations & seasonal adjustment,Disaggregate,dialog,Data → Temporal disaggregation…,
 Transformations & seasonal adjustment,Filter,dialog,Data → Filter…,
 Transformations & seasonal adjustment,GenerateSeries,dialog,Data → Generate series…,
+Transformations & seasonal adjustment,IndexNumbers,dialog,Data → Index numbers…,
 Transformations & seasonal adjustment,Reconcile,dialog,Data → Reconcile components…,
 Transformations & seasonal adjustment,SeasonalAdjust,dialog,Data → Seasonal adjustment…,
 Transformations & seasonal adjustment,WeeklyToMonthly,dialog,Estimate → Weekly to monthly…,
@@ -621,16 +634,3 @@ Finance (plugin),ValueAtRisk,dialog,Finance → Value at risk…,
 "Reporting, reproducibility & translation",ExportReport,dialog,File → Export report…,
 "Reporting, reproducibility & translation",OpenResult,dialog,File → Open result…,
 "Reporting, reproducibility & translation",TranslateEViewsProgram,dialog,File → Translate EViews program…,
-(none),chain_link,function,pymetrix,yes
-(none),contributions_to_growth,function,pymetrix,yes
-(none),deflate,function,pymetrix,yes
-(none),implicit_deflator,function,pymetrix,yes
-(none),link_factor,function,pymetrix,yes
-(none),price_index,function,pymetrix,yes
-(none),quantity_index,function,pymetrix,yes
-(none),rebase,function,pymetrix,yes
-(none),splice,function,pymetrix,yes
-(none),with_chain_linked,function,pymetrix,
-(none),with_contributions,function,pymetrix,
-(none),with_index,function,pymetrix,
-(none),IndexNumbers,dialog,Data → Index numbers…,

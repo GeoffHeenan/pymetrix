@@ -109,10 +109,11 @@ GROUPS: dict[str, Group] = {
                           "topic:real-time-data"))),
     "transform": Group(
         "Transformations & seasonal adjustment",
-        modules=("pymetrix.filters", "pymetrix.seasonal", "pymetrix_seasonal", "pymetrix.disaggregation",
+        modules=("pymetrix.filters", "pymetrix.seasonal", "pymetrix_seasonal", "pymetrix.disaggregation", "pymetrix.indexnumbers",
                  "pymetrix.reconciliation", "pymetrix.nowcast_weekly", "pymetrix.tcodes"),
         commands=("ApplyTransformCodes", "CalendarRegressors", "ConvertFrequency", "DeriveEach", "DeriveSeries",
-                  "GenerateSeries", "Filter", "Reconcile", "SeasonalAdjust", "Disaggregate", "WeeklyToMonthly"),
+                  "GenerateSeries", "Filter", "Reconcile", "SeasonalAdjust", "Disaggregate", "WeeklyToMonthly",
+                  "IndexNumbers"),
         examples=(Example("Hodrick-Prescott filter", "HP", "topic:trend-cycle-filters"),
                   Example("X-13ARIMA-SEATS seasonal adjustment", "X13", "topic:seasonal-adjustment"),
                   Example("Hamilton (2018) regression filter", "Hamilton", "topic:trend-cycle-filters"))),
