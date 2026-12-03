@@ -97,6 +97,8 @@ def reconcile(data: Dataset, components: str | Sequence[str], total: str, low: D
     first, last = np.flatnonzero(ok)[[0, -1]]
     if not ok[first : last + 1].all():
         raise DataError("the components or the total have gaps; reconciliation needs an unbroken sample")
+    skipped_rows = [i for i in range(len(frame)) if not first <= i <= last and np.isfinite(frame.iloc[i].to_numpy()).any()]
+    full_index = pd.PeriodIndex(frame.index)
     frame = frame.iloc[first : last + 1]
     hi = pd.PeriodIndex(frame.index)
     n = len(hi)
@@ -114,6 +116,10 @@ def reconcile(data: Dataset, components: str | Sequence[str], total: str, low: D
                     lo = pd.PeriodIndex(covered)
                     C_of[name] = conversion_matrix(lo, hi, conversion)
                     low_used[name] = values.loc[lo]
+    for name in held:  # a locked component cannot move to meet its benchmark: refuse rather than report success
+        if name in C_of:
+            _check_locked(data, name, P[name].to_numpy(), low_used[name], C_of[name], hi, conversion)
+    skipped = _skipped(data, data.frame[[*names, total]].astype(float), full_index, skipped_rows, low, names, low_used)
 
     # the free components stacked: y = (y_1', ..., y_k')'; criterion (y - p)' A (y - p); constraints G y = g
     k = len(free)
@@ -178,16 +184,86 @@ def reconcile(data: Dataset, components: str | Sequence[str], total: str, low: D
         fingerprint = f"{fingerprint}:{data_fingerprint(low, sorted(low_used))}"
     vintages = {c: data.variables[c].vintage for c in [*names, total] if c in data.variables}
     prov = Provenance(vintages, spec, {"type": "reconciliation", "method": method}, (str(hi[0]), str(hi[-1])), n,
-                      0, package_version=__version__, data_fingerprint=fingerprint)
+                      len(skipped_rows), package_version=__version__, data_fingerprint=fingerprint, warnings=skipped)
     return Reconciliation(out, P.copy(), pd.Series(z, index=hi, name=total), tuple(names), tuple(held), method, conversion,
-                          low_used, C_of, dict(w), prov)
+                          low_used, C_of, dict(w), prov, skipped)
+
+
+def _skipped(data: Dataset, frame: pd.DataFrame, index: pd.PeriodIndex, rows: list[int], low: Dataset | None,
+             names: list[str], low_used: Mapping[str, pd.Series]) -> tuple[str, ...]:
+    """What was left out: the periods with some data outside the reconciled sample, the series missing in each (runs
+    of periods missing the same series together), and the low-frequency benchmarks of those periods not applied."""
+    def label(n: str) -> str:
+        v = data.variables.get(n)
+        return v.label if v is not None and v.label else n
+
+    notes: list[str] = []
+    runs: list[tuple[list[pd.Period], tuple[str, ...]]] = []
+    for i in rows:
+        missing = tuple(label(n) for n in frame.columns if not np.isfinite(frame.iloc[i][n]))
+        if runs and runs[-1][1] == missing and runs[-1][0][-1] + 1 == index[i]:
+            runs[-1][0].append(index[i])
+        else:
+            runs.append(([index[i]], missing))
+    for periods, missing in runs:
+        when = str(periods[0]) if len(periods) == 1 else f"{periods[0]} to {periods[-1]}"
+        what = " and ".join([", ".join(missing[:-1]), missing[-1]] if len(missing) > 1 else list(missing))
+        notes.append(f"{when} skipped because {what} {'is' if len(missing) == 1 else 'are'} missing.")
+    if low is not None and rows:
+        dropped: dict[pd.Period, None] = {}
+        for n in names:
+            if n not in low.names:
+                continue
+            values = low[n].astype(float).dropna()
+            used = set(low_used[n].index) if n in low_used else set()
+            for p in values.index:
+                if p not in used and any(p.start_time <= index[i].start_time and index[i].end_time <= p.end_time for i in rows):
+                    dropped[p] = None
+        if dropped:
+            periods = sorted(dropped)
+            freq = str(pd.PeriodIndex(periods).freqstr)[:1]
+            kind = {"Y": "annual", "A": "annual", "Q": "quarterly", "M": "monthly"}.get(freq, "low-frequency")
+            listed = [str(p) for p in periods]
+            said = listed[0] if len(listed) == 1 else f"{', '.join(listed[:-1])} and {listed[-1]}"
+            notes.append(f"The {said} {kind} benchmarks were not applied.")
+    return tuple(notes)
+
+
+def _number(x: float) -> str:
+    return np.format_float_positional(round(float(x), 6), trim="-")
+
+
+def _check_locked(data: Dataset, name: str, x: np.ndarray, benchmark: pd.Series, C: np.ndarray, hi: pd.PeriodIndex,
+                  conversion: str) -> None:
+    """A fixed component's values must already meet each of its low-frequency benchmarks the sample covers."""
+    aggregated = C @ x
+    target = benchmark.to_numpy(dtype=float)
+    gaps = np.abs(target - aggregated)
+    bad = np.flatnonzero(gaps > 1e-8 * np.maximum(1.0, np.abs(target)))
+    if not len(bad):
+        return
+    i = bad[0]
+    variable = data.variables.get(name)
+    label = (variable.label if variable is not None and variable.label else name)
+    label = label[:1].upper() + label[1:]
+    unit = {"Q": "quarters", "M": "months", "W": "weeks", "D": "days"}.get(str(hi.freqstr)[:1], "periods")
+    lo = pd.PeriodIndex(benchmark.index)
+    kind = {"Y": "annual", "A": "annual", "Q": "quarterly", "M": "monthly"}.get(str(lo.freqstr)[:1], "low-frequency")
+    value = _number(aggregated[i])
+    how = {"sum": f"Its {unit} sum to {value}", "average": f"Its {unit} average {value}",
+           "first": f"Its first value in the period is {value}", "last": f"Its last value in the period is {value}"}
+    said = how.get(conversion, f"Its {unit} aggregate to {value}")
+    more = f" ({len(bad) - 1} more {kind} benchmark{'s' if len(bad) > 2 else ''} also differ.)" if len(bad) > 1 else ""
+    raise SpecificationError(f"{label} in {lo[i]} is locked. {said}, but the {kind} benchmark is {_number(target[i])}. "
+                             f"Correct the benchmark or the {unit}, or let {name} be adjusted.{more}")
 
 
 @dataclass(frozen=True, eq=False)
 class Reconciliation:
     """Reconciled components: ``series`` (the components, fixed ones included), ``preliminary`` (as given),
     ``adjustments`` (series minus preliminary), ``total``, ``check`` (the largest gap from any constraint),
-    ``diagnostics()`` (the size of each component's adjustment and its gaps before and after)."""
+    ``diagnostics()`` (the size of each component's adjustment and its gaps before and after), ``skipped`` (periods
+    with data left out of the sample, and the low-frequency benchmarks not applied because of them)."""
 
     series: pd.DataFrame
     preliminary: pd.DataFrame
@@ -200,6 +276,7 @@ class Reconciliation:
     C: dict[str, np.ndarray] = field(default_factory=dict, repr=False)
     weights: dict[str, float] = field(default_factory=dict)
     provenance: Any = None
+    skipped: tuple[str, ...] = ()  # periods with data left out of the sample, and the benchmarks not applied
 
     @property
     def adjustments(self) -> pd.DataFrame:
@@ -226,7 +303,7 @@ class Reconciliation:
     def check(self) -> float:
         """The largest gap from the constraints the reconciled series must meet (zero up to rounding)."""
         gaps = [float(np.max(np.abs(self.total_gaps())))]
-        gaps += [float(np.max(np.abs(self.low_gaps(c)))) for c in self.low_totals if c not in self.fixed]
+        gaps += [float(np.max(np.abs(self.low_gaps(c)))) for c in self.low_totals]  # locked components' too
         return max(gaps)
 
     def diagnostics(self) -> Table:
@@ -257,6 +334,8 @@ class Reconciliation:
         notes = [(f"Method: {labels[self.method]}; {len(self.components)} components ({len(self.fixed)} fixed), "
                   f"{len(self.series)} periods ({self.series.index[0]} to {self.series.index[-1]})"),
                  f"The components add up to {self.total.name} and meet their low-frequency values to within {self.check:.2e}"]
+        if self.skipped:
+            notes.append(" ".join(self.skipped))
         return Table(t.columns, t.rows, index=t.index, title=f"Reconciliation of {', '.join(self.components)} with {self.total.name}", notes=notes)
 
     def plot(self) -> Any:

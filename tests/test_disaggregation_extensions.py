@@ -501,7 +501,8 @@ def test_the_reconciliation_dialog(accounts, tmp_path):
     script = s.script()
     assert ("reconciliation = reconcile(data, ['cons', 'inv', 'gov'], 'gdp', low=annual, fixed=['gov'], method='denton-additive', "
             "weights={'cons': 2.0})") in script
-    assert "data = data.with_series(cons=reconciliation.series['cons'], inv=reconciliation.series['inv'])" in script
+    assert ("data = data.with_series(cons=reconciliation.series['cons'].combine_first(data['cons']), "
+            "inv=reconciliation.series['inv'].combine_first(data['inv']))") in script
     replayed = _replay(s, "reconciliation", data=quarterly, annual=annual)
     pd.testing.assert_frame_equal(replayed.series, rec.series)
     reopened = load_project(save_project(s, tmp_path / "rec.pymx"))

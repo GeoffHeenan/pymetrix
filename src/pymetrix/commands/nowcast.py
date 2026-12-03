@@ -312,6 +312,11 @@ class DataAsOf(Command):
     or given under Advanced). Run a nowcast on data as of a sequence of days to see how it would have moved as the
     figures came out, a pseudo-real-time evaluation. Values are only removed, not revised: earlier vintages of
     revised data come from the provider (File → Load from connector…, Vintage).
+
+    Apply the as-of date to the raw data before adjusting. Series kept up to date (a seasonal adjustment or filter
+    with Keep updated, a derived series) are recomputed here from the values known on the day, so later data cannot
+    revise the earlier adjusted values. A frozen adjusted series cannot be recomputed: adjust the data as known on
+    the day, or load the adjusted series as it was published (a historical vintage).
     """
 
     topics: ClassVar[tuple[str, ...]] = _EDGE_TOPICS

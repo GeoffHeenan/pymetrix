@@ -205,9 +205,10 @@ class Reconcile(Command):
         low = session[self.low] if self.low else None
         result = reconcile(session[self.data], self._names(self.components), self.total, low, **self._kwargs())
         session.objects[self.name] = result
-        if self.replace:
-            session.objects[self.data] = session[self.data].with_series(**{c: result.series[c] for c in result.components
-                                                                             if c not in result.fixed})
+        if self.replace:  # the reconciled periods only: a period skipped (its total missing) keeps its values
+            data = session[self.data]
+            session.objects[self.data] = data.with_series(**{c: result.series[c].combine_first(data[c]) for c in result.components
+                                                             if c not in result.fixed})
         return result
 
     def to_code(self) -> str:
@@ -218,5 +219,6 @@ class Reconcile(Command):
         lines = [f"{self.name} = reconcile({', '.join(args)})"]
         if self.replace:
             moved = [c for c in self._names(self.components) if c not in self._names(self.fixed)]
-            lines.append(f"{self.data} = {self.data}.with_series(" + ", ".join(f"{c}={self.name}.series[{c!r}]" for c in moved) + ")")
+            lines.append(f"{self.data} = {self.data}.with_series("  # outside the reconciled periods the data are kept
+                         + ", ".join(f"{c}={self.name}.series[{c!r}].combine_first({self.data}[{c!r}])" for c in moved) + ")")
         return "\n".join(lines)

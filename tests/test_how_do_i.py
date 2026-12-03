@@ -912,16 +912,16 @@ def test_nowcast_gdp(ran):
     dfm, band, news, april = s["dfm"], s["band"], s["news"], s["april"]
     frame = band.to_frame().round(2)
     assert list(frame.index.astype(str)) == ["2025Q1"]
-    assert tuple(frame.iloc[0]) == (8.19, 3.01, 3.25, 13.13) and "2025Q1: 8.19, standard error 3.01" in text
-    assert "90% interval 3.25 to 13.13" in text and "interval from 3.25 to 13.13" in text
-    assert (round(news.before, 2), round(news.after, 2), round(news.after - news.before, 2)) == (8.19, 3.85, -4.34)
-    assert "8.19 before, 3.85 after" in text and "3.85 - 8.19 = -4.34" in text and news.revisions == 0
+    assert tuple(frame.iloc[0]) == (8.52, 3.08, 3.46, 13.59) and "2025Q1: 8.52, standard error 3.08" in text
+    assert "90% interval 3.46 to 13.59" in text and "interval from 3.46 to 13.59" in text
+    assert (round(news.before, 2), round(news.after, 2), round(news.after - news.before, 2)) == (8.52, 3.76, -4.76)
+    assert "8.52 before, 3.76 after" in text and "3.76 - 8.52 = -4.76" in text and news.revisions == 0
     by_series = news.by_series.round(2).to_dict()
-    assert by_series == {"gr": -1.78, "gip": -1.57, "pmi": -1.02, "gemp": 0.02}
-    assert "gr -1.78, gip -1.57, pmi -1.02, gemp +0.02" in text
+    assert by_series == {"gr": -1.99, "gip": -1.66, "pmi": -1.13, "gemp": 0.02}
+    assert "gr -1.99, gip -1.66, pmi -1.13, gemp +0.02" in text
     later = april.nowcast_density("gy").to_frame().round(2).iloc[0]
-    assert (later["se"], later["lower"], later["upper"]) == (2.66, -0.52, 8.22)
-    assert "standard error 2.66, interval -0.52 to 8.22" in text and "2.66 in April against 3.01 in February" in text
+    assert (later["se"], later["lower"], later["upper"]) == (2.66, -0.61, 8.13)
+    assert "standard error 2.66, interval -0.61 to 8.13" in text and "2.66 in April against 3.08 in February" in text
     blocks = s["blocks"]
     month = s["feb"].frame[["gr", "gip", "gemp", "pmi"]].loc["2000-02":]
     direct = DynamicFactorMQ(month, endog_quarterly=s["data"].frame[["gy"]], factors=blocks, factor_orders=2,
@@ -937,7 +937,7 @@ def test_nowcast_gdp(ran):
     assert [t for t, _ in sections(news)] == ["News", "By series", "Provenance"]
     masked = s["masked"]
     frame = masked.nowcast_density("gy").to_frame().round(2).iloc[0]
-    assert (frame["forecast"], frame["se"]) == (8.13, 3.0) and "2025Q1: 8.13, standard error 3.00" in text
+    assert (frame["forecast"], frame["se"]) == (8.45, 3.08) and "2025Q1: 8.45, standard error 3.08" in text
     assert len(masked.masked) == 70 and "70 values: 16 months of each indicator, 6 quarters of GDP" in text
     assert masked.masked.groupby("series").size().to_dict() == {"gemp": 16, "gip": 16, "gr": 16, "gy": 6, "pmi": 16}
     removed = s["feb"].frame[["gr", "gip", "gemp", "pmi"]].loc["2000-02":].copy()
@@ -963,15 +963,15 @@ def test_nowcast_gdp(ran):
     for q in (0.05, 0.25, 0.5, 0.75, 0.95):
         np.testing.assert_allclose(qb.params[q].to_numpy(), QuantReg(both["gy"].to_numpy(), X).fit(q=q).params, rtol=1e-8)
     row = now.predicted.round(2).iloc[0]
-    assert (row[0.05], row[0.5], row[0.95]) == (4.64, 5.97, 8.4)
-    assert "5% quantile 4.64, median 5.97, 95% quantile 8.40" in text and "5% quantile at 4.64, its median at 5.97" in text
+    assert (row[0.05], row[0.5], row[0.95]) == (4.59, 5.8, 8.02)
+    assert "5% quantile 4.59, median 5.80, 95% quantile 8.02" in text and "5% quantile at 4.59, its median at 5.80" in text
     skew = now.skewt.iloc[0].round(2).to_dict()
-    assert skew == {"xi": 5.41, "omega": 1.27, "alpha": 1.37, "nu": 6.93} and "location 5.41, scale 1.27, shape 1.37, 6.93" in text
+    assert skew == {"xi": 5.24, "omega": 1.14, "alpha": 1.46, "nu": 5.93} and "location 5.24, scale 1.14, shape 1.46, 5.93" in text
     np.testing.assert_allclose(skewt_quantiles([0.05, 0.25, 0.75, 0.95], *now.skewt.iloc[0]),
                                now.predicted.iloc[0][[0.05, 0.25, 0.75, 0.95]], atol=1e-6)
     r = risk.round(2).iloc[0]
-    assert (r["growth at risk"], r["expected shortfall"], r["median"]) == (4.64, 4.17, 6.21)
-    assert "growth at risk 4.64, expected shortfall 4.17" in text and "Its median, 6.21" in text
+    assert (r["growth at risk"], r["expected shortfall"], r["median"]) == (4.59, 4.15, 5.98)
+    assert "growth at risk 4.59, expected shortfall 4.15" in text and "Its median, 5.98" in text
     qs, ds = bt.quantile_scores().round(2), bt.density_scores().round(2)
     assert list(qs["n"]) == [14, 14] and "14 quarters from 2021Q3" in text
     assert list(qs["pinball (mean)"]) == [0.68, 0.45] and list(ds["CRPS"]) == [1.48, 1.02]
@@ -982,20 +982,20 @@ def test_nowcast_gdp(ran):
 
     bottom, known, feb, cbt, track = s["bottom"], s["known"], s["feb"], s["cbt"], s["track"]
     agg = bottom.aggregate.round(2)
-    assert list(agg.index.astype(str)) == ["2024Q4", "2025Q1"] and tuple(agg) == (7.54, 7.14)
-    assert "2024Q4: 7.54; 2025Q1: 7.14, standard error 2.44" in text and round(float(bottom.se.iloc[1]), 2) == 2.44
+    assert list(agg.index.astype(str)) == ["2024Q4", "2025Q1"] and tuple(agg) == (7.54, 7.06)
+    assert "2024Q4: 7.54; 2025Q1: 7.06, standard error 2.44" in text and round(float(bottom.se.iloc[1]), 2) == 2.44
     q1 = bottom.components.iloc[1]
     for c, formula in (("gc", "gc ~ gr + gemp"), ("gi", "gi ~ gip + pmi"), ("gg", "gg ~ gemp")):
         alone = Bridge(formula).fit(s["comp"], feb).nowcast(known, feb)
         assert alone.iloc[-1] == q1[c] and np.isclose(alone.iloc[0], bottom.components[c].iloc[0], rtol=0, atol=0)
-    assert tuple(q1.round(2)) == (7.01, 4.27, 10.38) and "2025Q1 at 7.01, investment's at 4.27" in text and "government's at 10.38" in text
+    assert tuple(q1.round(2)) == (7.01, 3.54, 10.38) and "2025Q1 at 7.01, investment's at 3.54" in text and "government's at 10.38" in text
     levels = known.frame.loc["2024Q3", ["c", "i", "g"]].to_numpy(float) * np.exp(bottom.components.iloc[0].to_numpy(float) / 400)
     shares = levels / levels.sum()
     assert tuple(shares.round(2)) == (0.77, 0.11, 0.12) and "(0.77, 0.11 and 0.12" in text
     assert abs(float(bottom.aggregate.iloc[1]) - float(shares @ q1.to_numpy(float))) < 1e-12
-    assert tuple(bottom.contributions.iloc[1].round(2)) == (5.4, 0.45, 1.29) and "consumption 5.40, investment 0.45, government 1.29" in text
+    assert tuple(bottom.contributions.iloc[1].round(2)) == (5.4, 0.38, 1.29) and "consumption 5.40, investment 0.38, government 1.29" in text
     band = bottom.interval().round(2).iloc[1]
-    assert (band["lower"], band["upper"]) == (3.13, 11.16) and "interval 3.13 to 11.16" in text
+    assert (band["lower"], band["upper"]) == (3.06, 11.07) and "interval 3.06 to 11.07" in text
     d = shares * bottom.component_se.iloc[1].to_numpy(float)
     R = bottom.correlation.to_numpy(float)
     assert abs(float(bottom.se.iloc[1]) - np.sqrt(d @ R @ d)) < 1e-12 and round(R[0, 1], 2) == -0.29 and "(-0.29 between" in text
@@ -1029,7 +1029,7 @@ def test_nowcast_gdp(ran):
     pmi = flow.news[(flow.news["series"] == "pmi") & (flow.news["period"].astype(str) == "2025-02")].iloc[0]
     assert (round(pmi["news"], 2), round(pmi["weight"], 2), round(pmi["impact"], 2)) == (-4.28, 0.52, -2.24)
     assert "4.28 points below what the model expected, with a weight of 0.52, it took 2.24 off" in text
-    assert round(p.loc["2025-02-17"], 2) == 8.45 and "The nowcast of 17 February, 8.45, is not the 8.19 above" in text
+    assert round(p.loc["2025-02-17"], 2) == 8.45 and "The nowcast of 17 February, 8.45, is not the 8.52 above" in text
     assert set(flow.contributions(by="kind").columns) == {"news"}  # parameters estimated once: all news
     assert {"News flow", "Waterfall", "Contributions table"} <= {t for t, _ in sections(flow)}
 
