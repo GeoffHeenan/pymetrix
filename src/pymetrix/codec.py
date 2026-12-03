@@ -124,13 +124,27 @@ def register_codec(cls: type, name: str, to_value: Callable[[Any], Any], from_va
 
 
 def type_name(cls: type) -> str:
-    """The stable name ``decode`` finds ``cls`` by: ``"pymetrix:OLS"`` when ``pymetrix`` exports it."""
+    """The stable name ``decode`` finds ``cls`` by: ``"pymetrix:OLS"`` when ``pymetrix`` exports it.
+
+    Exported means named in ``pymetrix.__all__`` and found there, whether imported with ``pymetrix`` or loaded on
+    first use through ``pymetrix.__getattr__`` (a lazily exported name): so moving a class behind a lazy stub, or
+    into a plugin that ``pymetrix`` re-exports, does not change the name its settings are saved under. A plugin's
+    names that ``pymetrix`` forwards without listing them in ``__all__`` (the finance plugin's ``Portfolio``) are
+    saved under their own module, as before."""
     if cls in _CODECS:
         return _CODECS[cls][0]
     import pymetrix
 
-    if pymetrix.__dict__.get(cls.__name__) is cls:
-        return f"pymetrix:{cls.__name__}"
+    name = cls.__name__
+    if pymetrix.__dict__.get(name) is cls:
+        return f"pymetrix:{name}"
+    if name not in pymetrix.__dict__ and name in getattr(pymetrix, "__all__", ()):
+        try:
+            found = getattr(pymetrix, name)  # a lazy name: its module is loaded already, since cls is from it
+        except (AttributeError, ImportError):
+            found = None
+        if found is cls:
+            return f"pymetrix:{name}"
     return f"{cls.__module__}:{cls.__qualname__}"
 
 

@@ -179,6 +179,13 @@
 
 ### Development
 
+- **Saved type names survive lazy exports.** `codec.type_name` found `pymetrix:Name` only for classes in
+  `pymetrix`'s own namespace, so moving an exported class behind a lazy stub (`pymetrix.__getattr__`, as the macro
+  split will) would have saved its settings under the module's path from then on. It now also finds names in
+  `pymetrix.__all__` that load on first use. Nothing saves differently today: the finance and seasonal plugins'
+  forwarded names, which are not in `__all__`, keep their module paths. `tests/test_codec_type_names.py` checks
+  that every class in `__all__` is saved as `pymetrix:Name` and reads back, that exported settings round-trip
+  through JSON, and that a class made lazy keeps its name.
 - **Every slow test runs nightly.** The seven older long tests (the Dynare posteriors and the finance plugin's copula
   and vine goodness-of-fit sizes) were skipped unless `PYMETRIX_SLOW` was set, so the nightly run (`-m slow`) left
   them out; they carry the `slow` marker now, like the rest.
