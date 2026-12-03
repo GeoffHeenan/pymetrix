@@ -126,7 +126,7 @@ def index_text() -> str:
         lines.append(f"- [{p.title}]({link('topic', p.id)}): {p.summary}" + (f" *For {p.audience}.*" if p.audience else "")
                      + (f" Needs the {p.plugin} plugin." if p.plugin else ""))
     lines += ["", "Most pages can also be followed step by step in the app: **Walk me through this**, under a page's "
-                  "\"In the app\", opens it in the Guide panel (View → Guide → How do I), one step at a time, each "
+                  "\"In the app\", opens it in the Guide panel (View → Guide, then How do I in the Guide's list), one step at a time, each "
                   "dialog filled in. The Guide is in the pymetrix-guide plugin (experimental)."]
     lines += ["", f"Also, for users of other packages: [Coming from EViews]({link('topic', 'coming-from-eviews')}) and "
                   f"[Coming from MATLAB/IRIS and Dynare]({link('topic', 'coming-from-iris')})."]

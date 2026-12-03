@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from ..errors import SpecificationError
+
 __all__ = ["DEFAULTS", "RAW", "SKIPPED", "STEPS", "Raw", "Walkthrough", "WalkthroughStep", "app_items", "command",
            "command_class", "field_values", "files", "files_folder", "placement", "run_raw", "walkthrough",
            "walkthrough_pages", "write_files"]
@@ -291,7 +293,7 @@ def run_raw(name: str, session: Any, folder: Path) -> None:
 
 # -- the dialogs' commands, from the fields as the page names them ------------------------------------------------------
 
-class StepError(ValueError):
+class StepError(SpecificationError):
     """A step whose fields are not the dialog's."""
 
 

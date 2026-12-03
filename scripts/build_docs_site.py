@@ -452,7 +452,7 @@ class Assembler:
         """A task page that is a walkthrough, with the tip under "In the app"; any other page as it is."""
         from pymetrix.howto import has_walkthrough
 
-        page = next((p for p in _howto_pages() if p.path.relative_to(ROOT).as_posix() == repo_path), None)
+        page = next((p for p in _howto_pages() if f"src/pymetrix/howto/{p.path.name}" == repo_path), None)
         if page is None or not has_walkthrough(page):
             return text
         tip = WALKTHROUGH_TIP.format(title=page.title)

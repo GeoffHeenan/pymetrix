@@ -144,7 +144,7 @@ def test_the_docs_site_tells_the_reader_to_follow_a_walkthrough_in_the_app():
     spec.loader.exec_module(module)
     assembler = module.Assembler.__new__(module.Assembler)
     for page in howto.pages():
-        repo = page.path.relative_to(root).as_posix()
+        repo = f"src/pymetrix/howto/{page.path.name}"  # where the page lives in the repository, wherever pymetrix is imported from
         text = assembler.walkthrough_tip(repo, page.path.read_text(encoding="utf-8"))
         tip = f"!!! tip \"Follow this step by step in the app\"\n    **View → Guide → How do I → {page.title}**."
         if howto.has_walkthrough(page):
