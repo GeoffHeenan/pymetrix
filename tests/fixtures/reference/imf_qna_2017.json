@@ -1,0 +1,546 @@
+{
+ "name": "IMF Quarterly National Accounts Manual 2017: worked examples",
+ "source": {
+  "document": "International Monetary Fund, Quarterly National Accounts Manual",
+  "edition": "2017 edition",
+  "publisher": "International Monetary Fund, Washington DC (2018)",
+  "url": "https://www.imf.org/external/pubs/ft/qna/",
+  "note": "Transcribed by hand from the chapter PDFs (chapter6.pdf, chapter8.pdf under https://www.imf.org/external/pubs/ft/qna/pdf/2017/), as printed: one decimal for values, two for indices, four for benchmark-to-indicator ratios. Not built by make_reference.py."
+ },
+ "denton": {
+  "cite": {
+   "document": "International Monetary Fund, Quarterly National Accounts Manual",
+   "edition": "2017 edition",
+   "publisher": "International Monetary Fund, Washington DC (2018)",
+   "url": "https://www.imf.org/external/pubs/ft/qna/",
+   "chapter": "6, Benchmarking and Reconciliation",
+   "page": 95,
+   "table": "Example 6.2, The Proportional Denton Method"
+  },
+  "first_quarter": "2010Q1",
+  "first_year": "2010",
+  "indicator": [
+   99.4,
+   99.6,
+   100.1,
+   100.9,
+   101.7,
+   102.2,
+   102.9,
+   103.8,
+   104.9,
+   106.3,
+   107.3,
+   107.8,
+   107.9,
+   107.5,
+   107.2,
+   107.5
+  ],
+  "annual": [
+   1000.0,
+   1040.0,
+   1060.8
+  ],
+  "benchmarked": [
+   247.5,
+   248.4,
+   250.4,
+   253.7,
+   257.4,
+   259.4,
+   261.0,
+   262.2,
+   262.9,
+   264.8,
+   266.2,
+   266.9,
+   267.2,
+   266.2,
+   265.4,
+   266.2
+  ],
+  "bi_ratios": [
+   2.4897,
+   2.4938,
+   2.502,
+   2.5143,
+   2.5308,
+   2.5382,
+   2.5366,
+   2.5259,
+   2.506,
+   2.491,
+   2.481,
+   2.476,
+   2.476,
+   2.476,
+   2.476,
+   2.476
+  ],
+  "annual_benchmarked": [
+   1000.0,
+   1040.0,
+   1060.8,
+   1064.9
+  ],
+  "decimals": {
+   "benchmarked": 1,
+   "bi_ratios": 4,
+   "annual_benchmarked": 1
+  }
+ },
+ "chain_linking": {
+  "inputs_cite": {
+   "document": "International Monetary Fund, Quarterly National Accounts Manual",
+   "edition": "2017 edition",
+   "publisher": "International Monetary Fund, Washington DC (2018)",
+   "url": "https://www.imf.org/external/pubs/ft/qna/",
+   "chapter": "8, Price and Volume Measures",
+   "page": 175,
+   "table": "Example 8.2, Deriving Annual and Quarterly Volume Measures Using Laspeyres-Type Formula: columns 1 (current prices) and 2 (elementary price indices, previous year = 100)"
+  },
+  "first_quarter": "2011Q1",
+  "base_year": 2010,
+  "base_year_values": {
+   "A": 600.0,
+   "B": 900.0
+  },
+  "current_prices": {
+   "A": [
+    159.7,
+    163.2,
+    167.4,
+    169.7,
+    174.2,
+    180.4,
+    188.9,
+    215.5,
+    224.7,
+    235.8,
+    242.9,
+    245.4
+   ],
+   "B": [
+    218.9,
+    213.7,
+    210.6,
+    211.7,
+    204.1,
+    201.4,
+    192.3,
+    171.7,
+    166.0,
+    156.3,
+    148.5,
+    144.8
+   ]
+  },
+  "price_indices": {
+   "A": [
+    102.0,
+    102.5,
+    103.0,
+    103.0,
+    102.5,
+    102.0,
+    101.0,
+    101.5,
+    100.5,
+    99.5,
+    99.0,
+    98.5
+   ],
+   "B": [
+    99.0,
+    98.0,
+    98.0,
+    99.0,
+    97.0,
+    99.0,
+    98.5,
+    99.0,
+    100.0,
+    101.0,
+    101.5,
+    102.0
+   ]
+  },
+  "annual_overlap": {
+   "cite": {
+    "document": "International Monetary Fund, Quarterly National Accounts Manual",
+    "edition": "2017 edition",
+    "publisher": "International Monetary Fund, Washington DC (2018)",
+    "url": "https://www.imf.org/external/pubs/ft/qna/",
+    "chapter": "8, Price and Volume Measures",
+    "page": "187-188",
+    "table": "Example 8.6, Chain-Linking Annually Weighted Laspeyres-Type Indices: Annual Overlap Technique (the worked text's '80.36' for q1 2012 is a typo for 380.4, column 2)"
+   },
+   "previous_year_prices": {
+    "A": [
+     156.6,
+     159.2,
+     162.5,
+     164.8,
+     170.0,
+     176.9,
+     187.0,
+     212.3,
+     223.6,
+     237.0,
+     245.4,
+     249.1
+    ],
+    "B": [
+     221.1,
+     218.1,
+     214.9,
+     213.8,
+     210.4,
+     203.4,
+     195.2,
+     173.4,
+     166.0,
+     154.8,
+     146.3,
+     142.0
+    ],
+    "total": [
+     377.7,
+     377.3,
+     377.4,
+     378.6,
+     380.4,
+     380.3,
+     382.3,
+     385.7,
+     389.6,
+     391.7,
+     391.7,
+     391.1
+    ]
+   },
+   "chain_indices": {
+    "A": [
+     104.38,
+     106.15,
+     108.35,
+     109.84,
+     110.39,
+     114.88,
+     121.49,
+     137.91,
+     142.77,
+     151.33,
+     156.68,
+     159.09
+    ],
+    "B": [
+     98.27,
+     96.92,
+     95.51,
+     95.04,
+     94.94,
+     91.79,
+     88.09,
+     78.25,
+     76.17,
+     71.01,
+     67.13,
+     65.14
+    ],
+    "total": [
+     100.71,
+     100.61,
+     100.65,
+     100.96,
+     101.17,
+     101.15,
+     101.67,
+     102.6,
+     103.63,
+     104.2,
+     104.18,
+     104.03
+    ]
+   },
+   "chain_volumes": {
+    "A": [
+     156.6,
+     159.2,
+     162.5,
+     164.8,
+     165.6,
+     172.3,
+     182.2,
+     206.9,
+     214.2,
+     227.0,
+     235.0,
+     238.6
+    ],
+    "B": [
+     221.1,
+     218.1,
+     214.9,
+     213.8,
+     213.6,
+     206.5,
+     198.2,
+     176.1,
+     171.4,
+     159.8,
+     151.0,
+     146.6
+    ],
+    "total": [
+     377.7,
+     377.3,
+     377.4,
+     378.6,
+     379.4,
+     379.3,
+     381.3,
+     384.8,
+     388.6,
+     390.8,
+     390.7,
+     390.1
+    ]
+   },
+   "discrepancies": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    -0.2,
+    -0.5,
+    -0.8,
+    -1.8,
+    -3.1,
+    -4.0,
+    -4.6,
+    -4.9
+   ],
+   "annual": {
+    "years": [
+     2011,
+     2012,
+     2013
+    ],
+    "chain_indices": {
+     "A": [
+      107.18,
+      121.17,
+      152.47
+     ],
+     "B": [
+      96.43,
+      88.27,
+      69.86
+     ],
+     "total": [
+      100.73,
+      101.65,
+      104.01
+     ]
+    },
+    "chain_volumes": {
+     "A": [
+      643.1,
+      727.0,
+      914.8
+     ],
+     "B": [
+      867.9,
+      794.4,
+      628.7
+     ],
+     "total": [
+      1511.0,
+      1524.7,
+      1560.2
+     ]
+    },
+    "discrepancies": [
+     0.0,
+     -3.3,
+     -16.6
+    ]
+   },
+   "discrepancy_sign": "the components' sum less the chain-linked total (pymetrix's discrepancy column is the total less the components' sum)"
+  },
+  "one_quarter_overlap": {
+   "cite": {
+    "document": "International Monetary Fund, Quarterly National Accounts Manual",
+    "edition": "2017 edition",
+    "publisher": "International Monetary Fund, Washington DC (2018)",
+    "url": "https://www.imf.org/external/pubs/ft/qna/",
+    "chapter": "8, Price and Volume Measures",
+    "page": 190,
+    "table": "Example 8.7, Chain-Linking Annually Weighted Laspeyres-Type Indices: The One-Quarter Overlap Technique"
+   },
+   "current_year_prices": {
+    "A": [
+     160.7,
+     163.4,
+     166.8,
+     169.1,
+     172.9,
+     179.9,
+     190.2,
+     216.0,
+     222.1,
+     235.4,
+     243.7,
+     247.5
+    ],
+    "B": [
+     217.8,
+     214.8,
+     211.7,
+     210.6,
+     206.9,
+     200.1,
+     192.0,
+     170.6,
+     167.8,
+     156.4,
+     147.9,
+     143.5
+    ]
+   },
+   "chain_indices": {
+    "A": [
+     104.38,
+     106.15,
+     108.35,
+     109.84,
+     110.39,
+     114.88,
+     121.49,
+     137.91,
+     142.77,
+     151.33,
+     156.68,
+     159.09
+    ],
+    "B": [
+     98.27,
+     96.92,
+     95.51,
+     95.04,
+     94.94,
+     91.79,
+     88.09,
+     78.25,
+     76.17,
+     71.01,
+     67.13,
+     65.14
+    ],
+    "total": [
+     100.71,
+     100.61,
+     100.65,
+     100.96,
+     101.13,
+     101.11,
+     101.63,
+     102.56,
+     103.37,
+     103.94,
+     103.92,
+     103.77
+    ]
+   },
+   "chain_volumes": {
+    "A": [
+     156.6,
+     159.2,
+     162.5,
+     164.8,
+     165.6,
+     172.3,
+     182.2,
+     206.9,
+     214.2,
+     227.0,
+     235.0,
+     238.6
+    ],
+    "B": [
+     221.1,
+     218.1,
+     214.9,
+     213.8,
+     213.6,
+     206.5,
+     198.2,
+     176.1,
+     171.4,
+     159.8,
+     151.0,
+     146.6
+    ],
+    "total": [
+     377.7,
+     377.3,
+     377.4,
+     378.6,
+     379.2,
+     379.2,
+     381.1,
+     384.6,
+     387.6,
+     389.8,
+     389.7,
+     389.2
+    ]
+   },
+   "discrepancies": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    -0.3,
+    -0.7,
+    -1.7,
+    -2.1,
+    -3.0,
+    -3.7,
+    -4.0
+   ],
+   "annual": {
+    "years": [
+     2011,
+     2012,
+     2013
+    ],
+    "chain_volumes": {
+     "A": [
+      643.1,
+      727.0,
+      914.8
+     ],
+     "B": [
+      867.9,
+      794.4,
+      628.7
+     ],
+     "total": [
+      1511.0,
+      1524.1,
+      1556.3
+     ]
+    },
+    "discrepancies": [
+     0.0,
+     -2.7,
+     -12.7
+    ]
+   }
+  }
+ }
+}

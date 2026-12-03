@@ -394,6 +394,10 @@ class _Volumes:
             first = self.complete[0] if self.complete else None
             if first is not None:  # the first year's quarters: its value spread as its values at previous-year prices
                 rows = self.years == first
+                own = self.W[rows]
+                missing = np.isnan(own).all(axis=0)  # none given for the first year (a table starts with the year after)
+                own[:, missing] = self.V[rows][:, missing]  # its own values stand in: spread as at current prices
+                self.W[rows] = own
                 with np.errstate(all="ignore"):
                     self.W[rows] = self.W[rows] * self.V[rows].sum(axis=0) / self.W[rows].sum(axis=0)
             return
@@ -505,7 +509,8 @@ def chain_link(values: pd.DataFrame | None = None, prices: pd.DataFrame | None =
                reference: Any = None) -> pd.DataFrame:
     """Chain-linked volumes of an aggregate and its components (IMF QNA Manual 2017, chapter 8), from each component's
     current-price ``values`` and ``prices`` (a price index or deflator; or ``quantities`` and ``prices``; or ``values``
-    and ``previous_year_prices``, its values at the previous year's average prices). ``method``: ``annual-overlap``,
+    and ``previous_year_prices``, its values at the previous year's average prices, which the first year may lack:
+    its quarters are then spread as its current-price values). ``method``: ``annual-overlap``,
     ``one-quarter-overlap`` or ``over-the-year`` (the same for annual data). ``reference``: the year whose annual sum
     equals its current-price value (the first complete year by default). Columns: each component, ``total``, and
     ``discrepancy`` (total less the sum of the components: chain-linked volumes do not add up)."""
