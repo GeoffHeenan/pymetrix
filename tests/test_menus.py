@@ -43,7 +43,7 @@ def test_menus_group_by_task_and_tidy_their_separators():
     data = menu_entries("Data", infos)
     assert [e.label if e.kind != "action" else "@" + e.action for e in data[:2]] == ["Plot series…", "@spreadsheet"]
     submenus = {e.label: [c.info.cls.__name__ for c in _flat(e.entries)] for e in data if e.kind == "submenu"}
-    assert submenus == {"Sample": ["SetSample", "NewSample"], "Statistics": ["DescriptiveStatistics", "Correlations", "MakeSurveillanceHeatmap"], "Transform": ["Filter", "SeasonalAdjust", "CalendarRegressors", "ConvertFrequency", "Disaggregate", "Reconcile", "ApplyTransformCodes"],
+    assert submenus == {"Sample": ["SetSample", "NewSample"], "Statistics": ["DescriptiveStatistics", "Correlations", "MakeSurveillanceHeatmap"], "Transform": ["Filter", "SeasonalAdjust", "CalendarRegressors", "ConvertFrequency", "Disaggregate", "Reconcile", "IndexNumbers", "ApplyTransformCodes"],
                         "Panel": ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities"]}
     assert sum(e.kind != "separator" for e in data) == 12  # 21 lines before
     for top in ("Data", "Estimate", "Test", "Model", "File", "Forecast"):
@@ -84,7 +84,7 @@ def test_the_window_builds_the_menus_as_laid_out():
         transform = next(a.menu() for a in data.actions() if a.menu() and a.menu().title().replace("&", "") == "Transform")
         assert [a.text().replace("&", "") for a in transform.actions()] == ["Filter (trend and cycle)…", "Seasonal adjustment…",
                                                            "Calendar regressors…", "Convert frequency…", "Temporal disaggregation…",
-                                                           "Reconcile components…", "Apply transformation codes…"]
+                                                           "Reconcile components…", "Index numbers…", "Apply transformation codes…"]
         titles = [a.text().replace("&", "") for a in window.menuBar().actions()]
         assert titles[:7] == ["File", "Edit", "Data", "Estimate", "Test", "Model", "Forecast"]  # Edit (Undo) after File
         assert "Correlogram…" in [a.text().replace("&", "") for a in window.command_menus["Test"].actions()]

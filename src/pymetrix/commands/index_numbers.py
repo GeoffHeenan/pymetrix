@@ -58,6 +58,7 @@ class IndexNumbers(Command):
     """
 
     topics: ClassVar[tuple[str, ...]] = ("index-numbers", "derived-series")
+    maturity: ClassVar[str] = "beta"
     example: ClassVar[str] = """
     import numpy as np
     import pandas as pd
