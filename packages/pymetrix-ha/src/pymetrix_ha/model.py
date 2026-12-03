@@ -238,8 +238,7 @@ class HAModel:
     def steady_state(self) -> Any:
         """The calibration solved: the unknowns found, the targets met, the household's policies and distribution
         (``HASteadyState``)."""
-        from pymetrix._capture import capture
-        from pymetrix.threads import blas_threads
+        from pymetrix.extension import blas_threads, capture
 
         from .steady import HASteadyState
 
@@ -274,8 +273,7 @@ class HAModel:
         """One block's Jacobians at the steady state (``Jacobians``): for a het block, by the fake-news algorithm;
         ``ks.jacobian("household", ["r", "w"], T=5)["C", "r"]`` is the T x T response of consumption at each date
         to the interest rate at each date."""
-        from pymetrix._capture import capture
-        from pymetrix.threads import blas_threads
+        from pymetrix.extension import blas_threads, capture
 
         from .linear import Jacobians
 
@@ -291,8 +289,7 @@ class HAModel:
     def linearize(self, steady: Any = None, T: int | None = None, outputs: Sequence[str] | None = None) -> Any:
         """The general-equilibrium Jacobians ``G`` at the steady state, for horizon T: every output's response at
         each date to each shock at each date (``HALinear``)."""
-        from pymetrix._capture import capture
-        from pymetrix.threads import blas_threads
+        from pymetrix.extension import blas_threads, capture
 
         from .linear import HALinear
 
@@ -333,8 +330,7 @@ class HAModel:
         state (``HATransition``, a ``Solution``). ``shocks``: ``{name: AR1 or path}`` (the model's shocks by default);
         ``nonlinear=False`` gives the linear transition; ``start`` dates period 0 (the dates are labels: the model
         has no calendar). With ``nonlinear=True`` the linear transition is kept beside it, for comparison."""
-        from pymetrix._capture import capture
-        from pymetrix.threads import blas_threads
+        from pymetrix.extension import blas_threads, capture
 
         from .nonlinear import HATransition
 

@@ -121,6 +121,25 @@
   (a Code window) and translating an EViews program (its own panel). The steps come from one table,
   `pymetrix.howto.steps`, which tests/test_how_do_i.py runs as well. Needs the plugin's next release (0.1.0a1 on
   PyPI has the case studies only).
+- **`pip install pymetrix[all]` installs the plugins.** `[all]` listed only libraries; it now also names the
+  first-party plugins published on PyPI: pymetrix-finance, -labbook, -guide, -assistant, -seasonal (without
+  `[jdemetra]`, which needs Java) and -eviews, each with a floor at its published version. pymetrix-r and
+  pymetrix-psets join once first published, since an unpublished package would make `[all]` fail for everyone;
+  pymetrix-ha stays out (numba). docs/releasing.md lists them; `tests/test_packaging.py` fails when a plugin in
+  `packages/` is in neither `[all]` nor that list. In a clone, `[all]` takes the plugins from PyPI unless they are
+  named in the same command (`-e packages/pymetrix-finance ...`), as CI's jobs, the codespace and the installed-wheel
+  job (which builds the plugins' wheels from the checkout) do.
+- **Extension API 1.13 (additive): what the first-party plugins took from pymetrix's inside, public.**
+  `pymetrix.extension` gains `capture` and `blas_threads` (warnings recorded and BLAS limited around a solve),
+  `require` (an optional library, or an ImportError saying how to install it), `register_reader` and
+  `sniff_data_file` (a reader for Load data; the period and unit columns it would guess), `eviews_functions`,
+  `view_sections`, `json_schema` and `menu_label`; `pymetrix.disclosure` (what a project may tell an AI assistant) is
+  a stable module. The assistant, EViews, heterogeneous-agent, lab-book, PSETS and R plugins use them, or the same
+  names from `pymetrix` itself (`Model`, `ModelSource`, `ModelError`, `Solution`, `IRF`), and give `api="1.13"`;
+  their next releases need pymetrix 0.1.0a24. A plugin whose `PluginInfo.api` is a newer minor version than the
+  installed pymetrix's is now listed as unavailable with the upgrade to make (`pip install --upgrade --pre pymetrix`),
+  and none of its extensions is loaded (it keeps its newer names inside the functions that use them, so its module
+  still imports); the default `api` is still the running pymetrix's.
 - **R scripts into pymetrix: a new plugin, `pymetrix-r`** (`packages/pymetrix-r`, 0.1.0a1; `pymetrix[r]`, not in
   `[all]`), phase 1 of docs/design/r-translator.md. `translate_r(script, data=...)` gives a readable pymetrix script
   (each R line a comment above what it became), a report with a row per line (translated, translated with a note,
@@ -188,6 +207,13 @@
 
 ### Fixed
 
+- **`import pymetrix` is about 0.4 to 0.5 s faster again.** Since 29 November `estimation.methods` imported
+  `scipy.stats` at the top (for a restricted fit's Wald and F p-values), so every `import pymetrix` paid for it,
+  undoing the lazy import of `pymetrix._lazy`; it is taken through `pymetrix._lazy` again and loads with the first
+  test that needs it. Measured with `python -X importtime -c "import pymetrix"` (core install, Linux, four runs
+  each): cold 2.4 to 2.8 s before, 1.9 to 2.3 s after; warm 1.6 to 2.1 s before, 1.3 to 1.6 s after.
+  `tests/test_import_cost.py` now fails if `import pymetrix` loads `scipy.stats` or `scipy.signal`, and checks more
+  optional libraries (LightGBM, XGBoost, shap, JAX, mcp, IPython, qtconsole, ipywidgets, openpyxl, python-docx).
 - **Error messages name the renamed arguments.** Methods whose arguments were renamed in 0.1.0a23 said the old name
   when refusing a value: a VAR's, panel VAR's and proxy SVAR's historical decompositions now say "coverage is between
   0 and 1, e.g. 0.95; got …" (the coverage given, not alpha), a nowcast density "coverage is a probability…",
@@ -201,6 +227,20 @@
   functions and menu dialogs in the group. `scripts/make_capabilities.py` writes it from the code;
   tests/test_capabilities.py fails when it is out of date, when a public function or dialog is in no group or in two,
   and when an example names something the code does not have.
+- **First-party plugins use only the public surface (`tests/test_plugin_imports.py`).** Every import of pymetrix in
+  `packages/*/src` must come from `pymetrix.extension` or a module in `extension.STABLE`, and take no private name.
+  It reads the source, so it covers plugins that are not installed. Today's exceptions would go in an allow-list
+  with a reason each, which can only shrink; it is empty, as extension API 1.13 removed all 16 (the assistant's
+  `disclosure`, `schema`, `views` and `wording`; the EViews plugin's `io.registry`, `models` and `models.eviews`; the
+  heterogeneous-agent plugin's `_capture`, `threads`, `models.solvers`, `models.solution` and `var`; the lab book's
+  `adapters`; PSETS's `plugins` and `io.registry`; the R plugin's `io.registry`).
+- **Saved type names survive lazy exports.** `codec.type_name` found `pymetrix:Name` only for classes in
+  `pymetrix`'s own namespace, so moving an exported class behind a lazy stub (`pymetrix.__getattr__`, as the macro
+  split will) would have saved its settings under the module's path from then on. It now also finds names in
+  `pymetrix.__all__` that load on first use. Nothing saves differently today: the finance and seasonal plugins'
+  forwarded names, which are not in `__all__`, keep their module paths. `tests/test_codec_type_names.py` checks
+  that every class in `__all__` is saved as `pymetrix:Name` and reads back, that exported settings round-trip
+  through JSON, and that a class made lazy keeps its name.
 - **Every slow test runs nightly.** The seven older long tests (the Dynare posteriors and the finance plugin's copula
   and vine goodness-of-fit sizes) were skipped unless `PYMETRIX_SLOW` was set, so the nightly run (`-m slow`) left
   them out; they carry the `slow` marker now, like the rest.

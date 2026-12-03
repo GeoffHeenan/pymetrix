@@ -98,7 +98,7 @@ def _given(translator: Translator, objects: Any) -> dict[str, Any]:
 
     from pymetrix import Dataset
     from pymetrix.errors import SpecificationError
-    from pymetrix.models import Model
+    from pymetrix import Model
 
     from .models import _Model, _Scenario
 

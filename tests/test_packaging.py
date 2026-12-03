@@ -10,7 +10,7 @@ ROOT = Path(__file__).parents[1]
 
 def _floors() -> dict[str, str]:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    reqs = list(project["dependencies"]) + list(project["optional-dependencies"]["all"])
+    reqs = list(project["dependencies"]) + [r for r in project["optional-dependencies"]["all"] if not _first_party(r)]
     out = {}
     for req in reqs:
         # a floor, then any releases left out (a broken one) and where the requirement applies (an environment marker)
@@ -20,6 +20,42 @@ def _floors() -> dict[str, str]:
         assert out.get(name, m.group(2)) == m.group(2), f"{name}: one floor for every environment, not {out[name]} and {m.group(2)}"
         out[name] = m.group(2)
     return out
+
+
+def _first_party(req: str) -> str | None:
+    """The first-party plugin a requirement names (``pymetrix-finance``), or None: plugins are released in step with
+    pymetrix, so they have no pin among the oldest supported libraries."""
+    name = re.match(r"\s*([A-Za-z0-9_.-]+)", req).group(1).lower().replace("_", "-")
+    return name if name.startswith("pymetrix-") and (ROOT / "packages" / name).is_dir() else None
+
+
+# first-party plugins that [all] leaves out, and why; a plugin joins [all] once it is on PyPI (docs/releasing.md):
+# an unpublished one there would make pip install pymetrix[all] fail for everyone
+NOT_IN_ALL = {
+    "pymetrix-ha": "brings numba, which supports new Python versions late; not yet on PyPI",
+    "pymetrix-r": "not yet on PyPI",
+    "pymetrix-psets": "not yet on PyPI; PSETS itself installs from its repository",
+}
+
+
+def test_all_installs_the_published_first_party_plugins():
+    """[all] names every first-party plugin in packages/ except those in NOT_IN_ALL, each with a floor and with an
+    extra of its own; docs/releasing.md lists the ones left out, to add once published."""
+    extras = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]
+    plugins = {p.name for p in (ROOT / "packages").iterdir() if (p / "pyproject.toml").is_file()}
+    in_all = {name for r in extras["all"] if (name := _first_party(r))}
+    assert in_all | set(NOT_IN_ALL) == plugins and not in_all & set(NOT_IN_ALL), (
+        f"each plugin in [all] or in NOT_IN_ALL: in neither {sorted(plugins - in_all - set(NOT_IN_ALL))}, "
+        f"in both {sorted(in_all & set(NOT_IN_ALL))}")
+    for r in extras["all"]:
+        if _first_party(r):
+            assert re.fullmatch(r"pymetrix-[a-z]+>=[0-9][^,;\s]*", r), f"a plugin in [all] with a floor only: {r!r}"
+    for name in plugins:
+        assert any(_first_party(r) == name for key, reqs in extras.items() if key != "all" for r in reqs), \
+            f"{name}: an extra of its own (pymetrix[{name.removeprefix('pymetrix-')}])"
+    releasing = (ROOT / "docs" / "releasing.md").read_text(encoding="utf-8")
+    for name in NOT_IN_ALL:
+        assert name in releasing.split("[all]", 1)[-1], f"docs/releasing.md: {name} to add to [all] once published"
 
 
 def _pins() -> dict[str, str]:

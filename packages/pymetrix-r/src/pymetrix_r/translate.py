@@ -1753,7 +1753,7 @@ def _sniff(path: str) -> dict[str, str]:
     """The time and identifier columns File > Load data would guess from the file's first rows."""
     if not Path(path).exists():
         return {}
-    from pymetrix.io.registry import sniff
+    from pymetrix.extension import sniff_data_file as sniff
 
     found = sniff(path)
     out = {}

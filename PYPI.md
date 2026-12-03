@@ -13,7 +13,7 @@ This is a pre-release, so pip installs it only when asked. It needs Python 3.11 
 
 ```bash
 pip install --pre pymetrix            # the core: estimation, tests, models, forecasting, projects
-pip install --pre "pymetrix[all]"     # with the desktop app, panel and volatility models, and report writers
+pip install --pre "pymetrix[all]"     # with the desktop app, panel and volatility models, report writers and the plugins
 ```
 
 Then `pymetrix-gui` opens the desktop app.

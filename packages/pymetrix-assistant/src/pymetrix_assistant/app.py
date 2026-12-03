@@ -718,7 +718,7 @@ def _text_dialog(parent: Any, title: str, note: str, text: str) -> None:
 def _dialog_name(p: Any) -> str:
     """The step as its dialog is called in the menus ("Equation"), else its class name."""
     try:
-        from pymetrix.wording import menu_label
+        from pymetrix.extension import menu_label
 
         menu = getattr(p.command_cls, "label", "") or getattr(p.command_cls, "menu", "") or ""
         return menu_label(menu).rstrip(".… ").split("/")[-1] or p.name

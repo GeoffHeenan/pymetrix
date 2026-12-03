@@ -5294,10 +5294,20 @@ offsets), `parse_eviews_expression` (an expression as a tree of `EViewsNumber`, 
 with `.at` and `.length`), and `Diagnostic` and `line_and_column` to report it at a line and column; and (API 1.11)
 `Translation`, `TranslationReport`, `TranslationOutcome`, `TranslationPanelSpec` and `translation_panel`, for a plugin
 that translates programs written for other software (the help topic "Writing a translator for another language";
-`examples/translation_toy.py`). Its other imports come from the stable modules,
+`examples/translation_toy.py`); and (API 1.13) `capture` (a block's warnings, for a result's provenance),
+`blas_threads` (BLAS limited as `set_blas_threads` says), `require` (an optional library, or an ImportError saying how
+to install it), `register_reader` (a file extension or address scheme the plugin reads, for Load data),
+`sniff_data_file` (the period and unit columns Load data would guess), `eviews_functions`, `view_sections` (a
+result's views), `json_schema` and `menu_label`. Its other imports come from the stable modules,
 `pymetrix.extension.STABLE`: `pymetrix` itself, `errors`, `data`, `output`, `figures`, `estimation`, `statespace`,
-`metadata`, `commands` and `translation` (the translation framework: the representation a statement becomes, the
-report, the script, steps mode and the panel), and no name starting with `_`. The finance plugin is held to this by a test.
+`metadata`, `commands`, `translation` (the translation framework: the representation a statement becomes, the
+report, the script, steps mode and the panel) and (1.13) `disclosure` (what a project may tell an AI assistant), and no
+name starting with `_`. Every first-party plugin in `packages/` is held to this by a test (`tests/test_plugin_imports.py`).
+
+A plugin gives the oldest extension API it works with in `PluginInfo.api` (`api="1.13"`); left out, it is the API of
+the pymetrix it is loaded in. A plugin written for a newer minor version than the installed pymetrix's is listed in
+Help → Plugins as unavailable, with the upgrade to make, and none of its extensions is loaded; import the newer
+names inside the functions that use them, so its module still imports on an older pymetrix and this can be shown.
 
 **Starting a plugin.** `pymetrix-new-plugin pymetrix-myname "What it does"` (or `pymetrix.plugin_template.new_plugin`)
 writes a working plugin laid out as the finance plugin is: a `pyproject.toml` with its entry points, a recorded call

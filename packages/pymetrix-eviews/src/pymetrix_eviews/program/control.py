@@ -652,7 +652,7 @@ class _Values:
                         "@wfind, @wlookup, @isobject, @lower, @upper, @replace, @trim, @left, @right, @mid, @instr, "
                         "@len, @str, @val, @floor, @ceiling, @dateval, @datestr, @dateadd, @datediff, @dtoo, @otod and the "
                         "sample's statistics are")
-        from pymetrix.models.eviews import FUNCTIONS as SERIES_FUNCTIONS
+        from pymetrix.extension import eviews_functions as SERIES_FUNCTIONS
 
         if name in SERIES_FUNCTIONS:
             raise _left(f"{name} is translated in a series' formula, not in a program's values (a number or a string): "

@@ -154,7 +154,7 @@ class HALinear:
         rho**t``) or a path given in ``shocks``. A pymetrix ``IRF`` (``values[h, response, shock]``, h = 0 to
         ``periods``): the shocks' own paths first, then every output but the equilibrium targets (zero along the
         path)."""
-        from pymetrix.var import IRF
+        from pymetrix import IRF
 
         if int(periods) != periods or not 0 <= periods < self.T:
             raise SpecificationError(f"periods is the last horizon, a whole number from 0 to T-1 = {self.T - 1}, not {periods!r}")

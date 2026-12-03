@@ -203,7 +203,7 @@ class Models:
 
     def _ensure_read(self, model: _Model) -> list[Op]:
         """The step reading the model, when its text changed since it was last read; refused with the reader's problems."""
-        from pymetrix.models import ModelSource
+        from pymetrix import ModelSource
 
         from .data import _left
 

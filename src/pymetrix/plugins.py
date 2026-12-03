@@ -33,7 +33,7 @@ from typing import Any
 from .errors import NotFoundError, PluginUnavailable
 from ._version import __version__
 
-API = "1.12"  # 1.1 (additive): the app's workspaces, menus and panels; results' stage and next steps; 1.2: report templates, example datasets;
+API = "1.13"  # 1.1 (additive): the app's workspaces, menus and panels; results' stage and next steps; 1.2: report templates, example datasets;
 # 1.3: session observers (pymetrix.commands.events) and project attachments; 1.4: migration, call_migration and
 # renamed_arguments, for renaming a call's arguments or a dialog's fields; 1.5: who acted (SessionEvent.actor, Actor); 1.6: report notes
 # (ReportNote: a line per reported result, under the plugin's heading); 1.7 (additive): AppInterface.open_demo(name), a panel
@@ -46,6 +46,10 @@ API = "1.12"  # 1.1 (additive): the app's workspaces, menus and panels; results'
 # pymetrix.extension (Translation, TranslationReport, TranslationOutcome, TranslationPanelSpec, translation_panel)
 # 1.12 (additive): renamed_arguments(old=(new, convert)) converts a value as it renames it, and records __renamed__;
 # renamed_call and renamed_fields write a call's or a dialog's migration from the same renames; complement (1 - x)
+# 1.13 (additive): what the first-party plugins used from pymetrix's inside, public: capture, blas_threads, require,
+# register_reader, sniff_data_file, eviews_functions, view_sections, json_schema, menu_label; pymetrix.disclosure a
+# stable module. A plugin that needs a newer minor version than this pymetrix's says so in PluginInfo.api, and is
+# shown as unavailable (with the upgrade to make) and not loaded, when its module imports
 SUPPORTED_APIS = ("1",)  # the current major version and, once there is one, the previous
 GROUPS = ("methods", "systems", "models", "variances", "tests", "filters", "seasonal", "solvers", "io", "views", "commands", "courses",
           "workspaces", "menus", "panels", "report_templates", "datasets", "observers", "report_notes")
@@ -152,7 +156,19 @@ class PluginInfo:
 
     @property
     def supported(self) -> bool:
-        return self.api.split(".")[0] in SUPPORTED_APIS
+        """Written for an extension API this pymetrix provides: a supported major version, and within the current
+        major, no newer a minor version than this pymetrix's (a plugin gives the oldest API it works with)."""
+        return self.api.split(".")[0] in SUPPORTED_APIS and not self.needs_newer
+
+    @property
+    def needs_newer(self) -> bool:
+        """Written for a newer minor version of this pymetrix's extension API (``api="1.14"`` on 1.13)."""
+        major, _, minor = self.api.partition(".")
+        here, _, here_minor = API.partition(".")
+        try:
+            return major == here and int(minor or 0) > int(here_minor or 0)
+        except ValueError:
+            return False
 
 
 CORE = PluginInfo("pymetrix", __version__, license="BSD-3-Clause", maintainer="Geoffrey Heenan",
@@ -641,6 +657,10 @@ def load(group: str) -> None:
             info = _plugin_of(ep)
         except Exception as exc:  # a broken plugin must not stop the program
             _record_import_failure(ep, exc, label, f"could not be imported: {exc}")
+            continue
+        if info.needs_newer:
+            _PROBLEMS[info.name] = (f"written for extension API {info.api}; this pymetrix has {API}: "
+                                    "pip install --upgrade --pre pymetrix")
             continue
         if not info.supported:
             _PROBLEMS[info.name] = f"written for extension API {info.api}; this pymetrix supports {', '.join(SUPPORTED_APIS)}"

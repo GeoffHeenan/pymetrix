@@ -18,7 +18,7 @@ import linecache
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-from pymetrix.models.solvers import ModelError
+from pymetrix import ModelError
 
 from ._library import library, source_fingerprint
 

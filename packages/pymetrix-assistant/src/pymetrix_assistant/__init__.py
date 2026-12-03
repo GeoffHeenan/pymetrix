@@ -25,7 +25,8 @@ from ._version import __version__
 PLUGIN = PluginInfo(
     name="pymetrix-assistant",
     version=__version__,
-    api="1.9",  # build_mcp_server (1.8); Session.proposing (1.9)
+    api="1.13",  # build_mcp_server (1.8); Session.proposing (1.9); view_sections, json_schema, menu_label and
+    # pymetrix.disclosure (1.13)
     license="BSD-3-Clause",
     maintainer="Geoffrey Heenan",
     description="An AI assistant in the desktop app: ask Claude, or serve the open session to your own assistant over MCP",

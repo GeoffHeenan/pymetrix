@@ -35,7 +35,7 @@ import pandas as pd
 from pymetrix.data import Dataset
 from pymetrix.errors import SpecificationError
 from pymetrix.metadata import Adjustment, DatasetMeta, Variable, Vintage
-from pymetrix.plugins import PluginInfo, add_plugin
+from pymetrix.extension import PluginInfo
 
 from ._version import __version__
 
@@ -44,6 +44,7 @@ __all__ = ["PLUGIN", "PsetsCatalogue", "PsetsIssueWarning", "__version__", "pset
 PLUGIN = PluginInfo(
     name="pymetrix-psets",
     version=__version__,
+    api="1.13",  # the oldest it works with: register_reader (1.13)
     requires={"psets": ""},  # PSETS's API version is checked on use (_open): psets.__version__ is the API's, not the project's
     license="BSD-3-Clause",
     maintainer="Geoffrey Heenan",
@@ -271,7 +272,7 @@ class PsetsCatalogue:
 
 def register() -> None:
     """Called through the ``pymetrix.io`` entry point: ``psets://`` addresses read through this plugin."""
-    from pymetrix.io.registry import register_reader
+    from pymetrix.extension import plugin_context, register_reader
 
-    add_plugin(PLUGIN)
-    register_reader("psets", read_psets)
+    with plugin_context(PLUGIN):  # the plugin is listed (Help -> Plugins) as the reader's
+        register_reader("psets", read_psets)

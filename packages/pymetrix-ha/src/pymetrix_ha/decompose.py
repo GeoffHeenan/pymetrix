@@ -199,8 +199,7 @@ def _periods(lin: Any, periods: int) -> int:
 
 def by_channel(lin: Any, output: str = "C", shock: str | None = None, periods: int = 40, block: str | None = None,
                path: Sequence[float] | None = None, direct: Sequence[str] | None = None) -> HADecomposition:
-    from pymetrix._capture import capture
-    from pymetrix.threads import blas_threads
+    from pymetrix.extension import blas_threads, capture
 
     from ._library import quiet
 
@@ -249,8 +248,7 @@ def _group_block(hh: Any, policy: str, W: np.ndarray) -> tuple[Any, list[str]]:
 
 def by_group(lin: Any, policy: str = "c", shock: str | None = None, by: str = "wealth", groups: int = 10,
              periods: int = 40, block: str | None = None, path: Sequence[float] | None = None) -> HADecomposition:
-    from pymetrix._capture import capture
-    from pymetrix.threads import blas_threads
+    from pymetrix.extension import blas_threads, capture
 
     from ._library import quiet
     from .distribution import group_weights

@@ -42,6 +42,7 @@ from ._version import __version__
 PLUGIN = PluginInfo(
     name="pymetrix-eviews",
     version=__version__,
+    api="1.13",  # the oldest it works with: register_reader and eviews_functions (1.13)
     license="BSD-3-Clause",
     maintainer="Geoffrey Heenan",
     description="EViews workfiles into pymetrix through a bundle the (experimental) export program writes: pages, "
@@ -67,7 +68,7 @@ def register() -> None:
         return
     _registered = True
     from pymetrix.extension import plugin_context
-    from pymetrix.io.registry import register_reader
+    from pymetrix.extension import register_reader
 
     with plugin_context(PLUGIN):
         register_reader(SUFFIX, read_bundle)
