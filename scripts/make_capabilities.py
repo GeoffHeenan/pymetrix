@@ -70,7 +70,8 @@ NOT_COUNTED: dict[str, str] = {
     **dict.fromkeys(("pymetrix_guide.case_studies", "pymetrix_guide.course_folders", "pymetrix_guide.load_courses",
                      "pymetrix_guide.IntroPage", "pymetrix_guide.Step", "pymetrix_guide.build_command",
                      "pymetrix_guide.check_case_study", "pymetrix_guide.parse", "pymetrix_guide.read",
-                     "pymetrix_guide.parse_check"), "course material (the guide plugin's case studies)"),
+                     "pymetrix_guide.parse_check", "pymetrix_guide.walkthroughs"),
+                    "course material (the guide plugin's case studies and How do I walkthroughs)"),
 }
 
 
