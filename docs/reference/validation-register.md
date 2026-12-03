@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-292 checks of 218 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
+296 checks of 219 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -212,6 +212,10 @@ Each row is one test that checks an estimator or function against something outs
 | `periodogram` | scipy.signal periodogram and Welch | periodogram and spectral estimates | 1e-10 | `tests/test_spectral.py::test_the_periodogram_and_spectra` |  |
 | `Poisson` | statsmodels Logit, Probit, Poisson | coefficients, standard errors, log likelihood | 1e-6 | `tests/test_single_equation.py::test_ml_matches_statsmodels` |  |
 | `poisson_autoregression` | the likelihood by hand and recovery from simulation | log likelihood; parameters within 3 s.e. | 1e-10 | `tests/test_count_series.py::test_poisson_autoregression` |  |
+| `policy_rules` | hand calculation of each rule's formula (Monetary Policy Report, July 2026, Box 4, Table A; inertial rule: the Board's policy-rules page, March 2018) | Taylor, balanced-approach, inertial, first-difference and custom prescriptions on six quarters | 1e-12 | `tests/test_policy_rules.py::test_each_rule_by_hand` |  |
+| `policy_rules` | Federal Reserve, Monetary Policy Report, July 2026, Box 4, Figure A (the data of its accessible version) | the adjusted Taylor (1993) prescriptions, 2019Q1-2026Q1, from the published Taylor (1993) prescriptions and the target range's midpoint | 0.006 (the published two decimals) | `tests/test_policy_rules.py::test_the_adjusted_taylor_rule_reproduces_the_july_2026_report` |  |
+| `policy_rules` | Federal Reserve Board, Policy Rules and How Policymakers Use Them (Principles and Practice, 8 March 2018): the Taylor rule's worked example | Taylor (1993) prescribes 4 percent with inflation at the 2 percent objective, output at potential and r* = 2; 1.5 times a rise in inflation, 0.5 times the gap | 1e-12 | `tests/test_policy_rules.py::test_the_boards_worked_example_of_the_taylor_rule` |  |
+| `policy_rules` | Federal Reserve Board, Policy Rules and How Policymakers Use Them (8 March 2018), Figure 1 (the data of its accessible version) | the inertial prescriptions, 2000Q1-2017Q3, from the published balanced-approach prescriptions and the effective federal funds rate; the ELB-adjusted prescriptions (the make-up rule on the balanced approach, ELB 0) the same way | 0.01 (the published two decimals) | `tests/test_policy_rules.py::test_the_inertial_and_elb_adjusted_rules_reproduce_the_boards_2018_page` |  |
 | `pooled_mean_group` | the likelihood by hand; statsmodels OLS for one entity; recovery from simulation | long-run coefficients and log likelihood | 1e-10 (one entity 1e-6) | `tests/test_panel_time_series.py::test_the_pooled_mean_group` |  |
 | `PraisWinsten` | statsmodels GLS with the AR(1) covariance | coefficients and standard errors | 1e-10 (s.e. 1e-8) | `tests/test_regression_extras.py::test_prais_winsten_is_gls` |  |
 | `predictive_margins` | hand calculation (predictions averaged over the sample) | predictive margins, contrasts and standard errors | 1e-10 (s.e. 1e-6) | `tests/test_margins.py::test_profiles_contrasts_and_predictive_margins` |  |

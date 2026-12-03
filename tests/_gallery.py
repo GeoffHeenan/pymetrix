@@ -481,6 +481,19 @@ def _spells():
     return Dataset.from_frame(frame, entity=["id"])
 
 
+def _policy_rules() -> Any:
+    """Policy rule benchmarks on a small simulated economy: the policy rate, inflation and the output gap."""
+    from pymetrix import Dataset, policy_rules
+
+    rng = np.random.default_rng(3)
+    T = 40
+    gap = np.cumsum(rng.normal(0, 0.6, T)) * 0.5
+    infl = 2 + 0.3 * gap + rng.normal(0, 0.3, T)
+    rate = np.maximum(2 + infl + 0.5 * (infl - 2) + 0.5 * gap + rng.normal(0, 0.5, T), 0.125)
+    frame = pd.DataFrame({"rate": rate, "infl": infl, "gap": gap}, index=pd.period_range("2015Q1", periods=T, freq="Q", name="time"))
+    return policy_rules(Dataset.from_frame(frame), rate="rate", inflation="infl", gap="gap", neutral_rate=0.5)
+
+
 BUILDERS: dict[str, Callable[[], Any]] = {
     "Equation": lambda: __import__("pymetrix").Equation("c ~ y + c[-1]"),
     "Series": lambda: _macro()["c"],
@@ -542,6 +555,7 @@ BUILDERS: dict[str, Callable[[], Any]] = {
         groups={"activity": ["gy", "gr"], "surveys": ["pmi"]}, order="cluster", last=24,
         regimes=__import__("pymetrix").kmeans(mq[0], ["pmi", "gr"], k=2, starts=2)))(_monthly_quarterly()),
     "KMeansClusters": lambda: __import__("pymetrix").kmeans(_monthly_quarterly()[0], ["pmi", "gr"], k=3, starts=2),
+    "PolicyRules": _policy_rules,
     "EarlyWarning": lambda: __import__("pymetrix").early_warning(__import__("pymetrix").Dataset.example("crisis_panel"),
                                                                  ["credit_gap", "dsr", "reserves"], "crisis", horizon=8, post=4, mu=0.9,
                                                                  model="logit", origins="2005Q1"),

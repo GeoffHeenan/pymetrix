@@ -1975,6 +1975,19 @@ def _register_signals() -> None:
 _register_signals()
 
 
+def _register_policy_rules() -> None:
+    """Monetary policy rule benchmarks (pymetrix.policy_rules)."""
+    from .policy_rules import PolicyRules
+
+    @register_view(PolicyRules)
+    def _(obj: PolicyRules) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Prescriptions", obj.table()), ("Deviations", obj.deviations_table()),
+                ("Inputs", obj.inputs_table()), ("Rules", obj.rules_table()), *_provenance(obj)]
+
+
+_register_policy_rules()
+
+
 # -- plain results of recorded calls (1 November 2026 dialogs: bond measures, Merton at a point, copula portfolio
 # VaR): a dict of numbers as a table of its entries, a tuple of arrays as one table per item ----------------
 

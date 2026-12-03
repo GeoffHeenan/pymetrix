@@ -101,7 +101,7 @@ HELP_GROUPS: list[tuple[str, tuple[str, ...]]] = [
                                     "real-time-data", "component-bridges", "midas", "surveillance-heatmaps",
                                     "early-warning-signals")),
     ("Models and their solution", ("model-solution", "qpm", "forward-looking-models", "dynare-files", "perturbation",
-                                   "global-sensitivity", "likelihood-gradient", "particle-smoother")),
+                                   "global-sensitivity", "likelihood-gradient", "particle-smoother", "policy-rules")),
 ]
 
 # the generated images (scripts/make_docs_images.py, which docs/images.toml drives): made into IMAGES, copied into the

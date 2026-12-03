@@ -98,6 +98,19 @@
   the papers in the QPM toolkit's IRIS dialect and read back (the same responses to 1e-10). A help topic, a guide
   section, the example dataset `sample_open_economy` (simulated from it) and a How do I page, *Build a QPM forecast
   for a small open economy* (filter, forecast, a policy scenario, a forecast round), with its walkthrough.
+- **Monetary policy rule benchmarks: `policy_rules(data, rate=..., inflation=..., gap=...)`** (**Model → Policy →
+  Policy rule benchmarks…**). The policy rate prescribed by the Taylor (1993), balanced-approach, adjusted Taylor
+  (1993), inertial and first-difference rules, and rules of your own (`custom=`), period by period, with the range
+  across them, the actual rate and its deviation from each (`PolicyRules`: `prescriptions`, `range`, `deviations`,
+  `inputs`, `rules`, a chart of the actual rate with each rule and the shaded range, as the Monetary Policy Report
+  draws them). The rules as the Federal Reserve's Monetary Policy Report of July 2026 (Box 4) and the Board's
+  policy-rules page (March 2018: the inertial rule, smoothed towards the balanced approach) state them; slack as the
+  output gap or, with Okun's law, the unemployment gap (`unemployment=`, `long_run_unemployment=`); the target and the
+  neutral rate numbers or series (a Laubach-Williams estimate, a QPM's `rr_bar` and `pi_tar`: the help shows the
+  recipe from a filtered QPM); real-time prescriptions from vintages (each period's data as first published, or
+  `vintage_lag` days after the period). Checked by hand, and against the prescriptions both Fed pages publish: the
+  adjusted Taylor rule's make-up term and the inertial rule reproduce them to their two decimals. A help topic and a
+  guide section.
 - **Templates with trending levels:** `Template.growth` solves a template around its balanced growth path
   (steady state, check, solve, state-space form, estimation and identification); `Model.check(growth=True)` and
   `read_iris(path, growth=True)` for model files whose levels trend (a QPM's), and `export_model` checks a trending

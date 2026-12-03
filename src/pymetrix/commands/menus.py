@@ -83,7 +83,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
         ("Analysis", [("ModelImpulseResponses", "Impulse responses..."), SEPARATOR, "CheckIdentification", "MapStability", SEPARATOR, "StateSpaceForm", "KalmanFilter",
                       "DataContributions", "ShockDecomposition", SEPARATOR, "ForecastModel"]),
         SEPARATOR,
-        ("Policy", ["SolveOptimalPolicy", "OptimalSimpleRule", "OptimalControlCommand"]),
+        ("Policy", ["SolveOptimalPolicy", "OptimalSimpleRule", "OptimalControlCommand", SEPARATOR, "PolicyRuleBenchmarks"]),
         ("Scenarios", ["ParameterSweep", "CompareScenarios"]),
         SEPARATOR,
         ("Matrix", [("DefineMatrix", "Expression..."), ("MatrixFrom", "From data or a result..."), ("EnterMatrix", "Enter values...")]),

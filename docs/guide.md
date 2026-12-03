@@ -4677,6 +4677,35 @@ own. The equations, and the two terms added so that a trending real exchange rat
 `read_iris(path, growth=True)`. **Model → Template model…**, Template: qpm, in the app; the How do I page *Build a
 QPM forecast for a small open economy* goes from the data to a policy scenario.
 
+#### Monetary policy rule benchmarks
+
+```python
+from pymetrix import Dataset, policy_rules, templates
+
+rules = policy_rules(data, rate="ffr", inflation="core_pce4", unemployment="ur", long_run_unemployment=4.2,
+                     neutral_rate=0.75)                       # the Monetary Policy Report's rules, unemployment-gap form
+rules.summary()                                               # the last quarter: each rule, the deviation, the range
+rules.plot()                                                  # the actual rate, each rule and the shaded range
+rules.to_frame()                                              # by period: the rate, each rule, low, median, high
+filtered = templates.qpm().system().filter(Dataset.example("sample_open_economy"))
+qpm_rules = policy_rules(filtered, rate="rs", inflation="pi4", gap="y_gap", inflation_target="pi_tar",
+                         neutral_rate="rr_bar", custom={"smoothed": {"inflation": 2.0, "gap": 0.5, "smoothing": 0.5}})
+```
+
+The prescriptions of the simple rules central banks consult, as the Federal Reserve's Monetary Policy Report
+publishes them: Taylor (1993), r* + pi + 0.5(pi - pi*) + 0.5 gap; the balanced approach, with 1.0 on the gap; the
+adjusted Taylor (1993) rule, held at the effective lower bound (0.125) until the accommodation the bound denied is
+made up; the inertial rule, 0.85 of last quarter's rate and 0.15 of the balanced approach; and the first-difference
+rule, last quarter's rate moved by 0.5 of the inflation gap and half the change in the output gap over the year (with
+the unemployment rate, less its change). `custom=` adds rules of your own. Slack is the output `gap`, or the
+`unemployment` rate and its longer-run level, turned into a gap as 2(u* - u), the Report's Okun factor. Inflation is
+four-quarter inflation (the Fed uses core PCE); the target and the neutral real rate are numbers or series. Each
+period's prescription takes the conditions of the time as given, with last quarter's actual rate. The result has the
+`range` across the rules, the `deviations` of the actual rate from each, the `inputs` and each rule's formula and
+source; `vintages=` (tables from `read_vintages`) gives real-time prescriptions, from the data as first published.
+From a QPM, the filtered `y_gap`, `rr_bar` and `pi_tar` are the inputs. **Model → Policy → Policy rule benchmarks…**
+in the app; the help topic *Monetary policy rule benchmarks* has the formulas and their sources.
+
 ### Estimating a linearised model
 
 ```python

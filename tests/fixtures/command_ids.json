@@ -204,6 +204,7 @@
   "pymetrix:superior_predictive_ability": 2,
   "pymetrix:binary_forecast_scores": 1,
   "pymetrix:evaluate_early_warning": 1,
+  "pymetrix:policy_rule_benchmarks": 1,
   "pymetrix:fit_bvarsv": 1,
   "pymetrix:fit_msvar": 1,
   "pymetrix:fit_quantile_var": 1,
