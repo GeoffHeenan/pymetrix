@@ -170,6 +170,20 @@ site's pages, or to GitHub for code, notebooks and internal notes) and MkDocs wi
 plugin's topics (`pymetrix.extension.add_help_topic`) are left out whatever plugins are installed or imported, so the
 site does not depend on them; a new core topic goes in a group of `HELP_GROUPS` in the script.
 
+The API pages (Reference → API by area, `api/` on the site) are generated too, from the code, each time the site is
+assembled: `scripts/make_api_pages.py` writes a page per row of Analytical tools (the groups of
+`scripts/make_capabilities.py`, so a new name lands where the matrix counts it), one for the names that are not
+analytical tools, one for the extension API, and one per package in `packages/` (its `__all__`, read from its source,
+with its install line). Each name is a `::: identifier` block that mkdocstrings fills in when MkDocs builds the site:
+griffe reads the source of `src/` and `packages/*/src` statically, nothing imported, so the identifiers are where each
+object is defined (`pymetrix.var.FittedVAR`), which also sidesteps pymetrix's lazy exports. Docstrings are prose and
+rendered as written (`docstring_style: null` in `mkdocs.yml`); write them as Markdown that reads well (a blank line
+before a list or a code block, code in backticks, no `A, B = 1, 2` for public constants, which griffe does not see).
+The API reference's rows link to the entries. `tests/test_api_pages.py` fails when a public name has no docstring
+(`UNDOCUMENTED` lists today's, and only shrinks) or is on no page, or when griffe cannot find an identifier; the
+`docs` workflow runs it. The API pages roughly triple the build's time (about 20 s for `mkdocs build`) and add about
+12 MB to the site.
+
 The pictures are made, not kept: `scripts/make_docs_images.py` renders the app's dialogs and result windows off-screen
 from each How do I page's steps in the app, and the gallery's charts from pymetrix's figures, into
 `build/docs-images/` (about a minute); `docs/images.toml` says which, with each one's alternative text and caption,
