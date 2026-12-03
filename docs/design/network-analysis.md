@@ -28,7 +28,10 @@ The owner decided, on 3 December 2026:
 3. **The forgetting-factor TVP-VAR** (question 3): added, as `TVPVAR(method="forgetting")`.
 4. **networkx** (question 4): an optional extra, `[network]`, in `[all]` and `[dev]`.
 
-Questions 5 to 7 in section 11 are still open.
+5. **Input-output tables** (question 6): the Leontief inverse and linkages are added to `pymetrix-official-stats`
+   phase 3 as an optional step after balancing.
+
+Questions 5 and 7 in section 11 are still open.
 
 ## The question
 
@@ -481,7 +484,7 @@ Phases 1–3 (connectedness) are useful alone, and phase 1 alone is a week or tw
    plugin; the estimators stay in the core. *Recommendation:* decide when a user asks; phases 5a and 5b need neither.
 6. **Input-output tables in `pymetrix-official-stats`.** Its note puts symmetric input-output tables out of scope.
    *Recommendation:* add the Leontief inverse and linkages to its phase 3 as an optional step after balancing (5–8
-   days), since the balanced SUT is their input; production-network shock propagation waits for `pymetrix-macro`.
+   days), since the balanced SUT is their input; production-network shock propagation waits for `pymetrix-macro`. **Decided:** add it.
 7. **Granger networks and multiple testing.** Offer a false-discovery-rate option (Benjamini–Hochberg) in
    `from_granger`? *Recommendation:* yes, off by default, the adjustment recorded.
 

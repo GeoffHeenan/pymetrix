@@ -16,7 +16,13 @@ The generalised variance decomposition and connectedness it shares are in [netwo
 
 ## Decisions
 
-None yet. Section 11 lists the questions for the owner, each with a recommendation.
+The owner decided, on 3 December 2026:
+
+1. **Timing** (question 1): phase 0, the core prerequisites, starts after the 0.1.0a24 release, queued behind the
+   macro split's stage 1; phase 1 starts only in `packages/pymetrix-macro`, after the split.
+2. **Contacting the authors** (question 5): only once GVAR work begins (phase 1 under way), not before.
+
+Questions 2, 3, 4 and 6 in section 11 are still open.
 
 ## The question
 
@@ -318,7 +324,7 @@ need to allow it (question 1).
 ## 11. Open questions for the owner
 
 1. **Wait for the split, or start inside `models`?** *Recommendation:* build phase 0 in the core now; start phase 1
-   only in `packages/pymetrix-macro`, after the split's stage 2, so nothing is moved twice.
+   only in `packages/pymetrix-macro`, after the split's stage 2, so nothing is moved twice. **Decided:** phase 0 after 0.1.0a24, behind the macro split's stage 1.
 2. **Classical first, Bayesian later?** *Recommendation:* yes. The classical VECX* GVAR is the one the literature and
    the Toolbox's users know, and its pieces (PSS rank tests, `VARProcess`) are core gains; the Bayesian variant is a
    priors project on the core BVAR.
@@ -329,7 +335,7 @@ need to allow it (question 1).
    type PSS's printed tables? *Recommendation:* simulate, and check a few printed values.
 5. **Contacting the authors.** Ask Mohaddes and Raissi about the data's terms, and Smith and Galesi whether the
    Toolbox's example outputs may be used as a test reference? *Recommendation:* yes for both, once phase 1 is under
-   way; not a condition for phase 0.
+   way; not a condition for phase 0. **Decided:** once GVAR work begins.
 6. **Time-varying weights in the solution.** *Recommendation:* weights of one chosen year in the solution, time-varying
    only for building the foreign variables in estimation (the literature's common practice *(unconfirmed)*); a solution
    with time-varying weights is a time-varying model and is out.
