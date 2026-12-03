@@ -17,7 +17,8 @@ time), where mkdocs.yml's ``docs_dir`` points:
 - the task pages' front matter is dropped, its ``summary`` kept as the page's description, and a page that is a
   walkthrough (``pymetrix.howto.has_walkthrough``) gets a tip under "In the app": follow it step by step in the app,
   View → Guide → How do I → its title (``WALKTHROUGH_TIP``);
-- the help topics are written as pages under help/, grouped in the navigation by ``HELP_GROUPS`` below;
+- the help topics are written as pages under help/, grouped in the navigation by ``HELP_GROUPS`` below; only
+  pymetrix's own: a plugin's topics are left out, whichever plugins this process has imported;
 - the generated images (``docs/images.toml``; scripts/make_docs_images.py makes them into build/docs-images/) are
   placed: on the How do I pages, a result's window above the first section and a dialog under "In the app"; the
   charts on gallery.md (written here) and in the home page's strip. An image that was not made is left out, so the
@@ -475,9 +476,12 @@ class Assembler:
     def help_topics(self) -> list:
         """Export the help topics; return the navigation's groups: [(group title, [(topic title, site path)])]."""
         sys.path.insert(0, str(ROOT / "src"))
-        from pymetrix.help import topics
+        from pymetrix.help import _is_core_topic, topics
 
-        published = [t for t in topics() if t.id not in TOPIC_PAGES and not t.id.startswith(HOWTO_PREFIX)]
+        # pymetrix's own topics only: a plugin's (pymetrix.extension.add_help_topic) are in the app when the plugin is
+        # installed, and are left out here whatever has been imported in this process, so the site is the same
+        published = [t for t in topics()
+                     if _is_core_topic(t.id) and t.id not in TOPIC_PAGES and not t.id.startswith(HOWTO_PREFIX)]
         self.topic_ids = {t.id for t in published}
         by_id = {t.id: t for t in published}
         for t in published:

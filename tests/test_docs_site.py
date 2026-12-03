@@ -144,6 +144,55 @@ def test_every_page_is_in_the_navigation(site):
         "a help topic is in no group: add it to HELP_GROUPS in scripts/build_docs_site.py"
 
 
+# plugins whose import adds help topics (pymetrix.extension.add_help_topic): test_capabilities imports them, and the
+# site must not change when it ran first in the same process
+_PLUGIN_APPS = ("pymetrix_eviews.app", "pymetrix_finance.app", "pymetrix_ha.app", "pymetrix_fiscal.app", "pymetrix_r.app")
+_HELP_IDS = ("import json, sys; sys.path.insert(0, {scripts!r}); import build_docs_site as m; from pathlib import Path; "
+             "a = m.Assembler(Path({staging!r}), Path({nav!r}), Path({images!r})); a.help_topics(); print(json.dumps(sorted(a.topic_ids)))")
+
+
+def test_the_help_topics_published_do_not_depend_on_the_plugins_imported(tmp_path):
+    """The site's help topics are pymetrix's own, in either order: assembled in a fresh process that imports no plugin,
+    and here after importing the plugins (and adding a topic as a plugin does), the same topics, all in a group."""
+    import importlib
+    import subprocess
+    import sys
+
+    fresh = subprocess.run(
+        [sys.executable, "-c", _HELP_IDS.format(scripts=str(ROOT / "scripts"), staging=str(tmp_path / "fresh"),
+                                                nav=str(tmp_path / "fresh-nav.json"), images=str(tmp_path / "none"))],
+        capture_output=True, text=True, cwd=ROOT, timeout=600)
+    assert fresh.returncode == 0, fresh.stderr
+    alone = set(json.loads(fresh.stdout.strip().splitlines()[-1]))
+
+    from pymetrix import help as pmx_help
+    from pymetrix.extension import add_help_topic
+
+    imported = []
+    for name in _PLUGIN_APPS:
+        try:
+            importlib.import_module(name)
+            imported.append(name)
+        except ImportError:
+            pass
+    plugin_ids = {i for i in pmx_help._TOPICS if not pmx_help._is_core_topic(i)}
+    added = "a-plugins-topic-for-the-docs-site-test"
+    add_help_topic(added, "A plugin's topic", "Added by a test, as a plugin adds its topics.")
+    try:
+        assert not pmx_help._is_core_topic(added) and pmx_help._is_core_topic("least-squares")
+        module = _load()
+        assembler = module.Assembler(tmp_path / "after", tmp_path / "after-nav.json", tmp_path / "none")
+        groups = assembler.help_topics()
+    finally:
+        pmx_help._TOPICS.pop(added, None)
+        pmx_help._TOPIC_MODULES.pop(added, None)
+    assert assembler.topic_ids == alone
+    assert added not in assembler.topic_ids and not (assembler.topic_ids & plugin_ids)
+    assert "Other topics" not in [title for title, _ in groups]
+    if imported:  # where the plugins are importable (all of them in the main CI; the EViews plugin in the docs workflow)
+        assert plugin_ids, f"{imported} added no help topic"
+
+
 class _Loader(yaml.SafeLoader):
     """mkdocs.yml's ``!!python/...`` tags read as nothing: only the navigation is needed."""
 

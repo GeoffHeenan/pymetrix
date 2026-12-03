@@ -16,6 +16,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,9 @@ class Topic:
 
 
 _TOPICS: dict[str, Topic] = {}
+# the module that added each topic (``add_topic``'s caller): pymetrix's own topics are those added in pymetrix's modules,
+# whatever plugins have been imported since; the documentation site publishes only those (scripts/build_docs_site.py)
+_TOPIC_MODULES: dict[str, str] = {}
 
 
 # a DOI runs to the next space; old Wiley DOIs (SICI) hold ; ( ) < > themselves, so only a final . , or ; is left out
@@ -74,7 +78,14 @@ def reference_markdown(citation: str) -> str:
 
 def add_topic(id: str, title: str, text: str, references: tuple[str, ...] = (), see_also: tuple[str, ...] = ()) -> Topic:
     _TOPICS[id] = Topic(id, title, inspect.cleandoc(text), tuple(references), tuple(see_also))
+    _TOPIC_MODULES[id] = sys._getframe(1).f_globals.get("__name__", "")
     return _TOPICS[id]
+
+
+def _is_core_topic(id: str) -> bool:
+    """Whether pymetrix itself added the topic, rather than a plugin (pymetrix.extension.add_help_topic) or a course."""
+    module = _TOPIC_MODULES.get(id, "")
+    return module == "pymetrix" or module.startswith("pymetrix.")
 
 
 def topic(id: str) -> Topic:

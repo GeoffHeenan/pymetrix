@@ -166,7 +166,9 @@ https://docs.pymetrix.org is built from `docs/` (its home page is `docs/index.md
 `src/pymetrix/howto/`, the root's README (as the Overview page), CHANGELOG, GOVERNANCE, CONTRIBUTING and SECURITY, and
 the in-app help topics: `scripts/build_docs_site.py` assembles them into `build/docs-src/` (rewriting links: to the
 site's pages, or to GitHub for code, notebooks and internal notes) and MkDocs with the Material theme builds the site
-(`mkdocs.yml`; colours and the home page's layout in `docs/assets/extra.css`).
+(`mkdocs.yml`; colours and the home page's layout in `docs/assets/extra.css`). The help topics published are pymetrix's own: a
+plugin's topics (`pymetrix.extension.add_help_topic`) are left out whatever plugins are installed or imported, so the
+site does not depend on them; a new core topic goes in a group of `HELP_GROUPS` in the script.
 
 The pictures are made, not kept: `scripts/make_docs_images.py` renders the app's dialogs and result windows off-screen
 from each How do I page's steps in the app, and the gallery's charts from pymetrix's figures, into
