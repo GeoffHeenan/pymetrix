@@ -1192,33 +1192,64 @@ add_topic("index-numbers", "Index numbers", """
     old growth is carried back on the new level; splice(old, new, "2015", "difference",
     "forward") links by the difference over 2015 and carries the new series forward on
     the old level. deflate(nominal, price, 2020) is the series in 2020 prices, nominal ×
-    100 / the price index rebased to 100 in 2020. They work in derived series, so they
-    stay up to date. In Python the same are rebase(), splice(), link_factor(old, new),
-    deflate() and implicit_deflator(nominal, real) on pandas series.
+    100 / the price index rebased to 100 in 2020. implicit_deflator(gdp, gdp_real) is
+    the price index a current-price series and its volume imply, 100 × gdp / gdp_real.
+    They work in derived series, so they stay up to date. In Python the same are
+    rebase(), splice(), link_factor(old, new), deflate() and implicit_deflator() on
+    pandas series.
+
+    The series they make say what they are (Variable, saved with the data and kept
+    when steps replay): rebase(cpi, 2020) is an index with base_period "2020" (and the
+    value at the base in extra["index"]); a splice keeps the description of the series
+    whose level it keeps; deflate(c, pc, 2020) is at constant prices
+    (prices=constant) of 2020, or of the price index's own base when none is given,
+    in c's units; the implicit deflator is an index on the volume's base. A
+    chain-linked volume is at chained prices, its base_period the reference year
+    ("2020/21" for a year from April), with the method in extra["index"]; an index
+    from with_index() has its base, and contributions are in percent and percentage
+    points.
 
     price_index(prices, quantities) and quantity_index() compute Laspeyres, Paasche,
     Fisher and Törnqvist indices, fixed-base or chained period to period, from a
-    column per item (or values and prices). chain_link(values, prices) builds the
-    chain-linked volume of an aggregate from its components at the previous year's
-    average prices, as the IMF Quarterly National Accounts Manual (2017, chapter 8)
-    describes: the annual overlap (quarters add up to the annual chain-linked volume),
-    the one-quarter overlap and the over-the-year technique, scaled so the reference
-    year's sum equals its current-price value. Chain-linked components do not add up
-    to the chain-linked total, except in the reference year and (annual overlap) the
-    year after; the discrepancy column says by how much. contributions_to_growth()
-    splits the aggregate's percentage change into components' contributions, in
-    percentage points, that add up exactly: for a chained Fisher index by the BEA's
-    formula, for the annual-overlap volume by the QNA Manual's (the change from the
-    last quarter to the previous year's average at the prices of the year before, and
-    from that average onwards at the previous year's prices). with_index(),
-    with_chain_linked() and with_contributions() add the results to a dataset, as the
-    dialog does; on a panel, each entity on its own (its own base and reference year).
+    column per item (or values and prices). price_index(..., formula="lowe",
+    weight_period=2015, base="2017-12") is a Lowe index: the quantities of the weight
+    period b (a household budget survey's year) valued at each period's prices against
+    the price reference period 0, sum p_t q_b / sum p_0 q_b; formula="young" keeps b's
+    expenditure shares instead, sum s_b p_t / p_0 (CPI Manual 2020, paragraphs
+    9.53-9.58). Only the weight period needs quantities or values.
+    price_update_weights(shares, prices, 2015, "2017-12") price-updates b's weights to
+    0, as the Manual's Table 9.2 does: each weight times its price in 0 over its price
+    in b, normalised to 100; the Young index with these weights is the Lowe index.
+
+    chain_link(values, prices) builds the chain-linked volume of an aggregate from its
+    components at the previous year's average prices, as the IMF Quarterly National
+    Accounts Manual (2017, chapter 8) describes: the annual overlap (quarters add up to
+    the annual chain-linked volume), the one-period overlap (the Manual's one-quarter
+    overlap, linking at the fourth quarter; for monthly data at December, a one-month
+    overlap; "one-quarter-overlap" is still accepted) and the over-the-year technique,
+    scaled so the reference year's sum equals its current-price value. Chain-linked
+    components do not add up to the chain-linked total, except in the reference year
+    and (annual overlap) the year after; the discrepancy column says by how much.
+    contributions_to_growth() splits the aggregate's percentage change into components'
+    contributions, in percentage points, that add up exactly: for a chained Fisher index
+    by the BEA's formula, for the annual-overlap volume by the QNA Manual's (the change
+    from the last quarter to the previous year's average at the prices of the year
+    before, and from that average onwards at the previous year's prices). With
+    change="year" they are contributions to the change on the same period a year before
+    (the four-quarter or 12-month change): for the annual-overlap volume the QNA
+    Manual's equation (31) (paragraph 8.88), the change at the previous year's annual
+    chain deflators plus an adjustment for the change in relative deflators the year
+    before; for the chained Fisher and Laspeyres indices the period contributions of
+    the year's periods, each weighted by the aggregate's level at its start relative to
+    a year before. with_index(), with_chain_linked() and with_contributions() add the
+    results to a dataset, as the dialog does; on a panel, each entity on its own (its
+    own base and reference year).
 
     Fiscal years: chain_link(values, prices, year_start=4) links quarterly or monthly
     data on April-March years instead of calendar years (7 for July-June; "april" will
     do), by any of the three techniques; the dialog has it under Advanced as "Year
     starts in". Such a year is named, as pandas names it, by the calendar year it ends
-    in: reference=2021 (or "2020/21") is April 2020 to March 2021. The one-quarter
+    in: reference=2021 (or "2020/21") is April 2020 to March 2021. The one-period
     overlap then links at the January-March quarter (at March for monthly data), and
     with the annual overlap the quarters add up to the fiscal year's chain-linked
     volume. contributions_to_growth(..., method="annual-overlap", year_start=4) gives
