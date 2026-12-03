@@ -18,6 +18,15 @@
   titled **Unadjusted group means**, and the note that the estimate is their difference in differences appears only
   for a balanced, single-date fit without controls (`DiD.two_by_two`, a new last field); otherwise a note says the
   means are descriptive. The estimate and its standard error are unchanged.
+- **A VECM's automatic rank is tested on the rows it is fitted to.** With `rank="trace"` or `"maxeig"`, the Johansen
+  tests ran on every row where the endogenous series were observed, while the model was fitted only where its
+  exogenous terms were too: with a control observed from 1982Q3, the trace test used 1890Q3-2012Q2 (rank-zero
+  statistic 20.75, rank 1) and the model 1983Q1-2012Q2, where the same test gives 10.06 and rank 0. The tests now
+  use the model's rows and presample (`VECM.johansen` too), so such a fit stops with the rank-zero guidance, naming
+  the rows tested. The fit's provenance records the rank selection (test, level, rank, test sample, observations,
+  presample) and its summary says which test chose the rank on which rows. The Johansen test does not model `exog`,
+  `exog_coint` or seasonal dummies; when the model has them, the test's notes, the provenance and the summary say so.
+  The module-level `johansen(data, variables)` is unchanged.
 - **`provenance` on 32 more result types, with a Provenance tab.** The eleven core `Fitted*` types that lacked it
   (`FittedBVARSV`, `FittedMSVAR`, `FittedTVPVAR`, `FittedFAVAR`, `FittedPanelVAR`, `FittedQuantileVAR`,
   `FittedVARMA`, `FittedThresholdVAR`, `FittedSmoothTransitionAR`, `FittedSmoothLocalProjection`, `FittedARFIMA`),
