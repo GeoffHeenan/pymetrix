@@ -199,7 +199,7 @@ class CyclicalAdjustment:
                          f"{_direction(f['stance'].iloc[-1])})"])
         if "semi_elasticity" in f.columns:
             rows.append(["implied semi-elasticity, average", f"{f['semi_elasticity'].mean():.3f}"])
-        rows += [[f"elasticity: {k}", f"{v:g} ({self.sources.get(k, '')})"] for k, v in self.elasticities.items()]
+        rows += [[f"elasticity: {k}", f"{v:g} ({self.sources.get(k, '').split(':')[0]})"] for k, v in self.elasticities.items()]
         notes = [f"{LABEL}: {self._what()}; ratios in per cent ({'of GDP' if self.method == 'eu' else 'CAB and its parts of potential GDP'})."]
         notes += list(self.notes)
         return Table(["value"], [[r[1]] for r in rows], index=[r[0] for r in rows], index_name="",
@@ -434,7 +434,8 @@ def cyclically_adjusted_balance(data: Any, *, method: str = "imf", revenue: str 
                     **{f"g:{k}": v for k, v in parts_g.items()})
     inputs = pd.DataFrame(cols)
     if span is not None:
-        inputs = inputs.loc[str(span[0]):str(span[1])]
+        first, last = (None if s is None or not str(s).strip() else str(s) for s in span)
+        inputs = inputs.loc[first:last]
     usable = inputs.notna().all(axis=1)
     if not usable.any():
         raise DataError("no period has the output gap and every fiscal series")
@@ -550,7 +551,8 @@ def cyclically_adjusted_balance(data: Any, *, method: str = "imf", revenue: str 
                                          ("interest", interest), ("one_offs", one_offs), ("gdp", gdp), ("gap", gap),
                                          ("real_gdp", real_gdp), ("potential", potential)) if v is not None},
             "revenue_parts": revenue_parts, "expenditure_parts": expenditure_parts, "gap_form": gap_form,
-            "filter": None if filter is None else repr(filter), "span": None if span is None else [str(s) for s in span]}
+            "filter": None if filter is None else repr(filter),
+            "span": None if span is None else [None if s is None else str(s) for s in span]}
     formula = {"imf": "R* = R (Y*/Y)^eR, G* = G (Y*/Y)^eG on primary items, CAPB = (R* - G*)/Y* (Fedelino, Ivanova "
                       "and Horton 2009, IMF TNM 09/05, eqs. (4)-(10), pp. 3-4)",
                "oecd": "each revenue and spending item X* = X (Y*/Y)^e with its own elasticity, CAPB = sum/Y* (the "

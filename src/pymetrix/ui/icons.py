@@ -56,7 +56,7 @@ _GROUPS = {
               "Posterior", "Identification", "OccBinPath", "ModelCheck", "Translation", "EViewsXmlModel", "SteadyState",
               "Calibration", "MonteCarloResult",
               "HASteadyState", "HALinear", "HADecomposition", "HATransition",  # the heterogeneous-agent plugin's (pymetrix-ha)
-              "DebtPath", "StressTestResult"),  # the fiscal plugin's (pymetrix-fiscal)
+              "DebtPath", "StressTestResult", "CyclicalAdjustment"),  # the fiscal plugin's (pymetrix-fiscal)
     "forecast": ("Forecast", "ForecastRound", "Backtest", "ForecastStore", "Nowcast", "ComponentNowcast"),
     "figure": ("Figure", "SurveillanceHeatmap"),
     "report": ("Report", "ReportTemplate"),

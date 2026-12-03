@@ -1687,6 +1687,7 @@ _KINDS = {
     "DebtProfile": "Debt profile",  # pymetrix-fiscal's results
     "DebtPath": "Debt path",
     "StressTestResult": "Debt stress tests",
+    "CyclicalAdjustment": "Cyclically adjusted balance",
     "Table": "Table",
 }
 

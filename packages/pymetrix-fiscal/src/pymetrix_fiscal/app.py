@@ -1,6 +1,6 @@
-"""The fiscal plugin in the app: the help topic, the recorded calls the dialogs write, the dialogs (the Fiscal menu),
+"""The fiscal plugin in the app: the help topics, the recorded calls the dialogs write, the dialogs (the Fiscal menu),
 the results' views, the Fiscal workspace and menu, and the DSA brief report template; all through the extension
-API."""
+API. The cyclical adjustment's recorded call is ``pymetrix_fiscal.cab.cyclically_adjusted_balance`` itself."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from pymetrix.extension import Command, Widget, add_help_topic, api, command, plugin_context, register, register_view
 
-from . import PLUGIN
+from . import PLUGIN, cab
 from .assumptions import Assumptions
 from .dsa import DSA
 from .profile import DebtProfile
@@ -124,6 +124,81 @@ add_help_topic("debt-sustainability", "Debt sustainability analysis (pymetrix-fi
     3a and 3b. The 2013 MAC DSA's macro-fiscal stress tests need judgement on their sizes and interactions, so they
     are not a preset (docs/known-gaps.md).
     """, REFERENCES, ("howto-run-a-forecast-round",))
+
+add_help_topic("cyclically-adjusted-balance", "Cyclically adjusted and structural balances (pymetrix-fiscal)", """
+    The budget balance moves with the economy: revenue falls and some spending rises when output is below potential.
+    The cyclically adjusted balance (CAB) is the balance with that part taken out, the balance there would be with
+    output at potential. Less one-off and temporary measures it is the structural balance; with interest added back,
+    the structural primary balance, whose change is the fiscal stance. `cyclically_adjusted_balance` in the
+    pymetrix-fiscal plugin computes them three ways.
+
+    **PyMetrix's implementation.** Each method is reimplemented from its published description; results say so, and
+    none is an IMF, OECD or European Commission product.
+
+    **The IMF's aggregate elasticities** (`method="imf"`; Fedelino, Ivanova and Horton 2009, IMF Technical Notes and
+    Manuals 09/05). Primary revenue and primary expenditure are adjusted with one elasticity each to output:
+    R* = R (Y*/Y)^eR and G* = G (Y*/Y)^eG (their equations (4) and (6), p. 3), and CAPB = (R* - G*)/Y*. Interest is
+    not adjusted. The defaults are a revenue elasticity of 1 and an expenditure elasticity of 0, which the note uses
+    as close to the OECD's estimates (p. 6). In ratios to GDP each item becomes x (1 + gap)^(1 - e), a ratio to
+    potential GDP (equation (10), p. 4).
+
+    **Elasticities by item** (`method="oecd"`). The same for each revenue category (personal and corporate income
+    tax, social contributions, indirect taxes) and for unemployment-related spending, each with its own elasticity,
+    as the OECD and the Commission estimate them. You give the elasticities: the OECD's published values (Price, Dang
+    and Guillemette 2014; Price, Dang and Botev 2015) are not shipped, as they could not be checked against the
+    OECD's papers here. The rest of revenue and of primary spending is acyclical unless you give its elasticity.
+
+    **The Commission's semi-elasticity** (`method="eu"`; Mourre, Astarita and Princen 2014, European Economy
+    Economic Papers 536). CAB = b - e x gap, with the balance b in per cent of GDP and the gap in per cent of
+    potential output (their equations (1) and (3), pp. 9-10). Give e as a number, or `"ec2014:DE"` for the paper's
+    value for a country (Table 4.1, p. 21: 0.55 for Germany, 0.50 on average). The Commission updated the values in
+    2019; that update is not included, so pass the value you use when it matters.
+
+    **Which GDP to divide by.** The CAB is a ratio to potential GDP. Its cyclical part is the actual balance less the
+    CAB, and the technical note gives two conventions (pp. 4-5). With `scaling="potential"` (the default, its Method
+    2) the balance is put over potential GDP first, so every part shares one denominator. With `scaling="actual"`
+    (Method 1) the balance stays over GDP, as headline figures are, and the cyclical part mixes the two. Either way
+    the balance equals its cyclical part plus the CAB exactly. The Commission's method works in ratios to GDP.
+
+    **The output gap**, in per cent of potential output:
+    - a series (`gap=`), such as an institution's estimate, or the `y_gap` of a QPM filtered on your data
+      (`templates.qpm().system().filter(data)`, as the How do I page *Build a QPM forecast* does): `y_gap` is
+      100 log(Y/Y*), so pass `gap_form="log"` (for annual balances, average the quarterly gap to years first);
+    - real GDP and potential output (`real_gdp=`, `potential=`);
+    - real GDP and a trend filter on its log (`real_gdp=` with `filter=`): `pymetrix.HP()` by default (lambda 100 for
+      annual data, 1600 for quarterly), or `Hamilton()`. Filtered gaps are revised as data arrive, the last ones most.
+
+    **Other inputs.** `revenue` and `expenditure` (interest included) in per cent of GDP, or levels with `gdp=`
+    (nominal GDP). `interest` gives the primary balances. `one_offs` is the effect of one-off and temporary measures
+    on the balance (positive when they improve it).
+
+    **Results.** A `CyclicalAdjustment` has, by year, the gap, potential output (when real GDP is given), the
+    balance, its cyclical and cyclically adjusted parts, the structural and structural primary balances, the stance
+    (the change in the structural primary balance: positive is a tightening) and the fiscal impulse (its negative),
+    with each elasticity and its source, and the semi-elasticity the elasticities imply. Views: the balance against
+    the CAB, the components, the stance, the elasticities and the provenance. `to_frame()` gives the numbers.
+
+    **In the app:** Fiscal → Cyclically adjusted balance… (try it on `Dataset.example("cab_example")`, a simulated
+    country). It is a recorded step.
+
+    **In Python:**
+    ```
+    from pymetrix import Dataset
+    from pymetrix_fiscal import cyclically_adjusted_balance
+    data = Dataset.example("cab_example")
+    cab = cyclically_adjusted_balance(data, revenue="revenue", expenditure="expenditure", interest="interest",
+                                      one_offs="one_offs", real_gdp="real_gdp")   # IMF method, HP gap
+    cab.summary()
+    eu = cyclically_adjusted_balance(data, method="eu", balance="balance", gap="output_gap", semi_elasticity=0.5)
+    ```
+
+    **Checks.** The technical note's five worked examples (Tables 1-5, pp. 7-11) are reproduced to their printed
+    decimals; hand-worked cases match to 1e-12; the balance equals its cyclical part plus the CAB; with zero
+    elasticities the CAB is the balance over potential GDP; with a zero gap, it is the balance.
+
+    **With the DSA.** A structural primary balance path is not yet an input of the DSA's assumptions: project the
+    primary balance from it yourself (pymetrix's docs/known-gaps.md).
+    """, cab.REFERENCES, ("debt-sustainability", "trend-cycle-filters"))
 
 
 # the recorded calls the dialogs write ----------------------------------------------------------------------------------
@@ -480,6 +555,210 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         def to_code(self) -> str:
             return self.to_call().to_code()
 
+    @command(menu="Fiscal/Cyclically adjusted balance...", id="fiscal:cyclical_adjustment")
+    @dataclass(frozen=True)
+    class CyclicallyAdjustedBalance(Command):
+        """Adjust the budget balance for the cycle: the cyclically adjusted, structural and structural primary
+        balances, and the fiscal stance.
+
+        Three methods. The IMF's aggregate elasticities adjust primary revenue and primary spending, each with one
+        elasticity to output (1 and 0 by default). Elasticities by item adjust revenue categories and unemployment
+        spending, each with the elasticity you give. The Commission's semi-elasticity takes e times the output gap
+        from the balance. The gap is a series, or comes from real GDP: over potential output, or from a trend filter
+        on its log (Hodrick-Prescott or Hamilton). One-offs give the structural balance, interest the primary
+        balances; the stance is the change in the structural primary balance.
+        """
+
+        maturity: ClassVar[str] = "experimental"
+        topics: ClassVar[tuple[str, ...]] = ("cyclically-adjusted-balance",)
+        example: ClassVar[str] = """
+            from pymetrix import Dataset
+            from pymetrix_fiscal import cyclically_adjusted_balance
+
+            data = Dataset.example("cab_example")
+            cab = cyclically_adjusted_balance(data, revenue="revenue", expenditure="expenditure", interest="interest",
+                                              one_offs="one_offs", gap="output_gap")
+            cab.summary()
+        """
+        results: ClassVar[tuple[tuple[str, str], ...]] = (
+            ("Balance", "the balance against the cyclically adjusted and structural balances, with the output gap"),
+            ("Components", "by year: the balance, its cyclical and cyclically adjusted parts, one-offs, the structural "
+                           "and structural primary balances and the stance"),
+            ("Fiscal stance", "the change in the structural primary balance against the output gap"),
+            ("Elasticities", "each elasticity used and its source"),
+        )
+
+        data: Annotated[str, Widget("object", source="Dataset", help="a dataset of the budget and of output")] = "data"
+        method: Annotated[Literal["IMF: aggregate elasticities", "Elasticities by item (OECD)", "EU: semi-elasticity"],
+                          Widget("choice", help="aggregate elasticities of revenue and spending (IMF TNM 09/05), an "
+                                                "elasticity for each revenue category and unemployment spending, or the "
+                                                "European Commission's semi-elasticity of the balance")] = \
+            "IMF: aggregate elasticities"
+        revenue: Annotated[str, Widget("series", depends_on="data", help="total revenue, per cent of GDP (or a level, with nominal GDP)")] = ""
+        expenditure: Annotated[str, Widget("series", depends_on="data",
+                                           help="total expenditure, interest included, per cent of GDP")] = ""
+        balance: Annotated[str, Widget("series", depends_on="data", label="Overall balance",
+                                       show_if=("method", ("EU: semi-elasticity",)),
+                                       help="the overall balance, per cent of GDP (empty: revenue less expenditure)")] = ""
+        interest: Annotated[str, Widget("series", depends_on="data", label="Interest paid",
+                                        help="interest paid, part of expenditure, never adjusted (empty: none)")] = ""
+        one_offs: Annotated[str, Widget("series", depends_on="data", label="One-offs",
+                                        help="the effect of one-off and temporary measures on the balance, positive when "
+                                             "they improve it (empty: none)")] = ""
+        gap_from: Annotated[Literal["Output gap series", "Real GDP and potential output", "Real GDP, HP filter",
+                                    "Real GDP, Hamilton filter"],
+                            Widget("choice", label="Output gap from",
+                                   help="a series of the gap, or real GDP over potential output, or a trend filter on "
+                                        "log real GDP")] = "Output gap series"
+        gap: Annotated[str, Widget("series", depends_on="data", label="Output gap",
+                                   show_if=("gap_from", ("Output gap series",)),
+                                   help="the output gap, per cent of potential output")] = ""
+        log_gap: Annotated[bool, Widget("checkbox", label="Gap as 100 x log deviation",
+                                        show_if=("gap_from", ("Output gap series",)),
+                                        help="the gap is 100 log(Y/Y*), as a QPM's y_gap, rather than per cent of potential")] = False
+        real_gdp: Annotated[str, Widget("series", depends_on="data", label="Real GDP",
+                                        show_if=("gap_from", ("Real GDP and potential output", "Real GDP, HP filter",
+                                                              "Real GDP, Hamilton filter")),
+                                        help="real GDP, a level")] = ""
+        potential: Annotated[str, Widget("series", depends_on="data", label="Potential output",
+                                         show_if=("gap_from", ("Real GDP and potential output",)),
+                                         help="potential real GDP, a level")] = ""
+        smoothing: Annotated[str, Widget("text", label="HP lambda", show_if=("gap_from", ("Real GDP, HP filter",)),
+                                         help="the HP filter's lambda (empty: by frequency, 100 for annual data)")] = ""
+        revenue_elasticity: Annotated[float, Widget("number", min=-5.0, max=5.0, step=0.1,
+                                                    show_if=("method", ("IMF: aggregate elasticities",)),
+                                                    help="elasticity of primary revenue to output (1: the IMF note's)")] = 1.0
+        expenditure_elasticity: Annotated[float, Widget("number", min=-5.0, max=5.0, step=0.1,
+                                                        show_if=("method", ("IMF: aggregate elasticities",)),
+                                                        help="elasticity of primary spending to output (0: the IMF note's)")] = 0.0
+        pit: Annotated[str, Widget("series", depends_on="data", label="Personal income tax",
+                                   show_if=("method", ("Elasticities by item (OECD)",)), help="per cent of GDP (empty: not separated)")] = ""
+        pit_elasticity: Annotated[str, Widget("text", label="its elasticity", show_if=("method", ("Elasticities by item (OECD)",)),
+                                              help="elasticity of personal income tax to output")] = ""
+        cit: Annotated[str, Widget("series", depends_on="data", label="Corporate income tax",
+                                   show_if=("method", ("Elasticities by item (OECD)",)), help="per cent of GDP (empty: not separated)")] = ""
+        cit_elasticity: Annotated[str, Widget("text", label="its elasticity", show_if=("method", ("Elasticities by item (OECD)",)),
+                                              help="elasticity of corporate income tax to output")] = ""
+        social: Annotated[str, Widget("series", depends_on="data", label="Social contributions",
+                                      show_if=("method", ("Elasticities by item (OECD)",)), help="per cent of GDP (empty: not separated)")] = ""
+        social_elasticity: Annotated[str, Widget("text", label="its elasticity", show_if=("method", ("Elasticities by item (OECD)",)),
+                                                 help="elasticity of social contributions to output")] = ""
+        indirect: Annotated[str, Widget("series", depends_on="data", label="Indirect taxes",
+                                        show_if=("method", ("Elasticities by item (OECD)",)), help="per cent of GDP (empty: not separated)")] = ""
+        indirect_elasticity: Annotated[str, Widget("text", label="its elasticity", show_if=("method", ("Elasticities by item (OECD)",)),
+                                                   help="elasticity of indirect taxes to output")] = ""
+        unemployment: Annotated[str, Widget("series", depends_on="data", label="Unemployment spending",
+                                            show_if=("method", ("Elasticities by item (OECD)",)),
+                                            help="unemployment-related spending, per cent of GDP (empty: not separated)")] = ""
+        unemployment_elasticity: Annotated[str, Widget("text", label="its elasticity",
+                                                       show_if=("method", ("Elasticities by item (OECD)",)),
+                                                       help="elasticity of unemployment spending to output (negative)")] = ""
+        semi_elasticity: Annotated[str, Widget("text", label="Semi-elasticity", show_if=("method", ("EU: semi-elasticity",)),
+                                               help="of the balance to the gap: a number, or ec2014:XX for the Commission's "
+                                                    "2014 value for country XX (ec2014:DE is 0.55)")] = ""
+        scaling: Annotated[Literal["Potential GDP (Method 2)", "GDP (Method 1)"],
+                           Widget("choice", advanced=True, label="Balance over",
+                                  show_if=("method", ("IMF: aggregate elasticities", "Elasticities by item (OECD)")),
+                                  help="divide the balance by potential GDP before taking the cyclically adjusted "
+                                       "balance from it (all parts on one scale), or keep it over GDP (IMF TNM 09/05, "
+                                       "pp. 4-5)")] = "Potential GDP (Method 2)"
+        gdp: Annotated[str, Widget("series", depends_on="data", advanced=True, label="Nominal GDP",
+                                   help="when the fiscal series are levels: nominal GDP, in the same units (empty: they "
+                                        "are per cent of GDP)")] = ""
+        start: Annotated[str, Widget("period", help="the first period shown (empty: the first with data)")] = ""
+        end: Annotated[str, Widget("period", help="the last period shown (empty: the last with data)")] = ""
+        source: Annotated[str, Widget("text", advanced=True, label="Elasticities' source",
+                                      help="where the elasticities you give come from, kept with the result")] = ""
+        name: str = "cab"
+
+        _PARTS: ClassVar[tuple[tuple[str, str], ...]] = (("pit", "revenue"), ("cit", "revenue"), ("social", "revenue"),
+                                                         ("indirect", "revenue"), ("unemployment", "expenditure"))
+
+        def _method(self) -> str:
+            return {"IMF": "imf", "Ela": "oecd", "EU:": "eu"}[self.method[:3]]
+
+        def validate(self, session: Session) -> list[str]:
+            problems = []
+            method = self._method()
+            if method != "eu" and not (self.revenue and self.expenditure):
+                problems.append("give revenue and expenditure")
+            if method == "eu" and not (self.balance or (self.revenue and self.expenditure)):
+                problems.append("give the balance, or revenue and expenditure")
+            if method == "oecd":
+                named = [p for p, _ in self._PARTS if getattr(self, p)]
+                if not named:
+                    problems.append("name at least one revenue category or unemployment spending")
+                for p in named:
+                    if not _number(getattr(self, f"{p}_elasticity")):
+                        problems.append(f"give the elasticity of {p} (a number)")
+            if method == "eu" and not (_number(self.semi_elasticity) or self.semi_elasticity.strip().lower().startswith("ec2014:")):
+                problems.append("give the semi-elasticity: a number, or ec2014:XX")
+            needs = {"Output gap series": ("gap",), "Real GDP and potential output": ("real_gdp", "potential"),
+                     "Real GDP, HP filter": ("real_gdp",), "Real GDP, Hamilton filter": ("real_gdp",)}[self.gap_from]
+            problems += [f"give {f.replace('_', ' ')}" for f in needs if not getattr(self, f)]
+            if self.smoothing.strip() and not _number(self.smoothing):
+                problems.append("HP lambda is a number")
+            return problems
+
+        def to_call(self) -> Any:
+            from pymetrix import HP, Hamilton
+            from pymetrix.extension import Ref, make_call
+
+            method = self._method()
+            args: dict[str, Any] = {"method": method}
+            for key in ("revenue", "expenditure", "interest", "one_offs", "gdp"):
+                if getattr(self, key):
+                    args[key] = getattr(self, key)
+            if method == "eu" and self.balance:
+                args.pop("revenue", None)
+                args.pop("expenditure", None)
+                args["balance"] = self.balance
+            if self.gap_from == "Output gap series":
+                args["gap"] = self.gap
+                if self.log_gap:
+                    args["gap_form"] = "log"
+            else:
+                args["real_gdp"] = self.real_gdp
+                if self.gap_from == "Real GDP and potential output":
+                    args["potential"] = self.potential
+                elif self.gap_from == "Real GDP, HP filter":
+                    args["filter"] = HP(lamb=float(self.smoothing)) if self.smoothing.strip() else HP()
+                else:
+                    args["filter"] = Hamilton()
+            if method == "imf" and (self.revenue_elasticity != 1.0 or self.expenditure_elasticity != 0.0):
+                args["elasticities"] = {"revenue": float(self.revenue_elasticity),
+                                        "expenditure": float(self.expenditure_elasticity)}
+            if method == "oecd":
+                for p, side in self._PARTS:
+                    if getattr(self, p):
+                        args.setdefault(f"{side}_parts", {})[p] = getattr(self, p)
+                        args.setdefault("elasticities", {})[p] = float(getattr(self, f"{p}_elasticity"))
+            if method == "eu":
+                text = self.semi_elasticity.strip()
+                args["semi_elasticity"] = float(text) if _number(text) else text
+            if method != "eu" and self.scaling.startswith("GDP"):
+                args["scaling"] = "actual"
+            if self.start.strip() or self.end.strip():
+                args["span"] = (self.start.strip() or None, self.end.strip() or None)
+            if self.source.strip():
+                args["source"] = self.source.strip()
+            return make_call("fiscal:cyclically_adjusted_balance", output=self.name, recorded_by=self.command_id,
+                             data=Ref(self.data), **args)
+
+        def run(self, session: Session) -> Any:
+            return self.to_call().run(session)
+
+        def to_code(self) -> str:
+            return self.to_call().to_code()
+
+
+def _number(text: str) -> bool:
+    try:
+        float(text)
+    except (TypeError, ValueError):
+        return False
+    return True
+
 
 # views -----------------------------------------------------------------------------------------------------------------------
 
@@ -534,18 +813,34 @@ def _stress_views(obj: StressTestResult) -> list[Any]:
     return [*out, *_provenance_view(obj)]
 
 
+def _cab_views(obj: cab.CyclicalAdjustment) -> list[Any]:
+    out: list[Any] = [("Summary", obj.summary()), *_graphs("Balance", obj.plot), ("Components", obj.components_table()),
+                      *_graphs("Cyclical and adjusted", obj.plot_components)]
+    if len(obj.frame) > 1:
+        out += _graphs("Fiscal stance", obj.plot_stance)
+    out.append(("Elasticities", obj.elasticities_table()))
+    adjusted = obj.adjusted_table()
+    if adjusted is not None:
+        out.append(("Items", adjusted))
+    return [*out, *_provenance_view(obj)]
+
+
 register_view(DebtProfile, _profile_views, plugin=PLUGIN)
 register_view(DebtPath, _path_views, plugin=PLUGIN)
 register_view(StressTestResult, _stress_views, plugin=PLUGIN)
+register_view(cab.CyclicalAdjustment, _cab_views, plugin=PLUGIN)
 
 
 def _workspace_menu_and_report() -> None:
     from pymetrix.extension import MenuLayout, ReportTemplate, Workspace
 
     register("workspaces", Workspace("fiscal", "Fiscal", ("Fiscal",), ("Objects", "History", "Problems"),
-                                     ("DebtProfileDialog", "DebtSustainability", "DebtStressTests"),
-                                     "debt profiles, debt sustainability and stress tests"), name="fiscal", plugin=PLUGIN)
-    register("menus", MenuLayout("Fiscal", ["DebtProfileDialog", "DebtSustainability", "DebtStressTests"]),
+                                     ("DebtProfileDialog", "DebtSustainability", "DebtStressTests",
+                                      "CyclicallyAdjustedBalance"),
+                                     "debt profiles, debt sustainability, stress tests and cyclically adjusted balances"),
+             name="fiscal", plugin=PLUGIN)
+    register("menus", MenuLayout("Fiscal", ["DebtProfileDialog", "DebtSustainability", "DebtStressTests", None,
+                                            "CyclicallyAdjustedBalance"]),
              name="fiscal", plugin=PLUGIN)
     register("report_templates", ReportTemplate(
         "dsa_brief", "A debt sustainability brief: the debt path, its decomposition, gross financing needs, the stress "

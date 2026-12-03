@@ -737,7 +737,17 @@ if __import__("importlib.util").util.find_spec("pymetrix_fiscal") is not None:
         "DebtProfile": lambda: _fiscal_dsa().profile,
         "DebtPath": lambda: _fiscal_dsa().project(),
         "StressTestResult": lambda: _fiscal_dsa().stress(),
+        "CyclicalAdjustment": lambda: _fiscal_cab(),
     })
+
+
+def _fiscal_cab() -> Any:
+    """The fiscal plugin's cyclical adjustment of its example budget (pymetrix-fiscal), the gap from an HP filter."""
+    from pymetrix import Dataset
+    from pymetrix_fiscal import cyclically_adjusted_balance
+
+    return cyclically_adjusted_balance(Dataset.example("cab_example"), revenue="revenue", expenditure="expenditure",
+                                       interest="interest", one_offs="one_offs", real_gdp="real_gdp")
 
 
 def build(name: str) -> Any:
