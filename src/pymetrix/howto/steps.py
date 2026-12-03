@@ -190,6 +190,18 @@ STEPS: dict[str, list[tuple[str, dict[str, Any], dict[str, Any]]]] = {
                                      "Order of rows": "By clustering", "Show the last (periods)": "36",
                                      "K-means clusters as a band": "regimes", "Save as": "heatmap"}, {}),
     ],
+    "build-a-qpm-forecast": [
+        ("LoadExample", {"Example dataset": "sample_open_economy", "Save as": "data"}, {}),
+        ("LoadTemplate", {"Template": "Quarterly projection model (open economy)", "Save as": "qpm"}, {}),
+        ("StateSpaceForm", {"Model": "qpm", "Save as": "system"}, {}),
+        ("KalmanFilter", {"State-space model": "system", "Data": "data", "Save as": "filtered"}, {}),
+        ("SolveRationalExpectations", {"Equations": "qpm", "Save as": "sol"}, {}),
+        ("@qpm_scenarios", {}, {}),
+        ("CompareScenarios", {"Model": "sol", "Scenarios": "baseline, tighter", "Data": "filtered", "Start": "2025Q1",
+                              "End": "2027Q4", "Save as": "comparison"}, {}),
+        ("MakeRound", {"Forecast or solution": "fc", "Round name": "2025Q1 QPM baseline", "Data": "filtered",
+                       "Variables": "y_gap, pi4, rs, z_gap", "Save as": "qpm_round"}, {}),
+    ],
     "evaluate-early-warning-signals": [
         ("LoadExample", {"Example dataset": "crisis_panel", "Save as": "panel"}, {}),
         ("EvaluateEarlyWarning", {"Indicators": "credit_gap, dsr, house_gap, reserves, spread", "Events": "crisis", "Data": "panel",
@@ -284,6 +296,11 @@ RAW: dict[str, Raw] = {
     "@news": Raw("Type the update and its news", 7, "object april exists and object news exists",
                  code=lambda: ("april = dfm.update(data, apr)", 'news = april.news(dfm, "gy")')),
     "@run_as_steps": Raw("Run as steps", 5, "object eq_c exists", run=_run_as_steps),
+    "@qpm_scenarios": Raw("Type the scenarios and the baseline forecast", 6,
+                          "object baseline exists and object tighter exists and object fc exists",
+                          code=lambda: ("baseline = Scenario()",
+                                        'tighter = Scenario(shift={"e_rs": {"2025Q1": 1.0}}, unanticipated=["e_rs"])',
+                                        'fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()')),
 }
 
 

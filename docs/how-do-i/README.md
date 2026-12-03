@@ -10,7 +10,7 @@ This page is the plan: the pages, the template they follow, how readers reach th
 
 ## The pages
 
-All twenty are written:
+All twenty-two are written:
 
 - [Estimate an equation and test its residuals](../../src/pymetrix/howto/estimate-and-test-an-equation.md)
 - [Load data with Browse series (FRED, IMF, ECB, Eurostat, World Bank)](../../src/pymetrix/howto/load-data-with-browse-series.md)
@@ -33,6 +33,7 @@ All twenty are written:
 - [Make a surveillance heatmap](../../src/pymetrix/howto/make-a-surveillance-heatmap.md)
 - [Evaluate early-warning signals of crises](../../src/pymetrix/howto/evaluate-early-warning-signals.md)
 - [Assess debt sustainability](../../src/pymetrix/howto/assess-debt-sustainability.md) (the `pymetrix-fiscal` plugin)
+- [Build a QPM forecast for a small open economy](../../src/pymetrix/howto/build-a-qpm-forecast.md)
 
 The list, by priority: the tasks most readers meet first, then those of one audience. Audiences: **new** (new to
 pymetrix and to econometrics software), **EViews** (experienced EViews users), **IRIS/Dynare** (MATLAB users of
@@ -61,6 +62,7 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 19 | Make a surveillance heatmap | forecasters, policy analysts | Data → Statistics → Surveillance heatmap… | written |
 | 20 | Evaluate early-warning signals of crises | financial stability analysts, forecasters | Forecast → Evaluate early-warning signals… | written |
 | 21 | Assess debt sustainability (the `pymetrix-fiscal` plugin) | fiscal and debt analysts | Fiscal → Debt profile… | written |
+| 22 | Build a QPM forecast for a small open economy | forecasters, IRIS/Dynare | Model → Template model… | written |
 
 Notes on the list:
 

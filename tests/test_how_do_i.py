@@ -151,7 +151,7 @@ ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estim
          "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program",
          "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives", "make-a-surveillance-heatmap",
          "evaluate-early-warning-signals",
-         "assess-debt-sustainability"]
+         "assess-debt-sustainability", "build-a-qpm-forecast"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -855,6 +855,39 @@ def test_assess_debt_sustainability(ran):
     assert "pip install -e packages/pymetrix-fiscal" in text and "not an IMF or World Bank product" in text
 
 
+def test_build_a_qpm_forecast(ran):
+    """The numbers the page quotes, from its code; the scenario's effect against the model's impulse response computed
+    on its own (tests/test_qpm.py checks the model against BKL's equations, an independent IRIS file and gap_model)."""
+    from pymetrix.views import sections
+
+    s = _ran(ran, "build-a-qpm-forecast")
+    text = _flat(PAGES["build-a-qpm-forecast"].text)
+    filtered, fc = s["filtered"], s["fc"]
+    end = filtered.frame.loc["2024Q4"]
+    assert (round(end["y_gap"], 2), round(end["z_gap"], 2)) == (1.90, -8.01)
+    assert "1.90 percent above potential" in text and "(z_gap -8.01)" in text and "# 1.90: output above potential" in text
+    np.testing.assert_allclose(filtered["obs_l_s_fitted"].loc["2000Q1":"2024Q4"], s["data"]["obs_l_s"], atol=1e-6)
+    path = fc.frame
+    assert round(path.loc["2025Q4", "y_gap"], 2) == 0.12 and path["y_gap"].loc["2027Q4"] < 0
+    assert (round(path["pi4"].max(), 2), str(path["pi4"].idxmax()), round(path.loc["2027Q4", "pi4"], 2)) == (2.62, "2025Q4", 2.01)
+    assert "(0.12 in 2025Q4)" in text and "peaks at 2.62 in 2025Q4 and is back at 2.01 by 2027Q4" in text
+    effect = s["effect"]
+    assert round(effect.loc["2025Q1", "rs"], 2) == 0.93 and round(effect.loc["2025Q1", "z_gap"], 2) == -0.42
+    assert (round(effect["y_gap"].min(), 2), str(effect["y_gap"].idxmin())) == (-0.20, "2025Q3")
+    assert (round(effect["pi4"].min(), 2), str(effect["pi4"].idxmin())) == (-0.10, "2026Q4")
+    assert "rs +0.93 in 2025Q1; y_gap -0.20 by 2025Q3; pi4 -0.10 by 2026Q4" in text
+    assert "0.93 points higher in 2025Q1" in text and "(z_gap -0.42)" in text and "by 0.20 at the trough, in 2025Q3" in text
+    irf = s["sol"].irf(12)
+    for v in ("y_gap", "pi4", "rs", "z_gap"):  # the scenario's effect is the impulse response, whatever the data
+        np.testing.assert_allclose(effect[v].to_numpy(float), irf.values[:, list(irf.responses).index(v), list(irf.shocks).index("e_rs")][:12],
+                                   atol=1e-10)
+    ss = s["qpm"].steady_state()
+    assert (ss["pi"], ss["rr"], ss["rs"], ss.growth["l_gdp"]) == pytest.approx((2.0, 2.7, 4.7, 0.75), abs=1e-9)
+    assert s["qpm_round"].data_end == "2024Q4" and list(s["qpm_round"].variables) == ["y_gap", "pi4", "rs", "z_gap"]
+    assert [t for t, _ in sections(s["qpm"])] == ["Equations", "Parameters", "Measurement", "Shocks"]
+    assert "Less the baseline" in [t for t, _ in sections(s["comparison"])]
+
+
 def test_nowcast_gdp(ran):
     """The block factor model against statsmodels' DynamicFactorMQ called directly on the same data and blocks, and
     the band against its own prediction interval."""
@@ -1032,7 +1065,7 @@ def _command(cls, fields: dict, sub: dict, session, folder: Path, text: str):
 
 def _same(key: str, obj, mine) -> None:
     """A result of the steps in the app equals the code's of the same name."""
-    from pymetrix import Dataset, DynareModel, FittedEquation, Model
+    from pymetrix import Dataset, DynareModel, FittedEquation, Model, Scenario
     from pymetrix.models.linear import LinearSolution
     from pymetrix.models.templates import Template
     from pymetrix.reconciliation import Reconciliation
@@ -1056,7 +1089,7 @@ def _same(key: str, obj, mine) -> None:
         pd.testing.assert_frame_equal(obj.solved().frame, mine.solved().frame, check_freq=False, rtol=1e-10)
     elif isinstance(obj, Reconciliation):
         pd.testing.assert_frame_equal(obj.series, mine.series, check_freq=False, rtol=1e-12)
-    elif isinstance(obj, (list, tuple, str, int, float, Model)):  # typed code's own objects
+    elif isinstance(obj, (list, tuple, str, int, float, Model, Scenario)):  # typed code's own objects
         assert repr(obj) == repr(mine), key
     elif isinstance(obj, (pd.DataFrame, pd.Series, pd.Index)):
         assert obj.equals(mine), key
