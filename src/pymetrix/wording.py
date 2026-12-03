@@ -1169,6 +1169,10 @@ CHOICE_LABELS["family"].update(_copula_names())
 CHOICE_LABELS["families"] = CHOICE_LABELS["family"]
 
 COMMAND_CHOICE_LABELS: dict[str, dict[str, dict[Any, str]]] = {
+    "DateBusinessCycles": {"method": {"auto": "automatic (monthly: Bry-Boschan; otherwise BBQ)", "bbq": "BBQ (Harding and Pagan)",
+                                      "bry_boschan": "Bry and Boschan (monthly)"},
+                           "detrend": {"none": "none (classical cycle)", "hp": "HP filter", "hamilton": "Hamilton filter",
+                                       "baxter_king": "Baxter-King", "christiano_fitzgerald": "Christiano-Fitzgerald"}},
     "EvaluateEarlyWarning": {"direction": {"auto": "automatic", "above": "high values signal", "below": "low values signal"},
                              "criterion": {"usefulness": "the policymaker's usefulness (Sarlin)", "youden": "the Youden index",
                                            "noise_to_signal": "the noise-to-signal ratio (KLR)"},

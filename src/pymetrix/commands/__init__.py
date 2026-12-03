@@ -52,6 +52,7 @@ from .data_edit import DropSeries, EditData, FreezeSeries, GenerateSeries, Renam
 # group and CCE; superior predictive ability and binary forecast scores
 from .inference import FitPanelMeanGroup, GregoryHansenTest, InstrumentTests, NonNestedTest, OmittedVariablesTest, QuantileProcessPlot
 from .forecast_evaluation import BinaryForecastScores, EvaluateEarlyWarning, SuperiorPredictiveAbility
+from .cycles import DateBusinessCycles  # business-cycle dating (Data → Statistics)
 from .registry import COMMANDS, Command, CommandInfo, FieldSpec, Widget, command, form_spec, option_string
 from .project import load_project, save_project
 from .session import CommandError, CommandRecord, Session
@@ -61,7 +62,7 @@ __all__ = [
     "FieldSpec", "FitEquation", "LoadData", "LoadExample", "OpenResult", "RunCode", "RunTest", "Session", "SolveModel", "CheckModel", "LoadTemplate", "StateSpaceForm", "KalmanFilter", "EstimateModel", "Calibrate", "Widget",
     "command", "form_spec", "option_string",
     "AddFactors", "ExportModel", "ImportEViewsStateSpace", "ImportFRBUS", "OptimalControlCommand", "ShockDecomposition",
-    "FitPanelMeanGroup", "GregoryHansenTest", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", "QuantileProcessPlot", "BinaryForecastScores", "EvaluateEarlyWarning",
+    "FitPanelMeanGroup", "GregoryHansenTest", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", "QuantileProcessPlot", "BinaryForecastScores", "EvaluateEarlyWarning", "DateBusinessCycles",
     "SuperiorPredictiveAbility", "FitTransferFunction", "GeneralToSpecific", "SaturateIndicators",
     "SpecificationSensitivity",
 ]

@@ -61,7 +61,8 @@ _GROUPS = {
     "figure": ("Figure", "SurveillanceHeatmap"),
     "report": ("Report", "ReportTemplate"),
     "test": ("TestResult", "JohansenResult", "RevisionAnalysis", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "ClassificationTable"),
-    "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice"),
+    "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice",
+              "CycleDating"),
 }
 CLASS_KINDS: dict[str, str] = {name: kind for kind, names in _GROUPS.items() for name in names}
 """Class name -> kind, for the classes named outright; a class takes the kind of the first of its classes (its own,

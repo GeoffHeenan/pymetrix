@@ -1675,6 +1675,7 @@ _KINDS = {
     "KMeansClusters": "K-means clusters",
     "KMeansChoice": "Number of clusters",
     "EarlyWarning": "Early-warning signals",
+    "CycleDating": "Business-cycle dating",
     "ROCAnalysis": "ROC analysis",
     "ThresholdChoice": "Signal threshold",
     "ClassificationTable": "Classification table",
