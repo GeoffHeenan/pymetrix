@@ -61,8 +61,10 @@ iris = read_iris("""
 assert abs(mod.solve().irf(8).values - iris.solve().irf(8).values).max() < 1e-12
 ```
 
-`read_mod` reads `.mod` files: the model, `steady_state_model`, `shocks`, `estimated_params`, `varobs` and the
-estimation options; `read_iris` reads `.model` files, with `!for`, `!substitutions`, `&x`, `!if` and `!dtrends`.
+- `read_mod` reads `.mod` files: the model, `steady_state_model`, `shocks`, `estimated_params`, `varobs` and the
+  estimation options
+- `read_iris` reads `.model` files, with `!for`, `!substitutions`, `&x`, `!if` and `!dtrends`
+
 Both give a template, so everything below works on them too. Pass a file path instead of the text.
 
 ## 3. Data, estimation and the posterior

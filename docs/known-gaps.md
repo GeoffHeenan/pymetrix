@@ -335,18 +335,25 @@ blocking you, say so: that is how priorities get set.
 
 ## Nowcasting
 
-Bridge equations, MIDAS and the mixed-frequency dynamic factor model each give a nowcast with a standard error, an
-interval and density scores against the outturn (`nowcast_density`); the factor model takes block structures and,
-optionally, each series' full history, period masks and an outlier rule (`mask=`, `outliers=`; bridge equations and
-MIDAS take masks too). `nowcast_backtest` scores nowcasts by release day, pseudo-real-time or, with ALFRED vintages
-(`read_vintages`, `vintages=`), in real time; `nowcast_tracking` follows a quarter's nowcast with each release's
-news, grouped by release with a `ReleaseCalendar`; `revision_analysis` describes a series' revisions;
-`apply_tcodes` applies FRED-MD transformation codes; a real-time backtest is scored against the latest data or a chosen
-release (`outturn=`); `nowcast_refresh` (`pymetrix-nowcast refresh`) runs the models
-headless and keeps a store of each day's nowcasts. `QuantileBridge` gives quantile nowcasts and growth at risk from
-monthly data (scored in backtests by pinball loss, CRPS and PITs), `TargetedPredictors` chooses indicators by Bai and
-Ng's thresholding, `weekly_to_monthly` brings weekly and daily series in as monthly means with a month-to-date
-indicator, and `MixedFrequencyBVAR` is a Schorfheide-Song mixed-frequency BVAR. What remains, most useful first (from
+- Bridge equations, MIDAS and the mixed-frequency dynamic factor model each give a nowcast with a standard error, an
+  interval and density scores against the outturn (`nowcast_density`); the factor model takes block structures and,
+  optionally, each series' full history, period masks and an outlier rule (`mask=`, `outliers=`; bridge equations
+  and MIDAS take masks too)
+- `nowcast_backtest` scores nowcasts by release day, pseudo-real-time or, with ALFRED vintages (`read_vintages`,
+  `vintages=`), in real time
+- `nowcast_tracking` follows a quarter's nowcast with each release's news, grouped by release with a
+  `ReleaseCalendar`
+- `revision_analysis` describes a series' revisions
+- `apply_tcodes` applies FRED-MD transformation codes
+- a real-time backtest is scored against the latest data or a chosen release (`outturn=`)
+- `nowcast_refresh` (`pymetrix-nowcast refresh`) runs the models headless and keeps a store of each day's nowcasts
+- `QuantileBridge` gives quantile nowcasts and growth at risk from monthly data (scored in backtests by pinball loss,
+  CRPS and PITs)
+- `TargetedPredictors` chooses indicators by Bai and Ng's thresholding
+- `weekly_to_monthly` brings weekly and daily series in as monthly means with a month-to-date indicator
+- `MixedFrequencyBVAR` is a Schorfheide-Song mixed-frequency BVAR
+
+What remains, most useful first (from
 an audit of the nowcasting workflow against central-bank practice):
 
 - **News for every model, and revisions by series.** `News` gives a single number for the impact of revised data

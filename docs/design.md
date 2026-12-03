@@ -10,7 +10,15 @@ A pure-Python package for estimating, simulating and solving economic models: th
 
 **Audience (clarified 11 October 2026):** an open-source alternative for the work commonly done in EViews and MATLAB/IRIS, for **professional** use (central banks, finance ministries, statistics offices, consultancies), **training** (courses for practitioners) and **academic** teaching and research. pymetrix is **standalone**: it does not depend on any one institution's data systems or models. Institutional data stores and model collections connect through plugins; none is built in. The repository is public, under the BSD-3-Clause licence.
 
-**In scope:** time-series, cross-section, panel and multi-dimensional data; single-equation, system and VAR estimation; state-space models; backward-looking macro models with scenarios; linear and nonlinear rational-expectations models; Bayesian estimation; a forms UI that writes reproducible scripts.
+**In scope:**
+
+- time-series, cross-section, panel and multi-dimensional data
+- single-equation, system and VAR estimation
+- state-space models
+- backward-looking macro models with scenarios
+- linear and nonlinear rational-expectations models
+- Bayesian estimation
+- a forms UI that writes reproducible scripts
 
 **Design principles**
 
@@ -618,7 +626,19 @@ This is the base for the next step, forward-looking models: their linear rationa
 
 ### Toolkit for your own estimators and solvers (built 11 October 2026)
 
-`pymetrix.toolkit` is the stable, documented set of building blocks pymetrix's own estimators use, part of the Extension API: `design` (formula and sample to `y`, `X`, names, rows used, weights, instruments, absorbed fixed effects, cluster groups), `arrays` (series or expressions as a matrix, evaluated on all the data before the span is cut), `least_squares`, `covariance` (classic, white, HAC, cluster), `sandwich` (for M- and ML estimators), `hessian`, `jacobian`, `gradient`, `fit_stats`, `result` (a `FittedEquation` with statistics and provenance), the Kalman filter and smoother, and the solver interface (`PeriodSystem`). An estimator is a frozen dataclass with `estimate(eq, data, ...)`; a solver has `solve_period(system)`; `toolkit.register` puts either in the dialogs. Worked examples: `examples/custom_estimator.py` (ridge regression) and `examples/custom_solver.py` (damped Newton), both passing the conformance kit.
+`pymetrix.toolkit` is the stable, documented set of building blocks pymetrix's own estimators use, part of the Extension API:
+
+- `design` (formula and sample to `y`, `X`, names, rows used, weights, instruments, absorbed fixed effects, cluster groups)
+- `arrays` (series or expressions as a matrix, evaluated on all the data before the span is cut)
+- `least_squares`
+- `covariance` (classic, white, HAC, cluster)
+- `sandwich` (for M- and ML estimators)
+- `hessian`, `jacobian`, `gradient`, `fit_stats`
+- `result` (a `FittedEquation` with statistics and provenance)
+- the Kalman filter and smoother
+- the solver interface (`PeriodSystem`)
+
+An estimator is a frozen dataclass with `estimate(eq, data, ...)`; a solver has `solve_period(system)`; `toolkit.register` puts either in the dialogs. Worked examples: `examples/custom_estimator.py` (ridge regression) and `examples/custom_solver.py` (damped Newton), both passing the conformance kit.
 
 NumPy, pandas and SciPy are in the session namespace as `np`, `pd` and `sp`; scripts get their import lines only when they use them. Arrays, DataFrames and Series made in code open as tables (matrix, vector, table, series, with their shape).
 
