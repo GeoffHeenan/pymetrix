@@ -72,7 +72,8 @@ NEXT_STEPS: dict[str, tuple[tuple[str, str, str, str], ...]] = {
     "StateSpaceSystem": (("Kalman filter…", "KalmanFilter", "system", "model"),),
     "Solution": (("Make a forecast round…", "MakeRound", "forecast", "forecast"),
                  ("Compare scenarios…", "CompareScenarios", "solutions", "model")),
-    "ForecastRound": (("Adjust round…", "AdjustRound", "round", "forecast"), ("Save round…", "SaveRound", "round", "forecast")),
+    "ForecastRound": (("Adjust round…", "AdjustRound", "round", "forecast"), ("Fan chart…", "MakeFanChart", "forecast", "forecast"),
+                      ("Save round…", "SaveRound", "round", "forecast")),
     # nowcasting and factors
     "FittedBridge": (("Combine nowcasts…", "CombineNowcasts", "models", "estimate"),),
     "FittedDynamicFactor": (("Combine nowcasts…", "CombineNowcasts", "models", "estimate"),),

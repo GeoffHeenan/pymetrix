@@ -1063,7 +1063,34 @@ add_topic("forecast-workflow", "The forecast workflow", """
           "Harvey, D., Leybourne, S. and Newbold, P. (1997). Testing the equality of prediction mean squared errors. International Journal of Forecasting 13(2), 281-291. doi:10.1016/s0169-2070(96)00719-4",
           "Britton, E., Fisher, P. and Whitley, J. (1998). The Inflation Report projections: understanding the fan chart. Bank of England Quarterly Bulletin.",
           "Croushore, D. and Stark, T. (2001). A real-time data set for macroeconomists. Journal of Econometrics 105(1), 111-130. doi:10.1016/s0304-4076(01)00072-0"),
-          ("var", "bayesian-var", "model-solution"))
+          ("var", "bayesian-var", "model-solution", "fan-charts"))
+add_topic("fan-charts", "Fan charts and the balance of risks", """
+    A central bank's fan chart says more than its central projection: how uncertain it is, and on which side the
+    risks lie. The Bank of England's (and the Riksbank's and Norges Bank's) is built from a two-piece normal in each
+    period: the left half of a normal with standard deviation sigma1 joined at the mode to the right half of one with
+    sigma2. The mode is the projection, the single most likely value. When sigma2 exceeds sigma1 more probability lies
+    above the mode than below it (it is sigma2 / (sigma1 + sigma2)): the risks are to the upside, and the mean, mu +
+    sqrt(2 / pi) (sigma2 - sigma1), lies above the mode. Everything about the distribution is in closed form: the
+    density, the distribution function, the quantiles, the variance (1 - 2 / pi) (sigma2 - sigma1)^2 + sigma1 sigma2.
+
+    The Bank states each period's distribution by three numbers: the mode, the uncertainty sigma (the standard
+    deviation there would be without skew; sigma1 = sigma / sqrt(1 + gamma) and sigma2 = sigma / sqrt(1 - gamma)) and
+    the skew, the balance of risks, which it reports as the mean less the mode. fan_chart takes a forecast path as the
+    modes, the uncertainty given or from past forecast errors (a backtest's root mean squared error at each horizon,
+    as the Bank starts from its own record), and the skew as judgement, period by period; skew_measure="gamma" takes
+    gamma instead.
+
+    The chart has nine bands of 10%, the darkest holding the mode and 90% in all. As the Bank draws them, each band is
+    the narrowest interval with its probability: its two ends have the same density, so under skew the tails outside
+    it are unequal. Bands between equal-tailed quantiles (bands="equal-tailed") have the same probability in each tail
+    instead, as fans made from percentiles do; the two agree without skew. The probabilities of being above or below a
+    level (inflation above 3%) come from the distribution function, and the density of each period can be scored
+    against what happened: the log score, the probability integral transform and the CRPS, all in closed form.
+    """, ("Britton, E., Fisher, P. and Whitley, J. (1998). The Inflation Report projections: understanding the fan chart. Bank of England Quarterly Bulletin.",
+          "John, S. (1982). The three-parameter two-piece normal family of distributions and its fitting. Communications in Statistics - Theory and Methods 11(8), 879-885.",
+          "Wallis, K. F. (1999). Asymmetric density forecasts of inflation and the Bank of England's fan chart. National Institute Economic Review 167, 106-112.",
+          "Wallis, K. F. (2004). An assessment of Bank of England and National Institute inflation forecast uncertainties. National Institute Economic Review 189, 64-71."),
+          ("forecast-workflow", "growth-at-risk"))
 add_topic("reports", "Reports", """
     A report collects results for others to read: headings and text, tables and
     figures, in Excel, Word or HTML. Each result adds the tables and graph its window

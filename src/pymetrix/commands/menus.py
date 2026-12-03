@@ -90,7 +90,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
     ],
     "Forecast": [  # a forecast from an estimated model first, then forecast rounds, then the evaluation of forecasts
         "Forecast", "ConditionalForecast", SEPARATOR,
-        "MakeRound", "AdjustRound", "SaveRound", "CompareRounds", SEPARATOR,
+        "MakeRound", "AdjustRound", "MakeFanChart", "SaveRound", "CompareRounds", SEPARATOR,
         "RunBacktest", "CombineForecasts", "CompareBacktests", "CompareManyForecasts", "SuperiorPredictiveAbility", "BinaryForecastScores",
         "EvaluateEarlyWarning",
     ],

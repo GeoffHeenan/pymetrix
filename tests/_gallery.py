@@ -503,6 +503,9 @@ BUILDERS: dict[str, Callable[[], Any]] = {
                                                                      rotation="promax").fit(__import__("pymetrix").Dataset.example("mroz")),
     "RollingFit": lambda: __import__("pymetrix").Equation("c ~ y").fit_rolling(_macro(), 40),
     "Backtest": lambda: __import__("pymetrix").backtest(__import__("pymetrix").Equation("c ~ y").fit(_macro()), _macro(), ("2018Q1", "2021Q4"), horizon=2),
+    "FanChart": lambda: __import__("pymetrix").fan_chart(
+        __import__("pymetrix").VAR(["c", "y"], lags=2).fit(_macro()).forecast(_macro(), ("2025Q1", "2026Q4")), "y",
+        uncertainty=[0.5 + 0.1 * h for h in range(8)], skew=0.2, thresholds=[600.0], data=_macro()),
     "QuantileProcess": lambda: __import__("pymetrix").quantile_process(__import__("pymetrix").Equation("c ~ y"), _macro()),
     "FittedMIDAS": lambda: (lambda mq: __import__("pymetrix").MIDAS("gy ~ pmi", lags=3).fit(mq[1], mq[0]))(_monthly_quarterly()),
     "FittedBridge": lambda: (lambda mq: __import__("pymetrix").Bridge("gy ~ gr + pmi").fit(mq[1], mq[0]))(_monthly_quarterly()),

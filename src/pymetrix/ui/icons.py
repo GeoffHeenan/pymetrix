@@ -57,7 +57,7 @@ _GROUPS = {
               "Calibration", "MonteCarloResult",
               "HASteadyState", "HALinear", "HADecomposition", "HATransition",  # the heterogeneous-agent plugin's (pymetrix-ha)
               "DebtPath", "StressTestResult"),  # the fiscal plugin's (pymetrix-fiscal)
-    "forecast": ("Forecast", "ForecastRound", "Backtest", "ForecastStore", "Nowcast", "ComponentNowcast"),
+    "forecast": ("Forecast", "ForecastRound", "Backtest", "ForecastStore", "FanChart", "Nowcast", "ComponentNowcast"),
     "figure": ("Figure", "SurveillanceHeatmap"),
     "report": ("Report", "ReportTemplate"),
     "test": ("TestResult", "JohansenResult", "RevisionAnalysis", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "ClassificationTable"),
