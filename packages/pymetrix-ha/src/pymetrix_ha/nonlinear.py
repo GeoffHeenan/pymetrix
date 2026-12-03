@@ -11,7 +11,7 @@ import pandas as pd
 
 from pymetrix.data import Dataset
 from pymetrix.errors import SpecificationError
-from pymetrix.models.solution import Solution
+from pymetrix import Solution
 from pymetrix.output import Table
 
 from . import _provenance

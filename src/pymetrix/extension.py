@@ -1,4 +1,4 @@
-"""The extension API (1.12): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
+"""The extension API (1.13): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
 
 A plugin registers its calls, dialogs, results' views, help, report templates, example datasets, workspace, menu and
 panels through this module alone, so pymetrix can change its internals without breaking plugins:
@@ -64,6 +64,15 @@ too: ``Translation``, ``TranslationReport``, ``TranslationOutcome``, ``Translati
 
     from pymetrix.translation import Outcome, Source, Step, Translation, render, report_rows
     register("panels", AppPanel("R translation", translation_panel(TranslationPanelSpec("R", ...)), area="bottom"))
+
+1.13 makes public what the first-party plugins used from pymetrix's inside: ``capture`` (a block's warnings, for a
+result's provenance) and ``blas_threads`` (BLAS limited as ``set_blas_threads`` says, around a solve); ``require``
+(an optional library, or an ImportError saying how to install it); ``register_reader`` (a file extension or address
+scheme read by the plugin, for Load data) and ``sniff_data_file`` (the period and unit columns Load data would guess);
+``eviews_functions`` (the EViews functions a series' formula translates); ``view_sections`` (a result's views, the
+plugins' included), ``json_schema`` (a settings or command class's JSON Schema) and ``menu_label`` (a dialog's own
+label); and the stable module ``pymetrix.disclosure``, what a project may tell an AI assistant in each mode, so every
+assistant sends the same.
 """
 
 from __future__ import annotations
@@ -75,7 +84,7 @@ from typing import Any
 # the stable modules a plugin may import from, besides this one (their public names: none starting with "_")
 STABLE = ("pymetrix", "pymetrix.extension", "pymetrix.errors", "pymetrix.data", "pymetrix.output", "pymetrix.figures",
           "pymetrix.estimation", "pymetrix.statespace", "pymetrix.metadata", "pymetrix.commands",
-          "pymetrix.translation")  # pymetrix.translation: 1.11
+          "pymetrix.translation", "pymetrix.disclosure")  # pymetrix.translation: 1.11; pymetrix.disclosure: 1.13
 
 # what plugins need from pymetrix's inside, under public names: name -> (module, attribute), loaded on first use
 _PUBLIC = {
@@ -135,6 +144,16 @@ _PUBLIC = {
     "renamed_call": ("pymetrix._api", "renamed_call"),  # renamed_call("prefix:name", 1, old="new"): a call's migration
     "renamed_fields": ("pymetrix.commands.registry", "renamed_fields"),  # renamed_fields("prefix:dialog", 1, old="new")
     "complement": ("pymetrix._api", "complement"),  # 1 - x (a coverage as a size, and back), for a converting rename
+    # 1.13: what the first-party plugins took from pymetrix's inside, under public names (tests/test_plugin_imports.py)
+    "capture": ("pymetrix._capture", "capture"),  # with capture() as caught: a block's warnings recorded, then re-issued
+    "blas_threads": ("pymetrix.threads", "blas_threads"),  # with blas_threads(): BLAS limited as set_blas_threads says
+    "require": ("pymetrix.adapters", "require"),  # an optional library imported, or an ImportError saying how to install it
+    "register_reader": ("pymetrix.io.registry", "register_reader"),  # register_reader(".ext" or "scheme", read[, connector])
+    "sniff_data_file": ("pymetrix.io.registry", "sniff"),  # a data file's period and unit columns, as Load data guesses them
+    "eviews_functions": ("pymetrix.models.eviews", "FUNCTIONS"),  # the EViews functions a series' formula translates: name -> (signature, meaning)
+    "view_sections": ("pymetrix.views", "view_sections"),  # a result's views as [(title, Table or Figure)], plugins' views included
+    "json_schema": ("pymetrix.schema", "json_schema"),  # the JSON Schema of a settings or command class, or a function's arguments
+    "menu_label": ("pymetrix.wording", "menu_label"),  # a dialog's own label from its menu path ("Model/Solve..." -> "Solve...")
 }
 
 __all__ = ["STABLE", "AppInterface", "AppPanel", "ExampleDataset", "MenuLayout", "ReportNote", "Workspace", *_PUBLIC]

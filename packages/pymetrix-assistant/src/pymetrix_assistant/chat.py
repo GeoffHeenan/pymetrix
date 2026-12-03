@@ -202,7 +202,7 @@ def list_commands(menu: str = "") -> str:
 
 def describe_command(name: str) -> str:
     from pymetrix.commands import form_spec
-    from pymetrix.schema import json_schema
+    from pymetrix.extension import json_schema
 
     info = _info(name)
     rows = []
@@ -364,7 +364,7 @@ def show_text(obj_name: str, obj: Any, section: str = "", max_rows: int = 40, ke
     from dataclasses import replace
 
     from pymetrix.output import Table
-    from pymetrix.views import view_sections
+    from pymetrix.extension import view_sections
 
     try:
         sections = view_sections(obj)

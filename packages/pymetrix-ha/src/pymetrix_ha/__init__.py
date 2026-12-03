@@ -31,6 +31,7 @@ from ._version import __version__
 PLUGIN = PluginInfo(
     name="pymetrix-ha",
     version=__version__,
+    api="1.13",  # the oldest it works with: capture and blas_threads (1.13)
     license="BSD-3-Clause",
     maintainer="Geoffrey Heenan",
     description="Heterogeneous-agent macro models by the sequence-space Jacobian method (sequence-jacobian): steady "

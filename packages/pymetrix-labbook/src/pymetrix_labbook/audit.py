@@ -168,7 +168,7 @@ class AuditTools:
 
 def build_audit_server(path: str | Path) -> Any:
     """The read-only MCP server over the project at ``path``."""
-    from pymetrix.adapters import require
+    from pymetrix.extension import require
 
     from ._version import __version__
 
