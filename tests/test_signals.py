@@ -399,3 +399,33 @@ def test_the_views_and_figures():
     assert len(ew.roc_plot().panels[0].layers) == 5  # the diagonal, two curves and their thresholds
     for obj in (ew, ew.rocs["dsr"], ew.thresholds["dsr"], ew.classification()):
         assert obj.summary().rows and isinstance(obj.to_frame(), pd.DataFrame) and repr(obj)
+
+
+def test_the_dialog_records_and_replays_the_call():
+    from pymetrix.commands import COMMANDS, EvaluateEarlyWarning, Session
+    from pymetrix.commands.menus import menu_order
+
+    def start():
+        s = Session()
+        s.objects["panel"] = Dataset.example("crisis_panel")
+        return s
+
+    s = start()
+    s.run(EvaluateEarlyWarning("credit_gap, dsr, reserves", "crisis", data="panel", post=4, mu=0.9, below="reserves", name="ew"))
+    assert s.history[-1].code == ("ew = early_warning(panel, ['credit_gap', 'dsr', 'reserves'], 'crisis', post=4, "
+                                  "direction={'credit_gap': 'auto', 'dsr': 'auto', 'reserves': 'below'}, mu=0.9)")
+    direct = sg.early_warning(s["panel"], ["credit_gap", "dsr", "reserves"], "crisis", post=4, mu=0.9, direction={"reserves": "below"})
+    pd.testing.assert_frame_equal(s["ew"].ranking, direct.ranking)
+    s.run(EvaluateEarlyWarning("credit_gap, dsr", "crisis", data="panel", method="bootstrap", resample="cluster", draws=200, seed=2,
+                               criterion="noise_to_signal", min_signals=0.05, name="boot"))
+    assert "resample='cluster'" in s.history[-1].code and "min_signals=0.05" in s.history[-1].code
+    assert s["boot"].provenance.seed == 2 and s["boot"].thresholds["dsr"].min_signals == 63  # 5% of 1244 (no post-event periods left out), rounded up
+    ns = {**s.initial, "panel": Dataset.example("crisis_panel")}
+    exec(s.script(), ns)  # noqa: S102 - the recorded script replays
+    pd.testing.assert_frame_equal(ns["ew"].ranking, s["ew"].ranking)
+    pd.testing.assert_frame_equal(ns["boot"].ranking, s["boot"].ranking)
+    assert EvaluateEarlyWarning("credit_gap", "nothing", data="panel").validate(s)
+    assert EvaluateEarlyWarning("crisis", "crisis", data="panel").validate(s)
+    assert EvaluateEarlyWarning("dsr", "crisis", data="panel", below="reserves").validate(s)
+    places = {info.cls.__name__: path for info, path in menu_order(list(COMMANDS.values()))}
+    assert places["EvaluateEarlyWarning"] == "Forecast → Evaluate early-warning signals…"
