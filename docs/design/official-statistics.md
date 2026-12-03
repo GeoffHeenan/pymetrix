@@ -3,7 +3,9 @@
 > **Status (3 December 2026).** A scoping note for the owner to approve or change. Nothing is built. It depends on
 > the core series operations being added on `feature/index-ops` (rebasing, splicing, chain-linking, the Laspeyres,
 > Paasche, Fisher and Törnqvist formulas, contributions to growth, deflating), which were not on `origin` when this
-> note was written; section 3 says what the plugin needs from that work.
+> note was written; section 3 says what the plugin needs from that work. The facts in sections 1 and 2 were re-checked
+> the same day against the primary documents where they could be reached (the CPI and QNA manuals, CRAN, the
+> τ-ARGUS and JDemetra+ repositories); what still could not be is listed at the end of section 2.1.
 
 Design note, 3 December 2026 · pymetrix 0.1.0a23 at `main` e5d38d7 · extension API 1.12 · a proposal · builds on
 the owner's decision that new domain toolkits start as plugins ([plugin-split.md](plugin-split.md)), the extension
@@ -31,6 +33,8 @@ And which parts should it build, which should it wrap, and which should it leave
   imputation of missing prices, and contributions to inflation. It is validated on the numerical examples of the
   ILO/IMF *CPI Manual: Concepts and Methods* (2020), chapter 8. It is the most common recurring task in the offices
   pymetrix is aimed at, the method is codified, and no Python tool does it as a compilation workflow (section 2.3).
+  The Manual's chapter 8 and 9 tables (elementary indices, missing prices, aggregation, price-updating, linking,
+  decomposition of index changes) are the phase's test set.
 - **Then quarterly national accounts** (phase 2): a compilation workflow that strings together what core already
   has (benchmarking, reconciliation, seasonal adjustment, vintages) with chain-linking by annual overlap, direct and
   indirect seasonal adjustment of aggregates, flash estimates and revision triangles. Most of the numerics exist;
@@ -41,22 +45,27 @@ And which parts should it build, which should it wrap, and which should it leave
   writes none (section 1.6).
 - **Build the compilation logic; wrap or check against mature tools.** The index-number logic is small and must
   carry pymetrix's provenance cell by cell, so it is native. The R packages that do it (IndexNumR, PriceIndices,
-  piar, tempdisagg, survey) are GPL or R-only and serve as recorded test oracles, not dependencies; piar is MIT and
-  its results are the closest check on the aggregation structure (section 2.4).
+  piar, tempdisagg, survey) are GPL and R-only and serve as recorded test oracles, not dependencies. piar's design
+  is the closest to the one proposed; it moved from MIT to GPL (≥ 3) in 0.11.0 (October 2026), so it is an oracle,
+  not a source of code (section 2.4).
 - **Confidential microdata stay out of provenance.** Results record which prices, weights and formulas were used,
   and which cells were imputed, by count and identifier of the elementary aggregate, never by the price values or
   the outlet (section 3.6).
 
 ## Conventions in this note
 
-- **Verified** means checked for this note, on the date above, against the source named in the References (a
-  publisher's page, PyPI's metadata, or a package's own page as returned by a web search).
-- *(verify)* marks a fact that could not be checked: the sites of the IMF, ILO, UNECE and CRAN could not be reached
-  from the environment this note was written in, so chapter-level details of the manuals, and the R packages'
-  licences, come from search results that quote them. Each must be checked against the document before a test or a
-  help topic relies on it.
+- **Verified** means checked for this note, on the date above, against the primary source named: the document
+  itself (with page and table), CRAN's package page, PyPI's metadata, or the licence file in the project's
+  repository. "As quoted" means a search result quoting the source, where the source itself could not be reached.
+- *(verify)* marks a fact that could not be checked against its primary source. Eurostat's site, EUR-Lex and
+  unstats.un.org could not be reached from the environment this note was written in, so the HICP manual, the UN SUT
+  handbook and the Eurostat SUT manual are known only from their catalogue pages and quotes. Each such fact must be
+  checked before a test or a help topic relies on it.
 - **Inferred** marks a judgement of this note, not a fact.
 - No DOI is typed from memory (CONTRIBUTING.md); the one given (GRAS) was returned by RePEc's page.
+- CPI Manual references are to the 2020 edition's printed page numbers, which are the same in the IMF copy (PDF of
+  10 December 2020) and the ILO copy (PDF of 19 November 2020); the index values in chapter 8's tables are identical
+  in the two.
 
 ## 1. Who it is for, and the workflows
 
@@ -76,41 +85,63 @@ indices** and the all-items index.
 - **Elementary aggregates.** Carli (the arithmetic mean of price relatives), Dutot (the ratio of arithmetic mean
   prices) and Jevons (the geometric mean of price relatives, equal to the ratio of geometric mean prices). Their
   properties decide which to use (*CPI Manual 2020*, chapter 8; *Theory* 2025):
-  - Carli fails the time-reversal test and has an upward bias; **chained Carli is discouraged** (verified: quoted
-    from chapter 8 in search results).
-  - Dutot fails the commensurability (units of measurement) test, so it suits only homogeneous products
-    (verified as quoted: "The Dutot index fails this test ... but the Carli and Jevons indices satisfy the test").
-  - Jevons satisfies both and is transitive, so direct and chained Jevons agree; it is "increasingly used"
-    (verified as quoted). The Manual's price-bounce example: each direct index and the chained Dutot and Jevons show
-    10 per cent, the chained Carli 29 per cent (verified as quoted; which chapter, *(verify)*).
-  - Where weights exist within an aggregate, the weighted forms are the Laspeyres and the geometric Laspeyres
-    (verified as quoted from chapter 1).
+  - Carli fails the time-reversal test and has an upward bias; **chained Carli is discouraged**.
+  - Dutot fails the commensurability (units of measurement) test, so it suits only homogeneous products.
+  - Jevons satisfies both and is transitive, so direct and chained Jevons agree, and it is the formula "increasingly
+    used".
+  - The 2020 Manual's illustration (Tables 8.1 to 8.3, p. 178, seven varieties over a base month and January to
+    July; paragraphs 8.20 to 8.25, p. 179): between April and May the same prices are switched between varieties
+    ("price bouncing"); the Carli rises while Dutot and Jevons do not. In June every price is 10 per cent above the
+    base and the chained Carli shows 117.4; in July every price is back at the base and the chained Carli shows
+    106.7 (Table 8.3). The 29 per cent figure often quoted is the *2004* Manual's example (four products; Table 9.1,
+    p. 156, and paragraph 1.266, p. 31, of *Theory and Practice*), not the 2020 one.
+  - Where weights exist within an aggregate, the weighted forms are the Laspeyres and the geometric Laspeyres; Table
+    8.9 (p. 189) is a weighted elementary index.
   - The HICP's rules on elementary formulas (whether Carli is excluded) are in the HICP Methodological Manual 2024
-    and the implementing regulation *(verify the wording)*.
+    and the implementing regulation *(verify: neither could be reached)*. The 2020 CPI Manual's appendix on the HICP
+    (Appendix 1, pp. 343–345) says only that elementary indices may be unweighted or weighted, that the HICP is a
+    Laspeyres-type index chain-linked annually through December, and that its index reference period is 2015; it
+    states no rule on Carli.
 - **Weights and reference periods.** Three periods matter and are routinely confused: the **weight reference
   period** *b* (the year of the household budget survey), the **price reference period** 0 (where the index is
   linked, often December or January), and the **index reference period** (where it equals 100). A Lowe index uses
   quantities of *b* valued at prices of 0, which means **price-updating** the expenditure shares of *b* by the price
   change from *b* to 0; a Young index uses the shares of *b* as they are. Both are in practice; the office must say
-  which, and the result must record it.
+  which, and the result must record it. The Manual's chapter 9, "Updating CPI weights and linking new to previous
+  CPI series", works this through: Table 9.2 (p. 204) price-updates weights from the weight reference period, and
+  Tables 9.3 and 9.4 (pp. 206–207) compile the updated CPI with the same and with a new price reference period.
 - **Re-weighting and linking.** New weights each year or every few years; the new series is linked to the old at a
   link month (one-month overlap; or December-to-December annual chain-linking). The link month, and the index
-  reference period, are recorded so the series can be rebuilt.
+  reference period, are recorded so the series can be rebuilt. Chapter 9's Tables 9.1 (a chain index, p. 199),
+  9.5 to 9.8 (linking by a single-period overlap, to a previous annual average, to an old index reference period, and
+  by an annual overlap, pp. 209–213), 9.9 (partial weight updates at the COICOP class level, p. 214), 9.10 (chained
+  linking factors, p. 216) and 9.11 (decomposition of index changes, p. 218) are the linking and contributions
+  examples; chapter 8's Tables 8.10 and 8.11 (p. 197) aggregate elementary indices, the second across locations.
 - **Missing prices and imputation.** Temporarily missing prices (seasonal items out of season, a stock-out) are
   imputed, usually by the change in the other prices of the same aggregate (*class-mean* imputation) or of a
-  higher one; carrying the last price forward is discouraged in the Manual *(verify the wording)*. Permanently
+  higher one. Carrying the last price forward "is not recommended, except in the case of fixed or regulated prices"
+  because it "biases the resulting index toward zero change" (paragraph 8.56, p. 183; in the same words, paragraph
+  6.61, p. 129, "should be avoided and is acceptable only in the case of fixed or regulated prices"; and p. 16).
+  Tables 8.4A to 8.5B (pp. 184–185) show the elementary indices with a missing price excluded and imputed; Tables
+  6.3 and 6.4 (pp. 127–128) show imputation. Permanently
   missing products are replaced; the replacement's price is linked in by one of the quality-adjustment methods.
-  Chapter 6 of the 2020 Manual is "Temporarily and permanently missing prices and quality change" (verified, table of
-  contents as quoted).
+  Chapter 6 of the 2020 Manual is "Temporarily and Permanently Missing Prices and Quality Change" (verified).
 - **Quality adjustment.** Implicit methods (overlap, bridged overlap, class-mean imputation, link-to-show-no-change)
   and explicit ones (option costs, quantity adjustment, **hedonic** regression). Hedonic adjustment is an ordinary
   regression of log price on characteristics: pymetrix fits it today (`fit`), and the plugin applies its
-  coefficients to the replaced product.
+  coefficients to the replaced product. Chapter 6 has the worked cases: overlap (Tables 6.1, 6.5B, 6.6, pp.
+  123–135), link-to-show-no-change (Table 6.6A, p. 135), quantity adjustment (Table 6.7, p. 137) and hedonic
+  regression and imputation (Tables 6.8 to 6.10B, pp. 141–144); chapter 8's Tables 8.6 to 8.8 (pp. 187–188) replace
+  varieties with and without overlapping prices.
 - **Seasonal items.** Products in the basket for only part of the year: fixed weights with imputation out of season,
   or variable weights within a fixed group weight. The Manual and the HICP manual each give methods; the plugin
-  should support the two common ones, not all.
+  should support the two common ones, not all. The 2020 Manual's chapter 11 works an example with imputed prices
+  for out-of-season items (Tables 11.1 and 11.2, p. 238).
 - **PPI.** The same two-stage structure, with output weights by industry (ISIC) and product (CPC); the PPI Manual is
-  older (2004) *(verify whether an update is under way)*. The design covers it by keeping the classification and
+  older (2004). Whether an update is under way could not be confirmed: the IMF's page for the CPI Manual update
+  says nothing about the PPI, and the Technical Expert Group on the PPI that search results name is the one that
+  produced the 2004 Manual *(verify with the Inter-Secretariat Working Group's latest report to the UN Statistical
+  Commission)*. The design covers it by keeping the classification and
   weights general; PPI-specific practice (transfer prices, contract prices) is out of scope.
 
 **What exists in pymetrix:** none of the elementary or aggregation logic; `Variable.base_period`, `Measure.INDEX`
@@ -122,12 +153,12 @@ and the higher-level formulas come with `feature/index-ops`.
 
 | Step | QNA Manual 2017 | In pymetrix now |
 | --- | --- | --- |
-| Benchmarking quarterly indicators to annual totals | ch. 6, "Benchmarking and reconciliation" (verified as titled) | `TemporalDisaggregation`: Chow-Lin (ML and min-RSS), Fernández, Litterman, Denton-Cholette proportional and additive, in first or seasonal differences; exact or soft constraints; any aggregation matrix (calendar and fiscal years); extrapolation past the last year (`src/pymetrix/disaggregation.py`); Data → Temporal disaggregation... |
+| Benchmarking quarterly indicators to annual totals | ch. 6, "Benchmarking and Reconciliation" (verified); Example 6.2, the proportional Denton method, p. 96 | `TemporalDisaggregation`: Chow-Lin (ML and min-RSS), Fernández, Litterman, Denton-Cholette proportional and additive, in first or seasonal differences; exact or soft constraints; any aggregation matrix (calendar and fiscal years); extrapolation past the last year (`src/pymetrix/disaggregation.py`); Data → Temporal disaggregation... |
 | Reconciling components with a total | ch. 6 | `reconcile`: multivariate Denton (Di Fonzo and Marini 2011), least-squares balancing (Stone, Champernowne and Meade 1942), weighted; fixed components; contradictions reported (`reconciliation.py`); Data → Reconcile components... |
-| Seasonal adjustment | ch. 7, "Seasonal adjustment" (verified as titled) | classical and STL in core (`seasonal.py`); X-13ARIMA-SEATS and TRAMO-SEATS (JDemetra+) in `pymetrix-seasonal`; calendar regressors (trading days, Easter, leap year). **No direct-against-indirect adjustment of aggregates**, and no check of residual seasonality in an indirectly adjusted total |
-| Price and volume measures, chain-linking | ch. 8; annual overlap is its Example 8.6, and quarterly Fisher indices are linked by quarterly overlap (verified as quoted; the example's number *(verify)*) | coming with `feature/index-ops` |
-| Early (flash) estimates | ch. 10, "Early estimates of quarterly GDP" (verified as titled in search results) | the nowcasting tools (bridge equations, dynamic factor models, MIDAS, `nowcast_*`), built for central-bank use; not organised as a flash-estimate production step |
-| Revisions | ch. 12, revision policy and analysis: quarterly and annual revision cycles (verified as quoted) | `VintageTable` (from ALFRED or from the office's own datasets, `VintageTable.from_datasets`), `triangle()`, `first_release()`, `revisions()`; `revision_analysis` (Mankiw-Shapiro news and noise, Aruoba); `ReleaseCalendar` |
+| Seasonal adjustment | ch. 7, "Seasonal Adjustment" (verified); direct against indirect adjustment discussed, with no worked example | classical and STL in core (`seasonal.py`); X-13ARIMA-SEATS and TRAMO-SEATS (JDemetra+) in `pymetrix-seasonal`; calendar regressors (trading days, Easter, leap year). **No direct-against-indirect adjustment of aggregates**, and no check of residual seasonality in an indirectly adjusted total |
+| Price and volume measures, chain-linking | ch. 8, "Price and Volume Measures" (verified): Examples 8.2 to 8.4 (Laspeyres-type and Fisher volume measures), 8.6 (annual overlap, pp. 187–188), 8.7 (one-quarter overlap), 8.8 (chain-linking and benchmarking quarterly Fisher indices), 8.9 (contributions to percent change) | coming with `feature/index-ops` |
+| Early (flash) estimates | ch. 10, "Early Estimates of Quarterly GDP" (verified) | the nowcasting tools (bridge equations, dynamic factor models, MIDAS, `nowcast_*`), built for central-bank use; not organised as a flash-estimate production step |
+| Revisions | ch. 12, "Revisions" (verified): Box 12.1, a compilation and revision schedule; Example 12.1, a real-time database or revisions triangle (paragraph 12.33) | `VintageTable` (from ALFRED or from the office's own datasets, `VintageTable.from_datasets`), `triangle()`, `first_release()`, `revisions()`; `revision_analysis` (Mankiw-Shapiro news and noise, Aruoba); `ReleaseCalendar` |
 
 The gap is not the numerics but the **workflow**: a compilation round that takes this quarter's indicators, the
 annual benchmarks and last quarter's published vintage, runs the agreed steps in order, and produces this quarter's
@@ -171,8 +202,10 @@ result.
 ### 1.6 Disclosure control and SDMX output (later, optional)
 
 - **Statistical disclosure control** of published tables: primary suppression (threshold, dominance rules such as
-  *(n, k)* and p%), secondary suppression, and controlled rounding. τ-ARGUS and the R packages sdcTable (GPL-2 or
-  GPL-3, verified as listed on CRAN) and sdcMicro (GPL-2, verified as listed) do this; τ-ARGUS's licence *(verify)*.
+  *(n, k)* and p%), secondary suppression, and controlled rounding. τ-ARGUS (EUPL-1.2, verified from the licence
+  file of its repository, sdcTools/tauargus; the repository ships Windows binaries and optional bindings to
+  commercial solvers) and the R packages sdcTable (0.34.1, GPL-2 or GPL-3) and sdcMicro (5.8.2, GPL-2; both verified
+  on CRAN) do this.
   The plugin should mark which cells would fail a rule and leave suppression patterns to those tools at first.
   Note that `pymetrix.disclosure` is a different thing: what a project may tell an AI assistant.
 - **SDMX.** Core *reads* SDMX: `sdmx://` addresses through `pymetrix.ext.connectors` (SDMX-CSV and SDMX-ML
@@ -190,15 +223,30 @@ result.
 
 | Standard | Verified | Worked examples usable as tests |
 | --- | --- | --- |
-| ILO/IMF/OECD/Eurostat/UNECE/World Bank, *Consumer Price Index Manual: Concepts and Methods* (2020) | the publication, its date (ILO lists the PDF on 19 November 2020), its hosts (IMF, ILO, UNECE), chapters 1 to 6 by title, chapter 8 "Calculating consumer price indices in practice" | chapter 8's elementary-index examples (Carli, Dutot, Jevons, direct and chained, on simulated prices for a few products in one aggregate). **The two published copies differ:** search results quote a March Dutot of 104.8 from the IMF eLibrary chapter and 108.1 from the IMF-hosted chapter PDF, with the Jevons 106.4 in both. The tests must name the copy and page they use, and the discrepancy should be reported to the Manual's editors. Higher-level aggregation, price-updating and linking examples: *(verify table numbers)* |
+| ILO/IMF/OECD/Eurostat/UNECE/World Bank, *Consumer Price Index Manual: Concepts and Methods* (2020) | the document (IMF and ILO copies, 509 pages, read in full); chapters 1 "Introduction, Overview, and Basic Steps", 2 "Uses, Concepts, Scope, and Classifications", 3 "Expenditure Weights and Their Sources", 4 "Sampling", 5 "Price Collection and Validation", 6 "Temporarily and Permanently Missing Prices and Quality Change", 7 "Maintaining the Sample", 8 "Calculating Consumer Price Indices in Practice", 9 "Updating CPI Weights and Linking New to Previous CPI Series", 10 "Scanner Data", 11 "Selected Special Cases" | ch. 8: Tables 8.1–8.3 (Jevons, Dutot, Carli, direct and chained, complete prices, p. 178), 8.4A–8.5B (missing and imputed prices, pp. 184–185), 8.6–8.8 (replacements, pp. 187–188), 8.9 (weighted elementary index, p. 189), 8.10–8.11 (aggregation, p. 197). ch. 9: Tables 9.1–9.11 (chain index, price-updating, linking, partial weight updates, decomposition of index changes, pp. 199–218). ch. 6: imputation and quality adjustment, Tables 6.1–6.13 (pp. 123–153). ch. 10: chain drift (Table 10.1, p. 228) and splicing (Table 10.2, p. 231). ch. 11: seasonal items (Tables 11.1–11.2, p. 238). **No discrepancy between copies:** see below |
 | *Consumer Price Index Manual: Theory* (2025) | released 30 June 2025; ISBN 9781513559605; the companion to the 2020 volume (verified, IMF bookstore and IMF page) | the axiomatic tests as property tests (time reversal, transitivity, commensurability, proportionality) on random prices, which need no published numbers |
-| *Consumer Price Index Manual: Theory and Practice* (2004) | its chapter 9, "Calculating consumer price indices in practice", has Table 9.1 (Carli, Dutot and Jevons, chained and direct; verified as quoted) | a second, older source of the same calculations; useful because many offices still cite it |
-| IMF, *Quarterly National Accounts Manual* (2017) | chapters 6 (benchmarking and reconciliation), 7 (seasonal adjustment), 8 (price and volume measures), 10 (early estimates), 12 (revisions) by subject | ch. 6: the proportional Denton example (Example 6.2 in the 2014 draft of the chapter; the final number *(verify)*), and multivariate Denton and two-step reconciliation examples in the same draft; ch. 8: the annual-overlap example (Example 8.6 as quoted) and quarterly overlap for Fisher indices |
-| Eurostat, *HICP Methodological Manual*, 2024 edition (KS-GQ-24-003) | completed January 2024, corrected September 2024; replaces the 2018 edition (verified, Eurostat's page) | rules rather than examples: the elementary formulas allowed, seasonal items, the treatment of missing prices. Tests check that a spec marked "HICP" refuses what the rules exclude *(verify each rule)* |
+| *Consumer Price Index Manual: Theory and Practice* (2004) | its chapter 9, "Calculating consumer price indices in practice", has Table 9.1, "Calculation of price indices for an elementary aggregate" (Carli, Dutot and Jevons, chained and direct; verified) | a second, older source of the same calculations (four products, January to July, p. 156; price bounce and the chained Carli's 29 per cent, p. 157 and paragraph 1.266, p. 31; read from the ILO's 2004 chapter files); useful because many offices still cite it |
+| IMF, *Quarterly National Accounts Manual* (2017) | chapters 6, 7, 8, 10 and 12 read (titles in section 1.2) | ch. 6: Example 6.1 (pro rata and the step problem), **6.2 (proportional Denton, p. 96)**, 6.3 (proportional Cholette–Dagum with AR error), 6.4 (positive and negative values), 6.5 (a small reconciliation problem), 6.6 (multivariate proportional Denton), 6.7–6.9 (two-step reconciliation). Core's `TemporalDisaggregation("y ~ x", method="denton")` reproduces Example 6.2's sixteen benchmarked quarters, 2010 to 2013 with 2013 extrapolated, to the one decimal printed (checked for this note; not yet a test). ch. 8: Example 8.6 (annual overlap, pp. 187–188; two products, 2010–2013, chain volume 1,524.7 and 1,560.2 in 2012 and 2013); its worked text has a typo, "80.36" for q1 2012's 380.4 at previous year's prices. The chapter exists in two PDFs (October 2017, `chapter8.pdf`, and October 2018, `chapterv8.pdf`) with the same tables; tests cite the 2018 one. ch. 12: Example 12.1, a revisions triangle |
+| Eurostat, *HICP Methodological Manual*, 2024 edition (KS-GQ-24-003) | completed January 2024, corrected September 2024; replaces the 2018 edition (as quoted from Eurostat's catalogue page, which could not be reached) | rules rather than examples: the elementary formulas allowed, seasonal items, the treatment of missing prices. Tests check that a spec marked "HICP" refuses what the rules exclude *(verify each rule: the manual could not be reached)* |
 | Eurostat, *ESS Guidelines on Seasonal Adjustment*, 2024 edition (KS-GQ-24-012), and the 2015 edition (KS-GQ-15-001) | both editions exist; the 2024 edition has a section on residual seasonality (5.4, page 23, as the ONS cites it) | direct against indirect adjustment, residual seasonality checks of indirectly adjusted aggregates, revision policy for seasonal factors. Guidance, not numbers: the tests are the checks it asks for |
-| UN, *Handbook on Supply and Use Tables and Input-Output Tables with Extensions and Applications* (2018), Studies in Methods F/74/Rev.1 | the record (UN Digital Library, 712 pages); a chapter "Balancing the supply and use tables" and an annex to chapter 11 on balancing; a chapter on projecting tables with a numerical example of GRAS, SUT-RAS and the Euro method (as described by the JRC) | the projection example; chapter numbers *(verify: the search results disagree whether balancing is chapter 12 or 19)* |
-| Eurostat, *Manual of Supply, Use and Input-Output Tables* (2008, KS-RA-07-013) | the publication (Eurostat's page) | whether it has a RAS example *(verify)* |
+| UN, *Handbook on Supply and Use Tables and Input-Output Tables with Extensions and Applications* (2018), Studies in Methods F/74/Rev.1 | the record (UN Digital Library, 712 pages); a chapter "Balancing the supply and use tables" and an annex to chapter 11 on balancing; a chapter on projecting tables with a numerical example of GRAS, SUT-RAS and the Euro method (as described by the JRC) | the projection example *(verify the chapter numbers and the example: the handbook could not be reached; the search results disagree whether balancing is chapter 12 or 19)* |
+| Eurostat, *Manual of Supply, Use and Input-Output Tables* (2008, KS-RA-07-013) | the publication (as quoted from Eurostat's catalogue page) | whether it has a RAS example *(verify: the manual could not be reached)* |
 | UN, *System of National Accounts 2008* and *2025 SNA* | the 2025 SNA was adopted by the UN Statistical Commission on 5 March 2025 (56th session), with BPM7; implementation encouraged by 2029–2030 (verified, IMF and UNSD) | definitions, not examples. The plugin's classifications and labels follow 2025 SNA where it differs, keeping 2008 SNA available while offices move |
+
+**The reported discrepancy in chapter 8 is not real.** The first version of this note, from search results, said
+that the IMF eLibrary's copy of chapter 8 gave a March Dutot of 104.8 and the IMF-hosted chapter PDF 108.1. Reading
+the IMF copy of the whole Manual (PDF dated 10 December 2020) and the ILO copy (PDF dated 19 November 2020), every
+index row of chapter 8's tables is identical in the two, and the three figures come from different tables of the same
+text: 104.6 is the March Dutot in Table 8.1 (complete prices, p. 178); 104.8 is the March Dutot when variety 6's price
+is missing, excluded or imputed (Tables 8.4A and 8.5A, pp. 184–185, and paragraph 8.60, p. 183, with the Jevons
+106.4); and 108.1 is the March *chained Carli* in Table 8.3 (p. 178). The search results conflated them. The separate
+chapter files and the IMF eLibrary pages could not be opened (the chapter file's address now gives "not found", and
+the eLibrary refused the connection), so they were not compared; the full copies are what tests should cite.
+Table 8.1's title prints as "Table 8.14" in the text layer because a footnote marker follows the number.
+
+**Still not checked against the primary source:** the HICP Manual's rule on Carli and its other rules; the UN SUT
+handbook's chapter numbers and example; whether the Eurostat 2008 SUT manual has a RAS example; whether a PPI Manual
+update is under way. The ESS seasonal-adjustment guidelines' section on residual seasonality is cited from the ONS.
 
 ### 2.2 Validation in practice
 
@@ -207,9 +255,9 @@ Each phase follows CONTRIBUTING.md's rule of an independent check for every numb
 1. **Published examples first:** transcribe each worked example into `tests/fixtures/` with the document, edition,
    copy (URL), page and table, and check to the digits printed.
 2. **Recorded output of other packages:** R's IndexNumR, PriceIndices and piar for indices; R's tempdisagg (GPL-3,
-   1.2.0, verified as listed on CRAN) for benchmarking, closing the gap `docs/validation.md` already lists (the
-   disaggregation checks are against formulas written in the tests); R's `survey` (GPL-2 or GPL-3, 4.5, verified as
-   listed) for calibration and raking. Run in a CI workflow from pinned R packages and committed, as the TRAMO-SEATS
+   1.2.0, verified on CRAN) for benchmarking, closing the gap `docs/validation.md` already lists (the
+   disaggregation checks are against formulas written in the tests); R's `survey` (GPL-2 or GPL-3, 4.5, verified on
+   CRAN) for calibration and raking. Run in a CI workflow from pinned R packages and committed, as the TRAMO-SEATS
    reference workflow does, so ordinary CI needs no R.
 3. **Properties:** the axiomatic tests, aggregation consistency (a higher-level index computed directly equals the
    one built up from its parts), and constraints met after balancing.
@@ -218,18 +266,18 @@ Each phase follows CONTRIBUTING.md's rule of an independent check for every numb
 
 | Tool | Covers | Licence | Use in this plugin |
 | --- | --- | --- | --- |
-| IndexNumR (R, 0.6.0) | bilateral indices; multilateral GEKS (Fisher, Törnqvist, Walsh, Jevons or TPD), Geary-Khamis, weighted time product dummy; splicing; dissimilarity measures for linking | GPL-2 (verified as listed) | recorded test oracle |
-| PriceIndices (R, 0.3.1) | scanner-data preparation (matching, filtering, classification); bilateral and multilateral indices | GPL-3 (verified as listed) | recorded test oracle; its scanner-data methods are a later phase |
-| piar (R, 0.10.1) | the two-stage CPI structure: `elementary_index()` then `aggregate()` along an aggregation structure; methods from the CPI and PPI manuals | MIT (verified as listed) | the closest design match and the main oracle for phase 1; its licence would also allow porting ideas with attribution |
-| PriceIndexCalc (Python, 0.7) | bilateral and multilateral price indices | MIT (verified on PyPI) | maturity and maintenance *(verify)*; a candidate oracle, not a dependency |
-| JDemetra+ 3 (Java; R via the rjd3 packages) | seasonal adjustment (X-13, TRAMO-SEATS), benchmarking, temporal disaggregation; recommended by Eurostat for official statistics since February 2015 | EUPL (verified for the main repository; the benchmarking modules *(verify)*) | already used by `pymetrix-seasonal` (through JPype). Its benchmarking is a second reference for phase 2. EUPL is compatible with being called; its code is not copied into a BSD-3 package |
-| tempdisagg (R, 1.2.0) | Chow-Lin, Santos Silva-Cardoso, Fernández, Litterman, Denton, Denton-Cholette | GPL-3 (verified as listed) | recorded oracle for core's disaggregation |
+| IndexNumR (R, 0.6.0, 10 November 2023) | bilateral indices; multilateral GEKS (Fisher, Törnqvist, Walsh, Jevons or TPD), Geary-Khamis, weighted time product dummy; splicing; dissimilarity measures for linking | GPL-2 (verified on CRAN) | recorded test oracle |
+| PriceIndices (R, 0.3.2, 27 November 2026) | scanner-data preparation (matching, filtering, classification); bilateral and multilateral indices | GPL-3 (verified on CRAN) | recorded test oracle; its scanner-data methods are a later phase |
+| piar (R, 0.11.0, 12 October 2026) | the two-stage CPI structure: `elementary_index()` then `aggregate()` along an aggregation structure; methods from the CPI and PPI manuals | **GPL (≥ 3) since 0.11.0**; MIT up to 0.10.1 (verified: CRAN's page, both releases' DESCRIPTION files, and 0.11.0's NEWS: "License has changed from MIT to GPL (>= 3)") | the closest design match and the main oracle for phase 1; no code taken from it |
+| PriceIndexCalc (Python, 0.7) | bilateral and multilateral price indices | MIT (verified on PyPI) | last release 0.7, 7 October 2023 (PyPI); a candidate oracle, not a dependency |
+| JDemetra+ 3 (Java; R via the rjd3 packages) | seasonal adjustment (X-13, TRAMO-SEATS), benchmarking, temporal disaggregation; recommended by Eurostat for official statistics since February 2015 | EUPL-1.2 (verified: the licence files of jdplus-main and jdplus-benchmarking, which holds benchmarking and temporal disaggregation); the R interfaces rjd3bench 3.2.0 and rjd3toolkit 3.9.1 are "EUPL version 1.1 \| EUPL version 1.2" on CRAN | already used by `pymetrix-seasonal` (through JPype). Its benchmarking is a second reference for phase 2. EUPL is compatible with being called; its code is not copied into a BSD-3 package |
+| tempdisagg (R, 1.2.0, 5 November 2025) | Chow-Lin, Santos Silva-Cardoso, Fernández, Litterman, Denton, Denton-Cholette | GPL-3 (verified on CRAN) | recorded oracle for core's disaggregation |
 | tempdisagg (Python, 0.6.6) | the same methods in Python | MIT (verified on PyPI) | a further oracle; core already has the methods |
-| survey (R, 4.5) | complex designs; post-stratification, calibration, raking; variance estimation | GPL-2 or GPL-3 (verified as listed) | recorded oracle for phase 3 |
+| survey (R, 4.5) | complex designs; post-stratification, calibration, raking; variance estimation | GPL-2 or GPL-3 (verified on CRAN) | recorded oracle for phase 3 |
 | samplics (Python, 0.6.1) | sample selection, weighting (including calibration), estimation | MIT up to 0.4.22; 0.5 and 0.6 declare no licence and are marked "Development Status :: 7 - Inactive", naming svy as successor (verified on PyPI) | not a dependency |
 | svy (Python, 0.37.0) | samplics' successor: design, sampling, weighting, analysis | MIT (verified on PyPI); depends on `svy-rs` (native, no licence declared on PyPI) and polars | watch; a dependency only once its native part's licence is clear and it is stable *(question 5)* |
 | weightipy (Python, 0.4.2), ipfn (Python, 1.4.4), balance (Python, 0.24.0) | raking (iterative proportional fitting); balance also other weighting methods | MIT (verified on PyPI) | raking is about 100 lines natively; these are oracles |
-| sdcMicro, sdcTable (R); τ-ARGUS | disclosure control of microdata and tables | GPL-2; GPL-2 or GPL-3 (verified as listed); τ-ARGUS *(verify)* | later: called or used as references, not wrapped |
+| sdcMicro 5.8.2, sdcTable 0.34.1 (R); τ-ARGUS | disclosure control of microdata and tables | GPL-2; GPL-2 or GPL-3 (verified on CRAN); τ-ARGUS EUPL-1.2 (verified, repository licence file) | later: called or used as references, not wrapped |
 | pysdmx (BIS), sdmx1 | reading and writing SDMX messages | Apache-2.0 (verified on PyPI) | optional dependency for SDMX-ML output |
 | pymrio | input-output analysis | LGPL-3.0 (verified on PyPI) | out of scope; named so users know where to go |
 
@@ -241,8 +289,9 @@ prepared data. That is the gap the plugin fills.
 
 - **Index numbers: build.** The formulas are a few lines each; what matters is the aggregation structure, the
   reference periods, imputation and provenance cell by cell, which no library gives in a form pymetrix can record.
-  The GPL R packages cannot be dependencies of a BSD-3 plugin in any case; piar (MIT) is the model to follow and
-  the oracle to match.
+  The GPL R packages cannot be dependencies of a BSD-3 plugin in any case. piar's two-stage structure is the model
+  to follow and its output the oracle to match; since it is now GPL, the plugin is written from the manuals, not
+  from piar's code.
 - **Seasonal adjustment and benchmarking: use what pymetrix has**, adding direct-against-indirect comparison.
 - **RAS and GRAS: build** (short iterative algorithms); least squares through core's `reconcile` machinery,
   extended to two-dimensional constraints.
@@ -499,19 +548,22 @@ Suggestions of whom to approach to co-develop, test or validate, not claims of i
 Standards and manuals:
 
 - ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020). *Consumer Price Index Manual: Concepts and Methods*.
-  Washington, DC: IMF. https://www.imf.org/en/Data/Statistics/cpi-manual ;
-  https://www.ilo.org/publications/consumer-price-index-manual-concepts-and-methods-2020 ;
-  chapter 8: https://www.elibrary.imf.org/display/book/9781484354841/ch08.xml and
-  https://www.imf.org/-/media/Files/Data/CPI/chapter-8-calculating-cpis-in-practice.ashx
+  Washington, DC: IMF. https://www.imf.org/en/Data/Statistics/cpi-manual ; the copies read:
+  https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf (PDF of 10 December 2020) and
+  https://www.ilo.org/wcmsp5/groups/public/---dgreports/---stat/documents/publication/wcms_761444.pdf (PDF of
+  19 November 2020)
 - Inter-Secretariat Working Group on Price Statistics (2025). *Consumer Price Index Manual: Theory, 2025*. IMF.
   ISBN 9781513559605. https://www.imf.org/en/Publications/Manuals-Guides/Issues/2025/06/27/Consumer-Price-Index-Manual-Theory-2025-568133
 - ILO, IMF, OECD, Eurostat, UNECE and World Bank (2004). *Consumer Price Index Manual: Theory and Practice*.
-  Chapter 9: https://www.elibrary.imf.org/display/book/9789221136996/C09.xml
+  Chapters 1 and 9 as read: https://webapps.ilo.org/CPI/doc/ch1.pdf and
+  https://webapps.ilo.org/CPI/doc/corrections/chapter9.pdf
 - IMF (2017). *Quarterly National Accounts Manual*, 2017 edition. https://www.imf.org/external/pubs/ft/qna ;
-  chapters 6, 8 and 12: https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv6.pdf ,
-  https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapter8.pdf ,
-  https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv12.pdf ; the 2014 draft of chapter 6:
-  https://www.imf.org/external/pubs/ft/qna/pdf/Benchmarking-Reconciliation_C6_Draft.pdf
+  chapters as read: https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv6.pdf ,
+  https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv7.pdf ,
+  https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv8.pdf (October 2018; the October 2017 file is
+  https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapter8.pdf),
+  https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv10.pdf ,
+  https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv12.pdf
 - Eurostat (2024). *Harmonised Index of Consumer Prices (HICP) Methodological Manual*, 2024 edition, KS-GQ-24-003.
   https://ec.europa.eu/eurostat/web/products-manuals-and-guidelines/w/ks-gq-24-003
 - Eurostat (2024). *ESS Guidelines on Seasonal Adjustment*, 2024 edition, KS-GQ-24-012.
@@ -526,8 +578,9 @@ Standards and manuals:
   https://ec.europa.eu/eurostat/web/european-statistical-system/-/jdemetra-officially-recommended-as-software-for-the-seasonal-adjustment-of-official-statistics
 
 Methods (help topics will cite them). Di Fonzo and Marini, and Stone, Champernowne and Meade, are as core's help
-cites them; Lenzen, Wood and Gallego's and Temurshoev, Miller and Bouwmeester's details are from RePEc; Deville and
-Särndal's and Junius and Oosterhaven's are from memory and *(verify)* with `scripts/check_references.py --metadata`:
+cites them; Lenzen, Wood and Gallego's, Temurshoev, Miller and Bouwmeester's and Junius and Oosterhaven's details are
+from RePEc (IDEAS); Deville and Särndal's are from a publisher's reference list returned by a search. Their DOIs,
+except the one RePEc gave, are left to `scripts/check_references.py --metadata`, as Crossref could not be reached:
 
 - Deville, J.-C. and Särndal, C.-E. (1992). Calibration estimators in survey sampling. Journal of the American
   Statistical Association 87(418), 376-382.
@@ -542,16 +595,20 @@ Särndal's and Junius and Oosterhaven's are from memory and *(verify)* with `scr
 - Temurshoev, U., Miller, R. E. and Bouwmeester, M. C. (2013). A note on the GRAS method. Economic Systems Research
   25(3), 361-367. doi:10.1080/09535314.2012.746645
 
-Software (versions and licences as checked on 3 December 2026; "as listed" means CRAN's listing as returned by a web
-search, since CRAN could not be reached directly):
+Software (versions and licences as checked on 3 December 2026, on CRAN's package pages, PyPI's metadata or the
+project's licence file):
 
 - IndexNumR 0.6.0, GPL-2. https://cran.r-project.org/web/packages/IndexNumR/index.html
-- PriceIndices 0.3.1, GPL-3. https://cran.r-project.org/web/packages/PriceIndices/index.html
-- piar 0.10.1, MIT. https://search.r-project.org/CRAN/packages/piar/index.html
-- tempdisagg (R) 1.2.0, GPL-3. https://cloud.r-project.org/web/packages/tempdisagg/index.html
-- survey (R) 4.5, GPL-2 | GPL-3. https://cran.r-project.org/web/packages/survey/
-- sdcMicro, GPL-2; sdcTable, GPL-2 | GPL-3. https://search.r-project.org/CRAN/packages/sdcTable/index.html
-- JDemetra+ (jdplus-main), EUPL. https://github.com/jdemetra/jdplus-main
+- PriceIndices 0.3.2, GPL-3. https://cran.r-project.org/web/packages/PriceIndices/index.html
+- piar 0.11.0, GPL (≥ 3); 0.10.1 and earlier MIT. https://cran.r-project.org/web/packages/piar/index.html
+- tempdisagg (R) 1.2.0, GPL-3. https://cran.r-project.org/web/packages/tempdisagg/index.html
+- survey (R) 4.5, GPL-2 | GPL-3. https://cran.r-project.org/web/packages/survey/index.html
+- sdcMicro 5.8.2, GPL-2. https://cran.r-project.org/web/packages/sdcMicro/index.html
+- sdcTable 0.34.1, GPL-2 | GPL-3. https://cran.r-project.org/web/packages/sdcTable/index.html
+- rjd3bench 3.2.0 and rjd3toolkit 3.9.1, EUPL-1.1 | EUPL-1.2. https://cran.r-project.org/web/packages/rjd3bench/index.html
+- JDemetra+: jdplus-main and jdplus-benchmarking, EUPL-1.2 (each repository's LICENSE).
+  https://github.com/jdemetra/jdplus-main , https://github.com/jdemetra/jdplus-benchmarking
+- τ-ARGUS, EUPL-1.2 (the repository's LICENSE). https://github.com/sdcTools/tauargus
 - From PyPI's metadata (https://pypi.org/project/NAME/): samplics 0.6.1 (no licence declared; 0.4.22 MIT; inactive),
   svy 0.37.0 (MIT), svy-rs 0.21.0 (none declared), tempdisagg 0.6.6 (MIT), PriceIndexCalc 0.7 (MIT), weightipy 0.4.2
   (MIT), ipfn 1.4.4 (MIT), balance 0.24.0 (MIT), pysdmx 1.23.0 (Apache-2.0), sdmx1 2.28.0 (Apache-2.0), pymrio 0.7.0
