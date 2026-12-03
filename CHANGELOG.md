@@ -256,6 +256,18 @@
 
 ### Forecast evaluation
 
+- **Fan charts with a balance of risks (`pymetrix.fan_charts`).** The two-piece normal in closed form, vectorised
+  (`TwoPieceNormal` and `two_piece_pdf`, `_cdf`, `_quantile`, `_log_score`, `_crps`: mean, median, variance, third
+  moment), with the Bank of England's parametrisation by mode, uncertainty and skew (as the mean less the mode, the
+  Bank's measure, or gamma; `TwoPieceNormal.bank`, `two_piece_scales`). `fan_chart` (and `ForecastRound.fan`) makes a
+  `FanChart` from a forecast round, a forecast or a series: the path is each period's mode; the uncertainty is given,
+  a backtest's RMSE by horizon or the forecast's standard errors, recorded in its provenance with the values used;
+  the skew is judgement, period by period; nine 10% bands, the narrowest around the mode as the Bank draws them (or
+  equal-tailed), quantiles (5% to 95%), probabilities below and above thresholds, and `scores` of each period's density
+  against outturns (PIT, log score, CRPS). Views: the fan after the history, quantiles, probabilities, parameters,
+  provenance. Checked against numerical integration to 1e-10 and R's fanplot 4.0.1 to 1e-12. In the app: Forecast →
+  Fan chart…; a help topic and a section of the user guide.
+
 - **Early-warning signals and ROC analysis (`pymetrix.stats.signals`).** How well an indicator or a model's probability
   signals an event (a crisis, a recession, debt distress): `classification_table` (the 2 x 2 counts; hit rate,
   specificity, false-alarm rate, precision, NPV, accuracy, balanced accuracy, F1, Kuipers/Youden J, KLR's

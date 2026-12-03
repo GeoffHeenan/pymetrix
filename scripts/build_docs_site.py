@@ -97,7 +97,7 @@ HELP_GROUPS: list[tuple[str, tuple[str, ...]]] = [
                               "large-and-switching-vars", "tvp-var", "panel-var", "local-projections", "garch",
                               "markov-switching", "smooth-transition", "generalised-impulse-responses",
                               "interventions", "spectral-analysis", "state-space", "growth-at-risk")),
-    ("Forecasting and nowcasting", ("forecast-workflow", "nowcasting", "nowcasting-models", "nowcast-evaluation",
+    ("Forecasting and nowcasting", ("forecast-workflow", "fan-charts", "nowcasting", "nowcasting-models", "nowcast-evaluation",
                                     "real-time-data", "component-bridges", "midas", "surveillance-heatmaps",
                                     "early-warning-signals")),
     ("Models and their solution", ("model-solution", "forward-looking-models", "dynare-files", "perturbation",
