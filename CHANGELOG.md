@@ -204,6 +204,28 @@
 
 ### Plugins
 
+- **Cyclically adjusted and structural balances in `pymetrix-fiscal`**, its second workflow after the DSA.
+  `cyclically_adjusted_balance(data, revenue=..., expenditure=..., gap=..., method=...)` returns a
+  `CyclicalAdjustment`: by year, the output gap, the balance, its cyclical and cyclically adjusted parts, the
+  structural balance (less one-offs), the structural primary balance, the fiscal stance (its change) and the fiscal
+  impulse, with each elasticity and its source.
+  - **Methods.** `"imf"`: aggregate elasticities of primary revenue and spending (1 and 0 by default), from the
+    IMF's technical note (Fedelino, Ivanova and Horton 2009, TNM 09/05). `"oecd"`: an elasticity for each revenue
+    category and unemployment spending, which you give (the OECD's estimates are not shipped: they could not be
+    checked here). `"eu"`: the Commission's semi-elasticity, CAB = b - e x gap (Mourre, Astarita and Princen 2014),
+    with their 2014 values by country as `"ec2014:XX"` (`EC2014_SEMI_ELASTICITIES`).
+  - **Which GDP.** The CAB is a ratio to potential GDP; `scaling="potential"` (default, the note's Method 2) or
+    `"actual"` (Method 1) says whether the balance is put over potential GDP before its cyclical part is taken.
+  - **The gap** is a series (a QPM's `y_gap` with `gap_form="log"`), or comes from real GDP with potential output or
+    a core trend filter (`HP()` by default, `Hamilton()`).
+  - **In the app.** Fiscal → Cyclically adjusted balance…, a recorded step (`fiscal:cyclically_adjusted_balance`),
+    with views of the balance against the CAB, the components, the stance and the elasticities; a help topic; a
+    simulated example, `Dataset.example("cab_example")`.
+  - **Checks.** The technical note's five worked examples (Tables 1-5) to their printed decimals, hand-worked cases
+    to 1e-12, the adding-up and the limits (docs/validation.md). Results are labelled PyMetrix's implementation, not
+    an IMF, OECD or European Commission product. A structural primary balance path is not yet a DSA assumption
+    (docs/known-gaps.md).
+
 - **`pymetrix.testing.check_plugin` counts everything a plugin registers.** It looked only at the declarative
   groups (methods, models, variances, tests, filters, solvers), so a plugin made of commands, views and menus
   (pymetrix-fiscal) or of a reader (pymetrix-psets) "registered nothing". It now checks the plugin's entries in every

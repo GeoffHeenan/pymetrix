@@ -7,7 +7,8 @@ there), in the documented layout (pymetrix_fiscal.layout). Everything is simulat
 Bank or national data are used. The debt ratio follows the debt-dynamics identity from the simulated drivers, plus a
 small residual (what unrecorded flows leave in real data), so that the identity's check has something to find. Written
 twice: as a Parquet file for ``Dataset.example("dsa_example")`` and as a CSV file, the layout's example file
-(``pymetrix_fiscal.layout.example_file()``). The results are committed.
+(``pymetrix_fiscal.layout.example_file()``). ``cab_example``: a fictional country's budget by item and its output
+gap, 2000-2025, for cyclical adjustment (``cab_example()`` says how it is simulated). The results are committed.
 """
 
 from __future__ import annotations
@@ -99,7 +100,78 @@ LABELS = {"debt": "gross public debt, % of GDP (blank in projection years)", "fx
           "creditor_commercial": "commercial external creditors, % of debt", "creditor_domestic": "domestic creditors, % of debt"}
 
 
+def cab_example() -> pd.DataFrame:
+    """``cab_example``: a fictional country's budget, 2000-2025, in per cent of GDP, with real and nominal GDP and the
+    output gap it was simulated from. Revenue items move with the gap at their own elasticities (personal income tax
+    1.6, corporate tax 2.0, social contributions 0.8, indirect taxes 1.0, other revenue 0), unemployment spending at
+    -3 and the rest of primary spending not at all, so cyclical adjustment has a cycle to remove; on top come policy
+    changes (a VAT rise in 2012, stimulus in 2009-10 and 2020-21) and one-offs (bank support in 2013, a licence sale
+    in 2017). Simulated with a fixed seed: no national or institutional data."""
+    rng = np.random.default_rng(20261204)
+    years = list(range(2000, 2026))
+    n = len(years)
+    gap = np.zeros(n)
+    for t in range(1, n):
+        gap[t] = 0.6 * gap[t - 1] + rng.normal(0, 1.0)
+    gap[years.index(2009)] = -4.2
+    gap[years.index(2020)] = -6.1
+    gap[years.index(2021)] = -2.4
+    gap = np.round(gap, 2)
+    u = gap / 100
+    potential = 100 * np.exp(0.022 * np.arange(n))
+    real_gdp = np.round(potential * (1 + u), 3)
+    deflator = np.exp(0.02 * np.arange(n))
+    gdp = np.round(real_gdp * deflator * 4.0, 3)  # in billions of a local currency
+    k = 1 + u
+
+    def item(share: float, elasticity: float, noise: float = 0.05) -> np.ndarray:  # per cent of actual GDP
+        return share * k ** (elasticity - 1) + rng.normal(0, noise, n)
+
+    vat = np.where(np.array(years) >= 2012, 1.0, 0.0)
+    pit, cit, social = item(9.0, 1.6), item(3.0, 2.0, 0.1), item(12.0, 0.8)
+    indirect = item(11.0, 1.0) + vat
+    other_rev = item(4.0, 0.0)
+    unemployment = item(1.2, -3.0, 0.02)
+    stimulus = np.zeros(n)
+    for y, s in ((2009, 1.2), (2010, 0.8), (2020, 3.0), (2021, 1.5)):
+        stimulus[years.index(y)] = s
+    other_spending = item(35.5, 0.0, 0.1) + stimulus
+    interest = np.round(np.linspace(3.1, 1.9, n) + rng.normal(0, 0.05, n), 2)
+    one_offs = np.zeros(n)
+    one_offs[years.index(2013)] = -0.8
+    one_offs[years.index(2017)] = 0.5
+    frame = pd.DataFrame({
+        "real_gdp": real_gdp, "gdp": gdp, "output_gap": gap,
+        "pit": np.round(pit, 2), "cit": np.round(cit, 2), "social": np.round(social, 2),
+        "indirect": np.round(indirect, 2), "other_revenue": np.round(other_rev, 2),
+        "unemployment": np.round(unemployment, 2), "interest": interest, "one_offs": one_offs,
+    }, index=pd.PeriodIndex([str(y) for y in years], freq="Y", name="year"))
+    frame["revenue"] = np.round(frame[["pit", "cit", "social", "indirect", "other_revenue"]].sum(axis=1), 2)
+    frame["expenditure"] = np.round(other_spending + frame["unemployment"] + interest - one_offs, 2)
+    frame["balance"] = np.round(frame["revenue"] - frame["expenditure"], 2)
+    return frame[["real_gdp", "gdp", "output_gap", "revenue", "pit", "cit", "social", "indirect", "other_revenue",
+                  "expenditure", "unemployment", "interest", "one_offs", "balance"]]
+
+
+CAB_LABELS = {"real_gdp": "real GDP, index (potential in 2000 = 100)", "gdp": "nominal GDP, billions",
+              "output_gap": "output gap, % of potential output (as simulated)", "revenue": "total revenue, % of GDP",
+              "pit": "personal income tax, % of GDP", "cit": "corporate income tax, % of GDP",
+              "social": "social contributions, % of GDP", "indirect": "indirect taxes, % of GDP",
+              "other_revenue": "other revenue, % of GDP", "expenditure": "total expenditure (interest included), % of GDP",
+              "unemployment": "unemployment-related spending, % of GDP", "interest": "interest paid, % of GDP",
+              "one_offs": "one-off and temporary measures, effect on the balance, % of GDP",
+              "balance": "overall balance, % of GDP"}
+
+
 def main() -> None:
+    frame = cab_example()
+    variables = {c: Variable(c, label=CAB_LABELS[c]) for c in frame.columns}
+    Dataset(frame, Dataset.from_frame(frame.iloc[:1]).axes, variables,
+            meta=DatasetMeta(title="A fictional country's budget and output gap, 2000-2025",
+                             description="Simulated for pymetrix-fiscal's cyclical adjustment examples: revenue by "
+                                         "category, spending, interest, one-offs, real and nominal GDP",
+                             license=LICENSE)).write(str(OUT / "cab_example.parquet"))
+    print(f"cab_example: {len(frame)} rows, {len(frame.columns)} columns")
     frame = example()
     variables = {c: Variable(c, label=LABELS[c]) for c in frame.columns}
     data = Dataset(frame, Dataset.from_frame(frame.iloc[:1]).axes, variables,

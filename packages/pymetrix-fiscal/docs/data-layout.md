@@ -53,3 +53,24 @@ year,debt,fx_share,short_term_share,growth,inflation,interest_domestic,interest_
 
 No IMF or World Bank data are redistributed with the plugin. Their terms do not allow it (the design note's terms
 of reuse). Read them yourself through pymetrix's connectors, or from your own sources, and keep their attribution.
+
+## Cyclical adjustment's data
+
+`cyclically_adjusted_balance` has no file layout of its own: it takes any time-series dataset (annual or quarterly)
+and the names of its series, given by keyword. The fiscal series are in per cent of GDP, or levels in local currency
+with `gdp=` (nominal GDP); the output gap is in per cent of potential output (`gap_form="log"` for 100 x log(Y/Y*)).
+
+| Keyword | Series | Needed for |
+| --- | --- | --- |
+| `revenue`, `expenditure` | total revenue; total expenditure, interest included | `"imf"`, `"oecd"`; or `"eu"` without `balance` |
+| `balance` | the overall balance | `"eu"`, when revenue and expenditure are not given |
+| `interest` | interest paid (part of expenditure, never adjusted) | the primary balances (otherwise none) |
+| `one_offs` | one-off and temporary measures' effect on the balance, positive when they improve it | the structural balance (otherwise none) |
+| `revenue_parts`, `expenditure_parts` | name -> series: revenue categories, unemployment spending | `"oecd"` |
+| `gap`, or `real_gdp` with `potential` or `filter` | the output gap, or real GDP and potential output or a trend filter | always |
+
+`Dataset.example("cab_example")` is a simulated country's budget, 2000–2025: `real_gdp`, `gdp`, `output_gap`,
+`revenue` and its parts (`pit`, `cit`, `social`, `indirect`, `other_revenue`), `expenditure`, `unemployment`,
+`interest`, `one_offs` and `balance`. Its revenue items move with the gap at elasticities 1.6, 2.0, 0.8, 1.0 and 0,
+unemployment spending at -3 (`scripts/make_datasets.py`), so the elasticities that recover its structural balance are
+known.

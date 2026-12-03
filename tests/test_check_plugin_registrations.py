@@ -99,8 +99,9 @@ def test_pymetrix_fiscal_conforms():
     found = _plugin_registrations(fiscal.PLUGIN)
     assert not set(found) & set(DECLARATIVE_GROUPS)
     assert {"commands", "views", "menus", "workspaces", "report_templates", "datasets", "calls", "help topics"} <= set(found)
-    assert found["help topics"] == ["debt-sustainability"]
-    assert {"fiscal:debt_profile", "fiscal:project_debt", "fiscal:stress_debt"} <= set(found["calls"])
+    assert sorted(found["help topics"]) == ["cyclically-adjusted-balance", "debt-sustainability"]
+    assert {"fiscal:debt_profile", "fiscal:project_debt", "fiscal:stress_debt",
+            "fiscal:cyclically_adjusted_balance"} <= set(found["calls"])
     entries = check_plugin(fiscal.PLUGIN)
     assert {e.group for e in entries} >= {"commands", "views", "menus", "workspaces", "report_templates", "datasets"}
     assert all(e.plugin.name == "pymetrix-fiscal" for e in entries)

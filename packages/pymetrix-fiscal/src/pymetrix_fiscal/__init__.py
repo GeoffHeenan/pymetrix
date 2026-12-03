@@ -12,9 +12,18 @@ provenance, a summary and views:
     history = dsa.decompose()                             # the identity on history, with its residual
     tests = dsa.stress(StressTests.ddt2021())             # StressTestResult: the Debt Dynamics Tool's scenarios
 
+The second workflow is the cyclically adjusted (structural) budget balance: ``cyclically_adjusted_balance`` returns a
+``CyclicalAdjustment`` (the balance, its cyclical and cyclically adjusted parts, the structural and structural primary
+balances and the fiscal stance), by the IMF's aggregate elasticities (Fedelino, Ivanova and Horton 2009), elasticities
+by item, or the European Commission's semi-elasticity (Mourre, Astarita and Princen 2014):
+
+    from pymetrix_fiscal import cyclically_adjusted_balance
+    cab = cyclically_adjusted_balance(data, revenue="revenue", expenditure="expenditure", real_gdp="real_gdp")
+
 The identity and the decompositions follow the published guidance (the IMF's Debt Dynamics Tool manual, the SRDSF
 and 2013 MAC DSA guidance notes), reimplemented here: results are PyMetrix's implementation, not an IMF or World Bank
-product. In the app: the Fiscal menu.
+product; the same holds for the cyclical adjustment and the IMF, OECD and European Commission. In the app: the
+Fiscal menu.
 """
 
 from __future__ import annotations
@@ -29,13 +38,15 @@ PLUGIN = PluginInfo(
     license="BSD-3-Clause",
     maintainer="Geoffrey Heenan",
     description="Fiscal analysis: deterministic debt sustainability analysis (the debt-dynamics identity, its "
-                "decompositions, gross financing needs, the debt-stabilising primary balance and stress tests)",
+                "decompositions, gross financing needs, the debt-stabilising primary balance and stress tests) and "
+                "cyclically adjusted and structural budget balances",
     install="pip install -e packages/pymetrix-fiscal",
 )
 
 with plugin_context(PLUGIN):  # the recorded calls (@api) register under the plugin
     from . import layout  # noqa: E402
     from .assumptions import Assumptions  # noqa: E402
+    from .cab import EC2014_SEMI_ELASTICITIES, CyclicalAdjustment, cyclically_adjusted_balance  # noqa: E402
     from .dsa import DSA  # noqa: E402
     from .profile import DebtProfile  # noqa: E402
     from .results import DebtPath, StressTestResult  # noqa: E402
@@ -58,6 +69,6 @@ def register() -> None:
 
 register()
 
-__all__ = ["DSA", "PLUGIN", "Assumptions", "ConstantPrimaryBalance", "Custom", "DebtPath", "DebtProfile",
-           "HistoricalScenario", "Shock", "StressTest", "StressTestResult", "StressTests", "__version__", "layout",
-           "register"]
+__all__ = ["DSA", "EC2014_SEMI_ELASTICITIES", "PLUGIN", "Assumptions", "ConstantPrimaryBalance", "Custom",
+           "CyclicalAdjustment", "DebtPath", "DebtProfile", "HistoricalScenario", "Shock", "StressTest",
+           "StressTestResult", "StressTests", "__version__", "cyclically_adjusted_balance", "layout", "register"]

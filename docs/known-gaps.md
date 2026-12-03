@@ -692,6 +692,21 @@ an audit of the nowcasting workflow against central-bank practice):
   (Meridian, DMFAS), and no `DSA.to_model()` yet to write the identity into a pymetrix `Model`.
 - **The dialogs** take the assumptions from a dataset's projection years or the history's averages. There is no
   editable grid of assumptions and no dialog for a forecast round (`Assumptions.from_round` is code).
+- **Cyclically adjusted balances** (`cyclically_adjusted_balance`):
+  - no elasticities by item are shipped. The OECD's published estimates (Price, Dang and Guillemette 2014; Price,
+    Dang and Botev 2015) could not be checked against the OECD's papers when the method was built (oecd.org could not
+    be reached), so `method="oecd"` needs every item's elasticity from you;
+  - the Commission's semi-elasticities are those of its 2014 revision (Mourre, Astarita and Princen 2014, Table 4.1),
+    as `"ec2014:XX"`. The 2019 update (European Economy Discussion Paper 114) could not be retrieved, so it is not
+    included; pass the value you use;
+  - the elasticities are constant over time; there is no adjustment for asset prices, commodity prices or the
+    composition of demand (the "tax-rich" components), and no unemployment-gap adjustment of spending: unemployment
+    spending is adjusted to the output gap, as the other items;
+  - the DSA's `Assumptions` do not take a structural primary balance path: project the primary balance from it
+    yourself (the headline primary balance is the structural one plus the cyclical part and one-offs);
+  - the gap comes from a series, potential output or a univariate trend filter (HP, Hamilton). There is no production
+    function or multivariate filter for potential output in the plugin; a QPM's filtered `y_gap` can be passed as a
+    series.
 
 ## Finance (plugin)
 

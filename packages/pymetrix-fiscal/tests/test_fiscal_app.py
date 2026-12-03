@@ -37,7 +37,8 @@ def test_the_plugin_registers_through_the_extension_api():
     assert PLUGIN.supported and PLUGIN.version and PLUGIN.license == "BSD-3-Clause"
     groups = {g for g in GROUPS for e in registry(g).entries() if e.plugin.name == PLUGIN.name}
     assert {"commands", "views", "menus", "workspaces", "report_templates", "datasets"} <= groups
-    assert registry("menus").get("fiscal").obj.entries == ["DebtProfileDialog", "DebtSustainability", "DebtStressTests"]
+    assert registry("menus").get("fiscal").obj.entries == ["DebtProfileDialog", "DebtSustainability", "DebtStressTests", None,
+                                                          "CyclicallyAdjustedBalance"]
     assert registry("report_templates").get("dsa_brief").obj.name == "dsa_brief"
 
 
