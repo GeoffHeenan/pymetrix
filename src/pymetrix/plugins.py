@@ -23,6 +23,7 @@ import importlib
 import importlib.util
 import json
 import os
+import sys
 import warnings
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -332,9 +333,67 @@ def current_plugin() -> PluginInfo:
     return _current[-1] if _current else add_plugin(CORE)
 
 
+def _is_core_module(name: str) -> bool:
+    """pymetrix's own modules: ``pymetrix`` and ``pymetrix.*``, except the bundled plugins (``pymetrix.ext``)."""
+    return (name == "pymetrix" or name.startswith("pymetrix.")) and not (name == "pymetrix.ext" or name.startswith("pymetrix.ext."))
+
+
+class _CoreLoader:
+    """Runs a core module's first import outside any plugin context, then gets out of the way (the module's
+    ``__loader__`` and ``__spec__.loader`` are the real loader again before its code runs)."""
+
+    def __init__(self, loader: Any) -> None:
+        self.loader = loader
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.loader, name)
+
+    def create_module(self, spec: Any) -> Any:
+        return self.loader.create_module(spec)
+
+    def exec_module(self, module: Any) -> None:
+        module.__loader__ = self.loader
+        if getattr(module, "__spec__", None) is not None:
+            module.__spec__.loader = self.loader
+        saved = _current[:]
+        _current.clear()
+        try:
+            self.loader.exec_module(module)
+        finally:
+            _current[:] = saved
+
+
+class _CoreImports:
+    """A meta path finder: a plugin's modules, imported inside ``plugin_context``, often import pymetrix modules that
+    were not loaded yet. Those modules' commands, recorded calls, help topics and registrations are pymetrix's, not
+    the plugin's, so their first import runs with the plugin context cleared. Outside a plugin context it does
+    nothing."""
+
+    def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> Any:
+        if not _current or not _is_core_module(fullname):
+            return None
+        for finder in sys.meta_path:
+            if finder is self or isinstance(finder, _CoreImports):
+                continue
+            find = getattr(finder, "find_spec", None)
+            spec = find(fullname, path, target) if find is not None else None
+            if spec is not None:
+                break
+        else:
+            return None
+        if spec.loader is not None and hasattr(spec.loader, "exec_module"):
+            spec.loader = _CoreLoader(spec.loader)
+        return spec
+
+
+if not any(isinstance(f, _CoreImports) for f in sys.meta_path):
+    sys.meta_path.insert(0, _CoreImports())
+
+
 @contextmanager
 def plugin_context(info: PluginInfo) -> Iterator[PluginInfo]:
-    """Registrations inside the block belong to ``info``."""
+    """Registrations inside the block belong to ``info``. pymetrix's own modules imported for the first time inside
+    the block register as pymetrix's (see ``_CoreImports``)."""
     _current.append(add_plugin(info))
     try:
         yield _current[-1]
