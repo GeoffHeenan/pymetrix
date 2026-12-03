@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from ..output import Table
 
 __all__ = ["CRITERIA", "ClassificationTable", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "choose_threshold", "classification_table",
-           "early_warning", "event_windows", "roc_analysis", "roc_test", "wilson_interval"]
+           "early_warning", "event_windows", "roc_analysis", "roc_compare", "roc_test", "wilson_interval"]
 
 CRITERIA = ("usefulness", "youden", "noise_to_signal")
 _CRITERION_WORDS = {"usefulness": "the policymaker's loss (highest usefulness)", "youden": "the Youden index (hit rate less false-alarm rate)",
@@ -880,19 +880,61 @@ def _with(obj: Any, **changes: Any) -> Any:
     return replace(obj, **changes)
 
 
+def _area(s: np.ndarray, y: np.ndarray, rng: tuple[float, float] | None) -> float:
+    """The AUROC, or with ``rng`` the partial AUC over those false-alarm rates standardised as McClish (1989)."""
+    return _auc(s, y) if rng is None else _partial(s, y, rng)[1]
+
+
+def _boot_areas(signed: Sequence[np.ndarray], y: np.ndarray, rng: tuple[float, float] | None, draws: int, seed: int) -> np.ndarray:
+    """The areas of several scores of the same cases in each stratified bootstrap draw (draws x scores), as pROC's
+    paired bootstrap: events and non-events resampled separately, the same rows for every score."""
+    if draws < 10:
+        raise SpecificationError("draws: at least 10 bootstrap draws (2000 is usual)")
+    return np.array([[_area(s[r], y[r], rng) for s in signed] for r in _resamples(y, "stratified", int(draws), int(seed), None, None)])
+
+
 @api("pymetrix:roc_test")
 def roc_test(scores1: Any, scores2: Any, outcomes: Any, outcomes2: Any = None, method: Literal["delong", "bootstrap"] = "delong",
-             direction: Literal["above", "below", "auto"] = "above", draws: int = 2000, seed: int = 0, data: Any = None) -> TestResult:
+             direction: Literal["above", "below", "auto"] = "above", draws: int = 2000, seed: int = 0, partial: Any = None,
+             data: Any = None) -> TestResult:
     """Do two indicators (or models) have the same AUROC? DeLong, DeLong and Clarke-Pearson's (1988) test.
 
     Paired (``outcomes2`` not given): both score the same observations, so their AUROCs are correlated; the statistic
     (AUC1 - AUC2) / sqrt(V1 + V2 - 2 C) is standard normal. Unpaired (``outcomes2``: the second scores' own outcomes,
     say another set of countries): (AUC1 - AUC2) / sqrt(V1 + V2), Student's t with Welch's degrees of freedom, as
     pROC's ``roc.test``. ``method="bootstrap"`` (paired only): the difference over the standard deviation of its
-    stratified bootstrap (``draws``, ``seed``), normal. Two-sided; ``direction`` applies to both."""
+    stratified bootstrap (``draws``, ``seed``), normal. Two-sided; ``direction`` applies to both.
+
+    ``partial`` (0.2, or a range (0, 0.2) of false-alarm rates) compares the partial AUCs instead, standardised as
+    McClish (1989): by the paired bootstrap only, as pROC (DeLong's variance is for the whole area). The
+    standardisation is the same linear map for both curves, so the statistic is that of the raw partial areas."""
     if method not in ("delong", "bootstrap"):
         raise SpecificationError("method is 'delong' or 'bootstrap'")
+    rng = _partial_range(partial)
+    if rng is not None and (method != "bootstrap" or outcomes2 is not None):
+        raise SpecificationError("partial AUCs are compared by the paired bootstrap (method='bootstrap', no outcomes2): DeLong's "
+                                 "variance is for the whole area, as in pROC")
     names = [_label(scores1, "scores 1"), _label(scores2, "scores 2"), _label(outcomes, "outcomes")]
+    if rng is not None:
+        frame = _aligned({"scores1": scores1, "scores2": scores2, "outcomes": outcomes}, data)
+        y = _outcomes(frame["outcomes"].to_numpy())
+        _both(y)
+        s1, s2 = frame["scores1"].to_numpy(), frame["scores2"].to_numpy()
+        w1, w2 = _auto(s1, y, direction), _auto(s2, y, direction)
+        signed = [s1 if w1 == "above" else -s1, s2 if w2 == "above" else -s2]
+        areas = [_area(s, y, rng) for s in signed]
+        boot = _boot_areas(signed, y, rng, draws, seed)
+        diff = float(areas[0] - areas[1])
+        sd = float((boot[:, 0] - boot[:, 1]).std(ddof=1))
+        stat = diff / sd if sd > 0 else 0.0
+        p = float(2 * sps.norm.sf(abs(stat)))
+        details = {"partial AUC 1 (standardised)": areas[0], "partial AUC 2 (standardised)": areas[1], "difference": diff,
+                   "false-alarm rates": f"{rng[0]:g} to {rng[1]:g}", "events": int(np.sum(y == 1)), "non-events": int(np.sum(y == 0)),
+                   "paired": "yes"}
+        prov = _provenance("ROC comparison", frame, names, data, {"method": method, "direction": direction, "paired": True,
+                                                                  "draws": draws, "partial": list(rng)}, seed=seed)
+        return TestResult("Bootstrap test for two correlated partial AUCs", "the two partial AUCs are equal", float(stat), None, p,
+                          "normal", details=details, provenance=prov)
     if outcomes2 is None:
         frame = _aligned({"scores1": scores1, "scores2": scores2, "outcomes": outcomes}, data)
         y = _outcomes(frame["outcomes"].to_numpy())
@@ -944,6 +986,110 @@ def roc_test(scores1: Any, scores2: Any, outcomes: Any, outcomes2: Any = None, m
                                                              **({"draws": draws} if method == "bootstrap" else {})},
                        seed=seed if method == "bootstrap" else None)
     return TestResult(name, "the two AUROCs are equal", float(stat), df, p, dist, details=details, provenance=prov)
+
+
+def _holm(p: Sequence[float]) -> list[float]:
+    """Holm's (1979) step-down adjustment of several p-values."""
+    p = np.asarray(p, float)
+    order = np.argsort(p)
+    adjusted = np.empty_like(p)
+    running = 0.0
+    for rank, k in enumerate(order):
+        running = max(running, min(1.0, (len(p) - rank) * p[k]))
+        adjusted[k] = running
+    return adjusted.tolist()
+
+
+@api("pymetrix:roc_compare")
+def roc_compare(scores: Any, outcomes: Any, reference: str | None = None, contrast: Any = None,
+                direction: Literal["above", "below", "auto"] = "above", method: Literal["delong", "bootstrap"] = "delong",
+                partial: Any = None, draws: int = 2000, seed: int = 0, data: Any = None) -> TestResult:
+    """Do several indicators (or models) scored on the same periods have the same AUROC? DeLong, DeLong and
+    Clarke-Pearson's (1988) chi-square test of K correlated areas.
+
+    ``scores``: a mapping of names to scores, or a list of series (names of ``data``'s series, with ``data``). With
+    the areas theta and their covariance S (DeLong's, from the placements; or, ``method="bootstrap"``, the covariance
+    of ``draws`` paired stratified bootstrap draws with ``seed``), a contrast matrix L gives the Wald statistic
+    (L theta)' (L S L')^-1 (L theta), chi-square with rank(L) degrees of freedom. By default L compares each area with
+    the ``reference`` (default: the first), so the null is that all K are equal (any full set of K - 1 contrasts gives
+    the same statistic); ``contrast`` (rows of K weights summing to 0) tests other hypotheses. Each comparison with
+    the reference is also given on its own (a normal statistic, as ``roc_test``) with Holm's (1979) adjustment for
+    the K - 1 comparisons. ``partial`` (0.2, or (0, 0.2)) compares McClish-standardised partial AUCs instead, by the
+    bootstrap only (as pROC). For two scores the statistic is the square of ``roc_test``'s."""
+    if method not in ("delong", "bootstrap"):
+        raise SpecificationError("method is 'delong' or 'bootstrap'")
+    rng = _partial_range(partial)
+    if rng is not None and method != "bootstrap":
+        raise SpecificationError("partial AUCs are compared by the bootstrap (method='bootstrap'): DeLong's variance is for the whole "
+                                 "area, as in pROC")
+    if isinstance(scores, Mapping):
+        items = {str(k): v for k, v in scores.items()}
+    else:
+        listed = [scores] if isinstance(scores, str) else list(scores)
+        items = {}
+        for k, v in enumerate(listed):
+            items[_label(v, f"scores {k + 1}")] = v
+    names = list(items)
+    if len(names) < 2:
+        raise SpecificationError("give at least two scores to compare (distinct names)")
+    if "__outcomes__" in items:
+        raise SpecificationError("'__outcomes__' is reserved")
+    frame = _aligned({**items, "__outcomes__": outcomes}, data)
+    y = _outcomes(frame["__outcomes__"].to_numpy())
+    _both(y)
+    ways = [_auto(frame[n].to_numpy(), y, direction) for n in names]
+    signed = [frame[n].to_numpy() if w == "above" else -frame[n].to_numpy() for n, w in zip(names, ways)]
+    if method == "delong":
+        theta, cov = _delong_cov(signed, y)
+    else:
+        boot = _boot_areas(signed, y, rng, draws, seed)
+        theta = np.array([_area(s, y, rng) for s in signed])
+        cov = np.atleast_2d(np.cov(boot, rowvar=False))
+    k = len(names)
+    ref = names[0] if reference is None else reference
+    if ref not in names:
+        raise SpecificationError(f"the reference {ref!r} is not among the scores: {', '.join(names)}")
+    r = names.index(ref)
+    if contrast is None:
+        L = np.array([np.eye(k)[j] - np.eye(k)[r] for j in range(k) if j != r])
+    else:
+        L = np.atleast_2d(np.asarray(contrast, float))
+        if L.shape[1] != k:
+            raise SpecificationError(f"each contrast has one weight per score ({k})")
+        if not np.allclose(L.sum(axis=1), 0):
+            raise SpecificationError("each contrast's weights sum to 0 (a difference of areas)")
+    middle = L @ cov @ L.T
+    df = int(np.linalg.matrix_rank(middle))
+    if df == 0:
+        raise SpecificationError("the contrasts have no variance: the scores rank the cases identically")
+    gap = L @ theta
+    stat = float(gap @ np.linalg.pinv(middle) @ gap)
+    p = float(sps.chi2.sf(stat, df))
+    word = "partial AUC (standardised)" if rng is not None else "AUROC"
+    details: dict[str, Any] = {f"{word} {n}": float(t) for n, t in zip(names, theta)}
+    others = [j for j in range(k) if j != r]
+    zs, ps = [], []
+    for j in others:
+        var = float(cov[j, j] + cov[r, r] - 2 * cov[j, r])
+        z = float((theta[j] - theta[r]) / np.sqrt(var)) if var > 0 else 0.0
+        zs.append(z)
+        ps.append(float(2 * sps.norm.sf(abs(z))))
+    for j, z, pv, adj in zip(others, zs, ps, _holm(ps)):
+        details[f"{names[j]} - {ref}: difference"] = float(theta[j] - theta[r])
+        details[f"{names[j]} - {ref}: z"] = z
+        details[f"{names[j]} - {ref}: p-value"] = pv
+        details[f"{names[j]} - {ref}: p-value (Holm)"] = adj
+    details.update({"reference": ref, "events": int(np.sum(y == 1)), "non-events": int(np.sum(y == 0))})
+    if rng is not None:
+        details["false-alarm rates"] = f"{rng[0]:g} to {rng[1]:g}"
+    prov = _provenance("ROC comparison", frame, [*names, _label(outcomes, "outcomes")], data,
+                       {"method": method, "direction": direction, "reference": ref, "contrast": None if contrast is None else L.tolist(),
+                        **({"draws": draws} if method == "bootstrap" else {}), **({"partial": list(rng)} if rng is not None else {})},
+                       seed=seed if method == "bootstrap" else None, resolved={"direction": dict(zip(names, ways))})
+    what = "partial AUCs" if rng is not None else "AUROCs"
+    title = (f"DeLong's test of {k} correlated {what}" if method == "delong" else f"Bootstrap test of {k} correlated {what}")
+    null = f"the {k} {what} are equal" if contrast is None else "the contrasts of the areas are zero"
+    return TestResult(title, null, stat, df, p, "chi-square", details=details, provenance=prov)
 
 
 # -- event windows -----------------------------------------------------------------------------------------------------
