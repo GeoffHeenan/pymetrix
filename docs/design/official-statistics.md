@@ -15,6 +15,20 @@ the owner's decision that new domain toolkits start as plugins ([plugin-split.md
 API ([plugins.md](plugins.md)), provenance ([provenance.md](provenance.md)), the concepts
 ([../concepts.md](../concepts.md)) and the naming conventions ([../notes/api-conventions.md](../notes/api-conventions.md))
 
+## Decisions
+
+The owner decided, on 3 December 2026:
+
+1. **Shape:** one plugin, `pymetrix-official-stats` (question 1), to be revisited after phase 2.
+2. **Order:** CPI first, then the quarterly national accounts (question 2).
+3. **Rule sets:** ship named rule sets, "CPI Manual 2020" and "HICP 2024", which refuse the choices a standard excludes
+   and record in the specification which standard is claimed (question 3).
+4. **Survey weighting:** in this plugin, limited to weights (question 4).
+5. **Partners:** do not approach statistical agencies or other partners yet (question 7).
+
+Still open: optional dependencies (question 5) and the core exposures (question 6). Question 8 is closed: the
+chapter 8 numbers are not a discrepancy (section 2.1).
+
 ## The question
 
 pymetrix is aimed at central banks, ministries and statistics offices, especially in lower-income countries. The
@@ -553,13 +567,13 @@ Suggestions of whom to approach to co-develop, test or validate, not claims of i
 ## 8. Open questions for the owner
 
 1. **Name and shape.** One plugin, `pymetrix-official-stats`, or two, `pymetrix-prices` and `pymetrix-accounts`?
-   *Recommendation:* one, revisited after phase 2.
+   *Recommendation:* one, revisited after phase 2. **Decided:** one.
 2. **Order.** CPI first, or QNA first because more of it already exists in core? *Recommendation:* CPI first; it is
-   the largest gap and the clearest teaching story, and QNA mostly needs index-ops.
+   the largest gap and the clearest teaching story, and QNA mostly needs index-ops. **Decided:** CPI first.
 3. **Rule sets.** Ship "CPI Manual 2020" and "HICP 2024" rule sets that refuse excluded choices, or only document
-   them? *Recommendation:* ship them, off by default, so the spec records the standard claimed.
+   them? *Recommendation:* ship them, off by default, so the spec records the standard claimed. **Decided:** ship them.
 4. **Survey weighting here or in its own plugin?** *Recommendation:* here, limited to weights; a survey-analysis
-   plugin (variance estimation, domains) only on demand.
+   plugin (variance estimation, domains) only on demand. **Decided:** here.
 5. **Dependencies.** Allow optional dependencies on pysdmx (Apache-2.0) and later svy (MIT, with a native part whose
    licence is undeclared)? *Recommendation:* pysdmx yes, as an extra; svy not until its licence and stability are
    clear.
@@ -567,8 +581,9 @@ Suggestions of whom to approach to co-develop, test or validate, not claims of i
    marker in core's provenance, which every confidential user would benefit from? *Recommendation:* expose the
    names; build the marker in core.
 7. **Partners.** Whether, and whom, to approach before phase 1 (section 5); a real office's round shape would change
-   phase 2 more than phase 1.
-8. **The discrepancy in the CPI Manual's chapter 8** (section 2.1): report it once verified?
+   phase 2 more than phase 1. **Decided:** not yet.
+8. **The discrepancy in the CPI Manual's chapter 8** (section 2.1): report it once verified? **Closed:** there is no
+   discrepancy; the three numbers come from different tables.
 
 ## References
 
