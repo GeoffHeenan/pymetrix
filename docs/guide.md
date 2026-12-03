@@ -4824,7 +4824,7 @@ steps that usually follow, each opening its dialog with the result filled in.
 | an estimated model | Data contributions, Identification, Metropolis-Hastings |
 | a state-space system | Kalman filter |
 | a solution | Make a forecast round, Compare scenarios |
-| a forecast round | Adjust round, Save round |
+| a forecast round | Adjust round, Fan chart, Save round |
 
 In a stage's workspace, choosing a step moves to that step's workspace (a forecast from Estimate goes to
 Forecast); in All, the app stays as it is. The steps are recorded as the dialogs record them.
