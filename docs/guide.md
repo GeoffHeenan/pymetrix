@@ -773,8 +773,29 @@ bt.accuracy(); bt.compare(bvar_bt, "gdp", horizon=4)               # Diebold-Mar
 real-time (in **Forecast → Backtest…**, the **Vintages** field: `2015Q1=v2015q1, ...`, one
 dataset for each origin), and `window=40` estimates on the last 40 periods at each origin
 (a rolling window) instead of all of them. The **Forecast** menu has Make round, Adjust round,
-Save round, Compare rounds, Backtest, Combine forecasts, Compare backtests,
+Fan chart, Save round, Compare rounds, Backtest, Combine forecasts, Compare backtests,
 Compare many forecasts, Superior predictive ability and Binary forecast scores.
+
+### Fan charts with a balance of risks
+
+```python
+fan = fan_chart(rnd, "cpi", backtest=bt, skew=[0, 0, 0.1, 0.2, 0.3, 0.3, 0.3, 0.3], thresholds=[1, 3])
+fan.plot()             # nine bands of 10%, the darkest around the path, 90% in all, after the history
+fan.quantiles()        # by period: the 5%, 15%, ..., 95% quantiles
+fan.probabilities()    # by period: the probability of being below 1 and above 3
+rnd.fan("cpi", uncertainty=0.8, skew=0.2)         # the same from the round, with the uncertainty given
+TwoPieceNormal.bank(2.0, 0.8, 0.2).quantile(0.9)  # one period's distribution: mode, uncertainty, skew
+```
+
+A fan chart as the Bank of England draws it: in each period a two-piece normal whose mode is the round's path,
+with an uncertainty and a skew, the balance of risks, which the Bank reports as the mean less the mode
+(positive for upside risks; `skew_measure="gamma"` takes the Bank's gamma instead). The uncertainty is given,
+one number or one per period; or, with `backtest=`, the backtest's root mean squared error at each horizon, as
+the Bank starts from its past forecast errors; or the forecast's own standard errors. Horizons count from the
+round's last period of data. The bands are the narrowest with each probability, around the mode (the Bank's;
+`bands="equal-tailed"` for bands between quantiles), and `fan.scores(data)` scores each period's density
+against the outturn (PIT, log score, CRPS). **Forecast → Fan chart…** does the same; the help topic "Fan charts
+and the balance of risks" has the formulas.
 
 ### Evaluating forecasts
 
@@ -5056,7 +5077,7 @@ steps that usually follow, each opening its dialog with the result filled in.
 | an estimated model | Data contributions, Identification, Metropolis-Hastings |
 | a state-space system | Kalman filter |
 | a solution | Make a forecast round, Compare scenarios |
-| a forecast round | Adjust round, Save round |
+| a forecast round | Adjust round, Fan chart, Save round |
 
 In a stage's workspace, choosing a step moves to that step's workspace (a forecast from Estimate goes to
 Forecast); in All, the app stays as it is. The steps are recorded as the dialogs record them.

@@ -800,6 +800,15 @@ def _register_late() -> None:
             out.append(("Conditions", obj.conditions_table()))
         return [*out, *_provenance(obj)]
 
+    from .fan_charts import FanChart
+
+    @register_view(FanChart)
+    def _(obj: FanChart) -> list[Section]:
+        out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot), ("Quantiles", obj.quantile_table())]
+        if obj.thresholds:
+            out.append(("Probabilities", obj.probability_table()))
+        return [*out, ("Parameters", obj.table()), *_provenance(obj)]
+
     from .ets import FittedExponentialSmoothing
 
     @register_view(FittedExponentialSmoothing)

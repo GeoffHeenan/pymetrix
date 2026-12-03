@@ -125,6 +125,7 @@
   "pymetrix:new_dataset": 1,
   "pymetrix:open_result": 1,
   "pymetrix:load_template": 1,
+  "pymetrix:make_fan_chart": 1,
   "pymetrix:make_round": 1,
   "pymetrix:matrix_from": 1,
   "pymetrix:new_sample": 1,

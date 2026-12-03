@@ -377,6 +377,29 @@ def test_contributions_by_hand():
     ao = contributions_to_growth(p * q, p, method="annual-overlap")
     cl = chain_link(quantities=q, prices=p)["total"]
     assert np.allclose(ao["total"].iloc[1:], 100 * cl.pct_change().iloc[1:], atol=1e-12)
+    # ... each component's by the QNA Manual's equations (29) and (30), from the chain-linked volumes x (components)
+    # and z (total) and the annual chain deflators D = current prices / chain volume
+    linked = chain_link(quantities=q, prices=p)
+    def yearly(s):
+        return s.groupby(s.index.year).sum()
+
+    rel = {k: (yearly((p * q)[k]) / yearly(linked[k])) / (yearly((p * q).sum(axis=1)) / yearly(linked["total"]))
+           for k in ("a", "b")}
+    z = linked["total"]
+    for t in ("2002Q3", "2003Q2", "2004Q2"):  # equation (29): within the year
+        s = linked.index.get_loc(t)
+        for k in ("a", "b"):
+            x, y = linked[k], linked.index[s].year
+            assert ao.iloc[s][k] == pytest.approx(100 * (x.iloc[s] - x.iloc[s - 1]) / z.iloc[s - 1] * rel[k][y - 1], abs=1e-12)
+    for t, adjusted in (("2002Q1", False), ("2003Q1", True), ("2004Q1", True)):  # equation (30): across the year boundary
+        s = linked.index.get_loc(t)
+        y = linked.index[s].year
+        for k in ("a", "b"):
+            x = linked[k]
+            share = x.iloc[s - 1] / z.iloc[s - 1] - yearly(x)[y - 1] / yearly(z)[y - 1]
+            change = rel[k][y - 1] - rel[k][y - 2] if adjusted else 0.0  # into the year after the first: none
+            expected = 100 * ((x.iloc[s] - x.iloc[s - 1]) / z.iloc[s - 1] * rel[k][y - 1] + share * change)
+            assert ao.iloc[s][k] == pytest.approx(expected, abs=1e-12), (t, k)
     # Laspeyres chained period to period: s_i (r_i - 1)
     las = contributions_to_growth(p * q, p, method="laspeyres")
     assert las.iloc[1][["a", "b"]].tolist() == pytest.approx((100 * v0 * (r - 1) / v0.sum()).tolist(), abs=1e-12)

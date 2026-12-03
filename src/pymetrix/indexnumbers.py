@@ -81,24 +81,32 @@ index between the two periods and Q the Fisher quantity index,
     C_i = (p_i / P + 1) V_i (r_i - 1) / sum_j (p_j / P + 1) V_j,     sum_i C_i = Q - 1
 
 (Reinsdorf, Diewert and Ehemann 2002; ``fisher_contributions``). For the annual-overlap chain-linked Laspeyres
-aggregate: within a year, ``100 L(y) (W_i(y, q) - W_i(y, q - 1)) / CL(y, q - 1)``; across the year boundary, the
-change from Q4 to the previous year's average at the prices of the year before, plus the change from that average to
-Q1 at the previous year's prices,
+aggregate, the QNA Manual's equations (29) and (30) (IMF 2017, chapter 8, paragraph 8.87), with x_i the component's
+chain-linked volume, z the aggregate's, X and Z their annual sums and D = V / X the annual chain deflators: within a
+year (equation 29),
 
-    100 [L(y) (W_i(y, 1) - V_i(y - 1) / 4) + L(y - 1) (W_i,A(y - 1) / 4 - W_i(y - 1, 4))] / CL(y - 1, 4)
+    100 (x_i(q, y) - x_i(q - 1, y)) / z(q - 1, y) D_i(y - 1) / D_z(y - 1)
 
-which add up because L(y) V_S(y - 1) = L(y - 1) W_S,A(y - 1) (the QNA Manual's decomposition, chapter 8). For
-annual data this is ``100 (W_i(y) - V_i(y - 1)) / V_S(y - 1)``. ``method="laspeyres"`` gives the contributions to a
-Laspeyres index chained period to period, ``100 V_i (r_i - 1) / sum V``.
+and across the year boundary, from the last quarter (n) of y - 1 to the first of y (equation 30), the same plus an
+adjustment for the change in the component's relative deflator between the two years before, which makes them add up:
+
+    100 [(x_i(1, y) - x_i(n, y - 1)) / z(n, y - 1) D_i(y - 1) / D_z(y - 1)
+         + (x_i(n, y - 1) / z(n, y - 1) - X_i(y - 1) / Z(y - 1)) (D_i(y - 1) / D_z(y - 1) - D_i(y - 2) / D_z(y - 2))]
+
+(no adjustment into the year after the first, and in the first year, with no year before, the change at its own
+prices: its deflators are all 1). Checked against the Manual's Example 8.9. For annual data the adjustment is
+nil and this is ``100 (W_i(y) - V_i(y - 1)) / V_S(y - 1)``, with W the values at the previous year's prices.
+``method="laspeyres"`` gives the contributions to a Laspeyres index chained period to period,
+``100 V_i (r_i - 1) / sum V``.
 
 With ``change="year"`` the contributions add up to the change on the same period a year before (n periods: 4 or
-12). For the annual-overlap volume, the QNA Manual's equation (31) (paragraph 8.88), with x_i the component's
-chain-linked volume, z the aggregate's, X and Z their annual sums and D = V / X the annual chain deflators:
+12). For the annual-overlap volume, the QNA Manual's equation (31) (paragraph 8.88), equation (30) with the same
+period of the year before in place of the last period:
 
     100 [(x_i(s, y) - x_i(s, y - 1)) / z(s, y - 1) D_i(y - 1) / D_z(y - 1)
          + (x_i(s, y - 1) / z(s, y - 1) - X_i(y - 1) / Z(y - 1)) (D_i(y - 1) / D_z(y - 1) - D_i(y - 2) / D_z(y - 2))]
 
-(the second term none in the year after the first). For the chained Fisher and Laspeyres indices, the period
+(no adjustment into the year after the first). For the chained Fisher and Laspeyres indices, the period
 contributions C_i(k) of the n periods to t, each weighted by the index's level at the start of its period relative
 to a year before: sum_k I(k - 1) / I(t - n) C_i(k), which add up to I(t) / I(t - n) - 1.
 
@@ -824,46 +832,62 @@ def _cumulated(period: np.ndarray, n: int) -> np.ndarray:
 
 def _annual_overlap_year_on_year(vol: _Volumes) -> pd.DataFrame:
     """Contributions to the change on the same period of the year before of the annual-overlap chain-linked volume:
-    the QNA Manual's equation (31), from each component's chain-linked volume x and the aggregate's z (unscaled: the
-    formula is the same at any reference year), their annual sums X and Z and annual chain deflators D = V / X."""
-    names = list(range(len(vol.names)))
-    z, _ = vol.chained(names, "annual-overlap")
-    x = np.column_stack([vol.chained([k], "annual-overlap")[0] for k in names])
-    X, Z, VA = vol.annual(x), vol.annual(z[:, None]), vol.annual(vol.V)
-    with np.errstate(all="ignore"):
-        relative = {y: (VA[y] / X[y]) / (VA[y].sum() / float(Z[y][0])) for y in X}  # DX(y) / DZ(y), per component
+    the QNA Manual's equation (31), equation (30) with the same period of the year before in place of the last one
+    (no adjustment into the year after the first, whose relative deflators are taken as unchanged)."""
+    x, z, X, Z, relative = _chained_shares(vol)
     n = vol.n
-    out = np.full((len(z), len(names) + 1), np.nan)
+    out = np.full((len(z), len(vol.names) + 1), np.nan)
     for t in range(n, len(z)):
         y, before = int(vol.years[t]), t - n
         if int(vol.years[before]) != y - 1 or y - 1 not in relative or not np.isfinite(z[before]) or not np.isfinite(z[t]):
             continue
         now = relative[y - 1]
-        then = relative.get(y - 2, now)  # the year after the first: no change in relative deflators to adjust for
-        share = x[before] / z[before] - X[y - 1] / float(Z[y - 1][0])
+        then = relative.get(y - 2, now)
+        share = x[before] / z[before] - X[y - 1] / Z[y - 1]
         out[t, :-1] = 100.0 * ((x[t] - x[before]) / z[before] * now + share * (now - then))
         out[t, -1] = 100.0 * (z[t] / z[before] - 1.0)
     return pd.DataFrame(out, index=vol.index, columns=[*vol.names, "total"])
 
 
+def _chained_shares(vol: _Volumes) -> tuple[np.ndarray, np.ndarray, dict[int, np.ndarray], dict[int, float], dict[int, np.ndarray]]:
+    """What the QNA Manual's contribution formulas (2017, chapter 8, equations 29-31) are written in: each component's
+    annual-overlap chain-linked volume x (a column each) and the aggregate's z, unscaled (the formulas are the same at
+    any reference year); their annual sums X and Z; and each component's annual chain deflator relative to the
+    aggregate's, D_i(y) / D_z(y) with D = V / X."""
+    cols = list(range(len(vol.names)))
+    z, _ = vol.chained(cols, "annual-overlap")
+    x = np.column_stack([vol.chained([k], "annual-overlap")[0] for k in cols])
+    XA, ZA, VA = vol.annual(x), vol.annual(z[:, None]), vol.annual(vol.V)
+    Z = {y: float(ZA[y][0]) for y in ZA}
+    with np.errstate(all="ignore"):
+        relative = {y: (VA[y] / XA[y]) / (VA[y].sum() / Z[y]) for y in XA}
+    return x, z, XA, Z, relative
+
+
 def _annual_overlap_contributions(vol: _Volumes) -> pd.DataFrame:
-    everything = list(range(len(vol.names)))
-    CL, L = vol.chained(everything, "annual-overlap")
-    WA, VA = vol.annual(vol.W), vol.annual(vol.V)
-    n = vol.n
-    out = np.full((len(CL), len(vol.names) + 1), np.nan)
-    for t in range(1, len(CL)):
+    """Contributions to the period-on-period change of the annual-overlap chain-linked volume: the QNA Manual's
+    equation (29) within a year, the change at the previous year's relative annual chain deflator, and equation (30)
+    across the year boundary, which adds an adjustment for the change in that relative deflator between the two
+    years before (none into the year after the first, whose relative deflators are taken as unchanged). In the first
+    year, where there is no year before, the change at that year's own prices (all its deflators are 1)."""
+    x, z, X, Z, relative = _chained_shares(vol)
+    ones = np.ones(len(vol.names))
+    out = np.full((len(z), len(vol.names) + 1), np.nan)
+    for t in range(1, len(z)):
         y, y_before = int(vol.years[t]), int(vol.years[t - 1])
-        if not np.isfinite(CL[t - 1]) or not np.isfinite(CL[t]) or y not in L:
+        if not np.isfinite(z[t - 1]) or not np.isfinite(z[t]):
             continue
-        if y == y_before:
-            change = L[y] * (vol.W[t] - vol.W[t - 1])
-        elif y == y_before + 1 and y_before in WA and y_before in L:
-            change = L[y] * (vol.W[t] - VA[y_before] / n) + L[y_before] * (WA[y_before] / n - vol.W[t - 1])
+        if y == y_before:  # equation (29)
+            change = (x[t] - x[t - 1]) / z[t - 1] * relative.get(y - 1, ones)
+        elif y == y_before + 1 and y_before in relative:  # equation (30)
+            now = relative[y_before]
+            then = relative.get(y_before - 1, now)
+            share = x[t - 1] / z[t - 1] - X[y_before] / Z[y_before]
+            change = (x[t] - x[t - 1]) / z[t - 1] * now + share * (now - then)
         else:
             continue
-        out[t, :-1] = 100.0 * change / CL[t - 1]
-        out[t, -1] = 100.0 * (CL[t] / CL[t - 1] - 1.0)
+        out[t, :-1] = 100.0 * change
+        out[t, -1] = 100.0 * (z[t] / z[t - 1] - 1.0)
     return pd.DataFrame(out, index=vol.index, columns=[*vol.names, "total"])
 
 
