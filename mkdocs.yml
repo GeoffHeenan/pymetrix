@@ -4,13 +4,13 @@
 #   python -m pip install -e . -r docs/requirements.txt
 #   python scripts/build_docs_site.py --build      # or: python scripts/build_docs_site.py && mkdocs build --strict
 # .github/workflows/docs.yml builds it on every push and pull request, and deploys it on each published release.
-site_name: PyMetrix
+site_name: PyMetrix™
 site_description: Applied macroeconometrics, from data to forecast report.
 site_url: https://docs.pymetrix.org/
 repo_url: https://github.com/GeoffHeenan/pymetrix
 repo_name: GeoffHeenan/pymetrix
 edit_uri: ""
-copyright: pymetrix is open source, under the BSD-3-Clause licence.
+copyright: PyMetrix is open source, under the BSD-3-Clause licence. The name PyMetrix™ and the PyMetrix logo are trademarks, not covered by the licence (<a href="/project/trademarks/">trademarks</a>).
 
 docs_dir: build/docs-src
 site_dir: build/site
@@ -115,6 +115,7 @@ nav:
       - Known gaps: known-gaps.md
       - Changelog: project/changelog.md
       - Governance: project/governance.md
+      - Trademarks: project/trademarks.md
       - Contributing: project/contributing.md
       - How to help: how-to-help.md
       - Security: project/security.md

@@ -159,6 +159,10 @@
 
 ### Development
 
+- **Trademarks.** The name PyMetrix™ and the logo are trademarks, not covered by the BSD-3-Clause licence;
+  [`TRADEMARKS.md`](TRADEMARKS.md) says how they may be used (plugins, courses and reviews may name PyMetrix freely;
+  the logo, and the name on a fork or product, need asking). It ships in the sdist and the wheel's licence files, and
+  the README, the PyPI page and the documentation site's footer point to it.
 - **A documentation site, docs.pymetrix.org.** `scripts/build_docs_site.py` assembles `docs/`, the How do I pages, the
   root's README, CHANGELOG and project pages and every in-app help topic into one folder, with links rewritten to the
   site's pages or to GitHub, and MkDocs with the Material theme builds it (`mkdocs.yml`, `docs/requirements.txt`).

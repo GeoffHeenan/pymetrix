@@ -8,7 +8,7 @@ dynamic = ["version"]  # from src/pymetrix/_version.py, the one place it is writ
 description = "Applied macroeconometrics in Python, from data to forecast report: estimation, testing, model solving, forecasting and reproducible projects, with guided forms."
 readme = "PYPI.md"  # the PyPI page; README.md's relative links work only in the repository
 license = "BSD-3-Clause"
-license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md"]
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md", "TRADEMARKS.md"]
 requires-python = ">=3.11"
 authors = [{ name = "Geoffrey Heenan" }]
 keywords = ["econometrics", "macroeconomics", "forecasting", "time series", "DSGE", "VAR", "state space"]
@@ -96,7 +96,7 @@ packages = ["src/pymetrix", "src/pymetrix_app"]
 
 [tool.hatch.build.targets.sdist]
 # the package and its licence only: the repository's tests read its docs and examples
-only-include = ["src/pymetrix", "src/pymetrix_app", "PYPI.md", "CHANGELOG.md", "LICENSE", "THIRD-PARTY-NOTICES.md"]
+only-include = ["src/pymetrix", "src/pymetrix_app", "PYPI.md", "CHANGELOG.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "TRADEMARKS.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "packages/pymetrix-finance/tests", "packages/pymetrix-labbook/tests", "packages/pymetrix-guide/tests", "packages/pymetrix-assistant/tests", "packages/pymetrix-psets/tests", "packages/pymetrix-seasonal/tests", "packages/pymetrix-eviews/tests", "packages/pymetrix-ha/tests", "packages/pymetrix-r/tests"]

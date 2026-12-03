@@ -174,5 +174,6 @@ pytest
 
 ## Licence
 
-BSD-3-Clause (see `LICENSE`). Bundled datasets and test fixtures from elsewhere, and what pymetrix downloads
+BSD-3-Clause (see `LICENSE`). The name PyMetrix™ and the PyMetrix logo are trademarks, not covered by the licence: see
+[`TRADEMARKS.md`](TRADEMARKS.md) for how they may be used. Bundled datasets and test fixtures from elsewhere, and what pymetrix downloads
 when asked, are listed with their sources and licences in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

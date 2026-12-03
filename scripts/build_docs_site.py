@@ -5,7 +5,7 @@
     python scripts/build_docs_site.py --serve    # assemble, then mkdocs serve (a preview at http://127.0.0.1:8000)
 
 The documentation is spread over the repository: docs/, the task pages in src/pymetrix/howto/, the root's README,
-CHANGELOG, GOVERNANCE, CONTRIBUTING and SECURITY, and the in-app help topics (``add_topic`` in src/pymetrix/help.py
+CHANGELOG, GOVERNANCE, CONTRIBUTING, SECURITY and TRADEMARKS, and the in-app help topics (``add_topic`` in src/pymetrix/help.py
 and the modules it loads). This script copies the published ones into build/docs-src/ (gitignored, rebuilt each
 time), where mkdocs.yml's ``docs_dir`` points:
 
@@ -45,6 +45,7 @@ ROOT_PAGES = {
     "GOVERNANCE.md": "project/governance.md",
     "CONTRIBUTING.md": "project/contributing.md",
     "SECURITY.md": "project/security.md",
+    "TRADEMARKS.md": "project/trademarks.md",
 }
 
 # docs/ pages left out of the site (their links go to GitHub): fnmatch-style patterns on the path under docs/
