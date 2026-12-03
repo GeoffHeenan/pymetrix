@@ -8,8 +8,8 @@ Use from pytest::
         check_entry(registry("methods").get("LIML"))
 
 Each check raises ``AssertionError`` with a message saying what to fix.
-``check_plugin(PLUGIN)`` runs the declarative checks on everything a plugin
-registers; numerical checks (``check_result``, ``check_project``,
+``check_plugin(PLUGIN)`` runs the checks on everything a plugin registers, in
+every extension group; numerical checks (``check_result``, ``check_project``,
 ``check_determinism``, ``crosscheck``) need data and are written per plugin.
 """
 
@@ -333,16 +333,54 @@ def check_entry(entry: Entry, *, background_required: bool = False) -> None:
         assert not missing, f"{cls.command_id}: schema {cls.schema_version} needs migrations from {missing} (pymetrix.commands.registry.migration)"
 
 
+def _plugin_registrations(info: PluginInfo) -> dict[str, list[Any]]:
+    """What a plugin has registered, by kind: each extension group's entries (``"commands"``, ``"views"``,
+    ``"menus"``, ``"workspaces"``, ``"report_templates"``...), its recorded calls (``"calls"``: ``@api`` IDs), help
+    topics (``"help topics"``: IDs) and file and address readers and writers (``"readers"``, ``"writers"``: the
+    extension or scheme). Only the kinds it registered are keys."""
+    import sys
+
+    from ._api import API_CALLS
+    from .help import _plugin_topics
+    from .io.registry import _READERS, _WRITERS
+    from .plugins import GROUPS
+
+    out: dict[str, list[Any]] = {}
+    for group in GROUPS:
+        entries = [e for e in registry(group).entries() if e.plugin.name == info.name]
+        if entries:
+            out[group] = entries
+    calls = [spec for spec in API_CALLS.values() if spec.plugin == info.name]
+    # the plugin's own packages: where its registrations and recorded calls are written, and the one holding PLUGIN
+    packages = {str(getattr(e.obj, "__module__", "") or "").split(".")[0] for es in out.values() for e in es}
+    packages |= {spec.function.__module__.split(".")[0] for spec in calls}
+    packages |= {name for name, m in list(sys.modules.items()) if "." not in name and getattr(m, "PLUGIN", None) is info}
+    packages -= {"", "pymetrix"}
+    found: dict[str, list[Any]] = {
+        "calls": sorted(spec.id for spec in calls),
+        "help topics": _plugin_topics(info.name, packages),
+        "readers": sorted(k for k, fn in _READERS.items() if getattr(fn, "__module__", "").split(".")[0] in packages),
+        "writers": sorted(k for k, fn in _WRITERS.items() if getattr(fn, "__module__", "").split(".")[0] in packages),
+    }
+    out.update({kind: items for kind, items in found.items() if items})
+    return out
+
+
 def check_plugin(info: PluginInfo, *, contrib: bool = False) -> list[Entry]:
-    """Metadata, then ``check_entry`` on everything the plugin registers. ``contrib``
-    applies the contrib-tier standard (background help required)."""
+    """Metadata, then ``check_entry`` on every extension the plugin registers, in every group (declarative
+    extensions, commands, views, menus, workspaces, panels, report templates, datasets...); returns those entries.
+    A plugin "registers nothing" only when it has no extension, recorded call, help
+    topic, reader or writer. ``contrib`` applies the contrib-tier standard (background help required)."""
+    from .plugins import GROUPS
+
     assert info.supported, f"{info.name}: API {info.api} is not supported"
     assert info.version, f"{info.name}: give a version"
     assert info.license, f"{info.name}: declare a licence (SPDX identifier, e.g. BSD-3-Clause)"
     if contrib:
         assert info.maintainer, f"{info.name}: contrib plugins name a maintainer"
-    entries = [e for g in DECLARATIVE_GROUPS for e in registry(g).entries() if e.plugin.name == info.name]
-    assert entries, f"{info.name}: registers nothing"
+    registered = _plugin_registrations(info)
+    assert registered, f"{info.name}: registers nothing (no extension, recorded call, help topic, reader or writer)"
+    entries = [e for group in GROUPS for e in registered.get(group, [])]
     for entry in entries:
         check_entry(entry, background_required=contrib)
     return entries

@@ -46,6 +46,7 @@ _TOPICS: dict[str, Topic] = {}
 # the module that added each topic (``add_topic``'s caller): pymetrix's own topics are those added in pymetrix's modules,
 # whatever plugins have been imported since; the documentation site publishes only those (scripts/build_docs_site.py)
 _TOPIC_MODULES: dict[str, str] = {}
+_TOPIC_PLUGINS: dict[str, str] = {}  # and the plugin being loaded when it was added (``plugin_context``), if any
 
 
 # a DOI runs to the next space; old Wiley DOIs (SICI) hold ; ( ) < > themselves, so only a final . , or ; is left out
@@ -79,6 +80,9 @@ def reference_markdown(citation: str) -> str:
 def add_topic(id: str, title: str, text: str, references: tuple[str, ...] = (), see_also: tuple[str, ...] = ()) -> Topic:
     _TOPICS[id] = Topic(id, title, inspect.cleandoc(text), tuple(references), tuple(see_also))
     _TOPIC_MODULES[id] = sys._getframe(1).f_globals.get("__name__", "")
+    from .plugins import CORE, current_plugin
+
+    _TOPIC_PLUGINS[id] = "" if (plugin := current_plugin().name) == CORE.name else plugin
     return _TOPICS[id]
 
 
@@ -86,6 +90,13 @@ def _is_core_topic(id: str) -> bool:
     """Whether pymetrix itself added the topic, rather than a plugin (pymetrix.extension.add_help_topic) or a course."""
     module = _TOPIC_MODULES.get(id, "")
     return module == "pymetrix" or module.startswith("pymetrix.")
+
+
+def _plugin_topics(plugin: str, packages: set[str]) -> list[str]:
+    """The topics a plugin added (not pymetrix's own, even if they were added while it was loading): while it was
+    loading, or in one of its ``packages`` (top-level module names)."""
+    return sorted(i for i in _TOPICS if not _is_core_topic(i) and (
+        _TOPIC_PLUGINS.get(i) == plugin or _TOPIC_MODULES.get(i, "").split(".")[0] in packages))
 
 
 def topic(id: str) -> Topic:

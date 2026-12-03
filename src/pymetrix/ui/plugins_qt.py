@@ -224,7 +224,11 @@ def check_report(name: str) -> str:
         return f"A check failed: {exc}"
     except Exception as exc:  # noqa: BLE001 - a plugin's error is the report
         return f"Checking stopped with an error: {type(exc).__name__}: {exc}"
-    return f"Passed: {len(entries)} extension{'s' if len(entries) != 1 else ''} conform (settings, help, round trips)."
+    from ..testing import _plugin_registrations
+
+    others = sum(len(v) for k, v in _plugin_registrations(info).items() if k not in plugins.GROUPS)
+    also = f", and {others} other registration{'s' if others != 1 else ''} (recorded calls, help topics, readers)" if others else ""
+    return f"Passed: {len(entries)} extension{'s' if len(entries) != 1 else ''} conform (settings, help, round trips){also}."
 
 
 def ask_new_plugins(parent: Any = None, answer: Any = None) -> list[str]:
