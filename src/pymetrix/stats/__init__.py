@@ -25,6 +25,8 @@ from .forecast import forecast_accuracy
 from .density import berkowitz, crps_mixture, crps_normal, crps_sample, log_score_mixture, log_score_normal, log_score_sample, pit_mixture, pit_normal, pit_sample
 from .evaluation import (binary_log_score, binary_scores, brier_score, christoffersen, clark_west, encompassing, giacomini_white, kuipers_score,
                          linex_loss, linlin_loss, mincer_zarnowitz, model_confidence_set, pesaran_timmermann, roc_auc, roc_curve, spa, stepm)
+from .signals import (ClassificationTable, EarlyWarning, ROCAnalysis, ThresholdChoice, choose_threshold, classification_table, early_warning, event_windows,
+                      roc_analysis, roc_test, wilson_interval)
 from .stability import CUSUM, CUSUMSQ
 from .breaks import QuandtAndrews, StructuralBreaks, bai_perron
 from .var_tests import Granger, Portmanteau, VARNormality
@@ -39,7 +41,8 @@ __all__ = [
     "berkowitz", "crps_mixture", "crps_normal", "crps_sample", "log_score_mixture", "log_score_normal", "log_score_sample", "pit_mixture",
     "pit_normal", "pit_sample", "christoffersen", "clark_west", "encompassing", "giacomini_white", "mincer_zarnowitz", "model_confidence_set", "spa",
     "binary_log_score", "binary_scores", "brier_score", "kuipers_score", "linex_loss", "linlin_loss", "pesaran_timmermann", "roc_auc",
-    "roc_curve", "stepm", "NgPerron", "ERSPointOptimal", "PerronBreak", "omitted_variables",
+    "roc_curve", "stepm", "ClassificationTable", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "choose_threshold", "classification_table",
+    "early_warning", "event_windows", "roc_analysis", "roc_test", "wilson_interval", "NgPerron", "ERSPointOptimal", "PerronBreak", "omitted_variables",
 ]
 
 

@@ -43,6 +43,9 @@ _DESCRIPTIONS = {
                  "regression discontinuity",
     "synth_panel": "simulated: 20 regions, 1990-2015; region 1 adopts a policy in 2005 that lowers y by 3.0; "
                    "synthetic control",
+    "crisis_panel": "simulated: 12 countries, 1990Q1-2019Q4, banking crises whose chance rises with the credit gap a year "
+                    "before, and five candidate indicators (credit gap, debt service, house prices, reserves, a noise spread); "
+                    "early-warning signals",
 }
 
 

@@ -139,7 +139,53 @@ def simulated_sets() -> None:
 
 
 
+def crisis_sets() -> None:
+    """Early-warning indicators of banking crises: 12 countries, 1990Q1-2019Q4 (its own seed, so the other simulated
+    datasets are unchanged). The chance of a crisis starting rises with the credit gap of a year before; a crisis lasts
+    four to eight quarters, during which and for two years after which credit contracts (the post-crisis bias)."""
+    rng = np.random.default_rng(20261203)
+    countries, periods = [f"C{k:02d}" for k in range(1, 13)], pd.period_range("1990Q1", "2019Q4", freq="Q")
+    rows = []
+    for country in countries:
+        gap, dsr, house, reserves = 0.0, 0.0, 0.0, 0.0
+        left, cool = 0, 0  # quarters of crisis left; quarters before another can start
+        history = []
+        for t, period in enumerate(periods):
+            lagged = history[t - 4] if t >= 4 else 0.0
+            crisis = 0
+            if left > 0:
+                crisis, left = 1, left - 1
+            elif cool == 0 and rng.uniform() < 1 / (1 + np.exp(-(-6.2 + 0.55 * lagged))):
+                crisis, left, cool = 1, int(rng.integers(3, 8)), 0
+            if crisis:
+                cool = 12  # no new crisis within three years of one ending
+            elif cool > 0:
+                cool -= 1
+            pull = -1.6 if crisis or (0 < cool < 12 and cool > 4) else 0.0  # deleveraging during and after a crisis
+            gap = 0.9 * gap + 0.35 + pull + rng.normal(0, 1.4)
+            dsr = 0.85 * dsr + 0.08 * gap + rng.normal(0, 0.45)
+            house = 0.8 * house + 0.25 * gap + rng.normal(0, 2.2)
+            reserves = 0.7 * reserves - 0.06 * gap + rng.normal(0, 1.0)
+            history.append(gap)
+            rows.append({"country": country, "quarter": str(period), "crisis": crisis, "credit_gap": gap, "dsr": dsr,
+                         "house_gap": house, "reserves": reserves, "spread": rng.normal(1.5, 1.0)})
+    frame = pd.DataFrame(rows)
+    _save("crisis_panel", frame, "Banking crises and early-warning indicators, 12 countries (simulated)",
+          "early-warning signals: a crisis starts with a chance that rises with the credit gap four quarters before; the debt "
+          "service ratio and house price gap follow the credit gap, reserves fall a little as it rises, and the term spread is noise",
+          "simulated by pymetrix (BSD-3)", {"crisis": "1 in each quarter of a banking crisis", "credit_gap": "credit-to-GDP gap, percentage points",
+                                            "dsr": "debt service ratio, deviation from its mean", "house_gap": "house price gap, per cent",
+                                            "reserves": "reserves growth, per cent", "spread": "term spread, percentage points (noise)"},
+          entity="country", time="quarter", freq="Q")
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["crisis"]:  # only the crisis panel
+        crisis_sets()
+        raise SystemExit
     linearmodels_sets()
     statsmodels_sets()
     simulated_sets()
+    crisis_sets()

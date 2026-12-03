@@ -13,6 +13,9 @@ and comparisons of many forecasts.
     binary_scores(probabilities, outcomes)               # Brier, log score, ROC area, Kuipers
     pesaran_timmermann(actual, forecast)                 # directional accuracy
 
+How well an indicator or a model's probability signals an event (a crisis, a recession) - classification tables,
+thresholds, usefulness, AUROC inference and event windows - is in ``pymetrix.stats.signals``.
+
 Series are aligned on their index (missing values dropped); arrays must have the same length. ``horizon`` is the
 forecast horizon h: h-step errors are correlated up to lag h - 1 even for an optimal forecast, so standard
 errors allow for that (Newey-West, h - 1 lags, unless stated). These are the tests of Elliott and Timmermann
