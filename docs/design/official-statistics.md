@@ -30,6 +30,8 @@ The owner decided, on 3 December 2026:
 7. **Core exposures:** expose the three `pymetrix.io` names the plugin needs rather than adding the module to
    `STABLE`, and build the confidentiality marker in core's provenance (question 6).
 8. **Timing:** build the plugin after the 0.1.0a24 release, on the core index operations.
+9. **Input-output linkages:** phase 3 adds, as an optional step after balancing, the Leontief inverse and backward
+   and forward linkages (decided with [network-analysis.md](network-analysis.md), question 6).
 
 Question 8 is closed: the chapter 8 numbers are not a discrepancy (section 2.1).
 
@@ -217,7 +219,9 @@ replay already make that possible in principle; the plugin gives it a shape (sec
   GRAS, SUT-RAS and SUT-Euro on Austria's 2005 and 2006 tables (verified; section 2.1). The Eurostat manual of 2008
   works a plain RAS example (Box 14.2, pp. 452–454; verified).
 - **Deriving symmetric input-output tables** (product or industry technology assumptions) is a later step and out of
-  scope here; pymrio (LGPL-3.0, verified on PyPI) already analyses input-output tables in Python.
+  scope here; pymrio (LGPL-3.0, verified on PyPI) already analyses input-output tables in Python. Phase 3 does add,
+  as an optional step, the Leontief inverse and backward and forward linkages of an input-output coefficient matrix
+  (the user's, or one from the balanced tables), returned as a `Network` (decision 9).
 
 **What exists:** `reconcile`'s quadratic solver (a particular solution of the constraints and the minimum over their
 null space); `pymetrix.matrix`. No RAS, no two-dimensional constraints.
@@ -518,7 +522,7 @@ Rough figures for one developer who knows the codebase; tests add about as much 
 | 1 | CPI: classifications, weight sets and price-updating, elementary aggregates (five formulas, direct and chained), strata, imputation (class-mean, higher-level), replacements with overlap and link-to-show-no-change, Lowe and Young aggregation, linking, contributions; the index tree and contributions views; the Price index dialog; the CPI release template; validation on the CPI Manual's chapter 8 examples, the 2004 Manual's Table 9.1, the axiomatic properties, and piar's and IndexNumR's recorded output | 3,000 | 30–45 |
 | 1b | Quality adjustment (hedonic, option cost), seasonal items (two methods), the HICP rule set; the CPI lab | 1,200 | 12–18 |
 | 2 | QNA: the round spec and `run_round`, direct against indirect seasonal adjustment with residual seasonality checks, flash estimates as a round step on the nowcasting tools, revision triangles and the revision policy's report; validation on the QNA Manual's chapter 6 and 8 examples and tempdisagg's recorded output | 2,000 | 20–30 |
-| 3 | SUT balancing (RAS, GRAS, least squares with reliability weights, two-dimensional constraints) on the UN Handbook's example; survey weighting (design weights, non-response classes, linear, raking and logit calibration) against R's `survey` | 2,500 | 25–35 |
+| 3 | SUT balancing (RAS, GRAS, least squares with reliability weights, two-dimensional constraints) on the UN Handbook's example; optionally, the Leontief inverse and linkages (5–8 days more); survey weighting (design weights, non-response classes, linear, raking and logit calibration) against R's `survey` | 2,500 | 25–35 |
 | Later | SDMX-CSV writer and SDMX-ML through pysdmx; disclosure checks on published tables (primary rules), suppression through τ-ARGUS or sdcTable; PPI specifics; scanner-data multilateral methods (GEKS and others) | 1,500+ | 15–25 |
 | **Total to phase 3** | | **about 9,000** | **about 90–135** |
 
