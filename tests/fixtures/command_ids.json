@@ -205,6 +205,7 @@
   "pymetrix:binary_forecast_scores": 1,
   "pymetrix:evaluate_early_warning": 1,
   "pymetrix:policy_rule_benchmarks": 1,
+  "pymetrix:date_business_cycles": 1,
   "pymetrix:fit_bvarsv": 1,
   "pymetrix:fit_msvar": 1,
   "pymetrix:fit_quantile_var": 1,

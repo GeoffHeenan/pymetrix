@@ -1988,6 +1988,19 @@ def _register_policy_rules() -> None:
 _register_policy_rules()
 
 
+def _register_cycles() -> None:
+    """Business-cycle dating (pymetrix.cycles)."""
+    from .cycles import CycleDating
+
+    @register_view(CycleDating)
+    def _(obj: CycleDating) -> list[Section]:
+        return [("Turning points", obj.table()), *_figure(obj.plot), ("Phases", obj.phase_table()), ("Statistics", obj.summary()),
+                *_provenance(obj)]
+
+
+_register_cycles()
+
+
 # -- plain results of recorded calls (1 November 2026 dialogs: bond measures, Merton at a point, copula portfolio
 # VaR): a dict of numbers as a table of its entries, a tuple of arrays as one table per item ----------------
 

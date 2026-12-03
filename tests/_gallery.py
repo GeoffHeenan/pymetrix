@@ -556,6 +556,8 @@ BUILDERS: dict[str, Callable[[], Any]] = {
         regimes=__import__("pymetrix").kmeans(mq[0], ["pmi", "gr"], k=2, starts=2)))(_monthly_quarterly()),
     "KMeansClusters": lambda: __import__("pymetrix").kmeans(_monthly_quarterly()[0], ["pmi", "gr"], k=3, starts=2),
     "PolicyRules": _policy_rules,
+    "CycleDating": lambda: __import__("pymetrix").date_cycles(__import__("pymetrix").Dataset.example("sample_macro").derive(ly="100*log(y)"),
+                                                              "ly", detrend="hp"),
     "EarlyWarning": lambda: __import__("pymetrix").early_warning(__import__("pymetrix").Dataset.example("crisis_panel"),
                                                                  ["credit_gap", "dsr", "reserves"], "crisis", horizon=8, post=4, mu=0.9,
                                                                  model="logit", origins="2005Q1"),

@@ -86,6 +86,20 @@
 
 ### Time series and macro
 
+- **Business-cycle dating: `date_cycles` and `concordance` (`pymetrix.cycles`).** The peaks and troughs of a series
+  by Harding and Pagan's (2002) BBQ for quarterly data (local extremes within k = 2 quarters; phases of at least 2
+  quarters, cycles of at least 5, none within 2 of the ends) or Bry and Boschan's (1971) monthly procedure (extreme
+  values replaced by a Spencer curve; turning points found in a 12-month moving average and traced back through the
+  Spencer curve and a short moving average of 3 to 6 months to the series; phases of at least 5 months, cycles of at
+  least 15, none within 6 months of the ends); every rule a parameter. Classical cycles on a level, growth cycles on a
+  gap or with `detrend=` (any trend-cycle filter, or its name); a panel dated entity by entity. The `CycleDating`
+  result has the turning points, `phases` (1 in recession, from the period after a peak through the trough: a figure's
+  shading or the events of `early_warning`), Harding and Pagan's statistics of each complete phase (duration,
+  amplitude, cumulative movement, excess, steepness) and their averages, a figure with the recessions shaded and the
+  peaks and troughs marked, and provenance (the rules used in `resolved`). `concordance` gives Harding and Pagan's
+  (2002) index of two cycles with their (2006) test, a HAC t-test of the correlation of the phases. In the app: **Data
+  → Statistics → Date business cycles…**; help topic *Business-cycle dating*. Tested on hand-built cases (each
+  censoring rule at its boundary), against R's BCDating 0.9.8 and against the NBER's dates for US real GDP.
 - **The quarterly projection model (QPM) of Berg, Karam and Laxton (2006), for a small open economy:
   `templates.qpm()`** (**Model → Template model…**, Template: Quarterly projection model). The IS curve, Phillips
   curve (year-on-year inflation four quarters ahead, the lagged gap, the change in the real exchange rate), uncovered

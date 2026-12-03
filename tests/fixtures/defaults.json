@@ -386,6 +386,17 @@
   "name": "contributions",
   "source": "<required>"
  },
+ "command pymetrix:date_business_cycles (schema 1)": {
+  "add_phases": false,
+  "data": "data",
+  "detrend": "none",
+  "k": 0,
+  "method": "auto",
+  "min_cycle": 0,
+  "min_phase": 0,
+  "name": "cycle_dating",
+  "series": "<required>"
+ },
  "command pymetrix:define_equation (schema 1)": {
   "bounds": "",
   "formula": "<required>",
