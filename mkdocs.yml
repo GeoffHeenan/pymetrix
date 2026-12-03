@@ -1,0 +1,104 @@
+# The documentation site, docs.pymetrix.org: built from docs/ by .github/workflows/docs.yml and deployed to
+# Cloudflare Pages. Build locally with: pip install mkdocs-material && mkdocs serve
+site_name: pymetrix
+site_description: Applied macroeconometrics in Python, from data to forecast report
+site_url: https://docs.pymetrix.org/
+repo_url: https://github.com/GeoffHeenan/pymetrix
+repo_name: GeoffHeenan/pymetrix
+edit_uri: edit/main/docs/
+copyright: pymetrix contributors, BSD-3-Clause
+
+docs_dir: docs
+site_dir: site
+
+hooks:
+  - scripts/mkdocs_hooks.py  # links to files outside docs/ point at GitHub
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - search.suggest
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - footnotes
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - install.md
+      - modelling-quickstart.md
+      - guide.md
+      - how-do-i/README.md
+      - tutorials/frbus.md
+  - Reference:
+      - features.md
+      - concepts.md
+      - defaults.md
+      - validation.md
+      - reference/validation-register.md
+      - known-gaps.md
+      - reference/reference.md
+      - exercise-packs.md
+  - Extending:
+      - adding-features.md
+      - wrappers.md
+      - case-studies.md
+  - Project:
+      - pitch.md
+      - roadmap.md
+      - how-to-help.md
+      - releasing.md
+  - Design:
+      - design.md
+      - design/objectives-status.md
+      - design/adapters.md
+      - design/assistant-plugin.md
+      - design/bootstrap.md
+      - design/commands.md
+      - design/definitions.md
+      - design/eviews-plugin.md
+      - design/heterogeneous-agents.md
+      - design/object-model-plan.md
+      - design/plugin-split.md
+      - design/plugins.md
+      - design/provenance.md
+      - design/r-translator.md
+      - design/research-audit.md
+      - design/results-record.md
+      - design/serialisation.md
+      - design/time-index.md
+  - Notes:
+      - notes/api-conventions.md
+      - notes/figure-styling.md
+      - notes/mcp-server.md
+      - notes/positioning.md
+      - notes/ai-assisted-development.md
+      - notes/ai-assistance-in-the-ui.md
