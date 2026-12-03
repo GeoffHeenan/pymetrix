@@ -66,6 +66,7 @@ class OccBinFilter:
     smoother_cycled: bool = False  # iterated: its regimes cycled, and those the smoothed path contradicts least were kept
     smoother_kept: int = 0  # iterated: periods whose regimes from the smoothed path make the data impossible, kept as the filter's
     rules: Any = field(default=None, repr=False)  # the smoother's time-varying rules and smoothed states and shocks (decompose)
+    provenance: Any = field(default=None, repr=False)  # data, sample, the model and the filter (pymetrix.metadata.Provenance)
 
     @property
     def regimes(self) -> pd.DataFrame:
@@ -89,9 +90,12 @@ class OccBinFilter:
         r = self.rules
         if r is None:
             raise ModelError("this result has no smoother rules: run occbin_filter again")
+        from .decompose import with_provenance
+
         factor = r.get("factor") if orthogonal else None
-        return path_decomposition(r["T"], r["c"], r["R"], r["a_s"], r["e_s"], self.binding.index, r["variables"], r["observed"],
-                                  r["shocks"], BINDING, "Shock decomposition (OccBin, regimes held at the smoothed ones)", factor)
+        return with_provenance(path_decomposition(r["T"], r["c"], r["R"], r["a_s"], r["e_s"], self.binding.index, r["variables"], r["observed"],
+                                                  r["shocks"], BINDING, "Shock decomposition (OccBin, regimes held at the smoothed ones)", factor),
+                               self.provenance)
 
     def summary(self) -> Table:
         index = self.binding.index
@@ -493,11 +497,19 @@ def occbin_filter(obj: Any, data: Any, measurement: Any = None, shock_sd: Mappin
         from .covariance import shock_factor
 
         rules["factor"] = shock_factor(names, np.array([float(system.shock_sd[s]) for s in names]), corr)
+    from .._capture import fit_provenance, model_record, names_in
+
+    spec = {"type": "OccBin filter", "model": model_record(model), "shocks": list(names), "constraints": labels, "start": start,
+            "horizon": int(horizon), "presample": int(presample), "smoother": smoother, "shock_sd": {k: float(v) for k, v in sds.items()}
+            if isinstance(sds, Mapping) else None}
+    prov = fit_provenance(spec, data, names_in(data, *system.observables), index,
+                          {"type": "OccBin filter and smoother (Giovannini, Pfeiffer and Ratto 2021)", "smoother": smoother,
+                           "regimes": len(regimes) or None}, span=span, presample=index[:int(presample)], wraps="pymetrix.occbin_filter")
     return OccBinFilter(Dataset.from_frame(frame), filtered, pd.DataFrame(run["binds"], index=index, columns=labels),
                         pd.DataFrame(ex_post, index=index, columns=labels), run["loglike"], tuple(labels),
                         int(run["iterations"]), tuple(system.observables), int(run["cycles"]), smoother,
                         pd.DataFrame(final["binds"], index=index, columns=labels), int(final["iterations"]), bool(final["cycled"]),
-                        int(final["pinned"]), rules)
+                        int(final["pinned"]), rules, prov)
 
 
 def occbin_forecast(model: Any, shocks: Sequence[str], guess: Mapping[str, float], smoothed: Any, span: Any, scenario: Any = None,

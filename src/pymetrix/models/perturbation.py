@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any
 
 import numpy as np
@@ -57,6 +58,18 @@ class SecondOrderSolution:
 
     def _index(self, names: Sequence[str]) -> list[int]:
         return [self.variables.index(v) for v in names]
+
+    @cached_property
+    def provenance(self) -> Any:
+        """How it was made: the model's equations and parameter values, the shocks' covariance and the method. Worked
+        out on first use, not stored, since solutions are made at every trial value of an estimation; no data (a model
+        alone), so no sample or fingerprint."""
+        from .._capture import input_provenance, model_record
+
+        return input_provenance({"model": model_record(self.first.model), "shocks": list(self.shocks),
+                                 "sigma": np.asarray(self.sigma, float).tolist()},
+                                {"type": "second-order perturbation (Schmitt-Grohe and Uribe 2004)",
+                                 "simulation": "pruned (Kim, Kim, Schaumburg and Sims 2008)"}, wraps="pymetrix.second_order")
 
     def _step(self, sf: np.ndarray, ss_: np.ndarray, u: np.ndarray, sigma2: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
         """One pruned step: (first-order part, second-order part) of x(t) from those parts of the states and shocks."""

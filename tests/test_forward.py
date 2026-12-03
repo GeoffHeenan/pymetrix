@@ -159,5 +159,5 @@ def test_views():
     from pymetrix.ui.render import view_sections
 
     sol = _nk().linearize(shocks=["ey", "ei"]).solve()
-    assert [t for t, _ in view_sections(sol)] == ["Decision rules", "Graph", "Steady state", "Roots"]
+    assert [t for t, _ in view_sections(sol)] == ["Decision rules", "Graph", "Steady state", "Roots", "Provenance"]
     assert len(sol.plot(8).panels) == 6

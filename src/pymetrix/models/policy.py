@@ -74,6 +74,7 @@ class OptimalPolicy:
     solution: Any  # LinearSolution over the model's variables (and, under commitment, the multipliers)
     shock_sd: Mapping[str, float] = field(default_factory=dict)
     dropped: str = ""  # the policy rule that was replaced
+    provenance: Any = field(default=None, repr=False)  # the model, the loss and the method (pymetrix.metadata.Provenance)
 
     def irf(self, periods: int = 20, shock_sd: Mapping[str, float] | None = None) -> Any:
         return self.solution.irf(periods, shock_sd or self.shock_sd or None)
@@ -172,7 +173,13 @@ def optimal_policy(obj: Any, instrument: str, loss: Mapping[str, float], kind: s
     lin, drop, dropped = _constraints(model, shocks, instrument, rule, guess)
     W = _weights(lin, loss)
     solution = _commitment(lin, drop, W, beta) if kind == "commitment" else _discretion(lin, drop, W, beta)
-    return OptimalPolicy(kind, instrument, dict(loss), beta, solution, shock_sd, dropped)
+    from .._capture import input_provenance, model_record
+
+    prov = input_provenance({"model": model_record(model), "instrument": instrument, "loss": dict(loss), "kind": kind, "beta": float(beta),
+                             "rule": rule, "shock_sd": dict(shock_sd)},
+                            {"type": f"optimal policy under {kind}", "loss": "discounted quadratic", "rule replaced": dropped or None},
+                            wraps="pymetrix.optimal_policy")
+    return OptimalPolicy(kind, instrument, dict(loss), beta, solution, shock_sd, dropped, prov)
 
 
 # --- optimal simple rules ----------------------------------------------------------------------------------
@@ -186,6 +193,7 @@ class OSRResult:
     template: Any  # the template (or model) with the optimal coefficients
     weights: Mapping[str, float]
     converged: bool = True
+    provenance: Any = field(default=None, repr=False)  # the model, the loss, the coefficients searched and the search (pymetrix.metadata.Provenance)
 
     def summary(self) -> Table:
         return Table(["value"], [[v] for v in self.values.values()], index=list(self.values), title="Optimal simple rule",
@@ -254,4 +262,10 @@ def osr(obj: Any, params: Sequence[str], loss: Mapping[str, float], bounds: Mapp
     if polish.fun <= best.fun:
         best = polish
     values = dict(zip(params, map(float, best.x)))
-    return OSRResult(values, float(best.fun), _with_values(obj, values), dict(loss), bool(best.success))
+    from .._capture import input_provenance, model_record
+
+    prov = input_provenance({"model": model_record(model), "params": params, "loss": dict(loss),
+                             "bounds": {p: list(b) for p, b in zip(params, box)}, "start": dict(zip(params, map(float, x0)))},
+                            {"type": "optimal simple rule", "loss": "weighted unconditional variances",
+                             "search": "Nelder-Mead, then L-BFGS-B", "evaluations": tried[0]}, converged=bool(best.success), wraps="pymetrix.osr")
+    return OSRResult(values, float(best.fun), _with_values(obj, values), dict(loss), bool(best.success), prov)

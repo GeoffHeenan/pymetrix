@@ -814,7 +814,7 @@ def test_nowcast_gdp(ran):
     from pymetrix.views import sections
 
     assert {"Summary", "Factors", "Nowcast"} <= {t for t, _ in sections(dfm)}
-    assert [t for t, _ in sections(news)] == ["News", "By series"]
+    assert [t for t, _ in sections(news)] == ["News", "By series", "Provenance"]
     masked = s["masked"]
     frame = masked.nowcast_density("gy").to_frame().round(2).iloc[0]
     assert (frame["forecast"], frame["se"]) == (8.13, 3.0) and "2025Q1: 8.13, standard error 3.00" in text
@@ -1252,7 +1252,7 @@ def test_what_the_pages_say_of_the_windows_and_dialogs(ran):
     assert {"Summary", "Diagnostics", "Correlogram", "Q-Q plot", "Residuals"} <= set(views)
     assert list(s1["fit"].diagnostics().to_frame()["test"]) == ["Breusch-Godfrey LM", "Breusch-Pagan (Koenker)", "Jarque-Bera", "RESET"]
     assert [t for t, _ in sections(s2["nk"])] == ["Equations", "Parameters", "Measurement", "Shocks"]
-    assert [t for t, _ in sections(s2["sol"])] == ["Decision rules", "Graph", "Steady state", "Roots"]
+    assert [t for t, _ in sections(s2["sol"])] == ["Decision rules", "Graph", "Steady state", "Roots", "Provenance"]
     assert "Commands" in [t for t, _ in sections(s2["mod"])]
     from pymetrix.ui.next_steps import NEXT_STEPS
 
@@ -1280,7 +1280,7 @@ def test_what_the_new_pages_say_of_the_windows(ran):
 
     assert {"Summary", "Roots", "Residuals", "Residual correlogram"} <= set(views("estimate-a-var", "var"))
     assert views("estimate-a-var", "irf")[0] == "Graph" and "Graph" in views("estimate-a-var", "fc")
-    assert views("run-a-forecast-round", "baseline") == ["Paths", "Graph", "Judgement"]
+    assert views("run-a-forecast-round", "baseline") == ["Paths", "Graph", "Judgement", "Provenance"]
     assert {"Accuracy", "Graph", "Tests", "Forecasts"} <= set(views("check-a-forecasts-record", "bt_var"))
     assert {"Summary", "Graph", "Series", "Adjustments"} <= set(views("reconcile-components-to-a-total", "rec"))
     assert {"Convergence", "Graph", "Data"} <= set(views("bring-in-an-eviews-model", "base"))

@@ -45,6 +45,7 @@ class Moments:
     shares: pd.DataFrame  # variable x shock: share of the variance (each row sums to one)
     shock_sd: Mapping[str, float]
     shock_corr: Mapping[tuple[str, str], float] = field(default_factory=dict)
+    provenance: Any = field(default=None, repr=False)  # the solution's, with the moments' shock sizes and lags under its method (pymetrix.metadata.Provenance)
 
     @property
     def std(self) -> pd.Series:
@@ -116,7 +117,12 @@ def moments(sol: LinearSolution, shock_sd: Mapping[str, float] | None = None, la
         parts.append(np.diag(Sj)[:k])
     with np.errstate(divide="ignore", invalid="ignore"):
         shares = pd.DataFrame(np.column_stack(parts) / variances[:, None], index=observed, columns=list(sol.shocks))
-    return Moments(covariance, autocorrelation, shares, sd, {k: v for k, v in normalise(sol.shocks, shock_corr).items() if v != 0})
+    from .._capture import derived_provenance
+
+    corr = {k: v for k, v in normalise(sol.shocks, shock_corr).items() if v != 0}
+    prov = derived_provenance(getattr(sol, "provenance", None), moments={"type": "unconditional moments of the first-order solution",
+                              "shock_sd": sd, "shock_corr": {f"{a}-{b}": r for (a, b), r in corr.items()} or None, "lags": int(lags)})
+    return Moments(covariance, autocorrelation, shares, sd, corr, prov)
 
 
 def fevd(sol: LinearSolution, periods: int = 20, shock_sd: Mapping[str, float] | None = None,

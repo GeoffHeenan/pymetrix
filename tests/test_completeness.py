@@ -48,31 +48,8 @@ GALLERY_NEEDS = {"FittedLearner": "sklearn", "FittedCausalForest": "sklearn", "S
 
 # provenance is being added type by type (docs/notes/api-conventions.md, section 6)
 NO_PROVENANCE: dict[str, str] = {
-    "Calibration": "a derived result: no provenance yet",
-    "ConformalIntervals": "a derived result: no provenance yet",
-    "Decomposition": "a derived result: no provenance yet",
-    "DurationCurves": "a derived result: no provenance yet",
-    "ForecastRound": "a derived result: no provenance yet",
-    "HeteroskedasticitySVAR": "a derived result: no provenance yet",
-    "Identification": "a derived result: no provenance yet",
-    "LinearSolution": "a derived result: no provenance yet",
-    "ModelCheck": "a derived result: no provenance yet",
-    "Moments": "a derived result: no provenance yet",
-    "News": "a derived result: no provenance yet",
-    "OSRResult": "a derived result: no provenance yet",
-    "OccBinFilter": "a derived result: no provenance yet",
-    "OccBinPath": "a derived result: no provenance yet",
-    "OptimalControl": "a derived result: no provenance yet",
-    "OptimalPolicy": "a derived result: no provenance yet",
-    "Results": "a derived result: no provenance yet",
-    "ScenarioSet": "a derived result: no provenance yet",
-    "SecondOrderSolution": "a derived result: no provenance yet",
-    "ShapValues": "a derived result: no provenance yet",
-    "StabilityMapping": "a derived result: no provenance yet",
-    "SteadyState": "a derived result: no provenance yet",
-    "StructuralEstimate": "a derived result: no provenance yet",
-    "SweepResult": "a derived result: no provenance yet",
-    "ThirdOrderSolution": "a derived result: no provenance yet",
+    "Results": "a collection of results by name (Selection.fit, Results.map): each member carries its own provenance "
+               "(results[name].provenance); the collection computes nothing of its own",
 }
 NO_SUMMARY: dict[str, str] = {
     "SecondOrderSolution": "no summary() yet",

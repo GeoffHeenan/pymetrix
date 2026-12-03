@@ -77,6 +77,7 @@ class ForecastRound:
     base: pd.DataFrame | None = field(default=None, repr=False)  # the paths before judgement
     history: pd.DataFrame | None = field(default=None, repr=False)  # recent actual values, for charts (from_forecast's data)
     conditions: tuple[dict[str, Any], ...] = ()  # {variable or shock, period, value or lower/upper[, shocks]}
+    provenance: Any = field(default=None, repr=False)  # the forecast's (a model solution's), else its data's, with the round and its judgement (pymetrix.metadata.Provenance)
 
     def __post_init__(self) -> None:
         paths = self.paths.copy()
@@ -125,7 +126,8 @@ class ForecastRound:
                 recent = recent[recent.index < _periods(paths.index)[0]].dropna(how="all").iloc[-16:]
                 history = recent if len(recent) else None
         rows = tuple(dict(r) for r in conditions) if conditions is not None else _recorded_conditions(forecast, paths.index)
-        return cls(name, paths, data_end=data_end, notes=notes, source=info, history=history, conditions=rows)
+        prov = _round_provenance(forecast, data, name, keep, paths, data_end, info)
+        return cls(name, paths, data_end=data_end, notes=notes, source=info, history=history, conditions=rows, provenance=prov)
 
     @property
     def variables(self) -> list[str]:
@@ -156,7 +158,10 @@ class ForecastRound:
             paths.at[period, variable] = after
             log.append({"variable": variable, "period": str(period), "base": before, "value": after, "how": how,
                         "change": float(value), "reason": reason})
-        return replace(self, paths=paths, adjustments=tuple(log))
+        prov = self.provenance
+        if prov is not None:  # the judgement, in the method beside the forecast's
+            prov = replace(prov, method={**dict(prov.method), "judgement": f"{len(log)} adjustment{'s' if len(log) != 1 else ''} (see Judgement)"})
+        return replace(self, paths=paths, adjustments=tuple(log), provenance=prov)
 
     def judgement(self) -> Table:
         """Every adjustment: period, the path before, after, and why."""
@@ -297,6 +302,27 @@ def _slug(name: str) -> str:
     return slug
 
 
+def _round_provenance(forecast: Any, data: Any, name: str, keep: list[str], paths: pd.DataFrame, data_end: str | None,
+                      info: Mapping[str, Any]) -> Any:
+    """A round's provenance: the forecast's own when it has one (a model ``Solution``), else the data's (the rows up to
+    the end of the data it used), else the round's record alone; the round (its periods and data end) under the method."""
+    from ._capture import derived_provenance, fit_provenance, input_provenance
+
+    periods = _periods(paths.index)
+    record = {"type": "forecast round", "name": name, "variables": keep, "periods": [str(periods[0]), str(periods[-1])] if len(periods) else None,
+              "data_end": data_end}
+    base = getattr(forecast, "provenance", None)
+    if base is not None and hasattr(base, "method"):
+        return derived_provenance(base, round=record)
+    spec = {"type": "forecast round", "name": name, "variables": keep, "source": {k: str(v) for k, v in info.items()}}
+    if data is not None and data.time_axis is not None:
+        names = [v for v in keep if v in data.names]
+        observed = data.frame[names].dropna(how="all")
+        used = observed.index[observed.index < periods[0]] if len(periods) else observed.index
+        return fit_provenance(spec, data, names, used, record, wraps="pymetrix.ForecastRound.from_forecast")
+    return input_provenance(spec, record, wraps="pymetrix.ForecastRound.from_forecast")
+
+
 class ForecastStore:
     """A folder of forecast rounds: one Parquet file of paths and one JSON record per round."""
 
@@ -349,9 +375,15 @@ class ForecastStore:
         if record.get("history"):
             history = pd.DataFrame.from_dict(record["history"], orient="index").astype(float)
             history.index = pd.PeriodIndex(history.index, freq=record["freq"])
+        from ._capture import input_provenance
+
+        prov = input_provenance({"store": str(self.folder), "round": record["name"], "made": record["made"], "data_end": record["data_end"],
+                                 "source": record["source"]}, {"type": "forecast round read from a store",
+                                                               "judgement": f"{len(record['adjustments'])} adjustment(s)"},
+                                wraps="pymetrix.ForecastStore.load")
         return ForecastRound(record["name"], paths, record["made"], record["data_end"], record["notes"],
                              tuple(record["adjustments"]), record["source"], base, history,
-                             tuple(record.get("conditions", ())))  # rounds saved before conditions were recorded have none
+                             tuple(record.get("conditions", ())), prov)  # rounds saved before conditions were recorded have none
 
     def rounds(self) -> Table:
         rows = []

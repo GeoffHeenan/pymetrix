@@ -162,7 +162,7 @@ def test_dialogs_record_and_replay(data, tmp_path):
     from pymetrix.ui.render import view_sections
 
     titles = [t for t, _ in view_sections(s["forecast_round"])]
-    assert titles[0] == "Paths" and titles[-1] == "Judgement"
+    assert titles[0] == "Paths" and titles[-2:] == ["Judgement", "Provenance"]
     assert [t for t, _ in view_sections(s["backtest_result"])][0] == "Accuracy"
 
 

@@ -138,6 +138,7 @@ class SweepResult:
     what: str = "irf"
     grid: str = "product"
     options: Mapping[str, Any] = field(default_factory=dict)
+    provenance: Any = field(default=None, repr=False)  # the model, the values swept and what each run computed (pymetrix.metadata.Provenance)
 
     def __len__(self) -> int:
         return len(self.points)
@@ -262,7 +263,13 @@ def sweep(obj: Any, values: Mapping[str, Sequence[float]], what: Any = "irf", gr
             if shock and shock not in first.shocks:
                 raise NotFoundError(f"no shock {shock!r}; the shocks are {', '.join(first.shocks)}")
         options.update({k: v for k, v in (("response", response), ("shock", shock)) if v})
-    return SweepResult(names, tuple(points), tuple(r for r, _ in runs), tuple(e for _, e in runs), label, grid, dict(options))
+    from ._capture import input_provenance, model_record
+
+    prov = input_provenance({"model": model_record(getattr(obj, "model", obj)), "values": {k: [float(v) for v in vals] for k, vals in values.items()},
+                             "what": label, "grid": grid, "options": {k: str(v) for k, v in options.items()} or None},
+                            {"type": "parameter sweep", "what": label, "grid": grid, "runs": len(points),
+                             "failed": sum(e is not None for _, e in runs)}, wraps="pymetrix.sweep")
+    return SweepResult(names, tuple(points), tuple(r for r, _ in runs), tuple(e for _, e in runs), label, grid, dict(options), prov)
 
 
 # --- scenario lists -------------------------------------------------------------------------------------
@@ -291,6 +298,7 @@ class ScenarioSet:
     loss: Mapping[str, float] = field(default_factory=dict)  # variable -> weight of its squared gap (with_loss)
     desired: Mapping[str, float] = field(default_factory=dict)  # variable -> the value its gap is measured from (0)
     discount: float = 1.0  # the loss's discount factor per period; 1: none
+    provenance: Any = field(default=None, repr=False)  # the baseline's (model, data, span), with the scenarios under its method (pymetrix.metadata.Provenance)
 
     def __post_init__(self) -> None:
         if self.baseline and self.baseline not in self.solutions:
@@ -473,8 +481,20 @@ def scenarios(source: Any, scenarios: Mapping[str, Any] | Sequence[Any], span: t
     if len({n for n, _ in items}) != len(items):
         raise SpecificationError("give each scenario its own name")
     runs = _run_all(_scenario_job, [(source, s, span, data) for _, s in items], workers)
-    return ScenarioSet({n: r for (n, _), (r, _) in zip(items, runs)}, {n: e for (n, _), (_, e) in zip(items, runs)},
-                       baseline=baseline or "")
+    out = ScenarioSet({n: r for (n, _), (r, _) in zip(items, runs)}, {n: e for (n, _), (_, e) in zip(items, runs)},
+                      baseline=baseline or "")
+    return replace(out, provenance=_scenarios_provenance(out, getattr(source, "provenance", None)))
+
+
+def _scenarios_provenance(out: ScenarioSet, base: Any = None) -> Any:
+    """The provenance of a set of scenarios: the baseline solution's (else the first solved one's, else ``base``),
+    with the scenarios, the baseline and any failures under its method."""
+    from ._capture import derived_provenance
+
+    solved = [out.solutions.get(out.baseline)] + [s for s in out.solutions.values()]
+    first = next((getattr(s, "provenance", None) for s in solved if getattr(s, "provenance", None) is not None), base)
+    return derived_provenance(first, scenarios={"type": "scenarios compared with a baseline", "scenarios": list(out.solutions),
+                              "baseline": out.baseline, "failed": [n for n, e in out.errors.items() if e] or None})
 
 
 @api("pymetrix:compare_solutions")
@@ -483,4 +503,5 @@ def compare_solutions(**solutions: Any) -> ScenarioSet:
     one named "baseline", else the first (``.with_baseline(name)`` for another)."""
     if len(solutions) < 2:
         raise SpecificationError("give at least two solutions to compare")
-    return ScenarioSet(dict(solutions), {n: None for n in solutions})
+    out = ScenarioSet(dict(solutions), {n: None for n in solutions})
+    return replace(out, provenance=_scenarios_provenance(out))

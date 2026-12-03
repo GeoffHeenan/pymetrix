@@ -39,6 +39,7 @@ from __future__ import annotations
 import itertools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from math import factorial
 from typing import Any
 
@@ -79,6 +80,18 @@ class ThirdOrderSolution:
     steady: Any  # SteadyState
     first: Any  # the first-order LinearSolution
     derivatives: tuple[np.ndarray, ...] = ()  # g's derivatives in (states, shocks, sigma), full symmetric tensors
+
+    @cached_property
+    def provenance(self) -> Any:
+        """How it was made: the model's equations and parameter values, the shocks' covariance and the method. Worked
+        out on first use, not stored, since solutions are made at every trial value of an estimation; no data (a model
+        alone), so no sample or fingerprint."""
+        from .._capture import input_provenance, model_record
+
+        return input_provenance({"model": model_record(self.first.model), "shocks": list(self.shocks),
+                                 "sigma": np.asarray(self.sigma, float).tolist()},
+                                {"type": "third-order perturbation",
+                                 "simulation": "pruned (Andreasen, Fernandez-Villaverde and Rubio-Ramirez 2018)"}, wraps="pymetrix.third_order")
 
     # -- evaluation -------------------------------------------------------------------------------------------------
 

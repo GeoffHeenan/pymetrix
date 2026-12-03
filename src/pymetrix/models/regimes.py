@@ -744,9 +744,11 @@ class RegimeFilter:
         r = self.rules
         if r is None:
             raise ModelError("this result has no smoother rules: run regime_filter again")
-        return path_decomposition(r["T"], r["c"], r["R"], r["a_s"], r["e_s"], self.regime.index, r["variables"], r["observed"],
-                                  r["shocks"], REGIMES, "Shock decomposition (known-date regimes)",
-                                  r.get("factor") if orthogonal else None, start)
+        from .decompose import with_provenance
+
+        return with_provenance(path_decomposition(r["T"], r["c"], r["R"], r["a_s"], r["e_s"], self.regime.index, r["variables"], r["observed"],
+                                                  r["shocks"], REGIMES, "Shock decomposition (known-date regimes)",
+                                                  r.get("factor") if orthogonal else None, start), getattr(self, "provenance", None))
 
     def summary(self) -> Table:
         rows, index = [], self.regime.index

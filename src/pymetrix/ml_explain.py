@@ -56,6 +56,7 @@ class ShapValues:
     evaluations: int | None = None  # the permutation explainer's model evaluations per period
     seed: int | None = 0  # the seed of the background sample and the orderings
     library: str = ""  # "shap 0.48.0"
+    provenance: Any = field(default=None, repr=False)  # the fit's, with the explainer, the periods explained and the seed under its method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -164,7 +165,7 @@ def shap_values(fit: Any, data: Dataset | None = None, span: tuple[Any, Any] | N
         base = float(np.ravel(ex.expected_value)[0])
         prediction = fit.model.predict(Xn)
         return ShapValues(pd.DataFrame(values, index=X.index, columns=X.columns), base, X, pd.Series(prediction, index=X.index, name="prediction"),
-                          "tree", title, library=library)
+                          "tree", title, library=library, provenance=_shap_provenance(fit, X, "tree", library, None, None, None))
     n = len(fit.X)
     rows = np.arange(n) if n <= background else np.sort(make_rng(seed).choice(n, size=int(background), replace=False))
     masker = shap.maskers.Independent(fit.X.to_numpy(float)[rows], max_samples=len(rows))
@@ -186,4 +187,16 @@ def shap_values(fit: Any, data: Dataset | None = None, span: tuple[Any, Any] | N
     base = float(np.ravel(out.base_values)[0])
     prediction = fit.model.predict(Xn)
     return ShapValues(pd.DataFrame(values, index=X.index, columns=X.columns), base, X, pd.Series(prediction, index=X.index, name="prediction"),
-                      kind, title, fit.X.index[rows], budget, int(seed), library)
+                      kind, title, fit.X.index[rows], budget, int(seed), library,
+                      _shap_provenance(fit, X, kind, library, len(rows), budget, int(seed) if kind == "permutation" or n > background else None))
+
+
+def _shap_provenance(fit: Any, X: pd.DataFrame, kind: str, library: str, background: int | None, budget: int | None, seed: int | None) -> Any:
+    """The fit's provenance, with the explanation (explainer, periods explained, background, evaluations) under its
+    method and the seed of the background sample and orderings."""
+    from ._capture import derived_provenance, replace_seed
+
+    out = derived_provenance(getattr(fit, "provenance", None), explanation={
+        "type": {"tree": "TreeSHAP", "exact": "exact SHAP values", "permutation": "permutation SHAP values"}[kind], "library": library,
+        "periods": [str(X.index[0]), str(X.index[-1]), len(X)] if len(X) else None, "background": background, "evaluations": budget})
+    return replace_seed(out, seed)

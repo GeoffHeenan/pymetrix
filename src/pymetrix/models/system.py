@@ -367,6 +367,7 @@ class ModelCheck:
     system: ModelSystem = field(repr=False)
     # with data and a span: the inputs each equation lacks in each period (Model.missing_inputs), else None
     missing: Any = field(default=None, repr=False, compare=False)
+    provenance: Any = field(default=None, repr=False)  # the model, and the data and span checked against (pymetrix.metadata.Provenance)
 
     @property
     def ok(self) -> bool:
@@ -495,7 +496,24 @@ def check_model(model: Any, data: Any = None, span: Any = None, shocks: Sequence
                 add("Blanchard-Kahn", "error", str(exc))
         except ModelError as exc:
             add("steady state", "error", str(exc))
-    return ModelCheck(tuple(rows), system, missing)
+    return ModelCheck(tuple(rows), system, missing, _check_provenance(model, system, data, span, shocks, rows))
+
+
+def _check_provenance(model: Any, system: Any, data: Any, span: Any, shocks: Sequence[str], rows: Sequence[tuple[str, str, str]]) -> Any:
+    """What a model check read: the model (equations, parameters), and with data the series and span it checked."""
+    from .._capture import fit_provenance, input_provenance, model_record, names_in
+
+    spec = {"type": "model check", "model": model_record(model), "shocks": list(shocks) or None,
+            "span": [str(s) for s in span] if span is not None else None}
+    method = {"type": "model checks", "checks": [r[0] for r in rows]}
+    if data is not None:
+        try:
+            rows_used = data.frame.index[data.sample_mask(span)] if span is not None else data.frame.index
+            return fit_provenance(spec, data, names_in(data, *system.endogenous, *system.exogenous), rows_used, method, span=span,
+                                  wraps="pymetrix.Model.check")
+        except Exception:  # noqa: BLE001 - data the check found unusable: the model alone
+            pass
+    return input_provenance(spec, method, wraps="pymetrix.Model.check")
 
 
 def _names(names: Sequence[str]) -> str:

@@ -299,7 +299,13 @@ class FittedDurationModel:
                 else:
                     rows.update({"hazard": np.exp(g0), "hazard lower": np.exp(g0 - q * se), "hazard upper": np.exp(g0 + q * se)})
             parts.append(pd.DataFrame(rows, index=pd.MultiIndex.from_arrays([[label] * len(times), times], names=["profile", "time"])))
-        return DurationCurves(self.duration, self.dist, prof, pd.concat(parts), alpha)
+        from ._capture import derived_provenance
+
+        prov = derived_provenance(self.provenance, curves={"type": "survival and hazard curves at covariate profiles",
+                                  "profiles": len(prof), "times": [float(times[0]), float(times[-1]), len(times)],
+                                  "intervals": "pointwise, delta method (survival on the log(-log) scale, hazard on the log scale)",
+                                  "coverage": 1 - float(alpha)})
+        return DurationCurves(self.duration, self.dist, prof, pd.concat(parts), alpha, prov)
 
     @property
     def _tmax(self) -> float:
@@ -328,6 +334,7 @@ class DurationCurves:
     profiles: pd.DataFrame
     table: pd.DataFrame                  # profile, time: survival, lower, upper, hazard, hazard lower, hazard upper
     alpha: float = 0.05
+    provenance: Any = field(default=None, repr=False)  # the model's, with the curves' profiles and intervals under its method (pymetrix.metadata.Provenance)
 
     def summary(self) -> Table:
         frame = self.table.reset_index()

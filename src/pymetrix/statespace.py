@@ -319,7 +319,14 @@ class StateSpaceSystem(SystemMatrices):
         contributions = {v: pd.DataFrame({**{n: p[:, i] for n, p in zip(names, parts)}, "start": start[:, i]}, index=index)
                          for i, v in enumerate(self.variables)}
         deviations = pd.DataFrame({v: contributions[v].sum(axis=1) for v in self.variables[:k]}, index=index)
-        return Decomposition(contributions, deviations, pd.DataFrame(index=index), "Data contributions")
+        from ._capture import fit_provenance, names_in
+        from .models.decompose import with_provenance
+
+        rows = index[:len(y)]
+        base = fit_provenance({"type": "data contributions", "observables": list(self.observables), "tunes": sorted(tunes) if tunes else None,
+                               "horizon": int(horizon)}, data, names_in(data, *self.observables), rows,
+                              {"type": "Kalman smoother, one observed series at a time"}, span=span, wraps="pymetrix.StateSpaceSystem.contributions")
+        return with_provenance(Decomposition(contributions, deviations, pd.DataFrame(index=index), "Data contributions"), base)
 
     def _tuned(self, tunes: Mapping[str, Any], y: np.ndarray, index: pd.Index,
                tune_sd: Mapping[str, Any] | None = None) -> tuple[StateSpaceSystem, np.ndarray, list[str]]:

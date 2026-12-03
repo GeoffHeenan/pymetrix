@@ -282,8 +282,11 @@ class FittedBVARSV:
         const = np.broadcast_to(B[:, None, :, 0], (n, T, K))
         history = np.broadcast_to(np.stack([self.X[0, 1 + K * (l - 1):1 + K * l] for l in range(p, 0, -1)]), (n, p, K))
         contrib, base, e = tv_contributions(lagm, impact, U, const, history)
-        return decomposition(contrib, base, e, self.Y, self.index, self.variables, "recursive, BVAR-SV, posterior mean",
-                             "relative to the baseline: constants and initial conditions", coverage, f"{n} posterior draws")
+        from .models.decompose import with_provenance
+
+        return with_provenance(decomposition(contrib, base, e, self.Y, self.index, self.variables, "recursive, BVAR-SV, posterior mean",
+                                             "relative to the baseline: constants and initial conditions", coverage, f"{n} posterior draws"),
+                               getattr(self, "provenance", None), draws=n)
 
     def summary(self) -> Table:
         K, p = len(self.variables), self.spec.lags
