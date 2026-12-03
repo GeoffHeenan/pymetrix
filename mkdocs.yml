@@ -106,6 +106,7 @@ nav:
   # filled in by the hook, by group
   - Help topics: help/index.md
   - Reference:
+      - Analytical tools: reference/capabilities.md
       - API reference: reference/reference.md
       - Defaults: defaults.md
       - Validation: validation.md

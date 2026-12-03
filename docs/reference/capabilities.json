@@ -1,0 +1,409 @@
+{
+  "title": "Analytical tools",
+  "count_definition": "Functions are the public API's functions and the classes a user sets up or fits (an estimator, a test, a filter, an identification scheme, a solver), each counted once: the names in pymetrix.__all__, the settings classes registered in the plugin registries but not exported (the diagnostic tests that test(...) runs, X-13 and TRAMO-SEATS), and the public names of the first-party plugins (pymetrix-finance, -eviews, -r, -seasonal, -ha, -psets and -labbook). Not counted: what calls return (fitted results, test results, tables, figures), the methods of results (.irf, .forecast, .test), exceptions, constants, data and metadata records, session settings and plugin plumbing. Dialogs are the commands in the app's menus, the plugins' menus included (not the buttons and panels that edit a figure or a series).",
+  "totals": {
+    "functions": 388,
+    "dialogs": 227,
+    "groups": 16,
+    "validated": 198,
+    "public_names": 642
+  },
+  "rows": [
+    {
+      "group": "Data & connectors",
+      "functions": 28,
+      "dialogs": 27,
+      "validated": 1,
+      "basic": {
+        "label": "Load CSV, Excel, Parquet, FRED, World Bank or SDMX data",
+        "name": "Dataset",
+        "help_topic": "data-connectors",
+        "page": null
+      },
+      "mid": {
+        "label": "Real-time vintages from ALFRED",
+        "name": "read_vintages",
+        "help_topic": "real-time-data",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Pseudo-real-time data: the dataset as known on a day",
+        "name": "Dataset.as_of",
+        "help_topic": "real-time-data",
+        "page": null
+      }
+    },
+    {
+      "group": "Transformations & seasonal adjustment",
+      "functions": 18,
+      "dialogs": 11,
+      "validated": 11,
+      "basic": {
+        "label": "Hodrick-Prescott filter",
+        "name": "HP",
+        "help_topic": "trend-cycle-filters",
+        "page": null
+      },
+      "mid": {
+        "label": "X-13ARIMA-SEATS seasonal adjustment",
+        "name": "X13",
+        "help_topic": "seasonal-adjustment",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Hamilton (2018) regression filter",
+        "name": "Hamilton",
+        "help_topic": "trend-cycle-filters",
+        "page": null
+      }
+    },
+    {
+      "group": "Single equations & tests",
+      "functions": 43,
+      "dialogs": 18,
+      "validated": 19,
+      "basic": {
+        "label": "OLS with robust and clustered standard errors",
+        "name": "OLS",
+        "help_topic": "least-squares",
+        "page": null
+      },
+      "mid": {
+        "label": "Multiple structural breaks (Bai-Perron)",
+        "name": "bai_perron",
+        "help_topic": "diagnostic-tests",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Indicator saturation for outliers and breaks",
+        "name": "isat",
+        "help_topic": "general-to-specific",
+        "page": null
+      }
+    },
+    {
+      "group": "Systems, IV & GMM",
+      "functions": 24,
+      "dialogs": 2,
+      "validated": 19,
+      "basic": {
+        "label": "Two-stage least squares",
+        "name": "IV",
+        "help_topic": "instrumental-variables",
+        "page": null
+      },
+      "mid": {
+        "label": "Efficient two-step GMM",
+        "name": "GMM",
+        "help_topic": "instrumental-variables",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Weak-instrument-robust Anderson-Rubin confidence sets",
+        "name": "anderson_rubin_set",
+        "help_topic": "instrumental-variables",
+        "page": null
+      }
+    },
+    {
+      "group": "Panels & microeconometrics",
+      "functions": 48,
+      "dialogs": 15,
+      "validated": 37,
+      "basic": {
+        "label": "Probit and logit with marginal effects",
+        "name": "Probit",
+        "help_topic": "margins",
+        "page": null
+      },
+      "mid": {
+        "label": "Arellano-Bond dynamic panel GMM",
+        "name": "ArellanoBond",
+        "help_topic": "dynamic-panels",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Interactive fixed effects (Bai 2009)",
+        "name": "interactive_fe",
+        "help_topic": "interactive-fixed-effects",
+        "page": null
+      }
+    },
+    {
+      "group": "Causal inference & treatment effects",
+      "functions": 9,
+      "dialogs": 9,
+      "validated": 9,
+      "basic": {
+        "label": "Difference-in-differences",
+        "name": "did",
+        "help_topic": "treatment-effects",
+        "page": null
+      },
+      "mid": {
+        "label": "Synthetic control",
+        "name": "synthetic_control",
+        "help_topic": "treatment-effects",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Synthetic difference-in-differences",
+        "name": "synthetic_did",
+        "help_topic": "synthetic-did",
+        "page": null
+      }
+    },
+    {
+      "group": "Time series: ARIMA, volatility, state space, local projections",
+      "functions": 47,
+      "dialogs": 20,
+      "validated": 37,
+      "basic": {
+        "label": "Seasonal ARIMA",
+        "name": "SARIMA",
+        "help_topic": null,
+        "page": "../guide.md#seasonal-arima-the-theta-method-and-stl-forecasting"
+      },
+      "mid": {
+        "label": "GARCH volatility models",
+        "name": "GARCH",
+        "help_topic": "garch",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Smooth local projections and LP-IV",
+        "name": "LocalProjection",
+        "help_topic": "local-projections",
+        "page": null
+      }
+    },
+    {
+      "group": "VARs & structural identification",
+      "functions": 23,
+      "dialogs": 19,
+      "validated": 8,
+      "basic": {
+        "label": "VAR with impulse responses and variance decompositions",
+        "name": "VAR",
+        "help_topic": "var",
+        "page": null
+      },
+      "mid": {
+        "label": "Johansen cointegration and VECMs",
+        "name": "VECM",
+        "help_topic": "cointegration",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Sign-restricted SVAR with narrative restrictions",
+        "name": "SignRestrictions",
+        "help_topic": "structural-var",
+        "page": null
+      }
+    },
+    {
+      "group": "Bayesian methods",
+      "functions": 7,
+      "dialogs": 3,
+      "validated": 7,
+      "basic": {
+        "label": "Bayesian regression with conjugate priors",
+        "name": "Bayes",
+        "help_topic": "bayesian-equations",
+        "page": null
+      },
+      "mid": {
+        "label": "Minnesota-prior Bayesian VAR",
+        "name": "Minnesota",
+        "help_topic": "bayesian-var",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Hierarchical BVAR prior (Giannone, Lenza and Primiceri 2015)",
+        "name": "GLP",
+        "help_topic": "bayesian-var",
+        "page": null
+      }
+    },
+    {
+      "group": "Forecasting & forecast evaluation",
+      "functions": 9,
+      "dialogs": 13,
+      "validated": 7,
+      "basic": {
+        "label": "Forecast accuracy (RMSE, MAE, bias)",
+        "name": "forecast_accuracy",
+        "help_topic": "forecast-workflow",
+        "page": null
+      },
+      "mid": {
+        "label": "Diebold-Mariano test of equal accuracy",
+        "name": "diebold_mariano",
+        "help_topic": "forecast-workflow",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Growth at risk: quantile projections with skewed-t densities",
+        "name": "growth_at_risk",
+        "help_topic": "growth-at-risk",
+        "page": null
+      }
+    },
+    {
+      "group": "Nowcasting & mixed frequency",
+      "functions": 13,
+      "dialogs": 16,
+      "validated": 10,
+      "basic": {
+        "label": "Bridge equations",
+        "name": "Bridge",
+        "help_topic": "nowcasting-models",
+        "page": null
+      },
+      "mid": {
+        "label": "Dynamic factor nowcasts with news decompositions",
+        "name": "DynamicFactor",
+        "help_topic": "nowcasting",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Targeted-predictor factor nowcasts",
+        "name": "TargetedPredictors",
+        "help_topic": "nowcasting-models",
+        "page": null
+      }
+    },
+    {
+      "group": "DSGE & model solution",
+      "functions": 23,
+      "dialogs": 20,
+      "validated": 9,
+      "basic": {
+        "label": "First-order solution of a Dynare model",
+        "name": "FirstOrder",
+        "help_topic": "dynare-files",
+        "page": null
+      },
+      "mid": {
+        "label": "Bayesian estimation: Metropolis-Hastings, SMC or NUTS",
+        "name": "Posterior",
+        "help_topic": "likelihood-gradient",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Estimation through the OccBin filter (occasionally binding constraints)",
+        "name": "occbin_filter",
+        "help_topic": "forward-looking-models",
+        "page": null
+      }
+    },
+    {
+      "group": "Large models & policy simulation",
+      "functions": 18,
+      "dialogs": 14,
+      "validated": 6,
+      "basic": {
+        "label": "Solve a backward-looking model (Gauss-Seidel)",
+        "name": "GaussSeidel",
+        "help_topic": "howto-solve-a-large-backward-looking-model",
+        "page": null
+      },
+      "mid": {
+        "label": "Forward-looking models solved by stacked-time Newton",
+        "name": "PerfectForesight",
+        "help_topic": "forward-looking-models",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "Optimal policy under commitment and discretion",
+        "name": "optimal_policy",
+        "help_topic": "model-solution",
+        "page": null
+      }
+    },
+    {
+      "group": "Machine learning",
+      "functions": 19,
+      "dialogs": 9,
+      "validated": 18,
+      "basic": {
+        "label": "Lasso",
+        "name": "Lasso",
+        "help_topic": null,
+        "page": "../features.md#machine-learning"
+      },
+      "mid": {
+        "label": "Gradient boosting (XGBoost)",
+        "name": "XGBoost",
+        "help_topic": null,
+        "page": "../features.md#machine-learning"
+      },
+      "cutting_edge": {
+        "label": "Double machine learning",
+        "name": "double_ml",
+        "help_topic": "double-ml",
+        "page": null
+      }
+    },
+    {
+      "group": "Finance (plugin)",
+      "functions": 28,
+      "dialogs": 28,
+      "validated": 0,
+      "basic": {
+        "label": "Value at risk with backtests",
+        "name": "pymetrix_finance.value_at_risk",
+        "help_topic": null,
+        "page": "../features.md#finance-plugin"
+      },
+      "mid": {
+        "label": "Multivariate GARCH (DCC)",
+        "name": "pymetrix_finance.mgarch",
+        "help_topic": null,
+        "page": "../features.md#finance-plugin"
+      },
+      "cutting_edge": {
+        "label": "Vine copulas",
+        "name": "pymetrix_finance.vine_copula",
+        "help_topic": null,
+        "page": "../features.md#finance-plugin"
+      }
+    },
+    {
+      "group": "Reporting, reproducibility & translation",
+      "functions": 31,
+      "dialogs": 3,
+      "validated": 0,
+      "basic": {
+        "label": "Reports to Excel, Word, HTML or Markdown",
+        "name": "Report",
+        "help_topic": "reports",
+        "page": null
+      },
+      "mid": {
+        "label": "EViews programs translated to Python",
+        "name": "pymetrix_eviews.translate_program",
+        "help_topic": "howto-translate-an-eviews-program",
+        "page": null
+      },
+      "cutting_edge": {
+        "label": "A hash-chained research lab book, verified by replay",
+        "name": "pymetrix_labbook.verify",
+        "help_topic": null,
+        "page": "../../packages/pymetrix-labbook/README.md"
+      }
+    }
+  ],
+  "not_counted": {
+    "a data or metadata record": 15,
+    "a module or a constant": 29,
+    "a result": 164,
+    "an exception or warning": 13,
+    "course material (the guide plugin's case studies)": 10,
+    "demo projects": 2,
+    "plugin plumbing": 11,
+    "session setting": 9,
+    "the MCP server that gives agents the app's calls (an interface, not a function)": 1
+  },
+  "generated_by": "scripts/make_capabilities.py"
+}
