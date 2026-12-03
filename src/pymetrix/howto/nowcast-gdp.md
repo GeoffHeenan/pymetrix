@@ -1,5 +1,5 @@
 ---
-summary: rebuild the data as they were known on a day, estimate a dynamic factor model with global, real and survey blocks, read the GDP nowcast with its band, and see how the next figures moved it.
+summary: rebuild the data as they were known on a day, estimate a dynamic factor model with global, real and survey blocks, read the GDP nowcast with its band, see how the next figures moved it, and follow the news flow through the quarter.
 audience: forecasters in an institution
 order: 16
 ---
@@ -8,7 +8,8 @@ order: 16
 
 Estimate this quarter's GDP growth before the official figure, from monthly indicators that come out sooner: the
 data as they stood on a day, a dynamic factor model with a block structure, the nowcast with an interval around it,
-and the news, how each new monthly figure moved the nowcast when the data were updated.
+the news, how each new monthly figure moved the nowcast when the data were updated, and the news flow, the nowcast
+followed week by week through the quarter with each week's change split by indicator.
 
 ## Before you start
 
@@ -42,6 +43,11 @@ and the news, how each new monthly figure moved the nowcast when the data were u
 7. In View → Immediate, type `april = dfm.update(data, apr)` and press Enter: the same model, its parameters
    unchanged, on the April data. Then type `news = april.news(dfm, "gy")`: the news window lists each new figure,
    what the model expected, and its impact on the nowcast; By series adds them up.
+8. Estimate → Mixed frequency → Track a nowcast…, with Nowcasting model: dfm, Series to nowcast: gy, Quarter: 2025Q1,
+   Quarterly data: data, Monthly data: monthly, Days before the quarter's end: 90 and Save as: flow: the nowcast each
+   week from 6 January until GDP for 2025Q1 is out. In its window, News flow draws the nowcast as steps over bars of
+   each week's change by indicator, Waterfall steps from the first nowcast to the last with each indicator's total,
+   and Contributions table gives the numbers, with the indicator that moved the nowcast most each week.
 
 ## In code
 
@@ -66,6 +72,18 @@ april = dfm.update(data, apr)                     # the same parameters, the new
 news = april.news(dfm, "gy")                      # 8.19 before, 3.85 after
 news.by_series                                    # gr -1.78, gip -1.57, pmi -1.02, gemp +0.02
 april.nowcast_density("gy")                       # standard error 2.66, interval -0.52 to 8.22
+```
+
+The news flow: the nowcast each week through the quarter, its changes split by indicator.
+
+```python
+from pymetrix import nowcast_tracking
+
+flow = nowcast_tracking(dfm, data, monthly, "gy", "2025Q1", days=(-90, 30))   # every 7 days from 6 January
+flow.plot_news_flow()                             # the nowcast as steps over each week's news by indicator
+flow.contributions_table()                        # by week; 3 March: the February PMI takes 2.24 off
+flow.plot_waterfall()                             # 5.35 to 3.69: pmi -1.33, gip -1.31, gr +0.64, gemp +0.21, gy +0.13
+flow.plot_news_flow(by="kind")                    # news, revisions and re-estimation apart (all news here)
 ```
 
 Real-time data: the pandemic months masked, and the release dates behind `as_of`.
@@ -130,6 +148,11 @@ track.by_group()                                  # consumption +1.89, investmen
   revised data (none here). Weaker retail sales and industrial production in February and March account for most
   of it.
 - The band narrows as the quarter's data come in: a standard error of 2.66 in April against 3.01 in February.
+- The news flow adds up: from 5.35 on 6 January to 3.69 on 28 April (-1.66), the PMI -1.33, industrial production
+  -1.31, retail sales +0.64, employment +0.21 and GDP's own figure for 2024Q4 +0.13, the bars of each week adding up
+  to that week's step. The largest move is the February PMI, in the data by 3 March: 4.28 points below what the model
+  expected, with a weight of 0.52, it took 2.24 off. The nowcast of 17 February, 8.45, is not the 8.19 above: the
+  tracking estimates the parameters once, on the data of its first day.
 - With the pandemic months masked (March 2020 to June 2021, 70 values set to missing), the nowcast is 8.13 with a
   standard error of 3.00: the same parameters as `DynamicFactorMQ` fitted on the data with those values set to NaN.
   A calendar built from the fixed lags gives exactly the data `as_of` gives without one.
@@ -164,6 +187,9 @@ track.by_group()                                  # consumption +1.89, investmen
   known on the day: `nowcast_backtest` (Estimate → Mixed frequency → Nowcast backtest by release day…) scores the
   model by days from the quarter's end against a benchmark, and `nowcast_tracking` (Track a nowcast…) follows one
   quarter's nowcast with the news of each release.
+- **Not every change is news.** With the parameters re-estimated during the quarter (Re-estimate: once a quarter or
+  each day) or earlier figures revised, part of a week's change is re-estimation or revisions, drawn apart
+  (`plot_news_flow(by="kind")`, News flow by kind); estimate once to read every change as the news of a figure.
 - **Values are removed, not revised.** `as_of` drops what was not yet published; it does not restore earlier
   vintages. With a FRED API key, `read_vintages("GDPC1")` reads every ALFRED vintage of GDP, `revision_analysis`
   shows how its figures were revised (news or noise), and `nowcast_backtest(..., vintages={"y": gdp})` uses on each
