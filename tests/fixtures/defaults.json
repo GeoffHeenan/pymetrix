@@ -1569,7 +1569,8 @@
   "series_name": "<required>",
   "splice_method": "ratio",
   "value": 100.0,
-  "values": ""
+  "values": "",
+  "year_start": "january"
  },
  "command pymetrix:instrument_tests (schema 1)": {
   "alpha": 0.05,

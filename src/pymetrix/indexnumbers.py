@@ -11,7 +11,7 @@ The operations every statistics office, central bank and ministry applies to its
 ``Series``, or a ``DataFrame`` with a column per item or component and a row per period). ``rebase``, ``splice`` and
 ``deflate`` are also formula functions (``rebase(cpi, 2020)`` in a derived series); ``with_index``,
 ``with_chain_linked`` and ``with_contributions`` add the others' results to a ``Dataset``, as the Index numbers
-dialog does.
+dialog does (on a panel, each entity's own).
 
 **Rebasing.** ``rebase(x, base, value=100)`` divides ``x`` by its average over the base and multiplies by ``value``:
 the base is a period (``2020``, ``"2020Q1"``, ``"2020-03"``), every period of the data within it averaged (2020's four
@@ -60,6 +60,9 @@ are often kept in), W is given; only the annual overlap is then possible, and th
 values at previous-year prices pro rata. Chain-linked components do not add up to the chain-linked total (except in
 the reference year and, for the annual overlap, the year after it): ``chain_link`` reports the gap as the
 ``discrepancy`` column, total less the sum of the components, rather than hiding it.
+The years y are calendar years unless ``year_start`` (a month) says otherwise: ``year_start=4`` links quarterly or
+monthly data on April-March years, named by the calendar year they end in (pandas' ``Y-MAR``: 2021 is April 2020 to
+March 2021), and the last period of the year is then the January-March quarter, or March.
 
 **Contributions to growth.** ``contributions_to_growth`` splits each period's percentage change of the aggregate
 into components' contributions, in percentage points, that add up to it exactly. For a chained Fisher index (the
@@ -158,8 +161,39 @@ def base_periods(index: pd.Index, base: Any) -> np.ndarray:
     return mask
 
 
-def _years(index: pd.PeriodIndex) -> tuple[np.ndarray, int]:
-    """Each period's year and the number of periods in a year (1, 4, 12)."""
+MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+          "december")
+
+
+def _month(year_start: Any) -> int:
+    """The first month of the year (1 to 12) from a number or a month's name (``"april"``, ``"Apr"``); None is January."""
+    if year_start is None or (isinstance(year_start, str) and not year_start.strip()):
+        return 1
+    if isinstance(year_start, str):
+        text = year_start.strip().lower()
+        if text.isdigit():
+            year_start = int(text)
+        else:
+            hits = [k for k, m in enumerate(MONTHS, 1) if len(text) >= 3 and m.startswith(text)]
+            if len(hits) != 1:
+                raise SpecificationError(f"year_start is a month, 1 to 12 or its name (4 or april), not {year_start!r}")
+            return hits[0]
+    if isinstance(year_start, float) and year_start.is_integer():
+        year_start = int(year_start)
+    if not isinstance(year_start, (int, np.integer)) or isinstance(year_start, bool) or not 1 <= year_start <= 12:
+        raise SpecificationError(f"year_start is a month, 1 to 12 or its name (4 or april), not {year_start!r}")
+    return int(year_start)
+
+
+def _fiscal_year(when: pd.Timestamp, start: int) -> int:
+    """The year a date falls in when years start in month ``start``, named (as pandas names a Y-MAR year) by the
+    calendar year it ends in: with ``start`` 4, April 2020 to March 2021 is 2021."""
+    return int(when.year + (1 if start > 1 and when.month >= start else 0))
+
+
+def _years(index: pd.PeriodIndex, year_start: Any = None) -> tuple[np.ndarray, int]:
+    """Each period's year and the number of periods in a year (1, 4, 12); with ``year_start`` (a month), the years
+    start in that month and are named by the calendar year they end in (``_fiscal_year``)."""
     from .filters import periods_per_year
 
     if not isinstance(index, pd.PeriodIndex):
@@ -170,8 +204,20 @@ def _years(index: pd.PeriodIndex) -> tuple[np.ndarray, int]:
         raise DataError(f"chain-linking works on annual, quarterly or monthly data, not {index.freqstr}") from None
     if n not in (1, 4, 12):
         raise DataError(f"chain-linking works on annual, quarterly or monthly data, not {index.freqstr}")
-    years = np.asarray(index.asfreq("Y", how="end").year if n > 1 else index.year, dtype=int)
-    return years, n
+    start = _month(year_start)
+    if start == 1:  # calendar years (as before year_start existed, to the digit)
+        years = np.asarray(index.asfreq("Y", how="end").year if n > 1 else index.year, dtype=int)
+        return years, n
+    starts = index.start_time
+    if n == 1:
+        if len(index) and any(t.month != start for t in starts):
+            raise SpecificationError(f"year_start is for quarterly and monthly data; these annual periods start in "
+                                     f"{MONTHS[starts[0].month - 1].title()}, not {MONTHS[start - 1].title()}")
+        return np.asarray(index.year, dtype=int), n
+    if n == 4 and any((t.month - start) % 3 for t in starts):
+        raise SpecificationError(f"the quarters of the data do not start in {MONTHS[start - 1].title()}: for quarterly "
+                                 "data, year_start is the first month of a quarter")
+    return np.asarray([_fiscal_year(t, start) for t in starts], dtype=int), n
 
 
 # -- rebasing, splicing, deflating -----------------------------------------------------------------------------------
@@ -376,7 +422,8 @@ class _Volumes:
     """Each component's current-price values V, volumes at the previous year's average prices W (the first year at its
     own), and, from quantities, volumes at the same year's average prices X; with the years and the periods a year."""
 
-    def __init__(self, values: Any, prices: Any, quantities: Any, previous_year_prices: Any):
+    def __init__(self, values: Any, prices: Any, quantities: Any, previous_year_prices: Any, year_start: Any = None):
+        self.start = _month(year_start)
         if previous_year_prices is not None:
             if values is None or prices is not None or quantities is not None:
                 raise SpecificationError("previous_year_prices go with values (at current prices), without prices or quantities")
@@ -388,7 +435,7 @@ class _Volumes:
             self.names = [str(c) for c in V.columns]
             V, W = V.reindex(index), W.set_axis(V.columns, axis=1).reindex(index)
             self.index = index
-            self.years, self.n = _years(index)
+            self.years, self.n = _years(index, self.start)
             self.V, self.W, self.X = V.to_numpy(), W.to_numpy().copy(), None
             self._complete()
             first = self.complete[0] if self.complete else None
@@ -407,7 +454,7 @@ class _Volumes:
         source = quantities if quantities is not None else values
         self.names = [str(c) for c in _frame(source, "values").columns]
         self.index = p.index
-        self.years, self.n = _years(p.index)
+        self.years, self.n = _years(p.index, self.start)
         P, Q = p.to_numpy(), q.to_numpy()
         self.V = P * Q
         self._complete()
@@ -441,9 +488,13 @@ class _Volumes:
         if self.complete != list(range(self.complete[0], self.complete[-1] + 1)):
             raise DataError("a year in the middle of the data is incomplete: chain-linking needs every year between the first and last")
         full = np.isin(self.years, self.complete)
-        annual = pd.PeriodIndex([pd.Period(year=y, freq="Y") for y in self.complete])
         high = self.index[full]
-        C = conversion_matrix(annual, high, "sum") if self.n > 1 else np.eye(len(high))
+        if self.n == 1:
+            C = np.eye(len(high))
+        elif self.start == 1:
+            C = conversion_matrix(pd.PeriodIndex([pd.Period(year=y, freq="Y") for y in self.complete]), high, "sum")
+        else:  # years starting in another month: each year's periods summed
+            C = (np.asarray(self.complete)[:, None] == self.years[full][None, :]).astype(float)
         self._annual_rows = full
         self._C = C
 
@@ -495,28 +546,73 @@ class _Volumes:
         return out, links
 
 
+def _year_of(vol: _Volumes, reference: Any) -> int:
+    """The year ``reference`` names: a year's number (with ``year_start``, the calendar year it ends in), ``"2020/21"``
+    (a year starting in one calendar year and ending in the next), or any period within it (``"2020Q2"``)."""
+    if isinstance(reference, (int, np.integer)) and not isinstance(reference, bool):
+        return int(reference)
+    if isinstance(reference, float) and reference.is_integer():
+        return int(reference)
+    text = str(reference).strip()
+    first, slash, second = text.partition("/")
+    if slash and first.isdigit() and second.isdigit() and len(first) == 4 and len(second) in (2, 4):
+        end = int(second) if len(second) == 4 else int(first[:2] + second) + (100 if int(second) < int(first[2:]) else 0)
+        if end != int(first) + 1:
+            raise SpecificationError(f"{reference!r} is not a year: write 2020/21 for the year from 2020 into 2021")
+        if vol.start == 1:
+            raise SpecificationError(f"{reference!r} names a year that does not start in January: give year_start too")
+        return end
+    period = reference if isinstance(reference, pd.Period) else _period(text)
+    if period.freqstr.startswith(("Y", "A")):
+        return int(period.year)
+    if vol.start == 1:
+        return int(period.asfreq("Y", how="end").year)
+    return _fiscal_year(period.start_time, vol.start)
+
+
 def _reference(vol: _Volumes, reference: Any) -> int:
-    if reference is None:
+    if reference is None or (isinstance(reference, str) and not reference.strip()):
         return vol.complete[0]
-    year = _period(reference).year if not isinstance(reference, (int, np.integer)) else int(reference)
+    year = _year_of(vol, reference)
     if year not in vol.complete:
-        raise DataError(f"the reference year {reference} is not a complete year of the data ({vol.complete[0]} to {vol.complete[-1]})")
+        raise DataError(f"the reference year {reference} is not a complete year of the data ({vol.complete[0]} to {vol.complete[-1]}"
+                        f"{_named(vol)})")
     return year
+
+
+def _named(vol: _Volumes) -> str:
+    """How the years are named, for messages, when they do not start in January."""
+    if vol.start == 1:
+        return ""
+    return (f", years from {MONTHS[vol.start - 1].title()} named by the calendar year they end in")
+
+
+def _year_attrs(vol: _Volumes, **more: Any) -> dict[str, Any]:
+    """What a chain-linked result records about its years: the first month (``year_start``), the period the
+    one-quarter (one-month) overlap links at, and the complete years."""
+    last = (vol.start - 2) % 12 + 1  # the month before the year starts: the year's last month
+    period = MONTHS[last - 1].title() if vol.n == 12 else f"the quarter ending in {MONTHS[last - 1].title()}" if vol.n == 4 else "the year"
+    return {**more, "year_start": vol.start, "link_period": period, "years": (vol.complete[0], vol.complete[-1])}
 
 
 def chain_link(values: pd.DataFrame | None = None, prices: pd.DataFrame | None = None, *, quantities: pd.DataFrame | None = None,
                previous_year_prices: pd.DataFrame | None = None, method: ChainMethod = "annual-overlap",
-               reference: Any = None) -> pd.DataFrame:
+               reference: Any = None, year_start: int | str | None = None) -> pd.DataFrame:
     """Chain-linked volumes of an aggregate and its components (IMF QNA Manual 2017, chapter 8), from each component's
     current-price ``values`` and ``prices`` (a price index or deflator; or ``quantities`` and ``prices``; or ``values``
     and ``previous_year_prices``, its values at the previous year's average prices, which the first year may lack:
     its quarters are then spread as its current-price values). ``method``: ``annual-overlap``,
     ``one-quarter-overlap`` or ``over-the-year`` (the same for annual data). ``reference``: the year whose annual sum
-    equals its current-price value (the first complete year by default). Columns: each component, ``total``, and
-    ``discrepancy`` (total less the sum of the components: chain-linked volumes do not add up)."""
+    equals its current-price value (the first complete year by default). ``year_start``: the first month of the
+    year the links use, for quarterly and monthly data (4 or ``"april"`` for an April-March fiscal year; January by
+    default); the years are then named by the calendar year they end in (2021 is April 2020 to March 2021, as
+    pandas' ``Y-MAR``), and ``reference`` is such a year (2021, ``"2020/21"``, or a period in it). Columns: each
+    component, ``total``, and ``discrepancy`` (total less the sum of the components: chain-linked volumes do not add
+    up); ``attrs`` records the method, the reference year, ``year_start`` and the period the one-quarter overlap
+    links at."""
     if method not in CHAIN_METHODS:
         raise SpecificationError(f"method is one of {', '.join(CHAIN_METHODS)}, not {method!r}")
-    vol = _Volumes(values, prices, quantities, previous_year_prices)
+    vol = _Volumes(values, prices, quantities, previous_year_prices, year_start)
     if {"total", "discrepancy"} & set(vol.names):
         raise SpecificationError("a component is named total or discrepancy: rename it")
     ref = _reference(vol, reference)
@@ -529,6 +625,7 @@ def chain_link(values: pd.DataFrame | None = None, prices: pd.DataFrame | None =
         out[name] = level * scale
     frame = pd.DataFrame(out, index=vol.index)
     frame["discrepancy"] = frame["total"] - frame[vol.names].sum(axis=1, min_count=len(vol.names))
+    frame.attrs.update(_year_attrs(vol, method=method, reference=ref))
     return frame
 
 
@@ -551,16 +648,22 @@ def fisher_contributions(levels: Any, quantity_relatives: Any, price_relatives: 
 
 def contributions_to_growth(values: pd.DataFrame | None = None, prices: pd.DataFrame | None = None, *,
                             quantities: pd.DataFrame | None = None, previous_year_prices: pd.DataFrame | None = None,
-                            method: ContributionMethod = "fisher") -> pd.DataFrame:
+                            method: ContributionMethod = "fisher", year_start: int | str | None = None) -> pd.DataFrame:
     """Each component's contribution, in percentage points, to the period-on-period percentage change of a chained
     aggregate (``total``), adding up to it exactly: ``fisher`` (a Fisher index chained period to period, the BEA's
     contributions), ``annual-overlap`` (the annual-overlap chain-linked Laspeyres volume of ``chain_link``) or
-    ``laspeyres`` (a Laspeyres index chained period to period). Inputs as ``chain_link``'s."""
+    ``laspeyres`` (a Laspeyres index chained period to period). Inputs, and ``year_start`` (the annual overlap's
+    years), as ``chain_link``'s."""
     if method not in CONTRIBUTION_METHODS:
         raise SpecificationError(f"method is one of {', '.join(CONTRIBUTION_METHODS)}, not {method!r}")
     if method == "annual-overlap":
-        vol = _Volumes(values, prices, quantities, previous_year_prices)
-        return _annual_overlap_contributions(vol)
+        vol = _Volumes(values, prices, quantities, previous_year_prices, year_start)
+        out = _annual_overlap_contributions(vol)
+        out.attrs.update(_year_attrs(vol, method=method))
+        return out
+    if _month(year_start) != 1:
+        raise SpecificationError(f"year_start is for the annual-overlap contributions; {method} contributions are period to "
+                                 "period, with no year to link on")
     if previous_year_prices is not None:
         raise SpecificationError(f"{method} contributions need prices with values or quantities")
     p, q = _prices_quantities(prices, quantities, values)
@@ -620,12 +723,37 @@ def _columns(data: Dataset, names: str | Sequence[str] | None) -> pd.DataFrame |
     picked = _names(names)
     if not picked:
         return None
-    if data.time_axis is None or data.kind != "time_series":
-        raise DataError("index numbers work on one time series dataset; for a panel, take one entity first (Slice)")
     for n in picked:
         if n not in data.names:
             raise NotFoundError(f"no series {n!r} in the data")
     return data.frame[picked].astype(float)
+
+
+def _by_entity(data: Dataset, compute: Callable[..., dict[str, pd.Series]],
+               *names: str | Sequence[str] | None) -> dict[str, pd.Series]:
+    """``compute`` on the named series (a frame each, or None) of a time series dataset, or of each entity of a panel
+    on its own (its own base, reference year and complete years, as the formula functions do), its results put back
+    on the dataset's rows. A problem with one entity's data is raised with the entity named."""
+    if data.time_axis is None:
+        raise DataError("index numbers need a time axis: a time series or a panel")
+    frames = [_columns(data, n) for n in names]
+    index = data.frame.index
+    if not isinstance(index, pd.MultiIndex):
+        return {k: v.reindex(index) for k, v in compute(*frames).items()}
+    time = data.time_axis.name
+    keys = [n for n in index.names if n != time]
+    out: dict[str, np.ndarray] = {}
+    for key, rows in pd.Series(0, index=index).groupby(level=keys, sort=False).indices.items():
+        times = index[rows].get_level_values(time)
+        parts = [None if f is None else f.iloc[rows].set_axis(times) for f in frames]
+        try:
+            result = compute(*parts)
+        except DataError as exc:
+            label = ", ".join(f"{k}={v}" for k, v in zip(keys, key if isinstance(key, tuple) else (key,), strict=True))
+            raise DataError(f"{label}: {exc}") from exc
+        for name, series in result.items():
+            out.setdefault(name, np.full(len(index), np.nan))[rows] = series.reindex(times).to_numpy(dtype=float)
+    return {k: pd.Series(v, index=index) for k, v in out.items()}
 
 
 def _added(data: Dataset, series: dict[str, pd.Series]) -> Dataset:
@@ -640,46 +768,57 @@ def with_index(data: Dataset, name: str, prices: str | Sequence[str], quantities
                values: str | Sequence[str] = (), kind: Literal["price", "quantity"] = "price", formula: Formula = "fisher",
                chained: bool = False, base: Any = None, value: float = 100.0) -> Dataset:
     """``data`` with a price (or quantity, ``kind``) index ``name`` of the items whose prices and quantities (or
-    values) are series of ``data``: ``price_index`` or ``quantity_index`` on those series."""
-    p, q, v = _columns(data, prices), _columns(data, quantities), _columns(data, values)
-    if p is None:
+    values) are series of ``data``: ``price_index`` or ``quantity_index`` on those series (in a panel, each entity's
+    own, on its own base: the first period it has by default)."""
+    if not _names(prices):
         raise SpecificationError("give the items' price series")
-    fn: Callable[..., pd.Series] = price_index if kind == "price" else quantity_index
     if kind not in ("price", "quantity"):
         raise SpecificationError(f"kind is price or quantity, not {kind!r}")
-    index = fn(p, q, values=v, formula=formula, chained=chained, base=base, value=value)
-    return _added(data, {name: index.reindex(data.frame.index)})
+    fn: Callable[..., pd.Series] = price_index if kind == "price" else quantity_index
+
+    def compute(p: pd.DataFrame, q: pd.DataFrame | None, v: pd.DataFrame | None) -> dict[str, pd.Series]:
+        return {name: fn(p, q, values=v, formula=formula, chained=chained, base=base, value=value)}
+
+    return _added(data, _by_entity(data, compute, prices, quantities, values))
 
 
 @api("pymetrix:with_chain_linked")
 def with_chain_linked(data: Dataset, name: str, values: str | Sequence[str], prices: str | Sequence[str] = (), *,
                       quantities: str | Sequence[str] = (), previous_year_prices: str | Sequence[str] = (),
-                      method: ChainMethod = "annual-overlap", reference: Any = None, components: bool = False) -> Dataset:
+                      method: ChainMethod = "annual-overlap", reference: Any = None, components: bool = False,
+                      year_start: int | str | None = None) -> Dataset:
     """``data`` with the chain-linked volume ``name`` of the components whose series are named (``chain_link``), its
     ``{name}_discrepancy`` (the total less the sum of the chain-linked components) and, with ``components``, each
     component's chain-linked volume ``{name}_{component}``. ``values`` names the current-price series (or, with
-    ``quantities``, is left empty)."""
-    v, p, q, w = (_columns(data, x) for x in (values, prices, quantities, previous_year_prices))
-    frame = chain_link(v, p, quantities=q, previous_year_prices=w, method=method, reference=reference)
-    index = data.frame.index
-    out = {name: frame["total"].reindex(index), f"{name}_discrepancy": frame["discrepancy"].reindex(index)}
-    if components:
-        out.update({f"{name}_{c}": frame[c].reindex(index) for c in frame.columns if c not in ("total", "discrepancy")})
-    return _added(data, out)
+    ``quantities``, is left empty). ``year_start``: the first month of the years linked on (``chain_link``). In a
+    panel, each entity is chain-linked on its own, to its own reference year (the first complete year it has by
+    default)."""
+
+    def compute(v: Any, p: Any, q: Any, w: Any) -> dict[str, pd.Series]:
+        frame = chain_link(v, p, quantities=q, previous_year_prices=w, method=method, reference=reference, year_start=year_start)
+        out = {name: frame["total"], f"{name}_discrepancy": frame["discrepancy"]}
+        if components:
+            out.update({f"{name}_{c}": frame[c] for c in frame.columns if c not in ("total", "discrepancy")})
+        return out
+
+    return _added(data, _by_entity(data, compute, values, prices, quantities, previous_year_prices))
 
 
 @api("pymetrix:with_contributions")
 def with_contributions(data: Dataset, name: str, values: str | Sequence[str], prices: str | Sequence[str] = (), *,
                        quantities: str | Sequence[str] = (), previous_year_prices: str | Sequence[str] = (),
-                       method: ContributionMethod = "fisher") -> Dataset:
+                       method: ContributionMethod = "fisher", year_start: int | str | None = None) -> Dataset:
     """``data`` with the aggregate's percentage change ``name`` and each component's contribution to it, in
-    percentage points, ``{name}_{component}`` (``contributions_to_growth``)."""
-    v, p, q, w = (_columns(data, x) for x in (values, prices, quantities, previous_year_prices))
-    frame = contributions_to_growth(v, p, quantities=q, previous_year_prices=w, method=method)
-    index = data.frame.index
-    out = {name: frame["total"].reindex(index)}
-    out.update({f"{name}_{c}": frame[c].reindex(index) for c in frame.columns if c != "total"})
-    return _added(data, out)
+    percentage points, ``{name}_{component}`` (``contributions_to_growth``; ``year_start`` for the annual overlap).
+    In a panel, each entity's own."""
+
+    def compute(v: Any, p: Any, q: Any, w: Any) -> dict[str, pd.Series]:
+        frame = contributions_to_growth(v, p, quantities=q, previous_year_prices=w, method=method, year_start=year_start)
+        out = {name: frame["total"]}
+        out.update({f"{name}_{c}": frame[c] for c in frame.columns if c != "total"})
+        return out
+
+    return _added(data, _by_entity(data, compute, values, prices, quantities, previous_year_prices))
 
 
 # -- formula functions ------------------------------------------------------------------------------------------------

@@ -518,7 +518,22 @@ Values at previous-year prices can be given instead of prices (`previous_year_pr
 Chain-linked components do not add up to the chain-linked total, except in the reference year and, for the annual
 overlap, the year after; the `discrepancy` column shows the gap. `contributions_to_growth` gives the BEA's additive
 contributions for a chained Fisher aggregate and the QNA Manual's for the annual-overlap volume. On a dataset,
-`with_index`, `with_chain_linked` and `with_contributions` add the results as series, as the dialog does.
+`with_index`, `with_chain_linked` and `with_contributions` add the results as series, as the dialog does; on a panel,
+each entity is indexed or chain-linked on its own, to its own base and reference year (an error with one entity's
+data names it).
+
+**Fiscal years.** `year_start=` links quarterly or monthly data on years that start in another month: `4` (or
+`"april"`) for April-March, `7` for July-June. The three techniques then use those years (the one-quarter overlap
+links at the January-March quarter, or at March for monthly data), and the reference year is one of them, named as
+pandas names a `Y-MAR` year, by the calendar year it ends in:
+
+```python
+cl = chain_link(values, prices, year_start=4, reference=2021)   # or reference="2020/21": April 2020 to March 2021
+cl.attrs                     # method, reference, year_start, link_period, years
+pp = contributions_to_growth(values, prices, method="annual-overlap", year_start=4)
+```
+
+In the dialog it is **Year starts in**, under Advanced. January, the default, is the calendar year.
 
 ### Samples
 

@@ -113,6 +113,18 @@
   `with_chain_linked` and `with_contributions` add them to a dataset. The component bridges' chained aggregation now
   uses the same Fisher decomposition (`fisher_contributions`). Checked against hand calculations of the manuals'
   formulas (the manuals' own tables were not reproduced).
+- **Chain-linking on fiscal years, and index numbers on panels.** `chain_link`, `with_chain_linked` and the
+  annual-overlap `contributions_to_growth` take `year_start=`, the first month of the years linked on, for quarterly
+  and monthly data (`year_start=4` or `"april"` for April-March, 7 for July-June): the annual overlap, the
+  one-quarter (one-month) overlap and the over-the-year technique then link on those years, and the reference year is
+  one of them, named by the calendar year it ends in as pandas names a `Y-MAR` year (2021, or `"2020/21"`, is April
+  2020 to March 2021). January, the default, gives the calendar-year results to the digit. The result's `attrs`
+  record the method, reference year, `year_start` and the period the one-quarter overlap links at. In the dialog the
+  field is under Advanced and written to the step only when set. `with_index`, `with_chain_linked` and
+  `with_contributions` now work on a panel, each entity on its own (its own base, complete years and reference year,
+  as the formula functions do), where they asked for one entity first; a problem with one entity's data is reported
+  with the entity named. Checked by hand calculation on an April-March quarterly example (1e-12) and a July-June
+  monthly one, and against running each entity alone.
 - **`bootstrap=` on panel VAR responses and historical decompositions, and on a VAR's conditional forecasts.**
   `FittedPanelVAR.irf(..., bootstrap="pairs")` and `.historical_decomposition(..., bootstrap="pairs")` resample whole
   entities and estimate the panel VAR again on each draw (with its own residual covariance), through the common engine
