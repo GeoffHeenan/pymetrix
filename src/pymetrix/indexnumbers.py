@@ -38,8 +38,15 @@ a reference period 0 and period t:
 with s_i the items' value shares; the quantity indices swap the roles of p and q (``quantity_index``). Fixed-base
 indices compare every period with the base (a span as reference: each item's unit value, sum v / sum q, and its
 average quantity over the span); chained indices multiply the links between consecutive periods. Either is then
-normalised to ``value`` on average over ``base`` (the first period by default). Elementary aggregates (Jevons,
-Dutot, Carli over prices without weights) are left to the statistics-office plugin.
+normalised to ``value`` on average over ``base`` (the first period by default). A consumer price index is weighted
+by a weight reference period b (a household budget survey's year) other than the price reference period 0:
+
+    Lowe  P = sum p_t q_b / sum p_0 q_b              Young  P = sum_i s_ib p_it / p_i0
+
+(``formula="lowe"`` or ``"young"`` with ``weight_period``; ILO et al., Consumer Price Index Manual, 2020, chapter
+9). Lowe is Young with b's shares price-updated to 0, s_ib p_i0 / p_ib normalised (``price_update_weights``, the
+Manual's Table 9.2). Elementary aggregates (Jevons, Dutot, Carli over prices without weights) are left to the
+statistics-office plugin.
 
 **Chain-linking** (IMF, Quarterly National Accounts Manual, 2017, chapter 8). Each component i of an aggregate has
 quarterly (or monthly, or annual) quantities q_i and prices p_i, or current-price values v_i and a price index (its
@@ -54,7 +61,8 @@ For a set S of components (the aggregate, or one component), with V_S(y) its ann
 where X_S(y, q) = sum_i q_i(y, q) pbar_i(y) is a quarter at its own year's average prices (the one-period overlap,
 ``one-period-overlap``, links at the last period of the year: Q4, the QNA Manual's one-quarter overlap, or December,
 a one-month overlap; ``one-quarter-overlap``, its earlier name, still works). The annual overlap keeps the quarters
-adding up to the annual chain-linked Laspeyres volume; the other two keep the quarter-to-quarter (or year-on-year) growth across the link.
+adding up to the annual chain-linked Laspeyres volume; the other two keep the quarter-to-quarter (or year-on-year)
+growth across the link.
 Every series is then scaled so its annual sum in the ``reference`` year equals the current-price value of that year.
 With current-price values and values at previous-year prices (``previous_year_prices``, the form national accounts
 are often kept in), W is given; only the annual overlap is then possible, and the first year's quarters follow its
@@ -82,6 +90,21 @@ Q1 at the previous year's prices,
 which add up because L(y) V_S(y - 1) = L(y - 1) W_S,A(y - 1) (the QNA Manual's decomposition, chapter 8). For
 annual data this is ``100 (W_i(y) - V_i(y - 1)) / V_S(y - 1)``. ``method="laspeyres"`` gives the contributions to a
 Laspeyres index chained period to period, ``100 V_i (r_i - 1) / sum V``.
+
+With ``change="year"`` the contributions add up to the change on the same period a year before (n periods: 4 or
+12). For the annual-overlap volume, the QNA Manual's equation (31) (paragraph 8.88), with x_i the component's
+chain-linked volume, z the aggregate's, X and Z their annual sums and D = V / X the annual chain deflators:
+
+    100 [(x_i(s, y) - x_i(s, y - 1)) / z(s, y - 1) D_i(y - 1) / D_z(y - 1)
+         + (x_i(s, y - 1) / z(s, y - 1) - X_i(y - 1) / Z(y - 1)) (D_i(y - 1) / D_z(y - 1) - D_i(y - 2) / D_z(y - 2))]
+
+(the second term none in the year after the first). For the chained Fisher and Laspeyres indices, the period
+contributions C_i(k) of the n periods to t, each weighted by the index's level at the start of its period relative
+to a year before: sum_k I(k - 1) / I(t - n) C_i(k), which add up to I(t) / I(t - n) - 1.
+
+**Description of the results.** The dataset functions and the formula functions give the series they make their
+``Variable`` description (``formula_metadata``): the base (``base_period``), the prices (constant for a deflated
+series, chained for a chain-linked volume) and, in ``extra["index"]``, the operation and its options.
 """
 
 from __future__ import annotations
