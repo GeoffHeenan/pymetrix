@@ -3828,7 +3828,7 @@ class SolveRationalExpectations(Command):
         return self.to_call().to_code()
 
 
-_TEMPLATES = ("new_keynesian", "rbc", "gap_model")
+_TEMPLATES = ("new_keynesian", "rbc", "gap_model", "qpm")
 
 
 @command(menu="Model/Template model...")
@@ -3837,14 +3837,18 @@ class LoadTemplate(Command):
     """Load a template model: a small standard model with calibrated parameters, shocks and measurement equations.
 
     new_keynesian is the three-equation New Keynesian model; rbc the stochastic growth model; gap_model a small
-    semi-structural projection model with an unobserved output gap. Solve it, check it, take it to data with
+    semi-structural projection model with an unobserved output gap; qpm the quarterly projection model of Berg, Karam
+    and Laxton (2006) for a small open economy, with trends and levels (GDP, the CPI and the exchange rate in 100*log),
+    open=0 in Parameters for the closed economy. Solve it, check it, take it to data with
     Model > Analysis > State-space form and Model > Analysis > Kalman filter, or copy its equations to start your own.
     """
 
-    topics: ClassVar[tuple[str, ...]] = ("forward-looking-models",)
+    topics: ClassVar[tuple[str, ...]] = ("forward-looking-models", "qpm")
 
-    template: Annotated[Literal["new_keynesian", "rbc", "gap_model"], Widget("choice", help="new_keynesian (three-equation NK), rbc (stochastic growth) or gap_model "
-                                                                                           "(semi-structural, unobserved output gap)")] = "new_keynesian"
+    template: Annotated[Literal["new_keynesian", "rbc", "gap_model", "qpm"],
+                        Widget("choice", help="new_keynesian (three-equation NK), rbc (stochastic growth), gap_model "
+                                              "(semi-structural, unobserved output gap) or qpm (Berg, Karam and Laxton's "
+                                              "quarterly projection model, small open economy)")] = "new_keynesian"
     params: Annotated[str, Widget("text", help="parameters to change, e.g. phi_pi=1.2")] = ""
     name: str = "template"
     shock_sd: Annotated[str, Widget("text", advanced=True, help="shock standard deviations, e.g. ey=0.5, ei=0.2; empty = the template's")] = ""

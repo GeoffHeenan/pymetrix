@@ -234,3 +234,14 @@ def test_filtering_forecasting_and_a_policy_scenario(qpm):
     rnd = ForecastRound.from_forecast("2025Q1 QPM baseline", baseline.solved(), variables=["y_gap", "pi4", "rs", "z_gap"],
                                       data=smoothed)
     assert str(rnd.paths.index[0]) == "2025Q1" and rnd.data_end == "2024Q4"
+
+
+def test_the_example_dataset_is_the_templates_simulation(qpm):
+    """sample_open_economy (scripts/make_examples.py) is simulate(qpm) with GDP and the CPIs moved to start near 100."""
+    _, data = simulate(qpm)
+    example = Dataset.example("sample_open_economy")
+    assert list(example.names) == list(data.names) and str(example.frame.index[0]) == "2000Q1" and len(example.frame) == 100
+    shift = {"obs_l_gdp": 100 * np.log(100), "obs_l_cpi": 100 * np.log(100), "obs_l_cpi_rw": 100 * np.log(100)}
+    for name in data.names:
+        np.testing.assert_allclose(example[name].to_numpy(float), data[name].to_numpy(float) + shift.get(name, 0.0), atol=1e-4)
+    assert example.variables["obs_l_s"].label == "nominal exchange rate, 100*log (domestic per foreign)"

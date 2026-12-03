@@ -4354,7 +4354,7 @@ Parameters can be given as a `ParameterSet` with `Param` metadata (bounds, prior
 ```python
 from pymetrix import MeasurementMap, templates
 
-nk = templates.new_keynesian()            # also templates.rbc(), templates.gap_model(); nk.model is an ordinary Model
+nk = templates.new_keynesian()            # also rbc(), gap_model(), qpm(); nk.model is an ordinary Model
 nk.check(); solution = nk.solve()
 m = MeasurementMap(["infl = pi_ss + 4*pi", "rate = r_ss + pi_ss + 4*i", "growth = g + 4*(y - y[-1])"],
                    params={"pi_ss": 2, "r_ss": 1, "g": 2}, errors={"growth": 0.5})
@@ -4403,6 +4403,38 @@ A **reported** series is a quantity of interest in the model's variables (the ou
 rate, potential output) that is not fitted to data. It is reported with the smoothed history,
 forecasts and their draws, with its label and units. In the model text: `growth = g + 4*(y - y[-1])
 from 400*dlog(gdp)` in the measurement section, and a `reported` section of `name = expression` entries.
+
+#### The quarterly projection model (QPM)
+
+```python
+from pymetrix import Dataset, ForecastRound, Scenario, scenarios, templates
+
+qpm = templates.qpm()                         # Berg, Karam and Laxton (2006), small open economy; open=False: closed
+qpm.check(); qpm.steady_state().growth        # a balanced growth path: 100*log GDP grows by g_ss/4 a quarter
+data = Dataset.example("sample_open_economy") # obs_l_gdp, obs_l_cpi, obs_rs, obs_l_s and the foreign series
+smoothed = qpm.system().filter(data)          # gaps and trends (y_gap, z_gap, rr_bar, g_bar ...) behind the levels
+sol = qpm.solve()
+baseline = sol.solve(smoothed, ("2025Q1", "2027Q4"))        # the forecast from the filtered state
+tight = Scenario(shift={"e_rs": {"2025Q1": 1.0}}, unanticipated=["e_rs"])
+c = scenarios(sol, {"baseline": Scenario(), "tighter": tight}, ("2025Q1", "2027Q4"), data=smoothed)
+round_ = ForecastRound.from_forecast("2025Q1 QPM", baseline.solved(), ["y_gap", "pi4", "rs", "z_gap"], data=smoothed)
+```
+
+The QPM of Berg, Karam and Laxton (2006; IMF Working Papers 06/80 and 06/81), the core of the IMF's forecasting and
+policy analysis systems: an IS curve (the output gap on its lead and lag, the lagged real interest-rate and real
+exchange-rate gaps and the foreign gap), a Phillips curve (year-on-year inflation four quarters ahead and a quarter
+ago, the lagged gap and the change in the real exchange rate), uncovered interest parity with partly backward-looking
+expectations and their equilibrium risk premium, and a policy rule that reacts to expected inflation four quarters
+ahead and the output gap. The trends (potential output and growth, the equilibrium real rate, the equilibrium real
+exchange rate and its trend, the inflation target) have shocks of their own, and a foreign block (gap, inflation,
+rate) is autoregressive. Levels are 100 times logs and grow on a balanced growth path (the template's `growth`), so
+the filter takes GDP, the CPI and the exchange rate as levels; give raw series with a transform, e.g.
+`replace(qpm, measurement=MeasurementMap([...], transforms={"obs_l_gdp": "100*log(gdp)"}))`. The defaults are BKL's
+calibration for Canada (their how-to guide's Table 1); the trends' persistence and the shock sizes are pymetrix's
+own. The equations, and the two terms added so that a trending real exchange rate stays balanced, are in the help
+(*The quarterly projection model*) and the template's docstring. An IRIS file of the model reads back with
+`read_iris(path, growth=True)`. **Model → Template model…**, Template: qpm, in the app; the How do I page *Build a
+QPM forecast for a small open economy* goes from the data to a policy scenario.
 
 ### Estimating a linearised model
 

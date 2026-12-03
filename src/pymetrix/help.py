@@ -2917,6 +2917,48 @@ add_topic("forward-looking-models", "Forward-looking models", """
           "Juillard, M. (1996). Dynare: a program for the resolution and simulation of dynamic models with forward variables through the use of a relaxation algorithm. CEPREMAP.",
           "Galí, J. (2015). Monetary Policy, Inflation, and the Business Cycle, 2nd ed."),
           ("model-solution", "state-space"))
+add_topic("qpm", "The quarterly projection model (QPM)", """
+    The quarterly projection model of Berg, Karam and Laxton (2006), as the IMF uses it
+    in forecasting and policy analysis systems (FPAS): templates.qpm(), or Model > Template
+    model with Template: qpm. Four behavioural equations, in gaps from equilibrium:
+
+    - IS curve: the output gap on its lead and lag, the lagged real interest-rate gap, the
+      lagged real exchange-rate gap and the foreign output gap.
+    - Phillips curve: quarterly inflation (annualised) on year-on-year inflation four
+      quarters ahead (weight alpha_pild) and a quarter ago (1 - alpha_pild), the lagged
+      output gap, and the change in the real exchange rate (imported inflation).
+    - Uncovered interest parity in real terms, with an expected exchange rate that is
+      partly model-consistent (delta_z) and partly last quarter's, and BKL's equilibrium
+      risk premium, which keeps the real exchange rate on its equilibrium path when rates
+      are at theirs. Its shock is a risk-premium shock.
+    - The policy rule: the rate moves gradually (gamma_rslag) towards the neutral rate
+      (equilibrium real rate plus year-on-year inflation) plus responses to expected
+      inflation four quarters ahead less the target (gamma_pi) and to the output gap.
+
+    The trends (potential output and its growth, the equilibrium real interest rate, the
+    equilibrium real exchange rate and its trend, the inflation target) follow simple
+    processes with shocks of their own; this is the block a multivariate filter can supply.
+    The foreign output gap, inflation and interest rate are autoregressive. Real GDP, the
+    CPI and the nominal exchange rate are levels (100 times their logs) on a balanced
+    growth path, so the model is filtered from the levels as published: the Kalman filter
+    gives the gaps and trends behind them, forecasts carry the levels on, and scenarios
+    (a policy shock, a depreciation) are solved from the filtered state.
+
+    The defaults are BKL's calibration for Canada (their how-to guide, Table 1); the trends'
+    persistence and the shock sizes are pymetrix's, since BKL publish none. qpm(open=False)
+    is the closed economy (no exchange rate, no foreign block). The open model with its
+    exchange-rate and foreign weights set exactly to zero has no unique solution: nothing
+    then pins the real exchange rate's level.
+
+    Differences from the papers, to keep the model balanced when the equilibrium real
+    exchange rate trends: the Phillips curve takes the change in the real exchange rate
+    less its trend (dz_bar/4 a quarter), and the backward-looking part of expectations in
+    UIP extrapolates that trend over the two quarters (z[-1] + dz_bar/2). With no trend
+    (dz_ss = 0, the default) both are BKL's equations exactly. Oil prices and core
+    inflation, which BKL's Canadian model adds, are left out.
+    """, ("Berg, A., Karam, P. and Laxton, D. (2006). A practical model-based approach to monetary policy analysis—overview. IMF Working Paper 06/80. International Monetary Fund.",
+          "Berg, A., Karam, P. and Laxton, D. (2006). Practical model-based monetary policy analysis—a how-to guide. IMF Working Paper 06/81. International Monetary Fund."),
+          ("forward-looking-models", "state-space"))
 add_topic("dynare-files", "Dynare files: measurement errors, generalised priors and macros", """
     A Dynare file read with read_mod (Model > Import > Dynare file...) keeps Dynare's
     meaning in three places that are easy to miss.

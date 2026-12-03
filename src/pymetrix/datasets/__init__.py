@@ -21,6 +21,8 @@ __all__ = ["available", "load", "path"]
 _DESCRIPTIONS = {
     "sample_macro": "a simulated quarterly economy, 2000Q1-2024Q4: consumption c, investment i, "
                     "government spending g and output y = c + i + g",
+    "sample_open_economy": "a small open economy simulated from the QPM template, 2000Q1-2024Q4: real GDP, the CPI and the "
+                           "nominal exchange rate in 100*log, the policy rate, and the foreign output gap, CPI and interest rate",
     "sample_monthly": "monthly indicators of the same economy, 2000-01 to 2025-03, for nowcasting: industrial "
                       "production ip, retail sales retail, employment emp and a survey pmi, each with its publication lag",
     # cross sections and panels (scripts/make_examples.py builds them; each dataset's license says where it is from)

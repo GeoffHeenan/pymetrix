@@ -20,6 +20,38 @@ link the model to the kind of data it is usually fitted to. Copy the equations t
   systems (Berg, Karam and Laxton 2006): output gap, inflation with forward- and backward-looking terms, a
   policy rule, and the real interest rate. Observed: inflation and the policy rate; the output gap is
   unobserved, which is what the Kalman filter estimates.
+- ``qpm``: the quarterly projection model of Berg, Karam and Laxton (2006) for a small open economy, as in the
+  IMF's forecasting and policy analysis systems: IS curve, Phillips curve, uncovered interest parity and a
+  forward-looking policy rule in gaps, the trends behind them (potential output and growth, the equilibrium real
+  interest rate and real exchange rate, the inflation target) and a foreign block. Real GDP, the CPI and the nominal
+  exchange rate are levels (100*log) on a balanced growth path (``Template.growth``), observed as they are, with the
+  foreign output gap, CPI and interest rate and the policy rate. ``qpm(open=False)``: the closed economy.
+
+    q = templates.qpm()                          # BKL's calibration for Canada (their how-to guide, Table 1)
+    q.steady_state().growth                      # 100*log GDP grows by g_ss/4 a quarter, the CPI by pi_ss/4
+    smoothed = q.system().filter(data)           # gaps and trends from the levels
+    q.solve().solve(smoothed, ("2025Q1", "2027Q4"), Scenario(shift={"e_rs": {"2025Q1": 1.0}}))   # a policy scenario
+
+The QPM's equations, with BKL's (how-to guide, IMF WP/06/81; the overview is WP/06/80, equations 1-5), in percent
+(levels 100*log, rates and inflation a year):
+
+    IS (eq. 1; App. II.A):  y_gap = beta_ld y_gap[+1] + beta_lag y_gap[-1] - beta_rrgap rr_gap[-1] + beta_zgap z_gap[-1]
+                                    + beta_rw y_gap_rw + e_y_gap
+    Phillips (eq. 2):       pi = alpha_pild pi4[+4] + (1 - alpha_pild) pi4[-1] + alpha_ygap y_gap[-1]
+                                 + alpha_z (z - z[-1] - dz_bar/4) + e_pi
+    UIP (eqs. 3-4):         z = delta_z z[+1] + (1 - delta_z)(z[-1] + dz_bar/2) - (rr - rr_rw - prem)/4 + e_z
+    policy rule (eq. 5):    rs = gamma_rslag rs[-1] + (1 - gamma_rslag)(rr_bar + pi4 + gamma_pi (pi4[+4] - pi_tar[+4])
+                                 + gamma_ygap y_gap) + e_rs
+    premium (App. II.B):    prem = 4 (z_bar - z_bar[+1]) + rr_bar - rr_bar_rw
+    potential (App. II.B):  4 (l_gdp_bar - l_gdp_bar[-1]) = g_bar + e_l_gdp_bar; g_bar, rr_bar, pi_tar: AR(1) to their
+                            steady states; z_bar = z_bar[-1] + dz_bar/4 + e_z_bar, dz_bar AR(1)
+    identities (App. II.C): l_gdp = l_gdp_bar + y_gap, rr = rs - pi[+1], pi = 4 (l_cpi - l_cpi[-1]), pi4 = l_cpi - l_cpi[-4],
+                            z = l_s + l_cpi_rw - l_cpi, rr_gap = rr - rr_bar, z_gap = z - z_bar
+    foreign: y_gap_rw, pi_rw, rs_rw and rr_bar_rw AR(1); rr_rw = rs_rw - pi_rw[+1]
+
+The terms in dz_bar keep the path balanced when the equilibrium real exchange rate trends (BKL's footnote 16 notes the
+issue); with ``dz_ss = 0`` and no trend shock they vanish and the equations are BKL's. BKL's Appendix II has the
+equilibrium real exchange rate stationary around a constant; here it is a random walk with drift, as in later QPMs.
 """
 
 from __future__ import annotations

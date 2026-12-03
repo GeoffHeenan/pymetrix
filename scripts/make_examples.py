@@ -179,13 +179,40 @@ def crisis_sets() -> None:
           entity="country", time="quarter", freq="Q")
 
 
+def qpm_sets() -> None:
+    """A small open economy simulated from templates.qpm() at its defaults, observed as the template observes it."""
+    from pymetrix import Scenario, templates
+
+    qpm = templates.qpm()
+    rng = np.random.default_rng(20261203)
+    periods = pd.period_range("2000Q1", "2024Q4", freq="Q", name="time")
+    shocks = {s: {str(p): v for p, v in zip(periods, rng.normal(0, sd, len(periods)))} for s, sd in qpm.shock_sd.items()}
+    paths = qpm.solve().solve(None, ("2000Q1", "2024Q4"), Scenario(set=shocks, unanticipated=list(shocks))).frame
+    paths = paths.loc["2000Q1":"2024Q4"]
+    base = 100 * np.log(100)  # GDP and the CPIs start near 100 (their 100*log near 460.5), the exchange rate near 1
+    offsets = {"l_gdp": base, "l_cpi": base, "l_cpi_rw": base}
+    frame = pd.DataFrame({m.observable: paths[m.text.split("=")[1].strip()] + offsets.get(m.text.split("=")[1].strip(), 0.0)
+                          for m in qpm.measurement.measurements}).round(4)
+    frame.index = frame.index.astype(str)
+    frame = frame.rename_axis("time").reset_index()
+    _save("sample_open_economy", frame, "A small open economy (simulated from the QPM template)",
+          "simulated from templates.qpm() at its defaults (Berg, Karam and Laxton's calibration for Canada), every shock drawn "
+          "at its size; observed as the template observes it: real GDP, the CPI, the nominal exchange rate and the foreign CPI "
+          "in 100*log, the policy and foreign interest rates, the foreign output gap",
+          "simulated by pymetrix (BSD-3)", dict(qpm.measurement.labels), time="time", freq="Q")
+
+
 if __name__ == "__main__":
     import sys
 
     if sys.argv[1:] == ["crisis"]:  # only the crisis panel
         crisis_sets()
         raise SystemExit
+    if sys.argv[1:] == ["qpm"]:  # only the open economy
+        qpm_sets()
+        raise SystemExit
     linearmodels_sets()
     statsmodels_sets()
     simulated_sets()
     crisis_sets()
+    qpm_sets()
