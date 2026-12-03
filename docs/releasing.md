@@ -138,3 +138,38 @@ needs this first (as pymetrix-psets would, if it is published). Before tagging p
   `twine check` passes on both (the README is plain Markdown, with no relative links PyPI cannot follow);
 - the TestPyPI install brings sequence-jacobian 1.0.0 and numba (it declares them itself, as sequence-jacobian's
   release declares none), and loads its entry points.
+
+## The documentation site
+
+https://docs.pymetrix.org is built from `docs/`, the task pages in `src/pymetrix/howto/`, the root's README,
+CHANGELOG, GOVERNANCE, CONTRIBUTING and SECURITY, and the in-app help topics: `scripts/build_docs_site.py` assembles
+them into `build/docs-src/` (rewriting links: to the site's pages, or to GitHub for code, notebooks and internal
+notes) and MkDocs with the Material theme builds the site (`mkdocs.yml`). To preview it locally:
+
+```bash
+python -m pip install -e . -r docs/requirements.txt
+python scripts/build_docs_site.py --serve      # or --build: build/site/, as CI builds it
+```
+
+The `docs` workflow builds it with `mkdocs build --strict` on every push to `main` and every pull request, so a broken
+link fails there. It **deploys the site on each published GitHub release** (step 6 of the checklist), from the
+release's tag, to the Cloudflare Pages project `pymetrix-docs`; Actions → docs → Run workflow deploys from any branch
+or tag by hand. Until the two secrets below exist, the deploy is skipped with a notice and the workflow stays green.
+
+First-time setup, once, by the owner:
+
+1. **Create the Pages project.** Cloudflare dashboard → Workers & Pages → Create → Pages → *Use Direct Upload*;
+   name it `pymetrix-docs`, with production branch `main` (the workflow deploys as branch `main`, so its deploys are
+   production deploys). Cloudflare asks for a first upload: any small folder will do (the workflow replaces it), or
+   create the project without one where the dashboard offers that.
+2. **Create an API token.** My Profile → API Tokens → Create Token → Custom token, with the one permission
+   *Account → Cloudflare Pages → Edit*, for the account that holds the project. Copy it once; Cloudflare does not
+   show it again.
+3. **Add the two repository secrets.** GitHub → the repository → Settings → Secrets and variables → Actions → New
+   repository secret: `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID` (the account ID, shown on the
+   Workers & Pages overview and in the dashboard's URL). Neither goes in the repository.
+4. **Deploy once.** Actions → docs → Run workflow on `main`; the deploy job prints the deployment's URL
+   (`https://pymetrix-docs.pages.dev` for production).
+5. **Add the custom domain.** In the Pages project → Custom domains → Set up a custom domain → `docs.pymetrix.org`.
+   The pymetrix.org zone is on Cloudflare, so Cloudflare creates the DNS record (a CNAME to
+   `pymetrix-docs.pages.dev`) and the certificate itself; it is live within minutes.

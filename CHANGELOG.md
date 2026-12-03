@@ -177,6 +177,16 @@
   them out; they carry the `slow` marker now, like the rest.
 - **`assert_same` compares estimates** whose `params` are a `PointEstimate` (by name, then value): before, it failed
   on them, and the R plugin's tests worked around it.
+- **Trademarks.** The name PyMetrix™ and the logo are trademarks, not covered by the BSD-3-Clause licence;
+  [`TRADEMARKS.md`](TRADEMARKS.md) says how they may be used (plugins, courses and reviews may name PyMetrix freely;
+  the logo, and the name on a fork or product, need asking). It ships in the sdist and the wheel's licence files, and
+  the README, the PyPI page and the documentation site's footer point to it.
+- **A documentation site, docs.pymetrix.org.** `scripts/build_docs_site.py` assembles `docs/`, the How do I pages, the
+  root's README, CHANGELOG and project pages and every in-app help topic into one folder, with links rewritten to the
+  site's pages or to GitHub, and MkDocs with the Material theme builds it (`mkdocs.yml`, `docs/requirements.txt`).
+  The new `docs` workflow builds it with `mkdocs build --strict` on every push and pull request and deploys it to
+  Cloudflare Pages on each published release ([releasing](docs/releasing.md#the-documentation-site));
+  `tests/test_docs_site.py` checks that every link resolves and the internal notes stay out.
 - **A validation register.** Tests that check an estimator against something outside pymetrix carry a marker,
   `@pytest.mark.reference("OLS", ref="statsmodels OLS", what=..., tol=...)`, on 215 tests;
   `scripts/make_validation_register.py` reads them into

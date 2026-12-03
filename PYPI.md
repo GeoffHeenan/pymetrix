@@ -1,4 +1,4 @@
-# pymetrix
+# PyMetrix
 
 **Applied macroeconometrics in Python, from data to forecast report.** Estimate equations and systems, test
 them, solve models, run scenarios, manage forecast rounds and export reports, from Python scripts, Jupyter
@@ -34,5 +34,6 @@ is checked against libraries, published tables and hand formulas.
 
 ## Licence
 
-BSD-3-Clause. The bundled example datasets from elsewhere are listed with their sources and licences in
+BSD-3-Clause. The name PyMetrix™ and the PyMetrix logo are trademarks, not covered by the licence: see
+TRADEMARKS.md in the repository for how they may be used. The bundled example datasets from elsewhere are listed with their sources and licences in
 `THIRD-PARTY-NOTICES.md`, included in the package.
