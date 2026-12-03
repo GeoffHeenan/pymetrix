@@ -225,7 +225,7 @@ def test_the_curve_and_the_table(data):
     assert {"estimate", "se", "lower", "upper", "significant", "aic", "bic", "diagnostics", "nobs", "error"} <= set(frame.columns)
     from pymetrix.views import sections
 
-    assert [name for name, _ in sections(grid)] == ["Summary", "Graph", "Specifications", "By choice"]
+    assert [name for name, _ in sections(grid)] == ["Summary", "Graph", "Specifications", "By choice", "Provenance"]
     pytest.importorskip("matplotlib")
     fig.draw()
 

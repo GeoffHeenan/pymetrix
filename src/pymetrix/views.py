@@ -837,7 +837,7 @@ def _register_late() -> None:
 
     @register_view(StructuralBreaks)
     def _(obj: StructuralBreaks) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Regimes", obj.segments())]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Regimes", obj.segments()), *_provenance(obj)]
     from .matrix import Matrix
 
     @register_view(Matrix)
@@ -1079,7 +1079,7 @@ def _register_late() -> None:
         out: list[Section] = [("Summary", obj.summary()), *_figure(obj.curve)]  # the specification curve
         if obj.is_path:
             out += [("Paths", figure) for _, figure in _figure(obj.fan)]
-        return [*out, ("Specifications", obj.table()), ("By choice", obj.by_dimension())]
+        return [*out, ("Specifications", obj.table()), ("By choice", obj.by_dimension()), *_provenance(obj)]
 
     from .sweeps import ScenarioSet, SweepResult
 
@@ -1150,7 +1150,7 @@ def _register_late() -> None:
 
     @register_view(Validation)
     def _(obj: Validation) -> list[Section]:
-        return [("Checks", obj.summary())]
+        return [("Checks", obj.summary()), *_provenance(obj)]
 
     @register_view(OptimalPolicy)
     def _(obj: OptimalPolicy) -> list[Section]:
@@ -1872,7 +1872,7 @@ def _register_realtime() -> None:
     @register_view(RevisionAnalysis)
     def _(obj: RevisionAnalysis) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("News or noise", obj.tests_table()),
-                ("Revisions", _frame_table(obj.revisions, "First release, final value and revision by period"))]
+                ("Revisions", _frame_table(obj.revisions, "First release, final value and revision by period")), *_provenance(obj)]
 
     from .nowcast_refresh import NowcastRefresh
 

@@ -65,18 +65,14 @@ NO_PROVENANCE: dict[str, str] = {
     "OptimalControl": "a derived result: no provenance yet",
     "OptimalPolicy": "a derived result: no provenance yet",
     "Results": "a derived result: no provenance yet",
-    "RevisionAnalysis": "a derived result: no provenance yet",
     "ScenarioSet": "a derived result: no provenance yet",
     "SecondOrderSolution": "a derived result: no provenance yet",
     "ShapValues": "a derived result: no provenance yet",
-    "SpecificationResults": "a derived result: no provenance yet",
     "StabilityMapping": "a derived result: no provenance yet",
     "SteadyState": "a derived result: no provenance yet",
-    "StructuralBreaks": "a derived result: no provenance yet",
     "StructuralEstimate": "a derived result: no provenance yet",
     "SweepResult": "a derived result: no provenance yet",
     "ThirdOrderSolution": "a derived result: no provenance yet",
-    "Validation": "a derived result: no provenance yet",
 }
 NO_SUMMARY: dict[str, str] = {
     "SecondOrderSolution": "no summary() yet",
