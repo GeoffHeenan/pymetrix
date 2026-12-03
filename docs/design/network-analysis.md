@@ -20,7 +20,12 @@ The global VAR, which uses the connectedness arithmetic for its variance decompo
 
 ## Decisions
 
-None yet. Section 11 lists the questions for the owner, each with a recommendation.
+The owner decided, on 3 December 2026:
+
+1. **Core, not a plugin** (question 1): connectedness, the `Network` result and the spatial
+   extensions go in the core; input-output and systemic-risk work go to plugins (section 6).
+
+The other questions in section 11 are still open.
 
 ## The question
 
@@ -459,7 +464,7 @@ Phases 1–3 (connectedness) are useful alone, and phase 1 alone is a week or tw
    Connectedness is a verb on the advanced VARs (group C), which the plugin-split note keeps in the core because
    `var` and `bvar` import into it; `Network` is a generic result type that finance, official statistics and the GVAR
    will all draw on, and plugins should not depend on one another for it; the spatial models are already in the
-   core. Input-output and systemic-risk work go to plugins (section 6).
+   core. Input-output and systemic-risk work go to plugins (section 6). **Decided:** the core.
 2. **Default normalisation and horizon.** *Recommendation:* generalised, rows normalised, `periods=10`, not
    corrected: the literature's default and ConnectednessApproach's (`nfore = 10`, `generalized = TRUE`, `corrected =
    FALSE`, verified). Recorded in `docs/defaults.md`.
