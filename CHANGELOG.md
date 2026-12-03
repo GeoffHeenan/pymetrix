@@ -1,6 +1,29 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
+
+The main additions, each detailed in its section below:
+
+- **Forecasting and policy analysis:** the quarterly projection model (QPM) of Berg, Karam and Laxton for a small
+  open economy; fan charts with a balance of risks (the Bank of England's two-piece normal); the Federal Reserve's
+  policy-rule benchmarks; business-cycle dating (Bry-Boschan, Harding-Pagan) with concordance; early-warning signals
+  and ROC analysis, in and out of sample; GDPNow-style component bridges and the news flow of a tracked nowcast.
+- **Fiscal analysis, in a new plugin, `pymetrix-fiscal`:** a deterministic debt sustainability analysis (debt
+  dynamics, both decompositions, gross financing needs, the IMF Debt Dynamics Tool's stress tests) and cyclically
+  adjusted and structural balances (IMF, OECD and EU methods). Not yet on PyPI.
+- **Price and national-accounts statistics:** rebasing, splicing, deflating; Laspeyres, Paasche, Fisher, Tornqvist,
+  Lowe and Young indices; chain-linking (annual overlap, one-period overlap, over the year; fiscal years); contributions
+  to growth, period on period and on a year before; checked against the IMF QNA Manual and the CPI Manual.
+- **Provenance on every result type** but `Results`, with a Provenance tab.
+- **Plugins:** `pymetrix[all]` installs the published plugins; extension API 1.13; plugins use only the public API;
+  a new `pymetrix-r` plugin (R scripts into pymetrix); heterogeneous-agent models, phase 2.
+- **Faster start-up:** `import pymetrix` about 0.4-0.5 s faster, the finance plugin about 0.3 s faster.
+- **Documentation:** docs.pymetrix.org, with API pages by area, an Analytical tools matrix, How do I walkthroughs in
+  the app, a validation register, and long lists made into tables.
+
+**Results that change:** annual-overlap contributions in the first quarter (or month) of a year now follow the QNA
+Manual's equation (30), moving by up to about 0.1 percentage point; and a VECM summary's cointegrating-vector
+standard errors at rank 2 or more are now right. See Changed results.
 
 ### Changed results
 
