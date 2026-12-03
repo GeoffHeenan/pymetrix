@@ -52,6 +52,7 @@ conditional_logit,statsmodels ConditionalLogit,coefficients and standard errors,
 conformal,MAPIE,intervals,1e-10,tests/test_conformal.py::test_against_mapie,ml; test only: mapie
 conformal,hand calculation,intervals,1e-12,tests/test_conformal.py::test_split_conformal_by_hand,
 contributions_to_growth,"hand calculation (BEA Fisher contributions, Reinsdorf, Diewert and Ehemann 2002; IMF QNA Manual 2017 annual-overlap contributions)",contributions adding up to the growth,1e-12,tests/test_indexnumbers.py::test_contributions_by_hand,
+contributions_to_growth,"published (IMF QNA Manual 2017, Example 8.9: contributions to percent change of the annual-overlap chain-linked volume, equations 29 and 30)","contributions of A and B and the total's percent change, quarterly and annual","half the last printed digit (0.005); B, printed as the sum less A, a whole digit (0.01)",tests/test_qna_manual_examples.py::test_contributions_reproduce_example_8_9,
 cox_ph,published and statsmodels PHReg,coefficients and standard errors,"5e-4 (published), 1e-12 (statsmodels)",tests/test_survival.py::test_cox_published_and_statsmodels,
 cox_ph,"statsmodels PHReg, SurvfuncRight","estimates with entry times, strata and clusters",1e-12,tests/test_survival.py::test_entry_strata_and_clusters_against_statsmodels,
 cox_survival_curves,statsmodels PHReg baseline cumulative hazard (Breslow),baseline hazard and survival curves,1e-12,tests/test_survival_completion.py::test_cox_curves_baseline_is_statsmodels_breslow_hazard,

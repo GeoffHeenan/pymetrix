@@ -1235,9 +1235,10 @@ add_topic("index-numbers", "Index numbers", """
     year after; the discrepancy column says by how much. contributions_to_growth()
     splits the aggregate's percentage change into components' contributions, in
     percentage points, that add up exactly: for a chained Fisher index by the BEA's
-    formula, for the annual-overlap volume by the QNA Manual's (the change from the
-    last quarter to the previous year's average at the prices of the year before, and
-    from that average onwards at the previous year's prices). with_index(),
+    formula, for the annual-overlap volume by the QNA Manual's equations (29) and (30)
+    (each component's change weighted by its annual chain deflator relative to the
+    total's in the year before; in the first quarter, an adjustment for the change in
+    that relative deflator, which makes the contributions add up). with_index(),
     with_chain_linked() and with_contributions() add the results to a dataset, as the
     dialog does; on a panel, each entity on its own (its own base and reference year).
 

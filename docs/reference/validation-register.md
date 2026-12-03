@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-292 checks of 218 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
+293 checks of 218 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -61,6 +61,7 @@ Each row is one test that checks an estimator or function against something outs
 | `conformal` | MAPIE | intervals | 1e-10 | `tests/test_conformal.py::test_against_mapie` | ml; test only: mapie |
 | `conformal` | hand calculation | intervals | 1e-12 | `tests/test_conformal.py::test_split_conformal_by_hand` |  |
 | `contributions_to_growth` | hand calculation (BEA Fisher contributions, Reinsdorf, Diewert and Ehemann 2002; IMF QNA Manual 2017 annual-overlap contributions) | contributions adding up to the growth | 1e-12 | `tests/test_indexnumbers.py::test_contributions_by_hand` |  |
+| `contributions_to_growth` | published (IMF QNA Manual 2017, Example 8.9: contributions to percent change of the annual-overlap chain-linked volume, equations 29 and 30) | contributions of A and B and the total's percent change, quarterly and annual | half the last printed digit (0.005); B, printed as the sum less A, a whole digit (0.01) | `tests/test_qna_manual_examples.py::test_contributions_reproduce_example_8_9` |  |
 | `cox_ph` | published and statsmodels PHReg | coefficients and standard errors | 5e-4 (published), 1e-12 (statsmodels) | `tests/test_survival.py::test_cox_published_and_statsmodels` |  |
 | `cox_ph` | statsmodels PHReg, SurvfuncRight | estimates with entry times, strata and clusters | 1e-12 | `tests/test_survival.py::test_entry_strata_and_clusters_against_statsmodels` |  |
 | `cox_survival_curves` | statsmodels PHReg baseline cumulative hazard (Breslow) | baseline hazard and survival curves | 1e-12 | `tests/test_survival_completion.py::test_cox_curves_baseline_is_statsmodels_breslow_hazard` |  |

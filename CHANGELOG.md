@@ -51,6 +51,17 @@
   reshapes it column by column, so above rank 1 each relation's standard errors were another cell's (and could be a
   deterministic term's). The summary now shows `params`' standard errors, checked against the formula by hand.
   Coefficients, alpha's standard errors and every result at rank 1 are unchanged.
+- **Annual-overlap contributions to growth in the first quarter (or month) of a year follow the QNA Manual's
+  equation (30).** `contributions_to_growth(method="annual-overlap")` (and `with_contributions`, and the Index numbers
+  dialog) split the change across the year boundary as the change from the fourth quarter to the previous year's
+  average at the prices of the year before plus the change from that average to the first quarter, which adds up but
+  is not the Manual's split, though the docs said it was. They now use the IMF QNA Manual 2017's equation (30)
+  (chapter 8, paragraph 8.87): the change weighted by the component's annual chain deflator relative to the total's,
+  plus an adjustment for the change in that relative deflator between the two years before, the same form as its
+  equation (31) for year-on-year contributions. First-quarter contributions move by up to about 0.1 percentage point
+  per component (on the Manual's Example 8.9, 2013q1's A from 2.09 to 2.08, as printed); they still add up to the
+  total's growth exactly, and the total, the other quarters, the year after the first and annual data are unchanged.
+  Checked against Example 8.9 (`tests/test_qna_manual_examples.py`) and the equations by hand.
 
 ### Nowcasting
 
