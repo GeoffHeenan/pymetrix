@@ -1576,13 +1576,49 @@ add_topic("early-warning-signals", "Early-warning signals and ROC analysis", """
     to the event, and the ranking gives the share of events called and the average lead.
     A model's fitted probability, a logit of the pre-event target on several
     indicators, is evaluated as one more indicator; its in-sample AUROC flatters it,
-    as any in-sample fit does.
+    as any in-sample fit does. early_warning(..., model="logit") (or "probit") fits it
+    for you, on model_indicators, and ranks its probability as "logit model".
+
+    Several at once. roc_compare({"a": a, "b": b, "c": c}, target) is DeLong, DeLong
+    and Clarke-Pearson's chi-square test that K AUROCs measured on the same periods
+    are equal: the areas' differences from a reference, weighted by the inverse of
+    their covariance, with K - 1 degrees of freedom. It also gives each indicator
+    against the reference (the first, or reference=), with Holm's (1979) adjustment
+    for the K - 1 comparisons, and contrast= tests other hypotheses (the first against
+    the average of the others: [1, -0.5, -0.5]). ew.compare_all() runs it on a ranking.
+    partial=0.2 compares partial AUCs instead, by the paired bootstrap: DeLong's
+    variance is for the whole area, and pROC does the same.
+
+    Thresholds by country. Countries differ in level and spread: a credit gap of 5
+    points is unusual in one and ordinary in another. threshold_by="entity" gives
+    each country its own threshold, the same percentile of its own distribution of
+    the indicator (Kaminsky, Lizondo and Reinhart 1998), and searches the common
+    percentile, from 1% to 99%, by the same criterion; each country's level is in the
+    result. The AUROC is then that of each reading's percentile rank in its country.
+
+    Out of sample. In-sample figures flatter: the threshold, the direction and a
+    model's coefficients are all chosen on the periods they are judged on. With
+    origins="2000Q1", each period from then on is scored with the threshold (and
+    model) chosen from the data up to the period before it. An outcome is used only
+    once its window has passed: whether a quarter preceded a crisis within 8 quarters
+    is known 8 quarters later, a publication lag equal to the horizon, so nothing is
+    learnt from the future (Alessi and Detken 2011, 2018; Holopainen and Sarlin 2017). The
+    estimate is recursive (all the data so far) or, with window=40, rolling; a period
+    is scored once min_events events are known, and countries' percentiles use only
+    their history to date. The result's out_of_sample compares the out-of-sample
+    AUROC (with its interval), hit and false-alarm rates, usefulness and events called
+    with the in-sample ones; the gap is the measure of overfitting. fixed_thresholds=
+    judges a rule of thumb held fixed (a credit gap above 2 points, say) instead.
     """, ("Kaminsky, G., Lizondo, S. and Reinhart, C. M. (1998). Leading indicators of currency crises. IMF Staff Papers 45(1), 1-48.",
           "Bussière, M. and Fratzscher, M. (2006). Towards a new early warning system of financial crises. Journal of International "
           "Money and Finance 25(6), 953-973.",
           "Alessi, L. and Detken, C. (2011). Quasi real time early warning indicators for costly asset price boom/bust cycles: a role "
           "for global liquidity. European Journal of Political Economy 27(3), 520-533.",
           "Sarlin, P. (2013). On policymakers' loss functions and the evaluation of early warning systems. Economics Letters 119(1), 1-7.",
+          "Holopainen, M. and Sarlin, P. (2017). Toward robust early-warning models: a horse race, ensembles and model uncertainty. "
+          "Quantitative Finance 17(12), 1933-1963.",
+          "Alessi, L. and Detken, C. (2018). Identifying excessive credit growth and leverage. Journal of Financial Stability 35, 215-225.",
+          "Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics 6(2), 65-70.",
           "Drehmann, M. and Juselius, M. (2014). Evaluating early warning indicators of banking crises: satisfying policy requirements. "
           "International Journal of Forecasting 30(3), 759-780.",
           "DeLong, E. R., DeLong, D. M. and Clarke-Pearson, D. L. (1988). Comparing the areas under two or more correlated receiver "

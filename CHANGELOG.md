@@ -226,6 +226,31 @@
   Forecast → Evaluate early-warning signals…; a help topic, a section of the user guide, and a How do I page (20),
   Evaluate early-warning signals of crises, on a new simulated example dataset, `crisis_panel` (12 countries,
   1990Q1-2019Q4, 17 banking crises).
+- **Early-warning signals out of sample.** `early_warning(..., origins="2000Q1")` scores each period from then on
+  with the threshold, direction and model chosen from the data up to the period before it, using an outcome only once
+  its pre-event window has passed (a publication lag equal to the horizon: no look-ahead), recursively or in a rolling
+  `window`, from the first period with `min_events` events known (Alessi and Detken 2011, 2018; Holopainen and Sarlin
+  2017). `EarlyWarning.out_of_sample` (`OutOfSampleSignals`) compares the out-of-sample AUROC (DeLong or seeded
+  bootstrap interval), hit and false-alarm rates, usefulness and share of events called with the in-sample ones, with
+  the predictions and the thresholds' path; `fixed_thresholds` judges a rule held fixed. Provenance records the scheme,
+  window, origins, minimum events and the lag. New views: Out of sample, Thresholds over time, Model, Levels.
+- **An early-warning model in the ranking.** `early_warning(..., model="logit")` (or `"probit"`) fits the
+  binary-choice model of the pre-event target on `model_indicators` (the same Newton iterations as `Equation(...,
+  family=Logit()).fit(data, method=ML())`) and ranks its probability as one more indicator; out of sample it is
+  re-estimated at each date.
+- **Thresholds by country** (Kaminsky, Lizondo and Reinhart 1998). `choose_threshold(..., threshold_by="entity")` and
+  `early_warning(..., threshold_by="entity")` give each entity of a panel its own threshold, the same percentile of
+  its own distribution of the indicator, the common percentile searched by the chosen criterion (1% to 99%); out of
+  sample, each country's percentiles use only its history to date. `ThresholdChoice.levels` holds each level.
+- **Comparing several ROC curves.** `roc_compare(scores, outcomes)` is DeLong, DeLong and Clarke-Pearson's (1988)
+  chi-square test that K correlated AUROCs are equal, with each against a reference (Holm-adjusted) and any contrast;
+  `EarlyWarning.compare_all()` runs it on a ranking. `roc_test(..., partial=0.2)` and `roc_compare(..., partial=)`
+  compare partial AUCs by the paired bootstrap, as pROC (which has no DeLong test for them). Checked against pROC
+  1.19.1's DeLong variances and covariances, the contrasts built in R, to 1e-12.
+- In the dialog, Forecast → Evaluate early-warning signals…, under Advanced settings: Thresholds (pooled or by
+  country), an Early-warning model group and an Out of sample group (scheme, start, end, window, fewest events);
+  each is written to the recorded call only when set, so saved steps replay as before. Fixed: the ranking table's
+  note was split into one note per character.
 
 ### App and dialogs
 

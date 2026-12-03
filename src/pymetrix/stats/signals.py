@@ -6,7 +6,9 @@ debt distress, a default), as power (hit rate, sensitivity) against false alarms
     choose_threshold(scores, target, criterion="usefulness", mu=0.5)   # the threshold and the whole trade-off
     roc_analysis(scores, target)                             # AUROC with DeLong (or bootstrap) interval, partial AUC, curve
     roc_test(scores1, scores2, target)                       # DeLong's test of two correlated (or unpaired) AUROCs
+    roc_compare({"a": a, "b": b, "c": c}, target)            # DeLong's chi-square test that K correlated AUROCs are equal
     early_warning(data, ["credit_gap", "dsr"], "crisis", horizon=12, post=4)   # many indicators ranked, with lead times
+    early_warning(..., threshold_by="entity", model="logit", origins="2000Q1")  # by country, a model, out of sample
 
 Signals. An observation signals when its score is at or above the threshold (``direction="above"``: a credit gap, a
 probability) or at or below it (``"below"``: reserves, a current account); ``"auto"`` takes the direction whose AUROC
@@ -33,7 +35,12 @@ In a panel (entity x period), the windows are per entity.
 Inference on the AUROC: DeLong, DeLong and Clarke-Pearson's (1988) variance (Sun and Xu's 2014 algorithm), a
 stratified bootstrap (events and non-events resampled separately, pROC's default), or a cluster (whole entities) or
 moving-block bootstrap for panels and serially correlated series. DeLong's test compares two AUROCs on the same
-outcomes (paired, a normal statistic) or on different ones (unpaired: Welch's t, as pROC).
+outcomes (paired, a normal statistic) or on different ones (unpaired: Welch's t, as pROC); its chi-square contrast
+test compares K at once. Partial AUCs are compared by the paired bootstrap, as pROC does.
+
+Thresholds by entity (KLR): each country's threshold is the same percentile of its own distribution of the indicator.
+Out of sample (Alessi and Detken 2011; Holopainen and Sarlin 2017): each period is scored with the threshold and model
+chosen from the data before it, an outcome used only once its window has passed (a publication lag of the horizon).
 """
 
 from __future__ import annotations

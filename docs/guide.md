@@ -763,7 +763,21 @@ classification_table(p, target, threshold=0.3)   # 2 x 2 counts; rates with Wils
 choose_threshold(x, target, criterion="usefulness", mu=0.8)   # or "youden", "noise_to_signal" (KLR, min_signals guard)
 roc_analysis(x, target, method="bootstrap", resample="cluster", partial=0.2)   # by country; McClish's partial AUC
 roc_test(x1, x2, target)                          # paired DeLong; outcomes2= for two samples (Welch's t, as pROC)
+roc_compare({"a": x1, "b": x2, "c": x3}, target)  # DeLong's chi-square test that K AUROCs are equal; each against the first
+roc_test(x1, x2, target, method="bootstrap", partial=0.2)   # partial AUCs: by the paired bootstrap, as pROC
+
+ew = early_warning(panel, ["credit_gap", "dsr", "reserves"], "crisis", horizon=8, post=4, mu=0.9,
+                   threshold_by="entity",           # each country's own percentile (KLR), not one level for all
+                   model="logit",                   # a logit of the target on the indicators, ranked as "logit model"
+                   origins="2000Q1", window=None)   # out of sample from 2000Q1, recursive (window=40: rolling)
+ew.out_of_sample.comparison      # in-sample against out-of-sample AUROC, hit and false-alarm rates, usefulness
+ew.threshold_path_plot(); ew.compare_all()
 ```
+
+Out of sample, each period is scored with the threshold (and model) chosen from the data before it, and an outcome
+is used only once its window has passed (a publication lag equal to the horizon), so nothing is learnt from the future
+(Alessi and Detken 2011; Holopainen and Sarlin 2017); `min_events` delays the first evaluation until that many
+events are known, and `fixed_thresholds` judges a rule held fixed.
 
 The target follows Bussière and Fratzscher (2006): 1 in the `horizon` periods before each event starts (or a range,
 `horizon=(5, 12)`), the events' own periods and `post` periods after each left out, and periods whose window runs
