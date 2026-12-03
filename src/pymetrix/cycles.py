@@ -16,8 +16,9 @@ on either side of it, a trough lower. They are then censored, repeating until no
 
 - alternation: of two peaks with no trough between them the higher is kept, of two troughs the lower;
 - a peak must be higher than the troughs next to it (a recession falls, an expansion rises);
-- no turning point within ``ends`` periods of either end of the series, and the first (last) peak is dropped if any
-  earlier (later) value is higher, the first (last) trough if any is lower (Bry and Boschan's rule for the ends);
+- no turning point within ``ends`` periods of either end of the series; and the first turning point is dropped if it
+  is a peak and an earlier value is higher, or a trough and an earlier value is lower, and likewise the last turning
+  point against the values after it (Bry and Boschan's rule for the ends);
 - a cycle (peak to peak, trough to trough) lasts at least ``min_cycle`` periods: of a shorter one, the lower peak (the
   higher trough) is dropped, the shortest cycle first;
 - a phase (peak to trough, trough to peak) lasts at least ``min_phase`` periods: of a shorter one, the turning point

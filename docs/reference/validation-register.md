@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-278 checks of 215 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
+284 checks of 218 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -56,6 +56,7 @@ Each row is one test that checks an estimator or function against something outs
 | `compare` | statsmodels compare_lr_test | likelihood-ratio statistic, df and p-value | 1e-10 (p 1e-8) | `tests/test_crosschecks.py::test_likelihood_ratio_test` |  |
 | `compare_solutions` | none | collects solutions side by side: checked only against the solutions given (tests/test_sweeps.py) |  |  |  |
 | `ComponentBridge` | closed form (the Fisher ideal quantity index, computed by hand) | chained aggregate growth with deflators | 1e-12 | `tests/test_nowcast_components.py::test_chained_with_deflators` |  |
+| `concordance` | Harding and Pagan's (2002) identity for the index; statsmodels OLS with HAC (Newey-West) standard errors called directly for the t-test (Harding and Pagan 2006) | concordance index, rho_S, t-statistic, p-value | 1e-12 | `tests/test_cycles.py::test_concordance_by_hand_and_against_statsmodels` |  |
 | `conditional_logit` | statsmodels ConditionalLogit | coefficients and standard errors | 1e-6 | `tests/test_conditional_logit.py::test_panel_against_statsmodels` |  |
 | `conformal` | MAPIE | intervals | 1e-10 | `tests/test_conformal.py::test_against_mapie` | ml; test only: mapie |
 | `conformal` | hand calculation | intervals | 1e-12 | `tests/test_conformal.py::test_split_conformal_by_hand` |  |
@@ -66,6 +67,11 @@ Each row is one test that checks an estimator or function against something outs
 | `cox_test` | statsmodels compare_j_test, compare_cox | statistics and p-values | 1e-10 (p 1e-8) | `tests/test_regression_extras.py::test_non_nested_against_statsmodels` |  |
 | `cross_spectrum` | closed form (known gain and coherence of a filtered series) | gain and coherence | 0.02 | `tests/test_spectral.py::test_coherence_and_gain` |  |
 | `cumulative_incidence` | the Aalen-Johansen variance formula by hand loops | cumulative incidence and its variance | 1e-13 | `tests/test_survival_completion.py::test_cumulative_incidence_variance_by_its_formula` |  |
+| `CycleDating` | hand calculation of Harding and Pagan's (2002) phase statistics | durations, amplitudes, cumulative movements, excess, steepness, phases | 1e-12 | `tests/test_cycles.py::test_phase_statistics_by_hand` |  |
+| `date_cycles` | hand-built quarterly series with known turning points (Harding and Pagan 2002 rules) | peaks and troughs, each censoring rule at its boundary | exact | `tests/test_cycles.py::test_bbq_censoring_rules_at_their_boundaries` |  |
+| `date_cycles` | R BCDating 0.9.8 BBQ (R 4.3.3), recorded: 20 simulated random walks of 120 quarters | peaks and troughs (18 of 20 identical; the 2 others explained) | exact | `tests/test_cycles.py::test_bbq_matches_bcdating_on_random_walks` |  |
+| `date_cycles` | R BCDating 0.9.8 BBQ (R 4.3.3) on US real GDP (statsmodels macrodata), recorded; the NBER's quarterly chronology | peaks and troughs; agreement with the NBER's dates | exact (BCDating); NBER: 10 of 13 dates within 1 quarter, all within 3 | `tests/test_cycles.py::test_bbq_on_us_gdp_against_bcdating_and_the_nber` |  |
+| `date_cycles` | hand-built monthly series (Bry and Boschan 1971): a four-year cycle on a trend, whose extremes are known, with and without a strike-like outlier | peaks and troughs | exact | `tests/test_cycles.py::test_bry_boschan_on_hand_built_monthly_series` |  |
 | `deflate` | hand calculation (nominal x 100 / price index; 100 nominal / real) | real values and the deflator | 1e-12 | `tests/test_indexnumbers.py::test_deflate_by_hand` |  |
 | `did` | statsmodels WLS (weighted two-way fixed effects) | estimate | 1e-10 | `tests/test_synthdid.py::test_the_weighted_twfe_identity_and_did` |  |
 | `did` | recovery from simulation (the policy_panel example, true effect 2) | leads near zero, lags near the true effect | 3 s.e. | `tests/test_treatment.py::test_the_policy_panel_and_its_event_study` |  |

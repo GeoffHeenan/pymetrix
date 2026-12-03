@@ -998,8 +998,9 @@ add_topic("business-cycle-dating", "Business-cycle dating", """
     quarters on either side) and troughs (lower), and then censors them, repeating
     until nothing changes: peaks and troughs alternate (of two peaks in a row the
     higher is kept, of two troughs the lower); a peak must be higher than the troughs
-    next to it; no turning point within 2 quarters of the ends, and a first or last
-    peak (trough) is dropped if a value nearer the end is higher (lower); a cycle,
+    next to it; no turning point within 2 quarters of the ends, and the first or last
+    one is dropped if a value nearer the end is beyond it (above a peak, below a
+    trough); a cycle,
     peak to peak or trough to trough, lasts at least 5 quarters (of a shorter one the
     lower peak or higher trough goes, the shortest first); and a phase, peak to trough
     or trough to peak, lasts at least 2 quarters (of a shorter one the turning point
