@@ -6,7 +6,8 @@ converting `codec.FIELD_ALIASES`); every group of the rename table but V1 and P1
 names still work, saved calls, settings and dialog steps migrate); `summary()` on the nine derived results of section 6
 and real `params` on six of the eight types listed there; the two drifts of section 3 (`seed=0` on 22 callables and the
 three dialogs, and one meaning for `workers`); since then (see the CHANGELOG), `provenance` and a Provenance tab on
-the 32 types of section 6 (`Provenance.from_data` for the finance plugin's), and `params` on `FittedVECM` (with its
+the 32 types of section 6 (`Provenance.from_data` for the finance plugin's) and then on every other result type but
+`Results` (`Provenance.from_inputs` for results made from numbers given directly), and `params` on `FittedVECM` (with its
 covariance) and `FittedQuantileVAR` (none is estimated), and `bootstrap=` on the panel VAR's `irf` and
 `historical_decomposition` (entities resampled) and on `FittedVAR.conditional_forecast`; and error messages that
 still named the old arguments now name the new ones. Not done: V1 (`variable` ->

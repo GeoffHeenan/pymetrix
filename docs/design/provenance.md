@@ -82,8 +82,10 @@ fingerprint. But:
 
 ## Not yet
 
-- **Results computed from a model alone** (impulse responses, decompositions, sweeps) still have no provenance,
-  as documented in `known-gaps.md`.
+- **Impulse responses and variance decompositions without bands** still have no provenance, as documented in
+  `known-gaps.md`. Results computed from a model alone (solutions, moments, OccBin paths, sweeps, optimal policy)
+  have one made by `_capture.input_provenance`: the model's equations and parameter values and the method, with
+  `sample_source` "none (no data)" (the Provenance tab then lists the inputs instead of a sample).
 
 ## Tests
 

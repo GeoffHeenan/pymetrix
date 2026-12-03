@@ -15,6 +15,32 @@
   `NowcastDensity` and `QuantileNowcast` carry their model's provenance with the band's or density's method (and the
   draws' seed). Each is a new last field (`None` in results saved before); the numbers are unchanged.
   `Provenance.from_data(...)` makes one for a plugin's estimator, and `Provenance.table()` is the standard tab.
+- **`provenance` on the other 55 result types, with a Provenance tab: every result type but `Results` has one.**
+  Estimates from data record the data's vintages, the sample and the rows used (and the presample), the method, a
+  fingerprint, the seed and convergence, as the others do: `CointegratingRegression`, `KernelDensity`,
+  `KernelRegression`, `PartiallyLinear`, `SemiparametricGARCH`, `Spectrum`, `CrossSpectrum`, `PanelMeanGroup`,
+  `PooledMeanGroup`, `SeriesModel` (INAR, Poisson autoregression, ACD, ACH, diffusions, bilinear, GARCH-in-mean),
+  `SpatialModel` (with the weights' fingerprint), `SimulationEstimate` (the fixed draws' seed), `GrowthAtRisk`,
+  `KMeansChoice`. Tests and checks: `StructuralBreaks` (the equation's, with the break search), `Validation` (the
+  data checked), `RevisionAnalysis` (the vintages' source, dates and fingerprint) and `SpecificationResults` (the base
+  specification's, with the grid). Results derived from an estimate carry its provenance with their own method:
+  `Decomposition` (historical decompositions of VARs, BVAR-SV, MS-VAR and proxy SVARs, shock decompositions,
+  OccBin and regime decompositions, data contributions; with the bands' seed or bootstrap report),
+  `StructuralEstimate`, `HeteroskedasticitySVAR`, `Identification`, `ConformalIntervals`, `ShapValues` (the
+  background sample's seed), `News`, `DurationCurves`, `OptimalControl`, `ScenarioSet` and `ForecastRound` (the
+  forecast's, else its data's; judgement in the method). Results of a model alone (`LinearSolution`,
+  `SecondOrderSolution`, `ThirdOrderSolution`, `SteadyState`, `Moments`, `OccBinPath`, `OccBinFilter` on data,
+  `OptimalPolicy`, `OSRResult`, `Calibration`, `ModelCheck`, `StabilityMapping`, `SweepResult`) record the model's
+  equations and parameter values and the method, without a sample; a solution's and a steady state's is worked out
+  when first asked for (they are made at every trial value of an estimation, so it is not stored). The finance
+  plugin's twelve others (`AbnormalReturns`, `CDSCurve`, `FactorModel`, `MertonModel`, `OptionValuation`,
+  `Performance`, `Portfolio`, `RiskContributions`, `RiskForecast`, `StrategyBacktest`, `VolatilitySmile`,
+  `YieldCurve`) record theirs through `Provenance.from_data`, or the new `Provenance.from_inputs` for results made
+  from numbers given directly (an option's value, a CDS curve; also `MinimumDistance`), whose Provenance tab lists
+  the inputs instead of a sample. Each is a new last field (`None` in results saved before), but for the three
+  solutions and the steady state, where it is a property; no default changes,
+  no random draws are taken for it, and the numbers are unchanged. `Results`, a collection whose members each have
+  their own, stays without.
 - **`params` on `FittedVECM` and `FittedQuantileVAR`**, replacing the stubs. A VECM's is a `PointEstimate` with its
   covariance, equation by equation: the adjustment to each relation (`"da: ce1"`), the short run (`"da: db[-1]"`)
   and the deterministic terms (`"da: const"`), with statsmodels' covariance (the summary's standard errors), then
