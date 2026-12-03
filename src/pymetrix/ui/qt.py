@@ -1680,6 +1680,9 @@ _KINDS = {
     "HALinear": "Heterogeneous-agent linearisation",
     "HADecomposition": "Heterogeneous-agent decomposition",
     "HATransition": "Heterogeneous-agent transition",
+    "DebtProfile": "Debt profile",  # pymetrix-fiscal's results
+    "DebtPath": "Debt path",
+    "StressTestResult": "Debt stress tests",
     "Table": "Table",
 }
 

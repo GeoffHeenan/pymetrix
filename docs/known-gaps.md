@@ -9,8 +9,8 @@ blocking you, say so: that is how priorities get set.
 
 - **A development build, pre-release on PyPI.** pymetrix 0.1.0a22 is on PyPI (`pip install --pre pymetrix`), and so
   are the plugins pymetrix-eviews (0.1.0a2), pymetrix-seasonal, pymetrix-finance, pymetrix-guide, pymetrix-labbook and
-  pymetrix-assistant (0.1.0a1, `pip install --pre pymetrix-seasonal`, say); pymetrix-psets, pymetrix-ha and
-  pymetrix-r are installed from the repository. Alpha versions: APIs may still change. No installer yet; see [installing pymetrix](install.md). A one-step installer for
+  pymetrix-assistant (0.1.0a1, `pip install --pre pymetrix-seasonal`, say); pymetrix-psets, pymetrix-ha,
+  pymetrix-r and pymetrix-fiscal are installed from the repository. Alpha versions: APIs may still change. No installer yet; see [installing pymetrix](install.md). A one-step installer for
   locked-down Windows machines is not started; `pymetrix-gui --shortcut` makes a desktop shortcut once installed.
 - **One developer so far.** Most code was written quickly, with AI assistance, and checked
   against other implementations (see [validation](validation.md)). It has not yet been reviewed
@@ -661,6 +661,27 @@ an audit of the nowcasting workflow against central-bank practice):
     smoothed policy rule, a flat Phillips curve) output's response to a demand shock changes by under 1% between
     phi_pi = 1.2 and 3, while its response to a cost-push shock doubles (the panel the demo now opens on).
     `table()` shows the differences; `sweep(..., response=, shock=)` or `plot(response, shock)` draws another pair.
+
+## Fiscal (plugin)
+
+- **Debt sustainability analysis** (`pymetrix-fiscal`, phase 1 of docs/design/debt-sustainability.md): the
+  deterministic DSA only. Not yet built:
+  - the LIC DSF module (the 2018 guidance note: composite indicator, thresholds, PVs at 5 per cent, its stress tests
+    and mechanical signals), phase 3a, next;
+  - the stochastic DSA (fan charts from normal or bootstrapped shocks, VARs, a model's draws; reaction functions),
+    phase 2;
+  - the MAC SRDSF's medium-term module (fan chart, DFI, GFI, MTI), phase 3b. Its near-term logit and the fan chart's
+    realism adjustment are not planned: they need data only the IMF has.
+- **The 2013 MAC DSA's macro-fiscal stress tests** (its Table 3) are not a preset. Their sizes need judgement (the
+  planned adjustment, the overvaluation), and their interactions run through new borrowing's rates, which phase 1
+  does not model. Build them from `Shock` and `Custom`.
+- **Effective interest rates are inputs.** The plugin does not derive them from the terms and maturities of new
+  borrowing, and amortisation is an input too (no amortisation schedule from loan-level data). Short-term debt is
+  taken as all falling due within the year, in the debt's own currency mix. Annual data only.
+- **Data readers.** One documented CSV or Excel layout. There are no readers for debt-office systems' exports
+  (Meridian, DMFAS), and no `DSA.to_model()` yet to write the identity into a pymetrix `Model`.
+- **The dialogs** take the assumptions from a dataset's projection years or the history's averages. There is no
+  editable grid of assumptions and no dialog for a forecast round (`Assumptions.from_round` is code).
 
 ## Finance (plugin)
 

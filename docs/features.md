@@ -230,6 +230,20 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | Prior stability mapping (Ratto 2008) | `stability_mapping`; Model → Analysis → Stability mapping… | experimental | *Global sensitivity analysis: prior stability mapping* |
 | Heterogeneous-agent models (`pymetrix-ha`): Krusell-Smith, one- and two-asset HANK; decompositions by channel and by group of households | `HAModel`, `pymetrix_ha.examples`; Model → Heterogeneous-agent model… | experimental | *Heterogeneous-agent models (pymetrix-ha)* |
 
+## Fiscal (plugin)
+
+The fiscal plugin is its own package, `pymetrix-fiscal` (experimental, not yet on PyPI; in a clone,
+`pip install -e packages/pymetrix-fiscal`), with a Fiscal menu and workspace. Its help topic is *Debt
+sustainability analysis (pymetrix-fiscal)*. Results are PyMetrix's implementation of the published guidance, not
+IMF or World Bank products.
+
+| Feature | API / dialog | Maturity | Detail |
+| --- | --- | --- | --- |
+| Debt profile: the debt ratio and its composition (currency, short-term, creditor groups) with provenance; the identity's check on history | `DebtProfile`; Fiscal → Debt profile… | experimental | *Debt sustainability analysis (pymetrix-fiscal)* |
+| Deterministic DSA: the debt-dynamics identity with local- and foreign-currency debt, the SRDSF and 2013 MAC DSA decompositions, gross financing needs, the debt-stabilising primary balance | `DSA.project`, `DSA.decompose`; Fiscal → Debt sustainability… | experimental | *Debt sustainability analysis (pymetrix-fiscal)* |
+| Stress tests: the Debt Dynamics Tool's deterministic scenarios and your own | `DSA.stress`, `StressTests.ddt2021`; Fiscal → Stress tests… | experimental | *Debt sustainability analysis (pymetrix-fiscal)* |
+| The data layout (CSV or Excel) and a simulated example country | `DebtProfile.read`, `Dataset.example("dsa_example")` | experimental | [guide](guide.md#debt-sustainability-analysis-the-pymetrix-fiscal-plugin) |
+
 ## Finance (plugin)
 
 The finance plugin is its own package, `pymetrix-finance` (`pip install pymetrix[finance]`), with a Finance menu and

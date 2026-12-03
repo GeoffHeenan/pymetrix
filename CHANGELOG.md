@@ -101,6 +101,30 @@
 
 ### Plugins
 
+- **Debt sustainability analysis: a new plugin, `pymetrix-fiscal`** (`packages/pymetrix-fiscal`, 0.1.0a1; not yet
+  on PyPI, `pymetrix[fiscal]` once it is, not in `[all]`). This is phase 1 of docs/design/debt-sustainability.md,
+  the deterministic DSA.
+  - **Objects.** A `DebtProfile` holds the debt ratio and its composition by year (currency, short-term share,
+    creditor groups) with the data's provenance. `Assumptions` hold the projected drivers, each with its source and
+    note. `DSA(profile, assumptions)` has three verbs: `project()` (a `DebtPath`), `decompose()` (the identity on
+    history, with its residual) and `stress(StressTests.ddt2021())` (a `StressTestResult`).
+  - **The identity** has local- and foreign-currency debt. Flows are valued at the average exchange rate and the
+    stock at the end-of-year rate, as the IMF's Debt Dynamics Tool manual writes it. Each year's change is split two
+    ways, both adding up exactly: the SRDSF guidance note's Box 3 and the 2013 MAC DSA guidance note's Figure 2. Each
+    path also gives gross financing needs and the debt-stabilising primary balance.
+  - **Stress tests.** The Debt Dynamics Tool's deterministic scenarios (historical, constant primary balance, and
+    shocks to the primary balance, growth, interest rates and depreciation), plus your own (`Shock`, `Custom`).
+  - **Data.** One CSV or Excel layout holds history and assumptions (`packages/pymetrix-fiscal/docs/data-layout.md`).
+    A simulated example country is shipped as `Dataset.example("dsa_example")` and as the layout's example file.
+  - **In the app.** The Fiscal menu has Debt profile…, Debt sustainability… and Stress tests…, each a recorded step.
+    There are views for each result (debt path, decomposition, financing needs, the stress tests' paths and heat map,
+    the identity's check, assumptions, provenance), a Fiscal workspace, a `dsa_brief` report template and a help
+    topic.
+  - **Labelling.** Every result is labelled as PyMetrix's implementation from the published guidance; none is an
+    IMF or World Bank product.
+  - **Checks.** The tests check hand-worked examples and closed forms, an independent calculation in levels, and the
+    Debt Dynamics Tool manual's own example to its printed decimals.
+
 - **R scripts into pymetrix: a new plugin, `pymetrix-r`** (`packages/pymetrix-r`, 0.1.0a1; `pymetrix[r]`, not in
   `[all]`), phase 1 of docs/design/r-translator.md. `translate_r(script, data=...)` gives a readable pymetrix script
   (each R line a comment above what it became), a report with a row per line (translated, translated with a note,
@@ -172,6 +196,10 @@
 
 ### Development
 
+- **`pymetrix-fiscal` in CI and the release workflow.** CI installs it with the other plugins and runs its tests
+  (`testpaths`). It is a first-party plugin (`pymetrix.plugins.FIRST_PARTY`), with icons, window titles and gallery
+  examples for its results. The release workflow can publish it; its first release needs pending trusted publishers
+  ([releasing](docs/releasing.md)).
 - **Every slow test runs nightly.** The seven older long tests (the Dynare posteriors and the finance plugin's copula
   and vine goodness-of-fit sizes) were skipped unless `PYMETRIX_SLOW` was set, so the nightly run (`-m slow`) left
   them out; they carry the `slow` marker now, like the rest.

@@ -131,8 +131,11 @@ for project", as 0.1.0a22's first upload was).
 **A plugin's first release.** A package that has never been published has no publisher yet, so add *pending*
 publishers before its first run: on PyPI and on TestPyPI, Your account → Publishing → Add a pending publisher, with
 the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.yml`, and environment `pypi` on PyPI and
-`testpypi` on TestPyPI. Without them both uploads are refused. **pymetrix-ha** (0.1.0a1) has never been published and
-needs this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-ha, also check that:
+`testpypi` on TestPyPI. Without them both uploads are refused. **pymetrix-ha** (0.1.0a1) and **pymetrix-fiscal** (0.1.0a1)
+have never been published and need this first (as pymetrix-psets would, if it is published). Before tagging
+pymetrix-fiscal, check that its floor, `pymetrix>=0.1.0a23`, is on PyPI and the plugin works with it, that
+`python -m build packages/pymetrix-fiscal` gives an sdist and a wheel with `LICENSE` and the example data
+(`datasets/dsa_example.parquet` and `.csv`), and add it to `[all]` once it is published. Before tagging pymetrix-ha, also check that:
 - its floor, `pymetrix>=0.1.0a22`, is on PyPI (it is; 0.1.0a23 too) and that the plugin works with it;
 - `python -m build packages/pymetrix-ha` gives an sdist and a wheel with `LICENSE` and `THIRD-PARTY-NOTICES.md`, and
   `twine check` passes on both (the README is plain Markdown, with no relative links PyPI cannot follow);

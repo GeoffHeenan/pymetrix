@@ -45,6 +45,11 @@ every detail.
   in a clone) translates R scripts into readable pymetrix scripts with a report on every line, without R: data work
   with dplyr, `lm` and `glm`, sandwich's covariances, `feols`, `plm`, unit-root tests and `vars`, in code or from the
   command line.
+- **Debt sustainability analysis.** The `pymetrix-fiscal` plugin (experimental, `packages/pymetrix-fiscal`,
+  `pip install -e packages/pymetrix-fiscal` in a clone) does the deterministic DSA, PyMetrix's implementation of the
+  published guidance. It has the debt-dynamics identity with local- and foreign-currency debt, the SRDSF and 2013 MAC
+  DSA decompositions, gross financing needs, the debt-stabilising primary balance and the Debt Dynamics Tool's stress
+  tests, in code or from the Fiscal menu.
 - **Heterogeneous-agent models.** The `pymetrix-ha` plugin (experimental, `packages/pymetrix-ha`,
   `pip install -e packages/pymetrix-ha` in a clone) solves models with households that differ in income and wealth, such as
   Krusell-Smith, by wrapping sequence-jacobian. It gives steady states, Jacobians, impulse responses and nonlinear
