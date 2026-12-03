@@ -236,6 +236,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         debt's.
         """
 
+        maturity: ClassVar[str] = "experimental"
         topics: ClassVar[tuple[str, ...]] = ("debt-sustainability",)
         example: ClassVar[str] = """
             from pymetrix import Dataset
@@ -316,6 +317,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         primary deficit and other flows, and gross financing needs.
         """
 
+        maturity: ClassVar[str] = "experimental"
         topics: ClassVar[tuple[str, ...]] = ("debt-sustainability",)
         example: ClassVar[str] = """
             from pymetrix import Dataset
@@ -383,6 +385,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         contingent liability called.
         """
 
+        maturity: ClassVar[str] = "experimental"
         topics: ClassVar[tuple[str, ...]] = ("debt-sustainability",)
         example: ClassVar[str] = """
             from pymetrix import Dataset
