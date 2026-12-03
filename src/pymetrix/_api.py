@@ -83,9 +83,9 @@ def api(id: str | None = None, version: int = 1, show: Callable[[Any], Any] | No
     given as plain pandas is passed on as it is, for functions that take arrays rather than a ``Dataset``."""
 
     def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
-        from .plugins import current_plugin
+        from .plugins import _defining_plugin
 
-        plugin = current_plugin()
+        plugin = _defining_plugin(fn.__module__, id)  # pymetrix's own calls are pymetrix's, whoever imported them
         cid = id or f"{plugin.prefix.replace('-', '_')}:{'.'.join(_snake(p) for p in fn.__qualname__.split('.'))}"
         if not _CALL_ID.match(cid):
             raise SpecificationError(f"call ID {cid!r} must look like 'plugin:name' or 'plugin:class.method' (lower case)")
