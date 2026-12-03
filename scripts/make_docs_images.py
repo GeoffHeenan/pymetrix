@@ -54,12 +54,16 @@ def load_spec(path: Path = SPEC) -> dict:
 
 
 def _how_do_i():
-    """tests/test_how_do_i.py as a module: its STEPS, and how it turns a step into the dialog's command."""
+    """tests/test_how_do_i.py as a module: its pages and how it turns a step into the dialog's command (STEPS and the
+    steps that are not dialogs are in pymetrix.howto.steps, shared with the walkthroughs)."""
     sys.path.insert(0, str(ROOT / "tests"))
     spec = importlib.util.spec_from_file_location("_how_do_i_steps", ROOT / "tests" / "test_how_do_i.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+from pymetrix.howto.steps import run_raw  # noqa: E402
 
 
 class Pages:
@@ -99,7 +103,7 @@ class Pages:
                 warnings.simplefilter("ignore")
                 for name, fields, sub in T.STEPS.get(stem, []):
                     if name.startswith("@"):
-                        T.RAW[name](session, {}, folder)
+                        run_raw(name, session, folder)  # pymetrix.howto.steps: the page's own way
                         if session.history and name == "@outline":  # its Export report step is a dialog's
                             commands.append(("ExportReport", session.history[-1].command))
                     else:
