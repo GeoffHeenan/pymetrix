@@ -149,6 +149,14 @@
 
 ### Plugins
 
+- **`pymetrix.testing.check_plugin` counts everything a plugin registers.** It looked only at the declarative
+  groups (methods, models, variances, tests, filters, solvers), so a plugin made of commands, views and menus
+  (pymetrix-fiscal) or of a reader (pymetrix-psets) "registered nothing". It now checks the plugin's entries in every
+  extension group (commands' forms and IDs, views, menus, workspaces, panels, report templates, datasets, observers)
+  and also counts its recorded calls, help topics, readers and writers; it fails only when there are none
+  (`tests/test_check_plugin_registrations.py`, with pymetrix-fiscal). The app's plugin check reports how many of the
+  others it found. No change to the extension API.
+
 - **The How do I pages as walkthroughs in the Guide** (`pymetrix-guide`). Under **How do I**, View → Guide lists
   17 of the 21 task pages, each made from the page itself when the panel loads: its "Before you start" as the
   introduction, then each of its steps in the app with the dialog filled in as the page says (**Open…**, **Show me**),
@@ -289,6 +297,16 @@
 
 ### Fixed
 
+- **A session script imports the class of a plugin's recorded classmethod.** A step recorded as
+  `Class.from_data(...)` (a plugin's `@api` classmethod, as a dialog's call would make it) gave a script without
+  `from plugin import Class`, which failed with a NameError: the script's import lines matched only `Class(`. They
+  now match a method called on the class itself too (not `data.select(` or `obj.Class.method(`), and include the
+  classes of plugins' recorded classmethods (`tests/test_script_plugin_classmethods.py`: the script runs, and a
+  project with the step reopens with the same result and script).
+- **`chain_link` with `previous_year_prices` and none for the first year** returned all NaN; the first year's
+  current-price values now stand in, so a table that starts the year after the reference (as the IMF manual's do)
+  links as it is.
+
 - **`import pymetrix` is about 0.4 to 0.5 s faster again.** Since 29 November `estimation.methods` imported
   `scipy.stats` at the top (for a restricted fit's Wald and F p-values), so every `import pymetrix` paid for it,
   undoing the lazy import of `pymetrix._lazy`; it is taken through `pymetrix._lazy` again and loads with the first
@@ -303,6 +321,18 @@
   `controls` (not "covariates"), and the specification grid's quantity hints write `irf(..., horizon=...)` (not `h=`).
 
 ### Development
+
+- **The documentation site publishes pymetrix's own help topics only.** Whichever plugins the process had imported,
+  their help topics were published too, under "Other topics" (so `tests/test_docs_site.py` failed after
+  `tests/test_capabilities.py` in one run). `help.add_topic` now records the module that added each topic, and
+  `scripts/build_docs_site.py` leaves out the topics added outside pymetrix, as the docs workflow's site always had
+  them; a test assembles the topics in a fresh process and after importing the plugins: the same set, all grouped.
+- **Published checks against the IMF Quarterly National Accounts Manual (2017 edition)**
+  (`tests/test_qna_manual_examples.py`, `tests/fixtures/reference/imf_qna_2017.json`). Example 6.2 (chapter 6,
+  p. 95): the proportional Denton method reproduces all 16 benchmarked quarters, the 2013 extrapolation and the
+  quarterly benchmark-to-indicator ratios. Examples 8.6 (pp. 187-188) and 8.7 (p. 190): `chain_link`'s annual and
+  one-quarter overlaps reproduce the chain volumes (1,524.7 and 1,560.2; 1,524.1 and 1,556.3), chain indices and
+  discrepancies, quarterly and annual, from Example 8.2's prices. Each within half the last printed digit.
 
 - **An "Analytical tools" page (docs/reference/capabilities.md, with .csv and .json beside it)**: one row per functional
   group (16), each with a basic, a mid-level and a cutting-edge example linked to its help topic, and the number of

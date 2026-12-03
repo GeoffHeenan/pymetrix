@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-268 checks of 213 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
+270 checks of 213 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -36,6 +36,7 @@ Each row is one test that checks an estimator or function against something outs
 | `causal_forest` | recovery from simulation | conditional effects and interval coverage | RMSE 0.35 | `tests/test_causal_forest.py::test_the_forest_finds_the_step_in_the_effect_and_its_intervals_cover` | ml |
 | `cce` | statsmodels OLS by entity, averaged by hand | coefficients and standard errors | 1e-10 | `tests/test_panel_time_series.py::test_mean_group_and_cce_by_hand` |  |
 | `chain_link` | hand calculation of the IMF QNA Manual 2017 (ch. 8) annual-overlap, one-quarter-overlap and over-the-year chain-linking formulas | chain-linked volumes and their discrepancy | 1e-10 | `tests/test_indexnumbers.py::test_chain_linking_by_hand` |  |
+| `chain_link` | published (IMF QNA Manual 2017, Examples 8.6 and 8.7: annual-overlap and one-quarter-overlap chain-linking) | chain volumes, chain indices and discrepancies, quarterly and annual | half the last printed digit (0.05; 0.005 for indices) | `tests/test_qna_manual_examples.py::test_chain_link_reproduces_examples_8_6_and_8_7` |  |
 | `choice_logit` | statsmodels MNLogit | coefficients, standard errors, log likelihood | 1e-6 | `tests/test_clogit_effects.py::test_anes96_party_identification_against_statsmodels_mnlogit` |  |
 | `choice_logit` | hand likelihood | log likelihood and gradient | 1e-8 | `tests/test_conditional_logit.py::test_choice_model_against_its_likelihood_by_hand` |  |
 | `choice_margins` | hand calculation | probabilities and effects at a profile | 1e-10 | `tests/test_choice_margins.py::test_at_a_profile_by_hand` |  |
@@ -266,6 +267,7 @@ Each row is one test that checks an estimator or function against something outs
 | `tcode_transform` | the FRED-MD transformation formulas | transformed series | 1e-12 | `tests/test_tcodes.py::test_each_code_matches_its_formula` |  |
 | `TemporalDisaggregation` | statsmodels GLS at a fixed rho | GLS-step coefficients and standard errors | default | `tests/test_disaggregation.py::test_chow_lin_estimates_and_its_gls_step` |  |
 | `TemporalDisaggregation` | closed form (a proportional indicator) | the disaggregated series | 1e-9 | `tests/test_disaggregation.py::test_denton_recovers_a_series_proportional_to_its_indicator` |  |
+| `TemporalDisaggregation` | published (IMF QNA Manual 2017, Example 6.2, proportional Denton) | 16 benchmarked quarters (2013 extrapolated), quarterly BI ratios, annual totals | half the last printed digit (0.05; 0.00005 for the ratios) | `tests/test_qna_manual_examples.py::test_proportional_denton_reproduces_example_6_2` |  |
 | `terasvirta` | statsmodels OLS auxiliary regressions | statistics and p-values | 1e-9 | `tests/test_threshold_ar.py::test_linearity_tests` |  |
 | `Theta` | statsmodels ThetaModel | forecasts and parameters | default | `tests/test_wrapper_example.py::test_theta_reproduces_statsmodels` |  |
 | `third_order` | closed form (the exact rule) | levels | 1e-11 | `tests/test_third_order.py::test_levels_equal_the_exact_rule` |  |
