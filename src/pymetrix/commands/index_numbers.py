@@ -12,6 +12,8 @@ if TYPE_CHECKING:
 
 _FORMULA_OPS = ("rebase", "splice", "deflate", "implicit-deflator")  # written as a derived series' formula
 _ITEMS = ("index", "chain-link", "contributions")  # from a series per item or component
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+           "december")
 
 
 def _names(text: str) -> list[str]:
@@ -51,7 +53,9 @@ class IndexNumbers(Command):
     aggregate from its components at the previous year's prices, linked by the annual overlap, one-quarter overlap or
     over-the-year technique (IMF Quarterly National Accounts Manual, chapter 8), scaled to the reference year's
     current-price value; chain-linked components do not add up to the total, and the gap is added as
-    name_discrepancy. Contributions: each component's contribution, in percentage points, to the aggregate's growth
+    name_discrepancy. Under Advanced, the year's first month links on fiscal years instead of calendar years (April
+    for April-March); such a year is named by the calendar year it ends in, the reference year too (2021, or
+    2020/21, is April 2020 to March 2021). On a panel, each entity is indexed, chain-linked or decomposed on its own. Contributions: each component's contribution, in percentage points, to the aggregate's growth
     (name), for a chained Fisher index or the annual-overlap chain-linked volume, adding up exactly. Components'
     values at current prices go with their prices (price indices or deflators will do), or with their values at
     previous-year prices.
@@ -139,6 +143,12 @@ class IndexNumbers(Command):
                                    Widget("choice", show_if=("operation", ("contributions",)),
                                           help="chained Fisher (the BEA's), annual-overlap chain-linked Laspeyres, or Laspeyres "
                                                "chained period to period")] = "fisher"
+    year_start: Annotated[Literal["january", "february", "march", "april", "may", "june", "july", "august", "september",
+                                  "october", "november", "december"],
+                          Widget("choice", advanced=True, show_if=("operation", ("chain-link", "contributions")),
+                                 help="the first month of the years linked on, for quarterly and monthly data: April for an "
+                                      "April-March fiscal year (then named by the year it ends in: 2021 is April 2020 to "
+                                      "March 2021, also as the reference year); January = calendar years")] = "january"
     replace: Annotated[bool, Widget("checkbox", help="replace a series of the same name, if there is one")] = False
 
     def _formula(self) -> str:
@@ -182,6 +192,8 @@ class IndexNumbers(Command):
             problems.append("give the components' values at current prices (or their quantities)")
         if self.operation in ("chain-link", "contributions") and not (_names(self.prices) or _names(self.previous_year_prices)):
             problems.append("give the components' prices (or their values at previous-year prices)")
+        if self.operation == "contributions" and self.year_start != "january" and self.contribution_method != "annual-overlap":
+            problems.append("the year's first month is for contributions to the annual-overlap volume only")
         if self.operation == "index" and not (_names(self.values) or _names(self.quantities)):
             problems.append("give the items' quantities or values")
         have = set(getattr(session.objects[self.data], "names", []))
@@ -205,6 +217,8 @@ class IndexNumbers(Command):
                              base=_period(self.base), value=self.value)
         items = dict(values=_names(self.values), prices=_names(self.prices), quantities=_names(self.quantities),
                      previous_year_prices=_names(self.previous_year_prices))
+        if self.year_start != "january":  # written only when set, so steps saved before replay as they were
+            items["year_start"] = _MONTHS.index(self.year_start) + 1
         if self.operation == "chain-link":
             return make_call("pymetrix:with_chain_linked", **common, **items, method=self.linking,
                              reference=_period(self.reference), components=self.components)
