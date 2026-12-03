@@ -76,6 +76,17 @@
   the result's `control` and its provenance record the group used: `"never"` or `"last"`. The dialog shows the
   comparison only for Callaway and Sant'Anna's, and a saved Sun and Abraham step with "not yet treated" replays as
   before (the setting is not passed on). `tests/test_staggered.py` checks both on the QA fixture.
+- **Dynamic Nelson-Siegel keeps months without any quote.** `dynamic_nelson_siegel` (finance plugin) dropped the
+  periods where every yield was missing, so the Kalman filter stepped from the month before a gap to the month after
+  it as if they were adjacent: on a 150-month panel with three blank months, the model had 147 periods and, at the
+  fitted parameters, a log likelihood of 1637.86136 (statsmodels on the compressed timeline) instead of 1640.11228
+  (statsmodels on the calendar with the blank months as missing rows). The model now runs on the calendar from the
+  first quote to the last, at the data's frequency (blank rows and rows absent from the data alike); a month with no
+  quote carries the factors forward by the VAR(1) without a measurement update. `factors`, `filtered`, `yields` and
+  `fitted()` have a row for every calendar period; the new `observed` (True where there is at least one quote) and
+  `gaps` tell them apart, and the summary and provenance count both. Estimates on data with such gaps change (on
+  that panel the log likelihood at the new maximum is 1640.28623, matching statsmodels on the calendar); data
+  without them give the same results as before.
 
 ### Nowcasting
 
