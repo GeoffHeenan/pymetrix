@@ -111,27 +111,35 @@ def _standard_imports(code: str) -> str:
 
 
 def _plugin_imports(code: str) -> str:
-    """``from package import Class`` for registered classes outside pymetrix's namespace that ``code`` uses."""
+    """``from package import Class`` for registered classes outside pymetrix's namespace that ``code`` uses, called
+    (``Class(...)``) or through a class method (``Class.from_data(...)``, a plugin's recorded classmethod), and
+    ``from package import function`` for a plugin's recorded functions."""
     import re
 
     import pymetrix
 
+    from .._api import API_CALLS
     from ..plugins import GROUPS, registry
 
-    used = set(re.findall(r"\b([A-Z]\w*)\(", code))
+    # a class called (``Class(``), or a method called on the class itself (``Class.from_data(``; not ``data.select(``)
+    used = set(re.findall(r"\b([A-Z]\w*)\(", code)) | set(re.findall(r"(?<![\w.])([A-Z]\w*)\.[A-Za-z_]\w*\(", code))
+    # registered classes, and the classes of a plugin's recorded classmethods (``Class.from_data(...)``)
+    classes = [entry.obj for group in GROUPS for entry in registry(group).entries()]
+    for spec in API_CALLS.values():
+        if spec.plugin != "pymetrix" and spec.kind == "classmethod" and spec.name in code:
+            try:
+                classes.append(spec.owner)
+            except (ImportError, AttributeError):  # a class defined where it cannot be imported from
+                pass
     lines = set()
-    for group in GROUPS:
-        for entry in registry(group).entries():
-            cls = entry.obj
-            name = getattr(cls, "__name__", "")
-            core = pymetrix.__dict__.get(name)  # its own names only: a plugin's, found lazily (X13), still needs importing
-            # a plugin's class named as one of pymetrix's own (finance's FactorModel result) does not displace it
-            ours = isinstance(core, type) and core.__module__.split(".")[0] == "pymetrix"
-            if isinstance(cls, type) and name in used and core is not cls and not ours:
-                lines.add(f"from {cls.__module__} import {name}")
+    for cls in classes:
+        name = getattr(cls, "__name__", "")
+        core = pymetrix.__dict__.get(name)  # its own names only: a plugin's, found lazily (X13), still needs importing
+        # a plugin's class named as one of pymetrix's own (finance's FactorModel result) does not displace it
+        ours = isinstance(core, type) and core.__module__.split(".")[0] == "pymetrix"
+        if isinstance(cls, type) and name in used and core is not cls and not ours:
+            lines.add(f"from {cls.__module__} import {name}")
     # a plugin's recorded functions (``ha:example`` -> example_result(...)) that pymetrix's namespace does not give
-    from .._api import API_CALLS
-
     called = set(re.findall(r"(?<![\w.])([a-z_]\w*)\(", code))
     for spec in API_CALLS.values():
         fn = spec.function
