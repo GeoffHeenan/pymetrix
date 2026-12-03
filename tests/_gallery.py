@@ -722,6 +722,23 @@ if _HA_READY:
     })
 
 
+# the fiscal plugin's results, where it is installed: the example country's profile, baseline and stress tests
+@functools.cache
+def _fiscal_dsa() -> Any:
+    from pymetrix_fiscal import DSA, Assumptions, DebtProfile, layout
+
+    path = layout.example_file()
+    return DSA(DebtProfile.read(path, name="example"), Assumptions.read(path))
+
+
+if __import__("importlib.util").util.find_spec("pymetrix_fiscal") is not None:
+    BUILDERS.update({
+        "DebtProfile": lambda: _fiscal_dsa().profile,
+        "DebtPath": lambda: _fiscal_dsa().project(),
+        "StressTestResult": lambda: _fiscal_dsa().stress(),
+    })
+
+
 def build(name: str) -> Any:
     return BUILDERS[name]()
 

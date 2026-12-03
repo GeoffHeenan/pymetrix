@@ -34,7 +34,8 @@ COLUMNS = ("estimator", "reference", "what", "tolerance", "test", "extras")
 EXTRAS = {"linearmodels": "panel", "arch": "arch", "sklearn": "ml", "lightgbm": "lightgbm", "xgboost": "xgboost",
           "shap": "shap", "PySide6": "qt", "qtconsole": "qt", "qtpy": "qt", "openpyxl": "excel", "docx": "report",
           "jax": "jax", "numba": "fast", "mcp": "mcp", "ipywidgets": "jupyter", "pymetrix_finance": "finance",
-          "pymetrix_seasonal": "seasonal", "pymetrix_eviews": "eviews", "pymetrix_ha": "ha"}
+          "pymetrix_seasonal": "seasonal", "pymetrix_eviews": "eviews", "pymetrix_ha": "ha",
+          "pymetrix_fiscal": "fiscal"}
 # libraries the tests use only as references: not extras of pymetrix, installed separately
 TEST_ONLY = ("doubleml", "econml", "spreg", "libpysal", "mapie", "xlogit", "biogeme", "lifelines")
 

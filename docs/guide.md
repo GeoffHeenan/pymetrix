@@ -4302,6 +4302,28 @@ Your own model is `HAModel(blocks, calibration=..., steady_state=..., equilibriu
 written as sequence-jacobian's `@simple` and `@het` functions. The help topic *Heterogeneous-agent models* covers
 the method, writing blocks and what is checked.
 
+## Debt sustainability analysis (the pymetrix-fiscal plugin)
+
+The `pymetrix-fiscal` plugin (`pip install -e packages/pymetrix-fiscal` in a clone; experimental) does the
+deterministic debt sustainability analysis. It is PyMetrix's implementation of the published guidance (the IMF's Debt
+Dynamics Tool manual, the SRDSF and 2013 MAC DSA guidance notes), not an IMF or World Bank product:
+
+```python
+from pymetrix_fiscal import DSA, Assumptions, DebtProfile, StressTests, layout
+
+path = layout.example_file()                 # a fictional country in the documented layout (CSV or Excel)
+profile = DebtProfile.read(path)             # history: the debt ratio, its composition and its drivers
+profile.check()                              # the identity on history: the years it does not explain
+dsa = DSA(profile, Assumptions.read(path))   # the file's later years are the assumptions
+baseline = dsa.project()                     # a DebtPath
+baseline.decomposition("mac2013")            # each year's change by component ("srdsf" too)
+dsa.stress(StressTests.ddt2021()).summary()  # the Debt Dynamics Tool's scenarios
+```
+
+The Fiscal menu has the same three steps (Debt profile…, Debt sustainability…, Stress tests…). The help topic *Debt
+sustainability analysis (pymetrix-fiscal)* covers the identity, the decompositions, the stress tests and the checks.
+The plugin's `docs/data-layout.md` lists the layout's columns.
+
 ## Inspecting and checking a model
 
 ```python

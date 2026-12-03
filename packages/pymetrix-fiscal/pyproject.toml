@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pymetrix-fiscal"
+dynamic = ["version"]
+description = "Fiscal analysis for pymetrix: debt sustainability analysis (the debt-dynamics identity, its decompositions, gross financing needs, the debt-stabilising primary balance and stress tests), with provenance"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Geoffrey Heenan" }]
+dependencies = ["pymetrix>=0.1.0a23"]  # nothing beyond pymetrix's own dependencies
+
+[project.urls]
+Homepage = "https://github.com/GeoffHeenan/pymetrix"
+Source = "https://github.com/GeoffHeenan/pymetrix/tree/main/packages/pymetrix-fiscal"
+Issues = "https://github.com/GeoffHeenan/pymetrix/issues"
+Changelog = "https://github.com/GeoffHeenan/pymetrix/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+test = ["pytest>=9.0.3"]
+
+# importing the package registers everything: its help topic, recorded calls, dialogs (the Fiscal menu), views,
+# workspace, report template and example datasets; one entry point per group it extends
+[project.entry-points."pymetrix.plugins"]
+fiscal = "pymetrix_fiscal:register"
+[project.entry-points."pymetrix.commands"]
+fiscal = "pymetrix_fiscal:register"
+[project.entry-points."pymetrix.views"]
+fiscal = "pymetrix_fiscal:register"
+[project.entry-points."pymetrix.workspaces"]
+fiscal = "pymetrix_fiscal:register"
+[project.entry-points."pymetrix.menus"]
+fiscal = "pymetrix_fiscal:register"
+[project.entry-points."pymetrix.report_templates"]
+fiscal = "pymetrix_fiscal:register"
+[project.entry-points."pymetrix.datasets"]
+fiscal = "pymetrix_fiscal:register"
+
+[tool.hatch.version]
+path = "src/pymetrix_fiscal/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pymetrix_fiscal"]

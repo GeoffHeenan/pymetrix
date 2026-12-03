@@ -95,6 +95,10 @@ has not been run in EViews); saving the workfile from EViews as CSV or Excel nee
 include it. It needs nothing
 but pymetrix: no R, no native code.
 
+**Debt sustainability analysis** is in the plugin `pymetrix-fiscal`, a package of its own and not yet on PyPI. In a
+clone: `python -m pip install -e packages/pymetrix-fiscal`; `"pymetrix[fiscal]"` installs it once it is published.
+It needs nothing but pymetrix.
+
 **Heterogeneous-agent models** (Krusell-Smith so far, by sequence-jacobian) are in the plugin `pymetrix-ha`, a
 package of its own and not yet on PyPI. In a clone: `python -m pip install -e packages/pymetrix-ha`; `"pymetrix[ha]"`
 installs it once it is published. It is not in `[all]`: it brings numba, which has wheels for Python 3.11 to 3.13 on

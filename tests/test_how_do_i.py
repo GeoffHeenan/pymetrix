@@ -150,7 +150,8 @@ ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estim
          "bring-in-an-eviews-model", "run-a-script-in-the-app", "make-a-report", "check-a-forecasts-record",
          "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program",
          "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives", "make-a-surveillance-heatmap",
-         "evaluate-early-warning-signals"]
+         "evaluate-early-warning-signals",
+         "assess-debt-sustainability"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -158,10 +159,10 @@ def test_the_pages_are_there_in_the_plans_order():
     assert [p.order for p in PAGES.values()] == list(range(1, len(ORDER) + 1))  # the plan's numbers
     plan = PLAN.read_text(encoding="utf-8")
     rows = re.findall(r"^\| (\d+) \| ([^|]+?) \|.*\| (\w[\w ()]*) \|$", plan, flags=re.M)
-    assert [title for _, title, _ in rows] == [p.title + (" (the `pymetrix-eviews` plugin)" if p.plugin else "")
+    assert [title for _, title, _ in rows] == [p.title + (f" (the `{p.plugin}` plugin)" if p.plugin else "")
                                               for p in PAGES.values()]
     assert {status for _, _, status in rows} == {"written"}
-    assert [p.plugin for p in PAGES.values() if p.plugin] == ["pymetrix-eviews"]
+    assert [p.plugin for p in PAGES.values() if p.plugin] == ["pymetrix-eviews", "pymetrix-fiscal"]
 
 
 @pytest.mark.parametrize("stem", sorted(PAGES))
@@ -829,6 +830,29 @@ def test_the_eviews_pages_dialogs(ran):
     for word in ("Copy script", "Run as steps", "Copy"):
         assert word in text
     panel.deleteLater()
+
+
+def test_assess_debt_sustainability(ran):
+    """The numbers the page quotes, from its code; the projection's decomposition adds up; the identity's check
+    flags 2020 only. (The plugin's own tests check the method against the Debt Dynamics Tool manual's example and an
+    independent calculation in levels.)"""
+    s = _ran(ran, "assess-debt-sustainability")
+    text = _flat(PAGES["assess-debt-sustainability"].text)
+    check = s["check"].to_frame()
+    assert list(check.index[check["flagged"] == "yes"]) == ["2020"] and round(check.loc["2020", "residual"], 1) == 2.0
+    base = s["baseline"]
+    assert (round(base.debt.max(), 1), str(base.debt.idxmax()), round(base.debt.iloc[-1], 1)) == (59.4, "2027", 56.6)
+    assert round(base.frame["primary_balance"].iloc[-1], 1) == 0.5 and round(base.stabilising_balance.iloc[-1], 2) == -0.52
+    assert "peaks at 59.4 per cent of GDP in 2027 and falls to 56.6 by 2031" in text and "(-0.52)" in text
+    np.testing.assert_allclose(s["parts"].drop(columns=["change"]).sum(axis=1), s["parts"]["change"], atol=1e-12)
+    debt = s["stress"].indicator("debt")
+    assert round(debt["Historical"].iloc[-1], 1) == 67.7 and debt.iloc[-1].idxmax() == "Historical"
+    assert round(debt["Constant primary balance"].iloc[-1], 1) == 65.0
+    assert round(debt["Growth shock"].max(), 1) == 63.4
+    shocks = [c for c in debt.columns if c.endswith("shock")]
+    assert debt[shocks].max().idxmax() == "Growth shock"
+    assert "to 67.7 per cent of GDP in 2031" in text and "65.0" in text and "(63.4 at its peak)" in text
+    assert "pip install -e packages/pymetrix-fiscal" in text and "not an IMF or World Bank product" in text
 
 
 def test_nowcast_gdp(ran):

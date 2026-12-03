@@ -42,7 +42,7 @@ _ACCENT = {"dataset": "link", "series": "link", "equation": "success", "system":
            "forecast": "warning", "figure": "link", "report": "muted", "test": "success", "table": "link", "generic": "muted"}
 
 _GROUPS = {
-    "dataset": ("Dataset", "Vintage", "VintageTable"),
+    "dataset": ("Dataset", "Vintage", "VintageTable", "DebtProfile"),
     "series": ("Series", "Variable", "Selection", "SeasonallyAdjusted", "Filtered"),
     "equation": ("Equation", "FittedEquation", "FittedBayesEquation", "FittedBayesARMA", "RollingFit", "Results", "OrderSelection"),
     "system": ("System", "FittedSystem", "VAR", "FittedVAR", "FittedBVAR", "FittedBVARSV", "FittedVECM", "FittedVARMA",
@@ -55,7 +55,8 @@ _GROUPS = {
               "SweepResult", "Scenario", "ScenarioSet", "ParticleFilter", "OptimalPolicy", "OSRResult", "OptimalControl",
               "Posterior", "Identification", "OccBinPath", "ModelCheck", "Translation", "EViewsXmlModel", "SteadyState",
               "Calibration", "MonteCarloResult",
-              "HASteadyState", "HALinear", "HADecomposition", "HATransition"),  # the heterogeneous-agent plugin's (pymetrix-ha)
+              "HASteadyState", "HALinear", "HADecomposition", "HATransition",  # the heterogeneous-agent plugin's (pymetrix-ha)
+              "DebtPath", "StressTestResult"),  # the fiscal plugin's (pymetrix-fiscal)
     "forecast": ("Forecast", "ForecastRound", "Backtest", "ForecastStore", "Nowcast", "ComponentNowcast"),
     "figure": ("Figure", "SurveillanceHeatmap"),
     "report": ("Report", "ReportTemplate"),
