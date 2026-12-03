@@ -8,7 +8,7 @@ Started 9 October 2026 · Geoffrey Heenan · exported from the design document (
 
 A pure-Python package for estimating, simulating and solving economic models: the estimation range of EViews and the model-solving range of MATLAB with IRIS (and Dynare), with a menu-and-forms UI on top. It deliberately does not copy EViews' object model; the aim is the smallest set of clear, intuitive classes.
 
-**Audience (clarified 11 October 2026):** an open-source replacement for EViews and MATLAB/IRIS for **professional** use (central banks, finance ministries, statistics offices, consultancies), **training** (courses for practitioners) and **academic** teaching and research. pymetrix is **standalone**: it does not depend on any one institution's data systems or models. Institutional data stores and model collections connect through plugins; none is built in. The repository is public, under the BSD-3-Clause licence.
+**Audience (clarified 11 October 2026):** an open-source alternative for the work commonly done in EViews and MATLAB/IRIS, for **professional** use (central banks, finance ministries, statistics offices, consultancies), **training** (courses for practitioners) and **academic** teaching and research. pymetrix is **standalone**: it does not depend on any one institution's data systems or models. Institutional data stores and model collections connect through plugins; none is built in. The repository is public, under the BSD-3-Clause licence.
 
 **In scope:** time-series, cross-section, panel and multi-dimensional data; single-equation, system and VAR estimation; state-space models; backward-looking macro models with scenarios; linear and nonlinear rational-expectations models; Bayesian estimation; a forms UI that writes reproducible scripts.
 

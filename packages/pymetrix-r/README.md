@@ -3,6 +3,8 @@
 R scripts into [pymetrix](https://github.com/GeoffHeenan/pymetrix): a readable pymetrix script, a report with a row
 for every line, and the same work as recorded steps. No R is needed: the plugin parses R itself.
 
+R is a trademark of the R Foundation; this plugin is not affiliated with or endorsed by it.
+
 ```python
 from pymetrix_r import translate_r
 

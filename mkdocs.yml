@@ -11,7 +11,7 @@ site_url: https://docs.pymetrix.org/
 repo_url: https://github.com/GeoffHeenan/pymetrix
 repo_name: GeoffHeenan/pymetrix
 edit_uri: ""
-copyright: PyMetrix is open source, under the BSD-3-Clause licence. The name PyMetrix™ and the PyMetrix logo are trademarks, not covered by the licence (<a href="/project/trademarks/">trademarks</a>).
+copyright: PyMetrix is open source, under the BSD-3-Clause licence. The name PyMetrix™ and the PyMetrix logo are trademarks, not covered by the licence. Other names are trademarks of their owners, who do not endorse PyMetrix (<a href="/project/trademarks/">trademarks</a>).
 
 docs_dir: build/docs-src
 site_dir: build/site

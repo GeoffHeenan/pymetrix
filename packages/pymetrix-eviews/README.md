@@ -6,6 +6,8 @@ with its series' labels, units and sources, and the page's groups, samples, scal
 equations (with EViews's own estimates) and models. The binary `.wf1` file is not read: its format is not
 published, and a misread column of numbers looks like data.
 
+EViews is a trademark of its owner; this plugin is not affiliated with or endorsed by the makers of EViews.
+
 It also translates EViews **programs** (`.prg`): data work, estimation, tests and models so far (phases 1 and 2;
 see "Programs" below). Running
 EViews for you through COM is later work (see pymetrix's `docs/design/eviews-plugin.md`).
