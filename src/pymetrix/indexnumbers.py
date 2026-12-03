@@ -11,7 +11,7 @@ The operations every statistics office, central bank and ministry applies to its
 ``Series``, or a ``DataFrame`` with a column per item or component and a row per period). ``rebase``, ``splice`` and
 ``deflate`` are also formula functions (``rebase(cpi, 2020)`` in a derived series); ``with_index``,
 ``with_chain_linked`` and ``with_contributions`` add the others' results to a ``Dataset``, as the Index numbers
-dialog does.
+dialog does (on a panel, each entity's own).
 
 **Rebasing.** ``rebase(x, base, value=100)`` divides ``x`` by its average over the base and multiplies by ``value``:
 the base is a period (``2020``, ``"2020Q1"``, ``"2020-03"``), every period of the data within it averaged (2020's four
@@ -60,6 +60,9 @@ are often kept in), W is given; only the annual overlap is then possible, and th
 values at previous-year prices pro rata. Chain-linked components do not add up to the chain-linked total (except in
 the reference year and, for the annual overlap, the year after it): ``chain_link`` reports the gap as the
 ``discrepancy`` column, total less the sum of the components, rather than hiding it.
+The years y are calendar years unless ``year_start`` (a month) says otherwise: ``year_start=4`` links quarterly or
+monthly data on April-March years, named by the calendar year they end in (pandas' ``Y-MAR``: 2021 is April 2020 to
+March 2021), and the last period of the year is then the January-March quarter, or March.
 
 **Contributions to growth.** ``contributions_to_growth`` splits each period's percentage change of the aggregate
 into components' contributions, in percentage points, that add up to it exactly. For a chained Fisher index (the
