@@ -892,6 +892,26 @@ def test_nowcast_gdp(ran):
     assert (p.iloc[0], p.iloc[-1], str(track.path.index[-1])) == (3.40, 6.17, "2024-12-31") and "from 3.40 to 6.17 by 31 December" in text
     assert track.by_group().round(2).to_dict() == {"gc": 1.89, "gi": 0.12, "gg": 0.75} and track.discrepancy < 1e-10
     assert "consumption +1.89, investment +0.12, government +0.75" in text
+    # the news flow: each week's bars add up to its step; the totals, the largest move, the views
+    flow = s["flow"]
+    p, days = flow.path["nowcast"], flow.path.index.astype(str)
+    assert (round(p.iloc[0], 2), round(p.iloc[-1], 2), days[0], days[-1]) == (5.35, 3.69, "2025-01-06", "2025-04-28")
+    assert "from 5.35 on 6 January to 3.69 on 28 April (-1.66)" in text and round(p.iloc[-1] - p.iloc[0], 2) == -1.66
+    totals = flow.contributions().sum().round(2).to_dict()
+    assert totals == {"pmi": -1.33, "gr": 0.64, "gip": -1.31, "gemp": 0.21, "gy": 0.13}
+    assert "the PMI -1.33, industrial production -1.31, retail sales +0.64, employment +0.21 and GDP's own figure for 2024Q4 +0.13" in text
+    assert "5.35 to 3.69: pmi -1.33, gip -1.31, gr +0.64, gemp +0.21, gy +0.13" in text
+    bars = [layer.y for layer in flow.plot_news_flow().panels[0].layers if type(layer).__name__ == "Bars"]
+    np.testing.assert_allclose(pd.concat(bars, axis=1).iloc[1:].sum(axis=1).to_numpy(float), flow.path["change"].iloc[1:].to_numpy(float),
+                               rtol=0, atol=1e-10)
+    table = flow.contributions_table().to_frame()
+    assert table.loc["2025-03-03", "moved most"] == "pmi" and table["change"].iloc[1:-1].abs().idxmax() == "2025-03-03"
+    pmi = flow.news[(flow.news["series"] == "pmi") & (flow.news["period"].astype(str) == "2025-02")].iloc[0]
+    assert (round(pmi["news"], 2), round(pmi["weight"], 2), round(pmi["impact"], 2)) == (-4.28, 0.52, -2.24)
+    assert "4.28 points below what the model expected, with a weight of 0.52, it took 2.24 off" in text
+    assert round(p.loc["2025-02-17"], 2) == 8.45 and "The nowcast of 17 February, 8.45, is not the 8.19 above" in text
+    assert set(flow.contributions(by="kind").columns) == {"news"}  # parameters estimated once: all news
+    assert {"News flow", "Waterfall", "Contributions table"} <= {t for t, _ in sections(flow)}
 
 
 # -- the steps in the app: the dialogs' commands, with the fields as the page names them ------------------------------

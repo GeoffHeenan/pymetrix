@@ -79,7 +79,8 @@ class Band:
 
 @dataclass(frozen=True, eq=False)
 class Bars:
-    """Bars of a series. Unstacked bars in the same panel stand side by side; ``horizontal`` draws them across."""
+    """Bars of a series. Unstacked bars in the same panel stand side by side; ``horizontal`` draws them across; bars
+    with a ``base`` float, each from its base, as the steps of a waterfall chart."""
 
     y: pd.Series
     label: str = ""
@@ -87,6 +88,7 @@ class Bars:
     stacked: bool = False  # on top of the panel's other stacked bars (positive above, negative below), e.g. contributions
     horizontal: bool = False
     axis: str = "left"
+    base: pd.Series | None = None  # where each bar starts (by the same index; 0 where missing): floating bars, as in a waterfall
 
 
 @dataclass(frozen=True, eq=False)
@@ -2092,7 +2094,7 @@ def _draw_panel(ax: Any, panel: Panel, theme: Theme | None = None, figure: Figur
         right.spines[["right"]].set_visible(True)  # a right-hand scale keeps its axis line
     labelled = False
     stacks: dict[tuple[str, bool], dict[str, float]] = {}  # running ends of stacked bars, by axis and sign, by period
-    side_by_side = [layer for layer in panel.layers if isinstance(layer, Bars) and not layer.stacked]
+    side_by_side = [layer for layer in panel.layers if isinstance(layer, Bars) and not layer.stacked and layer.base is None]
     drawn_bars: list[tuple[Any, Any, bool]] = []  # (axes, bar container, stacked), for values on the bars
     shade_labels: set[str] = set()
     named_lines: list[tuple[Any, Any, str]] = []  # (axes, line, label), for labels at the lines' ends
@@ -2124,12 +2126,16 @@ def _draw_panel(ax: Any, panel: Panel, theme: Theme | None = None, figure: Figur
             y = np.nan_to_num(layer.y.to_numpy(float)) if layer.stacked else layer.y.to_numpy(float)
             x, gap, labels = _bar_positions(layer.y.index, layer.horizontal, mid)
             categories = labels if labels is not None else categories
-            n = 1 if layer.stacked else len(side_by_side)
+            floating = layer.base is not None and not layer.stacked  # bars from their own base: one per position
+            n = 1 if layer.stacked or floating else len(side_by_side)
             width = 0.8 * gap / max(n, 1)
-            if not layer.stacked and n > 1:
+            if not layer.stacked and not floating and n > 1:
                 x = _shift(x, (side_by_side.index(layer) - (n - 1) / 2) * width)
             base = None
-            if layer.stacked:
+            if floating:
+                base = np.nan_to_num(layer.base.reindex(layer.y.index).to_numpy(float))  # type: ignore[union-attr]
+                y = np.nan_to_num(y)
+            elif layer.stacked:
                 keys = [str(k) for k in layer.y.index]
                 ends = stacks.setdefault((layer.axis, layer.horizontal), {})
                 base = np.array([ends.get((k, v >= 0), 0.0) for k, v in zip(keys, y)])  # type: ignore[call-overload]
@@ -2140,6 +2146,9 @@ def _draw_panel(ax: Any, panel: Panel, theme: Theme | None = None, figure: Figur
                 container = target.barh(x, y, height=width, left=base, color=color, label=layer.label or None)
             else:
                 container = target.bar(x, y, width=width, bottom=base, color=color, label=layer.label or None)
+            if floating:  # a floating bar's base is not the axis' edge: keep the usual margin beyond it
+                for patch in container:
+                    (patch.sticky_edges.x if layer.horizontal else patch.sticky_edges.y).clear()
             drawn_bars.append((target, container, layer.stacked))
             artists.setdefault(layer.label, []).append(("bars", container))
             labelled |= bool(layer.label)

@@ -46,6 +46,17 @@
   Vintages, one table per series (`vintages=`), and Score against: the latest data, the first release or a chosen
   release (`outturn=`), refused without vintages. Each argument is written only when its field is set, so saved steps
   replay unchanged. `nowcast_backtest(vintages=)` also takes a list of vintage tables, each named by its series.
+- **The news flow of a tracked nowcast (`NowcastTracking.plot_news_flow`, `plot_waterfall`, `contributions_table`).**
+  The nowcast as a step line, one step on each day the data changed, over stacked bars of each day's change by part
+  (positive above zero, negative below), the outturn dashed once known; `by=` splits the change by group (the
+  default, as `contributions()`), indicator, component (a component bridge) or kind (news, revisions,
+  re-estimation, new data), and `top=` (8) draws the largest parts apart and the rest as "other", which also takes
+  anything the parts leave unexplained, so the bars always add up to the change. `plot_waterfall` steps from the
+  quarter's first nowcast to its last, each part's total a floating bar; `contributions_table` gives the numbers day
+  by day with the part that moved the nowcast most, the series released and the totals. `contributions(by=)` takes
+  the same choices (the default unchanged). The tracking window gains News flow (by indicator and by kind too, where
+  they differ from the groups), Waterfall and Contributions table. Figures: `Bars(base=)` draws floating bars from a
+  base. The Nowcast GDP page follows 2025Q1's news flow, in code and in the app.
 
 ### Time series and macro
 

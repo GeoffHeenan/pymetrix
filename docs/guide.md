@@ -1484,6 +1484,8 @@ track = nowcast_tracking(DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], qua
                          "gy", "2024Q4", step=7, groups={"surveys": ["pmi"], "real": ["gr", "gip", "gemp"]})
 track.path; track.contributions(); track.news                          # each day's change: news by group, revisions, re-estimation
 track.plot()                                                           # the nowcast as steps over stacked news bars
+track.plot_news_flow(by="indicator")                                   # the news flow: the eight largest series apart
+track.plot_waterfall(); track.contributions_table()                    # first nowcast to last; the numbers by day
 ```
 
 `nowcast_backtest` rebuilds the data as known on each day of a grid around each target
@@ -1495,7 +1497,10 @@ it gives; `workers=` runs the re-estimations in other processes. Any function
 revised, so the evaluation is pseudo-real-time. `nowcast_tracking` chains the factor
 model's news from day to day, so every change in the nowcast is accounted for by the
 figures published in between, revisions and, on days the model is re-estimated, the
-new parameters; the parts add up to the change exactly.
+new parameters; the parts add up to the change exactly. `plot_news_flow` draws that
+news flow by group, indicator, component or kind (`by=`), the parts beyond the largest
+`top=` as "other", so each day's bars add up to its step; `plot_waterfall` goes from
+the first nowcast to the last, and `contributions_table` gives the numbers.
 
 #### Real-time data: masks, release calendars, vintages and a daily refresh
 

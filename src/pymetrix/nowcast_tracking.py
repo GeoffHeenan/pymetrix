@@ -7,6 +7,9 @@
     track.contributions()    # the change on each day by group of series, revisions and re-estimation
     track.news               # every new figure: its group, expected value, news, weight and impact
     track.plot()             # the nowcast as steps over stacked bars of the news (the tracking chart)
+    track.plot_news_flow(by="indicator")   # the news flow: the largest parts apart, the rest as "other"
+    track.plot_waterfall()   # from the first nowcast to the last, each part's total a floating bar
+    track.contributions_table()            # the news flow's numbers by day, with the part that moved it most
 
 On each day the data are as known then (``as_of``). The nowcast's change from one day to the next is split into the
 news of the figures published in between (a dynamic factor model's ``news``, figure by figure, chained), the effect of
@@ -36,6 +39,12 @@ if TYPE_CHECKING:
 __all__ = ["NowcastTracking", "nowcast_tracking"]
 
 REVISIONS, REESTIMATION, NEW_DATA = "revisions", "re-estimation", "new data"
+BY = ("group", "indicator", "component", "kind")  # how the news flow splits each day's change
+OTHER = "other"  # the parts beyond the largest ``top``, and anything the parts leave unexplained
+# the parts' colours, dark and light in turn, so neighbouring bars differ in lightness as well as hue (Okabe-Ito)
+FLOW_COLOURS = ("#0072B2", "#E69F00", "#009E73", "#F0E442", "#D55E00", "#56B4E9", "#CC79A7", "#000000")
+OTHER_COLOUR, NOWCAST_COLOUR, OUTTURN_COLOUR = "#BBBBBB", "#222222", "#888888"
+_NOT_NEWS = (NEW_DATA, REVISIONS, REESTIMATION, "shares", "other components", "published figures")
 
 
 def _group_of(groups: Mapping[str, Sequence[str]] | None) -> dict[str, str]:
@@ -79,10 +88,16 @@ class NowcastTracking:
         out += [c for c in (REVISIONS, REESTIMATION) if c in self.path.columns and self.path[c].abs().max() > 0]
         return out
 
-    def contributions(self, cumulative: bool = False) -> pd.DataFrame:
+    def contributions(self, cumulative: bool = False, by: str = "group") -> pd.DataFrame:
         """The change in the nowcast on each day (after the first), by group of series (each series alone when no
         group names it) plus revisions and re-estimation; ``cumulative``: added up from the first day, so each row sums
-        to the nowcast less the first day's."""
+        to the nowcast less the first day's. ``by``: "group" (the default: the groups given, a calendar's releases, or
+        a component bridge's components), "indicator" (each series), "component" (a component bridge's components)
+        or "kind" (news, revisions, re-estimation, new data). Each row adds up to the day's change."""
+        frame = self._by_group() if _by(by, self.components) in ("group", "component") else self._split(by)
+        return frame.cumsum() if cumulative else frame
+
+    def _by_group(self) -> pd.DataFrame:
         days = self.path.index[1:]
         frame = pd.DataFrame(0.0, index=days, columns=self.parts)
         if len(self.news):
@@ -92,7 +107,74 @@ class NowcastTracking:
         for c in (NEW_DATA, REVISIONS, REESTIMATION):
             if c in frame.columns:
                 frame[c] = self.path[c].reindex(days).to_numpy(float)
-        return frame.cumsum() if cumulative else frame
+        return frame
+
+    def _split(self, by: str) -> pd.DataFrame:
+        """Each day's change by indicator or by kind: the news rows added up by series (or all as news), and the
+        parts that are not any one figure's (revisions, re-estimation, new data; a component bridge's shares) apart.
+        The largest parts first, those that are not news last; parts that never moved the nowcast are left out."""
+        days = self.path.index[1:]
+        frame = pd.DataFrame(index=days)
+        if len(self.news):
+            if by == "indicator":
+                key = self.news["series"].astype(str)
+            elif self.components:  # a component bridge's news rows carry their part in "release"
+                key = self.news["release"].astype(str).map(_kind_of)
+            else:
+                key = pd.Series("news", index=self.news.index)
+            long = pd.DataFrame({"date": self.news["date"].to_numpy(), "part": key.to_numpy(), "impact": self.news["impact"].to_numpy(float)})
+            frame = long.groupby(["date", "part"], sort=False)["impact"].sum().unstack(fill_value=0.0)
+            frame.index = pd.PeriodIndex(frame.index, freq="D")
+            frame = frame.reindex(days, fill_value=0.0)
+        if not self.components:
+            for c in (NEW_DATA, REVISIONS, REESTIMATION):
+                if c in self.path.columns:
+                    frame[c] = self.path[c].reindex(days).to_numpy(float)
+        frame = _largest_first(frame.loc[:, frame.abs().sum() > 0]).astype(float)
+        frame.columns.name = None
+        return frame
+
+    def _flow(self, by: str = "group", top: int | None = 8) -> tuple[pd.DataFrame, int]:
+        """The parts the news flow draws: ``contributions(by=by)`` with the parts beyond the ``top`` largest (by their
+        total size) added up as "other", which also takes anything the parts leave unexplained, so each row adds up to
+        the day's change exactly; and how many parts "other" adds up."""
+        frame = self.contributions(by=by)
+        if by == "group" and not self.groups:  # no groups given: the largest first, as by indicator
+            frame = _largest_first(frame)
+        if top is not None and int(top) < 1:
+            raise SpecificationError(f"top is how many parts to show apart, at least 1 (or None for all); not {top}")
+        keep = list(frame.columns)
+        if top is not None and len(keep) > int(top):
+            size = frame.abs().sum()
+            largest = set(size.sort_values(ascending=False, kind="stable").index[:int(top)])
+            keep = [c for c in keep if c in largest]
+        shown = frame[keep].copy()
+        change = self.path["change"].iloc[1:].to_numpy(float)
+        other = change - shown.sum(axis=1).to_numpy(float)
+        scale = max(1.0, float(np.nanmax(np.abs(change)))) if len(change) else 1.0
+        if len(other) and float(np.nanmax(np.abs(other))) > 1e-12 * scale:
+            shown[OTHER] = other + (shown.pop(OTHER).to_numpy(float) if OTHER in shown.columns else 0.0)
+        return shown, len(frame.columns) - len(keep)
+
+    @staticmethod
+    def _colours(columns: Sequence[str]) -> dict[str, str]:
+        """Each part's colour: the palette in turn, "other" grey (the news flow and the waterfall alike)."""
+        out, k = {}, 0
+        for c in columns:
+            if c == OTHER:
+                out[c] = OTHER_COLOUR
+            else:
+                out[c], k = FLOW_COLOURS[k % len(FLOW_COLOURS)], k + 1
+        return out
+
+    def _what(self, by: str) -> str:
+        """What the parts are, in words."""
+        if by != "group":
+            return by
+        if self.components or self.groups:
+            return "component" if self.components else "group"
+        released = len(self.news) and (self.news["group"].astype(str) != self.news["series"].astype(str)).any()
+        return "release" if released else "indicator"  # a calendar's releases, or each series alone
 
     @property
     def discrepancy(self) -> float:
@@ -175,11 +257,141 @@ class NowcastTracking:
         return Figure((Panel(tuple(layers), ylabel=self.variable, legend_loc="above"),),
                       title=f"{self.variable} {self.quarter}: nowcast and {what}")
 
+    def plot_news_flow(self, by: str = "group", top: int | None = 8) -> Any:
+        """The news flow: the nowcast as a step line, one step on each day the data changed, over stacked bars of each
+        day's change split into its parts (positive above zero, negative below), so the bars on a day add up to that
+        day's step; the outturn as a dashed line when known. ``by``: the parts, as in ``contributions`` ("group",
+        "indicator", "component" or "kind"); ``top``: how many parts are drawn apart, the largest over the quarter, the
+        rest added up as "other" (None: all). "other" also takes anything the parts leave unexplained, so the bars
+        always add up to the change."""
+        from .figures import Bars, Figure, Line, Panel, Rule
+
+        days = pd.PeriodIndex(self.path.index, freq="D")
+        # the line held one step past the last day, so the last nowcast shows as a step too
+        gap = int(np.median(np.diff(days.asi8))) if len(days) > 1 else 7
+        held = days.append(pd.PeriodIndex([days[-1] + gap], freq="D"))
+        values = self.path["nowcast"].to_numpy(float)
+        nowcast = pd.Series(np.append(values, values[-1]), index=held, name="nowcast")
+        frame, folded = self._flow(by, top)
+        colours = self._colours(list(frame.columns))
+        layers: list[Any] = [Bars(pd.Series(np.append(np.nan, frame[c].to_numpy(float)), index=days, name=str(c)), str(c), color=colours[c],
+                                  stacked=True) for c in frame.columns]
+        layers += [Rule(0.0), Line(nowcast, "nowcast", color=NOWCAST_COLOUR, step=True)]
+        known = np.isfinite(self.actual)
+        if known:
+            layers.append(Line(pd.Series(self.actual, index=held, name="outturn"), "outturn", color=OUTTURN_COLOUR, style="--"))
+        first, last = values[0], values[-1]
+        subtitle = f"{first:.2f} on {_day(days[0])} to {last:.2f} on {_day(days[-1])}" + (f"; outturn {self.actual:.2f}" if known else "")
+        note = f"Bars: each day's change in the nowcast by {self._what(by)}, adding up to the step in the line."
+        if OTHER in frame.columns:
+            note += f" other: the {folded} smaller parts." if folded else " other: what the parts leave unexplained."
+        return Figure((Panel(tuple(layers), ylabel=self.variable, legend_loc="above"),), title=f"{self.variable} {self.quarter}: the news flow",
+                      subtitle=subtitle, footnote=note)
+
+    def plot_waterfall(self, by: str = "group", top: int | None = 8) -> Any:
+        """From the quarter's first nowcast to its last: each part's contribution over all the days, as floating bars
+        that step from the first nowcast to the last (a waterfall chart), and the outturn when known. ``by`` and
+        ``top`` as in ``plot_news_flow``, whose colours the parts keep."""
+        from .figures import Bars, Figure, Panel, Rule
+
+        days = pd.PeriodIndex(self.path.index, freq="D")
+        frame, folded = self._flow(by, top)
+        colours = self._colours(list(frame.columns))
+        totals = frame.sum()
+        first, last = float(self.path["nowcast"].iloc[0]), float(self.path["nowcast"].iloc[-1])
+        known = np.isfinite(self.actual)
+        start, end = f"first nowcast, {_day(days[0])}: {first:.2f}", f"last nowcast, {_day(days[-1])}: {last:.2f}"
+        labels = {c: f"{c} {totals[c]:+.2f}" for c in frame.columns}
+        index = pd.Index([start, *labels.values(), end, *([f"outturn: {self.actual:.2f}"] if known else [])])
+
+        def bar(name: str, value: float, base: float, colour: str) -> Any:
+            y = pd.Series(0.0, index=index, name=name)
+            y[name] = value
+            return Bars(y, name, color=colour, horizontal=True, base=pd.Series(base, index=index))
+
+        layers: list[Any] = [bar(start, first, 0.0, NOWCAST_COLOUR)]
+        level = first
+        for c in frame.columns:
+            layers.append(bar(labels[c], float(totals[c]), level, colours[c]))
+            level += float(totals[c])
+        layers.append(bar(end, last, 0.0, NOWCAST_COLOUR))
+        if known:
+            layers.append(bar(index[-1], float(self.actual), 0.0, OUTTURN_COLOUR))
+        layers.append(Rule(0.0, vertical=True))
+        subtitle = f"{first:.2f} to {last:.2f} ({last - first:+.2f}), by {self._what(by)}" + (f"; outturn {self.actual:.2f}" if known else "")
+        note = "Each bar starts where the one above it ends."
+        if OTHER in frame.columns:
+            note += f" other: the {folded} smaller parts." if folded else " other: what the parts leave unexplained."
+        return Figure((Panel(tuple(layers), xlabel=self.variable, legend=False),),
+                      title=f"{self.variable} {self.quarter}: from the first nowcast to the last", subtitle=subtitle, footnote=note)
+
+    def contributions_table(self, by: str = "group", top: int | None = 8) -> Table:
+        """The news flow's numbers: on each day, the nowcast, its change and the parts of the change (as
+        ``plot_news_flow`` draws them), the part that moved it most and the series released; the last row the totals
+        from the first day's nowcast to the last."""
+        frame, folded = self._flow(by, top)
+        path = self.path
+        released: dict[Any, str] = {}
+        if len(self.news):
+            for day, rows in self.news.groupby("date", sort=False):
+                names = [str(n) for n in dict.fromkeys(rows["series"]) if str(n) not in _NOT_NEWS]
+                released[pd.Period(day, freq="D")] = ", ".join(names)
+
+        def largest(values: pd.Series) -> str:
+            if not len(values) or float(values.abs().max()) <= 1e-12:
+                return ""
+            return str(values.abs().idxmax())
+
+        nan = float("nan")
+        rows = [[float(path["nowcast"].iloc[0]), nan, *[nan] * len(frame.columns), "", ""]]
+        for day in frame.index:
+            parts = frame.loc[day]
+            rows.append([float(path.loc[day, "nowcast"]), float(path.loc[day, "change"]), *parts.to_numpy(float), largest(parts),
+                         released.get(day, "")])
+        first, last = float(path["nowcast"].iloc[0]), float(path["nowcast"].iloc[-1])
+        totals = frame.sum()
+        rows.append([last, last - first, *totals.to_numpy(float), largest(totals), ""])
+        notes = [(f"Each day's change by {self._what(by)}: the parts add up to the change. The total row: from the first day's "
+                  f"nowcast ({first:.4g}) to the last ({last:.4g}).")]
+        if OTHER in frame.columns:
+            notes.append(f"other: the {folded} smaller parts" if folded else "other: what the parts leave unexplained")
+        return Table(["nowcast", "change", *[str(c) for c in frame.columns], "moved most", "released"], rows,
+                     index=[str(d) for d in path.index] + ["total"], index_name="day",
+                     title=f"Contributions to the nowcast: {self.variable} {self.quarter}", notes=notes)
+
     def __repr__(self) -> str:
         return f"<NowcastTracking {self.variable} {self.quarter}: {len(self.path)} days, {len(self.news)} new figures>"
 
     def _repr_html_(self) -> str:
         return self.summary()._repr_html_()
+
+
+def _by(by: str, components: Sequence[str]) -> str:
+    if by not in BY:
+        raise SpecificationError(f"by is one of {', '.join(BY)}; not {by!r}")
+    if by == "component" and not components:
+        raise NowcastBacktestError("only a component bridge's tracking has components: by is group, indicator or kind")
+    return by
+
+
+def _largest_first(frame: pd.DataFrame) -> pd.DataFrame:
+    """The parts that are news by their total size, largest first; then those that are not (revisions...), in order."""
+    size = frame.abs().sum()
+    news = sorted([c for c in frame.columns if c not in _NOT_NEWS], key=lambda c: (-size[c], str(c)))
+    return frame[news + [c for c in _NOT_NEWS if c in frame.columns]]
+
+
+def _kind_of(release: str) -> str:
+    """A component bridge's part of a change by kind: news (an indicator's figures), or a part that is not news
+    (revisions, re-estimation, new data, shares, other components, a component's own published figure)."""
+    if release in _NOT_NEWS:
+        return release
+    return "published figures" if release.endswith(" (its figure)") else "news"
+
+
+def _day(day: Any) -> str:
+    """A day as the charts write it: 17 Feb 2025."""
+    return pd.Period(day, freq="D").strftime("%d %b %Y").lstrip("0")
 
 
 def _value(series: pd.Series, q: pd.Period) -> float:

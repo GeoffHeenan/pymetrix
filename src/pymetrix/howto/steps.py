@@ -152,6 +152,8 @@ STEPS: dict[str, list[tuple[str, dict[str, Any], dict[str, Any]]]] = {
                               "Factor blocks": "Global: gr, gip, gemp, pmi, gy; Real: gr, gip, gemp, gy; Soft: pmi"}, {}),
         ("DataAsOf", {"On the day": "2025-04-15", "Data": "monthly", "Save as": "apr"}, {}),
         ("@news", {}, {}),
+        ("TrackNowcast", {"Nowcasting model": "dfm", "Series to nowcast": "gy", "Quarter": "2025Q1", "Quarterly data": "data",
+                          "Monthly data": "monthly", "Days before the quarter's end": "90", "Save as": "flow"}, {}),
     ],
     "translate-an-eviews-program": [
         ("TranslateEViewsProgram", {"Program": "{folder}/consumption.prg", "Workfile data": "{folder}/macro.csv",
