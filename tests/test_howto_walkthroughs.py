@@ -39,7 +39,7 @@ def test_every_page_is_a_walkthrough_or_a_skip_with_its_reason(tmp_path):
             assert not s.check or s.command or s.title == "Export the report outline", (page.id, s.title)
         used = [v for s in w.steps for v in s.settings.values()]
         for name, content in steps.files(page).items():  # the page's files: read from the folder given, or pasted
-            assert str(tmp_path / name) in used or content in used or name.endswith(".prg"), (page.id, name)
+            assert (tmp_path / name).as_posix() in used or content in used or name.endswith(".prg"), (page.id, name)
     with pytest.raises(steps.StepError, match="network"):
         howto.walkthrough("load-data-with-browse-series")
 
@@ -65,7 +65,7 @@ def test_a_step_takes_its_text_why_and_what_to_look_for_from_the_page(tmp_path):
     assert ecm.why.startswith("Breusch-Godfrey rejects (p-value 0.0001)")
     assert ecm.look.startswith("The lagged levels make it an error-correction equation.")
     w = howto.walkthrough("seasonally-adjust-a-series", tmp_path)
-    assert w.steps[0].settings["path"] == str(tmp_path / "sales.csv") and "`sales.csv`" in w.intro[1][1]
+    assert w.steps[0].settings["path"] == (tmp_path / "sales.csv").as_posix() and "`sales.csv`" in w.intro[1][1]
     adjust = w.steps[1]
     assert "Seasonal: 7" in adjust.text and adjust.check == "step SeasonalAdjust ran on data"
     w = howto.walkthrough("save-and-share-a-project", tmp_path)
