@@ -111,11 +111,14 @@ guessing at a cause. Where a crash report appears in a failed job:
 
 ## Releasing a plugin
 
-Each plugin in `packages/` (pymetrix-assistant, -eviews, -finance, -guide, -ha, -labbook, -psets, -seasonal) is its own package on
+Each plugin in `packages/` (pymetrix-assistant, -eviews, -finance, -guide, -ha, -labbook, -psets, -r, -seasonal) is its own package on
 PyPI, released when it changes, by the same `release` workflow:
 
 1. Set its version in `packages/<plugin>/src/<module>/_version.py`. If it needs a newer pymetrix, raise the floor in
-   its `pyproject.toml`; that pymetrix must be on PyPI first.
+   its `pyproject.toml`; that pymetrix must be on PyPI first. **Since extension API 1.13** (pymetrix 0.1.0a24), the
+   assistant, EViews, heterogeneous-agent, lab-book, PSETS and R plugins import names that only 1.13 has
+   (`PluginInfo.api="1.13"`): their next releases need `pymetrix>=0.1.0a24`, raised once 0.1.0a24 is on PyPI (not
+   before: an editable install of this checkout, still at the older version, would then not resolve).
 2. Commit, wait for CI, and tag the commit `<plugin>-v<version>` (`pymetrix-seasonal-v0.1.0`, say), as in step 5.
 3. Actions → release → Run workflow, on that tag, with the plugin chosen as the package. It checks that the tag and
    the version agree, builds the plugin, publishes it to TestPyPI, installs it from there with pymetrix from PyPI and
@@ -128,12 +131,27 @@ workflow, and PyPI prefers a publisher that names the job's environment over one
 publisher has no environment gets another package's token and its upload is refused ("OIDC scoped token is not valid
 for project", as 0.1.0a22's first upload was).
 
+**The plugins in `[all]`.** `pip install pymetrix[all]` installs the first-party plugins that are on PyPI:
+pymetrix-finance, -labbook, -guide, -assistant, -seasonal (without `[jdemetra]`, which needs Java) and -eviews, each
+with a floor at its published version. An unpublished package there would make `pip install pymetrix[all]` fail for
+everyone, so a plugin joins `[all]` only after its first release. Not in `[all]` yet (tests/test_packaging.py,
+`NOT_IN_ALL`, lists the same):
+- **pymetrix-r**: add to `[all]` once first published;
+- **pymetrix-psets**: add to `[all]` once first published (PSETS itself installs from its repository);
+- **pymetrix-ha**: not published either, and kept out of `[all]` once it is, as it brings numba (which supports new
+  Python versions late), unless that is decided otherwise.
+
+To add one: `"pymetrix-<name>>=<its first version>"` in `[all]` in `pyproject.toml`, off `NOT_IN_ALL`, and into the
+installed-wheel job's list of plugin wheels in `.github/workflows/tests.yml`, which builds the `[all]` plugins from
+this checkout so that the job tests them rather than their releases on PyPI.
+
 **A plugin's first release.** A package that has never been published has no publisher yet, so add *pending*
 publishers before its first run: on PyPI and on TestPyPI, Your account → Publishing → Add a pending publisher, with
 the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.yml`, and environment `pypi` on PyPI and
 `testpypi` on TestPyPI. Without them both uploads are refused. **pymetrix-ha** (0.1.0a1) has never been published and
 needs this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-ha, also check that:
-- its floor, `pymetrix>=0.1.0a22`, is on PyPI (it is; 0.1.0a23 too) and that the plugin works with it;
+- its floor is `pymetrix>=0.1.0a24` (it uses extension API 1.13; see step 1), that release is on PyPI, and the
+  plugin works with it;
 - `python -m build packages/pymetrix-ha` gives an sdist and a wheel with `LICENSE` and `THIRD-PARTY-NOTICES.md`, and
   `twine check` passes on both (the README is plain Markdown, with no relative links PyPI cannot follow);
 - the TestPyPI install brings sequence-jacobian 1.0.0 and numba (it declares them itself, as sequence-jacobian's

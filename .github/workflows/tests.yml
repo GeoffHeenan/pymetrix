@@ -182,8 +182,8 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then sudo dmesg | grep -iE "segfault|general protection|killed process|out of memory" || true; fi
 
   wheel:
-    # what a user installs: build the wheel, install it with [all] in a fresh environment, and run the
-    # tests against the installed copy (not the source tree)
+    # what a user installs: build the wheel, install it with [all] (which brings the published plugins, built here
+    # from this checkout) in a fresh environment, and run the tests against the installed copy (not the source tree)
     name: installed wheel (${{ matrix.os }})
     needs: scope
     if: needs.scope.outputs.scope != 'slow'
@@ -202,14 +202,21 @@ jobs:
       - name: Qt system libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
-      - name: Build the wheel
-        run: python -m pip wheel . --no-deps -w dist
-      - name: Install it in a fresh environment
+      - name: Build the wheels
+        # pymetrix's, and those of the plugins [all] names (docs/releasing.md), from this checkout: given beside
+        # pymetrix's wheel, pip takes them for [all]'s plugin requirements, so the tests run against this checkout's
+        # plugins, not their releases on PyPI
+        shell: bash
+        run: |
+          python -m pip wheel . --no-deps -w dist
+          for p in finance labbook guide assistant seasonal eviews; do python -m pip wheel "packages/pymetrix-$p" --no-deps -w dist/plugins; done
+      - name: Install them in a fresh environment
         shell: bash
         run: |
           python -m venv ../fresh
           PY=../fresh/bin/python; [ -x "$PY" ] || PY=../fresh/Scripts/python
-          $PY -m pip install "$(ls dist/*.whl)[all]" pytest pytest-xdist
+          $PY -m pip install "$(ls dist/*.whl)[all]" dist/plugins/*.whl pytest pytest-xdist
+          $PY -m pip list
       - name: Crash dumps on (Windows)
         # Windows Error Reporting writes a minidump of a python.exe that dies of a native fault (an access violation in
         # Qt, say) to the runner's temp folder; "Native stacks" below prints its C/C++ stack and the dump is kept.

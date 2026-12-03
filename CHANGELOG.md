@@ -101,6 +101,25 @@
 
 ### Plugins
 
+- **`pip install pymetrix[all]` installs the plugins.** `[all]` listed only libraries; it now also names the
+  first-party plugins published on PyPI: pymetrix-finance, -labbook, -guide, -assistant, -seasonal (without
+  `[jdemetra]`, which needs Java) and -eviews, each with a floor at its published version. pymetrix-r and
+  pymetrix-psets join once first published, since an unpublished package would make `[all]` fail for everyone;
+  pymetrix-ha stays out (numba). docs/releasing.md lists them; `tests/test_packaging.py` fails when a plugin in
+  `packages/` is in neither `[all]` nor that list. In a clone, `[all]` takes the plugins from PyPI unless they are
+  named in the same command (`-e packages/pymetrix-finance ...`), as CI's jobs, the codespace and the installed-wheel
+  job (which builds the plugins' wheels from the checkout) do.
+- **Extension API 1.13 (additive): what the first-party plugins took from pymetrix's inside, public.**
+  `pymetrix.extension` gains `capture` and `blas_threads` (warnings recorded and BLAS limited around a solve),
+  `require` (an optional library, or an ImportError saying how to install it), `register_reader` and
+  `sniff_data_file` (a reader for Load data; the period and unit columns it would guess), `eviews_functions`,
+  `view_sections`, `json_schema` and `menu_label`; `pymetrix.disclosure` (what a project may tell an AI assistant) is
+  a stable module. The assistant, EViews, heterogeneous-agent, lab-book, PSETS and R plugins use them, or the same
+  names from `pymetrix` itself (`Model`, `ModelSource`, `ModelError`, `Solution`, `IRF`), and give `api="1.13"`;
+  their next releases need pymetrix 0.1.0a24. A plugin whose `PluginInfo.api` is a newer minor version than the
+  installed pymetrix's is now listed as unavailable with the upgrade to make (`pip install --upgrade --pre pymetrix`),
+  and none of its extensions is loaded (it keeps its newer names inside the functions that use them, so its module
+  still imports); the default `api` is still the running pymetrix's.
 - **R scripts into pymetrix: a new plugin, `pymetrix-r`** (`packages/pymetrix-r`, 0.1.0a1; `pymetrix[r]`, not in
   `[all]`), phase 1 of docs/design/r-translator.md. `translate_r(script, data=...)` gives a readable pymetrix script
   (each R line a comment above what it became), a report with a row per line (translated, translated with a note,
@@ -179,6 +198,13 @@
 
 ### Development
 
+- **First-party plugins use only the public surface (`tests/test_plugin_imports.py`).** Every import of pymetrix in
+  `packages/*/src` must come from `pymetrix.extension` or a module in `extension.STABLE`, and take no private name.
+  It reads the source, so it covers plugins that are not installed. Today's exceptions would go in an allow-list
+  with a reason each, which can only shrink; it is empty, as extension API 1.13 removed all 16 (the assistant's
+  `disclosure`, `schema`, `views` and `wording`; the EViews plugin's `io.registry`, `models` and `models.eviews`; the
+  heterogeneous-agent plugin's `_capture`, `threads`, `models.solvers`, `models.solution` and `var`; the lab book's
+  `adapters`; PSETS's `plugins` and `io.registry`; the R plugin's `io.registry`).
 - **Saved type names survive lazy exports.** `codec.type_name` found `pymetrix:Name` only for classes in
   `pymetrix`'s own namespace, so moving an exported class behind a lazy stub (`pymetrix.__getattr__`, as the macro
   split will) would have saved its settings under the module's path from then on. It now also finds names in

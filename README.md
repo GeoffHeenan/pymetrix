@@ -61,8 +61,10 @@ later:
 pip install -e ".[all]"
 ```
 
-`[all]` adds linearmodels, arch, scikit-learn, the desktop app (PySide6), Jupyter forms and report writers; the core
-needs NumPy, pandas, SciPy, statsmodels, matplotlib and pyarrow.
+`[all]` adds linearmodels, arch, scikit-learn, the desktop app (PySide6), Jupyter forms and report writers, and the
+plugins published on PyPI (finance, EViews, seasonal adjustment, lab book, guide and assistant); the core needs NumPy,
+pandas, SciPy, statsmodels, matplotlib and pyarrow. In a clone, `[all]` takes the plugins from PyPI: add
+`-e packages/pymetrix-finance` (and so on) to the same command to work on the clone's own.
 
 **Try it in your browser, with nothing to install:** open this repository in GitHub Codespaces
 ([open a codespace](https://codespaces.new/GeoffHeenan/pymetrix), or **Code → Codespaces → Create codespace**). The codespace installs pymetrix and opens the desktop app

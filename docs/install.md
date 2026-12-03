@@ -63,30 +63,36 @@ python -m pip install "pymetrix[all] @ git+https://github.com/GeoffHeenan/pymetr
 ```
 
 `[all]` adds the desktop app (PySide6), linearmodels, arch, scikit-learn, Jupyter forms and the report
-writers: about 1.3 GB on disk, mostly the app (PySide6; see the requirements above). The core alone (`.whl` without `[all]`) needs NumPy, pandas, SciPy, statsmodels,
+writers, and the first-party plugins published on PyPI: finance (`pymetrix-finance`), EViews workfiles and programs
+(`pymetrix-eviews`), X-13 and TRAMO-SEATS (`pymetrix-seasonal`, without the Java part: see below), the research lab
+book (`pymetrix-labbook`), guided case studies (`pymetrix-guide`) and the AI assistant panel (`pymetrix-assistant`,
+which sends nothing until you choose to). That is about 1.3 GB on disk, mostly the app (PySide6; see the requirements above).
+The R and heterogeneous-agent plugins are not in it yet (below). The core alone (`.whl` without `[all]`) needs NumPy, pandas, SciPy, statsmodels,
 matplotlib, pyarrow and threadpoolctl; add `[qt]` for the app, `[jupyter]` for forms in notebooks, and `[mcp]` for the server that lets an AI assistant
 use pymetrix (`pymetrix-mcp`; see the user guide).
 
 **X-13ARIMA-SEATS and TRAMO-SEATS** are in the seasonal plugin, `pymetrix-seasonal`, a package of its own (STL and
 classical decomposition are in the core). From the repository: `python -m pip install -e "packages/pymetrix-seasonal[jdemetra]"`
 (or `"pymetrix-seasonal[jdemetra] @ git+https://github.com/GeoffHeenan/pymetrix#subdirectory=packages/pymetrix-seasonal"`).
+`[all]` installs the plugin without `[jdemetra]`; add `"pymetrix[jdemetra]"` for TRAMO-SEATS.
 X-13 needs the Census Bureau's `x13as` program on the PATH or in `X13PATH`. TRAMO-SEATS runs Eurostat's JDemetra+ in
 Java: install Java 21 or later (for example Eclipse Temurin), JPype (the plugin's `[jdemetra]` extra), and JDemetra+'s
 libraries, once: `python -c "import pymetrix_seasonal.jdemetra as j; j.install()"` downloads them (about 7 MB, from Maven Central) to `~/.pymetrix/jdemetra`. Offline, copy the jars there or to a folder
 named by `JDPLUS_PATH`.
 
 **The finance plugin** (value at risk, multivariate GARCH, copulas, portfolios, options, yield curves, credit) is a
-package of its own, `pymetrix-finance`: `python -m pip install --pre pymetrix-finance` (or `"pymetrix[finance]"`), or,
+package of its own, `pymetrix-finance`, in `[all]`: `python -m pip install --pre pymetrix-finance` (or `"pymetrix[finance]"`), or,
 in a clone, `python -m pip install -e packages/pymetrix-finance`.
 
-**EViews workfiles and programs** come in through the EViews plugin, `pymetrix-eviews`, a package of its own:
+**EViews workfiles and programs** come in through the EViews plugin, `pymetrix-eviews`, a package of its own (in `[all]`):
 `python -m pip install --pre pymetrix-eviews` (0.1.0a2, which needs pymetrix 0.1.0a22), or, in a clone,
 `python -m pip install -e packages/pymetrix-eviews`.
 Its export program, run in EViews, writes a bundle that File → Import EViews workfile… reads. The program is experimental (it
 has not been run in EViews); saving the workfile from EViews as CSV or Excel needs no plugin and is the supported way.
 
 **R scripts** are translated by the plugin `pymetrix-r`, a package of its own and not yet on PyPI. In a clone:
-`python -m pip install -e packages/pymetrix-r`; `"pymetrix[r]"` installs it once it is published. It needs nothing
+`python -m pip install -e packages/pymetrix-r`; `"pymetrix[r]"` installs it once it is published, and `[all]` will then
+include it. It needs nothing
 but pymetrix: no R, no native code.
 
 **Heterogeneous-agent models** (Krusell-Smith so far, by sequence-jacobian) are in the plugin `pymetrix-ha`, a
@@ -111,7 +117,10 @@ steps and **Script** shows them as Python. **File → Open demo project…** lis
 
 ## Updating
 
-From a new release's wheel or tag, run the same `pip install` with the new version in it. In a clone installed with
+From a new release's wheel or tag, run the same `pip install` with the new version in it. In a clone, `[all]` takes
+the plugins from PyPI; to use the clone's own plugins, name them in the same command
+(`python -m pip install -e ".[all]" -e packages/pymetrix-finance -e packages/pymetrix-eviews ...`), and pip installs
+those instead. In a clone installed with
 `python -m pip install -e ".[all]"`, `git pull` brings the new code at once, but pip's record of the package (the
 version `pip show pymetrix` reports, the dependencies, the `pymetrix-gui` and `pymetrix-mcp` commands) is the one made
 at install time: run the same `pip install -e` again after a pull that changes the version or the dependencies.

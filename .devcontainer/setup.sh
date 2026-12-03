@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run once when the codespace is created: the system libraries Qt needs, fonts, pymetrix with every extra and the
-# first-party plugins in packages/ (finance, and the research lab book), and JDemetra+'s libraries for TRAMO-SEATS
+# first-party plugins in packages/ that [all] names (finance, the research lab book, seasonal, guide, assistant,
+# EViews), and JDemetra+'s libraries for TRAMO-SEATS
 # (Java 21 comes from the Java feature in devcontainer.json).
 set -euo pipefail
 
@@ -13,7 +14,9 @@ sudo apt-get install -y --no-install-recommends \
 sudo rm -rf /var/lib/apt/lists/*
 
 python -m pip install --upgrade pip
-python -m pip install -e ".[all]" -e packages/pymetrix-finance -e packages/pymetrix-labbook -e "packages/pymetrix-seasonal[jdemetra]" pytest
+# [all] names the published plugins; given here from packages/, pip installs these (editable) instead of PyPI's
+python -m pip install -e ".[all]" -e packages/pymetrix-finance -e packages/pymetrix-labbook -e "packages/pymetrix-seasonal[jdemetra]" \
+    -e packages/pymetrix-guide -e packages/pymetrix-assistant -e packages/pymetrix-eviews pytest
 
 # JDemetra+'s jars, about 7 MB from Maven Central, each checked against its recorded SHA-1. A failure here leaves the
 # rest working: TRAMO-SEATS then says what is missing, and the same line run in the terminal fetches them.
