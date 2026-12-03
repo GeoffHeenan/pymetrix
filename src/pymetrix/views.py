@@ -220,6 +220,14 @@ def _(obj: Solution) -> list[Section]:
     solved = obj.solved()
     cols = list(obj.model.endogenous) if obj.model is not None else solved.names
     out: list[Section] = [("Solution", _frame_table(solved.frame[cols], repr(obj)))]
+    method = getattr(getattr(obj, "provenance", None), "method", None)
+    conditions = method.get("conditions") if isinstance(method, dict) else None
+    if conditions:  # a scenario's holds: each target and period, the value achieved and the shock freed for it
+        import pandas as pd
+
+        out.append(("Conditions", _frame_table(pd.DataFrame(conditions).set_index(["target", "period"]), "Held paths",
+                                               ["each held variable's target and the value achieved; with a shock freed "
+                                                "for it, that shock's value in the period"])))
     sims = getattr(obj, "simulation", None)
     if sims is not None:  # a stochastic simulation: its fan and quantiles
         info = sims.info
@@ -1517,7 +1525,8 @@ def _register_late() -> None:
     @register_view(IRF)
     def _(obj: IRF) -> list[Section]:
         return [*_figure(obj.plot), *[("Heatmap", f) for _, f in _figure(obj.heatmap)], ("Selected horizons", obj.table()),
-                ("All horizons", _frame_table(obj.to_frame(), "Impulse responses (with bands)")), *_bootstrap_view(obj)]
+                ("All horizons", _frame_table(obj.to_frame(), "Impulse responses (with bands)")), *_bootstrap_view(obj),
+                *_provenance(obj)]
 
     @register_view(FEVD)
     def _(obj: FEVD) -> list[Section]:

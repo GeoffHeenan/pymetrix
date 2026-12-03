@@ -527,6 +527,17 @@
   the path and open as they did, reading the file; older versions of pymetrix open the new projects the same way.
   `tests/test_model_sources_in_projects.py` checks missing, moved, edited and included files, IRIS files, typed
   `read_mod` and old projects.
+- **A structural model's impulse responses and scenarios record where they came from.** `LinearSolution.irf` (and
+  the second- and third-order solutions' `irf`) returned an `IRF` with `provenance=None`, so a report could not say
+  which model, parameter values or shock scale its responses had: a unit-shock impact of -1.9702 and a Dynare-style
+  one-standard-deviation impact of -0.3940 looked alike. The `IRF` now carries its solution's provenance (the
+  model's equations and parameter values, and the solution method) with `method["irf"]`: the horizon (impact at 0),
+  the shocks, the scale (`"one-unit shocks"`, or `"shocks of the standard deviations given"` with the sizes, as
+  `stoch_simul`), any correlations and the orthogonalisation; the IRF view has a Provenance tab. A scenario solved
+  with holds (`Scenario(hold=..., free=...)`) records in its provenance each held variable's target path and the
+  shock freed for it (`spec["held"]`), the free shocks' implied paths (`spec["implied shocks"]`), the model's
+  parameter values, and a condition for each held period with the value achieved and the implied shock
+  (`method["conditions"]`, shown as the solution's new Conditions tab). The numbers are unchanged.
 
 ### Development
 
