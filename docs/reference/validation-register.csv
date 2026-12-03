@@ -26,6 +26,7 @@ c_test,"linearmodels IVGMM C statistic, and by hand",difference-in-Sargan statis
 causal_forest,closed form (the doubly robust scores averaged by hand),average effect and its standard error,1e-12,tests/test_causal_forest.py::test_the_average_effects_are_the_doubly_robust_scores,ml
 causal_forest,recovery from simulation,conditional effects and interval coverage,RMSE 0.35,tests/test_causal_forest.py::test_the_forest_finds_the_step_in_the_effect_and_its_intervals_cover,ml
 cce,"statsmodels OLS by entity, averaged by hand",coefficients and standard errors,1e-10,tests/test_panel_time_series.py::test_mean_group_and_cce_by_hand,
+chain_link,"hand calculation of the IMF QNA Manual 2017 (ch. 8) annual-overlap, one-quarter-overlap and over-the-year chain-linking formulas",chain-linked volumes and their discrepancy,1e-10,tests/test_indexnumbers.py::test_chain_linking_by_hand,
 choice_logit,statsmodels MNLogit,"coefficients, standard errors, log likelihood",1e-6,tests/test_clogit_effects.py::test_anes96_party_identification_against_statsmodels_mnlogit,
 choice_logit,hand likelihood,log likelihood and gradient,1e-8,tests/test_conditional_logit.py::test_choice_model_against_its_likelihood_by_hand,
 choice_margins,hand calculation,probabilities and effects at a profile,1e-10,tests/test_choice_margins.py::test_at_a_profile_by_hand,
@@ -44,12 +45,14 @@ ComponentBridge,"closed form (the Fisher ideal quantity index, computed by hand)
 conditional_logit,statsmodels ConditionalLogit,coefficients and standard errors,1e-6,tests/test_conditional_logit.py::test_panel_against_statsmodels,
 conformal,MAPIE,intervals,1e-10,tests/test_conformal.py::test_against_mapie,ml; test only: mapie
 conformal,hand calculation,intervals,1e-12,tests/test_conformal.py::test_split_conformal_by_hand,
+contributions_to_growth,"hand calculation (BEA Fisher contributions, Reinsdorf, Diewert and Ehemann 2002; IMF QNA Manual 2017 annual-overlap contributions)",contributions adding up to the growth,1e-12,tests/test_indexnumbers.py::test_contributions_by_hand,
 cox_ph,published and statsmodels PHReg,coefficients and standard errors,"5e-4 (published), 1e-12 (statsmodels)",tests/test_survival.py::test_cox_published_and_statsmodels,
 cox_ph,"statsmodels PHReg, SurvfuncRight","estimates with entry times, strata and clusters",1e-12,tests/test_survival.py::test_entry_strata_and_clusters_against_statsmodels,
 cox_survival_curves,statsmodels PHReg baseline cumulative hazard (Breslow),baseline hazard and survival curves,1e-12,tests/test_survival_completion.py::test_cox_curves_baseline_is_statsmodels_breslow_hazard,
 cox_test,"statsmodels compare_j_test, compare_cox",statistics and p-values,1e-10 (p 1e-8),tests/test_regression_extras.py::test_non_nested_against_statsmodels,
 cross_spectrum,closed form (known gain and coherence of a filtered series),gain and coherence,0.02,tests/test_spectral.py::test_coherence_and_gain,
 cumulative_incidence,the Aalen-Johansen variance formula by hand loops,cumulative incidence and its variance,1e-13,tests/test_survival_completion.py::test_cumulative_incidence_variance_by_its_formula,
+deflate,hand calculation (nominal x 100 / price index; 100 nominal / real),real values and the deflator,1e-12,tests/test_indexnumbers.py::test_deflate_by_hand,
 did,statsmodels WLS (weighted two-way fixed effects),estimate,1e-10,tests/test_synthdid.py::test_the_weighted_twfe_identity_and_did,
 did,"recovery from simulation (the policy_panel example, true effect 2)","leads near zero, lags near the true effect",3 s.e.,tests/test_treatment.py::test_the_policy_panel_and_its_event_study,
 did,hand calculation (difference of means),estimate,1e-10,tests/test_treatment.py::test_twfe_is_the_difference_in_differences_of_means,
@@ -97,6 +100,7 @@ Heckman,recovery from simulation,"ML coefficients, rho and sigma near the true v
 Heckman,"published (Wooldridge, MROZ)",two-step coefficients and standard errors,5e-4,tests/test_limited.py::test_heckman_two_step_matches_wooldridge,
 HP,statsmodels hpfilter on expanding samples,one-sided HP trend,1e-8,tests/test_crosschecks.py::test_one_sided_hp_is_the_end_point_of_expanding_two_sided_filters,
 HP,"statsmodels hpfilter, bkfilter, cffilter",trends and cycles,default,tests/test_filters.py::test_match_statsmodels,
+implicit_deflator,hand calculation (nominal x 100 / price index; 100 nominal / real),real values and the deflator,1e-12,tests/test_indexnumbers.py::test_deflate_by_hand,
 inar,the likelihood by hand and recovery from simulation,log likelihood; parameters within 3 s.e.,1e-10,tests/test_count_series.py::test_inar,
 indirect_inference,closed form (GBM),estimates,0.02,tests/test_simulation_estimators.py::test_gbm_by_indirect_inference_is_the_closed_form,
 indirect_inference,statsmodels ARIMA maximum likelihood,MA(1) estimates,1.5 s.e.,tests/test_simulation_estimators.py::test_ma1_by_indirect_inference_and_emm_near_ml,
@@ -120,6 +124,7 @@ kmeans_k,none,kmeans at each k: checked only against kmeans run directly (tests/
 Lasso,the optimality (KKT) conditions,coefficients,1e-7,tests/test_sklearn_plugin.py::test_lasso_and_elastic_net_meet_their_optimality_conditions,ml
 LightGBM,"lightgbm (wrapped), fitted directly",predictions,1e-12,tests/test_boosting_learners.py::test_lightgbm_is_lightgbm,"lightgbm, ml"
 LIML,"linearmodels IVLIML, IVGMM (wrapped)",coefficients and standard errors,default,tests/test_linearmodels.py::test_liml_and_gmm_match_linearmodels,panel
+link_factor,hand calculation (ratio and difference links at an overlap),spliced values and the link factor,1e-12,tests/test_indexnumbers.py::test_splice_by_hand,
 local_whittle,"hand regression on the log periodogram, and recovery",d estimates,1e-10,tests/test_spectral.py::test_gph_and_local_whittle,
 LocalProjection,"statsmodels OLS with HAC, horizon by horizon","responses, standard errors, observations",1e-10 (s.e. 1e-8),tests/test_crosschecks.py::test_local_projections_are_horizon_by_horizon_ols,
 LocalProjection,linearmodels IV2SLS,LP-IV responses and standard errors,1e-10,tests/test_lp_iv.py::test_each_horizon_against_iv2sls,panel
@@ -187,15 +192,18 @@ poisson_autoregression,the likelihood by hand and recovery from simulation,log l
 pooled_mean_group,the likelihood by hand; statsmodels OLS for one entity; recovery from simulation,long-run coefficients and log likelihood,1e-10 (one entity 1e-6),tests/test_panel_time_series.py::test_the_pooled_mean_group,
 PraisWinsten,statsmodels GLS with the AR(1) covariance,coefficients and standard errors,1e-10 (s.e. 1e-8),tests/test_regression_extras.py::test_prais_winsten_is_gls,
 predictive_margins,hand calculation (predictions averaged over the sample),"predictive margins, contrasts and standard errors",1e-10 (s.e. 1e-6),tests/test_margins.py::test_profiles_contrasts_and_predictive_margins,
+price_index,"hand calculation of the Laspeyres, Paasche, Fisher and Törnqvist formulas (ILO/IMF CPI Manual 2020)",fixed-base and chained price and quantity indices,1e-12,tests/test_indexnumbers.py::test_index_formulas_by_hand,
 Probit,"statsmodels Logit, Probit, Poisson","coefficients, standard errors, log likelihood",1e-6,tests/test_single_equation.py::test_ml_matches_statsmodels,
 Quantile,statsmodels QuantReg,coefficients and standard errors,default,tests/test_quantile.py::test_matches_statsmodels,
 quantile_process,none,Quantile at a grid of quantiles: checked only against Quantile fitted at each (tests/test_dialogs_tests_forecasts.py::test_the_quantile_process),,,
 QuantileBridge,statsmodels QuantReg,coefficients at each quantile,1e-8,tests/test_nowcast_quantile.py::test_each_quantile_is_quantreg,
 QuantileVAR,statsmodels QuantReg equation by equation,coefficients and standard errors,1e-10 (s.e. 1e-5),tests/test_quantile_var.py::test_equations_against_quantreg,
+quantity_index,"hand calculation of the Laspeyres, Paasche, Fisher and Törnqvist formulas (ILO/IMF CPI Manual 2020)",fixed-base and chained price and quantity indices,1e-12,tests/test_indexnumbers.py::test_index_formulas_by_hand,
 RandomEffects,"linearmodels RandomEffects, BetweenOLS, FirstDifferenceOLS, FamaMacBeth (wrapped)",coefficients and standard errors,default,tests/test_linearmodels.py::test_panel_estimators_match_linearmodels,panel
 RandomForest,"scikit-learn (wrapped), fitted directly",predictions under every setting,1e-9,tests/test_sklearn_plugin.py::test_every_learner_setting_reaches_scikit_learn,ml
 rdd,hand weighted least squares and cross-validation,estimate and bandwidth,1e-10,tests/test_treatment.py::test_rd_is_weighted_least_squares_and_the_bandwidth_minimises_cv,
 read_mod,"Dynare 6.0 (recorded), Smets-Wouters 2007",decision rules and steady state,1e-10 (steady state 1e-12),tests/test_dynare_sw2007.py::test_the_decision_rules_at_the_published_mode,
+rebase,hand calculation (x / its average over the base x 100),rebased values,1e-12,tests/test_indexnumbers.py::test_rebase_by_hand,
 reconcile,hand calculation (pro rata),balanced values,1e-12,tests/test_disaggregation_extensions.py::test_least_squares_balancing_without_totals_is_pro_rata,
 regime_filter,statsmodels KalmanFilter (time-varying matrices),filtered states and log likelihood,1e-8,tests/test_regimes.py::test_the_regime_filter_is_statsmodels_kalman_filter_with_the_time_varying_matrices,
 revision_analysis,hand calculation and statsmodels OLS,revision statistics and tests,1e-12,tests/test_nowcast_realtime.py::test_revision_statistics_match_a_hand_computation,
@@ -220,6 +228,7 @@ spatial_regression,"spreg ML_Lag, ML_Error","coefficients, standard errors, log 
 spatial_regression,hand likelihood,log likelihood,1e-10,tests/test_spatial.py::test_the_lag_likelihood_by_hand,
 specification_grid,none,fits other estimators over a grid: checked only against each cell fitted directly (tests/test_specification_sensitivity.py),,,
 spectrum,scipy.signal periodogram and Welch,periodogram and spectral estimates,1e-10,tests/test_spectral.py::test_the_periodogram_and_spectra,
+splice,hand calculation (ratio and difference links at an overlap),spliced values and the link factor,1e-12,tests/test_indexnumbers.py::test_splice_by_hand,
 stability_mapping,closed form (the Taylor principle),share of determinate draws,Monte Carlo error,tests/test_stability_mapping.py::test_taylor_principle_share_in_closed_form,
 staggered_did,hand calculation and recovery from simulation,group-time effects,1e-12,tests/test_staggered.py::test_att_by_hand_and_the_effects_recovered,
 StateSpace,statsmodels SARIMAX,log likelihood and estimates,1e-8,tests/test_diffuse_loglike_convention.py::test_arima_with_a_diffuse_start_matches_sarimax,

@@ -65,6 +65,9 @@ NOT_ESTIMATORS = {
     "knn_weights": "builds a spatial weight matrix", "aggregation_matrix": "builds an aggregation matrix",
     "intervention": "builds an intervention regressor", "weekly_to_monthly": "data transformation",
     "apply_tcodes": "data transformation", "tcode_transform": "data transformation",
+    "with_index": "adds price_index or quantity_index to a dataset (checked there)",
+    "with_chain_linked": "adds chain_link's volumes to a dataset (checked there)",
+    "with_contributions": "adds contributions_to_growth to a dataset (checked there)",
 }
 
 # Public estimators with no check against anything outside pymetrix in the test suite, and why. Shrink this list.

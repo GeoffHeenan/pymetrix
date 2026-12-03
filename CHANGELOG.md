@@ -49,6 +49,17 @@
 
 ### Time series and macro
 
+- **Index numbers: rebasing, splicing, deflating, index formulas, chain-linking and contributions to growth**
+  (`pymetrix.indexnumbers`; **Data → Transform → Index numbers…**). `rebase(x, 2020)`, `splice(old, new)` and
+  `deflate(nominal, price, 2020)` are formula functions (derived series stay up to date) and pandas functions, with
+  `link_factor` and `implicit_deflator`; `price_index` and `quantity_index` give Laspeyres, Paasche, Fisher and
+  Törnqvist indices, fixed-base or chained; `chain_link` builds chain-linked volumes from components at previous-year
+  prices by the annual overlap, one-quarter overlap or over-the-year technique of the IMF QNA Manual (2017, chapter
+  8), with a reference year and the non-additivity reported as a discrepancy column; `contributions_to_growth` gives
+  additive contributions for chained Fisher (the BEA's) and annual-overlap Laspeyres aggregates. `with_index`,
+  `with_chain_linked` and `with_contributions` add them to a dataset. The component bridges' chained aggregation now
+  uses the same Fisher decomposition (`fisher_contributions`). Checked against hand calculations of the manuals'
+  formulas (the manuals' own tables were not reproduced).
 - **`bootstrap=` on panel VAR responses and historical decompositions, and on a VAR's conditional forecasts.**
   `FittedPanelVAR.irf(..., bootstrap="pairs")` and `.historical_decomposition(..., bootstrap="pairs")` resample whole
   entities and estimate the panel VAR again on each draw (with its own residual covariance), through the common engine

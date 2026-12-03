@@ -38,6 +38,7 @@ from .nodes import (
     GROUPWISE,
     MARKERS,
     NA,
+    SERIES_OPS,
     BinOp,
     Call,
     Coef,
@@ -64,7 +65,7 @@ def compilable(expr: Expr) -> bool:
         if isinstance(node, Level):
             return False
         if isinstance(node, Call) and not node.elementwise and (node.fn in GROUPWISE or node.fn in MARKERS or node.fn in EXPANDING
-                                                             or node.fn in DATA_ONLY):
+                                                             or node.fn in DATA_ONLY or node.fn in SERIES_OPS):
             return False
         return all(ok(c) for c in node.children())
 

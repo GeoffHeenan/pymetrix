@@ -18,8 +18,8 @@ import numpy as np
 import pandas as pd
 
 from . import functions, rows
-from .nodes import (CALENDAR, EXPANDING, GROUPWISE, MARKERS, MOVING, NA, RANDOM, BinOp, Call, Coef, Expr, ExpressionError, Level, Name, Neg,
-                    Num, is_intervention, missing_test)
+from .nodes import (CALENDAR, EXPANDING, GROUPWISE, MARKERS, MOVING, NA, RANDOM, SERIES_OP_INPUTS, SERIES_OPS, BinOp, Call, Coef, Expr,
+                    ExpressionError, Level, Name, Neg, Num, Text, is_intervention, missing_test)
 
 Resolver = Callable[[str, int], Any]
 
@@ -152,10 +152,36 @@ def _eval(node: Expr, resolve: Resolver, params: Mapping[str, float]) -> Any:
         if node.fn in EXPANDING:  # within each entity, along the dataset's time axis
             axis = getattr(getattr(resolve, "__self__", None), "time_axis", None)
             return functions.expanding(node.fn, [_eval(a, resolve, params) for a in node.args], getattr(axis, "name", None))
+        if node.fn in SERIES_OPS:
+            return _series_op(node, resolve, params)
         if node.fn in functions.FUNCTIONS:
             return functions.numeric(node.fn, [_eval(a, resolve, params) for a in node.args])
         return _FUNCS[node.fn](_eval(node.args[0], resolve, params))
     raise ExpressionError(f"cannot evaluate {node!r}")
+
+
+def _series_op(node: Call, resolve: Resolver, params: Mapping[str, float]) -> pd.Series:
+    """rebase, splice and deflate (pymetrix.indexnumbers) on whole series, within each entity of a panel."""
+    from .. import indexnumbers
+
+    k = SERIES_OP_INPUTS[node.fn]
+    series = [_eval(a, resolve, params) for a in node.args[:k]]
+    if not all(isinstance(s, pd.Series) for s in series):
+        data = rows.dataset_of(resolve)
+        if data is None or not any(isinstance(s, pd.Series) for s in series):
+            raise ExpressionError(f"{node}: {node.fn}() works on series (data.eval, derived series), not inside estimation or "
+                                  "model solvers; make it a derived series first")
+        like = next(s for s in series if isinstance(s, pd.Series))
+        series = [s if isinstance(s, pd.Series) else pd.Series(float(s), index=like.index) for s in series]
+    constants = [a.id if isinstance(a, Text) else a.value if isinstance(a, Num) else _eval(a, resolve, params)
+                 for a in node.args[k:]]
+    axis = getattr(getattr(resolve, "__self__", None), "time_axis", None)
+    try:
+        return indexnumbers.series_call(node.fn, series, constants, getattr(axis, "name", None))
+    except (ValueError, KeyError) as exc:
+        if isinstance(exc, ExpressionError):
+            raise
+        raise ExpressionError(f"{node}: {exc}") from exc
 
 
 def _groupwise(node: Call, resolve: Resolver, params: Mapping[str, float]) -> pd.Series:

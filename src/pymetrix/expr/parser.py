@@ -32,7 +32,7 @@ from collections.abc import Iterable
 
 from .functions import DISTRIBUTIONS, SPECIAL, arity, signature
 from .nodes import (CALENDAR, CENTRED, CHOICES, COMPARISONS, ELEMENTWISE, EXPANDING, GROUPWISE, LOGICAL, MARKERS, MOVING, NA,
-                    INTERVENTIONS, PRIMITIVES, RANDOM, BinOp, Call, Coef, Expr, ExpressionError, Level, Name, Neg, Num, Text,
+                    INTERVENTIONS, PRIMITIVES, RANDOM, SERIES_OP_INPUTS, SERIES_OPS, BinOp, Call, Coef, Expr, ExpressionError, Level, Name, Neg, Num, Text,
                     window_lead)
 
 _TOKEN = re.compile(
@@ -47,7 +47,7 @@ _TOKEN = re.compile(
 )
 
 _FUNCTIONS = sorted(PRIMITIVES | MARKERS | GROUPWISE | {"d", "dlog", "pch"} | set(DISTRIBUTIONS) | SPECIAL | set(MOVING) | set(EXPANDING)
-                    | set(CHOICES) | CALENDAR | set(RANDOM) | set(INTERVENTIONS))
+                    | set(CHOICES) | CALENDAR | set(RANDOM) | set(INTERVENTIONS) | set(SERIES_OPS))
 _INTERVENTION_SHAPES = {"pulse": 'pulse("2024Q1")', "ramp": 'ramp("2024Q1") or ramp("2024Q1", "2024Q4")',
                         "temporary": 'temporary("2024Q1", decay=0.7)', "seasonal_pulse": 'seasonal_pulse("2024Q1")'}
 
@@ -258,6 +258,8 @@ class _Parser:
                             break
                         self.next()
                 self.expect(")")
+                if value in SERIES_OPS and by is None and seed is None and base is None:
+                    return self.series_op(value, args, tok)
                 if any(isinstance(a, Text) for a in args):
                     return self.intervention(value, args, tok)
                 if seed is not None and value not in RANDOM:
@@ -310,6 +312,33 @@ class _Parser:
             if not d.id:
                 self.error(f"{fn}(): the date in quotes is empty", tok)
         return Call(fn, tuple(args))
+
+    def series_op(self, fn: str, args: list[Expr], tok: Token) -> Expr:
+        """``rebase(x, base[, value])``, ``splice(old, new[, at][, "difference"][, "forward"])``,
+        ``deflate(nominal, price[, base[, value]])``: the series first, then a base or overlap (a year, or a period or
+        span in quotes) and numbers (a value) or words in quotes (splice's method and direction)."""
+        shapes = {"rebase": 'rebase(x, 2020), rebase(x, "2020Q1", 1) or rebase(x, "2019:2021")',
+                  "splice": 'splice(old, new), splice(old, new, "2015Q1") or splice(old, new, "2015", "difference", "forward")',
+                  "deflate": 'deflate(nominal, price) or deflate(nominal, price, 2020)'}
+        low, high = SERIES_OPS[fn]
+        k = SERIES_OP_INPUTS[fn]
+        if not low <= len(args) <= high or any(isinstance(a, Text) for a in args[:k]):
+            self.error(f"{fn}() takes {shapes[fn]}", tok)
+        out = list(args[:k])
+        for i, a in enumerate(args[k:]):
+            a = Num(-a.operand.value) if isinstance(a, Neg) and isinstance(a.operand, Num) else a
+            is_value = fn != "splice" and i == 1
+            if is_value and not isinstance(a, Num):
+                self.error(f"{fn}(): the value at the base is a number, as in {shapes[fn]}", tok)
+            if not is_value:
+                if isinstance(a, Num) and not float(a.value).is_integer():
+                    self.error(f"{fn}(): a base or overlap is a year (2020) or a period in quotes (\"2020Q1\", \"2019:2021\")", tok)
+                if not isinstance(a, (Num, Text)):
+                    self.error(f"{fn}(): after the series come a period (2020, or \"2020Q1\" in quotes) and options, as in {shapes[fn]}", tok)
+                if isinstance(a, Text) and not a.id:
+                    self.error(f"{fn}(): the period in quotes is empty", tok)
+            out.append(a)
+        return Call(fn, tuple(out))
 
     def random(self, fn: str, args: list[Expr], seed: int | None, tok: Token) -> Expr:
         """``normrnd(mu, sigma, seed=s)``, ``unifrnd(a, b, seed=s)``: stored with the defaults filled in and the seed last."""

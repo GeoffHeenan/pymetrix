@@ -120,7 +120,7 @@ case for a new one here first. Status: **exists**, **partial** (exists but incom
 | --- | --- | --- |
 | import | `Dataset.read` (files, `fred://`, `worldbank://`, `sdmx://`), `Dataset.example`; Load data, Load example data | exists |
 | validate data | `Dataset.coverage`, `describe`, `describe_panel`; checks on loading | partial |
-| transform | expressions, `with_series`, `derive`, `to_freq`, `aggregate`, filters, seasonal adjustment | exists |
+| transform | expressions, `with_series`, `derive`, `to_freq`, `aggregate`, filters, seasonal adjustment, index numbers (`rebase`, `splice`, `deflate`, `chain_link`) | exists |
 | vintage | `Vintage` metadata; ALFRED vintages; `backtest(..., vintages=...)` | partial |
 | describe | `describe`, `corr`, `correlogram`, `plot`, the Data and Variables views | exists |
 | define | `Equation`, `Model`, `Scenario`; Define equation | exists |
