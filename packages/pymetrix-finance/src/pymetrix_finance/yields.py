@@ -76,6 +76,7 @@ class YieldCurve:
     yields: pd.DataFrame = field(repr=False)
     residuals: pd.DataFrame = field(repr=False)
     estimated: bool = False
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -194,6 +195,7 @@ with plugin_context(PLUGIN):
         yields = data.frame[series].dropna(how="all")
         Y = yields.to_numpy(float)
         estimated = lam is None or (model == "svensson" and lam2 is None)
+        given_lam, given_lam2 = lam, lam2
         if model == "nelson_siegel":
             if lam is None:  # a grid over where the curvature peaks (3 months to 15 years), then refined
                 grid = 1.7932 / np.geomspace(0.25, 15, 40)
@@ -222,5 +224,12 @@ with plugin_context(PLUGIN):
         X = loadings(m, float(lam), lam2)
         B, e = _fit_factors(Y, X)
         names = ["level", "slope", "curvature"] + (["curvature 2"] if model == "svensson" else [])
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "yield curve", "series": series, "maturities": m.tolist(), "model": model, "lam": given_lam,
+                                     "lam2": given_lam2}, data, series, yields.index,
+                                    {"type": f"{model.replace('_', '-').title()} by least squares each period",
+                                     "decay": "estimated over the whole sample" if estimated else "given"},
+                                    resolved={"lam": float(lam), "lam2": lam2} if estimated else None, wraps="pymetrix_finance.yield_curve")
         return YieldCurve(tuple(series), m, model, float(lam), lam2, pd.DataFrame(B, index=yields.index, columns=names), yields,
-                          pd.DataFrame(e, index=yields.index, columns=series), estimated)
+                          pd.DataFrame(e, index=yields.index, columns=series), estimated, prov)

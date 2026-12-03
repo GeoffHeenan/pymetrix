@@ -1434,7 +1434,7 @@ def _risk_views(obj: RiskForecast) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
     return [("Backtests", obj.backtests()), *figure_views(obj.plot),
-            ("Forecasts", frame_table(obj.frame, f"{obj.level:.1%} VaR and ES, one period ahead"))]
+            ("Forecasts", frame_table(obj.frame, f"{obj.level:.1%} VaR and ES, one period ahead")), *_provenance_view(obj)]
 
 
 register_view(RiskForecast, _risk_views, plugin=PLUGIN)
@@ -1443,7 +1443,8 @@ register_view(RiskForecast, _risk_views, plugin=PLUGIN)
 def _performance_views(obj: Performance) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
-    return [("Measures", obj.table()), *figure_views(obj.plot), ("Cumulative", frame_table(obj.cumulative(), "Growth of 1 invested"))]
+    return [("Measures", obj.table()), *figure_views(obj.plot), ("Cumulative", frame_table(obj.cumulative(), "Growth of 1 invested")),
+            *_provenance_view(obj)]
 
 
 register_view(Performance, _performance_views, plugin=PLUGIN)
@@ -1452,7 +1453,7 @@ register_view(Performance, _performance_views, plugin=PLUGIN)
 def _factor_views(obj: FactorModel) -> list[Any]:
     from pymetrix.extension import figure_views
 
-    return [("Summary", obj.summary()), *figure_views(obj.plot)]
+    return [("Summary", obj.summary()), *figure_views(obj.plot), *_provenance_view(obj)]
 
 
 register_view(FactorModel, _factor_views, plugin=PLUGIN)
@@ -1461,14 +1462,15 @@ register_view(FactorModel, _factor_views, plugin=PLUGIN)
 def _portfolio_views(obj: Portfolio) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
-    return [("Weights", obj.weights_table()), *figure_views(obj.plot), ("Frontier", frame_table(obj.frontier(25), "The efficient frontier"))]
+    return [("Weights", obj.weights_table()), *figure_views(obj.plot), ("Frontier", frame_table(obj.frontier(25), "The efficient frontier")),
+            *_provenance_view(obj)]
 
 
 register_view(Portfolio, _portfolio_views, plugin=PLUGIN)
 
 
 def _option_views(obj: OptionValuation) -> list[Any]:
-    return [("Value", obj.table())]
+    return [("Value", obj.table()), *_provenance_view(obj)]
 
 
 register_view(OptionValuation, _option_views, plugin=PLUGIN)
@@ -1477,7 +1479,8 @@ register_view(OptionValuation, _option_views, plugin=PLUGIN)
 def _smile_views(obj: VolatilitySmile) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
-    return [("Quotes", obj.table()), *figure_views(obj.plot), ("Surface", frame_table(obj.surface(), "Implied volatility by strike and expiry"))]
+    return [("Quotes", obj.table()), *figure_views(obj.plot), ("Surface", frame_table(obj.surface(), "Implied volatility by strike and expiry")),
+            *_provenance_view(obj)]
 
 
 register_view(VolatilitySmile, _smile_views, plugin=PLUGIN)
@@ -1486,7 +1489,7 @@ register_view(VolatilitySmile, _smile_views, plugin=PLUGIN)
 def _curve_views(obj: YieldCurve) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
-    return [("Fit", obj.table()), *figure_views(obj.plot), ("Factors", frame_table(obj.factors, "Factors by period"))]
+    return [("Fit", obj.table()), *figure_views(obj.plot), ("Factors", frame_table(obj.factors, "Factors by period")), *_provenance_view(obj)]
 
 
 register_view(YieldCurve, _curve_views, plugin=PLUGIN)
@@ -1495,7 +1498,7 @@ register_view(YieldCurve, _curve_views, plugin=PLUGIN)
 def _contribution_views(obj: RiskContributions) -> list[Any]:
     from pymetrix.extension import figure_views
 
-    return [("Contributions", obj.table()), *figure_views(obj.plot)]
+    return [("Contributions", obj.table()), *figure_views(obj.plot), *_provenance_view(obj)]
 
 
 register_view(RiskContributions, _contribution_views, plugin=PLUGIN)
@@ -1528,7 +1531,8 @@ def _event_views(obj: AbnormalReturns) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
     return [("Tests", obj.tests()), *figure_views(obj.plot), ("Average", frame_table(obj.average(), "AAR and CAAR by period from the event")),
-            ("Events", frame_table(obj.ar, "Abnormal returns by period from the event")), ("CAR", frame_table(obj.car(), "Each event's CAR"))]
+            ("Events", frame_table(obj.ar, "Abnormal returns by period from the event")), ("CAR", frame_table(obj.car(), "Each event's CAR")),
+            *_provenance_view(obj)]
 
 
 register_view(AbnormalReturns, _event_views, plugin=PLUGIN)
@@ -1548,7 +1552,7 @@ def _backtest_views(obj: StrategyBacktest) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
     return [("Performance", obj.performance()), *figure_views(obj.plot), ("Returns", frame_table(obj.returns, "Net returns by period")),
-            ("Turnover", frame_table(obj.turnover, "Turnover by period"))]
+            ("Turnover", frame_table(obj.turnover, "Turnover by period")), *_provenance_view(obj)]
 
 
 register_view(StrategyBacktest, _backtest_views, plugin=PLUGIN)
@@ -1605,7 +1609,8 @@ register_view(FittedDCCCopula, _dcc_copula_views, plugin=PLUGIN)
 def _merton_views(obj: MertonModel) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
-    return [("Summary", obj.summary()), *figure_views(obj.plot), ("By period", frame_table(obj.frame, "Assets, distance and probability of default"))]
+    return [("Summary", obj.summary()), *figure_views(obj.plot), ("By period", frame_table(obj.frame, "Assets, distance and probability of default")),
+            *_provenance_view(obj)]
 
 
 register_view(MertonModel, _merton_views, plugin=PLUGIN)
@@ -1614,7 +1619,7 @@ register_view(MertonModel, _merton_views, plugin=PLUGIN)
 def _cds_views(obj: CDSCurve) -> list[Any]:
     from pymetrix.extension import figure_views
 
-    return [("Curve", obj.table()), *figure_views(obj.plot)]
+    return [("Curve", obj.table()), *figure_views(obj.plot), *_provenance_view(obj)]
 
 
 register_view(CDSCurve, _cds_views, plugin=PLUGIN)

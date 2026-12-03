@@ -358,6 +358,11 @@ def provenance_table(prov: Any) -> Table:
             "warnings": "; ".join(prov.warnings) or "none", "messages": "; ".join(getattr(prov, "messages", ()) or ()) or None,
             "package": prov.package_version, "commit": _commit_text(getattr(prov, "build", None)), "created": prov.created,
             **{f"vintage {k}": v for k, v in prov.data_vintages.items()}}
+    from ._capture import NO_DATA
+
+    if getattr(prov, "sample_source", "") == NO_DATA:  # made from given numbers or a model alone: what they were
+        rows = {"made from": "no data: the inputs below" if prov.spec else "no data", **rows, "observations": None, "dropped": None,
+                **{f"input {k}": v for k, v in (prov.spec.items() if isinstance(prov.spec, Mapping) else ())}}
     blank = [k for k, v in rows.items() if v is None or (isinstance(v, float) and v != v)]  # unknown: left out
     return _pairs({k: _readable(k, v) for k, v in rows.items() if k not in blank}, "Provenance")
 

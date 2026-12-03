@@ -59,6 +59,7 @@ class FactorModel:
     excess: pd.DataFrame = field(repr=False)  # the assets' excess returns
     factor_values: pd.DataFrame = field(repr=False)
     test: tuple[float, float, int, int] = (np.nan, np.nan, 0, 0)
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -159,6 +160,7 @@ class Portfolio:
     rf: float = 0.0
     bounds: tuple[tuple[float, float], ...] = ()
     source: str = "sample"
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -255,7 +257,12 @@ with plugin_context(PLUGIN):
         fits = {a: Equation(f"ex_{a} ~ {' + '.join(factors)}").fit(work, method=OLS(cov="hac")) for a in assets}
         alpha = np.array([fits[a].params["const"] for a in assets])
         resid = np.column_stack([fits[a].resid.to_numpy(float) for a in assets])
-        return FactorModel(tuple(assets), tuple(factors), fits, excess, f_values, grs(alpha, resid, f_values.to_numpy(float)))
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "factor model", "assets": assets, "factors": factors, "rf": rf}, data, needed, frame.index,
+                                    {"type": "time-series factor regressions", "estimation": "least squares, Newey-West standard errors",
+                                     "test": "GRS (Gibbons, Ross and Shanken 1989)"}, wraps="pymetrix_finance.factor_model")
+        return FactorModel(tuple(assets), tuple(factors), fits, excess, f_values, grs(alpha, resid, f_values.to_numpy(float)), prov)
 
     @renamed_arguments(target="target_return")
     @api("finance:optimize_portfolio", version=2)
@@ -273,7 +280,9 @@ with plugin_context(PLUGIN):
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
         if objective not in ("min_variance", "max_sharpe", "target_return"):
             raise SpecificationError("objective is 'min_variance', 'max_sharpe' or 'target_return'")
-        r = data.frame[assets].dropna().to_numpy(float)
+        rows = data.frame[assets].dropna()
+        r = rows.to_numpy(float)
+        mu_source = "sample" if mu is None else "given"
         if mu is None:
             mu = r.mean(axis=0)
         else:
@@ -297,7 +306,14 @@ with plugin_context(PLUGIN):
         if len(b) != len(assets) or sum(lo for lo, _ in b) > 1 or sum(hi for _, hi in b) < 1:
             raise SpecificationError("the bounds must allow weights that sum to one, one pair per asset")
         w = _solve(objective, mu, S, float(rf), target_return, b)
-        return Portfolio(tuple(assets), objective, w, mu, S, float(rf), tuple(b), source)
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "portfolio", "assets": assets, "objective": objective, "rf": float(rf),
+                                     "target_return": target_return, "long_only": bool(long_only), "bounds": [list(x) for x in b]},
+                                    data, assets, rows.index, {"type": f"mean-variance portfolio: {objective.replace('_', ' ')}",
+                                                               "covariance": source, "means": mu_source},
+                                    wraps="pymetrix_finance.optimize_portfolio")
+        return Portfolio(tuple(assets), objective, w, mu, S, float(rf), tuple(b), source, prov)
 
 
 @call_migration("finance:optimize_portfolio", 1)
