@@ -439,11 +439,12 @@ def test_make_docs_images_draws_the_result_cards(tmp_path):
     spec.loader.exec_module(module)
     items = {i["kind"]: i for i in module.load_spec()["card"]}
     pages = module.Pages()
-    try:
+    saved = list(sys.path)  # the cards' script adds tests/ to the path: put back exactly what was there (pytest's own
+    try:                    # entry for tests/ included, which later tests in this process import _helpers through)
         anatomy = module.card(items["anatomy"], pages, tmp_path)[0].read_text(encoding="utf-8")
         surfaces = module.card(items["surfaces"], pages, tmp_path)[0].read_text(encoding="utf-8")
     finally:
-        sys.path[:] = [p for p in sys.path if p != str(ROOT / "tests")]
+        sys.path[:] = saved
     session = pages.run(items["anatomy"]["page"])[0]
     fit = session.objects["fit"]
     from pymetrix.views import titles
