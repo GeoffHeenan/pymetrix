@@ -62,6 +62,37 @@
   per component (on the Manual's Example 8.9, 2013q1's A from 2.09 to 2.08, as printed); they still add up to the
   total's growth exactly, and the total, the other quarters, the year after the first and annual data are unchanged.
   Checked against Example 8.9 (`tests/test_qna_manual_examples.py`) and the equations by hand.
+- **A month (or quarter) with no row is a gap for seasonal adjustment.** A missing value inside the sample was
+  refused, but a month omitted altogether was not: STL and classical decomposition treated the months either side of
+  it as consecutive, shifting every later season by one. On a monthly series with November 2015 omitted, the adjusted
+  level was off by up to 5.9% (robust STL; 2.4% without robustness) in November 2016. Both are now refused, within
+  each entity, between the first and last observation: "Sales is missing November 2015. Seasonal adjustment requires
+  consecutive monthly observations." Series that adjusted before without an error are unchanged.
+- **Historical snapshots recompute kept-up-to-date series from what was known.** `as_of` (Estimate → Data as known
+  on a day…) removed later values from every series, but a seasonal adjustment, filter or other derived series kept
+  up to date kept the values computed from the full data, so later releases leaked into earlier adjusted values:
+  with the cut-off at 31 December 2018 and only later Decembers changed, December 2018's adjusted value was 126.61
+  instead of 153.42, the value from adjusting the data known on the day (non-robust STL, checked against statsmodels).
+  A growth rate derived from a series with a publication lag leaked the same way, as a derived series has no lag
+  of its own: in the nowcasting how-to, the 15 February 2025 data had January's industrial production growth
+  (`gip = 1200*dlog(ip)`) although January's production came out in March. Its nowcast for 2025Q1 moves from 8.19
+  (standard error 3.01) to 8.52 (3.08), the news to April from -4.34 to -4.76, growth at risk from 4.64 to 4.59
+  and the bottom-up nowcast from 7.14 to 7.06; the guide's figures are updated.
+  Such series are now recomputed from the masked inputs; one that cannot be computed from them (too short a sample)
+  is left empty, with the reason in its variable's `extra["as_of"]`. A frozen adjusted series cannot be recomputed:
+  apply the as-of date to the raw data before adjusting, or use the historical vintage that was published.
+- **Reconciliation refuses a locked component that misses its own benchmark.** A fixed component was left out of the
+  low-frequency constraints and of the headline check, so a contradictory benchmark (government spending's 2021
+  quarters summing to 121.8 against an annual 129.8) returned successfully, its summary claiming every low-frequency
+  value met to within 1e-13. `reconcile` now checks each fixed component against every benchmark its sample covers
+  before solving ("Government spending in 2021 is locked. Its quarters sum to 121.8, but the annual benchmark is
+  129.8."), and `Reconciliation.check` includes the fixed components.
+- **Reconcile components no longer blanks the quarters it skipped.** With the total missing in a quarter at the end of
+  the data, the sample stopped before it, and Replace the components in the data then set the adjustable components
+  of that quarter to missing (consumption 164.8 and investment 43.5 in 2023Q4 of the how-to's data). The command,
+  its script line (`….combine_first(data['cons'])`) and saved projects now replace the reconciled quarters only, and
+  the summary (and provenance warnings) say what was left out: "2023Q4 skipped because gdp is missing. The 2023
+  annual benchmarks were not applied."
 
 ### Nowcasting
 
@@ -488,6 +519,10 @@
   0 and 1, e.g. 0.95; got …" (the coverage given, not alpha), a nowcast density "coverage is a probability…",
   `dml_sensitivity` "alpha is between 0 and 1" (not "the level"), `treatment_effect` and `staggered_did` name
   `controls` (not "covariates"), and the specification grid's quantity hints write `irf(..., horizon=...)` (not `h=`).
+- **Seasonal adjustment records the scale it used.** With `log=None` the choice between multiplicative and additive
+  adjustment is made from the data, but the record said only the method and statsmodels' arguments. The adjusted
+  series and seasonal factor now carry `extra["seasonal_scale"]`, "Multiplicative (log)" or "Additive (levels)", shown
+  in the Variables view and reports and kept in Parquet files and projects.
 
 ### Development
 
