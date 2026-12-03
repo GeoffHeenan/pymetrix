@@ -159,6 +159,12 @@
 
 ### Development
 
+- **A documentation site, docs.pymetrix.org.** `scripts/build_docs_site.py` assembles `docs/`, the How do I pages, the
+  root's README, CHANGELOG and project pages and every in-app help topic into one folder, with links rewritten to the
+  site's pages or to GitHub, and MkDocs with the Material theme builds it (`mkdocs.yml`, `docs/requirements.txt`).
+  The new `docs` workflow builds it with `mkdocs build --strict` on every push and pull request and deploys it to
+  Cloudflare Pages on each published release ([releasing](docs/releasing.md#the-documentation-site));
+  `tests/test_docs_site.py` checks that every link resolves and the internal notes stay out.
 - **A validation register.** Tests that check an estimator against something outside pymetrix carry a marker,
   `@pytest.mark.reference("OLS", ref="statsmodels OLS", what=..., tol=...)`, on 215 tests;
   `scripts/make_validation_register.py` reads them into

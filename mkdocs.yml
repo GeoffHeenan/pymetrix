@@ -1,0 +1,125 @@
+# The documentation site, https://docs.pymetrix.org. Its pages are assembled into build/docs-src/ by
+# scripts/build_docs_site.py (from docs/, src/pymetrix/howto/, the root's Markdown files and the in-app help topics),
+# which also fills in the "How do I" and "Help topics" sections below (the hook). Build it with
+#   python -m pip install -e . -r docs/requirements.txt
+#   python scripts/build_docs_site.py --build      # or: python scripts/build_docs_site.py && mkdocs build --strict
+# .github/workflows/docs.yml builds it on every push and pull request, and deploys it on each published release.
+site_name: PyMetrix
+site_description: Applied macroeconometrics, from data to forecast report.
+site_url: https://docs.pymetrix.org/
+repo_url: https://github.com/GeoffHeenan/pymetrix
+repo_name: GeoffHeenan/pymetrix
+edit_uri: ""
+copyright: pymetrix is open source, under the BSD-3-Clause licence.
+
+docs_dir: build/docs-src
+site_dir: build/site
+
+hooks:
+  - scripts/build_docs_site.py
+
+theme:
+  name: material
+  font: false
+  logo: assets/logo.png
+  favicon: assets/logo.png
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+
+extra_css:
+  - assets/extra.css
+
+extra:
+  generator: false
+  social:
+    - icon: material/web
+      link: https://pymetrix.org
+      name: pymetrix.org
+    - icon: fontawesome/brands/github
+      link: https://github.com/GeoffHeenan/pymetrix
+      name: pymetrix on GitHub
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tasklist:
+      custom_checkbox: false
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - Get started:
+      - Install: install.md
+      - Modelling quickstart: modelling-quickstart.md
+      - Case studies: case-studies.md
+      - Exercise packs: exercise-packs.md
+  # filled in by the hook, in the pages' order
+  - How do I: how-do-i/index.md
+  - User guide:
+      - Guide: guide.md
+      - Concepts: concepts.md
+      - Features: features.md
+      - Wrappers: wrappers.md
+      - "Tutorial: FRB/US": tutorials/frbus.md
+  # filled in by the hook, by group
+  - Help topics: help/index.md
+  - Reference:
+      - API reference: reference/reference.md
+      - Defaults: defaults.md
+      - Validation: validation.md
+      - Validation register: reference/validation-register.md
+  - Project:
+      - Roadmap: roadmap.md
+      - Known gaps: known-gaps.md
+      - Changelog: project/changelog.md
+      - Governance: project/governance.md
+      - Contributing: project/contributing.md
+      - How to help: how-to-help.md
+      - Security: project/security.md
+      - Adding features: adding-features.md
+      - Design:
+          - Design document: design.md
+          - Plugins: design/plugins.md
+          - Provenance: design/provenance.md

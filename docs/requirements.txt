@@ -1,0 +1,5 @@
+# What building the documentation site needs, besides pymetrix itself (for the help topics):
+#   python -m pip install -e . -r docs/requirements.txt
+#   python scripts/build_docs_site.py --build
+mkdocs==1.6.1
+mkdocs-material==9.5.49

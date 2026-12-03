@@ -1,0 +1,25 @@
+/* The documentation site's colours (mkdocs.yml: extra_css), from the app's icon: a dark slate header, the orange of
+   its x as the accent, a darker orange-brown for links on white (4.7:1), the bright orange for links on dark. */
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #1b2a2f;
+  --md-primary-fg-color--light: #2e434a;
+  --md-primary-fg-color--dark: #111b1e;
+  --md-accent-fg-color: #de7324;
+  --md-accent-fg-color--transparent: rgba(222, 115, 36, 0.1);
+  --md-typeset-a-color: #b85a14;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #1b2a2f;
+  --md-primary-fg-color--light: #2e434a;
+  --md-primary-fg-color--dark: #111b1e;
+  --md-accent-fg-color: #de7324;
+  --md-accent-fg-color--transparent: rgba(222, 115, 36, 0.1);
+  --md-typeset-a-color: #de7324;
+}
+
+/* the grey of the icon's dots for the footer's secondary text */
+.md-footer-meta {
+  --md-footer-fg-color--light: #9aa7a9;
+}
