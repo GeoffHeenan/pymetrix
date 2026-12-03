@@ -127,7 +127,7 @@ class MigrationError(PyMetrixError, ValueError):
 
 def migration(command_id: str, from_version: int):
     """Register a function that turns a step's fields saved at ``from_version`` into those of
-    ``from_version + 1``::
+    ``from_version + 1``:
 
         @migration("pymetrix:fit_each", 1)
         def _(fields):

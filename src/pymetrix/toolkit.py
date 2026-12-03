@@ -5,19 +5,19 @@ part of the Extension API. A custom estimator written with them works like a
 built-in one: in ``Equation.fit``, the Estimate dialog (once registered),
 scripts, projects, group loops and ``Results`` tables.
 
-Data to arrays::
+Data to arrays:
 
     d = design("c ~ y + c[-1]", data, span=("2000Q1", None))   # d.y, d.X, d.names, d.index
     index, M = arrays(data, ["c", "y"])                          # plain columns as a matrix
 
-Inference::
+Inference:
 
     beta, u = least_squares(d.y, d.X)
     V = covariance("hac", d.X, u, d.df_resid)                    # classic, white, hac, Cluster(...)
     V = sandwich(H, scores, kind="white")                        # for M- and ML estimators
     H = hessian(f, x); J = jacobian(g, x)                        # numerical derivatives
 
-Results::
+Results:
 
     return result(eq, data, d, self, beta, V, u)                 # a FittedEquation, with statistics
 

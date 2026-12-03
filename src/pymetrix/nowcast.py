@@ -523,7 +523,7 @@ class DynamicFactor:
     ``factors`` is the number of common factors, each loading on every series, or a block structure: a dict from
     each series to the factors (blocks) it loads on, as statsmodels takes it. Every series needs at least one block.
     A factor that loads on every series is global, one that loads on some is a block factor (Banbura, Giannone,
-    Modugno and Reichlin 2013; the New York Fed's global, soft, real and labour blocks)::
+    Modugno and Reichlin 2013; the New York Fed's global, soft, real and labour blocks):
 
         blocks = {"gr": ["Global", "Real"], "gip": ["Global", "Real"], "gemp": ["Global", "Real"],
                   "pmi": ["Global", "Soft"], "gy": ["Global", "Real"]}
