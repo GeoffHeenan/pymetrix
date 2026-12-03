@@ -245,7 +245,7 @@ with plugin_context(PLUGIN):
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
         if data.time_axis is None or data.kind != "time_series":
             raise SpecificationError("a factor model needs returns over time")
-        frame = data.frame[list(dict.fromkeys(needed))].dropna()
+        frame = data.to_pandas(list(dict.fromkeys(needed)), sample=None).dropna()  # the active sample's rows
         T, N, L = len(frame), len(assets), len(factors)
         if T <= N + L + 1:
             raise SpecificationError(f"{T} periods are too few for {N} assets and {L} factors")
@@ -280,7 +280,7 @@ with plugin_context(PLUGIN):
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
         if objective not in ("min_variance", "max_sharpe", "target_return"):
             raise SpecificationError("objective is 'min_variance', 'max_sharpe' or 'target_return'")
-        rows = data.frame[assets].dropna()
+        rows = data.to_pandas(list(assets), sample=None).dropna()  # the active sample's rows
         r = rows.to_numpy(float)
         mu_source = "sample" if mu is None else "given"
         if mu is None:

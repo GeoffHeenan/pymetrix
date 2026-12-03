@@ -160,7 +160,7 @@ with plugin_context(PLUGIN):
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
         if data.time_axis is None or data.kind != "time_series":
             raise SpecificationError("performance needs returns over time")
-        frame = data.frame[list(dict.fromkeys(needed))].dropna()
+        frame = data.to_pandas(list(dict.fromkeys(needed)), sample=None).dropna()  # the active sample's rows
         if len(frame) < 3:
             raise SpecificationError("too few periods with every series known")
         q = int(periods_per_year) if periods_per_year else annual_periods(frame.index)

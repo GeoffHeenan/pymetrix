@@ -241,7 +241,7 @@ with plugin_context(PLUGIN):
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
         if data.time_axis is None or data.kind != "time_series":
             raise SpecificationError("a backtest needs returns over time")
-        frame = data.frame[needed].dropna()
+        frame = data.to_pandas(list(needed), sample=None).dropna()  # the active sample's rows
         R = frame[assets].to_numpy(float)
         if kind == "log":
             R = np.expm1(R)

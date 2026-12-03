@@ -21,6 +21,8 @@
 - **More treatment estimators use the active sample.** `rdd`, `treatment_effect`, `synthetic_control`,
   `synthetic_did` and `interactive_fe` also took every row of the dataset, ignoring a sample set with
   `with_sample`; they now use the sample's rows, the same as trimming the data (and record them in the provenance).
+  `event_study` fitted on the sample but dated adoption from every row, so units first treated after the sample
+  ended got lead indicators; they are now comparison units, as in the trimmed panel.
 - **A VECM's automatic rank is tested on the rows it is fitted to.** With `rank="trace"` or `"maxeig"`, the Johansen
   tests ran on every row where the endogenous series were observed, while the model was fitted only where its
   exogenous terms were too: with a control observed from 1982Q3, the trace test used 1890Q3-2012Q2 (rank-zero
@@ -35,6 +37,10 @@
   fit used yields to June 2022 and forecast from July 2022 (a first 10-year forecast of 7.34% after a three-point
   rise in yields only after the cutoff, against 4.22% from the trimmed data), and the dynamic model was estimated on
   the later months too. Both now fit the sample's rows, the same as trimming the data, and forecast from its end.
+- **Finance plugin: the other estimators use the active sample too.** `optimize_portfolio`, `risk_contributions`,
+  `performance`, `factor_model`, `backtest_strategy`, `mgarch`, `copula` (and `compare_copulas`, `tv_copula`,
+  `dcc_copula` and `vine_copula`, which share its data preparation) and `merton` took every row of the dataset, ignoring a sample set with
+  `with_sample`; they now use the sample's rows, the same as trimming the data.
 - **`provenance` on 32 more result types, with a Provenance tab.** The eleven core `Fitted*` types that lacked it
   (`FittedBVARSV`, `FittedMSVAR`, `FittedTVPVAR`, `FittedFAVAR`, `FittedPanelVAR`, `FittedQuantileVAR`,
   `FittedVARMA`, `FittedThresholdVAR`, `FittedSmoothTransitionAR`, `FittedSmoothLocalProjection`, `FittedARFIMA`),
