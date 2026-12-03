@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .registry import Command, Widget, command, existing_series
+from .registry import Command, Widget, command, existing_series, migration
 
 if TYPE_CHECKING:
     from .session import Session
@@ -49,19 +49,28 @@ class IndexNumbers(Command):
     date.
 
     Price or quantity index: Laspeyres, Paasche, Fisher or Törnqvist, from a price and a quantity (or value) series
-    for each item, each period compared with the base or chained period to period. Chain-link: the volume of an
-    aggregate from its components at the previous year's prices, linked by the annual overlap, one-quarter overlap or
-    over-the-year technique (IMF Quarterly National Accounts Manual, chapter 8), scaled to the reference year's
-    current-price value; chain-linked components do not add up to the total, and the gap is added as
-    name_discrepancy. Under Advanced, the year's first month links on fiscal years instead of calendar years (April
-    for April-March); such a year is named by the calendar year it ends in, the reference year too (2021, or
-    2020/21, is April 2020 to March 2021). On a panel, each entity is indexed, chain-linked or decomposed on its own. Contributions: each component's contribution, in percentage points, to the aggregate's growth
-    (name), for a chained Fisher index or the annual-overlap chain-linked volume, adding up exactly. Components'
-    values at current prices go with their prices (price indices or deflators will do), or with their values at
-    previous-year prices.
+    for each item, each period compared with the base or chained period to period; or a Lowe or Young price index,
+    whose weights come from a weight period other than the base (the price reference period): Lowe keeps the weight
+    period's quantities (its expenditure shares price-updated to the base), Young its expenditure shares. Chain-link:
+    the volume of an aggregate from its components at the previous year's prices, linked by the annual overlap,
+    one-period overlap (the one-quarter overlap, or one month for monthly data) or over-the-year technique (IMF
+    Quarterly National Accounts Manual, chapter 8), scaled to the reference year's current-price value; chain-linked
+    components do not add up to the total, and the gap is added as name_discrepancy. Under Advanced, the year's first
+    month links on fiscal years instead of calendar years (April for April-March); such a year is named by the
+    calendar year it ends in, the reference year too (2021, or 2020/21, is April 2020 to March 2021). On a panel,
+    each entity is indexed, chain-linked or decomposed on its own. Contributions: each component's contribution, in
+    percentage points, to the aggregate's growth (name), for a chained Fisher index or the annual-overlap
+    chain-linked volume, adding up exactly; to the change on the period before, or, under Advanced, to the change on
+    the same period a year before (the 12-month or four-quarter change). Components' values at current prices go
+    with their prices (price indices or deflators will do), or with their values at previous-year prices.
+
+    The new series carry their description: a rebased series and an index their base (the index reference period),
+    a deflated series constant prices and its base, a chain-linked volume chained prices, its reference year and
+    method; they are saved with the project.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("index-numbers", "derived-series")
+    schema_version: ClassVar[int] = 2  # 2: the one-quarter overlap is the one-period overlap
     maturity: ClassVar[str] = "beta"
     example: ClassVar[str] = """
     import numpy as np
@@ -80,7 +89,8 @@ class IndexNumbers(Command):
         ("Series", "the new series, added to the dataset: rebased, spliced or deflated (kept up to date), or the index"),
         ("Chain-linked volume", "the total, its discrepancy from the sum of the components (name_discrepancy) and, if asked, "
                                 "each component (name_component)"),
-        ("Contributions", "the aggregate's percentage change (name) and each component's contribution (name_component)"),
+        ("Contributions", "the aggregate's percentage change (name), on the period before or a year before, and each "
+                          "component's contribution (name_component)"),
     )
 
     series_name: Annotated[str, Widget("text", help="name of the new series, e.g. cpi_2020 (with Chain-link and Contributions, "
@@ -124,16 +134,21 @@ class IndexNumbers(Command):
                                                      "(annual overlap only)")] = ""
     kind: Annotated[Literal["price", "quantity"], Widget("choice", show_if=("operation", ("index",)),
                                                          help="a price index, or a quantity (volume) index")] = "price"
-    formula: Annotated[Literal["laspeyres", "paasche", "fisher", "tornqvist"],
+    formula: Annotated[Literal["laspeyres", "paasche", "fisher", "tornqvist", "lowe", "young"],
                        Widget("choice", show_if=("operation", ("index",)),
-                              help="Laspeyres (base weights), Paasche (current weights), Fisher (their geometric mean) or "
-                                   "Törnqvist (average value shares)")] = "fisher"
+                              help="Laspeyres (base weights), Paasche (current weights), Fisher (their geometric mean), "
+                                   "Törnqvist (average value shares), Lowe (the weight period's quantities) or Young (the "
+                                   "weight period's expenditure shares)")] = "fisher"
+    weight_period: Annotated[str, Widget("text", show_if=("formula", ("lowe", "young")),
+                                         help="Lowe and Young: the weight reference period, whose quantities or expenditure "
+                                              "shares weight the index, e.g. 2015 (a household budget survey's year); the "
+                                              "base is then the price reference period, e.g. 2017-12")] = ""
     chained: Annotated[bool, Widget("checkbox", show_if=("operation", ("index",)),
                                     help="chain the index period to period instead of comparing every period with the base")] = False
-    linking: Annotated[Literal["annual-overlap", "one-quarter-overlap", "over-the-year"],
+    linking: Annotated[Literal["annual-overlap", "one-period-overlap", "over-the-year"],
                        Widget("choice", show_if=("operation", ("chain-link",)),
-                              help="annual overlap: quarters add up to the annual chain-linked volume; one-quarter overlap and "
-                                   "over the year: keep the growth across the link")] = "annual-overlap"
+                              help="annual overlap: quarters add up to the annual chain-linked volume; one-period overlap (at "
+                                   "the year's last quarter, or month) and over the year: keep the growth across the link")] = "annual-overlap"
     reference: Annotated[str, Widget("text", show_if=("operation", ("chain-link",)),
                                      help="the reference year, whose sum equals its current-price value; empty = the first "
                                           "complete year")] = ""
@@ -143,6 +158,10 @@ class IndexNumbers(Command):
                                    Widget("choice", show_if=("operation", ("contributions",)),
                                           help="chained Fisher (the BEA's), annual-overlap chain-linked Laspeyres, or Laspeyres "
                                                "chained period to period")] = "fisher"
+    change: Annotated[Literal["period", "year"],
+                      Widget("choice", advanced=True, show_if=("operation", ("contributions",)),
+                             help="the change the contributions add up to: on the period before, or on the same period a "
+                                  "year before (the 12-month or four-quarter change)")] = "period"
     year_start: Annotated[Literal["january", "february", "march", "april", "may", "june", "july", "august", "september",
                                   "october", "november", "december"],
                           Widget("choice", advanced=True, show_if=("operation", ("chain-link", "contributions")),
@@ -170,7 +189,8 @@ class IndexNumbers(Command):
                 return f"deflate({self.series}, {self.price})" if self.value == 100 else f"{self.value:g} * {self.series} / {self.price}"
             extra = f", {self.value:g}" if self.value != 100 else ""
             return f"deflate({self.series}, {self.price}, {_quoted(self.base)}{extra})"
-        return f"{self.value:g} * {self.series} / {self.real}"
+        extra = f", {self.value:g}" if self.value != 100 else ""
+        return f"implicit_deflator({self.series}, {self.real}{extra})"
 
     def _new_names(self) -> list[str]:
         if self.operation in _FORMULA_OPS or self.operation == "index":
@@ -194,6 +214,10 @@ class IndexNumbers(Command):
             problems.append("give the components' prices (or their values at previous-year prices)")
         if self.operation == "contributions" and self.year_start != "january" and self.contribution_method != "annual-overlap":
             problems.append("the year's first month is for contributions to the annual-overlap volume only")
+        if self.operation == "index" and self.formula in ("lowe", "young") and not self.weight_period.strip():
+            problems.append("give the weight period (the period whose quantities or expenditure shares weight the index)")
+        if self.operation == "index" and self.formula in ("lowe", "young") and (self.kind != "price" or self.chained):
+            problems.append("a Lowe or Young index is a price index compared with the base, not chained")
         if self.operation == "index" and not (_names(self.values) or _names(self.quantities)):
             problems.append("give the items' quantities or values")
         have = set(getattr(session.objects[self.data], "names", []))
@@ -212,9 +236,10 @@ class IndexNumbers(Command):
                              **{self.series_name: self._formula()})
         common: dict[str, Any] = dict(output=self.data, recorded_by=self.command_id, data=Ref(self.data), name=self.series_name)
         if self.operation == "index":
+            weights = {"weight_period": _period(self.weight_period)} if self.formula in ("lowe", "young") else {}
             return make_call("pymetrix:with_index", **common, prices=_names(self.prices), quantities=_names(self.quantities),
                              values=_names(self.values), kind=self.kind, formula=self.formula, chained=self.chained,
-                             base=_period(self.base), value=self.value)
+                             base=_period(self.base), value=self.value, **weights)
         items: dict[str, Any] = dict(values=_names(self.values), prices=_names(self.prices), quantities=_names(self.quantities),
                                      previous_year_prices=_names(self.previous_year_prices))
         if self.year_start != "january":  # written only when set, so steps saved before replay as they were
@@ -222,6 +247,8 @@ class IndexNumbers(Command):
         if self.operation == "chain-link":
             return make_call("pymetrix:with_chain_linked", **common, **items, method=self.linking,
                              reference=_period(self.reference), components=self.components)
+        if self.change != "period":  # written only when set, as year_start
+            items["change"] = self.change
         return make_call("pymetrix:with_contributions", **common, **items, method=self.contribution_method)
 
     def run(self, session: Session) -> Any:
@@ -229,3 +256,11 @@ class IndexNumbers(Command):
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+@migration("pymetrix:index_numbers", 1)
+def _one_period_overlap(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2: the linking choice renamed
+    """A step saved when the one-period overlap was called the one-quarter overlap: the same method."""
+    if fields.get("linking") == "one-quarter-overlap":
+        fields = {**fields, "linking": "one-period-overlap"}
+    return fields

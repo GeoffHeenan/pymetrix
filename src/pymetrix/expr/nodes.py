@@ -42,12 +42,13 @@ RANDOM: dict[str, tuple[float, float]] = {"normrnd": (0.0, 1.0), "unifrnd": (0.0
 INTERVENTIONS: dict[str, tuple[int, int]] = {"pulse": (1, 1), "ramp": (1, 2), "temporary": (2, 2), "seasonal_pulse": (1, 1)}
 DATA_ONLY = CALENDAR | frozenset(RANDOM) | frozenset(INTERVENTIONS)
 # Index-number operations on whole series (pymetrix.indexnumbers): rebase(x, base[, value]), splice(old, new[, at]
-# [, "difference"][, "forward"]) and deflate(nominal, price[, base[, value]]), the fewest and most arguments of each.
+# [, "difference"][, "forward"]), deflate(nominal, price[, base[, value]]) and implicit_deflator(nominal, real[, value]),
+# the fewest and most arguments of each.
 # A base or an overlap is a year (2020) or a period or span in quotes ("2020Q1", "2019:2021"), kept as a number or a
 # ``Text``. Each value depends on the whole series (its average over the base), so, like the expanding windows, they
 # work on series (data.eval, derived series), not in models, and cannot be lagged inside a formula.
-SERIES_OPS: dict[str, tuple[int, int]] = {"rebase": (2, 3), "splice": (2, 5), "deflate": (2, 4)}
-SERIES_OP_INPUTS: dict[str, int] = {"rebase": 1, "splice": 2, "deflate": 2}  # how many leading arguments are series
+SERIES_OPS: dict[str, tuple[int, int]] = {"rebase": (2, 3), "splice": (2, 5), "deflate": (2, 4), "implicit_deflator": (2, 3)}
+SERIES_OP_INPUTS: dict[str, int] = {"rebase": 1, "splice": 2, "deflate": 2, "implicit_deflator": 2}  # leading series arguments
 # Comparisons and logical connectives give 1 where true and 0 where false (missing where an operand is missing), so a
 # condition is a 0/1 series: ``recession = gy < 0``, ``both = (u > 5) and (infl > 2)``.
 COMPARISONS = frozenset({"<", "<=", ">", ">=", "==", "!="})

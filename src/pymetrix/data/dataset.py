@@ -48,6 +48,18 @@ _OVER_TIME = {
 _ACROSS = {**_OVER_TIME, Measure.STOCK: "sum"}
 
 
+def _formula_described(variable: Variable, expr: str, variables: Mapping[str, Variable]) -> Variable:
+    """``variable`` with the description an index-number formula gives its series (``indexnumbers.formula_metadata``:
+    the base of ``rebase(cpi, 2020)``, the constant prices of ``deflate(...)``); unchanged for any other formula."""
+    from ..indexnumbers import formula_metadata
+
+    fields = formula_metadata(expr, variables)
+    if not fields:
+        return variable
+    extra = {**variable.extra, **fields.pop("extra", {})}
+    return replace(variable, **fields, extra=extra)
+
+
 def _latest_vintage(variables: Mapping[str, Variable], inputs: Any) -> Any:
     """A derived series is as recent as its most recently released input."""
     vintages = [variables[n].vintage for n in inputs if n in variables and variables[n].vintage is not None]
@@ -471,6 +483,8 @@ class Dataset:
             frame[name] = values if mask is None else np.where(mask, np.asarray(values, dtype=float), kept)
             if isinstance(value, str) and (mask is None or old is None):
                 variables[name] = Variable(name, derived_from=value if mask is None else f"{value} within {sample}")
+                if mask is None:  # rebase, splice, deflate: the base and prices the formula gives the series
+                    variables[name] = _formula_described(variables[name], value, variables)
             elif old is not None:
                 variables[name] = replace(old, recipe=None, derived_from=f"{value} within {sample}" if isinstance(value, str) else None,
                                           source="", source_key="", vintage=None, release_lag=None, retrieved="", external_ref="")
@@ -567,6 +581,8 @@ class Dataset:
                 raise DataError(f"{name}: no series {', '.join(missing)} in the dataset")
             old = variables.get(name, Variable(name))
             variables[name] = replace(old, recipe=recipe, derived_from=recipe.describe(self))
+            if isinstance(recipe, Formula):
+                variables[name] = _formula_described(variables[name], recipe.expr, variables)
             if name not in frame.columns:
                 frame[name] = np.nan
         out = Dataset(frame, self.axes, variables, self.flags, self.meta)

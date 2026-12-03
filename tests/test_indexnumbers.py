@@ -3,7 +3,7 @@ to growth, against hand calculations with the formulas written out here; the for
 
 The references are hand calculations: the formulas of the IMF Quarterly National Accounts Manual (2017, chapter 8)
 and the ILO/IMF Consumer Price Index Manual (2020), applied by hand (or by plain loops below) to small examples. The
-manuals' own example tables could not be fetched to compare with, so no published number is claimed."""
+manuals' published examples are in tests/test_qna_manual_examples.py and tests/test_cpi_manual_examples.py."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ import pandas as pd
 import pytest
 
 from pymetrix import (Dataset, chain_link, contributions_to_growth, deflate, implicit_deflator, link_factor, price_index,
-                      quantity_index, rebase, splice, with_chain_linked, with_contributions, with_index)
+                      price_update_weights, quantity_index, rebase, splice, with_chain_linked, with_contributions, with_index)
 from pymetrix.errors import DataError, SpecificationError
 from pymetrix.expr import ExpressionError
-from pymetrix.indexnumbers import fisher_contributions
+from pymetrix.indexnumbers import CONTRIBUTION_METHODS, fisher_contributions
 
 # -- the two-product example of the help page (annual) -----------------------------------------------------------------
 
@@ -66,7 +66,7 @@ def _by_hand(q, p, method, reference, year_of=None, n=4):
         for t in range(len(years)):
             if years[t] == first:
                 CL[t] = W[t]
-            elif method == "one-quarter-overlap":
+            elif method == "one-period-overlap":
                 q4 = max(s for s in range(len(years)) if years[s] == years[t] - 1)  # Q4 of the year before
                 CL[t] = W[t] * CL[q4] / X[q4]
             else:  # over the year: the same quarter a year before
@@ -189,7 +189,7 @@ def test_index_formulas_by_hand():
 # -- chain-linking ---------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.reference("chain_link", ref="hand calculation of the IMF QNA Manual 2017 (ch. 8) annual-overlap, one-quarter-overlap "
+@pytest.mark.reference("chain_link", ref="hand calculation of the IMF QNA Manual 2017 (ch. 8) annual-overlap, one-period-overlap "
                        "and over-the-year chain-linking formulas", what="chain-linked volumes and their discrepancy", tol="1e-10")
 def test_chain_linking_by_hand():
     # the help page's annual example: 20, 20 x 23 / 20, 23 x 31.2 / 25.8; components at year-1 prices
@@ -201,7 +201,7 @@ def test_chain_linking_by_hand():
     assert chain_link(V_ANNUAL, P_ANNUAL, reference=2003)["total"].iloc[2] == pytest.approx(34)
     # quarterly: the three techniques against plain loops
     q, p = _quarterly()
-    for method in ("annual-overlap", "one-quarter-overlap", "over-the-year"):
+    for method in ("annual-overlap", "one-period-overlap", "over-the-year"):
         for reference in (2001, 2002):
             expected, _, _ = _by_hand(q, p, method, reference)
             got = chain_link(quantities=q, prices=p, method=method, reference=reference)
@@ -215,7 +215,7 @@ def test_chain_linking_by_hand():
             assert got["total"][ref_rows].sum() == pytest.approx((p * q)[ref_rows].sum().sum(), rel=1e-12)
     # the three agree in the first year; the over-the-year and one-quarter overlap ones in every Q4
     ao, qo, oty = (chain_link(quantities=q, prices=p, method=m)["total"] for m in
-                   ("annual-overlap", "one-quarter-overlap", "over-the-year"))
+                   ("annual-overlap", "one-period-overlap", "over-the-year"))
     assert np.allclose(ao.iloc[:4], qo.iloc[:4]) and np.allclose(qo.iloc[:4], oty.iloc[:4])
     q4 = q.index.quarter == 4
     assert np.allclose(qo[q4], oty[q4], rtol=1e-12)
@@ -239,7 +239,7 @@ def test_chain_linking_by_hand():
     assert np.allclose(from_pyp["total"]["2002":], cl["total"]["2002":], rtol=1e-12)
     assert from_pyp["total"]["2001"].sum() == pytest.approx(cl["total"]["2001"].sum())  # the first year spread pro rata
     with pytest.raises(SpecificationError, match="own year's average prices"):
-        chain_link(p * q, previous_year_prices=pyp, method="one-quarter-overlap")
+        chain_link(p * q, previous_year_prices=pyp, method="one-period-overlap")
     with pytest.raises(DataError, match="reference year"):
         chain_link(quantities=q, prices=p, reference=2004)  # incomplete
     with pytest.raises(SpecificationError, match="method"):
@@ -256,7 +256,7 @@ def _april(per):
 def test_chain_linking_on_fiscal_years_by_hand():
     q, p = _quarterly()
     q, p = q.loc["2001Q2":], p.loc["2001Q2":]  # April-March years 2002, 2003, 2004 complete, and 2005's first quarter
-    for method in ("annual-overlap", "one-quarter-overlap", "over-the-year"):
+    for method in ("annual-overlap", "one-period-overlap", "over-the-year"):
         for reference in (2002, 2003):
             expected, _, _ = _by_hand(q, p, method, reference, year_of=_april)
             got = chain_link(quantities=q, prices=p, method=method, reference=reference, year_start=4)
@@ -274,7 +274,7 @@ def test_chain_linking_on_fiscal_years_by_hand():
         assert fiscal.attrs["link_period"] == "the quarter ending in March" and fiscal.attrs["method"] == method
     fy = np.array([_april(per) for per in q.index])
     ao, qo, oty = (chain_link(quantities=q, prices=p, method=m, year_start=4)["total"] for m in
-                   ("annual-overlap", "one-quarter-overlap", "over-the-year"))
+                   ("annual-overlap", "one-period-overlap", "over-the-year"))
     # the one-quarter overlap and over the year agree in the last quarter of every fiscal year (January-March)
     last = q.index.quarter == 1
     assert np.allclose(qo[last], oty[last], rtol=1e-12) and not np.allclose(qo[~last].iloc[4:], oty[~last].iloc[4:])
@@ -319,12 +319,12 @@ def test_chain_linking_monthly_data_on_july_june_years():
     def july(per):
         return per.start_time.year + (per.start_time.month >= 7)
 
-    for method in ("annual-overlap", "one-quarter-overlap", "over-the-year"):
+    for method in ("annual-overlap", "one-period-overlap", "over-the-year"):
         expected, _, _ = _by_hand(q, p, method, 2012, year_of=july, n=12)
         got = chain_link(quantities=q, prices=p, method=method, reference=2012, year_start=7)
         assert np.allclose(got["total"].to_numpy(), expected, rtol=1e-12, equal_nan=True), method
     june = months.month == 6
-    qo, oty = (chain_link(quantities=q, prices=p, method=m, year_start="July")["total"] for m in ("one-quarter-overlap", "over-the-year"))
+    qo, oty = (chain_link(quantities=q, prices=p, method=m, year_start="July")["total"] for m in ("one-period-overlap", "over-the-year"))
     assert np.allclose(qo[june], oty[june], rtol=1e-12)  # the one-month overlap links at June
     assert chain_link(quantities=q, prices=p, year_start=7).attrs["link_period"] == "June"
 
@@ -335,7 +335,7 @@ def test_year_start_january_is_the_calendar_year_exactly():
     qm = pd.DataFrame({"a": np.linspace(10, 14, 30), "b": np.linspace(20, 17, 30) + np.sin(np.arange(30))}, index=months)
     pm = pd.DataFrame({"a": np.linspace(1, 1.2, 30), "b": np.linspace(2, 1.9, 30)}, index=months)
     for quantities, prices in ((q, p), (qm, pm), (Q_ANNUAL, P_ANNUAL)):
-        for method in ("annual-overlap", "one-quarter-overlap", "over-the-year"):
+        for method in ("annual-overlap", "one-period-overlap", "over-the-year"):
             today = chain_link(quantities=quantities, prices=prices, method=method)
             for january in (1, "january", "Jan", None):
                 pd.testing.assert_frame_equal(chain_link(quantities=quantities, prices=prices, method=method, year_start=january),
@@ -377,6 +377,29 @@ def test_contributions_by_hand():
     ao = contributions_to_growth(p * q, p, method="annual-overlap")
     cl = chain_link(quantities=q, prices=p)["total"]
     assert np.allclose(ao["total"].iloc[1:], 100 * cl.pct_change().iloc[1:], atol=1e-12)
+    # ... each component's by the QNA Manual's equations (29) and (30), from the chain-linked volumes x (components)
+    # and z (total) and the annual chain deflators D = current prices / chain volume
+    linked = chain_link(quantities=q, prices=p)
+    def yearly(s):
+        return s.groupby(s.index.year).sum()
+
+    rel = {k: (yearly((p * q)[k]) / yearly(linked[k])) / (yearly((p * q).sum(axis=1)) / yearly(linked["total"]))
+           for k in ("a", "b")}
+    z = linked["total"]
+    for t in ("2002Q3", "2003Q2", "2004Q2"):  # equation (29): within the year
+        s = linked.index.get_loc(t)
+        for k in ("a", "b"):
+            x, y = linked[k], linked.index[s].year
+            assert ao.iloc[s][k] == pytest.approx(100 * (x.iloc[s] - x.iloc[s - 1]) / z.iloc[s - 1] * rel[k][y - 1], abs=1e-12)
+    for t, adjusted in (("2002Q1", False), ("2003Q1", True), ("2004Q1", True)):  # equation (30): across the year boundary
+        s = linked.index.get_loc(t)
+        y = linked.index[s].year
+        for k in ("a", "b"):
+            x = linked[k]
+            share = x.iloc[s - 1] / z.iloc[s - 1] - yearly(x)[y - 1] / yearly(z)[y - 1]
+            change = rel[k][y - 1] - rel[k][y - 2] if adjusted else 0.0  # into the year after the first: none
+            expected = 100 * ((x.iloc[s] - x.iloc[s - 1]) / z.iloc[s - 1] * rel[k][y - 1] + share * change)
+            assert ao.iloc[s][k] == pytest.approx(expected, abs=1e-12), (t, k)
     # Laspeyres chained period to period: s_i (r_i - 1)
     las = contributions_to_growth(p * q, p, method="laspeyres")
     assert las.iloc[1][["a", "b"]].tolist() == pytest.approx((100 * v0 * (r - 1) / v0.sum()).tolist(), abs=1e-12)
@@ -491,17 +514,17 @@ def test_the_dialog_records_steps_that_replay(tmp_path):
     s.run(IndexNumbers("real_a", "deflate", series="a", price="p_a", base="2002Q1"))
     s.run(IndexNumbers("defl", "implicit-deflator", series="a", real="real_a"))
     s.run(IndexNumbers("pf", "index", values="a, b", prices="p_a, p_b", chained=True))
-    s.run(IndexNumbers("vol", "chain-link", values="a, b", prices="p_a, p_b", linking="one-quarter-overlap", reference="2002",
+    s.run(IndexNumbers("vol", "chain-link", values="a, b", prices="p_a, p_b", linking="one-period-overlap", reference="2002",
                        components=True))
     s.run(IndexNumbers("g", "contributions", values="a, b", prices="p_a, p_b", contribution_method="annual-overlap"))
     after = s["data"]
     assert after["pa20"]["2002"].mean() == pytest.approx(100)
     assert after["joined"].tolist() == pytest.approx(splice(data["p_a"], data["p_b"], "2002", "difference", False).tolist())
     assert after["defl"]["2002Q1"] == pytest.approx(100)
-    assert np.allclose(after["vol"], chain_link(p * q, p, method="one-quarter-overlap", reference=2002)["total"], equal_nan=True)
+    assert np.allclose(after["vol"], chain_link(p * q, p, method="one-period-overlap", reference=2002)["total"], equal_nan=True)
     assert {"vol_a", "vol_b", "vol_discrepancy", "g", "g_a", "g_b"} <= set(after.names)
     script = s.script()
-    assert "rebase(p_a, 2002)" in script and "with_chain_linked(" in script and "method='one-quarter-overlap'" in script
+    assert "rebase(p_a, 2002)" in script and "with_chain_linked(" in script and "method='one-period-overlap'" in script
     ns = {"data": data}
     exec(script, ns)  # noqa: S102 - the session's own script
     pd.testing.assert_frame_equal(ns["data"].frame, after.frame)
@@ -593,14 +616,14 @@ def test_panel_steps_record_save_and_replay(tmp_path):
     s = Session()
     s.objects["data"] = panel
     s.run(IndexNumbers("pf", "index", values="a, b", prices="p_a, p_b", chained=True))
-    s.run(IndexNumbers("vol", "chain-link", values="a, b", prices="p_a, p_b", linking="one-quarter-overlap", reference="2003/04",
+    s.run(IndexNumbers("vol", "chain-link", values="a, b", prices="p_a, p_b", linking="one-period-overlap", reference="2003/04",
                        year_start="april", components=True))
     s.run(IndexNumbers("g", "contributions", values="a, b", prices="p_a, p_b", contribution_method="annual-overlap",
                        year_start="april"))
     after = s["data"]
     fr = after.entity("fr").frame
     q, p = _quarterly()
-    expected = chain_link(p * q, p, method="one-quarter-overlap", reference=2004, year_start=4)
+    expected = chain_link(p * q, p, method="one-period-overlap", reference=2004, year_start=4)
     assert np.allclose(fr["vol"], expected["total"], rtol=1e-12, equal_nan=True)
     script = s.script()
     assert "year_start=4" in script and script.count("year_start") == 2
@@ -614,3 +637,268 @@ def test_panel_steps_record_save_and_replay(tmp_path):
     assert "year_start" not in plain.to_code()
     assert IndexNumbers("g2", "contributions", values="a, b", prices="p_a, p_b", year_start="july").validate(s) == [
         "the year's first month is for contributions to the annual-overlap volume only"]
+
+
+# -- Lowe and Young price indices ---------------------------------------------------------------------------------------
+
+
+@pytest.mark.reference("price_index", ref="hand calculation of the Lowe and Young formulas (ILO et al. CPI Manual 2020, "
+                       "paragraphs 9.53-9.58) and of price-updating weights (Table 9.2's method)",
+                       what="Lowe and Young indices with a weight period other than the price reference period; "
+                            "price-updated weights", tol="1e-12")
+def test_lowe_and_young_by_hand():
+    # weight period 2001 (b), price reference period 2002 (0): Lowe sum p_t q_b / sum p_0 q_b, Young sum s_b p_t / p_0
+    lowe = price_index(P_ANNUAL, Q_ANNUAL, formula="lowe", weight_period=2001, base=2002)
+    assert lowe.tolist() == pytest.approx([100 * 20 / 22.5, 100, 100 * 25 / 22.5], abs=1e-12)  # q_b = 10, 5
+    young = price_index(P_ANNUAL, Q_ANNUAL, formula="young", weight_period=2001, base=2002)
+    shares = np.array([10, 10]) / 20  # b's expenditure shares
+    assert young.tolist() == pytest.approx([100 * (shares @ [1 / 1.2, 2 / 2.1]), 100, 100 * (shares @ [1.5 / 1.2, 2 / 2.1])],
+                                           abs=1e-12)
+    # with the weight period as the base, both are Laspeyres
+    las = price_index(P_ANNUAL, Q_ANNUAL, formula="laspeyres")
+    for f in ("lowe", "young"):
+        assert price_index(P_ANNUAL, Q_ANNUAL, formula=f, weight_period=2001).tolist() == pytest.approx(las.tolist(), abs=1e-12)
+    # Lowe is Young with b's shares price-updated to 0 (the CPI Manual's Table 9.2)
+    updated = price_update_weights(V_ANNUAL.iloc[0], P_ANNUAL, 2001, 2002)
+    assert updated["factor"].tolist() == pytest.approx([1.2, 1.05], abs=1e-12)
+    assert updated["updated"].tolist() == pytest.approx([12, 10.5], abs=1e-12)
+    assert updated["share"].tolist() == pytest.approx([100 * 12 / 22.5, 100 * 10.5 / 22.5], abs=1e-12)
+    relatives = P_ANNUAL / P_ANNUAL.iloc[1]
+    assert (relatives @ updated["share"]).tolist() == pytest.approx(lowe.tolist(), abs=1e-12)
+    # only the weight period needs quantities; spans: quantities summed over the weight period, prices averaged over the base
+    sparse = Q_ANNUAL.copy()
+    sparse.iloc[1:] = np.nan
+    assert price_index(P_ANNUAL, sparse, formula="lowe", weight_period=2001, base=2002).tolist() == pytest.approx(lowe.tolist())
+    span = price_index(P_ANNUAL, Q_ANNUAL, formula="lowe", weight_period="2001:2002", base="2002:2003")
+    q_b = Q_ANNUAL.iloc[:2].sum().to_numpy()
+    p_0 = P_ANNUAL.iloc[1:].mean().to_numpy()
+    assert span.tolist() == pytest.approx((100 * P_ANNUAL.to_numpy() @ q_b / (p_0 @ q_b)).tolist(), abs=1e-12)
+
+
+def test_lowe_and_young_refuse_what_they_are_not():
+    with pytest.raises(SpecificationError, match="needs the weight_period"):
+        price_index(P_ANNUAL, Q_ANNUAL, formula="lowe")
+    with pytest.raises(SpecificationError, match="not chained"):
+        price_index(P_ANNUAL, Q_ANNUAL, formula="young", weight_period=2001, chained=True)
+    with pytest.raises(SpecificationError, match="price index"):
+        quantity_index(P_ANNUAL, Q_ANNUAL, formula="lowe")
+    with pytest.raises(SpecificationError, match="for the Lowe and Young"):
+        price_index(P_ANNUAL, Q_ANNUAL, formula="laspeyres", weight_period=2001)
+    gap = Q_ANNUAL.copy()
+    gap.iloc[0, 0] = np.nan
+    with pytest.raises(DataError, match="weight period"):
+        price_index(P_ANNUAL, gap, formula="lowe", weight_period=2001)
+    with pytest.raises(SpecificationError, match="no prices for c"):
+        price_update_weights({"a": 1.0, "c": 2.0}, P_ANNUAL, 2001, 2002)
+
+
+# -- contributions to the change on a year before ----------------------------------------------------------------------
+
+
+def _monthly(n=40, seed=3):
+    rng = np.random.default_rng(seed)
+    months = pd.period_range("2015-01", periods=n, freq="M")
+    q = pd.DataFrame(np.exp(rng.normal(0, 0.04, (n, 3)).cumsum(axis=0)) * [10, 20, 5], index=months, columns=list("xyz"))
+    p = pd.DataFrame(np.exp(rng.normal(0.004, 0.02, (n, 3)).cumsum(axis=0)), index=months, columns=list("xyz"))
+    return q, p
+
+
+def test_year_on_year_contributions_add_up():
+    q, p = _quarterly()
+    qm, pm = _monthly()
+    for quantities, prices, n in ((q, p, 4), (qm, pm, 12)):
+        for method in CONTRIBUTION_METHODS:
+            got = contributions_to_growth(quantities=quantities, prices=prices, method=method, change="year")
+            parts = got.drop(columns="total")
+            ok = got["total"].notna()
+            assert ok.sum() >= len(got) - 2 * n, method
+            assert np.abs(parts[ok].sum(axis=1) - got["total"][ok]).max() < 1e-12, (method, n)
+            assert got.attrs["change"] == "year"
+        # the totals are the aggregates' own changes on a year before
+        fisher = quantity_index(prices, quantities, formula="fisher", chained=True).to_numpy()
+        got = contributions_to_growth(quantities=quantities, prices=prices, method="fisher", change="year")["total"]
+        assert np.allclose(got.iloc[n:], 100 * (fisher[n:] / fisher[:-n] - 1), rtol=1e-12)
+        vol = chain_link(quantities=quantities, prices=prices)["total"].to_numpy()
+        got = contributions_to_growth(quantities=quantities, prices=prices, method="annual-overlap", change="year")["total"]
+        ok = got.iloc[n:].notna().to_numpy()
+        assert np.allclose(got.iloc[n:][ok], (100 * (vol[n:] / vol[:-n] - 1))[ok], rtol=1e-12)
+    # annual data: the change on a year before is the change on the period before
+    for method in CONTRIBUTION_METHODS:
+        a = contributions_to_growth(V_ANNUAL, P_ANNUAL, method=method, change="year")
+        b = contributions_to_growth(V_ANNUAL, P_ANNUAL, method=method)
+        pd.testing.assert_frame_equal(a, b, check_exact=False, rtol=1e-12, atol=1e-12)
+    with pytest.raises(SpecificationError, match="change is period"):
+        contributions_to_growth(V_ANNUAL, P_ANNUAL, change="quarter")
+
+
+@pytest.mark.reference("contributions_to_growth", ref="hand calculation of the IMF QNA Manual 2017 (ch. 8, paragraph "
+                       "8.88, equation 31) year-on-year contributions, and of chained Fisher period contributions "
+                       "cumulated over a year", what="contributions to the change on the same quarter a year before",
+                       tol="1e-12")
+def test_year_on_year_contributions_by_hand():
+    q, p = _quarterly()
+    # the annual overlap: equation (31) from the chain-linked components x, the total z, their annual sums X, Z and
+    # the annual chain deflators D = V / X (D_x / D_z per component), written out
+    cl = chain_link(quantities=q, prices=p, reference=2001)
+    v = p * q
+    years = q.index.year
+    full = years <= 2003
+    X = cl[full].groupby(years[full]).sum()
+    V = v[full].groupby(years[full]).sum()
+    rel = {y: (V.loc[y] / X.loc[y, ["a", "b"]]) / (V.loc[y].sum() / X.loc[y, "total"]) for y in (2001, 2002, 2003)}
+    got = contributions_to_growth(quantities=q, prices=p, method="annual-overlap", change="year")
+    for t in range(4, 14):
+        y = years[t]
+        then = rel.get(y - 2, rel[y - 1])
+        for item in ("a", "b"):
+            share = cl[item].iloc[t - 4] / cl["total"].iloc[t - 4] - X.loc[y - 1, item] / X.loc[y - 1, "total"]
+            hand = 100 * ((cl[item].iloc[t] - cl[item].iloc[t - 4]) / cl["total"].iloc[t - 4] * rel[y - 1][item]
+                          + share * (rel[y - 1][item] - then[item]))
+            assert got[item].iloc[t] == pytest.approx(hand, abs=1e-12), (t, item)
+    # Fisher: the four quarters' contributions, each weighted by the index at its start relative to a year before
+    period = contributions_to_growth(quantities=q, prices=p, method="fisher")
+    level = quantity_index(p, q, formula="fisher", chained=True).to_numpy()
+    got = contributions_to_growth(quantities=q, prices=p, method="fisher", change="year")
+    for t in (4, 9, 13):
+        weights = level[t - 4:t] / level[t - 4]
+        for item in ("a", "b"):
+            assert got[item].iloc[t] == pytest.approx(weights @ period[item].to_numpy()[t - 3:t + 1], abs=1e-12)
+
+
+@pytest.mark.reference("contributions_to_growth", ref="hand calculation from the IMF QNA Manual 2017, Example 8.9 (p. 197): "
+                       "equation (31) applied to its printed chain volumes and annual chain deflators",
+                       what="contributions to the change on a year before, 2013Q1 and 2012Q3",
+                       tol="0.01 (the example's figures are printed to two decimals)")
+def test_year_on_year_contributions_against_the_qna_manuals_example():
+    from test_qna_manual_examples import _chain_inputs
+
+    prices, quantities = _chain_inputs()
+    got = contributions_to_growth(quantities=quantities, prices=prices, method="annual-overlap", change="year")
+
+    def eq31(x_now, x_then, z_then, dx1, dz1, dx2, dz2, x_year, z_year):
+        return 100 * ((x_now - x_then) / z_then * dx1 / dz1 + (x_then / z_then - x_year / z_year) * (dx1 / dz1 - dx2 / dz2))
+
+    # 2013Q1 on 2012Q1: x 214.16 and 165.59 (A), 171.38 and 213.61 (B), z 379.38; 2012's deflators 104.40 (A), 96.86
+    # (B), 100.25 (total), 2011's 102.63, 98.50, 100.26; 2012's chain volumes 727.02 (A), 794.42 (B), 1,524.71
+    a = eq31(214.16, 165.59, 379.38, 104.40, 100.25, 102.63, 100.26, 727.02, 1524.71)
+    b = eq31(171.38, 213.61, 379.38, 96.86, 100.25, 98.50, 100.26, 794.42, 1524.71)
+    assert got.loc["2013Q1", "A"] == pytest.approx(a, abs=0.01) and got.loc["2013Q1", "B"] == pytest.approx(b, abs=0.01)
+    assert a + b == pytest.approx(100 * (388.62 / 379.38 - 1), abs=0.01)
+    # 2012Q3 on 2011Q3: 2011's deflators against 2010's (all 100, the first year at its own prices)
+    a = eq31(182.23, 162.52, 377.42, 102.63, 100.26, 100.0, 100.0, 643.07, 1510.98)
+    assert got.loc["2012Q3", "A"] == pytest.approx(a, abs=0.01)
+
+
+# -- metadata on the results ---------------------------------------------------------------------------------------------
+
+
+def test_formulas_describe_the_series_they_make():
+    from pymetrix.metadata import Measure, Prices
+
+    data, _, _ = _accounts()
+    data = data.with_info("a", units="USD bn", scale=9).with_info("p_b", base_period="2002")
+    d = data.derive(pa="rebase(p_a, 2002)", ra="deflate(a, pa)", rb="deflate(a, p_a, \"2002Q1\", 1)",
+                    sp="splice(p_b, pa, 2001)", fw="splice(p_b, pa, \"forward\")", dfl="implicit_deflator(a, ra)",
+                    plain="p_a * 2")
+    v = d.variables
+    assert (v["pa"].base_period, v["pa"].measure, v["pa"].extra["index"]) == (
+        "2002", Measure.INDEX, {"operation": "rebase", "reference_value": 100.0})
+    assert (v["ra"].prices, v["ra"].base_period, v["ra"].units, v["ra"].scale) == (Prices.CONSTANT, "2002", "USD bn", 9)
+    assert (v["rb"].base_period, v["rb"].extra["index"]["reference_value"]) == ("2002Q1", 1.0)
+    assert v["sp"].base_period == "2002" and v["sp"].extra["index"] == {"operation": "splice", "at": "2001",
+                                                                        "method": "ratio", "backcast": True}
+    assert v["fw"].base_period == "2002"  # going forward: the old series' (p_b's) base
+    assert (v["dfl"].measure, v["dfl"].base_period) == (Measure.INDEX, "2002")
+    assert v["plain"].base_period is None and "index" not in v["plain"].extra
+    # with_series too (values fixed), and the numbers are those of the functions
+    w = data.with_series(real="deflate(a, p_a, 2002)")
+    assert w.variables["real"].prices == Prices.CONSTANT and w.variables["real"].base_period == "2002"
+    assert w["real"].tolist() == pytest.approx(deflate(data["a"], data["p_a"], 2002).tolist())
+    assert d["dfl"].tolist() == pytest.approx(implicit_deflator(data["a"], d["ra"]).tolist())
+
+
+def test_dataset_functions_describe_their_series():
+    from pymetrix.metadata import Measure, Prices
+
+    data, _, _ = _accounts()
+    data = data.with_info("a", units="USD bn").with_info("b", units="USD bn")
+    d = with_index(data, "pi", "p_a p_b", values="a b", formula="young", weight_period=2001, base="2002Q4", value=1)
+    assert (d.variables["pi"].base_period, d.variables["pi"].measure) == ("2002Q4", Measure.INDEX)
+    assert d.variables["pi"].extra["index"] == {"operation": "price_index", "formula": "young", "chained": False,
+                                                "reference_value": 1.0, "weight_period": "2001"}
+    assert with_index(data, "qi", "p_a p_b", values="a b", kind="quantity").variables["qi"].base_period == "2001Q1"
+    d = with_chain_linked(data, "vol", "a b", "p_a p_b", method="one-quarter-overlap", reference=2002, components=True)
+    for name in ("vol", "vol_a", "vol_discrepancy"):
+        v = d.variables[name]
+        assert (v.prices, v.base_period, v.units) == (Prices.CHAINED, "2002", "USD bn")
+        assert v.extra["index"]["method"] == "one-period-overlap" and v.extra["index"]["reference"] == 2002
+    fiscal = with_chain_linked(data, "fy", "a b", "p_a p_b", reference=2003, year_start=4)
+    assert fiscal.variables["fy"].base_period == "2002/03" and fiscal.variables["fy"].extra["index"]["year_start"] == 4
+    g = with_contributions(data, "g", "a b", "p_a p_b", change="year")
+    assert (g.variables["g"].units, g.variables["g_a"].units) == ("percent", "percentage points")
+    assert g.variables["g_a"].extra["index"] == {"operation": "contributions", "method": "fisher", "change": "year"}
+    # a panel: each entity's own base, recorded when they agree
+    panel = _panel()
+    assert with_chain_linked(panel, "vol", "a b", "p_a p_b", reference=2003).variables["vol"].base_period == "2003"
+    assert with_chain_linked(panel, "vol", "a b", "p_a p_b").variables["vol"].base_period is None  # it starts in 2002
+
+
+def test_metadata_survives_save_reload_and_replay(tmp_path):
+    from pymetrix.commands import IndexNumbers, Session, load_project, save_project
+    from pymetrix.metadata import Prices, Variable
+
+    data, q, p = _accounts()
+    s = Session()
+    s.objects["data"] = data
+    s.run(IndexNumbers("pa20", "rebase", series="p_a", base="2002"))
+    s.run(IndexNumbers("real_a", "deflate", series="a", price="p_a", base="2002Q1"))
+    s.run(IndexNumbers("defl", "implicit-deflator", series="a", real="real_a"))
+    s.run(IndexNumbers("lowe", "index", values="a, b", prices="p_a, p_b", formula="lowe", weight_period="2001",
+                       base="2002Q4"))
+    s.run(IndexNumbers("vol", "chain-link", values="a, b", prices="p_a, p_b", reference="2002"))
+    s.run(IndexNumbers("g", "contributions", values="a, b", prices="p_a, p_b", contribution_method="annual-overlap",
+                       change="year"))
+    after = s["data"]
+    assert after.variables["defl"].base_period == "2002Q1" and after.variables["real_a"].prices == Prices.CONSTANT
+    assert after["lowe"].tolist() == pytest.approx(
+        price_index(p, values=p * q, formula="lowe", weight_period=2001, base="2002Q4").tolist())
+    assert after["g"].tolist() == pytest.approx(
+        contributions_to_growth(p * q, p, method="annual-overlap", change="year")["total"].tolist(), nan_ok=True)
+    described = {n: after.variables[n] for n in ("pa20", "real_a", "defl", "lowe", "vol", "vol_discrepancy", "g", "g_a")}
+    for v in described.values():
+        assert Variable.from_dict(v.to_dict()) == v
+    script = s.script()
+    assert "implicit_deflator(a, real_a)" in script and "weight_period=2001" in script and "change='year'" in script
+    ns = {"data": data}
+    exec(script, ns)  # noqa: S102 - the session's own script
+    for name, v in described.items():
+        assert ns["data"].variables[name] == v, name
+    reopened = load_project(save_project(s, tmp_path / "described.pymx"))
+    for name, v in described.items():
+        got = reopened["data"].variables[name]
+        assert (got.base_period, got.prices, got.measure, got.units, dict(got.extra)) == (
+            v.base_period, v.prices, v.measure, v.units, dict(v.extra)), name
+
+
+def test_the_one_quarter_overlap_is_the_one_period_overlap():
+    from pymetrix.commands.registry import upgrade
+
+    q, p = _quarterly()
+    old = chain_link(quantities=q, prices=p, method="one-quarter-overlap")
+    new = chain_link(quantities=q, prices=p, method="one-period-overlap")
+    pd.testing.assert_frame_equal(old, new)
+    assert old.attrs["method"] == "one-period-overlap"
+    qm, pm = _monthly()
+    monthly = chain_link(quantities=qm, prices=pm, method="one-period-overlap")
+    assert monthly.attrs["link_period"] == "December"
+    # a dialog step saved with the earlier name opens with the new one
+    fields = upgrade("pymetrix:index_numbers", 1, {"series_name": "vol", "operation": "chain-link", "values": "a, b",
+                                                   "prices": "p_a, p_b", "linking": "one-quarter-overlap"})
+    assert fields["linking"] == "one-period-overlap"
+    # steps without the new fields write what they wrote before
+    from pymetrix.commands import IndexNumbers
+
+    code = IndexNumbers("g", "contributions", values="a, b", prices="p_a, p_b").to_code()
+    assert "change" not in code
+    code = IndexNumbers("pi", "index", values="a, b", prices="p_a, p_b", formula="laspeyres").to_code()
+    assert "weight_period" not in code

@@ -525,14 +525,15 @@ silently turns a gap into a "no".
 
 ### Index numbers: rebasing, splicing, deflating and chain-linking
 
-Three formula functions work in any derived series (**Data → Transform → Index numbers…** writes them for you):
+Four formula functions work in any derived series (**Data → Transform → Index numbers…** writes them for you):
 
 - `rebase(cpi, 2020)` is 100 on average over 2020 (its quarters or months averaged); `rebase(cpi, "2020Q1", 1)` is 1
   in one quarter, `rebase(cpi, "2019:2021")` 100 over a span;
 - `splice(old, new)` joins a discontinued series and its replacement at the first period both have, the old series'
   growth carried back on the new level by the ratio of the two there; `splice(old, new, "2015", "difference",
   "forward")` links by the difference over 2015 and carries the new series forward on the old level;
-- `deflate(nominal, price, 2020)` is the series in 2020 prices, `nominal * 100 / rebase(price, 2020)`.
+- `deflate(nominal, price, 2020)` is the series in 2020 prices, `nominal * 100 / rebase(price, 2020)`;
+- `implicit_deflator(nominal, real)` is the price index a series and its volume imply, `100 * nominal / real`.
 
 ```python
 data = data.derive(cpi20="rebase(cpi, 2020)", cpi_long="splice(cpi_old, cpi20)", real_c="deflate(c, pc, 2020)")
@@ -540,7 +541,20 @@ data = data.derive(cpi20="rebase(cpi, 2020)", cpi_long="splice(cpi_old, cpi20)",
 
 They use the whole series (its average over the base), so they cannot be lagged inside a formula or used in a model:
 make the series, then use `cpi20[-1]`. The same functions work on pandas series, with `link_factor(old, new)` for
-the factor a splice used and `implicit_deflator(nominal, real)` for the price index a pair of series imply.
+the factor a splice used.
+
+The series they make describe themselves (`data.variables[name]`, saved with the project and kept when the steps
+replay):
+
+| Series | `base_period` | `prices` | Also |
+| --- | --- | --- | --- |
+| `rebase(cpi, 2020)` | `"2020"` | the input's | `measure` index; the value at the base in `extra["index"]` |
+| `splice(old, new)` | the kept series' | the kept series' | its units; the overlap and method in `extra["index"]` |
+| `deflate(c, pc, 2020)` | `"2020"` (without a base: the price index's own) | constant | `c`'s units |
+| `implicit_deflator(c, c_real)` | `c_real`'s | | `measure` index |
+| `with_index` | the base (the first period by default) | | `measure` index; the formula and weight period in `extra["index"]` |
+| `with_chain_linked` | the reference year (`"2020/21"` for a year from April) | chained | the components' units; the method in `extra["index"]` |
+| `with_contributions` | | | units percent and percentage points |
 
 From a series per item or component (prices with quantities, or with current-price values):
 
@@ -550,21 +564,40 @@ from pymetrix import chain_link, contributions_to_growth, price_index, quantity_
 p = price_index(prices, quantities, formula="fisher", chained=True)       # or laspeyres, paasche, tornqvist
 cl = chain_link(values, prices, method="annual-overlap", reference=2020)  # components, total, discrepancy
 pp = contributions_to_growth(values, prices, method="fisher")             # percentage points, adding up exactly
+yy = contributions_to_growth(values, prices, method="annual-overlap", change="year")  # to the change on a year before
+```
+
+**Lowe and Young.** A consumer price index is weighted by a household budget survey's year, the weight reference
+period b, and compared with a later price reference period 0. `formula="lowe"` keeps b's quantities,
+`sum p_t q_b / sum p_0 q_b`; `formula="young"` keeps b's expenditure shares, `sum s_b p_t / p_0` (*Consumer Price
+Index Manual* 2020, paragraphs 9.53-9.58). Only the weight period needs quantities or values.
+`price_update_weights` price-updates b's weights to 0 as the Manual's Table 9.2 does; the Young index with them is
+the Lowe index:
+
+```python
+cpi = price_index(prices, values=spending, formula="lowe", weight_period=2015, base="2017-12")
+w = price_update_weights(shares_2015, prices, 2015, "2017-12")   # weight, factor, updated, share (adds up to 100)
 ```
 
 `chain_link` follows the IMF *Quarterly National Accounts Manual* (2017, chapter 8): each component at the previous
 year's average prices, linked by the annual overlap (the quarters add up to the annual chain-linked volume), the
-one-quarter overlap or the over-the-year technique, and scaled so the reference year's sum is its current-price value.
+one-period overlap (`"one-period-overlap"`: the Manual's one-quarter overlap at the fourth quarter, or a one-month
+overlap at December for monthly data; `"one-quarter-overlap"` still works) or the over-the-year technique, and
+scaled so the reference year's sum is its current-price value.
 Values at previous-year prices can be given instead of prices (`previous_year_prices=`, annual overlap only).
 Chain-linked components do not add up to the chain-linked total, except in the reference year and, for the annual
 overlap, the year after; the `discrepancy` column shows the gap. `contributions_to_growth` gives the BEA's additive
-contributions for a chained Fisher aggregate and the QNA Manual's for the annual-overlap volume. On a dataset,
+contributions for a chained Fisher aggregate and the QNA Manual's for the annual-overlap volume. With
+`change="year"` they add up to the change on the same period a year before (the four-quarter or 12-month change):
+for the annual-overlap volume by the QNA Manual's equation (31) (paragraph 8.88), for the chained Fisher and
+Laspeyres indices as the year's period contributions, each weighted by the aggregate's level at its start relative to
+a year before. On a dataset,
 `with_index`, `with_chain_linked` and `with_contributions` add the results as series, as the dialog does; on a panel,
 each entity is indexed or chain-linked on its own, to its own base and reference year (an error with one entity's
 data names it).
 
 **Fiscal years.** `year_start=` links quarterly or monthly data on years that start in another month: `4` (or
-`"april"`) for April-March, `7` for July-June. The three techniques then use those years (the one-quarter overlap
+`"april"`) for April-March, `7` for July-June. The three techniques then use those years (the one-period overlap
 links at the January-March quarter, or at March for monthly data), and the reference year is one of them, named as
 pandas names a `Y-MAR` year, by the calendar year it ends in:
 

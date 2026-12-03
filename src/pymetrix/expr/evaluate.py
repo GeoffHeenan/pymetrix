@@ -161,7 +161,8 @@ def _eval(node: Expr, resolve: Resolver, params: Mapping[str, float]) -> Any:
 
 
 def _series_op(node: Call, resolve: Resolver, params: Mapping[str, float]) -> pd.Series:
-    """rebase, splice and deflate (pymetrix.indexnumbers) on whole series, within each entity of a panel."""
+    """rebase, splice, deflate and implicit_deflator (pymetrix.indexnumbers) on whole series, within each entity of a
+    panel."""
     from .. import indexnumbers
 
     k = SERIES_OP_INPUTS[node.fn]

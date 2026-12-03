@@ -1563,11 +1563,12 @@
   "wild_dist": "rademacher",
   "zeros": ""
  },
- "command pymetrix:index_numbers (schema 1)": {
+ "command pymetrix:index_numbers (schema 2)": {
   "at": "",
   "backcast": true,
   "base": "",
   "chained": false,
+  "change": "period",
   "components": false,
   "contribution_method": "fisher",
   "data": "data",
@@ -1589,6 +1590,7 @@
   "splice_method": "ratio",
   "value": 100.0,
   "values": "",
+  "weight_period": "",
   "year_start": "january"
  },
  "command pymetrix:instrument_tests (schema 1)": {

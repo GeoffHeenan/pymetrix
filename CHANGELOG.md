@@ -51,6 +51,17 @@
   reshapes it column by column, so above rank 1 each relation's standard errors were another cell's (and could be a
   deterministic term's). The summary now shows `params`' standard errors, checked against the formula by hand.
   Coefficients, alpha's standard errors and every result at rank 1 are unchanged.
+- **Annual-overlap contributions to growth in the first quarter (or month) of a year follow the QNA Manual's
+  equation (30).** `contributions_to_growth(method="annual-overlap")` (and `with_contributions`, and the Index numbers
+  dialog) split the change across the year boundary as the change from the fourth quarter to the previous year's
+  average at the prices of the year before plus the change from that average to the first quarter, which adds up but
+  is not the Manual's split, though the docs said it was. They now use the IMF QNA Manual 2017's equation (30)
+  (chapter 8, paragraph 8.87): the change weighted by the component's annual chain deflator relative to the total's,
+  plus an adjustment for the change in that relative deflator between the two years before, the same form as its
+  equation (31) for year-on-year contributions. First-quarter contributions move by up to about 0.1 percentage point
+  per component (on the Manual's Example 8.9, 2013q1's A from 2.09 to 2.08, as printed); they still add up to the
+  total's growth exactly, and the total, the other quarters, the year after the first and annual data are unchanged.
+  Checked against Example 8.9 (`tests/test_qna_manual_examples.py`) and the equations by hand.
 
 ### Nowcasting
 
@@ -152,6 +163,32 @@
   as the formula functions do), where they asked for one entity first; a problem with one entity's data is reported
   with the entity named. Checked by hand calculation on an April-March quarterly example (1e-12) and a July-June
   monthly one, and against running each entity alone.
+- **Index numbers describe the series they make.** `rebase(x, 2020)` gives its series `Variable.base_period`
+  `"2020"` and `measure` index (the value at the base in `extra["index"]`); `splice` keeps the description of the
+  series whose level it keeps; `deflate(c, pc, 2020)` gives constant prices (`Prices.CONSTANT`) of its base (without
+  one, of the price index's own base) in `c`'s units; the new formula function `implicit_deflator(nominal, real)`
+  (what the dialog now writes for an implicit deflator) gives an index on the volume's base. `with_chain_linked`
+  gives chained prices (`Prices.CHAINED`), the reference year as `base_period` (`"2020/21"` for a year from April)
+  and the method, `year_start` and link period in `extra["index"]`; `with_index` the index's base, formula and
+  weight period; `with_contributions` units of percent and percentage points. The description is saved with the
+  project and made again when the steps replay; the numbers are unchanged.
+- **Lowe and Young price indices.** `price_index(..., formula="lowe" | "young", weight_period=2015,
+  base="2017-12")`: the weight reference period's quantities (Lowe) or expenditure shares (Young) against the price
+  reference period, as a CPI is compiled; only the weight period needs quantities or values.
+  `price_update_weights(weights, prices, weight_period, base)` price-updates the weights from the one to the other.
+  The dialog has both formulas and a Weight period field. Checked by hand and against the Consumer Price Index
+  Manual 2020, Table 9.2 (p. 204, price-updated weights) and Table 9.4 (p. 207, the Young and Lowe indices of the
+  two groups it prints in full), within half the last printed digit plus the printed inputs' rounding; a misprint in
+  Table 9.2 (corned beef's update factor) is noted in the fixture.
+- **Contributions to the change on a year before.** `contributions_to_growth(..., change="year")` (and
+  `with_contributions`, and the dialog under Advanced): contributions to the four-quarter or 12-month change that
+  add up to it exactly (to 1e-12). For the annual-overlap chain-linked volume, the QNA Manual's equation (31)
+  (2017, chapter 8, paragraph 8.88); for chained Fisher and Laspeyres indices, the period contributions of the
+  year's periods weighted by the aggregate's level at their start relative to a year before. Checked by hand and
+  against the Manual's Example 8.9 figures.
+- **`one-period-overlap`** is the name of the one-quarter overlap, which links monthly data at December (a one-month
+  overlap) as well as quarterly data at the fourth quarter; `"one-quarter-overlap"` still works, and dialog steps
+  saved with it open with the new name.
 - **`bootstrap=` on panel VAR responses and historical decompositions, and on a VAR's conditional forecasts.**
   `FittedPanelVAR.irf(..., bootstrap="pairs")` and `.historical_decomposition(..., bootstrap="pairs")` resample whole
   entities and estimate the panel VAR again on each draw (with its own residual covariance), through the common engine

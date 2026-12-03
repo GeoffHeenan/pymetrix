@@ -38,7 +38,7 @@
   "pymetrix:descriptive_statistics": 1,
   "pymetrix:disaggregate": 1,
   "pymetrix:reconcile": 1,
-  "pymetrix:index_numbers": 1,
+  "pymetrix:index_numbers": 2,
   "pymetrix:drop_series": 1,
   "pymetrix:edit_data": 1,
   "pymetrix:enter_matrix": 1,

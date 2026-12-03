@@ -5,13 +5,18 @@ tests/fixtures/reference/imf_qna_2017.json with the chapter, page and example ea
   with the fourth year extrapolated (``TemporalDisaggregation(method="denton")``);
 - Example 8.6 (chapter 8, pp. 187-188): annual-overlap chain-linking of two components and their total, quarterly and
   annual (``chain_link(method="annual-overlap")``); and Example 8.7 (p. 190), the same data linked with the
-  one-quarter overlap (``method="one-quarter-overlap"``).
+  one-quarter overlap (``method="one-period-overlap"``, earlier ``"one-quarter-overlap"``);
+- Example 8.9 (chapter 8, p. 197): contributions to percent change of the annual-overlap chain-linked volume,
+  quarterly and annual (``contributions_to_growth(method="annual-overlap")``; equations 29 and 30, p. 196).
 
 Every printed figure is compared within half its last printed digit (0.05 for one decimal, 0.005 for two). The
 chain-linking inputs are Example 8.2's (p. 175): current prices and elementary price indices, from which Example 8.6's
 values at previous year's prices (printed to one decimal, and checked here as a transcription check) are derived.
 Linking the printed one-decimal values instead gives figures up to 0.15 away from the printed ones: the manual
-computed its tables from the unrounded values.
+computed its tables from the unrounded values. The one exception is Example 8.9's second component, B: the table is
+made additive at two decimals (in every row, B is printed as the printed sum less the printed A), so B carries two
+roundings and is compared within a whole last digit (0.01); 2012q3's B is -2.1575 by equation (29) even from the
+table's own two-decimal inputs, printed -2.15 = 0.52 - 2.67.
 """
 
 from __future__ import annotations
@@ -23,7 +28,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pymetrix import Dataset, TemporalDisaggregation, chain_link
+from pymetrix import (
+    Dataset,
+    TemporalDisaggregation,
+    chain_link,
+    contributions_to_growth,
+)
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "reference" / "imf_qna_2017.json").read_text(encoding="utf-8"))
 
@@ -32,10 +42,11 @@ def _half_digit(decimals: int) -> float:
     return 0.5 * 10.0 ** -decimals
 
 
-def _close(got, printed, decimals: int, what: str) -> None:
+def _close(got, printed, decimals: int, what: str, digits: float = 0.5) -> None:
+    """``got`` within ``digits`` of the last printed digit of ``printed`` (half of it by default)."""
     got, printed = np.asarray(got, dtype=float), np.asarray(printed, dtype=float)
     worst = np.abs(got - printed)
-    assert worst.max() <= _half_digit(decimals) + 1e-9, \
+    assert worst.max() <= 2 * digits * _half_digit(decimals) + 1e-9, \
         f"{what}: off by {worst.max():.4f} at {int(worst.argmax())} (printed {printed[worst.argmax()]}, got {got[worst.argmax()]:.4f})"
 
 
@@ -120,7 +131,33 @@ def test_chain_link_reproduces_examples_8_6_and_8_7():
         _close(annual[name] / base[name] * 100, ao["annual"]["chain_indices"][name], 2, f"{name}: annual chain indices")
     _close(-annual["discrepancy"], ao["annual"]["discrepancies"], 1, "annual discrepancies")
     # Example 8.7: the one-quarter overlap, which needs the quarters at their own year's average prices
-    _check_linked(chain_link(quantities=quantities, prices=prices, method="one-quarter-overlap", reference=2010), qo, base)
+    _check_linked(chain_link(quantities=quantities, prices=prices, method="one-period-overlap", reference=2010), qo, base)
+
+
+@pytest.mark.reference("contributions_to_growth", ref="published (IMF QNA Manual 2017, Example 8.9: contributions to "
+                       "percent change of the annual-overlap chain-linked volume, equations 29 and 30)",
+                       what="contributions of A and B and the total's percent change, quarterly and annual",
+                       tol="half the last printed digit (0.005); B, printed as the sum less A, a whole digit (0.01)")
+def test_contributions_reproduce_example_8_9():
+    ex = FIXTURE["contributions"]
+    digits = ex["decimals"]
+    prices, quantities = _chain_inputs()
+    got = contributions_to_growth(quantities=quantities, prices=prices, method="annual-overlap").loc[ex["first_quarter"]:]
+    printed = ex["quarterly"]
+    # B is printed as the printed sum less the printed A (the table adds up at two decimals): two roundings, a whole digit
+    for name, slack in (("A", 0.5), ("B", 1.0), ("total", 0.5)):
+        _close(got[name], printed[name], digits, f"{name}: quarterly contributions (column {5 if name == 'total' else 4})", slack)
+    _close(got[["A", "B"]].sum(axis=1), printed["sum"], digits, "sum of the quarterly contributions (column 4)")
+    # annual data, linked annually: equation (29) for the year
+    values = prices * quantities
+    at_previous = pd.DataFrame({n: quantities[n] * _annual_average(prices, quantities, n, lag=1) for n in ("A", "B")})
+    years = pd.period_range("2010", periods=4, freq="Y")
+    annual = contributions_to_growth(values.groupby(values.index.year).sum().set_axis(years),
+                                     previous_year_prices=at_previous.groupby(at_previous.index.year).sum(min_count=4).set_axis(years),
+                                     method="annual-overlap").iloc[1:]
+    for name, slack in (("A", 0.5), ("B", 1.0), ("total", 0.5)):
+        _close(annual[name], ex["annual"][name], digits, f"{name}: annual contributions", slack)
+    _close(annual[["A", "B"]].sum(axis=1), ex["annual"]["sum"], digits, "sum of the annual contributions")
 
 
 def _annual_average(prices: pd.DataFrame, quantities: pd.DataFrame, name: str, lag: int) -> pd.Series:
