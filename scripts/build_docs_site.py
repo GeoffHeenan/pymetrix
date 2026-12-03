@@ -100,7 +100,7 @@ HELP_GROUPS: list[tuple[str, tuple[str, ...]]] = [
     ("Forecasting and nowcasting", ("forecast-workflow", "nowcasting", "nowcasting-models", "nowcast-evaluation",
                                     "real-time-data", "component-bridges", "midas", "surveillance-heatmaps",
                                     "early-warning-signals")),
-    ("Models and their solution", ("model-solution", "forward-looking-models", "dynare-files", "perturbation",
+    ("Models and their solution", ("model-solution", "qpm", "forward-looking-models", "dynare-files", "perturbation",
                                    "global-sensitivity", "likelihood-gradient", "particle-smoother")),
 ]
 
