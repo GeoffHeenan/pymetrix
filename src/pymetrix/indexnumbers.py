@@ -48,12 +48,13 @@ and its volume at the previous year's prices W_i(y, q) = q_i(y, q) pbar_i(y - 1)
 For a set S of components (the aggregate, or one component), with V_S(y) its annual value at current prices:
 
     annual overlap      CL(y, q) = W_S(y, q) L(y),   L(y) = CL_A(y - 1) / V_S(y - 1),   CL_A(y) = sum_q CL(y, q)
-    one-quarter overlap CL(y, q) = W_S(y, q) CL(y - 1, 4) / X_S(y - 1, 4)
+    one-period overlap  CL(y, q) = W_S(y, q) CL(y - 1, 4) / X_S(y - 1, 4)
     over the year       CL(y, q) = W_S(y, q) CL(y - 1, q) / X_S(y - 1, q)
 
-where X_S(y, q) = sum_i q_i(y, q) pbar_i(y) is a quarter at its own year's average prices (the one-quarter overlap
-links at the last period of the year, Q4 or December). The annual overlap keeps the quarters adding up to the annual
-chain-linked Laspeyres volume; the other two keep the quarter-to-quarter (or year-on-year) growth across the link.
+where X_S(y, q) = sum_i q_i(y, q) pbar_i(y) is a quarter at its own year's average prices (the one-period overlap,
+``one-period-overlap``, links at the last period of the year: Q4, the QNA Manual's one-quarter overlap, or December,
+a one-month overlap; ``one-quarter-overlap``, its earlier name, still works). The annual overlap keeps the quarters
+adding up to the annual chain-linked Laspeyres volume; the other two keep the quarter-to-quarter (or year-on-year) growth across the link.
 Every series is then scaled so its annual sum in the ``reference`` year equals the current-price value of that year.
 With current-price values and values at previous-year prices (``previous_year_prices``, the form national accounts
 are often kept in), W is given; only the annual overlap is then possible, and the first year's quarters follow its
@@ -99,16 +100,20 @@ if TYPE_CHECKING:
 
 __all__ = ["CHAIN_METHODS", "CONTRIBUTION_METHODS", "FORMULAS", "SPLICE_METHODS", "base_periods", "chain_link",
            "contributions_to_growth", "deflate", "fisher_contributions", "implicit_deflator", "link_factor",
-           "price_index", "quantity_index", "rebase", "splice", "with_chain_linked", "with_contributions", "with_index"]
+           "price_index", "price_update_weights", "quantity_index", "rebase", "splice", "with_chain_linked",
+           "with_contributions", "with_index"]
 
-FORMULAS = ("laspeyres", "paasche", "fisher", "tornqvist")
-CHAIN_METHODS = ("annual-overlap", "one-quarter-overlap", "over-the-year")
+FORMULAS = ("laspeyres", "paasche", "fisher", "tornqvist", "lowe", "young")
+CHAIN_METHODS = ("annual-overlap", "one-period-overlap", "over-the-year")
+CHAIN_ALIASES = {"one-quarter-overlap": "one-period-overlap"}  # the earlier name, so saved steps and scripts replay
 CONTRIBUTION_METHODS = ("fisher", "annual-overlap", "laspeyres")
+CHANGES = ("period", "year")
 SPLICE_METHODS = ("ratio", "difference")
 
-Formula = Literal["laspeyres", "paasche", "fisher", "tornqvist"]
-ChainMethod = Literal["annual-overlap", "one-quarter-overlap", "over-the-year"]
+Formula = Literal["laspeyres", "paasche", "fisher", "tornqvist", "lowe", "young"]
+ChainMethod = Literal["annual-overlap", "one-period-overlap", "over-the-year"]
 ContributionMethod = Literal["fisher", "annual-overlap", "laspeyres"]
+Change = Literal["period", "year"]
 SpliceMethod = Literal["ratio", "difference"]
 
 
@@ -371,19 +376,56 @@ def _bilateral(p0: np.ndarray, q0: np.ndarray, p1: np.ndarray, q1: np.ndarray, f
         return paa if formula == "paasche" else np.sqrt(las * paa)
 
 
+def _fixed_basket(P: np.ndarray, Q: np.ndarray, index: pd.Index, formula: str, reference: Any,
+                  weight_period: Any) -> np.ndarray:
+    """A Lowe or Young price index of each period on the price reference period ``reference``, weighted by the
+    quantities (Lowe) or expenditure shares (Young) of ``weight_period``; the prices of a span are its average."""
+    weights = base_periods(index, weight_period)
+    Pb, Qb = P[weights], Q[weights]
+    if np.isnan(Pb).any() or np.isnan(Qb).any():
+        raise DataError(f"a price, quantity or value is missing in the weight period {weight_period!r}")
+    prices = base_periods(index, reference)
+    if np.isnan(P[prices]).any():
+        raise DataError(f"a price is missing in the price reference period {reference!r}")
+    p0 = P[prices].mean(axis=0)
+    with np.errstate(all="ignore"):
+        if formula == "lowe":  # sum p_t q_b / sum p_0 q_b
+            qb = Qb.sum(axis=0)
+            return (P * qb).sum(axis=1) / float((p0 * qb).sum())
+        vb = (Pb * Qb).sum(axis=0)  # each item's expenditure in the weight period
+        return (P / p0 * (vb / vb.sum())).sum(axis=1)  # Young: sum s_b p_t / p_0
+
+
 def _index(prices: Any, quantities: Any, values: Any, formula: str, chained: bool, base: Any, value: float,
-           kind: str) -> pd.Series:
+           kind: str, weight_period: Any = None) -> pd.Series:
     if formula not in FORMULAS:
         raise SpecificationError(f"formula is one of {', '.join(FORMULAS)}, not {formula!r}")
+    basket = formula in ("lowe", "young")
+    blank = weight_period is None or (isinstance(weight_period, str) and not weight_period.strip())
+    if basket and kind == "quantity":
+        raise SpecificationError(f"a {formula.title()} index is a price index: use price_index")
+    if basket and chained:
+        raise SpecificationError(f"a {formula.title()} index compares each period with the price reference period (base), "
+                                 "not chained")
+    if basket and blank:
+        raise SpecificationError(f"a {formula.title()} index needs the weight_period: the period whose "
+                                 f"{'quantities' if formula == 'lowe' else 'expenditure shares'} weight it")
+    if not basket and not blank:
+        raise SpecificationError("weight_period is for the Lowe and Young indices; Laspeyres, Paasche, Fisher and Törnqvist "
+                                 "are weighted by the base and current periods")
     p, q = _prices_quantities(prices, quantities, values)
     if kind == "quantity":
         p, q = q, p
     P, Q = p.to_numpy(), q.to_numpy()
-    rows = np.isnan(P).any(axis=1) | np.isnan(Q).any(axis=1)
-    P, Q = np.where(rows[:, None], np.nan, P), np.where(rows[:, None], np.nan, Q)
     reference = base if base is not None else str(p.index[0]) if len(p.index) else None
     if reference is None:
         raise DataError("no periods to index")
+    if basket:
+        level = _fixed_basket(P, Q, p.index, formula, reference, weight_period)
+        level = np.where(np.isnan(P).any(axis=1), np.nan, level)
+        return rebase(pd.Series(level, index=p.index, name=f"{formula} {kind} index"), reference, value)
+    rows = np.isnan(P).any(axis=1) | np.isnan(Q).any(axis=1)
+    P, Q = np.where(rows[:, None], np.nan, P), np.where(rows[:, None], np.nan, Q)
     if chained:
         links = np.ones(len(P))
         links[1:] = _bilateral(P[:-1], Q[:-1], P[1:], Q[1:], formula)
@@ -400,12 +442,19 @@ def _index(prices: Any, quantities: Any, values: Any, formula: str, chained: boo
 
 
 def price_index(prices: pd.DataFrame, quantities: pd.DataFrame | None = None, *, values: pd.DataFrame | None = None,
-                formula: Formula = "fisher", chained: bool = False, base: Any = None, value: float = 100.0) -> pd.Series:
+                formula: Formula = "fisher", chained: bool = False, base: Any = None, value: float = 100.0,
+                weight_period: Any = None) -> pd.Series:
     """A price index of the items in the columns of ``prices`` (rows: periods), weighted by their ``quantities`` (or
     ``values``; columns matched by position): ``formula`` Laspeyres, Paasche, Fisher or Törnqvist, each period on the
     base (fixed-base) or ``chained`` period to period; ``value`` on average over ``base`` (the first period by
-    default; a span as base uses each item's unit value and average quantity over it as the reference)."""
-    return _index(prices, quantities, values, formula, chained, base, value, "price")
+    default; a span as base uses each item's unit value and average quantity over it as the reference).
+
+    ``formula="lowe"`` or ``"young"`` weights by a ``weight_period`` b other than the price reference period 0
+    (``base``): Lowe keeps b's quantities, ``sum p_t q_b / sum p_0 q_b`` (b's expenditure shares price-updated to 0,
+    as ``price_update_weights`` does); Young keeps b's expenditure shares, ``sum s_b p_t / p_0`` (ILO et al.,
+    Consumer Price Index Manual 2020, paragraphs 9.53-9.58). Only the weight period needs quantities or values; the
+    prices of a span (as base) are averaged."""
+    return _index(prices, quantities, values, formula, chained, base, value, "price", weight_period)
 
 
 def quantity_index(prices: pd.DataFrame, quantities: pd.DataFrame | None = None, *, values: pd.DataFrame | None = None,
@@ -413,6 +462,32 @@ def quantity_index(prices: pd.DataFrame, quantities: pd.DataFrame | None = None,
     """A quantity (volume) index of the items, as ``price_index`` with the roles of prices and quantities swapped:
     Laspeyres weights the quantities by the base period's prices, Paasche by the current period's."""
     return _index(prices, quantities, values, formula, chained, base, value, "quantity")
+
+
+def price_update_weights(weights: Any, prices: pd.DataFrame, weight_period: Any, base: Any,
+                         total: float = 100.0) -> pd.DataFrame:
+    """Expenditure weights of the weight period b price-updated to the price reference period 0, as the Consumer
+    Price Index Manual (2020, Table 9.2, p. 204) does: each item's ``weights`` (b's expenditure or its share; a
+    Series or mapping by item) times its update factor, its price (or price index) averaged over ``base`` divided by
+    its average over ``weight_period``, then normalised to add up to ``total``. The Young index with these weights is
+    the Lowe index with b's (``price_index(formula="lowe")``). Columns: ``weight``, ``factor``, ``updated`` (weight
+    times factor) and ``share`` (normalised); a row per item."""
+    w = weights.astype(float) if isinstance(weights, pd.Series) else pd.Series(dict(weights), dtype=float)
+    p = _frame(prices, "prices")
+    missing = [str(k) for k in w.index if k not in p.columns]
+    if missing:
+        raise SpecificationError(f"no prices for {', '.join(missing)}: the prices' columns are named as the weights")
+    p = p[list(w.index)]
+    pb = p[base_periods(p.index, weight_period)]
+    p0 = p[base_periods(p.index, base)]
+    if pb.isna().any().any() or p0.isna().any().any():
+        raise DataError("a price is missing in the weight period or the price reference period")
+    factor = p0.mean() / pb.mean()
+    updated = w * factor
+    if not np.isfinite(updated.to_numpy()).all() or float(updated.sum()) == 0:
+        raise DataError("the updated weights add up to zero or are not finite")
+    share = updated / float(updated.sum()) * float(total)
+    return pd.DataFrame({"weight": w, "factor": factor, "updated": updated, "share": share})
 
 
 # -- chain-linking ----------------------------------------------------------------------------------------------------
@@ -534,7 +609,7 @@ class _Volumes:
             if y == y0:
                 out[i] = W[i]
                 continue
-            if method == "one-quarter-overlap":
+            if method == "one-period-overlap":
                 prev = np.flatnonzero(self.years == y - 1)
                 j = prev[-1] if len(prev) == self.n else None
             else:  # over the year: the same period of the year before
@@ -589,10 +664,18 @@ def _named(vol: _Volumes) -> str:
 
 def _year_attrs(vol: _Volumes, **more: Any) -> dict[str, Any]:
     """What a chain-linked result records about its years: the first month (``year_start``), the period the
-    one-quarter (one-month) overlap links at, and the complete years."""
+    one-period overlap (one quarter or one month) links at, and the complete years."""
     last = (vol.start - 2) % 12 + 1  # the month before the year starts: the year's last month
     period = MONTHS[last - 1].title() if vol.n == 12 else f"the quarter ending in {MONTHS[last - 1].title()}" if vol.n == 4 else "the year"
     return {**more, "year_start": vol.start, "link_period": period, "years": (vol.complete[0], vol.complete[-1])}
+
+
+def _chain_method(method: str) -> str:
+    """The chain-linking method by its name, the earlier ``one-quarter-overlap`` taken as ``one-period-overlap``."""
+    method = CHAIN_ALIASES.get(method, method)
+    if method not in CHAIN_METHODS:
+        raise SpecificationError(f"method is one of {', '.join(CHAIN_METHODS)}, not {method!r}")
+    return method
 
 
 def chain_link(values: pd.DataFrame | None = None, prices: pd.DataFrame | None = None, *, quantities: pd.DataFrame | None = None,
@@ -602,16 +685,17 @@ def chain_link(values: pd.DataFrame | None = None, prices: pd.DataFrame | None =
     current-price ``values`` and ``prices`` (a price index or deflator; or ``quantities`` and ``prices``; or ``values``
     and ``previous_year_prices``, its values at the previous year's average prices, which the first year may lack:
     its quarters are then spread as its current-price values). ``method``: ``annual-overlap``,
-    ``one-quarter-overlap`` or ``over-the-year`` (the same for annual data). ``reference``: the year whose annual sum
+    ``one-period-overlap`` (the one-quarter overlap of quarterly data, a one-month overlap of monthly data; its
+    earlier name ``one-quarter-overlap`` still works) or ``over-the-year`` (the same for annual data). ``reference``:
+    the year whose annual sum
     equals its current-price value (the first complete year by default). ``year_start``: the first month of the
     year the links use, for quarterly and monthly data (4 or ``"april"`` for an April-March fiscal year; January by
     default); the years are then named by the calendar year they end in (2021 is April 2020 to March 2021, as
     pandas' ``Y-MAR``), and ``reference`` is such a year (2021, ``"2020/21"``, or a period in it). Columns: each
     component, ``total``, and ``discrepancy`` (total less the sum of the components: chain-linked volumes do not add
-    up); ``attrs`` records the method, the reference year, ``year_start`` and the period the one-quarter overlap
+    up); ``attrs`` records the method, the reference year, ``year_start`` and the period the one-period overlap
     links at."""
-    if method not in CHAIN_METHODS:
-        raise SpecificationError(f"method is one of {', '.join(CHAIN_METHODS)}, not {method!r}")
+    method = _chain_method(method)
     vol = _Volumes(values, prices, quantities, previous_year_prices, year_start)
     if {"total", "discrepancy"} & set(vol.names):
         raise SpecificationError("a component is named total or discrepancy: rename it")
@@ -648,18 +732,30 @@ def fisher_contributions(levels: Any, quantity_relatives: Any, price_relatives: 
 
 def contributions_to_growth(values: pd.DataFrame | None = None, prices: pd.DataFrame | None = None, *,
                             quantities: pd.DataFrame | None = None, previous_year_prices: pd.DataFrame | None = None,
-                            method: ContributionMethod = "fisher", year_start: int | str | None = None) -> pd.DataFrame:
-    """Each component's contribution, in percentage points, to the period-on-period percentage change of a chained
-    aggregate (``total``), adding up to it exactly: ``fisher`` (a Fisher index chained period to period, the BEA's
+                            method: ContributionMethod = "fisher", year_start: int | str | None = None,
+                            change: Change = "period") -> pd.DataFrame:
+    """Each component's contribution, in percentage points, to the percentage change of a chained aggregate
+    (``total``), adding up to it exactly: ``fisher`` (a Fisher index chained period to period, the BEA's
     contributions), ``annual-overlap`` (the annual-overlap chain-linked Laspeyres volume of ``chain_link``) or
-    ``laspeyres`` (a Laspeyres index chained period to period). Inputs, and ``year_start`` (the annual overlap's
-    years), as ``chain_link``'s."""
+    ``laspeyres`` (a Laspeyres index chained period to period). ``change``: ``period``, the change on the period
+    before; ``year``, the change on the same period a year before (the four-quarter or 12-month change; for annual
+    data the two are the same). Inputs, and ``year_start`` (the annual overlap's years), as ``chain_link``'s.
+
+    The year-on-year contributions to the annual-overlap volume are the QNA Manual's (IMF 2017, chapter 8, paragraph
+    8.88, equation 31): the change at the previous year's annual chain deflators, plus an adjustment for the change
+    in the component's relative deflator between the two years before (none in the year after the first, whose
+    relative deflators are taken as unchanged). For the chained Fisher and Laspeyres indices they are the
+    period-on-period contributions of the year's periods, each weighted by the aggregate's level at the start of its
+    period relative to a year before, which add up because the changes do: Q(t) / Q(t - n) - 1 is
+    sum_k (Q(k - 1) / Q(t - n)) (Q(k) / Q(k - 1) - 1) over the n periods k of the year to t."""
     if method not in CONTRIBUTION_METHODS:
         raise SpecificationError(f"method is one of {', '.join(CONTRIBUTION_METHODS)}, not {method!r}")
+    if change not in CHANGES:
+        raise SpecificationError(f"change is period (on the period before) or year (on a year before), not {change!r}")
     if method == "annual-overlap":
         vol = _Volumes(values, prices, quantities, previous_year_prices, year_start)
-        out = _annual_overlap_contributions(vol)
-        out.attrs.update(_year_attrs(vol, method=method))
+        out = _annual_overlap_contributions(vol) if change == "period" else _annual_overlap_year_on_year(vol)
+        out.attrs.update(_year_attrs(vol, method=method, change=change))
         return out
     if _month(year_start) != 1:
         raise SpecificationError(f"year_start is for the annual-overlap contributions; {method} contributions are period to "
@@ -682,7 +778,49 @@ def contributions_to_growth(values: pd.DataFrame | None = None, prices: pd.DataF
         else:
             parts = v0 * (r - 1.0) / v0.sum()
             out[t, :-1], out[t, -1] = 100.0 * parts, 100.0 * parts.sum()
-    return pd.DataFrame(out, index=p.index, columns=[*names, "total"])
+    if change == "year":
+        out = _cumulated(out, _years(p.index)[1])
+    frame = pd.DataFrame(out, index=p.index, columns=[*names, "total"])
+    frame.attrs.update(method=method, change=change)
+    return frame
+
+
+def _cumulated(period: np.ndarray, n: int) -> np.ndarray:
+    """Contributions to the change over n periods from those to each period's change (percentage points; the last
+    column the total): sum_k (I(k - 1) / I(t - n)) C(k) over the n periods k to t, with I the chained level."""
+    growth = period[:, -1] / 100.0
+    out = np.full_like(period, np.nan)
+    for t in range(n, len(period)):
+        steps = growth[t - n + 1:t + 1]
+        if np.isnan(period[t - n + 1:t + 1]).any():
+            continue
+        level = np.concatenate([[1.0], np.cumprod(1.0 + steps)[:-1]])  # I(k - 1) / I(t - n)
+        out[t] = level @ period[t - n + 1:t + 1]
+    return out
+
+
+def _annual_overlap_year_on_year(vol: _Volumes) -> pd.DataFrame:
+    """Contributions to the change on the same period of the year before of the annual-overlap chain-linked volume:
+    the QNA Manual's equation (31), from each component's chain-linked volume x and the aggregate's z (unscaled: the
+    formula is the same at any reference year), their annual sums X and Z and annual chain deflators D = V / X."""
+    names = list(range(len(vol.names)))
+    z, _ = vol.chained(names, "annual-overlap")
+    x = np.column_stack([vol.chained([k], "annual-overlap")[0] for k in names])
+    X, Z, VA = vol.annual(x), vol.annual(z[:, None]), vol.annual(vol.V)
+    with np.errstate(all="ignore"):
+        relative = {y: (VA[y] / X[y]) / (VA[y].sum() / float(Z[y][0])) for y in X}  # DX(y) / DZ(y), per component
+    n = vol.n
+    out = np.full((len(z), len(names) + 1), np.nan)
+    for t in range(n, len(z)):
+        y, before = int(vol.years[t]), t - n
+        if int(vol.years[before]) != y - 1 or y - 1 not in relative or not np.isfinite(z[before]) or not np.isfinite(z[t]):
+            continue
+        now = relative[y - 1]
+        then = relative.get(y - 2, now)  # the year after the first: no change in relative deflators to adjust for
+        share = x[before] / z[before] - X[y - 1] / float(Z[y - 1][0])
+        out[t, :-1] = 100.0 * ((x[t] - x[before]) / z[before] * now + share * (now - then))
+        out[t, -1] = 100.0 * (z[t] / z[before] - 1.0)
+    return pd.DataFrame(out, index=vol.index, columns=[*vol.names, "total"])
 
 
 def _annual_overlap_contributions(vol: _Volumes) -> pd.DataFrame:
@@ -756,30 +894,96 @@ def _by_entity(data: Dataset, compute: Callable[..., dict[str, pd.Series]],
     return {k: pd.Series(v, index=index) for k, v in out.items()}
 
 
-def _added(data: Dataset, series: dict[str, pd.Series]) -> Dataset:
+def _added(data: Dataset, series: dict[str, pd.Series], described: dict[str, dict[str, Any]] | None = None) -> Dataset:
     for name in series:
         if not str(name).isidentifier():
             raise SpecificationError(f"{name!r} is not a valid series name")
-    return data.with_series(**series)
+    out = data.with_series(**series)
+    return _described(out, described or {})
+
+
+def _described(data: Dataset, described: dict[str, dict[str, Any]]) -> Dataset:
+    """``data`` with the series named in ``described`` given those ``Variable`` fields (``extra`` merged into theirs)."""
+    from dataclasses import replace
+
+    from .data import Dataset
+
+    if not described:
+        return data
+    variables = dict(data.variables)
+    for name, fields in described.items():
+        old = variables[name]
+        fields = dict(fields)
+        if "extra" in fields:
+            fields["extra"] = {**old.extra, **fields["extra"]}
+        variables[name] = replace(old, **fields)
+    return Dataset(data.frame, data.axes, variables, data.flags, data.meta)
+
+
+def _base_text(base: Any) -> str | None:
+    """A base, overlap or weight period as the metadata records it: ``"2020"``, ``"2020Q1"``, ``"2019:2021"``."""
+    if base is None or (isinstance(base, str) and not base.strip()):
+        return None
+    if isinstance(base, (tuple, list)):
+        return ":".join(str(_base_text(b)) for b in base)
+    if isinstance(base, float) and base.is_integer():
+        base = int(base)
+    return str(base).strip()
+
+
+def _one(found: Sequence[Any]) -> Any:
+    """The value each entity of a panel gave, if they all gave the same one (None otherwise, or if none did)."""
+    values = {repr(v): v for v in found}
+    return next(iter(values.values())) if len(values) == 1 else None
+
+
+def _year_name(year: int | None, start: int) -> str | None:
+    """A chain-linking year as the metadata records it: ``"2020"``, or ``"2020/21"`` when years start in another month."""
+    if year is None:
+        return None
+    return str(year) if start == 1 else f"{year - 1}/{str(year)[2:]}"
+
+
+def _common_units(data: Dataset, names: Sequence[str]) -> dict[str, Any]:
+    """The units and scale of the named series, when they all share them (a chain-linked volume keeps its components')."""
+    found = {(data.variables[n].units, data.variables[n].scale) for n in names if n in data.variables}
+    if len(found) == 1:
+        units, scale = found.pop()
+        return {"units": units, "scale": scale} if units else {}
+    return {}
 
 
 @api("pymetrix:with_index")
 def with_index(data: Dataset, name: str, prices: str | Sequence[str], quantities: str | Sequence[str] = (), *,
                values: str | Sequence[str] = (), kind: Literal["price", "quantity"] = "price", formula: Formula = "fisher",
-               chained: bool = False, base: Any = None, value: float = 100.0) -> Dataset:
+               chained: bool = False, base: Any = None, value: float = 100.0, weight_period: Any = None) -> Dataset:
     """``data`` with a price (or quantity, ``kind``) index ``name`` of the items whose prices and quantities (or
     values) are series of ``data``: ``price_index`` or ``quantity_index`` on those series (in a panel, each entity's
-    own, on its own base: the first period it has by default)."""
+    own, on its own base: the first period it has by default). ``weight_period``: the Lowe and Young indices' (a
+    price index). The new series records its base (``Variable.base_period``: the index reference period), and in
+    ``extra["index"]`` the formula, the value at the base and the weight period."""
+    from .metadata import Measure
+
     if not _names(prices):
         raise SpecificationError("give the items' price series")
     if kind not in ("price", "quantity"):
         raise SpecificationError(f"kind is price or quantity, not {kind!r}")
-    fn: Callable[..., pd.Series] = price_index if kind == "price" else quantity_index
+    if kind == "quantity" and weight_period is not None:
+        raise SpecificationError("weight_period is for a Lowe or Young price index")
+    bases: list[Any] = []
 
     def compute(p: pd.DataFrame, q: pd.DataFrame | None, v: pd.DataFrame | None) -> dict[str, pd.Series]:
-        return {name: fn(p, q, values=v, formula=formula, chained=chained, base=base, value=value)}
+        options = {"weight_period": weight_period} if weight_period is not None else {}
+        fn: Callable[..., pd.Series] = price_index if kind == "price" else quantity_index
+        out = fn(p, q, values=v, formula=formula, chained=chained, base=base, value=value, **options)
+        bases.append(_base_text(base) if base is not None else str(out.index[0]) if len(out) else None)
+        return {name: out}
 
-    return _added(data, _by_entity(data, compute, prices, quantities, values))
+    out = _by_entity(data, compute, prices, quantities, values)
+    about = {"operation": f"{kind}_index", "formula": formula, "chained": bool(chained), "reference_value": float(value)}
+    if weight_period is not None:
+        about["weight_period"] = _base_text(weight_period)
+    return _added(data, out, {name: {"measure": Measure.INDEX, "base_period": _one(bases), "extra": {"index": about}}})
 
 
 @api("pymetrix:with_chain_linked")
@@ -792,33 +996,53 @@ def with_chain_linked(data: Dataset, name: str, values: str | Sequence[str], pri
     component's chain-linked volume ``{name}_{component}``. ``values`` names the current-price series (or, with
     ``quantities``, is left empty). ``year_start``: the first month of the years linked on (``chain_link``). In a
     panel, each entity is chain-linked on its own, to its own reference year (the first complete year it has by
-    default)."""
+    default). The new series are at chained prices (``Variable.prices``), with the reference year as their
+    ``base_period`` (``"2020/21"`` for a year from April) and the method, ``year_start`` and the period linked at in
+    ``extra["index"]``; they keep the current-price series' units when those all share them."""
+    from .metadata import Prices
+
+    method = _chain_method(method)
+    found: list[dict[str, Any]] = []
 
     def compute(v: Any, p: Any, q: Any, w: Any) -> dict[str, pd.Series]:
         frame = chain_link(v, p, quantities=q, previous_year_prices=w, method=method, reference=reference, year_start=year_start)
+        found.append(frame.attrs)
         out = {name: frame["total"], f"{name}_discrepancy": frame["discrepancy"]}
         if components:
             out.update({f"{name}_{c}": frame[c] for c in frame.columns if c not in ("total", "discrepancy")})
         return out
 
-    return _added(data, _by_entity(data, compute, values, prices, quantities, previous_year_prices))
+    out = _by_entity(data, compute, values, prices, quantities, previous_year_prices)
+    start = _month(year_start)
+    year = _one([a["reference"] for a in found])
+    about = {"operation": "chain_link", "method": method, "reference": year, "year_start": start,
+             "link_period": _one([a["link_period"] for a in found])}
+    fields = {"prices": Prices.CHAINED, "base_period": _year_name(year, start), "extra": {"index": about},
+              **_common_units(data, _names(values))}
+    return _added(data, out, {n: fields for n in out})
 
 
 @api("pymetrix:with_contributions")
 def with_contributions(data: Dataset, name: str, values: str | Sequence[str], prices: str | Sequence[str] = (), *,
                        quantities: str | Sequence[str] = (), previous_year_prices: str | Sequence[str] = (),
-                       method: ContributionMethod = "fisher", year_start: int | str | None = None) -> Dataset:
+                       method: ContributionMethod = "fisher", year_start: int | str | None = None,
+                       change: Change = "period") -> Dataset:
     """``data`` with the aggregate's percentage change ``name`` and each component's contribution to it, in
-    percentage points, ``{name}_{component}`` (``contributions_to_growth``; ``year_start`` for the annual overlap).
-    In a panel, each entity's own."""
+    percentage points, ``{name}_{component}`` (``contributions_to_growth``; ``year_start`` for the annual overlap;
+    ``change="year"`` for the change on a year before). In a panel, each entity's own. The series record their units
+    (percent, percentage points) and the method and change in ``extra["index"]``."""
+    from .metadata import Measure
 
     def compute(v: Any, p: Any, q: Any, w: Any) -> dict[str, pd.Series]:
-        frame = contributions_to_growth(v, p, quantities=q, previous_year_prices=w, method=method, year_start=year_start)
+        frame = contributions_to_growth(v, p, quantities=q, previous_year_prices=w, method=method, year_start=year_start,
+                                        change=change)
         out = {name: frame["total"]}
         out.update({f"{name}_{c}": frame[c] for c in frame.columns if c != "total"})
         return out
 
-    return _added(data, _by_entity(data, compute, values, prices, quantities, previous_year_prices))
+    out = _by_entity(data, compute, values, prices, quantities, previous_year_prices)
+    about = {"extra": {"index": {"operation": "contributions", "method": method, "change": change}}, "measure": Measure.RATE}
+    return _added(data, out, {n: {**about, "units": "percent" if n == name else "percentage points"} for n in out})
 
 
 # -- formula functions ------------------------------------------------------------------------------------------------
@@ -827,9 +1051,89 @@ WORDS = {"ratio": ("method", "ratio"), "difference": ("method", "difference"), "
          "forward": ("backcast", False)}
 
 
+def formula_metadata(expr: str, variables: Any) -> dict[str, Any]:
+    """The description of a series made by the formula ``expr`` when it is an index-number operation, as ``Variable``
+    fields (``Dataset.with_series`` and ``derive`` give them to the series): ``rebase(x, base[, value])`` is an index
+    (``Measure.INDEX``) with ``base_period`` the base, keeping x's ``prices``; ``splice(old, new, ...)`` keeps the
+    description of the series whose level it keeps (new, or old going forward); ``deflate(nominal, price[, base])``
+    is at constant prices (``Prices.CONSTANT``) of the base (else of the price index's own base), in nominal's
+    units; ``implicit_deflator(nominal, real[, value])`` is an index with real's base. ``extra["index"]`` records the
+    operation and its options (the value at the base, the overlap). Any other formula: no fields. ``variables``: the
+    dataset's ``Variable`` of each series, by name."""
+    from .expr import parse_expression
+    from .expr.nodes import Call, ExpressionError
+
+    if not str(expr).lstrip("( ").startswith(("rebase", "splice", "deflate", "implicit_deflator")):
+        return {}  # most formulas: not parsed again
+    try:
+        node = parse_expression(expr)
+    except ExpressionError:
+        return {}
+    if not isinstance(node, Call) or node.fn not in ("rebase", "splice", "deflate", "implicit_deflator"):
+        return {}
+    return _call_metadata(node, variables)
+
+
+def _argument(node: Any) -> Any:
+    """A constant argument of a series operation: a number, or text in quotes."""
+    from .expr.nodes import Num, Text
+
+    return node.id if isinstance(node, Text) else node.value if isinstance(node, Num) else None
+
+
+def _input_metadata(node: Any, variables: Any) -> dict[str, Any]:
+    """What is known of a series argument: its ``Variable``'s description, or that of the operation that makes it."""
+    from .expr.nodes import Call, Name
+
+    if isinstance(node, Name) and node.lag == 0 and node.id in variables:
+        v = variables[node.id]
+        return {"base_period": v.base_period, "prices": v.prices, "units": v.units, "scale": v.scale, "measure": v.measure}
+    if isinstance(node, Call) and node.fn in ("rebase", "splice", "deflate", "implicit_deflator"):
+        return _call_metadata(node, variables)
+    return {}
+
+
+def _call_metadata(node: Any, variables: Any) -> dict[str, Any]:
+    from .expr.nodes import SERIES_OP_INPUTS, Name
+    from .metadata import Measure, Prices
+
+    k = SERIES_OP_INPUTS[node.fn]
+    inputs = [_input_metadata(a, variables) for a in node.args[:k]]
+    constants = [_argument(a) for a in node.args[k:]]
+    if node.fn == "rebase":
+        value = float(constants[1]) if len(constants) > 1 else 100.0
+        out: dict[str, Any] = {"measure": Measure.INDEX, "base_period": _base_text(constants[0])}
+        if inputs[0].get("prices") not in (None, Prices.NONE):
+            out["prices"] = inputs[0]["prices"]
+        about: dict[str, Any] = {"operation": "rebase", "reference_value": value}
+    elif node.fn == "splice":
+        options: dict[str, Any] = {"at": None, "method": "ratio", "backcast": True}
+        for c in constants:
+            word = WORDS.get(str(c).strip().lower())
+            if word:
+                options[word[0]] = word[1]
+            else:
+                options["at"] = _base_text(c)
+        out = {k: v for k, v in inputs[1 if options["backcast"] else 0].items() if v not in (None, "")}
+        about = {"operation": "splice", **options}
+    elif node.fn == "deflate":
+        value = float(constants[1]) if len(constants) > 1 else 100.0
+        base = _base_text(constants[0]) if constants else inputs[1].get("base_period")
+        out = {k: v for k, v in inputs[0].items() if k in ("units", "scale", "measure") and v not in (None, "")}
+        out.update(prices=Prices.CONSTANT, base_period=base)
+        about = {"operation": "deflate", "reference_value": value}
+        if isinstance(node.args[1], Name):
+            about["price"] = node.args[1].id
+    else:  # implicit_deflator
+        value = float(constants[0]) if constants else 100.0
+        out = {"measure": Measure.INDEX, "base_period": inputs[1].get("base_period")}
+        about = {"operation": "implicit_deflator", "reference_value": value}
+    return {**out, "extra": {"index": about}}
+
+
 def series_call(fn: str, series: Sequence[pd.Series], constants: Sequence[Any], time: str | None = None) -> pd.Series:
-    """The formula functions ``rebase(x, base[, value])``, ``splice(old, new[, at][, "difference"][, "forward"])`` and
-    ``deflate(nominal, price[, base[, value]])`` on series (within each entity of a panel, along the time axis
+    """The formula functions ``rebase(x, base[, value])``, ``splice(old, new[, at][, "difference"][, "forward"])``,
+    ``deflate(nominal, price[, base[, value]])`` and ``implicit_deflator(nominal, real[, value])`` on series (within each entity of a panel, along the time axis
     ``time``); ``constants`` are the arguments after the series (dates as text, numbers)."""
 
     def one(parts: Sequence[pd.Series]) -> pd.Series:
@@ -838,6 +1142,8 @@ def series_call(fn: str, series: Sequence[pd.Series], constants: Sequence[Any], 
         if fn == "deflate":
             base = constants[0] if constants else None
             return deflate(parts[0], parts[1], base, *(float(c) for c in constants[1:]))
+        if fn == "implicit_deflator":
+            return implicit_deflator(parts[0], parts[1], *(float(c) for c in constants))
         options: dict[str, Any] = {}
         for c in constants:
             word = WORDS.get(str(c).strip().lower())

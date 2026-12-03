@@ -5,7 +5,7 @@ tests/fixtures/reference/imf_qna_2017.json with the chapter, page and example ea
   with the fourth year extrapolated (``TemporalDisaggregation(method="denton")``);
 - Example 8.6 (chapter 8, pp. 187-188): annual-overlap chain-linking of two components and their total, quarterly and
   annual (``chain_link(method="annual-overlap")``); and Example 8.7 (p. 190), the same data linked with the
-  one-quarter overlap (``method="one-quarter-overlap"``).
+  one-quarter overlap (``method="one-period-overlap"``).
 
 Every printed figure is compared within half its last printed digit (0.05 for one decimal, 0.005 for two). The
 chain-linking inputs are Example 8.2's (p. 175): current prices and elementary price indices, from which Example 8.6's
@@ -120,7 +120,7 @@ def test_chain_link_reproduces_examples_8_6_and_8_7():
         _close(annual[name] / base[name] * 100, ao["annual"]["chain_indices"][name], 2, f"{name}: annual chain indices")
     _close(-annual["discrepancy"], ao["annual"]["discrepancies"], 1, "annual discrepancies")
     # Example 8.7: the one-quarter overlap, which needs the quarters at their own year's average prices
-    _check_linked(chain_link(quantities=quantities, prices=prices, method="one-quarter-overlap", reference=2010), qo, base)
+    _check_linked(chain_link(quantities=quantities, prices=prices, method="one-period-overlap", reference=2010), qo, base)
 
 
 def _annual_average(prices: pd.DataFrame, quantities: pd.DataFrame, name: str, lag: int) -> pd.Series:

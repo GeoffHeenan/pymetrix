@@ -1,0 +1,90 @@
+{
+  "name": "Consumer Price Index Manual 2020: chapter 9 worked examples (price-updating weights, Young and Lowe indices)",
+  "source": {
+    "document": "ILO, IMF, OECD, UNECE, Eurostat and World Bank, Consumer Price Index Manual: Concepts and Methods",
+    "edition": "2020",
+    "publisher": "International Monetary Fund, Washington DC (2020)",
+    "url": "https://www.ilo.org/wcmsp5/groups/public/---dgreports/---stat/documents/publication/wcms_761444.pdf",
+    "note": "Transcribed by hand from chapter 9, 'Updating CPI Weights and Linking New to Previous CPI Series', as printed. The tables show two of the division's groups in full (Bread & Cereals, 01.1.1, and Meat, 01.1.2) and elide the rest ('...'); only those two groups and their items are transcribed. The division's total of updated weights (Table 9.2, column G, 206.883) is printed and used to normalise. Not built by make_reference.py."
+  },
+  "price_updating": {
+    "cite": {"chapter": "9", "page": 204, "table": "Table 9.2, Updating Weights for Price Change from Weight Reference Period", "paragraphs": "9.38-9.44"},
+    "columns": "C expenditure share 2015 (weight reference period); D average CPI 2015 (2010 = 100); E CPI December 2017; F update factor E / D; G updated weight F x C; H normalised weight (G / division total x 100)",
+    "division_total_updated": 206.883,
+    "decimals": {"C": 3, "D": 1, "E": 1, "F": 3, "G": 3, "H": 3, "group_G": 2, "group_H": 2},
+    "misprint": "Corned beef (01.1.210): the printed F (2.114) and G (1.832) disagree with the row's own D and E (253.7 / 111.9 = 2.267, so G = 1.963) and with its printed H (0.949 = 1.963 / 206.883 x 100) and the Meat group's G (39.94, which adds up only with 1.963). The test checks this row's H and the group totals, not its F and G.",
+    "groups": {
+      "01.1.1 Bread & Cereals": {
+        "C": 21.419, "G": 40.08, "H": 19.37,
+        "items": [
+          ["01.1.101", "Rice (white)", 1.406, 150.7, 318.1, 2.111, 2.969, 1.435],
+          ["01.1.102", "Rice (Brown)", 3.361, 151.7, 224.6, 1.480, 4.975, 2.405],
+          ["01.1.103", "Flour", 2.578, 134.8, 320.2, 2.375, 6.121, 2.959],
+          ["01.1.104", "Bread", 6.864, 127.2, 222.4, 1.748, 12.006, 5.803],
+          ["01.1.105", "Biscuits (Salted)", 0.813, 113.0, 140.1, 1.240, 1.008, 0.487],
+          ["01.1.106", "Cakes, Pastry, etc.", 1.034, 131.2, 233.7, 1.781, 1.842, 0.891],
+          ["01.1.107", "Chow mein", 1.716, 125.1, 309.8, 2.476, 4.247, 2.053],
+          ["01.1.109", "Macaroni", 1.284, 105.8, 200.3, 1.893, 2.429, 1.174],
+          ["01.1.110", "Oat flakes", 0.450, 100.6, 225.7, 2.244, 1.010, 0.488],
+          ["01.1.111", "Sago", 0.341, 103.5, 222.9, 2.154, 0.735, 0.355],
+          ["01.1.112", "Tennis Rolls", 1.392, 126.0, 219.6, 1.743, 2.426, 1.173],
+          ["01.1.113", "Whole Wheat Bread*", 0.180, 127.2, 222.4, 1.749, 0.315, 0.152]
+        ]
+      },
+      "01.1.2 Meat": {
+        "C": 17.632, "G": 39.94, "H": 19.31,
+        "items": [
+          ["01.1.201", "Stew Beef", 1.940, 110.5, 254.8, 2.306, 4.474, 2.162],
+          ["01.1.205", "Chicken (live)", 1.038, 112.6, 229.7, 2.040, 2.117, 1.023],
+          ["01.1.206", "Chicken (frozen)", 10.202, 110.2, 252.5, 2.291, 23.370, 11.296],
+          ["01.1.207", "Pork Leg", 0.610, 138.8, 483.4, 3.483, 2.123, 1.026],
+          ["01.1.210", "Corned beef*", 0.866, 111.9, 253.7, 2.114, 1.832, 0.949],
+          ["01.1.211", "Duck", 0.217, 107.3, 148.3, 1.382, 0.300, 0.145],
+          ["01.1.212", "Liver", 0.207, 115.4, 198.6, 1.720, 0.356, 0.172],
+          ["01.1.213", "Mutton", 0.271, 106.8, 256.7, 2.404, 0.651, 0.315],
+          ["01.1.214", "Sausages (pork & chicken)", 1.823, 120.3, 233.0, 1.937, 3.531, 1.707],
+          ["01.1.215", "Brisket*", 0.458, 110.5, 254.8, 2.306, 1.056, 0.511]
+        ]
+      }
+    }
+  },
+  "new_price_reference_period": {
+    "cite": {"chapter": "9", "page": 207, "table": "Table 9.4, Updated CPI with a New Price Reference Period", "paragraphs": "9.53-9.59"},
+    "columns": "C expenditure share 2015 (weight reference period); D CPI December 2017 (= 100, the price reference period); E CPI January 2018 with the 2015 shares (Young); F expenditure share price-updated to December 2017 (Table 9.2, column H); G CPI January 2018 with the price-updated shares (Lowe)",
+    "decimals": {"C": 3, "E": 2, "F": 3, "G": 2, "group_E": 2, "group_G": 2},
+    "groups": {
+      "01.1.1 Bread & Cereals": {
+        "E": 101.26, "G": 101.27,
+        "items": [
+          ["01.1.101", 1.406, 101.00, 1.435, 101.00],
+          ["01.1.102", 3.361, 101.50, 2.405, 101.50],
+          ["01.1.103", 2.578, 102.00, 2.959, 102.00],
+          ["01.1.104", 6.864, 101.00, 5.803, 101.00],
+          ["01.1.105", 0.813, 101.50, 0.487, 101.50],
+          ["01.1.106", 1.034, 102.00, 0.891, 102.00],
+          ["01.1.107", 1.716, 101.00, 2.053, 101.00],
+          ["01.1.109", 1.284, 100.50, 1.174, 100.50],
+          ["01.1.110", 0.450, 101.50, 0.488, 101.50],
+          ["01.1.111", 0.341, 101.50, 0.355, 101.50],
+          ["01.1.112", 1.392, 101.00, 1.173, 101.00],
+          ["01.1.113", 0.180, 102.00, 0.152, 102.00]
+        ]
+      },
+      "01.1.2 Meat": {
+        "E": 100.17, "G": 100.16,
+        "items": [
+          ["01.1.201", 1.940, 101.00, 2.162, 101.00],
+          ["01.1.205", 1.038, 101.50, 1.023, 101.50],
+          ["01.1.206", 10.202, 102.00, 11.296, 102.00],
+          ["01.1.207", 0.610, 101.00, 1.026, 101.00],
+          ["01.1.210", 0.866, 70.20, 0.949, 70.20],
+          ["01.1.211", 0.217, 102.00, 0.145, 102.00],
+          ["01.1.212", 0.207, 101.00, 0.172, 101.00],
+          ["01.1.213", 0.271, 100.50, 0.315, 100.50],
+          ["01.1.214", 1.823, 101.50, 1.707, 101.50],
+          ["01.1.215", 0.458, 101.50, 0.511, 101.50]
+        ]
+      }
+    }
+  }
+}

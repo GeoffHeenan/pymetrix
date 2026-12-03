@@ -315,11 +315,12 @@ class _Parser:
 
     def series_op(self, fn: str, args: list[Expr], tok: Token) -> Expr:
         """``rebase(x, base[, value])``, ``splice(old, new[, at][, "difference"][, "forward"])``,
-        ``deflate(nominal, price[, base[, value]])``: the series first, then a base or overlap (a year, or a period or
+        ``deflate(nominal, price[, base[, value]])``, ``implicit_deflator(nominal, real[, value])``: the series first, then a base or overlap (a year, or a period or
         span in quotes) and numbers (a value) or words in quotes (splice's method and direction)."""
         shapes = {"rebase": 'rebase(x, 2020), rebase(x, "2020Q1", 1) or rebase(x, "2019:2021")',
                   "splice": 'splice(old, new), splice(old, new, "2015Q1") or splice(old, new, "2015", "difference", "forward")',
-                  "deflate": 'deflate(nominal, price) or deflate(nominal, price, 2020)'}
+                  "deflate": 'deflate(nominal, price) or deflate(nominal, price, 2020)',
+                  "implicit_deflator": "implicit_deflator(nominal, real) or implicit_deflator(nominal, real, 1)"}
         low, high = SERIES_OPS[fn]
         k = SERIES_OP_INPUTS[fn]
         if not low <= len(args) <= high or any(isinstance(a, Text) for a in args[:k]):
@@ -327,7 +328,7 @@ class _Parser:
         out = list(args[:k])
         for i, a in enumerate(args[k:]):
             a = Num(-a.operand.value) if isinstance(a, Neg) and isinstance(a.operand, Num) else a
-            is_value = fn != "splice" and i == 1
+            is_value = (fn in ("rebase", "deflate") and i == 1) or fn == "implicit_deflator"
             if is_value and not isinstance(a, Num):
                 self.error(f"{fn}(): the value at the base is a number, as in {shapes[fn]}", tok)
             if not is_value:
