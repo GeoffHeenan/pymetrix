@@ -62,6 +62,20 @@
   per component (on the Manual's Example 8.9, 2013q1's A from 2.09 to 2.08, as printed); they still add up to the
   total's growth exactly, and the total, the other quarters, the year after the first and annual data are unchanged.
   Checked against Example 8.9 (`tests/test_qna_manual_examples.py`) and the equations by hand.
+- **Sun and Abraham's event study: the window only limits the event times shown, and the comparison group is the
+  one used.** `staggered_did(method="sun_abraham", window=(first, last))` (and the Staggered DiD dialog's earliest and
+  latest periods shown) dropped the cohort-by-event-time indicators outside the window before estimating, so the
+  periods left out were pooled into the reference period and every estimate changed: on a noise-free panel with a
+  known effect of 1 at adoption, the window -2 to 2 gave -3.375 at adoption, -3.4 two periods before it and an
+  overall ATT of -2.2 instead of 1, 0 and 5.625. The regression now always uses every indicator the data support, and
+  the window is applied to the event table and graph afterwards, as it already was for Callaway and Sant'Anna's;
+  the cohorts' effects and the overall ATT no longer depend on it, and the provenance says it is display only.
+  Results with a window change; those without are unchanged. Sun and Abraham's estimator also accepted
+  `control="notyet"`, recorded it, and compared with the never-treated units (or, with none, the last-treated
+  cohort) all the same. It now refuses `control="notyet"` with a message pointing to Callaway and Sant'Anna's, and
+  the result's `control` and its provenance record the group used: `"never"` or `"last"`. The dialog shows the
+  comparison only for Callaway and Sant'Anna's, and a saved Sun and Abraham step with "not yet treated" replays as
+  before (the setting is not passed on). `tests/test_staggered.py` checks both on the QA fixture.
 
 ### Nowcasting
 
