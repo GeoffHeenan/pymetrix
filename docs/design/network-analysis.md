@@ -24,8 +24,11 @@ The owner decided, on 3 December 2026:
 
 1. **Core, not a plugin** (question 1): connectedness, the `Network` result and the spatial
    extensions go in the core; input-output and systemic-risk work go to plugins (section 6).
+2. **Defaults** (question 2): generalised decomposition, rows normalised, `periods=10`, not corrected.
+3. **The forgetting-factor TVP-VAR** (question 3): added, as `TVPVAR(method="forgetting")`.
+4. **networkx** (question 4): an optional extra, `[network]`, in `[all]` and `[dev]`.
 
-The other questions in section 11 are still open.
+Questions 5 to 7 in section 11 are still open.
 
 ## The question
 
@@ -467,13 +470,13 @@ Phases 1–3 (connectedness) are useful alone, and phase 1 alone is a week or tw
    core. Input-output and systemic-risk work go to plugins (section 6). **Decided:** the core.
 2. **Default normalisation and horizon.** *Recommendation:* generalised, rows normalised, `periods=10`, not
    corrected: the literature's default and ConnectednessApproach's (`nfore = 10`, `generalized = TRUE`, `corrected =
-   FALSE`, verified). Recorded in `docs/defaults.md`.
+   FALSE`, verified). Recorded in `docs/defaults.md`. **Decided:** as recommended.
 3. **The forgetting-factor TVP-VAR.** Add Koop and Korobilis's estimator so that ACG (2020) results can be matched,
    or offer only connectedness from pymetrix's Primiceri TVP-VAR? *Recommendation:* add it (about 250 lines, 3–4
    days), as `TVPVAR(method="forgetting")` so the time-varying VAR stays one concept; most applied connectedness
-   papers since 2020 use it, and without it users cannot reproduce them.
+   papers since 2020 use it, and without it users cannot reproduce them. **Decided:** add it.
 4. **networkx: optional extra, or required?** *Recommendation:* optional (`[network]`, in `[all]` and `[dev]`);
-   everything but the PMFG and the round trip works without it.
+   everything but the PMFG and the round trip works without it. **Decided:** optional.
 5. **A spatial plugin later?** If maps and polygon contiguity are wanted (geopandas, libpysal), a `pymetrix-spatial`
    plugin; the estimators stay in the core. *Recommendation:* decide when a user asks; phases 5a and 5b need neither.
 6. **Input-output tables in `pymetrix-official-stats`.** Its note puts symmetric input-output tables out of scope.
