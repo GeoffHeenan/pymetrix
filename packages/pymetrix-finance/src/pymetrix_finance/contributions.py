@@ -126,7 +126,7 @@ with plugin_context(PLUGIN):
             raise SpecificationError("level is the confidence, from 0.5 to below 1: 0.99 for 99% VaR")
         if method not in ("normal", "historical"):
             raise SpecificationError("method is 'normal' or 'historical'")
-        rows = data.frame[assets].dropna()
+        rows = data.to_pandas(list(assets), sample=None).dropna()  # the active sample's rows
         R = rows.to_numpy(float)
         p = 1 - level
         source = "sample"

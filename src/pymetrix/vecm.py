@@ -95,8 +95,15 @@ def johansen(data: Dataset, variables: Sequence[str], lags: int = 1, det_order: 
              signif: float = 0.05, span: tuple | None = None) -> JohansenResult:
     """Johansen cointegration tests (statsmodels ``coint_johansen``). ``lags``: lags in differences;
     ``det_order``: -1 none, 0 constant, 1 linear trend. Critical values are tabulated for 10%, 5% and 1%."""
-    vecm = require("statsmodels.tsa.vector_ar.vecm")
     endog, _, _, index = _frame(variables, data, span)
+    return _johansen(data, variables, endog, index, lags, det_order, signif, span)
+
+
+def _johansen(data: Dataset, variables: Sequence[str], endog: np.ndarray, index: pd.Index, lags: int, det_order: int,
+              signif: float, span: tuple | None, unmodelled: Sequence[str] = ()) -> JohansenResult:
+    """The Johansen tests on the rows ``endog`` (labelled ``index``, the first lags + 1 of them presample).
+    ``unmodelled``: terms of the model being fitted that the test leaves out, named in its notes."""
+    vecm = require("statsmodels.tsa.vector_ar.vecm")
     with statsmodels_adapter.ADAPTER.run(statsmodels_adapter.JOHANSEN) as run:
         res = run.call("test", vecm.coint_johansen, endog, det_order=det_order, k_ar_diff=lags)
     level = {0.10: 0, 0.05: 1, 0.01: 2}.get(round(signif, 2))
@@ -120,6 +127,8 @@ def johansen(data: Dataset, variables: Sequence[str], lags: int = 1, det_order: 
         f"{', '.join(variables)}; {lags} lagged difference{'s' * (lags != 1)}; {det}; {len(index)} observations",
         f"Rank at {signif:.0%}: trace {r_trace}, maximum eigenvalue {r_max} (sequential tests from r0 = 0)",
     ]
+    if unmodelled:
+        notes.append(f"The test does not model {', '.join(unmodelled)}: its critical values allow only for the deterministic terms above.")
     table = Table(columns, [[int(row[0]), *row[1:]] for row in rows], title="Johansen cointegration test", notes=notes)
     spec = {"variables": list(variables), "lags": lags, "det_order": det_order, "signif": signif}
     prov = _backend_provenance(data, variables, index, lags + 1, span, {"test": "johansen", "settings": spec}, run.record)
@@ -183,7 +192,17 @@ class VECM:
             raise SpecificationError(f"deterministic must be one of {list(CASES)}")
 
     def johansen(self, data: Dataset, span: tuple | None = None) -> JohansenResult:
-        return johansen(data, self.variables, self.lags, _DET_ORDER[self.deterministic], self.signif, span)  # type: ignore[arg-type]
+        """The Johansen tests that choose the rank in ``fit``: on the rows the model is fitted to (those complete in
+        the exogenous terms too), with its lags and deterministic case. The test does not model ``exog``,
+        ``exog_coint`` or seasonal dummies; its notes say so when the model has them."""
+        endog, _, _, index = _frame(self.variables, data, span, self.exog, self.exog_coint)
+        return _johansen(data, self.variables, endog, index, self.lags, _DET_ORDER[self.deterministic], self.signif, span,
+                         self._unmodelled())
+
+    def _unmodelled(self) -> list[str]:
+        """The model's terms that the Johansen tests leave out."""
+        return [*(f"exog {e}" for e in self.exog), *(f"exog_coint {e}" for e in self.exog_coint),
+                *([f"{self.seasons} seasonal dummies"] if self.seasons else [])]
 
     @api("pymetrix:vecm.select_order")
     def select_order(self, data: Dataset, max_lags: int = 8, span: tuple | None = None) -> LagSelection:
@@ -212,13 +231,25 @@ class VECM:
         endog, X, XC, index = _frame(self.variables, data, span, self.exog, self.exog_coint)
         rank = self.rank
         johansen_result = None
+        selection = None
         if isinstance(rank, str):
-            johansen_result = self.johansen(data, span)
+            # the test runs on the rows the model is fitted to (complete in the exogenous terms too), with the same presample
+            unmodelled = self._unmodelled()
+            johansen_result = _johansen(data, self.variables, endog, index, self.lags, _DET_ORDER[self.deterministic],
+                                        self.signif, span, unmodelled)
             rank = johansen_result.rank_trace if rank == "trace" else johansen_result.rank_maxeig
+            tested = johansen_result.provenance.sample
+            where = f"{tested[0]} to {tested[1]}"
             if rank == 0:
-                raise SpecificationError("the Johansen tests find no cointegration (rank 0); model the differences with a VAR instead")
+                raise SpecificationError(f"the Johansen tests on the model's rows ({where}) find no cointegration (rank 0); "
+                                         "model the differences with a VAR instead")
             if rank == len(self.variables):
-                raise SpecificationError("the Johansen tests find full rank: the variables look stationary; use a VAR in levels")
+                raise SpecificationError(f"the Johansen tests on the model's rows ({where}) find full rank: the variables look "
+                                         "stationary; use a VAR in levels")
+            selection = {"test": self.rank, "signif": self.signif, "rank": int(rank), "test sample": [str(t) for t in tested],
+                         "observations": int(johansen_result.provenance.nobs), "presample": self.lags + 1}
+            if unmodelled:
+                selection["not modelled by the test"] = unmodelled
         with statsmodels_adapter.ADAPTER.run(self.adapter_spec, self) as run:
             model = run.call("model", vecm.VECM, endog, exog=X, exog_coint=XC, k_ar_diff=self.lags, coint_rank=rank,
                              deterministic=self.deterministic, seasons=self.seasons, first_season=self.first_season)
@@ -226,7 +257,7 @@ class VECM:
         prov = Provenance(
             data_vintages={v: data.variables[v].vintage for v in self.variables if v in data.variables},
             spec={**to_jsonable(self), "rank": rank},
-            method={"type": "VECM (Johansen ML)"},
+            method={"type": "VECM (Johansen ML)", **({"rank selection": selection} if selection else {})},
             sample=(str(index[0]), str(index[-1])),
             nobs=len(index),
             dropped=0,
@@ -525,7 +556,15 @@ class FittedVECM(BackendResult):
         notes = []
         if self.provenance:
             notes.append(f"Sample: {self.provenance.sample[0]} to {self.provenance.sample[1]}, {self.provenance.nobs} observations")
-        notes += [f"Rank: {self.rank}", f"Lagged differences: {self.spec.lags}",
+        selection = self.provenance.method.get("rank selection") if self.provenance else None
+        rank_note = f"Rank: {self.rank}"
+        if selection:
+            t0, t1 = selection["test sample"]
+            rank_note += (f", by the {'trace' if selection['test'] == 'trace' else 'maximum-eigenvalue'} test at "
+                          f"{selection['signif']:.0%} on {t0} to {t1} (the model's rows)")
+            if selection.get("not modelled by the test"):
+                rank_note += f"; the test leaves out {', '.join(selection['not modelled by the test'])}"
+        notes += [rank_note, f"Lagged differences: {self.spec.lags}",
                   f"Deterministic terms: case {CASES[self.spec.deterministic]} ({self.spec.deterministic})",
                   f"Log likelihood: {float(np.real(r.llf)):.3f}"]
         notes.append("beta: cointegrating vectors, normalised (first rank rows fixed); alpha: adjustment speeds. Short-run terms: short_run().")

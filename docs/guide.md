@@ -3343,7 +3343,9 @@ staggered_did(panel, "y", "d", method="sun_abraham")                  # interact
 bacon_decomposition(panel, "y", "d").summary()                        # what two-way fixed effects averages
 ```
 
-`d` is 0 before a unit adopts and 1 from then on; the panel must be balanced. With `controls=["x"]` (each unit's
+`d` is 0 before a unit adopts and 1 from then on; the panel must be balanced. The estimators use the active sample
+(`panel.with_sample(end="2007")`) as if the panel had been trimmed to it; units already treated in its first period
+have no pre-treatment period and are left out (the summary counts them). With `controls=["x"]` (each unit's
 value in the first period), parallel trends need hold only among units alike in them: `estimator="dr"` (doubly
 robust, the default), `"or"` (outcome regression) or `"ipw"`. **Estimate → Treatment effects →
 Staggered DiD…, Bacon decomposition…** in the app.

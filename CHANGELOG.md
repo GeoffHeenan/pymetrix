@@ -4,6 +4,43 @@
 
 ### Changed results
 
+- **Staggered difference-in-differences uses the active sample.** `staggered_did` (Callaway and Sant'Anna, Sun and
+  Abraham) and `bacon_decomposition` built their panel from every row of the dataset, so a sample set with
+  `with_sample` was ignored: on a panel with the sample ending in 2007 the overall ATT was 5.625, with effects from
+  2008-2009 included and the provenance saying 2009, against 1.8125 from the panel trimmed to 2007. They now use the
+  sample's rows, as if the panel had been trimmed (cohorts, base periods and first-period controls found within it),
+  and record those rows in the provenance. Units already treated in the sample's first period have no pre-treatment
+  period there: `staggered_did` leaves them out (as R's `did` does), counts them in `StaggeredDiD.already_treated`
+  (a new last field), the summary and the provenance, where it used to refuse; `bacon_decomposition` still refuses.
+- **Single-date DiD: the group means and the trend chart describe the regression's rows.** `did` fitted on the
+  active sample but drew its group means and chart from every row: fitted through 2007, the treated post-adoption mean
+  was 9.582 (to 2009) instead of 6.905, and the chart ran to 2009. Both now use the regression's rows. The table is
+  titled **Unadjusted group means**, and the note that the estimate is their difference in differences appears only
+  for a balanced, single-date fit without controls (`DiD.two_by_two`, a new last field); otherwise a note says the
+  means are descriptive. The estimate and its standard error are unchanged.
+- **More treatment estimators use the active sample.** `rdd`, `treatment_effect`, `synthetic_control`,
+  `synthetic_did` and `interactive_fe` also took every row of the dataset, ignoring a sample set with
+  `with_sample`; they now use the sample's rows, the same as trimming the data (and record them in the provenance).
+  `event_study` fitted on the sample but dated adoption from every row, so units first treated after the sample
+  ended got lead indicators; they are now comparison units, as in the trimmed panel.
+- **A VECM's automatic rank is tested on the rows it is fitted to.** With `rank="trace"` or `"maxeig"`, the Johansen
+  tests ran on every row where the endogenous series were observed, while the model was fitted only where its
+  exogenous terms were too: with a control observed from 1982Q3, the trace test used 1890Q3-2012Q2 (rank-zero
+  statistic 20.75, rank 1) and the model 1983Q1-2012Q2, where the same test gives 10.06 and rank 0. The tests now
+  use the model's rows and presample (`VECM.johansen` too), so such a fit stops with the rank-zero guidance, naming
+  the rows tested. The fit's provenance records the rank selection (test, level, rank, test sample, observations,
+  presample) and its summary says which test chose the rank on which rows. The Johansen test does not model `exog`,
+  `exog_coint` or seasonal dummies; when the model has them, the test's notes, the provenance and the summary say so.
+  The module-level `johansen(data, variables)` is unchanged.
+- **Finance plugin: yield curves use the active sample.** `yield_curve` and `dynamic_nelson_siegel` took every row
+  of the dataset, so a sample set with `with_sample` was ignored: with the sample ending December 2020 the static
+  fit used yields to June 2022 and forecast from July 2022 (a first 10-year forecast of 7.34% after a three-point
+  rise in yields only after the cutoff, against 4.22% from the trimmed data), and the dynamic model was estimated on
+  the later months too. Both now fit the sample's rows, the same as trimming the data, and forecast from its end.
+- **Finance plugin: the other estimators use the active sample too.** `optimize_portfolio`, `risk_contributions`,
+  `performance`, `factor_model`, `backtest_strategy`, `mgarch`, `copula` (and `compare_copulas`, `tv_copula`,
+  `dcc_copula` and `vine_copula`, which share its data preparation) and `merton` took every row of the dataset, ignoring a sample set with
+  `with_sample`; they now use the sample's rows, the same as trimming the data.
 - **`provenance` on 32 more result types, with a Provenance tab.** The eleven core `Fitted*` types that lacked it
   (`FittedBVARSV`, `FittedMSVAR`, `FittedTVPVAR`, `FittedFAVAR`, `FittedPanelVAR`, `FittedQuantileVAR`,
   `FittedVARMA`, `FittedThresholdVAR`, `FittedSmoothTransitionAR`, `FittedSmoothLocalProjection`, `FittedARFIMA`),

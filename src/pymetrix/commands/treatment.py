@@ -42,7 +42,8 @@ class _Call(Command):
 @dataclass(frozen=True)
 class DifferenceInDifferences(_Call):
     """Difference-in-differences: the outcome on a 0/1 treatment (1 where the policy is in force) with unit and
-    period fixed effects, errors clustered by unit. The window shows the two groups' means by period.
+    period fixed effects, errors clustered by unit. The window shows the two groups' means by period, over the rows
+    the regression uses (the active sample).
 
     The coefficient on the treatment is the average effect on the treated only if, without the policy, treated and
     untreated units would have moved in parallel (parallel trends); the fixed effects remove level differences between
@@ -64,10 +65,11 @@ class DifferenceInDifferences(_Call):
     """
     results: ClassVar[tuple[tuple[str, str], ...]] = (
         ("Summary", "the treatment's effect with its clustered standard error, z, p-value and 95% interval"),
-        ("Means", ("the mean outcome of treated and controls before and after; with one adoption date the notes show "
-                   "the effect as their difference in differences")),
-        ("Graph", ("the mean outcome by period of the ever treated and the never treated: look for parallel paths "
-                   "before adoption")),
+        ("Unadjusted group means", ("the mean outcome of treated and controls before and after, on the regression's rows; "
+                                    "with one adoption date, a balanced panel and no controls the notes show the effect as "
+                                    "their difference in differences")),
+        ("Graph", ("the mean outcome by period of the ever treated and the never treated, on the regression's rows: look "
+                   "for parallel paths before adoption")),
         ("Regression", "the two-way fixed-effects regression behind the effect, with the within R-squared"),
     )
 
