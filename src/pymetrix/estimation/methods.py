@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import least_squares
 
-from .._lazy import stats as sps  # scipy.stats on first use (tests/test_import_time.py)
+from .._lazy import stats as sps  # scipy.stats on first use (tests/test_import_cost.py)
 from ..errors import SpecificationError
 from ..forms import Widget
 from ..plugins import register
