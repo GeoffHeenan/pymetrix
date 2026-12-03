@@ -17,7 +17,6 @@
 """
 
 import importlib
-import os
 
 import numpy as np
 import pandas as pd
@@ -84,7 +83,7 @@ def test_size_small_study():
     assert _size("clayton", {"theta": 2.0}, 60) <= 8  # Binomial(60, 0.05): 99% band [0, 8]
 
 
-@pytest.mark.skipif(not os.environ.get("PYMETRIX_SLOW"), reason="a minute or two: set PYMETRIX_SLOW=1")
+@pytest.mark.slow  # a minute or two
 def test_size_400_replications():
     # Binomial(400, 0.05): 99.9% band [8, 33]. At n = 200 the multiplier test is conservative for Gumbel (6 of 400
     # here, as Kojadinovic and Yan's simulations find for small samples): not too liberal, and not degenerate

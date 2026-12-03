@@ -12,7 +12,6 @@
 """
 
 import importlib
-import os
 
 import numpy as np
 import pandas as pd
@@ -73,7 +72,7 @@ def test_size_power_and_seed():
     assert "goodness of fit p-value" in str(fit.summary())
 
 
-@pytest.mark.skipif(not os.environ.get("PYMETRIX_SLOW"), reason="several minutes: set PYMETRIX_SLOW=1")
+@pytest.mark.slow  # several minutes
 def test_size_200_replications():
     assert 2 <= _size("gaussian", {"R": R0}, 200, 100) <= 19  # Binomial(200, 0.05): 99% band [3, 18]
     assert 2 <= _size("t", {"R": R0, "nu": 6.0}, 200, 100) <= 19

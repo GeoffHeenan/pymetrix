@@ -65,7 +65,11 @@ def assert_same(a: Any, b: Any) -> None:
         assert list(a.names) == list(b.names)
     elif hasattr(a, "params") and hasattr(a, "summary"):  # a fitted estimate
         assert type(a) is type(b)
-        np.testing.assert_array_equal(np.asarray(a.params), np.asarray(b.params))
+        pa, pb = a.params, b.params
+        if hasattr(pa, "names") and hasattr(pa, "values"):  # a PointEstimate: by name, then the values
+            assert tuple(pa.names) == tuple(pb.names), (pa.names, pb.names)
+            pa, pb = pa.values, pb.values
+        np.testing.assert_array_equal(np.asarray(pa), np.asarray(pb))
         assert str(a.summary()) == str(b.summary())
     else:
         assert a == b, (a, b)

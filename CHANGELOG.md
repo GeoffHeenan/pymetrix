@@ -159,6 +159,11 @@
 
 ### Development
 
+- **Every slow test runs nightly.** The seven older long tests (the Dynare posteriors and the finance plugin's copula
+  and vine goodness-of-fit sizes) were skipped unless `PYMETRIX_SLOW` was set, so the nightly run (`-m slow`) left
+  them out; they carry the `slow` marker now, like the rest.
+- **`assert_same` compares estimates** whose `params` are a `PointEstimate` (by name, then value): before, it failed
+  on them, and the R plugin's tests worked around it.
 - **A validation register.** Tests that check an estimator against something outside pymetrix carry a marker,
   `@pytest.mark.reference("OLS", ref="statsmodels OLS", what=..., tol=...)`, on 215 tests;
   `scripts/make_validation_register.py` reads them into

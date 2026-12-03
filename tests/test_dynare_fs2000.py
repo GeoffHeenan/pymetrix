@@ -8,7 +8,6 @@ marginal density are checked on every run; the Metropolis-Hastings comparison (s
 PYMETRIX_SLOW=1."""
 
 import json
-import os
 import urllib.request
 from pathlib import Path
 
@@ -61,7 +60,7 @@ def test_the_laplace_marginal_density_matches_dynares(fs2000):
     assert fit.laplace() == pytest.approx(REFERENCE["marginal_density"]["laplace"], abs=0.05)
 
 
-@pytest.mark.skipif(not os.environ.get("PYMETRIX_SLOW"), reason="several minutes: set PYMETRIX_SLOW=1")
+@pytest.mark.slow  # several minutes
 def test_the_posterior_by_metropolis_hastings_matches_dynares(fs2000):
     _, fit = fs2000
     kept = int(REFERENCE["mh_replic"] * (1 - REFERENCE["mh_drop"]))

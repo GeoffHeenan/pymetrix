@@ -203,3 +203,23 @@ def test_the_help_topic_and_its_example(toy):
     s = Session()
     t.run(s)
     assert len(s.history) == 3
+
+
+def test_assert_same_compares_estimates_by_their_parameters():
+    """An estimate's parameters are a PointEstimate (looked up by name, not iterable by position): compared by name and value."""
+    import pandas as pd
+
+    from pymetrix import Dataset, Equation
+    from pymetrix.translation.testing import assert_same
+
+    rng = np.random.default_rng(0)
+    frame = pd.DataFrame({"y": rng.normal(size=40), "x": rng.normal(size=40)},
+                         index=pd.period_range("2000Q1", periods=40, freq="Q", name="time"))
+    data = Dataset.from_frame(frame)
+    a, b = Equation("y ~ x").fit(data), Equation("y ~ x").fit(data)
+    assert_same(a, b)
+    other = Equation("y ~ x").fit(Dataset.from_frame(frame.assign(y=frame["y"] + 1e-9)))
+    with pytest.raises(AssertionError):
+        assert_same(a, other)
+    with pytest.raises(AssertionError):
+        assert_same(a, Equation("x ~ y").fit(data))

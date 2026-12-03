@@ -11,7 +11,6 @@ likelihood there against differences."""
 
 import json
 from dataclasses import replace
-import os
 import urllib.request
 from pathlib import Path
 
@@ -87,7 +86,7 @@ def test_the_analytic_gradient_at_dynares_mode(sw):
         assert g[lik.free.index(name)] == pytest.approx(ref, rel=1e-6, abs=1e-6 * np.max(np.abs(g))), name
 
 
-@pytest.mark.skipif(not os.environ.get("PYMETRIX_SLOW"), reason="about ten minutes: set PYMETRIX_SLOW=1")
+@pytest.mark.slow  # about ten minutes
 def test_the_posterior_mode_from_the_files_starting_values(sw):
     """Dynare's mode from the file's own starting values (a limited-memory optimiser reached a second, lower mode),
     with Dynare's standard errors and Laplace density. Measured: the mode within 0.002 standard errors, standard
@@ -103,7 +102,7 @@ def test_the_posterior_mode_from_the_files_starting_values(sw):
     assert fit.laplace() == pytest.approx(mode["marginal_density"]["laplace"], abs=0.05)
 
 
-@pytest.mark.skipif(not os.environ.get("PYMETRIX_SLOW"), reason="about half an hour: set PYMETRIX_SLOW=1")
+@pytest.mark.slow  # about half an hour
 def test_the_posterior_with_both_modes_matches_dynares(sw):
     """The posterior has two modes of almost equal height (risk-premium persistence about 0.14 and 0.82), which
     Dynare's 2 x 200,000 draws also visit. Eight starts find both; Metropolis-Hastings jumps between them. Measured:

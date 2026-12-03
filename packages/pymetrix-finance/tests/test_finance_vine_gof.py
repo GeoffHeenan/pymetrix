@@ -13,7 +13,6 @@ a parametric bootstrap that refits the vine), checked independently:
 """
 
 import importlib
-import os
 
 import numpy as np
 import pandas as pd
@@ -90,7 +89,7 @@ def test_size_small_study():
     assert _size(30, 123) <= 5  # Binomial(30, 0.05): 99% band [0, 5]
 
 
-@pytest.mark.skipif(not os.environ.get("PYMETRIX_SLOW"), reason="a few minutes: set PYMETRIX_SLOW=1")
+@pytest.mark.slow  # a few minutes
 def test_size_100_replications():
     assert _size(100, 5) <= 12  # Binomial(100, 0.05): 99.9% band [0, 12]
 

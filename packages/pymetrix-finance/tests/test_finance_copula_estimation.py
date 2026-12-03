@@ -20,7 +20,6 @@
 """
 
 import importlib
-import os
 from dataclasses import replace
 
 import numpy as np
@@ -107,7 +106,7 @@ def test_goodness_of_fit():
     assert 0 < t.gof_result["pvalue"] <= 1
 
 
-@pytest.mark.skipif(not os.environ.get("PYMETRIX_SLOW"), reason="about two minutes: set PYMETRIX_SLOW=1")
+@pytest.mark.slow  # about two minutes
 def test_goodness_of_fit_size_200_replications():
     for family, params in (("clayton", {"theta": 1.0}), ("frank", {"theta": 3.0})):
         assert 2 <= _size(family, params, 200, 100) <= 19  # Binomial(200, 0.05): 10 expected, 99% band [3, 18]

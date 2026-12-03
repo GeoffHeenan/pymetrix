@@ -24,18 +24,11 @@ COUNTS = {
 
 
 def same(a, b) -> None:
-    """Equal as the script and the steps make them: estimates by their parameters and summaries, tests and responses
-    by what they print (their provenance has the time they were made), the rest as core's check has them."""
-    import numpy as np
-
+    """Equal as the script and the steps make them: tests and responses by what they print (their provenance has the
+    time they were made), the rest (estimates by their parameters and summaries) as core's check has them."""
     from pymetrix.translation.testing import assert_same
 
-    params = getattr(a, "params", None)
-    if params is not None and hasattr(params, "values") and hasattr(params, "names"):
-        assert type(a) is type(b) and tuple(params.names) == tuple(b.params.names)
-        np.testing.assert_array_equal(np.asarray(params.values), np.asarray(b.params.values))
-        assert str(a.summary()) == str(b.summary())
-    elif type(a).__name__ in ("TestResult", "IRF", "FEVD", "LagSelection", "Table"):
+    if type(a).__name__ in ("TestResult", "IRF", "FEVD", "LagSelection", "Table"):
         assert type(a) is type(b) and str(a) == str(b)
         if hasattr(a, "statistic"):
             assert a.statistic == b.statistic and a.p_value == b.p_value
