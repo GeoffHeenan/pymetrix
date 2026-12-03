@@ -1,6 +1,7 @@
 # Debt sustainability analysis: the `pymetrix-fiscal` plugin
 
-> **Status (3 December 2026).** A proposal for the owner; nothing built. The owner has decided that new domain
+> **Status (3 December 2026).** Phase 1 (the deterministic DSA) is built in `packages/pymetrix-fiscal` (0.1.0a1, not yet
+> on PyPI); phases 2 and 3 are proposals. The owner has decided that new domain
 > toolkits start as plugins, so the toolkit is a first-party plugin, `pymetrix-fiscal` (`packages/pymetrix-fiscal`),
 > which will later also hold cyclically adjusted balances, other fiscal analysis and financial programming. The
 > framework facts were checked against the primary documents on 3 December 2026 (section 1); open: the questions in
@@ -20,6 +21,9 @@
    second, versioned preset (question 2).
 7. **No approach to the institutions yet:** the IMF's and World Bank's DSA teams are not to be approached for now
    (question 3).
+8. **The 2013 MAC DSA stress tests are not in phase 1:** their sizes need the analyst's judgement and their
+   interactions run through the rate on new borrowing, which phase 1 does not model; they stay listed as planned
+   (`StressTests.PLANNED`) for a later phase.
 
 Design note, 3 December 2026 · a scoping note: what a debt sustainability toolkit must reproduce, what pymetrix
 already has for it, and a staged plan · builds on the bootstrap engine ([bootstrap.md](bootstrap.md),

@@ -150,7 +150,7 @@
 ### Plugins
 
 - **The How do I pages as walkthroughs in the Guide** (`pymetrix-guide`). Under **How do I**, View → Guide lists
-  17 of the 20 task pages, each made from the page itself when the panel loads: its "Before you start" as the
+  17 of the 21 task pages, each made from the page itself when the panel loads: its "Before you start" as the
   introduction, then each of its steps in the app with the dialog filled in as the page says (**Open…**, **Show me**),
   ticked when the step's result is there, with the page's words on why and what to look for, and its "Check the
   result" to close. Typed code (View → Immediate) is a step too, which Show me runs; a page's files are written to

@@ -215,6 +215,8 @@ DEFAULTS = {("Save as", "dyn")}  # what a page leaves at its default, so does no
 
 # pages that are not walkthroughs, and why
 SKIPPED: dict[str, str] = {
+    "assess-debt-sustainability": "its dialogs are the pymetrix-fiscal plugin's own (Fiscal → Debt profile…, Debt "
+                                  "sustainability…, Stress tests…), not core dialogs",
     "load-data-with-browse-series": "its steps read from the data services (the ECB, FRED, the World Bank) over the "
                                     "network, and its first steps are in File → Browse series…, which is not a dialog "
                                     "with fields",

@@ -34,6 +34,7 @@ def _first_party(req: str) -> str | None:
 NOT_IN_ALL = {
     "pymetrix-ha": "brings numba, which supports new Python versions late; not yet on PyPI",
     "pymetrix-r": "not yet on PyPI",
+    "pymetrix-fiscal": "not yet on PyPI",
     "pymetrix-psets": "not yet on PyPI; PSETS itself installs from its repository",
 }
 
