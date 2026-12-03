@@ -130,6 +130,27 @@
   level in sorted order is left out. A level that is not in the sample is an error naming the levels. The third core
   addition of docs/design/r-translator.md, section 6.
 
+### Forecast evaluation
+
+- **Early-warning signals and ROC analysis (`pymetrix.stats.signals`).** How well an indicator or a model's probability
+  signals an event (a crisis, a recession, debt distress): `classification_table` (the 2 x 2 counts; hit rate,
+  specificity, false-alarm rate, precision, NPV, accuracy, balanced accuracy, F1, Kuipers/Youden J, KLR's
+  noise-to-signal ratio, odds ratio, usefulness; Wilson intervals), `choose_threshold` (Sarlin's 2013 policymaker loss
+  with Alessi and Detken's absolute and Sarlin's relative usefulness, `mu` or `cost_ratio`; the Youden index; KLR's
+  noise-to-signal ratio with a minimum-signals guard; the whole trade-off), `roc_analysis` (AUROC with DeLong's interval
+  or a stratified, cluster or block bootstrap with `draws` and `seed`; partial AUC with McClish's standardisation; a
+  bootstrap band for the curve), `roc_test` (DeLong's paired test and the unpaired one with Welch's t, as pROC; a paired
+  bootstrap test), `event_windows` (the pre-event target within a horizon, the events and post-event periods left out
+  against the post-crisis bias, censored periods at the data's end, per entity in panels) and `early_warning` (many
+  indicators ranked: direction, AUROC with its interval and DeLong's p-value against the best, threshold, rates,
+  usefulness, share of events called and lead time). Results `ClassificationTable`, `ThresholdChoice`, `ROCAnalysis` and
+  `EarlyWarning` with views (rates, counts, ROC curves with the threshold marked and a second indicator overlaid,
+  hit rate, specificity and usefulness by threshold, the signal chart with events and pre-event windows shaded) and
+  provenance. Checked against R's pROC 1.19.1 (AUROC, DeLong variance and test, partial AUC) to 1e-12. In the app:
+  Forecast → Evaluate early-warning signals…; a help topic, a section of the user guide, and a How do I page (20),
+  Evaluate early-warning signals of crises, on a new simulated example dataset, `crisis_panel` (12 countries,
+  1990Q1-2019Q4, 17 banking crises).
+
 ### App and dialogs
 
 - **A Bootstrap group for panel VARs and conditional forecasts.** Impulse responses… now takes a panel VAR (and
@@ -172,6 +193,9 @@
 
 ### Development
 
+- **Early-warning signals are tested against R's pROC.** `tests/test_signals.py` records pROC 1.19.1's numbers with the
+  R calls that made them, and checks the rest against scikit-learn, statsmodels, brute-force searches and hand-built
+  event windows; `scripts/make_examples.py crisis` rebuilds only the new `crisis_panel` dataset.
 - **Every slow test runs nightly.** The seven older long tests (the Dynare posteriors and the finance plugin's copula
   and vine goodness-of-fit sizes) were skipped unless `PYMETRIX_SLOW` was set, so the nightly run (`-m slow`) left
   them out; they carry the `slow` marker now, like the rest.

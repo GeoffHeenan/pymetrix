@@ -115,6 +115,7 @@ NEXT_PAGES: dict[str, tuple[str, ...]] = {
     "SurveillanceHeatmap": ("make-a-surveillance-heatmap",),
     "KMeansClusters": ("make-a-surveillance-heatmap",),
     "KMeansChoice": ("make-a-surveillance-heatmap",),
+    "EarlyWarning": ("evaluate-early-warning-signals",),
     "FittedDynamicFactor": ("nowcast-gdp",),
     "IndicatorSaturation": ("estimate-the-effect-of-a-policy-change",),
     "FittedTransferFunction": ("estimate-the-effect-of-a-policy-change",),

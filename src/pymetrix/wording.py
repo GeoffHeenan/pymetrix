@@ -1160,6 +1160,13 @@ CHOICE_LABELS["family"].update(_copula_names())
 CHOICE_LABELS["families"] = CHOICE_LABELS["family"]
 
 COMMAND_CHOICE_LABELS: dict[str, dict[str, dict[Any, str]]] = {
+    "EvaluateEarlyWarning": {"direction": {"auto": "automatic", "above": "high values signal", "below": "low values signal"},
+                             "criterion": {"usefulness": "the policymaker's usefulness (Sarlin)", "youden": "the Youden index",
+                                           "noise_to_signal": "the noise-to-signal ratio (KLR)"},
+                             "method": {"delong": "DeLong", "bootstrap": "bootstrap"},
+                             "loss": {"sarlin": "Sarlin (weighted by the shares of events)", "alessi_detken": "Alessi and Detken"},
+                             "resample": {"stratified": "events and non-events separately", "cluster": "whole entities",
+                                          "block": "blocks of consecutive periods"}},
     "FitSARIMA": {"trend": {"auto": "automatic", "t": "trend only"}},
     "Johansen": {"trend": {"none": "none", "constant": "constant", "linear trend": "linear trend"}},
     "FitUnobservedComponents": {"trend": {}},

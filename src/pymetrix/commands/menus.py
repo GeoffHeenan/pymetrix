@@ -92,6 +92,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
         "Forecast", "ConditionalForecast", SEPARATOR,
         "MakeRound", "AdjustRound", "SaveRound", "CompareRounds", SEPARATOR,
         "RunBacktest", "CombineForecasts", "CompareBacktests", "CompareManyForecasts", "SuperiorPredictiveAbility", "BinaryForecastScores",
+        "EvaluateEarlyWarning",
     ],
 }
 

@@ -1,10 +1,11 @@
 """Forecast-evaluation dialogs beside Compare many forecasts: Hansen's test for superior predictive ability against a
-benchmark backtest, and the scores of probability forecasts of a 0/1 outcome."""
+benchmark backtest, the scores of probability forecasts of a 0/1 outcome, and the evaluation of early-warning signals of
+events (crises, recessions)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from .forecasting import _LINEX, _LOSS, _TAU, _backtests, _names
 from .registry import Command, Widget, command, renamed_fields
@@ -143,6 +144,126 @@ class BinaryForecastScores(Command):
 
         return make_call("pymetrix:binary_scores", output=self.name, recorded_by=self.command_id, probabilities=self.probabilities,
                          outcomes=self.outcomes, threshold=self.threshold, data=Ref(self.data))
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
+
+_EW_TOPICS: tuple[str, ...] = ("early-warning-signals", "forecast-workflow")
+
+
+@command(menu="Forecast/Evaluate early-warning signals...")
+@dataclass(frozen=True)
+class EvaluateEarlyWarning(Command):
+    """How well do indicators (or a model's probability) signal coming events, such as banking crises, recessions or
+    debt distress? Each candidate is judged by its power to signal the events against its false alarms, and ranked.
+
+    Events is a 0/1 series, 1 in every period of an event. The target is an event starting within the Horizon (8: in
+    the next 8 periods); the events' own periods are left out, and the Post-event periods after each one, when
+    indicators behave as neither calm nor pre-crisis (Bussiere and Fratzscher's post-crisis bias). In a panel the
+    windows are per country. For each indicator: the direction it signals in (high values, low values, or whichever
+    discriminates), the area under its ROC curve (AUROC: 0.5 is no skill, 1 perfect) with a DeLong or bootstrap
+    interval and DeLong's test against the best, the threshold that maximises the policymaker's usefulness (Sarlin
+    2013; Weight on missed events, mu, against false alarms), the Youden index or minimises the noise-to-signal ratio
+    (Kaminsky, Lizondo and Reinhart), its hit and false-alarm rates there, the share of events it called, and how many
+    periods ahead its first signal came. The window shows the ranking, the ROC curves of the two best with their
+    thresholds, the best indicator over time with its threshold and the events, and its trade-off by threshold.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = """
+        from pymetrix import Dataset, early_warning
+
+        panel = Dataset.example("crisis_panel")      # 12 countries, 1990Q1-2019Q4, with banking crises
+        ew = early_warning(panel, ["credit_gap", "dsr", "house_gap", "reserves", "spread"], "crisis",
+                           horizon=8, post=4, mu=0.9)  # an event within 2 years; 4 quarters after each left out
+        ew.ranking                                     # AUROC with intervals, thresholds, hit rates, lead times
+        ew.classification("credit_gap").rates()        # the 2 x 2 table's rates with Wilson intervals
+        ew.signal_plot("credit_gap", entity="C05")     # the indicator, its threshold, the crises and their windows
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Ranking", "each indicator: AUROC with its interval and p-value against the best, threshold, hit and false-alarm rates, "
+                    "noise-to-signal ratio, usefulness, share of events called and average lead time"),
+        ("ROC curves", "the two best indicators' ROC curves, each threshold marked"),
+        ("Signals", "the best indicator over time, its threshold, the events and the pre-event windows"),
+        ("Thresholds", "hit rate, specificity and relative usefulness against the threshold"),
+        ("Classification, Counts, Events", "the best indicator's 2 x 2 table and rates, and each event: called or not, lead time"),
+    )
+    topics: ClassVar[tuple[str, ...]] = _EW_TOPICS
+
+    indicators: Annotated[str, Widget("series", depends_on="data", multiple=True,
+                                      help="the candidate indicators, or a model's fitted probability")]
+    events: Annotated[str, Widget("series", depends_on="data", help="the events: 1 in every period of a crisis, 0 otherwise")]
+    data: Annotated[str, Widget("object", source="Dataset", help="the dataset holding them (a panel: windows per entity)")] = "data"
+    horizon: Annotated[int, Widget("number", min=0, max=120, label="Horizon (periods)",
+                                   help="an event starting within this many periods is the target (8 quarters, 24 months); "
+                                        "0 = the events themselves")] = 8
+    post: Annotated[int, Widget("number", min=0, max=120, label="Post-event periods left out",
+                                help="periods after each event left out of the evaluation (the post-crisis bias)")] = 0
+    direction: Annotated[Literal["auto", "above", "below"], Widget("choice", help="whether high or low values signal; automatic: "
+                                                                                  "whichever gives an AUROC above 0.5")] = "auto"
+    below: Annotated[str, Widget("series", depends_on="data", multiple=True, label="Low values signal for",
+                                 help="indicators that signal when low (reserves, the current account), whatever Direction says")] = ""
+    criterion: Annotated[Literal["usefulness", "youden", "noise_to_signal"],
+                         Widget("choice", label="Threshold by", help="the policymaker's loss, the Youden index (hit rate less "
+                                                                     "false-alarm rate) or KLR's noise-to-signal ratio")] = "usefulness"
+    mu: Annotated[float, Widget("number", min=0.0, max=1.0, step=0.05, label="Weight on missed events (mu)",
+                                help="the policymaker's weight on missing an event against a false alarm; with rare events "
+                                     "signals are useful only when it is high")] = 0.5
+    alpha: Annotated[float, Widget("number", min=0.001, max=0.5, step=0.01, help="AUROC intervals at 1 - alpha")] = 0.05
+    method: Annotated[Literal["delong", "bootstrap"], Widget("choice", label="AUROC interval", help="DeLong's variance, or the "
+                                                                                                  "bootstrap's percentiles")] = "delong"
+    name: str = "early_warning_result"
+    min_signals: Annotated[float, Widget("number", min=0.0, max=100_000, step=0.05, advanced=True, label="Fewest signals",
+                                         help="thresholds must give at least this many signals (a share of the observations if "
+                                              "below 1); 0 = automatic: a tenth for the noise-to-signal ratio, none otherwise")] = 0.0
+    loss: Annotated[Literal["sarlin", "alessi_detken"], Widget("choice", advanced=True, label="Usefulness",
+                                                               help="Sarlin's weighting by the shares of events and calm periods, or "
+                                                                    "Alessi and Detken's unweighted loss")] = "sarlin"
+    resample: Annotated[Literal["stratified", "cluster", "block"],
+                        Widget("choice", advanced=True, show_if=("method", ("bootstrap",)),
+                               help="what the bootstrap resamples: events and non-events separately, whole entities, or blocks of "
+                                    "consecutive periods")] = "stratified"
+    draws: Annotated[int, Widget("number", min=100, max=100_000, step=100, advanced=True, show_if=("method", ("bootstrap",)),
+                                 help="bootstrap resamples")] = 2000
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, show_if=("method", ("bootstrap",)),
+                                help="random seed for the bootstrap")] = 0
+
+    def validate(self, session: Session) -> list[str]:
+        data = session.objects.get(self.data)
+        if data is None:
+            return [f"no object named {self.data!r}"]
+        names = set(getattr(data, "names", ()))
+        chosen = _names(self.indicators)
+        problems = [] if chosen else ["choose the indicators"]
+        problems += [f"{self.data} has no series {n!r}" for n in [*chosen, self.events] if n and n not in names]
+        problems += [f"{n!r} (low values signal) is not among the indicators" for n in _names(self.below) if n not in chosen]
+        if not self.events:
+            problems.append("choose the events series")
+        elif self.events in chosen:
+            problems.append("the events series is not an indicator of itself")
+        return problems
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        chosen = _names(self.indicators)
+        low = _names(self.below)
+        direction: Any = {n: ("below" if n in low else self.direction) for n in chosen} if low else self.direction
+        extra: dict[str, Any] = {}
+        if self.min_signals:
+            extra["min_signals"] = int(self.min_signals) if self.min_signals >= 1 else self.min_signals
+        if self.loss != "sarlin":
+            extra["loss"] = self.loss
+        if self.method == "bootstrap":
+            extra.update(method="bootstrap", resample=self.resample, draws=self.draws, seed=self.seed)
+        return make_call("pymetrix:early_warning", output=self.name, recorded_by=self.command_id, data=Ref(self.data), indicators=chosen,
+                         events=self.events, horizon=self.horizon, post=self.post, direction=direction, criterion=self.criterion, mu=self.mu, alpha=self.alpha,
+                         **extra)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)

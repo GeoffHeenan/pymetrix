@@ -149,7 +149,8 @@ ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estim
          "run-a-forecast-round", "save-and-share-a-project", "cointegration-in-a-short-sample", "seasonally-adjust-a-series",
          "bring-in-an-eviews-model", "run-a-script-in-the-app", "make-a-report", "check-a-forecasts-record",
          "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program",
-         "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives", "make-a-surveillance-heatmap"]
+         "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives", "make-a-surveillance-heatmap",
+         "evaluate-early-warning-signals"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -672,6 +673,54 @@ def test_make_a_surveillance_heatmap(ran):
         assert abs(silhouette_score(X, regimes.labels.to_numpy()) - regimes.mean_silhouette) < 1e-10
 
 
+def test_evaluate_early_warning_signals(ran):
+    """The numbers the page quotes; the counts and the usefulness by hand, the AUROC against scikit-learn's."""
+    import importlib.util
+
+    text = _flat(PAGES["evaluate-early-warning-signals"].text)
+    s = ran["evaluate-early-warning-signals"]
+    ew, cls, w, model, klr, by_country = s["ew"], s["cls"], s["w"], s["model"], s["klr"], s["by_country"]
+    r = ew.ranking
+    assert ew.indicators == ["credit_gap", "house_gap", "dsr", "reserves", "spread"] and r.loc["reserves", "direction"] == "below"
+    cg = r.loc["credit_gap"]
+    assert (round(cg["AUROC"], 3), round(cg["AUROC lower"], 3), round(cg["AUROC upper"], 3)) == (0.855, 0.828, 0.882)
+    assert (round(cg["threshold"], 2), round(cg["hit rate"], 3), round(cg["false-alarm rate"], 3)) == (2.43, 0.912, 0.334)
+    assert "AUROC 0.855 (0.828 to 0.882), threshold 2.43, hit rate 0.912, false alarms 0.334" in text
+    assert (round(r.loc["spread", "AUROC"], 3), round(r.loc["spread", "AUROC lower"], 3), round(r.loc["spread", "AUROC upper"], 3)) == (0.505, 0.453, 0.556)
+    assert "0.505, its interval, 0.453 to 0.556" in text and (r["p-value against the best"].dropna() < 0.001).all()
+    assert (cls.tp, cls.fn, cls.fp, cls.tn) == (124, 12, 350, 698) and "124 pre-crisis quarters signalled, 12 missed; 350 false alarms" in text
+    rates = cls.rates().round(3)
+    assert tuple(rates.loc["hit rate (sensitivity)", ["value", "lower", "upper"]]) == (0.912, 0.852, 0.949) and "hit rate 0.912 (0.852 to 0.949)" in text
+    counts = w["status"].value_counts()
+    assert dict(counts) == {"calm": 1048, "pre-event": 136, "event": 104, "unknown": 84, "post-event": 68}
+    assert "1048 calm, 136 pre-event, 104 in a crisis, 68 post-crisis, 84 unknown" in text and w["onset"].sum() == 17
+    # the usefulness by hand (Sarlin 2013)
+    p1, t1, t2 = 136 / 1184, 12 / 136, 350 / 1048
+    loss, base = 0.9 * t1 * p1 + 0.1 * t2 * (1 - p1), min(0.9 * p1, 0.1 * (1 - p1))
+    assert cg["relative usefulness"] == pytest.approx((base - loss) / base, abs=1e-12) and round((base - loss) / base, 3) == 0.563
+    assert (round(loss, 3), round(base, 3)) == (0.039, 0.089) and "a relative usefulness of 0.563" in text
+    assert cg["events called"] == 17 and round(cg["average lead time"], 1) == 7.6 and "all 17 crises, on average 7.6 quarters ahead" in text
+    c = klr.chosen
+    assert (round(c["threshold"], 2), round(c["hit rate"], 3), round(c["false-alarm rate"], 3), round(c["noise-to-signal"], 3)) == (6.07, 0.397, 0.067, 0.168)
+    assert "threshold 6.07: hit rate 0.397, false alarms 0.067, noise-to-signal 0.168" in text
+    nsr = s["early_warning"](s["panel"], ["credit_gap"], "crisis", horizon=8, post=4, criterion="noise_to_signal").ranking.loc["credit_gap"]
+    assert (nsr["events called"], round(nsr["average lead time"], 1)) == (15, 6.0) and "15 of the 17 crises called, 6.0 quarters ahead" in text
+    assert (round(by_country.lower, 3), round(by_country.upper, 3)) == (0.789, 0.912) and "0.789 to 0.912" in text
+    m = model.ranking
+    assert model.indicators[0] == "p_crisis" and round(m.loc["p_crisis", "AUROC"], 3) == 0.865
+    assert round(m.loc["credit_gap", "p-value against the best"], 3) == 0.011 and "the logit 0.865 against the credit gap's 0.855; DeLong's p-value 0.011" in text
+    assert len(ew.leads["credit_gap"].query("entity == 'C05'")) == 3  # "three crises" in C05
+    from pymetrix.views import sections
+
+    assert [t for t, _ in sections(ew)][:8] == ["Ranking", "ROC curves", "Signals", "Thresholds", "Classification", "Counts", "Events",
+                                                "Trade-off"]
+    if importlib.util.find_spec("sklearn") is not None:
+        from sklearn.metrics import roc_auc_score
+
+        keep = w["include"]
+        assert roc_auc_score(w.loc[keep, "target"], s["panel"].frame.loc[keep, "credit_gap"]) == pytest.approx(cg["AUROC"], abs=1e-12)
+
+
 def test_check_whether_a_result_survives(ran):
     """The grid's numbers as the page quotes them; each cell against its VAR fitted directly; the shares by hand."""
     from pymetrix import VAR, Cholesky
@@ -1050,6 +1099,12 @@ STEPS = {
                                      "Groups of indicators": "activity: gip gr gy; labour: gemp; surveys: pmi",
                                      "Order of rows": "By clustering", "Show the last (periods)": "36",
                                      "K-means clusters as a band": "regimes", "Save as": "heatmap"}, {}),
+    ],
+    "evaluate-early-warning-signals": [
+        ("LoadExample", {"Example dataset": "crisis_panel", "Save as": "panel"}, {}),
+        ("EvaluateEarlyWarning", {"Indicators": "credit_gap, dsr, house_gap, reserves, spread", "Events": "crisis", "Data": "panel",
+                                  "Horizon (periods)": "8", "Post-event periods left out": "4", "Weight on missed events (mu)": "0.9",
+                                  "Save as": "ew"}, {}),
     ],
     "check-whether-a-result-survives": [
         EXAMPLE,

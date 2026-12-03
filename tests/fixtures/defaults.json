@@ -537,6 +537,25 @@
   "starts": 1,
   "workers": null
  },
+ "command pymetrix:evaluate_early_warning (schema 1)": {
+  "alpha": 0.05,
+  "below": "",
+  "criterion": "usefulness",
+  "data": "data",
+  "direction": "auto",
+  "draws": 2000,
+  "events": "<required>",
+  "horizon": 8,
+  "indicators": "<required>",
+  "loss": "sarlin",
+  "method": "delong",
+  "min_signals": 0.0,
+  "mu": 0.5,
+  "name": "early_warning_result",
+  "post": 0,
+  "resample": "stratified",
+  "seed": 0
+ },
  "command pymetrix:explain_learner (schema 1)": {
   "background": 100,
   "data": "",

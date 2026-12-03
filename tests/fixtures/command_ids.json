@@ -201,6 +201,7 @@
   "pymetrix:fit_panel_mean_group": 2,
   "pymetrix:superior_predictive_ability": 2,
   "pymetrix:binary_forecast_scores": 1,
+  "pymetrix:evaluate_early_warning": 1,
   "pymetrix:fit_bvarsv": 1,
   "pymetrix:fit_msvar": 1,
   "pymetrix:fit_quantile_var": 1,
