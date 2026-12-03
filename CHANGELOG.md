@@ -164,6 +164,13 @@
 
 ### Fixed
 
+- **`import pymetrix` is about 0.4 to 0.5 s faster again.** Since 29 November `estimation.methods` imported
+  `scipy.stats` at the top (for a restricted fit's Wald and F p-values), so every `import pymetrix` paid for it,
+  undoing the lazy import of `pymetrix._lazy`; it is taken through `pymetrix._lazy` again and loads with the first
+  test that needs it. Measured with `python -X importtime -c "import pymetrix"` (core install, Linux, four runs
+  each): cold 2.4 to 2.8 s before, 1.9 to 2.3 s after; warm 1.6 to 2.1 s before, 1.3 to 1.6 s after.
+  `tests/test_import_cost.py` now fails if `import pymetrix` loads `scipy.stats` or `scipy.signal`, and checks more
+  optional libraries (LightGBM, XGBoost, shap, JAX, mcp, IPython, qtconsole, ipywidgets, openpyxl, python-docx).
 - **Error messages name the renamed arguments.** Methods whose arguments were renamed in 0.1.0a23 said the old name
   when refusing a value: a VAR's, panel VAR's and proxy SVAR's historical decompositions now say "coverage is between
   0 and 1, e.g. 0.95; got …" (the coverage given, not alpha), a nowcast density "coverage is a probability…",
