@@ -513,6 +513,20 @@
   0 and 1, e.g. 0.95; got …" (the coverage given, not alpha), a nowcast density "coverage is a probability…",
   `dml_sensitivity` "alpha is between 0 and 1" (not "the level"), `treatment_effect` and `staggered_did` name
   `controls` (not "covariates"), and the specification grid's quantity hints write `irf(..., horizon=...)` (not `h=`).
+- **Projects keep the model files they import.** A project with Model → Import Dynare file… or Import IRIS file…
+  (or `read_mod(path)` / `read_iris(path)` in code) kept only the file's path: opening it without the file failed
+  with `FileNotFoundError`, and opening it after the file was edited used the edited model without a word (on the
+  New Keynesian guide model, `phi` edited from 1.5 to 1.8 moved the policy shock's impact on the output gap from
+  -1.9701622 to -1.8883758 in the reopened project). Projects now keep a copy of every model file an import step read,
+  the `.mod` and each file it `@#include`s, under `sources/` in the archive, with the manifest's `"sources"` mapping
+  each original path to its copy and SHA-256 (`Session.sources` holds them in a session). Opening reads the model
+  from the copy: the project opens where the files are missing or have moved, and an edited file does not change it;
+  the step then warns (`pymetrix.models.source_files.ModelFileChanged`) and carries a caution that the file has
+  changed and the copy was used. File → Refresh data… (`Session.refresh(name)`, which now lists imported models too)
+  reads the file as it is now. Importing a file in a session always reads the file. Projects saved before keep only
+  the path and open as they did, reading the file; older versions of pymetrix open the new projects the same way.
+  `tests/test_model_sources_in_projects.py` checks missing, moved, edited and included files, IRIS files, typed
+  `read_mod` and old projects.
 
 ### Development
 

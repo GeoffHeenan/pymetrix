@@ -10,6 +10,9 @@ Contents::
                           one read with embed=False is not copied: the manifest's "references" keep its path and
                           fingerprint, and opening reads the file again, refusing if it has changed
     opened/<n>.pymxr  every saved result an Open result step read (pymetrix.saved), as it was read
+    sources/<n>.txt   every model file an import step read (a Dynare .mod and the files it @#includes, an IRIS
+                      .model), as it was read; the manifest's "sources" maps each file's original path to its copy
+                      and its SHA-256 (pymetrix.models.source_files)
     results/<step>.pkl    results of slow steps, so opening does not compute them again
     course/<n>/...    course material attached to the session: notes, notebooks and the files they use
     attachments/<key>/<name>  plugins' own files (``session.attachments``), kept as they are even without the plugin
@@ -187,6 +190,11 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
     opened = _opened(session, records)
     if opened:
         manifest["opened"] = {p: f"opened/{i}.pymxr" for i, p in enumerate(opened)}  # copies of the saved results opened
+    sources = dict(session.sources)
+    if sources:  # copies of the model files read, with their original paths and hashes: opening reads these
+        from ..models.source_files import digest
+
+        manifest["sources"] = {p: {"file": f"sources/{i}.txt", "sha256": digest(text)} for i, (p, text) in enumerate(sources.items())}
     commands = [_saved_entry(r, needed.get(id(r), False)) for r in records]
     if cache:
         from ..trust import code_fingerprint
@@ -205,6 +213,8 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
             z.writestr(f"results/{i}.pkl", blob)
         for p, blob in opened.items():
             z.writestr(manifest["opened"][p], blob)
+        for p, text in sources.items():
+            z.writestr(manifest["sources"][p]["file"], text.encode("utf-8"))
         for i, folder in enumerate(session.courses):
             for file in _course_files(Path(folder)):
                 z.write(file, f"course/{i}/{file.relative_to(folder).as_posix()}")
@@ -361,6 +371,7 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
         datasets = {name: read_parquet(io.BytesIO(z.read(f"data/{name}.parquet"))) for name in manifest.get("datasets", [])}
         course_dirs = _unpack_courses(z, manifest.get("courses", []))
         opened = {p: z.read(name) for p, name in manifest.get("opened", {}).items()}  # plain files: no trust needed
+        sources = _read_sources(z, manifest, path)  # model files as read (projects saved before kept only their paths)
         attachments = _read_attachments(z, manifest)
         cache = _usable_cache(z, manifest, path, trust)
     steps = _code_steps(commands)
@@ -377,7 +388,21 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
 
     load("commands")
     with quiet_show():
-        return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments)
+        return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources)
+
+
+def _read_sources(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path) -> dict[str, str]:
+    """The model files a project keeps, by original path, checked against their saved SHA-256."""
+    from ..models.source_files import digest
+
+    out = {}
+    for original, info in manifest.get("sources", {}).items():
+        text = z.read(info["file"]).decode("utf-8")
+        if info.get("sha256") and digest(text) != info["sha256"]:
+            raise SpecificationError(f"{path.name}: the project's copy of the model file {original} is damaged (its SHA-256 "
+                                     "does not match the one saved)")
+        out[original] = text
+    return out
 
 
 def _usable_cache(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, trust: bool | None) -> dict[str, bytes]:
@@ -400,9 +425,10 @@ def _usable_cache(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, trus
 
 def _replay(path: Path, manifest: dict[str, Any], commands: list[Any], datasets: dict[str, Any], course_dirs: list[Path],
             run_code: bool = True, cache: dict[str, bytes] | None = None, opened: dict[str, bytes] | None = None,
-            attachments: dict[str, dict[str, bytes]] | None = None) -> Session:
+            attachments: dict[str, dict[str, bytes]] | None = None, sources: dict[str, str] | None = None) -> Session:
     session = Session()
     session.opened.update(opened or {})  # Open result steps read these copies, not the files
+    session.sources.update(sources or {})  # and model imports these copies of the model files
     session.attachments = {k: dict(v) for k, v in (attachments or {}).items()}  # before the steps: observers may read them
     session.save_log = list(manifest.get("save_log", []))
     session._opening = True

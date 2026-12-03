@@ -689,13 +689,15 @@ def _run(nodes: list[Any], st: _State) -> None:
                 raise MacroError(f"line {at}: @#include \"{value}\" needs the model read from its file (read_mod(path)), "
                                  "so that the included file can be found next to it", at)
             candidates = [Path(value)] if Path(value).is_absolute() else [d / value for d in [st.base, *st.paths] if d is not None]
-            found = next((c for c in candidates if c.is_file()), None)
+            from .source_files import model_file_exists, read_model_file
+
+            found = next((c for c in candidates if model_file_exists(c)), None)  # a project keeps the files included
             if found is None:
                 raise MacroError(f"line {at}: the included file {value} was not found (looked in "
                                  f"{', '.join(str(c.parent) for c in candidates)})", at)
             if st.depth > 50:
                 raise MacroError(f"line {at}: includes nested more than 50 deep (does {value} include itself?)", at)
-            included = _blank_comments(found.read_text(encoding="utf-8"))
+            included = _blank_comments(read_model_file(found))
             st.depth += 1
             _run(_parse(_lines(included), at), st)
             st.depth -= 1
