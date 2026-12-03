@@ -57,8 +57,6 @@ NO_PROVENANCE: dict[str, str] = {
     "Decomposition": "a derived result: no provenance yet",
     "DurationCurves": "a derived result: no provenance yet",
     "FactorModel": "the finance plugin's result: no provenance yet",
-    "HALinear": "the HA plugin's solved model: no provenance yet",
-    "HASteadyState": "the HA plugin's solved model: no provenance yet",
     "ForecastRound": "a derived result: no provenance yet",
     "GrowthAtRisk": "a derived result: no provenance yet",
     "HeteroskedasticitySVAR": "a derived result: no provenance yet",
@@ -108,8 +106,6 @@ NO_PROVENANCE: dict[str, str] = {
     "YieldCurve": "the finance plugin's result: no provenance yet",
 }
 NO_SUMMARY: dict[str, str] = {
-    "HALinear": "the HA plugin's result: no summary() yet",
-    "HATransition": "the HA plugin's result: no summary() yet",
     "SecondOrderSolution": "no summary() yet",
     "TestResult": "no summary() yet",
     "ThirdOrderSolution": "no summary() yet",

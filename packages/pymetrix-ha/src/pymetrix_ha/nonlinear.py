@@ -12,6 +12,7 @@ import pandas as pd
 from pymetrix.data import Dataset
 from pymetrix.errors import SpecificationError
 from pymetrix.models.solution import Solution
+from pymetrix.output import Table
 
 from . import _provenance
 
@@ -52,6 +53,44 @@ class HATransition(Solution):
         for c in frame.columns:
             frame[c] = frame[c] - (self.steady_values or {}).get(c, 0.0)
         return Dataset.from_frame(frame)
+
+    def summary(self) -> Table:
+        """Each path: its steady state, its deviation from it on impact (period 0, the shock's date), at its largest
+        (in absolute value) with the period of that, and in the last period; for a nonlinear transition, the linear
+        transition's largest deviation beside it."""
+        dev = self.deviations().frame
+        lin = self.linear.deviations().frame if self.linear is not None else None
+        columns = ["steady state", "on impact", "largest", "at period", "last period"]
+        if lin is not None:
+            columns.append("linear: largest")
+        rows = []
+        for c in dev.columns:
+            path = dev[c].to_numpy(dtype=float)
+            h = int(np.argmax(np.abs(path)))
+            row: list[Any] = [float((self.steady_values or {}).get(c, float("nan"))), float(path[0]), float(path[h]), h,
+                              float(path[-1])]
+            if lin is not None:
+                other = lin[c].to_numpy(dtype=float) if c in lin.columns else np.array([np.nan])
+                row.append(float(other[int(np.nanargmax(np.abs(other)))]) if np.isfinite(other).any() else float("nan"))
+            rows.append(row)
+        prov = self.provenance
+        notes = []
+        if self.span:
+            notes.append(f"Periods: {self.span[0]} to {self.span[1]} ({len(dev)}; period 0 is the shock's date)")
+        if self.nonlinear:
+            last = max(self.errors[-1].values(), default=float("nan")) if self.errors else float("nan")
+            notes += [f"Newton iterations: {self.iterations}", f"Largest final error: {last:.1e}"]
+        shocks = (prov.spec or {}).get("shock_paths", {}) if prov is not None else {}
+        if shocks:
+            notes.append("Shocks: " + "; ".join(
+                f"{k}: AR(1) rho={v['rho']:g}, sd={v['sd']:g}" if v.get("process") == "AR(1)" else f"{k}: a path given"
+                for k, v in shocks.items()))
+        if prov is not None:
+            notes.append(f"Backend: {prov.method.get('backend', '')} (Auclert, Bardóczy, Rognlie and Straub 2021)")
+        kind = "Nonlinear transition" if self.nonlinear else "Linear transition"
+        name = (prov.spec or {}).get("name", "") if prov is not None else ""
+        return Table(columns, rows, index=[str(c) for c in dev.columns], notes=notes, index_name="variable",
+                     title=f"{kind}: {name}" if name else kind)
 
     def plot_paths(self, variables: list[str] | None = None, periods: int = 40) -> Any:
         """A panel per variable (the shocks and the main aggregates, by default): the path as a deviation from the
