@@ -313,6 +313,19 @@
 
 ### Fixed
 
+- **pymetrix's commands keep their IDs when a plugin is imported first.** pymetrix-fiscal and pymetrix-ha import
+  their modules inside `plugin_context(PLUGIN)`; in a process where one of them was imported before pymetrix's
+  commands (`import pymetrix_fiscal` as a script's first line), every core command loaded under the block (about
+  200) was registered as the plugin's: `FitEquation.command_id` was `'fiscal:fit_equation'`, and a project saved
+  from that process listed the plugin as needed and could not be opened where it was missing. Two core recorded
+  calls, the menu entries of those commands and pymetrix's help topics were also counted as the plugin's (the
+  topics with any first-party plugin). What one of pymetrix's own modules registers while it is first imported is
+  now pymetrix's, whichever plugin's block imported it, and a command class or `@api` function defined in
+  pymetrix's modules takes pymetrix's namespace; registrations a plugin's own code makes in the block (instances
+  of pymetrix's types among them) stay the plugin's. The app and the test suite load pymetrix first, so neither
+  showed it; the plugins' own IDs are unchanged. `tests/test_plugin_import_order.py` imports each first-party
+  plugin first in a fresh process and compares every ID and attribution with a process that loads pymetrix first,
+  and opens a project saved from a fiscal-first process where the plugin is not imported.
 - **A session script imports the class of a plugin's recorded classmethod.** A step recorded as
   `Class.from_data(...)` (a plugin's `@api` classmethod, as a dialog's call would make it) gave a script without
   `from plugin import Class`, which failed with a NameError: the script's import lines matched only `Class(`. They

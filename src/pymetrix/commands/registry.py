@@ -72,9 +72,10 @@ def command(menu: str | None, id: str | None = None):
     ``command_id``) fixes its identifier in projects; the default is ``plugin:snake_name``."""
 
     def decorate(cls: type[Command]) -> type[Command]:
-        from ..plugins import current_plugin, register
+        from ..plugins import _defining_plugin, register
 
-        plugin = current_plugin()
+        # pymetrix's own commands are pymetrix's, whichever plugin's module imported them first
+        plugin = _defining_plugin(cls.__module__, id or cls.__dict__.get("command_id"))
         cid = id or cls.__dict__.get("command_id") or f"{plugin.prefix.replace('-', '_')}:{_snake(cls.__name__)}"
         if not _ID.match(cid):
             raise SpecificationError(f"command ID {cid!r} must look like 'plugin:name' (lower case, digits and _)")
@@ -90,7 +91,7 @@ def command(menu: str | None, id: str | None = None):
         if menu:
             from ..wording import menu_label
 
-            register("commands", cls, name=cls.__name__.lower(), label=menu_label(menu).rstrip(".… "))
+            register("commands", cls, name=cls.__name__.lower(), label=menu_label(menu).rstrip(".… "), plugin=plugin)
         return cls
 
     return decorate

@@ -18,11 +18,13 @@ point describes itself with a module-level ``PLUGIN = PluginInfo(...)``.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import importlib
 import importlib.util
 import json
 import os
+import sys
 import warnings
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -284,7 +286,7 @@ class Registry:
 _REGISTRIES: dict[str, Registry] = {g: Registry(g) for g in GROUPS}
 _PLUGINS: dict[str, PluginInfo] = {CORE.name: CORE}
 _PROBLEMS: dict[str, str] = {}  # plugin name -> why it was not loaded
-_current: list[PluginInfo] = []
+_current: list[tuple[PluginInfo, Any]] = []  # the open plugin_context blocks: their plugin, and the frame opening each
 _loaded: set[str] = set()
 
 
@@ -310,7 +312,7 @@ def register(group: str, obj: Any = None, *, name: str | None = None, label: str
     """
     if obj is None:
         return lambda o: register(group, o, name=name, label=label, kind=kind, requires=requires, preset=preset, plugin=plugin)
-    info = add_plugin(plugin or (_current[-1] if _current else CORE))
+    info = add_plugin(plugin or current_plugin())
     reg = registry(group)
     if reg.group == "tests":  # tests are named by their ``name`` in scripts: fit.test("breusch_godfrey")
         name = label = getattr(obj, "name", None) or name
@@ -327,17 +329,51 @@ def register(group: str, obj: Any = None, *, name: str | None = None, label: str
     return obj
 
 
+def _is_core_module(module: str) -> bool:
+    return module == "pymetrix" or module.startswith("pymetrix.")
+
+
+def _importing_core(opened: Any) -> bool:
+    """Whether the code running now is the top level of one of pymetrix's own modules, imported (for the first time)
+    since the ``plugin_context`` block opened at frame ``opened``: the innermost module body running decides."""
+    frame = sys._getframe(1)
+    while frame is not None and frame is not opened:
+        if frame.f_code.co_name == "<module>":
+            return _is_core_module(frame.f_globals.get("__name__", ""))
+        frame = frame.f_back
+    return False
+
+
 def current_plugin() -> PluginInfo:
-    """The plugin that registrations made now belong to (pymetrix itself outside a plugin)."""
-    return _current[-1] if _current else add_plugin(CORE)
+    """The plugin that registrations made now belong to (pymetrix itself outside a plugin).
+
+    Inside ``plugin_context(info)``, ``info``; except while one of pymetrix's own modules is being imported inside the
+    block (a plugin's first ``import pymetrix.something``): what that module registers is pymetrix's, whichever
+    plugin happened to import it first, so that IDs do not depend on the order modules were imported in."""
+    if not _current:
+        return add_plugin(CORE)
+    info, opened = _current[-1]
+    return add_plugin(CORE) if _importing_core(opened) else info
+
+
+def _defining_plugin(module: str, id: str | None = None) -> PluginInfo:
+    """The plugin a command class or recorded call defined in ``module`` belongs to, and whose namespace its default
+    ID takes: pymetrix's for one defined in pymetrix's own modules, wherever and whenever it is imported (unless
+    ``id`` puts it in another plugin's namespace); otherwise ``current_plugin()``."""
+    if _is_core_module(module) and (id is None or id.split(":")[0] == CORE.name):
+        return add_plugin(CORE)
+    return current_plugin()
 
 
 @contextmanager
 def plugin_context(info: PluginInfo) -> Iterator[PluginInfo]:
-    """Registrations inside the block belong to ``info``."""
-    _current.append(add_plugin(info))
+    """Registrations inside the block belong to ``info`` (not those of pymetrix's own modules first imported in it)."""
+    opened = sys._getframe(1)
+    while opened is not None and opened.f_code.co_filename == contextlib.__file__:
+        opened = opened.f_back
+    _current.append((add_plugin(info), opened))
     try:
-        yield _current[-1]
+        yield _current[-1][0]
     finally:
         _current.pop()
 
