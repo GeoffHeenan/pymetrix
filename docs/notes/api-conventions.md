@@ -1,19 +1,27 @@
 # One name per concept: conventions for pymetrix's public vocabulary
 
 Design note, 30 November 2026. **Status: phases 0 to 3 approved and landed; phase 4 not approved.** What landed:
-the converting mechanism (`renamed_arguments(old=(new, convert))`, `__renamed__`, `renamed_call`, `renamed_fields`,
-converting `codec.FIELD_ALIASES`); every group of the rename table but V1 and P1 (I1-I6, H1-H3, S1-S5, R1-R4: the old
-names still work, saved calls, settings and dialog steps migrate); `summary()` on the nine derived results of section 6
-and real `params` on six of the eight types listed there; the two drifts of section 3 (`seed=0` on 22 callables and the
-three dialogs, and one meaning for `workers`); since then (see the CHANGELOG), `provenance` and a Provenance tab on
-the 32 types of section 6 (`Provenance.from_data` for the finance plugin's) and then on every other result type but
-`Results` (`Provenance.from_inputs` for results made from numbers given directly), and `params` on `FittedVECM` (with its
-covariance) and `FittedQuantileVAR` (none is estimated), and `bootstrap=` on the panel VAR's `irf` and
-`historical_decomposition` (entities resampled) and on `FittedVAR.conditional_forecast`; and error messages that
-still named the old arguments now name the new ones. Not done: V1 (`variable` ->
-`series`) and P1 (`start` -> `start_params`), which the owner did not approve; `bootstrap=` on
-`FittedEquation.forecast`, decided against (its `errors="bootstrap"` is the residual kind for the shocks; see the
-bootstrap design note, section 10). The three variance-hook `forecast(..., alpha)` functions of I2 stay as they are: they are a plugin
+
+- the converting mechanism (`renamed_arguments(old=(new, convert))`, `__renamed__`, `renamed_call`, `renamed_fields`,
+  converting `codec.FIELD_ALIASES`)
+- every group of the rename table but V1 and P1 (I1-I6, H1-H3, S1-S5, R1-R4: the old names still work, saved calls,
+  settings and dialog steps migrate)
+- `summary()` on the nine derived results of section 6 and real `params` on six of the eight types listed there
+- the two drifts of section 3 (`seed=0` on 22 callables and the three dialogs, and one meaning for `workers`)
+- since then (see the CHANGELOG), `provenance` and a Provenance tab on the 32 types of section 6
+  (`Provenance.from_data` for the finance plugin's) and then on every other result type but `Results`
+  (`Provenance.from_inputs` for results made from numbers given directly), and `params` on `FittedVECM` (with its
+  covariance) and `FittedQuantileVAR` (none is estimated), and `bootstrap=` on the panel VAR's `irf` and
+  `historical_decomposition` (entities resampled) and on `FittedVAR.conditional_forecast`
+- error messages that still named the old arguments now name the new ones
+
+Not done:
+
+- V1 (`variable` -> `series`) and P1 (`start` -> `start_params`), which the owner did not approve
+- `bootstrap=` on `FittedEquation.forecast`, decided against (its `errors="bootstrap"` is the residual kind for the
+  shocks; see the bootstrap design note, section 10)
+
+The three variance-hook `forecast(..., alpha)` functions of I2 stay as they are: they are a plugin
 protocol, called positionally with the size, and are listed in the test's `ALLOWED`. The enforcement test is on.
 The text below is the proposal as reviewed. It audits
 the public API as it is on `integrate/followups` (after the bootstrap rollout) and proposes one name for each concept,
@@ -174,11 +182,22 @@ The 61 `Fitted*` types (`f` = a dataclass field, `i` = inherited; the finance pl
 
 
 
-**`bootstrap=`** is taken by `FittedVAR.irf`, `.fevd`, `.girf`, `.historical_decomposition`, `FittedVECM.irf`,
-`FittedFAVAR.irf` (a kind string, `"favar"`) and `LocalProjection.fit`. Methods that make frequentist bands from
-draws without it: `FittedPanelVAR.irf` and `.historical_decomposition`, `FittedVAR.proxy_svar` and
-`ProxySVAR.historical_decomposition`, `FittedMSVAR.irf`, `.fevd` and `.historical_decomposition` (the last four are
-the bootstrap note's section 7), `FittedVAR.conditional_forecast` and `FittedEquation.forecast`. Bayesian bands
+**`bootstrap=`** is taken by:
+
+- `FittedVAR.irf`, `.fevd`, `.girf`, `.historical_decomposition`
+- `FittedVECM.irf`
+- `FittedFAVAR.irf` (a kind string, `"favar"`)
+- `LocalProjection.fit`
+
+Methods that make frequentist bands from draws without it:
+
+- `FittedPanelVAR.irf` and `.historical_decomposition`
+- `FittedVAR.proxy_svar` and `ProxySVAR.historical_decomposition`
+- `FittedMSVAR.irf`, `.fevd` and `.historical_decomposition` (the last four are the bootstrap note's section 7)
+- `FittedVAR.conditional_forecast`
+- `FittedEquation.forecast`
+
+Bayesian bands
 (BVAR, BVAR-SV, TVP-VAR, DSGE posteriors) do not take it, rightly: their bands come from the posterior.
 
 ## 3. Defaults that differ for the same concept

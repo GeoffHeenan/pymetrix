@@ -337,9 +337,11 @@ def _iris_text() -> str:
 
     ## Bringing models across
 
-    `read_iris` reads .model files (with `!for` loops, `!substitutions` and `!dtrends`), `read_mod` reads .mod
-    files (the macro processor, `steady_state_model`, `shocks`, `estimated_params`, `varobs` and the estimation
-    options); commands in the file are listed, not run. In the app: Model → Import → IRIS file… and
+    - `read_iris` reads .model files (with `!for` loops, `!substitutions` and `!dtrends`)
+    - `read_mod` reads .mod files (the macro processor, `steady_state_model`, `shocks`, `estimated_params`, `varobs`
+      and the estimation options); commands in the file are listed, not run
+
+    In the app: Model → Import → IRIS file… and
     Model → Import → Dynare file…. Model → Model editor… reads pymetrix's syntax, Dynare's, IRIS's and EViews's,
     and its Write as button translates a model into another (Model → Export model…; `export_model` in code), with
     notes on what does not carry across and a check that it solves the same. Data: a databank saved as CSV

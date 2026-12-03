@@ -496,6 +496,8 @@
   `.github/oldest-supported.txt`).
 - **Parallel equals serial to rounding.** Tests comparing `workers=` runs with serial ones use
   `assert_close_to_rounding` (`tests/_helpers.py`): on macOS they agree only to rounding.
+- **Docs readability.** Paragraphs that ran long lists of functions, options or features through prose (the guide,
+  other docs pages, the README, a How do I page and the help topics) give them as bulleted lists or tables instead.
 
 
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)

@@ -63,10 +63,16 @@ python -m pip install "pymetrix[all] @ git+https://github.com/GeoffHeenan/pymetr
 ```
 
 `[all]` adds the desktop app (PySide6), linearmodels, arch, scikit-learn, Jupyter forms and the report
-writers, and the first-party plugins published on PyPI: finance (`pymetrix-finance`), EViews workfiles and programs
-(`pymetrix-eviews`), X-13 and TRAMO-SEATS (`pymetrix-seasonal`, without the Java part: see below), the research lab
-book (`pymetrix-labbook`), guided case studies (`pymetrix-guide`) and the AI assistant panel (`pymetrix-assistant`,
-which sends nothing until you choose to). That is about 1.3 GB on disk, mostly the app (PySide6; see the requirements above).
+writers, and the first-party plugins published on PyPI:
+
+- finance (`pymetrix-finance`)
+- EViews workfiles and programs (`pymetrix-eviews`)
+- X-13 and TRAMO-SEATS (`pymetrix-seasonal`, without the Java part: see below)
+- the research lab book (`pymetrix-labbook`)
+- guided case studies (`pymetrix-guide`)
+- the AI assistant panel (`pymetrix-assistant`, which sends nothing until you choose to)
+
+That is about 1.3 GB on disk, mostly the app (PySide6; see the requirements above).
 The R and heterogeneous-agent plugins are not in it yet (below). The core alone (`.whl` without `[all]`) needs NumPy, pandas, SciPy, statsmodels,
 matplotlib, pyarrow and threadpoolctl; add `[qt]` for the app, `[jupyter]` for forms in notebooks, and `[mcp]` for the server that lets an AI assistant
 use pymetrix (`pymetrix-mcp`; see the user guide).

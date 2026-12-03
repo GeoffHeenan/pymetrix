@@ -736,13 +736,16 @@ add_topic("least-squares", "Least squares", """
     Heteroskedasticity-robust standard errors come in six versions, which differ in
     small samples only. All use (X'X)^-1 X' diag(w_i u_i^2) X (X'X)^-1, with u_i the
     residuals and h_ii the leverages, the diagonal of X (X'X)^-1 X':
-    HC0 (cov="hc0", White's own): w_i = 1;
-    HC1 (cov="white"): w_i = n/(n-k), Stata's vce(robust) and EViews' White;
-    HC2 (cov="hc2"): w_i = 1/(1 - h_ii);
-    HC3 (cov="hc3"): w_i = 1/(1 - h_ii)^2, R's sandwich::vcovHC default;
-    HC4 (cov="hc4"): w_i = 1/(1 - h_ii)^d_i, d_i = min(4, h_ii/hbar), hbar the mean leverage;
-    HC5 (cov="hc5"): w_i = 1/(1 - h_ii)^(a_i/2), a_i = min(h_ii/hbar, max(4, 0.7 h_max/hbar)),
-    as R's sandwich::vcovHC(type = "HC4") and "HC5".
+
+    | Version | Option | w_i | Notes |
+    |---|---|---|---|
+    | HC0 | cov="hc0" | 1 | White's own |
+    | HC1 | cov="white" | n/(n-k) | Stata's vce(robust) and EViews' White |
+    | HC2 | cov="hc2" | 1/(1 - h_ii) | |
+    | HC3 | cov="hc3" | 1/(1 - h_ii)^2 | R's sandwich::vcovHC default |
+    | HC4 | cov="hc4" | 1/(1 - h_ii)^d_i, d_i = min(4, h_ii/hbar), hbar the mean leverage | as R's sandwich::vcovHC(type = "HC4") |
+    | HC5 | cov="hc5" | 1/(1 - h_ii)^(a_i/2), a_i = min(h_ii/hbar, max(4, 0.7 h_max/hbar)) | as R's "HC5" |
+
     HC2 to HC5 inflate the residuals of high-leverage observations, which least squares
     fits too closely; Long and Ervin (2000) found HC3's tests the most reliable below
     about 250 observations, and Cribari-Neto's HC4 and HC5 discount the most leveraged
@@ -827,11 +830,13 @@ add_topic("systems", "Systems of equations: SUR and 3SLS", """
           "Greene, W. H. (2018). Econometric Analysis, 8th ed., chapters 10 (\"Systems of regression equations\") and 15 (\"Simulation-based estimation and inference and random parameter models\"). Pearson."),
           ("least-squares", "instrumental-variables", "model-solution"))
 add_topic("panel-data", "Panel data estimators", """
-    Panels follow many entities over time. Fixed effects (fe() terms) remove each
-    entity's mean; random effects treat entity effects as random and uncorrelated with
-    the regressors (test with Hausman); first differences remove fixed effects by
-    differencing; the between estimator uses entity means; Fama-MacBeth averages
-    period-by-period cross-section regressions.
+    Panels follow many entities over time.
+
+    - Fixed effects (fe() terms) remove each entity's mean.
+    - Random effects treat entity effects as random and uncorrelated with the regressors (test with Hausman).
+    - First differences remove fixed effects by differencing.
+    - The between estimator uses entity means.
+    - Fama-MacBeth averages period-by-period cross-section regressions.
     """, ("Wooldridge, J. M. (2010). Econometric Analysis of Cross Section and Panel Data, 2nd ed., chapter 10, \"Basic linear unobserved effects panel data models\". MIT Press.",))
 add_topic("panel-data-tools", "Working with panel data", """
     A panel holds the same series for several entities (countries, firms, sectors) over
@@ -1903,11 +1908,15 @@ add_topic("var", "Vector autoregressions", """
 add_topic("bootstrap-bands", "Bootstrap bands and intervals", """
     A VAR's or VECM's impulse responses, variance decompositions and historical decompositions get their bands from a
     bootstrap: new samples are drawn from the fitted model, the model is estimated again on each, and the spread of
-    the re-estimated responses gives the band. How the samples are drawn matters. Resampling the residuals (the
-    residual bootstrap) assumes independent errors with one variance; the wild bootstrap multiplies each period's
-    residuals by a random sign or weight, which keeps heteroskedasticity of unknown form such as GARCH; block
-    bootstraps draw runs of consecutive residuals, for errors that are dependent over time; the parametric bootstrap
-    draws normal errors. The recursive design builds each series again from its first values, so it carries the
+    the re-estimated responses gives the band. How the samples are drawn matters.
+
+    - Resampling the residuals (the residual bootstrap) assumes independent errors with one variance.
+    - The wild bootstrap multiplies each period's residuals by a random sign or weight, which keeps
+      heteroskedasticity of unknown form such as GARCH.
+    - Block bootstraps draw runs of consecutive residuals, for errors that are dependent over time.
+    - The parametric bootstrap draws normal errors.
+
+    The recursive design builds each series again from its first values, so it carries the
     small-sample bias of the estimates; the fixed design keeps the lagged data. Near a unit root least squares
     understates persistence, and Kilian's bootstrap-after-bootstrap removes the estimated bias before drawing. A VECM is
     rebuilt with its cointegrating rank held, so every draw is cointegrated as the estimate is. Percentile bands are the
@@ -2638,29 +2647,38 @@ add_topic("derived-series", "Derived series", """
     normcdf(x) and tinv(p, df), and moving-window statistics such as movavg(x, 4) and
     movcorr(x, y, 12) (see Distribution functions and moments).
 
-    Rounding: round(x) and round(x, n) round to n decimals with halves away from zero,
-    as MATLAB and Excel do (round(2.5) is 3); floor(x) and ceil(x) round down and up;
-    log10(x) is the base-10 logarithm. Missing values: na is the missing value, isna(x)
-    is 1 where x is missing and 0 where not, and fillna(x, v) is v where x is missing.
-    iif(c, a, b) is a where the condition holds, b where not, and missing where the
-    condition is: iif(gy > 0, gy, na). From the data's rows: year(), quarter(),
-    month() and day() of each period's first day, and obsnum(), the observation's
-    number within each entity; normrnd(mu, sigma, seed=s) and unifrnd(a, b, seed=s)
-    draw one number a row, seeded so the draws are the same each time and when the
-    project is replayed. These work on data (Generate series, data.eval, regressors
+    - Rounding: round(x) and round(x, n) round to n decimals with halves away from zero, as MATLAB and Excel do
+      (round(2.5) is 3); floor(x) and ceil(x) round down and up; log10(x) is the base-10 logarithm.
+    - Missing values: na is the missing value, isna(x) is 1 where x is missing and 0 where not, and fillna(x, v) is v
+      where x is missing.
+    - iif(c, a, b) is a where the condition holds, b where not, and missing where the condition is:
+      iif(gy > 0, gy, na).
+    - From the data's rows: year(), quarter(), month() and day() of each period's first day, and obsnum(), the
+      observation's number within each entity; normrnd(mu, sigma, seed=s) and unifrnd(a, b, seed=s) draw one number
+      a row, seeded so the draws are the same each time and when the project is replayed.
+
+    These work on data (Generate series, data.eval, regressors
     written in an equation), not in models; random draws are values, so make them
     with Generate series rather than as a derived series.
     """, (), ("trend-cycle-filters", "distributions-and-moments"))
 add_topic("distributions-and-moments", "Distribution functions and moments", """
     Formulas (derived series, equations, measurement maps and model text) can use
-    distribution functions named as in MATLAB and Dynare: normpdf, normcdf and norminv
-    (x, then optionally mu and sigma: normcdf(x) is the standard normal), tpdf, tcdf
-    and tinv (x, df), chi2pdf, chi2cdf and chi2inv (x, df), fpdf, fcdf and finv (x,
-    d1, d2), gampdf, gamcdf and gaminv (x, a, b: shape a and scale b, so the mean is
-    a*b, as in MATLAB), betapdf, betacdf and betainv (x, a, b), lognpdf, logncdf and
-    logninv (x, mu, sigma of log x), unifpdf, unifcdf and unifinv (x, a, b, default 0
-    and 1), exppdf, expcdf and expinv (x, mu: the mean, not the rate), poisspdf and
-    poisscdf (k, lambda), binopdf and binocdf (k, n, p), and erf and erfc. The inv
+    distribution functions named as in MATLAB and Dynare:
+
+    - normpdf, normcdf and norminv (x, then optionally mu and sigma: normcdf(x) is the standard normal)
+    - tpdf, tcdf and tinv (x, df)
+    - chi2pdf, chi2cdf and chi2inv (x, df)
+    - fpdf, fcdf and finv (x, d1, d2)
+    - gampdf, gamcdf and gaminv (x, a, b: shape a and scale b, so the mean is a*b, as in MATLAB)
+    - betapdf, betacdf and betainv (x, a, b)
+    - lognpdf, logncdf and logninv (x, mu, sigma of log x)
+    - unifpdf, unifcdf and unifinv (x, a, b, default 0 and 1)
+    - exppdf, expcdf and expinv (x, mu: the mean, not the rate)
+    - poisspdf and poisscdf (k, lambda)
+    - binopdf and binocdf (k, n, p)
+    - erf and erfc
+
+    The inv
     functions are quantiles: norminv(0.975) is 1.96; poissinv (p, lambda) and binoinv
     (p, n, p) are MATLAB's, the smallest integer k with cdf(k) >= p, and have no
     derivative (a model cannot be linearised through them). Arguments may be expressions and
@@ -2671,9 +2689,13 @@ add_topic("distributions-and-moments", "Distribution functions and moments", """
     files can use normcdf, normpdf and erf; the others cannot be exported to them.
 
     Moving-window statistics look back over the last n periods, within each entity of a
-    panel: movavg(x, n), movsum, movsd, movvar, movmin and movmax, and between two
-    series movcov(x, y, n), movcorr(x, y, n) and movbeta(y, x, n), the slope of a
-    rolling regression of y on x. They are missing until a full window of data is
+    panel:
+
+    - movavg(x, n), movsum, movsd, movvar, movmin and movmax
+    - between two series, movcov(x, y, n), movcorr(x, y, n) and movbeta(y, x, n), the slope of a rolling regression
+      of y on x
+
+    They are missing until a full window of data is
     there, and variances use n - 1. Centred windows put the window around t:
     cmovavg(x, 5) uses x[+2] ... x[-2] (an even n one more lag than leads), and every
     moving function has one (cmovsum ... cmovbeta); a model reads their leads as
@@ -2682,24 +2704,30 @@ add_topic("distributions-and-moments", "Distribution functions and moments", """
     cumbeta(y, x), as pandas' expanding(); they work on data only, not in models.
 
     Where the latest value stands in its window, for surveillance charts and alerts:
-    movzscore(x, n) is (x - mean) / standard deviation over the last n periods;
-    movrzscore(x, n) the robust form, (x - median) / (1.4826 x the median absolute
-    deviation), which a single outlier in the window hardly moves; movpctrank(x, n)
-    the percentile rank of x among the n values of its window, itself included, from
-    100/n for the smallest to 100 for the largest, tied values sharing the average of
-    their ranks (100 (below + (equal + 1) / 2) / n); and movquantile(x, n, q) the q
-    quantile of the window (0.5 the median). Like the other moving functions they are
+
+    - movzscore(x, n) is (x - mean) / standard deviation over the last n periods
+    - movrzscore(x, n) the robust form, (x - median) / (1.4826 x the median absolute deviation), which a single
+      outlier in the window hardly moves
+    - movpctrank(x, n) the percentile rank of x among the n values of its window, itself included, from 100/n for the
+      smallest to 100 for the largest, tied values sharing the average of their ranks (100 (below + (equal + 1) / 2)
+      / n)
+    - movquantile(x, n, q) the q quantile of the window (0.5 the median)
+
+    Like the other moving functions they are
     missing until the window is full or when a value in it is missing, and a constant
     window's z-score is missing. expzscore(x), exprzscore(x) and exppctrank(x) use
     every period up to t (data only). Against a fixed reference period, use
     pymetrix.heatmap.normalise(data, series, reference=("2010", "2019")).
 
-    For a dataset, describe() gives count, mean, standard deviation, percentiles,
-    skewness and excess kurtosis (bias-corrected, as pandas and Excel compute them; 0
-    for a normal); corr() Pearson, Spearman or Kendall correlations; cov() covariances;
-    partial_corr() correlations holding other series constant; crosscorrelogram()
-    the correlations of x(t) with y(t+k) at leads and lags; and autocov() the
-    autocovariances of a series.
+    For a dataset:
+
+    - describe() gives count, mean, standard deviation, percentiles, skewness and excess kurtosis (bias-corrected, as
+      pandas and Excel compute them; 0 for a normal)
+    - corr() Pearson, Spearman or Kendall correlations
+    - cov() covariances
+    - partial_corr() correlations holding other series constant
+    - crosscorrelogram() the correlations of x(t) with y(t+k) at leads and lags
+    - autocov() the autocovariances of a series
     """, ("Johnson, N. L., Kotz, S. and Balakrishnan, N. (1994). Continuous Univariate Distributions, 2nd ed.",
           "Joanes, D. N. and Gill, C. A. (1998). Comparing measures of sample skewness and kurtosis. The Statistician 47(1), 183-189.",
           "Box, G. E. P., Jenkins, G. M., Reinsel, G. C. and Ljung, G. M. (2015). Time Series Analysis, 5th ed., chapter 12 (cross-correlations)."),
@@ -2795,11 +2823,13 @@ add_topic("state-space", "State space and the Kalman filter", """
 add_topic("custom-estimators", "Writing your own estimator or solver", """
     NumPy, pandas and SciPy are ready in the Immediate and Code windows as np, pd and
     sp, and pymetrix.toolkit has the building blocks PyMetrix's own estimators use.
-    toolkit.design(equation, data) turns a formula and a sample into arrays (y, X, names,
-    rows used; lags, fixed effects and missing values handled); toolkit.least_squares,
-    toolkit.covariance (classic, white, hac, Cluster), toolkit.sandwich, toolkit.hessian
-    and toolkit.gradient do the inference; toolkit.result builds the fitted equation,
-    with statistics and provenance. An estimator is a frozen dataclass of settings with
+    - toolkit.design(equation, data) turns a formula and a sample into arrays (y, X, names, rows used; lags, fixed
+      effects and missing values handled)
+    - toolkit.least_squares, toolkit.covariance (classic, white, hac, Cluster), toolkit.sandwich, toolkit.hessian and
+      toolkit.gradient do the inference
+    - toolkit.result builds the fitted equation, with statistics and provenance
+
+    An estimator is a frozen dataclass of settings with
     an estimate(eq, data, ...) method; a solver has solve_period(system). Register either
     with toolkit.register("methods", ...) or ("solvers", ...) and it appears in the
     dialogs and works in scripts, projects, group loops and side-by-side tables like a
@@ -2816,10 +2846,15 @@ add_topic("translation-framework", "Writing a translator for another language", 
 
     A front end does three things. It reads the program into a Source: its lines, its statements (each a Statement
     with its text, first and last line) and its comments. It gives each statement an Outcome: a status, a reason and
-    the ops it becomes, from the intermediate representation: Step (a recorded call of pymetrix's API, made with
-    make_call: its function ID, the variable it is made on, the one it makes, and its arguments), Cmd (a recorded
-    command), Code (Python that is not a step: a scalar, a string), and For, While, If, Def, Invoke and Jump for
-    control flow. Text is an expression with the program's variables in it: an f-string in the script, their values
+    the ops it becomes, from the intermediate representation:
+
+    - Step (a recorded call of pymetrix's API, made with make_call: its function ID, the variable it is made on, the
+      one it makes, and its arguments)
+    - Cmd (a recorded command)
+    - Code (Python that is not a step: a scalar, a string)
+    - For, While, If, Def, Invoke and Jump for control flow
+
+    Text is an expression with the program's variables in it: an f-string in the script, their values
     in steps mode. A statement that does not translate raises left(reason) or error(reason); left_reason(why,
     equivalent) writes a reason with pymetrix's equivalent. Then render writes the script's body, report_rows the
     report's rows, and a subclass of Translation, which names the language (the report's column), the steps' source
@@ -2907,10 +2942,14 @@ add_topic("matrices", "Matrices with names", """
     functions are methods (A.T, A.inv(), A.pinv(), A.chol(), A.power(2), A.svd(), A.eig(), A.kron(B)) or Matrix's
     (Matrix.cov(fit), Matrix.var_lag(var, 1), Matrix.lyapunov(F, Q), Matrix.hcat(A, B)).
 
-    In the app, Model > Matrix makes a named matrix as a step: from an expression in that syntax, using the
-    session's objects by name ((X.T @ X).inv() @ X.T @ y); from a fit's coefficients or covariance matrix, a VAR's
-    lag matrix or error covariance, a dataset's series over a span, or a formula's regressors and dependent variable;
-    or from numbers typed or pasted from Excel into a grid, with names for the rows and columns. A matrix window's
+    In the app, Model > Matrix makes a named matrix as a step:
+
+    - from an expression in that syntax, using the session's objects by name ((X.T @ X).inv() @ X.T @ y)
+    - from a fit's coefficients or covariance matrix, a VAR's lag matrix or error covariance, a dataset's series over
+      a span, or a formula's regressors and dependent variable
+    - or from numbers typed or pasted from Excel into a grid, with names for the rows and columns
+
+    A matrix window's
     Matrix menu transposes, inverts, factors (Cholesky, lower or upper) and decomposes it (SVD, eigenvalues, QR, LU,
     Schur), raises it to a power and solves the Lyapunov equation X = A X A' + Q, each as a new named matrix; it
     also copies the matrix as LaTeX (a bmatrix, or a table with the names), CSV or tab-separated text, and exports
@@ -3031,10 +3070,14 @@ add_topic("dynare-files", "Dynare files: measurement errors, generalised priors 
     the shift; pymetrix keeps the mean given, as Dynare's manual describes the prior.
 
     Macros. Besides @#define, @#if, @#for and @#include, Dynare 6's operations on arrays
-    work: a | b (union: a, then what of b is not in it), a & b (intersection), a - b
-    (difference), a * b and a ^ n (Cartesian product and power, arrays of tuples), with
-    & binding tighter than |; the type tests isreal, isstring, isboolean, istuple and
-    isarray; the casts (real), (string), (bool), (tuple) and (array). @{...} writes numbers
+    work:
+
+    - a | b (union: a, then what of b is not in it), a & b (intersection), a - b (difference), a * b and a ^ n
+      (Cartesian product and power, arrays of tuples), with & binding tighter than |
+    - the type tests isreal, isstring, isboolean, istuple and isarray
+    - the casts (real), (string), (bool), (tuple) and (array)
+
+    @{...} writes numbers
     to 15 significant digits and strings without quotes, as Dynare's preprocessor.
     @#line is accepted; problems are still reported at the model file's lines.
     """, ("Adjemian, S., Juillard, M., Karamé, F., Mutschler, W., Pfeifer, J., Ratto, M., Rion, N. and Villemot, S. (2024). Dynare: reference manual, version 6. Dynare Working Papers 80, CEPREMAP.",),
@@ -3077,13 +3120,19 @@ add_topic("likelihood-gradient", "The gradient of a model's likelihood", """
     the parameters, and the No-U-Turn sampler moves along its slope: both need the
     gradient. Differencing the likelihood costs two model solutions and Kalman filters per
     parameter and is accurate to about seven digits. pymetrix differentiates it exactly
-    instead, for all parameters at once: the steady state (by the implicit-function
-    theorem on the static equations), the linearised equations (second derivatives of the
-    model's equations), the solution x(t) = P x(t-1) + Q e(t) (a Sylvester-type equation
-    from A0 P^2 + A1 P + A2 = 0, as in Iskrev's identification analysis), the measurement
-    equations, the shocks' covariance (sizes and correlations), the measurement errors,
-    the stationary initial variance (a Lyapunov equation), and then each step of the
-    Kalman filter. The optimiser uses it through the transforms that keep parameters
+    instead, for all parameters at once:
+
+    - the steady state (by the implicit-function theorem on the static equations)
+    - the linearised equations (second derivatives of the model's equations)
+    - the solution x(t) = P x(t-1) + Q e(t) (a Sylvester-type equation from A0 P^2 + A1 P + A2 = 0, as in Iskrev's
+      identification analysis)
+    - the measurement equations
+    - the shocks' covariance (sizes and correlations)
+    - the measurement errors
+    - the stationary initial variance (a Lyapunov equation)
+    - and then each step of the Kalman filter
+
+    The optimiser uses it through the transforms that keep parameters
     inside their bounds; the Hessian, and so the standard errors, come from differences of
     the exact gradient; NUTS takes it at every leapfrog step. The filter is differentiated
     backwards (its adjoint, as reverse-mode automatic differentiation would): one pass

@@ -15,12 +15,17 @@ scripts. It covers much of what EViews and MATLAB/IRIS are used for, and it is o
 > works and is tested on Windows and Linux; see [known gaps](docs/known-gaps.md) for what is missing or rough, and
 > the [changelog](CHANGELOG.md).
 
-**What's new since 0.1.0a8:** DSGE estimation with the No-U-Turn sampler, the particle filter, DSGE-VAR and
-OccBin with regimes; zero and sign restrictions and historical decompositions with bands for VARs; conditional
-forecasts with ranges and structural scenarios; applied microeconometrics (double machine learning, shift-share IV,
-interactive fixed effects, conditional logits); copulas and more in the finance plugin; the FRB/US example; and in
-the app, Redo, a series browser and figures annotated by dragging. The [changelog](CHANGELOG.md) has
-every detail.
+**What's new since 0.1.0a8:**
+
+- DSGE estimation with the No-U-Turn sampler, the particle filter, DSGE-VAR and OccBin with regimes
+- zero and sign restrictions and historical decompositions with bands for VARs
+- conditional forecasts with ranges and structural scenarios
+- applied microeconometrics (double machine learning, shift-share IV, interactive fixed effects, conditional logits)
+- copulas and more in the finance plugin
+- the FRB/US example
+- in the app, Redo, a series browser and figures annotated by dragging
+
+The [changelog](CHANGELOG.md) has every detail.
 
 ## Why pymetrix
 
