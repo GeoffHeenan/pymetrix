@@ -5,7 +5,10 @@
 > Paasche, Fisher and Törnqvist formulas, contributions to growth, deflating), which were not on `origin` when this
 > note was written; section 3 says what the plugin needs from that work. The facts in sections 1 and 2 were re-checked
 > the same day against the primary documents where they could be reached (the CPI and QNA manuals, CRAN, the
-> τ-ARGUS and JDemetra+ repositories); what still could not be is listed at the end of section 2.1.
+> τ-ARGUS and JDemetra+ repositories), and in a second pass against the HICP Methodological Manual 2024, the ESS
+> seasonal-adjustment guidelines 2024 and the Eurostat SUT manual 2008 (ec.europa.eu), and the UN SUT handbook and
+> the price-statistics working group's report to the UN Statistical Commission (unstats.un.org); what still could
+> not be is listed at the end of section 2.1.
 
 Design note, 3 December 2026 · pymetrix 0.1.0a23 at `main` e5d38d7 · extension API 1.12 · a proposal · builds on
 the owner's decision that new domain toolkits start as plugins ([plugin-split.md](plugin-split.md)), the extension
@@ -57,10 +60,10 @@ And which parts should it build, which should it wrap, and which should it leave
 - **Verified** means checked for this note, on the date above, against the primary source named: the document
   itself (with page and table), CRAN's package page, PyPI's metadata, or the licence file in the project's
   repository. "As quoted" means a search result quoting the source, where the source itself could not be reached.
-- *(verify)* marks a fact that could not be checked against its primary source. Eurostat's site, EUR-Lex and
-  unstats.un.org could not be reached from the environment this note was written in, so the HICP manual, the UN SUT
-  handbook and the Eurostat SUT manual are known only from their catalogue pages and quotes. Each such fact must be
-  checked before a test or a help topic relies on it.
+- *(unconfirmed)* marks a fact that could not be checked against its primary source, with the reason. Eurostat's
+  site and unstats.un.org were unreachable when this note was first written and were reached in the second pass;
+  EUR-Lex was still refused by this environment's network proxy, so the HICP implementing regulation is cited as
+  the HICP Manual quotes it. Each unconfirmed fact must be checked before a test or a help topic relies on it.
 - **Inferred** marks a judgement of this note, not a fact.
 - No DOI is typed from memory (CONTRIBUTING.md); the one given (GRAS) was returned by RePEc's page.
 - CPI Manual references are to the 2020 edition's printed page numbers, which are the same in the IMF copy (PDF of
@@ -97,11 +100,19 @@ indices** and the all-items index.
     p. 156, and paragraph 1.266, p. 31, of *Theory and Practice*), not the 2020 one.
   - Where weights exist within an aggregate, the weighted forms are the Laspeyres and the geometric Laspeyres; Table
     8.9 (p. 189) is a weighted elementary index.
-  - The HICP's rules on elementary formulas (whether Carli is excluded) are in the HICP Methodological Manual 2024
-    and the implementing regulation *(verify: neither could be reached)*. The 2020 CPI Manual's appendix on the HICP
-    (Appendix 1, pp. 343–345) says only that elementary indices may be unweighted or weighted, that the HICP is a
-    Laspeyres-type index chain-linked annually through December, and that its index reference period is 2015; it
-    states no rule on Carli.
+  - The HICP excludes Carli by property, not by name (verified, *HICP Methodological Manual* 2024, section 8.3).
+    Article 12 of Commission Implementing Regulation (EU) 2020/1148, as the Manual quotes it (p. 262), requires an
+    elementary formula that is transitive, or one that satisfies time reversal and compares current prices directly
+    with the base period; the Manual reads this as allowing Jevons and Dutot, and multilateral formulas that are
+    transitive and time-reversible (p. 262; Regulation 1749/96, which it repealed, allowed only Jevons or Dutot, p.
+    261). The direct Carli fails time reversal and the chained Carli fails transitivity (p. 264), and "the chained
+    Carli should be avoided because it can produce potentially substantial upward bias" (p. 265). The regulation's
+    own text *(unconfirmed: EUR-Lex was refused by this environment's network proxy)*. The 2020 CPI Manual's
+    appendix on the HICP (Appendix 1, pp. 343–345) says only that elementary indices may be unweighted or weighted,
+    that the HICP is a Laspeyres-type index chain-linked annually through December, and that its index reference
+    period is 2015; it states no rule on Carli. (The price-statistics working group's report to the UN Statistical
+    Commission of December 2024, E/CN.3/2025/15, paragraph 6, p. 3, says the HICP is re-referenced to 2025 from
+    January 2026.)
 - **Weights and reference periods.** Three periods matter and are routinely confused: the **weight reference
   period** *b* (the year of the household budget survey), the **price reference period** 0 (where the index is
   linked, often December or January), and the **index reference period** (where it equals 100). A Lowe index uses
@@ -126,6 +137,9 @@ indices** and the all-items index.
   6.3 and 6.4 (pp. 127–128) show imputation. Permanently
   missing products are replaced; the replacement's price is linked in by one of the quality-adjustment methods.
   Chapter 6 of the 2020 Manual is "Temporarily and Permanently Missing Prices and Quality Change" (verified).
+  The HICP adds a time limit: under Article 9 of Regulation 2020/1148, as the HICP Manual gives it (section 5.6.1,
+  p. 142), an estimated price may be used for no longer than two months, after which a replacement is selected;
+  this does not apply to seasonal products or others expected to return.
 - **Quality adjustment.** Implicit methods (overlap, bridged overlap, class-mean imputation, link-to-show-no-change)
   and explicit ones (option costs, quantity adjustment, **hedonic** regression). Hedonic adjustment is an ordinary
   regression of log price on characteristics: pymetrix fits it today (`fit`), and the plugin applies its
@@ -136,13 +150,21 @@ indices** and the all-items index.
 - **Seasonal items.** Products in the basket for only part of the year: fixed weights with imputation out of season,
   or variable weights within a fixed group weight. The Manual and the HICP manual each give methods; the plugin
   should support the two common ones, not all. The 2020 Manual's chapter 11 works an example with imputed prices
-  for out-of-season items (Tables 11.1 and 11.2, p. 238).
+  for out-of-season items (Tables 11.1 and 11.2, p. 238). The HICP allows exactly these two for strongly seasonal
+  products, the seasonal imputation method and the seasonal weights method (HICP Manual, section 7.1.4.1, p. 204),
+  and rules out carrying the last price forward for them (p. 199); weakly seasonal products are not subject to the
+  seasonal rules (p. 198).
 - **PPI.** The same two-stage structure, with output weights by industry (ISIC) and product (CPC); the PPI Manual is
-  older (2004). Whether an update is under way could not be confirmed: the IMF's page for the CPI Manual update
-  says nothing about the PPI, and the Technical Expert Group on the PPI that search results name is the one that
-  produced the 2004 Manual *(verify with the Inter-Secretariat Working Group's latest report to the UN Statistical
-  Commission)*. The design covers it by keeping the classification and
-  weights general; PPI-specific practice (transfer prices, contract prices) is out of scope.
+  older (2004). No update of it, or of the export and import price index (XMPI) manual, is reported under way. The
+  Intersecretariat Working Group on Price Statistics' latest report to the UN Statistical Commission (E/CN.3/2025/15,
+  19 December 2024, for the 56th session) lists only the CPI Manual's translations and the CPI *Theory* volume
+  under "Update of the Consumer Price Index (CPI) Manual" (paragraphs 3–4, p. 2), and its annex says the research
+  agenda "will be expanded to include PPI and XMPI once these manuals are updated" (p. 8); the Commission's decision
+  56/114 (E/CN.3/2025/37, p. 16) endorsed the group's work programme and terms of reference without naming a PPI
+  update (verified). The 57th session (March 2026) had no price-statistics item; the group's next report is on the
+  provisional agenda of the 58th, 23–26 February 2027 (E/CN.3/2026/35, chapter I, pp. 5–6), so whether it
+  announces a PPI update is *(unconfirmed: that report has not been issued)*. The design covers it by keeping the
+  classification and weights general; PPI-specific practice (transfer prices, contract prices) is out of scope.
 
 **What exists in pymetrix:** none of the elementary or aggregation logic; `Variable.base_period`, `Measure.INDEX`
 and `Prices.CHAINED` (`metadata.py`) as metadata; `Status.ESTIMATED` and `Status.PROVISIONAL` in `Dataset.flags`,
@@ -172,8 +194,10 @@ replay already make that possible in principle; the plugin gives it a shape (sec
   negative entries (Junius and Oosterhaven 2003; Temurshoev, Miller and Bouwmeester 2013, which relaxes a condition of
   the original, verified), and **least-squares balancing** with reliability weights (Stone, Champernowne and Meade
   1942), which core's `reconcile(method="least-squares")` already solves for a single total. The UN *Handbook on
-  Supply and Use Tables and Input-Output Tables* (2018) has a chapter on balancing and one on projecting tables
-  (GRAS, SUT-RAS, the Euro method), the latter with a numerical example (verified as described by the JRC's record).
+  Supply and Use Tables and Input-Output Tables* (2018) balances in chapter 11 (with RAS, GRAS, TRAS, KRAS and the
+  Stone method described, not worked, in Box 11.3, p. 345) and projects tables in chapter 18, whose section D works
+  GRAS, SUT-RAS and SUT-Euro on Austria's 2005 and 2006 tables (verified; section 2.1). The Eurostat manual of 2008
+  works a plain RAS example (Box 14.2, pp. 452–454; verified).
 - **Deriving symmetric input-output tables** (product or industry technology assumptions) is a later step and out of
   scope here; pymrio (LGPL-3.0, verified on PyPI) already analyses input-output tables in Python.
 
@@ -227,10 +251,10 @@ result.
 | *Consumer Price Index Manual: Theory* (2025) | released 30 June 2025; ISBN 9781513559605; the companion to the 2020 volume (verified, IMF bookstore and IMF page) | the axiomatic tests as property tests (time reversal, transitivity, commensurability, proportionality) on random prices, which need no published numbers |
 | *Consumer Price Index Manual: Theory and Practice* (2004) | its chapter 9, "Calculating consumer price indices in practice", has Table 9.1, "Calculation of price indices for an elementary aggregate" (Carli, Dutot and Jevons, chained and direct; verified) | a second, older source of the same calculations (four products, January to July, p. 156; price bounce and the chained Carli's 29 per cent, p. 157 and paragraph 1.266, p. 31; read from the ILO's 2004 chapter files); useful because many offices still cite it |
 | IMF, *Quarterly National Accounts Manual* (2017) | chapters 6, 7, 8, 10 and 12 read (titles in section 1.2) | ch. 6: Example 6.1 (pro rata and the step problem), **6.2 (proportional Denton, p. 96)**, 6.3 (proportional Cholette–Dagum with AR error), 6.4 (positive and negative values), 6.5 (a small reconciliation problem), 6.6 (multivariate proportional Denton), 6.7–6.9 (two-step reconciliation). Core's `TemporalDisaggregation("y ~ x", method="denton")` reproduces Example 6.2's sixteen benchmarked quarters, 2010 to 2013 with 2013 extrapolated, to the one decimal printed (checked for this note; not yet a test). ch. 8: Example 8.6 (annual overlap, pp. 187–188; two products, 2010–2013, chain volume 1,524.7 and 1,560.2 in 2012 and 2013); its worked text has a typo, "80.36" for q1 2012's 380.4 at previous year's prices. The chapter exists in two PDFs (October 2017, `chapter8.pdf`, and October 2018, `chapterv8.pdf`) with the same tables; tests cite the 2018 one. ch. 12: Example 12.1, a revisions triangle |
-| Eurostat, *HICP Methodological Manual*, 2024 edition (KS-GQ-24-003) | completed January 2024, corrected September 2024; replaces the 2018 edition (as quoted from Eurostat's catalogue page, which could not be reached) | rules rather than examples: the elementary formulas allowed, seasonal items, the treatment of missing prices. Tests check that a spec marked "HICP" refuses what the rules exclude *(verify each rule: the manual could not be reached)* |
-| Eurostat, *ESS Guidelines on Seasonal Adjustment*, 2024 edition (KS-GQ-24-012), and the 2015 edition (KS-GQ-15-001) | both editions exist; the 2024 edition has a section on residual seasonality (5.4, page 23, as the ONS cites it) | direct against indirect adjustment, residual seasonality checks of indirectly adjusted aggregates, revision policy for seasonal factors. Guidance, not numbers: the tests are the checks it asks for |
-| UN, *Handbook on Supply and Use Tables and Input-Output Tables with Extensions and Applications* (2018), Studies in Methods F/74/Rev.1 | the record (UN Digital Library, 712 pages); a chapter "Balancing the supply and use tables" and an annex to chapter 11 on balancing; a chapter on projecting tables with a numerical example of GRAS, SUT-RAS and the Euro method (as described by the JRC) | the projection example *(verify the chapter numbers and the example: the handbook could not be reached; the search results disagree whether balancing is chapter 12 or 19)* |
-| Eurostat, *Manual of Supply, Use and Input-Output Tables* (2008, KS-RA-07-013) | the publication (as quoted from Eurostat's catalogue page) | whether it has a RAS example *(verify: the manual could not be reached)* |
+| Eurostat, *HICP Methodological Manual*, 2024 edition (KS-GQ-24-003) | the document (516 pages; PDF of 26 September 2024); "completed in January 2024 and corrected in September 2024", with the 2018 edition listed as the previous one (Eurostat's catalogue page). Chapters 5 "Price collection", 7 "The treatment of special cases" and 8 "Index calculation" read for the rules below | rules rather than examples (verified): elementary formulas, section 8.3 (Article 12 of Regulation 2020/1148 as quoted, p. 262: transitive, or time-reversible and direct; Carli fails both, pp. 264–265; chained Carli "should be avoided", p. 265); missing prices, section 5.6.1 (an estimated price for at most two months, then a replacement, Article 9, p. 142); seasonal products, section 7.1 (seasonal imputation or seasonal weights only, p. 204; no carry-forward, p. 199). Tests check that a spec marked "HICP" refuses what the rules exclude. The regulation's own text *(unconfirmed: EUR-Lex refused by this environment's network proxy)* |
+| Eurostat, *ESS Guidelines on Seasonal Adjustment*, 2024 edition (KS-GQ-24-012), and the 2015 edition (KS-GQ-15-001) | both editions exist; the 2024 edition (48 pages) read: section 5.4, "Direct and indirect approaches" (p. 23), whose best alternative (A) asks producers to choose direct or indirect adjustment on stated criteria and to monitor residual seasonality and calendar effects, "especially in the indirectly adjusted series"; 5.5 (p. 24) the same for geographical aggregates; 5.6 (pp. 24–25) annually chain-linked series; chapter 6, "Revision Policies" (pp. 26–29), with 6.2 preferring partial concurrent adjustment and a full review of the parameters at least once a year (p. 27) (verified). The 2015 edition was not re-read | direct against indirect adjustment, residual seasonality checks of indirectly adjusted aggregates, revision policy for seasonal factors. Guidance, not numbers: the tests are the checks it asks for |
+| UN, *Handbook on Supply and Use Tables and Input-Output Tables with Extensions and Applications* (2018), Studies in Methods F/74/Rev.1 | the document ("edited white cover version", New York 2018; unstats.un.org PDF, 735 pages). Balancing is chapter 11, "Balancing the supply and use tables" (pp. 319–349), not 12 or 19: chapter 12 transforms SUTs into IOTs and chapter 19 is on extensions. Box 11.3 (p. 345) describes RAS, GRAS, TRAS, KRAS and the Stone method without numbers; Annex A to chapter 11 (pp. 350 ff.) is a numerical example of balancing by judgement, Tables A11.1–A11.5 unbalanced and their balanced counterparts, with no RAS. Chapter 18, "Projecting supply, use and input-output tables" (pp. 549–581): RAS and GRAS set out in section C (paragraphs 18.23–18.38) and worked in section D, "Numerical examples" (pp. 567–580) (verified) | ch. 18, section D: Box 18.2 (Austria's SUTs and industry-by-industry IOTs for 2005 and 2006, with one negative entry, p. 568); GRAS projecting the 2005 IOT to 2006's margins (paragraphs 18.80–18.83, results in Box 18.3, p. 570); SUT-RAS (paragraphs 18.84–18.88, Box 18.5, p. 574); SUT-Euro (Box 18.7, pp. 578–579). There is no plain RAS example; for that, the Eurostat manual below |
+| Eurostat, *Manual of Supply, Use and Input-Output Tables* (2008, KS-RA-07-013) | the document (2008 edition, 592 pages, from Eurostat's catalogue page); chapter 14, "Updating and projecting input-output tables", section 14.3.1 "RAS procedure" (p. 451) (verified) | Box 14.2, "RAS procedure" (pp. 452–454): a three-industry input-output table for years 0 and 1, row and column multipliers over two iterations; Box 14.3 (p. 456) evaluates the result (MAD 0.0028, MAPE 1.5994). A plain RAS test |
 | UN, *System of National Accounts 2008* and *2025 SNA* | the 2025 SNA was adopted by the UN Statistical Commission on 5 March 2025 (56th session), with BPM7; implementation encouraged by 2029–2030 (verified, IMF and UNSD) | definitions, not examples. The plugin's classifications and labels follow 2025 SNA where it differs, keeping 2008 SNA available while offices move |
 
 **The reported discrepancy in chapter 8 is not real.** The first version of this note, from search results, said
@@ -244,9 +268,12 @@ chapter files and the IMF eLibrary pages could not be opened (the chapter file's
 the eLibrary refused the connection), so they were not compared; the full copies are what tests should cite.
 Table 8.1's title prints as "Table 8.14" in the text layer because a footnote marker follows the number.
 
-**Still not checked against the primary source:** the HICP Manual's rule on Carli and its other rules; the UN SUT
-handbook's chapter numbers and example; whether the Eurostat 2008 SUT manual has a RAS example; whether a PPI Manual
-update is under way. The ESS seasonal-adjustment guidelines' section on residual seasonality is cited from the ONS.
+**Still not checked against the primary source:** the text of Implementing Regulation (EU) 2020/1148 itself
+(EUR-Lex was refused by this environment's network proxy; its Articles 9 and 12 are cited as the HICP Manual quotes
+them); and whether the price-statistics working group's next report, due for the Statistical Commission's 58th
+session in February 2027, announces a PPI Manual update (not yet issued). The HICP Manual's rules, the UN SUT
+handbook's chapters and examples, the Eurostat 2008 manual's RAS example, the working group's 2025 report and the ESS
+guidelines' section 5.4 are now checked against the documents themselves.
 
 ### 2.2 Validation in practice
 
@@ -570,9 +597,17 @@ Standards and manuals:
   https://ec.europa.eu/eurostat/web/products-manuals-and-guidelines/w/ks-gq-24-012 ; 2015 edition, KS-GQ-15-001:
   https://ec.europa.eu/eurostat/web/products-manuals-and-guidelines/-/KS-GQ-15-001
 - United Nations (2018). *Handbook on Supply and Use Tables and Input-Output Tables with Extensions and
-  Applications*, Studies in Methods F/74/Rev.1. https://digitallibrary.un.org/record/3899713
+  Applications*, Studies in Methods F/74/Rev.1. https://digitallibrary.un.org/record/3899713 ; as read:
+  https://unstats.un.org/unsd/nationalaccount/docs/SUT_IOT_HB_Final_Cover.pdf
 - Eurostat (2008). *Eurostat Manual of Supply, Use and Input-Output Tables*, KS-RA-07-013.
   https://ec.europa.eu/eurostat/web/products-manuals-and-guidelines/-/KS-RA-07-013
+- Intersecretariat Working Group on Price Statistics (2024). Report to the Statistical Commission, 56th session,
+  E/CN.3/2025/15, 19 December 2024.
+  https://unstats.un.org/UNSDWebsite/statcom/session_56/documents/2025-15-PriceStats-EE.pdf ; the Commission's
+  decision 56/114 in its report, E/CN.3/2025/37:
+  https://unstats.un.org/UNSDWebsite/statcom/session_56/documents/2025-37-FinalReport-EE.pdf ; the 58th session's
+  provisional agenda in the report on the 57th, E/CN.3/2026/35:
+  https://unstats.un.org/UNSDWebsite/statcom/session_57/documents/2026-35-FinalReport-EE.pdf
 - United Nations et al. (2025). *System of National Accounts 2025*. https://unstats.un.org/unsd/nationalaccount/sna2025.asp
 - Eurostat (2015). JDemetra+ officially recommended as software for the seasonal adjustment of official statistics.
   https://ec.europa.eu/eurostat/web/european-statistical-system/-/jdemetra-officially-recommended-as-software-for-the-seasonal-adjustment-of-official-statistics
