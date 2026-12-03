@@ -32,7 +32,8 @@ Z, the adjusted rule's make-up term (Reifschneider and Williams 2000), is in the
 past deviations of the federal funds rate from the prescriptions of the Taylor (1993) rule when that rule prescribes
 setting the federal funds rate below an effective lower bound": from the first period the Taylor rule is below the
 bound, Z[t+1] = max(0, Z[t] + R[t] - Taylor[t]), with R the actual rate, until the shortfall has been made up (Z back
-to zero). It grows while the rule is below the bound, falls while the rule is above the rate, and is zero otherwise.
+to zero). It grows while the rule is below the rate (held at the bound), falls once the rule is above it, and is zero
+otherwise.
 This reading reproduces the published prescriptions of the Report (July 2026, Figure A) and of the Board's page (March
 2018, Figure 1) to their rounding.
 
