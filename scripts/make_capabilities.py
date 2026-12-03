@@ -202,11 +202,11 @@ GROUPS: dict[str, Group] = {
                           "topic:bayesian-var"))),
     "forecast": Group(
         "Forecasting & forecast evaluation",
-        modules=("pymetrix.forecasting", "pymetrix.stats.evaluation", "pymetrix.stats.forecast",
+        modules=("pymetrix.forecasting", "pymetrix.stats.evaluation", "pymetrix.stats.forecast", "pymetrix.stats.signals",
                  "pymetrix.growth_at_risk"),
         commands=("AdjustRound", "RunBacktest", "BinaryForecastScores", "CombineForecasts", "CompareBacktests",
                   "CompareManyForecasts", "CompareRounds", "ConditionalForecast", "Forecast", "MakeRound", "SaveRound",
-                  "SuperiorPredictiveAbility", "FitGrowthAtRisk"),
+                  "SuperiorPredictiveAbility", "FitGrowthAtRisk", "EvaluateEarlyWarning"),
         examples=(Example("Forecast accuracy (RMSE, MAE, bias)", "forecast_accuracy", "topic:forecast-workflow"),
                   Example("Diebold-Mariano test of equal accuracy", "diebold_mariano", "topic:forecast-workflow"),
                   Example("Growth at risk: quantile projections with skewed-t densities", "growth_at_risk",

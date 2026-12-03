@@ -2,11 +2,11 @@
   "title": "Analytical tools",
   "count_definition": "Functions are the public API's functions and the classes a user sets up or fits (an estimator, a test, a filter, an identification scheme, a solver), each counted once: the names in pymetrix.__all__, the settings classes registered in the plugin registries but not exported (the diagnostic tests that test(...) runs, X-13 and TRAMO-SEATS), and the public names of the first-party plugins (pymetrix-finance, -eviews, -r, -seasonal, -ha, -psets and -labbook). Not counted: what calls return (fitted results, test results, tables, figures), the methods of results (.irf, .forecast, .test), exceptions, constants, data and metadata records, session settings and plugin plumbing. Dialogs are the commands in the app's menus, the plugins' menus included (not the buttons and panels that edit a figure or a series).",
   "totals": {
-    "functions": 388,
-    "dialogs": 227,
+    "functions": 394,
+    "dialogs": 228,
     "groups": 16,
-    "validated": 198,
-    "public_names": 643
+    "validated": 204,
+    "public_names": 653
   },
   "rows": [
     {
@@ -227,9 +227,9 @@
     },
     {
       "group": "Forecasting & forecast evaluation",
-      "functions": 9,
-      "dialogs": 13,
-      "validated": 7,
+      "functions": 15,
+      "dialogs": 14,
+      "validated": 13,
       "basic": {
         "label": "Forecast accuracy (RMSE, MAE, bias)",
         "name": "forecast_accuracy",
@@ -397,7 +397,7 @@
   "not_counted": {
     "a data or metadata record": 15,
     "a module or a constant": 29,
-    "a result": 164,
+    "a result": 168,
     "an exception or warning": 13,
     "course material (the guide plugin's case studies and How do I walkthroughs)": 11,
     "demo projects": 2,
