@@ -26,8 +26,12 @@ The owner decided, on 3 December 2026:
 4. **Survey weighting:** in this plugin, limited to weights (question 4).
 5. **Partners:** do not approach statistical agencies or other partners yet (question 7).
 
-Still open: optional dependencies (question 5) and the core exposures (question 6). Question 8 is closed: the
-chapter 8 numbers are not a discrepancy (section 2.1).
+6. **Dependencies:** pysdmx as an optional extra; svy not until its licence and stability are clear (question 5).
+7. **Core exposures:** expose the three `pymetrix.io` names the plugin needs rather than adding the module to
+   `STABLE`, and build the confidentiality marker in core's provenance (question 6).
+8. **Timing:** build the plugin after the 0.1.0a24 release, on the core index operations.
+
+Question 8 is closed: the chapter 8 numbers are not a discrepancy (section 2.1).
 
 ## The question
 
@@ -576,10 +580,10 @@ Suggestions of whom to approach to co-develop, test or validate, not claims of i
    plugin (variance estimation, domains) only on demand. **Decided:** here.
 5. **Dependencies.** Allow optional dependencies on pysdmx (Apache-2.0) and later svy (MIT, with a native part whose
    licence is undeclared)? *Recommendation:* pysdmx yes, as an extra; svy not until its licence and stability are
-   clear.
+   clear. **Decided:** as recommended.
 6. **Core exposures** (section 3.5): add `pymetrix.io` to `STABLE`, or expose three names? And the confidentiality
    marker in core's provenance, which every confidential user would benefit from? *Recommendation:* expose the
-   names; build the marker in core.
+   names; build the marker in core. **Decided:** as recommended.
 7. **Partners.** Whether, and whom, to approach before phase 1 (section 5); a real office's round shape would change
    phase 2 more than phase 1. **Decided:** not yet.
 8. **The discrepancy in the CPI Manual's chapter 8** (section 2.1): report it once verified? **Closed:** there is no
