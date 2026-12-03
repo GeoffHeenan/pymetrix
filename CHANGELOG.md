@@ -68,8 +68,8 @@
   level was off by up to 5.9% (robust STL; 2.4% without robustness) in November 2016. Both are now refused, within
   each entity, between the first and last observation: "Sales is missing November 2015. Seasonal adjustment requires
   consecutive monthly observations." Series that adjusted before without an error are unchanged.
-- **Historical snapshots recompute kept-up-to-date series from what was known.** `as_of` (Estimate → Data as known
-  on a day…) removed later values from every series, but a seasonal adjustment, filter or other derived series kept
+- **Historical snapshots recompute kept-up-to-date series from what was known.** `as_of` (Estimate → Mixed frequency →
+  Data as known on a day…) removed later values from every series, but a seasonal adjustment, filter or other derived series kept
   up to date kept the values computed from the full data, so later releases leaked into earlier adjusted values:
   with the cut-off at 31 December 2018 and only later Decembers changed, December 2018's adjusted value was 126.61
   instead of 153.42, the value from adjusting the data known on the day (non-robust STL, checked against statsmodels).
