@@ -389,6 +389,11 @@
 
 ### Fixed
 
+- **The finance plugin loads about 0.3 s faster.** Eleven of its modules imported `scipy.stats` at the top, so loading
+  the plugins (the app's start-up, help, views, reports) paid for it before any method needed it; they take it through
+  the plugin's own lazy stand-in (`pymetrix_finance._lazy`) now. Warm, `import pymetrix_finance` after pymetrix went
+  from about 0.64 s to 0.35 s. `packages/pymetrix-finance/tests/test_finance_import_cost.py` fails if it loads
+  `scipy.stats` again.
 - **pymetrix's commands keep their IDs when a plugin is imported first.** pymetrix-fiscal and pymetrix-ha import
   their modules inside `plugin_context(PLUGIN)`; in a process where one of them was imported before pymetrix's
   commands (`import pymetrix_fiscal` as a script's first line), every core command loaded under the block (about

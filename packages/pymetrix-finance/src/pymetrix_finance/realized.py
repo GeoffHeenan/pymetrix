@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, Sequence
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sps
+from ._lazy import stats as sps
 
 from pymetrix.extension import api, renamed_arguments
 from pymetrix.errors import SpecificationError

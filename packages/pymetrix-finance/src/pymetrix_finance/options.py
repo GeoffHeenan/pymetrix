@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 from scipy import optimize
-from scipy.stats import norm
+from ._lazy import norm
 
 from pymetrix.extension import api
 from pymetrix.errors import SpecificationError
