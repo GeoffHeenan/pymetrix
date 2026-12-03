@@ -169,6 +169,12 @@
   0 and 1, e.g. 0.95; got …" (the coverage given, not alpha), a nowcast density "coverage is a probability…",
   `dml_sensitivity` "alpha is between 0 and 1" (not "the level"), `treatment_effect` and `staggered_did` name
   `controls` (not "covariates"), and the specification grid's quantity hints write `irf(..., horizon=...)` (not `h=`).
+- **`import pymetrix` no longer loads `scipy.stats`.** The Wald and F restriction tests (`restriction_test` in
+  `pymetrix.estimation.methods`) imported `scipy.stats` directly, which `import pymetrix` reached, so the 0.6 s it
+  takes was paid by every session and the lazy imports in `pymetrix._lazy` were undone. They now use
+  `pymetrix._lazy.stats`; with only the core installed (Python 3.13, SciPy 1.18) a cold `import pymetrix` takes
+  1.60–1.73 s rather than 2.05–2.30 s. A test now checks that `scipy.stats`, statsmodels, matplotlib and PySide6
+  are all left unloaded.
 
 ### Development
 

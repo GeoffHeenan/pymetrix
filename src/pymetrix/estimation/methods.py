@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sps
 from scipy.optimize import least_squares
 
+from .._lazy import stats as sps
 from ..errors import SpecificationError
 from ..forms import Widget
 from ..plugins import register
