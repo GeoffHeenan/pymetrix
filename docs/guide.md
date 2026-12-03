@@ -4338,9 +4338,29 @@ sol.solve(None, ("2025Q1", "2034Q4"), Scenario(
 model.solve(data, span, scenario, solver=FirstOrder())   # the same from a Model: linearised at its steady state
 ```
 
+**`set`, `fix` and `hold`, side by side.** All three put a variable on a path, but they differ in which variable
+moves and what gives way:
+
+| | Put on a path | What gives way | Solvers |
+|---|---|---|---|
+| `set` (and `shift`) | an **exogenous** variable or shock (`set` replaces its path, `shift` adds to it) | nothing: the model responds to the new input | all |
+| `fix` | an **endogenous** variable | its own equation, which is dropped for those periods | nonlinear (Newton, Gauss-Seidel, perfect foresight) |
+| `hold` | an **endogenous** variable | the exogenous variable or shock named in `free`, which takes whatever values put it on the path; its equation still holds | all (with `free`) |
+
+For example, in a model where consumption `c` depends on income and government spending `g` is exogenous:
+
+```python
+Scenario(set={"g": {"2026Q1": 110}})              # spend more in 2026Q1: the model works out c, y, ... given g
+Scenario(fix={"c": {"2026Q1": 1.2}})              # c is 1.2 in 2026Q1 whatever its equation says: the equation is dropped
+Scenario(hold={"c": {"2026Q1": 1.2}}, free=["g"])  # c is 1.2 in 2026Q1, and g is whatever it takes to get there
+```
+
+`fix` asks "what if this equation were wrong in these periods?"; `hold` asks "what would it take to get this
+outcome?", and reports the answer in the free variable (the policy path that delivers an inflation target, say).
+
 Shocks and exogenous paths are **anticipated** unless named in `unanticipated`:
 announced in the first simulated period and known from then on, as with perfect
-foresight. An unanticipated shock is known only in its own period. Each `target`
+foresight. An unanticipated shock is known only in its own period. Each `hold`
 is paired, in order, with one `free` shock, which takes the values that put its
 variable on the target in the periods given; missing periods are free to move.
 An anticipated free shock is an announced policy path; an unanticipated one is
