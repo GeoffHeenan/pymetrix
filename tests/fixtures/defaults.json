@@ -297,6 +297,11 @@
   "workers": 1
  },
  "command pymetrix:conditional_forecast (schema 1)": {
+  "bias_correct": false,
+  "block_length": 0,
+  "bootstrap_design": "recursive",
+  "bootstrap_draws": 500,
+  "bootstrap_kind": "none",
   "conditions": "<required>",
   "coverage": 0.95,
   "data": "data",
@@ -308,7 +313,8 @@
   "shock_conditions": "",
   "shocks": "",
   "start": "<required>",
-  "update_posterior": false
+  "update_posterior": false,
+  "wild_dist": "rademacher"
  },
  "command pymetrix:conformal_forecast (schema 1)": {
   "alpha": 0.1,

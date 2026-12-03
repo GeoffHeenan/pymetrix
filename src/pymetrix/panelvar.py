@@ -267,6 +267,7 @@ class FittedPanelVAR:
         return _impact(self.identification or Cholesky(), self.sigma, self.coefs, self.variables)
 
     @renamed_arguments(alpha=("coverage", complement))
+    @api()
     def irf(self, periods: int = 10, orthogonal: bool = True, cumulative: bool = False, draws: int = 500, coverage: float = 0.95,
             seed: int = 0, bootstrap: Any = None) -> IRF:
         """Impulse responses, with bands from ``draws`` draws of the coefficients from their estimated distribution.

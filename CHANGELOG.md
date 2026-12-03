@@ -132,6 +132,14 @@
 
 ### App and dialogs
 
+- **A Bootstrap group for panel VARs and conditional forecasts.** Impulse responses… now takes a panel VAR (and
+  `FittedPanelVAR.irf` is a recorded call), and it and Historical decomposition… take Bootstrap kind pairs for one:
+  whole entities resampled and the panel VAR estimated again, with percentile or Hall's bands; other kinds, bias
+  correction, blocks and the fixed design are refused with the method's reasons. Conditional forecast… has a
+  Bootstrap group (Advanced): Bootstrap kind (none by default), Bootstrap draws (500), Block length, Wild bootstrap
+  weights, Bias correction and Bootstrap design, writing `bootstrap=Bootstrap(...)`; a Bayesian VAR is refused (its
+  posterior draws give its intervals). Next ▸ Impulse responses… and Historical decomposition… after a panel VAR.
+  `bootstrap=` is written only when the group asks for it, so saved steps replay unchanged.
 - **Surveillance heatmaps and clusters in the app.** Data → Statistics → Surveillance heatmap…, Estimate → Clusters →
   K-means clusters… and Number of clusters (k-means)…, each recording its API call (the heatmap its
   `SurveillanceSpec`, so File → Refresh data… draws it again on the new figures), with Next ▸ Surveillance heatmap

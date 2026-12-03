@@ -4,9 +4,9 @@
 > the dialogs' Bootstrap group), phase 2 (local projections, single equations, studentized intervals, Estimate →
 > Bootstrap intervals…; the old `pymetrix.simulation.Bootstrap` deprecated) and, in phase 3, panel VARs (`irf` and
 > `historical_decomposition`, the entities' pairs bootstrap) and a VAR's `conditional_forecast` (section 10), in
-> `pymetrix.bootstrap`. Decided against: `bootstrap=` on `FittedEquation.forecast` (section 10). Left (section 7,
-> Next): MS-VARs, proxy SVARs on the engine, VECM variance and historical decompositions, joint bands, the panel VAR
-> and conditional forecast dialogs' Bootstrap group, and removing the deprecated alias.
+> `pymetrix.bootstrap`, with their dialogs' Bootstrap group. Decided against: `bootstrap=` on `FittedEquation.forecast`
+> (section 10). Left (section 7, Next): MS-VARs, proxy SVARs on the engine, VECM variance and historical
+> decompositions, joint bands, and removing the deprecated alias.
 
 Design note, 30 November 2026 · **phases 1 and 2 built**: VARs and VECMs, then local projections and single equations
 (`pymetrix.bootstrap`, sections 8 and 9) · builds on
@@ -272,6 +272,14 @@ covariance and impact matrix, as a Bayesian VAR does with its posterior draws (W
 conditions; the truncated-normal Gibbs sampler for ranges). The columns are then the paths' mean, sd, median and
 percentile interval (other interval types are refused), and the report is in the metadata. `draws` and `seed` stay
 the paths'; the bootstrap's draws default to 500 and its seed to the method's.
+
+**In the app.** The Impulse responses dialog takes panel VARs, and it and the Historical decomposition dialog take
+Bootstrap kind pairs for one (percentile or Hall's bands, the dialog's Draws, Seed and Coverage); other kinds, Kilian's
+correction, a block length and the fixed design are refused with the method's reasons, and "model default" keeps the
+coefficient draws. The Conditional forecast dialog's Bootstrap group has Bootstrap kind ("none", the default, keeps
+the shocks-only intervals), Bootstrap draws (500), Block length, Wild bootstrap weights, Bias correction and
+Bootstrap design; its Seed seeds the bootstrap too. Each step writes `bootstrap=` only when the group asks for it, so
+steps saved before replay as they were.
 
 **A single equation's forecast: no `bootstrap=`.** Its dynamic forecasts simulate the equation as a one-equation
 model (`Model.solve(draws=...)`), with errors drawn `"normal"` or resampled (`errors="bootstrap"`, which is the
