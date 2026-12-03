@@ -82,6 +82,12 @@ jobs:
           java-version: "21"
       - name: Install with every optional library
         run: python -m pip install -e ".[dev,qt,jupyter,excel]" -e packages/pymetrix-finance -e packages/pymetrix-labbook -e packages/pymetrix-guide -e packages/pymetrix-assistant -e packages/pymetrix-psets -e "packages/pymetrix-seasonal[jdemetra]" -e packages/pymetrix-eviews -e packages/pymetrix-ha -e packages/pymetrix-r -e packages/pymetrix-fiscal
+      # the documentation site's tools on one job, so that tests/test_docs_site.py and tests/test_api_pages.py run on
+      # every push and dispatch rather than only in the docs workflow (on main and pull requests): without MkDocs they
+      # skip, which once let a help topic missing from the site's navigation reach main
+      - name: Documentation tools (Linux, Python 3.13)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: python -m pip install -r docs/requirements.txt
       - uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/jdemetra

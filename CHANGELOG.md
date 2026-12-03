@@ -413,6 +413,9 @@
 
 ### Development
 
+- **The docs-site tests run in every CI run.** The full Linux Python 3.13 job installs `docs/requirements.txt`, so
+  `tests/test_docs_site.py` and `tests/test_api_pages.py` run there too, not only in the docs workflow: without
+  MkDocs they skip, which once let a help topic missing from the site's navigation reach `main`.
 - **The landing page, pymetrix.org, is in the repository** (`site/pymetrix.org/index.html`, one self-contained file in
   the documentation site's colours, linking into docs.pymetrix.org; its README says how to deploy it to Cloudflare
   Pages). The `docs` workflow deploys it with the documentation site once the repository variable
