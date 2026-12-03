@@ -4,7 +4,19 @@
 > belong with the macro-modelling stack, which is planned to become the `pymetrix-macro` plugin after the 0.1.0a24
 > release ([plugin-split.md](plugin-split.md), group B). Until that split they sit with the model layer
 > (`pymetrix.models`); the design below uses only interfaces that move with it, and section 8 lists the core
-> interfaces it needs. Open: the questions in section 12.
+> interfaces it needs. The papers' equations, priors and results were checked against the papers on 3 December 2026
+> (sections 1 and 4). Open: the questions in section 12.
+
+**Decisions (owner, 3 December 2026).**
+
+1. **Order:** the debt sustainability toolkit's phase 1 ([debt-sustainability.md](debt-sustainability.md)) is built
+   first; the multivariate filter follows.
+2. **Consensus forecasts are user-supplied only.** Consensus Economics' forecasts (growth, inflation and long-term
+   inflation expectations) are proprietary: the template accepts them as the user's own data series, and nothing
+   bundles, downloads or caches them — no example dataset, test fixture, help page or lab contains them. Examples and
+   tests use public substitutes (the IMF's WEO projections, or the long-term expectations left unobserved).
+3. The frameworks rule of the DSA note (reimplementation from published sources only, results labelled as PyMetrix's)
+   applies here too: the templates follow the published papers, not any IMF course or IRIS model file.
 
 Design note, 3 December 2026 · a scoping note: the methods central banks and the IMF use, how they map onto
 pymetrix's model layer, and a staged plan · builds on the linear model layer (`pymetrix.models.linear`,
@@ -29,7 +41,10 @@ offer one, and how much of it is already there?
   (Metropolis-Hastings, SMC, NUTS), reads them from IRIS files, filters them with judgement ("tunes"), decomposes the
   smoothed gap into the contributions of each observed series, and forecasts from them. So: an MVF model file in
   IRIS syntax with its priors, a `templates.mvf(...)` builder in the style of `templates.gap_model`, and a help page,
-  following Benes et al. (2010) and its extension with consensus forecasts (Blagrave et al. 2015).
+  in two published variants: the quarterly model of Benes et al. (2010; GDP, core inflation, unemployment, capacity
+  utilisation, long-term inflation expectations) and the annual model of Blagrave et al. (2015; GDP, CPI inflation,
+  unemployment, optionally consensus forecasts as user-supplied data). The annual one suits countries with annual
+  data only, which is much of the target audience.
 - **Two additions to the model layer, both generic:** standard errors of the smoothed (and filtered) model variables,
   with bands that add parameter uncertainty from posterior draws; and a **real-time study** verb: the end-point
   estimate at each date from the data available then (vintages or a truncated sample), with or without
@@ -37,18 +52,19 @@ offer one, and how much of it is already there?
   unobserved-components trends too, so an MVF can be compared with them on equal terms.
 - **Where it lives:** with the macro-modelling stack, so in `pymetrix.models` now and in `pymetrix-macro` after the
   split; the real-time study's generic part (any trend–cycle method on vintages) is a core interface the plugin calls.
-- **Validation:** an exact check that the MVF template with its inflation and unemployment blocks removed and a fixed
-  variance ratio reproduces the HP filter; a check against the gap and parameter estimates Benes et al. publish for
-  the United States, using ALFRED data as of their sample's end; a real-time revision comparison against HP on US and
-  one other country's vintages.
-- **Size:** about 20–30 developer days in three phases (section 10), phase 1 about 8–10.
+- **Validation:** an exact check that the annual template with its inflation and unemployment blocks removed and a
+  fixed variance ratio reproduces the HP filter; Benes et al.'s published US results (sample 1967Q1–2010Q2, their
+  Table 3's prior and posterior modes, and Table 4's end-point revision test: mean absolute error 0.365 for the MVF
+  against 1.242 for HP); a real-time revision comparison against HP on US and one other country's vintages.
+- **Size:** about 23–32 developer days in three phases (section 10), phase 1 about 8–10; it starts after the DSA's
+  phase 1 (decision 1).
 
 ## Conventions in this note
 
-*(verify)* marks a fact about a paper or program from a secondary source or from memory, to be checked against the
-primary document before it is coded or tested. The IMF's site could not be fetched from the session that wrote this
-note; what is marked *verified* was confirmed from search results quoting the papers. **Gap** marks something not
-provided.
+Facts about the two IMF papers cite their printed page, equation or table, as read on 3 December 2026 ("Benes" is
+Benes et al. 2010, "Blagrave" is Blagrave et al. 2015). Other papers in section 1 are summarised from their
+abstracts and catalogue records, not read in full; *(unconfirmed)* marks what was not checked against a primary
+source. **Gap** marks something not provided.
 
 ## 1. The methods in use
 
@@ -58,19 +74,15 @@ provided.
 | **Hamilton (2018)** | the residual from regressing y(t+h) on four lags up to t | a recommended alternative to HP; disputed (Moura 2022) |
 | **Unobserved components** | trend plus AR cycle plus irregular, by maximum likelihood (Clark 1987 is the classic bivariate version) | research; the cycle is model-dependent |
 | **Laxton–Tetlow MVF (1992)** | an HP-type filter whose objective adds the residuals of a Phillips curve (and other relations), so the gap must also fit inflation | the Bank of Canada's original approach (Technical Report 59) |
-| **Benes et al. (2010), IMF WP 10/285** | a small model: output as potential plus gap; potential a random walk whose drift (potential growth) moves slowly around a steady state; the gap an AR(1); a Phillips curve with the gap; Okun's law linking the unemployment gap to the output gap, with a time-varying NAIRU; capacity utilisation in some versions; estimated by Bayesian methods; applied to the United States, the euro area and ten other countries | the IMF's MVF; central banks running IRIS-based forecasting systems |
-| **Blagrave et al. (2015), IMF WP 15/79** | the same, with consensus forecasts of growth and inflation as extra information at the end of the sample, which reduces end-point revisions; 16 countries | IMF desks |
+| **Benes et al. (2010), IMF WP 10/285** | quarterly: potential with level shocks, a slowly reverting growth rate and the NAIRU's effect through a labour share; an output gap driven by its own lag and by inflation's deviation from long-term expectations; a Phillips curve in year-on-year core inflation with a unit coefficient on its lag; dynamic Okun's law; a NAIRU with hysteresis; capacity utilisation; estimated by regularised maximum likelihood (the posterior mode with truncated normal priors); the US, the euro area and ten other countries (section 4) | the IMF's MVF; central banks running IRIS-based forecasting systems |
+| **Blagrave et al. (2015), IMF WP 15/79** | annual and simpler: GDP, CPI inflation and unemployment; a forward- and backward-looking Phillips curve; consensus forecasts of growth (five years) and inflation (one year) as observations of the model's future values, with estimated errors; 16 countries (section 4) | IMF desks |
 | **Alichi et al. (2017, 2019)** | the US version with capacity utilisation; then labour-market hysteresis | IMF |
 | **Production function (EC, OECD)** | Cobb–Douglas: potential from trend total factor productivity, the capital stock and potential labour (trend participation, hours and population, and the NAWRU/NAIRU from a Phillips curve by the Kalman filter) (Havik et al. 2014; Chalaux and Guillemette 2019) | the European Commission's fiscal surveillance (structural balances); the OECD |
 
-*Verified* from the search results: the papers, their dates and numbers, Benes et al.'s data (inflation,
-unemployment and capacity utilisation), countries (ten besides the US and euro area) and finding (substantial
-uncertainty; the crisis lowered potential); Blagrave et al.'s use of consensus forecasts and its 16 countries and
-finding (more robust real-time estimates than naive filters, still uncertain); Alichi et al. 2017's capacity
-utilisation and 2019's hysteresis; Orphanides and van Norden's finding that end-of-sample trend estimates are the
-main problem and that multivariate methods using inflation were not more reliable in their sample. *(Verify)* the
-exact equations, the priors and whether inflation expectations or long-term expectations enter Benes et al.'s
-Phillips curve, before the template is written.
+Read in the papers: Benes's and Blagrave's equations, estimation methods, priors and results (section 4). From
+abstracts and catalogue records only: Alichi et al. 2017's capacity utilisation and 2019's hysteresis; Orphanides and
+van Norden's finding that end-of-sample trend estimates are the main problem and that multivariate methods using
+inflation were not more reliable in their sample; the EC's and OECD's production-function methods.
 
 The MVF's identifying idea is the same in all versions: a gap that does not move inflation (or unemployment) in the
 way the model says is less believable, so the data on inflation and the labour market pull the gap toward values
@@ -109,37 +121,81 @@ the template.
 results. Easier to discover; but it duplicates the model layer's estimation, filtering and sampling, hides the
 equations users want to change (adding hysteresis, or a country's specific relation), and needs its own validation.
 
-**Recommendation: A**, with a thin builder so it is easy to find: `templates.mvf(observables=("y", "pi", "u"),
-capacity=False, consensus=False, **params)` returns a `Template` (model, measurement map, shock sizes, priors,
-steady-state guess), and the same model ships as `mvf.model` in IRIS syntax, read by `read_iris`, so IRIS users see
-the file they know. A dialog, **Model ▸ Template model ▸ Multivariate filter**, exists already as the Template model
+**Recommendation: A**, with a thin builder so it is easy to find: `templates.mvf(variant="annual" | "quarterly",
+capacity=False, expectations=None, consensus=None, **params)` returns a `Template` (model, measurement map, shock
+sizes, priors, steady-state guess); `variant="annual"` is Blagrave's model and `"quarterly"` Benes's. The same models
+ship as `mvf_annual.model` and `mvf_quarterly.model` in IRIS syntax, read by `read_iris`, so IRIS users see the files
+they know; both are written from the papers' equations. A dialog, **Model ▸ Template model ▸ Multivariate filter**, exists already as the Template model
 dialog; it gets the new template and its options.
 
-## 4. The template
+## 4. The templates
 
-The equations follow Benes et al. (2010) *(verify each against the paper)*, quarterly, logs times 100:
+### Annual: Blagrave et al. (2015)
+
+Blagrave's model (section III, equations 1–11, pp. 6–9), in logs times 100, annual:
 
 ```text
-y      = y_bar + y_gap                                        (output)
-y_bar  = y_bar[-1] + g/4 + e_ybar                             (potential: level shocks)
-g      = theta*g_ss + (1 - theta)*g[-1] + e_g                 (potential growth, annualised, reverting to g_ss)
-y_gap  = phi*y_gap[-1] + e_ygap                               (the gap)
-pi     = lambda*pi[+1] + (1 - lambda)*pi[-1] + beta*y_gap + e_pi   (Phillips curve; or with expectations as data)
-u      = u_bar - u_gap                                        (unemployment)
-u_gap  = tau1*u_gap[-1] + tau2*y_gap + e_ugap                 (Okun's law)
-u_bar  = tau4*u_ss + (1 - tau4)*u_bar[-1] + gu + e_ubar        (NAIRU)
-gu     = (1 - tau3)*gu[-1] + e_gu                              (NAIRU drift)
-c      = c_ss + kappa*y_gap + e_c                              (capacity utilisation, optional)
+y      = Y - Y_bar                                         (1)  output gap
+Y_bar  = Y_bar[-1] + G + e_ybar                            (2)  potential: level shocks
+G      = theta*G_ss + (1 - theta)*G[-1] + e_g              (3)  potential growth, reverting to G_ss
+y      = phi*y[-1] + e_y                                   (4)  the gap: demand shocks
+pi     = lambda*pi[+1] + (1 - lambda)*pi[-1] + beta*y + e_pi    (5)  Phillips curve
+U_bar  = tau4*U_ss + (1 - tau4)*U_bar[-1] + gU + e_ubar    (6)  NAIRU
+gU     = (1 - tau3)*gU[-1] + e_gu                          (7)  NAIRU trend
+u      = tau2*u[-1] + tau1*y + e_u                         (8)  Okun's law
+u      = U_bar - U                                         (9)  unemployment gap
+pi_c(t+j)     = pi(t+j) + e_pic,      j = 0, 1             (10) consensus inflation (optional)
+growth_c(t+j) = growth(t+j) + e_growthc,  j = 0, ..., 5    (11) consensus growth (optional)
 ```
 
-with measurement equations for real GDP, CPI inflation (or core), unemployment and, optionally, capacity
-utilisation; priors on the persistence and slope parameters and on the shock sizes (the ratio of trend to gap
-variances is what the data identify least, so its prior matters most and is shown on the template's summary).
-With `consensus=True`, consensus forecasts of growth and inflation for the next years enter as observations of the
-model's expected values at those horizons (Blagrave et al. 2015), which pymetrix can do now with soft tunes on future
-periods or as extra measurement equations on leads *(verify how Blagrave et al. specify them, and which form gives
-their results)*. The steady-state growth and NAIRU are calibrated to data averages with `Model.calibrate` or set by
-the user.
+Observed: real GDP growth, CPI inflation and the unemployment rate (p. 6). Equations 10–11 add consensus forecasts
+for the years after the sample's end as observations of the model's future values, with error variances estimated,
+so they "influence, but not completely override" the model's expectations at the end of the sample (pp. 8–9). In
+pymetrix they are extra observables present only in the forecast years, with measurement errors whose standard
+deviations are estimated parameters — a measurement map does this now; soft filter tunes (fixed standard
+deviations) are the alternative when the errors are not estimated. Under decision 2 the series are the user's own;
+the template's examples use none, or WEO projections as a public stand-in. Estimation is regularised maximum
+likelihood (footnote 7, p. 6), with priors and posteriors for Brazil and Canada in Appendix Table B1; their prior for
+advanced economies is that about a third of output shocks are to potential and two-thirds to the gap (footnote 9,
+p. 9).
+
+### Quarterly: Benes et al. (2010)
+
+Benes's model (section II, equations 1–15, pp. 6–12), quarterly, with gaps defined as y = 100 log(Y/Y_bar), u = U_bar
+− U and c = C − C_bar (equations 1–3):
+
+```text
+pi4    = pi4[-1] + beta*y + omega*(y - y[-1]) + e_pi4                        (4)  year-on-year core inflation
+u      = phi1*u[-1] + phi2*y + e_u                                           (5)  dynamic Okun's law
+c      = kappa1*c[-1] + kappa2*y + e_c                                       (6)  capacity utilisation gap
+U_bar  = U_bar[-1] + GU - (omega_u/100)*y[-1] - (lambda/100)*(U_bar[-1] - U_ss) + e_ubar   (7)  NAIRU, with hysteresis
+GU     = (1 - alpha)*GU[-1] + e_gu                                           (8)
+Y_bar  = Y_bar[-1] - theta*(U_bar - U_bar[-1]) - (1 - theta)*(U_bar[-1] - U_bar[-20])/19 + GY/4 + e_ybar   (9)
+GY     = tau*GY_ss + (1 - tau)*GY[-1] + e_gy                                 (10) potential growth
+C_bar  = C_bar[-1] + GC + e_cbar;   GC = (1 - delta)*GC[-1] + e_gc           (11), (12)
+pi4_LTE = pi4_LTE[-1] + e_lte                                                (13) long-term inflation expectations
+y      = rho1*y[-1] - (rho2/100)*(pi4[-1] - pi4_LTE[-1]) + e_y               (14) the output gap
+4*(Y_bar - Y_bar[-1]) = GY_ss + e_ss                                         (15) "steady-state prior"
+```
+
+(The paper's symbol for the NAIRU's response to the gap in (7) is ω, the same letter as the speed-limit term in (4);
+the template names them `omega_u` and `omega`.) θ in (9) is the labour share (0.70 for the US), so a permanent rise
+in the NAIRU lowers potential by θ per cent at once and by 1 per cent in the long run (p. 9). Equation 15 is a
+measurement equation whose error's standard deviation is set to the standard deviation of actual GDP growth divided
+by 3 (p. 12). Observed for the US (Table 2, p. 24): real GDP, manufacturing capacity utilisation, year-on-year core
+CPI inflation, the unemployment rate, and long-term inflation expectations from Consensus Economics — the last
+proprietary, so under decision 2 a user-supplied series; without it, π4_LTE is left unobserved (a random walk the
+filter estimates). Estimation is regularised maximum likelihood (Ljung 1999): the log likelihood less a quadratic
+penalty, which is the posterior mode with normal priors truncated to bounds, the dispersions read as the priors'
+standard deviations (p. 11 and the appendix, pp. 19–20). Table 1 (p. 23) gives steady-state priors by country (the US:
+labour share 0.70, G_ss 2.14, U_ss 5.80); Table 3 (p. 25) the US priors and posterior modes for every parameter and
+shock. The US sample is 1967Q1–2010Q2 (p. 12).
+
+### Both
+
+In pymetrix each template is a `Model` with `Param`s carrying normal priors and bounds, so `Model.estimate` gives
+exactly the papers' regularised maximum likelihood estimate (the posterior mode), and `mcmc`, `smc` or NUTS go
+further than the papers did. The steady-state values can be set from data averages with `Model.calibrate`.
 
 Results are the model layer's: `FittedModel` (posterior mode, with provenance), `Posterior`, the smoothed gap and
 potential (from `system().filter`), `contributions` ("what moved the gap this quarter": GDP, inflation,
@@ -177,6 +233,11 @@ Its generic part (methods from core's filters, vintages) is core; the model bran
 the model layer implements (`FittedModel.refilter(data)` or `refit(data)`), so after the split the plugin
 registers it (section 8). `workers` runs the end dates in processes.
 
+Benes's own revision test (section III.C.2, p. 13, and Table 4, p. 26) is the quasi-real-time kind: the model is run
+recursively on the 2010 vintage cut at each end date, ignoring revisions to earlier data (footnote 12), and the
+end-point gaps are compared with the full-sample ones. `real_time(..., vintages=None)` reproduces that design;
+with vintages it adds the data revisions Orphanides and van Norden showed matter.
+
 ## 7. How it feeds the DSA and a QPM workflow
 
 - **Cyclically adjusted balances** (in `pymetrix-fiscal`, the DSA's plugin): CAPB = pb − ε · gap, with ε the budget's
@@ -194,8 +255,8 @@ registers it (section 8). `workers` runs the end dates in processes.
 
 ## 8. Where it lives and the interfaces it needs
 
-Until the split, the template, model file and the uncertainty methods are in `pymetrix.models` (`templates.py`, a
-`models/data/mvf.model` file, `bayes.py`); after it, in `pymetrix-macro`, which will hold the model layer. They use
+Until the split, the templates, model files and the uncertainty methods are in `pymetrix.models` (`templates.py`,
+`models/data/mvf_annual.model` and `mvf_quarterly.model`, `bayes.py`); after it, in `pymetrix-macro`, which will hold the model layer. They use
 only the model layer's own objects, so they move with it. The core interfaces they rely on, which the split must keep
 or expose through `pymetrix.extension`:
 
@@ -208,20 +269,25 @@ or expose through `pymetrix.extension`:
 
 ## 9. Validation
 
-1. **HP as a special case (formula, exact).** The template with only output observed, no level shock in potential,
-   a white-noise gap and the variance ratio fixed at 1600 is the HP filter's state-space form; its smoothed potential
-   must equal `HP(1600)`'s trend to 1e-8 on `sample_macro` (with the exact diffuse initialisation).
+1. **HP as a special case (formula, exact).** Blagrave's equations 1–4 with θ = 0, no level shock in potential and
+   φ = 0 are the HP filter's state-space form, λ the ratio of the gap's variance to that of the growth shock; with
+   λ = 1600 the smoothed potential must equal `HP(1600)`'s trend to 1e-8 on `sample_macro` (with the exact diffuse
+   initialisation).
 2. **Recovery.** Data simulated from the template at known parameters: the posterior mode recovers them within
    their posterior bands over 100 replications; the smoothed gap's coverage at 90% is close to 90%.
-3. **Published: Benes et al. (2010) on US data.** With their posterior-mode parameters (their table) held fixed,
-   the smoothed gap on ALFRED data as of their sample's end; compared with their published chart's values read
-   at stated dates, with a stated tolerance (their data vintage and transformations may differ). Then estimation:
-   the posterior mode against their table. A second check with Blagrave et al. (2015) for one of its 16 countries
-   where data and consensus forecasts are obtainable *(verify the data are public: consensus forecasts usually are
-   not)*.
-4. **Other package.** If IMF course materials or the IRIS project publish an MVF model file and its output, the same
-   file through `read_iris` and the numbers compared *(not found by search; IRIS itself is BSD-licensed per its 2013
-   manual, verify the current licence)*.
+3. **Published: Benes et al. (2010) on US data.** The sample 1967Q1–2010Q2 (p. 12) with the series of their
+   Table 2 from ALFRED as of their paper (December 2010): GDP, capacity utilisation, core CPI and unemployment are
+   public; their long-term expectations are Consensus Economics' and so, under decision 2, are left out of the
+   published test (π4_LTE unobserved) and run only by a user who holds them. With their posterior modes (Table 3,
+   p. 25) held fixed, the smoothed gap compared with their figures at stated dates, with a stated tolerance; then
+   estimation with their priors (Table 3) against their posterior modes; then their Table 4 revision test (end-point
+   mean absolute error 0.365 for the MVF, 1.242 for HP with λ = 1600), reproduced in kind rather than to the digit,
+   since the expectations series differs. Blagrave's model is checked on a country whose data are public, without
+   the consensus equations (their Figure 2 shows the gap with each block added, so the GDP-and-inflation variant can
+   be compared), with the consensus equations tested on synthetic data.
+4. **Other package.** No MVF model file with published output was found from the IMF or the IRIS project; the
+   templates are written from the papers (decision 3). IRIS was described as BSD-licensed in its 2013 manual; its
+   current licence was not checked *(unconfirmed)*, and it is not needed.
 5. **Real-time comparison.** `real_time` for HP, Hamilton, UC and the MVF on US GDP vintages from ALFRED (1990s
    onward) and on one other country's vintages (OECD or national, via SDMX): the revision statistics reported side by
    side as a documented example, not as a pass/fail test, since the ranking is an empirical question.
@@ -230,10 +296,12 @@ or expose through `pymetrix.extension`:
 
 | Phase | What | Lines | Days |
 | --- | --- | --- | --- |
-| 1 | `templates.mvf` and `mvf.model`; priors; the Template model dialog's option; `filter(..., se=True)`; checks 1 and 2; help page | 700 | 8–10 |
-| 2 | `Posterior.smoothed` bands; consensus forecasts; capacity utilisation; check 3 | 600 | 6–9 |
+| 1 | `templates.mvf(variant="annual")` (Blagrave) and its model file; priors; the Template model dialog's option; `filter(..., se=True)`; checks 1 and 2; help page | 700 | 8–10 |
+| 2 | `variant="quarterly"` (Benes, with capacity utilisation, hysteresis and the steady-state prior); `Posterior.smoothed` bands; user-supplied consensus and expectations series; check 3 | 700 | 7–10 |
 | 3 | `real_time` and `RealTimeEstimates` with the registry; check 5; the QPM template and the forecast-round how-to; the lab | 900 | 8–12 |
-| **Total** | | **about 2,200** | **about 20–30** |
+| **Total** | | **about 2,300** | **about 23–32** |
+
+Decided: the multivariate filter starts after DSA phase 1 (decision 1).
 
 A production-function template (EC/OECD style: Cobb–Douglas, trend TFP, NAWRU from a Kalman-filtered Phillips
 curve) would be a fourth phase of about 8–12 days; the EC's own software was not found to be open and its
@@ -242,7 +310,8 @@ gaps only approximately.
 
 ## 11. How-to page and teaching lab
 
-- **How-to (`estimate-potential-output.md`):** load quarterly GDP, inflation and unemployment; make the MVF template;
+- **How-to (`estimate-potential-output.md`):** load annual (or quarterly) GDP, inflation and unemployment from public
+  sources; make the MVF template;
   estimate; read the gap with its band and the contributions; add a tune for the latest quarter; compare with HP and
   Hamilton; run the real-time study.
 - **Lab:** (1) HP's end-point problem, by re-running HP on truncated samples; (2) the MVF with output alone equals HP
@@ -251,6 +320,9 @@ gaps only approximately.
 
 ## 12. Open questions for the owner
 
+*Decided (3 December 2026):* the filter follows DSA phase 1; consensus forecasts are user-supplied only, nothing
+bundled or downloaded (the Decisions block at the top). Still open:
+
 1. **Template (A) or dedicated estimator (B)?** *Recommendation:* A, with the builder and the IRIS file.
 2. **Build before or after the `pymetrix-macro` split?** *Recommendation:* phase 1 before (it is small and lives in
    `models/` like the other templates), phases 2 and 3 after, so their interfaces are designed for the plugin.
@@ -258,8 +330,8 @@ gaps only approximately.
    layer registers into it.
 4. **Which second country** for validation and the lab, with public vintages? *Recommendation:* one the users work
    on, if the owner knows one with vintages in an SDMX service; otherwise the euro area through ECB data.
-5. **Consensus forecasts** are proprietary (Consensus Economics). Support them as user-supplied data only, and use
-   the IMF's WEO forecasts as the public example? *Recommendation:* yes.
+5. **The annual variant first?** *Recommendation:* yes (phase 1): annual data are what most of the target countries
+   have, and Blagrave's model is smaller; the quarterly variant follows in phase 2.
 6. **A production-function template** (phase 4): wanted for the fiscal side (structural balances, EC-style) or left
    until a user asks? *Recommendation:* until a user asks.
 
@@ -272,12 +344,13 @@ gaps only approximately.
   United States: An Extension with Labor Market Hysteresis", IMF Working Paper 19/35.
   <https://www.imf.org/en/publications/wp/issues/2019/02/19/multivariate-filter-estimation-of-potential-output-for-the-united-states-an-extension-with-46586>
 - Benes, J., K. Clinton, R. Garcia-Saltos, M. Johnson, D. Laxton, P. Manchev and T. Matheson (2010), "Estimating
-  Potential Output with a Multivariate Filter", IMF Working Paper 10/285. <https://econpapers.repec.org/RePEc:imf:imfwpa:10/285>
-  *(the author list is from memory: the search results confirmed the paper, not its authors)*
+  Potential Output with a Multivariate Filter", IMF Working Paper 10/285 (read: sections II–III, Tables 1–4, the
+  appendix). <https://www.imf.org/external/pubs/ft/wp/2010/wp10285.pdf>
 - Berg, A., P. Karam and D. Laxton (2006), "A Practical Model-Based Approach to Monetary Policy Analysis — Overview",
   IMF Working Paper 06/80.
 - Blagrave, P., R. Garcia-Saltos, D. Laxton and F. Zhang (2015), "A Simple Multivariate Filter for Estimating
-  Potential Output", IMF Working Paper 15/79. <https://ideas.repec.org/p/imf/imfwpa/2015-079.html>
+  Potential Output", IMF Working Paper 15/79 (read: section III, equations 1–11, and section IV).
+  <https://www.imf.org/external/pubs/ft/wp/2015/wp1579.pdf>
 - Chalaux, T. and Y. Guillemette (2019), "The OECD potential output estimation methodology", OECD Economics
   Department Working Paper 1563. <https://ideas.repec.org/p/oec/ecoaaa/1563-en.html>
 - Clark, P. K. (1987), "The cyclical component of U.S. economic activity", *Quarterly Journal of Economics* 102(4),
@@ -299,8 +372,13 @@ gaps only approximately.
   Economics and Statistics* 84(4), 569–583.
 - IRIS Toolbox (the Iris Solutions Team), reference documentation. <https://iris-solutions-team.github.io/iris-reference/index.html>
 
-Not confirmed and so not cited as fact: the exact equations and priors of Benes et al. and Blagrave et al.; how the
-latter enter consensus forecasts; the current IRIS licence; whether any MVF model file with published output is
-openly available. Berg, Karam and Laxton (2006), Clark (1987) and Durbin and Koopman (2002) are cited from memory
-(the first is the source `templates.gap_model` already names). DOIs are left out until
+- Ljung, L. (1999), *System Identification: Theory for the User*, 2nd edition, Prentice Hall (the source Benes et al.
+  give for regularised maximum likelihood; cited from their paper).
+
+Read for this note (3 December 2026): Benes et al. (2010) and Blagrave et al. (2015). Not read, cited from abstracts
+or catalogue records: Alichi et al. (2017, 2019), Chalaux and Guillemette (2019), Havik et al. (2014), Laxton and
+Tetlow (1992), Moura (2022), Orphanides and van Norden (2002). Cited from memory: Berg, Karam and Laxton (2006; the
+source `templates.gap_model` already names), Clark (1987), Durbin and Koopman (2002). Still unconfirmed: Blagrave's
+Appendix Table B1 values (not transcribed here), the current IRIS licence, and whether any MVF model file with
+published output is openly available. DOIs are left out until
 `scripts/check_references.py` confirms them.
