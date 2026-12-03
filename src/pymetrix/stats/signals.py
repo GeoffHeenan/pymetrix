@@ -418,7 +418,9 @@ def _grid(s: np.ndarray, y: np.ndarray, direction: str, thresholds: Any = None) 
         tp, fp = len(pos) - np.searchsorted(pos, t, "left"), len(neg) - np.searchsorted(neg, t, "left")
     else:
         tp, fp = np.searchsorted(pos, t, "right"), np.searchsorted(neg, t, "right")
-    return pd.DataFrame({"threshold": t, "signals": tp + fp, "tp": tp, "fp": fp, "fn": len(pos) - tp, "tn": len(neg) - fp})
+    out = pd.DataFrame({"threshold": t, "signals": tp + fp, "tp": tp, "fp": fp, "fn": len(pos) - tp, "tn": len(neg) - fp})
+    out.index.name = "candidate"  # one row per candidate threshold, from the fewest signals to the most
+    return out
 
 
 def _trade_off(s: np.ndarray, y: np.ndarray, direction: str, mu: float, loss: str, thresholds: Any = None) -> pd.DataFrame:
@@ -603,9 +605,21 @@ def _curve(s: np.ndarray, y: np.ndarray) -> pd.DataFrame:
     """The empirical ROC curve, from (0, 0) to (1, 1): each distinct score as a threshold, highest first."""
     g = _grid(s, y, "above")
     pos, neg = max(int(np.sum(y == 1)), 1), max(int(np.sum(y == 0)), 1)
-    return pd.DataFrame({"threshold": np.concatenate([[np.inf], g["threshold"].to_numpy()]),
-                         "false-alarm rate": np.concatenate([[0.0], g["fp"].to_numpy() / neg]),
-                         "hit rate": np.concatenate([[0.0], g["tp"].to_numpy() / pos])})
+    out = pd.DataFrame({"threshold": np.concatenate([[np.inf], g["threshold"].to_numpy()]),
+                        "false-alarm rate": np.concatenate([[0.0], g["fp"].to_numpy() / neg]),
+                        "hit rate": np.concatenate([[0.0], g["tp"].to_numpy() / pos])})
+    out.index.name = "point"  # the curve's points, from (0, 0) to (1, 1)
+    return out
+
+
+def _xy(x: np.ndarray, y: np.ndarray) -> pd.Series:
+    """A curve as a series of y on x for a figure: a vertical step's points a hair apart, so every point has its own x
+    (a figure's series are kept and redrawn by their x)."""
+    x = np.asarray(x, float).copy()
+    for k in range(1, len(x)):
+        if x[k] <= x[k - 1]:
+            x[k] = x[k - 1] + 1e-9
+    return pd.Series(np.asarray(y, float), index=pd.Index(x))
 
 
 def _partial_area(fpr: np.ndarray, tpr: np.ndarray, low: float, high: float) -> float:
@@ -657,7 +671,9 @@ def _clusters_of(frame: pd.DataFrame, clusters: Any) -> np.ndarray:
 def _resamples(y: np.ndarray, resample: str, draws: int, seed: int, groups: np.ndarray | None, block: int | None) -> Any:
     """Row indices of each bootstrap draw: events and non-events separately (stratified), whole clusters, or moving
     blocks of consecutive rows (within each cluster, if any)."""
-    rng = np.random.default_rng(seed)
+    from .._random import generator
+
+    rng = generator(seed)  # the session's bit generator (pymetrix.set_random_generator), recorded in provenance
     n = len(y)
     if resample == "stratified":
         pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
@@ -765,7 +781,7 @@ class ROCAnalysis:
                 continue
             c = roc.curve
             name = f"{roc.label or 'indicator'} (AUROC {roc.auc:.3f})"
-            layers.append(Line(pd.Series(c["hit rate"].to_numpy(), index=pd.Index(c["false-alarm rate"].to_numpy())), name, colour))
+            layers.append(Line(_xy(c["false-alarm rate"].to_numpy(), c["hit rate"].to_numpy()), name, colour))
             if mark is not None:
                 x, y = roc._point(mark)
                 layers.append(Scatter(pd.Series([x]), pd.Series([y]), f"threshold {mark:g}"))
@@ -821,6 +837,7 @@ def _roc(s: np.ndarray, y: np.ndarray, index: pd.Index, alpha: float, method: st
         lower, upper = (float(v) for v in np.quantile(boot, [alpha / 2, 1 - alpha / 2]))
         lo, hi = np.quantile(np.array(curves), [alpha / 2, 1 - alpha / 2], axis=0)
         band = pd.DataFrame({"false-alarm rate": grid, "lower": lo, "upper": hi})
+        band.index.name = "point"  # 101 points of false-alarm rate, 0 to 1
         if part is not None:
             part["lower"], part["upper"] = (float(v) for v in np.quantile(np.array(parts), [alpha / 2, 1 - alpha / 2]))
     c = _curve(s, y)
