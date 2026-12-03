@@ -102,6 +102,8 @@ class CaseStudy:
     summary: str = ""  # one line, under the title
     stages: tuple[str, ...] = ()  # the workflow's stages in order (front matter ``stages``, else the steps' own)
     warnings: tuple[str, ...] = ()  # what it could do better; never stops it
+    files: tuple[tuple[Path, str], ...] = ()  # files its steps read, written before a step is opened or run (path, text)
+    course: str = ""  # the heading it is listed under in the panel ("How do I" for the task pages' walkthroughs)
 
 
 # -- values: a small, safe subset of YAML (strings, numbers, true/false/null, a flat {k: v} mapping) ----------------

@@ -9,7 +9,8 @@ filled in (**Open…**) or runs it (**Show me**), and ticks the step when its ch
 project and a lab book capture the trainee's work; the guide keeps no record of its own.
 
 The plugin ships Lab 3 of the example course, the quarterly forecast round, as its first case study (a course in
-the ``pymetrix.courses`` group, so it is in the help too).
+the ``pymetrix.courses`` group, so it is in the help too). Under "How do I", the panel lists pymetrix's task pages as
+walkthroughs (``howto``), made from the pages themselves: the help's **Walk me through this** opens one.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from .casestudy import (  # noqa: E402
     read,
 )
 from .checks import Check, CheckError, parse_check  # noqa: E402
+from .howto import walkthroughs  # noqa: E402
 
 _STEP_FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*pymetrix-step\s*$", re.MULTILINE)
 COURSES = Path(__file__).resolve().parent / "courses"
@@ -106,4 +108,4 @@ def case_studies(session: object = None) -> list[CaseStudy]:
 
 
 __all__ = ["PLUGIN", "COURSES", "CaseStudy", "CaseStudyError", "CaseStudyWarning", "Check", "CheckError", "IntroPage", "Step",
-           "build_command", "case_studies", "check_case_study", "course_folders", "load_courses", "parse", "parse_check", "read", "register"]
+           "build_command", "case_studies", "check_case_study", "course_folders", "load_courses", "parse", "parse_check", "read", "register", "walkthroughs"]

@@ -101,6 +101,15 @@
 
 ### Plugins
 
+- **The How do I pages as walkthroughs in the Guide** (`pymetrix-guide`). Under **How do I**, View → Guide lists
+  16 of the 19 task pages, each made from the page itself when the panel loads: its "Before you start" as the
+  introduction, then each of its steps in the app with the dialog filled in as the page says (**Open…**, **Show me**),
+  ticked when the step's result is there, with the page's words on why and what to look for, and its "Check the
+  result" to close. Typed code (View → Immediate) is a step too, which Show me runs; a page's files are written to
+  `~/.pymetrix/howto/<page>` when a step needs them. Not walkthroughs: Browse series (the network), running a script
+  (a Code window) and translating an EViews program (its own panel). The steps come from one table,
+  `pymetrix.howto.steps`, which tests/test_how_do_i.py runs as well. Needs the plugin's next release (0.1.0a1 on
+  PyPI has the case studies only).
 - **R scripts into pymetrix: a new plugin, `pymetrix-r`** (`packages/pymetrix-r`, 0.1.0a1; `pymetrix[r]`, not in
   `[all]`), phase 1 of docs/design/r-translator.md. `translate_r(script, data=...)` gives a readable pymetrix script
   (each R line a comment above what it became), a report with a row per line (translated, translated with a note,
@@ -132,6 +141,10 @@
 
 ### App and dialogs
 
+- **Walk me through this, on the How do I pages.** In the help, each task page that is a walkthrough says under "In
+  the app" **Walk me through this**: it opens the Guide panel on that page (View → Guide → How do I → its title),
+  or, without the pymetrix-guide plugin, says how to get it. The documentation site has the same pointer on each
+  such page.
 - **A Bootstrap group for panel VARs and conditional forecasts.** Impulse responses… now takes a panel VAR (and
   `FittedPanelVAR.irf` is a recorded call), and it and Historical decomposition… take Bootstrap kind pairs for one:
   whole entities resampled and the panel VAR estimated again, with percentile or Hall's bands; other kinds, bias
