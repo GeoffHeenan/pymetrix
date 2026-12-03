@@ -210,13 +210,13 @@ class IndexNumbers(Command):
         if self.operation in _FORMULA_OPS:
             return make_call("pymetrix:dataset.derive", Ref(self.data), output=self.data, recorded_by=self.command_id,
                              **{self.series_name: self._formula()})
-        common = dict(output=self.data, recorded_by=self.command_id, data=Ref(self.data), name=self.series_name)
+        common: dict[str, Any] = dict(output=self.data, recorded_by=self.command_id, data=Ref(self.data), name=self.series_name)
         if self.operation == "index":
             return make_call("pymetrix:with_index", **common, prices=_names(self.prices), quantities=_names(self.quantities),
                              values=_names(self.values), kind=self.kind, formula=self.formula, chained=self.chained,
                              base=_period(self.base), value=self.value)
-        items = dict(values=_names(self.values), prices=_names(self.prices), quantities=_names(self.quantities),
-                     previous_year_prices=_names(self.previous_year_prices))
+        items: dict[str, Any] = dict(values=_names(self.values), prices=_names(self.prices), quantities=_names(self.quantities),
+                                     previous_year_prices=_names(self.previous_year_prices))
         if self.year_start != "january":  # written only when set, so steps saved before replay as they were
             items["year_start"] = _MONTHS.index(self.year_start) + 1
         if self.operation == "chain-link":
