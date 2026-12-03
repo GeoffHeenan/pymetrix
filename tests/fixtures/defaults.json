@@ -1648,6 +1648,19 @@
   "variable": "<required>",
   "whittle_power": 0.65
  },
+ "command pymetrix:make_fan_chart (schema 1)": {
+  "backtest": "",
+  "bands": "highest-density",
+  "data": "data",
+  "forecast": "<required>",
+  "name": "fan",
+  "skew": "0",
+  "skew_measure": "mean-mode",
+  "thresholds": "",
+  "uncertainty": "",
+  "uncertainty_from": "backtest",
+  "variable": ""
+ },
  "command pymetrix:make_round (schema 1)": {
   "as_name": "",
   "data": "data",

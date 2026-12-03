@@ -177,6 +177,8 @@ def setup():
     return data, fit, fc, bt, rnd
 
 
+@pytest.mark.reference("fan_chart", ref="hand computation", what="uncertainty as the backtest's RMSE by horizon, mode as the path, "
+                       "skew as mean less mode, probabilities and highest-density bands from the closed forms", tol="1e-12")
 def test_a_fan_from_a_round_and_a_backtest(setup):
     data, _, _, bt, rnd = setup
     fan = fan_chart(rnd, backtest=bt, skew=[0, 0, 0.1, 0.1, 0.2, 0.2, 0.3, 0.3], thresholds=[1.0, 3.0])

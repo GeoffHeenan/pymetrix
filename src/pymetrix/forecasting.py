@@ -41,6 +41,7 @@ from .output import Table
 
 if TYPE_CHECKING:
     from .data import Dataset
+    from .fan_charts import FanChart
     from .stats import TestResult
 
 __all__ = ["Backtest", "ForecastRound", "ForecastStore", "backtest", "diebold_mariano", "fan_figure"]
@@ -210,7 +211,7 @@ class ForecastRound:
     @api()
     def fan(self, variable: str | None = None, uncertainty: Any = None, skew: Any = 0.0, backtest: Any = None,
             skew_measure: str = "mean-mode", thresholds: Sequence[float] | float | None = None, bands: str = "highest-density",
-            data: Dataset | None = None) -> Any:
+            data: Dataset | None = None) -> FanChart:
         """The round's fan chart of ``variable`` with a balance of risks: a two-piece normal around its path, with the
         uncertainty given, from a backtest's errors by horizon or from the round's standard errors, and the skew of
         judgement (``pymetrix.fan_chart``, which has the details)."""

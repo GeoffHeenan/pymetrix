@@ -391,6 +391,7 @@ Forecasting & forecast evaluation,combine_forecasts,function,pymetrix,yes
 Forecasting & forecast evaluation,diebold_mariano,function,pymetrix,yes
 Forecasting & forecast evaluation,early_warning,function,pymetrix,yes
 Forecasting & forecast evaluation,event_windows,function,pymetrix,yes
+Forecasting & forecast evaluation,fan_chart,function,pymetrix,yes
 Forecasting & forecast evaluation,forecast_accuracy,function,pymetrix,yes
 Forecasting & forecast evaluation,ForecastStore,class,pymetrix,
 Forecasting & forecast evaluation,growth_at_risk,function,pymetrix,yes
@@ -408,6 +409,7 @@ Forecasting & forecast evaluation,ConditionalForecast,dialog,Forecast → Condit
 Forecasting & forecast evaluation,EvaluateEarlyWarning,dialog,Forecast → Evaluate early-warning signals…,
 Forecasting & forecast evaluation,FitGrowthAtRisk,dialog,Estimate → Growth at risk…,
 Forecasting & forecast evaluation,Forecast,dialog,Forecast → Forecast…,
+Forecasting & forecast evaluation,MakeFanChart,dialog,Forecast → Fan chart…,
 Forecasting & forecast evaluation,MakeRound,dialog,Forecast → Make round…,
 Forecasting & forecast evaluation,RunBacktest,dialog,Forecast → Backtest…,
 Forecasting & forecast evaluation,SaveRound,dialog,Forecast → Save round…,
