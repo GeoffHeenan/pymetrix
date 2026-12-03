@@ -111,6 +111,20 @@ def test_internal_pages_are_left_out(site):
     assert "index.md" in pages and "how-do-i/index.md" in pages and "project/changelog.md" in pages
 
 
+def test_the_landing_page_links_to_pages_the_site_has(site):
+    """site/pymetrix.org/index.html (the landing page at pymetrix.org) links into docs.pymetrix.org: each link names a
+    page the documentation site builds, so renaming a page breaks this test rather than the live landing page."""
+    _, _, staging, _ = site
+    text = (ROOT / "site" / "pymetrix.org" / "index.html").read_text(encoding="utf-8")
+    links = sorted(set(re.findall(r'href="https://docs\.pymetrix\.org/([^"#]*)', text)))
+    assert len(links) > 15
+    for path in links:
+        page = path.rstrip("/")
+        found = [staging / "index.md"] if not page else [staging / f"{page}.md", staging / page / "index.md"]
+        assert any(f.is_file() for f in found), f"https://docs.pymetrix.org/{path}"
+    assert "Applied macroeconometrics, from data to forecast report." in text  # the docs home page's tagline
+
+
 def test_every_page_is_in_the_navigation(site):
     module, _, staging, nav_file = site
 

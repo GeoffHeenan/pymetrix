@@ -363,6 +363,11 @@
 
 ### Development
 
+- **The landing page, pymetrix.org, is in the repository** (`site/pymetrix.org/index.html`, one self-contained file in
+  the documentation site's colours, linking into docs.pymetrix.org; its README says how to deploy it to Cloudflare
+  Pages). The `docs` workflow deploys it with the documentation site once the repository variable
+  `LANDING_PAGES_PROJECT` names its Pages project (skipped with a notice until then). `tests/test_docs_site.py` checks
+  that each of its links names a page the documentation site builds.
 - **The documentation site publishes pymetrix's own help topics only.** Whichever plugins the process had imported,
   their help topics were published too, under "Other topics" (so `tests/test_docs_site.py` failed after
   `tests/test_capabilities.py` in one run). `help.add_topic` now records the module that added each topic, and
