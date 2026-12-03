@@ -132,9 +132,15 @@ is written at each save in a project's `save_log` and in a saved result's manife
 (`pymetrix.build.build_info()` gives it; it is read once per process).
 
 **Errors.** Everything pymetrix raises about its inputs is a `PyMetrixError`:
-`DataError` (the data), `NotFoundError` (a series, object or test that does not exist),
-`SpecificationError` (a formula or option that cannot be used), `ModelError`,
-`ExpressionError` and `PlannedError` (a feature not built yet). Each is still the
+
+- `DataError` (the data)
+- `NotFoundError` (a series, object or test that does not exist)
+- `SpecificationError` (a formula or option that cannot be used)
+- `ModelError`
+- `ExpressionError`
+- `PlannedError` (a feature not built yet)
+
+Each is still the
 built-in kind (`ValueError`, `KeyError`, `NotImplementedError`), so existing
 `except ValueError:` code keeps working.
 
@@ -166,18 +172,33 @@ it will become element by element, so write `A.power(n)`, or `A * A` or `np.squa
 element. `chol()` gives the lower factor L with `L @ L.T = A`; `chol(upper=True)` the upper R with `R.T @ R = A`, as
 MATLAB's `chol`.
 
-**Factors** name the dimension they make, so they multiply back: `svd()` gives U, s and V with columns s1, s2, ...;
-`qr()` gives Q and R (q1, ...); `lu()` gives P, L and U with `A = P @ L @ U` (L's rows are A's rows in pivot order);
-`schur()` gives T and Q with `A = Q @ T @ Q.T`; `qz(B)` gives AA, BB, Q and Z with `A = Q @ AA @ Z.T`. `eig()` works
+**Factors** name the dimension they make, so they multiply back:
+
+| Method | Gives |
+|---|---|
+| `svd()` | U, s and V with columns s1, s2, ... |
+| `qr()` | Q and R (q1, ...) |
+| `lu()` | P, L and U with `A = P @ L @ U` (L's rows are A's rows in pivot order) |
+| `schur()` | T and Q with `A = Q @ T @ Q.T` |
+| `qz(B)` | AA, BB, Q and Z with `A = Q @ AA @ Z.T` |
+
+`eig()` works
 on any square matrix: a symmetric one by `eigh` (real values, orthonormal vectors), any other by the general method,
 whose eigenvalues may be complex (a matrix may hold complex numbers; it shows them as text, such as 0.4+0.84j).
 `eigh()` and `eig(symmetric=True)` insist on the symmetric method, `eig(symmetric=False)` on the general one.
 
-**Functions of a matrix:** `expm`, `logm`, `sqrtm` (named as the matrix), `norm("fro" | "nuc" | 1 | 2 | "inf")`,
-`cond()`, `null()` (rows named by the columns), `orth()`, and `perp()`, the orthogonal complement used for a VECM's
-alpha-perp and beta-perp: an m x (m - r) matrix with orthonormal columns, `perp().T @ A` zero and `[A perp]` of full
-rank. Johansen defines it only up to an invertible factor, which cancels in the formulas it enters, such as
-`b_perp @ (a_perp.T @ G @ b_perp).inv() @ a_perp.T`. Element by element, NumPy's functions keep the names
+**Functions of a matrix:**
+
+- `expm`, `logm`, `sqrtm` (named as the matrix)
+- `norm("fro" | "nuc" | 1 | 2 | "inf")`
+- `cond()`
+- `null()` (rows named by the columns)
+- `orth()`
+- `perp()`, the orthogonal complement used for a VECM's alpha-perp and beta-perp: an m x (m - r) matrix with
+  orthonormal columns, `perp().T @ A` zero and `[A perp]` of full rank. Johansen defines it only up to an invertible
+  factor, which cancels in the formulas it enters, such as `b_perp @ (a_perp.T @ G @ b_perp).inv() @ a_perp.T`.
+
+Element by element, NumPy's functions keep the names
 (`np.log(m)`, `np.exp(m)`, `np.sqrt(m)`, `abs(m)`, also `m.log()` and so on); `m.sum(axis=0)` and `m.mean(axis=1)`
 sum or average each column or row.
 
@@ -188,14 +209,25 @@ S = Matrix.lyapunov(F, Q)                                  # S = F S F' + Q: the
 K = Matrix.commutation(A.rows, A.cols)                     # K @ A.vec() is A.T.vec(), names and all
 ```
 
-**Calculus and equations:** `vech()` and `Matrix.unvech(v)`, `Matrix.commutation(m, n)`, `Matrix.duplication(n)` and
-`Matrix.elimination(n)` (given names instead of sizes, they are named to meet `vec` and `vech`);
-`Matrix.lyapunov(A, Q)` solves X = A X A' + Q (`continuous=True`: A X + X A' + Q = 0), `Matrix.sylvester(A, B, C)`
-solves A X + X B = C, and `Matrix.riccati(A, B, Q, R)` the discrete algebraic Riccati equation (the Kalman filter's
-steady-state covariance with A = T', B = Z'). **Assembly:** `Matrix.hcat` and `Matrix.vcat` need the shared names to
-meet and refuse clashing ones; `m.set(rows, cols, value)` replaces an element or a block by name in a new matrix;
-`outer` and `inner`; `Matrix.from_dataset(data, ["c", "y"])` and `m.to_dataset()` (rows named by period) move between
-matrices and datasets. A decomposition opens in a window with a table for each factor.
+**Calculus and equations:**
+
+- `vech()` and `Matrix.unvech(v)`
+- `Matrix.commutation(m, n)`, `Matrix.duplication(n)` and `Matrix.elimination(n)` (given names instead of sizes, they
+  are named to meet `vec` and `vech`)
+- `Matrix.lyapunov(A, Q)` solves X = A X A' + Q (`continuous=True`: A X + X A' + Q = 0)
+- `Matrix.sylvester(A, B, C)` solves A X + X B = C
+- `Matrix.riccati(A, B, Q, R)` the discrete algebraic Riccati equation (the Kalman filter's steady-state covariance
+  with A = T', B = Z')
+
+**Assembly:**
+
+- `Matrix.hcat` and `Matrix.vcat` need the shared names to meet and refuse clashing ones
+- `m.set(rows, cols, value)` replaces an element or a block by name in a new matrix
+- `outer` and `inner`
+- `Matrix.from_dataset(data, ["c", "y"])` and `m.to_dataset()` (rows named by period) move between matrices and
+  datasets
+
+A decomposition opens in a window with a table for each factor.
 
 **In the app.** **Model → Matrix** makes a named matrix as a step, three ways:
 
@@ -364,12 +396,15 @@ data.derived                                   # {name: recipe}
 data.freeze("pct")                             # keep the values, drop the recipe
 ```
 
-Expressions have `log`, `exp`, `sqrt`, `abs`, `sign`, `step` (1 where the
-argument is at least 0, else 0), the differences `d`, `dlog` and `pch`, and
-`max(a, b, ...)` and `min(a, b, ...)`, which take the larger or smaller value
-period by period: `max(c - 900, 0)` in data, or an effective lower bound
-`i ~ max(i_rule, floor)` in a model. With one argument, `max(y)` and `min(y)`
-are the statistic over the series; grouped, `max(y, by=country)`.
+Expressions have:
+
+- `log`, `exp`, `sqrt`, `abs`, `sign`
+- `step` (1 where the argument is at least 0, else 0)
+- the differences `d`, `dlog` and `pch`
+- `max(a, b, ...)` and `min(a, b, ...)`, which take the larger or smaller value period by period: `max(c - 900, 0)`
+  in data, or an effective lower bound `i ~ max(i_rule, floor)` in a model
+
+With one argument, `max(y)` and `min(y)` are the statistic over the series; grouped, `max(y, by=country)`.
 
 **Rounding, missing values and choices:**
 - `round(x)` and `round(x, n)` round to n decimals (n negative rounds to tens, hundreds...), with halves away from
@@ -431,9 +466,11 @@ Model([Equation("y ~ rho*y[-1] + 0.2*p[+1] + e", params=["rho"]),
 ```
 
 **Moving-window statistics** use the last n periods, within each entity of a panel, and are missing until a full
-window is there (or when a value in it is missing, a gap in the dates included): `movavg(x, n)`, `movsum`,
-`movsd`, `movvar` (n - 1 denominator), `movmin`, `movmax`, and between two series `movcov(x, y, n)`,
-`movcorr(x, y, n)` and `movbeta(y, x, n)`, the slope of a rolling regression of y on x (with a constant):
+window is there (or when a value in it is missing, a gap in the dates included):
+
+- `movavg(x, n)`, `movsum`, `movsd`, `movvar` (n - 1 denominator), `movmin`, `movmax`
+- between two series, `movcov(x, y, n)`, `movcorr(x, y, n)` and `movbeta(y, x, n)`, the slope of a rolling
+  regression of y on x (with a constant):
 
 ```python
 data = data.derive(vol="movsd(dlog(p), 20)", beta="movbeta(r_stock, r_market, 60)")
@@ -452,11 +489,15 @@ models.
 data = data.derive(trend="cmovavg(y, 9)", record="cummax(y)", running_mean="cumavg(dlog(p))")
 ```
 
-**Where a value stands in its window**: `movzscore(x, n)` is (x - mean) / standard deviation over the last n periods,
-`movrzscore(x, n)` the robust form, (x - median) / (1.4826 × the median absolute deviation), `movpctrank(x, n)` the
-percentile rank of x among the n values of its window, itself included (100/n for the smallest, 100 for the largest;
-tied values share the average of their ranks, 100 (below + (equal + 1) / 2) / n), and `movquantile(x, n, q)` the q
-quantile of the window (linear interpolation, as pandas and numpy). They are missing as the other moving functions
+**Where a value stands in its window**:
+
+- `movzscore(x, n)` is (x - mean) / standard deviation over the last n periods
+- `movrzscore(x, n)` the robust form, (x - median) / (1.4826 × the median absolute deviation)
+- `movpctrank(x, n)` the percentile rank of x among the n values of its window, itself included (100/n for the
+  smallest, 100 for the largest; tied values share the average of their ranks, 100 (below + (equal + 1) / 2) / n)
+- `movquantile(x, n, q)` the q quantile of the window (linear interpolation, as pandas and numpy)
+
+They are missing as the other moving functions
 are, and a constant window's z-score is missing rather than infinite. `expzscore(x)`, `exprzscore(x)` and
 `exppctrank(x)` use every period up to t (data only). Against a fixed reference span,
 `pymetrix.heatmap.normalise(data, series, "pctrank", reference=("2010", "2019"))`.
@@ -541,11 +582,18 @@ selects rows: lags reach back before it and never cross entities, and generated 
 derived series are computed over all the data, unless the sample is given to `with_series`
 (below).
 Conditions are kept as text and applied each time; results record the sample they
-used. A condition (`where=`, here and in estimation) is pandas' row-condition syntax, checked before it runs: column
-and axis names (in backticks if they have spaces), numbers, text and dates in quotes (`time >= '2000Q1'`), comparisons,
-`in` and `not in` with a list (`country in ['DEU', 'FRA']`), `and`, `or`, `not` (or `&`, `|`, `~`), arithmetic, and
-the functions `abs`, `sqrt`, `exp`, `log`, `log10`, `log1p`, `expm1`, `floor`, `ceil`, the trigonometric ones and
-`arctan2`. Anything else, such as `@` references to Python variables, `.` attribute access or other functions, is
+used. A condition (`where=`, here and in estimation) is pandas' row-condition syntax, checked before it runs:
+
+- column and axis names (in backticks if they have spaces)
+- numbers, text and dates in quotes (`time >= '2000Q1'`)
+- comparisons
+- `in` and `not in` with a list (`country in ['DEU', 'FRA']`)
+- `and`, `or`, `not` (or `&`, `|`, `~`)
+- arithmetic
+- the functions `abs`, `sqrt`, `exp`, `log`, `log10`, `log1p`, `expm1`, `floor`, `ceil`, the trigonometric ones and
+  `arctan2`
+
+Anything else, such as `@` references to Python variables, `.` attribute access or other functions, is
 refused with an error saying what was found, so a project from someone else cannot run code through a condition. `&`, `|` and `~` combine samples. In the app: **Data → Sample → New sample…** names one,
 **Data → Sample → Set sample…** makes it a dataset's active sample; the data window, its graphs
 and the start and end fields of every dialog then show that sample. Results estimated
@@ -1034,14 +1082,23 @@ cop.summary(); cop.tail_dependence()                         # correlations, deg
 cop.portfolio_var([0.5, 0.3, 0.2], level=0.99)               # next period's VaR and ES by simulation
 ```
 
-The families: `gaussian` and `t`; `clayton` (joint falls), `gumbel` and `joe` (joint rises), `frank` (no tail
-dependence) for any number of series (for more than two they are exchangeable: one parameter for every pair); `bb1`
-and `bb7` (both tails, unequal), the survival copulas `clayton180`, `gumbel180`, `joe180` (the tails swapped) and the
-rotations `clayton90`, `clayton270`, ... (negative dependence) for two; `frank` also takes negative dependence for two.
-Also for two: `bb6` (Joe-Gumbel, upper tail), `bb8` (Joe-Frank, no tail dependence), Tawn's asymmetric extreme-value
-copulas `tawn1` and `tawn2` (one series' extremes drag the other's more than the reverse), and the rotations of the
-two-parameter families, named with an underscore: `bb1_180`, `bb7_90`, `tawn1_270`, ... (VineCopula's codes 17-40,
-104-134, 204-234). These are compared by `compare_copulas` only when listed.
+The families (those for any number of series are exchangeable for more than two: one parameter for every pair):
+
+| Family | Series | Tail dependence | Notes |
+|---|---|---|---|
+| `gaussian`, `t` | any number | | |
+| `clayton` | any number | joint falls | |
+| `gumbel`, `joe` | any number | joint rises | |
+| `frank` | any number | no tail dependence | also takes negative dependence for two |
+| `bb1`, `bb7` | two | both tails, unequal | |
+| `bb6` | two | upper tail | Joe-Gumbel |
+| `bb8` | two | no tail dependence | Joe-Frank |
+| `tawn1`, `tawn2` | two | one series' extremes drag the other's more than the reverse | Tawn's asymmetric extreme-value copulas |
+| survival copulas `clayton180`, `gumbel180`, `joe180` | two | the tails swapped | |
+| rotations `clayton90`, `clayton270`, ... | two | negative dependence | |
+| rotations of the two-parameter families: `bb1_180`, `bb7_90`, `tawn1_270`, ... | two | | named with an underscore; VineCopula's codes 17-40, 104-134, 204-234 |
+
+`compare_copulas` compares these only when they're listed.
 
 ```python
 copula(data, ["a", "b"], family="bb1", margins="skewt")           # Hansen skewed-t margins, then the copula (IFM)
@@ -1056,9 +1113,12 @@ compare_copulas(data, ["a", "b"])                                # every family 
 compare_copulas(data, ["a", "b"], families=["t", "clayton", "bb1"], gof=True)
 ```
 
-`margins` is `"empirical"` (the ranks: canonical maximum likelihood), `"normal"`, `"t"` or `"skewt"` (Hansen's
-skewed t); `method` is `"ml"` (inference functions for margins when they are fitted), `"itau"` or `"joint"` (fitted
-margins, no GARCH). Standard errors are from the observed information: with rank or IFM margins they treat the
+- `margins` is `"empirical"` (the ranks: canonical maximum likelihood), `"normal"`, `"t"` or `"skewt"` (Hansen's
+  skewed t)
+- `method` is `"ml"` (inference functions for margins when they are fitted), `"itau"` or `"joint"` (fitted margins,
+  no GARCH)
+
+Standard errors are from the observed information: with rank or IFM margins they treat the
 uniforms as known, so they are somewhat too small; `joint`'s include the margins' estimation. The goodness-of-fit test
 is on the ranks whatever the margins, for any family and number of series (the Gaussian and t CDFs in more than two
 dimensions by quasi-Monte Carlo, about 1e-5). Its p-value is by parametric bootstrap (each sample refitted) or, with
@@ -1335,11 +1395,14 @@ expects it under that name, and steps mode puts it in the session. A `while` loo
 passes (`run(while_cap=...)`).
 
 In the app (with `pymetrix-eviews`), **File → Translate EViews program…** asks for the program, the workfile data its `wfopen` opens and its
-arguments. The translation opens in the **EViews translation** panel (View → EViews translation): a row for each
-line, its status in words and in colour, and the reason; the program and the script side by side, both following
-the row you select; a filter for each status, with its count; **Copy** and **Copy script**; and **Run as steps**,
-which makes the program's work steps of the session, one at a time, each in the History and undoable. It stops at
-the first step that fails and marks that row.
+arguments. The translation opens in the **EViews translation** panel (View → EViews translation):
+
+- a row for each line, its status in words and in colour, and the reason
+- the program and the script side by side, both following the row you select
+- a filter for each status, with its count
+- **Copy** and **Copy script**
+- **Run as steps**, which makes the program's work steps of the session, one at a time, each in the History and
+  undoable. It stops at the first step that fails and marks that row.
 
 ## R scripts (the R plugin)
 
@@ -1355,11 +1418,20 @@ t.report.summary()         # a row per line: translated, translated with a note,
 t.run(session)             # the same work as steps, recorded in the session's History
 ```
 
-`python -m pymetrix_r wages.R --report` does the same from a terminal. Phase 1 translates reading data (`read.csv`,
-readr, readxl, haven's `read_dta`), dplyr's verbs and base subsetting, `lm` and `glm` with `summary`, sandwich's
-covariances in `coeftest` (the equation fitted again with `cov="hc3"`, `"white"`, `Cluster(...)` or `"hac"`),
-`feols` with fixed effects and clusters, `plm`, `ts` and `window`, the ADF and KPSS tests of tseries and urca, and
-vars' `VAR`, `irf` and `fevd`. A file's axes come from the script (`ts(d, start = c(1990, 1), frequency = 4)` reads
+`python -m pymetrix_r wages.R --report` does the same from a terminal. Phase 1 translates:
+
+- reading data (`read.csv`, readr, readxl, haven's `read_dta`)
+- dplyr's verbs and base subsetting
+- `lm` and `glm` with `summary`
+- sandwich's covariances in `coeftest` (the equation fitted again with `cov="hc3"`, `"white"`, `Cluster(...)` or
+  `"hac"`)
+- `feols` with fixed effects and clusters
+- `plm`
+- `ts` and `window`
+- the ADF and KPSS tests of tseries and urca
+- vars' `VAR`, `irf` and `fevd`
+
+A file's axes come from the script (`ts(d, start = c(1990, 1), frequency = 4)` reads
 it with a quarterly time axis from 1990Q1; `pdata.frame(d, index = c("firm", "year"))` as a panel), from
 `read_options`, or from its first rows as File → Load data guesses them.
 
@@ -1432,8 +1504,14 @@ TemporalDisaggregation("gdp ~ 1", method="denton").fit(annual, quarterly)   # sm
 `conversion="average"` for rates and indices, `"first"` or `"last"` for stocks.
 **Data → Transform → Temporal disaggregation…** in the app.
 
-Methods: `chow-lin` (rho by maximum likelihood) and `chow-lin-minrss`, `fernandez`, `litterman` and
-`litterman-minrss` (a random walk with AR(1) increments), `denton` and `denton-additive`. Rho is searched in
+Methods:
+
+- `chow-lin` (rho by maximum likelihood) and `chow-lin-minrss`
+- `fernandez`
+- `litterman` and `litterman-minrss` (a random walk with AR(1) increments)
+- `denton` and `denton-additive`
+
+Rho is searched in
 [0, 0.999], as in R's tempdisagg; `rho_bounds=(-0.999, 0.999)` allows negative values, and the summary notes an
 estimate at an end of the range. `rho=0.5` fixes it.
 
@@ -1702,10 +1780,14 @@ AR models as a bridge does. Put financial conditions in as any indicator (a week
 shortfall, `density()` the density, `knot_gap` how closely the skewed t meets the quantiles. In `nowcast_backtest`
 each nowcast keeps its quantiles and skewed t (`densities`); `quantile_scores`, `density_scores` and `pit` score them.
 
-**Targeted predictors** (Bai and Ng 2008) choose indicators before the model: `rule="hard"` keeps those with a
-t-statistic above `threshold` in a regression of the target on its `lags` and the indicator's quarterly average;
-`rule="lars"` the first `keep` to enter least angle regression, and `rule="elastic_net"` the first on the elastic
-net's path (scikit-learn, `pip install pymetrix[ml]`). `model="factor"` or `"bridge"` is then estimated on those
+**Targeted predictors** (Bai and Ng 2008) choose indicators before the model:
+
+- `rule="hard"` keeps those with a t-statistic above `threshold` in a regression of the target on its `lags` and the
+  indicator's quarterly average
+- `rule="lars"` the first `keep` to enter least angle regression
+- `rule="elastic_net"` the first on the elastic net's path (scikit-learn, `pip install pymetrix[ml]`)
+
+`model="factor"` or `"bridge"` is then estimated on those
 kept. Inside `nowcast_backtest` the choice is made again at each estimation; `bt.selected()` lists it.
 
 **Weekly and daily data.** The factor model is monthly and quarterly, so weekly series come in as months:
@@ -1775,9 +1857,15 @@ a frame of historical errors, or a `NowcastBacktest` of a component bridge (its 
 
 **Backtests and tracking**: `nowcast_backtest` records each component's growth used beside its outturn
 (`components`, `component_errors`, `component_scores`). `nowcast_tracking` splits each day's change in the aggregate
-into the change of each component's contribution, and within a component (`within(component)`) by release: a dynamic
-factor model's news figure by figure (by `groups` of series, or a calendar's releases) and revisions; another model's
-new data; re-estimation; the component's own figure once out; and its share's change. The parts add up to the change.
+into the change of each component's contribution, and within a component (`within(component)`) by release:
+
+- a dynamic factor model's news figure by figure (by `groups` of series, or a calendar's releases) and revisions
+- another model's new data
+- re-estimation
+- the component's own figure once out
+- its share's change
+
+The parts add up to the change.
 
 In the app: fit each component's model, then **Estimate → Mixed frequency → Component bridge (GDPNow style)…** (the
 components as `gc: c_bridge; gi: i_bridge`), Next ▸ **Component nowcast…**, **Nowcast backtest by release day…** or
@@ -1839,9 +1927,14 @@ hm.plot(); hm.latest_table(); hm.dendrogram()
 `kmeans(data, series, k=3, standardize=True, starts=10, seed=0, max_iter=300, by="observations")` clusters the
 dates into regimes (`by="series"`: the series by their standardised paths) with Lloyd's algorithm from greedy
 k-means++ starts, the best of `starts` kept; dates with a missing value are dropped (`missing="drop"`, listed in
-`dropped`) or refused. The result has `labels` (1 to k, in order of first appearance), `centroids` (standardised;
-`centroid_plot()`), `centres` (in the series' units), `within`, `inertia`, `sizes`, `silhouette` and
-`mean_silhouette`. `kmeans_k(data, series, k=range(2, 9))` gives the elbow and silhouette table and chart, and
+`dropped`) or refused. The result has:
+
+- `labels` (1 to k, in order of first appearance)
+- `centroids` (standardised; `centroid_plot()`)
+- `centres` (in the series' units)
+- `within`, `inertia`, `sizes`, `silhouette` and `mean_silhouette`
+
+`kmeans_k(data, series, k=range(2, 9))` gives the elbow and silhouette table and chart, and
 `best`, the k with the highest silhouette (Estimate → Clusters → K-means clusters… and Number of clusters
 (k-means)…).
 
@@ -2278,15 +2371,25 @@ puts a drag back or clears the selection. An arrow is picked by its line, within
 a style or Recorded styles step, in the data's terms), so it survives a resize, exports, reports and replay, and
 Undo and Redo apply. The handles are never recorded or exported.
 
-**Format… and the right-click menu.** The Format… form sets an added item's look in words and lists: an arrow's
-colour, line width, head (open, filled, at both ends, none, fancy, wedge), head size and curve; a text box's words,
-colour, size, box shape, fill and edge; a line's colour, width and style; a band's colour and opacity; a change
-marker's colour, shape (arrow or bracket) and label. Colours are typed (navy, #1f77b4) or chosen with **Choose…**.
-A right-click on the figure opens a menu for what is under the mouse: on an added item, **Format…**, **Edit the
-words…**, **Bring to front**, **Send to back**, **Edit as code (every property)…** (every keyword, as Change a style) and
-**Delete**; on a series, **Format series…** (Figure style, filled in with the series); anywhere in a panel, **Format
-axes…** (limits, scale, labels, ticks, grid and legend), **Draw an arrow** and **Add a note here…**; and the figure's
-**Titles, shading and marks…**, **Copy image** and **Save…**. On a Mac, right-click is a two-finger click on the
+**Format… and the right-click menu.** The Format… form sets an added item's look in words and lists:
+
+- an arrow's colour, line width, head (open, filled, at both ends, none, fancy, wedge), head size and curve
+- a text box's words, colour, size, box shape, fill and edge
+- a line's colour, width and style
+- a band's colour and opacity
+- a change marker's colour, shape (arrow or bracket) and label
+
+Colours are typed (navy, #1f77b4) or chosen with **Choose…**.
+A right-click on the figure opens a menu for what is under the mouse:
+
+- on an added item, **Format…**, **Edit the words…**, **Bring to front**, **Send to back**, **Edit as code (every
+  property)…** (every keyword, as Change a style) and **Delete**
+- on a series, **Format series…** (Figure style, filled in with the series)
+- anywhere in a panel, **Format axes…** (limits, scale, labels, ticks, grid and legend), **Draw an arrow** and **Add
+  a note here…**
+- the figure's **Titles, shading and marks…**, **Copy image** and **Save…**
+
+On a Mac, right-click is a two-finger click on the
 trackpad or Ctrl+click; the keyboard's Menu key opens it too. Every choice is a recorded step, as above.
 
 **What is on the chart.** In the app, click on a series (a line, step, area, band, bar or scatter points) and a
@@ -2631,9 +2734,15 @@ irf.bootstrap                                                        # the proce
 
 `Bootstrap(kind, draws=, block_length=, wild_dist=, seed=, bias_correct=, workers=, design=, block_type=, interval=,
 explosive=)`: a `draws` or `seed` left at None is the method's own, so `var.irf(20, draws=200, bootstrap="wild")` draws
-200 times. The residual bootstrap assumes independent errors; the wild bootstrap (each period's residuals times a
-random sign, Mammen's weight or a normal draw) keeps heteroskedasticity; blocks (Jentsch and Lunsford's length,
-round(5.03 T^(1/4)), unless given) keep dependence over time; pairs resample whole observations. The recursive design
+200 times.
+
+- The residual bootstrap assumes independent errors.
+- The wild bootstrap (each period's residuals times a random sign, Mammen's weight or a normal draw) keeps
+  heteroskedasticity.
+- Blocks (Jentsch and Lunsford's length, round(5.03 T^(1/4)), unless given) keep dependence over time.
+- Pairs resample whole observations.
+
+The recursive design
 builds each series from its first values; the fixed design keeps the lagged data. Kilian's correction estimates the
 lag coefficients' bias by a first bootstrap, removes it (scaled down until the VAR is stable) and draws from the
 corrected VAR. Hall's bands reflect the draws' quantiles about the estimate. A failed re-estimation is replaced by
@@ -2655,10 +2764,15 @@ fit.bootstrap(Bootstrap("wild", wild_dist="mammen"), draws=1999).bootstrap   # t
 ```
 
 A local projection's bootstrap holds each horizon's regressors at the data and redraws the regressand, all horizons
-from one draw of the periods: `wild` (each period's residuals times one multiplier: with the lag-augmented
-`cov="white"`, which Montiel Olea and Plagborg-Møller show is valid at every horizon), `block` (blocks of periods'
-residuals: the overlapping errors of `cov="hac"`), `pairs` (blocks of the data's periods) or `residual` (iid). The
-68% and wide bands come from the draws; `se` stays the analytic standard error and `bootstrap se` is the draws'. Not
+from one draw of the periods:
+
+- `wild` (each period's residuals times one multiplier: with the lag-augmented `cov="white"`, which Montiel Olea and
+  Plagborg-Møller show is valid at every horizon)
+- `block` (blocks of periods' residuals: the overlapping errors of `cov="hac"`)
+- `pairs` (blocks of the data's periods)
+- `residual` (iid)
+
+The 68% and wide bands come from the draws; `se` stays the analytic standard error and `bootstrap se` is the draws'. Not
 for panels or LP-IV. An equation's `bootstrap(kind, draws=999, seed=0, alpha=0.05)` is for linear OLS: pairs (rows,
 or blocks of rows with `block_length`), residual, wild or block; each draw is re-estimated with the fit's own standard
 errors, which the bootstrap-t uses. In the app: the local-projection dialog's Bootstrap group, and **Estimate →
@@ -2738,16 +2852,36 @@ specification_grid(lp, data, vary={"lags": [2, 4], "controls": [(), ("infl",)]},
 
 `specification_grid` fits a base specification (an `Equation`, `VAR`, `VECM` or `LocalProjection`, or one fitted, whose
 sample, estimator and identification are the base's) again for every combination of the choices in `vary` (or for
-the list in `specifications=`): lag lengths or a criterion, samples as spans or rolling and recursive `Windows`,
-deterministic terms, a VECM's rank, identifications (Cholesky orderings as lists of names, or identification
-objects), sets of controls, estimators, or any other field of the specification by name. Each fit is reduced to the
-quantity: a coefficient by name, `irf(shock, response, h=...)` or its path, `long_run(...)`, `forecast_at(variable,
-date)` or a function of the fit; with its standard error and interval where the fit gives one. The result,
+the list in `specifications=`):
+
+- lag lengths or a criterion
+- samples as spans or rolling and recursive `Windows`
+- deterministic terms
+- a VECM's rank
+- identifications (Cholesky orderings as lists of names, or identification objects)
+- sets of controls
+- estimators
+- any other field of the specification by name
+
+Each fit is reduced to the quantity:
+
+- a coefficient by name
+- `irf(shock, response, h=...)` or its path
+- `long_run(...)`
+- `forecast_at(variable, date)`
+- a function of the fit
+
+with its standard error and interval where the fit gives one. The result,
 `SpecificationResults`, has a row per specification with its choices, estimate, interval, significance, information
 criteria, diagnostics (Breusch-Godfrey; the portmanteau test and stability for a VAR) and any error: a run that fails
-is kept with its error. `summary` gives the share with the base's sign and significant, the median and range;
-`by_dimension` the estimate by each choice and each dimension's share of the variance; `curve` the specification curve
-(Simonsohn, Simmons and Nelson 2020) and `fan` the paths of a path quantity. The lowest-criterion specification is
+is kept with its error.
+
+- `summary` gives the share with the base's sign and significant, the median and range
+- `by_dimension` the estimate by each choice and each dimension's share of the variance
+- `curve` the specification curve (Simonsohn, Simmons and Nelson 2020)
+- `fan` the paths of a path quantity
+
+The lowest-criterion specification is
 marked, not chosen. `workers=n` fits in n processes. In the app: **Estimate → Model selection → Specification
 sensitivity…**, or Next ▸ Specification sensitivity… from a fitted equation, VAR, VECM or local projection; the task
 page [Check whether a result survives other specifications](../src/pymetrix/howto/check-whether-a-result-survives.md)
@@ -2778,10 +2912,16 @@ and statistics (`fit.stats["restrictions_f"]`, `"restrictions_f_pvalue"`, the ch
 method **Robust regression (M)** (the norm in Method settings, the rest under Advanced), and **Restrictions** in the
 Method settings of OLS and IV.
 
-**HC0, HC2 and HC3 standard errors.** `OLS(cov="hc3")` gives R's `sandwich::vcovHC` default; `cov="white"` stays
-HC1 (Stata's `vce(robust)`, EViews' White), `cov="hc0"` is White's own, `cov="hc2"` divides each squared residual
-by 1 - h_ii, HC3 by its square (h_ii the leverage), and Cribari-Neto's `cov="hc4"` and `"hc5"` by a power of
-1 - h_ii that grows with the leverage (R's `vcovHC(type="HC4")`, `"HC5"`). HC2 to HC5 are for linear OLS, weighted,
+**HC0, HC2 and HC3 standard errors.**
+
+- `OLS(cov="hc3")` gives R's `sandwich::vcovHC` default
+- `cov="white"` stays HC1 (Stata's `vce(robust)`, EViews' White)
+- `cov="hc0"` is White's own
+- `cov="hc2"` divides each squared residual by 1 - h_ii, HC3 by its square (h_ii the leverage)
+- Cribari-Neto's `cov="hc4"` and `"hc5"` by a power of 1 - h_ii that grows with the leverage (R's
+  `vcovHC(type="HC4")`, `"HC5"`)
+
+HC2 to HC5 are for linear OLS, weighted,
 restricted or with `fe(...)` terms (whose leverage is the dummy regression's: the demeaned regressors' plus 1/n_g
 for one term), not explicit-form equations or IV; HC0 is also offered for IV. In the app: **Estimate → Equation…**,
 Standard errors HC0, HC2 to HC5. The help page **Least squares** gives the formulas.
@@ -3219,10 +3359,15 @@ is ordinary least squares. The learners `"lasso"`, `"forest"` and `"boosting"` n
 pymetrix[ml]`), `"lightgbm"` and `"xgboost"` LightGBM or XGBoost; `cluster=` keeps clusters whole in folds and clusters the errors; two clusters (firms and years) cluster both ways, with
 folds split in each dimension. `dml_sensitivity` bounds the estimate under a confounder the controls miss, with the
 robustness values (how strong it must be to reach zero) and benchmarks against observed controls. A causal forest
-(`causal_forest`, scikit-learn) estimates how the effect varies with the modifiers X: each observation's effect with
-an interval, out of bag, from honest trees on the cross-fitted residuals; the ATE (and ATT for a 0/1 treatment) from
-doubly robust scores; the best linear projection of the effect on chosen covariates; the calibration test of whether
-the heterogeneity is real; and variable importance. A shift-share IV builds the
+(`causal_forest`, scikit-learn) estimates how the effect varies with the modifiers X:
+
+- each observation's effect with an interval, out of bag, from honest trees on the cross-fitted residuals
+- the ATE (and ATT for a 0/1 treatment) from doubly robust scores
+- the best linear projection of the effect on chosen covariates
+- the calibration test of whether the heterogeneity is real
+- variable importance
+
+A shift-share IV builds the
 instrument from shares and shocks; its AKM and BHJ errors allow regions with similar shares to share shocks, and the
 Rotemberg weights say which industries drive the estimate. Interactive fixed effects need a balanced panel with many
 units and periods; with no factors they are pooled least squares or two-way fixed effects. After a choice logit,
@@ -3407,13 +3552,22 @@ sol.irf(20, shock_sd=dyn.shock_sd).plot()
 Commands in the file (`steady`, `stoch_simul`...) are listed, not run.
 **Model → Import → Dynare file…** in the app.
 
-Dynare's macro processor runs first, as Dynare's preprocessor does: `@#define`, `@{...}` substitutions, `@#if`,
-`@#ifdef`, `@#for` loops over arrays (`@#for c in ["us", "ea"]`, `@#for (a, b) in ...`), `@#include` (next to the
-model file, so read the file by its path), `@#echo` and `@#error`. A directive the reader does not know, an unclosed
+Dynare's macro processor runs first, as Dynare's preprocessor does:
+
+- `@#define`
+- `@{...}` substitutions
+- `@#if`, `@#ifdef`
+- `@#for` loops over arrays (`@#for c in ["us", "ea"]`, `@#for (a, b) in ...`)
+- `@#include` (next to the model file, so read the file by its path)
+- `@#echo` and `@#error`
+
+A directive the reader does not know, an unclosed
 `@#if` or `@#for` and an include not found are errors with their line; the model editor shows them there, and the
-problems of the expanded model at the lines they come from. Dynare 6's operations on arrays work too: union `a | b`,
-intersection `a & b`, difference `a - b`, Cartesian product `a * b` and power `a ^ 2`, the type tests `isreal`,
-`isstring`, `isboolean`, `istuple` and `isarray`, and the casts `(real)`, `(string)`, `(bool)`, `(tuple)`, `(array)`.
+problems of the expanded model at the lines they come from. Dynare 6's operations on arrays work too:
+
+- union `a | b`, intersection `a & b`, difference `a - b`, Cartesian product `a * b` and power `a ^ 2`
+- the type tests `isreal`, `isstring`, `isboolean`, `istuple` and `isarray`
+- the casts `(real)`, `(string)`, `(bool)`, `(tuple)`, `(array)`
 
 A `corr y, c = 0.3;` (or `var y, c = cov;`) on two `varobs` variables is the correlation of their measurement errors,
 in `dyn.measurement_corr` and the filter's measurement-error covariance; `corr y, c, ...` in `estimated_params`
@@ -3482,9 +3636,14 @@ system = qpm.system()                         # measurement equations from the f
 qpm.estimate(data)                            # like any template model
 ```
 
-The file is read as text; IRIS is not needed. Transition and measurement equations, `x{-1}`
-timing, `diff` and `difflog`, `!log_variables` (those variables are solved in logs, so
-responses are log deviations, as in IRIS), `!substitutions` and `!for` loops are read.
+The file is read as text; IRIS is not needed. These are read:
+
+- transition and measurement equations
+- `x{-1}` timing
+- `diff` and `difflog`
+- `!log_variables` (those variables are solved in logs, so responses are log deviations, as in IRIS)
+- `!substitutions` and `!for` loops
+
 Shock sizes come from `std_` parameters; measurement shocks become measurement errors.
 Steady-state references `&x` are read: the steady state is found with `&x` as `x`, then the
 model holds it as a fixed parameter `ss_x` (re-read the file for other parameter values).
@@ -3957,23 +4116,50 @@ equation for `y` (EViews's intercept shift; `@add(v)` only where `y` is alone on
 shock `y_innov` of that size, the template's shocks. In a program, `equation eq.ls cons c inc cons(-1)` is a least-
 squares specification (c the intercept, its coefficients c(1), c(2) ... in the order listed), merged with `m.merge
 eq` or linked as `:eq`; `read_eviews(text, data=...)` fits it on its `smpl` (or `span=`), and without data it uses the
-values given to `c`. Constant series (`series g = 20`) are exogenous values or starting guesses. The functions read
-are `log`, `exp`, `abs`, `sqr` (the root), `@sqrt`, `@inv`, `d(x, n, s)`, `dlog(x, n, s)`, `@pch` (a fraction,
-`x/x(-1) - 1`) and `@pc`, `@movav`, `@movsum`, `@movmax`, `@movmin`, `@cnorm`/`@dnorm`/`@qnorm` and the t,
-chi-squared and F families, `@recode(a > b, a, b)` as `max(a, b)` (or `min`) and any other `@recode` as
-`(c)*(a) + (1 - (c))*(b)`, and comparisons in brackets, 1 or 0, as in `(t <= 2004)`. With the data's frequency
-(`read_eviews(frequency="Q")`, `wfcreate q`, a dated `smpl`, or the data) `@pchy`, `@pcy`, `@pcha` and `@pca` read
-too. `@trend(60:1)`, `@trend`, `@seas(2)` and `@elem(x, "2004q4")` become series (`trend_1960_1`, `trend_start`,
-`seas_2`, `x_at_2004q4`) that `eviews_series(model, data)` makes from the data's dates; `@elem(@trend(60:1),
-"2004q4")`, the book's way of stopping a trend, is the number itself (179). Refused where they are: `@max` (a sample's
-maximum), moving variances and standard deviations, `and`/`or`, `-a^b` and `a^b^c` (written differently in different
-languages: give the brackets), EViews's programming language (`for`, `if`, `!n`, `%s`, `{%s}`, `subroutine`,
-`include`) and estimation methods other than `.ls`. Workfile, data and display commands (`wfcreate`, `fetch`,
-`m.solve`, `.append assign`, series generation) are ignored with a note.
+values given to `c`. Constant series (`series g = 20`) are exogenous values or starting guesses.
 
-**Write as → EViews** writes a program: the coefficients and scalars, constant series for exogenous values and
-guesses, `model m` and an `m.append` line for each equation (identities as `@identity`, a shock that is the last term
-added to one equation as its `@innov`, `max`/`min` as `@recode`, `pch(x)` as `100*@pch(x)`). Names EViews would read
+**Functions read**
+
+- Arithmetic: `log`, `exp`, `abs`, `sqr` (the root), `@sqrt`, `@inv`
+- Differences and growth: `d(x, n, s)`, `dlog(x, n, s)`, `@pch` (a fraction, `x/x(-1) - 1`) and `@pc`
+- With the data's frequency (`read_eviews(frequency="Q")`, `wfcreate q`, a dated `smpl`, or the data): `@pchy`,
+  `@pcy`, `@pcha` and `@pca`
+- Moving windows: `@movav`, `@movsum`, `@movmax`, `@movmin`
+- Distributions: `@cnorm`/`@dnorm`/`@qnorm` and the t, chi-squared and F families
+- Choices (`@recode`): `@recode(a > b, a, b)` as `max(a, b)` (or `min`); any other `@recode` as
+  `(c)*(a) + (1 - (c))*(b)`
+- Comparisons in brackets, 1 or 0, as in `(t <= 2004)`
+
+**Made into series from the data's dates** (by `eviews_series(model, data)`)
+
+| EViews | Becomes |
+|---|---|
+| `@trend(60:1)` | `trend_1960_1` |
+| `@trend` | `trend_start` |
+| `@seas(2)` | `seas_2` |
+| `@elem(x, "2004q4")` | `x_at_2004q4` |
+| `@elem(@trend(60:1), "2004q4")`, the book's way of stopping a trend | the number itself (179) |
+
+**Refused, with an error at the line**
+
+- `@max` (a sample's maximum)
+- moving variances and standard deviations
+- `and`/`or`
+- `-a^b` and `a^b^c` (written differently in different languages: give the brackets)
+- EViews's programming language (`for`, `if`, `!n`, `%s`, `{%s}`, `subroutine`, `include`)
+- estimation methods other than `.ls`
+
+**Ignored, with a note:** workfile, data and display commands (`wfcreate`, `fetch`, `m.solve`, `.append assign`,
+series generation).
+
+**Write as → EViews** writes a program:
+
+- the coefficients and scalars
+- constant series for exogenous values and guesses
+- `model m` and an `m.append` line for each equation (identities as `@identity`, a shock that is the last term added
+  to one equation as its `@innov`, `max`/`min` as `@recode`, `pch(x)` as `100*@pch(x)`)
+
+Names EViews would read
 differently are renamed (`c` → `c_v`: EViews's coefficient vector), and the notes say what does not carry across:
 measurement equations, priors and bounds, regimes, reported series, descriptions, the sizes of other shocks.
 `export_model(..., "eviews", form="text")` writes the model's text alone. The subset was confirmed against
@@ -4421,11 +4607,16 @@ round_ = ForecastRound.from_forecast("2025Q1 QPM", baseline.solved(), ["y_gap", 
 ```
 
 The QPM of Berg, Karam and Laxton (2006; IMF Working Papers 06/80 and 06/81), the core of the IMF's forecasting and
-policy analysis systems: an IS curve (the output gap on its lead and lag, the lagged real interest-rate and real
-exchange-rate gaps and the foreign gap), a Phillips curve (year-on-year inflation four quarters ahead and a quarter
-ago, the lagged gap and the change in the real exchange rate), uncovered interest parity with partly backward-looking
-expectations and their equilibrium risk premium, and a policy rule that reacts to expected inflation four quarters
-ahead and the output gap. The trends (potential output and growth, the equilibrium real rate, the equilibrium real
+policy analysis systems:
+
+- an IS curve (the output gap on its lead and lag, the lagged real interest-rate and real exchange-rate gaps and the
+  foreign gap)
+- a Phillips curve (year-on-year inflation four quarters ahead and a quarter ago, the lagged gap and the change in
+  the real exchange rate)
+- uncovered interest parity with partly backward-looking expectations and their equilibrium risk premium
+- a policy rule that reacts to expected inflation four quarters ahead and the output gap
+
+The trends (potential output and growth, the equilibrium real rate, the equilibrium real
 exchange rate and its trend, the inflation target) have shocks of their own, and a foreign block (gap, inflation,
 rate) is autoregressive. Levels are 100 times logs and grow on a balanced growth path (the template's `growth`), so
 the filter takes GDP, the CPI and the exchange rate as levels; give raw series with a transform, e.g.
@@ -5369,11 +5560,18 @@ from pymetrix.report import ReportTemplate                       # the views to 
 register("report_templates", ReportTemplate("risk_pack", "VaR and its backtests", ("Backtests", "Graph")))
 ```
 
-A panel's `create(app)` gets an `AppInterface`: `app.session`, `app.selected()`, `app.open_dialog(cls, initial)`,
-`app.run(command)` (as a dialog runs it: recorded, in the background with Cancel, undoable),
-`app.on_history_changed(callback)`, `app.status(text)` and (API 1.7) `app.open_demo(name)`, which opens a demo
-project (`pymetrix.demos()`) as File → Open demo project does: the app asks to save unsaved work first, and an
-unknown name raises `NotFoundError` with the demos there are. An interface made without the app (in a plugin's own
+A panel's `create(app)` gets an `AppInterface`:
+
+- `app.session`
+- `app.selected()`
+- `app.open_dialog(cls, initial)`
+- `app.run(command)` (as a dialog runs it: recorded, in the background with Cancel, undoable)
+- `app.on_history_changed(callback)`
+- `app.status(text)`
+- (API 1.7) `app.open_demo(name)`, which opens a demo project (`pymetrix.demos()`) as File → Open demo project does:
+  the app asks to save unsaved work first, and an unknown name raises `NotFoundError` with the demos there are
+
+An interface made without the app (in a plugin's own
 tests) raises `NotSupportedError`, an `AttributeError`; a panel that must also run on an earlier API looks the method up
 with `getattr(app, "open_demo", None)` and catches that error. A result class sets `stage = "forecast"` and
 `next_steps = (("Plot it…", "PlotSeries", "data", "explore"),)` to place its badges and its Next ▸ menu.
@@ -5406,25 +5604,41 @@ keeping a record (`records=True`, the default) were active. An observer that rai
 and the session carries on.
 
 **What a plugin imports.** Everything a plugin needs from pymetrix's inside comes from `pymetrix.extension`, under
-names that stay put as pymetrix changes: `PluginInfo`, `plugin_context`, `register` (registration); `api` (a recorded,
-replayable call: `@api("myplugin:fit")`), `make_call` and `Ref` (a dialog's call); `Command`, `Widget`, `command`
-(dialogs); `register_view`, `figure_views`, `frame_table`, `views_frame` (a result's window and `to_frame`);
-`report_progress`, `check_cancelled`; `add_help_topic`; `ReportTemplate`, `ExampleDataset`, `Workspace`,
-`MenuLayout`, `AppPanel`; `SessionObserver`, `SessionEvent`; `numerical_hessian`, `point_estimate`; and (API 1.4)
-`migration`, `call_migration` and `renamed_arguments`, for renaming a dialog's fields or a call's arguments without
-breaking saved projects and scripts; and (API 1.10) the core EViews reader's text helpers, for a plugin that
-translates EViews programs: `eviews_blank_comments` and `eviews_statements` (a program's statements with their
-offsets), `parse_eviews_expression` (an expression as a tree of `EViewsNumber`, `EViewsName`, `EViewsCoefficient`,
-`EViewsCall`, `EViewsNegative`, `EViewsBinary` and `EViewsBrackets` nodes, each with its offset), `walk_eviews_expression`,
-`render_eviews_expression` (a tree as `convert_expression` writes it), `EViewsExpressionError` (what does not read,
-with `.at` and `.length`), and `Diagnostic` and `line_and_column` to report it at a line and column; and (API 1.11)
-`Translation`, `TranslationReport`, `TranslationOutcome`, `TranslationPanelSpec` and `translation_panel`, for a plugin
-that translates programs written for other software (the help topic "Writing a translator for another language";
-`examples/translation_toy.py`); and (API 1.13) `capture` (a block's warnings, for a result's provenance),
-`blas_threads` (BLAS limited as `set_blas_threads` says), `require` (an optional library, or an ImportError saying how
-to install it), `register_reader` (a file extension or address scheme the plugin reads, for Load data),
-`sniff_data_file` (the period and unit columns Load data would guess), `eviews_functions`, `view_sections` (a
-result's views), `json_schema` and `menu_label`. Its other imports come from the stable modules,
+names that stay put as pymetrix changes:
+
+- `PluginInfo`, `plugin_context`, `register` (registration)
+- `api` (a recorded, replayable call: `@api("myplugin:fit")`), `make_call` and `Ref` (a dialog's call)
+- `Command`, `Widget`, `command` (dialogs)
+- `register_view`, `figure_views`, `frame_table`, `views_frame` (a result's window and `to_frame`)
+- `report_progress`, `check_cancelled`
+- `add_help_topic`
+- `ReportTemplate`, `ExampleDataset`, `Workspace`, `MenuLayout`, `AppPanel`
+- `SessionObserver`, `SessionEvent`
+- `numerical_hessian`, `point_estimate`
+- (API 1.4) `migration`, `call_migration` and `renamed_arguments`, for renaming a dialog's fields or a call's
+  arguments without breaking saved projects and scripts
+- (API 1.10) the core EViews reader's text helpers, for a plugin that translates EViews programs:
+    - `eviews_blank_comments` and `eviews_statements` (a program's statements with their offsets)
+    - `parse_eviews_expression` (an expression as a tree of `EViewsNumber`, `EViewsName`, `EViewsCoefficient`,
+      `EViewsCall`, `EViewsNegative`, `EViewsBinary` and `EViewsBrackets` nodes, each with its offset)
+    - `walk_eviews_expression`
+    - `render_eviews_expression` (a tree as `convert_expression` writes it)
+    - `EViewsExpressionError` (what does not read, with `.at` and `.length`)
+    - `Diagnostic` and `line_and_column` to report it at a line and column
+- (API 1.11) `Translation`, `TranslationReport`, `TranslationOutcome`, `TranslationPanelSpec` and
+  `translation_panel`, for a plugin that translates programs written for other software (the help topic "Writing a
+  translator for another language"; `examples/translation_toy.py`)
+- (API 1.13):
+    - `capture` (a block's warnings, for a result's provenance)
+    - `blas_threads` (BLAS limited as `set_blas_threads` says)
+    - `require` (an optional library, or an ImportError saying how to install it)
+    - `register_reader` (a file extension or address scheme the plugin reads, for Load data)
+    - `sniff_data_file` (the period and unit columns Load data would guess)
+    - `eviews_functions`
+    - `view_sections` (a result's views)
+    - `json_schema` and `menu_label`
+
+Its other imports come from the stable modules,
 `pymetrix.extension.STABLE`: `pymetrix` itself, `errors`, `data`, `output`, `figures`, `estimation`, `statespace`,
 `metadata`, `commands`, `translation` (the translation framework: the representation a statement becomes, the
 report, the script, steps mode and the panel) and (1.13) `disclosure` (what a project may tell an AI assistant), and no
@@ -5436,11 +5650,19 @@ Help → Plugins as unavailable, with the upgrade to make, and none of its exten
 names inside the functions that use them, so its module still imports on an older pymetrix and this can be shown.
 
 **Starting a plugin.** `pymetrix-new-plugin pymetrix-myname "What it does"` (or `pymetrix.plugin_template.new_plugin`)
-writes a working plugin laid out as the finance plugin is: a `pyproject.toml` with its entry points, a recorded call
-returning a result with a summary, a graph and `to_frame`, a dialog under its own menu, a help topic, tests (an
-independent check, the dialog's recorded code, the public-surface guard, the tutorial run as written), a tutorial,
-a validation table and a BSD-3-Clause `LICENSE` in the author's name, which `license-files` puts in the sdist and
-wheel (change the licence there, in `LICENSE` and in `PLUGIN` together). A plugin that bundles data or code from
+writes a working plugin laid out as the finance plugin is:
+
+- a `pyproject.toml` with its entry points
+- a recorded call returning a result with a summary, a graph and `to_frame`
+- a dialog under its own menu
+- a help topic
+- tests (an independent check, the dialog's recorded code, the public-surface guard, the tutorial run as written)
+- a tutorial
+- a validation table
+- a BSD-3-Clause `LICENSE` in the author's name, which `license-files` puts in the sdist and wheel (change the
+  licence there, in `LICENSE` and in `PLUGIN` together)
+
+A plugin that bundles data or code from
 elsewhere adds a `THIRD-PARTY-NOTICES.md` to `license-files`, as the finance plugin does. `cd pymetrix-myname`, `pip install -e .` and `python -m pytest` pass at once; then replace the
 example with the plugin's own work, keeping the pattern.
 
@@ -5532,10 +5754,16 @@ pymetrix-exercises new my-pack
 pymetrix-exercises check my-pack
 ```
 
-A pack is `pack.toml` (`[pack]` with `name`, `title`, `version`, `description`, `requires_pymetrix` and, optionally,
-`audience`, free text shown in the list, and `classification`, free text such as "internal" that the app and the CLI
-show and nothing enforces), an optional `data/` folder of `.parquet` or `.csv` files, an optional `models/` folder
-(`.mod` Dynare, `.model` IRIS, `.pymodel` pymetrix's model syntax), and `exercises/01-<slug>/` folders. A model is
+A pack is:
+
+- `pack.toml` (`[pack]` with `name`, `title`, `version`, `description`, `requires_pymetrix` and, optionally,
+  `audience`, free text shown in the list, and `classification`, free text such as "internal" that the app and the
+  CLI show and nothing enforces)
+- an optional `data/` folder of `.parquet` or `.csv` files
+- an optional `models/` folder (`.mod` Dynare, `.model` IRIS, `.pymodel` pymetrix's model syntax)
+- `exercises/01-<slug>/` folders
+
+A model is
 imported under its file's name without the extension unless `pack.toml` names it: `[models.nk_2019]` with
 `name = "nk"` imports `models/nk_2019.model` as `nk`. Each exercise has an `exercise.md` (`level` is `beginner`,
 `intermediate` or `advanced`; `models: [rbc]` lists the models it uses, which the Exercise panel offers to import
@@ -5575,9 +5803,13 @@ message = "The formula is lwage ~ educ + exper + expersq."
 ```
 
 `data` names a file of the pack's `data/` (a CSV file also needs a `[data.<name>]` table in `pack.toml` naming its
-time or entity column) or one of pymetrix's example datasets. `value` is a dotted path into the object: `params.educ`,
-`se.educ`, `tvalues.educ`, `pvalues.educ`, `nobs`, `stats.r2`, `method.cov` for an estimate; `statistic`,
-`p_value`, `critical_values.5%`, `details.lags used` for a test (the reference lists each, checked on real results). Checks are data: a path is followed by attribute and key lookup only, never calling
+time or entity column) or one of pymetrix's example datasets. `value` is a dotted path into the object (the reference
+lists each, checked on real results):
+
+- for an estimate: `params.educ`, `se.educ`, `tvalues.educ`, `pvalues.educ`, `nobs`, `stats.r2`, `method.cov`
+- for a test: `statistic`, `p_value`, `critical_values.5%`, `details.lags used`
+
+Checks are data: a path is followed by attribute and key lookup only, never calling
 anything, and names starting with `__` are refused, so opening a pack from any folder runs nothing.
 
 Write the in-app instructions with the menu paths and the dialogs' own field labels, as the How do I… pages do, and
