@@ -107,6 +107,22 @@ def test_units_already_treated_when_the_sample_begins_are_left_out():
         staggered_did(_panel(frame[frame.unit < 12]).with_sample(start="2004"), "y", "d", control="notyet")
 
 
+def test_an_event_study_finds_adoption_within_the_sample():
+    """Units first treated after the sample ends are comparison units, as in the trimmed panel: their adoption date
+    from outside the sample used to give them lead indicators."""
+    from pymetrix import event_study
+
+    rng = np.random.default_rng(0)
+    units, years = np.repeat(np.arange(30), 12), np.tile(np.arange(2000, 2012), 30)
+    cohort = np.where(units < 10, 2004, np.where(units < 20, 2009, 9999))
+    d = (years >= cohort).astype(float)
+    y = units / 10 + (years - 2000) / 5 + 2 * d + 0.5 * ((units >= 10) & (units < 20) & (years >= 2006)) + rng.normal(0, 0.3, len(d))
+    frame = pd.DataFrame({"unit": units, "year": years, "d": d, "y": y})
+    selected = event_study(_panel(frame).with_sample(end="2007"), "y", "d", window=(-3, 3))
+    trimmed = event_study(_panel(frame[frame.year <= 2007]), "y", "d", window=(-3, 3))
+    pd.testing.assert_frame_equal(selected.coefficients(), trimmed.coefficients())
+
+
 def test_single_date_diagnostics_use_the_regression_rows():
     """QA finding: the regression used 256 observations through 2007, but the trend chart ran to 2009 and the treated
     post-adoption mean was 9.582 (every row) instead of 6.905 (the regression's rows)."""

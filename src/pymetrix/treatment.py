@@ -229,7 +229,8 @@ def event_study(data: Dataset, outcome: str, treatment: str, window: tuple[int, 
     frame = data.frame
     periods = pd.PeriodIndex(frame.index.get_level_values(time))
     position = pd.Series(periods.asi8 if hasattr(periods, "asi8") else np.arange(len(periods)), index=frame.index)
-    first = position.where(frame[treatment] == 1).groupby(level=unit).transform("min")
+    # adoption within the active sample: a unit first treated after it is a comparison unit, as if the data were trimmed
+    first = position.where((frame[treatment] == 1) & data.sample_mask()).groupby(level=unit).transform("min")
     rel = (position - first).clip(lo, hi)
     extra = {}
     relative = tuple(r for r in range(lo, hi + 1) if r != reference)
