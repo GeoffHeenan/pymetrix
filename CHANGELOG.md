@@ -172,6 +172,11 @@
 
 ### Development
 
+- **An "Analytical tools" page (docs/reference/capabilities.md, with .csv and .json beside it)**: one row per functional
+  group (16), each with a basic, a mid-level and a cutting-edge example linked to its help topic, and the number of
+  functions and menu dialogs in the group. `scripts/make_capabilities.py` writes it from the code;
+  tests/test_capabilities.py fails when it is out of date, when a public function or dialog is in no group or in two,
+  and when an example names something the code does not have.
 - **Every slow test runs nightly.** The seven older long tests (the Dynare posteriors and the finance plugin's copula
   and vine goodness-of-fit sizes) were skipped unless `PYMETRIX_SLOW` was set, so the nightly run (`-m slow`) left
   them out; they carry the `slow` marker now, like the rest.
