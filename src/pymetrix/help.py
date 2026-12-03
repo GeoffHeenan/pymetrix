@@ -1207,7 +1207,17 @@ add_topic("index-numbers", "Index numbers", """
     last quarter to the previous year's average at the prices of the year before, and
     from that average onwards at the previous year's prices). with_index(),
     with_chain_linked() and with_contributions() add the results to a dataset, as the
-    dialog does.
+    dialog does; on a panel, each entity on its own (its own base and reference year).
+
+    Fiscal years: chain_link(values, prices, year_start=4) links quarterly or monthly
+    data on April-March years instead of calendar years (7 for July-June; "april" will
+    do), by any of the three techniques; the dialog has it under Advanced as "Year
+    starts in". Such a year is named, as pandas names it, by the calendar year it ends
+    in: reference=2021 (or "2020/21") is April 2020 to March 2021. The one-quarter
+    overlap then links at the January-March quarter (at March for monthly data), and
+    with the annual overlap the quarters add up to the fiscal year's chain-linked
+    volume. contributions_to_growth(..., method="annual-overlap", year_start=4) gives
+    the contributions to that volume's growth.
 
     A worked example, annual data, two products. Prices and quantities: A 1, 1.2, 1.5
     and 10, 11, 12; B 2, 2.1, 2 and 5, 6, 8. Values at current prices are 20, 25.8 and

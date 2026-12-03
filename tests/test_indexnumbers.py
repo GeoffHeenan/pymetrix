@@ -39,13 +39,14 @@ def _quarterly():
     return q, p
 
 
-def _by_hand(q, p, method, reference):
+def _by_hand(q, p, method, reference, year_of=None, n=4):
     """The QNA Manual's chain-linking (chapter 8), in plain loops over the items: annual average prices
     pbar(y) = sum_q v / sum_q q; W(y, q) = sum_i q_i(y, q) pbar_i(y - 1) (the first year at its own prices);
-    X(y, q) = sum_i q_i(y, q) pbar_i(y); then the three linking rules and the reference year's scaling."""
-    years = [per.year for per in q.index]
+    X(y, q) = sum_i q_i(y, q) pbar_i(y); then the three linking rules and the reference year's scaling. ``year_of``
+    names each period's year (a fiscal year), ``n`` periods to a year; the data start with a whole year."""
+    years = [year_of(per) if year_of else per.year for per in q.index]
     items = list(q.columns)
-    complete = [y for y in sorted(set(years)) if years.count(y) == 4]
+    complete = [y for y in sorted(set(years)) if years.count(y) == n]
     pbar = {y: {i: sum(p[i].iloc[t] * q[i].iloc[t] for t in range(len(years)) if years[t] == y)
                 / sum(q[i].iloc[t] for t in range(len(years)) if years[t] == y) for i in items} for y in complete}
     first = complete[0]
@@ -69,7 +70,7 @@ def _by_hand(q, p, method, reference):
                 q4 = max(s for s in range(len(years)) if years[s] == years[t] - 1)  # Q4 of the year before
                 CL[t] = W[t] * CL[q4] / X[q4]
             else:  # over the year: the same quarter a year before
-                CL[t] = W[t] * CL[t - 4] / X[t - 4]
+                CL[t] = W[t] * CL[t - n] / X[t - n]
     rows = [t for t in range(len(years)) if years[t] == reference]
     scale = sum(V[t] for t in rows) / sum(CL[t] for t in rows)
     return np.array(CL) * scale, W, V
@@ -245,6 +246,104 @@ def test_chain_linking_by_hand():
         chain_link(quantities=q, prices=p, method="annual")
 
 
+def _april(per):
+    """The April-March year a quarter or month falls in, named by the calendar year it ends in (pandas' Y-MAR)."""
+    return per.start_time.year + (per.start_time.month >= 4)
+
+
+@pytest.mark.reference("chain_link", ref="hand calculation of the IMF QNA Manual 2017 (ch. 8) chain-linking formulas on April-March "
+                       "fiscal years", what="chain-linked volumes on fiscal years", tol="1e-12")
+def test_chain_linking_on_fiscal_years_by_hand():
+    q, p = _quarterly()
+    q, p = q.loc["2001Q2":], p.loc["2001Q2":]  # April-March years 2002, 2003, 2004 complete, and 2005's first quarter
+    for method in ("annual-overlap", "one-quarter-overlap", "over-the-year"):
+        for reference in (2002, 2003):
+            expected, _, _ = _by_hand(q, p, method, reference, year_of=_april)
+            got = chain_link(quantities=q, prices=p, method=method, reference=reference, year_start=4)
+            assert got.notna().all().all()
+            assert np.allclose(got["total"].to_numpy(), expected, rtol=1e-12, equal_nan=True), (method, reference)
+            for item in ("a", "b"):
+                one, _, _ = _by_hand(q[[item]], p[[item]], method, reference, year_of=_april)
+                assert np.allclose(got[item].to_numpy(), one, rtol=1e-12, equal_nan=True), (method, item)
+            fy = np.array([_april(per) for per in q.index])
+            assert got["total"][fy == reference].sum() == pytest.approx((p * q)[fy == reference].sum().sum(), rel=1e-12)
+        calendar = chain_link(quantities=q, prices=p, method=method, reference="2002Q2")
+        fiscal = chain_link(quantities=q, prices=p, method=method, reference="2002Q2", year_start="april")
+        assert np.nanmax(np.abs(fiscal["total"] - calendar["total"])) > 0.01, method  # a different answer from calendar years
+        assert fiscal.attrs["year_start"] == 4 and fiscal.attrs["reference"] == 2003 and calendar.attrs["reference"] == 2002
+        assert fiscal.attrs["link_period"] == "the quarter ending in March" and fiscal.attrs["method"] == method
+    fy = np.array([_april(per) for per in q.index])
+    ao, qo, oty = (chain_link(quantities=q, prices=p, method=m, year_start=4)["total"] for m in
+                   ("annual-overlap", "one-quarter-overlap", "over-the-year"))
+    # the one-quarter overlap and over the year agree in the last quarter of every fiscal year (January-March)
+    last = q.index.quarter == 1
+    assert np.allclose(qo[last], oty[last], rtol=1e-12) and not np.allclose(qo[~last].iloc[4:], oty[~last].iloc[4:])
+    # annual overlap: the quarters add up to the annual chain-linked Laspeyres of the fiscal-year data
+    full = fy <= 2004
+    annual_v, annual_q = (p * q)[full].groupby(fy[full]).sum(), q[full].groupby(fy[full]).sum()
+    years = pd.period_range("2002", periods=3, freq="Y-MAR")
+    annual_cl = chain_link(annual_v.set_axis(years), (annual_v / annual_q).set_axis(years))["total"]
+    assert np.allclose(ao[full].groupby(fy[full]).sum().to_numpy(), annual_cl.to_numpy(), rtol=1e-12)
+    # additive in the reference year (its sum) and in each quarter of the year after it, as with calendar years
+    cl = chain_link(quantities=q, prices=p, reference="2002/03", year_start=4)
+    assert cl.attrs["reference"] == 2003
+    assert abs(cl["discrepancy"][fy == 2003].sum()) < 1e-10 and np.allclose(cl["discrepancy"][fy == 2004], 0, atol=1e-10)
+    assert not np.allclose(cl["discrepancy"][fy == 2002], 0, atol=1e-6)
+    # the contributions to the fiscal-year volume's growth add up to it, across the fiscal year's boundary too
+    c = contributions_to_growth(p * q, p, method="annual-overlap", year_start=4)
+    assert np.nanmax(np.abs(c[["a", "b"]].sum(axis=1) - c["total"])) < 1e-12
+    assert np.allclose(c["total"].iloc[1:], 100 * ao.pct_change().iloc[1:], atol=1e-12, equal_nan=True)
+    assert c.attrs["year_start"] == 4
+    with pytest.raises(DataError, match="reference year 2001 .*April"):
+        chain_link(quantities=q, prices=p, reference=2001, year_start=4)
+    with pytest.raises(SpecificationError, match="do not start in May"):
+        chain_link(quantities=q, prices=p, year_start=5)
+    with pytest.raises(SpecificationError, match="year_start is a month"):
+        chain_link(quantities=q, prices=p, year_start="smarch")
+    with pytest.raises(SpecificationError, match="annual-overlap"):
+        contributions_to_growth(p * q, p, method="fisher", year_start=4)
+    with pytest.raises(SpecificationError, match="quarterly and monthly"):
+        chain_link(V_ANNUAL, P_ANNUAL, year_start=7)
+    with pytest.raises(SpecificationError, match="year_start too"):
+        chain_link(quantities=q, prices=p, reference="2002/03")
+
+
+@pytest.mark.reference("chain_link", ref="hand calculation of the IMF QNA Manual 2017 (ch. 8) chain-linking formulas on July-June "
+                       "years of monthly data", what="chain-linked volumes", tol="1e-12")
+def test_chain_linking_monthly_data_on_july_june_years():
+    months = pd.period_range("2010-07", periods=40, freq="M")  # three July-June years and four months
+    rng = np.random.default_rng(7)
+    q = pd.DataFrame({"a": 10 + rng.random(40).cumsum(), "b": 30 - 0.2 * np.arange(40) + rng.random(40)}, index=months)
+    p = pd.DataFrame({"a": 1 + 0.01 * np.arange(40), "b": 2 - 0.005 * np.arange(40) + 0.02 * rng.random(40)}, index=months)
+
+    def july(per):
+        return per.start_time.year + (per.start_time.month >= 7)
+
+    for method in ("annual-overlap", "one-quarter-overlap", "over-the-year"):
+        expected, _, _ = _by_hand(q, p, method, 2012, year_of=july, n=12)
+        got = chain_link(quantities=q, prices=p, method=method, reference=2012, year_start=7)
+        assert np.allclose(got["total"].to_numpy(), expected, rtol=1e-12, equal_nan=True), method
+    june = months.month == 6
+    qo, oty = (chain_link(quantities=q, prices=p, method=m, year_start="July")["total"] for m in ("one-quarter-overlap", "over-the-year"))
+    assert np.allclose(qo[june], oty[june], rtol=1e-12)  # the one-month overlap links at June
+    assert chain_link(quantities=q, prices=p, year_start=7).attrs["link_period"] == "June"
+
+
+def test_year_start_january_is_the_calendar_year_exactly():
+    q, p = _quarterly()
+    months = pd.period_range("2001-01", periods=30, freq="M")
+    qm = pd.DataFrame({"a": np.linspace(10, 14, 30), "b": np.linspace(20, 17, 30) + np.sin(np.arange(30))}, index=months)
+    pm = pd.DataFrame({"a": np.linspace(1, 1.2, 30), "b": np.linspace(2, 1.9, 30)}, index=months)
+    for quantities, prices in ((q, p), (qm, pm), (Q_ANNUAL, P_ANNUAL)):
+        for method in ("annual-overlap", "one-quarter-overlap", "over-the-year"):
+            today = chain_link(quantities=quantities, prices=prices, method=method)
+            for january in (1, "january", "Jan", None):
+                pd.testing.assert_frame_equal(chain_link(quantities=quantities, prices=prices, method=method, year_start=january),
+                                              today, check_exact=True)
+        pd.testing.assert_frame_equal(contributions_to_growth(prices * quantities, prices, method="annual-overlap", year_start=1),
+                                      contributions_to_growth(prices * quantities, prices, method="annual-overlap"), check_exact=True)
+
+
 # -- contributions to growth -----------------------------------------------------------------------------------------
 
 
@@ -412,3 +511,106 @@ def test_the_dialog_records_steps_that_replay(tmp_path):
     assert problems == ["give the base"]
     assert IndexNumbers("pa20", "rebase", series="p_a", base="2002").validate(s)[0].startswith("data already has")
     assert "no series 'zz' in data" in IndexNumbers("v", "chain-link", values="a, zz", prices="p_a, p_b").validate(s)
+
+
+# -- panels ------------------------------------------------------------------------------------------------------------
+
+
+def _panel(missing=None):
+    """Three countries' accounts: fr as the quarterly example, de scaled and with other prices, it starting a year
+    later; ``missing``, a country whose component b is never observed."""
+    q, p = _quarterly()
+    frames = []
+    for country, scale, tilt, start in (("fr", 1.0, 0.0, 0), ("de", 3.0, 0.02, 0), ("it", 0.5, -0.01, 4)):
+        pc = p * (1 + tilt * np.arange(len(p)))[:, None]
+        qc = q * scale
+        frame = pd.concat([pc * qc, pc.add_prefix("p_"), qc.add_prefix("q_")], axis=1).iloc[start:]
+        if country == missing:
+            frame[["b", "q_b"]] = np.nan
+        frames.append(frame.rename_axis("time").reset_index().assign(country=country))
+    return Dataset.from_frame(pd.concat(frames, ignore_index=True), time="time", entity="country")
+
+
+def _each(panel, step):
+    """``step`` run on each country's time series alone, put back on the panel's rows."""
+    out = {}
+    for country in ("fr", "de", "it"):
+        alone = step(panel.entity(country)).frame
+        for name in alone.columns:
+            out.setdefault(name, pd.Series(np.nan, index=panel.frame.index))
+            rows = panel.frame.index.get_level_values("country") == country
+            times = panel.frame.index[rows].get_level_values("time")
+            out[name][rows] = alone[name].reindex(times).to_numpy()
+    return pd.DataFrame(out)
+
+
+def test_the_dataset_functions_work_within_each_entity_of_a_panel():
+    panel = _panel()
+    assert panel.kind == "panel"
+    steps = (
+        lambda d: with_index(d, "pi", ["p_a", "p_b"], values=["a", "b"], formula="tornqvist", chained=True),
+        lambda d: with_index(d, "qi", "p_a p_b", "q_a q_b", kind="quantity", formula="laspeyres", base=2003),
+        lambda d: with_chain_linked(d, "vol", ["a", "b"], ["p_a", "p_b"], method="over-the-year", components=True),
+        lambda d: with_chain_linked(d, "fy", ["a", "b"], ["p_a", "p_b"], reference=2004, year_start=4),
+        lambda d: with_contributions(d, "g", "a, b", "p_a, p_b"),
+        lambda d: with_contributions(d, "ga", "a, b", "p_a, p_b", method="annual-overlap", year_start="april"),
+    )
+    for step in steps:
+        got = step(panel).frame
+        expected = _each(panel, step)
+        pd.testing.assert_frame_equal(got[expected.columns], expected, check_exact=False, rtol=1e-12, atol=1e-12)
+    # each entity on its own reference: every country's chain-linked volume sums to its own value in its first year
+    vol = with_chain_linked(panel, "vol", ["a", "b"], ["p_a", "p_b"]).frame
+    for country, first in (("fr", "2001"), ("de", "2001"), ("it", "2002")):
+        part = vol.xs(country, level="country")
+        assert part["vol"][first].sum() == pytest.approx(part[["a", "b"]].loc[first].sum().sum(), rel=1e-12)
+    assert vol.xs("it", level="country")["vol"].notna().all()  # it's own years, not fr's
+    with pytest.raises(DataError, match="country=it: the reference year 2001"):
+        with_chain_linked(panel, "vol", ["a", "b"], ["p_a", "p_b"], reference=2001)
+
+
+def test_an_entity_with_a_missing_component_is_handled_as_a_single_series_is():
+    panel = _panel(missing="de")
+    # chain-linking refuses data with no complete year, naming the entity
+    with pytest.raises(DataError, match="country=de: chain-linking needs at least one complete year"):
+        with_chain_linked(panel, "vol", ["a", "b"], ["p_a", "p_b"])
+    with pytest.raises(DataError, match="at least one complete year"):
+        with_chain_linked(panel.entity("de"), "vol", ["a", "b"], ["p_a", "p_b"])
+    # period-to-period contributions and indices are missing where a component is, as for one series
+    for step in (lambda d: with_contributions(d, "g", "a, b", "p_a, p_b"),
+                 lambda d: with_index(d, "qi", "p_a p_b", "q_a q_b", kind="quantity", chained=True)):
+        got = step(panel).frame
+        expected = _each(panel, step)
+        pd.testing.assert_frame_equal(got[expected.columns], expected, check_exact=False, rtol=1e-12, atol=1e-12)
+    g = with_contributions(panel, "g", "a, b", "p_a, p_b").frame
+    assert g.xs("de", level="country")["g"].isna().all() and g.xs("fr", level="country")["g"].iloc[1:].notna().all()
+
+
+def test_panel_steps_record_save_and_replay(tmp_path):
+    from pymetrix.commands import IndexNumbers, Session, load_project, save_project
+
+    panel = _panel()
+    s = Session()
+    s.objects["data"] = panel
+    s.run(IndexNumbers("pf", "index", values="a, b", prices="p_a, p_b", chained=True))
+    s.run(IndexNumbers("vol", "chain-link", values="a, b", prices="p_a, p_b", linking="one-quarter-overlap", reference="2003/04",
+                       year_start="april", components=True))
+    s.run(IndexNumbers("g", "contributions", values="a, b", prices="p_a, p_b", contribution_method="annual-overlap",
+                       year_start="april"))
+    after = s["data"]
+    fr = after.entity("fr").frame
+    q, p = _quarterly()
+    expected = chain_link(p * q, p, method="one-quarter-overlap", reference=2004, year_start=4)
+    assert np.allclose(fr["vol"], expected["total"], rtol=1e-12, equal_nan=True)
+    script = s.script()
+    assert "year_start=4" in script and script.count("year_start") == 2
+    ns = {"data": panel}
+    exec(script, ns)  # noqa: S102 - the session's own script
+    pd.testing.assert_frame_equal(ns["data"].frame, after.frame)
+    reopened = load_project(save_project(s, tmp_path / "panel.pymx"))
+    pd.testing.assert_frame_equal(reopened["data"].frame, after.frame)
+    # without the field set, the step is as before: no year_start written
+    plain = IndexNumbers("v2", "chain-link", values="a, b", prices="p_a, p_b")
+    assert "year_start" not in plain.to_code()
+    assert IndexNumbers("g2", "contributions", values="a, b", prices="p_a, p_b", year_start="july").validate(s) == [
+        "the year's first month is for contributions to the annual-overlap volume only"]
