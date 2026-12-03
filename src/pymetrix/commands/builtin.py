@@ -1970,8 +1970,10 @@ class ImpulseResponse(Command):
 
     The Bootstrap group (Advanced) chooses another bootstrap for a VAR's or VECM's bands: residual, wild (for
     heteroskedastic errors), block (for dependent errors), parametric or, for VARs, pairs; Kilian's bias correction
-    and the fixed design for VARs; percentile or Hall's bands. A VECM is rebuilt with its rank held. The result's
-    Bootstrap tab gives the procedure, the draws used and any failures.
+    and the fixed design for VARs; percentile or Hall's bands. A VECM is rebuilt with its rank held. A panel VAR's
+    bands come from draws of its coefficients; its one bootstrap is pairs: whole entities resampled and the panel VAR
+    estimated again on each draw, with percentile or Hall's bands (fit with as many instrument lags as lags). The
+    result's Bootstrap tab gives the procedure, the draws used and any failures.
     """
 
     maturity: ClassVar[str] = "stable"
@@ -1998,7 +2000,7 @@ class ImpulseResponse(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'structural-var', 'large-and-switching-vars', 'bootstrap-bands')
 
-    var: Annotated[str, Widget("object", source="FittedVAR,FittedVECM,FittedBVARSV,FittedMSVAR,FittedQuantileVAR")]
+    var: Annotated[str, Widget("object", source="FittedVAR,FittedVECM,FittedPanelVAR,FittedBVARSV,FittedMSVAR,FittedQuantileVAR")]
     periods: Annotated[int, Widget("number", min=1, max=400,
                                    help="periods after the shock to trace; several years of the data's frequency to see responses die out")] = 20
     scheme: Annotated[Literal["Cholesky", "LongRun", "SignRestrictions", "MaxShare", "News", "Heteroskedasticity", "Generalised"],
@@ -2046,7 +2048,7 @@ class ImpulseResponse(Command):
                               Widget("choice", advanced=True, group="Bootstrap",
                                      help="how the bands' draws are made: model default (a VAR's parametric bootstrap, a VECM's "
                                           "residual one), residual, wild (heteroskedastic errors), block (dependent errors), "
-                                          "parametric (Gaussian) or pairs (VARs)")] = "model default"
+                                          "parametric (Gaussian) or pairs (VARs; a panel VAR's only bootstrap: whole entities resampled)")] = "model default"
     block_length: Annotated[int, Widget("number", min=0, max=400, advanced=True, group="Bootstrap", show_if=("bootstrap_kind", ("block",)),
                                         help="block bootstrap: periods in a block; 0 = automatic (5.03 T^(1/4))")] = 0
     wild_dist: Annotated[Literal["rademacher", "mammen", "normal"], Widget("choice", advanced=True, group="Bootstrap",
@@ -2147,6 +2149,8 @@ def _bootstrap_problems(cmd: Any, session: Session, what: str = "responses") -> 
         if cmd.bias_correct:
             problems.append("bias correction is for VARs: untick it for a VECM")
         return problems
+    if kind == "FittedPanelVAR":
+        return _panel_bootstrap_problems(cmd, obj)
     if kind != "FittedVAR" or not isinstance(obj, FittedVAR):
         return [f"the Bootstrap group is for VARs and VECMs; a {kind}'s bands come from its own draws: leave it at its defaults"]
     problems = []
@@ -2154,6 +2158,29 @@ def _bootstrap_problems(cmd: Any, session: Session, what: str = "responses") -> 
         problems.append("bias correction needs the recursive design (and not pairs)")
     if cmd.scheme == "SignRestrictions" and (cmd.band_type != "percentile" or what != "responses"):
         problems.append("under sign restrictions the bands are percentile bands over the draws, for responses only")
+    return problems
+
+
+def _panel_bootstrap_problems(cmd: Any, obj: Any) -> list[str]:
+    """The Bootstrap group for a panel VAR: pairs only (whole entities resampled and the panel VAR estimated again),
+    with percentile or Hall's bands, refused as ``FittedPanelVAR._entity_bootstrap`` refuses the rest."""
+    if cmd.bootstrap_kind == "model default":
+        return ["a panel VAR's bands come from draws of its coefficients unless the Bootstrap kind is pairs (whole entities "
+                "resampled): choose pairs, or leave the Bootstrap group at its defaults"]
+    if cmd.bootstrap_kind != "pairs":
+        return [f"a panel VAR's bootstrap is 'pairs' (whole entities resampled, then re-estimated); not {cmd.bootstrap_kind!r}: "
+                "its residuals, transformed by forward orthogonal deviations or demeaning, cannot be resampled or rebuilt "
+                "period by period"]
+    problems = []
+    if cmd.bias_correct or cmd.block_length or cmd.bootstrap_design != "recursive":
+        problems.append("a panel VAR's pairs bootstrap resamples entities: it takes no bias correction, blocks or design")
+    if not cmd.draws:
+        problems.append("bootstrap bands need draws: give Draws above 0")
+    if getattr(obj, "levels", None) is None:
+        problems.append("this panel VAR was fitted before it kept its data: fit it again to bootstrap it")
+    elif obj.transform == "fod" and obj.instrument_lags != obj.lags:
+        problems.append("the pairs bootstrap rebuilds each entity from the rows the fit kept, which hold its lags only: fit "
+                        "with instrument_lags equal to lags (the default) to bootstrap it")
     return problems
 
 
@@ -2329,9 +2356,9 @@ class HistoricalDecomposition(Command):
 
     A panel VAR is decomposed entity by entity, its baseline starting from the entity's first lags with its fixed
     effect; Entity picks the one the window shows (hd.select(entity) another), and its bands come from draws of the
-    coefficients. A proxy SVAR splits each variable into its identified shock, the other shocks together and the
-    baseline, with bands from its moving-block bootstrap; its shock is identified by the proxy, so leave the scheme at
-    Cholesky with no ordering.
+    coefficients (or, with Bootstrap kind pairs, from re-estimates on resampled entities). A proxy SVAR splits each
+    variable into its identified shock, the other shocks together and the baseline, with bands from its moving-block
+    bootstrap; its shock is identified by the proxy, so leave the scheme at Cholesky with no ordering.
 
     A Bayesian VAR with stochastic volatility is decomposed draw by draw, each period's shocks through that period's
     impact matrix: the point is the mean over the posterior draws (the first Draws of them; 0: all), with Coverage
@@ -2342,7 +2369,9 @@ class HistoricalDecomposition(Command):
     Both are recursive in the VAR's order (Cholesky, Ordering empty), and their parts add up to the data exactly.
 
     The Bootstrap group (Advanced) replaces a point-identified VAR's parametric bootstrap by a residual, wild, block or
-    pairs bootstrap, with Kilian's bias correction, the fixed design or Hall's bands as options.
+    pairs bootstrap, with Kilian's bias correction, the fixed design or Hall's bands as options; and a panel VAR's
+    coefficient draws by the pairs bootstrap of its entities (whole entities resampled, the panel VAR estimated again
+    on each draw), with percentile or Hall's bands.
     """
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'structural-var', 'large-and-switching-vars', 'bootstrap-bands')
@@ -2389,7 +2418,7 @@ class HistoricalDecomposition(Command):
                               Widget("choice", advanced=True, group="Bootstrap",
                                      help="how the bands' draws are made: model default (a VAR's parametric bootstrap, a VECM's "
                                           "residual one), residual, wild (heteroskedastic errors), block (dependent errors), "
-                                          "parametric (Gaussian) or pairs (VARs)")] = "model default"
+                                          "parametric (Gaussian) or pairs (VARs; a panel VAR's only bootstrap: whole entities resampled)")] = "model default"
     block_length: Annotated[int, Widget("number", min=0, max=400, advanced=True, group="Bootstrap", show_if=("bootstrap_kind", ("block",)),
                                         help="block bootstrap: periods in a block; 0 = automatic (5.03 T^(1/4))")] = 0
     wild_dist: Annotated[Literal["rademacher", "mammen", "normal"], Widget("choice", advanced=True, group="Bootstrap",
@@ -2862,6 +2891,11 @@ class ConditionalForecast(Command):
     structural scenario (the others keep their usual distribution); conditions on the shocks themselves (e.g.
     y=0: no demand shocks) are written the same way. For a Bayesian VAR this is done for each posterior draw, so the
     intervals include parameter uncertainty; tick Update posterior to let the conditions inform the parameters too.
+
+    A VAR's intervals reflect the shocks only, unless the Bootstrap group (Advanced) names a kind: the VAR is then
+    estimated again on each of Bootstrap draws bootstrap samples (residual, wild, block, parametric or pairs, with
+    Kilian's bias correction or the fixed design as options) and one path meeting the conditions is drawn under each,
+    so the intervals (percentile) include parameter uncertainty too; Seed seeds both.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
@@ -2876,7 +2910,7 @@ class ConditionalForecast(Command):
     name: str = "conditional"
     draws: Annotated[int | None, Widget("number", min=1, max=100_000, step=100, advanced=True,
                                         help="Bayesian VARs: posterior draws used; VARs with ranges: simulated paths; empty = the default")] = None
-    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed of the simulated paths")] = 0
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed of the simulated paths and of the bootstrap")] = 0
     shocks: Annotated[str, Widget("text", advanced=True, group="Structural scenario",
                                   help="the identified shocks that may move to meet the conditions, e.g. r; empty = all")] = ""
     shock_conditions: Annotated[str, Widget("text", advanced=True, group="Structural scenario",
@@ -2885,6 +2919,23 @@ class ConditionalForecast(Command):
     update_posterior: Annotated[bool, Widget("checkbox", advanced=True,
                                              help="Bayesian VARs: let the conditions inform the parameters too (Waggoner-Zha "
                                                   "Gibbs sampler; slower)")] = False
+    bootstrap_kind: Annotated[Literal["none", "residual", "wild", "block", "parametric", "pairs"],
+                              Widget("choice", advanced=True, group="Bootstrap",
+                                     help="none (intervals from the shocks only, as before), or the VAR estimated again on each "
+                                          "bootstrap draw, one path meeting the conditions under each: residual, wild "
+                                          "(heteroskedastic errors), block (dependent errors), parametric (Gaussian) or pairs")] = "none"
+    bootstrap_draws: Annotated[int, Widget("number", min=1, max=100_000, step=100, advanced=True, group="Bootstrap",
+                                           show_if=("bootstrap_kind", ("residual", "wild", "block", "parametric", "pairs")),
+                                           help="bootstrap draws: the VAR estimated again this many times, one path under each")] = 500
+    block_length: Annotated[int, Widget("number", min=0, max=400, advanced=True, group="Bootstrap", show_if=("bootstrap_kind", ("block",)),
+                                        help="block bootstrap: periods in a block; 0 = automatic (5.03 T^(1/4))")] = 0
+    wild_dist: Annotated[Literal["rademacher", "mammen", "normal"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                           show_if=("bootstrap_kind", ("wild",)),
+                                                                           help="wild bootstrap: the multipliers, Rademacher (plus or minus one), Mammen's or normal")] = "rademacher"
+    bias_correct: Annotated[bool, Widget("checkbox", advanced=True, group="Bootstrap",
+                                         help="Kilian's bias correction of the VAR's coefficients before and in the bootstrap (VARs)")] = False
+    bootstrap_design: Annotated[Literal["recursive", "fixed"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                      help="recursive rebuilds each series from its first values; fixed keeps the lagged data (VARs)")] = "recursive"
 
     def validate(self, session: Session) -> list[str]:
         try:
@@ -2897,7 +2948,44 @@ class ConditionalForecast(Command):
         fit = session.objects.get(self.fit)
         if self.update_posterior and fit is not None and not hasattr(fit, "draws_B"):
             return ["Update posterior is for Bayesian VARs"]
-        return _simulation_problems(self, session, "conditional_forecast")
+        return _simulation_problems(self, session, "conditional_forecast") + self._bootstrap_problems(fit)
+
+    def _bootstrap_changed(self) -> bool:
+        return (self.bootstrap_kind != "none" or self.bootstrap_draws != 500 or bool(self.block_length)
+                or self.wild_dist != "rademacher" or self.bias_correct or self.bootstrap_design != "recursive")
+
+    def _bootstrap(self) -> Any:
+        """The Bootstrap group as a ``Bootstrap(...)``; None when its kind is none (the shocks only, as before). Its
+        seed is the dialog's Seed (the method's)."""
+        if self.bootstrap_kind == "none":
+            return None
+        from ..bootstrap import Bootstrap
+
+        return Bootstrap(self.bootstrap_kind, draws=self.bootstrap_draws if self.bootstrap_draws != 500 else None,
+                         block_length=self.block_length or None, wild_dist=self.wild_dist, bias_correct=self.bias_correct,
+                         design=self.bootstrap_design)
+
+    def _bootstrap_problems(self, fit: Any) -> list[str]:
+        """What a VAR's conditional forecast refuses in the Bootstrap group (FittedVAR.conditional_forecast and
+        pymetrix.bootstrap's checks of a VAR's settings)."""
+        import inspect
+
+        if not self._bootstrap_changed():
+            return []
+        if self.bootstrap_kind == "none":
+            return ["choose a Bootstrap kind, or leave the Bootstrap group at its defaults"]
+        if fit is None or not hasattr(fit, "conditional_forecast"):
+            return []
+        if "bootstrap" not in inspect.signature(fit.conditional_forecast).parameters:
+            return [f"{type(fit).__name__} conditional forecasts take no bootstrap: a Bayesian VAR's intervals come from its "
+                    "posterior draws; leave the Bootstrap group at its defaults"]
+        problems = []
+        if self.bias_correct and (self.bootstrap_design == "fixed" or self.bootstrap_kind == "pairs"):
+            problems.append("bias correction needs the recursive design (and not pairs)")
+        arrays = getattr(fit, "arrays", None)
+        if self.bootstrap_kind == "pairs" and arrays is not None and len(arrays.Y) < 3 * (arrays.D.shape[1] + fit.lags * len(fit.variables)):
+            problems.append("the pairs bootstrap needs many more observations than regressors")
+        return problems
 
     def _options(self) -> dict[str, Any]:
         out: dict[str, Any] = ({"coverage": self.coverage} if self.coverage != 0.95 else {}) | _simulation(self)
@@ -2907,6 +2995,8 @@ class ConditionalForecast(Command):
             out["shock_conditions"] = _conditions(self.shock_conditions)
         if self.update_posterior:
             out["update_posterior"] = True
+        if self.bootstrap_kind != "none":
+            out["bootstrap"] = self._bootstrap()
         return out
 
     def to_call(self, session: Session) -> Any:
@@ -2920,7 +3010,7 @@ class ConditionalForecast(Command):
         return self.to_call(session).run(session)
 
     def to_code(self) -> str:
-        opts = "".join(f", {k}={v!r}" for k, v in self._options().items())
+        opts = _option_code(self._options())
         return f"{self.name} = {self.fit}.conditional_forecast({self.data}, ({self.start!r}, {self.end!r}), {_conditions(self.conditions)!r}{opts})"
 
 

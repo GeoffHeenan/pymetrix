@@ -251,6 +251,7 @@ FIELD_LABELS: dict[str, str] = {
     "bias_correct": "Bias correction (Kilian)",
     "bootstrap_design": "Bootstrap design",
     "band_type": "Band type",
+    "bootstrap_draws": "Bootstrap draws",
     "block_type": "Block type",
     "observed": "Observed series",
     "slow": "Slow-moving series",
@@ -972,7 +973,7 @@ def python_hint(name: str) -> str:
 # --------------------------------------------------------------------------------------------- choice labels
 
 CHOICE_LABELS: dict[str, dict[Any, str]] = {  # codes kept in scripts, words in forms
-    "bootstrap_kind": {"model default": "the model's own (as before)", "analytic": "none: bands from the standard errors (as before)", "residual": "residual (iid)", "wild": "wild (heteroskedastic errors)",
+    "bootstrap_kind": {"model default": "the model's own (as before)", "none": "none: intervals from the shocks only (as before)", "analytic": "none: bands from the standard errors (as before)", "residual": "residual (iid)", "wild": "wild (heteroskedastic errors)",
                        "block": "block (dependent errors)", "parametric": "parametric (Gaussian)", "pairs": "pairs (observations)"},
     "wild_dist": {"rademacher": "Rademacher (plus or minus one)", "mammen": "Mammen's two-point", "normal": "standard normal"},
     "bootstrap_design": {"recursive": "recursive (series rebuilt)", "fixed": "fixed (lagged data kept)"},

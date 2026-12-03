@@ -41,6 +41,8 @@ NEXT_STEPS: dict[str, tuple[tuple[str, str, str, str], ...]] = {
                    ("VECM restrictions and stability…", "VECMRestrictionTest", "vecm", "estimate"),
                    ("Forecast…", "Forecast", "fit", "forecast"), ("As a matrix…", "MatrixFrom", "result", "estimate"),
                    ("Specification sensitivity…", "SpecificationSensitivity", "fit", "estimate")),
+    "FittedPanelVAR": (("Impulse responses…", "ImpulseResponse", "var", "estimate"),
+                       ("Historical decomposition…", "HistoricalDecomposition", "var", "estimate")),
     "FittedLocalProjection": (("Specification sensitivity…", "SpecificationSensitivity", "fit", "estimate"),),
     # more VAR types: their own (recursive) responses and decompositions; a threshold VAR's linearity test
     "FittedBVARSV": (("Impulse responses…", "ImpulseResponse", "var", "estimate"),

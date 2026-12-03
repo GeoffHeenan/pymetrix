@@ -462,7 +462,7 @@ an audit of the nowcasting workflow against central-bank practice):
   drawn from the estimates' asymptotic distribution), proxy SVARs (their own moving-block bootstrap) and Bayesian VARs
   (bands from the posterior) do not take it; nor does a single equation's `forecast`, whose `errors="bootstrap"` is
   the residual bootstrap of the shocks in its simulation, with the coefficients drawn from their normal approximation
-  (see the bootstrap design note, section 9). The panel VAR and conditional forecast dialogs have no Bootstrap group. A local projection's bootstrap is fixed-design
+  (see the bootstrap design note, section 9). A local projection's bootstrap is fixed-design
   (no recursive design from a VAR, as Montiel Olea and Plagborg-Møller's), for a single time series without
   instruments (no panels, no LP-IV); an equation's is for linear OLS without weights, restrictions, absorbed `fe()` or
   clustered errors (no cluster or wild-cluster bootstrap). Studentized intervals are for those regressions only (a VAR's responses would need a

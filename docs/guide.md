@@ -3038,7 +3038,8 @@ covariance, which inherit that estimator's bias when entities have few periods.
 `by` names the panel's entity axis. Each variable and its lags are transformed by forward orthogonal deviations,
 which remove the fixed effects without the bias demeaning brings when entities have few periods, and the lags are
 instrumented by their levels. Response bands come from draws of the coefficients. In the app: **Estimate → VARs and
-local projections → Panel VAR…**.
+local projections → Panel VAR…**, then Next ▸ Impulse responses… or Historical decomposition…, whose Bootstrap
+group (Advanced) takes Bootstrap kind pairs for the entities' bootstrap.
 
 ## Example cross sections and panels
 
