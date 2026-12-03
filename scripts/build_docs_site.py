@@ -123,6 +123,11 @@ WALKTHROUGH_TIP = """!!! tip "Follow this step by step in the app"
     (`pip install --pre "pymetrix[guide]"`; the walkthroughs come with its release after 0.1.0a1).
 """
 
+# the API reference (scripts/make_api_reference.py): its rows' names link to their entries on the API pages
+API_INDEX = "reference/reference.md"
+API_NAV = "API by area"  # the navigation's section for the API pages, under Reference
+_ROW_NAME = re.compile(r"^(\|(?:[^|`]*\|)?\s*)`([\w.]+)`(\s*\|)")
+
 IMAGE_SUFFIXES = {".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp"}
 
 # the diagrams: a page's line "<!-- diagram: <name> -->" becomes docs/assets/diagrams/<name>.html (hand-written inline SVG
@@ -181,6 +186,8 @@ class Assembler:
         self.assets: dict[str, str] = dict(ASSETS)  # repository path -> site path, images found on the way too
         self.unresolved: list[tuple[str, str]] = []  # (site page, link) that no rule resolved
         self.topic_ids: set[str] = set()
+        self.api_nav: list = []  # the API pages' navigation (scripts/make_api_pages.py)
+        self.api_anchors: dict[str, str] = {}  # public name -> its API page and anchor, as a site path
 
     # links ---------------------------------------------------------------------------------------------------
 
@@ -289,6 +296,8 @@ class Assembler:
         meta, text = _front_matter((ROOT / repo_path).read_text(encoding="utf-8"))
         text = self.walkthrough_tip(repo_path, text)
         text = self.rewrite_links(text, repo_path, site_path)
+        if site_path == API_INDEX:  # after the rewriting: these links are the site's already
+            text = link_api_names(text, self.api_anchors, site_path)
         if repo_path.startswith(HOWTO_DIR):
             text = in_tabs(self.place_images(text, Path(repo_path).stem, site_path))
         if GALLERY_MARK in text:
@@ -504,11 +513,20 @@ class Assembler:
         self.write("help/index.md", "\n".join(lines))
         return groups
 
+    def api_pages(self) -> None:
+        """The API pages (api/, scripts/make_api_pages.py): mkdocstrings fills them in when MkDocs builds the site."""
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import make_api_pages
+
+        stems = {p.path.stem for p in _howto_pages()}
+        self.api_nav, self.api_anchors = make_api_pages.write_pages(self.write, self.topic_ids, stems)
+
     def run(self) -> dict:
         if self.staging.exists():
             shutil.rmtree(self.staging)
         self.staging.mkdir(parents=True)
         groups = self.help_topics()  # first: topic links in the pages need to know which topics exist
+        self.api_pages()  # then the API pages, whose anchors the API reference links to
         for repo_path, site_path in self.pages.items():
             self.markdown_page(repo_path, site_path)
         self.gallery_page()
@@ -520,6 +538,7 @@ class Assembler:
         nav = {
             "how_do_i": [{p.title: f"how-do-i/{p.path.name}"} for p in _howto_pages()],
             "help": [{title: [{name: path} for name, path in members]} for title, members in groups],
+            "api": self.api_nav,
         }
         self.nav_file.write_text(json.dumps(nav, indent=1, ensure_ascii=False), encoding="utf-8")
         return nav
@@ -569,6 +588,21 @@ def _alt(text: str) -> str:
     return text.replace("[", "(").replace("]", ")").replace("\n", " ")
 
 
+def link_api_names(text: str, anchors: dict[str, str], site_path: str) -> str:
+    """The API reference with each table row's name (its first cell, or a dialog row's second) linked to the name's
+    entry on its API page."""
+    here = posixpath.dirname(site_path) or "."
+
+    def fix(m: re.Match) -> str:
+        target = anchors.get(m.group(2))
+        if target is None:
+            return m.group(0)
+        page, _, anchor = target.partition("#")
+        return f"{m.group(1)}[`{m.group(2)}`]({posixpath.relpath(page, here)}#{anchor}){m.group(3)}"
+
+    return "\n".join(_ROW_NAME.sub(fix, line, count=1) if line.startswith("| ") else line for line in text.split("\n"))
+
+
 def in_tabs(text: str) -> str:
     """A How do I page's "In the app" and "In code" sections, one after the other, as two content tabs under one
     heading (Material's ``=== "..."`` blocks, pymdownx.tabbed): the reader picks one, and the choice holds on every
@@ -607,7 +641,8 @@ def assemble(staging: Path = STAGING, nav_file: Path = NAV_FILE, verbose: bool =
 # the MkDocs hook (mkdocs.yml: hooks) ---------------------------------------------------------------------------
 
 def on_config(config, **kwargs):
-    """Fill the "How do I" and "Help topics" sections of the navigation from build/docs-nav.json."""
+    """Fill the "How do I" and "Help topics" sections of the navigation, and "API by area" under Reference, from
+    build/docs-nav.json."""
     if not NAV_FILE.exists():
         raise SystemExit("build/docs-nav.json is missing: run python scripts/build_docs_site.py first")
     nav = json.loads(NAV_FILE.read_text(encoding="utf-8"))
@@ -616,6 +651,9 @@ def on_config(config, **kwargs):
             item["How do I"] = [{"Overview": "how-do-i/index.md"}, *nav["how_do_i"]]
         if isinstance(item, dict) and "Help topics" in item:
             item["Help topics"] = [{"Overview": "help/index.md"}, *nav["help"]]
+        if isinstance(item, dict) and "Reference" in item:
+            item["Reference"] = [{API_NAV: nav["api"]} if isinstance(x, dict) and API_NAV in x else x
+                                 for x in item["Reference"]]
     return config
 
 

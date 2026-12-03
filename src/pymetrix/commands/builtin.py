@@ -3995,7 +3995,7 @@ class EstimateModel(Command):
     model, an IRIS model, or a Dynare file imported with Model > Import > Dynare file.
 
     The model is linearised and solved at each trial value and fitted to the observed series of its measurement
-    equations. List the parameters to estimate (and shock sizes, sd_<shock>), or leave the list empty for every
+    equations. List the parameters to estimate (and shock sizes, ``sd_<shock>``), or leave the list empty for every
     calibrated parameter and shock size. With priors (e.g. kappa=Gamma(0.3, 0.1); rho=Beta(0.8, 0.1); sd_ei=InvGamma1(0.2, inf),
     each given by its mean and standard deviation, as in Dynare; also Normal and Uniform(low, high)) the estimate is the
     posterior mode; then Model > Metropolis-Hastings draws from the whole posterior.

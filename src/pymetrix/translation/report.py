@@ -10,7 +10,11 @@ from typing import Any, ClassVar
 
 __all__ = ["ERROR", "LEFT", "NOTE", "STATUSES", "TRANSLATED", "ReportRow", "Translation", "TranslationReport", "left_reason"]
 
-TRANSLATED, NOTE, LEFT, ERROR = "translated", "translated with a note", "left out", "error"
+# one per line, so that the documentation's static analysis (griffe, for the API pages) sees each
+TRANSLATED = "translated"
+NOTE = "translated with a note"
+LEFT = "left out"
+ERROR = "error"
 STATUSES = (TRANSLATED, NOTE, LEFT, ERROR)
 
 

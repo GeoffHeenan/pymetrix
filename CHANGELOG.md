@@ -393,6 +393,16 @@
   Pages). The `docs` workflow deploys it with the documentation site once the repository variable
   `LANDING_PAGES_PROJECT` names its Pages project (skipped with a notice until then). `tests/test_docs_site.py` checks
   that each of its links names a page the documentation site builds.
+- **API pages on the documentation site** (Reference → API by area). Every public class and function with its full
+  docstring, signature and public methods (a result's `.irf`, `.forecast`, `.test`, its properties): a page per row of
+  Analytical tools, one for the session's settings, records and errors, one for the extension API, and one per
+  first-party plugin, labelled as a plugin with its install line. Generated from the code when the site is built
+  (`scripts/make_api_pages.py`, rendered by mkdocstrings from griffe's static analysis of the source); each area
+  page links to its help topics and How do I pages, and the API reference's rows link to the entries.
+  `tests/test_api_pages.py` fails when a public name has no docstring or is on no page (37 objects have none today,
+  listed with their reasons). Six docstrings' reST `::` and one `<shock>` that Markdown would hide are fixed.
+  `docs/requirements.txt` adds mkdocstrings 1.0.8, mkdocstrings-python 2.0.11, mkdocs-autorefs 1.4.5 and griffelib
+  2.4.1 (all ISC).
 - **The documentation site publishes pymetrix's own help topics only.** Whichever plugins the process had imported,
   their help topics were published too, under "Other topics" (so `tests/test_docs_site.py` failed after
   `tests/test_capabilities.py` in one run). `help.add_topic` now records the module that added each topic, and

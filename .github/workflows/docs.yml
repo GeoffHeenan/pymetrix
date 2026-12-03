@@ -3,8 +3,9 @@ name: docs
 # The documentation site, https://docs.pymetrix.org (mkdocs.yml, scripts/build_docs_site.py).
 # - every push to main and every pull request: render the site's images from the app and pymetrix's figures
 #   (scripts/make_docs_images.py, docs/images.toml: about a minute, off-screen Qt), assemble the pages, check their
-#   links and images (tests/test_docs_site.py) and build the site with mkdocs build --strict, so that a broken link or
-#   a page missing from the navigation fails. An image that cannot be rendered is left out with a warning in the log
+#   links and images (tests/test_docs_site.py) and the API pages (tests/test_api_pages.py: every public name has a
+#   docstring and is on a page whose identifiers griffe finds) and build the site with mkdocs build --strict, so that a
+#   broken link, a page missing from the navigation or an API entry mkdocstrings cannot find fails. An image that cannot be rendered is left out with a warning in the log
 #   (the build still passes). Nothing is deployed.
 # - a published GitHub release, and a run started by hand (Actions > docs > Run workflow, on the branch or tag chosen
 #   under "Use workflow from"): the same build from that ref, then a deploy to the Cloudflare Pages project
@@ -51,7 +52,9 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             docs/requirements.txt
-      # pymetrix for its help topics; the app (qt) and the EViews plugin for the pictures of the app
+      # pymetrix for its help topics and API pages; the app (qt) and the EViews plugin for the pictures of the app;
+      # docs/requirements.txt: MkDocs, and mkdocstrings with griffe for the API pages (the plugins' pages are read from
+      # packages/*/src, so the other plugins need not be installed)
       - name: Install pymetrix with the app, MkDocs and pytest
         run: python -m pip install -e ".[qt]" -e packages/pymetrix-eviews -r docs/requirements.txt pytest
       - name: Render the images
@@ -59,7 +62,7 @@ jobs:
           python scripts/make_docs_images.py
           python -c "import json; m = json.load(open('build/docs-images/manifest.json')); [print(f'::warning title=Docs image not made::{k}: {v}') for k, v in m['skipped'].items()]"
       - name: Assemble the pages and check their links and images
-        run: python -m pytest -q -p no:cacheprovider tests/test_docs_site.py
+        run: python -m pytest -q -p no:cacheprovider tests/test_docs_site.py tests/test_api_pages.py
       - name: Build the site
         run: |
           python scripts/build_docs_site.py

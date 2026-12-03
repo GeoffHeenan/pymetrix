@@ -81,7 +81,7 @@ def _period_label(p: pd.Period) -> str:
 def aggregation_matrix(high: Any, periods: Sequence[Any], conversion: Conversion = "sum") -> Matrix:
     """The aggregation matrix of low-frequency ``periods`` of any frequencies over the high-frequency periods of
     ``high`` (a dataset or a PeriodIndex): one row per period, named by it ('2019', '2020 Y-JUN'), one column per
-    high-frequency period. Calendar years, fiscal years and quarters can be mixed and can overlap::
+    high-frequency period. Calendar years, fiscal years and quarters can be mixed and can overlap:
 
         C = aggregation_matrix(quarterly, [pd.Period("2018", "Y"), pd.Period("2019", "Y-JUN"), pd.Period("2020", "Y-JUN")])
     """
