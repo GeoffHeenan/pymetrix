@@ -179,7 +179,8 @@ with plugin_context(PLUGIN):
                     model: Literal["nelson_siegel", "svensson"] = "nelson_siegel", lam: float | None = None,
                     lam2: float | None = None) -> YieldCurve:
         """Nelson-Siegel (or Svensson) level, slope and curvature of the yields ``series`` at ``maturities`` (years),
-        each period, with the decay ``lam`` (and ``lam2``) given or estimated over the whole sample."""
+        each period, with the decay ``lam`` (and ``lam2``) given or estimated over the whole sample: the dataset's
+        active sample (``with_sample``), all its periods without one."""
         series = [series] if isinstance(series, str) else list(series)
         m = np.asarray(maturities, float)
         missing = [s for s in series if s not in data.names]
@@ -192,7 +193,7 @@ with plugin_context(PLUGIN):
         k = 3 if model == "nelson_siegel" else 4
         if len(series) <= k:
             raise SpecificationError(f"{model.replace('_', '-')} needs more than {k} maturities")
-        yields = data.frame[series].dropna(how="all")
+        yields = data.to_pandas(series, sample=None).dropna(how="all")  # the active sample's rows: a cutoff is as trimming
         Y = yields.to_numpy(float)
         estimated = lam is None or (model == "svensson" and lam2 is None)
         given_lam, given_lam2 = lam, lam2

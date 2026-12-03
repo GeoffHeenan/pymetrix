@@ -27,6 +27,11 @@
   presample) and its summary says which test chose the rank on which rows. The Johansen test does not model `exog`,
   `exog_coint` or seasonal dummies; when the model has them, the test's notes, the provenance and the summary say so.
   The module-level `johansen(data, variables)` is unchanged.
+- **Finance plugin: yield curves use the active sample.** `yield_curve` and `dynamic_nelson_siegel` took every row
+  of the dataset, so a sample set with `with_sample` was ignored: with the sample ending December 2020 the static
+  fit used yields to June 2022 and forecast from July 2022 (a first 10-year forecast of 7.34% after a three-point
+  rise in yields only after the cutoff, against 4.22% from the trimmed data), and the dynamic model was estimated on
+  the later months too. Both now fit the sample's rows, the same as trimming the data, and forecast from its end.
 - **`provenance` on 32 more result types, with a Provenance tab.** The eleven core `Fitted*` types that lacked it
   (`FittedBVARSV`, `FittedMSVAR`, `FittedTVPVAR`, `FittedFAVAR`, `FittedPanelVAR`, `FittedQuantileVAR`,
   `FittedVARMA`, `FittedThresholdVAR`, `FittedSmoothTransitionAR`, `FittedSmoothLocalProjection`, `FittedARFIMA`),
