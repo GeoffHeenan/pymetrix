@@ -4539,6 +4539,27 @@ The Fiscal menu has the same three steps (Debt profile…, Debt sustainability�
 sustainability analysis (pymetrix-fiscal)* covers the identity, the decompositions, the stress tests and the checks.
 The plugin's `docs/data-layout.md` lists the layout's columns.
 
+The plugin also gives the cyclically adjusted and structural budget balance, three ways: the IMF's aggregate
+elasticities (Fedelino, Ivanova and Horton 2009), elasticities by item that you give, and the European Commission's
+semi-elasticity (Mourre, Astarita and Princen 2014). The output gap is a series, or comes from real GDP with potential
+output or a trend filter:
+
+```python
+from pymetrix import Dataset, Hamilton
+from pymetrix_fiscal import cyclically_adjusted_balance
+
+data = Dataset.example("cab_example")        # a simulated budget, by item, with real and nominal GDP
+cab = cyclically_adjusted_balance(data, revenue="revenue", expenditure="expenditure", interest="interest",
+                                  one_offs="one_offs", real_gdp="real_gdp")    # IMF method; the gap from an HP filter
+cab.frame[["gap", "balance", "cyclical", "cab", "structural", "stance"]]
+ham = cyclically_adjusted_balance(data, revenue="revenue", expenditure="expenditure", real_gdp="real_gdp",
+                                  filter=Hamilton())
+eu = cyclically_adjusted_balance(data, method="eu", balance="balance", gap="output_gap", semi_elasticity="ec2014:DE")
+```
+
+Fiscal → Cyclically adjusted balance… is the same step; the help topic *Cyclically adjusted and structural balances
+(pymetrix-fiscal)* has the formulas, the choice of GDP to divide by, and the checks.
+
 ## Inspecting and checking a model
 
 ```python

@@ -501,6 +501,28 @@ template's content is used. Its checks:
 Not yet checked: an independent implementation (the R package debtkit is the design note's choice; R does not run in
 these tests), and published country DSAs (phases 3a and 3b).
 
+### Cyclically adjusted balances (the fiscal plugin)
+
+`cyclically_adjusted_balance` reimplements the IMF's technical note (Fedelino, Ivanova and Horton 2009, IMF TNM
+09/05) and the Commission's semi-elasticity method (Mourre, Astarita and Princen 2014, European Economy Economic
+Papers 536), both read from the institutions' own PDFs (imf.org, ec.europa.eu). Its checks
+(`packages/pymetrix-fiscal/tests/test_fiscal_cab.py`):
+
+| What | Reference | Tolerance |
+| --- | --- | --- |
+| The technical note's worked examples | Tables 1-5, pp. 7-11: the change in the overall balance, automatic stabilisers (the change in the cyclical primary balance), interest and discretion (the change in the CAPB), Method 1 (ratios to GDP, eq. (12)) and Method 2 (ratios to potential GDP, eq. (15)), with unit revenue and zero spending elasticities. All twenty numbers per method match; the interest term also equals minus the change in interest over the scaling GDP | the printed decimals (Tables 1 and 4: two; 2, 3 and 5: one); 1e-12 |
+| The note's closed forms | cpb' = r x gap (eq. (16)) and cpb = g x gap (eq. (13)) with elasticities 1 and 0, on gaps of both signs | 1e-12 |
+| Hand-worked cases in levels | R* = R (Y*/Y)^eR, G* = G (Y*/Y)^eG (eqs. (4), (6), p. 3), CAB = (R* - G* - INT)/Y*, written out in the test (eR 1.2, eG -0.2, a -3 per cent gap, one-offs); item by item (two taxes and unemployment spending, a +5 per cent gap); the implied semi-elasticity against the Commission's eq. (4) (p. 10) | 1e-12 |
+| Adding up | balance = cyclical + CAB, and primary balance = cyclical primary + CAPB, for every method and scaling on random data; structural = CAB less one-offs; structural primary = structural + interest; stance = its change; impulse = minus the stance | 1e-12 |
+| Limits | zero elasticities: the CAB is the balance over potential GDP and the cyclical part zero; a zero gap: the CAB is the balance (all three methods, both scalings); a zero semi-elasticity: the CAB is the balance | 1e-12 |
+| The semi-elasticity method | CAB = b - e x gap exactly; the 2014 values checked against Table 4.1 (p. 21) by hand; the elasticity method agrees with b - e x gap (e implied) to second order in the gap (Mourre et al., p. 9, footnote 4): the gap of halved size cuts the difference by at least 70 per cent | 1e-12; the ratio |
+| The output gap | from an HP or Hamilton filter of log real GDP, equal to exp of pymetrix's own filtered cycle less one; from potential output; given as a log deviation | 1e-12 |
+| Units and data | levels divided by nominal GDP equal the ratios; the simulated example's revenue items, adjusted with the elasticities they were simulated with, return to their shares of potential GDP within the simulation's noise | 1e-12; 0.25 points |
+
+Not checked: the OECD's published elasticities (none are shipped: oecd.org could not be reached to verify them), the
+Commission's 2019 semi-elasticities (not retrieved), and published CAB estimates for a country (they depend on the
+institution's own gap estimates and data vintages).
+
 ## Finance (the bundled plugin)
 
 The finance plugin (`pymetrix-finance`) computes everything itself on pymetrix's own dependencies. arch,

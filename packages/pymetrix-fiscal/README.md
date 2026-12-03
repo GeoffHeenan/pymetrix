@@ -1,7 +1,8 @@
 # pymetrix-fiscal
 
-Fiscal analysis for [pymetrix](https://github.com/GeoffHeenan/pymetrix): debt sustainability analysis (DSA) first.
-This is phase 1, the deterministic DSA. Experimental, 0.1.0a1, not yet on PyPI. In a clone of pymetrix:
+Fiscal analysis for [pymetrix](https://github.com/GeoffHeenan/pymetrix): the deterministic debt sustainability
+analysis (DSA, phase 1) and cyclically adjusted and structural budget balances. Experimental, 0.1.0a1, not yet on
+PyPI. In a clone of pymetrix:
 
 ```bash
 python -m pip install -e packages/pymetrix-fiscal
@@ -33,9 +34,19 @@ It needs nothing beyond pymetrix's own dependencies.
   - shocks to the primary balance, growth, the interest rates and depreciation.
 
   You can add your own (`Shock`, `Custom`).
-- **In the app**: the Fiscal menu (Debt profile…, Debt sustainability…, Stress tests…), a Fiscal workspace and a
-  `dsa_brief` report template. Each result has its views, among them Debt path, Decomposition, Gross financing needs,
-  Stress tests, Heat map, Identity check, Assumptions and Provenance.
+- **`cyclically_adjusted_balance(data, ...)`**: the cyclically adjusted balance, its cyclical part, the structural
+  and structural primary balances and the fiscal stance (a `CyclicalAdjustment`), three ways:
+  - `method="imf"`: aggregate elasticities of primary revenue and spending (1 and 0 by default), as the IMF's
+    technical note (Fedelino, Ivanova and Horton 2009);
+  - `method="oecd"`: an elasticity for each revenue category and unemployment spending, which you give;
+  - `method="eu"`: the Commission's semi-elasticity, CAB = b - e x gap (Mourre, Astarita and Princen 2014; their
+    2014 values by country as `"ec2014:XX"`).
+
+  The output gap is a series, or comes from real GDP with potential output or a trend filter (HP, Hamilton).
+- **In the app**: the Fiscal menu (Debt profile…, Debt sustainability…, Stress tests…, Cyclically adjusted
+  balance…), a Fiscal workspace and a `dsa_brief` report template. Each result has its views, among them Debt path,
+  Decomposition, Gross financing needs, Stress tests, Heat map, Identity check, Assumptions, Balance, Components,
+  Fiscal stance, Elasticities and Provenance.
 
 ```python
 from pymetrix_fiscal import DSA, Assumptions, DebtProfile, StressTests, layout
@@ -45,6 +56,13 @@ dsa = DSA(DebtProfile.read(path), Assumptions.read(path))
 baseline = dsa.project()
 baseline.decomposition()                        # each year's change, by component
 dsa.stress(StressTests.ddt2021()).summary()
+
+from pymetrix import Dataset
+from pymetrix_fiscal import cyclically_adjusted_balance
+
+cab = cyclically_adjusted_balance(Dataset.example("cab_example"), revenue="revenue", expenditure="expenditure",
+                                  interest="interest", one_offs="one_offs", gap="output_gap")
+cab.summary()                                   # the balance, its cyclical part, the CAB, the structural balance
 ```
 
 ## PyMetrix's implementation
@@ -54,9 +72,16 @@ The methods follow the published guidance:
 - the SRDSF staff guidance note (2022);
 - the 2013 MAC DSA staff guidance note.
 
+The cyclical adjustment follows:
+- the IMF's technical note *Computing Cyclically Adjusted Balances and Automatic Stabilizers* (Fedelino, Ivanova
+  and Horton 2009, TNM 09/05);
+- the European Commission's *Adjusting the budget balance for the business cycle: the EU methodology* (Mourre,
+  Astarita and Princen 2014, Economic Papers 536).
+
 They are reimplemented from those documents. Nothing is taken from the institutions' Excel templates. Every result
-is labelled as PyMetrix's implementation and is not an IMF or World Bank product. The plugin ships no IMF or World
-Bank data. Its example is simulated.
+is labelled as PyMetrix's implementation and is not an IMF, World Bank, OECD or European Commission product. The
+plugin ships no institutional data besides the Commission's published 2014 semi-elasticities (its Table 4.1). No
+OECD elasticities are shipped: they could not be checked against the OECD's papers. Its examples are simulated.
 
 ## The data layout
 
@@ -70,13 +95,18 @@ The tests check:
 - that the decompositions add up (1e-12);
 - an independent calculation in levels (1e-12);
 - the Debt Dynamics Tool manual's own example, to its printed decimals (its p. 15 inputs and p. 22 outputs);
-- each stress test, input by input, against the history's moments.
+- each stress test, input by input, against the history's moments;
+- the IMF technical note's five worked examples (its Tables 1-5), both scalings, to their printed decimals;
+- that the balance is its cyclical part plus the cyclically adjusted balance, and the limits (zero elasticities, a
+  zero gap);
+- the gaps from real GDP against pymetrix's own HP and Hamilton filters.
 
 pymetrix's `docs/validation.md` has the details.
 
 ## Next
 
 The LIC DSF (2018 guidance note) module comes next (phase 3a), then the stochastic DSA with fan charts (phase 2);
-see pymetrix's `docs/design/debt-sustainability.md`.
+see pymetrix's `docs/design/debt-sustainability.md`. A structural primary balance path is not yet an input of the
+DSA's assumptions (pymetrix's `docs/known-gaps.md`).
 
 BSD-3-Clause, like pymetrix.

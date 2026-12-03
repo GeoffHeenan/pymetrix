@@ -234,9 +234,10 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 ## Fiscal (plugin)
 
 The fiscal plugin is its own package, `pymetrix-fiscal` (experimental, not yet on PyPI; in a clone,
-`pip install -e packages/pymetrix-fiscal`), with a Fiscal menu and workspace. Its help topic is *Debt
-sustainability analysis (pymetrix-fiscal)*. Results are PyMetrix's implementation of the published guidance, not
-IMF or World Bank products.
+`pip install -e packages/pymetrix-fiscal`), with a Fiscal menu and workspace. Its help topics are *Debt
+sustainability analysis (pymetrix-fiscal)* and *Cyclically adjusted and structural balances (pymetrix-fiscal)*.
+Results are PyMetrix's implementation of the published guidance, not IMF, World Bank, OECD or European Commission
+products.
 
 | Feature | API / dialog | Maturity | Detail |
 | --- | --- | --- | --- |
@@ -244,6 +245,7 @@ IMF or World Bank products.
 | Deterministic DSA: the debt-dynamics identity with local- and foreign-currency debt, the SRDSF and 2013 MAC DSA decompositions, gross financing needs, the debt-stabilising primary balance | `DSA.project`, `DSA.decompose`; Fiscal → Debt sustainability… | experimental | *Debt sustainability analysis (pymetrix-fiscal)* |
 | Stress tests: the Debt Dynamics Tool's deterministic scenarios and your own | `DSA.stress`, `StressTests.ddt2021`; Fiscal → Stress tests… | experimental | *Debt sustainability analysis (pymetrix-fiscal)* |
 | The data layout (CSV or Excel) and a simulated example country | `DebtProfile.read`, `Dataset.example("dsa_example")` | experimental | [guide](guide.md#debt-sustainability-analysis-the-pymetrix-fiscal-plugin) |
+| Cyclically adjusted and structural balances: IMF aggregate elasticities, elasticities by item, the Commission's semi-elasticity; structural and structural primary balances, the fiscal stance; the gap from a series, potential output or an HP or Hamilton filter | `cyclically_adjusted_balance`; Fiscal → Cyclically adjusted balance… | experimental | *Cyclically adjusted and structural balances (pymetrix-fiscal)* |
 
 ## Finance (plugin)
 

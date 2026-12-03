@@ -3,7 +3,8 @@
 > **Status (3 December 2026).** Phase 1 (the deterministic DSA) is built in `packages/pymetrix-fiscal` (0.1.0a1, not yet
 > on PyPI); phases 2 and 3 are proposals. The owner has decided that new domain
 > toolkits start as plugins, so the toolkit is a first-party plugin, `pymetrix-fiscal` (`packages/pymetrix-fiscal`),
-> which will later also hold cyclically adjusted balances, other fiscal analysis and financial programming. The
+> which also holds cyclically adjusted balances (`cyclically_adjusted_balance`, its second workflow; the help topic
+> *Cyclically adjusted and structural balances*) and will later hold other fiscal analysis and financial programming. The
 > framework facts were checked against the primary documents on 3 December 2026 (section 1); open: the questions in
 > section 13.
 
@@ -50,7 +51,8 @@ of it is already there?
   dependency beyond core's stack. It follows `pymetrix-finance` and `pymetrix-ha`: its own `pyproject.toml`, a
   `PluginInfo`, entry points for plugins, commands and views, `pymetrix.extension` and the stable modules as its only
   imports from core, help topics, dialogs registered by the plugin and tests in the plugin. It is the home for
-  fiscal work generally: cyclically adjusted balances and financial programming come later, in the same package.
+  fiscal work generally: cyclically adjusted balances are there now, and financial programming comes later, in the
+  same package.
 - **Phase 1, deterministic DSA:** a `DebtProfile` (the debt stock and its composition), a `DSA` specification
   (the profile, the assumptions and the horizon), the debt-dynamics identity with local- and foreign-currency debt,
   projections, the decomposition of debt changes (interest, growth, inflation, exchange rate, primary balance,
