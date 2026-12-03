@@ -10,7 +10,7 @@ This page is the plan: the pages, the template they follow, how readers reach th
 
 ## The pages
 
-All nineteen are written:
+All twenty are written:
 
 - [Estimate an equation and test its residuals](../../src/pymetrix/howto/estimate-and-test-an-equation.md)
 - [Load data with Browse series (FRED, IMF, ECB, Eurostat, World Bank)](../../src/pymetrix/howto/load-data-with-browse-series.md)
@@ -31,6 +31,7 @@ All nineteen are written:
 - [Estimate the effect of a policy change like a VAT increase](../../src/pymetrix/howto/estimate-the-effect-of-a-policy-change.md)
 - [Check whether a result survives other specifications](../../src/pymetrix/howto/check-whether-a-result-survives.md)
 - [Make a surveillance heatmap](../../src/pymetrix/howto/make-a-surveillance-heatmap.md)
+- [Evaluate early-warning signals of crises](../../src/pymetrix/howto/evaluate-early-warning-signals.md)
 
 The list, by priority: the tasks most readers meet first, then those of one audience. Audiences: **new** (new to
 pymetrix and to econometrics software), **EViews** (experienced EViews users), **IRIS/Dynare** (MATLAB users of
@@ -57,9 +58,14 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 17 | Estimate the effect of a policy change like a VAT increase | forecasters, policy analysts | Estimate → Model selection → Indicator saturation (outliers and breaks)… | written |
 | 18 | Check whether a result survives other specifications | applied macroeconomists, policy analysts | Estimate → Model selection → Specification sensitivity… | written |
 | 19 | Make a surveillance heatmap | forecasters, policy analysts | Data → Statistics → Surveillance heatmap… | written |
+| 20 | Evaluate early-warning signals of crises | financial stability analysts, forecasters | Forecast → Evaluate early-warning signals… | written |
 
 Notes on the list:
 
+- **Early-warning signals (20) are added** for financial stability and macroprudential analysts: which indicators
+  would have warned of crises in time, at what cost in false alarms. The page joins the pre-crisis windows, the AUROC
+  with DeLong and country-bootstrap intervals, the threshold a policymaker's loss picks and the noise-to-signal one,
+  the share of crises called and the lead time, and a logit of several indicators evaluated as one more.
 - **A surveillance heatmap (19) is added** for forecasters and policy analysts: the chart of many indicators at once,
   each reading coloured by how unusual it is, that central banks and the IMF publish. The page joins the derived
   growth rates, k-means regimes (with the number of clusters chosen first), the heatmap with groups, flips,

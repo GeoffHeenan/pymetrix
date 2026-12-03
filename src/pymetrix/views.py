@@ -1921,6 +1921,38 @@ def _register_surveillance() -> None:
 _register_surveillance()
 
 
+def _register_signals() -> None:
+    """Early-warning signals and ROC analysis (pymetrix.stats.signals)."""
+    from .stats.signals import ClassificationTable, EarlyWarning, ROCAnalysis, ThresholdChoice
+
+    @register_view(ClassificationTable)
+    def _(obj: ClassificationTable) -> list[Section]:
+        return [("Rates", obj.table()), ("Counts", obj.counts_table()), *_provenance(obj)]
+
+    @register_view(ThresholdChoice)
+    def _(obj: ThresholdChoice) -> list[Section]:
+        return [("Threshold", obj.table()), *_figure(obj.plot), ("Trade-off", obj.trade_off_table()),
+                ("Classification", obj.classification().table()), *_provenance(obj)]
+
+    @register_view(ROCAnalysis)
+    def _(obj: ROCAnalysis) -> list[Section]:
+        return [("Summary", obj.table()), *_figure(obj.plot), ("Curve", obj.curve_table()), *_provenance(obj)]
+
+    @register_view(EarlyWarning)
+    def _(obj: EarlyWarning) -> list[Section]:
+        out: list[Section] = [("Ranking", obj.table())]
+        out += [("ROC curves", f) for _, f in _figure(obj.roc_plot)]
+        out += [("Signals", f) for _, f in _figure(obj.signal_plot)]
+        out += [("Thresholds", f) for _, f in _figure(obj.threshold_plot)]
+        cls = obj.classification()
+        out += [("Classification", cls.table()), ("Counts", cls.counts_table()), ("Events", obj.leads_table()),
+                ("Trade-off", obj.thresholds[obj.best].trade_off_table()), ("Windows", obj.windows_table())]
+        return [*out, *_provenance(obj)]
+
+
+_register_signals()
+
+
 # -- plain results of recorded calls (1 November 2026 dialogs: bond measures, Merton at a point, copula portfolio
 # VaR): a dict of numbers as a table of its entries, a tuple of arrays as one table per item ----------------
 

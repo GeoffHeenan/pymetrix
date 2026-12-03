@@ -1674,6 +1674,10 @@ _KINDS = {
     "SurveillanceHeatmap": "Surveillance heatmap",
     "KMeansClusters": "K-means clusters",
     "KMeansChoice": "Number of clusters",
+    "EarlyWarning": "Early-warning signals",
+    "ROCAnalysis": "ROC analysis",
+    "ThresholdChoice": "Signal threshold",
+    "ClassificationTable": "Classification table",
     "ReleaseCalendar": "Release calendar",
     "Decomposition": "Shock decomposition",
     "HASteadyState": "Heterogeneous-agent steady state",  # pymetrix-ha's results

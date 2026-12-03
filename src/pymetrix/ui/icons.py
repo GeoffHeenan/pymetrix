@@ -59,7 +59,7 @@ _GROUPS = {
     "forecast": ("Forecast", "ForecastRound", "Backtest", "ForecastStore", "Nowcast", "ComponentNowcast"),
     "figure": ("Figure", "SurveillanceHeatmap"),
     "report": ("Report", "ReportTemplate"),
-    "test": ("TestResult", "JohansenResult", "RevisionAnalysis"),
+    "test": ("TestResult", "JohansenResult", "RevisionAnalysis", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "ClassificationTable"),
     "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice"),
 }
 CLASS_KINDS: dict[str, str] = {name: kind for kind, names in _GROUPS.items() for name in names}

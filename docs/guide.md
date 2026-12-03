@@ -703,6 +703,40 @@ roc_curve(probabilities, outcomes)         # false and true positive rates by th
 pesaran_timmermann(actual, forecast)       # are the signs right more often than chance?
 ```
 
+### Early-warning signals and ROC analysis
+
+Task page: [Evaluate early-warning signals of crises](../src/pymetrix/howto/evaluate-early-warning-signals.md).
+
+How well an indicator, or a model's probability, signals an event before it happens (a banking crisis, a recession,
+debt distress): its power to signal the event (hit rate, sensitivity) against its false alarms (1 - specificity).
+**Forecast → Evaluate early-warning signals…** ranks many candidates at once.
+
+```python
+from pymetrix import (choose_threshold, classification_table, early_warning, event_windows, roc_analysis, roc_test)
+
+w = event_windows("crisis", horizon=8, post=4, data=panel)   # target: a crisis starting in the next 8 periods;
+                                                             # crisis periods and the 4 after each left out
+ew = early_warning(panel, ["credit_gap", "dsr", "reserves"], "crisis", horizon=8, post=4, mu=0.9)
+ew.ranking                       # AUROC with DeLong intervals, threshold, hit and false-alarm rates, usefulness, lead time
+ew.compare("credit_gap", "dsr")  # DeLong's paired test of their AUROCs
+ew.signal_plot("credit_gap", entity="C05"); ew.roc_plot(); ew.threshold_plot()
+
+classification_table(p, target, threshold=0.3)   # 2 x 2 counts; rates with Wilson intervals; noise-to-signal; odds ratio
+choose_threshold(x, target, criterion="usefulness", mu=0.8)   # or "youden", "noise_to_signal" (KLR, min_signals guard)
+roc_analysis(x, target, method="bootstrap", resample="cluster", partial=0.2)   # by country; McClish's partial AUC
+roc_test(x1, x2, target)                          # paired DeLong; outcomes2= for two samples (Welch's t, as pROC)
+```
+
+The target follows Bussière and Fratzscher (2006): 1 in the `horizon` periods before each event starts (or a range,
+`horizon=(5, 12)`), the events' own periods and `post` periods after each left out, and periods whose window runs
+past the data left out (`censor`); in a panel, per entity. The threshold minimises the policymaker's loss
+mu T1 P1 + (1 - mu) T2 P2 (Sarlin 2013; `loss="alessi_detken"` drops P1 and P2, as Alessi and Detken 2011), maximises
+the Youden index, or minimises Kaminsky, Lizondo and Reinhart's (1998) noise-to-signal ratio among thresholds that
+signal in at least a tenth of the periods. The AUROC's interval is DeLong, DeLong and Clarke-Pearson's (1988), or a
+bootstrap of events and non-events, whole entities or blocks of periods (`draws`, `seed`, recorded in provenance).
+A logit of the target on several indicators (`Equation("pre ~ x1 + x2", family=Logit()).fit(...)`) gives a
+probability that is evaluated as one more indicator; the numbers match R's pROC (see the validation page).
+
 ### Conditional forecasts
 
 ```python

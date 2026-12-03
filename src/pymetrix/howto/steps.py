@@ -190,6 +190,12 @@ STEPS: dict[str, list[tuple[str, dict[str, Any], dict[str, Any]]]] = {
                                      "Order of rows": "By clustering", "Show the last (periods)": "36",
                                      "K-means clusters as a band": "regimes", "Save as": "heatmap"}, {}),
     ],
+    "evaluate-early-warning-signals": [
+        ("LoadExample", {"Example dataset": "crisis_panel", "Save as": "panel"}, {}),
+        ("EvaluateEarlyWarning", {"Indicators": "credit_gap, dsr, house_gap, reserves, spread", "Events": "crisis", "Data": "panel",
+                                  "Horizon (periods)": "8", "Post-event periods left out": "4", "Weight on missed events (mu)": "0.9",
+                                  "Save as": "ew"}, {}),
+    ],
     "check-whether-a-result-survives": [
         EXAMPLE,
         ("GenerateSeries", {"Data": "data", "New series name": "er", "Formula": "0.5*normrnd(seed=1)"}, {}),
