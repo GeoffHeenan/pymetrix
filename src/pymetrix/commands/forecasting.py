@@ -122,6 +122,108 @@ class AdjustRound(Command):
         return self.to_call().to_code()
 
 
+def _numbers_or_cells(text: str, what: str) -> Any:
+    """``"0.2"`` -> 0.2; ``"0, 0.1, 0.2"`` -> [0, 0.1, 0.2] (one per period); ``"2026Q4=0.2, 2027Q1=0.3"`` -> a mapping."""
+    if "=" in text:
+        return _cells(text)
+    try:
+        values = [float(x) for x in _names(text)]
+    except ValueError:
+        raise SpecificationError(f"the {what} is a number, one number per period separated by commas, or period=value, ... "
+                                 f"(not {text!r})") from None
+    return values[0] if len(values) == 1 else values
+
+
+@command(menu="Forecast/Fan chart...")
+@dataclass(frozen=True)
+class MakeFanChart(Command):
+    """A fan chart with a balance of risks, as the Bank of England publishes it: around the forecast path, each
+    period's two-piece normal, with an uncertainty and a skew.
+
+    The path (a round's, or a forecast's) is each period's mode, the single most likely value. The uncertainty is
+    the standard deviation there would be without skew: from a backtest of the model, the root mean squared error of
+    its past forecasts at each horizon (as the Bank sets it from its own past errors); given, one number or one per
+    period; or the forecast's own standard errors. The skew is the judgement of the balance of risks: the mean less
+    the mode, positive for upside risks (or the Bank's gamma, between -1 and 1). It moves probability to one side of
+    the mode without moving the mode: the path stays the central projection, and the mean and the probabilities
+    change.
+
+    The chart has nine bands of 10% each, the darkest the 10% around the mode, 90% in all; Thresholds adds the
+    probability of being below and above each (inflation above 3%, below 1%). The window's Quantiles tab has the 5%,
+    15%, ..., 95% quantiles by period.
+    """
+
+    topics: ClassVar[tuple[str, ...]] = ("fan-charts", "forecast-workflow")
+
+    forecast: Annotated[str, Widget("object", source="ForecastRound,Dataset", help="a forecast round, or a forecast (from Estimate > Forecast): its path is the mode")]
+    variable: Annotated[str, Widget("text", help="the variable to chart; empty when the forecast has only one")] = ""
+    uncertainty_from: Annotated[Literal["backtest", "given", "forecast"],
+                                Widget("choice", help="backtest: its RMSE at each horizon; given: the numbers below; "
+                                                      "forecast: the forecast's own standard errors")] = "backtest"
+    backtest: Annotated[str, Widget("object", source="Backtest", show_if=("uncertainty_from", ("backtest",)),
+                                    help="a backtest of the model, run far enough ahead to cover every period of the fan")] = ""
+    uncertainty: Annotated[str, Widget("text", show_if=("uncertainty_from", ("given",)),
+                                       help="one number for every period, or one per period separated by commas, or period=value, ...")] = ""
+    skew: Annotated[str, Widget("text", help="the balance of risks: one number, one per period, or period=value, ... "
+                                             "(0 elsewhere); positive for upside risks")] = "0"
+    skew_measure: Annotated[Literal["mean-mode", "gamma"], Widget("choice", help="mean-mode: the skew is the mean less the mode, "
+                                                                                 "in the variable's units (the Bank's); gamma: between -1 and 1")] = "mean-mode"
+    thresholds: Annotated[str, Widget("text", help="levels to give the probability of being below and above, e.g. 1, 3")] = ""
+    data: Annotated[str, Widget("object", source="Dataset", help="the data, for the history the fan starts from and the "
+                                                                 "last period of data; empty = the round's own")] = "data"
+    bands: Annotated[Literal["highest-density", "equal-tailed"],
+                     Widget("choice", advanced=True, help="highest-density: the narrowest bands, around the mode (the Bank's); "
+                                                          "equal-tailed: between quantiles, the same probability in each tail")] = "highest-density"
+    name: str = "fan"
+
+    def validate(self, session: Session) -> list[str]:
+        problems = [f"no object named {n!r}" for n in (self.forecast,) if n not in session.objects]
+        if self.uncertainty_from == "backtest" and self.backtest not in session.objects:
+            problems.append("choose the backtest whose errors set the uncertainty" if not self.backtest else f"no object named {self.backtest!r}")
+        if self.uncertainty_from == "given" and not self.uncertainty.strip():
+            problems.append("give the uncertainty: one number, or one per period")
+        try:
+            self._arguments()
+        except (SpecificationError, ValueError) as exc:
+            problems.append(str(exc))
+        return problems
+
+    def _arguments(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        if self.variable.strip():
+            out["variable"] = self.variable.strip()
+        if self.uncertainty_from == "given":
+            out["uncertainty"] = _numbers_or_cells(self.uncertainty, "uncertainty")
+        skew = _numbers_or_cells(self.skew or "0", "skew")
+        if skew != 0:
+            out["skew"] = skew
+        if self.skew_measure != "mean-mode":
+            out["skew_measure"] = self.skew_measure
+        thresholds = [float(t) for t in _names(self.thresholds)]
+        if thresholds:
+            out["thresholds"] = thresholds
+        if self.bands != "highest-density":
+            out["bands"] = self.bands
+        return out
+
+    def to_call(self, session: Session | None = None) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        extra = self._arguments()
+        if self.uncertainty_from == "backtest":
+            extra["backtest"] = Ref(self.backtest)
+        if self.data and (session is None or self.data in session.objects):
+            extra["data"] = Ref(self.data)
+        return make_call("pymetrix:fan_chart", output=self.name, recorded_by=self.command_id, forecast=Ref(self.forecast), **extra)
+
+    def run(self, session: Session) -> Any:
+        return self.to_call(session).run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
+
 @command(menu="Forecast/Save round...")
 @dataclass(frozen=True)
 class SaveRound(Command):

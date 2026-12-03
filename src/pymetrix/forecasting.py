@@ -207,6 +207,17 @@ class ForecastRound:
             data = Dataset.from_frame(frame)
         return fan_figure(self.paths, data, variables or self.variables, coverages, history, title=self.name)
 
+    @api()
+    def fan(self, variable: str | None = None, uncertainty: Any = None, skew: Any = 0.0, backtest: Any = None,
+            skew_measure: str = "mean-mode", thresholds: Sequence[float] | float | None = None, bands: str = "highest-density",
+            data: Dataset | None = None) -> Any:
+        """The round's fan chart of ``variable`` with a balance of risks: a two-piece normal around its path, with the
+        uncertainty given, from a backtest's errors by horizon or from the round's standard errors, and the skew of
+        judgement (``pymetrix.fan_chart``, which has the details)."""
+        from .fan_charts import fan_chart
+
+        return fan_chart(self, variable, uncertainty, skew, backtest, skew_measure, thresholds, bands, data=data)
+
     def __repr__(self) -> str:
         span = f"{self.paths.index[0]} to {self.paths.index[-1]}" if len(self.paths) else "empty"
         return f"<ForecastRound {self.name!r}: {', '.join(self.variables)}, {span}, {len(self.adjustments)} adjustments>"
