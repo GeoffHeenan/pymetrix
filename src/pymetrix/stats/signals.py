@@ -982,7 +982,7 @@ def _one_entity(e: pd.Series, first: int, last: int, post: int, exclude_events: 
     unknown = ~known
     if censor:  # the window runs past the data, or through missing values, with no event seen
         for t in range(n):
-            if not pre[t] and not on[t]:
+            if not on[t] and not 1 <= dist[t] <= last:  # an event seen in the window settles it
                 window = v[t + 1:t + last + 1]
                 if len(window) < last or np.isnan(window).any():
                     unknown[t] = True
