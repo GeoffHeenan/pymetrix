@@ -800,6 +800,7 @@ class SpecificationResults:
     fits: tuple[Any, ...] = ()  # with keep_fits=True: each specification's fit (None where it failed)
     diagnostics_alpha: float = 0.05  # the diagnostics' level
     choices: Mapping[str, tuple[Any, ...]] = field(default_factory=dict)  # each dimension's choices as given
+    provenance: Any = field(default=None, repr=False)  # the base specification's data and sample, with the grid under its method (pymetrix.metadata.Provenance)
 
     level = deprecated_alias("diagnostics_alpha", "level", since="0.1.0a23", why="level is its old name")
 
@@ -1141,7 +1142,18 @@ def specification_grid(base: Any, data: Any, vary: Mapping[str, Any] | None = No
         labels.append(base_labels)
         runs.append((base_run if not keep_fits else {**base_run, "fit": base_fit}, None))
         base_row = len(cells) - 1
-    return _results(b, q, dims, labels, runs, base_row, float(alpha), criterion, float(diagnostics_alpha), choices)
+    out = _results(b, q, dims, labels, runs, base_row, float(alpha), criterion, float(diagnostics_alpha), choices)
+    from ._capture import derived_provenance
+    from ._serial import to_jsonable
+
+    prov = derived_provenance(getattr(base_fit, "provenance", None), grid={
+        "type": "specification grid (multiverse)", "quantity": out.quantity, "dimensions": list(dims),
+        "choices": {d: [str(v) for v in vals] for d, vals in choices.items()}, "specifications": len(cells),
+        "failed": sum(e is not None for e in out.errors), "criterion": criterion, "coverage": 1 - float(alpha),
+        "note": "data, sample and method are the base specification's; each specification's sample is in the results"})
+    if prov is not None:
+        prov = replace(prov, spec={**dict(prov.spec), "grid": to_jsonable({"vary": {d: list(c) for d, c in choices.items()}})})
+    return replace(out, provenance=prov)
 
 
 def _results(b: _Base, q: Any, dims: list[str], labels: list[tuple[str, ...]], runs: list[tuple[Any, str | None]], base_row: int | None,

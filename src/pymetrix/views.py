@@ -358,6 +358,11 @@ def provenance_table(prov: Any) -> Table:
             "warnings": "; ".join(prov.warnings) or "none", "messages": "; ".join(getattr(prov, "messages", ()) or ()) or None,
             "package": prov.package_version, "commit": _commit_text(getattr(prov, "build", None)), "created": prov.created,
             **{f"vintage {k}": v for k, v in prov.data_vintages.items()}}
+    from ._capture import NO_DATA
+
+    if getattr(prov, "sample_source", "") == NO_DATA:  # made from given numbers or a model alone: what they were
+        rows = {"made from": "no data: the inputs below" if prov.spec else "no data", **rows, "observations": None, "dropped": None,
+                **{f"input {k}": v for k, v in (prov.spec.items() if isinstance(prov.spec, Mapping) else ())}}
     blank = [k for k, v in rows.items() if v is None or (isinstance(v, float) and v != v)]  # unknown: left out
     return _pairs({k: _readable(k, v) for k, v in rows.items() if k not in blank}, "Provenance")
 
@@ -701,7 +706,7 @@ def _register_late() -> None:
     def _(obj: GrowthAtRisk) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot),
                 *[(f"At risk, h={h}", _frame_table(obj.at_risk(h), f"Growth at risk and expected shortfall, {h} periods ahead")) for h in obj.horizons],
-                *[(f"Quantiles, h={h}", _frame_table(obj.quantiles(h), f"Predicted quantiles, {h} periods ahead")) for h in obj.horizons]]
+                *[(f"Quantiles, h={h}", _frame_table(obj.quantiles(h), f"Predicted quantiles, {h} periods ahead")) for h in obj.horizons], *_provenance(obj)]
 
     from .smooth_lp import FittedSmoothLocalProjection
 
@@ -793,7 +798,7 @@ def _register_late() -> None:
             out.append(("Judgement", obj.judgement()))
         if obj.conditions:
             out.append(("Conditions", obj.conditions_table()))
-        return out
+        return [*out, *_provenance(obj)]
 
     from .ets import FittedExponentialSmoothing
 
@@ -832,7 +837,7 @@ def _register_late() -> None:
 
     @register_view(StructuralBreaks)
     def _(obj: StructuralBreaks) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Regimes", obj.segments())]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Regimes", obj.segments()), *_provenance(obj)]
     from .matrix import Matrix
 
     @register_view(Matrix)
@@ -905,12 +910,12 @@ def _register_late() -> None:
     @register_view(ShapValues)
     def _(obj: ShapValues) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot),
-                ("Values", _frame_table(obj.to_frame(), "Each regressor's contribution, the base value and the prediction"))]
+                ("Values", _frame_table(obj.to_frame(), "Each regressor's contribution, the base value and the prediction")), *_provenance(obj)]
 
     @register_view(ConformalIntervals)
     def _(obj: ConformalIntervals) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Intervals", _frame_table(obj.frame, "Conformal prediction intervals")),
-                ("Scores", _frame_table(obj.scores, "Conformity scores of the calibration periods"))]
+                ("Scores", _frame_table(obj.scores, "Conformity scores of the calibration periods")), *_provenance(obj)]
 
     @register_view(FittedThresholdAR)
     def _(obj: FittedThresholdAR) -> list[Section]:
@@ -975,7 +980,7 @@ def _register_late() -> None:
         extra = [("Missing inputs", _frame_table(missing.set_index("period"), "Inputs the equations lack, by period"))] \
             if missing is not None and len(missing) else []
         return [("Checks", obj.table()), *extra, ("Equations", obj.system.equations_table()),
-                ("Variables", obj.system.variables_table()), ("Parameters", obj.system.parameters.table())]
+                ("Variables", obj.system.variables_table()), ("Parameters", obj.system.parameters.table()), *_provenance(obj)]
 
     @register_view(ParameterSet)
     def _(obj: ParameterSet) -> list[Section]:
@@ -1022,7 +1027,7 @@ def _register_late() -> None:
 
     @register_view(News)
     def _(obj: News) -> list[Section]:
-        return [("News", obj.summary()), ("By series", _frame_table(obj.by_series.to_frame("impact"), "Impact of each series' new figures"))]
+        return [("News", obj.summary()), ("By series", _frame_table(obj.by_series.to_frame("impact"), "Impact of each series' new figures")), *_provenance(obj)]
 
     @register_view(NowcastDensity)
     def _(obj: NowcastDensity) -> list[Section]:
@@ -1046,7 +1051,7 @@ def _register_late() -> None:
 
     @register_view(Calibration)
     def _(obj: Calibration) -> list[Section]:
-        return [("Summary", obj.summary()), ("Steady state", obj.steady.table()), ("Parameters", obj.model.parameters.table())]
+        return [("Summary", obj.summary()), ("Steady state", obj.steady.table()), ("Parameters", obj.model.parameters.table()), *_provenance(obj)]
 
     from .models.decompose import Decomposition
     from .models.moments import Moments
@@ -1059,12 +1064,12 @@ def _register_late() -> None:
                      *[(f"Bands: {v}", obj.bands_table(v)) for v in obj.contributions]]
         return [*_figure(obj.plot), *[(f"Table: {v}", obj.table(v)) for v in obj.contributions], *bands,
                 *([("Shocks", _frame_table(obj.shocks, "Shocks recovered from the path"))] if not obj.shocks.empty else []),
-                *_bootstrap_view(obj)]
+                *_bootstrap_view(obj), *_provenance(obj)]
 
     @register_view(Moments)
     def _(obj: Moments) -> list[Section]:
         return [("Moments", obj.summary()), ("Variance decomposition", obj.table()),
-                ("Correlations", _frame_table(obj.correlation, "Correlations"))]
+                ("Correlations", _frame_table(obj.correlation, "Correlations")), *_provenance(obj)]
 
     from .models.bayes import Identification, Posterior
     from .sensitivity import SpecificationResults
@@ -1074,7 +1079,7 @@ def _register_late() -> None:
         out: list[Section] = [("Summary", obj.summary()), *_figure(obj.curve)]  # the specification curve
         if obj.is_path:
             out += [("Paths", figure) for _, figure in _figure(obj.fan)]
-        return [*out, ("Specifications", obj.table()), ("By choice", obj.by_dimension())]
+        return [*out, ("Specifications", obj.table()), ("By choice", obj.by_dimension()), *_provenance(obj)]
 
     from .sweeps import ScenarioSet, SweepResult
 
@@ -1095,7 +1100,7 @@ def _register_late() -> None:
             out.append(("Steady states", _frame_table(obj.values(lambda r: {v: float(x) for v, x in r.values.items()}), "Steady state of each run")))
         elif obj.what == "moments" and first is not None:
             out.append(("Standard deviations", _frame_table(obj.values(lambda r: r.std.to_dict()), "Standard deviation of each variable, by run")))
-        return out
+        return [*out, *_provenance(obj)]
 
     from .models.occbin import OccBinPath
     from .models.occbin_filter import OccBinFilter
@@ -1112,7 +1117,7 @@ def _register_late() -> None:
         irf = obj.irf(20)
         out += _figure(irf.plot)
         out.append(("First order", obj.first.rules()))
-        return out
+        return [*out, *_provenance(obj)]
 
     from .models.third_order import ThirdOrderSolution
 
@@ -1126,7 +1131,7 @@ def _register_late() -> None:
                               ("Moments", obj.moments(periods=20_000, burn=500))]
         out += _figure(obj.irf(20).plot)
         out.append(("First order", obj.first.rules()))
-        return out
+        return [*out, *_provenance(obj)]
 
     from .models.particle import ParticleFilter
 
@@ -1145,17 +1150,17 @@ def _register_late() -> None:
 
     @register_view(Validation)
     def _(obj: Validation) -> list[Section]:
-        return [("Checks", obj.summary())]
+        return [("Checks", obj.summary()), *_provenance(obj)]
 
     @register_view(OptimalPolicy)
     def _(obj: OptimalPolicy) -> list[Section]:
         m = obj.moments()
         return [("Summary", obj.summary()), *_figure(lambda: obj.irf(20).plot()),
-                ("Moments", m.summary()), ("Decision rules", obj.solution.rules())]
+                ("Moments", m.summary()), ("Decision rules", obj.solution.rules()), *_provenance(obj)]
 
     @register_view(OSRResult)
     def _(obj: OSRResult) -> list[Section]:
-        return [("Optimal rule", obj.summary()), ("Decision rules", obj.template.solve().rules())]
+        return [("Optimal rule", obj.summary()), ("Decision rules", obj.template.solve().rules()), *_provenance(obj)]
 
     @register_view(OccBinPath)
     def _(obj: OccBinPath) -> list[Section]:
@@ -1163,7 +1168,7 @@ def _register_late() -> None:
                 ("Paths", _frame_table(obj.frame, "Levels with the constraints")),
                 ("Without constraints", _frame_table(obj.linear, "Levels of the linear solution (the reference regime throughout)")),
                 ("Binding", _frame_table(obj.binding.astype(int), "1 where the constraint binds")),
-                ("Shocks", _frame_table(obj.shocks, "Shocks, period by period"))]
+                ("Shocks", _frame_table(obj.shocks, "Shocks, period by period")), *_provenance(obj)]
 
     @register_view(OccBinFilter)
     def _(obj: OccBinFilter) -> list[Section]:
@@ -1179,7 +1184,7 @@ def _register_late() -> None:
                 ("Smoothed", _frame_table(obj.smoothed.frame.drop(columns=shocks), "Smoothed estimates (levels) and fitted observables")),
                 ("Filtered", _frame_table(obj.filtered, "Filtered estimates (levels), from data up to each period")),
                 ("Binding", _frame_table(both, "1 where the constraint binds: the filter's regimes, the smoother's when iterated, and on the smoothed path (ex post)")),
-                ("Shocks", _frame_table(obj.smoothed.frame[shocks], "Smoothed shocks"))]
+                ("Shocks", _frame_table(obj.smoothed.frame[shocks], "Smoothed shocks")), *_provenance(obj)]
 
     @register_view(ScenarioSet)
     def _(obj: ScenarioSet) -> list[Section]:
@@ -1196,7 +1201,7 @@ def _register_late() -> None:
         out += [(v, obj.table(v)) for v in variables]
         if base_ok:
             out += [(f"{n} less {obj.baseline}", obj.difference(n)) for n in obj.alternatives]
-        return out
+        return [*out, *_provenance(obj)]
 
     @register_view(Posterior)
     def _(obj: Posterior) -> list[Section]:
@@ -1206,7 +1211,7 @@ def _register_late() -> None:
 
     @register_view(Identification)
     def _(obj: Identification) -> list[Section]:
-        return [("Identification", obj.summary())]
+        return [("Identification", obj.summary()), *_provenance(obj)]
 
     from .models.sensitivity import StabilityMapping
 
@@ -1215,7 +1220,7 @@ def _register_late() -> None:
         by_class = [(f"Against {name}", _frame_table(frame, f"Smirnov tests: determinate against {name} draws"))
                     for name, frame in obj.smirnov_by_class().items()]
         return [("Summary", obj.summary()), ("Smirnov tests", obj.table()), *_figure(obj.plot), *by_class,
-                ("Draws", _frame_table(obj.draws, "Each draw's parameter values and class"))]
+                ("Draws", _frame_table(obj.draws, "Each draw's parameter values and class")), *_provenance(obj)]
 
     @register_view(FittedModel)
     def _(obj: FittedModel) -> list[Section]:
@@ -1272,11 +1277,11 @@ def _register_late() -> None:
 
     @register_view(LinearSolution)
     def _(obj: LinearSolution) -> list[Section]:
-        return [("Decision rules", obj.rules()), *_figure(obj.plot), ("Steady state", obj.model.steady.table()), ("Roots", obj.roots())]
+        return [("Decision rules", obj.rules()), *_figure(obj.plot), ("Steady state", obj.model.steady.table()), ("Roots", obj.roots()), *_provenance(obj)]
 
     @register_view(SteadyState)
     def _(obj: SteadyState) -> list[Section]:
-        return [("Steady state", obj.table())]
+        return [("Steady state", obj.table()), *_provenance(obj)]
     from .vecm import FittedVECM
 
     @register_view(Selection)
@@ -1297,7 +1302,7 @@ def _register_late() -> None:
 
     @register_view(HeteroskedasticitySVAR)
     def _(obj: HeteroskedasticitySVAR) -> list[Section]:
-        return [("Summary", obj.summary()), ("Responses", obj.irf().table())]
+        return [("Summary", obj.summary()), ("Responses", obj.irf().table()), *_provenance(obj)]
     from .nonparametric import KernelDensity, KernelRegression, PartiallyLinear, SemiparametricGARCH
     from .count_series import SeriesModel
     from .nonlinear_extra import FittedThresholdVAR
@@ -1308,15 +1313,15 @@ def _register_late() -> None:
 
     @register_view(CointegratingRegression)
     def _(obj: CointegratingRegression) -> list[Section]:
-        return [("Summary", obj.summary()), ("Residuals", _frame_table(obj.resid.to_frame(), "Residuals"))]
+        return [("Summary", obj.summary()), ("Residuals", _frame_table(obj.resid.to_frame(), "Residuals")), *_provenance(obj)]
 
     @register_view(PanelMeanGroup)
     def _(obj: PanelMeanGroup) -> list[Section]:
-        return [("Summary", obj.summary()), ("Units", _frame_table(obj.units, "Each unit's coefficients"))]
+        return [("Summary", obj.summary()), ("Units", _frame_table(obj.units, "Each unit's coefficients")), *_provenance(obj)]
 
     @register_view(PooledMeanGroup)
     def _(obj: PooledMeanGroup) -> list[Section]:
-        return [("Summary", obj.summary()), ("Hausman", obj.hausman().to_table()), ("Units", _frame_table(obj.to_frame(), "Each unit's adjustment and short run"))]
+        return [("Summary", obj.summary()), ("Hausman", obj.hausman().to_table()), ("Units", _frame_table(obj.to_frame(), "Each unit's adjustment and short run")), *_provenance(obj)]
 
     @register_view(SyntheticDiD)
     def _(obj: SyntheticDiD) -> list[Section]:
@@ -1337,23 +1342,23 @@ def _register_late() -> None:
 
     @register_view(KernelDensity)
     def _(obj: KernelDensity) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Density", _frame_table(obj.to_frame(), "Density on the grid"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Density", _frame_table(obj.to_frame(), "Density on the grid")), *_provenance(obj)]
 
     @register_view(KernelRegression)
     def _(obj: KernelRegression) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Fitted", _frame_table(obj.to_frame(), "Fitted values and residuals"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Fitted", _frame_table(obj.to_frame(), "Fitted values and residuals")), *_provenance(obj)]
 
     @register_view(PartiallyLinear)
     def _(obj: PartiallyLinear) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot)]
+        return [("Summary", obj.summary()), *_figure(obj.plot), *_provenance(obj)]
 
     @register_view(SemiparametricGARCH)
     def _(obj: SemiparametricGARCH) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Volatility", _frame_table(obj.volatility.to_frame(), "Conditional volatility"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Volatility", _frame_table(obj.volatility.to_frame(), "Conditional volatility")), *_provenance(obj)]
 
     @register_view(SeriesModel)
     def _(obj: SeriesModel) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Conditional mean", _frame_table(obj.fitted.to_frame(), "Conditional mean"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Conditional mean", _frame_table(obj.fitted.to_frame(), "Conditional mean")), *_provenance(obj)]
 
     @register_view(StructuralEstimate)
     def _(obj: StructuralEstimate) -> list[Section]:
@@ -1361,7 +1366,7 @@ def _register_late() -> None:
         shocks = [f"shock {j + 1}" for j in range(len(names))]
         return [("Summary", obj.summary()), ("A", _frame_table(pd.DataFrame(obj.A, index=names, columns=names), "A")),
                 ("B", _frame_table(pd.DataFrame(obj.B, index=names, columns=shocks), "B")),
-                ("Impact", _frame_table(pd.DataFrame(obj.impact, index=names, columns=shocks), "Impact matrix A^-1 B"))]
+                ("Impact", _frame_table(pd.DataFrame(obj.impact, index=names, columns=shocks), "Impact matrix A^-1 B")), *_provenance(obj)]
 
     @register_view(FittedVAR)
     def _(obj: FittedVAR) -> list[Section]:
@@ -1402,16 +1407,16 @@ def _register_late() -> None:
 
     @register_view(SpatialModel)
     def _(obj: SpatialModel) -> list[Section]:
-        return [("Summary", obj.summary())]
+        return [("Summary", obj.summary()), *_provenance(obj)]
     from .spectral import CrossSpectrum, FittedARFIMA, Spectrum
 
     @register_view(Spectrum)
     def _(obj: Spectrum) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Density", _frame_table(obj.to_frame(), "Spectral density by frequency"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Density", _frame_table(obj.to_frame(), "Spectral density by frequency")), *_provenance(obj)]
 
     @register_view(CrossSpectrum)
     def _(obj: CrossSpectrum) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("By frequency", _frame_table(obj.to_frame(), "Coherence, phase and gain"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("By frequency", _frame_table(obj.to_frame(), "Coherence, phase and gain")), *_provenance(obj)]
 
     @register_view(FittedARFIMA)
     def _(obj: FittedARFIMA) -> list[Section]:
@@ -1462,12 +1467,12 @@ def _register_late() -> None:
     @register_view(MinimumDistance)
     def _(obj: MinimumDistance) -> list[Section]:
         return [("Summary", obj.summary()),
-                ("Covariance", _frame_table(pd.DataFrame(obj.cov, index=list(obj.names), columns=list(obj.names)), "Parameter covariance"))]
+                ("Covariance", _frame_table(pd.DataFrame(obj.cov, index=list(obj.names), columns=list(obj.names)), "Parameter covariance")), *_provenance(obj)]
 
     @register_view(SimulationEstimate)
     def _(obj: SimulationEstimate) -> list[Section]:
         return [("Summary", obj.summary()),
-                ("Covariance", _frame_table(pd.DataFrame(obj.cov, index=list(obj.names), columns=list(obj.names)), "Parameter covariance"))]
+                ("Covariance", _frame_table(pd.DataFrame(obj.cov, index=list(obj.names), columns=list(obj.names)), "Parameter covariance")), *_provenance(obj)]
 
     @register_view(FittedTVPVAR)
     def _(obj: FittedTVPVAR) -> list[Section]:
@@ -1561,7 +1566,7 @@ def _register_model_dialogs() -> None:
         paths = pd.concat({"optimal": solved[names], "baseline": baseline[names]}, axis=1)
         return [("Summary", obj.summary()), ("Moves", _frame_table(obj.moves, "The instruments' optimal moves, added to their paths")),
                 ("Paths", _frame_table(paths, "The loss's variables with the optimal moves and without them")),
-                ("Gradient", _frame_table(obj.gradient, "The loss's derivatives in the moves, at the optimum"))]
+                ("Gradient", _frame_table(obj.gradient, "The loss's derivatives in the moves, at the optimum")), *_provenance(obj)]
 
 
 
@@ -1730,7 +1735,7 @@ def _register_choice_and_survival() -> None:
 
     @register_view(DurationCurves)
     def _(obj: DurationCurves) -> list[Section]:
-        return [*_figure(obj.plot), ("Curves", obj.summary())]
+        return [*_figure(obj.plot), ("Curves", obj.summary()), *_provenance(obj)]
 
 
 _register_choice_and_survival()
@@ -1875,7 +1880,7 @@ def _register_realtime() -> None:
     @register_view(RevisionAnalysis)
     def _(obj: RevisionAnalysis) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("News or noise", obj.tests_table()),
-                ("Revisions", _frame_table(obj.revisions, "First release, final value and revision by period"))]
+                ("Revisions", _frame_table(obj.revisions, "First release, final value and revision by period")), *_provenance(obj)]
 
     from .nowcast_refresh import NowcastRefresh
 
@@ -1915,7 +1920,7 @@ def _register_surveillance() -> None:
 
     @register_view(KMeansChoice)
     def _(obj: KMeansChoice) -> list[Section]:
-        return [("Summary", obj.table()), *_figure(obj.plot)]
+        return [("Summary", obj.table()), *_figure(obj.plot), *_provenance(obj)]
 
 
 _register_surveillance()

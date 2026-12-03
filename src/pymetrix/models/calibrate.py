@@ -44,6 +44,7 @@ class Calibration:
     achieved: Mapping[str, float]
     evaluations: int = 0
     notes: tuple[str, ...] = field(default_factory=tuple)
+    provenance: Any = field(default=None, repr=False)  # the model, the targets and the search (pymetrix.metadata.Provenance)
 
     def summary(self) -> Table:
         rows = [[f"target: {t}", float(v), float(self.achieved[t]), ""] for t, v in self.targets.items()]
@@ -121,4 +122,10 @@ def calibrate(model: Model, targets: Mapping[str, float], free: Sequence[str], g
         low, high = calibrated.parameters[p].bounds
         if not (low <= v <= high):
             notes.append(f"{p} = {v:.6g} is outside its bounds [{low:g}, {high:g}]")
-    return Calibration(calibrated, ss, dict(zip(free, map(float, found.x))), start, targets, achieved, state["count"], tuple(notes))
+    from .._capture import input_provenance, model_record
+
+    prov = input_provenance({"model": model_record(model), "targets": targets, "free": free, "start": start, "growth": bool(growth),
+                             "exogenous": dict(exogenous or {}) or None, "fix": dict(fix or {}) or None},
+                            {"type": "calibration to steady-state targets", "solver": "root search (hybrid, then Levenberg-Marquardt)",
+                             "evaluations": state["count"], "tol": float(tol)}, converged=True, wraps="pymetrix.calibrate")
+    return Calibration(calibrated, ss, dict(zip(free, map(float, found.x))), start, targets, achieved, state["count"], tuple(notes), prov)

@@ -155,7 +155,7 @@ def test_the_check_data_dialog(ts):
     s = Session()
     s.objects["data"] = ts
     s.run(CheckData())
-    assert "checks = data.validate()" in s.script() and [t for t, _ in view_sections(s["checks"])] == ["Checks"]
+    assert "checks = data.validate()" in s.script() and [t for t, _ in view_sections(s["checks"])] == ["Checks", "Provenance"]
 
 
 def test_iterative_estimators_record_convergence(ts):

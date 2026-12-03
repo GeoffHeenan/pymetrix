@@ -111,6 +111,7 @@ class SimulationEstimate:
     nobs: int = 0
     converged: bool = True
     summaries: int = 0
+    provenance: Any = field(default=None, repr=False)  # data, method, the draws' seed and convergence (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -170,6 +171,24 @@ def _observations(data: Any) -> np.ndarray:
     return np.asarray(data, float)
 
 
+def _provenance(data: Any, spec: dict[str, Any], method: dict[str, Any], seed: int, converged: bool, wraps: str) -> Any:
+    """A simulation estimate's provenance: the data's (a dataset's vintages, sample and rows; for values given
+    directly, their fingerprint and count), the method, the seed the fixed draws came from and convergence."""
+    from dataclasses import replace
+
+    from ._capture import fingerprint, fit_provenance, input_provenance
+    from .data import Dataset
+
+    named = {k: getattr(v, "__name__", None) or type(v).__name__ if callable(v) else v for k, v in spec.items()}
+    if isinstance(data, Dataset):
+        return fit_provenance(named, data, list(data.names), data.frame.index, method, seed=seed, converged=converged, wraps=wraps)
+    values = data if isinstance(data, (pd.Series, pd.DataFrame)) else pd.DataFrame(np.atleast_1d(np.asarray(data, float)))
+    prov = input_provenance(named, method, seed=seed, converged=converged, wraps=wraps)
+    index = values.index
+    sample = (str(index[0]), str(index[-1])) if isinstance(index, pd.PeriodIndex) and len(index) else None
+    return replace(prov, data_fingerprint=fingerprint(values), nobs=len(values), sample=sample, sample_source="the values given (not a dataset)")
+
+
 def _names(names: Sequence[str] | None, k: int) -> tuple[str, ...]:
     if names is None:
         return tuple(f"theta{i}" for i in range(k))
@@ -226,7 +245,11 @@ def indirect_inference(data: Any, simulate: Callable[[np.ndarray, np.ndarray], A
     cov = (1 + 1 / paths) * bread @ Jb.T @ W @ Vb @ W @ Jb @ bread
     dist = distance(theta, W)
     J = dist / (1 + 1 / paths) if weight == "efficient" and q > k else None
-    return SimulationEstimate("indirect inference", _names(names, k), theta, cov, dist, J, q - k, paths, T, bool(found.success), q)
+    prov = _provenance(data, {"type": "indirect inference", "simulate": simulate, "auxiliary": auxiliary, "theta0": theta0.tolist(),
+                              "paths": paths, "shocks": shocks, "weight": weight, "seed": seed},
+                       {"type": "indirect inference (Gourieroux, Monfort and Renault 1993)", "paths": paths, "weight": weight,
+                        "draws": "fixed across the search (seed), the weight's from seed + 1"}, seed, bool(found.success), "pymetrix.indirect_inference")
+    return SimulationEstimate("indirect inference", _names(names, k), theta, cov, dist, J, q - k, paths, T, bool(found.success), q, prov)
 
 
 @api("pymetrix:simulated_moments", as_dataset=False)
@@ -266,7 +289,12 @@ def simulated_moments(data: Any, simulate: Callable[[np.ndarray, np.ndarray], An
     cov = (1 + 1 / paths) * np.linalg.pinv(G.T @ W @ G) / T
     dist = distance(theta)
     J = T * dist / (1 + 1 / paths) if q > k else None
-    return SimulationEstimate("simulated method of moments", _names(names, k), theta, cov, dist, J, q - k, paths, T, bool(found.success), q)
+    prov = _provenance(data, {"type": "simulated method of moments", "simulate": simulate, "moments": moments, "theta0": theta0.tolist(),
+                              "paths": paths, "shocks": shocks, "lags": lags, "seed": seed},
+                       {"type": "simulated method of moments (McFadden 1989; Duffie and Singleton 1993)", "paths": paths,
+                        "weight": "inverse Newey-West long-run covariance of the data's moments", "draws": "fixed across the search (seed)"},
+                       seed, bool(found.success), "pymetrix.simulated_moments")
+    return SimulationEstimate("simulated method of moments", _names(names, k), theta, cov, dist, J, q - k, paths, T, bool(found.success), q, prov)
 
 
 @api("pymetrix:efficient_method_of_moments", as_dataset=False)
@@ -308,4 +336,10 @@ def efficient_method_of_moments(data: Any, simulate: Callable[[np.ndarray, np.nd
     cov = (1 + 1 / length) * np.linalg.pinv(G.T @ W @ G) / T
     dist = distance(theta)
     J = T * dist / (1 + 1 / length) if q > k else None
-    return SimulationEstimate("efficient method of moments", _names(names, k), theta, cov, dist, J, q - k, float(length), T, bool(found.success), q)
+    prov = _provenance(data, {"type": "efficient method of moments", "simulate": simulate, "fit_auxiliary": fit_auxiliary, "score": score,
+                              "theta0": theta0.tolist(), "length": length, "shocks": shocks, "lags": lags, "seed": seed},
+                       {"type": "efficient method of moments (Gallant and Tauchen 1996)", "path length": f"{length} times the data's",
+                        "weight": "inverse long-run covariance of the data's scores", "draws": "fixed across the search (seed)"},
+                       seed, bool(found.success), "pymetrix.efficient_method_of_moments")
+    return SimulationEstimate("efficient method of moments", _names(names, k), theta, cov, dist, J, q - k, float(length), T, bool(found.success), q,
+                              prov)

@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 import urllib.parse
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -339,6 +339,7 @@ class RevisionAnalysis:
     revisions: pd.DataFrame  # by period: first release, final value and the revision
     vintages: VintageTable
     final: str = "latest"
+    provenance: Any = field(default=None, repr=False)  # the vintages (source, dates, fingerprint), the periods compared and the method (pymetrix.metadata.Provenance)
 
     def summary(self) -> Table:
         frame = self.by_release.copy()
@@ -410,7 +411,19 @@ def revision_analysis(vintages: VintageTable, releases: int = 4, final: Any = "l
                           "noise": _ols(both["revision"].to_numpy(), both["final"].to_numpy())}).T
     tests.index.name = "hypothesis"
     both.index.name = "period"
-    return RevisionAnalysis(vintages.variable, by_release, tests, both, vintages, str(final))
+    from dataclasses import replace
+
+    from ._capture import fingerprint, input_provenance
+
+    dates = vintages.values.columns
+    prov = input_provenance({"variable": vintages.variable, "source": vintages.source, "retrieved": vintages.retrieved,
+                             "vintages": [str(dates[0].date()), str(dates[-1].date()), len(dates)] if len(dates) else None,
+                             "releases": int(releases), "final": str(final), "periods": [str(p) for p in periods] if periods else None},
+                            {"type": "revision analysis", "tests": "news and noise regressions (Mankiw and Shapiro 1986)"},
+                            wraps="pymetrix.revision_analysis")
+    prov = replace(prov, data_fingerprint=fingerprint(vintages.values), nobs=len(both), sample=(str(both.index[0]), str(both.index[-1])),
+                   sample_source="the periods with a first release and a final value")
+    return RevisionAnalysis(vintages.variable, by_release, tests, both, vintages, str(final), prov)
 
 
 def vintage_for(tables: Mapping[str, VintageTable], when: Any) -> dict[str, pd.Timestamp | None]:

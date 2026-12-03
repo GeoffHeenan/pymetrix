@@ -232,6 +232,7 @@ class StructuralBreaks:
     chosen: int
     breakpoints: tuple[int, ...]  # the chosen dates, as positions of the first observation of each new segment
     index: pd.PeriodIndex = field(repr=False)
+    provenance: Any = field(default=None, repr=False)  # the equation's, with the break search under its method (pymetrix.metadata.Provenance)
 
     @property
     def dates(self) -> list[str]:
@@ -317,4 +318,9 @@ def bai_perron(fit: Any, max_breaks: int = 5, trim: float = 0.15) -> StructuralB
     table = pd.DataFrame(rows).T
     table.index.name = "breaks"
     chosen = int(pd.to_numeric(table["BIC"]).idxmin())
-    return StructuralBreaks(fit, trim, table.drop(columns="positions"), chosen, tuple(rows[chosen]["positions"]), index)
+    from .._capture import derived_provenance
+
+    prov = derived_provenance(getattr(fit, "provenance", None), breaks={"type": "Bai-Perron multiple breaks (Bai and Perron 2003)",
+                              "max_breaks": int(max_breaks), "trim": float(trim), "minimum segment": h, "chosen by": "BIC",
+                              "chosen": chosen})
+    return StructuralBreaks(fit, trim, table.drop(columns="positions"), chosen, tuple(rows[chosen]["positions"]), index, prov)

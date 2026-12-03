@@ -350,8 +350,10 @@ class FittedMSVAR:
         result = decomposition(contrib, base, e, Y, self.smoothed.index, self.variables,
                                f"Cholesky, most likely regime each period ({switches} switches)",
                                "relative to the baseline: the regimes' intercepts along the most likely regime path and initial conditions")
+        from .models.decompose import with_provenance
+
         if not draws:
-            return result
+            return with_provenance(result, getattr(self, "provenance", None))
         d = self.parameter_draws(draws, seed)
         stacked = [np.stack(x) for x in zip(*(parts(*z) for z in zip(d["intercepts"], d["coefs"], d["sigmas"])))]
         sims, _, _ = tv_contributions(*stacked, np.broadcast_to(Yall[None, :p], (len(stacked[0]), p, K)))
@@ -361,8 +363,9 @@ class FittedMSVAR:
         def frames(x: np.ndarray) -> dict[str, pd.DataFrame]:
             return {v: pd.DataFrame(x[:, i, :], index=self.smoothed.index, columns=names) for i, v in enumerate(names)}
 
-        return replace(result, lower=frames(lo), median=frames(med), upper=frames(hi), coverage=coverage,
-                       band_source=f"{band_source(self, draws)}, the regime path held at the most likely one")
+        return with_provenance(replace(result, lower=frames(lo), median=frames(med), upper=frames(hi), coverage=coverage,
+                                       band_source=f"{band_source(self, draws)}, the regime path held at the most likely one"),
+                               getattr(self, "provenance", None), int(seed), draws=int(draws))
 
     @property
     def params(self) -> Any:

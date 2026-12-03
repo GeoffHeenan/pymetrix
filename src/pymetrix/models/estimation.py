@@ -258,16 +258,22 @@ class FittedModel:
 
             if start != "first":
                 raise SpecificationError("OccBin decompositions start from the first period's state: start='first'")
+            from .decompose import with_provenance
+
             method = self.provenance.method if self.provenance else {}
-            return occbin_filter(self, self.data, span=self.span, start=method.get("filter_start", "auto"),
-                                 presample=int(method.get("presample", 0) or 0)).decompose()
+            return with_provenance(occbin_filter(self, self.data, span=self.span, start=method.get("filter_start", "auto"),
+                                                 presample=int(method.get("presample", 0) or 0)).decompose(), self.provenance)
         if self.regimes and _changes(self.solution, self.regimes, self.data.frame.index[self.data.sample_mask(self.span)]):
             from .regimes import smooth
 
+            from .decompose import with_provenance
+
             method = self.provenance.method if self.provenance else {}
-            return smooth(self.solution, self.system, self.regimes, self.data, self.span, method.get("filter_start", "auto"),
-                          int(method.get("presample", 0) or 0)).decompose(start)
-        return self.solution.decompose(self.smoothed, start)
+            return with_provenance(smooth(self.solution, self.system, self.regimes, self.data, self.span, method.get("filter_start", "auto"),
+                                          int(method.get("presample", 0) or 0)).decompose(start), self.provenance)
+        from .decompose import with_provenance
+
+        return with_provenance(self.solution.decompose(self.smoothed, start), self.provenance, start=start)
 
     @api()
     def contributions(self, horizon: int = 0, data: Any = None, tunes: Any = None, tune_sd: Any = None) -> Any:
@@ -348,9 +354,15 @@ class FittedModel:
         sensitivities, collinearities and each parameter's closest pair). ``elasticity=True`` measures each moment's
         change relative to its size, so that the largest variances do not make every pair of parameters look alike.
         ``Model.identification`` and ``Template.identification`` give the same without data."""
+        from dataclasses import replace
+
+        from .._capture import derived_provenance
         from .bayes import identification
 
-        return identification(self, lags, at, elasticity)
+        out = identification(self, lags, at, elasticity)
+        return replace(out, provenance=derived_provenance(self.provenance, identification={
+            "type": "Iskrev's rank test of the moments' Jacobian", "lags": int(lags), "at": dict(at) if at else "the estimates",
+            "elasticity": bool(elasticity)}))
 
     def __repr__(self) -> str:
         return f"<FittedModel: {len(self.params.names)} estimated by {self.method}, log likelihood {self.stats['loglike']:.3f}>"
@@ -873,8 +885,19 @@ def model_identification(model: Any, measurement: Any, params: Sequence[str] | N
             _, solution, system = build(values)
             return regime_moments(solution, system, with_values(inside, values), periods, lags, stacked)
 
-        return identify(tuple(free), point, limits, None, lags, elasticity, moments_at)
-    return identify(tuple(free), point, limits, lambda values: build(values)[2], lags, elasticity)
+        out = identify(tuple(free), point, limits, None, lags, elasticity, moments_at)
+    else:
+        out = identify(tuple(free), point, limits, lambda values: build(values)[2], lags, elasticity)
+    from dataclasses import replace
+
+    from .._capture import input_provenance, model_record
+
+    prov = input_provenance({"model": model_record(model), "params": list(free), "at": point, "shocks": list(shocks),
+                             "shock_sd": {k: float(v) for k, v in dict(sd or {}).items()} if isinstance(sd, Mapping) else None,
+                             "span": [str(periods[0]), str(periods[-1])] if periods is not None else None},
+                            {"type": "Iskrev's rank test of the moments' Jacobian, without data", "lags": int(lags),
+                             "elasticity": bool(elasticity), "regimes": len(inside) or None}, wraps="pymetrix.Model.identification")
+    return replace(out, provenance=prov)
 
 
 def _estimate(model: Any, data: Any, measurement: Any, shocks: Sequence[str] | None, shock_sd: Mapping[str, float] | None,

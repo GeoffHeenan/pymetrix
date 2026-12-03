@@ -123,6 +123,7 @@ class GrowthAtRisk:
     fits: dict[tuple[int, float], Any] = field(repr=False)  # (horizon, quantile) -> FittedEquation
     predicted: dict[int, pd.DataFrame] = field(repr=False)  # horizon -> period by quantile
     skewt: dict[int, pd.DataFrame] = field(repr=False)  # horizon -> period by xi, omega, alpha, nu
+    provenance: Any = field(default=None, repr=False)  # data, sample (the rows of every horizon's fits) and method (pymetrix.metadata.Provenance)
 
     predictors = deprecated_alias("regressors", "predictors", since="0.1.0a23", why="predictors is its old name")
 
@@ -244,7 +245,21 @@ def growth_at_risk(data: Dataset, growth: str, regressors: Sequence[str], horizo
             params.append(previous)
         skew[h] = pd.DataFrame(params, index=full.index, columns=["xi", "omega", "alpha", "nu"])
     renamed = {f"x{i}": p for i, p in enumerate(regressors)}
-    return GrowthAtRisk(growth, tuple(renamed.values()), horizons, levels, fits, predicted, skew)
+    from ._capture import fit_provenance, names_in
+
+    used = pd.Index([])
+    samples = {}
+    for h in horizons:
+        rows = fits[(h, levels[0])].resid.index
+        used = used.union(rows)
+        samples[str(h)] = f"{rows[0]} to {rows[-1]}" if len(rows) else "none"
+    prov = fit_provenance({"type": "growth at risk", "growth": growth, "regressors": regressors, "horizons": list(horizons),
+                           "quantiles": list(levels)}, data, names_in(data, growth, *regressors), used,
+                          {"type": "growth at risk (Adrian, Boyarchenko and Giannone 2019)",
+                           "projections": "quantile local projections of growth averaged over each horizon",
+                           "distribution": "skewed t matched to each period's predicted quantiles", "samples by horizon": samples},
+                          span=span, wraps="pymetrix.growth_at_risk")
+    return GrowthAtRisk(growth, tuple(renamed.values()), horizons, levels, fits, predicted, skew, prov)
 
 
 renamed_call("pymetrix:growth_at_risk", 1, predictors="regressors")

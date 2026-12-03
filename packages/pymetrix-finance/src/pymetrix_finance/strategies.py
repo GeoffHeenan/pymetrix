@@ -177,6 +177,7 @@ class StrategyBacktest:
     cost: float = 0.0
     per_year: int = 12
     rf: Any = None  # a series of the risk-free rate, aligned with the returns, or None
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -259,8 +260,16 @@ with plugin_context(PLUGIN):
         idx = frame.index[window:]
         q = int(periods_per_year) if periods_per_year else annual_periods(frame.index)
         rf_series = pd.Series(rf_values[window:], index=idx) if rf_name else None
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "strategy backtest", "assets": assets, "strategies": strategies, "window": int(window),
+                                     "rebalance": int(rebalance), "cost": float(cost), "rf": rf, "long_only": bool(long_only), "kind": kind,
+                                     "periods_per_year": periods_per_year}, data, needed, frame.index,
+                                    {"type": "out-of-sample backtest of rebalanced portfolio strategies", "window": int(window),
+                                     "rebalance": int(rebalance), "cost per unit of turnover": float(cost)},
+                                    resolved=None if periods_per_year else {"periods_per_year": q}, wraps="pymetrix_finance.backtest_strategy")
         return StrategyBacktest(tuple(assets), tuple(strategies), pd.DataFrame(out, index=idx), pd.DataFrame(gross, index=idx), W,
-                                pd.DataFrame(turnover, index=idx), int(window), int(rebalance), float(cost), q, rf_series)
+                                pd.DataFrame(turnover, index=idx), int(window), int(rebalance), float(cost), q, rf_series, prov)
 
 
 with plugin_context(PLUGIN):  # a recorded call: the Black-Litterman dialog (app.py) builds it

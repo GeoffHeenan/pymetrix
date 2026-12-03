@@ -184,6 +184,7 @@ class HeteroskedasticitySVAR:
     regime_sigmas: tuple[np.ndarray, ...] = field(repr=False)
     regime_nobs: tuple[int, ...] = ()
     coefs: np.ndarray = field(default=None, repr=False)
+    provenance: Any = field(default=None, repr=False)  # the VAR's, with the identification under its method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -282,5 +283,10 @@ def heteroskedasticity_svar(var: Any, breaks: Sequence[Any]) -> Heteroskedastici
     for j in range(K):  # signed so that each shock's largest impact is positive
         if B[np.argmax(np.abs(B[:, j])), j] < 0:
             B[:, j] = -B[:, j]
+    from ._capture import derived_provenance
+
+    prov = derived_provenance(getattr(var, "provenance", None), identification={
+        "type": "identification through heteroskedasticity (Rigobon 2003)", "breaks": [str(b) for b in breaks],
+        "estimation": "exact (two regimes)" if len(parts) == 2 else "Gaussian maximum likelihood (BFGS)"})
     return HeteroskedasticitySVAR(tuple(var.variables), tuple(str(b) for b in breaks), B, ratios, sigmas,
-                                  tuple(len(p) for p in parts), var.coefs)
+                                  tuple(len(p) for p in parts), var.coefs, prov)

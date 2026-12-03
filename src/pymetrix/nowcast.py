@@ -810,7 +810,14 @@ class FittedDynamicFactor(BackendResult):
         revisions = raw.revision_impacts
         revised = float(np.nan_to_num(np.asarray(revisions.loc[end, variable], dtype=float).ravel()[0])) if revisions is not None and len(revisions) else 0.0
         label = str(end.asfreq("Q")) if variable in self.spec.quarterly else str(end)
-        return News(variable, label, before, after, details.reset_index(drop=True), revised)
+        from ._capture import derived_provenance
+
+        old = getattr(previous, "provenance", None)
+        prov = derived_provenance(self.provenance, news={"type": "news decomposition (Banbura and Modugno 2014; statsmodels)",
+                                  "variable": variable, "period": label,
+                                  "previous data": {"sample": list(old.sample) if old is not None and old.sample else None,
+                                                    "fingerprint": old.data_fingerprint if old is not None else None}})
+        return News(variable, label, before, after, details.reset_index(drop=True), revised, prov)
 
     def summary(self) -> Table:
         notes = [f"Dynamic factor model: {self.spec._describe_factors()}, VAR({self.spec.factor_order}); monthly "
@@ -854,6 +861,7 @@ class News:
     after: float
     details: pd.DataFrame  # one row per new figure: period, series, observed, expected, news, weight, impact
     revisions: float = 0.0  # the impact of revised earlier figures
+    provenance: Any = field(default=None, repr=False)  # the updated model's, with the comparison under its method (pymetrix.metadata.Provenance)
 
     @property
     def by_series(self) -> pd.Series:

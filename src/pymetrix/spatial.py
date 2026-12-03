@@ -125,6 +125,7 @@ class SpatialModel:
     loglike: float = 0.0
     nobs: int = 0
     resid: np.ndarray = field(default=None, repr=False)
+    provenance: Any = field(default=None, repr=False)  # data, sample, the weights and method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -209,7 +210,14 @@ def spatial_regression(data: Dataset, outcome: str, regressors: Sequence[str], W
         info[k + 1, k + 1] = n / (2 * s2**2)
     cov = np.linalg.inv(info)[:k + 1, :k + 1]
     e = (Y - r * (Wm @ Y) - X @ b) if model == "lag" else (I - r * Wm) @ (Y - X @ b)
-    return SpatialModel(model, outcome, (*names, "rho" if model == "lag" else "lambda"), np.r_[b, r], cov, s2, ll, n, e)
+    from ._capture import fingerprint, fit_provenance
+
+    prov = fit_provenance({"type": "spatial regression", "outcome": outcome, "regressors": regressors, "model": model,
+                           "row_standardise": bool(row_standardise), "weights": {"size": n, "fingerprint": fingerprint(pd.DataFrame(Wm))}},
+                          data, [outcome, *regressors], data.frame.index,
+                          {"type": f"spatial {model} model by maximum likelihood (concentrated in {'rho' if model == 'lag' else 'lambda'})",
+                           "covariance": "Anselin's (1988) information matrix"}, wraps="pymetrix.spatial_regression")
+    return SpatialModel(model, outcome, (*names, "rho" if model == "lag" else "lambda"), np.r_[b, r], cov, s2, ll, n, e, prov)
 
 
 renamed_call("pymetrix:spatial_diagnostics", 1, y="outcome", x="regressors")

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -58,6 +59,19 @@ class SteadyState:
 
     def __getitem__(self, name: str) -> float:
         return self.values[name]
+
+    @cached_property
+    def provenance(self) -> Any:
+        """How it was made: the model's equations and parameter values, the exogenous values and the method. Worked out
+        on first use, not stored, since steady states are worked out at every trial value of an estimation; no data (a
+        model alone), so no sample or fingerprint."""
+        from .._capture import input_provenance, model_record
+
+        exogenous = set(self.model.exogenous) if self.model is not None else set()
+        return input_provenance({"model": model_record(self.model), "exogenous": {k: v for k, v in self.values.items() if k in exogenous}},
+                                {"type": "balanced growth path" if self.growth else "steady state",
+                                 "solver": "a Newton step, then root search (hybrid, then Levenberg-Marquardt)",
+                                 "fixed": list(self.undetermined) or None}, wraps="pymetrix.steady_state")
 
     def at(self, name: str, t: float = 0.0) -> float:
         """The value of ``name`` ``t`` periods after the reference period."""
@@ -382,6 +396,18 @@ class LinearSolution:
     def variables(self) -> tuple[str, ...]:
         return self.model.variables
 
+    @cached_property
+    def provenance(self) -> Any:
+        """How it was made: the model's equations and parameter values, and the method. Worked out on first use, not
+        stored, since solutions are made at every trial value of an estimation; no data (a model alone), so no sample or
+        fingerprint."""
+        from .._capture import input_provenance, model_record
+
+        return input_provenance({"model": model_record(self.model), "shocks": list(self.shocks)},
+                                {"type": "first-order perturbation", "solver": "generalised Schur (QZ), or iteration from a nearby solution "
+                                 "(checked); Blanchard-Kahn conditions checked", "stable roots": self.n_stable,
+                                 "regimes": len(self.regimes) or None}, wraps="pymetrix.LinearModel.solve")
+
     @property
     def shocks(self) -> tuple[str, ...]:
         return self.model.shocks
@@ -486,7 +512,10 @@ class LinearSolution:
         time-varying rules with their constants a part of their own, ``"regimes"`` (see ``pymetrix.models.decompose``)."""
         from .decompose import decompose
 
-        return decompose(self, levels.frame if hasattr(levels, "frame") else levels, start, regimes)
+        from .decompose import with_provenance
+
+        frame = levels.frame if hasattr(levels, "frame") else levels
+        return with_provenance(decompose(self, frame, start, regimes), self.provenance, start=start, regimes=bool(regimes) or None)
 
     def fevd(self, periods: int = 20, shock_sd: Mapping[str, float] | None = None, shock_corr: Mapping[Any, float] | None = None) -> Any:
         """The share of each variable's h-step forecast-error variance due to each shock (an ``FEVD``); with correlated

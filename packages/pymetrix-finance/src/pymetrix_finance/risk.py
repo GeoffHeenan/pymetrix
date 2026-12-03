@@ -211,6 +211,7 @@ class RiskForecast:
     method: str
     window: int
     frame: pd.DataFrame = field(repr=False)  # return, var, es, violation; by period
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"  # its badges and next steps belong to the Finance workspace (extension API 1.1)
 
@@ -333,4 +334,13 @@ with plugin_context(PLUGIN):
         ret = values[first:]
         frame = pd.DataFrame({"return": ret, "var": out_var, "es": out_es, "violation": ret < -out_var}, index=index)
         label = method if dist == "normal" and not asymmetric else f"{method} ({'GJR, ' if asymmetric else ''}{dist} errors)"
-        return RiskForecast(series, float(level), label, int(window), frame)
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "value at risk", "series": series, "level": float(level), "method": method, "window": int(window),
+                                     "refit": int(refit), "start": None if start is None else str(start), "dist": dist,
+                                     "asymmetric": bool(asymmetric)}, data, [series], r.index,
+                                    {"type": f"one-period-ahead VaR and ES, {label}", "window": int(window),
+                                     "refit": int(refit) if method in ("t", "garch", "fhs") else None,
+                                     "forecasts": f"{index[0]} to {index[-1]}" if len(index) else None},
+                                    wraps="pymetrix_finance.value_at_risk")
+        return RiskForecast(series, float(level), label, int(window), frame, prov)

@@ -147,6 +147,7 @@ class CointegratingRegression:
     lags: int | None = None
     r2: float = 0.0
     bandwidth_rule: str = "newey-west"
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -209,7 +210,26 @@ def cointegrating_regression(data: Dataset, outcome: str, regressors: Sequence[s
     last) and ``where`` (a condition on the rows, e.g. ``"year >= 1990"``). ``bandwidth_rule`` is "newey-west" (Newey and
     West 1994, as arch 9.0 and R's sandwich), the only rule; "legacy" (pymetrix 0.1.0a18's) was removed after 0.1.0a20
     and raises a SpecificationError that says so. See ``long_run_covariance``."""
+    from dataclasses import replace
+
+    from ._capture import fit_provenance
+
     regressors = [regressors] if isinstance(regressors, str) else list(regressors)
+    out = _cointegrating_regression(data, outcome, regressors, method, trend, bandwidth, leads, lags, span, where, bandwidth_rule)
+    chosen = {"bandwidth": float(out.bandwidth)} if bandwidth is None else {}
+    if method == "dols" and (leads is None or lags is None):
+        chosen.update(leads=out.leads, lags=out.lags)
+    prov = fit_provenance({"type": "cointegrating regression", "outcome": outcome, "regressors": regressors, "method": method, "trend": trend,
+                           "bandwidth": bandwidth, "leads": leads, "lags": lags}, data, [outcome, *regressors], out.resid.index,
+                          {"type": {"fmols": "fully modified OLS (Phillips and Hansen 1990)", "ccr": "canonical cointegrating regression (Park 1992)",
+                                    "dols": "dynamic OLS (Stock and Watson 1993)"}[method], "trend": trend,
+                           "long-run variance": f"Bartlett kernel, {bandwidth_rule} bandwidth" if bandwidth is None else "Bartlett kernel, bandwidth given"},
+                          span=span, where=where, resolved=chosen or None, wraps="pymetrix.cointegrating_regression")
+    return replace(out, provenance=prov)
+
+
+def _cointegrating_regression(data: Dataset, outcome: str, regressors: list[str], method: str, trend: str, bandwidth: float | None,
+                              leads: int | None, lags: int | None, span: Any, where: str | None, bandwidth_rule: str) -> CointegratingRegression:
     _check_rule(bandwidth_rule)
     if method not in ("fmols", "ccr", "dols"):
         raise SpecificationError("method is 'fmols', 'ccr' or 'dols'")

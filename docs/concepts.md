@@ -163,10 +163,13 @@ for any number shown anywhere: *could a script get the same number without readi
   `Backtest.scores` behind `accuracy`.
 - **Exports** go through views and `Report`; no result needs its own `to_excel` or `to_markdown`.
 
-Result types with provenance today: fitted equations, systems, VARs and VECMs, state-space fits,
-ARDL, Markov switching, MIDAS and model solutions. Not yet: temporal disaggregation, quantile
-processes, rolling fits, local projections, impulse responses and decompositions, linearised
-solutions and state-space systems, backtests and test results.
+Result types with provenance today: every estimate (fitted equations, systems, VARs and VECMs, state-space fits,
+ARDL, Markov switching, MIDAS, the nonparametric, spectral, panel time-series, count, spatial and simulation
+estimators, the finance plugin's), every test on data, backtests, rolling fits and quantile processes, the results
+derived from an estimate (decompositions, identifications, bands, intervals, news), and the results of a model alone
+(solutions and steady states, moments, OccBin paths, optimal policy, sweeps: the model's equations, parameter values
+and method, without a sample). Not yet: impulse responses and variance decompositions without bands, state-space
+systems (a specification), and `Results`, a collection whose members each have their own.
 
 ## Notation
 

@@ -42,6 +42,18 @@ if TYPE_CHECKING:
 __all__ = ["PanelMeanGroup", "PooledMeanGroup", "cce", "mean_group", "pooled_mean_group"]
 
 
+def _panel_provenance(data: Dataset, names: Sequence[str], spec: dict[str, Any], method: dict[str, Any], wraps: str, presample: int = 0,
+                      converged: bool | None = None) -> Any:
+    """The provenance of a panel estimate from the rows where every one of ``names`` is observed (the first ``presample``
+    of each unit used only for lags and differences)."""
+    from ._capture import fit_provenance
+
+    complete = data.frame[list(names)].dropna()
+    pos = complete.groupby(level=data.entity_axes[0].name, sort=False).cumcount().to_numpy()
+    return fit_provenance(spec, data, names, complete.index[pos >= presample], method, presample=complete.index[pos < presample],
+                          converged=converged, wraps=wraps)
+
+
 def _units(data: Dataset, names: Sequence[str]) -> list[tuple[Any, pd.DataFrame]]:
     if data.kind != "panel" or data.time_axis is None or not data.entity_axes:
         raise SpecificationError("these estimators need a panel of units observed over time")
@@ -64,6 +76,7 @@ class PanelMeanGroup:
     cov: np.ndarray = field(repr=False)
     units: pd.DataFrame = field(repr=False)  # each unit's coefficients (mean group and CCEMG)
     nobs: int = 0
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -118,7 +131,10 @@ def mean_group(data: Dataset, outcome: str, regressors: Sequence[str], trend: bo
     names = ("const", *(["trend"] if trend else []), *regressors)
     B = np.array(rows)
     mean, cov = _mg_summary(B)
-    return PanelMeanGroup("mg", outcome, names, mean, cov, pd.DataFrame(B, index=index, columns=list(names)), n)
+    prov = _panel_provenance(data, [outcome, *regressors], {"type": "mean group", "outcome": outcome, "regressors": regressors, "trend": trend},
+                             {"type": "mean group (Pesaran and Smith 1995)", "units": "least squares unit by unit", "trend": trend},
+                             "pymetrix.mean_group")
+    return PanelMeanGroup("mg", outcome, names, mean, cov, pd.DataFrame(B, index=index, columns=list(names)), n, prov)
 
 
 @renamed_arguments(y="outcome", x="regressors")
@@ -145,7 +161,8 @@ def cce(data: Dataset, outcome: str, regressors: Sequence[str], pooled: bool = F
             n += len(g)
         B = np.array(rows)
         mean, cov = _mg_summary(B)
-        return PanelMeanGroup("ccemg", outcome, tuple(regressors), mean, cov, pd.DataFrame(B, index=index, columns=regressors), n)
+        return PanelMeanGroup("ccemg", outcome, tuple(regressors), mean, cov, pd.DataFrame(B, index=index, columns=regressors), n,
+                              _cce_provenance(data, outcome, regressors, pooled))
     # pooled: sum of X_i' M X_i and X_i' M y_i, M annihilating the averages
     XMX, XMy, parts, n = np.zeros((k, k)), np.zeros(k), [], 0
     for u, g in groups:
@@ -170,7 +187,14 @@ def cce(data: Dataset, outcome: str, regressors: Sequence[str], pooled: bool = F
     R /= N - 1
     psi_inv = np.linalg.inv(psi)
     cov = psi_inv @ R @ psi_inv / N  # the T's of Psi and R cancel
-    return PanelMeanGroup("ccep", outcome, tuple(regressors), b, cov, pd.DataFrame(bi, index=[u for u, _ in groups], columns=regressors), n)
+    return PanelMeanGroup("ccep", outcome, tuple(regressors), b, cov, pd.DataFrame(bi, index=[u for u, _ in groups], columns=regressors), n,
+                          _cce_provenance(data, outcome, regressors, pooled))
+
+
+def _cce_provenance(data: Dataset, outcome: str, regressors: list[str], pooled: bool) -> Any:
+    return _panel_provenance(data, [outcome, *regressors], {"type": "common correlated effects", "outcome": outcome, "regressors": regressors,
+                             "pooled": bool(pooled)}, {"type": f"common correlated effects (Pesaran 2006), {'pooled' if pooled else 'mean group'}",
+                                                       "averages": "cross-section averages of the outcome and regressors"}, "pymetrix.cce")
 
 
 # pooled mean group
@@ -230,6 +254,7 @@ class PooledMeanGroup:
     loglike: float = 0.0
     lags: int = 1
     nobs: int = 0
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -293,7 +318,8 @@ def pooled_mean_group(data: Dataset, outcome: str, regressors: Sequence[str], la
     start = np.median(own, axis=0)
     f = lambda th: -_concentrated(th, units)[0]  # noqa: E731
     found = optimize.minimize(f, start, method="BFGS", options={"gtol": 1e-9})
-    theta = optimize.minimize(f, found.x, method="Nelder-Mead", options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000}).x
+    polished = optimize.minimize(f, found.x, method="Nelder-Mead", options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000})
+    theta = polished.x
     h = 1e-4 * np.maximum(np.abs(theta), 0.1)
     H = np.empty((k, k))
     for i in range(k):
@@ -307,9 +333,13 @@ def pooled_mean_group(data: Dataset, outcome: str, regressors: Sequence[str], la
     names = ["const"] + [f"d{outcome}[-{j}]" for j in range(1, lags)] + [f"d{v}" + (f"[-{j}]" if j else "") for j in range(lags) for v in regressors]
     index = [d.u for d in units]
     mg, mg_cov = _mg_summary(own)
+    prov = _panel_provenance(data, [outcome, *regressors], {"type": "pooled mean group", "outcome": outcome, "regressors": regressors,
+                             "lags": lags}, {"type": "pooled mean group (Pesaran, Shin and Smith 1999)", "form": f"ARDL({lags}, {lags}) in error-correction form",
+                                             "estimation": "concentrated maximum likelihood (BFGS, then Nelder-Mead)"},
+                             "pymetrix.pooled_mean_group", presample=lags + 1, converged=bool(polished.success))
     return PooledMeanGroup(outcome, tuple(regressors), theta, cov, pd.Series(C[:, 0], index=index, name="phi"),
                            pd.DataFrame(C[:, 1:], index=index, columns=names), mg, mg_cov, float(ll), lags,
-                           int(sum(len(d.dy) for d in units)))
+                           int(sum(len(d.dy) for d in units)), prov)
 
 
 renamed_call("pymetrix:mean_group", 1, y="outcome", x="regressors")

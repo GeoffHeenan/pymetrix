@@ -395,9 +395,12 @@ an audit of the nowcasting workflow against central-bank practice):
 
 ## Forecasting and evaluation
 
-- **Forecast rounds** carry their own record (data end, judgement, notes, conditions) but not the model's
-  provenance: a report built only from a round has no provenance appendix. Add the fitted model
-  to the report as well (Lab 3 does).
+- **Forecast rounds** carry their own record (data end, judgement, notes, conditions) and a provenance: the
+  forecast's own when it has one (a model `Solution`'s), otherwise the data the forecast started from (vintages, the
+  rows up to the data end, a fingerprint). A VAR's or an equation's forecast is a dataset without the model's
+  provenance, so a report built only from its round has the data's appendix, not the estimation's (sample, method):
+  add the fitted model to the report as well (Lab 3 does). A round read back from a `ForecastStore` records only
+  the store's record (where it was kept, when it was made, the data end).
 - **Forecasting** (chapter by chapter in the [forecasting course pack](../examples/forecasting/README.md)) follows
   Elliott and Timmermann's chapters on evaluation, combination, model averaging, asymmetric losses, binary forecasts,
   exponential smoothing and conditional forecasts, with these limits:
@@ -703,8 +706,15 @@ an audit of the nowcasting workflow against central-bank practice):
   one window holds every row); a recursive fit's is its last window's. Bands made from an estimate (bootstrapped
   impulse responses and variance decompositions, generalised impulse responses, proxy SVARs, panel VAR historical
   decompositions, nowcast densities and quantile nowcasts) carry the estimate's provenance with the band's method;
-  a VAR's responses and decompositions without bands, and results computed from a model alone (a DSGE model's
-  responses, OccBin paths, sweeps, optimal policy), have none: they depend on the model, not on data.
+  so do historical and shock decompositions (with or without bands), structural and heteroskedasticity
+  identifications, conformal intervals, SHAP values, nowcast news, specification grids and duration curves. Results
+  computed from a model alone (solutions and steady states, moments, OccBin paths, optimal policy and simple rules,
+  sweeps, calibration, stability mapping, identification without data) record the model's equations and parameter
+  values and the method, with no sample or fingerprint; a solution's and a steady state's is worked out when first
+  asked for, not stored, since they are made at every trial value of an estimation. Results from numbers given
+  directly (an option's value, a CDS curve, minimum distance) record those numbers the same way. Impulse responses
+  and variance decompositions without bands still have none, and a collection of results (`Results`) has none of its
+  own (each member has its own).
 - **Saving a single result** (`save_result`, File → Save result…) keeps its views, summary and provenance, not the
   live object: a saved result cannot be forecast from or estimated again (its project can). Its call is kept only for a
   result a session step made (a dialog, or typed code recorded as calls): a result made in a plain script, or by

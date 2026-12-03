@@ -198,7 +198,7 @@ def test_optimal_control_of_a_backward_looking_model(frbus):
     script = s.script()
     assert "oc = optimal_control(Model([frbus]), data, ('2026Q2', '2027Q4'), ['rff'], {'zdivgr': 1.0, 'delrff': 1.0}" in script
     assert "Scenario(adjust=track_oc)" in script
-    assert [t for t, _ in view_sections(s["oc"])] == ["Summary", "Moves", "Paths", "Gradient"]
+    assert [t for t, _ in view_sections(s["oc"])] == ["Summary", "Moves", "Paths", "Gradient", "Provenance"]
     assert OptimalControlCommand("frbus", "2026Q2", "2027Q4", "rff", "").validate(s) == ["give the loss weights, e.g. ugap=1, pic4=1"]
     assert OptimalControlCommand("frbus", "2026Q2", "2027Q4", "rff", "zdivgr=1", desired="rff=1").validate(s) == [
         "desired values for rff, which are not in the loss"]

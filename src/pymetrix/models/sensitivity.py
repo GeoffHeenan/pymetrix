@@ -114,6 +114,7 @@ class StabilityMapping:
     priors: Mapping[str, Any] = field(default_factory=dict)
     seed: Any = None
     pvalue_ks: float = 0.001
+    provenance: Any = field(default=None, repr=False)  # the model, the priors, the draws and their seed (pymetrix.metadata.Provenance)
 
     @property
     def outcome(self) -> pd.Series:
@@ -235,4 +236,10 @@ def stability_mapping(source: Any, draws: int = 2000, seed: int | None = 0, prio
     outcomes = [classify(model, dict(zip(names, row)), shocks, guess) for row in values]
     frame = pd.DataFrame(values, columns=names)
     frame["outcome"] = outcomes
-    return StabilityMapping(tuple(names), frame, {n: chosen[n] for n in names}, seed, float(pvalue_ks))
+    from .._capture import input_provenance, model_record
+
+    prov = input_provenance({"model": model_record(model), "params": list(names), "priors": {n: repr(chosen[n]) for n in names},
+                             "draws": int(draws)},
+                            {"type": "prior stability mapping (Ratto 2008)", "draws": int(draws), "test": "Smirnov, determinate against the others",
+                             "pvalue_ks": float(pvalue_ks)}, seed=None if seed is None else int(seed), wraps="pymetrix.stability_mapping")
+    return StabilityMapping(tuple(names), frame, {n: chosen[n] for n in names}, seed, float(pvalue_ks), prov)

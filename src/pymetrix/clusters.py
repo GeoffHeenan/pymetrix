@@ -30,7 +30,7 @@ to another cluster.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -242,6 +242,7 @@ class KMeansChoice:
 
     table_frame: pd.DataFrame
     fits: dict[int, KMeansClusters]
+    provenance: Any = field(default=None, repr=False)  # the fits' data and sample, with the choice of k under its method (pymetrix.metadata.Provenance)
 
     @property
     def best(self) -> int:
@@ -403,4 +404,11 @@ def kmeans_k(data: Any, series: Sequence[str], k: Sequence[int] = (2, 3, 4, 5, 6
     frame = pd.DataFrame({"within SS": [fits[j].inertia for j in ks], "silhouette": [fits[j].mean_silhouette for j in ks]},
                          index=pd.Index(ks, name="k"))
     frame.insert(1, "fall in within SS", frame["within SS"].shift(1) - frame["within SS"])
-    return KMeansChoice(frame, fits)
+    from dataclasses import replace
+
+    from ._capture import derived_provenance
+
+    prov = derived_provenance(fits[ks[0]].provenance, type="k-means for each k", k=ks, choice="the mean silhouette (and the elbow)")
+    if prov is not None:
+        prov = replace(prov, spec={**dict(prov.spec), "k": ks})
+    return KMeansChoice(frame, fits, prov)

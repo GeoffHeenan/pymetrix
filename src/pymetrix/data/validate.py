@@ -15,7 +15,7 @@ earlier than the others (a ragged edge, normal for nowcasting).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -44,6 +44,7 @@ class Validation:
     findings: tuple[Finding, ...]
     rows: int
     series: int
+    provenance: Any = field(default=None, repr=False)  # the data checked (vintages, rows, fingerprint) and the checks' settings (pymetrix.metadata.Provenance)
 
     @property
     def ok(self) -> bool:
@@ -81,6 +82,21 @@ def _periods_missing(periods: pd.PeriodIndex) -> list[str]:
 
 def _list(items: list[str], most: int = 5) -> str:
     return ", ".join(items[:most]) + (f" and {len(items) - most} more" if len(items) > most else "")
+
+
+def _provenance(data: Any, outlier: float) -> Any:
+    """The data checked: its vintages, rows and a fingerprint of its numeric series (all rows: the checks read every one)."""
+    from .._capture import fit_provenance, input_provenance
+
+    spec = {"type": "data validation", "outlier": float(outlier)}
+    method = {"type": "data checks", "checks": "duplicate rows, missing periods, numbers, infinite and missing values, constant series, "
+              f"outliers (more than {outlier:g} robust standard deviations), units, vintages, ragged edge"}
+    frame = data.frame
+    numeric = [c for c in frame.columns if pd.api.types.is_numeric_dtype(frame[c])]
+    try:
+        return fit_provenance(spec, data, numeric, frame.index, method, wraps="pymetrix.validate")
+    except Exception:  # noqa: BLE001 - data too broken to fingerprint (the findings say why): the checks alone
+        return input_provenance(spec, method, wraps="pymetrix.validate")
 
 
 def validate(data: Any, strict: bool = False, outlier: float = 6.0) -> Validation:
@@ -168,7 +184,7 @@ def validate(data: Any, strict: bool = False, outlier: float = 6.0) -> Validatio
         early = sorted(n for n, end in lengths.items() if end < latest)
         if early and len(early) < len(lengths):
             add("note", "", "ragged edge", f"{_list(early)} end before {latest} (the last period of the others)")
-    report = Validation(tuple(found), len(frame), len(data.names))
+    report = Validation(tuple(found), len(frame), len(data.names), _provenance(data, outlier))
     if strict and not report.ok:
         raise DataError("the data have errors: " + "; ".join(f"{f.series or 'dataset'}: {f.message}" for f in report.errors))
     return report

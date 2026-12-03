@@ -55,6 +55,7 @@ class AbnormalReturns:
     k: int = 1
     ranks: pd.DataFrame = field(repr=False, default=None)  # U by relative period (estimation and event) and event
     car_window: tuple[int, int] = (0, 0)
+    provenance: Any = field(default=None, repr=False)  # data, windows, rows used and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -160,6 +161,7 @@ with plugin_context(PLUGIN):
         k = 1 + len(regressors)
         model = ("market model" if market else f"factor model on {', '.join(regressors)}") if regressors else "mean return"
         AR, SAR, U, obs, labels = {}, {}, {}, [], []
+        used: list[Any] = []
         for asset, date in pairs:
             try:
                 pos = index.get_loc(pd.Period(date, index.freq))
@@ -191,9 +193,18 @@ with plugin_context(PLUGIN):
             est_rel = (index.get_indexer(est.index) - pos).tolist()
             U[label] = pd.Series(u, index=est_rel + list(rel))
             obs.append(L)
+            used += [*est.index, *evt.index]
             labels.append(label)
         ar_frame, sar_frame = pd.DataFrame(AR), pd.DataFrame(SAR)
         ar_frame.index.name = sar_frame.index.name = "period"
         if ar_frame.isna().any().any():
             raise SpecificationError("some events have missing returns in the event window")
-        return AbnormalReturns(tuple(pairs), model, ar_frame, sar_frame, np.array(obs, float), k, pd.DataFrame(U).sort_index(), (c0, c1))
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "event study", "events": [[a, str(d)] for a, d in pairs], "market": market,
+                                     "factors": list(factors or []), "estimation": [e0, e1], "window": [w0, w1], "car_window": [c0, c1]},
+                                    data, needed, index[index.isin(used)],
+                                    {"type": "event study (MacKinlay 1997)", "normal returns": model,
+                                     "estimation": "least squares over each event's estimation window"},
+                                    wraps="pymetrix_finance.event_study")
+        return AbnormalReturns(tuple(pairs), model, ar_frame, sar_frame, np.array(obs, float), k, pd.DataFrame(U).sort_index(), (c0, c1), prov)

@@ -20,8 +20,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-__all__ = ["capture", "data_fingerprint", "effective_sample", "fingerprint", "provenance_for", "records_warnings", "with_effective_sample"]
+__all__ = ["capture", "data_fingerprint", "effective_sample", "fingerprint", "input_provenance", "provenance_for", "records_warnings",
+           "with_effective_sample"]
 
+NO_DATA = "none (no data)"  # a provenance's sample_source when the result was made without a dataset (input_provenance)
 _ABOUT_LIBRARIES = (DeprecationWarning, PendingDeprecationWarning, FutureWarning)
 
 
@@ -112,6 +114,58 @@ def fit_provenance(spec: Any, data: Any, names: Any, index: Any, method: Any, *,
     if index is None:
         return prov
     return with_effective_sample(prov, data, index, span=span, where=where, variables=names, presample=presample)
+
+
+def input_provenance(spec: Any, method: Any, *, wraps: str = "", seed: int | None = None, converged: bool | None = None,
+                     resolved: Any = None, caught: Any = (), base: Any = None) -> Any:
+    """Provenance for a result made without a dataset: from numbers given directly (an option's inputs, CDS spreads) or
+    from a model alone (its solution, moments, optimal policy). ``spec`` records the inputs (a model's parameter values),
+    ``method`` how the result was computed; no data vintages, sample or fingerprint. With ``base`` (the provenance of
+    the estimate the model or inputs came from), that provenance with ``method``'s entries added instead."""
+    from ._serial import to_jsonable
+    from ._version import __version__
+    from .adapters.native import backend_record
+    from .metadata import Provenance
+
+    if base is not None:
+        out = derived_provenance(base, **dict(method))
+        return out if seed is None else replace_seed(out, seed)
+    try:
+        spec_record = to_jsonable(spec)
+    except Exception:  # noqa: BLE001 - a spec the codec cannot write is named instead
+        spec_record = {"type": type(spec).__name__}
+    return Provenance(data_vintages={}, spec=spec_record, method=dict(method), sample=None, nobs=0, dropped=0, seed=seed,
+                      package_version=__version__, warnings=tuple(caught), converged=converged,
+                      resolved=dict(resolved) if resolved else None, backend=backend_record(wraps or f"pymetrix.{type(spec).__name__}"),
+                      sample_source=NO_DATA)
+
+
+def replace_seed(prov: Any, seed: int | None) -> Any:
+    """``prov`` with the ``seed`` of the draws a derived result made (and the generator in use now)."""
+    from dataclasses import replace
+
+    return replace(prov, seed=seed, random_generator=None) if prov is not None and seed is not None else prov
+
+
+def model_record(model: Any) -> dict[str, Any]:
+    """What a result made from a model alone records of it: its equations' names and its parameters' values."""
+    out: dict[str, Any] = {}
+    target = getattr(model, "steady", None)
+    target = getattr(target, "model", None) if target is not None and not hasattr(model, "model_equations") else model
+    eqs = getattr(target, "model_equations", None)
+    if eqs is not None:
+        try:
+            out["equations"] = [e.name for e in eqs]
+        except Exception:  # noqa: BLE001 - a model without named equations
+            pass
+    try:
+        params = target.parameters if target is not None else None
+        values = {n: float(v) for n, v in params.values().items()} if params is not None else {}
+        if values:
+            out["parameters"] = values
+    except Exception:  # noqa: BLE001 - parameters that are not numbers
+        pass
+    return out
 
 
 def names_in(data: Any, *texts: Any) -> list[str]:

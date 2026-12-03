@@ -118,6 +118,7 @@ class OptionValuation:
     price: float
     values: dict[str, float]  # the Greeks
     method: str
+    provenance: Any = field(default=None, repr=False)  # the inputs given and the method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -152,6 +153,7 @@ class VolatilitySmile:
 
     frame: pd.DataFrame = field(repr=False)  # strike, expiry, kind, price, implied vol, moneyness
     spot: Any = None
+    provenance: Any = field(default=None, repr=False)  # data, quotes used and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -222,11 +224,18 @@ with plugin_context(PLUGIN):
             raise SpecificationError("spot, strike, expiry and volatility must be positive")
         S, K, T, r, s, q = map(float, (spot, strike, expiry, rate, vol, dividend))
         inputs = {"spot": S, "strike": K, "expiry": T, "rate": r, "dividend": q, "vol": s}
+        from pymetrix.metadata import Provenance
+
+        how = f"a {int(steps)}-step binomial tree" if american else "Black-Scholes-Merton"
+        prov = Provenance.from_inputs({**inputs, "kind": kind, "american": bool(american), **({"steps": int(steps)} if american else {})},
+                                      {"type": f"{'American' if american else 'European'} {kind} option", "pricing": how,
+                                       "greeks": "from the tree's nodes, vega and rho by central differences" if american else "closed form"},
+                                      wraps="pymetrix_finance.option_price")
         if american:
             price, values = _tree_greeks(S, K, T, r, s, q, kind, int(steps))
-            return OptionValuation(kind, True, inputs, price, values, f"a {int(steps)}-step binomial tree")
+            return OptionValuation(kind, True, inputs, price, values, how, prov)
         return OptionValuation(kind, False, inputs, float(black_scholes(S, K, T, r, s, q, kind)), greeks(S, K, T, r, s, q, kind),
-                               "Black-Scholes-Merton")
+                               how, prov)
 
     @api("finance:implied_volatility")
     def implied_volatility(data: Dataset, price: str, strike: str, expiry: str, spot: Any, rate: Any = 0.0,
@@ -248,4 +257,11 @@ with plugin_context(PLUGIN):
               for i in range(n)]
         frame = pd.DataFrame({"strike": K, "expiry": T, "kind": kinds, "price": P, "implied vol": iv, "moneyness": K / S},
                              index=data.frame.index)
-        return VolatilitySmile(frame, spot)
+        from pymetrix.metadata import Provenance
+
+        names = [v for v in (price, strike, expiry, spot, rate, dividend, kind) if isinstance(v, str) and v in data.names]
+        prov = Provenance.from_data({"type": "implied volatility", "price": price, "strike": strike, "expiry": expiry, "spot": spot,
+                                     "rate": rate, "dividend": dividend, "kind": kind}, data, names, data.frame.index,
+                                    {"type": "Black-Scholes implied volatility of each quote", "solver": "root search on the price"},
+                                    wraps="pymetrix_finance.implied_volatility")
+        return VolatilitySmile(frame, spot, prov)

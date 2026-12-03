@@ -272,6 +272,16 @@ class Provenance:
                               resolved=resolved, wraps=wraps)
 
     @classmethod
+    def from_inputs(cls, spec: Any, method: Mapping[str, Any], *, seed: int | None = None, converged: bool | None = None,
+                    resolved: Any = None, wraps: str = "") -> Provenance:
+        """The provenance of a result computed from numbers given directly rather than a dataset (an option's spot,
+        strike and volatility; CDS spreads): ``spec`` records the inputs, ``method`` how the result was computed. No
+        data vintages, sample or fingerprint. For plugins' results, as ``from_data`` for those made from data."""
+        from ._capture import input_provenance
+
+        return input_provenance(spec, method, seed=seed, converged=converged, resolved=resolved, wraps=wraps)
+
+    @classmethod
     def _saved_fields(cls, fields: dict[str, Any]) -> dict[str, Any]:
         """A provenance saved before a field existed, as it was then: a seeded result saved before the random
         generator was recorded was drawn with PCG64 (the only generator then); one saved before the commit was

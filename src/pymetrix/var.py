@@ -890,9 +890,18 @@ class FittedVAR:
         test of any over-identifying restrictions (see ``pymetrix.structural``)."""
         from .structural import estimate_ab
 
+        from dataclasses import replace
+
+        from ._capture import derived_provenance, replace_seed
+        from ._serial import to_jsonable
+
         if not isinstance(self.identification, AB):
             raise SpecificationError("identify the VAR by A-B restrictions first: var.identify(AB(A=..., B=...))")
-        return estimate_ab(self.identification, self.estimate.sigma, self.coefs, self.provenance.nobs, self.variables)
+        out = estimate_ab(self.identification, self.estimate.sigma, self.coefs, self.provenance.nobs, self.variables)
+        prov = derived_provenance(self.provenance, identification={"type": "A-B model by maximum likelihood (Amisano and Giannini 1997)",
+                                  "restrictions": to_jsonable(self.identification), "starts": self.identification.starts,
+                                  "converged": out.converged})
+        return replace(out, provenance=replace_seed(replace(prov, converged=out.converged), self.identification.seed) if prov is not None else None)
 
     @property
     def shocks(self) -> list[str]:
@@ -1307,9 +1316,11 @@ class FittedVAR:
         if P.shape != (K, K):
             raise SpecificationError(f"a historical decomposition needs as many shocks as variables ({K}); the identification gives {P.shape[1]}")
         U, baseline = self._hd_parts(A, Bd)  # at the coefficients used (a BVAR's posterior mean)
+        from .models.decompose import with_provenance
+
         result = _historical(A, P, U, a.Y, baseline, a.index, self.variables, self.shocks, _scheme_label(self.identification))
         if not draws and bootstrap is None:
-            return result
+            return with_provenance(result, self.provenance, identification=_scheme_label(self.identification))
         if not 0 < alpha < 1:
             raise SpecificationError(f"coverage is between 0 and 1, e.g. 0.95; got {complement(alpha):g}")
         report, how = None, "percentile"
@@ -1339,7 +1350,8 @@ class FittedVAR:
 
         out = replace(result, lower=frames(lower), median=frames(median), upper=frames(upper), coverage=1 - alpha,
                       band_source=f"{len(contributions)} {source}")
-        return out if report is None else replace(out, bootstrap=replace(report, coverage=1 - alpha))
+        out = out if report is None else replace(out, bootstrap=replace(report, coverage=1 - alpha))
+        return with_provenance(out, self.provenance, int(seed), identification=_scheme_label(self.identification), draws=int(draws))
 
     def _hd_parts(self, A: np.ndarray, Bd: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The residuals and the baseline (the path with no shocks) of the data under coefficients (A, Bd)."""

@@ -339,8 +339,10 @@ def proxy_historical(psvar: ProxySVAR, draws: int = 0, alpha: float = 0.05, seed
     result = _decomposition(c, a.Y, baseline, e[:, None], a.index, variables, parts, [shock],
                             f"Historical decomposition (proxy SVAR, {psvar.instrument})",
                             "relative to the baseline: deterministic terms and initial conditions")
+    from .models.decompose import with_provenance
+
     if not draws:
-        return result
+        return with_provenance(result, getattr(psvar, "provenance", None))
     _check_alpha(alpha)
     if psvar.z is None:
         raise SpecificationError("this proxy SVAR was made before it kept its proxy for the bootstrap: run proxy_svar again")
@@ -349,5 +351,6 @@ def proxy_historical(psvar: ProxySVAR, draws: int = 0, alpha: float = 0.05, seed
     if not samples:
         raise SpecificationError("no bootstrap draw identified the shock: the proxy is too weak for bands")
     lower, median, upper = _bands(np.stack(samples), alpha, a.index, variables, parts)
-    return replace(result, lower=lower, median=median, upper=upper, coverage=1 - alpha,
-                   band_source=f"{len(samples)} moving-block bootstrap draws (Jentsch and Lunsford)")
+    return with_provenance(replace(result, lower=lower, median=median, upper=upper, coverage=1 - alpha,
+                                   band_source=f"{len(samples)} moving-block bootstrap draws (Jentsch and Lunsford)"),
+                           getattr(psvar, "provenance", None), int(seed), draws=int(draws))

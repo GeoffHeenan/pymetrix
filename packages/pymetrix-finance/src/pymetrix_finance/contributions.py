@@ -71,6 +71,7 @@ class RiskContributions:
     es: float
     parts: dict[str, np.ndarray] = field(repr=False)
     source: str = "sample"
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -125,7 +126,8 @@ with plugin_context(PLUGIN):
             raise SpecificationError("level is the confidence, from 0.5 to below 1: 0.99 for 99% VaR")
         if method not in ("normal", "historical"):
             raise SpecificationError("method is 'normal' or 'historical'")
-        R = data.frame[assets].dropna().to_numpy(float)
+        rows = data.frame[assets].dropna()
+        R = rows.to_numpy(float)
         p = 1 - level
         source = "sample"
         if method == "historical":
@@ -150,4 +152,10 @@ with plugin_context(PLUGIN):
                 raise SpecificationError(f"the covariance must be {len(assets)} x {len(assets)}")
             var, es = normal(float(w @ mu), float(np.sqrt(w @ S @ w)), p)
             parts = normal_contributions(w, mu, S, p)
-        return RiskContributions(tuple(assets), w, float(level), method, float(var), float(es), parts, source)
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "risk contributions", "assets": assets, "weights": w.tolist(), "level": float(level),
+                                     "method": method}, data, assets, rows.index,
+                                    {"type": f"marginal and component VaR and ES, {method}", "covariance": source if method == "normal" else None},
+                                    wraps="pymetrix_finance.risk_contributions")
+        return RiskContributions(tuple(assets), w, float(level), method, float(var), float(es), parts, source, prov)

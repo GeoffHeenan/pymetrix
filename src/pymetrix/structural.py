@@ -232,6 +232,7 @@ class StructuralEstimate:
     df: int = 0
     nobs: int = 0
     converged: bool = True
+    provenance: Any = field(default=None, repr=False)  # the VAR's, with the A-B estimation under its method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 

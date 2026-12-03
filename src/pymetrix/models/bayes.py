@@ -1019,6 +1019,7 @@ class Identification:
     lags: int
     pairwise: np.ndarray | None = None  # |cosine| of each column with its closest one's (1 = the same effect)
     elasticity: bool = False  # sensitivities and collinearities from the Jacobian in elasticities
+    provenance: Any = field(default=None, repr=False)  # the estimate's (or the model's), with the test under its method (pymetrix.metadata.Provenance)
 
     @property
     def identified(self) -> bool:

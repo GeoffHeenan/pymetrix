@@ -100,4 +100,4 @@ def test_moments_are_public_and_match_an_ar1():
 def test_existing_fields_come_first_unchanged():
     names = [f.name for f in dataclasses.fields(Identification)]
     assert names[:9] == ["names", "at", "jacobian", "rank", "singular_values", "sensitivity", "collinearity", "closest", "lags"]
-    assert names[9:] == ["pairwise", "elasticity"]
+    assert names[9:] == ["pairwise", "elasticity", "provenance"]

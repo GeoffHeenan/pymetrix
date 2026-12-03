@@ -81,6 +81,7 @@ class ConformalIntervals:
     gamma: float | None = None
     window: int | None = None
     overlap: int = 0  # periods of the span inside the fit's sample (no guarantee there)
+    provenance: Any = field(default=None, repr=False)  # the fit's, with the intervals' method, training and calibration periods (pymetrix.metadata.Provenance)
 
     stage = "forecast"
 
@@ -244,6 +245,12 @@ def conformal(fit: Any, data: Dataset, span: tuple[Any, Any], alpha: float = 0.1
         known = np.isfinite(y_new) & np.isfinite(yhat)
         frame.loc[known, "covered"] = ((y_new >= frame["lower"].to_numpy()) & (y_new <= frame["upper"].to_numpy()))[known].astype(float)
     overlap = int(periods.isin(sample).sum())
+    from ._capture import derived_provenance
+
+    prov = derived_provenance(getattr(fit, "provenance", None), intervals={
+        "type": {"split": "split conformal", "cqr": "conformalised quantile regression", "aci": "adaptive conformal inference"}[method],
+        "alpha": float(alpha), "training": [str(train[0]), str(train[-1])], "calibration": [str(cal[0]), str(cal[-1])],
+        "span": [str(periods[0]), str(periods[-1])], **extra})
     return ConformalIntervals(frame, method, float(alpha), float(q), int(k), pd.Series(scores, index=cal, name="score"),
                               (str(train[0]), str(train[-1])), fit.equation.require_dependent(), f"{fit.equation.text}, {fit.method.label}",
-                              overlap=overlap, **extra)
+                              overlap=overlap, **extra, provenance=prov)

@@ -86,6 +86,7 @@ class Performance:
     returns: pd.DataFrame = field(repr=False)
     rf: str | None = None
     benchmark: str | None = None
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -170,4 +171,10 @@ with plugin_context(PLUGIN):
         order = [m for m in ("annual return", "annual volatility", "Sharpe ratio", "Sharpe std err", "Sortino ratio",
                              "maximum drawdown", "Calmar ratio", "hit rate", "skewness", "excess kurtosis", "alpha (annual)",
                              "beta", "tracking error", "information ratio", "periods") if m in values.index]
-        return Performance(tuple(series), kind, q, values.loc[order], frame[series], rf, benchmark)
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "performance", "series": series, "rf": rf, "benchmark": benchmark, "kind": kind,
+                                     "periods_per_year": periods_per_year}, data, needed, frame.index,
+                                    {"type": "performance measures", "returns": kind, "periods per year": q},
+                                    resolved=None if periods_per_year else {"periods_per_year": q}, wraps="pymetrix_finance.performance")
+        return Performance(tuple(series), kind, q, values.loc[order], frame[series], rf, benchmark, prov)

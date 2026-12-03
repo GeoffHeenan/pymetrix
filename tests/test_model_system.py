@@ -113,7 +113,7 @@ def test_the_check_dialog_views_and_project(lab2, data, tmp_path):
     check_project(s, CheckModel("cons, inv, identity", start="2015Q1", end="2024Q4"), tmp_path)
     assert "model_check = Model([cons, inv, identity]).check(data, span=('2015Q1', '2024Q4'))" in s.script()
     assert s["model_check"].ok
-    assert [t for t, _ in view_sections(s["model_check"])] == ["Checks", "Equations", "Variables", "Parameters"]
+    assert [t for t, _ in view_sections(s["model_check"])] == ["Checks", "Equations", "Variables", "Parameters", "Provenance"]
     assert [t for t, _ in view_sections(lab2[0].compile())] == ["Equations", "Variables", "Parameters", "Incidence"]
 
 

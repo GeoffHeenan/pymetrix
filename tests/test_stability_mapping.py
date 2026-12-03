@@ -142,7 +142,7 @@ def test_views_and_refusals():
 
     st = stability_mapping(read_mod(NK), draws=200, seed=1)
     titles = [t for t, _ in sections(st)]
-    assert titles[:3] == ["Summary", "Smirnov tests", "Graph"] and "Against indeterminate" in titles and titles[-1] == "Draws"
+    assert titles[:3] == ["Summary", "Smirnov tests", "Graph"] and "Against indeterminate" in titles and titles[-2:] == ["Draws", "Provenance"]
     fig = st.plot()
     assert len(fig.panels) == 2 and [layer.label for layer in fig.panels[0].layers] == ["determinate", "not determinate"]
     assert list(st.counts.index) == list(OUTCOMES) and int(st.counts.sum()) == 200

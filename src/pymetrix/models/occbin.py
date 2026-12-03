@@ -156,6 +156,7 @@ class OccBinPath:
     iterations: int
     anticipated: bool = False
     steady: Mapping[str, float] = field(default_factory=dict)
+    provenance: Any = field(default=None, repr=False)  # the model, the shocks and the method (pymetrix.metadata.Provenance)
 
     def summary(self) -> Table:
         rows = []
@@ -517,9 +518,18 @@ def occbin(obj: Any, shocks: Mapping[str, Any], periods: int = 40, anticipated: 
     levels = dev + pd.Series({v: steady[v] for v in observed})
     linear = pd.DataFrame(np.array(linear_rows)[:, keep], index=idx, columns=observed) + pd.Series({v: steady[v] for v in observed})
     binding = pw.binding(np.vstack([x0, deviations]), E)
+    from .._capture import input_provenance, model_record
+
+    prov = input_provenance({"model": model_record(model), "shocks": {n: [float(v) for v in E[:, j]] for j, n in enumerate(names) if np.any(E[:, j])},
+                             "periods": int(periods), "anticipated": bool(anticipated), "initial": dict(initial or {}) or None,
+                             "regimes": str(regimes) if regimes else None},
+                            {"type": "piecewise-linear solution (OccBin; Guerrieri and Iacoviello 2015)",
+                             "constraints": [c.label for c in constraints], "horizon": int(horizon or max(4 * periods, 100)),
+                             "iterations": int(iterations), "max_iter": int(max_iter)}, converged=int(iterations) < int(max_iter),
+                            wraps="pymetrix.occbin")
     return OccBinPath(levels, dev, pd.DataFrame(binding, index=idx, columns=[c.label for c in constraints]), linear,
                       pd.DataFrame(E, index=idx, columns=list(names)), tuple(c.label for c in constraints), iterations, anticipated,
-                      steady)
+                      steady, prov)
 
 
 def _branches(constraints: Sequence[_Constraint | None], full: np.ndarray, steady: Mapping[str, float], index: Mapping[str, int],

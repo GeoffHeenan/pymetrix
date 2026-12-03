@@ -14,7 +14,7 @@ follows the model (the Kalman smoother's estimates do); ``residual`` shows any p
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -48,6 +48,7 @@ class Decomposition:
     coverage: float | None = None  # the bands' probability, e.g. 0.95
     band_source: str = ""  # what the draws are, e.g. "500 posterior draws"
     bootstrap: Any = None  # a BootstrapReport (pymetrix.bootstrap), for bands from a VAR's bootstrap
+    provenance: Any = field(default=None, repr=False)  # the model's, with the decomposition and its bands under its method (pymetrix.metadata.Provenance)
 
     @property
     def has_bands(self) -> bool:
@@ -122,6 +123,22 @@ class Decomposition:
 
     def _repr_html_(self) -> str:
         return self.table(next(iter(self.contributions)))._repr_html_()
+
+
+def with_provenance(result: Decomposition, base: Any, seed: int | None = None, **method: Any) -> Decomposition:
+    """``result`` with its provenance: ``base`` (the model's or estimate's) with the decomposition and its bands under
+    its method, and the bands' seed (or their bootstrap's report). None without a base."""
+    from .._capture import derived_provenance, replace_seed
+
+    band = {"source": result.band_source, "coverage": result.coverage} if result.has_bands else None
+    prov = derived_provenance(base, decomposition={"type": result.title, "measure": result.measure, **method}, band=band)
+    if prov is not None and result.bootstrap is not None:
+        from ..bootstrap import provenance_with
+
+        prov = provenance_with(prov, result.bootstrap)
+    elif band is not None:
+        prov = replace_seed(prov, seed)
+    return replace(result, provenance=prov)
 
 
 def decompose(sol: LinearSolution, levels: pd.DataFrame, start: str = "first", regimes: Any = None) -> Decomposition:

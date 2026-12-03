@@ -86,6 +86,7 @@ class MertonModel:
     horizon: float
     drift: str
     per_year: int
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -165,6 +166,7 @@ class CDSCurve:
     hazards: np.ndarray
     recovery: float
     rate: float
+    provenance: Any = field(default=None, repr=False)  # the spreads given and the method (pymetrix.metadata.Provenance)
 
     stage = "finance"
 
@@ -243,18 +245,26 @@ with plugin_context(PLUGIN):
         q = int(periods_per_year) if periods_per_year else annual_periods(frame.index)
         sv = float(np.std(np.diff(np.log(E)), ddof=1) * np.sqrt(q)) * float(np.mean(E / (E + D)))
         sv = max(sv, 1e-3)
+        converged = False
         for it in range(1, int(max_iter) + 1):
             V = np.array([_assets_from_equity(E[t], D[t], r[t], sv, horizon) for t in range(len(E))])
             new = float(np.std(np.diff(np.log(V)), ddof=1) * np.sqrt(q))
             if abs(new - sv) < tol:
-                sv = new
+                sv, converged = new, True
                 break
             sv = new
         V = np.array([_assets_from_equity(E[t], D[t], r[t], sv, horizon) for t in range(len(E))])
         mu = r if drift == "rate" else np.full(len(E), float(np.mean(np.diff(np.log(V))) * q + sv**2 / 2))
         dd = distance_to_default(V, D, sv, mu, horizon)
         out = pd.DataFrame({"equity": E, "debt": D, "assets": V, "DD": dd, "PD": norm.cdf(-dd)}, index=frame.index)
-        return MertonModel(out, sv, it, float(horizon), drift, q)
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_data({"type": "Merton model", "equity": equity, "debt": debt, "rate": rate, "horizon": float(horizon),
+                                     "drift": drift, "periods_per_year": periods_per_year}, data, names, frame.index,
+                                    {"type": "Merton model, asset volatility by the KMV iteration", "iterations": it, "tol": tol,
+                                     "max_iter": int(max_iter)}, converged=converged,
+                                    resolved=None if periods_per_year else {"periods_per_year": q}, wraps="pymetrix_finance.merton")
+        return MertonModel(out, sv, it, float(horizon), drift, q, prov)
 
     @api("finance:cds_curve")
     def cds_curve(maturities: Sequence[float], spreads: Sequence[float], recovery: float = 0.4, rate: float = 0.0) -> CDSCurve:
@@ -267,7 +277,12 @@ with plugin_context(PLUGIN):
             raise SpecificationError("maturities are whole quarters (0.25, 0.5, 1, ...)")
         if np.any(s <= 0) or not 0 <= recovery < 1:
             raise SpecificationError("spreads must be positive and the recovery from 0 to below 1")
-        return CDSCurve(m, s, bootstrap_hazards(m, s, recovery, rate), float(recovery), float(rate))
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_inputs({"maturities": m.tolist(), "spreads": s.tolist(), "recovery": float(recovery), "rate": float(rate)},
+                                      {"type": "default intensities bootstrapped from CDS spreads", "hazard": "piecewise constant",
+                                       "premium": "quarterly"}, wraps="pymetrix_finance.cds_curve")
+        return CDSCurve(m, s, bootstrap_hazards(m, s, recovery, rate), float(recovery), float(rate), prov)
 
 
 with plugin_context(PLUGIN):  # a recorded call: the Merton at a point dialog (app.py) builds it

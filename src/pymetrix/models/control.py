@@ -65,6 +65,7 @@ class OptimalControl:
     weights: Mapping[str, float] = field(default_factory=dict)
     discount: float = 1.0
     history: tuple[float, ...] = ()  # the loss at each iteration
+    provenance: Any = field(default=None, repr=False)  # the solution's (model, data, span), with the control problem under its method (pymetrix.metadata.Provenance)
 
     @property
     def gradient_norm(self) -> float:
@@ -280,4 +281,11 @@ def optimal_control(model: Any, data: Any, span: Any, instruments: Sequence[str]
     k = len(control_periods)
     frame = pd.DataFrame({v: moves[n * k:(n + 1) * k] for n, v in enumerate(instruments)}, index=control_periods)
     grad = pd.DataFrame({v: gradient[n * k:(n + 1) * k] for n, v in enumerate(instruments)}, index=control_periods)
-    return OptimalControl(solution, baseline, frame, value, history[0], grad, iterations, dict(loss), float(discount), tuple(history))
+    from .._capture import derived_provenance
+
+    prov = derived_provenance(getattr(baseline, "provenance", None), control={
+        "type": "optimal control (Gauss-Newton on the stacked solution)", "instruments": list(instruments), "loss": dict(loss),
+        "desired": {k: str(v) for k, v in (desired or {}).items()} or None, "discount": float(discount),
+        "control periods": [str(control_periods[0]), str(control_periods[-1])] if len(control_periods) else None,
+        "iterations": int(iterations), "tol": float(tol)})
+    return OptimalControl(solution, baseline, frame, value, history[0], grad, iterations, dict(loss), float(discount), tuple(history), prov)
