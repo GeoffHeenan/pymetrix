@@ -665,6 +665,7 @@ class MinimumDistance:
     cov: np.ndarray = field(repr=False)
     distance: float = 0.0
     df: int = 0
+    provenance: Any = field(default=None, repr=False)  # the reduced-form estimates given and the method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -732,4 +733,10 @@ def minimum_distance(estimates: Sequence[float], cov: Any, restriction: Any, the
     cov_theta = np.linalg.inv(H.T @ np.linalg.solve(V, H))
     d = pi - np.asarray(restriction(theta), float)
     names = tuple(names) if names is not None else tuple(f"theta{i}" for i in range(len(theta)))
-    return MinimumDistance(names, theta, cov_theta, float(d @ np.linalg.solve(V, d)), len(pi) - len(theta))
+    from .._capture import input_provenance
+
+    prov = input_provenance({"estimates": pi.tolist(), "cov": V.tolist(), "restriction": getattr(restriction, "__name__", type(restriction).__name__),
+                             "theta0": theta0.tolist(), "names": list(names)},
+                            {"type": "classical minimum distance (Chamberlain 1982)", "weight": "inverse covariance of the estimates",
+                             "solver": "least squares, then Gauss-Newton steps"}, converged=bool(found.success), wraps="pymetrix.minimum_distance")
+    return MinimumDistance(names, theta, cov_theta, float(d @ np.linalg.solve(V, d)), len(pi) - len(theta), prov)

@@ -18,7 +18,7 @@ import pandas as pd
 from scipy import optimize
 
 from ._api import api
-from .count_series import SeriesModel, _hessian, _scores, _series
+from .count_series import SeriesModel, _hessian, _scores, _series, _with_provenance
 from .errors import SpecificationError
 
 if TYPE_CHECKING:
@@ -81,6 +81,7 @@ def garch_in_mean(data: Dataset, variable: str, form: Literal["variance", "sd", 
     label = {None: "GARCH(1, 1)", "variance": "GARCH(1, 1)-in-mean (variance)", "sd": "GARCH(1, 1)-in-mean (standard deviation)",
              "log": "GARCH(1, 1)-in-mean (log variance)"}[form]
     fitted = pd.Series(r - e, index=s.index, name="conditional mean")
-    return SeriesModel(label, variable, names, theta, cov, float(np.sum(per(theta))), len(r), fitted,
-                       ("Normal errors; Bollerslev-Wooldridge (sandwich) standard errors; the recursion starts from arch's backcast.",
-                        f"Conditional volatility: mean {np.sqrt(h).mean():.4f}."))
+    return _with_provenance(SeriesModel(label, variable, names, theta, cov, float(np.sum(per(theta))), len(r), fitted,
+                                        ("Normal errors; Bollerslev-Wooldridge (sandwich) standard errors; the recursion starts from arch's backcast.",
+                                         f"Conditional volatility: mean {np.sqrt(h).mean():.4f}.")),
+                            data, s, span, {"type": "GARCH in mean", "variable": variable, "form": form}, "pymetrix.garch_in_mean")

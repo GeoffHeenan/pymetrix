@@ -91,6 +91,7 @@ class KernelDensity:
     kernel: str
     rule: str
     x: np.ndarray = field(repr=False)
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -129,10 +130,25 @@ class KernelDensity:
 def kde(data: Dataset, variable: str, bandwidth: float | Literal["silverman", "scott", "cv"] = "silverman",
         kernel: Literal["gaussian", "epanechnikov"] = "gaussian", points: int = 256, cut: float = 3.0, span: Any = None) -> KernelDensity:
     """A kernel density estimate of ``variable`` on ``points`` points reaching ``cut`` bandwidths beyond the data."""
+    from dataclasses import replace
+
+    from ._capture import fit_provenance
+
+    out, used = _kde(data, variable, bandwidth, kernel, points, cut, span)
+    prov = fit_provenance({"type": "kernel density", "variable": variable, "bandwidth": bandwidth, "kernel": kernel, "points": int(points),
+                           "cut": float(cut)}, data, [variable], used, {"type": "kernel density estimate", "kernel": kernel,
+                                                                       "bandwidth": out.rule}, span=span,
+                          resolved={"bandwidth": out.bandwidth} if isinstance(bandwidth, str) else None, wraps="pymetrix.kde")
+    return replace(out, provenance=prov)
+
+
+def _kde(data: Dataset, variable: str, bandwidth: Any, kernel: str, points: int, cut: float, span: Any) -> tuple[KernelDensity, pd.Index]:
+    """The estimate (without provenance: the semiparametric GARCH makes one at every round and draw) and the rows used."""
     s = _column(data, variable)
     if span is not None:
         s = s[data.sample_mask(span)]
-    x = s.dropna().to_numpy(float)
+    used = s.dropna()
+    x = used.to_numpy(float)
     if len(x) < 5:
         raise SpecificationError("a kernel density needs at least 5 observations")
     if kernel not in ("gaussian", "epanechnikov"):
@@ -154,7 +170,7 @@ def kde(data: Dataset, variable: str, bandwidth: float | Literal["silverman", "s
         if h <= 0:
             raise SpecificationError("the bandwidth must be positive")
     grid = np.linspace(x.min() - cut * h, x.max() + cut * h, int(points))
-    return KernelDensity(variable, grid, _density_at(grid, x, h, kernel), h, kernel, rule, x)
+    return KernelDensity(variable, grid, _density_at(grid, x, h, kernel), h, kernel, rule, x), used.index
 
 
 # kernel regression
@@ -240,6 +256,7 @@ class KernelRegression:
     bandwidth_rule: str
     X: np.ndarray = field(repr=False)
     y: np.ndarray = field(repr=False)
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -331,7 +348,21 @@ def kernel_regression(data: Dataset, outcome: str, regressors: Sequence[str], ki
     frame = pd.DataFrame({name: _column(data, name) for name in [outcome, *regressors]})
     if span is not None:
         frame = frame[data.sample_mask(span)]
-    return _regression(frame, outcome, regressors, kind, bandwidth)
+    out = _regression(frame, outcome, regressors, kind, bandwidth)
+    return _with_regression_provenance(out, data, [outcome, *regressors], span, 0, {"type": "kernel regression", "outcome": outcome,
+                                       "regressors": regressors, "kind": kind, "bandwidth": bandwidth}, "pymetrix.kernel_regression")
+
+
+def _with_regression_provenance(out: KernelRegression, data: Dataset, names: list[str], span: Any, before: int, spec: dict[str, Any],
+                                wraps: str) -> KernelRegression:
+    from dataclasses import replace
+
+    from ._capture import fit_provenance
+
+    prov = fit_provenance(spec, data, names, out.fitted.index, {"type": "local linear" if out.kind == "ll" else "Nadaraya-Watson (local constant)",
+                          "bandwidth": out.bandwidth_rule}, span=span, before=before,
+                          resolved={"bandwidth": out.bandwidth.tolist()} if out.bandwidth_rule != "given" else None, wraps=wraps)
+    return replace(out, provenance=prov)
 
 
 @api("pymetrix:nonparametric_autoregression")
@@ -346,7 +377,9 @@ def nonparametric_autoregression(data: Dataset, variable: str, lags: int = 1, ki
     frame = pd.DataFrame({variable: s, **{f"{variable}[-{j}]": s.shift(j) for j in range(1, lags + 1)}})
     if span is not None:
         frame = frame[data.sample_mask(span)]
-    return _regression(frame, variable, [f"{variable}[-{j}]" for j in range(1, lags + 1)], kind, bandwidth)
+    out = _regression(frame, variable, [f"{variable}[-{j}]" for j in range(1, lags + 1)], kind, bandwidth)
+    return _with_regression_provenance(out, data, [variable], span, lags, {"type": "nonparametric autoregression", "variable": variable,
+                                       "lags": lags, "kind": kind, "bandwidth": bandwidth}, "pymetrix.nonparametric_autoregression")
 
 
 # partially linear
@@ -365,6 +398,7 @@ class PartiallyLinear:
     g: pd.Series = field(repr=False)
     resid: pd.Series = field(repr=False)
     Z: np.ndarray = field(repr=False)
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -430,8 +464,17 @@ def partially_linear(data: Dataset, y: str, linear: Sequence[str], nonparametric
     bread = np.linalg.inv(eX.T @ eX)
     cov = bread @ (eX * (e**2)[:, None]).T @ eX @ bread * n / (n - k)
     g, _ = _fit_at(Z, Y - X @ b, Z, h, "lc")
+    from ._capture import fit_provenance
+
+    prov = fit_provenance({"type": "partially linear", "y": y, "linear": linear, "nonparametric": nonparametric, "bandwidth": bandwidth},
+                          data, [y, *linear, *nonparametric], frame.index,
+                          {"type": "partially linear model (Robinson 1988)", "conditional means": "Nadaraya-Watson",
+                           "bandwidth": "leave-one-out cross-validation" if isinstance(bandwidth, str) else "given",
+                           "standard errors": "heteroskedasticity-robust"}, span=span,
+                          resolved={"bandwidth": np.asarray(h, float).tolist()} if isinstance(bandwidth, str) else None,
+                          wraps="pymetrix.partially_linear")
     return PartiallyLinear(y, tuple(linear), tuple(nonparametric), b, cov, h, pd.Series(g, index=frame.index, name="g"),
-                           pd.Series(Y - X @ b - g, index=frame.index, name="resid"), Z)
+                           pd.Series(Y - X @ b - g, index=frame.index, name="resid"), Z, prov)
 
 
 # semiparametric GARCH
@@ -476,6 +519,7 @@ class SemiparametricGARCH:
     loglike: float = 0.0
     rounds: int = 1
     draws: int = 0
+    provenance: Any = field(default=None, repr=False)  # data, sample, method and the bootstrap's seed (pymetrix.metadata.Provenance)
 
     stage = "estimate"
     names = ("mu", "omega", "alpha", "beta")
@@ -560,7 +604,7 @@ def _semi_fit(r: np.ndarray, index: pd.Index, bandwidth: Any, rounds: int) -> tu
         e = r - mu
         z = e / np.sqrt(_garch_variance(e, om, a, b))
         z = (z - z.mean()) / z.std()
-        density = kde(_Dataset.from_frame(pd.DataFrame({"z": z}, index=index)), "z", bandwidth=bandwidth, points=4096, cut=6)
+        density = _kde(_Dataset.from_frame(pd.DataFrame({"z": z}, index=index)), "z", bandwidth, "gaussian", 4096, 6, None)[0]
         grid, logf = density.grid, np.log(np.maximum(density.density, 1e-300))  # the log density, interpolated on a fine grid
 
         def negll(th: np.ndarray, grid: np.ndarray = grid, logf: np.ndarray = logf) -> float:
@@ -608,8 +652,17 @@ def semiparametric_garch(data: Dataset, variable: str, bandwidth: Any = "silverm
             sims.append(_garch_params(_semi_fit(rs, s.index, bandwidth, rounds)[0]))
         cov = np.cov(np.array(sims).T)
     vol = pd.Series(np.sqrt(_garch_variance(r - mu, om, a, b)), index=s.index, name="volatility")
+    from ._capture import fit_provenance
+
+    prov = fit_provenance({"type": "semiparametric GARCH", "variable": variable, "bandwidth": bandwidth, "rounds": int(rounds),
+                           "draws": int(draws), "seed": seed}, data, [variable], s.index,
+                          {"type": "GARCH(1, 1) with a kernel density of the shocks (Engle and Gonzalez-Rivera 1991)",
+                           "start": "Gaussian QML", "rounds": int(rounds),
+                           "standard errors": {"bootstrap": "simulated GARCH with resampled standardised shocks", "draws": int(draws)}
+                           if draws else "none (draws=0)"}, span=span, seed=int(seed) if draws else None,
+                          wraps="pymetrix.semiparametric_garch")
     return SemiparametricGARCH(variable, np.array([mu, om, a, b]), cov, np.array(_garch_params(qml_theta)), np.sqrt(np.diag(qml_cov)),
-                               density, vol, ll, int(rounds), int(draws))
+                               density, vol, ll, int(rounds), int(draws), prov)
 
 
 renamed_call("pymetrix:kernel_regression", 1, y="outcome", x="regressors")

@@ -247,7 +247,7 @@ def _bilinear_resid(y: np.ndarray, mu: float, phi: float, b: float) -> np.ndarra
 def bilinear(data: Dataset, variable: str, span: Any = None) -> Any:
     """The bilinear model y_t = mu + phi y_{t-1} + b y_{t-1} e_{t-1} + e_t by conditional least squares (Gaussian
     likelihood conditional on e_1 = 0); standard errors from the Gauss-Newton information."""
-    from .count_series import SeriesModel, _series
+    from .count_series import SeriesModel, _series, _with_provenance
 
     s = _series(data, variable, span)
     y = s.to_numpy()
@@ -267,9 +267,10 @@ def bilinear(data: Dataset, variable: str, span: Any = None) -> Any:
     cov = s2 * np.linalg.pinv(J.T @ J)
     ll = float(-n / 2 * (np.log(2 * np.pi) + np.log(s2) + 1))
     fitted = pd.Series(np.r_[np.nan, y[1:] - e], index=s.index, name="conditional mean")
-    return SeriesModel("Bilinear BL(1, 0, 1, 1)", variable, ("mu", "phi", "b"), theta, cov, ll, n, fitted,
-                       ("Conditional least squares from e_1 = 0 (Gaussian ML given the start); Gauss-Newton standard errors. "
-                        "|phi| and b^2 var(e) must keep the process stable.",))
+    return _with_provenance(SeriesModel("Bilinear BL(1, 0, 1, 1)", variable, ("mu", "phi", "b"), theta, cov, ll, n, fitted,
+                                        ("Conditional least squares from e_1 = 0 (Gaussian ML given the start); Gauss-Newton standard errors. "
+                                         "|phi| and b^2 var(e) must keep the process stable.",)),
+                            data, s, span, {"type": "bilinear", "variable": variable}, "pymetrix.bilinear", "conditional least squares")
 
 
 renamed_call("pymetrix:fitted_threshold_var.girf", 1, horizons="periods")

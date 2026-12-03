@@ -79,6 +79,7 @@ class Spectrum:
     density: np.ndarray
     bandwidth: int
     nobs: int
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -120,10 +121,16 @@ def periodogram(data: Dataset, variable: str, span: Any = None) -> Spectrum:
 @api("pymetrix:spectrum")
 def spectrum(data: Dataset, variable: str, bandwidth: int = 5, span: Any = None) -> Spectrum:
     """The spectral density of ``variable``: the periodogram smoothed by a Daniell window of 2 ``bandwidth`` + 1 ordinates."""
-    x = _series(data, variable, span).to_numpy()
+    s = _series(data, variable, span)
+    x = s.to_numpy()
     lam, z = _dft(x)
     I = np.abs(z) ** 2 / (2 * np.pi * len(x))
-    return Spectrum(variable, lam, _daniell(I, int(bandwidth)), int(bandwidth), len(x))
+    from ._capture import fit_provenance
+
+    prov = fit_provenance({"type": "spectrum", "variable": variable, "bandwidth": int(bandwidth)}, data, [variable], s.index,
+                          {"type": "periodogram" if not bandwidth else "smoothed periodogram", "window": f"Daniell, {2 * int(bandwidth) + 1} ordinates"
+                           if bandwidth else None}, span=span, wraps="pymetrix.spectrum")
+    return Spectrum(variable, lam, _daniell(I, int(bandwidth)), int(bandwidth), len(x), prov)
 
 
 @dataclass(frozen=True, eq=False)
@@ -137,6 +144,7 @@ class CrossSpectrum:
     fyy: np.ndarray
     fxy: np.ndarray
     bandwidth: int
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -193,7 +201,12 @@ def cross_spectrum(data: Dataset, y: str, x: str, bandwidth: int = 5, span: Any 
     fyy = _daniell(np.abs(zy) ** 2, bandwidth) / (2 * np.pi * T)
     cross = zx * np.conj(zy)
     fxy = (_daniell(cross.real, bandwidth) + 1j * _daniell(cross.imag, bandwidth)) / (2 * np.pi * T)
-    return CrossSpectrum(x, y, lam, fxx, fyy, fxy, int(bandwidth))
+    from ._capture import fit_provenance
+
+    prov = fit_provenance({"type": "cross-spectrum", "y": y, "x": x, "bandwidth": int(bandwidth)}, data, [y, x], common,
+                          {"type": "smoothed cross-periodogram", "window": f"Daniell, {2 * int(bandwidth) + 1} ordinates"}, span=span,
+                          wraps="pymetrix.cross_spectrum")
+    return CrossSpectrum(x, y, lam, fxx, fyy, fxy, int(bandwidth), prov)
 
 
 # long memory

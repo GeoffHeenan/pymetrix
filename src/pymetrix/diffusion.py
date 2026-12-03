@@ -23,7 +23,7 @@ from scipy import optimize
 from pymetrix._lazy import stats as sps
 
 from ._api import api
-from .count_series import SeriesModel, _hessian, _series
+from .count_series import SeriesModel, _hessian, _series, _with_provenance
 from .errors import SpecificationError
 
 if TYPE_CHECKING:
@@ -69,8 +69,10 @@ def diffusion(data: Dataset, variable: str, model: Literal["vasicek", "cir", "gb
         ll = float(np.sum(sps.norm.logpdf(r, (mu - sigma**2 / 2) * dt, sigma * np.sqrt(dt))) - np.sum(np.log(x[1:])))
         names = ("mu", "sigma")
         mean = pd.Series(np.r_[np.nan, x[:-1] * np.exp(mu * dt)], index=s.index, name="conditional mean")
-        return SeriesModel("Geometric Brownian motion", variable, names, theta, cov, ll, n, mean,
-                           (f"Exact maximum likelihood, dt = {dt:g}; the likelihood is of the levels.",))
+        return _with_provenance(SeriesModel("Geometric Brownian motion", variable, names, theta, cov, ll, n, mean,
+                                            (f"Exact maximum likelihood, dt = {dt:g}; the likelihood is of the levels.",)),
+                                data, s, span, {"type": "diffusion", "variable": variable, "model": model, "dt": float(dt)}, "pymetrix.diffusion",
+                                "exact maximum likelihood")
     if model not in ("vasicek", "cir"):
         raise SpecificationError("model is 'vasicek', 'cir' or 'gbm'")
     if model == "cir" and np.any(x <= 0):
@@ -102,5 +104,7 @@ def diffusion(data: Dataset, variable: str, model: Literal["vasicek", "cir", "gb
     notes = [f"Exact maximum likelihood with dt = {dt:g}; half-life of a deviation {np.log(2) / kappa:.4g} time units."]
     if model == "cir":
         notes.append(f"Feller condition 2 kappa theta >= sigma^2: {2 * kappa * mean_level:.4g} against {sigma**2:.4g}.")
-    return SeriesModel("Vasicek (Ornstein-Uhlenbeck)" if model == "vasicek" else "Cox-Ingersoll-Ross", variable,
-                       ("kappa", "theta", "sigma"), theta, cov, float(-found.fun), len(x) - 1, cmean, tuple(notes))
+    return _with_provenance(SeriesModel("Vasicek (Ornstein-Uhlenbeck)" if model == "vasicek" else "Cox-Ingersoll-Ross", variable,
+                                        ("kappa", "theta", "sigma"), theta, cov, float(-found.fun), len(x) - 1, cmean, tuple(notes)),
+                            data, s, span, {"type": "diffusion", "variable": variable, "model": model, "dt": float(dt)}, "pymetrix.diffusion",
+                            "exact maximum likelihood")

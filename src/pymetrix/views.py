@@ -706,7 +706,7 @@ def _register_late() -> None:
     def _(obj: GrowthAtRisk) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot),
                 *[(f"At risk, h={h}", _frame_table(obj.at_risk(h), f"Growth at risk and expected shortfall, {h} periods ahead")) for h in obj.horizons],
-                *[(f"Quantiles, h={h}", _frame_table(obj.quantiles(h), f"Predicted quantiles, {h} periods ahead")) for h in obj.horizons]]
+                *[(f"Quantiles, h={h}", _frame_table(obj.quantiles(h), f"Predicted quantiles, {h} periods ahead")) for h in obj.horizons], *_provenance(obj)]
 
     from .smooth_lp import FittedSmoothLocalProjection
 
@@ -1313,15 +1313,15 @@ def _register_late() -> None:
 
     @register_view(CointegratingRegression)
     def _(obj: CointegratingRegression) -> list[Section]:
-        return [("Summary", obj.summary()), ("Residuals", _frame_table(obj.resid.to_frame(), "Residuals"))]
+        return [("Summary", obj.summary()), ("Residuals", _frame_table(obj.resid.to_frame(), "Residuals")), *_provenance(obj)]
 
     @register_view(PanelMeanGroup)
     def _(obj: PanelMeanGroup) -> list[Section]:
-        return [("Summary", obj.summary()), ("Units", _frame_table(obj.units, "Each unit's coefficients"))]
+        return [("Summary", obj.summary()), ("Units", _frame_table(obj.units, "Each unit's coefficients")), *_provenance(obj)]
 
     @register_view(PooledMeanGroup)
     def _(obj: PooledMeanGroup) -> list[Section]:
-        return [("Summary", obj.summary()), ("Hausman", obj.hausman().to_table()), ("Units", _frame_table(obj.to_frame(), "Each unit's adjustment and short run"))]
+        return [("Summary", obj.summary()), ("Hausman", obj.hausman().to_table()), ("Units", _frame_table(obj.to_frame(), "Each unit's adjustment and short run")), *_provenance(obj)]
 
     @register_view(SyntheticDiD)
     def _(obj: SyntheticDiD) -> list[Section]:
@@ -1342,23 +1342,23 @@ def _register_late() -> None:
 
     @register_view(KernelDensity)
     def _(obj: KernelDensity) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Density", _frame_table(obj.to_frame(), "Density on the grid"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Density", _frame_table(obj.to_frame(), "Density on the grid")), *_provenance(obj)]
 
     @register_view(KernelRegression)
     def _(obj: KernelRegression) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Fitted", _frame_table(obj.to_frame(), "Fitted values and residuals"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Fitted", _frame_table(obj.to_frame(), "Fitted values and residuals")), *_provenance(obj)]
 
     @register_view(PartiallyLinear)
     def _(obj: PartiallyLinear) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot)]
+        return [("Summary", obj.summary()), *_figure(obj.plot), *_provenance(obj)]
 
     @register_view(SemiparametricGARCH)
     def _(obj: SemiparametricGARCH) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Volatility", _frame_table(obj.volatility.to_frame(), "Conditional volatility"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Volatility", _frame_table(obj.volatility.to_frame(), "Conditional volatility")), *_provenance(obj)]
 
     @register_view(SeriesModel)
     def _(obj: SeriesModel) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Conditional mean", _frame_table(obj.fitted.to_frame(), "Conditional mean"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Conditional mean", _frame_table(obj.fitted.to_frame(), "Conditional mean")), *_provenance(obj)]
 
     @register_view(StructuralEstimate)
     def _(obj: StructuralEstimate) -> list[Section]:
@@ -1407,16 +1407,16 @@ def _register_late() -> None:
 
     @register_view(SpatialModel)
     def _(obj: SpatialModel) -> list[Section]:
-        return [("Summary", obj.summary())]
+        return [("Summary", obj.summary()), *_provenance(obj)]
     from .spectral import CrossSpectrum, FittedARFIMA, Spectrum
 
     @register_view(Spectrum)
     def _(obj: Spectrum) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Density", _frame_table(obj.to_frame(), "Spectral density by frequency"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Density", _frame_table(obj.to_frame(), "Spectral density by frequency")), *_provenance(obj)]
 
     @register_view(CrossSpectrum)
     def _(obj: CrossSpectrum) -> list[Section]:
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("By frequency", _frame_table(obj.to_frame(), "Coherence, phase and gain"))]
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("By frequency", _frame_table(obj.to_frame(), "Coherence, phase and gain")), *_provenance(obj)]
 
     @register_view(FittedARFIMA)
     def _(obj: FittedARFIMA) -> list[Section]:
@@ -1467,12 +1467,12 @@ def _register_late() -> None:
     @register_view(MinimumDistance)
     def _(obj: MinimumDistance) -> list[Section]:
         return [("Summary", obj.summary()),
-                ("Covariance", _frame_table(pd.DataFrame(obj.cov, index=list(obj.names), columns=list(obj.names)), "Parameter covariance"))]
+                ("Covariance", _frame_table(pd.DataFrame(obj.cov, index=list(obj.names), columns=list(obj.names)), "Parameter covariance")), *_provenance(obj)]
 
     @register_view(SimulationEstimate)
     def _(obj: SimulationEstimate) -> list[Section]:
         return [("Summary", obj.summary()),
-                ("Covariance", _frame_table(pd.DataFrame(obj.cov, index=list(obj.names), columns=list(obj.names)), "Parameter covariance"))]
+                ("Covariance", _frame_table(pd.DataFrame(obj.cov, index=list(obj.names), columns=list(obj.names)), "Parameter covariance")), *_provenance(obj)]
 
     @register_view(FittedTVPVAR)
     def _(obj: FittedTVPVAR) -> list[Section]:
@@ -1912,7 +1912,7 @@ def _register_surveillance() -> None:
 
     @register_view(KMeansChoice)
     def _(obj: KMeansChoice) -> list[Section]:
-        return [("Summary", obj.table()), *_figure(obj.plot)]
+        return [("Summary", obj.table()), *_figure(obj.plot), *_provenance(obj)]
 
 
 _register_surveillance()

@@ -60,6 +60,7 @@ class SeriesModel:
     nobs: int = 0
     fitted: pd.Series = field(default=None, repr=False)  # the conditional mean E[y_t | past]
     notes: tuple[str, ...] = ()
+    provenance: Any = field(default=None, repr=False)  # data, sample and method (pymetrix.metadata.Provenance)
 
     stage = "estimate"
 
@@ -98,6 +99,19 @@ class SeriesModel:
 
     def __repr__(self) -> str:
         return f"<SeriesModel {self.model} {self.variable}: {dict(zip(self.names, np.round(self.values, 4)))}>"
+
+
+def _with_provenance(out: SeriesModel, data: Dataset, s: pd.Series, span: Any, spec: dict[str, Any], wraps: str,
+                     estimation: str = "maximum likelihood") -> SeriesModel:
+    """``out`` with its provenance: the series' rows from ``s`` (the first ones only conditioned on, beyond ``out.nobs``)."""
+    from dataclasses import replace
+
+    from ._capture import fit_provenance
+
+    first = max(len(s) - int(out.nobs), 0)
+    prov = fit_provenance(spec, data, [out.variable], s.index[first:], {"type": out.model, "estimation": estimation}, span=span,
+                          presample=s.index[:first], wraps=wraps)
+    return replace(out, provenance=prov)
 
 
 def _series(data: Dataset, variable: str, span: Any) -> pd.Series:
@@ -180,8 +194,8 @@ def inar(data: Dataset, variable: str, span: Any = None) -> SeriesModel:
     fitted = pd.Series(np.r_[np.nan, alpha * y[:-1] + lam], index=s.index, name="conditional mean")
     notes = (f"Conditional least squares started it: alpha {a0:.4f}, lambda {lam0:.4f}. Mean lambda / (1 - alpha) = "
              f"{lam / (1 - alpha):.4f} (sample mean {y.mean():.4f}); the likelihood conditions on the first observation.",)
-    return SeriesModel("INAR(1), Poisson innovations", variable, ("alpha", "lambda"), theta, cov, float(np.sum(per(theta))),
-                       len(y) - 1, fitted, notes)
+    return _with_provenance(SeriesModel("INAR(1), Poisson innovations", variable, ("alpha", "lambda"), theta, cov, float(np.sum(per(theta))),
+                                        len(y) - 1, fitted, notes), data, s, span, {"type": "INAR(1)", "variable": variable}, "pymetrix.inar")
 
 
 # Poisson autoregression
@@ -219,9 +233,10 @@ def poisson_autoregression(data: Dataset, variable: str, feedback: bool = True, 
     lam = _intensity(y, theta[0], theta[1], theta[2] if feedback else 0.0)
     names = ("omega", "a", "b") if feedback else ("omega", "a")
     mean = theta[0] / (1 - theta[1] - (theta[2] if feedback else 0))
-    return SeriesModel("Poisson autoregression" + (" with feedback" if feedback else ""), variable, names, theta, cov,
-                       float(np.sum(per(theta))), len(y) - 1, pd.Series(lam, index=s.index, name="conditional mean"),
-                       (f"Implied mean {mean:.4f} (sample mean {m:.4f}); lambda starts at the sample mean.",))
+    return _with_provenance(SeriesModel("Poisson autoregression" + (" with feedback" if feedback else ""), variable, names, theta, cov,
+                                        float(np.sum(per(theta))), len(y) - 1, pd.Series(lam, index=s.index, name="conditional mean"),
+                                        (f"Implied mean {mean:.4f} (sample mean {m:.4f}); lambda starts at the sample mean.",)), data, s, span,
+                            {"type": "Poisson autoregression", "variable": variable, "feedback": bool(feedback)}, "pymetrix.poisson_autoregression")
 
 
 # ACD
@@ -274,8 +289,9 @@ def acd(data: Dataset, variable: str, distribution: Literal["exponential", "weib
         note = "Exponential errors: quasi-maximum likelihood, consistent for any unit-mean errors; sandwich standard errors."
     names = ("omega", "a", "b") + (("shape",) if weibull else ())
     psi = _psi(x, *theta[:3])
-    return SeriesModel(f"ACD(1, 1), {distribution} errors", variable, names, theta, cov, float(np.sum(per(theta))), len(x),
-                       pd.Series(psi, index=s.index, name="conditional mean"), (note, "psi starts at the mean duration."))
+    return _with_provenance(SeriesModel(f"ACD(1, 1), {distribution} errors", variable, names, theta, cov, float(np.sum(per(theta))), len(x),
+                                        pd.Series(psi, index=s.index, name="conditional mean"), (note, "psi starts at the mean duration.")),
+                            data, s, span, {"type": "ACD(1, 1)", "variable": variable, "distribution": distribution}, "pymetrix.acd")
 
 
 # ACH
@@ -315,7 +331,8 @@ def ach(data: Dataset, variable: str, span: Any = None) -> SeriesModel:
     theta = _maximise(per, x0, [(1e-6, None), (0.0, 0.999), (0.0, 0.999)])
     cov = np.linalg.pinv(-_hessian(lambda th: float(np.sum(per(th))), theta))
     h = _hazard(x, *theta, mean_duration)
-    return SeriesModel("ACH(1, 1)", variable, ("omega", "a", "b"), theta, cov, float(np.sum(per(theta))), len(x),
-                       pd.Series(h, index=s.index, name="hazard"),
-                       (f"{events} events in {len(x)} periods (mean duration {mean_duration:.4g}); the hazard is 1 / psi, "
-                        f"psi held above 1; implied mean duration {theta[0] / max(1 - theta[1] - theta[2], 1e-12):.4g}.",))
+    return _with_provenance(SeriesModel("ACH(1, 1)", variable, ("omega", "a", "b"), theta, cov, float(np.sum(per(theta))), len(x),
+                                        pd.Series(h, index=s.index, name="hazard"),
+                                        (f"{events} events in {len(x)} periods (mean duration {mean_duration:.4g}); the hazard is 1 / psi, "
+                                         f"psi held above 1; implied mean duration {theta[0] / max(1 - theta[1] - theta[2], 1e-12):.4g}.",)),
+                            data, s, span, {"type": "ACH(1, 1)", "variable": variable}, "pymetrix.ach")
