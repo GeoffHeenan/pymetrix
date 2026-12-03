@@ -94,10 +94,13 @@ add_help_topic("heterogeneous-agents", "Heterogeneous-agent models (pymetrix-ha)
     **Results.** The steady state is an `HASteadyState`: a table of the aggregates, the unknowns found and the
     targets' residuals; the distribution of wealth (mean, median, Gini coefficient, the shares of the bottom 50%,
     top 10% and top 1%, the mass at each asset's lowest point), its Lorenz curve, and the policies. Jacobians are
-    T x T arrays by output and input. Impulse responses are an `IRF`, as for a DSGE model. Decompositions are an
-    `HADecomposition`: parts as stacked bars with the total as a line, and a summary of each part on impact, at its
-    largest and summed. Transitions are a `Solution` in levels, dated from `start` (labels: period 0 is the shock's
-    date). Provenance records:
+    T x T arrays by output and input. The linearised model is an `HALinear`; its summary gives each response on
+    impact, at its largest (and when) and summed. Impulse responses are an `IRF`, as for a DSGE model. Decompositions
+    are an `HADecomposition`: parts as stacked bars with the total as a line, and a summary of each part on impact, at
+    its largest and summed. Transitions are an `HATransition`, a `Solution` in levels, dated from `start` (labels:
+    period 0 is the shock's date); its summary gives each path's steady state and its deviation on impact, at its
+    largest and in the last period, with the linear transition's beside a nonlinear one. Every result has
+    `provenance` and a Provenance tab. Provenance records:
     - the calibration, and each block with a fingerprint of its source;
     - the grids, their sizes and a hash of their points;
     - every tolerance passed to the library (`HAOptions`: sequence-jacobian 1.0.0's defaults, passed explicitly);
@@ -343,7 +346,7 @@ def _linear_views(obj: Any) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
 
     irf = obj.irf(min(20, obj.T - 1))
-    return [("Responses", irf.table()), *[("Graph", f) for _, f in figure_views(irf.plot)],
+    return [("Summary", obj.summary()), ("Responses", irf.table()), *[("Graph", f) for _, f in figure_views(irf.plot)],
             ("Outputs", frame_table(__import__("pandas").DataFrame({"output": obj.outputs}), "The outputs G gives")),
             *_provenance_view(obj)]
 
@@ -366,7 +369,7 @@ def _transition_views(obj: Any) -> list[Any]:
     from pymetrix.extension import figure_views, frame_table
     from pymetrix.output import Table
 
-    out: list[Any] = [*figure_views(obj.plot_paths), ("Paths", frame_table(obj.frame, repr(obj))),
+    out: list[Any] = [("Summary", obj.summary()), *figure_views(obj.plot_paths), ("Paths", frame_table(obj.frame, repr(obj))),
                       ("Deviations", frame_table(obj.deviations().frame, "The paths less the steady state"))]
     if obj.errors:
         names = list(obj.errors[0])

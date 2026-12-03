@@ -116,6 +116,11 @@
     summaries, dplyr's `lag`, fixest's covariance by version, written out with `fixest_vcov=`).
   - Checked against statsmodels and R's formulas written out on fixture scripts and data. A help topic, *R scripts
     (the pymetrix-r plugin)*. No dialog or panel yet; control flow is phase 3 (known gaps).
+- **`pymetrix-ha`: every result has `provenance` and `summary()`.** `HASteadyState` and `HALinear` declare their
+  `provenance` (shown in a Provenance tab); `HALinear.summary()` gives each response on impact, at its largest (and
+  when) and summed, and `HATransition.summary()` each path's steady state and its deviation on impact, at its
+  largest and in the last period, with the linear transition's beside a nonlinear one. Both are a Summary tab and
+  are kept in saved results.
 
 ### Estimation
 

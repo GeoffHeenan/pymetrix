@@ -17,7 +17,10 @@ from .blocks import het_blocks
 class HASteadyState:
     """The steady state: ``ss["K"]``, ``ss.values`` (every aggregate), ``ss.table()``; ``ss.internals("household")``
     and ``ss.distribution()`` for a het block's policies and distribution; ``ss.checks()`` for the distribution's
-    mass and the aggregates against it. ``ss.raw`` is sequence-jacobian's own ``SteadyStateDict``."""
+    mass and the aggregates against it. ``ss.raw`` is sequence-jacobian's own ``SteadyStateDict``. ``provenance``:
+    the model, its grids, every option passed to the library and the solve (evaluations, the targets' residuals)."""
+
+    provenance: Any = None  # a pymetrix ``Provenance``, set when solved
 
     def __init__(self, model: Any, raw: Any, calls: dict[str, Any], evaluations: int, seconds: float,
                  caught: tuple[str, ...], printed: tuple[str, ...]) -> None:

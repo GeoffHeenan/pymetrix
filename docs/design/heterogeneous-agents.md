@@ -486,7 +486,10 @@ not in `[all]`.
 - **In the app:** Model > Heterogeneous-agent model... (`ha:heterogeneous_agent_model`), which writes a recorded
   `ha:example` call (scripts import it: `from pymetrix_ha.app import example_result`); views for the steady state,
   G, decompositions and transitions (the core Solution view reads model text, which an `HAModel` has not); display
-  names and icons for the results; gallery builders.
+  names and icons for the results; gallery builders. Every result has `provenance` (a Provenance tab) and a
+  `summary()` (a Summary tab): `HALinear`'s gives each response on impact, at its largest (and when) and summed;
+  `HATransition`'s each path's steady state and its deviation on impact, at its largest and in the last period, with
+  the linear transition's beside a nonlinear one.
 - **Checks:** the HANK notebooks' printed numbers at their grids (liquid wealth 1.04, the goods markets' residuals,
   every Newton error of four transitions; `PYMETRIX_HA_NOTEBOOKS=1`, a minute); sequence-jacobian called directly,
   with its shipped blocks, on small grids (1e-10 or better: the steady states are identical, G within 3e-14);

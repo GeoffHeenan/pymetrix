@@ -69,7 +69,11 @@ class Jacobians:
 class HALinear:
     """The model linearised at its steady state: the general-equilibrium Jacobians ``G`` for horizon T, mapping any
     path of the shocks to every output's path (Auclert, Bardóczy, Rognlie and Straub 2021). ``lin.jacobian("K",
-    "Z")`` is one of them; ``lin.irf(40)`` gives the responses to each shock's AR(1) path as a pymetrix ``IRF``."""
+    "Z")`` is one of them; ``lin.irf(40)`` gives the responses to each shock's AR(1) path as a pymetrix ``IRF``;
+    ``lin.summary()`` each response on impact and at its largest. ``provenance``: the model, its grids, every option
+    passed to the library and the steady state it was linearised at."""
+
+    provenance: Any = None  # a pymetrix ``Provenance``, set when linearised
 
     def __init__(self, model: Any, steady: Any, G: Any, T: int, calls: dict[str, Any], seconds: float,
                  caught: tuple[str, ...], printed: tuple[str, ...]) -> None:
@@ -119,6 +123,30 @@ class HALinear:
         from .decompose import by_group
 
         return by_group(self, policy, shock, by, groups, periods, block, path)
+
+    def summary(self) -> Table:
+        """Each response to each shock's path (its ``AR1``), as deviations from the steady state: on impact, at its
+        largest (in absolute value) with the horizon of that, and summed over the T periods of G."""
+        irf = self.irf(self.T - 1)
+        columns: list[str] = []
+        for s in irf.shocks:
+            columns += [f"{s}: on impact", f"{s}: largest", f"{s}: at horizon", f"{s}: sum"]
+        rows = []
+        for i in range(len(irf.responses)):
+            row: list[Any] = []
+            for k in range(len(irf.shocks)):
+                path = irf.values[:, i, k]
+                h = int(np.argmax(np.abs(path)))
+                row += [float(path[0]), float(path[h]), h, float(path.sum())]
+            rows.append(row)
+        shocks = "; ".join(f"{k}: AR(1) rho={v.rho:g}, sd={v.sd:g}" if isinstance(v, AR1) else f"{k}: a path given"
+                           for k, v in self.model.shocks.items())
+        backend = self.provenance.method["backend"] if self.provenance is not None else "sequence-jacobian"
+        notes = [f"Horizon T: {self.T}", f"Shocks: {shocks}",
+                 "Responses are deviations from the steady state, first order: G times each shock's path",
+                 f"Backend: {backend} (Auclert, Bardóczy, Rognlie and Straub 2021)"]
+        return Table(columns, rows, index=list(irf.responses), title=f"Linearised dynamics: {self.model.name}",
+                     notes=notes, index_name="response")
 
     def irf(self, periods: int = 40, shocks: Mapping[str, Any] | None = None,
             responses: Sequence[str] | None = None) -> Any:
