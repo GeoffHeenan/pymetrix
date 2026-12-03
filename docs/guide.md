@@ -482,6 +482,44 @@ silently turns a gap into a "no".
 `data.keep("y", "c")` keeps some series and `data.drop(...)` removes some;
 `data.select(where=..., span=...)` keeps some periods or rows.
 
+### Index numbers: rebasing, splicing, deflating and chain-linking
+
+Three formula functions work in any derived series (**Data → Transform → Index numbers…** writes them for you):
+
+- `rebase(cpi, 2020)` is 100 on average over 2020 (its quarters or months averaged); `rebase(cpi, "2020Q1", 1)` is 1
+  in one quarter, `rebase(cpi, "2019:2021")` 100 over a span;
+- `splice(old, new)` joins a discontinued series and its replacement at the first period both have, the old series'
+  growth carried back on the new level by the ratio of the two there; `splice(old, new, "2015", "difference",
+  "forward")` links by the difference over 2015 and carries the new series forward on the old level;
+- `deflate(nominal, price, 2020)` is the series in 2020 prices, `nominal * 100 / rebase(price, 2020)`.
+
+```python
+data = data.derive(cpi20="rebase(cpi, 2020)", cpi_long="splice(cpi_old, cpi20)", real_c="deflate(c, pc, 2020)")
+```
+
+They use the whole series (its average over the base), so they cannot be lagged inside a formula or used in a model:
+make the series, then use `cpi20[-1]`. The same functions work on pandas series, with `link_factor(old, new)` for
+the factor a splice used and `implicit_deflator(nominal, real)` for the price index a pair of series imply.
+
+From a series per item or component (prices with quantities, or with current-price values):
+
+```python
+from pymetrix import chain_link, contributions_to_growth, price_index, quantity_index
+
+p = price_index(prices, quantities, formula="fisher", chained=True)       # or laspeyres, paasche, tornqvist
+cl = chain_link(values, prices, method="annual-overlap", reference=2020)  # components, total, discrepancy
+pp = contributions_to_growth(values, prices, method="fisher")             # percentage points, adding up exactly
+```
+
+`chain_link` follows the IMF *Quarterly National Accounts Manual* (2017, chapter 8): each component at the previous
+year's average prices, linked by the annual overlap (the quarters add up to the annual chain-linked volume), the
+one-quarter overlap or the over-the-year technique, and scaled so the reference year's sum is its current-price value.
+Values at previous-year prices can be given instead of prices (`previous_year_prices=`, annual overlap only).
+Chain-linked components do not add up to the chain-linked total, except in the reference year and, for the annual
+overlap, the year after; the `discrepancy` column shows the gap. `contributions_to_growth` gives the BEA's additive
+contributions for a chained Fisher aggregate and the QNA Manual's for the annual-overlap volume. On a dataset,
+`with_index`, `with_chain_linked` and `with_contributions` add the results as series, as the dialog does.
+
 ### Samples
 
 ```python

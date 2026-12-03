@@ -18,6 +18,7 @@ from .seasonal import CalendarRegressors, SeasonalAdjust
 from .forecasting import AdjustRound, CombineForecasts, CompareBacktests, CompareManyForecasts, CompareRounds, MakeRound, RunBacktest, SaveRound
 from .report import ExportReport
 from .disaggregation import Disaggregate, Reconcile
+from .index_numbers import IndexNumbers  # noqa: F401 - Data > Transform > Index numbers
 from .midas import FitMIDAS
 from .nowcast import CombineNowcasts, DataAsOf, FillEdge, FitBridge, FitDynamicFactor, RaggedEdge, RealignEdge
 from .nowcast_evaluation import BacktestNowcasts, TrackNowcast  # Estimate > Mixed frequency: nowcast backtests and tracking

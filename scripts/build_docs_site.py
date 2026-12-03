@@ -79,7 +79,7 @@ HELP_GROUPS: list[tuple[str, tuple[str, ...]]] = [
     ("Getting oriented", ("coming-from-eviews", "coming-from-iris", "terms", "algebraic-notation", "chart-look",
                           "exercises")),
     ("Data and workflow", ("data-connectors", "large-data", "derived-series", "samples", "selections-and-loops",
-                           "generate-for-each", "frequency-conversion", "temporal-disaggregation", "matrices",
+                           "generate-for-each", "frequency-conversion", "temporal-disaggregation", "index-numbers", "matrices",
                            "distributions-and-moments", "seasonal-adjustment", "trend-cycle-filters",
                            "programs-and-projects", "reports", "custom-estimators", "translation-framework")),
     ("Regression and estimation", ("least-squares", "regression-arrays", "instrumental-variables", "systems",

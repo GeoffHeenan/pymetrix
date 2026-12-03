@@ -121,18 +121,16 @@ def chained_contributions(x: Any, levels: Any, prices: Any = None, growth: str =
     """Chained (Fisher) aggregation: the aggregate's growth and each component's contribution to it, by the BEA's
     additive decomposition of a Fisher quantity index (see the module's docstring). ``x``: the components' growth
     rates (``growth``, ``scale``); ``levels``: their nominal levels in the previous quarter; ``prices``: their price
-    relatives (this quarter's deflator over the last; 1 if None). The contributions add up to the aggregate exactly."""
-    v = np.asarray(levels, dtype=float)
-    r = _relative(x, growth, scale)
-    p = np.ones_like(v) if prices is None else np.asarray(prices, dtype=float)
-    A, B, C, D = v.sum(), (v * r).sum(), (v * p).sum(), (v * p * r).sum()
-    if min(A, B, C, D) <= 0:
+    relatives (this quarter's deflator over the last; 1 if None). The contributions add up to the aggregate exactly.
+    The decomposition is ``pymetrix.indexnumbers.fisher_contributions``, scaled to the growth form."""
+    from .errors import DataError
+    from .indexnumbers import fisher_contributions
+
+    try:
+        Q, share = fisher_contributions(levels, _relative(x, growth, scale), prices)
+    except DataError:
         raise ComponentBridgeError("chained aggregation needs a positive nominal total, before and after (give imports a negative "
-                                   "level, but the total must stay positive)")
-    Q = float(np.sqrt((B / A) * (D / C)))
-    P = float(np.sqrt((C / A) * (D / B)))
-    weight = p / P + 1.0
-    share = weight * v * (r - 1.0) / float((weight * v).sum())
+                                   "level, but the total must stay positive)") from None
     total = float(_rate(Q, growth, scale))
     if growth == "percent" or abs(Q - 1.0) < 1e-14:
         return total, scale * share

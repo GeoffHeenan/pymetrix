@@ -11,6 +11,7 @@ from .nodes import (
     DATA_ONLY,
     LOGICAL,
     MARKERS,
+    SERIES_OPS,
     BinOp,
     Call,
     Coef,
@@ -82,6 +83,9 @@ def _diff(node: Expr, wrt: Name | Coef, seen: dict[int, tuple[Expr, bool]]) -> E
         if node.fn in DATA_ONLY:
             raise ExpressionError(f"{node} cannot be differentiated: {node.fn}() is a function of the data's rows "
                                   "(their dates, or random draws), not of the model's variables; make it a series first")
+        if node.fn in SERIES_OPS:
+            raise ExpressionError(f"{node} cannot be differentiated: {node.fn}() depends on the whole series (its base or "
+                                  "overlap), not on fixed lags; make it a derived series first")
         if node.fn == "iif":  # flat in the condition, as a comparison is: the derivative of the branch taken
             c, a, b = node.args
             da, db = _diff(a, wrt, seen), _diff(b, wrt, seen)

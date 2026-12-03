@@ -621,3 +621,16 @@ Finance (plugin),ValueAtRisk,dialog,Finance → Value at risk…,
 "Reporting, reproducibility & translation",ExportReport,dialog,File → Export report…,
 "Reporting, reproducibility & translation",OpenResult,dialog,File → Open result…,
 "Reporting, reproducibility & translation",TranslateEViewsProgram,dialog,File → Translate EViews program…,
+(none),chain_link,function,pymetrix,yes
+(none),contributions_to_growth,function,pymetrix,yes
+(none),deflate,function,pymetrix,yes
+(none),implicit_deflator,function,pymetrix,yes
+(none),link_factor,function,pymetrix,yes
+(none),price_index,function,pymetrix,yes
+(none),quantity_index,function,pymetrix,yes
+(none),rebase,function,pymetrix,yes
+(none),splice,function,pymetrix,yes
+(none),with_chain_linked,function,pymetrix,
+(none),with_contributions,function,pymetrix,
+(none),with_index,function,pymetrix,
+(none),IndexNumbers,dialog,Data → Index numbers…,
