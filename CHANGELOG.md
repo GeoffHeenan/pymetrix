@@ -4,6 +4,20 @@
 
 ### Changed results
 
+- **Staggered difference-in-differences uses the active sample.** `staggered_did` (Callaway and Sant'Anna, Sun and
+  Abraham) and `bacon_decomposition` built their panel from every row of the dataset, so a sample set with
+  `with_sample` was ignored: on a panel with the sample ending in 2007 the overall ATT was 5.625, with effects from
+  2008-2009 included and the provenance saying 2009, against 1.8125 from the panel trimmed to 2007. They now use the
+  sample's rows, as if the panel had been trimmed (cohorts, base periods and first-period controls found within it),
+  and record those rows in the provenance. Units already treated in the sample's first period have no pre-treatment
+  period there: `staggered_did` leaves them out (as R's `did` does), counts them in `StaggeredDiD.already_treated`
+  (a new last field), the summary and the provenance, where it used to refuse; `bacon_decomposition` still refuses.
+- **Single-date DiD: the group means and the trend chart describe the regression's rows.** `did` fitted on the
+  active sample but drew its group means and chart from every row: fitted through 2007, the treated post-adoption mean
+  was 9.582 (to 2009) instead of 6.905, and the chart ran to 2009. Both now use the regression's rows. The table is
+  titled **Unadjusted group means**, and the note that the estimate is their difference in differences appears only
+  for a balanced, single-date fit without controls (`DiD.two_by_two`, a new last field); otherwise a note says the
+  means are descriptive. The estimate and its standard error are unchanged.
 - **`provenance` on 32 more result types, with a Provenance tab.** The eleven core `Fitted*` types that lacked it
   (`FittedBVARSV`, `FittedMSVAR`, `FittedTVPVAR`, `FittedFAVAR`, `FittedPanelVAR`, `FittedQuantileVAR`,
   `FittedVARMA`, `FittedThresholdVAR`, `FittedSmoothTransitionAR`, `FittedSmoothLocalProjection`, `FittedARFIMA`),

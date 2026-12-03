@@ -71,9 +71,10 @@ class DiD:
     fit: Any = field(repr=False)  # the FittedEquation
     outcome: str
     treatment: str
-    means: pd.DataFrame | None  # ever-treated and never-treated, before and after (one adoption date only)
+    means: pd.DataFrame | None  # unadjusted means, ever-treated and never-treated, before and after (one adoption date only)
     by_time: pd.DataFrame | None = field(default=None, repr=False)  # the two groups' mean outcome in each period
     provenance: Any = field(default=None, repr=False)  # data, sample and method
+    two_by_two: bool = False  # the estimate is the difference in differences of ``means``: balanced, one date, no controls
 
     @property
     def estimate(self) -> float:
@@ -86,11 +87,14 @@ class DiD:
     def summary(self) -> Table:
         notes = [f"{self.outcome} on {self.treatment} with unit and period fixed effects; standard errors clustered by unit.",
                  f"{int(self.fit.stats['nobs'])} observations."]
-        if self.means is not None:
+        if self.means is not None and self.two_by_two:
             m = self.means
-            notes.append(f"With one adoption date, the estimate is the difference in differences of the means: "
+            notes.append(f"With one adoption date, a balanced panel and no controls, the estimate is the difference in differences of the means: "
                          f"({m.loc['treated', 'after']:.4g} - {m.loc['treated', 'before']:.4g}) - "
-                         f"({m.loc['control', 'after']:.4g} - {m.loc['control', 'before']:.4g}) in a balanced panel without controls.")
+                         f"({m.loc['control', 'after']:.4g} - {m.loc['control', 'before']:.4g}).")
+        elif self.means is not None:
+            notes.append("The unadjusted group means are descriptive: with controls or an unbalanced panel the estimate "
+                         "is not their difference in differences.")
         return Table(_EST_COLUMNS, [_estimate_row(self.estimate, self.se)], index=[self.treatment], index_name="effect",
                      title="Difference-in-differences", notes=tuple(notes))
 
@@ -117,7 +121,8 @@ class DiD:
 @api("pymetrix:did")
 def did(data: Dataset, outcome: str, treatment: str, controls: Sequence[str] = ()) -> DiD:
     """Difference-in-differences: ``outcome`` on the 0/1 ``treatment`` (1 where the policy is in force) with unit and
-    period fixed effects, errors clustered by unit."""
+    period fixed effects, errors clustered by unit. The group means and the trend chart use the regression's rows
+    (the active sample, less rows with missing values)."""
     from .estimation import OLS, Cluster, Equation
 
     unit, time = _panel_axes(data, "difference-in-differences")
@@ -128,7 +133,9 @@ def did(data: Dataset, outcome: str, treatment: str, controls: Sequence[str] = (
         raise SpecificationError(f"{treatment} must be 0 or 1 (1 where the policy is in force)")
     formula = f"{outcome} ~ {' + '.join([treatment, *controls])} + fe({unit}) + fe({time})"
     fit = Equation(formula).fit(data, method=OLS(cov=Cluster(unit)))
-    frame = data.frame[[outcome, treatment]].dropna()
+    resid = getattr(fit, "resid", None)
+    rows = resid.index if resid is not None else data.frame.index[data.sample_mask()]
+    frame = data.frame.loc[rows, [outcome, treatment]].dropna()  # the regression's rows: the diagnostics describe the fit
     times = frame.index.get_level_values(time)
     ever = frame[treatment].groupby(level=unit).transform("max").to_numpy() == 1
     by_time = frame[outcome].groupby([times, np.where(ever, "ever treated", "never treated")]).mean().unstack(1)
@@ -138,11 +145,14 @@ def did(data: Dataset, outcome: str, treatment: str, controls: Sequence[str] = (
         after = np.asarray(times >= starts.iloc[0])
         means = frame[outcome].groupby([np.where(ever, "treated", "control"), np.where(after, "after", "before")]).mean().unstack(1)
         means = means[["before", "after"]]
+    units, periods = frame.index.get_level_values(unit), times
+    balanced = len(frame) == units.nunique() * periods.nunique()
+    two_by_two = means is not None and balanced and not controls
     from ._capture import derived_provenance
 
     prov = derived_provenance(getattr(fit, "provenance", None), type="difference in differences (two-way fixed effects)",
                               treatment=treatment)
-    return DiD(fit, outcome, treatment, means, by_time, prov)
+    return DiD(fit, outcome, treatment, means, by_time, prov, two_by_two)
 
 
 # -- event study ------------------------------------------------------------------------------------------------------

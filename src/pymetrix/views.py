@@ -824,7 +824,7 @@ def _register_late() -> None:
     def _(obj: DiD) -> list[Section]:
         out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot)]
         if obj.means is not None:
-            out.append(("Means", _frame_table(obj.means, "Mean outcome before and after")))
+            out.append(("Unadjusted group means", _frame_table(obj.means, "Unadjusted group means: mean outcome before and after, on the regression's rows")))
         return out + [("Regression", obj.fit.summary()), *_provenance(obj)]
 
     @register_view(EventStudy)
