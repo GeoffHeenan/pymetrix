@@ -94,6 +94,13 @@ left.test("wald", "seasonal[Q2] = 0, seasonal[Q3] = 0, seasonal[Q4] = 0").p_valu
 - **The last years are revised.** A factor at the end of the sample is estimated from fewer years after it, so new
   data change the latest adjusted values. That is why Keep up to date recomputes the adjustment when the series
   changes; untick it to keep the adjustment as first made.
+- **Apply the as-of date to the raw data before adjusting.** An adjusted value depends on the data after it, so
+  adjusting the full series and then hiding the later months leaks them into the earlier factors. Estimate → Data
+  as known on a day… recomputes a kept-up-to-date adjustment from the values known on the day; a frozen one
+  cannot be recomputed, so adjust the data as known on the day, or use the adjusted series as it was published (a
+  historical vintage).
+- **Every month (quarter) is needed.** A missing value, or a month with no row at all, inside the sample is
+  refused: fill or interpolate it first.
 - **A break in the level is not seasonality.** A one-off shift, a strike or a lockdown, pulls the factors of its
   quarter; Robust limits that. X-13ARIMA-SEATS and TRAMO-SEATS (the `pymetrix-seasonal` plugin) find and model such
   outliers, and calendar effects such as Easter and trading days.

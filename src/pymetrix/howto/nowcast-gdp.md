@@ -62,16 +62,16 @@ feb.ragged_edge("2025-02-15")                     # ip ends in December, the oth
 blocks = {"gr": ["Global", "Real"], "gip": ["Global", "Real"], "gemp": ["Global", "Real"],
           "pmi": ["Global", "Soft"], "gy": ["Global", "Real"]}
 dfm = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"], factors=blocks).fit(data, feb)
-band = dfm.nowcast_density("gy")                  # 2025Q1: 8.19, standard error 3.01
-band.to_frame()                                   # 90% interval 3.25 to 13.13
+band = dfm.nowcast_density("gy")                  # 2025Q1: 8.52, standard error 3.08
+band.to_frame()                                   # 90% interval 3.46 to 13.59
 ```
 
 ```python
 apr = monthly.as_of("2025-04-15")                 # two more months of figures
 april = dfm.update(data, apr)                     # the same parameters, the new data
-news = april.news(dfm, "gy")                      # 8.19 before, 3.85 after
-news.by_series                                    # gr -1.78, gip -1.57, pmi -1.02, gemp +0.02
-april.nowcast_density("gy")                       # standard error 2.66, interval -0.52 to 8.22
+news = april.news(dfm, "gy")                      # 8.52 before, 3.76 after
+news.by_series                                    # gr -1.99, gip -1.66, pmi -1.13, gemp +0.02
+april.nowcast_density("gy")                       # standard error 2.66, interval -0.61 to 8.13
 ```
 
 The news flow: the nowcast each week through the quarter, its changes split by indicator.
@@ -93,7 +93,7 @@ from pymetrix import ReleaseCalendar
 
 masked = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"], factors=blocks,
                        mask={"2020-03": "2021-06"}).fit(data, feb)   # those months set to missing for estimation
-masked.nowcast_density("gy")                      # 2025Q1: 8.13, standard error 3.00
+masked.nowcast_density("gy")                      # 2025Q1: 8.45, standard error 3.08
 len(masked.masked)                                # 70 values: 16 months of each indicator, 6 quarters of GDP
 
 cal = ReleaseCalendar.from_lags(Dataset.example("sample_monthly"))   # or ReleaseCalendar.from_table("releases.csv")
@@ -107,8 +107,8 @@ Growth at risk now: quantile regressions on the monthly indicators, and the skew
 from pymetrix import QuantileBridge, nowcast_backtest
 
 qb = QuantileBridge("gy ~ gr + gip + pmi").fit(data, feb)   # quantile regressions at 5%, 25%, 50%, 75% and 95%
-now = qb.nowcast_quantiles(data, feb)             # 2025Q1: 5% quantile 4.64, median 5.97, 95% quantile 8.40
-risk = now.at_risk()                              # growth at risk 4.64, expected shortfall 4.17
+now = qb.nowcast_quantiles(data, feb)             # 2025Q1: 5% quantile 4.59, median 5.80, 95% quantile 8.02
+risk = now.at_risk()                              # growth at risk 4.59, expected shortfall 4.15
 bt = nowcast_backtest(QuantileBridge("gy ~ gr + gip + pmi"), data, monthly, "gy", ("2021Q3", "2024Q4"),
                       days=(-30, 0), step=30, reestimate="once")
 bt.quantile_scores()                              # mean pinball loss 0.68 a month before the quarter ends, 0.45 at its end
@@ -126,8 +126,8 @@ comp = data.derive(gc="400*dlog(c)", gi="400*dlog(i)", gg="400*dlog(g)")   # GDP
 parts = {"gc": Bridge("gc ~ gr + gemp"), "gi": Bridge("gi ~ gip + pmi"), "gg": Bridge("gg ~ gemp")}
 cb = ComponentBridge(parts, levels={"gc": "c", "gi": "i", "gg": "g"}, name="gy").fit(comp, feb)
 known = comp.as_of("2025-02-15", lags={"gc": 60, "gi": 60, "gg": 60})   # the components come out with their levels
-bottom = cb.nowcast_components(known, feb)        # 2024Q4: 7.54; 2025Q1: 7.14, standard error 2.44
-bottom.contributions                              # 2025Q1: consumption 5.40, investment 0.45, government 1.29
+bottom = cb.nowcast_components(known, feb)        # 2024Q4: 7.54; 2025Q1: 7.06, standard error 2.44
+bottom.contributions                              # 2025Q1: consumption 5.40, investment 0.38, government 1.29
 bottom.plot()                                     # the contributions as stacked bars, GDP as a line
 cbt = nowcast_backtest(ComponentBridge(parts, levels={"gc": "c", "gi": "i", "gg": "g"}, name="gy"), comp, monthly, "gy",
                        ("2021Q3", "2024Q4"), days=(-30, 0), step=30, reestimate="once")
@@ -138,41 +138,41 @@ track.by_group()                                  # consumption +1.89, investmen
 
 ## Check the result
 
-- The nowcast for 2025Q1 on 15 February is 8.19 (annualised growth), with a standard error of 3.01 and a 90%
-  interval from 3.25 to 13.13. The standard error is statsmodels' own variance of the smoothed prediction
+- The nowcast for 2025Q1 on 15 February is 8.52 (annualised growth), with a standard error of 3.08 and a 90%
+  interval from 3.46 to 13.59. The standard error is statsmodels' own variance of the smoothed prediction
   (`DynamicFactorMQ`'s `get_prediction(...).var_pred_mean`), and the interval is its `conf_int(alpha=0.1)`.
 - The blocks: in the loadings, pmi has no Real loading and the hard data no Soft one. Fitted with statsmodels'
   `DynamicFactorMQ` directly, with `factors=blocks` and the data from February 2000 (the first month every
   indicator has data), the parameters are the same.
-- The news adds up: 3.85 - 8.19 = -4.34, the sum of the impacts (gr -1.78, gip -1.57, pmi -1.02, gemp +0.02) and of
+- The news adds up: 3.76 - 8.52 = -4.76, the sum of the impacts (gr -1.99, gip -1.66, pmi -1.13, gemp +0.02) and of
   revised data (none here). Weaker retail sales and industrial production in February and March account for most
   of it.
-- The band narrows as the quarter's data come in: a standard error of 2.66 in April against 3.01 in February.
+- The band narrows as the quarter's data come in: a standard error of 2.66 in April against 3.08 in February.
 - The news flow adds up: from 5.35 on 6 January to 3.69 on 28 April (-1.66), the PMI -1.33, industrial production
   -1.31, retail sales +0.64, employment +0.21 and GDP's own figure for 2024Q4 +0.13, the bars of each week adding up
   to that week's step. The largest move is the February PMI, in the data by 3 March: 4.28 points below what the model
-  expected, with a weight of 0.52, it took 2.24 off. The nowcast of 17 February, 8.45, is not the 8.19 above: the
+  expected, with a weight of 0.52, it took 2.24 off. The nowcast of 17 February, 8.45, is not the 8.52 above: the
   tracking estimates the parameters once, on the data of its first day.
-- With the pandemic months masked (March 2020 to June 2021, 70 values set to missing), the nowcast is 8.13 with a
-  standard error of 3.00: the same parameters as `DynamicFactorMQ` fitted on the data with those values set to NaN.
+- With the pandemic months masked (March 2020 to June 2021, 70 values set to missing), the nowcast is 8.45 with a
+  standard error of 3.08: the same parameters as `DynamicFactorMQ` fitted on the data with those values set to NaN.
   A calendar built from the fixed lags gives exactly the data `as_of` gives without one.
-- Growth at risk on 15 February: the quantile regressions put 2025Q1's 5% quantile at 4.64, its median at 5.97 and
-  its 95% quantile at 8.40; each quantile's coefficients are statsmodels' `QuantReg` on the quarterly averages of the
+- Growth at risk on 15 February: the quantile regressions put 2025Q1's 5% quantile at 4.59, its median at 5.80 and
+  its 95% quantile at 8.02; each quantile's coefficients are statsmodels' `QuantReg` on the quarterly averages of the
   indicators, and the months not yet out are forecast first by AR(2) models, as in a bridge equation. The skewed t
-  (location 5.41, scale 1.27, shape 1.37, 6.93 degrees of freedom) passes through the 5%, 25%, 75% and 95% quantiles,
-  so growth at risk is the 5% quantile, 4.64, and the expected shortfall below it 4.17. Its median, 6.21, is the
+  (location 5.24, scale 1.14, shape 1.46, 5.93 degrees of freedom) passes through the 5%, 25%, 75% and 95% quantiles,
+  so growth at risk is the 5% quantile, 4.59, and the expected shortfall below it 4.15. Its median, 5.98, is the
   skewed t's, not the regression's.
 - Over the 14 quarters from 2021Q3, a month before each quarter ends and at its end, the mean pinball loss falls from
   0.68 to 0.45 and the CRPS from 1.48 to 1.02, as the quarter's figures come in; 7% of the outturns fell below the 5%
   quantile at the quarter's end.
 
-- Bottom up, on 15 February: consumption's bridge equation nowcasts 2025Q1 at 7.01, investment's at 4.27 and
+- Bottom up, on 15 February: consumption's bridge equation nowcasts 2025Q1 at 7.01, investment's at 3.54 and
   government's at 10.38; with the shares of 2024Q4 (0.77, 0.11 and 0.12, its levels rolled forward from 2024Q3 by
-  the 2024Q4 nowcasts, since the components for 2024Q4 are not out until March) GDP grows 7.14, the shares times the
+  the 2024Q4 nowcasts, since the components for 2024Q4 are not out until March) GDP grows 7.06, the shares times the
   components' growth. Each component's nowcast is its bridge equation's alone. The standard error, 2.44 (90%
-  interval 3.13 to 11.16), combines the components' own with the correlation of their equations' residuals
+  interval 3.06 to 11.07), combines the components' own with the correlation of their equations' residuals
   (-0.29 between consumption and investment). 2024Q4's 7.54 compares with GDP's published 7.24. Chained (Fisher)
-  aggregation (`aggregation="chained"`) gives 7.14 too: without deflators it differs from the shares only by the log
+  aggregation (`aggregation="chained"`) gives 7.06 too: without deflators it differs from the shares only by the log
   growth rates' second-order term, 0.003 points.
 - Over the same 14 quarters the component bridge's RMSE falls from 2.85 a month before each quarter ends to 1.94 at
   its end (0.53 of the AR(1)'s); tracking 2024Q4 from July, its nowcast rises from 3.40 to 6.17 by 31 December, of
