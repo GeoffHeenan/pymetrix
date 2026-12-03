@@ -1659,6 +1659,7 @@ _KINDS = {
     "ParticleFilter": "Particle filter",
     "OptimalPolicy": "Optimal policy",
     "OSRResult": "Optimal simple rule",
+    "PolicyRules": "Policy rule benchmarks",
     "SweepResult": "Parameter sweep",
     "ScenarioSet": "Scenarios",
     "ForecastRound": "Forecast round",

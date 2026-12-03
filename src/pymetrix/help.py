@@ -2959,6 +2959,80 @@ add_topic("qpm", "The quarterly projection model (QPM)", """
     """, ("Berg, A., Karam, P. and Laxton, D. (2006). A practical model-based approach to monetary policy analysis—overview. IMF Working Paper 06/80. International Monetary Fund.",
           "Berg, A., Karam, P. and Laxton, D. (2006). Practical model-based monetary policy analysis—a how-to guide. IMF Working Paper 06/81. International Monetary Fund."),
           ("forward-looking-models", "state-space"))
+add_topic("policy-rules", "Monetary policy rule benchmarks", """
+    The policy rate that simple rules prescribe, period by period, beside the actual rate,
+    as the Federal Reserve's Monetary Policy Report and other central banks publish them:
+    policy_rules(data, rate=..., inflation=..., gap=...), or Model > Policy > Policy rule
+    benchmarks. With R the policy rate, r* the neutral real rate, pi four-quarter inflation,
+    pi* the objective and gap the output gap, all in percent:
+
+    - Taylor (1993): R = r* + pi + 0.5 (pi - pi*) + 0.5 gap.
+    - Balanced approach: R = r* + pi + 0.5 (pi - pi*) + 1.0 gap, twice the response to slack.
+    - Adjusted Taylor (1993): R = max(Taylor - Z, ELB), with an effective lower bound of
+      0.125 (12.5 basis points). Z is the accommodation the lower bound denied, still to be
+      made up (Reifschneider and Williams 2000): from the first period the Taylor rule is
+      below the bound, Z[t+1] = max(0, Z[t] + R[t] - Taylor[t]), R the actual rate, until Z
+      is back to zero. It grows while the rule is below the rate and falls while the rule is
+      above it, so the rate is held at the bound for longer after a recession.
+    - Inertial: R = 0.85 R[-1] + 0.15 (balanced approach); smoothing= sets 0.85.
+    - First difference (Orphanides 2003): R = R[-1] + 0.5 (pi - pi*) + 0.5 (gap - gap a year
+      earlier); with the unemployment rate, R[-1] + 0.5 (pi - pi*) - (u - u a year earlier).
+    - Your own: custom={"name": {"inflation": a, "gap": b, "smoothing": rho}} gives
+      R = rho R[-1] + (1 - rho)(r* + pi + a (pi - pi*) + b gap); "difference": True gives
+      R[-1] + a (pi - pi*) + b times the change in the gap over the year.
+
+    R[-1] is the actual rate a period earlier: each period's prescription takes the
+    conditions of the time as given, as the Report's figures do, and is not the path the
+    economy would have taken had policy followed the rule.
+
+    Sources. The Taylor, adjusted Taylor, balanced-approach and first-difference rules are
+    those of the Monetary Policy Report of July 2026 (Box 4, Table A), which writes slack as
+    the unemployment gap, u* - u, with coefficients 1 (Taylor) and 2 (balanced approach):
+    the output-gap rules above with Okun's law, gap = 2 (u* - u). unemployment= and
+    long_run_unemployment= use that form (okun= changes the 2). The inertial rule is that of
+    the Board's page "Policy rules and how policymakers use them" (Principles and Practice,
+    March 2018), whose smoothing is on the balanced-approach prescription. The Report says Z
+    is the cumulative sum of past deviations of the rate from the Taylor prescription when
+    that rule is below the bound; the recursion above is how pymetrix reads it, and it
+    reproduces the prescriptions the Report (Figure A) and the Board's page (Figure 1)
+    publish to their rounding. Where the actual rate is missing (beyond the data), the
+    adjusted prescription stands in for it.
+
+    Inputs. rate and inflation are series of the dataset; inflation is four-quarter
+    inflation (the Fed uses core PCE: derive it from the price index first). The target,
+    the neutral rate and the longer-run unemployment rate are numbers or series: the Report
+    uses survey estimates; a Laubach-Williams estimate, or a QPM's rr_bar and pi_tar, will do.
+    The first-difference rule compares with a year earlier: 4 quarters or 12 months, from
+    the data's frequency (per_year= otherwise).
+
+    The result has prescriptions (a column per rule), range (the lowest, median and highest
+    prescription each period), deviations (the actual rate less each rule: positive where
+    policy is tighter) and inputs; plot() draws the actual rate with each rule and the shaded
+    range (kind="lines" or "range" for one of them), and to_frame() gives them all by period.
+    The provenance records each rule's formula and the sources of r* and pi*.
+
+    Real time. vintages= (tables from read_vintages, one per input series, matched by name)
+    give each period's prescription from the data as they stood then: by default each
+    figure as first published (the vintage in which the period first appears, with the
+    earlier periods as that vintage had them, so the change in the gap is within one
+    vintage); vintage_lag=30 takes the vintage in force 30 days after the period ended.
+    The vintages used are recorded in provenance.resolved. Orphanides (2001) shows how
+    different the prescriptions are on the data policymakers had.
+
+    From a QPM. The quarterly projection model's Kalman filter gives the gaps and trends the
+    rules need: filtered = templates.qpm().system().filter(data), then
+    policy_rules(filtered, rate="rs", inflation="pi4", gap="y_gap", inflation_target="pi_tar",
+    neutral_rate="rr_bar"). The QPM's own rule reacts to expected inflation four quarters
+    ahead and is smoothed (gamma_rslag); a custom rule with its coefficients compares it on
+    current inflation.
+    """, ("Taylor, J. B. (1993). Discretion versus policy rules in practice. Carnegie-Rochester Conference Series on Public Policy 39, 195-214.",
+          "Taylor, J. B. (1999). A historical analysis of monetary policy rules. In Taylor, J. B. (ed.), Monetary Policy Rules, 319-341. University of Chicago Press.",
+          "Reifschneider, D. and Williams, J. C. (2000). Three lessons for monetary policy in a low-inflation era. Journal of Money, Credit and Banking 32(4), 936-966.",
+          "Orphanides, A. (2001). Monetary policy rules based on real-time data. American Economic Review 91(4), 964-985.",
+          "Orphanides, A. (2003). Historical monetary policy analysis and the Taylor rule. Journal of Monetary Economics 50(5), 983-1022.",
+          "Board of Governors of the Federal Reserve System (2026). Monetary Policy Report, July 2026, Box 4, \"Monetary policy rules in the current environment\".",
+          "Board of Governors of the Federal Reserve System (2018). Policy rules and how policymakers use them. Monetary Policy: Principles and Practice."),
+          ("qpm", "real-time-data", "forward-looking-models"))
 add_topic("dynare-files", "Dynare files: measurement errors, generalised priors and macros", """
     A Dynare file read with read_mod (Model > Import > Dynare file...) keeps Dynare's
     meaning in three places that are easy to miss.

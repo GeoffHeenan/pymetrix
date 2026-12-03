@@ -52,7 +52,7 @@ _GROUPS = {
                "HistoricalDecomposition", "LagSelection", "VARLagOrder", "VECMLagOrder"),
     "model": ("Model", "Template", "DynareModel", "ModelSystem", "FittedModel", "Solution", "LinearSolution", "LinearModel",
               "SecondOrderSolution", "ThirdOrderSolution", "PanelSolution", "StateSpace", "StateSpaceSystem", "FittedStateSpace", "Decomposition",
-              "SweepResult", "Scenario", "ScenarioSet", "ParticleFilter", "OptimalPolicy", "OSRResult", "OptimalControl",
+              "SweepResult", "Scenario", "ScenarioSet", "ParticleFilter", "OptimalPolicy", "OSRResult", "OptimalControl", "PolicyRules",
               "Posterior", "Identification", "OccBinPath", "ModelCheck", "Translation", "EViewsXmlModel", "SteadyState",
               "Calibration", "MonteCarloResult",
               "HASteadyState", "HALinear", "HADecomposition", "HATransition",  # the heterogeneous-agent plugin's (pymetrix-ha)

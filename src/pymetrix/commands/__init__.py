@@ -43,7 +43,7 @@ from .matrices import DefineMatrix, EnterMatrix, MatrixFrom
 from .perturbation import SolveSecondOrder
 from .sensitivity import MapStability  # noqa: F401 - Model > Analysis > Stability mapping
 from .model_irf import ModelImpulseResponses  # noqa: F401 - Model > Analysis > Impulse responses
-from .policy import OptimalSimpleRule, SolveOptimalPolicy
+from .policy import OptimalSimpleRule, PolicyRuleBenchmarks, SolveOptimalPolicy
 from .contributions import DataContributions
 from .var_extra import (FitBilinear, FitBVARSV, FitMSVAR, GeneralisedImpulseResponses, FitQuantileVAR, FitThresholdVAR, FitVARMA, LongMemory,  # noqa: F401 - more VAR
                         SpectralAnalysis, ThresholdLinearityTest, VECMRestrictionTest)  # and time-series dialogs (dlg/var)
