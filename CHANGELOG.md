@@ -187,6 +187,15 @@
   The new `docs` workflow builds it with `mkdocs build --strict` on every push and pull request and deploys it to
   Cloudflare Pages on each published release ([releasing](docs/releasing.md#the-documentation-site));
   `tests/test_docs_site.py` checks that every link resolves and the internal notes stay out.
+- **The documentation site has pictures, and a home page.** A designed home page (`docs/index.md`: the tagline, the
+  install line, the three demo tracks, what's inside, a strip of charts and where the numbers are checked; the README
+  is now the site's Overview page); a gallery page; on each How do I page a picture of the result's window at the top
+  and of the dialog under In the app, whose In the app and In code sections are now two tabs. No picture is drawn by
+  hand or kept in the repository: `scripts/make_docs_images.py` renders the app's real dialogs and windows off-screen
+  from each page's steps in the app (the `STEPS` of `tests/test_how_do_i.py`) and pymetrix's own figures (PNG and
+  SVG), as `docs/images.toml` lists them, in about a minute when the `docs` workflow builds the site; without PySide6
+  the app's pictures are left out and the site still builds. `tests/test_docs_site.py` checks that each image is
+  placed, exists and has alternative text, and that the home page's cards link to pages that exist.
 - **A validation register.** Tests that check an estimator against something outside pymetrix carry a marker,
   `@pytest.mark.reference("OLS", ref="statsmodels OLS", what=..., tol=...)`, on 215 tests;
   `scripts/make_validation_register.py` reads them into

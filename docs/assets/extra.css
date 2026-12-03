@@ -8,6 +8,13 @@
   --md-accent-fg-color: #de7324;
   --md-accent-fg-color--transparent: rgba(222, 115, 36, 0.1);
   --md-typeset-a-color: #b85a14;
+  --pmx-slate: #1b2a2f;
+  --pmx-slate-dark: #111b1e;
+  --pmx-orange: #de7324;
+  --pmx-orange-text: #b85a14; /* the orange for text and buttons on white: 4.7:1 with white */
+  --pmx-muted: #9aa7a9;
+  --pmx-card-bg: #ffffff;
+  --pmx-band-bg: #f4f1ec;
 }
 
 [data-md-color-scheme="slate"] {
@@ -17,9 +24,282 @@
   --md-accent-fg-color: #de7324;
   --md-accent-fg-color--transparent: rgba(222, 115, 36, 0.1);
   --md-typeset-a-color: #de7324;
+  --pmx-orange-text: #de7324;
+  --pmx-card-bg: var(--md-default-bg-color--light);
+  --pmx-band-bg: #222f33;
 }
 
 /* the grey of the icon's dots for the footer's secondary text */
 .md-footer-meta {
   --md-footer-fg-color--light: #9aa7a9;
+}
+
+/* Buttons: the primary one in the orange-brown that holds 4.7:1 with white text */
+.md-typeset .md-button--primary {
+  background-color: var(--pmx-orange-text);
+  border-color: var(--pmx-orange-text);
+  color: #fff;
+}
+
+.md-typeset .md-button--primary:hover,
+.md-typeset .md-button--primary:focus {
+  background-color: var(--pmx-slate);
+  border-color: var(--pmx-slate);
+  color: #fff;
+}
+
+/* The home page (docs/index.md) ---------------------------------------------------------------------------------- */
+
+/* the hero: the slate of the header, in both schemes, running on from it */
+.md-typeset .pmx-hero {
+  background: linear-gradient(160deg, var(--pmx-slate) 0%, var(--pmx-slate-dark) 100%);
+  color: #f3f5f5;
+  border-radius: 0.4rem;
+  margin: 0 0 2rem;
+  padding: 2.2rem 2.4rem 2rem;
+}
+
+.md-typeset .pmx-hero {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+}
+
+.md-typeset .pmx-hero__picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.3rem;
+  box-shadow: 0 0.6rem 2rem rgba(0, 0, 0, 0.45);
+}
+
+.md-typeset .pmx-hero__picture:empty {
+  display: none;
+}
+
+.md-typeset .pmx-hero h1 {
+  color: #fff;
+  font-weight: 700;
+  font-size: 2.4rem;
+  letter-spacing: -0.01em;
+  margin: 0.4rem 0 0.2rem;
+}
+
+.md-typeset .pmx-hero__logo {
+  display: block;
+  width: 88px;
+  height: auto;
+  border-radius: 18%;
+}
+
+.md-typeset .pmx-hero__tagline {
+  color: #f6b37c; /* a lighter orange: 8:1 on the slate */
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0 0 1rem;
+}
+
+.md-typeset .pmx-hero p {
+  color: #dfe5e6;
+}
+
+.md-typeset .pmx-hero a:not(.md-button) {
+  color: #f6b37c;
+}
+
+.md-typeset .pmx-hero .highlight,
+.md-typeset .pmx-hero pre {
+  max-width: 26rem;
+}
+
+.md-typeset .pmx-hero pre > code {
+  background-color: #0b1214;
+  color: #f3f5f5;
+  font-size: 0.85rem;
+}
+
+.md-typeset .pmx-hero .md-clipboard {
+  color: #9aa7a9;
+}
+
+.md-typeset .pmx-hero .md-button {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.55);
+  margin: 0.3rem 0.4rem 0.3rem 0;
+}
+
+.md-typeset .pmx-hero .md-button:hover,
+.md-typeset .pmx-hero .md-button:focus {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: #fff;
+  color: #fff;
+}
+
+/* on the slate, the primary button is the bright orange with dark text (4.5:1) */
+.md-typeset .pmx-hero .md-button--primary {
+  background-color: var(--pmx-orange);
+  border-color: var(--pmx-orange);
+  color: var(--pmx-slate-dark);
+}
+
+.md-typeset .pmx-hero .md-button--primary:hover,
+.md-typeset .pmx-hero .md-button--primary:focus {
+  background-color: #f08a3c;
+  border-color: #f08a3c;
+  color: var(--pmx-slate-dark);
+}
+
+/* the cards: an orange rule at the top, the icons in orange */
+.md-typeset .grid.cards > ul > li {
+  background-color: var(--pmx-card-bg);
+  border-top: 3px solid var(--pmx-orange);
+}
+
+.md-typeset .grid.cards .twemoji,
+.md-typeset .pmx-trust__icon {
+  color: var(--pmx-orange-text);
+}
+
+.md-typeset .grid.cards .lg {
+  height: 2rem;
+  width: 2rem;
+}
+
+.md-typeset .pmx-tiles > ul > li {
+  border-top-width: 2px;
+  font-size: 0.68rem;
+}
+
+.md-typeset .pmx-tiles > ul > li p {
+  margin: 0.3em 0;
+}
+
+.md-typeset .pmx-tiles .twemoji,
+.md-typeset .pmx-tiles .twemoji svg {
+  height: 1.3rem;
+  width: 1.3rem;
+}
+
+.md-typeset .pmx-tiles > ul > li strong {
+  display: block;
+  font-size: 0.8rem;
+  margin: 0.2em 0 0.1em;
+}
+
+/* the strip of charts, and the gallery: pictures the width of their card, on white even in the dark scheme (the
+   charts are drawn on white) */
+.md-typeset .grid.pmx-strip,
+.md-typeset .grid.pmx-gallery {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+}
+
+.md-typeset .pmx-strip > ul > li,
+.md-typeset .pmx-gallery > ul > li {
+  border-top: 0;
+  padding: 0.6rem;
+}
+
+.md-typeset .pmx-strip img,
+.md-typeset .pmx-gallery img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 0.2rem;
+}
+
+.md-typeset .pmx-strip p,
+.md-typeset .pmx-gallery p {
+  font-size: 0.7rem;
+  margin: 0.4em 0 0;
+}
+
+/* the trust strip: two statements side by side, one above the other on a phone */
+.md-typeset .pmx-trust {
+  display: grid;
+  gap: 1.2rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  background-color: var(--pmx-band-bg);
+  border-radius: 0.4rem;
+  margin: 2rem 0;
+  padding: 1.2rem 1.4rem;
+}
+
+.md-typeset .pmx-trust p {
+  margin: 0.3em 0;
+}
+
+.md-typeset .pmx-trust__icon {
+  height: 1.8rem;
+  width: 1.8rem;
+}
+
+.md-typeset .pmx-trust__icon svg {
+  height: 1.8rem;
+  width: 1.8rem;
+}
+
+/* The How do I pages' pictures of the app: a frame, as a window has */
+.md-typeset figure.pmx-shot img {
+  border: 1px solid rgba(27, 42, 47, 0.25);
+  border-radius: 0.25rem;
+  box-shadow: 0 0.2rem 0.8rem rgba(17, 27, 30, 0.12);
+}
+
+/* a dialog narrower than a window: its text at about the size of the page's */
+.md-typeset figure.pmx-shot--dialog img {
+  max-width: min(100%, 27rem);
+}
+
+.md-typeset figure.pmx-shot figcaption {
+  color: var(--md-default-fg-color--light);
+  font-size: 0.7rem;
+  max-width: 36rem;
+}
+
+/* the hero's picture under its text on a tablet, left out on a phone */
+@media screen and (max-width: 59.9375em) {
+  .md-typeset .pmx-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen and (max-width: 44.9375em) {
+  .md-typeset .pmx-hero__picture {
+    display: none;
+  }
+
+  /* three charts of the strip on a phone; the gallery has the rest */
+  .md-typeset .pmx-strip > ul > li:nth-child(n + 4) {
+    display: none;
+  }
+
+  .md-typeset .pmx-hero {
+    margin: 0 -0.8rem 1.5rem;
+    border-radius: 0;
+    padding: 1.4rem 1rem 1.3rem;
+  }
+
+  .md-typeset .pmx-hero h1 {
+    font-size: 1.9rem;
+  }
+
+  .md-typeset .pmx-hero__tagline {
+    font-size: 1.1rem;
+  }
+
+  .md-typeset .pmx-hero .md-button {
+    display: block;
+    text-align: center;
+    margin: 0.5rem 0 0;
+  }
+}
+
+/* in the dark scheme the hero's slate is near the page's: a faint edge */
+[data-md-color-scheme="slate"] .md-typeset .pmx-hero {
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }

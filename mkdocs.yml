@@ -1,8 +1,9 @@
 # The documentation site, https://docs.pymetrix.org. Its pages are assembled into build/docs-src/ by
 # scripts/build_docs_site.py (from docs/, src/pymetrix/howto/, the root's Markdown files and the in-app help topics),
-# which also fills in the "How do I" and "Help topics" sections below (the hook). Build it with
-#   python -m pip install -e . -r docs/requirements.txt
-#   python scripts/build_docs_site.py --build      # or: python scripts/build_docs_site.py && mkdocs build --strict
+# which also fills in the "How do I" and "Help topics" sections below (the hook), places the generated images
+# (docs/images.toml, scripts/make_docs_images.py) and writes the gallery page. Build it with
+#   python -m pip install -e ".[qt]" -r docs/requirements.txt
+#   python scripts/build_docs_site.py --images --build   # or without --images: the site without its pictures
 # .github/workflows/docs.yml builds it on every push and pull request, and deploys it on each published release.
 site_name: PyMetrix™
 site_description: Applied macroeconometrics, from data to forecast report.
@@ -39,6 +40,7 @@ theme:
         icon: material/weather-sunny
         name: Light mode
   features:
+    - navigation.instant
     - navigation.tabs
     - navigation.sections
     - navigation.top
@@ -47,6 +49,7 @@ theme:
     - search.suggest
     - search.highlight
     - content.code.copy
+    - content.tabs.link
     - toc.follow
 
 extra_css:
@@ -75,10 +78,15 @@ markdown_extensions:
         kwds:
           case: lower
   - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
   - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
   - pymdownx.tasklist:
       custom_checkbox: false
 
@@ -91,6 +99,7 @@ validation:
 nav:
   - Home: index.md
   - Get started:
+      - Overview: overview.md
       - Install: install.md
       - Modelling quickstart: modelling-quickstart.md
       - Case studies: case-studies.md
@@ -102,6 +111,7 @@ nav:
       - Concepts: concepts.md
       - Features: features.md
       - Wrappers: wrappers.md
+      - Gallery: gallery.md
       - "Tutorial: FRB/US": tutorials/frbus.md
   # filled in by the hook, by group
   - Help topics: help/index.md

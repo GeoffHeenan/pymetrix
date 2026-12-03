@@ -1,9 +1,13 @@
 """The documentation site's sources (scripts/build_docs_site.py): every relative link in the assembled folder resolves,
-the internal pages stay out, and every page is in the navigation. Needs MkDocs (docs/requirements.txt), which the
-docs workflow installs; skipped without it."""
+the internal pages stay out, and every page is in the navigation. The generated images (docs/images.toml,
+scripts/make_docs_images.py): each is placed where the file says, exists and has alternative text; the home page's
+cards link to pages that exist; the How do I pages' In the app and In code sections are tabs; without the images the
+site still assembles. Needs MkDocs (docs/requirements.txt), which the docs workflow installs; skipped without it. The
+images themselves are rendered (one page's, as a check) only where PySide6 is installed."""
 
 import importlib.util
 import json
+import os
 import posixpath
 import re
 from pathlib import Path
@@ -16,6 +20,11 @@ yaml = pytest.importorskip("yaml")
 ROOT = Path(__file__).resolve().parents[1]
 LINK = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 FENCE = re.compile(r"^\s*(```|~~~)")
+IMAGE = re.compile(r"!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?")
+# a 1x1 white PNG: what the tests place, as the images are rendered only when the site is built
+PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                    "1f15c4890000000d49444154789c63f8ffff3f0005fe02fea7d6a4000000"
+                    "0049454e44ae426082")
 
 
 def _load():
@@ -25,11 +34,23 @@ def _load():
     return module
 
 
+def _fake_images(module, folder):
+    """Every image docs/images.toml names, as a stand-in file."""
+    spec = module.load_image_spec()
+    names = [f"app/{i['file']}.png" for i in spec["app"]]
+    names += [f"gallery/{i['name']}{suffix}" for i in spec["gallery"] for suffix in (".png", ".svg")]
+    for name in names:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(PNG if name.endswith(".png") else b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+    return spec
+
+
 @pytest.fixture(scope="module")
 def site(tmp_path_factory):
     module = _load()
     out = tmp_path_factory.mktemp("docs-site")
-    assembler = module.assemble(out / "docs-src", out / "docs-nav.json", verbose=False)
+    _fake_images(module, out / "images")
+    assembler = module.assemble(out / "docs-src", out / "docs-nav.json", verbose=False, images=out / "images")
     return module, assembler, out / "docs-src", out / "docs-nav.json"
 
 
@@ -122,3 +143,136 @@ class _Loader(yaml.SafeLoader):
 
 
 _Loader.add_multi_constructor("tag:yaml.org,2002:python/", lambda loader, suffix, node: None)
+
+
+# -- the generated images, the home page and the tabs ------------------------------------------------------------------
+
+
+def test_every_image_exists_and_has_alt_text(site):
+    _, assembler, staging, _ = site
+    assert assembler.missing == []
+    seen = 0
+    for page in sorted(staging.rglob("*.md")):
+        rel = page.relative_to(staging).as_posix()
+        for alt, src in IMAGE.findall(_prose(page.read_text(encoding="utf-8"))):
+            if re.match(r"^[a-z][a-z0-9+.-]*:", src, re.IGNORECASE):
+                continue
+            seen += 1
+            assert alt.strip(), f"{rel}: an image without alternative text: {src}"
+            assert (staging / posixpath.normpath(posixpath.join(posixpath.dirname(rel), src))).is_file(), f"{rel}: {src}"
+    assert seen >= len(assembler.placed)
+
+
+def test_the_images_are_where_docs_images_toml_puts_them(site):
+    module, assembler, staging, _ = site
+    spec = module.load_image_spec()
+    for item in spec["app"]:
+        text = (staging / "how-do-i" / f"{item['page']}.md").read_text(encoding="utf-8")
+        src = f"../images/app/{item['file']}.png"
+        assert f"![{module._alt(item['alt'])}]({src})" in text, item["file"]
+        where = text.index(src)
+        if item.get("place", "top") == "app":  # under In the app, in its tab
+            assert text.index('=== "In the app"') < where < text.index('=== "In code"'), item["file"]
+        else:  # above the first section
+            assert where < text.index("\n## "), item["file"]
+    gallery = (staging / "gallery.md").read_text(encoding="utf-8")
+    home = (staging / "index.md").read_text(encoding="utf-8")
+    for item in spec["gallery"]:
+        assert f"](images/gallery/{item['name']}.png)" in gallery and f"(images/gallery/{item['name']}.svg)" in gallery
+        assert (f"](images/gallery/{item['name']}.png)" in home) == bool(item.get("home")), item["name"]
+    assert sum(1 for i in spec["gallery"] if i.get("home")) >= 3
+    assert f"](images/{spec['home']['hero']['file']})" in home
+    assert "<!-- gallery-strip -->" not in home and "<!-- hero-picture -->" not in home  # the marks are filled in
+
+
+def test_the_mapping_names_real_pages_steps_and_links(site):
+    """Each [[app]] image is for a How do I page, and a dialog's command is one of the page's steps."""
+    module, _, staging, _ = site
+    spec = module.load_image_spec()
+    pages = {p.path.stem for p in module._howto_pages()}
+    steps = _how_do_i_steps()
+    for item in spec["app"]:
+        assert item["page"] in pages, item
+        assert item["alt"].strip() and len(item["alt"]) > 20, item
+        if "dialog" in item and item["page"] in steps:
+            used = [name for name, _, _ in steps[item["page"]]] + (["ExportReport"] if item["page"] == "make-a-report" else [])
+            assert used.count(item["dialog"]) >= int(item.get("occurrence", 1)), item
+    names = [i["file"] for i in spec["app"]] + [i["name"] for i in spec["gallery"]]
+    assert len(names) == len(set(names))
+    for item in spec["gallery"]:
+        assert (staging / item["link"]).is_file(), item
+        assert ("page" in item) != ("demo" in item) and ("object" in item or "figure" in item), item
+        if "page" in item:
+            assert item["page"] in pages, item
+
+
+def _how_do_i_steps():
+    spec = importlib.util.spec_from_file_location("_how_do_i_steps_for_docs", ROOT / "tests" / "test_how_do_i.py")
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except ImportError:  # its own needs (matplotlib) missing: the steps go unchecked
+        return {}
+    return module.STEPS
+
+
+def test_the_home_page_cards_link_to_pages_that_exist(site):
+    _, _, staging, _ = site
+    text = (staging / "index.md").read_text(encoding="utf-8")
+    assert "Applied macroeconometrics, from data to forecast report." in text
+    assert "pip install --pre pymetrix" in text
+    grids = re.findall(r'<div class="grid cards[^"]*" markdown>(.*?)</div>', text, re.S)
+    assert len(grids) >= 3  # the tracks, what's inside, the strip
+    links = [t for grid in grids for t in LINK.findall(grid)]
+    assert len(links) > 20
+    for target in links:
+        if target.startswith("https://"):
+            assert target.startswith("https://github.com/GeoffHeenan/pymetrix/"), target
+            continue
+        assert (staging / target.split("#")[0]).is_file(), target
+    for label in ("Get started", "How do I", "GitHub"):
+        assert re.search(rf"\[[^\]]*{label}[^\]]*\]\([^)]+\)\{{ \.md-button", text), label
+    assert "overview.md" in text  # the README, published as the overview
+
+
+def test_the_how_do_i_pages_have_tabs_for_the_app_and_code(site):
+    module, _, staging, _ = site
+    for page in module._howto_pages():
+        text = (staging / "how-do-i" / page.path.name).read_text(encoding="utf-8")
+        assert '\n=== "In the app"\n' in text and '\n=== "In code"\n' in text, page.path.name
+        assert "\n## In the app\n" not in text and "\n## In code\n" not in text
+        tab = text.split('=== "In code"', 1)[1].split("\n## ", 1)[0]
+        assert all(not line or line.startswith("    ") for line in tab.strip("\n").split("\n")), page.path.name
+
+
+def test_the_site_assembles_without_the_images(tmp_path):
+    module = _load()
+    assembler = module.assemble(tmp_path / "docs-src", tmp_path / "docs-nav.json", verbose=False, images=tmp_path / "none")
+    assert assembler.placed == [] and assembler.missing
+    staging = tmp_path / "docs-src"
+    assert not (staging / "images").exists()
+    assert "No images in this build" in (staging / "gallery.md").read_text(encoding="utf-8")
+    home = (staging / "index.md").read_text(encoding="utf-8")
+    assert "](gallery.md)" in home and "images/" not in home
+    assert assembler.unresolved == []
+
+
+@pytest.mark.skipif(importlib.util.find_spec("PySide6") is None, reason="the app's images need PySide6")
+def test_make_docs_images_renders_a_pages_images(tmp_path):
+    """One page's images, rendered from the app off-screen and drawn by pymetrix: a dialog, a window, a chart."""
+    pytest.importorskip("qtconsole")
+    import subprocess
+    import sys
+
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": os.pathsep.join(sys.path)}
+    env.pop("QT_SCALE_FACTOR", None)
+    done = subprocess.run([sys.executable, str(ROOT / "scripts" / "make_docs_images.py"), str(tmp_path), "--only", "estimate-a-var"],
+                          env=env, capture_output=True, text=True, timeout=600)  # a process of its own: its Qt scale
+    assert done.returncode == 0, done.stderr[-2000:]
+    manifest = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["skipped"] == {}
+    module = _load()
+    for name in ("app/var-dialog.png", "app/var-irf.png", "gallery/impulse-responses.png", "gallery/impulse-responses.svg"):
+        assert name in manifest["made"] and (tmp_path / name).stat().st_size > 1000, name
+    width, height = module.png_size(tmp_path / "app" / "var-irf.png")
+    assert width >= 2 * 1000  # drawn at twice the pixels
