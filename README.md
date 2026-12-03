@@ -1,4 +1,4 @@
-# pymetrix
+# PyMetrix
 
 **Applied macroeconometrics in Python, from data to forecast report.** Estimate equations and
 systems, test them, solve models, run scenarios, manage forecast rounds and export reports, from
