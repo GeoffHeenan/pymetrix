@@ -84,7 +84,12 @@ q = q.with_series(cons=rec.series["cons"], inv=rec.series["inv"])
 
 - **The annual totals must add up.** If the components' annual totals do not add to the total's (or a fixed
   component does not fit them), the constraints contradict each other and the step is refused, saying by how much.
-  Correct the data, or hold fewer components fixed.
+  Correct the data, or hold fewer components fixed. A fixed component whose quarters do not meet its own annual
+  benchmark is refused too, naming the year and both figures.
+- **Quarters without the total are skipped.** The sample runs over the quarters where every component and the total
+  have values; a quarter at either end without them is left out, the Summary says so ("2023Q4 skipped because gdp
+  is missing. The 2023 annual benchmarks were not applied."), and its values are kept as they are when the
+  components are replaced in the data.
 - **Proportional Denton needs components without zeros.** For a series that is zero, or changes sign (changes in
   inventories, net exports), choose Denton (additive), or Weighted least squares (in proportion to the weights) with
   a weight for each component (Component weights, under Advanced settings).
