@@ -166,11 +166,11 @@ class PolicyRuleBenchmarks(Command):
     )
     topics: ClassVar[tuple[str, ...]] = ("policy-rules", "qpm")
 
-    rate: Annotated[str, Widget("series", depends_on="data", help="the actual policy rate, in percent")]
+    rate: Annotated[str, Widget("series", depends_on="data", label="Policy rate", help="the actual policy rate, in percent")]
     inflation: Annotated[str, Widget("series", depends_on="data", help="four-quarter inflation, in percent (the Fed uses core PCE)")]
     data: Annotated[str, Widget("object", source="Dataset", help="the dataset holding them (a QPM's filtered gaps and trends will do)")] = "data"
     slack: Annotated[Literal["gap", "unemployment"], Widget("choice", help="the output gap, or the unemployment rate and its longer-run level")] = "gap"
-    gap: Annotated[str, Widget("series", depends_on="data", show_if=("slack", ("gap",)), label="Output gap",
+    gap: Annotated[str, Widget("series", depends_on="data", show_if=("slack", ("gap",)), label="Output-gap series",
                                help="the output gap, percent of potential output")] = ""
     unemployment: Annotated[str, Widget("series", depends_on="data", show_if=("slack", ("unemployment",)),
                                         help="the unemployment rate, in percent")] = ""
@@ -194,14 +194,14 @@ class PolicyRuleBenchmarks(Command):
                                  help="the adjusted Taylor rule's floor, in percent (0.125: 12.5 basis points)")] = 0.125
     okun: Annotated[float, Widget("number", min=0.5, max=5.0, step=0.5, advanced=True, show_if=("slack", ("unemployment",)),
                                   label="Okun coefficient", help="the output gap per point of unemployment gap")] = 2.0
-    custom_name: Annotated[str, Widget("text", advanced=True, group="Your own rule", label="Name",
+    custom_name: Annotated[str, Widget("text", advanced=True, group="Your own rule", label="Name of your rule",
                                        help="a rule of your own: r* + pi + a (pi - pi*) + b gap, smoothed; empty for none")] = ""
     custom_inflation: Annotated[float, Widget("number", min=0.0, max=10.0, step=0.1, advanced=True, group="Your own rule",
                                               label="Inflation response (a)", help="the response to inflation less the target")] = 0.5
     custom_gap: Annotated[float, Widget("number", min=0.0, max=10.0, step=0.1, advanced=True, group="Your own rule",
-                                        label="Gap response (b)", help="the response to the output gap")] = 0.5
+                                        label="Output-gap response (b)", help="the response to the output gap")] = 0.5
     custom_smoothing: Annotated[float, Widget("number", min=0.0, max=0.99, step=0.05, advanced=True, group="Your own rule",
-                                              label="Smoothing", help="the weight on last period's rate (0: none)")] = 0.0
+                                              label="Smoothing of your rule", help="the weight on last period's rate (0: none)")] = 0.0
     vintages: Annotated[str, Widget("object", source="VintageTable", multiple=True, advanced=True, group="Real time",
                                     help="tables of vintages, one per input series (Vintages from ALFRED...): real-time prescriptions")] = ""
     as_of: Annotated[Literal["first", "days"], Widget("choice", advanced=True, group="Real time", label="Data as of",
