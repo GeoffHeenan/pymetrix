@@ -75,6 +75,20 @@ model = early_warning(data, ["p_crisis", "credit_gap"], "crisis", horizon=8, pos
 model.ranking       # the logit 0.865 against the credit gap's 0.855; DeLong's p-value 0.011
 ```
 
+That logit was judged on the quarters it was fitted to. Judge it out of sample instead: from 2000 on, each quarter is
+scored with the threshold and the logit estimated on what was known the quarter before, and a quarter's outcome is
+used only once its two-year window has passed. The same function fits the logit, and can also give each country a
+threshold of its own, the same percentile of its own credit gaps.
+
+```python
+judged = early_warning(panel, ["credit_gap", "house_gap"], "crisis", horizon=8, post=4, mu=0.9, model="logit",
+                       model_indicators=["credit_gap", "dsr", "house_gap"], origins="2000Q1")
+judged.out_of_sample.comparison   # AUROC in sample and out: the logit 0.865 and 0.813 (0.776 to 0.851),
+                                  # the credit gap 0.855 and 0.841; its relative usefulness 0.563 and 0.388
+own = early_warning(panel, ["credit_gap"], "crisis", horizon=8, post=4, mu=0.9, threshold_by="entity")
+own.thresholds["credit_gap"].levels   # each country's 76th percentile: from 1.60 (C10) to 4.90 (C12)
+```
+
 ## Check the result
 
 - The credit gap ranks first (AUROC 0.855), house prices and debt service next, reserves (signalling when low) fourth,
@@ -88,14 +102,17 @@ model.ranking       # the logit 0.865 against the credit gap's 0.855; DeLong's p
 - With mu = 0.9 the threshold is low and the credit gap calls all 17 crises, on average 7.6 quarters ahead, at the cost
   of a false alarm in a third of calm quarters. Minimising the noise-to-signal ratio instead sets it at 6.07: 15 of the
   17 crises called, 6.0 quarters ahead on average, and false alarms in 6.7% of calm quarters.
+- Out of sample the logit's edge is gone: 0.813 against the credit gap's 0.841, from 80 quarters scored in 2000-2019.
+  The thresholds chosen along the way are on average a little higher than in sample, so fewer crisis quarters are
+  signalled (hit rate 0.693 against 0.912) and fewer false alarms raised (0.249 against 0.334).
 - The AUROC is the Mann-Whitney statistic, so scikit-learn's `roc_auc_score` on the same periods gives the same 0.855;
   the DeLong interval and test are R's pROC's (the validation register lists the check).
 
 ## Pitfalls
 
 - **In-sample is flattering.** The thresholds, the directions and the logit's coefficients are all chosen on the
-  periods they are judged on. Judge a model out of sample (estimate on the years before each crisis) before relying
-  on it, and treat a small gain in AUROC, as the logit's here, with suspicion.
+  periods they are judged on. Judge a model out of sample (Out of sample, under Advanced settings; `origins=` in code)
+  before relying on it, and treat a small gain in AUROC, as the logit's here, with suspicion.
 - **Quarters are not independent.** The pre-crisis quarters of one crisis are eight readings of one event, and a
   country's quarters move together; DeLong's interval treats them as independent. Resample whole countries (AUROC
   interval: bootstrap, Resample: whole entities) for an honest interval.

@@ -1936,7 +1936,8 @@ def _register_signals() -> None:
 
     @register_view(ThresholdChoice)
     def _(obj: ThresholdChoice) -> list[Section]:
-        return [("Threshold", obj.table()), *_figure(obj.plot), ("Trade-off", obj.trade_off_table()),
+        levels = [("Levels", obj.levels_table())] if obj.levels is not None else []
+        return [("Threshold", obj.table()), *_figure(obj.plot), ("Trade-off", obj.trade_off_table()), *levels,
                 ("Classification", obj.classification().table()), *_provenance(obj)]
 
     @register_view(ROCAnalysis)
@@ -1949,6 +1950,13 @@ def _register_signals() -> None:
         out += [("ROC curves", f) for _, f in _figure(obj.roc_plot)]
         out += [("Signals", f) for _, f in _figure(obj.signal_plot)]
         out += [("Thresholds", f) for _, f in _figure(obj.threshold_plot)]
+        if obj.out_of_sample is not None:
+            out.append(("Out of sample", obj.out_of_sample_table()))
+            out += [("Thresholds over time", f) for _, f in _figure(obj.threshold_path_plot)]
+        if obj.model is not None:
+            out.append(("Model", obj.model_table()))
+        if obj.thresholds[obj.best].levels is not None:
+            out.append(("Levels", obj.thresholds[obj.best].levels_table()))
         cls = obj.classification()
         out += [("Classification", cls.table()), ("Counts", cls.counts_table()), ("Events", obj.leads_table()),
                 ("Trade-off", obj.thresholds[obj.best].trade_off_table()), ("Windows", obj.windows_table())]

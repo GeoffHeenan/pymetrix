@@ -171,6 +171,12 @@ class EvaluateEarlyWarning(Command):
     (Kaminsky, Lizondo and Reinhart), its hit and false-alarm rates there, the share of events it called, and how many
     periods ahead its first signal came. The window shows the ranking, the ROC curves of the two best with their
     thresholds, the best indicator over time with its threshold and the events, and its trade-off by threshold.
+
+    Under Advanced settings: Thresholds by country (each country's own percentile, KLR); an Early-warning model (a
+    logit or probit of the pre-event target, its probability ranked as one more indicator); and Out of sample, where
+    each period is scored with the threshold and model chosen from the data before it, an outcome used only once its
+    window has passed, recursively (all the data so far) or in a rolling window, and compared with the in-sample
+    figures (Alessi and Detken 2011; Holopainen and Sarlin 2017).
     """
 
     maturity: ClassVar[str] = "beta"
@@ -190,6 +196,9 @@ class EvaluateEarlyWarning(Command):
         ("ROC curves", "the two best indicators' ROC curves, each threshold marked"),
         ("Signals", "the best indicator over time, its threshold, the events and the pre-event windows"),
         ("Thresholds", "hit rate, specificity and relative usefulness against the threshold"),
+        ("Out of sample, Thresholds over time", "with Out of sample set: in-sample against out-of-sample AUROC, hit and false-alarm "
+                                                "rates, usefulness and events called; the threshold in force each period"),
+        ("Model, Levels", "the early-warning model's coefficients; with thresholds by country, each country's threshold"),
         ("Classification, Counts, Events", "the best indicator's 2 x 2 table and rates, and each event: called or not, lead time"),
     )
     topics: ClassVar[tuple[str, ...]] = _EW_TOPICS
@@ -231,6 +240,31 @@ class EvaluateEarlyWarning(Command):
                                  help="bootstrap resamples")] = 2000
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, show_if=("method", ("bootstrap",)),
                                 help="random seed for the bootstrap")] = 0
+    threshold_by: Annotated[Literal["pooled", "entity"],
+                            Widget("choice", advanced=True, label="Thresholds",
+                                   help="one threshold for all, or (a panel) each country's own: the same percentile of its own "
+                                        "distribution of the indicator (Kaminsky, Lizondo and Reinhart)")] = "pooled"
+    model: Annotated[Literal["none", "logit", "probit"],
+                     Widget("choice", advanced=True, group="Model", label="Early-warning model",
+                            help="also fit a logit or probit of the pre-event target on indicators and rank its probability as one "
+                                 "more indicator")] = "none"
+    model_indicators: Annotated[str, Widget("series", depends_on="data", multiple=True, advanced=True, group="Model",
+                                            show_if=("model", ("logit", "probit")), label="Model's indicators",
+                                            help="the model's regressors (empty = all the indicators)")] = ""
+    scheme: Annotated[Literal["none", "recursive", "rolling"],
+                      Widget("choice", advanced=True, group="Out of sample", label="Out of sample",
+                             help="also judge each indicator out of sample: each period scored with the threshold (and model) "
+                                  "chosen from the data before it, outcomes used only once their window has passed; recursive: all "
+                                  "the data so far, rolling: the last Window periods")] = "none"
+    start: Annotated[str, Widget("period", advanced=True, group="Out of sample", show_if=("scheme", ("recursive", "rolling")),
+                                 help="the first period scored out of sample (empty = the first with enough events known)")] = ""
+    end: Annotated[str, Widget("period", advanced=True, group="Out of sample", show_if=("scheme", ("recursive", "rolling")),
+                               help="the last period scored (empty = the last)")] = ""
+    window: Annotated[int, Widget("number", min=1, max=10_000, advanced=True, group="Out of sample", show_if=("scheme", ("rolling",)),
+                                  label="Window (periods)", help="periods of resolved outcomes each rolling estimate uses")] = 40
+    min_events: Annotated[int, Widget("number", min=0, max=1000, advanced=True, group="Out of sample",
+                                      show_if=("scheme", ("recursive", "rolling")), label="Fewest events known",
+                                      help="a period is scored only once this many events' pre-event windows are known")] = 1
 
     def validate(self, session: Session) -> list[str]:
         data = session.objects.get(self.data)
@@ -239,7 +273,7 @@ class EvaluateEarlyWarning(Command):
         names = set(getattr(data, "names", ()))
         chosen = _names(self.indicators)
         problems = [] if chosen else ["choose the indicators"]
-        problems += [f"{self.data} has no series {n!r}" for n in [*chosen, self.events] if n and n not in names]
+        problems += [f"{self.data} has no series {n!r}" for n in [*chosen, *_names(self.model_indicators), self.events] if n and n not in names]
         problems += [f"{n!r} (low values signal) is not among the indicators" for n in _names(self.below) if n not in chosen]
         if not self.events:
             problems.append("choose the events series")
@@ -261,6 +295,19 @@ class EvaluateEarlyWarning(Command):
             extra["loss"] = self.loss
         if self.method == "bootstrap":
             extra.update(method="bootstrap", resample=self.resample, draws=self.draws, seed=self.seed)
+        # the options below are written only when set, so steps saved before they existed replay as they were
+        if self.threshold_by != "pooled":
+            extra["threshold_by"] = self.threshold_by
+        if self.model != "none":
+            extra["model"] = self.model
+            if _names(self.model_indicators):
+                extra["model_indicators"] = _names(self.model_indicators)
+        if self.scheme != "none":
+            extra["origins"] = (self.start or None, self.end or None)
+            if self.scheme == "rolling":
+                extra["window"] = self.window
+            if self.min_events != 1:
+                extra["min_events"] = self.min_events
         return make_call("pymetrix:early_warning", output=self.name, recorded_by=self.command_id, data=Ref(self.data), indicators=chosen,
                          events=self.events, horizon=self.horizon, post=self.post, direction=direction, criterion=self.criterion, mu=self.mu, alpha=self.alpha,
                          **extra)

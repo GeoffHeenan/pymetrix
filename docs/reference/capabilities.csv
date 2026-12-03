@@ -396,6 +396,7 @@ Forecasting & forecast evaluation,ForecastStore,class,pymetrix,
 Forecasting & forecast evaluation,growth_at_risk,function,pymetrix,yes
 Forecasting & forecast evaluation,model_confidence_set,function,pymetrix,yes
 Forecasting & forecast evaluation,roc_analysis,function,pymetrix,yes
+Forecasting & forecast evaluation,roc_compare,function,pymetrix,yes
 Forecasting & forecast evaluation,roc_test,function,pymetrix,yes
 Forecasting & forecast evaluation,spa,function,pymetrix,yes
 Forecasting & forecast evaluation,AdjustRound,dialog,Forecast → Adjust round…,

@@ -87,6 +87,89 @@ def test_roc_test_matches_proc():
     assert t.p_value == pytest.approx(PROC["unpaired_p"], abs=1e-10) and t.distribution == "t"
 
 
+def _three() -> pd.DataFrame:
+    """Three correlated scores of the same cases, for the K-curve test (rounded, so with ties)."""
+    rng = np.random.default_rng(31)
+    n = 150
+    y = (rng.uniform(size=n) < 0.3).astype(int)
+    e = rng.normal(size=n)
+    s1 = np.round(y + e, 1)
+    s2 = np.round(0.7 * y + 0.6 * e + 0.8 * rng.normal(size=n), 1)
+    s3 = np.round(0.3 * y + rng.normal(size=n), 1)
+    return pd.DataFrame({"y": y, "s1": s1, "s2": s2, "s3": s3})
+
+
+# pROC 1.19.1 on R 4.3.3 (installed from CRAN), from _three() and _paired() written as CSV; pROC has no K-curve test, so
+# the chi-square contrasts are built by hand in R from pROC's own DeLong variances and covariances:
+#   r <- lapply(c("s1","s2","s3"), function(v) roc(d$y, d[[v]], direction="<", levels=c(0,1)))
+#   theta <- sapply(r, auc); S[i,j] <- if (i == j) var(r[[i]], method="delong") else cov(r[[i]], r[[j]], method="delong")
+#   L <- rbind(c(-1,1,0), c(-1,0,1)); g <- L %*% theta; t(g) %*% solve(L %*% S %*% t(L)) %*% g; pchisq(..., 2, lower=FALSE)
+#   the same with L <- rbind(c(1,-1,0), c(0,1,-1)) (successive differences: the same statistic) and with L <- c(1,-.5,-.5)
+#   roc.test(r[[1]], r[[2]], method="delong", paired=TRUE); roc.test(r[[1]], r[[3]], ...); p.adjust(c(p12, p13), "holm")
+#   a <- roc(p$y, p$s1, ..., partial.auc=c(1, .8), partial.auc.focus="specificity", partial.auc.correct=TRUE); b likewise
+#   set.seed(1); roc.test(a, b, method="bootstrap", boot.n=2000, paired=TRUE)   # DeLong: "not supported for partial AUC"
+PROC_K = {
+    "theta": (0.766093474426808, 0.650352733686067, 0.541446208112875),
+    "S": ((1.99842027405456e-03, 0.001189421318255481, -3.77013721121566e-05),
+          (1.18942131825548e-03, 0.002270060528534523, -3.44924951933417e-04),
+          (-3.77013721121566e-05, -0.000344924951933417, 2.79364165040860e-03)),
+    "chi2": 15.0318240211655, "p": 0.000544353334183539, "contrast_chi2": 14.9296697825684, "contrast_p": 0.000111594080272109,
+    "z12": 2.66254484627006, "p12": 0.00775522347507712, "z13": 3.21995449508468, "p13": 0.00128210946559729,
+    "holm": (0.00775522347507712, 0.00256421893119458),
+    "pauc_boot_D": 0.83389791305546, "pauc": (0.620881471972614, 0.570763799743261),
+}
+
+
+@pytest.mark.reference("roc_compare", ref="R pROC 1.19.1 (auc, var and cov with DeLong; the chi-square contrasts built by hand in R "
+                       "from them, as DeLong et al. 1988; roc.test for the pairs; p.adjust holm)", what="statistic, p-value, "
+                       "pairwise z and Holm p-values", tol="1e-12")
+def test_roc_compare_matches_delongs_contrasts_on_procs_covariance():
+    d = _three()
+    t = sg.roc_compare({"s1": d.s1, "s2": d.s2, "s3": d.s3}, d.y)
+    assert t.statistic == pytest.approx(PROC_K["chi2"], abs=1e-10) and t.df == 2 and t.p_value == pytest.approx(PROC_K["p"], abs=1e-12)
+    assert [t.details[f"AUROC {n}"] for n in ("s1", "s2", "s3")] == pytest.approx(PROC_K["theta"], abs=1e-12)
+    _, cov = sg._delong_cov([d.s1.to_numpy(), d.s2.to_numpy(), d.s3.to_numpy()], d.y.to_numpy(float))
+    np.testing.assert_allclose(cov, np.array(PROC_K["S"]), atol=1e-15)
+    # each against the reference (the first): pROC's paired tests (our differences are the other less the reference)
+    assert abs(t.details["s2 - s1: z"]) == pytest.approx(PROC_K["z12"], abs=1e-10) and t.details["s2 - s1: z"] < 0
+    assert t.details["s3 - s1: p-value"] == pytest.approx(PROC_K["p13"], abs=1e-12)
+    assert (t.details["s2 - s1: p-value (Holm)"], t.details["s3 - s1: p-value (Holm)"]) == pytest.approx(PROC_K["holm"], abs=1e-12)
+    # the all-equal statistic does not depend on the reference; a single contrast has one degree of freedom
+    assert sg.roc_compare([d.s1, d.s2, d.s3], d.y, reference="s3").statistic == pytest.approx(PROC_K["chi2"], abs=1e-10)
+    c = sg.roc_compare([d.s1, d.s2, d.s3], d.y, contrast=[[1, -0.5, -0.5]])
+    assert c.statistic == pytest.approx(PROC_K["contrast_chi2"], abs=1e-10) and c.df == 1
+    assert c.p_value == pytest.approx(PROC_K["contrast_p"], abs=1e-12)
+    # two scores: the square of DeLong's paired test
+    assert sg.roc_compare([d.s1, d.s2], d.y).statistic == pytest.approx(sg.roc_test(d.s1, d.s2, d.y).statistic ** 2, rel=1e-12)
+    data = Dataset.from_frame(d.set_index(pd.period_range("1990Q1", periods=len(d), freq="Q")))
+    assert sg.roc_compare(["s1", "s2", "s3"], "y", data=data).statistic == pytest.approx(PROC_K["chi2"], abs=1e-10)
+    with pytest.raises(SpecificationError, match="at least two"):
+        sg.roc_compare([d.s1], d.y)
+    with pytest.raises(SpecificationError, match="sum to 0"):
+        sg.roc_compare([d.s1, d.s2], d.y, contrast=[[1, 1]])
+    with pytest.raises(SpecificationError, match="reference"):
+        sg.roc_compare([d.s1, d.s2], d.y, reference="s9")
+
+
+@pytest.mark.reference("roc_test", ref="R pROC 1.19.1 roc.test(method='bootstrap', boot.n=2000) on partial AUCs (McClish), another "
+                       "random stream", what="bootstrap statistic for two partial AUCs", tol="0.05 (Monte Carlo error)")
+def test_partial_aucs_compared_by_the_bootstrap_as_proc():
+    d = _paired()
+    t = sg.roc_test(d.s1, d.s2, d.y, method="bootstrap", partial=0.2, draws=2000, seed=0)
+    assert (t.details["partial AUC 1 (standardised)"], t.details["partial AUC 2 (standardised)"]) == pytest.approx(PROC_K["pauc"], abs=1e-12)
+    assert t.statistic == pytest.approx(PROC_K["pauc_boot_D"], abs=0.05)
+    assert t.provenance.seed == 0 and t.provenance.method["partial"] == [0.0, 0.2]
+    again = sg.roc_test(d.s1, d.s2, d.y, method="bootstrap", partial=0.2, draws=2000, seed=0)
+    assert again.statistic == t.statistic
+    # the K-curve bootstrap test on the same draws: for two curves the square of the pairwise statistic
+    k = sg.roc_compare([d.s1, d.s2], d.y, method="bootstrap", partial=(0, 0.2), draws=2000, seed=0)
+    assert k.statistic == pytest.approx(t.statistic ** 2, rel=1e-10)
+    with pytest.raises(SpecificationError, match="bootstrap"):
+        sg.roc_test(d.s1, d.s2, d.y, partial=0.2)
+    with pytest.raises(SpecificationError, match="bootstrap"):
+        sg.roc_compare([d.s1, d.s2], d.y, partial=0.2)
+
+
 def test_the_auroc_is_sklearns_and_delongs_variance_its_definition():
     d = _paired()
     x, y = d.s1[d.y == 1].to_numpy(), d.s1[d.y == 0].to_numpy()

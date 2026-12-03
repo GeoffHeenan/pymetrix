@@ -34,6 +34,7 @@ choice_logit,statsmodels MNLogit,"coefficients, standard errors, log likelihood"
 choice_logit,hand likelihood,log likelihood and gradient,1e-8,tests/test_conditional_logit.py::test_choice_model_against_its_likelihood_by_hand,
 choice_margins,hand calculation,probabilities and effects at a profile,1e-10,tests/test_choice_margins.py::test_at_a_profile_by_hand,
 choose_threshold,"brute-force search of the definitions (KLR 1998, Sarlin 2013, Youden 1950)",chosen threshold and trade-off,exact,tests/test_signals.py::test_choose_threshold_by_brute_force,
+choose_threshold,"hand calculation on a two-country panel (Kaminsky, Lizondo and Reinhart 1998: each country's threshold the same percentile of its own distribution)","entity thresholds, levels, counts",exact,tests/test_signals_oos.py::test_entity_thresholds_by_hand,
 ChristianoFitzgerald,"statsmodels hpfilter, bkfilter, cffilter",trends and cycles,default,tests/test_filters.py::test_match_statsmodels,
 Classical,"statsmodels STL, seasonal_decompose",components under every setting,1e-12,tests/test_seasonal.py::test_every_stl_and_classical_setting_reaches_statsmodels,
 classification_table,hand calculation; statsmodels proportion_confint (wilson),"rates, Wilson intervals, noise-to-signal, odds ratio and usefulness",1e-12,tests/test_signals.py::test_classification_table_by_hand,
@@ -71,6 +72,11 @@ duration_model,statsmodels Poisson with a log-time offset,coefficients and stand
 duration_model,scipy.stats fit and closed forms,"Weibull, log-normal, log-logistic parameters",1e-9,tests/test_survival_completion.py::test_uncensored_fits_against_scipy_stats,
 DynamicFactor,statsmodels DynamicFactorMQ,"log likelihood, parameters and nowcasts",1e-8,tests/test_nowcast.py::test_the_dynamic_factor_model_is_statsmodels,
 early_warning,"the pieces it is made of (roc_analysis, choose_threshold, roc_test) and lead times counted by hand on the simulated crisis panel","ranking, thresholds, lead times",1e-12,tests/test_signals.py::test_early_warning_on_the_crisis_panel,
+early_warning,brute-force search with numpy.quantile per country (KLR 1998 percentile thresholds),"entity percentile, levels, hit and false-alarm rates",exact; 1e-12,tests/test_signals_oos.py::test_entity_thresholds_on_the_crisis_panel_by_brute_force,
+early_warning,"the in-sample functions (event_windows, choose_threshold) run at each date on the crisis panel truncated there (Alessi and Detken 2011; Holopainen and Sarlin 2017)","out-of-sample thresholds and signals, recursive and rolling, pooled and by country",exact,tests/test_signals_oos.py::test_out_of_sample_is_the_in_sample_on_the_data_known_at_each_date,
+early_warning,"the in-sample evaluation: scoring from the first period with the thresholds held at the in-sample ones, nothing re-estimated","out-of-sample AUROC, rates, usefulness, events called",1e-12,tests/test_signals_oos.py::test_out_of_sample_reduces_to_in_sample_when_nothing_is_re_estimated,
+early_warning,hand-built series: the look-ahead guard (an outcome known only once its window has passed),out-of-sample thresholds and signals,exact,tests/test_signals_oos.py::test_the_look_ahead_guard_decides_a_signal,
+early_warning,"Equation(..., family=Logit() / Probit()).fit(data, method=ML()) on the same periods",the model's coefficients and probability,1e-8,tests/test_signals_oos.py::test_the_model_is_the_binary_choice_fit,
 efficient_method_of_moments,statsmodels ARIMA maximum likelihood,MA(1) estimates,1.5 s.e.,tests/test_simulation_estimators.py::test_ma1_by_indirect_inference_and_emm_near_ml,
 EGARCH,arch arch_model (wrapped),parameters and standard errors,default,tests/test_arch.py::test_arch_backed_models_match_arch,arch
 ElasticNet,the optimality (KKT) conditions,coefficients,1e-7,tests/test_sklearn_plugin.py::test_lasso_and_elastic_net_meet_their_optimality_conditions,ml
@@ -219,6 +225,8 @@ Ridge,closed form,coefficients,1e-8,tests/test_sklearn_plugin.py::test_ridge_is_
 RobustLS,statsmodels RLM,"coefficients, scale and standard errors",1e-8,tests/test_robust_regression.py::test_against_statsmodels_rlm,
 roc_analysis,"R pROC 1.19.1 (auc, var, ci.auc with DeLong, partial AUC with McClish's correction)","AUROC, DeLong variance and interval, partial AUC",1e-12,tests/test_signals.py::test_roc_analysis_matches_proc,
 roc_analysis,"R pROC 1.19.1 ci.auc(method='bootstrap', boot.n=2000), another random stream",stratified bootstrap interval,0.02 (Monte Carlo error),tests/test_signals.py::test_the_bootstrap_interval_is_procs_within_monte_carlo_error,
+roc_compare,"R pROC 1.19.1 (auc, var and cov with DeLong; the chi-square contrasts built by hand in R from them, as DeLong et al. 1988; roc.test for the pairs; p.adjust holm)","statistic, p-value, pairwise z and Holm p-values",1e-12,tests/test_signals.py::test_roc_compare_matches_delongs_contrasts_on_procs_covariance,
+roc_test,"R pROC 1.19.1 roc.test(method='bootstrap', boot.n=2000) on partial AUCs (McClish), another random stream",bootstrap statistic for two partial AUCs,0.05 (Monte Carlo error),tests/test_signals.py::test_partial_aucs_compared_by_the_bootstrap_as_proc,
 roc_test,"R pROC 1.19.1 (roc.test, method delong, paired and unpaired)","statistic, df, p-value",1e-10,tests/test_signals.py::test_roc_test_matches_proc,
 SARIMA,hand recursion,forecasts and forecast variances,1e-6,tests/test_arima.py::test_seasonal_ar_forecasts_and_variances_by_hand,
 SARIMA,R arima (recorded),coefficients and log likelihood of the airline model,as printed,tests/test_arima.py::test_the_airline_model_matches_r,

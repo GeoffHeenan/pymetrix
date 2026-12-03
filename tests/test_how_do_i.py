@@ -711,6 +711,20 @@ def test_evaluate_early_warning_signals(ran):
     assert model.indicators[0] == "p_crisis" and round(m.loc["p_crisis", "AUROC"], 3) == 0.865
     assert round(m.loc["credit_gap", "p-value against the best"], 3) == 0.011 and "the logit 0.865 against the credit gap's 0.855; DeLong's p-value 0.011" in text
     assert len(ew.leads["credit_gap"].query("entity == 'C05'")) == 3  # "three crises" in C05
+    # out of sample, and thresholds by country
+    comp = s["judged"].out_of_sample.comparison.round(3)
+    lg, gap = comp.loc["logit model"], comp.loc["credit_gap"]
+    assert (lg["in-sample AUROC"], lg["out-of-sample AUROC"], lg["out-of-sample AUROC lower"], lg["out-of-sample AUROC upper"]) == (0.865, 0.813, 0.776, 0.851)
+    assert "the logit 0.865 and 0.813 (0.776 to 0.851)" in text and "the credit gap 0.855 and 0.841" in text
+    assert (gap["in-sample AUROC"], gap["out-of-sample AUROC"], gap["in-sample relative usefulness"], gap["out-of-sample relative usefulness"]) == (0.855, 0.841, 0.563, 0.388)
+    assert "its relative usefulness 0.563 and 0.388" in text and "0.813 against the credit gap's 0.841, from 80 quarters" in text
+    assert (gap["in-sample hit rate"], gap["out-of-sample hit rate"], gap["in-sample false-alarm rate"], gap["out-of-sample false-alarm rate"]) == (0.912, 0.693, 0.334, 0.249)
+    assert "hit rate 0.693 against 0.912" in text and "0.249 against 0.334" in text and comp.loc["credit_gap", "periods scored"] == 80
+    path = s["judged"].out_of_sample.thresholds["credit_gap"]
+    assert path.mean() > ew.thresholds["credit_gap"].threshold  # "on average a little higher than in sample"
+    levels = s["own"].thresholds["credit_gap"].levels.round(2)
+    assert s["own"].thresholds["credit_gap"].threshold == 0.76 and (levels.idxmin(), levels.min(), levels.idxmax(), levels.max()) == ("C10", 1.6, "C12", 4.9)
+    assert "76th percentile: from 1.60 (C10) to 4.90 (C12)" in text
     from pymetrix.views import sections
 
     assert [t for t, _ in sections(ew)][:8] == ["Ranking", "ROC curves", "Signals", "Thresholds", "Classification", "Counts", "Events",

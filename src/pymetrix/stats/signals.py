@@ -6,7 +6,9 @@ debt distress, a default), as power (hit rate, sensitivity) against false alarms
     choose_threshold(scores, target, criterion="usefulness", mu=0.5)   # the threshold and the whole trade-off
     roc_analysis(scores, target)                             # AUROC with DeLong (or bootstrap) interval, partial AUC, curve
     roc_test(scores1, scores2, target)                       # DeLong's test of two correlated (or unpaired) AUROCs
+    roc_compare({"a": a, "b": b, "c": c}, target)            # DeLong's chi-square test that K correlated AUROCs are equal
     early_warning(data, ["credit_gap", "dsr"], "crisis", horizon=12, post=4)   # many indicators ranked, with lead times
+    early_warning(..., threshold_by="entity", model="logit", origins="2000Q1")  # by country, a model, out of sample
 
 Signals. An observation signals when its score is at or above the threshold (``direction="above"``: a credit gap, a
 probability) or at or below it (``"below"``: reserves, a current account); ``"auto"`` takes the direction whose AUROC
@@ -33,7 +35,12 @@ In a panel (entity x period), the windows are per entity.
 Inference on the AUROC: DeLong, DeLong and Clarke-Pearson's (1988) variance (Sun and Xu's 2014 algorithm), a
 stratified bootstrap (events and non-events resampled separately, pROC's default), or a cluster (whole entities) or
 moving-block bootstrap for panels and serially correlated series. DeLong's test compares two AUROCs on the same
-outcomes (paired, a normal statistic) or on different ones (unpaired: Welch's t, as pROC).
+outcomes (paired, a normal statistic) or on different ones (unpaired: Welch's t, as pROC); its chi-square contrast
+test compares K at once. Partial AUCs are compared by the paired bootstrap, as pROC does.
+
+Thresholds by entity (KLR): each country's threshold is the same percentile of its own distribution of the indicator.
+Out of sample (Alessi and Detken 2011; Holopainen and Sarlin 2017): each period is scored with the threshold and model
+chosen from the data before it, an outcome used only once its window has passed (a publication lag of the horizon).
 """
 
 from __future__ import annotations
@@ -56,7 +63,7 @@ if TYPE_CHECKING:
     from ..output import Table
 
 __all__ = ["CRITERIA", "ClassificationTable", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "choose_threshold", "classification_table",
-           "early_warning", "event_windows", "roc_analysis", "roc_test", "wilson_interval"]
+           "early_warning", "event_windows", "roc_analysis", "roc_compare", "roc_test", "wilson_interval"]
 
 CRITERIA = ("usefulness", "youden", "noise_to_signal")
 _CRITERION_WORDS = {"usefulness": "the policymaker's loss (highest usefulness)", "youden": "the Youden index (hit rate less false-alarm rate)",
@@ -317,7 +324,8 @@ class ClassificationTable:
                             columns=["event", "no event", "total"])
 
     def _rule(self) -> str:
-        return f"{'at or above' if self.direction == 'above' else 'at or below'} {self.threshold:g}"
+        level = "its threshold of the time" if np.isnan(self.threshold) else f"{self.threshold:g}"
+        return f"{'at or above' if self.direction == 'above' else 'at or below'} {level}"
 
     def table(self) -> Table:
         from ..output import Table
@@ -458,12 +466,91 @@ def _pick(g: pd.DataFrame, criterion: str, need: int) -> int:
     return int(np.argmax(values))
 
 
+PERCENTILES = np.round(np.arange(1, 100) / 100, 2)  # the common percentiles searched for entity thresholds: 1% to 99%
+_BY = ("pooled", "entity")
+
+
+def _percentile_rank(x: np.ndarray, reference: np.ndarray, direction: str) -> np.ndarray:
+    """Where each value of ``x`` sits in ``reference``'s distribution, as the percentile p at which it meets the
+    reference's p-th percentile T(p) (``np.quantile``'s linear interpolation, R's type 7), so that a value signals at
+    the common percentile p exactly when it is at or above T(p) (``"above"``: the rank is sup{p : T(p) <= x}) or at or
+    below it (``"below"``: inf{p : T(p) >= x}). Beyond the reference's range the rank continues linearly, below 0 or
+    above 1, so that it still orders the values (they never signal, or always do). Needs two reference values."""
+    v = np.sort(reference[~np.isnan(reference)])
+    n = len(v)
+    out = np.full(len(x), np.nan)
+    if n < 2:
+        return out
+    span = (v[-1] - v[0]) or 1.0
+    ok = ~np.isnan(x)
+    z = x[ok]
+    r = np.empty(len(z))
+    if direction == "above":
+        j = np.searchsorted(v, z, "right") - 1
+        low, top = j < 0, j >= n - 1
+        mid = ~low & ~top
+        jm = j[mid]
+        r[mid] = (jm + (z[mid] - v[jm]) / (v[jm + 1] - v[jm])) / (n - 1)
+        r[low] = (z[low] - v[0]) / span / (n - 1) - 1e-12  # below the smallest: under 0, never at or above a percentile's level
+        r[top] = 1 + (z[top] - v[-1]) / span / (n - 1)
+    else:
+        j = np.searchsorted(v, z, "left")
+        low, top = j == 0, j >= n
+        mid = ~low & ~top
+        jm = j[mid]
+        r[mid] = (jm - 1 + (z[mid] - v[jm - 1]) / (v[jm] - v[jm - 1])) / (n - 1)
+        r[low] = (z[low] - v[0]) / span / (n - 1)
+        r[top] = 1 + (z[top] - v[-1]) / span / (n - 1) + 1e-12  # above the largest: over 1, never at or below a percentile's level
+    out[ok] = r
+    return out
+
+
+def _entity_ranks(x: np.ndarray, groups: np.ndarray, ref_x: np.ndarray, ref_groups: np.ndarray, direction: str) -> np.ndarray:
+    """Each value's percentile rank in its own entity's reference distribution (``_percentile_rank``)."""
+    out = np.full(len(x), np.nan)
+    for g in np.unique(groups):
+        rows = groups == g
+        out[rows] = _percentile_rank(x[rows], ref_x[ref_groups == g], direction)
+    return out
+
+
+def _entity_levels(p: float, ref_x: np.ndarray, ref_groups: np.ndarray) -> pd.Series:
+    """Each entity's own threshold: its p-th percentile (linear interpolation)."""
+    levels = {}
+    for g in pd.unique(ref_groups):
+        v = ref_x[(ref_groups == g) & ~np.isnan(ref_x)]
+        levels[str(g)] = float(np.quantile(v, p)) if len(v) >= 2 else float("nan")
+    out = pd.Series(levels, name="threshold", dtype=float)
+    out.index.name = "entity"
+    return out
+
+
+def _percentile_grid(thresholds: Any) -> np.ndarray:
+    if thresholds is None:
+        return PERCENTILES
+    if isinstance(thresholds, (int, np.integer)) and not isinstance(thresholds, bool):
+        if thresholds < 2:
+            raise SpecificationError("give at least 2 percentiles as thresholds")
+        return np.arange(1, int(thresholds)) / int(thresholds)
+    grid = np.unique(np.asarray(list(thresholds), float))
+    if grid.size == 0 or grid.min() < 0 or grid.max() > 1:
+        raise SpecificationError("with threshold_by='entity' the candidate thresholds are percentiles between 0 and 1 (0.9: each entity's 90th)")
+    return grid
+
+
+def _groups_of(index: pd.Index) -> np.ndarray:
+    """The entity of each row of a panel's (entity, ..., period) index, as text."""
+    return np.asarray(index.droplevel(-1).to_flat_index().astype(str))
+
+
 @dataclass(frozen=True, eq=False)
 class ThresholdChoice:
     """The threshold chosen by ``criterion`` and the whole trade-off it was chosen from: ``trade_off`` has one row per
     candidate threshold (from the fewest signals to the most) with the counts, hit and false-alarm rates, specificity,
     noise-to-signal ratio, Youden J, the policymaker's loss and usefulness, and whether it was ``eligible`` (enough
-    signals: ``min_signals``). Ties go to the first, the threshold with the fewest signals."""
+    signals: ``min_signals``). Ties go to the first, the threshold with the fewest signals. With ``threshold_by=
+    "entity"`` the threshold is a common percentile of each entity's own distribution (Kaminsky, Lizondo and Reinhart
+    1998) and ``levels`` each entity's threshold on the indicator's scale."""
 
     threshold: float
     criterion: str
@@ -475,37 +562,58 @@ class ThresholdChoice:
     label: str = ""
     alpha: float = 0.05
     provenance: Any = None
+    threshold_by: str = "pooled"
+    levels: pd.Series | None = None
 
     @property
     def chosen(self) -> pd.Series:
         """The chosen threshold's row of the trade-off."""
         return self.trade_off.loc[self.trade_off["threshold"] == self.threshold].iloc[0]
 
+    @property
+    def _by_entity(self) -> bool:
+        return self.threshold_by == "entity"
+
     def classification(self, alpha: float | None = None) -> ClassificationTable:
         """The classification table at the chosen threshold."""
         r = self.chosen
-        return ClassificationTable(int(r["tp"]), int(r["fp"]), int(r["fn"]), int(r["tn"]), self.threshold, self.direction,
-                                   self.alpha if alpha is None else alpha, self.mu, self.loss, self.label, self.provenance)
+        label = f"{self.label}, each entity's {self.threshold:.0%} percentile" if self._by_entity else self.label
+        return ClassificationTable(int(r["tp"]), int(r["fp"]), int(r["fn"]), int(r["tn"]), float("nan") if self._by_entity else self.threshold,
+                                   self.direction, self.alpha if alpha is None else alpha, self.mu, self.loss, label, self.provenance)
 
     def table(self) -> Table:
         from ..output import Table
 
         r = self.chosen
-        rows = [["threshold", self.threshold], ["signal when", f"{'at or above' if self.direction == 'above' else 'at or below'} the threshold"],
+        first = ([["percentile (each entity's own)", self.threshold], ["entities", len(self.levels) if self.levels is not None else 0]]
+                 if self._by_entity else [["threshold", self.threshold]])
+        rows = [*first, ["signal when", f"{'at or above' if self.direction == 'above' else 'at or below'} the threshold"],
                 ["chosen by", _CRITERION_WORDS[self.criterion]], ["signals", int(r["signals"])], ["hit rate", r["hit rate"]],
                 ["false-alarm rate", r["false-alarm rate"]], ["noise-to-signal ratio", r["noise-to-signal"]], ["Youden J", r["Youden J"]],
                 ["policymaker's loss", r["loss"]], ["absolute usefulness", r["absolute usefulness"]],
                 ["relative usefulness", r["relative usefulness"]], ["candidate thresholds", len(self.trade_off)]]
-        return Table(["", "value"], rows, title="Threshold" + (f": {self.label}" if self.label else ""),
-                     notes=(f"Usefulness: {'Sarlin (2013), weighted by the shares of events and calm periods' if self.loss == 'sarlin' else 'Alessi and Detken (2011)'}; "
-                            f"mu = {self.mu:g} (the weight on missing an event). Eligible thresholds give at least {self.min_signals} signals.",))
+        notes = [f"Usefulness: {'Sarlin (2013), weighted by the shares of events and calm periods' if self.loss == 'sarlin' else 'Alessi and Detken (2011)'}; "
+                 f"mu = {self.mu:g} (the weight on missing an event). Eligible thresholds give at least {self.min_signals} signals."]
+        if self._by_entity:
+            notes.append("Each entity's threshold is the same percentile of its own distribution of the indicator (Kaminsky, Lizondo "
+                         "and Reinhart 1998); the levels are in the Levels table.")
+        return Table(["", "value"], rows, title="Threshold" + (f": {self.label}" if self.label else ""), notes=tuple(notes))
+
+    def levels_table(self) -> Table:
+        """Each entity's threshold on the indicator's scale (``threshold_by="entity"``)."""
+        from ..output import Table
+
+        if self.levels is None:
+            raise SpecificationError("one threshold for all: the levels are per entity only with threshold_by='entity'")
+        return Table.from_frame(self.levels.to_frame(), title=f"Thresholds by entity: the {self.threshold:.0%} percentile",
+                                notes=("Linear interpolation between the entity's own values (numpy's default, R's type 7).",))
 
     def trade_off_table(self) -> Table:
         from ..output import Table
 
         frame = self.trade_off.copy()
         frame["eligible"] = np.where(frame["signals"] >= self.min_signals, "yes", "no")
-        return Table.from_frame(frame.set_index("threshold"), title="Trade-off by threshold",
+        return Table.from_frame(frame.set_index("threshold"), title="Trade-off by " + ("percentile" if self._by_entity else "threshold"),
                                 notes=("From the fewest signals to the most.",))
 
     def summary(self) -> Table:
@@ -528,23 +636,55 @@ class ThresholdChoice:
                  Line(pd.Series(g["specificity"].to_numpy(), index=x), "specificity", "#0072B2", step=True),
                  Line(pd.Series(np.clip(g["relative usefulness"].to_numpy(), -1, 1), index=x), "relative usefulness", "#009E73", step=True)]
         rules = [Rule(self.threshold, style="--", color="#444444", vertical=True), Rule(0.0, style=":")]
-        return Figure((Panel((*lines, *rules), xlabel=f"threshold{f' ({self.label})' if self.label else ''}", ylabel="share",
+        what = "percentile of each entity's own distribution" if self._by_entity else "threshold"
+        return Figure((Panel((*lines, *rules), xlabel=f"{what}{f' ({self.label})' if self.label else ''}", ylabel="share",
                              legend_loc="above"),),
                       title="Signals by threshold", width=6.5, height=4.0,
                       footnote=f"Dashed: the threshold chosen by {_CRITERION_WORDS[self.criterion]}, {self.threshold:g}.")
 
     def __repr__(self) -> str:
-        return f"<ThresholdChoice: {self.threshold:g} ({self.direction}), by {self.criterion}; {len(self.trade_off)} candidates>"
+        what = f"each entity's {self.threshold:g} percentile" if self._by_entity else f"{self.threshold:g}"
+        return f"<ThresholdChoice: {what} ({self.direction}), by {self.criterion}; {len(self.trade_off)} candidates>"
 
     def _repr_html_(self) -> str:
         return self.table()._repr_html_()
+
+
+def _choose(s: np.ndarray, y: np.ndarray, way: str, m: float, loss: str, criterion: str, min_signals: Any, thresholds: Any,
+            fixed: float | None = None) -> tuple[pd.DataFrame, int, int]:
+    """The trade-off, the chosen row and the minimum signals: the row ``criterion`` picks, or that of a ``fixed``
+    threshold (added to the candidates if it is not one)."""
+    if fixed is not None:
+        base = np.unique(s) if thresholds is None or np.isscalar(thresholds) else np.asarray(thresholds, float)
+        thresholds = np.union1d(base, [float(fixed)])
+    g = _trade_off(s, y, way, m, loss, thresholds)
+    need = _min_count(min_signals, criterion, len(s))
+    k = int(np.flatnonzero(g["threshold"].to_numpy() == float(fixed))[0]) if fixed is not None else _pick(g, criterion, need)
+    return g, k, need
+
+
+def _entities_of(frame: pd.DataFrame, entities: Any) -> np.ndarray:
+    if entities is None:
+        if isinstance(frame.index, pd.MultiIndex):
+            return _groups_of(frame.index)
+        raise SpecificationError("thresholds by entity need entities=: the entity of each observation (or panel data)")
+    if isinstance(entities, pd.Series):
+        labels = entities.reindex(frame.index)
+        if labels.isna().any():
+            raise SpecificationError("entities= has no label for some observations")
+        return np.asarray(labels.astype(str))
+    labels = np.asarray(entities).ravel()
+    if len(labels) != len(frame):
+        raise SpecificationError("give one entity label per observation used")
+    return labels.astype(str)
 
 
 @api("pymetrix:choose_threshold")
 def choose_threshold(scores: Any, outcomes: Any, direction: Literal["above", "below", "auto"] = "above",
                      criterion: Literal["usefulness", "youden", "noise_to_signal"] = "usefulness", mu: float = 0.5,
                      cost_ratio: float | None = None, loss: Literal["sarlin", "alessi_detken"] = "sarlin",
-                     min_signals: float | int | None = None, thresholds: Any = None, alpha: float = 0.05, data: Any = None) -> ThresholdChoice:
+                     min_signals: float | int | None = None, thresholds: Any = None, alpha: float = 0.05,
+                     threshold_by: Literal["pooled", "entity"] = "pooled", entities: Any = None, data: Any = None) -> ThresholdChoice:
     """The signalling threshold that minimises the policymaker's loss (``criterion="usefulness"``, Sarlin 2013; or
     Alessi and Detken 2011 with ``loss="alessi_detken"``), maximises the Youden index or Kuipers score (``"youden"``),
     or minimises KLR's noise-to-signal ratio (``"noise_to_signal"``), with the whole trade-off.
@@ -554,23 +694,43 @@ def choose_threshold(scores: Any, outcomes: Any, direction: Literal["above", "be
     (an int: KLR's percentile grid), or those given. ``min_signals`` keeps only thresholds with at least that many
     signals (a share of the observations if below 1); by default a tenth of the observations for the noise-to-signal
     ratio, which a single lucky signal would otherwise drive to zero (KLR searched thresholds signalling in 10 to 20
-    per cent of the periods), and none for the others."""
+    per cent of the periods), and none for the others.
+
+    ``threshold_by="entity"``: in a panel, each entity (country) gets its own threshold, the same percentile of its
+    own distribution of the scores (Kaminsky, Lizondo and Reinhart 1998), rather than one level for all; the common
+    percentile is searched over ``thresholds`` (default 1% to 99% by 1%; an int ``k``: 1/k, ..., (k-1)/k; or a list of
+    percentiles) by the same criterion. Each entity's percentiles are those of its scores as given (linear
+    interpolation, numpy's and R's default; at least two scores each). ``entities`` labels each observation's entity
+    (a series aligned with the scores, or one label per observation used); panel data's own entities by default. The
+    chosen percentile is ``threshold`` and each entity's level ``levels``."""
     if criterion not in CRITERIA:
         raise SpecificationError(f"criterion is one of {', '.join(CRITERIA)}")
+    if threshold_by not in _BY:
+        raise SpecificationError("threshold_by is 'pooled' (one threshold for all) or 'entity' (each entity's own percentile)")
     _check_loss(loss)
     m = _mu(mu, cost_ratio)
     frame = _aligned({"scores": scores, "outcomes": outcomes}, data)
     s, y = frame["scores"].to_numpy(), _outcomes(frame["outcomes"].to_numpy())
     _both(y, "choosing a threshold")
     way = _auto(s, y, direction)
-    g = _trade_off(s, y, way, m, loss, thresholds)
-    need = _min_count(min_signals, criterion, len(s))
-    k = _pick(g, criterion, need)
     names = [_label(scores, "scores"), _label(outcomes, "outcomes")]
+    levels = None
+    if threshold_by == "entity":
+        groups = _entities_of(frame, entities)
+        ranks = _entity_ranks(s, groups, s, groups, way)
+        if np.isnan(ranks).any():
+            raise SpecificationError("each entity needs at least two scores for its percentiles")
+        g, k, need = _choose(ranks, y, way, m, loss, criterion, min_signals, _percentile_grid(thresholds))
+        levels = _entity_levels(float(g["threshold"].iloc[k]), s, groups)
+    else:
+        g, k, need = _choose(s, y, way, m, loss, criterion, min_signals, thresholds)
+    chosen = float(g["threshold"].iloc[k])
     prov = _provenance("threshold choice", frame, names, data, {"criterion": criterion, "direction": direction, "mu": m, "loss": loss,
-                                                                "min_signals": min_signals, "alpha": alpha},
-                       resolved={"direction": way, "min_signals": need, "threshold": float(g["threshold"].iloc[k])})
-    return ThresholdChoice(float(g["threshold"].iloc[k]), criterion, way, m, loss, need, g, names[0], alpha, prov)
+                                                                "min_signals": min_signals, "alpha": alpha,
+                                                                **({"threshold_by": threshold_by} if threshold_by != "pooled" else {})},
+                       resolved={"direction": way, "min_signals": need, "threshold": chosen,
+                                 **({"levels": levels.to_dict()} if levels is not None else {})})
+    return ThresholdChoice(chosen, criterion, way, m, loss, need, g, names[0], alpha, prov, threshold_by, levels)
 
 
 # -- ROC ---------------------------------------------------------------------------------------------------------------
@@ -880,19 +1040,61 @@ def _with(obj: Any, **changes: Any) -> Any:
     return replace(obj, **changes)
 
 
+def _area(s: np.ndarray, y: np.ndarray, rng: tuple[float, float] | None) -> float:
+    """The AUROC, or with ``rng`` the partial AUC over those false-alarm rates standardised as McClish (1989)."""
+    return _auc(s, y) if rng is None else _partial(s, y, rng)[1]
+
+
+def _boot_areas(signed: Sequence[np.ndarray], y: np.ndarray, rng: tuple[float, float] | None, draws: int, seed: int) -> np.ndarray:
+    """The areas of several scores of the same cases in each stratified bootstrap draw (draws x scores), as pROC's
+    paired bootstrap: events and non-events resampled separately, the same rows for every score."""
+    if draws < 10:
+        raise SpecificationError("draws: at least 10 bootstrap draws (2000 is usual)")
+    return np.array([[_area(s[r], y[r], rng) for s in signed] for r in _resamples(y, "stratified", int(draws), int(seed), None, None)])
+
+
 @api("pymetrix:roc_test")
 def roc_test(scores1: Any, scores2: Any, outcomes: Any, outcomes2: Any = None, method: Literal["delong", "bootstrap"] = "delong",
-             direction: Literal["above", "below", "auto"] = "above", draws: int = 2000, seed: int = 0, data: Any = None) -> TestResult:
+             direction: Literal["above", "below", "auto"] = "above", draws: int = 2000, seed: int = 0, partial: Any = None,
+             data: Any = None) -> TestResult:
     """Do two indicators (or models) have the same AUROC? DeLong, DeLong and Clarke-Pearson's (1988) test.
 
     Paired (``outcomes2`` not given): both score the same observations, so their AUROCs are correlated; the statistic
     (AUC1 - AUC2) / sqrt(V1 + V2 - 2 C) is standard normal. Unpaired (``outcomes2``: the second scores' own outcomes,
     say another set of countries): (AUC1 - AUC2) / sqrt(V1 + V2), Student's t with Welch's degrees of freedom, as
     pROC's ``roc.test``. ``method="bootstrap"`` (paired only): the difference over the standard deviation of its
-    stratified bootstrap (``draws``, ``seed``), normal. Two-sided; ``direction`` applies to both."""
+    stratified bootstrap (``draws``, ``seed``), normal. Two-sided; ``direction`` applies to both.
+
+    ``partial`` (0.2, or a range (0, 0.2) of false-alarm rates) compares the partial AUCs instead, standardised as
+    McClish (1989): by the paired bootstrap only, as pROC (DeLong's variance is for the whole area). The
+    standardisation is the same linear map for both curves, so the statistic is that of the raw partial areas."""
     if method not in ("delong", "bootstrap"):
         raise SpecificationError("method is 'delong' or 'bootstrap'")
+    rng = _partial_range(partial)
+    if rng is not None and (method != "bootstrap" or outcomes2 is not None):
+        raise SpecificationError("partial AUCs are compared by the paired bootstrap (method='bootstrap', no outcomes2): DeLong's "
+                                 "variance is for the whole area, as in pROC")
     names = [_label(scores1, "scores 1"), _label(scores2, "scores 2"), _label(outcomes, "outcomes")]
+    if rng is not None:
+        frame = _aligned({"scores1": scores1, "scores2": scores2, "outcomes": outcomes}, data)
+        y = _outcomes(frame["outcomes"].to_numpy())
+        _both(y)
+        s1, s2 = frame["scores1"].to_numpy(), frame["scores2"].to_numpy()
+        w1, w2 = _auto(s1, y, direction), _auto(s2, y, direction)
+        signed = [s1 if w1 == "above" else -s1, s2 if w2 == "above" else -s2]
+        areas = [_area(s, y, rng) for s in signed]
+        boot = _boot_areas(signed, y, rng, draws, seed)
+        diff = float(areas[0] - areas[1])
+        sd = float((boot[:, 0] - boot[:, 1]).std(ddof=1))
+        stat = diff / sd if sd > 0 else 0.0
+        p = float(2 * sps.norm.sf(abs(stat)))
+        details = {"partial AUC 1 (standardised)": areas[0], "partial AUC 2 (standardised)": areas[1], "difference": diff,
+                   "false-alarm rates": f"{rng[0]:g} to {rng[1]:g}", "events": int(np.sum(y == 1)), "non-events": int(np.sum(y == 0)),
+                   "paired": "yes"}
+        prov = _provenance("ROC comparison", frame, names, data, {"method": method, "direction": direction, "paired": True,
+                                                                  "draws": draws, "partial": list(rng)}, seed=seed)
+        return TestResult("Bootstrap test for two correlated partial AUCs", "the two partial AUCs are equal", float(stat), None, p,
+                          "normal", details=details, provenance=prov)
     if outcomes2 is None:
         frame = _aligned({"scores1": scores1, "scores2": scores2, "outcomes": outcomes}, data)
         y = _outcomes(frame["outcomes"].to_numpy())
@@ -944,6 +1146,110 @@ def roc_test(scores1: Any, scores2: Any, outcomes: Any, outcomes2: Any = None, m
                                                              **({"draws": draws} if method == "bootstrap" else {})},
                        seed=seed if method == "bootstrap" else None)
     return TestResult(name, "the two AUROCs are equal", float(stat), df, p, dist, details=details, provenance=prov)
+
+
+def _holm(p: Sequence[float]) -> list[float]:
+    """Holm's (1979) step-down adjustment of several p-values."""
+    p = np.asarray(p, float)
+    order = np.argsort(p)
+    adjusted = np.empty_like(p)
+    running = 0.0
+    for rank, k in enumerate(order):
+        running = max(running, min(1.0, (len(p) - rank) * p[k]))
+        adjusted[k] = running
+    return adjusted.tolist()
+
+
+@api("pymetrix:roc_compare")
+def roc_compare(scores: Any, outcomes: Any, reference: str | None = None, contrast: Any = None,
+                direction: Literal["above", "below", "auto"] = "above", method: Literal["delong", "bootstrap"] = "delong",
+                partial: Any = None, draws: int = 2000, seed: int = 0, data: Any = None) -> TestResult:
+    """Do several indicators (or models) scored on the same periods have the same AUROC? DeLong, DeLong and
+    Clarke-Pearson's (1988) chi-square test of K correlated areas.
+
+    ``scores``: a mapping of names to scores, or a list of series (names of ``data``'s series, with ``data``). With
+    the areas theta and their covariance S (DeLong's, from the placements; or, ``method="bootstrap"``, the covariance
+    of ``draws`` paired stratified bootstrap draws with ``seed``), a contrast matrix L gives the Wald statistic
+    (L theta)' (L S L')^-1 (L theta), chi-square with rank(L) degrees of freedom. By default L compares each area with
+    the ``reference`` (default: the first), so the null is that all K are equal (any full set of K - 1 contrasts gives
+    the same statistic); ``contrast`` (rows of K weights summing to 0) tests other hypotheses. Each comparison with
+    the reference is also given on its own (a normal statistic, as ``roc_test``) with Holm's (1979) adjustment for
+    the K - 1 comparisons. ``partial`` (0.2, or (0, 0.2)) compares McClish-standardised partial AUCs instead, by the
+    bootstrap only (as pROC). For two scores the statistic is the square of ``roc_test``'s."""
+    if method not in ("delong", "bootstrap"):
+        raise SpecificationError("method is 'delong' or 'bootstrap'")
+    rng = _partial_range(partial)
+    if rng is not None and method != "bootstrap":
+        raise SpecificationError("partial AUCs are compared by the bootstrap (method='bootstrap'): DeLong's variance is for the whole "
+                                 "area, as in pROC")
+    if isinstance(scores, Mapping):
+        items = {str(k): v for k, v in scores.items()}
+    else:
+        listed = [scores] if isinstance(scores, str) else list(scores)
+        items = {}
+        for k, v in enumerate(listed):
+            items[_label(v, f"scores {k + 1}")] = v
+    names = list(items)
+    if len(names) < 2:
+        raise SpecificationError("give at least two scores to compare (distinct names)")
+    if "__outcomes__" in items:
+        raise SpecificationError("'__outcomes__' is reserved")
+    frame = _aligned({**items, "__outcomes__": outcomes}, data)
+    y = _outcomes(frame["__outcomes__"].to_numpy())
+    _both(y)
+    ways = [_auto(frame[n].to_numpy(), y, direction) for n in names]
+    signed = [frame[n].to_numpy() if w == "above" else -frame[n].to_numpy() for n, w in zip(names, ways)]
+    if method == "delong":
+        theta, cov = _delong_cov(signed, y)
+    else:
+        boot = _boot_areas(signed, y, rng, draws, seed)
+        theta = np.array([_area(s, y, rng) for s in signed])
+        cov = np.atleast_2d(np.cov(boot, rowvar=False))
+    k = len(names)
+    ref = names[0] if reference is None else reference
+    if ref not in names:
+        raise SpecificationError(f"the reference {ref!r} is not among the scores: {', '.join(names)}")
+    r = names.index(ref)
+    if contrast is None:
+        L = np.array([np.eye(k)[j] - np.eye(k)[r] for j in range(k) if j != r])
+    else:
+        L = np.atleast_2d(np.asarray(contrast, float))
+        if L.shape[1] != k:
+            raise SpecificationError(f"each contrast has one weight per score ({k})")
+        if not np.allclose(L.sum(axis=1), 0):
+            raise SpecificationError("each contrast's weights sum to 0 (a difference of areas)")
+    middle = L @ cov @ L.T
+    df = int(np.linalg.matrix_rank(middle))
+    if df == 0:
+        raise SpecificationError("the contrasts have no variance: the scores rank the cases identically")
+    gap = L @ theta
+    stat = float(gap @ np.linalg.pinv(middle) @ gap)
+    p = float(sps.chi2.sf(stat, df))
+    word = "partial AUC (standardised)" if rng is not None else "AUROC"
+    details: dict[str, Any] = {f"{word} {n}": float(t) for n, t in zip(names, theta)}
+    others = [j for j in range(k) if j != r]
+    zs, ps = [], []
+    for j in others:
+        var = float(cov[j, j] + cov[r, r] - 2 * cov[j, r])
+        z = float((theta[j] - theta[r]) / np.sqrt(var)) if var > 0 else 0.0
+        zs.append(z)
+        ps.append(float(2 * sps.norm.sf(abs(z))))
+    for j, z, pv, adj in zip(others, zs, ps, _holm(ps)):
+        details[f"{names[j]} - {ref}: difference"] = float(theta[j] - theta[r])
+        details[f"{names[j]} - {ref}: z"] = z
+        details[f"{names[j]} - {ref}: p-value"] = pv
+        details[f"{names[j]} - {ref}: p-value (Holm)"] = adj
+    details.update({"reference": ref, "events": int(np.sum(y == 1)), "non-events": int(np.sum(y == 0))})
+    if rng is not None:
+        details["false-alarm rates"] = f"{rng[0]:g} to {rng[1]:g}"
+    prov = _provenance("ROC comparison", frame, [*names, _label(outcomes, "outcomes")], data,
+                       {"method": method, "direction": direction, "reference": ref, "contrast": None if contrast is None else L.tolist(),
+                        **({"draws": draws} if method == "bootstrap" else {}), **({"partial": list(rng)} if rng is not None else {})},
+                       seed=seed if method == "bootstrap" else None, resolved={"direction": dict(zip(names, ways))})
+    what = "partial AUCs" if rng is not None else "AUROCs"
+    title = (f"DeLong's test of {k} correlated {what}" if method == "delong" else f"Bootstrap test of {k} correlated {what}")
+    null = f"the {k} {what} are equal" if contrast is None else "the contrasts of the areas are zero"
+    return TestResult(title, null, stat, df, p, "chi-square", details=details, provenance=prov)
 
 
 # -- event windows -----------------------------------------------------------------------------------------------------
@@ -1089,13 +1395,291 @@ def _leads(signal: pd.Series, windows: pd.DataFrame) -> pd.DataFrame:
 
 
 @dataclass(frozen=True, eq=False)
+class OutOfSampleSignals:
+    """An out-of-sample evaluation of early-warning indicators (Alessi and Detken 2011; Holopainen and Sarlin 2017): each
+    period from ``first`` to ``last`` is scored with the threshold (and the model) chosen from the data up to the period
+    before it, using only the outcomes known by then (``lag`` periods, the horizon, after each period).
+
+    ``comparison``: one row per indicator, in-sample against out-of-sample AUROC (with the out-of-sample interval),
+    hit rate, false-alarm rate, usefulness and share of events called; ``predictions``: for each indicator, each scored
+    period's score, threshold in force, signal and outcome; ``thresholds``: the threshold in force in each scored period
+    (by indicator; a percentile with ``threshold_by="entity"``); ``rocs``, ``classifications`` and ``leads``: the
+    out-of-sample ROC analysis, 2 x 2 table and events called; ``coefficients``: the model's coefficients at each
+    evaluation date; ``scheme``: recursive (all the data so far) or rolling (the last ``window`` periods)."""
+
+    comparison: pd.DataFrame
+    predictions: Mapping[str, pd.DataFrame]
+    thresholds: pd.DataFrame
+    rocs: Mapping[str, ROCAnalysis]
+    classifications: Mapping[str, ClassificationTable]
+    leads: Mapping[str, pd.DataFrame]
+    scheme: str
+    window: int | None
+    first: str
+    last: str
+    min_events: int
+    lag: int
+    threshold_by: str = "pooled"
+    coefficients: pd.DataFrame | None = None
+
+    def table(self) -> Table:
+        from ..output import Table
+
+        how = "recursive (all the data so far)" if self.scheme == "recursive" else f"rolling ({self.window} periods)"
+        t = Table.from_frame(self.comparison, title=f"Out of sample, {self.first} to {self.last}",
+                             notes=((f"Each period scored with the threshold{' and model' if self.coefficients is not None else ''} chosen from "
+                                     f"the data up to the period before, {how}; an outcome counts once its {self.lag}-period window has passed "
+                                     f"(no look-ahead). Scoring starts once at least {self.min_events} event(s) are known."),
+                                    "In-sample: the threshold chosen on the whole sample and judged on it."))
+        return Table(t.columns, t.rows, t.index, t.title, t.notes, "indicator")
+
+    def summary(self) -> Table:
+        return self.table()
+
+    def path_plot(self, indicators: Sequence[str] | None = None) -> Figure:
+        """The threshold in force in each scored period, by indicator."""
+        from ..figures import Figure, Line, Panel
+
+        names = [n for n in (indicators if indicators is not None else list(self.thresholds.columns)[:2]) if n in self.thresholds]
+        colours = ("#0072B2", "#D55E00", "#009E73", "#CC79A7")
+        layers = []
+        for k, n in enumerate(names):
+            path = self.thresholds[n].dropna()
+            x = pd.PeriodIndex(path.index) if _periods(path.index) else pd.Index(range(len(path)))
+            layers.append(Line(pd.Series(path.to_numpy(float), index=x), n, colours[k % len(colours)], step=True))
+        what = "percentile of each entity's own distribution" if self.threshold_by == "entity" else "threshold"
+        return Figure((Panel(tuple(layers), ylabel=what, legend_loc="above"),), title="Thresholds out of sample",
+                      footnote="The threshold in force in each period scored, chosen from the data before it.")
+
+
+def _periods(index: pd.Index) -> bool:
+    try:
+        pd.PeriodIndex(index)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _clock(index: pd.Index) -> tuple[np.ndarray, Any, Any]:
+    """Each row's period as an integer on an evenly spaced calendar (a period's ordinal, an integer, else its rank
+    among the distinct dates), a function from a period to that integer, and one back to a label."""
+    times = index.get_level_values(-1) if isinstance(index, pd.MultiIndex) else index
+    if isinstance(times, pd.PeriodIndex):
+        freq = times.freq
+
+        def to(v: Any) -> int:
+            return int(pd.Period(str(v), freq=freq).ordinal)
+
+        def label(c: int) -> str:
+            return str(pd.Period(ordinal=int(c), freq=freq))
+
+        return np.asarray(times.asi8, dtype=np.int64), to, label
+    if pd.api.types.is_integer_dtype(times):
+        return np.asarray(times, dtype=np.int64), (lambda v: int(v)), (lambda c: str(int(c)))
+    distinct = pd.Index(pd.unique(np.asarray(times))).sort_values()
+
+    def to_rank(v: Any) -> int:
+        k = distinct.get_indexer([pd.Timestamp(v) if isinstance(distinct, pd.DatetimeIndex) else v])[0]
+        if k < 0:
+            raise SpecificationError(f"no period {v!r} in the data")
+        return int(k)
+
+    return np.asarray(distinct.get_indexer(times), dtype=np.int64), to_rank, (lambda c: str(distinct[int(c)]))
+
+
+_FAMILIES = ("logit", "probit")
+
+
+def _fit_binary(model: str, y: np.ndarray, X: np.ndarray) -> np.ndarray:
+    """The coefficients of a logit or probit of ``y`` on ``X`` (with its constant): the same Newton iterations as
+    ``Equation(..., family=Logit()).fit(data, method=ML())``."""
+    from ..estimation.families import Logit, Probit
+    from ..estimation.ml import _newton
+
+    family = Logit() if model == "logit" else Probit()
+    return _newton(family, y, X, np.ones(len(y)), 100, 1e-10)[0]
+
+
+def _probability(model: str, X: np.ndarray, beta: np.ndarray) -> np.ndarray:
+    from ..estimation.families import Logit, Probit
+
+    return (Logit() if model == "logit" else Probit()).mean(X @ beta)
+
+
+def _design(values: pd.DataFrame, names: Sequence[str]) -> np.ndarray:
+    return np.column_stack([np.ones(len(values)), values[list(names)].to_numpy(float)])
+
+
+def _out_of_sample(names: Sequence[str], values: pd.DataFrame, windows: pd.DataFrame, ways: Mapping[str, str], m: float, loss: str,
+                   criterion: str, min_signals: Any, alpha: float, method: str, draws: int, seed: int, resample: str, block: int | None,
+                   threshold_by: str, fixed: Mapping[str, float], model: str | None, model_names: Sequence[str], model_label: str,
+                   origins: Any, window: int | None, min_events: int, lag: int, ranking: pd.DataFrame,
+                   model_data: pd.DataFrame | None = None) -> OutOfSampleSignals:
+    """Score each period from ``origins`` on with the thresholds (and model) chosen from the data before it, using only
+    the outcomes whose windows have passed: a period's outcome is known ``lag`` periods after it (the horizon)."""
+    index = values.index
+    clk, to, label = _clock(index)
+    first, last = origins if isinstance(origins, (tuple, list)) else (origins, None)
+    lo = to(first) if first is not None else int(clk.min())
+    hi = to(last) if last is not None else int(clk.max())
+    scored_periods = np.unique(clk[(clk >= lo) & (clk <= hi)])
+    if not len(scored_periods):
+        raise SpecificationError("no periods to score between the origins given")
+    groups = _groups_of(index) if isinstance(index, pd.MultiIndex) else np.full(len(index), "")
+    target = windows["target"].to_numpy(float)
+    known = windows["include"].to_numpy(bool) & ~np.isnan(target)
+    nxt = windows["next event"].astype(str).to_numpy()
+    key = np.where(target == 1, np.char.add(np.char.add(groups.astype(str), "|"), nxt.astype(str)), "")
+    X = {n: values[n].to_numpy(float) for n in names}
+    all_names = [*names, *([model_label] if model else [])]
+    parts: dict[str, list[pd.DataFrame]] = {n: [] for n in all_names}
+    path: dict[str, dict[str, float]] = {n: {} for n in all_names}
+    coefs: dict[str, np.ndarray] = {}
+    mobs = model_data[list(model_names)].notna().all(axis=1).to_numpy() if model else None
+    grid = PERCENTILES
+
+    def enough(tr: np.ndarray) -> bool:
+        y = target[tr]
+        return bool(np.any(y == 1) and np.any(y == 0) and len(set(key[tr & (target == 1)])) >= min_events)
+
+    def record(n: str, rows: np.ndarray, score: np.ndarray, signal: np.ndarray, thr: float, way: str, t: int) -> None:
+        pos = np.flatnonzero(rows)
+        parts[n].append(pd.DataFrame({"scored": label(t), "score": score, "threshold": thr, "direction": way, "signal": signal.astype(float),
+                                      "target": target[pos], "evaluated": known[pos]}, index=index[pos]))
+        path[n][label(t)] = thr
+
+    for t in scored_periods:
+        cut = t - 1 - lag
+        train = clk <= cut
+        ref = clk <= t - 1
+        if window:
+            train &= clk > cut - window
+            ref &= clk > t - 1 - window
+        now = clk == t
+        for n in names:
+            x = X[n]
+            obs = ~np.isnan(x)
+            rows = now & obs
+            if not rows.any():
+                continue
+            tr = train & known & obs
+            pinned = fixed.get(n)
+            if pinned is None and not enough(tr):
+                continue
+            way = ways[n] if pinned is not None else _auto(x[tr], target[tr], ways[n])
+            if threshold_by == "entity":
+                base = ref & obs
+                r_now = _entity_ranks(x[rows], groups[rows], x[base], groups[base], way)
+                if pinned is None:
+                    r_tr = _entity_ranks(x[tr], groups[tr], x[base], groups[base], way)
+                    ok = ~np.isnan(r_tr)
+                    if not (np.any(target[tr][ok] == 1) and np.any(target[tr][ok] == 0)):
+                        continue
+                    g, k, _ = _choose(r_tr[ok], target[tr][ok], way, m, loss, criterion, min_signals, grid)
+                    thr = float(g["threshold"].iloc[k])
+                else:
+                    thr = float(pinned)
+                good = ~np.isnan(r_now)
+                if not good.any():
+                    continue
+                rows = rows.copy()
+                rows[np.flatnonzero(rows)[~good]] = False
+                r_now = r_now[good]
+                record(n, rows, r_now if way == "above" else -r_now, _signal(r_now, thr, way), thr, way, t)
+            else:
+                if pinned is None:
+                    g, k, _ = _choose(x[tr], target[tr], way, m, loss, criterion, min_signals, None)
+                    thr = float(g["threshold"].iloc[k])
+                else:
+                    thr = float(pinned)
+                record(n, rows, x[rows] if way == "above" else -x[rows], _signal(x[rows], thr, way), thr, way, t)
+        if model:
+            rows = now & mobs
+            tr = train & known & mobs
+            if not rows.any() or not enough(tr):
+                continue
+            Xtr = _design(model_data.loc[tr], model_names)
+            try:
+                beta = _fit_binary(model, target[tr], Xtr)
+            except (SpecificationError, RuntimeError, np.linalg.LinAlgError):
+                continue  # perfect prediction in a small early sample: this period is not scored
+            p_tr = _probability(model, Xtr, beta)
+            pinned = fixed.get(model_label)
+            if pinned is None:
+                g, k, _ = _choose(p_tr, target[tr], "above", m, loss, criterion, min_signals, None)
+                thr = float(g["threshold"].iloc[k])
+            else:
+                thr = float(pinned)
+            p_now = _probability(model, _design(model_data.loc[rows], model_names), beta)
+            record(model_label, rows, p_now, _signal(p_now, thr, "above"), thr, "above", t)
+            coefs[label(t)] = beta
+    predictions, rocs, tables, leads, rows_out = {}, {}, {}, {}, {}
+    for n in all_names:
+        if not parts[n]:
+            raise SpecificationError(f"{n}: no period could be scored out of sample (too few events known before the last origin: "
+                                     "lower min_events or start later)")
+        pred = pd.concat(parts[n])
+        predictions[n] = pred
+        ev = pred.loc[pred["evaluated"]]
+        y = ev["target"].to_numpy(float)
+        sig = ev["signal"].to_numpy(bool)
+        tp, fp = int(np.sum(sig & (y == 1))), int(np.sum(sig & (y == 0)))
+        fn, tn = int(np.sum(~sig & (y == 1))), int(np.sum(~sig & (y == 0)))
+        way = str(pred["direction"].mode().iloc[0])
+        tables[n] = ClassificationTable(tp, fp, fn, tn, float("nan"), way, alpha, m, loss, f"{n}, out of sample")
+        if np.any(y == 1) and np.any(y == 0):
+            rocs[n] = _roc(ev["score"].to_numpy(float), y, ev.index, alpha, method, draws, seed, resample, None, block, None, "above",
+                           f"{n}, out of sample", ev)
+        signals = pd.Series(np.nan, index=index)
+        signals.loc[pred.index] = pred["signal"].to_numpy()
+        leads[n] = _leads(signals, windows)
+        use = tables[n].usefulness
+        roc = rocs.get(n)
+        called = leads[n].loc[leads[n]["assessed"]]
+        inn = ranking.loc[n] if n in ranking.index else None
+        rows_out[n] = {
+            "in-sample AUROC": float(inn["AUROC"]) if inn is not None else float("nan"),
+            "AUROC": roc.auc if roc else float("nan"), "AUROC lower": roc.lower if roc else float("nan"),
+            "AUROC upper": roc.upper if roc else float("nan"),
+            "in-sample hit rate": float(inn["hit rate"]) if inn is not None else float("nan"), "hit rate": tables[n].hit_rate,
+            "in-sample false-alarm rate": float(inn["false-alarm rate"]) if inn is not None else float("nan"),
+            "false-alarm rate": tables[n].false_alarm_rate,
+            "in-sample relative usefulness": float(inn["relative usefulness"]) if inn is not None else float("nan"),
+            "relative usefulness": use["relative"], "absolute usefulness": use["absolute"],
+            "in-sample share called": float(inn["share called"]) if inn is not None else float("nan"),
+            "share called": float(called["called"].mean()) if len(called) else float("nan"),
+            "periods scored": int(pred["scored"].nunique()), "first scored": str(pred["scored"].iloc[0]), "observations": len(ev),
+            "pre-event periods": int(np.sum(y == 1))}
+    comparison = pd.DataFrame.from_dict(rows_out, orient="index")
+    comparison = comparison.rename(columns={"AUROC": "out-of-sample AUROC", "hit rate": "out-of-sample hit rate",
+                                            "false-alarm rate": "out-of-sample false-alarm rate",
+                                            "relative usefulness": "out-of-sample relative usefulness",
+                                            "absolute usefulness": "out-of-sample absolute usefulness", "share called": "out-of-sample share called",
+                                            "AUROC lower": "out-of-sample AUROC lower", "AUROC upper": "out-of-sample AUROC upper"})
+    order = [label(int(t)) for t in scored_periods]
+    path_frame = pd.DataFrame({n: pd.Series(path[n], dtype=float) for n in all_names}).reindex(order)
+    path_frame.index.name = "scored"
+    coefficients = None
+    if model:
+        coefficients = pd.DataFrame.from_dict(coefs, orient="index", columns=["const", *model_names])
+        coefficients.index.name = "scored"
+    scored = path_frame.dropna(how="all").index
+    return OutOfSampleSignals(comparison, predictions, path_frame, rocs, tables, leads, "rolling" if window else "recursive", window,
+                              str(scored[0]) if len(scored) else "", str(scored[-1]) if len(scored) else "", int(min_events), int(lag),
+                              threshold_by, coefficients)
+
+
+@dataclass(frozen=True, eq=False)
 class EarlyWarning:
     """Candidate early-warning indicators, each judged by how well it signals the coming events: ``ranking`` (one row per
     indicator, best AUROC first: direction, sample, AUROC with its interval and DeLong p-value against the best, the
     chosen threshold, hit and false-alarm rates, noise-to-signal ratio, usefulness, share of events called and average
     lead time); for each indicator its ``rocs``, ``thresholds`` (a ``ThresholdChoice``) and ``leads`` (each event:
     called or not, first signal, lead time); ``windows``, the event windows (``event_windows``); ``data`` the series
-    evaluated; and the settings."""
+    evaluated (with a model's in-sample probability, if any); and the settings. With ``threshold_by="entity"`` each
+    threshold is a common percentile of each entity's own distribution, and ``scores`` the percentile ranks the ROC
+    curves are of. ``model``: the logit or probit early-warning model's coefficients, fitted on the whole sample;
+    ``out_of_sample``: the recursive or rolling evaluation (``OutOfSampleSignals``), if asked for."""
 
     ranking: pd.DataFrame
     rocs: Mapping[str, ROCAnalysis]
@@ -1111,6 +1695,10 @@ class EarlyWarning:
     alpha: float
     method: str
     provenance: Any = None
+    threshold_by: str = "pooled"
+    scores: pd.DataFrame | None = None
+    model: pd.Series | None = None
+    out_of_sample: OutOfSampleSignals | None = None
 
     @property
     def indicators(self) -> list[str]:
@@ -1125,13 +1713,28 @@ class EarlyWarning:
         """The classification table of ``indicator`` (default the best) at its chosen threshold."""
         return self.thresholds[self._name(indicator)].classification(self.alpha if alpha is None else alpha)
 
+    def _signed(self, name: str) -> pd.Series:
+        """The score an indicator's ROC curve is of (its percentile ranks by entity, if so), high values signalling."""
+        x = self.scores[name] if self.scores is not None and name in self.scores else self.data[name]
+        return x if self.rocs[name].direction == "above" else -x
+
     def compare(self, first: str, second: str, method: Literal["delong", "bootstrap"] = "delong", draws: int = 2000, seed: int = 0) -> TestResult:
         """DeLong's paired test of two indicators' AUROCs, on the periods both are observed."""
-        rows = self.windows["include"] & self.data[first].notna() & self.data[second].notna()
-        sub = self.data.loc[rows]
-        d1, d2 = self.rocs[first].direction, self.rocs[second].direction
-        return roc_test(sub[first] if d1 == "above" else -sub[first], sub[second] if d2 == "above" else -sub[second],
-                        self.windows.loc[rows, "target"], method=method, draws=draws, seed=seed)
+        a, b = self._signed(first), self._signed(second)
+        rows = self.windows["include"] & a.notna() & b.notna()
+        return roc_test(a.loc[rows], b.loc[rows], self.windows.loc[rows, "target"], method=method, draws=draws, seed=seed)
+
+    def compare_all(self, indicators: Sequence[str] | None = None, reference: str | None = None,
+                    method: Literal["delong", "bootstrap"] = "delong", draws: int = 2000, seed: int = 0) -> TestResult:
+        """DeLong's chi-square test that several indicators' AUROCs are equal (``roc_compare``; default all of them,
+        against the best), on the periods all are observed."""
+        names = [self._name(n) for n in (indicators if indicators is not None else self.indicators)]
+        signed = {n: self._signed(n) for n in names}
+        rows = self.windows["include"].copy()
+        for x in signed.values():
+            rows &= x.notna()
+        return roc_compare({n: x.loc[rows] for n, x in signed.items()}, self.windows.loc[rows, "target"],
+                           reference=self._name(reference) if reference is not None else names[0], method=method, draws=draws, seed=seed)
 
     def _name(self, indicator: str | None) -> str:
         name = self.best if indicator is None else indicator
@@ -1150,7 +1753,9 @@ class EarlyWarning:
                                 notes=(f"Target: an event starting within {window}; the events' own periods" + (f" and the {self.post} after" if self.post else "")
                                        + " left out. Threshold by " + _CRITERION_WORDS[self.criterion] + f", mu = {self.mu:g}. AUROC intervals: "
                                        + ("DeLong." if self.method == "delong" else "bootstrap.") + " p-value: DeLong's paired test against the best, "
-                                       "on the periods both are observed. Lead time: periods from the first signal in the window to the event."))
+                                       "on the periods both are observed. Lead time: periods from the first signal in the window to the event."
+                                       + (" Thresholds by entity: the threshold is the common percentile of each entity's own distribution, "
+                                          "and the AUROC that of the percentile ranks." if self.threshold_by == "entity" else ""),))
         return Table(t.columns, t.rows, t.index, t.title, t.notes, "indicator")
 
     def summary(self) -> Table:
@@ -1212,7 +1817,8 @@ class EarlyWarning:
             title += f" ({entity})"
         x = x.sort_index()
         w = w.reindex(x.index)
-        thr = self.thresholds[name].threshold
+        choice = self.thresholds[name]
+        thr = float(choice.levels.get(str(entity), np.nan)) if choice.levels is not None else choice.threshold
         lo, hi = float(np.nanmin(x.to_numpy())), float(np.nanmax(x.to_numpy()))
         pre = (w["status"] == "pre-event").to_numpy()
         band = Band(pd.Series(np.where(pre, lo, np.nan), index=x.index), pd.Series(np.where(pre, hi, np.nan), index=x.index),
@@ -1220,9 +1826,37 @@ class EarlyWarning:
         layers = (band, Line(x.rename(name), name, "#0072B2"), Rule(thr, style="--", color="#D55E00"))
         events = pd.Series((w["event"] == 1).astype(float).to_numpy(), index=x.index, name="event")
         shade = shade_spans(events) if isinstance(x.index, pd.PeriodIndex) and events.any() else ()
-        way = "at or above" if self.thresholds[name].direction == "above" else "at or below"
+        way = "at or above" if choice.direction == "above" else "at or below"
+        own = f" ({entity}'s {choice.threshold:.0%} percentile)" if choice.levels is not None else ""
         return Figure((Panel(layers, legend_loc="above"),), title=title, shade=shade,
-                      footnote=f"Dashed: the threshold, {thr:g} (signal {way}); grey: the events; orange: the pre-event windows.")
+                      footnote=f"Dashed: the threshold, {thr:g}{own} (signal {way}); grey: the events; orange: the pre-event windows.")
+
+    def out_of_sample_table(self) -> Table:
+        """In-sample against out-of-sample: AUROC (with the out-of-sample interval), hit and false-alarm rates,
+        usefulness and the share of events called, by indicator."""
+        return self._oos().table()
+
+    def model_table(self) -> Table:
+        """The early-warning model's coefficients on the whole sample (and their range across the out-of-sample dates)."""
+        from ..output import Table
+
+        if self.model is None:
+            raise SpecificationError("no early-warning model: give early_warning model='logit' or 'probit'")
+        frame = self.model.to_frame("coefficient")
+        coefs = self.out_of_sample.coefficients if self.out_of_sample is not None else None
+        if coefs is not None and len(coefs):
+            frame["out of sample, lowest"], frame["out of sample, highest"] = coefs.min(), coefs.max()
+        return Table.from_frame(frame, title=f"Early-warning model: {self.model.name} of the pre-event target",
+                                notes=("Maximum likelihood on the periods evaluated; its probability is ranked as one more indicator.",))
+
+    def threshold_path_plot(self, indicators: Sequence[str] | None = None) -> Figure:
+        """The thresholds chosen at each evaluation date, out of sample (default the two best indicators)."""
+        return self._oos().path_plot(indicators if indicators is not None else self.indicators[:2])
+
+    def _oos(self) -> OutOfSampleSignals:
+        if self.out_of_sample is None:
+            raise SpecificationError("no out-of-sample evaluation: give early_warning origins= (the first period to score)")
+        return self.out_of_sample
 
     def __repr__(self) -> str:
         return f"<EarlyWarning: {len(self.ranking)} indicators of {self.events}; best {self.best} (AUROC {self.rocs[self.best].auc:.3f})>"
@@ -1237,7 +1871,10 @@ def early_warning(data: Any, indicators: Sequence[str], events: str, horizon: An
                   cost_ratio: float | None = None, loss: Literal["sarlin", "alessi_detken"] = "sarlin", min_signals: float | int | None = None,
                   alpha: float = 0.05, method: Literal["delong", "bootstrap"] = "delong", draws: int = 2000, seed: int = 0,
                   resample: Literal["stratified", "cluster", "block"] = "stratified", block: int | None = None,
-                  sort: Literal["auroc", "usefulness", "noise_to_signal"] = "auroc") -> EarlyWarning:
+                  sort: Literal["auroc", "usefulness", "noise_to_signal"] = "auroc", threshold_by: Literal["pooled", "entity"] = "pooled",
+                  fixed_thresholds: Mapping[str, float] | None = None, model: Literal["logit", "probit"] | None = None,
+                  model_indicators: Sequence[str] | None = None, origins: Any = None, window: int | None = None,
+                  min_events: int = 1) -> EarlyWarning:
     """Evaluate many candidate early-warning indicators of the 0/1 series ``events`` (1 in every period of a crisis) at
     once, and rank them.
 
@@ -1249,44 +1886,114 @@ def early_warning(data: Any, indicators: Sequence[str], events: str, horizon: An
     ``mu`` or ``cost_ratio``, ``loss``, ``min_signals``) with its hit rate, false-alarm rate, noise-to-signal ratio
     and usefulness, and from its signals the share of events called (a signal in the pre-event window) and the
     average lead time (periods from the first signal to the event). Sorted by AUROC, usefulness or noise-to-signal.
-    A model's fitted probability (a logit of the target on several indicators) is evaluated as one more indicator."""
+
+    ``threshold_by="entity"`` (panels): each entity's threshold is the same percentile of its own distribution of the
+    indicator (all its observed values; Kaminsky, Lizondo and Reinhart 1998), the common percentile chosen from 1% to
+    99%; the AUROC is then that of the percentile ranks. ``fixed_thresholds`` holds some indicators' thresholds at
+    given values (a level; a percentile by entity) instead of choosing them, as a rule of thumb would (their direction
+    must then be given). ``model="logit"`` or ``"probit"`` adds a multivariate early-warning model: the binary-choice
+    model of the target on ``model_indicators`` (default all), its fitted probability evaluated as one more indicator
+    (named "logit model"; one threshold for all); ``model`` on the result holds its coefficients.
+
+    Out of sample (``origins``: the first period to score, or (first, last); (None, None) for all): each period is
+    scored with the threshold, direction and model chosen from the data up to the period before it, and an outcome is
+    used only once its window has passed (a publication lag equal to the horizon's end), so nothing is learnt from
+    the future (Alessi and Detken 2011; Holopainen and Sarlin 2017). ``window``: a rolling window of that many periods
+    of resolved outcomes (and of the entity percentiles' history) instead of all of them (recursive, expanding);
+    ``min_events``: a period is scored only once that many events' pre-event windows are known. The result's
+    ``out_of_sample`` compares the out-of-sample AUROC (with its interval), hit and false-alarm rates, usefulness and
+    events called with the in-sample ones."""
     frame_all = _frame_of(data)
     names = list(dict.fromkeys([indicators] if isinstance(indicators, str) else indicators))
     if not names:
         raise SpecificationError("give at least one indicator")
-    missing = [n for n in [*names, events] if n not in frame_all.columns]
+    chosen_model = list(dict.fromkeys(model_indicators)) if model_indicators is not None else list(names)
+    missing = [n for n in [*names, *chosen_model, events] if n not in frame_all.columns]
     if missing:
-        raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the data")
+        raise SpecificationError(f"no series {', '.join(map(repr, dict.fromkeys(missing)))} in the data")
     if criterion not in CRITERIA:
         raise SpecificationError(f"criterion is one of {', '.join(CRITERIA)}")
     if sort not in ("auroc", "usefulness", "noise_to_signal"):
         raise SpecificationError("sort is 'auroc', 'usefulness' or 'noise_to_signal'")
+    if threshold_by not in _BY:
+        raise SpecificationError("threshold_by is 'pooled' (one threshold for all) or 'entity' (each entity's own percentile)")
+    if threshold_by == "entity" and not isinstance(frame_all.index, pd.MultiIndex):
+        raise SpecificationError("thresholds by entity need panel data (entity x period)")
+    if model is not None and model not in _FAMILIES:
+        raise SpecificationError("model is 'logit' or 'probit' (or None)")
+    if origins is None and (window is not None or min_events != 1):
+        raise SpecificationError("window and min_events set the out-of-sample evaluation: give origins= too")
+    if window is not None and int(window) < 1:
+        raise SpecificationError("window is a number of periods, 1 or more (None: recursive, all the data so far)")
+    if min_events < 0:
+        raise SpecificationError("min_events is a number of events, 0 or more")
     _check_loss(loss)
     m = _mu(mu, cost_ratio)
+    model_label = f"{model} model" if model else ""
+    if model_label in names:
+        raise SpecificationError(f"{model_label!r} names the model's probability: rename that series")
+    fixed = {str(k): float(v) for k, v in (fixed_thresholds or {}).items()}
+    unknown = [k for k in fixed if k not in [*names, model_label]]
+    if unknown:
+        raise SpecificationError(f"fixed thresholds for {', '.join(map(repr, unknown))}, which are not among the indicators")
     ways = {n: (direction.get(n, "auto") if isinstance(direction, Mapping) else direction) for n in names}
     for w in ways.values():
         _direction(w)
+    if origins is not None:
+        auto_fixed = [k for k in fixed if k != model_label and ways[k] == "auto"]
+        if auto_fixed:
+            raise SpecificationError(f"a fixed threshold needs its direction ('above' or 'below') out of sample: {', '.join(auto_fixed)}")
     windows = event_windows(frame_all[events], horizon=horizon, post=post, exclude_events=exclude_events)
     values = frame_all[names].astype(float)
-    rocs, choices, leads, rows = {}, {}, {}, {}
+    target_all = windows["target"]
+    coefficients = None
+    if model:
+        mobs = frame_all[chosen_model].notna().all(axis=1)
+        rows = windows["include"] & target_all.notna() & mobs
+        if not (np.any(target_all[rows] == 1) and np.any(target_all[rows] == 0)):
+            raise SpecificationError("the model's sample needs both pre-event and calm periods")
+        beta = _fit_binary(model, target_all[rows].to_numpy(float), _design(frame_all.loc[rows], chosen_model))
+        p = np.full(len(frame_all), np.nan)
+        p[mobs.to_numpy()] = _probability(model, _design(frame_all.loc[mobs], chosen_model), beta)
+        values[model_label] = p
+        coefficients = pd.Series(beta, index=["const", *chosen_model], name=model)
+        ways[model_label] = "above"
+    all_names = [*names, *([model_label] if model else [])]
+    groups = _groups_of(values.index) if isinstance(values.index, pd.MultiIndex) else None
+    rocs, choices, leads, rows, ranks = {}, {}, {}, {}, {}
     used_any = pd.Series(False, index=frame_all.index)
-    for n in names:
-        keep = windows["include"] & values[n].notna() & windows["target"].notna()
+    for n in all_names:
+        by = "pooled" if n == model_label else threshold_by
+        keep = windows["include"] & values[n].notna() & target_all.notna()
+        x_all = values[n].to_numpy(float)
+        if by == "entity":
+            obs = ~np.isnan(x_all)
+            way = _auto(x_all[keep.to_numpy()], target_all[keep].to_numpy(float), ways[n])
+            r_all = _entity_ranks(x_all, groups, x_all[obs], groups[obs], way)  # an entity with one value has no percentiles
+            keep &= ~np.isnan(r_all)
+            ranks[n] = pd.Series(r_all, index=values.index)
         sub = values.loc[keep, n]
-        y = windows.loc[keep, "target"].to_numpy(float)
+        y = target_all[keep].to_numpy(float)
         if not (np.any(y == 1) and np.any(y == 0)):
             raise SpecificationError(f"{n}: its sample needs both pre-event and calm periods")
         used_any |= keep
         s = sub.to_numpy()
-        way = _auto(s, y, ways[n])
-        signed = s if way == "above" else -s
+        levels = None
+        if by == "entity":
+            rk = r_all[keep.to_numpy()]
+            g, k, need = _choose(rk, y, way, m, loss, criterion, min_signals, PERCENTILES, fixed.get(n))
+            thr = float(g["threshold"].iloc[k])
+            levels = _entity_levels(thr, x_all[obs], groups[obs])
+            signed = rk if way == "above" else -rk
+            sig = pd.Series(np.where(np.isnan(r_all), np.nan, _signal(r_all, thr, way).astype(float)), index=values.index)
+        else:
+            way = _auto(s, y, ways[n])
+            g, k, need = _choose(s, y, way, m, loss, criterion, min_signals, None, fixed.get(n))
+            thr = float(g["threshold"].iloc[k])
+            signed = s if way == "above" else -s
+            sig = pd.Series(np.where(values[n].isna(), np.nan, _signal(values[n].to_numpy(), thr, way).astype(float)), index=values.index)
         roc = _roc(signed, y, sub.index, alpha, method, draws, seed, resample, None, block, None, way, n, sub.to_frame())
-        g = _trade_off(s, y, way, m, loss)
-        need = _min_count(min_signals, criterion, len(s))
-        k = _pick(g, criterion, need)
-        thr = float(g["threshold"].iloc[k])
-        choice = ThresholdChoice(thr, criterion, way, m, loss, need, g, n, alpha)
-        sig = pd.Series(np.where(values[n].isna(), np.nan, _signal(values[n].to_numpy(), thr, way).astype(float)), index=values.index)
+        choice = ThresholdChoice(thr, criterion, way, m, loss, need, g, n, alpha, None, by, levels)
         lead = _leads(sig, windows)
         rocs[n], choices[n], leads[n] = roc, choice, lead
         r = g.iloc[k]
@@ -1301,31 +2008,54 @@ def early_warning(data: Any, indicators: Sequence[str], events: str, horizon: An
     key = {"auroc": ("AUROC", False), "usefulness": ("absolute usefulness", False), "noise_to_signal": ("noise-to-signal", True)}[sort]
     ranking = ranking.sort_values(key[0], ascending=key[1], kind="stable")
     best = str(ranking.index[0])
+    scores = pd.DataFrame(ranks, index=values.index) if ranks else None
+
+    def score_of(n: str) -> pd.Series:
+        x = scores[n] if scores is not None and n in scores else values[n]
+        return x if rocs[n].direction == "above" else -x
+
     pvals = []
     for n in ranking.index:
         if n == best:
             pvals.append(float("nan"))
             continue
-        rows_both = windows["include"] & values[n].notna() & values[best].notna()
-        yb = windows.loc[rows_both, "target"].to_numpy(float)
+        sb, sn = score_of(best), score_of(n)
+        rows_both = windows["include"] & sn.notna() & sb.notna() & target_all.notna()
+        yb = target_all[rows_both].to_numpy(float)
         if not (np.any(yb == 1) and np.any(yb == 0)):
             pvals.append(float("nan"))
             continue
-        sb = values.loc[rows_both, best].to_numpy() * (1 if rocs[best].direction == "above" else -1)
-        sn = values.loc[rows_both, n].to_numpy() * (1 if rocs[n].direction == "above" else -1)
-        aucs, cov = _delong_cov([sb, sn], yb)
+        aucs, cov = _delong_cov([sb[rows_both].to_numpy(), sn[rows_both].to_numpy()], yb)
         var = cov[0, 0] + cov[1, 1] - 2 * cov[0, 1]
         pvals.append(float(2 * sps.norm.sf(abs((aucs[0] - aucs[1]) / np.sqrt(var)))) if var > 0 else 1.0)
     ranking.insert(ranking.columns.get_loc("AUROC upper") + 1, "p-value against the best", pvals)
+    last = _window(horizon)[1]  # an outcome is known once its window has passed: a publication lag of this many periods
+    oos = None
+    if origins is not None:
+        oos = _out_of_sample(names, values, windows, ways, m, loss, criterion, min_signals, alpha, method, draws, seed, resample, block,
+                             threshold_by, fixed, model, chosen_model, model_label, origins, int(window) if window else None, int(min_events),
+                             last, ranking, frame_all[chosen_model] if model else None)
     used = pd.concat([values, frame_all[[events]], windows[["target"]]], axis=1).loc[used_any]
     method_record = {"type": "early-warning evaluation", "horizon": list(horizon) if isinstance(horizon, (tuple, list)) else horizon, "post": post,
                      "exclude_events": exclude_events, "direction": dict(direction) if isinstance(direction, Mapping) else direction,
                      "criterion": criterion, "mu": m, "loss": loss, "min_signals": min_signals, "alpha": alpha, "method": method, "sort": sort,
-                     **({"draws": draws, "resample": resample, "block": block} if method == "bootstrap" else {})}
-    prov = _provenance("early warning", used, [*names, events], data, method_record, seed=seed if method == "bootstrap" else None,
-                       dropped=int((~used_any).sum()),
-                       resolved={"direction": {n: rocs[n].direction for n in names}, "thresholds": {n: choices[n].threshold for n in names},
-                                 "min_signals": {n: choices[n].min_signals for n in names}})
+                     **({"draws": draws, "resample": resample, "block": block} if method == "bootstrap" else {}),
+                     **({"threshold_by": threshold_by} if threshold_by != "pooled" else {}),
+                     **({"fixed_thresholds": fixed} if fixed else {}),
+                     **({"model": model, "model_indicators": chosen_model} if model else {}),
+                     **({"out_of_sample": {"scheme": "rolling" if window else "recursive", "window": int(window) if window else None,
+                                           "origins": [None if v is None else str(v) for v in (origins if isinstance(origins, (tuple, list)) else (origins, None))],
+                                           "min_events": int(min_events), "publication_lag": last}} if origins is not None else {})}
+    resolved: dict[str, Any] = {"direction": {n: rocs[n].direction for n in all_names}, "thresholds": {n: choices[n].threshold for n in all_names},
+                                "min_signals": {n: choices[n].min_signals for n in all_names}}
+    if model:
+        resolved["model"] = coefficients.to_dict()
+    if oos is not None:
+        resolved["out_of_sample"] = {"first scored": oos.first, "last scored": oos.last,
+                                     "periods scored": {n: int(oos.comparison.loc[n, "periods scored"]) for n in oos.comparison.index}}
+    prov = _provenance("early warning", used, [*names, *[n for n in chosen_model if model and n not in names], events], data, method_record,
+                       seed=seed if method == "bootstrap" else None, dropped=int((~used_any).sum()), resolved=resolved)
     rocs = {n: _with(r, provenance=prov) for n, r in rocs.items()}  # each indicator's parts come from the same evaluation
     choices = {n: _with(c, provenance=prov) for n, c in choices.items()}
-    return EarlyWarning(ranking, rocs, choices, leads, windows, values, events, horizon, int(post), criterion, m, alpha, method, prov)
+    return EarlyWarning(ranking, rocs, choices, leads, windows, values, events, horizon, int(post), criterion, m, alpha, method, prov,
+                        threshold_by, scores, coefficients, oos)
