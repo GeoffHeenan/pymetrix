@@ -671,6 +671,36 @@ series to a market series: beta, the standardized co-skewness mean(d_i d_m²)/(�
 mean(d_i d_m³)/(σ_i σ_m³), and the co-skewness and co-kurtosis betas mean(d_i d_m²)/mean(d_m³) and
 mean(d_i d_m³)/mean(d_m⁴) (Kraus and Litzenberger 1976; Harvey and Siddique 2000).
 
+### Business-cycle dating
+
+When did recessions begin and end, and how long and deep were they? **Data → Statistics → Date business cycles…**
+finds a series' peaks and troughs with the rules the NBER's dating was first automated with, and measures the phases
+between them. Help topic: **Business-cycle dating**.
+
+```python
+from pymetrix import Dataset, HP, concordance, date_cycles
+
+data = Dataset.example("sample_macro").derive(ly="100*log(y)")
+dating = date_cycles(data, "ly")               # quarterly: Harding and Pagan's BBQ; monthly: Bry and Boschan
+gap = date_cycles(data, "ly", detrend=HP())    # the growth cycle: turning points of the deviation from trend
+dating.turns                                   # each peak and trough, its period and value
+dating.phase_frame                             # each complete phase: duration, amplitude, cumulative movement, excess
+dating.summary()                               # their averages for expansions and recessions
+dating.plot()                                  # the series, its recessions shaded, peaks and troughs marked
+data = data.with_series(recession=dating.phases)   # 1 in recession: shading, or the events of early_warning
+concordance(dating, gap)                       # share of periods in the same phase, with Harding and Pagan's HAC t-test
+date_cycles(data, "ly", min_cycle=6)           # any rule can be changed: k, min_phase, min_cycle, ends
+```
+
+BBQ (Harding and Pagan 2002) takes the local peaks and troughs within two quarters and censors them: peaks and
+troughs alternate, phases last at least 2 quarters and cycles at least 5, and none is dated within 2 quarters of the
+ends. Bry and Boschan's (1971) monthly procedure replaces extreme values, finds the turning points in a 12-month
+moving average and traces them back through a Spencer curve and a short moving average to the series, with phases
+of at least 5 months and cycles of at least 15. A recession runs from the period after a peak through the trough, as
+the NBER's (`recessions("nber")`). On US real GDP, BBQ finds six of the NBER's seven recessions of 1959-2009 within
+three quarters, all but 2001, and none the NBER does not date (see the validation page). A panel is dated entity
+by entity; `dating.concordance()` then compares every pair.
+
 ## Forecast rounds and backtests
 
 Task pages: [Run a forecast round: baseline, judgement, scenarios, report](../src/pymetrix/howto/run-a-forecast-round.md) and [Check a forecast's record (backtest)](../src/pymetrix/howto/check-a-forecasts-record.md).
