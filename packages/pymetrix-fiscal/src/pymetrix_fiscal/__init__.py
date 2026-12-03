@@ -36,6 +36,7 @@ PLUGIN = PluginInfo(
 with plugin_context(PLUGIN):  # the recorded calls (@api) register under the plugin
     from . import layout  # noqa: E402
     from .assumptions import Assumptions  # noqa: E402
+    from .cab import EC2014_SEMI_ELASTICITIES, CyclicalAdjustment, cyclically_adjusted_balance  # noqa: E402
     from .dsa import DSA  # noqa: E402
     from .profile import DebtProfile  # noqa: E402
     from .results import DebtPath, StressTestResult  # noqa: E402
@@ -58,6 +59,6 @@ def register() -> None:
 
 register()
 
-__all__ = ["DSA", "PLUGIN", "Assumptions", "ConstantPrimaryBalance", "Custom", "DebtPath", "DebtProfile",
-           "HistoricalScenario", "Shock", "StressTest", "StressTestResult", "StressTests", "__version__", "layout",
-           "register"]
+__all__ = ["DSA", "EC2014_SEMI_ELASTICITIES", "PLUGIN", "Assumptions", "ConstantPrimaryBalance", "Custom",
+           "CyclicalAdjustment", "DebtPath", "DebtProfile", "HistoricalScenario", "Shock", "StressTest",
+           "StressTestResult", "StressTests", "__version__", "cyclically_adjusted_balance", "layout", "register"]
