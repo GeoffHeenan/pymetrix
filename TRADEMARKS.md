@@ -31,3 +31,11 @@ Email hello@pymetrix.org, or open an issue on GitHub. Most reasonable requests w
 
 This policy does not limit what the BSD-3-Clause licence allows you to do with the code. It covers only the name
 and the logo.
+
+## Other people's trademarks
+
+EViews, MATLAB, Stata, Microsoft Excel and Microsoft Word, R and Python are trademarks or registered trademarks of
+their respective owners. PyMetrix is not affiliated with, sponsored by or endorsed by any of them. Their names appear
+in PyMetrix's code and documentation only to describe compatibility (for example, reading EViews workfiles or
+translating R scripts) and to make factual comparisons. Dynare, IRIS, gretl, statsmodels and the other open-source
+projects named are their authors' work, used and cited under their own licences.

@@ -1771,8 +1771,16 @@ def _register_nowcast_evaluation() -> None:
         contributions = obj.contributions()
         contributions.index = contributions.index.astype(str)
         out: list[Section] = [("Summary", obj.summary()), *_figure(obj.plot),
-                              *[("Cumulative news", f) for _, f in _figure(lambda: obj.plot(cumulative=True))],
-                              ("Contributions", _frame_table(contributions, "The change in the nowcast on each day, by part"))]
+                              *[("Cumulative news", f) for _, f in _figure(lambda: obj.plot(cumulative=True))]]
+        if len(obj.path) > 1:  # the news flow, and its parts by indicator and by kind where those differ from the groups
+            out += [("News flow", f) for _, f in _figure(obj.plot_news_flow)]
+            if set(obj.contributions(by="indicator").columns) != set(contributions.columns):
+                out += [("News flow by indicator", f) for _, f in _figure(lambda: obj.plot_news_flow(by="indicator"))]
+            if len(obj.contributions(by="kind").columns) > 1:
+                out += [("News flow by kind", f) for _, f in _figure(lambda: obj.plot_news_flow(by="kind"))]
+            out += [("Waterfall", f) for _, f in _figure(obj.plot_waterfall)]
+            out.append(("Contributions table", obj.contributions_table()))
+        out.append(("Contributions", _frame_table(contributions, "The change in the nowcast on each day, by part")))
         for component in obj.components:  # a component bridge: each component's change by release
             within = obj.within(component)
             within.index = within.index.astype(str)

@@ -72,6 +72,17 @@
   Vintages, one table per series (`vintages=`), and Score against: the latest data, the first release or a chosen
   release (`outturn=`), refused without vintages. Each argument is written only when its field is set, so saved steps
   replay unchanged. `nowcast_backtest(vintages=)` also takes a list of vintage tables, each named by its series.
+- **The news flow of a tracked nowcast (`NowcastTracking.plot_news_flow`, `plot_waterfall`, `contributions_table`).**
+  The nowcast as a step line, one step on each day the data changed, over stacked bars of each day's change by part
+  (positive above zero, negative below), the outturn dashed once known; `by=` splits the change by group (the
+  default, as `contributions()`), indicator, component (a component bridge) or kind (news, revisions,
+  re-estimation, new data), and `top=` (8) draws the largest parts apart and the rest as "other", which also takes
+  anything the parts leave unexplained, so the bars always add up to the change. `plot_waterfall` steps from the
+  quarter's first nowcast to its last, each part's total a floating bar; `contributions_table` gives the numbers day
+  by day with the part that moved the nowcast most, the series released and the totals. `contributions(by=)` takes
+  the same choices (the default unchanged). The tracking window gains News flow (by indicator and by kind too, where
+  they differ from the groups), Waterfall and Contributions table. Figures: `Bars(base=)` draws floating bars from a
+  base. The Nowcast GDP page follows 2025Q1's news flow, in code and in the app.
 
 ### Time series and macro
 
@@ -127,6 +138,15 @@
 
 ### Plugins
 
+- **The How do I pages as walkthroughs in the Guide** (`pymetrix-guide`). Under **How do I**, View → Guide lists
+  16 of the 19 task pages, each made from the page itself when the panel loads: its "Before you start" as the
+  introduction, then each of its steps in the app with the dialog filled in as the page says (**Open…**, **Show me**),
+  ticked when the step's result is there, with the page's words on why and what to look for, and its "Check the
+  result" to close. Typed code (View → Immediate) is a step too, which Show me runs; a page's files are written to
+  `~/.pymetrix/howto/<page>` when a step needs them. Not walkthroughs: Browse series (the network), running a script
+  (a Code window) and translating an EViews program (its own panel). The steps come from one table,
+  `pymetrix.howto.steps`, which tests/test_how_do_i.py runs as well. Needs the plugin's next release (0.1.0a1 on
+  PyPI has the case studies only).
 - **R scripts into pymetrix: a new plugin, `pymetrix-r`** (`packages/pymetrix-r`, 0.1.0a1; `pymetrix[r]`, not in
   `[all]`), phase 1 of docs/design/r-translator.md. `translate_r(script, data=...)` gives a readable pymetrix script
   (each R line a comment above what it became), a report with a row per line (translated, translated with a note,
@@ -158,6 +178,10 @@
 
 ### App and dialogs
 
+- **Walk me through this, on the How do I pages.** In the help, each task page that is a walkthrough says under "In
+  the app" **Walk me through this**: it opens the Guide panel on that page (View → Guide → How do I → its title),
+  or, without the pymetrix-guide plugin, says how to get it. The documentation site has the same pointer on each
+  such page.
 - **A Bootstrap group for panel VARs and conditional forecasts.** Impulse responses… now takes a panel VAR (and
   `FittedPanelVAR.irf` is a recorded call), and it and Historical decomposition… take Bootstrap kind pairs for one:
   whole entities resampled and the panel VAR estimated again, with percentile or Hall's bands; other kinds, bias
@@ -198,6 +222,11 @@
 
 ### Development
 
+- **An "Analytical tools" page (docs/reference/capabilities.md, with .csv and .json beside it)**: one row per functional
+  group (16), each with a basic, a mid-level and a cutting-edge example linked to its help topic, and the number of
+  functions and menu dialogs in the group. `scripts/make_capabilities.py` writes it from the code;
+  tests/test_capabilities.py fails when it is out of date, when a public function or dialog is in no group or in two,
+  and when an example names something the code does not have.
 - **Every slow test runs nightly.** The seven older long tests (the Dynare posteriors and the finance plugin's copula
   and vine goodness-of-fit sizes) were skipped unless `PYMETRIX_SLOW` was set, so the nightly run (`-m slow`) left
   them out; they carry the `slow` marker now, like the rest.
@@ -206,13 +235,31 @@
 - **Trademarks.** The name PyMetrix™ and the logo are trademarks, not covered by the BSD-3-Clause licence;
   [`TRADEMARKS.md`](TRADEMARKS.md) says how they may be used (plugins, courses and reviews may name PyMetrix freely;
   the logo, and the name on a fork or product, need asking). It ships in the sdist and the wheel's licence files, and
-  the README, the PyPI page and the documentation site's footer point to it.
+  the README, the PyPI page and the documentation site's footer point to it. Its "Other people's trademarks" section, the site's footer and the EViews and R
+  plugins' descriptions say PyMetrix is not affiliated with or endorsed by the owners of the products it names.
 - **A documentation site, docs.pymetrix.org.** `scripts/build_docs_site.py` assembles `docs/`, the How do I pages, the
   root's README, CHANGELOG and project pages and every in-app help topic into one folder, with links rewritten to the
   site's pages or to GitHub, and MkDocs with the Material theme builds it (`mkdocs.yml`, `docs/requirements.txt`).
   The new `docs` workflow builds it with `mkdocs build --strict` on every push and pull request and deploys it to
   Cloudflare Pages on each published release ([releasing](docs/releasing.md#the-documentation-site));
   `tests/test_docs_site.py` checks that every link resolves and the internal notes stay out.
+- **The documentation site has pictures, and a home page.** A designed home page (`docs/index.md`: the tagline, the
+  install line, the three demo tracks, what's inside, a strip of charts and where the numbers are checked; the README
+  is now the site's Overview page); a gallery page; on each How do I page a picture of the result's window at the top
+  and of the dialog under In the app, whose In the app and In code sections are now two tabs. No picture is drawn by
+  hand or kept in the repository: `scripts/make_docs_images.py` renders the app's real dialogs and windows off-screen
+  from each page's steps in the app (the `STEPS` of `tests/test_how_do_i.py`) and pymetrix's own figures (PNG and
+  SVG), as `docs/images.toml` lists them, in about a minute when the `docs` workflow builds the site; without PySide6
+  the app's pictures are left out and the site still builds. `tests/test_docs_site.py` checks that each image is
+  placed, exists and has alternative text, and that the home page's cards link to pages that exist.
+- **Why PyMetrix, and How PyMetrix works.** Two documentation pages, under Get started: the mission (`docs/why.md`: a
+  public good for institutions with limited resources, teaching, communities of practice, and work that people and AI
+  agents leave replayable and auditable) and the design in plain terms (`docs/how-it-works.md`, from
+  `docs/concepts.md`), with a mission strip on the home page and its trust strip linking to the second. Their
+  diagrams are inline SVG and HTML in the site's colours, for the light and dark schemes and a phone
+  (`docs/assets/diagrams/`); the anatomy of a result and "one result, every surface" are drawn from a real fitted
+  equation by `scripts/make_docs_images.py` (`[[card]]` in `docs/images.toml`). `tests/test_docs_site.py` checks that
+  every diagram has a text alternative and that the audit trail's numbers are the example's.
 - **A validation register.** Tests that check an estimator against something outside pymetrix carry a marker,
   `@pytest.mark.reference("OLS", ref="statsmodels OLS", what=..., tol=...)`, on 215 tests;
   `scripts/make_validation_register.py` reads them into

@@ -189,6 +189,114 @@ def test_tracking_a_bridge_equation(growth):
         nowcast_tracking(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", "2024Q4", groups={"a": ["gr"], "b": ["gr"]})
 
 
+@pytest.fixture(scope="module")
+def flow(growth):
+    """A factor model's tracking with groups, re-estimated each quarter: news, re-estimation and a published figure."""
+    quarterly, monthly = growth
+    return nowcast_tracking(DynamicFactor(monthly=NAMES, quarterly=["gy"]), quarterly, monthly, "gy", "2024Q4", days=(-120, 30), step=14,
+                            groups={"surveys": ["pmi"], "real": ["gr", "gip", "gemp"]}, reestimate="quarter")
+
+
+def _bars(figure):
+    """The stacked bars of a news flow, by label."""
+    return {layer.label: layer.y for layer in figure.panels[0].layers if type(layer).__name__ == "Bars"}
+
+
+@pytest.mark.parametrize("by", ["group", "indicator", "kind"])
+def test_the_news_flow_adds_up_to_each_days_change(flow, by):
+    change = flow.path["change"].iloc[1:].to_numpy(float)
+    parts = flow.contributions(by=by)
+    np.testing.assert_allclose(parts.sum(axis=1).to_numpy(float), change, rtol=0, atol=1e-10)
+    np.testing.assert_allclose(flow.contributions(cumulative=True, by=by).iloc[-1].sum(),
+                               flow.path["nowcast"].iloc[-1] - flow.path["nowcast"].iloc[0], rtol=0, atol=1e-10)
+    pytest.importorskip("matplotlib")
+    for top in (8, 2, 1, None):  # however many parts are drawn apart, the bars add up to the change, "other" taking the rest
+        bars = _bars(flow.plot_news_flow(by=by, top=top))
+        assert len([b for b in bars if b != "other"]) <= (top or len(parts.columns))
+        drawn = pd.DataFrame(bars).iloc[1:]  # no bar on the first day
+        np.testing.assert_allclose(drawn.sum(axis=1).to_numpy(float), change, rtol=0, atol=1e-10)
+        assert ("other" in bars) == (top is not None and top < len(parts.columns))
+
+
+def test_the_news_flow_draws_the_trackings_numbers(flow):
+    pytest.importorskip("matplotlib")
+    from pymetrix.views import titles, view
+
+    figure = flow.plot_news_flow()
+    bars = _bars(figure)
+    parts = flow.contributions()
+    assert list(bars) == list(parts.columns) == ["surveys", "real", "gy", "re-estimation"]  # the groups as given, then the rest
+    for name, y in bars.items():
+        np.testing.assert_array_equal(y.iloc[1:].to_numpy(float), parts[name].to_numpy(float))
+        assert list(y.index.astype(str)) == list(flow.path.index.astype(str))
+    lines = {layer.label: layer for layer in figure.panels[0].layers if type(layer).__name__ == "Line"}
+    assert lines["nowcast"].step and list(lines["nowcast"].y.iloc[:-1]) == list(flow.path["nowcast"])  # held one step past the last day
+    assert lines["nowcast"].y.iloc[-1] == flow.path["nowcast"].iloc[-1]
+    assert set(lines["outturn"].y) == {flow.actual} and "outturn 7.24" in figure.subtitle
+    by_series = _bars(flow.plot_news_flow(by="indicator"))
+    totals = flow.news.groupby("series")["impact"].sum()
+    for series, impact in totals.items():
+        assert by_series[series].sum() == pytest.approx(impact, abs=1e-12)
+    kinds = _bars(flow.plot_news_flow(by="kind"))
+    assert list(kinds) == ["news", "re-estimation"]
+    np.testing.assert_allclose(kinds["news"].iloc[1:].to_numpy(float), flow.path["news"].iloc[1:].to_numpy(float), rtol=0, atol=1e-12)
+    np.testing.assert_array_equal(kinds["re-estimation"].iloc[1:].to_numpy(float), flow.path["re-estimation"].iloc[1:].to_numpy(float))
+    # the views: the news flow, by indicator and by kind (both differ from the groups), the waterfall and the table
+    names = titles(flow)
+    assert names[:3] == ["Summary", "Graph", "Cumulative news"]
+    assert names[3:8] == ["News flow", "News flow by indicator", "News flow by kind", "Waterfall", "Contributions table"]
+    assert view(flow, "News flow").data().equals(figure.data())
+    with pytest.raises(ValueError, match="by is one of"):
+        flow.contributions(by="series")
+    with pytest.raises(NowcastBacktestError, match="component bridge"):
+        flow.plot_news_flow(by="component")
+    with pytest.raises(ValueError, match="top"):
+        flow.plot_news_flow(top=0)
+
+
+def test_the_waterfall_steps_from_the_first_nowcast_to_the_last(flow):
+    pytest.importorskip("matplotlib")
+    figure = flow.plot_waterfall()
+    layers = [layer for layer in figure.panels[0].layers if type(layer).__name__ == "Bars"]
+    first, last = flow.path["nowcast"].iloc[0], flow.path["nowcast"].iloc[-1]
+    totals = flow.contributions().sum()
+    assert [layer.label.split(" ")[0] for layer in layers[1:-2]] == list(totals.index)
+    assert layers[0].label == f"first nowcast, 10 Sep 2024: {first:.2f}" and layers[-1].label == f"outturn: {flow.actual:.2f}"
+    level = first
+    for layer, (name, total) in zip(layers[1:-2], totals.items()):  # each part floats from where the last one ended
+        assert layer.horizontal and layer.label == f"{name} {total:+.2f}"
+        assert layer.base[layer.label] == pytest.approx(level, abs=1e-12) and layer.y[layer.label] == pytest.approx(total, abs=1e-12)
+        assert (layer.y.drop(layer.label) == 0).all()  # one bar per part
+        level += total
+    assert level == pytest.approx(last, abs=1e-10) and layers[-2].y.iloc[-2] == last
+    drawn = figure.draw()  # the floating bars start at their bases
+    patches = [p for p in drawn.axes[0].patches if p.get_width() != 0]
+    assert len(patches) == len(layers)
+    assert patches[1].get_x() == pytest.approx(first) and patches[1].get_width() == pytest.approx(totals.iloc[0])
+    assert "ax0.barh(" in figure.matplotlib_code()
+
+
+def test_the_contributions_table_reads_the_news_flow(flow):
+    table = flow.contributions_table()
+    frame = table.to_frame()
+    parts = flow.contributions()
+    assert list(frame.columns) == ["nowcast", "change", *parts.columns, "moved most", "released"]
+    assert list(frame.index) == [*flow.path.index.astype(str), "total"]
+    body = frame.iloc[1:-1]
+    np.testing.assert_allclose(body[list(parts.columns)].to_numpy(float), parts.to_numpy(float), rtol=0, atol=0)
+    np.testing.assert_allclose(body[list(parts.columns)].sum(axis=1).to_numpy(float), body["change"].to_numpy(float), rtol=0, atol=1e-10)
+    total = frame.loc["total"]
+    assert total["change"] == pytest.approx(flow.path["nowcast"].iloc[-1] - flow.path["nowcast"].iloc[0], abs=1e-12)
+    assert total["moved most"] == parts.sum().abs().idxmax()
+    for day, row in body.iterrows():
+        moved = parts.loc[pd.Period(day, freq="D")]
+        assert row["moved most"] == (moved.abs().idxmax() if moved.abs().max() > 1e-12 else "")
+        released = flow.news.loc[flow.news["date"] == pd.Period(day, freq="D"), "series"]
+        assert set(filter(None, row["released"].split(", "))) == set(released)
+    narrow = flow.contributions_table(by="indicator", top=2).to_frame()
+    assert "other" in narrow.columns and len(narrow.columns) == 2 + 3 + 2
+
+
 def test_dialogs_views_and_projects(growth, tmp_path):
     from pymetrix.commands import BacktestNowcasts, FitBridge, Session, TrackNowcast
     from pymetrix.testing import check_project

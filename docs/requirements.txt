@@ -1,5 +1,6 @@
-# What building the documentation site needs, besides pymetrix itself (for the help topics):
-#   python -m pip install -e . -r docs/requirements.txt
-#   python scripts/build_docs_site.py --build
+# What building the documentation site needs, besides pymetrix itself (for the help topics) and, for its pictures of
+# the app, the app's extra and the EViews plugin (scripts/make_docs_images.py; without them the site builds without):
+#   python -m pip install -e ".[qt]" -e packages/pymetrix-eviews -r docs/requirements.txt
+#   python scripts/build_docs_site.py --images --build
 mkdocs==1.6.1
 mkdocs-material==9.5.49

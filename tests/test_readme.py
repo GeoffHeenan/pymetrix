@@ -26,6 +26,8 @@ def test_links_exist():
         for target in re.findall(r"\]\(([^)\s]+)\)", f.read_text(encoding="utf-8")):
             if "://" in target or target.startswith(("#", "mailto:")):
                 continue
+            if target.startswith("pymetrix:topic/"):  # a help topic: scripts/build_docs_site.py links its page
+                continue
             if not (f.parent / target.split("#")[0]).exists():
                 missing.append(f"{f.relative_to(ROOT)}: {target}")
     assert not missing

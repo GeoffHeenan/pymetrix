@@ -4,7 +4,8 @@ Guided case studies for pymetrix, as a plugin: a trainee follows a workflow step
 through the app's real dialogs, and each step is checked as they go. Experimental.
 
 ```bash
-pip install -e packages/pymetrix-guide          # from the repository (not on PyPI yet)
+pip install --pre "pymetrix[guide]"            # from PyPI (0.1.0a1: the case studies, not yet the walkthroughs)
+pip install -e packages/pymetrix-guide          # from the repository
 ```
 
 Once installed, the app has a **Guide** panel (View → Guide). It lists the case studies in the loaded course
@@ -32,6 +33,23 @@ The plugin ships Lab 3 of the example course, the quarterly forecast round (`exa
 its first case study: an introduction of four pages, then 19 steps in seven stages, from loading the data to the
 report. It is a course in the `pymetrix.courses`
 group, *Case studies (pymetrix-guide)*, so it is in the help as well.
+
+## How do I walkthroughs
+
+Under **How do I** the panel lists pymetrix's task pages (Help → How do I…) as walkthroughs, one per page that can
+be followed in the dialogs: the page's "Before you start" as the introduction, then each of its steps in the app,
+with the dialog filled in as the page says, a check that ticks when the step's result is in the workspace, and the
+page's own words on why the step is done and what to look for; its "Check the result" closes it. Code the page has
+you type (View → Immediate) is a step too, which **Show me** runs as typed code. A page's files (an IRIS model, a CSV
+file) are written to `~/.pymetrix/howto/<page>` when a step needs them. In the help, a task page's **Walk me through
+this** opens its walkthrough here.
+
+Nothing is written twice: the walkthroughs are made from the pages and from `pymetrix.howto.steps`, the table of each
+page's steps as the dialogs' commands that pymetrix's tests run (`tests/test_how_do_i.py`), when the panel loads.
+Three pages are not walkthroughs (`pymetrix.howto.skipped()` says why): loading data with Browse series (the network),
+running a script (a Code window, not dialogs) and translating an EViews program (the EViews plugin's panel). The
+walkthroughs need a pymetrix with `pymetrix.howto.steps` (the release after 0.1.0a23); with an older one the panel
+lists the case studies only.
 
 ## The format
 

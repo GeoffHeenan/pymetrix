@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pymetrix-r"
 dynamic = ["version"]
-description = "R scripts into pymetrix: a readable script, a report with a row per line, and the same work as recorded steps (no R needed)"
+description = "R scripts into pymetrix: a readable script, a report with a row per line, and the same work as recorded steps (no R needed). Not affiliated with or endorsed by the R Foundation."
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]

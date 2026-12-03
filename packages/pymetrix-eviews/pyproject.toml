@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pymetrix-eviews"
 dynamic = ["version"]
-description = "EViews workfiles into pymetrix: a bundle written by an (experimental) export program, read with its metadata, equations and models"
+description = "EViews workfiles into pymetrix: a bundle written by an (experimental) export program, read with its metadata, equations and models. Not affiliated with or endorsed by the makers of EViews."
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]

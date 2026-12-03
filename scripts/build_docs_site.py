@@ -3,6 +3,7 @@
     python scripts/build_docs_site.py            # assemble build/docs-src/ (then: mkdocs build --strict)
     python scripts/build_docs_site.py --build    # assemble, then mkdocs build --strict (into build/site/)
     python scripts/build_docs_site.py --serve    # assemble, then mkdocs serve (a preview at http://127.0.0.1:8000)
+    python scripts/build_docs_site.py --images --build   # make the images first (scripts/make_docs_images.py)
 
 The documentation is spread over the repository: docs/, the task pages in src/pymetrix/howto/, the root's README,
 CHANGELOG, GOVERNANCE, CONTRIBUTING, SECURITY and TRADEMARKS, and the in-app help topics (``add_topic`` in src/pymetrix/help.py
@@ -13,8 +14,17 @@ time), where mkdocs.yml's ``docs_dir`` points:
   repository (code, notebooks, examples, tests, internal notes), as an absolute link to it on GitHub's ``main``;
 - ``pymetrix:topic/...`` help links become links to the exported help topic (or the How do I page, or the
   Defaults page); other ``pymetrix:`` links (to a dialog's help) become their text;
-- the task pages' front matter is dropped, its ``summary`` kept as the page's description;
-- the help topics are written as pages under help/, grouped in the navigation by ``HELP_GROUPS`` below.
+- the task pages' front matter is dropped, its ``summary`` kept as the page's description, and a page that is a
+  walkthrough (``pymetrix.howto.has_walkthrough``) gets a tip under "In the app": follow it step by step in the app,
+  View → Guide → How do I → its title (``WALKTHROUGH_TIP``);
+- the help topics are written as pages under help/, grouped in the navigation by ``HELP_GROUPS`` below;
+- the generated images (``docs/images.toml``; scripts/make_docs_images.py makes them into build/docs-images/) are
+  placed: on the How do I pages, a result's window above the first section and a dialog under "In the app"; the
+  charts on gallery.md (written here) and in the home page's strip. An image that was not made is left out, so the
+  site builds without them;
+- each How do I page's "In the app" and "In code" sections become two content tabs (``in_tabs``);
+- the diagrams are put in place of their marks (``DIAGRAM_MARK``: docs/assets/diagrams/, hand-written SVG and HTML;
+  ``GENERATED_MARK``: the result cards make_docs_images.py draws), with their links made URLs from the page.
 
 The order of the How do I pages and the help topics' groups are not written in mkdocs.yml: this script writes them to
 build/docs-nav.json, and ``on_config`` below (mkdocs.yml loads this file as a hook) puts them into the navigation.
@@ -25,6 +35,7 @@ notes. Links to them go to GitHub. tests/test_docs_site.py checks that every lin
 
 from __future__ import annotations
 
+import html
 import json
 import posixpath
 import re
@@ -40,7 +51,7 @@ GITHUB = "https://github.com/GeoffHeenan/pymetrix"
 
 # repository files published as pages, outside docs/: repository path -> site path
 ROOT_PAGES = {
-    "README.md": "index.md",
+    "README.md": "overview.md",  # the project's front page; the site's home is docs/index.md
     "CHANGELOG.md": "project/changelog.md",
     "GOVERNANCE.md": "project/governance.md",
     "CONTRIBUTING.md": "project/contributing.md",
@@ -91,7 +102,37 @@ HELP_GROUPS: list[tuple[str, tuple[str, ...]]] = [
                                    "global-sensitivity", "likelihood-gradient", "particle-smoother")),
 ]
 
+# the generated images (scripts/make_docs_images.py, which docs/images.toml drives): made into IMAGES, copied into the
+# site's images/ and placed on the How do I pages, the gallery page and the home page's strip
+IMAGES = ROOT / "build" / "docs-images"
+IMAGE_SPEC = ROOT / "docs" / "images.toml"
+HOWTO_DIR = "src/pymetrix/howto/"
+GALLERY_PAGE = "gallery.md"
+GALLERY_MARK = "<!-- gallery-strip -->"  # in docs/index.md: the home page's strip of charts goes here
+HERO_MARK = "<!-- hero-picture -->"  # and the picture beside its title (docs/images.toml: [home])
+
+# under "In the app" on a task page that is a walkthrough (the Guide panel of pymetrix-guide); the link is relative to
+# the page's source, src/pymetrix/howto/
+WALKTHROUGH_TIP = """!!! tip "Follow this step by step in the app"
+    **View → Guide → How do I → {title}**. The Guide panel takes you through these steps one at a time: **Open…**
+    opens each step's dialog filled in, **Show me** runs it, and each step is ticked when its result is there. In
+    the app's help, the page's **Walk me through this** opens it. The Guide is in the
+    [pymetrix-guide plugin](../../../packages/pymetrix-guide/README.md), which is experimental
+    (`pip install --pre "pymetrix[guide]"`; the walkthroughs come with its release after 0.1.0a1).
+"""
+
 IMAGE_SUFFIXES = {".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp"}
+
+# the diagrams: a page's line "<!-- diagram: <name> -->" becomes docs/assets/diagrams/<name>.html (hand-written inline SVG
+# and HTML, coloured by the site's CSS variables so it follows the light and dark schemes), and "<!-- generated:
+# cards/<name>.html -->" the fragment make_docs_images.py drew from a real result (docs/images.toml: [[card]]). In
+# both, "pmx-image:<name>" is a generated image and "pmx-page:<page>.md" a page of the site, as URLs from the page.
+DIAGRAMS = ROOT / "docs" / "assets" / "diagrams"
+DIAGRAM_MARK = re.compile(r"^<!-- diagram: ([\w-]+) -->[ \t]*$", re.M)
+GENERATED_MARK = re.compile(r"^<!-- generated: ([\w/.-]+\.html) -->[ \t]*$", re.M)
+_PLACEHOLDER = re.compile(r"pmx-(image|page):([^\"'\s>]+)")
+NOT_DRAWN = ('<p class="pmx-not-drawn"><em>This picture is drawn from a real result when the site is built with its '
+             "images (<code>python scripts/build_docs_site.py --images --build</code>).</em></p>")
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1")
@@ -129,8 +170,11 @@ def page_map() -> dict[str, str]:
 class Assembler:
     """Writes the site's sources into ``staging`` and the navigation's generated sections into ``nav_file``."""
 
-    def __init__(self, staging: Path = STAGING, nav_file: Path = NAV_FILE) -> None:
-        self.staging, self.nav_file = staging, nav_file
+    def __init__(self, staging: Path = STAGING, nav_file: Path = NAV_FILE, images: Path = IMAGES) -> None:
+        self.staging, self.nav_file, self.images = staging, nav_file, images
+        self.image_spec = load_image_spec()
+        self.placed: list[str] = []  # the generated images the pages show, as site paths
+        self.missing: list[str] = []  # those in docs/images.toml that were not made, so are left out
         self.pages = page_map()
         self.assets: dict[str, str] = dict(ASSETS)  # repository path -> site path, images found on the way too
         self.unresolved: list[tuple[str, str]] = []  # (site page, link) that no rule resolved
@@ -241,11 +285,178 @@ class Assembler:
         from pymetrix.help import _front_matter
 
         meta, text = _front_matter((ROOT / repo_path).read_text(encoding="utf-8"))
+        text = self.walkthrough_tip(repo_path, text)
         text = self.rewrite_links(text, repo_path, site_path)
-        head = ""
+        if repo_path.startswith(HOWTO_DIR):
+            text = in_tabs(self.place_images(text, Path(repo_path).stem, site_path))
+        if GALLERY_MARK in text:
+            text = text.replace(GALLERY_MARK, self.gallery_strip(site_path))
+        text = DIAGRAM_MARK.sub(lambda m: self.fragment(diagram(m.group(1)), site_path) or "", text)
+        text = GENERATED_MARK.sub(lambda m: self.generated(m.group(1), site_path), text)
+        if HERO_MARK in text:
+            hero = self.image_spec.get("home", {}).get("hero")
+            picture = hero and self.picture(hero["file"], hero["alt"], site_path,
+                                            posixpath.relpath(hero["link"], posixpath.dirname(site_path) or "."))
+            text = text.replace(HERO_MARK, picture or "")
+        head = []
         if meta.get("summary"):
-            head = "---\n" + f"description: {json.dumps(str(meta['summary']), ensure_ascii=False)}\n" + "---\n\n"
-        self.write(site_path, head + text.lstrip("\n"))
+            head.append(f"description: {json.dumps(str(meta['summary']), ensure_ascii=False)}")
+        if meta.get("hide"):  # Material's: the navigation or table of contents hidden on this page
+            hide = meta["hide"] if isinstance(meta["hide"], list) else [meta["hide"]]
+            head.append("hide:\n" + "".join(f"  - {h}\n" for h in hide).rstrip("\n"))
+        front = "---\n" + "\n".join(head) + "\n---\n\n" if head else ""
+        self.write(site_path, front + text.lstrip("\n"))
+
+    # images ----------------------------------------------------------------------------------------------------
+
+    def image(self, name: str, site_path: str) -> str | None:
+        """The link to a generated image (``app/x.png``) from ``site_path``, or None when it was not made."""
+        if not (self.images / name).is_file():
+            if name not in self.missing:
+                self.missing.append(name)
+            return None
+        target = f"images/{name}"
+        if target not in self.placed:
+            self.placed.append(target)
+        return posixpath.relpath(target, posixpath.dirname(site_path) or ".")
+
+    def picture(self, name: str, alt: str, site_path: str, link: str | None = None) -> str | None:
+        """A generated image as Markdown, shown at half its pixels (they are drawn at 2x) and linking to ``link``
+        (by default, the image itself, full size); None when it was not made."""
+        src = self.image(name, site_path)
+        if src is None:
+            return None
+        size = png_size(self.images / name)
+        width = f' width="{size[0] // 2}"' if size else ""
+        return f"[![{_alt(alt)}]({src}){{ loading=lazy{width} }}]({link or src})"
+
+    def figure(self, name: str, alt: str, caption: str, site_path: str, kind: str = "window") -> str:
+        """A figure: the image and its caption; empty when the image was not made. ``kind``, window or dialog, is
+        its class (a dialog is shown narrower)."""
+        picture = self.picture(name, alt, site_path)
+        if picture is None:
+            return ""
+        lines = [f'<figure class="pmx-shot pmx-shot--{kind}" markdown="span">', picture]
+        if caption:
+            lines.append(f"<figcaption>{html.escape(caption)}</figcaption>")
+        return "\n".join([*lines, "</figure>"]) + "\n"
+
+    def fragment(self, text: str, site_path: str) -> str | None:
+        """A diagram's HTML with its ``pmx-image:`` and ``pmx-page:`` links as URLs from the page (raw HTML's links are
+        not rewritten by MkDocs, and a page is served as a folder: ``why.md`` at ``why/``); None when an image it
+        shows was not made."""
+        here = _page_url(site_path)
+        missing = False
+
+        def fix(m: re.Match) -> str:
+            nonlocal missing
+            kind, target = m.group(1), m.group(2)
+            if kind == "page":
+                if target not in self.pages.values() and not (self.staging / target).is_file():
+                    self.unresolved.append((site_path, m.group(0)))
+                return _url_from(_page_url(target), here)
+            if self.image(target, site_path) is None:
+                missing = True
+                return ""
+            return _url_from(f"images/{target}", here)
+
+        text = _PLACEHOLDER.sub(fix, text).strip("\n")
+        return None if missing else text + "\n"
+
+    def generated(self, name: str, site_path: str) -> str:
+        """A fragment make_docs_images.py drew (``cards/<name>.html``), or a line saying it is drawn with the images."""
+        path = self.images / name
+        if not path.is_file():
+            if name not in self.missing:
+                self.missing.append(name)
+            return NOT_DRAWN
+        return self.fragment(path.read_text(encoding="utf-8"), site_path) or NOT_DRAWN
+
+    def place_images(self, text: str, stem: str, site_path: str) -> str:
+        """A How do I page with its images (docs/images.toml): ``place = "top"`` above its first section,
+        ``"app"`` at the start of its In the app section."""
+        for item in self.image_spec.get("app", []):
+            if item.get("page") != stem:
+                continue
+            block = self.figure(f"app/{item['file']}.png", item["alt"], item.get("caption", ""), site_path,
+                                "window" if "object" in item else "dialog")
+            if not block:
+                continue
+            if item.get("place", "top") == "app":
+                text = re.sub(r"^## In the app[ \t]*\n", lambda m: m.group(0) + "\n" + block, text, count=1, flags=re.M)
+            else:
+                text = re.sub(r"^## ", lambda m: block + "\n" + m.group(0), text, count=1, flags=re.M)
+        return text
+
+    def gallery_cards(self, site_path: str, home: bool = False) -> list[str]:
+        """A grid card for each chart (only those marked ``home`` for the home page): the chart, linking to its page,
+        and its caption, with the SVG beside it on the gallery page."""
+        here = posixpath.dirname(site_path) or "."
+        cards = []
+        for item in self.image_spec.get("gallery", []):
+            if home and not item.get("home"):
+                continue
+            link = posixpath.relpath(item["link"], here)
+            picture = self.picture(f"gallery/{item['name']}.png", item["alt"], site_path, link)
+            if picture is None:
+                continue
+            line = f"    [{item['caption']}]({link})"
+            svg = None if home else self.image(f"gallery/{item['name']}.svg", site_path)
+            if svg:
+                line += f" · [SVG]({svg})"
+            cards.append(f"-   {picture}\n\n{line}")
+        return cards
+
+    def gallery_strip(self, site_path: str) -> str:
+        """The home page's strip: the charts marked ``home``, and a link to the gallery."""
+        cards = self.gallery_cards(site_path, home=True)
+        link = f"[:octicons-arrow-right-24: The whole gallery]({posixpath.relpath(GALLERY_PAGE, posixpath.dirname(site_path) or '.')})"
+        if not cards:
+            return link + "\n"
+        return '<div class="grid cards pmx-strip" markdown>\n\n' + "\n\n".join(cards) + "\n\n</div>\n\n" + link + "\n"
+
+    def gallery_page(self) -> None:
+        """gallery.md: every chart of docs/images.toml, then the app's windows, each linking to its page."""
+        out = ["---", "hide:", "  - toc", "---", "", "# Gallery", "",
+               "Every picture here is drawn by pymetrix itself, on the example data installed with it, when the site is "
+               "built (`scripts/make_docs_images.py`): the charts are the figures of results, as `figure_of(result)` "
+               "or a result's Graph view gives them, and the windows are the desktop app's, opened off-screen. Each "
+               "links to the page with the steps and the code that make it.", "", "## Charts", ""]
+        cards = self.gallery_cards(GALLERY_PAGE)
+        if cards:
+            out += ['<div class="grid cards pmx-gallery" markdown>', "", "\n\n".join(cards), "", "</div>", ""]
+        else:
+            out += ['!!! note "No images in this build"', "",
+                    "    The images are made when the site is built: `python scripts/build_docs_site.py --images --build`.", ""]
+        titles = {p.path.stem: p.title for p in _howto_pages()}
+        shots = []
+        for item in self.image_spec.get("app", []):
+            if item.get("place", "top") != "top":
+                continue
+            page = f"how-do-i/{item['page']}.md"
+            picture = self.picture(f"app/{item['file']}.png", item["alt"], GALLERY_PAGE, page)
+            if picture is not None:
+                shots.append(f"-   {picture}\n\n    [{titles.get(item['page'], item['page'])}]({page})")
+        if shots:
+            out += ["## In the app", "", '<div class="grid cards pmx-gallery" markdown>', "", "\n\n".join(shots), "",
+                    "</div>", ""]
+        self.write(GALLERY_PAGE, "\n".join(out))
+
+    def copy_images(self) -> None:
+        for target in self.placed:
+            dest = self.staging / target
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(self.images / target.removeprefix("images/"), dest)
+
+    def walkthrough_tip(self, repo_path: str, text: str) -> str:
+        """A task page that is a walkthrough, with the tip under "In the app"; any other page as it is."""
+        from pymetrix.howto import has_walkthrough
+
+        page = next((p for p in _howto_pages() if f"src/pymetrix/howto/{p.path.name}" == repo_path), None)
+        if page is None or not has_walkthrough(page):
+            return text
+        tip = WALKTHROUGH_TIP.format(title=page.title)
+        return re.sub(r"^## In the app\n", lambda m: f"{m.group(0)}\n{tip}", text, count=1, flags=re.MULTILINE)
 
     def topic_page(self, t) -> None:
         from pymetrix.help import _TOPICS, reference_markdown
@@ -295,6 +506,8 @@ class Assembler:
         groups = self.help_topics()  # first: topic links in the pages need to know which topics exist
         for repo_path, site_path in self.pages.items():
             self.markdown_page(repo_path, site_path)
+        self.gallery_page()
+        self.copy_images()
         for repo_path, site_path in self.assets.items():
             dest = self.staging / site_path
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -307,12 +520,80 @@ class Assembler:
         return nav
 
 
-def assemble(staging: Path = STAGING, nav_file: Path = NAV_FILE, verbose: bool = True) -> Assembler:
-    a = Assembler(staging, nav_file)
+def load_image_spec(path: Path = IMAGE_SPEC) -> dict:
+    import tomllib
+
+    with open(path, "rb") as f:
+        return tomllib.load(f)
+
+
+def png_size(path: Path) -> tuple[int, int] | None:
+    """A PNG's width and height in pixels, from its header."""
+    head = path.read_bytes()[:24]
+    if path.suffix.lower() != ".png" or head[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+def diagram(name: str) -> str:
+    """docs/assets/diagrams/<name>.html without its opening comment (which says what it is, for the repository)."""
+    text = (DIAGRAMS / f"{name}.html").read_text(encoding="utf-8")
+    return re.sub(r"\A\s*<!--.*?-->\s*", "", text, flags=re.S)
+
+
+def _page_url(site_path: str) -> str:
+    """The URL folder a page is served at (``a/b.md`` at ``a/b/``, ``a/index.md`` at ``a/``), or a file's own path."""
+    if not site_path.endswith(".md"):
+        return site_path
+    stem = site_path[:-3]
+    if stem == "index" or stem.endswith("/index"):
+        return stem[:-len("index")]
+    return stem + "/"
+
+
+def _url_from(target: str, here: str) -> str:
+    """``target`` (a site URL path) relative to the folder URL ``here``."""
+    rel = posixpath.relpath(target or ".", here.rstrip("/") or ".")
+    if target.endswith("/") and rel != ".":
+        rel += "/"
+    return "./" if rel == "." else rel
+
+
+def _alt(text: str) -> str:
+    """Alternative text that cannot end the Markdown image's brackets."""
+    return text.replace("[", "(").replace("]", ")").replace("\n", " ")
+
+
+def in_tabs(text: str) -> str:
+    """A How do I page's "In the app" and "In code" sections, one after the other, as two content tabs under one
+    heading (Material's ``=== "..."`` blocks, pymdownx.tabbed): the reader picks one, and the choice holds on every
+    page (content.tabs.link). A page without both, in that order, is left as it is."""
+    found = re.search(r"^## In the app[ \t]*\n(.*?)^## In code[ \t]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    if not found:
+        return text
+
+    def indent(body: str) -> str:
+        return "\n".join(("    " + line) if line.strip() else "" for line in body.strip("\n").split("\n"))
+
+    tabs = (f"## In the app, or in code\n\n=== \"In the app\"\n\n{indent(found.group(1))}\n\n"
+            f"=== \"In code\"\n\n{indent(found.group(2))}\n\n")
+    return text[:found.start()] + tabs + text[found.end():]
+
+
+def make_images(out: Path = IMAGES) -> int:
+    """Run scripts/make_docs_images.py into ``out``."""
+    return subprocess.call([sys.executable, str(ROOT / "scripts" / "make_docs_images.py"), str(out)], cwd=ROOT)
+
+
+def assemble(staging: Path = STAGING, nav_file: Path = NAV_FILE, verbose: bool = True, images: Path = IMAGES) -> Assembler:
+    a = Assembler(staging, nav_file, images)
     a.run()
     if verbose:
         pages = sum(1 for _ in staging.rglob("*.md"))
-        print(f"-> {staging}: {pages} pages, {len(a.topic_ids)} help topics")
+        print(f"-> {staging}: {pages} pages, {len(a.topic_ids)} help topics, {len(a.placed)} images")
+        if a.missing:
+            print(f"   {len(a.missing)} images in docs/images.toml were not made, so are left out"
+                  + ("" if images.is_dir() else f" ({images} is missing: --images makes them)"))
         for page, link in a.unresolved:
             print(f"   unresolved link in {page}: {link}")
     return a
@@ -334,6 +615,8 @@ def on_config(config, **kwargs):
 
 
 def main(argv: list[str]) -> int:
+    if "--images" in argv and make_images() != 0:
+        return 1
     assemble()
     if "--build" in argv:
         return subprocess.call([sys.executable, "-m", "mkdocs", "build", "--strict"], cwd=ROOT)

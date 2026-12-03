@@ -271,6 +271,32 @@ def test_tracking_a_factor_component_splits_its_news_by_release(data):
     assert len(figures) and figures["observed"].notna().all()
 
 
+def test_a_component_bridges_news_flow_adds_up_by_component_indicator_and_kind(data):
+    q, m = data
+    q, m = q.select(span=("2012Q1", "2024Q4")), m.select(span=("2012-01", "2025-03"))
+    cb = ComponentBridge({"gc": DynamicFactor(monthly=["gr", "gemp"], quarterly=["gc"]), "gi": Bridge("gi ~ gip + pmi"),
+                          "gg": Bridge("gg ~ gemp")}, LEVELS, name="gy")
+    track = nowcast_tracking(cb, q, m, "gy", "2024Q4", days=(-60, 30), step=30, reestimate="quarter", lags=LAGS)
+    change = track.path["change"].iloc[1:].to_numpy(float)
+    by = {b: track.contributions(by=b) for b in ("group", "component", "indicator", "kind")}
+    for frame in by.values():
+        np.testing.assert_allclose(frame.sum(axis=1).to_numpy(float), change, rtol=0, atol=1e-10)
+    assert list(by["component"].columns) == list(by["group"].columns) == ["gc", "gi", "gg"]
+    assert {"gr", "gemp"} <= set(by["indicator"].columns) and "new data" in by["indicator"].columns
+    assert by["kind"].columns[0] == "news" and {"new data", "shares"} <= set(by["kind"].columns)
+    news = track.news[track.news["release"].map(lambda r: r not in ("new data", "revisions", "re-estimation", "shares", "other components")
+                                                 and not r.endswith("(its figure)"))]
+    assert by["kind"]["news"].sum() == pytest.approx(news["impact"].sum(), abs=1e-12)
+    pytest.importorskip("matplotlib")
+    from pymetrix.views import titles
+
+    for b in ("component", "indicator", "kind"):
+        bars = [layer.y for layer in track.plot_news_flow(by=b).panels[0].layers if type(layer).__name__ == "Bars"]
+        np.testing.assert_allclose(pd.concat(bars, axis=1).iloc[1:].sum(axis=1).to_numpy(float), change, rtol=0, atol=1e-10)
+    assert "by component" in track.plot_waterfall().subtitle
+    assert {"News flow", "News flow by indicator", "News flow by kind", "Waterfall", "Contributions table"} <= set(titles(track))
+
+
 def test_dialogs_replay_their_code_and_lead_on(data):
     from pymetrix.commands import BacktestNowcasts, COMMANDS, FitBridge, FitComponentBridge, NowcastComponents, Session, TrackNowcast
     from pymetrix.commands.menus import menu_order

@@ -141,18 +141,27 @@ needs this first (as pymetrix-psets would, if it is published). Before tagging p
 
 ## The documentation site
 
-https://docs.pymetrix.org is built from `docs/`, the task pages in `src/pymetrix/howto/`, the root's README,
-CHANGELOG, GOVERNANCE, CONTRIBUTING and SECURITY, and the in-app help topics: `scripts/build_docs_site.py` assembles
-them into `build/docs-src/` (rewriting links: to the site's pages, or to GitHub for code, notebooks and internal
-notes) and MkDocs with the Material theme builds the site (`mkdocs.yml`). To preview it locally:
+https://docs.pymetrix.org is built from `docs/` (its home page is `docs/index.md`), the task pages in
+`src/pymetrix/howto/`, the root's README (as the Overview page), CHANGELOG, GOVERNANCE, CONTRIBUTING and SECURITY, and
+the in-app help topics: `scripts/build_docs_site.py` assembles them into `build/docs-src/` (rewriting links: to the
+site's pages, or to GitHub for code, notebooks and internal notes) and MkDocs with the Material theme builds the site
+(`mkdocs.yml`; colours and the home page's layout in `docs/assets/extra.css`).
+
+The pictures are made, not kept: `scripts/make_docs_images.py` renders the app's dialogs and result windows off-screen
+from each How do I page's steps in the app, and the gallery's charts from pymetrix's figures, into
+`build/docs-images/` (about a minute); `docs/images.toml` says which, with each one's alternative text and caption,
+and where the assembler places it. To add a picture, add an entry there; a page's steps are the `STEPS` of
+`tests/test_how_do_i.py`. A picture that cannot be made is left out (CI's log warns), so the site still builds. To
+preview it locally:
 
 ```bash
-python -m pip install -e . -r docs/requirements.txt
-python scripts/build_docs_site.py --serve      # or --build: build/site/, as CI builds it
+python -m pip install -e ".[qt]" -e packages/pymetrix-eviews -r docs/requirements.txt
+python scripts/build_docs_site.py --images --serve   # or --build: build/site/, as CI builds it; without --images,
+                                                     # the pictures already in build/docs-images/, if any
 ```
 
-The `docs` workflow builds it with `mkdocs build --strict` on every push to `main` and every pull request, so a broken
-link fails there. It **deploys the site on each published GitHub release** (step 6 of the checklist), from the
+The `docs` workflow renders the pictures and builds the site with `mkdocs build --strict` on every push to `main` and
+every pull request (about four minutes in all, most of it installing PySide6), so a broken link fails there. It **deploys the site on each published GitHub release** (step 6 of the checklist), from the
 release's tag, to the Cloudflare Pages project `pymetrix-docs`; Actions → docs → Run workflow deploys from any branch
 or tag by hand. Until the two secrets below exist, the deploy is skipped with a notice and the workflow stays green.
 

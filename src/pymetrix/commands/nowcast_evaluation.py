@@ -277,6 +277,11 @@ class TrackNowcast(Command):
     or its new data, re-estimation and changes in the shares. The chart stops when the quarter's figure comes out and
     shows it as the outturn.
 
+    The window's News flow draws the nowcast as steps over each day's change split into its parts, the eight largest
+    apart and the rest as other (by indicator and by kind too, where those differ); Waterfall steps from the first
+    nowcast to the last, each part's total a floating bar; Contributions table gives the numbers, day by day, with the
+    part that moved the nowcast most, the series released and the totals.
+
     Advanced settings: a Release calendar dates each figure by its actual release day instead of a fixed lag, and
     adds up the news of series in no group by the release they come out in; Weekly data are made monthly on each day
     (complete months' means and the month so far) and put beside the monthly indicators.
@@ -288,11 +293,18 @@ class TrackNowcast(Command):
     track = nowcast_tracking(dfm, quarterly, monthly, "gy", "2024Q4", step=14, groups={"surveys": ["pmi"], "real": ["gr", "gip", "gemp"]})
     print(track.contributions())    # each day's change by group
     track.plot()
+    track.plot_news_flow(by="indicator")   # the news flow, each series apart
+    track.plot_waterfall()          # from the first nowcast to the last
+    print(track.contributions_table())
     """
     results: ClassVar[tuple[tuple[str, str], ...]] = (
         ("Summary", "the nowcast on each day, its change, and the parts of the change"),
         ("Graph", "the nowcast as steps over stacked bars of each day's news by group, and the outturn"),
         ("Cumulative news", "the news added up since the first day, against the nowcast's change"),
+        ("News flow", "the nowcast as steps over each day's change by group (the eight largest parts apart, the rest as other); "
+                      "News flow by indicator and by kind where those differ"),
+        ("Waterfall", "from the first nowcast to the last: each part's total as a floating bar, and the outturn"),
+        ("Contributions table", "each day's nowcast, change and parts, the part that moved it most, the series released, and the totals"),
         ("News", "each new figure: its group, what was expected, the news, its weight and impact"),
     )
     topics: ClassVar[tuple[str, ...]] = _TOPICS

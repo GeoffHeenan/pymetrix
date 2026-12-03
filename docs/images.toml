@@ -1,0 +1,520 @@
+# The documentation site's generated images: what scripts/make_docs_images.py renders, and where
+# scripts/build_docs_site.py puts each one. No image is drawn by hand or kept in the repository; they are made when the
+# site is built (build/docs-images/), from the real app and pymetrix's own figures on the bundled example data.
+#
+# [[app]]: a picture of the desktop app for a How do I page (src/pymetrix/howto/<page>.md), made from the page's steps
+#   in the app (STEPS in tests/test_how_do_i.py).
+#     dialog = "<command>"           the dialog of that step, filled in as the page says (occurrence = n: its nth use)
+#     object = "<name>", view = ""   or a result the steps made, open on one of its views (size = [width, height])
+#     special = "..."                or one of the windows that is not a step's dialog (make_docs_images.py)
+#     place = "top"                  as a figure under the page's opening paragraph; "app": under "In the app"
+#     alt, caption                   the image's alternative text (what it shows, for a reader who cannot see it)
+#                                    and the line under it
+# [[gallery]]: a chart for the gallery page (gallery.md), PNG and SVG: the figure of a result made by a page's steps
+#   (page, object, view) or by a demo project (demo = "..."), or an expression of their objects (figure = "...").
+#   home = true puts it in the home page's strip too; link = the site page it is about.
+# [home]: the picture beside the home page's title (hero), one of the images above.
+# [[card]]: a result drawn as HTML for the How PyMetrix works page (cards/<name>.html), from a page's steps; see the end.
+
+[home.hero]
+file = "app/round-graph.png"
+link = "how-do-i/run-a-forecast-round.md"
+alt = "The desktop app's window for a forecast round: output and investment growth, with the forecast from 2025Q1 as a fan chart after the data, and the list of the round's views down the left."
+
+# -- estimate and test an equation
+[[app]]
+page = "estimate-and-test-an-equation"
+file = "equation-dialog"
+dialog = "FitEquation"
+place = "app"
+alt = "The Estimate equation dialog: the formula dlog(c) ~ dlog(y) + dlog(c)[-1], method OLS, saved as fit, with the sample and covariance settings below."
+caption = "Estimate → Equation…, filled in as in step 2."
+
+[[app]]
+page = "estimate-and-test-an-equation"
+file = "equation-diagnostics"
+object = "fit"
+view = "Diagnostics"
+size = [900, 400]
+place = "top"
+alt = "An estimated equation's window on its Diagnostics view: a table of Breusch-Godfrey, Breusch-Pagan, Jarque-Bera and RESET tests, each with its statistic, p-value and null hypothesis; the list of views runs down the left."
+caption = "The equation's Diagnostics view: Breusch-Godfrey rejects, so the residuals are serially correlated."
+
+# -- load data with Browse series
+[[app]]
+page = "load-data-with-browse-series"
+file = "connector-dialog"
+dialog = "LoadFromConnector"
+place = "top"
+alt = "The Load from connector dialog with data service fred, series code GDPC1 and Save as gdp."
+caption = "File → Load from connector…, for a series whose code you know (step 4)."
+
+# -- estimate a VAR
+[[app]]
+page = "estimate-a-var"
+file = "var-dialog"
+dialog = "FitVAR"
+place = "app"
+alt = "The VAR dialog: series dly and dli ticked in that order, lags bic, a constant as the deterministic term, saved as var."
+caption = "Estimate → VARs and local projections → VAR…, as in step 3."
+
+[[app]]
+page = "estimate-a-var"
+file = "var-irf"
+object = "irf"
+view = "Graph"
+place = "top"
+alt = "The impulse responses' window: four panels, each variable's response to each shock over 12 quarters, with shaded 95% bootstrap bands."
+caption = "Impulse responses with bootstrap bands: investment's response to an output shock is the panel dli <- dly."
+
+# -- bring in an IRIS or Dynare model
+[[app]]
+page = "bring-in-an-iris-or-dynare-model"
+file = "iris-dialog"
+dialog = "ImportIris"
+place = "app"
+alt = "The Import IRIS file dialog with the file nk.model, the parameter phi=1.5 and Save as nk."
+caption = "Model → Import → IRIS file…, as in step 1."
+
+[[app]]
+page = "bring-in-an-iris-or-dynare-model"
+file = "iris-solution"
+object = "sol"
+view = "Graph"
+place = "top"
+alt = "The rational-expectations solution's Graph view: the responses of the New Keynesian model's variables to a one-unit shock in each of its shocks, panel by panel."
+caption = "The imported model's solution: responses to each shock."
+
+# -- run a forecast round
+[[app]]
+page = "run-a-forecast-round"
+file = "round-adjust-dialog"
+dialog = "AdjustRound"
+place = "app"
+alt = "The Adjust round dialog: round baseline, variable dly, changes 2025Q1=-0.3 and 2025Q2=-0.1, the reason a strike in January, and Add to the path."
+caption = "Forecast → Adjust round…: judgement on the baseline, with its reason (step 4)."
+
+[[app]]
+page = "run-a-forecast-round"
+file = "round-graph"
+object = "baseline"
+view = "Graph"
+place = "top"
+alt = "The forecast round's window on its Graph view: output and investment growth with the forecast from 2025Q1 as a fan chart, after the data."
+caption = "The round's fan chart, with the judgement applied."
+
+# -- save and share a project
+[[app]]
+page = "save-and-share-a-project"
+file = "project-trust"
+special = "trust_dialog"
+name = "consumption.pymx"
+code = ["speed = -float(ecm.params['log(c[-1])'])"]
+place = "app"
+alt = "The question shown when a project with typed code is opened: the code itself, and the buttons Run the code and trust this project, Open without running the code, and Cancel."
+caption = "Opening a shared project: its typed code is shown before anything runs (step 5)."
+
+[[app]]
+page = "save-and-share-a-project"
+file = "project-provenance"
+object = "ecm"
+view = "Provenance"
+size = [900, 520]
+place = "top"
+alt = "The equation ecm in its window, on the Provenance view: the data, sample, method and steps that made it."
+caption = "Every result knows what made it: the steps the project replays."
+
+# -- cointegration in a short sample
+[[app]]
+page = "cointegration-in-a-short-sample"
+file = "cointegration-dialog"
+dialog = "RunTest"
+occurrence = 2
+place = "app"
+alt = "The Run test dialog: object annual, test engle_granger, and under Test settings the series lc and ly, a constant and trend, and critical values simulated for this sample."
+caption = "Test → Run test…, the Engle-Granger test (step 5)."
+
+[[app]]
+page = "cointegration-in-a-short-sample"
+file = "cointegration-result"
+object = "eg"
+view = "Result"
+size = [900, 520]
+place = "top"
+alt = "The Engle-Granger test's result: its statistic, p-value and critical values simulated for this sample."
+caption = "The test, with critical values simulated for 25 years of data."
+
+# -- seasonally adjust a series
+[[app]]
+page = "seasonally-adjust-a-series"
+file = "seasonal-dialog"
+dialog = "SeasonalAdjust"
+place = "app"
+alt = "The Seasonal adjustment dialog: series sales, data data, method STL, with Seasonal 7 and Robust ticked under Method settings."
+caption = "Data → Transform → Seasonal adjustment…, as in step 2."
+
+[[app]]
+page = "seasonally-adjust-a-series"
+file = "seasonal-graph"
+object = "data"
+view = "Graph"
+place = "top"
+alt = "The dataset's Graph view: quarterly sales with fourth-quarter peaks, the seasonally adjusted series rising smoothly, and the seasonal factor."
+caption = "Sales, adjusted with STL, and the seasonal factor."
+
+# -- bring in an EViews model
+[[app]]
+page = "bring-in-an-eviews-model"
+file = "eviews-model-editor"
+special = "model_editor"
+file_in = "macro.txt"
+syntax = "eviews"
+name = "macro"
+place = "app"
+alt = "The model editor with EViews syntax: the model's equations as text on the left, and tabs for Problems and Symbols, with c_1 to c_5 among the symbols."
+caption = "Model → Model editor…, Syntax: EViews, with macro.txt pasted in (step 2)."
+
+[[app]]
+page = "bring-in-an-eviews-model"
+file = "eviews-model-solution"
+object = "more_g"
+view = "Graph"
+place = "top"
+alt = "The solved model's Graph view: the model's variables over 2020 to 2024 with government spending 5 higher."
+caption = "The scenario: the model solved with government spending 5 higher."
+
+# -- make a report
+[[app]]
+page = "make-a-report"
+file = "report-dialog"
+dialog = "ExportReport"
+place = "app"
+alt = "The Export report dialog with Use the report outline ticked, writing consumption.html with the title Consumption and the author Forecasting team."
+caption = "File → Export report… on the outline (step 4)."
+
+[[app]]
+page = "make-a-report"
+file = "report-panel"
+special = "report_panel"
+place = "top"
+size = [620, 300]
+alt = "The Report panel: the outline of the report, a heading, a paragraph, the equation's summary and graph and its Diagnostics table with a caption, and the buttons Up, Down, Remove, Heading, Text and Export."
+caption = "The Report panel: the outline, an item a line."
+
+# -- check a forecast's record
+[[app]]
+page = "check-a-forecasts-record"
+file = "backtest-dialog"
+dialog = "RunBacktest"
+place = "app"
+alt = "The Backtest dialog: estimated model var, from 2015Q1 to 2022Q4, longest horizon 4, saved as bt_var."
+caption = "Forecast → Backtest…, as in step 3."
+
+[[app]]
+page = "check-a-forecasts-record"
+file = "backtest-graph"
+object = "bt_var"
+view = "Graph"
+place = "top"
+alt = "The backtest's Graph view: the VAR's forecasts at each origin from 2015 to 2022 against the outcomes."
+caption = "The VAR's backtest: each origin's forecasts against what happened."
+
+# -- solve a large backward-looking model
+[[app]]
+page = "solve-a-large-backward-looking-model"
+file = "solve-dialog"
+dialog = "SolveModel"
+height = 1500
+place = "app"
+alt = "The Solve model dialog: equations model, from 2001Q1 to 2010Q4, solver Newton, saved as solution, with the solver settings under Advanced settings."
+caption = "Model → Solution → Solve model…, as in step 3."
+
+[[app]]
+page = "solve-a-large-backward-looking-model"
+file = "solve-convergence"
+object = "solution"
+view = "Convergence"
+place = "top"
+alt = "The solution's Convergence view: a row a period with the iterations, the largest residual and its equation, the test that stopped, the solver and the Jacobians evaluated."
+caption = "The Convergence view: how each period was solved."
+
+# -- reconcile components to a total
+[[app]]
+page = "reconcile-components-to-a-total"
+file = "reconcile-dialog"
+dialog = "Reconcile"
+place = "app"
+alt = "The Reconcile components dialog: components cons, inv and gov, total gdp, the quarterly and annual datasets, gov held fixed, the proportional Denton method and sum conversion."
+caption = "Data → Transform → Reconcile components…, as in step 2."
+
+[[app]]
+page = "reconcile-components-to-a-total"
+file = "reconcile-graph"
+object = "rec"
+view = "Graph"
+place = "top"
+alt = "The reconciliation's Graph view: each component before and after it was reconciled to the annual totals."
+caption = "The components, reconciled so they add up to the total."
+
+# -- nowcast GDP
+[[app]]
+page = "nowcast-gdp"
+file = "nowcast-dialog"
+dialog = "FitDynamicFactor"
+place = "app"
+alt = "The dynamic factor model dialog: monthly series gr, gip, gemp and pmi from feb, the quarterly series gy, and the factor blocks Global, Real and Soft."
+caption = "Estimate → Mixed frequency → Dynamic factor model (nowcasting)…, as in step 4."
+
+[[app]]
+page = "nowcast-gdp"
+file = "nowcast-news"
+object = "news"
+view = "News"
+size = [940, 460]
+place = "top"
+alt = "The news window: each new monthly figure between February and April, what the model expected, and its impact on the GDP nowcast."
+caption = "The news between two nowcasts: each figure's surprise and its impact."
+
+# -- translate an EViews program
+[[app]]
+page = "translate-an-eviews-program"
+file = "eviews-translate-dialog"
+dialog = "TranslateEViewsProgram"
+place = "app"
+alt = "The Translate EViews program dialog: program consumption.prg, workfile data macro.csv with date column obs, frequency quarterly."
+caption = "File → Translate EViews program…, as in step 1."
+
+[[app]]
+page = "translate-an-eviews-program"
+file = "eviews-translation-panel"
+special = "translation_panel"
+place = "top"
+alt = "The EViews translation panel: a row for each line of the program with its status in colour, the EViews text, the Python it became and the reason, and the program and the script side by side."
+caption = "The translation panel: every line of the program, and what it became."
+
+# -- estimate the effect of a policy change
+[[app]]
+page = "estimate-the-effect-of-a-policy-change"
+file = "saturation-dialog"
+dialog = "SaturateIndicators"
+place = "app"
+alt = "The Indicator saturation dialog: equation eq, impulse and step indicators ticked, target size 0.01, saved as sat."
+caption = "Estimate → Model selection → Indicator saturation…, as in step 3."
+
+[[app]]
+page = "estimate-the-effect-of-a-policy-change"
+file = "transfer-function-graph"
+object = "tf"
+view = "Graph"
+place = "top"
+alt = "The transfer function's Graph view: inflation with its counterfactual without the 2021Q1 policy change."
+caption = "The intervention model: inflation, and what it would have been without the change."
+
+# -- make a surveillance heatmap
+[[app]]
+page = "make-a-surveillance-heatmap"
+file = "heatmap-dialog"
+dialog = "MakeSurveillanceHeatmap"
+place = "app"
+alt = "The Surveillance heatmap dialog: indicators gip, gr, gy, gemp and pmi, coloured by percentile rank over a 60-month window, grouped as activity, labour and surveys, with the k-means clusters as a band."
+caption = "Data → Statistics → Surveillance heatmap…, as in step 5."
+
+[[app]]
+page = "make-a-surveillance-heatmap"
+file = "heatmap-graph"
+object = "heatmap"
+view = "Graph"
+place = "top"
+alt = "The surveillance heatmap: a row per indicator, grouped, a column per month over three years, coloured from red (weak) to blue (strong), with a band of clusters above."
+caption = "The heatmap, with the k-means regimes as a band above it."
+
+# -- check whether a result survives
+[[app]]
+page = "check-whether-a-result-survives"
+file = "sensitivity-dialog"
+dialog = "SpecificationSensitivity"
+place = "app"
+alt = "The Specification sensitivity dialog: base specification var, the response of gap to a rate shock at horizon 2, lags 1 to 4 and bic, three samples and two Cholesky orderings."
+caption = "Estimate → Model selection → Specification sensitivity…, as in step 4."
+
+[[app]]
+page = "check-whether-a-result-survives"
+file = "sensitivity-curve"
+object = "grid"
+view = "Graph"
+place = "top"
+alt = "The specification curve: the response at horizon 2 in every specification, sorted, with intervals, and below it which choices each specification made."
+caption = "The specification curve: the response in every combination of lags, samples and orderings."
+
+# -- run a script in the app
+[[app]]
+page = "run-a-script-in-the-app"
+file = "code-window"
+special = "code_window"
+file_in = "consumption.py"
+place = "top"
+alt = "A Code window with the script consumption.py: line numbers, highlighted Python, and the Run, Run selection and Save buttons."
+caption = "consumption.py in a Code window."
+
+# -- the chart gallery -------------------------------------------------------------------------------------------
+
+[[gallery]]
+name = "impulse-responses"
+page = "estimate-a-var"
+object = "irf"
+caption = "Impulse responses with 95% bootstrap bands"
+alt = "Four panels of impulse responses from a VAR in output and investment growth, each a line with a shaded band, over 12 quarters."
+link = "how-do-i/estimate-a-var.md"
+home = true
+
+[[gallery]]
+name = "forecast-round"
+page = "run-a-forecast-round"
+object = "baseline"
+caption = "A forecast round's fan chart"
+alt = "Output and investment growth, the data then the forecast from 2025Q1 as a fan of widening bands."
+link = "how-do-i/run-a-forecast-round.md"
+home = true
+
+[[gallery]]
+name = "scenario-round"
+page = "run-a-forecast-round"
+object = "scenario"
+caption = "A conditional scenario: investment held at -2%"
+alt = "The weak-investment scenario: investment growth held at -2 per cent through 2025 and output growth's path conditional on it, with bands."
+link = "how-do-i/run-a-forecast-round.md"
+
+[[gallery]]
+name = "surveillance-heatmap"
+page = "make-a-surveillance-heatmap"
+object = "heatmap"
+caption = "A surveillance heatmap with k-means regimes"
+alt = "A heatmap of five indicators over three years, coloured by percentile rank, grouped into activity, labour and surveys, with a band of clusters above."
+link = "how-do-i/make-a-surveillance-heatmap.md"
+home = true
+
+[[gallery]]
+name = "nowcast-factors"
+page = "nowcast-gdp"
+object = "dfm"
+caption = "A dynamic factor model's nowcast"
+alt = "The dynamic factor model's graph: GDP growth and its nowcast from the monthly indicators."
+link = "how-do-i/nowcast-gdp.md"
+
+[[gallery]]
+name = "dsge-responses"
+page = "bring-in-an-iris-or-dynare-model"
+object = "sol"
+caption = "A New Keynesian model's impulse responses"
+alt = "Panels of a New Keynesian model's responses to its shocks: the output gap, inflation and the interest rate over 20 quarters."
+link = "how-do-i/bring-in-an-iris-or-dynare-model.md"
+home = true
+
+[[gallery]]
+name = "dsge-posterior"
+demo = "nk_estimation"
+object = "posterior"
+caption = "Bayesian DSGE estimation: prior and posterior"
+alt = "For each estimated parameter of the New Keynesian model, the prior density and the posterior from the sampler, with the posterior mode marked."
+link = "guide.md"
+
+[[gallery]]
+name = "coefficients"
+page = "estimate-and-test-an-equation"
+figure = "coefficient_figure({'OLS': fit, 'error correction': ecm}, title='Consumption growth')"
+caption = "Coefficients of two specifications, with intervals"
+alt = "A coefficient plot: each coefficient of the two consumption equations as a point with its 95% interval, side by side."
+link = "how-do-i/estimate-and-test-an-equation.md"
+home = true
+
+[[gallery]]
+name = "fit-and-residuals"
+page = "estimate-and-test-an-equation"
+object = "ecm"
+caption = "An equation's fit and residuals"
+alt = "Consumption growth, actual and fitted, with the residuals in a panel below."
+link = "how-do-i/estimate-and-test-an-equation.md"
+
+[[gallery]]
+name = "qq-plot"
+page = "estimate-and-test-an-equation"
+object = "ecm"
+view = "Q-Q plot"
+caption = "Residuals against the normal: a Q-Q plot"
+alt = "A Q-Q plot of the error-correction equation's residuals against the normal distribution's quantiles, with the reference line."
+link = "how-do-i/estimate-and-test-an-equation.md"
+
+[[gallery]]
+name = "historical-decomposition"
+page = "run-a-forecast-round"
+figure = "var.historical_decomposition().plot(['dly'])"
+caption = "A VAR's historical decomposition"
+alt = "Output growth decomposed into the contributions of each shock, as stacked bars, with the series as a line."
+link = "help/var.md"
+
+[[gallery]]
+name = "specification-curve"
+page = "check-whether-a-result-survives"
+object = "grid"
+caption = "A specification curve"
+alt = "The response of the output gap to a rate shock in every specification, sorted, with intervals, above a grid of the choices each made."
+link = "how-do-i/check-whether-a-result-survives.md"
+home = true
+
+[[gallery]]
+name = "intervention"
+page = "estimate-the-effect-of-a-policy-change"
+object = "tf"
+caption = "An intervention's effect, against the counterfactual"
+alt = "Inflation with the transfer function's fit and the counterfactual path without the 2021Q1 change."
+link = "how-do-i/estimate-the-effect-of-a-policy-change.md"
+
+[[gallery]]
+name = "indicator-saturation"
+page = "estimate-the-effect-of-a-policy-change"
+object = "sat"
+caption = "Breaks and outliers found by indicator saturation"
+alt = "Inflation with the step shifts found by indicator saturation marked on it."
+link = "how-do-i/estimate-the-effect-of-a-policy-change.md"
+
+[[gallery]]
+name = "backtest"
+page = "check-a-forecasts-record"
+object = "bt_var"
+caption = "A backtest: forecasts from each origin"
+alt = "The VAR's forecasts from each origin between 2015 and 2022, drawn as short paths against the outcome."
+link = "how-do-i/check-a-forecasts-record.md"
+
+[[gallery]]
+name = "reconciliation"
+page = "reconcile-components-to-a-total"
+object = "rec"
+caption = "Components reconciled to annual totals"
+alt = "Quarterly components before and after Denton reconciliation to their annual totals."
+link = "how-do-i/reconcile-components-to-a-total.md"
+
+[[gallery]]
+name = "seasonal-adjustment"
+page = "seasonally-adjust-a-series"
+figure = "data.plot(['sales', 'sales_sa'], title='Sales, and seasonally adjusted (STL)')"
+caption = "A series and its seasonal adjustment"
+alt = "Quarterly sales with their fourth-quarter peaks, and the seasonally adjusted series running smoothly through them."
+link = "how-do-i/seasonally-adjust-a-series.md"
+
+# -- the result cards of the How PyMetrix works page (docs/how-it-works.md): HTML drawn from a real result
+#    kind = "anatomy": the result as an annotated card (its params, stats, provenance, views and the step that made it)
+#    kind = "surfaces": the result in the middle, with the app's window (window, an [[app]] image), a notebook's
+#                       output, a report's tables and the Python around it
+[[card]]
+name = "result-anatomy"
+kind = "anatomy"
+page = "estimate-and-test-an-equation"
+object = "fit"
+
+[[card]]
+name = "one-result"
+kind = "surfaces"
+page = "estimate-and-test-an-equation"
+object = "fit"
+window = "app/equation-diagnostics.png"
+window_alt = "The desktop app's window for fit on its Diagnostics view: Breusch-Godfrey, Breusch-Pagan, Jarque-Bera and RESET tests with their statistics and p-values."

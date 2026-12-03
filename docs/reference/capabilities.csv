@@ -1,0 +1,616 @@
+group,name,type,from,validated
+Data & connectors,as_dataset,function,pymetrix,
+Data & connectors,as_selection,function,pymetrix,
+Data & connectors,dataset,function,pymetrix,
+Data & connectors,Dataset,class,pymetrix,
+Data & connectors,eviews_series,function,pymetrix,
+Data & connectors,fit_each,function,pymetrix,
+Data & connectors,Matrix,class,pymetrix,
+Data & connectors,pymetrix_eviews.bundle_model,function,pymetrix-eviews,
+Data & connectors,pymetrix_eviews.bundle_pages,function,pymetrix-eviews,
+Data & connectors,pymetrix_eviews.bundle_schema,function,pymetrix-eviews,
+Data & connectors,pymetrix_eviews.eviews_objects,function,pymetrix-eviews,
+Data & connectors,pymetrix_eviews.eviews_sample,function,pymetrix-eviews,
+Data & connectors,pymetrix_eviews.read_bundle,function,pymetrix-eviews,
+Data & connectors,pymetrix_psets.psets_vintages,function,pymetrix-psets,
+Data & connectors,pymetrix_psets.PsetsCatalogue,class,pymetrix-psets,
+Data & connectors,pymetrix_psets.read_psets,function,pymetrix-psets,
+Data & connectors,pymetrix_r.read_dta,function,pymetrix-r,
+Data & connectors,read_eviews,function,pymetrix,
+Data & connectors,read_tcodes,function,pymetrix,
+Data & connectors,read_vintages,function,pymetrix,
+Data & connectors,recession_series,function,pymetrix,
+Data & connectors,recessions,function,pymetrix,
+Data & connectors,register_sdmx_provider,function,pymetrix,
+Data & connectors,ReleaseCalendar,class,pymetrix,
+Data & connectors,revision_analysis,function,pymetrix,yes
+Data & connectors,Sample,class,pymetrix,
+Data & connectors,Selection,class,pymetrix,
+Data & connectors,test_each,function,pymetrix,
+Data & connectors,AddToDataset,dialog,Data → Add results to dataset…,
+Data & connectors,AggregateEntities,dialog,Data → Aggregate over entities…,
+Data & connectors,AnalyseRevisions,dialog,Estimate → Revision analysis…,
+Data & connectors,BalancePanel,dialog,Data → Balance panel…,
+Data & connectors,CheckData,dialog,Data → Check data…,
+Data & connectors,Correlations,dialog,Data → Correlations…,
+Data & connectors,DataAsOf,dialog,Estimate → Data as known on a day…,
+Data & connectors,DefineMatrix,dialog,Model → Matrix expression…,
+Data & connectors,DescriptiveStatistics,dialog,Data → Descriptive statistics…,
+Data & connectors,EnterMatrix,dialog,Model → Enter matrix…,
+Data & connectors,ImportEViews,dialog,File → Import EViews workfile…,
+Data & connectors,LoadData,dialog,File → Load data…,
+Data & connectors,LoadExample,dialog,File → Load example data…,
+Data & connectors,LoadFromConnector,dialog,File → Load from connector…,
+Data & connectors,MatrixFrom,dialog,Model → Matrix from data or a result…,
+Data & connectors,NewDataset,dialog,File → New dataset…,
+Data & connectors,NewSample,dialog,Data → New sample…,
+Data & connectors,PanelStatistics,dialog,Data → Panel statistics…,
+Data & connectors,PivotTable,dialog,Data → Pivot table…,
+Data & connectors,PlotSeries,dialog,Data → Plot series…,
+Data & connectors,ReadVintages,dialog,Estimate → Vintages from ALFRED…,
+Data & connectors,ReleaseCalendarFromTable,dialog,Estimate → Release calendar from a table…,
+Data & connectors,SelectSeries,dialog,Data → Select series…,
+Data & connectors,SetSample,dialog,Data → Set sample…,
+Data & connectors,Slice,dialog,Data → One entity or period…,
+Data & connectors,ToLong,dialog,Data → Wide to panel…,
+Data & connectors,ToWide,dialog,Data → Panel to wide…,
+Transformations & seasonal adjustment,aggregation_matrix,function,pymetrix,
+Transformations & seasonal adjustment,apply_tcodes,function,pymetrix,
+Transformations & seasonal adjustment,BaxterKing,class,pymetrix,yes
+Transformations & seasonal adjustment,ChristianoFitzgerald,class,pymetrix,yes
+Transformations & seasonal adjustment,Classical,class,pymetrix,yes
+Transformations & seasonal adjustment,Hamilton,class,pymetrix,yes
+Transformations & seasonal adjustment,HP,class,pymetrix,yes
+Transformations & seasonal adjustment,MovingAverage,class,pymetrix,yes
+Transformations & seasonal adjustment,pymetrix_seasonal.run_x13,function,pymetrix-seasonal,
+Transformations & seasonal adjustment,pymetrix_seasonal.x13_notes,function,pymetrix-seasonal,
+Transformations & seasonal adjustment,pymetrix_seasonal.x13_program,function,pymetrix-seasonal,
+Transformations & seasonal adjustment,reconcile,function,pymetrix,yes
+Transformations & seasonal adjustment,STL,class,pymetrix,yes
+Transformations & seasonal adjustment,tcode_transform,function,pymetrix,yes
+Transformations & seasonal adjustment,TemporalDisaggregation,class,pymetrix,yes
+Transformations & seasonal adjustment,TramoSeats,class,seasonal registry (pymetrix-seasonal),
+Transformations & seasonal adjustment,weekly_to_monthly,function,pymetrix,yes
+Transformations & seasonal adjustment,X13,class,seasonal registry (pymetrix-seasonal),
+Transformations & seasonal adjustment,ApplyTransformCodes,dialog,Data → Apply transformation codes…,
+Transformations & seasonal adjustment,CalendarRegressors,dialog,Data → Calendar regressors…,
+Transformations & seasonal adjustment,ConvertFrequency,dialog,Data → Convert frequency…,
+Transformations & seasonal adjustment,DeriveEach,dialog,Data → Derived series for each selected series…,
+Transformations & seasonal adjustment,DeriveSeries,dialog,Data → Derived series…,
+Transformations & seasonal adjustment,Disaggregate,dialog,Data → Temporal disaggregation…,
+Transformations & seasonal adjustment,Filter,dialog,Data → Filter…,
+Transformations & seasonal adjustment,GenerateSeries,dialog,Data → Generate series…,
+Transformations & seasonal adjustment,Reconcile,dialog,Data → Reconcile components…,
+Transformations & seasonal adjustment,SeasonalAdjust,dialog,Data → Seasonal adjustment…,
+Transformations & seasonal adjustment,WeeklyToMonthly,dialog,Estimate → Weekly to monthly…,
+Single equations & tests,ARCH,class,tests registry (pymetrix),
+Single equations & tests,bai_perron,function,pymetrix,yes
+Single equations & tests,Bootstrap,class,pymetrix,
+Single equations & tests,BreuschGodfrey,class,tests registry (pymetrix),
+Single equations & tests,BreuschPagan,class,tests registry (pymetrix),
+Single equations & tests,Chow,class,tests registry (pymetrix),
+Single equations & tests,Cluster,class,pymetrix,yes
+Single equations & tests,CochraneOrcutt,class,pymetrix,yes
+Single equations & tests,compare,function,pymetrix,yes
+Single equations & tests,cox_test,function,pymetrix,yes
+Single equations & tests,CUSUM,class,tests registry (pymetrix),
+Single equations & tests,CUSUMSQ,class,tests registry (pymetrix),
+Single equations & tests,Equation,class,pymetrix,yes
+Single equations & tests,EstimateOf,class,pymetrix,
+Single equations & tests,ForecastAt,class,pymetrix,
+Single equations & tests,gets,function,pymetrix,yes
+Single equations & tests,isat,function,pymetrix,yes
+Single equations & tests,j_test,function,pymetrix,yes
+Single equations & tests,JarqueBera,class,tests registry (pymetrix),
+Single equations & tests,kde,function,pymetrix,yes
+Single equations & tests,kernel_regression,function,pymetrix,yes
+Single equations & tests,LjungBox,class,tests registry (pymetrix),
+Single equations & tests,LongRunEffect,class,pymetrix,
+Single equations & tests,ML,class,pymetrix,yes
+Single equations & tests,MonteCarlo,class,pymetrix,
+Single equations & tests,MultiplicativeHeteroskedasticity,class,pymetrix,yes
+Single equations & tests,NeuralNetwork (test),class,tests registry (pymetrix),
+Single equations & tests,OLS,class,pymetrix,yes
+Single equations & tests,ols,function,pymetrix,
+Single equations & tests,omitted_variables,function,pymetrix,yes
+Single equations & tests,partially_linear,function,pymetrix,yes
+Single equations & tests,PraisWinsten,class,pymetrix,yes
+Single equations & tests,QuandtAndrews,class,tests registry (pymetrix),
+Single equations & tests,Quantile,class,pymetrix,yes
+Single equations & tests,quantile_process,function,pymetrix,
+Single equations & tests,RESET,class,tests registry (pymetrix),
+Single equations & tests,ResponseAt,class,pymetrix,
+Single equations & tests,RobustLS,class,pymetrix,yes
+Single equations & tests,RollingFit,class,pymetrix,
+Single equations & tests,specification_grid,function,pymetrix,
+Single equations & tests,Wald,class,tests registry (pymetrix),
+Single equations & tests,White,class,tests registry (pymetrix),
+Single equations & tests,Windows,class,pymetrix,
+Single equations & tests,BootstrapIntervals,dialog,Estimate → Bootstrap intervals…,
+Single equations & tests,CoefficientPlot,dialog,Estimate → Coefficient plot…,
+Single equations & tests,EquationLagSearch,dialog,Estimate → Equation lag search…,
+Single equations & tests,FindBreaks,dialog,Test → Structural breaks (Bai-Perron)…,
+Single equations & tests,FitEach,dialog,Estimate → Equation for each selected series…,
+Single equations & tests,FitEquation,dialog,Estimate → Equation…,
+Single equations & tests,FitKernelDensity,dialog,Estimate → Kernel density…,
+Single equations & tests,FitKernelRegression,dialog,Estimate → Kernel regression…,
+Single equations & tests,FitRolling,dialog,Estimate → Rolling or recursive…,
+Single equations & tests,GeneralToSpecific,dialog,Estimate → General to specific (GETS)…,
+Single equations & tests,Hausman,dialog,Test → Hausman (compare two fits)…,
+Single equations & tests,NonNestedTest,dialog,"Test → Non-nested tests (J, Cox)…",
+Single equations & tests,OmittedVariablesTest,dialog,Test → Omitted variables (add regressors)…,
+Single equations & tests,QuantileProcessPlot,dialog,Estimate → Quantile process…,
+Single equations & tests,RunTest,dialog,Test → Run test…,
+Single equations & tests,SaturateIndicators,dialog,Estimate → Indicator saturation (outliers and breaks)…,
+Single equations & tests,SpecificationSensitivity,dialog,Estimate → Specification sensitivity…,
+Single equations & tests,TestEach,dialog,Test → Test each selected series…,
+"Systems, IV & GMM",anderson_rubin,function,pymetrix,yes
+"Systems, IV & GMM",anderson_rubin_set,function,pymetrix,yes
+"Systems, IV & GMM",c_test,function,pymetrix,yes
+"Systems, IV & GMM",efficient_method_of_moments,function,pymetrix,yes
+"Systems, IV & GMM",Endogeneity,class,tests registry (pymetrix),
+"Systems, IV & GMM",FIML,class,pymetrix,yes
+"Systems, IV & GMM",FirstStage,class,tests registry (pymetrix),
+"Systems, IV & GMM",GMM,class,pymetrix,yes
+"Systems, IV & GMM",HansenJ,class,tests registry (pymetrix),
+"Systems, IV & GMM",indirect_inference,function,pymetrix,yes
+"Systems, IV & GMM",IV,class,pymetrix,yes
+"Systems, IV & GMM",IVGMM,class,pymetrix,yes
+"Systems, IV & GMM",LIML,class,pymetrix,yes
+"Systems, IV & GMM",minimum_distance,function,pymetrix,yes
+"Systems, IV & GMM",MinimumDistance,class,pymetrix,
+"Systems, IV & GMM",MomentGMM,class,pymetrix,yes
+"Systems, IV & GMM",Sargan,class,tests registry (pymetrix),
+"Systems, IV & GMM",simulated_moments,function,pymetrix,yes
+"Systems, IV & GMM",stock_wright,function,pymetrix,yes
+"Systems, IV & GMM",SUR,class,pymetrix,yes
+"Systems, IV & GMM",System,class,pymetrix,yes
+"Systems, IV & GMM",SystemOLS,class,pymetrix,yes
+"Systems, IV & GMM",ThreeSLS,class,pymetrix,yes
+"Systems, IV & GMM",TwoSLS,class,pymetrix,yes
+"Systems, IV & GMM",FitSystem,dialog,Estimate → System of equations…,
+"Systems, IV & GMM",InstrumentTests,dialog,Test → Weak-instrument tests…,
+Panels & microeconometrics,ArellanoBond,class,methods registry (pymetrix),
+Panels & microeconometrics,Between,class,pymetrix,yes
+Panels & microeconometrics,Breitung,class,tests registry (pymetrix),
+Panels & microeconometrics,cce,function,pymetrix,yes
+Panels & microeconometrics,choice_logit,function,pymetrix,yes
+Panels & microeconometrics,choice_margins,function,pymetrix,yes
+Panels & microeconometrics,CIPS,class,tests registry (pymetrix),
+Panels & microeconometrics,clogit_effects,function,pymetrix,yes
+Panels & microeconometrics,CLogLog,class,pymetrix,yes
+Panels & microeconometrics,conditional_logit,function,pymetrix,yes
+Panels & microeconometrics,cox_ph,function,pymetrix,yes
+Panels & microeconometrics,cox_survival_curves,function,pymetrix,yes
+Panels & microeconometrics,cumulative_incidence,function,pymetrix,yes
+Panels & microeconometrics,duration_model,function,pymetrix,yes
+Panels & microeconometrics,FamaMacBeth,class,pymetrix,yes
+Panels & microeconometrics,FirstDifference,class,pymetrix,yes
+Panels & microeconometrics,FisherADF,class,tests registry (pymetrix),
+Panels & microeconometrics,Hadri,class,tests registry (pymetrix),
+Panels & microeconometrics,hausman_mcfadden,function,pymetrix,yes
+Panels & microeconometrics,Heckman,class,pymetrix,yes
+Panels & microeconometrics,ImPesaranShin,class,tests registry (pymetrix),
+Panels & microeconometrics,interactive_fe,function,pymetrix,yes
+Panels & microeconometrics,Kao,class,tests registry (pymetrix),
+Panels & microeconometrics,kaplan_meier,function,pymetrix,yes
+Panels & microeconometrics,knn_weights,function,pymetrix,
+Panels & microeconometrics,LevinLinChu,class,tests registry (pymetrix),
+Panels & microeconometrics,Logit,class,pymetrix,yes
+Panels & microeconometrics,marginal_effects,function,pymetrix,yes
+Panels & microeconometrics,mean_group,function,pymetrix,yes
+Panels & microeconometrics,mixed_logit,function,pymetrix,yes
+Panels & microeconometrics,Multinomial,class,pymetrix,yes
+Panels & microeconometrics,NegativeBinomial,class,pymetrix,yes
+Panels & microeconometrics,nested_logit,function,pymetrix,yes
+Panels & microeconometrics,OrderedCLogLog,class,pymetrix,yes
+Panels & microeconometrics,OrderedLogit,class,pymetrix,yes
+Panels & microeconometrics,OrderedProbit,class,pymetrix,yes
+Panels & microeconometrics,Pedroni,class,tests registry (pymetrix),
+Panels & microeconometrics,Poisson,class,pymetrix,yes
+Panels & microeconometrics,pooled_mean_group,function,pymetrix,yes
+Panels & microeconometrics,predictive_margins,function,pymetrix,yes
+Panels & microeconometrics,Probit,class,pymetrix,yes
+Panels & microeconometrics,RandomEffects,class,pymetrix,yes
+Panels & microeconometrics,spatial_diagnostics,function,pymetrix,yes
+Panels & microeconometrics,spatial_regression,function,pymetrix,yes
+Panels & microeconometrics,StochasticFrontier,class,pymetrix,yes
+Panels & microeconometrics,Tobit,class,pymetrix,yes
+Panels & microeconometrics,Westerlund,class,tests registry (pymetrix),
+Panels & microeconometrics,ZeroInflatedPoisson,class,pymetrix,yes
+Panels & microeconometrics,ChoiceMargins,dialog,Estimate → Choice model margins…,
+Panels & microeconometrics,ClogitMarginalEffects,dialog,Estimate → Conditional logit marginal effects…,
+Panels & microeconometrics,CoxCurves,dialog,Estimate → Cox survival curves…,
+Panels & microeconometrics,FitChoiceLogit,dialog,Estimate → Choice model (conditional logit)…,
+Panels & microeconometrics,FitConditionalLogit,dialog,Estimate → Conditional logit (fixed effects)…,
+Panels & microeconometrics,FitCoxPH,dialog,Estimate → Cox proportional hazards…,
+Panels & microeconometrics,FitCumulativeIncidence,dialog,Estimate → Competing risks (cumulative incidence)…,
+Panels & microeconometrics,FitDurationModel,dialog,Estimate → Parametric survival (duration model)…,
+Panels & microeconometrics,FitInteractiveFE,dialog,Estimate → Interactive fixed effects…,
+Panels & microeconometrics,FitKaplanMeier,dialog,Estimate → Kaplan-Meier survival…,
+Panels & microeconometrics,FitMixedLogit,dialog,Estimate → Mixed logit…,
+Panels & microeconometrics,FitNestedLogit,dialog,Estimate → Nested logit…,
+Panels & microeconometrics,FitPanelMeanGroup,dialog,Estimate → Panel mean group and CCE…,
+Panels & microeconometrics,IIATest,dialog,Estimate → Choice model IIA test (Hausman-McFadden)…,
+Panels & microeconometrics,Margins,dialog,Estimate → Margins…,
+Causal inference & treatment effects,bacon_decomposition,function,pymetrix,yes
+Causal inference & treatment effects,did,function,pymetrix,yes
+Causal inference & treatment effects,event_study,function,pymetrix,yes
+Causal inference & treatment effects,rdd,function,pymetrix,yes
+Causal inference & treatment effects,shift_share,function,pymetrix,yes
+Causal inference & treatment effects,staggered_did,function,pymetrix,yes
+Causal inference & treatment effects,synthetic_control,function,pymetrix,yes
+Causal inference & treatment effects,synthetic_did,function,pymetrix,yes
+Causal inference & treatment effects,treatment_effect,function,pymetrix,yes
+Causal inference & treatment effects,BaconDecompose,dialog,Estimate → Bacon decomposition…,
+Causal inference & treatment effects,DifferenceInDifferences,dialog,Estimate → Difference-in-differences…,
+Causal inference & treatment effects,FitEventStudy,dialog,Estimate → Event study…,
+Causal inference & treatment effects,FitStaggeredDiD,dialog,Estimate → Staggered DiD…,
+Causal inference & treatment effects,FitSyntheticControl,dialog,Estimate → Synthetic control…,
+Causal inference & treatment effects,FitSyntheticDiD,dialog,Estimate → Synthetic DiD…,
+Causal inference & treatment effects,PropensityWeighting,dialog,Estimate → Propensity score weighting…,
+Causal inference & treatment effects,RegressionDiscontinuity,dialog,Estimate → Regression discontinuity…,
+Causal inference & treatment effects,ShiftShareIV,dialog,Estimate → Shift-share IV…,
+"Time series: ARIMA, volatility, state space, local projections",acd,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",ach,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",ADF,class,tests registry (pymetrix),
+"Time series: ARIMA, volatility, state space, local projections",APARCH,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",ARDL,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",arfima,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",ARMA,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",bilinear,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",cointegrating_regression,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",cross_spectrum,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",DFGLS,class,tests registry (pymetrix-arch),
+"Time series: ARIMA, volatility, state space, local projections",diffusion,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",EGARCH,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",ERSPointOptimal,class,tests registry (pymetrix),
+"Time series: ARIMA, volatility, state space, local projections",ExponentialSmoothing,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",FIGARCH,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",GARCH,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",garch_in_mean,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",gph,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",gregory_hansen,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",inar,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",intervention,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",KPSS,class,tests registry (pymetrix),
+"Time series: ARIMA, volatility, state space, local projections",local_whittle,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",LocalProjection,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",MarkovSwitching,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",NgPerron,class,tests registry (pymetrix),
+"Time series: ARIMA, volatility, state space, local projections",nonparametric_autoregression,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",periodogram,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",PerronBreak,class,tests registry (pymetrix),
+"Time series: ARIMA, volatility, state space, local projections",PhillipsPerron,class,tests registry (pymetrix-arch),
+"Time series: ARIMA, volatility, state space, local projections",poisson_autoregression,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",SARIMA,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",semiparametric_garch,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",SmoothTransitionAR,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",spectrum,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",StateSpace,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",STLForecast,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",TARCH,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",terasvirta,function,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",Theta,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",ThresholdAR,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",Transfer,class,pymetrix,
+"Time series: ARIMA, volatility, state space, local projections",TransferFunction,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",UnobservedComponents,class,pymetrix,yes
+"Time series: ARIMA, volatility, state space, local projections",VarianceRatio,class,tests registry (pymetrix-arch),
+"Time series: ARIMA, volatility, state space, local projections",ZivotAndrews,class,tests registry (pymetrix-arch),
+"Time series: ARIMA, volatility, state space, local projections",Correlogram,dialog,Test → Correlogram…,
+"Time series: ARIMA, volatility, state space, local projections",CrossCorrelogram,dialog,Test → Cross-correlogram…,
+"Time series: ARIMA, volatility, state space, local projections",FitARDL,dialog,Estimate → ARDL and bounds test…,
+"Time series: ARIMA, volatility, state space, local projections",FitBilinear,dialog,Estimate → Bilinear model…,
+"Time series: ARIMA, volatility, state space, local projections",FitCointegratingRegression,dialog,Estimate → Cointegrating regression…,
+"Time series: ARIMA, volatility, state space, local projections",FitExponentialSmoothing,dialog,Estimate → Exponential smoothing…,
+"Time series: ARIMA, volatility, state space, local projections",FitLocalProjection,dialog,Estimate → Local projections…,
+"Time series: ARIMA, volatility, state space, local projections",FitMarkovSwitching,dialog,Estimate → Markov switching…,
+"Time series: ARIMA, volatility, state space, local projections",FitSARIMA,dialog,Estimate → Seasonal ARIMA…,
+"Time series: ARIMA, volatility, state space, local projections",FitSmoothTransitionAR,dialog,Estimate → Smooth-transition autoregression…,
+"Time series: ARIMA, volatility, state space, local projections",FitStateSpace,dialog,Estimate → State space model…,
+"Time series: ARIMA, volatility, state space, local projections",FitSTLForecast,dialog,Estimate → STL forecasting…,
+"Time series: ARIMA, volatility, state space, local projections",FitTheta,dialog,Estimate → Theta method…,
+"Time series: ARIMA, volatility, state space, local projections",FitThresholdAR,dialog,Estimate → Threshold autoregression…,
+"Time series: ARIMA, volatility, state space, local projections",FitTransferFunction,dialog,Estimate → Transfer function (intervention model)…,
+"Time series: ARIMA, volatility, state space, local projections",FitUnobservedComponents,dialog,Estimate → Unobserved components…,
+"Time series: ARIMA, volatility, state space, local projections",GregoryHansenTest,dialog,Test → Gregory-Hansen cointegration test…,
+"Time series: ARIMA, volatility, state space, local projections",LongMemory,dialog,Estimate → Long memory…,
+"Time series: ARIMA, volatility, state space, local projections",SelectOrder,dialog,Estimate → ARMA order selection…,
+"Time series: ARIMA, volatility, state space, local projections",SpectralAnalysis,dialog,Test → Spectrum…,
+VARs & structural identification,AB,class,pymetrix,
+VARs & structural identification,Bounds,class,pymetrix,
+VARs & structural identification,Cholesky,class,pymetrix,
+VARs & structural identification,EngleGranger,class,tests registry (pymetrix),
+VARs & structural identification,favar,function,pymetrix,yes
+VARs & structural identification,GeneralisedIRF,class,pymetrix,
+VARs & structural identification,Granger,class,tests registry (pymetrix),
+VARs & structural identification,HeteroskedasticitySVAR,class,pymetrix,
+VARs & structural identification,johansen,function,pymetrix,yes
+VARs & structural identification,LongRun,class,pymetrix,
+VARs & structural identification,MaxShare,class,pymetrix,
+VARs & structural identification,MSVAR,class,pymetrix,yes
+VARs & structural identification,PhillipsOuliaris,class,tests registry (pymetrix),
+VARs & structural identification,Portmanteau,class,tests registry (pymetrix),
+VARs & structural identification,ProxySVAR,class,pymetrix,
+VARs & structural identification,QuantileVAR,class,pymetrix,yes
+VARs & structural identification,Restricted,class,pymetrix,
+VARs & structural identification,SignRestrictions,class,pymetrix,
+VARs & structural identification,threshold_var,function,pymetrix,yes
+VARs & structural identification,VAR,class,pymetrix,yes
+VARs & structural identification,varma,function,pymetrix,yes
+VARs & structural identification,VARNormality,class,tests registry (pymetrix),
+VARs & structural identification,VECM,class,pymetrix,yes
+VARs & structural identification,FitFAVAR,dialog,Estimate → Factor-augmented VAR…,
+VARs & structural identification,FitMSVAR,dialog,Estimate → Markov-switching VAR…,
+VARs & structural identification,FitPanelVAR,dialog,Estimate → Panel VAR…,
+VARs & structural identification,FitQuantileVAR,dialog,Estimate → Quantile VAR…,
+VARs & structural identification,FitThresholdVAR,dialog,Estimate → Threshold VAR…,
+VARs & structural identification,FitVAR,dialog,Estimate → VAR…,
+VARs & structural identification,FitVARMA,dialog,Estimate → VARMA…,
+VARs & structural identification,FitVECM,dialog,Estimate → VECM…,
+VARs & structural identification,GeneralisedImpulseResponses,dialog,Estimate → Generalised impulse responses…,
+VARs & structural identification,HistoricalDecomposition,dialog,Estimate → Historical decomposition…,
+VARs & structural identification,IdentifyStructuralVAR,dialog,Estimate → Structural VAR (A-B)…,
+VARs & structural identification,ImpulseResponse,dialog,Estimate → Impulse responses…,
+VARs & structural identification,Johansen,dialog,Test → Johansen cointegration…,
+VARs & structural identification,ProxySVARCommand,dialog,Estimate → Proxy SVAR…,
+VARs & structural identification,ThresholdLinearityTest,dialog,Test → Threshold VAR linearity (Tsay)…,
+VARs & structural identification,VarianceDecomposition,dialog,Estimate → Variance decomposition…,
+VARs & structural identification,VARLagOrder,dialog,Estimate → VAR lag selection…,
+VARs & structural identification,VECMLagOrder,dialog,Estimate → VECM lag selection…,
+VARs & structural identification,VECMRestrictionTest,dialog,Test → VECM restrictions and stability…,
+Bayesian methods,Bayes,class,pymetrix,yes
+Bayesian methods,BMA,class,pymetrix,yes
+Bayesian methods,BVARSV,class,pymetrix,yes
+Bayesian methods,GLP,class,pymetrix,yes
+Bayesian methods,Minnesota,class,pymetrix,yes
+Bayesian methods,NormalWishart,class,pymetrix,yes
+Bayesian methods,TVPVAR,class,pymetrix,yes
+Bayesian methods,FitBMA,dialog,Estimate → Bayesian model averaging…,
+Bayesian methods,FitBVARSV,dialog,Estimate → BVAR with stochastic volatility…,
+Bayesian methods,FitTVPVAR,dialog,Estimate → TVP-VAR with stochastic volatility…,
+Forecasting & forecast evaluation,backtest,function,pymetrix,
+Forecasting & forecast evaluation,binary_scores,function,pymetrix,yes
+Forecasting & forecast evaluation,combine_forecasts,function,pymetrix,yes
+Forecasting & forecast evaluation,diebold_mariano,function,pymetrix,yes
+Forecasting & forecast evaluation,forecast_accuracy,function,pymetrix,yes
+Forecasting & forecast evaluation,ForecastStore,class,pymetrix,
+Forecasting & forecast evaluation,growth_at_risk,function,pymetrix,yes
+Forecasting & forecast evaluation,model_confidence_set,function,pymetrix,yes
+Forecasting & forecast evaluation,spa,function,pymetrix,yes
+Forecasting & forecast evaluation,AdjustRound,dialog,Forecast → Adjust round…,
+Forecasting & forecast evaluation,BinaryForecastScores,dialog,Forecast → Binary forecast scores…,
+Forecasting & forecast evaluation,CombineForecasts,dialog,Forecast → Combine forecasts…,
+Forecasting & forecast evaluation,CompareBacktests,dialog,Forecast → Compare backtests…,
+Forecasting & forecast evaluation,CompareManyForecasts,dialog,Forecast → Compare many forecasts…,
+Forecasting & forecast evaluation,CompareRounds,dialog,Forecast → Compare rounds…,
+Forecasting & forecast evaluation,ConditionalForecast,dialog,Forecast → Conditional forecast…,
+Forecasting & forecast evaluation,FitGrowthAtRisk,dialog,Estimate → Growth at risk…,
+Forecasting & forecast evaluation,Forecast,dialog,Forecast → Forecast…,
+Forecasting & forecast evaluation,MakeRound,dialog,Forecast → Make round…,
+Forecasting & forecast evaluation,RunBacktest,dialog,Forecast → Backtest…,
+Forecasting & forecast evaluation,SaveRound,dialog,Forecast → Save round…,
+Forecasting & forecast evaluation,SuperiorPredictiveAbility,dialog,Forecast → Superior predictive ability…,
+Nowcasting & mixed frequency,Bridge,class,pymetrix,yes
+Nowcasting & mixed frequency,ComponentBridge,class,pymetrix,yes
+Nowcasting & mixed frequency,DynamicFactor,class,pymetrix,yes
+Nowcasting & mixed frequency,MIDAS,class,pymetrix,yes
+Nowcasting & mixed frequency,MixedFrequencyBVAR,class,pymetrix,yes
+Nowcasting & mixed frequency,nowcast_backtest,function,pymetrix,yes
+Nowcasting & mixed frequency,nowcast_refresh,function,pymetrix,
+Nowcasting & mixed frequency,nowcast_tracking,function,pymetrix,yes
+Nowcasting & mixed frequency,QuantileBridge,class,pymetrix,yes
+Nowcasting & mixed frequency,select_predictors,function,pymetrix,yes
+Nowcasting & mixed frequency,surveillance_heatmap,function,pymetrix,yes
+Nowcasting & mixed frequency,SurveillanceSpec,class,pymetrix,
+Nowcasting & mixed frequency,TargetedPredictors,class,pymetrix,
+Nowcasting & mixed frequency,BacktestNowcasts,dialog,Estimate → Nowcast backtest by release day…,
+Nowcasting & mixed frequency,CombineNowcasts,dialog,Estimate → Combine nowcasts…,
+Nowcasting & mixed frequency,FillEdge,dialog,Estimate → Fill the ragged edge…,
+Nowcasting & mixed frequency,FitBridge,dialog,Estimate → Bridge equation…,
+Nowcasting & mixed frequency,FitComponentBridge,dialog,Estimate → Component bridge (GDPNow style)…,
+Nowcasting & mixed frequency,FitDynamicFactor,dialog,Estimate → Dynamic factor model (nowcasting)…,
+Nowcasting & mixed frequency,FitMIDAS,dialog,Estimate → MIDAS (mixed frequency)…,
+Nowcasting & mixed frequency,FitMixedFrequencyBVAR,dialog,Estimate → Mixed-frequency BVAR…,
+Nowcasting & mixed frequency,FitQuantileBridge,dialog,Estimate → Quantile bridge equation (growth at risk)…,
+Nowcasting & mixed frequency,FitTargetedPredictors,dialog,Estimate → Targeted predictors…,
+Nowcasting & mixed frequency,MakeSurveillanceHeatmap,dialog,Data → Surveillance heatmap…,
+Nowcasting & mixed frequency,NowcastComponents,dialog,Estimate → Component nowcast…,
+Nowcasting & mixed frequency,NowcastQuantiles,dialog,Estimate → Quantile nowcast and growth at risk…,
+Nowcasting & mixed frequency,RaggedEdge,dialog,Estimate → Ragged edge…,
+Nowcasting & mixed frequency,RealignEdge,dialog,Estimate → Realign the ragged edge…,
+Nowcasting & mixed frequency,TrackNowcast,dialog,Estimate → Track a nowcast…,
+DSGE & model solution,FirstOrder,class,pymetrix,yes
+DSGE & model solution,Identification,class,pymetrix,
+DSGE & model solution,LinearModel,class,pymetrix,
+DSGE & model solution,MeasurementMap,class,pymetrix,
+DSGE & model solution,occbin,function,pymetrix,yes
+DSGE & model solution,occbin_filter,function,pymetrix,yes
+DSGE & model solution,parse_regimes,function,pymetrix,
+DSGE & model solution,particle_filter,function,pymetrix,yes
+DSGE & model solution,Posterior,class,pymetrix,
+DSGE & model solution,pymetrix_ha.AR1,class,pymetrix-ha,
+DSGE & model solution,pymetrix_ha.blocks_from_source,function,pymetrix-ha,
+DSGE & model solution,pymetrix_ha.check_blocks,function,pymetrix-ha,
+DSGE & model solution,pymetrix_ha.HAModel,class,pymetrix-ha,
+DSGE & model solution,pymetrix_ha.HAOptions,class,pymetrix-ha,
+DSGE & model solution,pymetrix_ha.het,function,pymetrix-ha,
+DSGE & model solution,pymetrix_ha.simple,function,pymetrix-ha,
+DSGE & model solution,read_iris,function,pymetrix,
+DSGE & model solution,read_mod,function,pymetrix,yes
+DSGE & model solution,Regime,class,pymetrix,
+DSGE & model solution,regime_filter,function,pymetrix,yes
+DSGE & model solution,second_order,function,pymetrix,yes
+DSGE & model solution,stability_mapping,function,pymetrix,yes
+DSGE & model solution,third_order,function,pymetrix,yes
+DSGE & model solution,CheckIdentification,dialog,Model → Identification…,
+DSGE & model solution,DataContributions,dialog,Model → Data contributions…,
+DSGE & model solution,EstimateDSGEVAR,dialog,Model → Estimate DSGE-VAR…,
+DSGE & model solution,EstimateModel,dialog,Model → Estimate model…,
+DSGE & model solution,ForecastModel,dialog,Model → Forecast from estimated model…,
+DSGE & model solution,HeterogeneousAgentModel,dialog,Model → Heterogeneous-agent model…,
+DSGE & model solution,ImportDynare,dialog,Model → Import Dynare file…,
+DSGE & model solution,ImportIris,dialog,Model → Import IRIS file…,
+DSGE & model solution,KalmanFilter,dialog,Model → Kalman filter…,
+DSGE & model solution,LoadTemplate,dialog,Model → Template model…,
+DSGE & model solution,MapStability,dialog,Model → Stability mapping…,
+DSGE & model solution,ModelImpulseResponses,dialog,Model → Impulse responses of a solved model…,
+DSGE & model solution,OccasionallyBinding,dialog,Model → Occasionally binding constraints…,
+DSGE & model solution,OccBinFilterCommand,dialog,Model → OccBin filter…,
+DSGE & model solution,RunMCMC,dialog,Model → Metropolis-Hastings…,
+DSGE & model solution,RunSMC,dialog,Model → Sequential Monte Carlo…,
+DSGE & model solution,ShockDecomposition,dialog,Model → Shock decomposition…,
+DSGE & model solution,SolveRationalExpectations,dialog,Model → Rational expectations…,
+DSGE & model solution,SolveSecondOrder,dialog,Model → Second-order solution…,
+DSGE & model solution,StateSpaceForm,dialog,Model → State-space form…,
+Large models & policy simulation,compare_solutions,function,pymetrix,
+Large models & policy simulation,export_model,function,pymetrix,
+Large models & policy simulation,Fallback,class,pymetrix,
+Large models & policy simulation,GaussSeidel,class,pymetrix,yes
+Large models & policy simulation,Link,class,pymetrix,
+Large models & policy simulation,Model,class,pymetrix,
+Large models & policy simulation,ModelSource,class,pymetrix,
+Large models & policy simulation,ModelSystem,class,pymetrix,
+Large models & policy simulation,Newton,class,pymetrix,yes
+Large models & policy simulation,optimal_control,function,pymetrix,yes
+Large models & policy simulation,optimal_policy,function,pymetrix,yes
+Large models & policy simulation,osr,function,pymetrix,yes
+Large models & policy simulation,PerfectForesight,class,pymetrix,yes
+Large models & policy simulation,read_eviews_sspace,function,pymetrix,
+Large models & policy simulation,read_eviews_xml,function,pymetrix,
+Large models & policy simulation,Scenario,class,pymetrix,
+Large models & policy simulation,scenarios,function,pymetrix,
+Large models & policy simulation,sweep,function,pymetrix,
+Large models & policy simulation,AddFactors,dialog,Model → Add factors…,
+Large models & policy simulation,Calibrate,dialog,Model → Calibrate model…,
+Large models & policy simulation,CheckModel,dialog,Model → Check model…,
+Large models & policy simulation,CompareScenarios,dialog,Model → Compare scenarios…,
+Large models & policy simulation,DefineEquation,dialog,Model → Define equation…,
+Large models & policy simulation,DefineModel,dialog,Model → Model editor…,
+Large models & policy simulation,ExportModel,dialog,Model → Export model…,
+Large models & policy simulation,ImportEViewsStateSpace,dialog,Model → Import EViews state-space object…,
+Large models & policy simulation,ImportFRBUS,dialog,Model → Import FRB → US XML file…,
+Large models & policy simulation,OptimalControlCommand,dialog,Model → Optimal control…,
+Large models & policy simulation,OptimalSimpleRule,dialog,Model → Optimal simple rule…,
+Large models & policy simulation,ParameterSweep,dialog,Model → Parameter sweep…,
+Large models & policy simulation,SolveModel,dialog,Model → Solve model…,
+Large models & policy simulation,SolveOptimalPolicy,dialog,Model → Optimal policy…,
+Machine learning,Bagging,class,pymetrix,yes
+Machine learning,causal_forest,function,pymetrix,yes
+Machine learning,conformal,function,pymetrix,yes
+Machine learning,dml_sensitivity,function,pymetrix,yes
+Machine learning,double_ml,function,pymetrix,yes
+Machine learning,ElasticNet,class,pymetrix,yes
+Machine learning,FactorModel,class,pymetrix,yes
+Machine learning,GradientBoosting,class,pymetrix,yes
+Machine learning,kmeans,function,pymetrix,yes
+Machine learning,kmeans_k,function,pymetrix,
+Machine learning,Lasso,class,pymetrix,yes
+Machine learning,LightGBM,class,pymetrix,yes
+Machine learning,NearestNeighbours,class,pymetrix,yes
+Machine learning,NeuralNetwork,class,pymetrix,yes
+Machine learning,PCA,class,pymetrix,yes
+Machine learning,RandomForest,class,pymetrix,yes
+Machine learning,Ridge,class,pymetrix,yes
+Machine learning,shap_values,function,pymetrix,yes
+Machine learning,XGBoost,class,pymetrix,yes
+Machine learning,ChooseKMeansClusters,dialog,Estimate → Number of clusters (k-means)…,
+Machine learning,ConformalForecast,dialog,Estimate → Conformal intervals…,
+Machine learning,DoubleMachineLearning,dialog,Estimate → Double machine learning…,
+Machine learning,DoubleMLSensitivityAnalysis,dialog,Estimate → Double ML sensitivity analysis…,
+Machine learning,ExplainLearner,dialog,Estimate → SHAP values…,
+Machine learning,FitCausalForest,dialog,Estimate → Causal forest…,
+Machine learning,FitFactorModel,dialog,Estimate → Factor analysis…,
+Machine learning,FitKMeans,dialog,Estimate → K-means clusters…,
+Machine learning,FitPCA,dialog,Estimate → Principal components…,
+Finance (plugin),pymetrix_finance.abnormal_returns,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.backtest_strategy,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.black_litterman,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.bond_measures,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.cds_curve,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.compare_copulas,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.copula,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.dcc_copula,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.dynamic_nelson_siegel,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.factor_model,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.har,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.heston_price,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.implied_volatility,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.merton,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.merton_point,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.mgarch,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.optimize_portfolio,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.option_price,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.performance,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.realized_measures,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.returns,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.risk_contributions,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.risk_parity_weights,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.tv_copula,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.value_at_risk,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.vine_copula,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.vol_surface,function,pymetrix-finance,
+Finance (plugin),pymetrix_finance.yield_curve,function,pymetrix-finance,
+Finance (plugin),BacktestStrategy,dialog,Finance → Strategy backtest…,
+Finance (plugin),BlackLitterman,dialog,Finance → Black-Litterman…,
+Finance (plugin),BondMeasures,dialog,Finance → Bond measures…,
+Finance (plugin),BootstrapCDS,dialog,Finance → CDS curve…,
+Finance (plugin),CompareCopulas,dialog,Finance → Compare copula families…,
+Finance (plugin),CopulaPortfolioVaR,dialog,Finance → Copula portfolio VaR…,
+Finance (plugin),DecomposeRisk,dialog,Finance → Risk contributions…,
+Finance (plugin),FactorRegression,dialog,Finance → Factor model…,
+Finance (plugin),FitCopula,dialog,Finance → Copula…,
+Finance (plugin),FitDCCCopula,dialog,Finance → DCC copula…,
+Finance (plugin),FitDynamicNelsonSiegel,dialog,Finance → Dynamic Nelson-Siegel…,
+Finance (plugin),FitHAR,dialog,Finance → HAR model…,
+Finance (plugin),FitMGARCH,dialog,Finance → Multivariate GARCH…,
+Finance (plugin),FitTVCopula,dialog,Finance → Time-varying copula…,
+Finance (plugin),FitVineCopula,dialog,Finance → Vine copula…,
+Finance (plugin),FitVolSurface,dialog,Finance → Volatility surface…,
+Finance (plugin),FitYieldCurve,dialog,Finance → Yield curve…,
+Finance (plugin),HestonOptionPrice,dialog,Finance → Heston option price…,
+Finance (plugin),ImpliedVolatility,dialog,Finance → Implied volatility…,
+Finance (plugin),MeasurePerformance,dialog,Finance → Performance…,
+Finance (plugin),MertonDistance,dialog,Finance → Merton distance to default…,
+Finance (plugin),MertonPoint,dialog,Finance → Merton at a point…,
+Finance (plugin),OptimizePortfolio,dialog,Finance → Portfolio…,
+Finance (plugin),PriceOption,dialog,Finance → Option price…,
+Finance (plugin),RealizedVolatility,dialog,Finance → Realised volatility…,
+Finance (plugin),Returns,dialog,Finance → Returns…,
+Finance (plugin),StudyEvents,dialog,Finance → Event study of returns…,
+Finance (plugin),ValueAtRisk,dialog,Finance → Value at risk…,
+"Reporting, reproducibility & translation",coefficient_figure,function,pymetrix,
+"Reporting, reproducibility & translation",figure_of,function,pymetrix,
+"Reporting, reproducibility & translation",heatmap_figure,function,pymetrix,
+"Reporting, reproducibility & translation",house_style,function,pymetrix,
+"Reporting, reproducibility & translation",load_result,function,pymetrix,
+"Reporting, reproducibility & translation",pymetrix_eviews.compare_estimates,function,pymetrix-eviews,
+"Reporting, reproducibility & translation",pymetrix_eviews.export_program,function,pymetrix-eviews,
+"Reporting, reproducibility & translation",pymetrix_eviews.save_export_program,function,pymetrix-eviews,
+"Reporting, reproducibility & translation",pymetrix_eviews.translate_program,function,pymetrix-eviews,
+"Reporting, reproducibility & translation",pymetrix_labbook.brief,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.commit_brief,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.current_brief,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.current_plan,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.fingerprint,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.lab_book,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.lock_plan,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.note,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.objective,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.observe,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.reveal_brief,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.skip_brief,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.specification_curve,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.tried,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.verify,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_r.parse_r,function,pymetrix-r,
+"Reporting, reproducibility & translation",pymetrix_r.translate_r,function,pymetrix-r,
+"Reporting, reproducibility & translation",Report,class,pymetrix,
+"Reporting, reproducibility & translation",report_templates,function,pymetrix,
+"Reporting, reproducibility & translation",save_result,function,pymetrix,
+"Reporting, reproducibility & translation",set_house_style,function,pymetrix,
+"Reporting, reproducibility & translation",surface_figure,function,pymetrix,
+"Reporting, reproducibility & translation",ExportReport,dialog,File → Export report…,
+"Reporting, reproducibility & translation",OpenResult,dialog,File → Open result…,
+"Reporting, reproducibility & translation",TranslateEViewsProgram,dialog,File → Translate EViews program…,

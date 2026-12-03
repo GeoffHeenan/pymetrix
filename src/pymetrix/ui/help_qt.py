@@ -28,7 +28,9 @@ def _open_external(url: str) -> None:
 
 def help_view(parent: Any = None) -> Any:
     """A page viewer with Back and Contents buttons. ``view.go(link)`` shows a help link;
-    ``view.show_markdown(text)`` shows generated text (such as a dialog's context help)."""
+    ``view.show_markdown(text)`` shows generated text (such as a dialog's context help). ``view.actions`` maps a link's
+    kind to what the app does for it instead (``pymetrix:walkthrough/<page>`` opens the Guide on a task page): the
+    action is given the link's key and returns True when it did it; else the link's page is shown."""
     Qt = _qt()
     view = Qt.QWidget(parent)
     layout = Qt.QVBoxLayout(view)
@@ -44,6 +46,7 @@ def help_view(parent: Any = None) -> Any:
     text.setOpenLinks(False)
     layout.addWidget(text, 1)
     history: list[tuple[str, str]] = []  # (link or "", markdown)
+    actions: dict[str, Any] = {}  # a link's kind -> what the app does for it (returns True when done)
     on_change: list[Any] = []  # callbacks after a page is shown
 
     def render(markdown: str) -> None:
@@ -61,6 +64,9 @@ def help_view(parent: Any = None) -> Any:
         if not url.startswith(hp.SCHEME):
             _open_external(url)
             return
+        kind, _, key = url.removeprefix(hp.SCHEME).partition("/")
+        if kind in actions and actions[kind](key):
+            return
         try:
             markdown = hp.page_for_link(url)
         except KeyError as exc:
@@ -77,6 +83,7 @@ def help_view(parent: Any = None) -> Any:
     home.clicked.connect(lambda: go(hp.link("home")))
     view.go, view.show_markdown, view.back, view.text, view.history, view.on_change = go, show_markdown, go_back, text, history, on_change
     view.current = lambda: history[-1][0] if history else ""
+    view.actions = actions
     return view
 
 

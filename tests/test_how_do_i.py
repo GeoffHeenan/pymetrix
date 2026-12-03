@@ -892,241 +892,38 @@ def test_nowcast_gdp(ran):
     assert (p.iloc[0], p.iloc[-1], str(track.path.index[-1])) == (3.40, 6.17, "2024-12-31") and "from 3.40 to 6.17 by 31 December" in text
     assert track.by_group().round(2).to_dict() == {"gc": 1.89, "gi": 0.12, "gg": 0.75} and track.discrepancy < 1e-10
     assert "consumption +1.89, investment +0.12, government +0.75" in text
+    # the news flow: each week's bars add up to its step; the totals, the largest move, the views
+    flow = s["flow"]
+    p, days = flow.path["nowcast"], flow.path.index.astype(str)
+    assert (round(p.iloc[0], 2), round(p.iloc[-1], 2), days[0], days[-1]) == (5.35, 3.69, "2025-01-06", "2025-04-28")
+    assert "from 5.35 on 6 January to 3.69 on 28 April (-1.66)" in text and round(p.iloc[-1] - p.iloc[0], 2) == -1.66
+    totals = flow.contributions().sum().round(2).to_dict()
+    assert totals == {"pmi": -1.33, "gr": 0.64, "gip": -1.31, "gemp": 0.21, "gy": 0.13}
+    assert "the PMI -1.33, industrial production -1.31, retail sales +0.64, employment +0.21 and GDP's own figure for 2024Q4 +0.13" in text
+    assert "5.35 to 3.69: pmi -1.33, gip -1.31, gr +0.64, gemp +0.21, gy +0.13" in text
+    bars = [layer.y for layer in flow.plot_news_flow().panels[0].layers if type(layer).__name__ == "Bars"]
+    np.testing.assert_allclose(pd.concat(bars, axis=1).iloc[1:].sum(axis=1).to_numpy(float), flow.path["change"].iloc[1:].to_numpy(float),
+                               rtol=0, atol=1e-10)
+    table = flow.contributions_table().to_frame()
+    assert table.loc["2025-03-03", "moved most"] == "pmi" and table["change"].iloc[1:-1].abs().idxmax() == "2025-03-03"
+    pmi = flow.news[(flow.news["series"] == "pmi") & (flow.news["period"].astype(str) == "2025-02")].iloc[0]
+    assert (round(pmi["news"], 2), round(pmi["weight"], 2), round(pmi["impact"], 2)) == (-4.28, 0.52, -2.24)
+    assert "4.28 points below what the model expected, with a weight of 0.52, it took 2.24 off" in text
+    assert round(p.loc["2025-02-17"], 2) == 8.45 and "The nowcast of 17 February, 8.45, is not the 8.19 above" in text
+    assert set(flow.contributions(by="kind").columns) == {"news"}  # parameters estimated once: all news
+    assert {"News flow", "Waterfall", "Contributions table"} <= {t for t, _ in sections(flow)}
 
 
 # -- the steps in the app: the dialogs' commands, with the fields as the page names them ------------------------------
 
-# Each step: the command, the page's "Label: value" for each field (labels as the dialog shows them; True for a box the
-# page says is ticked), and the fields of its settings sub-form (Test settings, Method settings, Newton's) the same way.
-# "{folder}" is the folder of the page's files. A step "@name" is not a dialog: RAW[name] does it, as the page says.
-EXAMPLE = ("LoadExample", {"Example dataset": "sample_macro", "Save as": "data"}, {})
-SENSITIVITY = {"Base specification": "var", "Variable or coefficient": "gap", "Shock": "rate", "Lags to compare": "1, 2, 3, 4, bic",
-               "Samples": ":; 2005Q1:; :2019Q4", "Cholesky orderings": "gap, infl, rate; rate, gap, infl"}
-GROWTH = [("DeriveSeries", {"Data": "data", "New series name": "dly", "Formula": "100*dlog(y)"}, {}),
-          ("DeriveSeries", {"Data": "data", "New series name": "dli", "Formula": "100*dlog(i)"}, {})]
-ECM = ("FitEquation", {"Formula": "dlog(c) ~ dlog(y) + log(c)[-1] + log(y)[-1]", "Save as": "ecm"}, {})
-STEPS = {
-    "estimate-and-test-an-equation": [
-        EXAMPLE,
-        ("FitEquation", {"Formula": "dlog(c) ~ dlog(y) + dlog(c)[-1]", "Method": "OLS", "Save as": "fit"}, {}),
-        ("RunTest", {"Object to test": "fit", "Test": "breusch_godfrey", "Save as": "bg"}, {"Lags": "4"}),
-        ("FitEquation", {"Formula": "dlog(c) ~ dlog(y) + log(c)[-1] + log(y)[-1]", "Save as": "ecm"}, {}),
-        ("FitEquation", {"Formula": "dlog(c) ~ dlog(y) + log(c)[-1] + log(y)[-1]", "Standard errors": "White (HC1)",
-                         "Save as": "ecm_white"}, {}),
-    ],
-    "load-data-with-browse-series": [
-        ("LoadFromConnector", {"Data service": "fred", "Series codes": "GDPC1", "Save as": "gdp"}, {}),
-        ("LoadFromConnector", {"Data service": "worldbank", "Series codes": "NY.GDP.MKTP.CD",
-                               "Other parameters": "country=WSM;TON", "Save as": "wb"}, {}),
-    ],
-    "estimate-a-var": [
-        EXAMPLE, *GROWTH,
-        ("FitVAR", {"Series": "dly, dli", "Lags": "bic", "Deterministic terms": "Constant", "Save as": "var"}, {}),
-        ("ImpulseResponse", {"Estimated VAR": "var", "Horizon": "12", "Identification": "Cholesky", "Save as": "irf"}, {}),
-        ("Forecast", {"Estimated model": "var", "Forecast start": "2025Q1", "Forecast end": "2026Q4", "Save as": "fc"}, {}),
-    ],
-    "bring-in-an-iris-or-dynare-model": [
-        ("ImportIris", {"IRIS file": "{folder}/nk.model", "Parameters": "phi=1.5", "Save as": "nk"}, {}),
-        ("SolveRationalExpectations", {"Equations": "nk", "Save as": "sol"}, {}),
-        ("ImportDynare", {"Dynare file": "{folder}/nk.mod", "Save as": "mod"}, {}),
-        ("SolveRationalExpectations", {"Equations": "mod", "Save as": "dyn"}, {}),
-    ],
-    "run-a-forecast-round": [
-        EXAMPLE, *GROWTH,
-        ("FitVAR", {"Series": "dly, dli", "Lags": "1", "Save as": "var"}, {}),
-        ("Forecast", {"Estimated model": "var", "Forecast start": "2025Q1", "Forecast end": "2026Q4", "Save as": "fc"}, {}),
-        ("MakeRound", {"Forecast or solution": "fc", "Round name": "2025Q1 baseline",
-                       "Notes": "VAR(1) in output and investment growth", "Save as": "baseline"}, {}),
-        ("AdjustRound", {"Round": "baseline", "Variable": "dly", "Changes by period": "2025Q1=-0.3, 2025Q2=-0.1",
-                         "Reason": "a strike in January", "Adjust by": "Add to the path"}, {}),
-        ("ConditionalForecast", {"Estimated VAR": "var", "Forecast start": "2025Q1", "Forecast end": "2026Q4",
-                                 "Conditions": "dli[2025Q1:2025Q4]=-2", "Save as": "weak"}, {}),
-        ("MakeRound", {"Forecast or solution": "weak", "Round name": "2025Q1 weak investment", "Save as": "scenario"}, {}),
-        ("SaveRound", {"Round": "baseline", "Store folder": "forecasts"}, {}),
-        ("SaveRound", {"Round": "scenario", "Store folder": "forecasts"}, {}),
-        ("CompareRounds", {"Earlier round": "2025Q1 baseline", "Later round": "2025Q1 weak investment",
-                           "Store folder": "forecasts", "Save as": "revisions"}, {}),
-        ("ExportReport", {"Results": "baseline, scenario", "Write to": "round.html", "Report title": "Forecast round 2025Q1",
-                          "Views": "forecast_round"}, {}),
-    ],
-    "save-and-share-a-project": [EXAMPLE, ECM, ("@typed", {}, {})],
-    "cointegration-in-a-short-sample": [
-        EXAMPLE,
-        ("ConvertFrequency", {"Data": "data", "New frequency": "Annual", "Save as": "annual",
-                              "Combine periods by": "By measure (each series' metadata)"}, {}),
-        ("DeriveSeries", {"Data": "annual", "New series name": "lc", "Formula": "log(c)"}, {}),
-        ("DeriveSeries", {"Data": "annual", "New series name": "ly", "Formula": "log(y)"}, {}),
-        ("RunTest", {"Object to test": "annual", "Test": "adf", "Save as": "adf_ly"},
-         {"Series": "ly", "Deterministic terms": "Constant and trend", "Critical values": "Simulated for this sample",
-          "Maximum lags": "1"}),
-        ("RunTest", {"Object to test": "annual", "Test": "engle_granger", "Save as": "eg"},
-         {"Series": "lc, ly", "Deterministic terms": "Constant and trend", "Critical values": "Simulated for this sample",
-          "Maximum lags": "1"}),
-        ("RunTest", {"Object to test": "annual", "Test": "engle_granger", "Save as": "eg_mackinnon"},
-         {"Series": "lc, ly", "Deterministic terms": "Constant and trend", "Critical values": "MacKinnon (asymptotic)",
-          "Maximum lags": "1"}),
-    ],
-    "seasonally-adjust-a-series": [
-        ("LoadData", {"Data file": "{folder}/sales.csv", "Time column": "quarter", "Frequency": "Quarterly", "Save as": "data"}, {}),
-        ("SeasonalAdjust", {"Series": "sales", "Data": "data", "Method": "STL", "Keep up to date": True}, {"Seasonal": "7", "Robust": True}),
-    ],
-    "bring-in-an-eviews-model": [
-        EXAMPLE,
-        ("DeriveSeries", {"Data": "data", "New series name": "cons", "Formula": "c"}, {}),
-        ("DeriveSeries", {"Data": "data", "New series name": "inv", "Formula": "i"}, {}),
-        ("@model_editor", {}, {}),
-        ("CheckModel", {"Equations": "macro", "Data": "data", "Start": "2020Q1", "End": "2024Q4"}, {}),
-        ("SolveModel", {"Equations": "macro", "Start": "2020Q1", "End": "2024Q4", "Save as": "base"}, {}),
-        ("SolveModel", {"Equations": "macro", "Start": "2020Q1", "End": "2024Q4", "Add": "g=5", "Save as": "more_g"}, {}),
-    ],
-    "make-a-report": [EXAMPLE, ECM, ("@outline", {}, {})],
-    "check-a-forecasts-record": [
-        EXAMPLE, *GROWTH,
-        ("FitVAR", {"Series": "dly, dli", "Lags": "1", "Save as": "var"}, {}),
-        ("FitEquation", {"Formula": "dly ~ dly[-1]", "Save as": "ar"}, {}),
-        ("RunBacktest", {"Estimated model": "var", "Start": "2015Q1", "End": "2022Q4", "Longest horizon": "4",
-                         "Save as": "bt_var"}, {}),
-        ("RunBacktest", {"Estimated model": "ar", "Start": "2015Q1", "End": "2022Q4", "Longest horizon": "4",
-                         "Save as": "bt_ar"}, {}),
-        ("CompareBacktests", {"First backtest": "bt_var", "Second backtest": "bt_ar", "Variable forecast": "dly",
-                              "Horizon": "1", "Test": "Diebold-Mariano", "Loss": "Squared", "Save as": "dm"}, {}),
-    ],
-    "solve-a-large-backward-looking-model": [
-        ("@first_block", {}, {}),
-        ("CheckModel", {"Equations": "model", "Data": "data", "Start": "2001Q1", "End": "2010Q4"}, {}),
-        ("SolveModel", {"Equations": "model", "Start": "2001Q1", "End": "2010Q4", "Solver": "Newton", "Save as": "solution",
-                        "Ordering": "Blocks", "Fallback": True}, {"Convergence": "Step", "Refresh": "Period"}),
-    ],
-    "reconcile-components-to-a-total": [
-        ("LoadData", {"Data file": "{folder}/quarterly.csv", "Time column": "quarter", "Frequency": "Quarterly", "Save as": "q"}, {}),
-        ("LoadData", {"Data file": "{folder}/annual.csv", "Time column": "year", "Frequency": "Annual", "Save as": "annual"}, {}),
-        ("Reconcile", {"Components": "cons, inv, gov", "Total (high frequency)": "gdp", "High-frequency data": "q",
-                       "Low-frequency totals": "annual", "Components held fixed": "gov", "Method": "Denton (proportional)",
-                       "Conversion": "Sum (flows)", "Save as": "rec"}, {}),
-    ],
-    "nowcast-gdp": [
-        ("LoadExample", {"Example dataset": "sample_macro", "Save as": "data"}, {}),
-        ("LoadExample", {"Example dataset": "sample_monthly", "Save as": "monthly"}, {}),
-        ("DeriveSeries", {"Data": "data", "New series name": "gy", "Formula": "400*dlog(y)"}, {}),
-        ("DeriveSeries", {"Data": "monthly", "New series name": "gr", "Formula": "1200*dlog(retail)"}, {}),
-        ("DeriveSeries", {"Data": "monthly", "New series name": "gip", "Formula": "1200*dlog(ip)"}, {}),
-        ("DeriveSeries", {"Data": "monthly", "New series name": "gemp", "Formula": "1200*dlog(emp)"}, {}),
-        ("DataAsOf", {"On the day": "2025-02-15", "Data": "monthly", "Save as": "feb"}, {}),
-        ("FitDynamicFactor", {"Monthly series": "gr, gip, gemp, pmi", "Monthly data": "feb", "Quarterly series": "gy",
-                              "Quarterly data": "data", "Save as": "dfm",
-                              "Factor blocks": "Global: gr, gip, gemp, pmi, gy; Real: gr, gip, gemp, gy; Soft: pmi"}, {}),
-        ("DataAsOf", {"On the day": "2025-04-15", "Data": "monthly", "Save as": "apr"}, {}),
-        ("@news", {}, {}),
-    ],
-    "translate-an-eviews-program": [
-        ("TranslateEViewsProgram", {"Program": "{folder}/consumption.prg", "Workfile data": "{folder}/macro.csv",
-                                    "Date column": "obs", "Frequency": "Quarterly"}, {}),
-        ("@run_as_steps", {}, {}),
-    ],
-    "estimate-the-effect-of-a-policy-change": [
-        EXAMPLE,
-        ("GenerateSeries", {"Data": "data", "New series name": "infl",
-                            "Formula": '2 + 0.6*step("2021Q1") + 2*temporary("2021Q1", decay=0.85) + 0.25*normrnd(seed=1)'}, {}),
-        ("FitEquation", {"Formula": "infl ~ 1", "Save as": "eq"}, {}),
-        ("SaturateIndicators", {"Equation": "eq", "Step indicators (breaks)": True, "Target size (t-test level)": "0.01",
-                                "Save as": "sat"}, {}),
-        ("FitTransferFunction", {"Series": "infl", "Inputs (interventions or series)": 'step("2021Q1"), pulse("2021Q1")',
-                                 "Inputs whose effect decays": 'pulse("2021Q1")', "Disturbance order (p, d, q)": "1, 0, 0",
-                                 "Save as": "tf"}, {}),
-        ("Forecast", {"Estimated model": "tf", "Forecast start": "2025Q1", "Forecast end": "2026Q4", "Save as": "fc"}, {}),
-    ],
-    "make-a-surveillance-heatmap": [
-        ("LoadExample", {"Example dataset": "sample_macro", "Save as": "data"}, {}),
-        ("LoadExample", {"Example dataset": "sample_monthly", "Save as": "monthly"}, {}),
-        ("DeriveSeries", {"Data": "data", "New series name": "gy", "Formula": "400*dlog(y)"}, {}),
-        ("DeriveSeries", {"Data": "monthly", "New series name": "gr", "Formula": "1200*dlog(retail)"}, {}),
-        ("DeriveSeries", {"Data": "monthly", "New series name": "gip", "Formula": "1200*dlog(ip)"}, {}),
-        ("DeriveSeries", {"Data": "monthly", "New series name": "gemp", "Formula": "1200*dlog(emp)"}, {}),
-        ("ChooseKMeansClusters", {"Series": "gip, gr, gemp, pmi", "Data": "monthly", "Most clusters": "6", "Save as": "choice"}, {}),
-        ("FitKMeans", {"Series": "gip, gr, gemp, pmi", "Data": "monthly", "Number of clusters": "3", "Save as": "regimes"}, {}),
-        ("MakeSurveillanceHeatmap", {"Indicators": "gip, gr, gy, gemp, pmi", "Data": "monthly", "Data of another frequency": "data",
-                                     "Colour by": "Percentile rank (0 to 100)", "Window (periods)": "60",
-                                     "Higher is better for": "gip, gr, gy, gemp, pmi",
-                                     "Groups of indicators": "activity: gip gr gy; labour: gemp; surveys: pmi",
-                                     "Order of rows": "By clustering", "Show the last (periods)": "36",
-                                     "K-means clusters as a band": "regimes", "Save as": "heatmap"}, {}),
-    ],
-    "check-whether-a-result-survives": [
-        EXAMPLE,
-        ("GenerateSeries", {"Data": "data", "New series name": "er", "Formula": "0.5*normrnd(seed=1)"}, {}),
-        ("GenerateSeries", {"Data": "data", "New series name": "ey", "Formula": "0.5*normrnd(seed=2)"}, {}),
-        ("GenerateSeries", {"Data": "data", "New series name": "ep", "Formula": "0.3*normrnd(seed=3)"}, {}),
-        ("GenerateSeries", {"Data": "data", "New series name": "gap", "Formula": "ey + 0.7*ey[-1] + 0.4*ey[-2] - 0.6*er[-1] - 0.8*er[-2] - 0.5*er[-3] - 0.2*er[-4]"}, {}),
-        ("GenerateSeries", {"Data": "data", "New series name": "infl", "Formula": "2 + ep + 0.5*ep[-1] + 0.2*gap[-1]"}, {}),
-        ("GenerateSeries", {"Data": "data", "New series name": "rate", "Formula": "2 + 1.5*(infl - 2) + 0.5*gap + er"}, {}),
-        ("FitVAR", {"Series": "gap, infl, rate", "Lags": "bic", "Save as": "var"}, {}),
-        ("SpecificationSensitivity", {**SENSITIVITY, "Quantity compared": "Response at a horizon", "Horizon": "2",
-                                      "Bootstrap draws": "200", "Save as": "grid"}, {}),
-        ("SpecificationSensitivity", {**SENSITIVITY, "Quantity compared": "Response path", "Horizon": "12", "Save as": "paths"}, {}),
-    ],
-}
+# Each page's steps (pymetrix.howto.steps.STEPS, which the walkthroughs are made from too): the command, the page's
+# "Label: value" for each field (labels as the dialog shows them; True for a box the page says is ticked), and the
+# fields of its settings sub-form (Test settings, Method settings, Newton's) the same way. "{folder}" is the folder of
+# the page's files. A step "@name" is not a dialog: steps.RAW[name] does it, as the page says.
+from pymetrix.howto.steps import DEFAULTS, STEPS, field_values, run_raw  # noqa: E402
+
 # what the pages say is under Advanced settings (Newton's Convergence and Refresh are, in the Solver settings section)
 ADVANCED = {"Maximum lags", "Other parameters", "Ordering", "Fallback", "Convergence", "Refresh", "Bootstrap draws"}
-DEFAULTS = {("Save as", "dyn")}  # what a page leaves at its default, so does not name
-
-
-def _typed(session, code, folder):  # View → Immediate: the line typed
-    session.run_code("speed = -float(ecm.params['log(c[-1])'])")
-
-
-def _model_editor(session, code, folder):  # Model → Model editor…, Syntax: EViews, Name: macro, the text, Apply
-    from pymetrix.commands import COMMANDS
-
-    define = next(i.cls for i in COMMANDS.values() if i.cls.__name__ == "DefineModel")
-    session.run(define(text=(folder / "macro.txt").read_text(encoding="utf-8"), syntax="eviews", name="macro"))
-
-
-def _outline(session, code, folder):  # Add to report, the Report panel's Heading…, Text…, a caption; Export…
-    from pymetrix.commands import ExportReport
-
-    session.add_to_report("ecm")
-    session.add_to_report("ecm", "Diagnostics", caption="Tests of the residuals")
-    session.add_report_heading("The consumption function")
-    session.move_report_item(2, 0)  # Up, twice: the heading first
-    session.add_report_text("Consumption returns to its long-run ratio to output.")
-    session.run(ExportReport.from_outline(session, path="consumption.html", title="Consumption", author="Forecasting team"))
-
-
-def _first_block(session, code, folder):  # File → New script, the first block, ▶ Run
-    session.run_code(_code(PAGES["solve-a-large-backward-looking-model"].text)[0], "editor")
-
-
-def _news(session, code, folder):  # View → Immediate: the two lines typed
-    session.run_code("april = dfm.update(data, apr)")
-    session.run_code('news = april.news(dfm, "gy")')
-
-
-def _run_as_steps(session, code, folder):  # the EViews translation panel's Run as steps
-    from pymetrix_eviews.app import translations
-
-    (cmd, translation), = translations(session)
-    translation.run(session)
-
-
-RAW = {"@typed": _typed, "@model_editor": _model_editor, "@outline": _outline, "@first_block": _first_block,
-       "@run_as_steps": _run_as_steps, "@news": _news}
-
-
-def _value(spec, shown):
-    """A field's value from what the dialog shows: a fixed choice by its words, a number field's number, a ticked box,
-    else the text typed."""
-    if shown is True:
-        assert spec.kind == "checkbox", spec.label
-        return True
-    if spec.choices:
-        found = [c for c in spec.choices if spec.display(c) == shown]
-        assert found, (spec.label, shown, [spec.display(c) for c in spec.choices])
-        return found[0]
-    if spec.kind == "number":
-        return float(shown) if "." in shown else int(shown)
-    return shown
-
-
 def _said(label: str, shown, text: str) -> None:
     """The page names the field as the dialog shows it: "Label: value", or "Label ticked"."""
     if shown is True:
@@ -1137,28 +934,26 @@ def _said(label: str, shown, text: str) -> None:
 
 
 def _command(cls, fields: dict, sub: dict, session, folder: Path, text: str):
+    """The step's command, built as the walkthroughs build it, after checking that each field is the dialog's, under
+    Advanced settings where the page says, and named on the page as the dialog shows it."""
     from pymetrix.forms import form_spec
     from pymetrix.plugins import registry
 
     specs = {s.label: s for s in form_spec(cls)}
-    values = {}
     for label, shown in fields.items():
         assert label in specs, (cls.__name__, label, sorted(specs))
         assert specs[label].advanced == (label in ADVANCED), (cls.__name__, label)
         _said(label, shown, text)
-        values[specs[label].name] = _value(specs[label], shown.format(folder=folder) if isinstance(shown, str) else shown)
+    values = field_values(cls, fields, sub, folder)
     if sub:  # the settings sub-form of the choice made (the test, the method, the solver)
         options = next(s for s in specs.values() if s.kind == "options")
-        chosen = values.get(options.depends_on, next(s for s in specs.values() if s.name == options.depends_on).default)
-        owner = registry(options.source or "tests").get(chosen).obj
+        owner = registry(options.source or "tests").get(values.get(options.depends_on) or next(
+            s for s in specs.values() if s.name == options.depends_on).default).obj
         subspecs = {s.label: s for s in form_spec(owner)}
-        parts = []
         for label, shown in sub.items():
             assert label in subspecs, (owner.__name__, label, sorted(subspecs))
             assert subspecs[label].advanced == (label in ADVANCED), (owner.__name__, label)
             _said(label, shown, text)
-            parts.append(f"{subspecs[label].name}={_value(subspecs[label], shown)!r}")
-        values[options.name] = ", ".join(parts)
     return cls(**values)
 
 
@@ -1224,7 +1019,7 @@ def test_the_steps_in_the_app_give_the_codes_results(stem, ran, tmp_path):
             warnings.simplefilter("ignore", FutureWarning)
             for name, fields, sub in STEPS[stem]:
                 if name.startswith("@"):
-                    RAW[name](session, code, tmp_path)
+                    run_raw(name, session, tmp_path)
                 else:
                     session.run(_command(by_name[name], fields, sub, session, tmp_path, text))
             unmatched = set()

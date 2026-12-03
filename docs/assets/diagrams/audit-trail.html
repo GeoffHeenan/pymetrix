@@ -1,0 +1,129 @@
+<!-- The audit trail: a number in a report traced back to its result, the step that made it and the data, with the two
+     kinds of actor (a person, an AI agent) running the same recorded command. Hand-written; shown on why.md and
+     how-it-works.md (scripts/build_docs_site.py puts it in place of their "diagram: audit-trail" mark). Colours come from
+     the site's CSS (docs/assets/extra.css: .pmx-svg), so it follows the light and dark schemes; the tall version is the
+     phone's. Its numbers are the example's (tests/test_docs_site.py checks them against the real result). -->
+<figure class="pmx-diagram pmx-diagram--svg">
+<svg class="pmx-svg pmx-svg--wide" viewBox="0 0 760 370" role="img" aria-labelledby="pmx-at-w-title" xmlns="http://www.w3.org/2000/svg">
+<title id="pmx-at-w-title">Tracing a number back. The coefficient 1.0446 in a report comes from the result fit, a FittedEquation estimated by OLS on 2000Q3 to 2024Q4, 98 observations. The result was made by a recorded step, fit = Equation('dlog(c) ~ dlog(y) + dlog(c)[-1]').fit(data, method=OLS()), which is replayed when the project opens. The step read the data: sample_macro, data fingerprint 7e0cd195821d0c8f, with release dates where the source gives them. An analyst, through a dialog, script or notebook, and an AI agent, through the MCP tools or the assistant plugin, both run that same recorded command: same history, same script, same replay, and the lab book plugin notes who acted.</title>
+<defs><marker id="pmx-at-w-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="pmx-svg__head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<rect class="pmx-svg__box pmx-svg__box--accent" x="1" y="40" width="158" height="150" rx="8"/>
+<rect class="pmx-svg__box" x="201" y="40" width="158" height="150" rx="8"/>
+<rect class="pmx-svg__box" x="401" y="40" width="158" height="150" rx="8"/>
+<rect class="pmx-svg__box" x="601" y="40" width="158" height="150" rx="8"/>
+<text class="pmx-svg__step" x="1" y="24">1</text><text class="pmx-svg__step" x="201" y="24">2</text><text class="pmx-svg__step" x="401" y="24">3</text><text class="pmx-svg__step" x="601" y="24">4</text>
+<g text-anchor="middle">
+<text class="pmx-svg__head-text" x="80" y="66">In the report</text>
+<text class="pmx-svg__big" x="80" y="114">1.0446</text>
+<text class="pmx-svg__muted" x="80" y="142">the coefficient on</text>
+<text class="pmx-svg__mono" x="80" y="162">dlog(y)</text>
+<text class="pmx-svg__head-text" x="280" y="66">The result</text>
+<text class="pmx-svg__mono pmx-svg__accent pmx-svg__name" x="280" y="96">fit</text>
+<text class="pmx-svg__muted" x="280" y="118">FittedEquation</text>
+<text class="pmx-svg__small" x="280" y="144">2000Q3 to 2024Q4</text>
+<text class="pmx-svg__small" x="280" y="164">98 observations, OLS</text>
+<text class="pmx-svg__head-text" x="480" y="66">The step</text>
+<text class="pmx-svg__muted" x="480" y="176">replayed on opening</text>
+<text class="pmx-svg__head-text" x="680" y="66">The data</text>
+<text class="pmx-svg__mono" x="680" y="94">sample_macro</text>
+<text class="pmx-svg__muted" x="680" y="118">fingerprint</text>
+<text class="pmx-svg__mono pmx-svg__code" x="680" y="136">7e0cd195821d0c8f</text>
+<text class="pmx-svg__muted" x="680" y="160">vintages: release</text>
+<text class="pmx-svg__muted" x="680" y="178">dates, where given</text>
+</g>
+<g class="pmx-svg__mono pmx-svg__code">
+<text x="414" y="92">fit = Equation(</text>
+<text x="414" y="109">&#160;&#160;'dlog(c) ~ …')</text>
+<text x="414" y="126">&#160;&#160;.fit(data,</text>
+<text x="414" y="143">&#160;&#160;method=OLS())</text>
+</g>
+<g class="pmx-svg__line">
+<line x1="161" y1="104" x2="197" y2="104" marker-end="url(#pmx-at-w-arrow)"/>
+<line x1="361" y1="104" x2="397" y2="104" marker-end="url(#pmx-at-w-arrow)"/>
+<line x1="561" y1="104" x2="597" y2="104" marker-end="url(#pmx-at-w-arrow)"/>
+</g>
+<g class="pmx-svg__label" text-anchor="middle">
+<text x="180" y="124">comes</text><text x="180" y="138">from</text>
+<text x="380" y="124">made</text><text x="380" y="138">by</text>
+<text x="580" y="124">read</text>
+</g>
+<text class="pmx-svg__head-text pmx-svg__small" x="1" y="238">Ask of any number:</text>
+<text class="pmx-svg__muted" x="1" y="258">where did it come from?</text>
+<text class="pmx-svg__muted" x="1" y="276">Each link is a field</text>
+<text class="pmx-svg__muted" x="1" y="294">a script can read.</text>
+<rect class="pmx-svg__pill" x="201" y="222" width="158" height="68" rx="34"/>
+<rect class="pmx-svg__pill" x="601" y="222" width="158" height="68" rx="34"/>
+<g text-anchor="middle">
+<text class="pmx-svg__head-text" x="280" y="248">An analyst</text>
+<text class="pmx-svg__muted" x="280" y="266">dialog, script</text>
+<text class="pmx-svg__muted" x="280" y="282">or notebook</text>
+<text class="pmx-svg__head-text" x="680" y="248">An AI agent</text>
+<text class="pmx-svg__muted" x="680" y="266">MCP tools or the</text>
+<text class="pmx-svg__muted" x="680" y="282">assistant plugin</text>
+</g>
+<g class="pmx-svg__line pmx-svg__line--accent">
+<line x1="345" y1="232" x2="452" y2="195" marker-end="url(#pmx-at-w-arrow)"/>
+<line x1="615" y1="232" x2="508" y2="195" marker-end="url(#pmx-at-w-arrow)"/>
+</g>
+<text class="pmx-svg__label" x="420" y="236" text-anchor="middle">runs</text>
+<text class="pmx-svg__label" x="540" y="236" text-anchor="middle">runs</text>
+<rect class="pmx-svg__band" x="1" y="308" width="758" height="60" rx="8"/>
+<g text-anchor="middle">
+<text class="pmx-svg__head-text" x="380" y="333">The same recorded command, whoever runs it</text>
+<text class="pmx-svg__muted" x="380" y="355">same history, same script, same replay; the lab book plugin notes who acted</text>
+</g>
+</svg>
+<svg class="pmx-svg pmx-svg--tall" viewBox="0 0 360 772" role="img" aria-labelledby="pmx-at-t-title" xmlns="http://www.w3.org/2000/svg">
+<title id="pmx-at-t-title">Tracing a number back. The coefficient 1.0446 in a report comes from the result fit, a FittedEquation estimated by OLS on 2000Q3 to 2024Q4, 98 observations. The result was made by a recorded step, fit = Equation('dlog(c) ~ dlog(y) + dlog(c)[-1]').fit(data, method=OLS()), run by an analyst (dialog, script or notebook) or an AI agent (MCP tools or the assistant plugin). The step read the data: sample_macro, data fingerprint 7e0cd195821d0c8f, with release dates where the source gives them. Whoever runs it, it is the same recorded command: same history, same script, same replay, and the lab book plugin notes who acted.</title>
+<defs><marker id="pmx-at-t-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="pmx-svg__head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<rect class="pmx-svg__box pmx-svg__box--accent" x="1" y="1" width="358" height="96" rx="8"/>
+<rect class="pmx-svg__box" x="1" y="140" width="358" height="118" rx="8"/>
+<rect class="pmx-svg__box" x="1" y="300" width="358" height="188" rx="8"/>
+<rect class="pmx-svg__box" x="1" y="530" width="358" height="116" rx="8"/>
+<g class="pmx-svg__line">
+<line x1="180" y1="99" x2="180" y2="136" marker-end="url(#pmx-at-t-arrow)"/>
+<line x1="180" y1="260" x2="180" y2="296" marker-end="url(#pmx-at-t-arrow)"/>
+<line x1="180" y1="490" x2="180" y2="526" marker-end="url(#pmx-at-t-arrow)"/>
+</g>
+<g class="pmx-svg__label">
+<text x="192" y="123">comes from</text>
+<text x="192" y="283">made by</text>
+<text x="192" y="513">read</text>
+</g>
+<g text-anchor="middle">
+<text class="pmx-svg__head-text" x="180" y="26">1 · In the report</text>
+<text class="pmx-svg__big" x="180" y="64">1.0446</text>
+<text class="pmx-svg__muted" x="180" y="86">the coefficient on <tspan class="pmx-svg__mono">dlog(y)</tspan></text>
+<text class="pmx-svg__head-text" x="180" y="166">2 · The result</text>
+<text x="180" y="194"><tspan class="pmx-svg__mono pmx-svg__accent pmx-svg__name">fit</tspan><tspan class="pmx-svg__muted" dx="8">FittedEquation</tspan></text>
+<text class="pmx-svg__small" x="180" y="218">sample 2000Q3 to 2024Q4, 98 observations</text>
+<text class="pmx-svg__muted" x="180" y="240">OLS; its provenance kept with it</text>
+<text class="pmx-svg__head-text" x="180" y="326">3 · The step</text>
+<text class="pmx-svg__muted" x="180" y="414">replayed on opening; run by</text>
+<text class="pmx-svg__head-text" x="94" y="446">An analyst</text>
+<text class="pmx-svg__label" x="94" y="464">dialog, script, notebook</text>
+<text class="pmx-svg__head-text" x="266" y="446">An AI agent</text>
+<text class="pmx-svg__label" x="266" y="464">MCP tools, assistant</text>
+<text class="pmx-svg__head-text" x="180" y="556">4 · The data</text>
+<text class="pmx-svg__mono" x="180" y="580">sample_macro</text>
+<text class="pmx-svg__muted" x="180" y="604">fingerprint <tspan class="pmx-svg__mono pmx-svg__code">7e0cd195821d0c8f</tspan></text>
+<text class="pmx-svg__muted" x="180" y="628">vintages: release dates, where given</text>
+</g>
+<g class="pmx-svg__mono pmx-svg__code">
+<text x="18" y="352">fit = Equation('dlog(c) ~ dlog(y)</text>
+<text x="18" y="370">&#160;&#160;&#160;&#160;+ dlog(c)[-1]').fit(data,</text>
+<text x="18" y="388">&#160;&#160;&#160;&#160;method=OLS())</text>
+</g>
+<rect class="pmx-svg__pill" x="12" y="424" width="164" height="52" rx="26"/>
+<rect class="pmx-svg__pill" x="184" y="424" width="164" height="52" rx="26"/>
+<rect class="pmx-svg__band" x="1" y="666" width="358" height="104" rx="8"/>
+<g text-anchor="middle">
+<text class="pmx-svg__head-text" x="180" y="692">The same recorded command,</text>
+<text class="pmx-svg__head-text" x="180" y="712">whoever runs it</text>
+<text class="pmx-svg__muted" x="180" y="736">same history, same script, same replay;</text>
+<text class="pmx-svg__muted" x="180" y="756">the lab book plugin notes who acted</text>
+</g>
+</svg>
+<figcaption>Trace a number back: from the report to the result, the step that made it, and the data it read. A person
+and an AI agent leave the same trail.</figcaption>
+</figure>

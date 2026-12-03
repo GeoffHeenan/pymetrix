@@ -400,7 +400,14 @@ def page_for_link(url: str) -> str:
     if kind in ("", "home"):  # pymetrix:home/commands,tests: the contents with those sections open
         return home_markdown([k for k in key.split(",") if k and k != "none"])
     if kind == "topic":
-        return topic_markdown(topic(key))
+        from .howto import PREFIX, with_walkthrough
+
+        text = topic_markdown(topic(key))
+        return with_walkthrough(key, text) if key.startswith(PREFIX) else text  # a task page: its walkthrough
+    if kind == "walkthrough":  # where nothing opens the Guide (the app follows these links itself)
+        from .howto import walkthrough_markdown
+
+        return walkthrough_markdown(key)
     if kind == "note":
         note = next((n for n in _notes() if n.id == key), None)
         if note is None:
@@ -1179,6 +1186,11 @@ add_topic("nowcasting", "Nowcasting and the ragged edge", """
     others on groups, as central banks' models have. Its sample starts when every
     monthly series has data; Keep each series' full history starts with the earliest
     instead, treating the months before the others start as missing.
+
+    How each release moved the nowcast through a quarter is its news flow: Track a
+    nowcast… follows it day by day, the nowcast as steps over bars of each day's news by
+    indicator, and a waterfall from the first nowcast to the last (Nowcast backtests
+    and tracking).
     """, ("Bańbura, M., Giannone, D., Modugno, M. and Reichlin, L. (2013). Now-casting and the real-time data flow. In Handbook of Economic Forecasting, vol. 2A, 195-237. Elsevier. doi:10.1016/B978-0-444-53683-9.00004-9",
           "Altissimo, F., Cristadoro, R., Forni, M., Lippi, M. and Veronese, G. (2010). New Eurocoin: tracking economic growth in real time. Review of Economics and Statistics 92(4), 1024-1034. doi:10.1162/REST_a_00045",
           "Baffigi, A., Golinelli, R. and Parigi, G. (2004). Bridge models to forecast the euro area GDP. International Journal of Forecasting 20(3), 447-460. doi:10.1016/S0169-2070(03)00067-0"),
@@ -1206,6 +1218,15 @@ add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     are shown apart; the parts add up to the change exactly. Keep the parameters fixed (estimated once) to read
     every change as news. A bridge equation or a MIDAS regression has no figure-by-figure news: its change is split
     into new data and re-estimation.
+
+    The window's News flow is the chart central banks publish with their nowcasts: the nowcast as a step line, one
+    step on each day the data changed, over bars of each day's change by group (each series alone when no group
+    names it), positive above zero and negative below, the eight largest parts apart and the rest as other, so the
+    bars of a day always add up to its step; the outturn is dashed once it is known. News flow by indicator and News
+    flow by kind split the same changes by series, and into news, revisions and re-estimation. Waterfall goes from
+    the first nowcast to the last, each part's total a floating bar starting where the one before it ends, and
+    Contributions table gives the numbers day by day, with the part that moved the nowcast most and the series
+    released. In code: plot_news_flow(by="indicator"), plot_waterfall() and contributions_table().
 
     Both dialogs take, under Advanced, a Release calendar (dating each figure by its actual release instead of a
     fixed lag; tracking then adds up the news of series in no group by release, and with Every 0 days it nowcasts on
