@@ -15,6 +15,11 @@
    macros or embedded data). Every framework result is labelled as PyMetrix's implementation of the framework
    ("computed by PyMetrix following the 2018 LIC DSF Guidance Note"), never as the institution's output.
 4. Consensus forecasts (a filter input) are user-supplied only; this concerns the filter note.
+5. **After phase 1:** the LIC DSF module (3a), then the stochastic DSA (phase 2) (question 1).
+6. **The 2018 LIC DSF:** phase 3a is built on the 2018 guidance note now; the 2027 framework is added later as a
+   second, versioned preset (question 2).
+7. **No approach to the institutions yet:** the IMF's and World Bank's DSA teams are not to be approached for now
+   (question 3).
 
 Design note, 3 December 2026 · a scoping note: what a debt sustainability toolkit must reproduce, what pymetrix
 already has for it, and a staged plan · builds on the bootstrap engine ([bootstrap.md](bootstrap.md),
@@ -534,16 +539,17 @@ or 3a comes next is open (question 1). Phase 1 alone is useful: a recorded, audi
 
 *Decided (3 December 2026):* the order (DSA phase 1 before the multivariate filter), the LIC DSF before the MAC
 SRDSF, and reimplementation from published guidance only with every result labelled as PyMetrix's implementation
-(the Decisions block at the top). Still open:
+(the Decisions block at the top), and questions 1 to 3 below (decisions 5 to 7). Still open: questions 4 and 5.
 
 1. **After phase 1: the stochastic DSA (phase 2) or the LIC DSF module (3a)?** *Recommendation:* 3a. Its rules are
    fully published and mechanical, it serves the primary audience, and it needs no core change; phase 2 needs the
-   core additions of section 8.
+   core additions of section 8. **Decided:** 3a next, then phase 2.
 2. **The 2027 LIC DSF.** Build 3a on the 2018 guidance note now, knowing it is replaced in the second half of 2027, or
    wait for the new guidance note? *Recommendation:* build on 2018 (it is what countries use until then, and back-dated
-   analyses will keep needing it) and add 2027 as a second preset.
+   analyses will keep needing it) and add 2027 as a second preset. **Decided:** build on 2018.
 3. **Asking the institutions.** *Recommendation:* tell the IMF's and World Bank's DSA teams informally about the
    reimplementation and the labelling, and offer them the validation tables to review; not a condition for building.
+   **Decided:** not yet.
 4. **Loan-level data and present values.** Phase 3a's PVs need creditor or loan terms. Accept a documented CSV layout
    only, or readers for Meridian and DMFAS exports? *Recommendation:* the layout only, until a user asks.
 5. **Annual only?** *Recommendation:* yes; quarterly fiscal data are rarely complete enough in the target countries.
