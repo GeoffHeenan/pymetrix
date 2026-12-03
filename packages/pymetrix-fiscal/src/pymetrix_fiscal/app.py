@@ -293,6 +293,9 @@ _EXCHANGE_HELP = ("value foreign-currency interest and the year's flows at the a
                   "rate; the average is used only where the data give it")
 
 
+_BY_ITEM = ("method", ("Elasticities by item (OECD)",))  # the Cyclically adjusted balance dialog's item fields
+
+
 def _span(start: str, end: str) -> Any:
     return (start, end) if start.strip() and end.strip() else None
 
@@ -613,7 +616,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         gap: Annotated[str, Widget("series", depends_on="data", label="Output gap",
                                    show_if=("gap_from", ("Output gap series",)),
                                    help="the output gap, per cent of potential output")] = ""
-        log_gap: Annotated[bool, Widget("checkbox", label="Gap as 100 x log deviation",
+        log_gap: Annotated[bool, Widget("checkbox", label="Gap as a log deviation",
                                         show_if=("gap_from", ("Output gap series",)),
                                         help="the gap is 100 log(Y/Y*), as a QPM's y_gap, rather than per cent of potential")] = False
         real_gdp: Annotated[str, Widget("series", depends_on="data", label="Real GDP",
@@ -631,27 +634,26 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         expenditure_elasticity: Annotated[float, Widget("number", min=-5.0, max=5.0, step=0.1,
                                                         show_if=("method", ("IMF: aggregate elasticities",)),
                                                         help="elasticity of primary spending to output (0: the IMF note's)")] = 0.0
-        pit: Annotated[str, Widget("series", depends_on="data", label="Personal income tax",
-                                   show_if=("method", ("Elasticities by item (OECD)",)), help="per cent of GDP (empty: not separated)")] = ""
-        pit_elasticity: Annotated[str, Widget("text", label="its elasticity", show_if=("method", ("Elasticities by item (OECD)",)),
+        pit: Annotated[str, Widget("series", depends_on="data", label="Personal income tax", show_if=_BY_ITEM,
+                                   help="per cent of GDP (empty: not separated)")] = ""
+        pit_elasticity: Annotated[str, Widget("text", label="Elasticity of personal income tax", show_if=_BY_ITEM,
                                               help="elasticity of personal income tax to output")] = ""
-        cit: Annotated[str, Widget("series", depends_on="data", label="Corporate income tax",
-                                   show_if=("method", ("Elasticities by item (OECD)",)), help="per cent of GDP (empty: not separated)")] = ""
-        cit_elasticity: Annotated[str, Widget("text", label="its elasticity", show_if=("method", ("Elasticities by item (OECD)",)),
+        cit: Annotated[str, Widget("series", depends_on="data", label="Corporate income tax", show_if=_BY_ITEM,
+                                   help="per cent of GDP (empty: not separated)")] = ""
+        cit_elasticity: Annotated[str, Widget("text", label="Elasticity of corporate income tax", show_if=_BY_ITEM,
                                               help="elasticity of corporate income tax to output")] = ""
-        social: Annotated[str, Widget("series", depends_on="data", label="Social contributions",
-                                      show_if=("method", ("Elasticities by item (OECD)",)), help="per cent of GDP (empty: not separated)")] = ""
-        social_elasticity: Annotated[str, Widget("text", label="its elasticity", show_if=("method", ("Elasticities by item (OECD)",)),
+        social: Annotated[str, Widget("series", depends_on="data", label="Social contributions", show_if=_BY_ITEM,
+                                      help="per cent of GDP (empty: not separated)")] = ""
+        social_elasticity: Annotated[str, Widget("text", label="Elasticity of social contributions", show_if=_BY_ITEM,
                                                  help="elasticity of social contributions to output")] = ""
-        indirect: Annotated[str, Widget("series", depends_on="data", label="Indirect taxes",
-                                        show_if=("method", ("Elasticities by item (OECD)",)), help="per cent of GDP (empty: not separated)")] = ""
-        indirect_elasticity: Annotated[str, Widget("text", label="its elasticity", show_if=("method", ("Elasticities by item (OECD)",)),
+        indirect: Annotated[str, Widget("series", depends_on="data", label="Indirect taxes", show_if=_BY_ITEM,
+                                        help="per cent of GDP (empty: not separated)")] = ""
+        indirect_elasticity: Annotated[str, Widget("text", label="Elasticity of indirect taxes", show_if=_BY_ITEM,
                                                    help="elasticity of indirect taxes to output")] = ""
-        unemployment: Annotated[str, Widget("series", depends_on="data", label="Unemployment spending",
-                                            show_if=("method", ("Elasticities by item (OECD)",)),
+        unemployment: Annotated[str, Widget("series", depends_on="data", label="Unemployment spending", show_if=_BY_ITEM,
                                             help="unemployment-related spending, per cent of GDP (empty: not separated)")] = ""
-        unemployment_elasticity: Annotated[str, Widget("text", label="its elasticity",
-                                                       show_if=("method", ("Elasticities by item (OECD)",)),
+        unemployment_elasticity: Annotated[str, Widget("text", label="Elasticity of unemployment spending",
+                                                       show_if=_BY_ITEM,
                                                        help="elasticity of unemployment spending to output (negative)")] = ""
         semi_elasticity: Annotated[str, Widget("text", label="Semi-elasticity", show_if=("method", ("EU: semi-elasticity",)),
                                                help="of the balance to the gap: a number, or ec2014:XX for the Commission's "

@@ -32,7 +32,7 @@ ABBREVIATIONS = {"var", "exog", "endog", "dist", "garch", "reps", "tau", "rf", "
 SHORT_WORDS = {"a", "an", "as", "at", "by", "for", "in", "of", "on", "or", "to", "the", "and", "per", "new", "old", "day",
                "log", "end", "set", "add", "use", "lag", "tab", "run", "own", "one", "two", "all", "who", "how", "why",
                "key", "row", "map", "fit", "cut", "box", "up", "if", "its", "too", "bar", "pi", "be", "is", "it", "no",
-               "not", "out", "off", "via"}
+               "not", "out", "off", "via", "gap", "tax"}
 
 
 @pytest.fixture(scope="module")
