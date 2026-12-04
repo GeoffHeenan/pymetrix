@@ -1112,7 +1112,10 @@ add_topic("forecast-workflow", "The forecast workflow", """
     effect of judgement can be measured. A forecast store keeps every round, so rounds
     can be compared (the revisions between them) and evaluated: the errors of past
     rounds by horizon are a real-time track record. A fan chart shows the central path
-    with bands that widen with uncertainty (here 30, 60 and 90 per cent).
+    with bands that widen with uncertainty (here 30, 60 and 90 per cent). Judgement
+    recentres the fan chart on the adjusted path. Its width still comes from the model's
+    forecast standard errors: an adjustment moves both edges of each band by the same
+    amount, and adds no uncertainty of its own.
 
     A dynamic forecast from an equation with a lag of its own target feeds on its earlier
     forecasts, so its uncertainty compounds. Where the equation is linear in those lags

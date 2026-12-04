@@ -151,7 +151,7 @@ ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estim
          "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program",
          "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives", "make-a-surveillance-heatmap",
          "evaluate-early-warning-signals",
-         "assess-debt-sustainability", "build-a-qpm-forecast"]
+         "assess-debt-sustainability", "build-a-qpm-forecast", "estimate-a-policy-effect-with-treated-and-comparison-groups"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -411,11 +411,35 @@ def test_run_a_forecast_round(ran):
     assert base.base["dly"].iloc[0] == pytest.approx(model.iloc[0]) and str(base.data_end) == "2024Q4" and "2024Q4" in text
     judged = base.judgement().to_frame()
     assert len(judged) == 2 and set(judged["reason"]) == {"a strike in January"}
-    sc = scenario.to_frame()
+    sc = scenario.base  # the scenario's paths before its judgement
     assert (sc["dli"].iloc[:4] == -2).all() and round(sc["dli"].iloc[4], 2) == 1.72 and "1.72 in 2026Q1" in text
     assert round(sc["dly"].iloc[0], 2) == -0.79 and "-0.79" in text
+    # like for like first: the scenario against the model's baseline it was solved from, both before judgement
+    effect = s["effect"]
+    assert effect.iloc[0] == pytest.approx(sc["dly"].iloc[0] - model.iloc[0]) and round(effect.iloc[0], 2) == -1.42
+    assert "-1.42" in text and "takes 1.42 points off" in text
+    # the same judgement in the scenario: -1.09, and the revisions keep the like-for-like effect
+    judged_sc = scenario.to_frame()["dly"]
+    assert judged_sc.iloc[0] == pytest.approx(sc["dly"].iloc[0] - 0.3) and round(judged_sc.iloc[0], 2) == -1.09 and "-1.09" in text
+    assert set(scenario.judgement().to_frame()["reason"]) == {"a strike in January"}
     rev = s["revisions"].to_frame()
-    assert round(rev["dly revision"].iloc[0], 2) == -1.12 and "-1.12" in text
+    np.testing.assert_allclose(rev["dly revision"].to_numpy(), effect.to_numpy(), atol=1e-12)
+    assert round(rev["dly revision"].iloc[0], 2) == -1.42 and "dly's revision in 2025Q1 is -1.42" in text
+    # the mix the first pitfall warns of: the model's scenario against the adjusted baseline
+    assert round(sc["dly"].iloc[0] - paths["dly"].iloc[0], 2) == -1.12 and "-1.12" in text
+    # the fan chart: judgement recentres it, and its width is the model's (both edges of the 90% band move by -0.3)
+    from pymetrix import ForecastRound
+    from pymetrix.figures import Fan
+
+    def band90(rnd):
+        fan = next(layer for layer in rnd.plot(variables=["dly"]).panels[0].layers if isinstance(layer, Fan))
+        i = list(fan.coverages).index(0.9)
+        return fan.lower[i].loc["2025Q1"], fan.upper[i].loc["2025Q1"]
+
+    model_round = ForecastRound.from_forecast("model", fc, data=data)
+    np.testing.assert_allclose(np.subtract(band90(base), band90(model_round)), [-0.3, -0.3], atol=1e-10)
+    assert ("Judgement recentres the fan chart on the adjusted path. Its width still comes from the model's forecast "
+            "standard errors") in text
     folder = s["__folder__"] / "forecasts"
     assert sorted(p.name for p in folder.iterdir()) == ["2025Q1_baseline.json", "2025Q1_baseline.parquet",
                                                          "2025Q1_weak_investment.json", "2025Q1_weak_investment.parquet"]
@@ -624,6 +648,81 @@ def test_estimate_the_effect_of_a_policy_change(ran):
     np.testing.assert_allclose(f["effect"].to_numpy(), step + pulse * delta ** np.arange(16, 24), rtol=1e-10)
     assert (round(f["counterfactual"].min(), 2), round(f["counterfactual"].max(), 2)) == (1.97, 1.98)
     assert round(data["infl"].loc[:"2020Q4"].mean(), 2) == 1.98 and "averages 1.98" in text
+
+
+def test_estimate_a_policy_effect_with_treated_and_comparison_groups(ran):
+    """The numbers the page quotes; difference-in-differences against the two-by-two of means and against Callaway and
+    Sant'Anna's effect plus its leads (their bases differ), the clustered standard error against an OLS fit with
+    independent errors, the sample in the report, and the staggered panel's estimates against the effects it was made
+    with."""
+    from pymetrix import Dataset
+
+    stem = "estimate-a-policy-effect-with-treated-and-comparison-groups"
+    text = _flat(PAGES[stem].text)
+    s = ran[stem]
+    full = Dataset.example("policy_panel")
+    assert list(full.frame.index.names) == ["state", "year"] and "['state', 'year']" in text
+    assert s["adopted"].value_counts().to_dict() == {10: 25, 0: 25}
+    dd, plain, event, cs, sa, dd_2014 = s["dd"], s["plain"], s["event"], s["cs"], s["sa"], s["dd_2014"]
+    assert (round(dd.estimate, 2), round(dd.se, 2), dd.provenance.nobs) == (2.12, 0.17, 1000)
+    assert "2.12 with a standard error of 0.17, clustered by state, from 1000 observations" in text
+    m = dd.means
+    assert dd.estimate == pytest.approx((m.loc["treated", "after"] - m.loc["treated", "before"])
+                                        - (m.loc["control", "after"] - m.loc["control", "before"]), abs=1e-10)
+    assert plain.params.as_dict()["d"] == pytest.approx(dd.estimate, abs=1e-10)
+    assert round(dict(zip(plain.params.names, plain.params.se))["d"], 2) == 0.14 and "0.17 clustered by state against 0.14" in text
+    leads = event.fit.params.as_dict()
+    assert [round(leads[f"rel_m{k}"], 2) for k in (5, 4, 3, 2)] == [-0.23, -0.12, -0.24, -0.84]
+    assert "-0.23, -0.12, -0.24 and -0.84" in text
+    lead_se = dict(zip(event.fit.params.names, event.fit.params.se))
+    from scipy.stats import norm
+
+    p_values = [2 * norm.sf(abs(leads[f"rel_m{k}"] / lead_se[f"rel_m{k}"])) for k in (5, 4, 3, 2)]
+    assert min(p_values) > 0.05 and round(p_values[-1], 3) == 0.052 and "p-value 0.052" in text
+    lags = [leads[f"rel_{k}"] for k in range(6)]
+    assert (round(min(lags), 2), round(max(lags), 2)) == (1.75, 2.02) and "from 1.75 to 2.02" in text
+    assert list(cs.cohorts.index.astype(str)) == ["2010"] and cs.control == "never"
+    o = cs.overall()
+    assert (round(o["ATT"], 2), round(o["se"], 2)) == (1.86, 0.34) and "1.86 (standard error 0.34" in text
+    assert sa.control == "never" and round(sa.overall()["ATT"], 2) == 1.86
+    # one cohort: the not-yet-treated comparison is the never treated, and Sun and Abraham's equals Callaway and Sant'Anna's
+    from pymetrix import staggered_did
+
+    assert staggered_did(full, "y", "d", control="notyet").overall()["ATT"] == pytest.approx(o["ATT"], abs=1e-10)
+    assert sa.overall()["ATT"] == pytest.approx(o["ATT"], abs=1e-10)
+    with pytest.raises(Exception, match="not-yet-treated controls are Callaway and Sant'Anna's"):
+        staggered_did(full, "y", "d", method="sun_abraham", control="notyet")
+    # the two bases: DiD measures from the ten years before adoption, Callaway and Sant'Anna from 2009
+    pre = cs.event.loc[:-2, "estimate"]
+    assert len(pre) == 9 and round(pre.sum() / 10, 2) == -0.26 and "average -0.26" in text
+    assert dd.estimate == pytest.approx(o["ATT"] - pre.sum() / 10, abs=1e-10)
+    # the sample: the provenance and the report's appendix
+    assert (round(dd_2014.estimate, 2), round(dd_2014.se, 2), dd_2014.provenance.nobs) == (2.15, 0.19, 750)
+    assert tuple(dd_2014.provenance.sample) == ("2000", "2014") and tuple(dd.provenance.sample) == ("2000", "2019")
+    assert "2.15 (standard error 0.19) from 750 observations, 2000 to 2014" in text
+    html = (s["__folder__"] / "did.html").read_text(encoding="utf-8")
+    assert "Where the numbers come from" in html and "2000 to 2014" in html and "2000 to 2019" in html
+    # the staggered panel: the effects it was made with, and what each estimator gives
+    panel = s["panel"]
+    rows = s["rows"]
+    assert dict(rows.groupby("state")["adopt"].first().value_counts()) == {0: 25, 2008: 12, 2012: 13}
+    truth = {g: np.mean([1 + 0.5 * (t - g) for t in range(g, 2020)]) for g in (2008, 2012)}
+    cells = [(1 + 0.5 * (t - g), n) for g, n in ((2008, 12), (2012, 13)) for t in range(g, 2020)]
+    true_att = sum(v * n for v, n in cells) / sum(n for _, n in cells)
+    assert (round(truth[2008], 2), round(truth[2012], 2), round(true_att, 2)) == (3.75, 2.75, 3.33)
+    assert "true 3.75 and 2.75" in text and "true average effect of 3.33" in text
+    st, ny, sun, twfe, bacon = s["staggered"], s["notyet"], s["sun"], s["twfe"], s["bacon"]
+    assert round(twfe.estimate, 2) == 2.81 and "2.81" in text
+    assert [round(v, 2) for v in st.cohorts["ATT"]] == [3.59, 2.55] and "2008: 3.59, 2012: 2.55" in text
+    assert (round(st.overall()["ATT"], 2), round(st.overall()["se"], 2)) == (3.16, 0.34) and "3.16 (se 0.34)" in text
+    assert round(ny.overall()["ATT"], 2) == 3.14 and ny.control == "notyet" and "3.14" in text
+    assert sun.control == "never" and sun.overall()["ATT"] == pytest.approx(st.overall()["ATT"], abs=1e-10)
+    by = bacon.by_type()
+    assert bacon.twfe == pytest.approx(twfe.estimate, abs=1e-10)
+    assert (round(by.loc["treated vs never treated", "weight"], 2), round(by.loc["treated vs never treated", "average estimate"], 2)) == (0.86, 3.22)
+    assert (round(by.loc["later vs earlier treated", "weight"], 2), round(by.loc["later vs earlier treated", "average estimate"], 2)) == (0.07, -0.52)
+    assert "weight 0.86, 3.22" in text and "-0.52" in text
+    assert panel.frame.index.names == ["state", "year"]
 
 
 def test_make_a_surveillance_heatmap(ran):

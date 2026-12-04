@@ -63,6 +63,28 @@
   release: pymetrix-assistant 0.1.0a2, pymetrix-eviews 0.1.0a3, pymetrix-labbook 0.1.0a2 and pymetrix-guide 0.1.0a2
   (with the walkthroughs).
 
+### Documentation
+
+- **How do I… Estimate a policy effect with treated and comparison groups.** A new task page and walkthrough for
+  policy evaluation on a panel, where the only policy page modelled one series with an intervention model: the
+  entity and time columns, the adoption date and cohorts, difference-in-differences, the event study, and Callaway
+  and Sant'Anna's and Sun and Abraham's estimators, with the comparison group each supports (Sun and Abraham's is the
+  never treated, or the last cohort to adopt), parallel trends, standard errors clustered by unit, and the sample
+  each estimate used, checked in the report's appendix. On the example `policy_panel` (true effect 2.0):
+  difference-in-differences 2.12, Callaway and Sant'Anna 1.86, and why they differ. Its staggered example, made on
+  the page, shows two-way fixed effects at 2.81 against a true 3.33 and the staggered estimators at 3.16. The user
+  guide's Staggered difference-in-differences and Treatment effects sections link to it, and the Next ▸ menu of a
+  DiD, event study or staggered DiD result offers it.
+- **Run a forecast round: the scenario is compared like for like.** The page compared the weak-investment scenario,
+  made from the model, with the baseline after judgement: its -1.12 points in 2025Q1 mixed the scenario's effect
+  (-1.42) with the strike's +0.3. It now compares the scenario with the model's baseline it was solved from first
+  (-1.42), then applies the strike to the published baseline and to the scenario, so the store's revisions show
+  -1.42 too (the scenario's 2025Q1 is -1.09 after the strike); a pitfall explains the -1.12.
+- **Judgement and the fan chart.** The forecast-round page said judgement moves the central path, not the bands. A
+  -0.3 adjustment moves both edges of the 90% band by -0.3: judgement recentres the fan chart on the adjusted path,
+  and its width still comes from the model's forecast standard errors. The page, the help on the forecast workflow
+  and the Adjust round dialog's help say so, and the page's test checks the bands.
+
 ### Fixed
 
 - **A failed save leaves the last good copy.** A project resave that failed part way (writing an embedded dataset,

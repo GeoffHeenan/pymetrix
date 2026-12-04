@@ -30,15 +30,21 @@ report.
    Forecast…, with Estimated model: var, Forecast start: 2025Q1, Forecast end: 2026Q4 and Save as: fc.
 3. Forecast → Make round…, with Forecast or solution: fc, Round name: 2025Q1 baseline, Notes: VAR(1) in output and
    investment growth, and Save as: baseline. The round's window shows Paths, Graph (a fan chart) and Judgement.
-4. Forecast → Adjust round…, with Round: baseline, Variable: dly, Changes by period: 2025Q1=-0.3, 2025Q2=-0.1,
-   Reason: a strike in January, and Adjust by: Add to the path. The Judgement view lists each change with the value
-   before and after.
-5. The scenario: Forecast → Conditional forecast…, with Estimated VAR: var, Forecast start: 2025Q1, Forecast end:
+4. The scenario: Forecast → Conditional forecast…, with Estimated VAR: var, Forecast start: 2025Q1, Forecast end:
    2026Q4, Conditions: dli[2025Q1:2025Q4]=-2 and Save as: weak. Then Forecast → Make round…, with Forecast or
-   solution: weak, Round name: 2025Q1 weak investment and Save as: scenario.
+   solution: weak, Round name: 2025Q1 weak investment and Save as: scenario. Compare it with the baseline like for
+   like, before any judgement: both are the VAR's paths from the same data, so the difference is the scenario's
+   effect alone. Output growth in 2025Q1 is 0.63 in the baseline's Paths and -0.79 in the scenario's: weak
+   investment takes 1.42 points off.
+5. The judgement: Forecast → Adjust round…, with Round: baseline, Variable: dly, Changes by period: 2025Q1=-0.3,
+   2025Q2=-0.1, Reason: a strike in January, and Adjust by: Add to the path. The Judgement view lists each change
+   with the value before and after. The strike is a fact about the quarter, not about investment, so it belongs in
+   the scenario too: Forecast → Adjust round… again, with Round: scenario and the same changes and reason. The
+   scenario is now built on the published baseline, and its 2025Q1 is -1.09.
 6. Forecast → Save round…, with Round: baseline and Store folder: forecasts; again with Round: scenario.
 7. Forecast → Compare rounds…, with Earlier round: 2025Q1 baseline, Later round: 2025Q1 weak investment, Store
    folder: forecasts and Save as: revisions: both paths of each variable, and the difference, period by period.
+   dly's revision in 2025Q1 is -1.42, the scenario's effect of step 4: the judgement is in both rounds.
 8. File → Export report…, with Results: baseline, scenario, Write to: round.html, Report title: Forecast round 2025Q1
    and Views: forecast_round (fan charts, paths, judgement). Word (`.docx`) and Excel (`.xlsx`) work the same way.
 
@@ -51,22 +57,31 @@ data = Dataset.example("sample_macro").derive(dly="100*dlog(y)", dli="100*dlog(i
 var = VAR(["dly", "dli"], lags=1).fit(data)
 fc = var.forecast(data, ("2025Q1", "2026Q4"))
 baseline = ForecastRound.from_forecast("2025Q1 baseline", fc, data=data, notes="VAR(1) in output and investment growth")
-baseline = baseline.adjust("dly", {"2025Q1": -0.3, "2025Q2": -0.1}, "a strike in January")
-baseline.to_frame()["dly"].iloc[0]                    # 0.33: the model's 0.63, less 0.3
-baseline.judgement()                                  # each change: before, after, reason
-```
-
-The scenario, the store and the report:
-
-```python
 weak = var.conditional_forecast(data, ("2025Q1", "2026Q4"),
                                 {"dli": {"2025Q1": -2.0, "2025Q2": -2.0, "2025Q3": -2.0, "2025Q4": -2.0}})
 scenario = ForecastRound.from_forecast("2025Q1 weak investment", weak, data=data)
 scenario.to_frame()["dly"].iloc[0]                    # -0.79: output growth, given investment's fall
+effect = scenario.to_frame()["dly"] - baseline.to_frame()["dly"]   # like for like: -1.42 in 2025Q1
+```
+
+The judgement, applied to the published baseline and to the scenario built on it:
+
+```python
+strike = {"2025Q1": -0.3, "2025Q2": -0.1}
+baseline = baseline.adjust("dly", strike, "a strike in January")
+baseline.to_frame()["dly"].iloc[0]                    # 0.33: the model's 0.63, less 0.3
+baseline.judgement()                                  # each change: before, after, reason
+scenario = scenario.adjust("dly", strike, "a strike in January")
+scenario.to_frame()["dly"].iloc[0]                    # -1.09: the scenario's -0.79, less 0.3
+```
+
+The store and the report:
+
+```python
 store = ForecastStore("forecasts")
 store.save(baseline)
 store.save(scenario)
-revisions = store.compare("2025Q1 baseline", "2025Q1 weak investment")   # dly revision -1.12 in 2025Q1
+revisions = store.compare("2025Q1 baseline", "2025Q1 weak investment")   # dly revision -1.42 in 2025Q1
 report = Report.from_template("forecast_round", {"baseline": baseline, "scenario": scenario},
                               title="Forecast round 2025Q1")
 report.save("round.html")
@@ -76,26 +91,33 @@ report.save("round.html")
 
 - The baseline's last period of data: 2024Q4 (`baseline.data_end`). A round made from data that ends earlier than
   you think is the commonest mistake in a round.
-- The Judgement view: two rows, dly in 2025Q1 from 0.63 to 0.33 and in 2025Q2 from 0.92 to 0.82, each with the
-  reason. The paths before judgement are kept (`baseline.base`), so the judgement's effect can be measured later.
 - The scenario's conditions hold: `dli` is -2 in every quarter of 2025; from 2026 the VAR's dynamics take over
   (1.72 in 2026Q1). Output growth is -0.79 in 2025Q1: the VAR's most likely path of the other shocks given the conditions
   (Waggoner and Zha), so it does not depend on the ordering of the variables.
+- The like-for-like comparison: in 2025Q1 the scenario's -0.79 less the baseline's 0.63, -1.42, before any judgement.
+- The Judgement view: two rows, dly in 2025Q1 from 0.63 to 0.33 and in 2025Q2 from 0.92 to 0.82, each with the
+  reason. The paths before judgement are kept (`baseline.base`), so the judgement's effect can be measured later.
+  The scenario's view has the same two changes, from -0.79 to -1.09 in 2025Q1.
+- The fan chart: judgement recentres the fan chart on the adjusted path. Its width still comes from the model's
+  forecast standard errors: in 2025Q1 both edges of the 90% band move down by 0.3, and the band is as wide as before.
 - The store folder has a Parquet file of each round's paths and a JSON record of its notes, data end and judgement:
   `2025Q1_baseline.parquet` and `.json`, and the same for the scenario.
-- The revisions table: dly's revision in 2025Q1 is -1.12, the scenario's -0.79 less the baseline's 0.33.
+- The revisions table: dly's revision in 2025Q1 is -1.42, the scenario's -1.09 less the baseline's 0.33, the same
+  as before the judgement.
 
 ## Pitfalls
 
-- **A scenario made from the model does not carry the baseline's judgement.** The weak-investment round starts from
-  the VAR, not from the adjusted baseline: the strike is not in it. Adjust the scenario's round too, or compare it
-  with the baseline before judgement (`baseline.base`).
+- **Compare a scenario with the baseline it was made from.** A scenario made from the model does not carry the
+  baseline's judgement. Compared with the adjusted baseline as it is, the weak-investment round shows -1.12 in
+  2025Q1 (-0.79 less 0.33): the scenario's -1.42 and the strike's +0.3 together. Compare the model's paths first, then
+  apply the judgement to both rounds, as here, or compare with the baseline before judgement (`baseline.base`).
 - **A saved round is not changed.** Saving a different round under a name the store has is refused unless Overwrite
   is ticked, which loses the earlier record. Give a new round a new name.
 - **Adjust by: Set the path replaces values.** Add to the path (the default) adds the changes; Set replaces the
   path in those periods, whatever the model said.
-- **The intervals are the model's.** Judgement moves the central path, not the bands; a scenario's intervals are
-  conditional on the conditions holding exactly.
+- **The intervals are the model's.** Judgement recentres the fan chart on the adjusted path. Its width still comes
+  from the model's forecast standard errors, so the judgement adds no uncertainty of its own; a scenario's intervals
+  are conditional on the conditions holding exactly.
 - **Rounds are compared by name in the store.** Compare rounds… reads the store folder, not the session: save both
   rounds first.
 

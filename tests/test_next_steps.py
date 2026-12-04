@@ -35,7 +35,8 @@ def test_every_next_page_is_a_task_page_that_uses_a_next_dialog_or_this_result()
              "SpecificationResults": {"SpecificationSensitivity"}, "SurveillanceHeatmap": {"MakeSurveillanceHeatmap"},
              "KMeansClusters": {"FitKMeans"}, "KMeansChoice": {"ChooseKMeansClusters"}, "FittedDynamicFactor": {"FitDynamicFactor"},
              "IndicatorSaturation": {"SaturateIndicators"}, "FittedTransferFunction": {"FitTransferFunction"},
-             "EarlyWarning": {"EvaluateEarlyWarning"}}
+             "EarlyWarning": {"EvaluateEarlyWarning"}, "DiD": {"DifferenceInDifferences"}, "EventStudy": {"FitEventStudy"},
+             "StaggeredDiD": {"FitStaggeredDiD"}}
     for kind, names in NEXT_PAGES.items():
         assert len(set(names)) == len(names), kind
         for n in names:
@@ -46,7 +47,7 @@ def test_every_next_page_is_a_task_page_that_uses_a_next_dialog_or_this_result()
 
 def test_nowcasts_and_interventions_lead_to_their_task_pages():
     """A fitted dynamic factor model's Next menu offers How do I… Nowcast GDP; indicator saturation and a transfer
-    function offer the policy-change page (both build those results)."""
+    function offer the policy-change page (both build those results), and the treatment estimators the panel page."""
     from pymetrix.gets import IndicatorSaturation
     from pymetrix.interventions import FittedTransferFunction
     from pymetrix.nowcast import FittedDynamicFactor
@@ -58,6 +59,11 @@ def test_nowcasts_and_interventions_lead_to_their_task_pages():
     policy = "Estimate the effect of a policy change like a VAT increase"
     assert titles(IndicatorSaturation) == [policy] and titles(FittedTransferFunction) == [policy]
     assert pages_for(object.__new__(FittedTransferFunction))[0][1] == "pymetrix:topic/howto-estimate-the-effect-of-a-policy-change"
+    from pymetrix.staggered import StaggeredDiD
+    from pymetrix.treatment import DiD, EventStudy
+
+    panel = "Estimate a policy effect with treated and comparison groups"
+    assert titles(DiD) == titles(EventStudy) == titles(StaggeredDiD) == [panel]
 
 
 def test_steps_follow_the_type_of_the_result():

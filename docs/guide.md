@@ -3348,7 +3348,12 @@ bacon_decomposition(panel, "y", "d").summary()                        # what two
 have no pre-treatment period and are left out (the summary counts them). With `controls=["x"]` (each unit's
 value in the first period), parallel trends need hold only among units alike in them: `estimator="dr"` (doubly
 robust, the default), `"or"` (outcome regression) or `"ipw"`. **Estimate → Treatment effects →
-Staggered DiD…, Bacon decomposition…** in the app.
+Staggered DiD…, Bacon decomposition…** in the app. Callaway and Sant'Anna's estimator compares with the never treated
+or the not yet treated (`control`); Sun and Abraham's with the never treated, or, with none, the last cohort to adopt,
+and refuses `control="notyet"`. The task page [Estimate a policy effect with treated and comparison
+groups](../src/pymetrix/howto/estimate-a-policy-effect-with-treated-and-comparison-groups.md) goes through a panel
+from start to finish: entity and time columns, cohorts, the comparison group, parallel trends, errors clustered by
+unit, and the sample in the report.
 
 ## Panel VARs
 
@@ -3442,7 +3447,8 @@ notes. The RD estimate is local linear with a triangular kernel and a convention
 at other bandwidths too. Propensity weighting assumes nothing unobserved drives both treatment and outcome; the
 window shows the overlap of the propensity scores. Synthetic control's p-value ranks the treated unit's post- to
 pre-treatment fit among placebos in which each donor is treated in turn. In the app: **Estimate → Treatment
-effects**.
+effects**. [Estimate a policy effect with treated and comparison
+groups](../src/pymetrix/howto/estimate-a-policy-effect-with-treated-and-comparison-groups.md) is the task page.
 
 ## Double machine learning, shift-share IV, interactive fixed effects and conditional logit
 
