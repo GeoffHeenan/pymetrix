@@ -126,7 +126,7 @@ class MIDAS:
         target, names, intercept = self._parts()
         lo, X = self.design(low, high)
         y = low[target].astype(float).reindex(lo).to_numpy()
-        ylags = [pd.Series(y, index=lo).shift(p).to_numpy() for p in range(1, self.ar + 1)]
+        ylags = [pd.Series(y, index=lo).reindex(lo - p).to_numpy() for p in range(1, self.ar + 1)]  # dated lags
         ok = np.isfinite(y) & np.all([np.all(np.isfinite(X[n]), axis=1) for n in names], axis=0)
         for yl in ylags:
             ok &= np.isfinite(yl)

@@ -102,9 +102,9 @@ class ExponentialSmoothing:
         first, last = y.first_valid_index(), y.last_valid_index()
         if first is None:
             raise SpecificationError(f"{self.series} has no observations in the sample")
-        y = y.loc[first:last]
-        if y.isna().any():
-            raise SpecificationError(f"{self.series} has missing values inside the sample: exponential smoothing needs an unbroken series")
+        from .arima import unbroken_periods
+
+        y = unbroken_periods(y.loc[first:last], self.series, "exponential smoothing")  # a blank or an absent period alike
         if (self.error == "mul" or self.trend == "mul" or self.seasonal == "mul") and (y <= 0).any():
             raise SpecificationError("multiplicative components need a positive series")
         periods = None

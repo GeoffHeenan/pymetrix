@@ -4,6 +4,50 @@
 
 ### Changed results
 
+- **Bridge equations follow the indicators' active sample as well as the quarterly one.** `Bridge`, `QuantileBridge`,
+  targeted predictors in bridge mode and `ComponentBridge`'s bridges used the quarterly data's active sample but read
+  every month of the indicators: with the monthly data's sample ending in June 2019, the fit still ran to 2024Q4 on
+  later months. Each frequency's sample now applies independently: months after the indicators' sample ends, or left
+  out of it, are blanked before they are averaged, and only quarters whose months lie in it are estimated on (so the
+  earlier end binds); months before its start remain as lag history, and an explicit `span` is narrowed the same way.
+  The dynamic factor model and the mixed-frequency BVAR already masked each sample on their monthly grid; an
+  independent check that changing excluded quarterly targets (or excluded months) leaves their parameters and
+  seeded draws unchanged now passes for all six estimators.
+- **Forecast backtests re-estimate the fit's own specification.** At each origin `backtest` refitted an equation on
+  its start and the origin but dropped its row condition (`where`) and weight series, and refitted a VAR from the
+  first period of the data whatever start it was fitted from: a one-origin backtest of a fit with `where="stable ==
+  1"` forecast 2.4857 where refitting directly gave -0.1733 (with weights: 2.5617 against -0.1231; a VAR from 2006Q1:
+  2.3603 against -1.0078). The requested start, the condition (also one in an active sample), entity levels and the
+  weights are now kept in a `FitSpecification` and carried to every origin; only the end moves, and a rolling
+  `window` overrides the start. An origin whose data (a vintage) lack the weight series or a series the condition
+  reads is refused, naming the origin. The provenance records the specification carried, and `Backtest.samples`
+  gives each origin's effective estimation sample (first and last period, observations).
+- **Univariate time-series models refuse an omitted period like a blank one.** ETS, SARIMA, Theta, STL forecasting and
+  transfer-function models refused a month left blank inside the sample but fitted straight across a month whose row
+  was deleted (71 observations spanning 72 months). The sample is now checked against the calendar before the
+  library is called, and both forms give the same message naming the missing period; data missing only before or
+  after the sample still do not matter. State-space models (`UnobservedComponents`, `StateSpace`,
+  `StateSpaceSystem`) treat an absent period as unobserved, the same as a blank one, instead of joining its
+  neighbours; Markov-switching models, which dropped blank rows and joined the periods around them, refuse a gap in
+  either form (rows incomplete only at the start, such as for lags, are left out as before).
+- **Weekly and daily data: a month with a value held back is not complete.** `weekly_to_monthly` (and the nowcast
+  backtest and tracking with `weekly=`) treated a month as complete once a later value was known, so with an early
+  January figure published on 10 February the January total on 5 February was 8 for a weekly series and 494 for a
+  daily one, becoming 1,008 and 1,494 when it arrived. A month is now complete only when every observation it expects
+  is published by the day: each value the data hold for it and, for weekly data, every calendar week. Partial values
+  stay in the month-to-date series, or in the monthly one with `partial="fill"`.
+- **The nowcast backtest's AR benchmark pairs dated lags.** The AR(1) benchmark took the known values in order, so a
+  quarter missing (blank, or absent) made the quarters on either side of it a pair: 5.3851 against 0.7465 fitted on
+  adjacent quarters. It now puts the history on the calendar and estimates on the pairs of adjacent quarters only.
+- **Growth at risk and other period-on-period operations count calendar periods.** `growth_at_risk` averaged growth
+  over the next h rows, so with a quarter absent from the data the four-quarter average of 1999Q1 to 1999Q4 ran to
+  2000Q2 (with the quarter present but blank, those averages were missing): a blank and an absent quarter gave 111
+  and 115 observations and different coefficients. The series is now put on its full calendar first, so an average
+  that spans a missing period is missing either way. The same row-for-period error is fixed in the FRED-MD
+  transformation codes (`tcode_transform`, `apply_tcodes`), `VintageTable.transform`, chart transformations
+  (change, growth, year-on-year), the lags of `nonparametric_autoregression`, MIDAS's autoregressive lags, the
+  target's lags in targeted-predictor selection, and vertical realignment (`realign`), which now moves a series on
+  by calendar periods.
 - **Contributions to growth across a calendar gap.** `contributions_to_growth` with the chained Fisher or Laspeyres
   method took the period before as the row before, so with a quarter missing from the data a change was measured
   from the wrong period (a year-on-year 56.25% where the change from a year before was 25%). A period missing, or

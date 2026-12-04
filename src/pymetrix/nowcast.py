@@ -149,6 +149,40 @@ def data_request(*datasets: Any) -> dict[str, Any] | None:
     return next((r for r in requests if r.get("policy") in (MASKED, "as_of")), requests[0] if requests else None)
 
 
+def indicator_sample(high: Dataset, freq: str) -> tuple[Dataset, Any]:
+    """The indicators as an equation on their ``freq`` aggregates may read them under the indicators' own active
+    sample, and the low-frequency periods it allows (a ``Sample``; None without an active sample).
+
+    Months after the sample's end, or left out between its first and last month, are blanked, so a quarter that
+    needs one has no aggregate and no figure after the cut-off can enter; months before the sample's start are kept,
+    as lag history, the same as the quarterly sample keeps earlier quarters for lags. The periods allowed are those
+    whose months all lie from the sample's first month to its last, so a quarter wholly or partly before the start is
+    not estimated on."""
+    from .data import Dataset, Sample
+
+    if high.meta.sample is None:
+        return high, None
+    mask = np.asarray(high.sample_mask(), dtype=bool)
+    if not mask.any():
+        raise SpecificationError(f"the indicators' active sample {high.sample} selects no rows")
+    first, last = np.flatnonzero(mask)[[0, -1]]
+    blank = ~mask
+    blank[:first] = False  # lag history before the start
+    frame = high.frame.copy()
+    frame.loc[blank] = np.nan
+    index = pd.PeriodIndex(high.frame.index)
+    start, end = index[first], index[last]
+    q0, q1 = start.asfreq(freq), end.asfreq(freq)
+    if q0.start_time < start.start_time:
+        q0 += 1
+    if q1.end_time > end.end_time:
+        q1 -= 1
+    if q1 < q0:
+        raise SpecificationError(f"the indicators' active sample {high.sample} covers no whole {freq} period")
+    out = Dataset(frame, high.axes, high.variables, high.flags, replace(high.meta, sample=None))
+    return out, Sample(start=str(q0), end=str(q1))
+
+
 def cutoff_text(request: Any, day: bool = True) -> str | None:
     """The cut-off of a vintage request in words, None when the data were not cut to a day: "Data as known on
     2025-02-15: unpublished observations masked (release dates from the release calendar, else publication lags);
@@ -343,7 +377,7 @@ def realign(data: Dataset) -> Dataset:
     latest = max(e for e in ends.values() if e is not None)
     for name, end in ends.items():
         if end is not None and end < latest:
-            frame[name] = frame[name].shift((latest - end).n)
+            frame[name] = frame[name].reindex(frame.index - (latest - end).n).to_numpy()  # moved on by calendar periods
     from .data import Dataset
 
     return Dataset(frame, data.axes, data.variables, None, data.meta)
@@ -574,11 +608,24 @@ class Bridge:
     @api("pymetrix:bridge.fit")
     def fit(self, low: Dataset, high: Dataset, span: Any = None) -> FittedBridge:
         """Estimate on the quarters of ``span`` (first, last), or else of the quarterly data's active sample, the same
-        as trimming them (all quarters without one); the provenance records the quarters used and how they were chosen."""
+        as trimming them (all quarters without one); the provenance records the quarters used and how they were chosen.
+        The indicators' own active sample applies as well, to either: no month after its end (or left out of it) is
+        read, and only quarters whose months lie in it are estimated on; earlier months remain as lag history."""
+        from .data import Sample
+        from .data.sample import as_span
         from .estimation import OLS, Equation
 
+        high, allowed = indicator_sample(high, low.frame.index.freqstr)
         data = self._quarterly(low, high)
-        if low.meta.sample is not None:  # the combined data are built afresh: they keep the quarterly data's active sample,
+        if allowed is not None:  # the indicators' sample narrows the quarterly one, or the explicit span
+            if span is not None:
+                span = as_span(span)
+                span = (span if isinstance(span, Sample) else Sample(span)) & allowed
+            else:
+                data = data.with_sample(low.sample & allowed if low.meta.sample is not None else allowed)
+                if self.mask is not None:
+                    span = data.sample
+        elif low.meta.sample is not None:  # the combined data are built afresh: they keep the quarterly data's active sample,
             data = data.with_sample(low.sample)  # so the fit uses its rows unless ``span`` says otherwise, as trimming would
             if span is None and self.mask is not None:  # the mask is a row condition, which would replace the active sample
                 span = low.sample

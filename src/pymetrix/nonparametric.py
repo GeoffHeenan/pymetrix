@@ -374,7 +374,9 @@ def nonparametric_autoregression(data: Dataset, variable: str, lags: int = 1, ki
     if lags < 1:
         raise SpecificationError("lags must be at least 1")
     s = _column(data, variable)
-    frame = pd.DataFrame({variable: s, **{f"{variable}[-{j}]": s.shift(j) for j in range(1, lags + 1)}})
+    from ._calendar import dated_lag
+
+    frame = pd.DataFrame({variable: s, **{f"{variable}[-{j}]": dated_lag(s, j) for j in range(1, lags + 1)}})
     if span is not None:
         frame = frame[data.sample_mask(span)]
     out = _regression(frame, variable, [f"{variable}[-{j}]" for j in range(1, lags + 1)], kind, bandwidth)

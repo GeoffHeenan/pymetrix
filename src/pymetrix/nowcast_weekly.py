@@ -13,7 +13,9 @@ belongs to the month of that day. With ``when``, only values published by then a
 plus its publication lag, or a ``ReleaseCalendar``'s dates).
 
 - ``name``: the mean (or ``how``: "sum", "last") of each complete month's values. A month is complete once the
-  series' next value would fall in the month after; the month still in progress is left missing.
+  series' next value would fall in the month after and every observation it expects is published by ``when``: each
+  value the data hold for the month (a daily series skips the days markets are closed) and, for a weekly series,
+  every week of the calendar. A month still in progress, or one with a value held back, is left missing.
 - ``name_mtd`` (``suffix``): month to date. If the series' latest known value is dated day D of its month, each month's
   value is the mean of its values dated on or before day D: the current month's partial mean and, for every earlier
   month, the same part of the month, so the indicator means the same thing in every month and a model can learn how
@@ -21,7 +23,8 @@ plus its publication lag, or a ``ReleaseCalendar``'s dates).
   last week, and the indicator is close to (not always equal to) the monthly mean.
 
 ``partial="separate"`` (the default) gives both; ``"fill"`` puts the month-to-date mean in the monthly series for the
-month in progress instead (no second series); ``"drop"`` gives the complete months only.
+month in progress, and the mean of what is known for a month with a value held back, instead (no second series);
+``"drop"`` gives the complete months only.
 """
 
 from __future__ import annotations
@@ -83,8 +86,10 @@ def weekly_to_monthly(data: Dataset, when: Any = None, names: Sequence[str] | No
     lag_of = _lags(data, lags)
     columns: dict[str, pd.Series] = {}
     last_month = None
+    weekly = index.freqstr[0] == "W"
     for name in names:
         series = pd.Series(known.frame[name].to_numpy(float), index=dates)
+        raw = np.isfinite(data.frame[name].to_numpy(float))
         valid = np.flatnonzero(series.notna().to_numpy())
         if not len(valid):
             continue
@@ -93,13 +98,20 @@ def weekly_to_monthly(data: Dataset, when: Any = None, names: Sequence[str] | No
         complete_edge = next_month[latest] > edge
         last_month = edge if last_month is None else max(last_month, edge)
         span = pd.period_range(months[valid[0]], edge, freq="M")
+        # the observations each month expects: every one the data hold for it (a daily series skips the days markets
+        # are closed) and, for a weekly series, every week of the calendar from its first; a month is complete only
+        # when all of them are published by ``when``, so a value held back leaves its month incomplete
+        held = set(months[raw & series.isna().to_numpy()])
+        if weekly:
+            grid = pd.period_range(index[np.flatnonzero(raw)[0]], index[latest], freq=index.freq)
+            held |= {p.end_time.normalize().to_period("M") for p in grid.difference(index[raw])}
         full, mtd = {}, {}
         day = dates[latest].day
         for m in span:
             hit = (months == m) & series.notna().to_numpy()
             values = series[hit]
-            done = m < edge or complete_edge
-            full[m] = _aggregate(values, how) if done else np.nan
+            done = (m < edge or complete_edge) and m not in held
+            full[m] = _aggregate(values, how) if done or partial == "fill" else np.nan  # fill: what is known of it so far
             mtd[m] = _aggregate(values[values.index.day <= day], how)
         full_s, mtd_s = pd.Series(full, dtype=float), pd.Series(mtd, dtype=float)
         if partial == "fill" and not complete_edge:

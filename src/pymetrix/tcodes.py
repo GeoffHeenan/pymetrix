@@ -78,8 +78,13 @@ def _log(x: pd.Series, name: str) -> pd.Series:
 def tcode_transform(values: pd.Series, code: int, scale: float = 1.0) -> pd.Series:
     """One series transformed by FRED-MD code ``code`` (1 to 7), times ``scale``."""
     code = _code(code, str(values.name or ""))
-    x = values.astype(float)
-    name = str(values.name or "the series")
+    from ._calendar import on_calendar
+
+    return on_calendar(values.astype(float), lambda x: _tcode(x, code, scale, values.name))  # an absent period is a gap
+
+
+def _tcode(x: pd.Series, code: int, scale: float, label: Any) -> pd.Series:
+    name = str(label or "the series")
     if code == 1:
         out = x
     elif code == 2:
@@ -94,7 +99,7 @@ def tcode_transform(values: pd.Series, code: int, scale: float = 1.0) -> pd.Seri
         out = _log(x, name).diff().diff()
     else:
         out = (x / x.shift(1) - 1.0).diff()
-    return (out * float(scale)).rename(values.name)
+    return (out * float(scale)).rename(label)
 
 
 @api("pymetrix:apply_tcodes")
