@@ -1251,7 +1251,9 @@ class FitVAR(Command):
     fpe) to choose it up to Max lags. Tick Bayesian to shrink the coefficients towards random walks (own mean 1; 0 for
     growth rates): smaller tightness shrinks more, and the sum-of-coefficients and initial-observation priors pull
     towards unit roots. Choose hyperparameters lets the marginal likelihood pick them. Independent prior samples the
-    independent normal-Wishart form by Gibbs, which can shrink other variables' lags harder (cross tightness).
+    independent normal-Wishart form by Gibbs, which can shrink other variables' lags harder (cross tightness). Lag
+    decay (Advanced; the Minnesota and independent priors) shrinks longer lags harder, as 1/lag**decay: 2 by default,
+    0 for every lag alike. The hierarchical (GLP) prior has its own: fixed at 1, or estimated (Estimate lag decay).
     """
 
     maturity: ClassVar[str] = "stable"
@@ -1322,6 +1324,10 @@ class FitVAR(Command):
                                        help="integrate over the hyperparameters by MCMC, rather than fix them at their posterior mode")] = False
     hyper_decay: Annotated[bool, Widget("checkbox", advanced=True, show_if=("hierarchical", (True,)), group="Bayesian",
                                         help="estimate the lag decay too, with a gamma hyperprior (else: fixed, GLP's 1)")] = False
+    decay: Annotated[float, Widget("number", min=0, max=4, step=0.5, advanced=True, group="Bayesian",
+                                   show_if=(("bayesian", (True,)), ("hierarchical", (False,))),
+                                   help="Minnesota and independent priors: longer lags shrink as 1/lag**decay; 2 = the usual, "
+                                        "0 = every lag alike")] = 2.0
 
     def _restricted(self) -> Any:
         if not (self.zeros.strip() or self.block_exogenous.strip()):
@@ -1357,10 +1363,10 @@ class FitVAR(Command):
             glp = GLP(mcmc=self.hyper_mcmc, own_mean=self.own_mean, decay_hyperprior=self.hyper_decay)
             return Bayes(prior=glp, draws=self.draws, seed=self.seed)
         if self.independent:
-            prior: Any = NormalWishart(tightness=self.tightness, cross_tightness=self.cross_tightness, own_mean=self.own_mean,
-                                       sum_of_coefficients=soc, initial_observation=dio, optimize=self.optimize)
+            prior: Any = NormalWishart(tightness=self.tightness, cross_tightness=self.cross_tightness, decay=self.decay,
+                                       own_mean=self.own_mean, sum_of_coefficients=soc, initial_observation=dio, optimize=self.optimize)
         else:
-            prior = Minnesota(tightness=self.tightness, own_mean=self.own_mean, sum_of_coefficients=soc,
+            prior = Minnesota(tightness=self.tightness, decay=self.decay, own_mean=self.own_mean, sum_of_coefficients=soc,
                               initial_observation=dio, optimize=self.optimize)
         return Bayes(prior=prior, draws=self.draws, seed=self.seed)
 
@@ -2800,6 +2806,10 @@ class Forecast(Command):
     they were estimated with. A least-squares VAR's or a VECM's intervals reflect shock uncertainty only, so they are
     too narrow in small samples; a Bayesian VAR's include parameter uncertainty. The forecast's table and graph say
     which, with the coverage ("80% prediction intervals · shock uncertainty only").
+
+    The Advanced settings shown are those the chosen model takes: a single equation's Uncertainty, Errors and
+    Coefficients; Draws and Seed for the models that simulate (a Bayesian VAR, a threshold or smooth-transition model,
+    a simulated equation); Coverage for all. They change as the model chosen changes.
     """
 
     maturity: ClassVar[str] = "stable"
@@ -2842,6 +2852,20 @@ class Forecast(Command):
     coefficients: Annotated[bool, Widget("checkbox", advanced=True,
                                          help="single equations: include the coefficients' uncertainty in the intervals")] = True
 
+    _MODEL_OPTIONS: ClassVar[tuple[str, ...]] = ("draws", "seed", "uncertainty", "errors", "coefficients")
+
+    @classmethod
+    def inactive_fields(cls, values: dict[str, Any], session: Session) -> set[str]:
+        """The Advanced settings the chosen model's forecast does not take (a VAR's: Coefficients, Uncertainty, Errors,
+        Draws and Seed; a Bayesian VAR's: the three single-equation ones), hidden while it is chosen."""
+        import inspect
+
+        fit = session.objects.get(values.get("fit") or "")
+        if fit is None or not hasattr(fit, "forecast"):
+            return set()
+        taken = inspect.signature(fit.forecast).parameters
+        return {k for k in cls._MODEL_OPTIONS if k not in taken}
+
     def _options(self) -> dict[str, Any]:
         options: dict[str, Any] = {"dynamic": True} if self.dynamic else {}
         if self.coverage != 0.95:
@@ -2878,6 +2902,9 @@ class Forecast(Command):
         return f"{self.name} = {self.fit}.forecast({self.data}, span=({self.start!r}, {self.end!r}){opts})"
 
 
+_BOOTSTRAPPED = ("residual", "wild", "block", "parametric", "pairs")  # the kinds that bootstrap: their settings show
+
+
 @command(menu="Forecast/Conditional forecast...")
 @dataclass(frozen=True)
 class ConditionalForecast(Command):
@@ -2896,7 +2923,12 @@ class ConditionalForecast(Command):
     A VAR's intervals reflect the shocks only, unless the Bootstrap group (Advanced) names a kind: the VAR is then
     estimated again on each of Bootstrap draws bootstrap samples (residual, wild, block, parametric or pairs, with
     Kilian's bias correction or the fixed design as options) and one path meeting the conditions is drawn under each,
-    so the intervals (percentile) include parameter uncertainty too; Seed seeds both.
+    so the intervals (percentile) include parameter uncertainty too; Seed seeds both. A block bootstrap resamples
+    moving blocks of a fixed length or stationary blocks of random length (Block type).
+
+    Conditions on the variables, on the shocks (Structural scenario, under Advanced), or both: at least one. Only the
+    settings of the bootstrap kind chosen apply, and those of the model chosen (a Bayesian VAR has no Bootstrap group,
+    a least-squares VAR no Update posterior): the others are hidden and not used.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
@@ -2905,7 +2937,8 @@ class ConditionalForecast(Command):
     start: Annotated[str, Widget("period", help="the first forecast period")]
     end: Annotated[str, Widget("period", help="the last forecast period; conditions may cover all of the horizon or part")]
     conditions: Annotated[str, Widget("text", help="r=2.0 holds r every period; r[2025Q1:2025Q4]=2.0 some periods; pi=3..4 a range; "
-                                                   "pi>=3 or pi<=4 one side; several, separated by commas")]
+                                                   "pi>=3 or pi<=4 one side; several, separated by commas; empty with "
+                                                   "conditions on the shocks only (Advanced)")] = ""
     data: Annotated[str, Widget("object", source="Dataset", help="the data the forecast starts from")] = "data"
     coverage: Annotated[float, Widget("number", min=0.5, max=0.999, step=0.05, advanced=True, help="interval coverage, e.g. 0.95")] = 0.95
     name: str = "conditional"
@@ -2926,55 +2959,73 @@ class ConditionalForecast(Command):
                                           "bootstrap draw, one path meeting the conditions under each: residual, wild "
                                           "(heteroskedastic errors), block (dependent errors), parametric (Gaussian) or pairs")] = "none"
     bootstrap_draws: Annotated[int, Widget("number", min=1, max=100_000, step=100, advanced=True, group="Bootstrap",
-                                           show_if=("bootstrap_kind", ("residual", "wild", "block", "parametric", "pairs")),
+                                           show_if=("bootstrap_kind", _BOOTSTRAPPED),
                                            help="bootstrap draws: the VAR estimated again this many times, one path under each")] = 500
     block_length: Annotated[int, Widget("number", min=0, max=400, advanced=True, group="Bootstrap", show_if=("bootstrap_kind", ("block",)),
                                         help="block bootstrap: periods in a block; 0 = automatic (5.03 T^(1/4))")] = 0
     wild_dist: Annotated[Literal["rademacher", "mammen", "normal"], Widget("choice", advanced=True, group="Bootstrap",
                                                                            show_if=("bootstrap_kind", ("wild",)),
                                                                            help="wild bootstrap: the multipliers, Rademacher (plus or minus one), Mammen's or normal")] = "rademacher"
-    bias_correct: Annotated[bool, Widget("checkbox", advanced=True, group="Bootstrap",
+    bias_correct: Annotated[bool, Widget("checkbox", advanced=True, group="Bootstrap", show_if=("bootstrap_kind", _BOOTSTRAPPED),
                                          help="Kilian's bias correction of the VAR's coefficients before and in the bootstrap (VARs)")] = False
     bootstrap_design: Annotated[Literal["recursive", "fixed"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                      show_if=("bootstrap_kind", _BOOTSTRAPPED),
                                                                       help="recursive rebuilds each series from its first values; fixed keeps the lagged data (VARs)")] = "recursive"
+    block_type: Annotated[Literal["moving", "stationary"], Widget("choice", advanced=True, group="Bootstrap", show_if=("bootstrap_kind", ("block",)),
+                                                                  help="block bootstrap: moving blocks of a fixed length, or stationary blocks of random length")] = "moving"
+
+    _BOOTSTRAP_FIELDS: ClassVar[tuple[str, ...]] = ("bootstrap_kind", "bootstrap_draws", "block_length", "block_type", "wild_dist",
+                                                    "bias_correct", "bootstrap_design")
+
+    @classmethod
+    def inactive_fields(cls, values: dict[str, Any], session: Session) -> set[str]:
+        """The settings the chosen VAR does not take: the Bootstrap group for a Bayesian VAR (its intervals come from its
+        posterior draws), Update posterior for a least-squares VAR."""
+        import inspect
+
+        fit = session.objects.get(values.get("fit") or "")
+        if fit is None or not hasattr(fit, "conditional_forecast"):
+            return set()
+        taken = inspect.signature(fit.conditional_forecast).parameters
+        return ((set() if "bootstrap" in taken else set(cls._BOOTSTRAP_FIELDS))
+                | (set() if "update_posterior" in taken else {"update_posterior"}))
 
     def validate(self, session: Session) -> list[str]:
         try:
             paths = _conditions(self.conditions)
-            _conditions(self.shock_conditions)
+            shock_paths = _conditions(self.shock_conditions)
         except (ValueError, SpecificationError) as exc:
             return [f"conditions: {exc}"]
-        if not paths:
-            return ["give at least one condition, e.g. r[2025Q1:2025Q4]=2.0 or pi=3..4"]
+        if not paths and not shock_paths:
+            return ["give at least one condition, on the variables (e.g. r[2025Q1:2025Q4]=2.0 or pi=3..4) or on the "
+                    "shocks (Structural scenario, e.g. y=0)"]
         fit = session.objects.get(self.fit)
         if self.update_posterior and fit is not None and not hasattr(fit, "draws_B"):
             return ["Update posterior is for Bayesian VARs"]
         return _simulation_problems(self, session, "conditional_forecast") + self._bootstrap_problems(fit)
 
-    def _bootstrap_changed(self) -> bool:
-        return (self.bootstrap_kind != "none" or self.bootstrap_draws != 500 or bool(self.block_length)
-                or self.wild_dist != "rademacher" or self.bias_correct or self.bootstrap_design != "recursive")
-
     def _bootstrap(self) -> Any:
-        """The Bootstrap group as a ``Bootstrap(...)``; None when its kind is none (the shocks only, as before). Its
-        seed is the dialog's Seed (the method's)."""
+        """The Bootstrap group as a ``Bootstrap(...)``; None when its kind is none (the shocks only, as before): the
+        group's other settings then do not apply and are not used. Only the chosen kind's own settings are given
+        (block length and type for blocks, the multipliers for wild). Its seed is the dialog's Seed (the method's)."""
         if self.bootstrap_kind == "none":
             return None
         from ..bootstrap import Bootstrap
 
+        block = self.bootstrap_kind == "block"
         return Bootstrap(self.bootstrap_kind, draws=self.bootstrap_draws if self.bootstrap_draws != 500 else None,
-                         block_length=self.block_length or None, wild_dist=self.wild_dist, bias_correct=self.bias_correct,
-                         design=self.bootstrap_design)
+                         block_length=(self.block_length or None) if block else None,
+                         wild_dist=self.wild_dist if self.bootstrap_kind == "wild" else "rademacher",
+                         bias_correct=self.bias_correct, design=self.bootstrap_design,
+                         block_type=self.block_type if block else "moving")
 
     def _bootstrap_problems(self, fit: Any) -> list[str]:
         """What a VAR's conditional forecast refuses in the Bootstrap group (FittedVAR.conditional_forecast and
-        pymetrix.bootstrap's checks of a VAR's settings)."""
+        pymetrix.bootstrap's checks of a VAR's settings). With kind none the group does not apply: nothing to check."""
         import inspect
 
-        if not self._bootstrap_changed():
-            return []
         if self.bootstrap_kind == "none":
-            return ["choose a Bootstrap kind, or leave the Bootstrap group at its defaults"]
+            return []
         if fit is None or not hasattr(fit, "conditional_forecast"):
             return []
         if "bootstrap" not in inspect.signature(fit.conditional_forecast).parameters:
