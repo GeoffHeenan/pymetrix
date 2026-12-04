@@ -116,6 +116,27 @@
   and as wide as its longest line (the panel scrolls sideways to it) or the rest of the panel; From and Made take at
   most 30% and 20% of the panel. In a 270-pixel panel it showed eight characters ("data = D…"). From the
   desktop QA review.
+- **The spreadsheet refuses to copy separate blocks of cells.** Two series Ctrl-clicked apart (or cells that are not
+  one block) were copied side by side, losing the gap, so a paste put them in the wrong columns. Such a copy now
+  leaves the clipboard alone and says why in the status line ("Not copied: x and dx are not next to each other.
+  Copy one block of cells at a time, as in Excel."), as Excel does. One block copies as before. From the QA
+  review of the spreadsheet editor.
+- **A paste that does not all fit says what it would skip, before it changes anything.** Values past the last row
+  or column were dropped without a word. Now a preview lists what will be skipped ("3 of 4 values fit; 1 will be
+  skipped", "1 value below the last row (2025Q4)", a derived series, a value that is not a number) with
+  **Paste 3 values** or **Cancel** (the default, which changes nothing). A paste that fits goes in as before. From
+  the QA review of the spreadsheet editor.
+- **The spreadsheet refuses values that overflow or are infinite.** `1e309`, `inf` and `-Infinity` were taken as
+  infinity and saved. Typed or pasted, they are now refused with a message naming the cell ("Entity B · 2024Q1 ·
+  x: '1e309' is too large or infinite"); an empty cell, `NA` or `NaN` stays a missing value. From the QA review of
+  the spreadsheet editor.
+- **The spreadsheet keeps the cell being edited, and Apply, in view.** Beside the edit line the cell is named by
+  entity, period and series ("Entity B · 2024Q1 · x"; the row headings of one entity's rows show only the
+  period), and it keeps its width in a narrow window (in a 760-pixel window the entity selector had gone into the
+  toolbar's overflow menu). **Apply 3 edits** (counting the pending edits) now sits beside **Discard pending
+  edits** (Revert before) at the end of the edit line rather than in the toolbar, so Enter, which only stages an
+  edit, is set apart from recording the edits as a step; Ctrl+Return still applies. From the QA review of the
+  spreadsheet editor.
 
 ### Documentation
 
