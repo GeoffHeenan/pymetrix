@@ -5518,8 +5518,15 @@ Objects panel, with the reason (for example "c in data has changed"), and
 **Recompute** re-runs the steps that made them. For datasets the check is per
 series: dialog steps record the series they use, so a fit of `c ~ y` goes out
 of date when `c` or `y` changes, but not when another series changes or one is
-added. (Typed code is checked against every series of the dataset.) In code:
-`session.stale()` and `session.recompute()`.
+added. (Typed code is checked against every series of the dataset.) A series
+changes when any value moves, two values swapped between dates included, or its
+metadata changes in a way that can change results (its release lag, flow or
+stock...), but not its label or description. The series a row condition reads
+count as used, and an active sample changes when the rows it selects change.
+Steps that use a whole dataset (Check data, Data as of, Convert frequency) also
+go out of date when a series is added. In code: `session.stale()` and
+`session.recompute()`; `session.recompute(["forecast"])` brings one result up to
+date together with the out-of-date results it depends on.
 
 **Calculation, as in a spreadsheet.** The **Calculate** menu sets the mode:
 **Manual** (the default) marks results out of date when their inputs change, and
