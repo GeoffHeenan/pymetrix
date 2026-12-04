@@ -178,6 +178,9 @@ def dataset_overview(data: Any, name: str = "") -> Table:
         rows.append(["active sample", f"{data.sample} ({data.sample.describe(data)})"])
     else:  # a time series' rows are its periods
         rows.append(["active sample", "all periods" if t is not None and not data.entity_axes else "all rows"])
+    request = getattr(data.meta, "vintage", None)
+    if isinstance(request, Mapping) and request.get("policy") in ("masked", "as_of"):  # cut to a day: the index still runs on
+        rows.append(["data as of", _vintage_text(request)])
     title = data.meta.title or name
     kind = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", type(data).__name__).capitalize()  # a Solution's overview: "Solution g_solution"
     return Table(["value"], [[v] for _, v in rows], index=[k for k, _ in rows], title=f"{kind} {title}".strip(),
@@ -422,7 +425,12 @@ def _vintage_text(request: Any) -> str | None:
     if policy == "latest":
         return f"latest release, retrieved {request.get('retrieved', '?')}"
     if policy == "as_of":
-        return f"as published on {request.get('date', '?')}"
+        return f"as published on {request.get('date', '?')} (historical vintage)"
+    if policy == "masked":  # as_of: the data cut to a day by masking what was released later
+        from .nowcast import cutoff_text
+
+        base = _vintage_text(request.get("from"))
+        return (cutoff_text(request) or "") + (f"; from {base}" if base else "")
     if policy == "file":
         return f"file {request.get('source', '')}" + (f", modified {request['modified']}" if request.get("modified") else "")
     if policy == "example":

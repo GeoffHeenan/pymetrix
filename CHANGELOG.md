@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Nowcasting
+
+- **Results made from data as known on a day say which day.** `as_of` masked the data but kept nothing of the cut-off:
+  `m.as_of("2025-02-15")` gave a dataset whose Overview showed the index through March 2025 with no mention of
+  February, and an HTML report of the how-to's two nowcasts and their news held neither 15 February nor 15 April.
+  `as_of` now records in the dataset's `meta.vintage` the day, where the release dates came from (a release calendar,
+  or publication lags) and that the inputs are masked: "Mask unpublished observations" keeps later revisions of
+  what was out, unlike a historical vintage. Results fitted or updated on the data carry it in their provenance
+  (`vintage_request`; data asked for). The dataset's Overview has a "data as of" row. The nowcast's band, the
+  dynamic factor model and bridge summaries note the cut-off beside the target quarter. News gives both days, before
+  and after. A report's provenance appendix gains a "data as of" column when any result was cut to a day, in HTML,
+  Excel, Word and Markdown. Data as known on a day… takes a Release calendar, and its help and the Nowcast GDP page
+  set "Mask unpublished observations" against "Use historical vintage".
+- **The ragged edge takes its release dates from the calendar.** With a release calendar publishing February's figure
+  on 17 March, `as_of(..., calendar=)` masked correctly, but `ragged_edge()` on the result reported 28 February, the
+  period's end under the fallback lag rule. The data now keep the day the calendar gave each series' last value, and
+  `ragged_edge` (Ragged edge…) also takes `calendar=`. A day worked out from a lag is labelled an estimate in a new
+  "release date from" column; a series made from others (`gip = 1200*dlog(ip)`) is dated with its sources rather than
+  at its period's end. `tests/test_qa_nowcast_dates.py` checks both on the review's fixtures.
+
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 
 The main additions, each detailed in its section below:

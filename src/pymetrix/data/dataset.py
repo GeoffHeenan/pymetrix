@@ -1195,17 +1195,20 @@ class Dataset:
     @api("pymetrix:dataset.as_of")
     def as_of(self, when: Any, lags: Mapping[str, int] | None = None, calendar: Any = None) -> Dataset:
         """The data as known on ``when``: values not yet published (period end plus each series' ``release_lag``
-        days, or the release dates of a ``ReleaseCalendar``) removed. See ``pymetrix.nowcast``."""
+        days, or the release dates of a ``ReleaseCalendar``) removed: unpublished observations masked, later
+        revisions kept (a historical vintage restores those). The day and the release dates used are kept in
+        ``meta.vintage`` and in the provenance of results from the data. See ``pymetrix.nowcast``."""
         from ..nowcast import as_of
 
         return as_of(self, when, lags, calendar)
 
     @api("pymetrix:dataset.ragged_edge")
-    def ragged_edge(self, when: Any = None, lags: Mapping[str, int] | None = None) -> Table:
-        """Each series' last observation, publication lag and publication day. See ``pymetrix.nowcast``."""
+    def ragged_edge(self, when: Any = None, lags: Mapping[str, int] | None = None, calendar: Any = None) -> Table:
+        """Each series' last observation, publication lag and publication day: the day a ``ReleaseCalendar`` gives
+        (``calendar``, or the one ``as_of`` masked the data with), else estimated from the lag. See ``pymetrix.nowcast``."""
         from ..nowcast import ragged_edge
 
-        return ragged_edge(self, when, lags)
+        return ragged_edge(self, when, lags, calendar)
 
     @api("pymetrix:dataset.fill_edge")
     def fill_edge(self, lags: int = 2, through: Any = None, names: Sequence[str] | None = None) -> Dataset:

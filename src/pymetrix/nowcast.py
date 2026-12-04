@@ -89,17 +89,83 @@ def as_of(data: Dataset, when: Any, lags: Mapping[str, int] | None = None, calen
         calendar = calendar.for_data(data)
         listed = set(calendar.series)
     hidden: dict[str, np.ndarray] = {}
+    dated: dict[str, tuple[pd.DatetimeIndex, np.ndarray, int]] = {}  # each series' release days, which the calendar gave, its lag
     for name, lag in _lags(data, lags).items():
         if calendar is not None and name in listed:
             published = calendar.published(name, index, fallback=lag)
+            from_calendar = np.asarray(calendar.published(name, index).notna())
         else:
             published = _published(index, lag)
+            from_calendar = np.zeros(len(index), dtype=bool)
+        dated[name] = (published, from_calendar, lag)
         hidden[name] = np.asarray(published > day)
         frame.loc[hidden[name], name] = np.nan
     from .data import Dataset
 
     out = Dataset(frame, data.axes, data.variables, data.flags, data.meta)
-    return _recompute_known(out, hidden, day) if data.derived else out
+    if data.derived:
+        out = _recompute_known(out, hidden, day)
+    return _with_cutoff(out, data, day, dated, calendar, lags)
+
+
+MASKED = "masked"  # a dataset's vintage request (meta.vintage) policy when ``as_of`` cut it to a day by masking
+
+
+def _with_cutoff(out: Dataset, data: Dataset, day: pd.Timestamp, dated: Mapping[str, tuple[pd.DatetimeIndex, np.ndarray, int]],
+                 calendar: Any, lags: Mapping[str, int] | None) -> Dataset:
+    """``out`` with its cut-off recorded. ``meta.vintage`` says it is ``data`` as known on ``day``, values published
+    later masked (not a historical vintage: later revisions of what was published stay), and where the release
+    dates came from; ``meta.extra["as_of"]`` keeps the day each series' last value came out, for ``ragged_edge``."""
+    from .data import Dataset
+
+    index = _time_index(out)
+    request: dict[str, Any] = {"policy": MASKED, "date": str(day.date()),
+                               "release_dates": "release calendar" if calendar is not None else "publication lags"}
+    if calendar is not None:
+        request["calendar"] = calendar.source or "table"
+    if lags:
+        request["lags"] = {str(k): int(v) for k, v in lags.items() if v is not None}
+    if data.meta.vintage:
+        request["from"] = dict(data.meta.vintage)
+    last: dict[str, list[str]] = {}
+    for name, (published, from_calendar, lag) in dated.items():
+        valid = out.frame[name].notna().to_numpy()
+        if valid.any():
+            i = int(np.flatnonzero(valid)[-1])
+            last[name] = [str(index[i]), str(published[i].date()), "calendar" if from_calendar[i] else "lag"]
+    extra = {**dict(out.meta.extra or {}), "as_of": {"date": str(day.date()), "last_published": last}}
+    return Dataset(out.frame, out.axes, out.variables, out.flags, replace(out.meta, vintage=request, extra=extra))
+
+
+def data_request(*datasets: Any) -> dict[str, Any] | None:
+    """Which data a result was made from (for its provenance's ``vintage_request``): the first of ``datasets`` cut to
+    a day (masked by ``as_of``, or a historical vintage), else the first one's request."""
+    requests = [dict(d.meta.vintage) for d in datasets if d is not None and getattr(getattr(d, "meta", None), "vintage", None)]
+    return next((r for r in requests if r.get("policy") in (MASKED, "as_of")), requests[0] if requests else None)
+
+
+def cutoff_text(request: Any, day: bool = True) -> str | None:
+    """The cut-off of a vintage request in words, None when the data were not cut to a day: "Data as known on
+    2025-02-15: unpublished observations masked (release dates from the release calendar, else publication lags);
+    later revisions kept, not a historical vintage", or "Data as published on 2025-02-15: historical vintage".
+    ``day=False``: the part after the colon only."""
+    if not isinstance(request, Mapping):
+        return None
+    policy = request.get("policy")
+    if policy == "as_of":
+        how = "historical vintage"
+        return f"Data as published on {request.get('date', '?')}: {how}" if day else how
+    if policy != MASKED:
+        return None
+    if request.get("release_dates") == "release calendar":
+        source = request.get("calendar")
+        by = "the release calendar" + (f" ({source})" if source and source != "table" else "") + ", else publication lags"
+    else:
+        by = "publication lags: each period's end plus the series' lag, an estimate"
+    base = request.get("from") if isinstance(request.get("from"), Mapping) else {}
+    of = f" in the vintage published on {base.get('date', '?')}" if base.get("policy") == "as_of" else ""
+    how = f"unpublished observations masked{of} (release dates from {by}); later revisions kept, not a historical vintage"
+    return f"Data as known on {request.get('date', '?')}: {how}" if day else how
 
 
 def _recompute_known(data: Dataset, hidden: Mapping[str, np.ndarray], day: pd.Timestamp) -> Dataset:
@@ -135,30 +201,60 @@ def _recompute_known(data: Dataset, hidden: Mapping[str, np.ndarray], day: pd.Ti
     return Dataset(frame, current.axes, current.variables, current.flags, current.meta)
 
 
-def ragged_edge(data: Dataset, when: Any = None, lags: Mapping[str, int] | None = None) -> Table:
+def ragged_edge(data: Dataset, when: Any = None, lags: Mapping[str, int] | None = None, calendar: Any = None) -> Table:
     """Each series' last observation, its publication lag and the day that value was published; with ``when``,
-    also how many periods it is behind the latest period known on that day."""
+    also how many periods it is behind the latest period known on that day.
+
+    The day comes from ``calendar`` (a ``ReleaseCalendar``) where it lists the figure, else from the calendar that
+    ``as_of`` masked the data with (kept in ``meta.extra["as_of"]``); otherwise it is estimated as the period's end
+    plus the publication lag. The column "release date from" says which."""
     index = _time_index(data)
     lag_of = _lags(data, lags)
+    if calendar is not None:
+        calendar = calendar.for_data(data)
+    kept = ((data.meta.extra or {}).get("as_of") or {}).get("last_published") or {}
     rows, last = [], {}
+    estimated, by_lags = False, None
     for name in data.names:
         values = data.frame[name]
         valid = values.notna().to_numpy()
         if not valid.any():
-            rows.append([name, "", lag_of[name], "", ""])
+            rows.append([name, "", lag_of[name], "", "", ""])
             continue
         period = index[np.flatnonzero(valid)[-1]]
         last[name] = period
-        rows.append([name, str(period), lag_of[name], str(_published(pd.PeriodIndex([period]), lag_of[name])[0].date()), ""])
+        day = calendar.release_date(name, period) if calendar is not None else pd.NaT
+        source = "release calendar"
+        if pd.isna(day) and calendar is None and name in kept and kept[name][0] == str(period) and kept[name][2] == "calendar":
+            day = pd.Timestamp(kept[name][1])
+        if pd.isna(day):
+            source, estimated = f"estimated: period end + {lag_of[name]} days", True
+            var = data.variables.get(name)
+            if (lags or {}).get(name) is None and var is not None and var.release_lag is None and var.derived_from:
+                if by_lags is None:  # a series made from others is out when the last of them is (ReleaseCalendar.for_data)
+                    from .release_calendar import ReleaseCalendar
+
+                    by_lags = ReleaseCalendar.from_lags(data, lags=lags).for_data(data)
+                day = by_lags.release_date(name, period)
+                if not pd.isna(day):
+                    source = "estimated: with the series it is made from"
+            if pd.isna(day):
+                day = _published(pd.PeriodIndex([period]), lag_of[name])[0]
+        rows.append([name, str(period), lag_of[name], str(pd.Timestamp(day).date()), "", source])
     if last:
         latest = max(last.values())
         for row in rows:
             if row[1]:
                 row[4] = (latest - pd.Period(row[1], freq=index.freq)).n
     title = "Ragged edge" + (f" on {_day(when).date()}" if when is not None else "")
-    return Table(["last observation", "release lag (days)", "published", "periods behind"], [r[1:] for r in rows],
-                 index=[r[0] for r in rows], index_name="series", title=title,
-                 notes=["periods behind: how far each series ends before the latest one"])
+    notes = ["periods behind: how far each series ends before the latest one"]
+    if estimated:
+        notes.append("published: an estimate (the period's end plus the release lag) where no release calendar gives the day")
+    cut = cutoff_text(data.meta.vintage)
+    if cut:
+        notes.append(cut)
+    return Table(["last observation", "release lag (days)", "published", "periods behind", "release date from"], [r[1:] for r in rows],
+                 index=[r[0] for r in rows], index_name="series", title=title, notes=notes)
 
 
 def fill_edge(data: Dataset, lags: int = 2, through: Any = None, names: Any = None) -> Dataset:
@@ -366,6 +462,10 @@ class NowcastDensity:
         frame = self.to_frame().rename(columns={"lower": f"lower {pct}", "upper": f"upper {pct}"})
         frame.index = frame.index.astype(str)
         notes = [f"Normal density; {pct} interval"] + ([f"Standard error: {self.source}"] if self.source else [])
+        cut = cutoff_text(getattr(self.provenance, "vintage_request", None))
+        if cut:
+            target = ", ".join(map(str, self.forecast.index))
+            notes.append(f"{self.variable} for {target}. {cut}" if target else cut)
         return Table.from_frame(frame, title=f"Nowcast of {self.variable}", notes=notes)
 
     def plot(self) -> Any:
@@ -428,7 +528,11 @@ class Bridge:
             raise SpecificationError(f"{', '.join(clash)} are in both datasets; rename the indicators")
         frame = pd.concat([low.frame, aggregated.frame], axis=1)
         frame.index.name = low.frame.index.name
-        return Dataset.from_frame(frame, variables={**low.variables, **aggregated.variables})
+        from .metadata import DatasetMeta
+
+        # which data: the indicators' cut-off (as_of), so the fit's provenance records it
+        return Dataset.from_frame(frame, variables={**low.variables, **aggregated.variables},
+                                  meta=DatasetMeta(vintage=data_request(filled, low)))
 
     @api("pymetrix:bridge.fit")
     def fit(self, low: Dataset, high: Dataset, span: Any = None) -> FittedBridge:
@@ -524,13 +628,18 @@ class FittedBridge:
             variance = variance + np.einsum("ij,jk,ik->i", grads, cov, grads)
         source = (f"the equation's forecast error, and {len(cells)} missing indicator month(s) filled by AR({self.spec.fill_lags}) "
                   "forecasts (delta method)") if cells else "the equation's forecast error (no months filled)"
-        return NowcastDensity(self._label(), point.rename(self._label()), np.sqrt(variance).rename("se"), coverage, source,
-                              density_provenance(self, source, coverage))
+        prov = density_provenance(self, source, coverage)
+        if prov is not None:  # the data nowcast from (cut to its day), which may be later than the data fitted on
+            prov = replace(prov, vintage_request=data_request(high, low) or prov.vintage_request)
+        return NowcastDensity(self._label(), point.rename(self._label()), np.sqrt(variance).rename("se"), coverage, source, prov)
 
     def summary(self) -> Table:
         table = self.equation.summary()
         notes = [*table.notes, f"Bridge equation: indicators averaged within quarters ({self.spec.how}); missing months "
                  f"forecast by AR({self.spec.fill_lags})"]
+        cut = cutoff_text(getattr(self.provenance, "vintage_request", None))
+        if cut and cut not in notes:
+            notes.append(cut)
         if self.spec.mask is not None:
             from .nowcast_masks import describe_mask
 
@@ -693,7 +802,7 @@ class DynamicFactor:
                              factor_orders=self.factor_order, idiosyncratic_ar1=self.idiosyncratic_ar1)
             result = run.call("fit", model.fit, maxiter=self.max_iter)
         iterations = int(result.mle_retvals.get("iter", 0)) if isinstance(result.mle_retvals, dict) else 0
-        prov = with_backend(_provenance(self, high, month, quarter, caught, iterations, masked), run.record)
+        prov = with_backend(_provenance(self, high, month, quarter, caught, iterations, masked, low), run.record)
         return FittedDynamicFactor(self, result, prov, masked)
 
 
@@ -713,7 +822,7 @@ def _masked_record(masked: pd.DataFrame | None) -> dict[str, Any]:
 
 
 def _provenance(spec: DynamicFactor, high: Dataset, month: pd.DataFrame, quarter: pd.DataFrame | None, caught: list[str],
-                iterations: int, masked: pd.DataFrame | None = None) -> Any:
+                iterations: int, masked: pd.DataFrame | None = None, low: Dataset | None = None) -> Any:
     from ._capture import fingerprint
     from ._version import __version__
     from .metadata import Provenance
@@ -729,6 +838,7 @@ def _provenance(spec: DynamicFactor, high: Dataset, month: pd.DataFrame, quarter
         method={"type": "dynamic factor (EM, Kalman filter)", "iterations": iterations},
         sample=(str(month.index[0]), str(month.index[-1])), nobs=len(month), dropped=0, package_version=__version__,
         data_fingerprint=fingerprint(used), warnings=tuple(caught), converged=iterations < spec.max_iter,
+        vintage_request=data_request(high, low) or {"policy": "unknown"},
     )
 
 
@@ -834,7 +944,7 @@ class FittedDynamicFactor(BackendResult):
         # the new data's sample and fingerprint; the parameters, and whether their estimation converged, are the fit's
         old = self.provenance
         iterations = int((old.method or {}).get("iterations", 0))
-        prov = with_backend(_provenance(self.spec, high, month, quarter, caught, iterations, masked), run.record)
+        prov = with_backend(_provenance(self.spec, high, month, quarter, caught, iterations, masked, low), run.record)
         prov = replace(prov, method={**prov.method, "parameters": f"estimated on {old.sample[0]} to {old.sample[1]}, not re-estimated"},
                        converged=old.converged)
         return FittedDynamicFactor(self.spec, result, prov, masked)
@@ -859,7 +969,8 @@ class FittedDynamicFactor(BackendResult):
         prov = derived_provenance(self.provenance, news={"type": "news decomposition (Banbura and Modugno 2014; statsmodels)",
                                   "variable": variable, "period": label,
                                   "previous data": {"sample": list(old.sample) if old is not None and old.sample else None,
-                                                    "fingerprint": old.data_fingerprint if old is not None else None}})
+                                                    "fingerprint": old.data_fingerprint if old is not None else None,
+                                                    "asked for": getattr(old, "vintage_request", None)}})
         return News(variable, label, before, after, details.reset_index(drop=True), revised, prov)
 
     def summary(self) -> Table:
@@ -868,6 +979,9 @@ class FittedDynamicFactor(BackendResult):
                  f"Log likelihood: {self.result.llf:.3f}",
                  f"EM iterations: {int(self.stats['iterations'])}"
                  + ("" if not self.provenance or self.provenance.converged else " (did not converge)")]
+        cut = cutoff_text(getattr(self.provenance, "vintage_request", None))
+        if cut:
+            notes.append(cut)
         if self.spec.full_sample:
             notes.append("Full sample: each series from its first month, EM treating the months before a series starts as missing")
         if self.spec.mask is not None or self.spec.outliers is not None:
@@ -911,9 +1025,26 @@ class News:
         """The impact of each series' new figures, added up."""
         return self.details.groupby("series")["impact"].sum()
 
+    def _requests(self) -> tuple[Any, Any]:
+        """Which data the nowcast before and after were made from (their vintage requests; None: not recorded)."""
+        prov = self.provenance
+        if prov is None:
+            return None, None
+        news = (prov.method or {}).get("news") if isinstance(prov.method, Mapping) else None
+        before = ((news or {}).get("previous data") or {}).get("asked for")
+        return before, getattr(prov, "vintage_request", None)
+
     def summary(self) -> Table:
         notes = [f"{self.variable} for {self.period}: {self.before:.4g} before, {self.after:.4g} after "
                  f"(revision {self.after - self.before:+.4g}; from revised data {self.revisions:+.4g})"]
+        before, after = self._requests()
+        days = [r.get("date") if cutoff_text(r) else None for r in (before, after)]
+        if any(days):
+            notes.append(f"Target {self.period}; before: data as known on {days[0] or 'the day not recorded'}, after: data as known on "
+                         f"{days[1] or 'the day not recorded'}")
+            hows = list(dict.fromkeys(t for t in (cutoff_text(before, day=False), cutoff_text(after, day=False)) if t))
+            notes.append(f"The data: {hows[0]}" if len(hows) == 1 else
+                         f"The data before: {cutoff_text(before, day=False)}; after: {cutoff_text(after, day=False)}")
         return Table.from_frame(self.details.set_index("series"), title=f"News: {self.variable} {self.period}", notes=notes)
 
     def __repr__(self) -> str:

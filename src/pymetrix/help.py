@@ -1383,9 +1383,17 @@ add_topic("nowcasting", "Nowcasting and the ragged edge", """
     figure, from monthly indicators that come out sooner. Each indicator is published
     with its own delay, so on any day they end in different months: the ragged edge.
     Estimate → Mixed frequency → Ragged edge… shows it; Data as known on a day… rebuilds
-    it for any past day from each series' publication lag (Variable.release_lag), so a
-    model can be evaluated with only the data that were known when its nowcast would
-    have been made.
+    it for any past day from each series' publication lag (Variable.release_lag) or a
+    release calendar, so a model can be evaluated with only the data that were known
+    when its nowcast would have been made.
+
+    That is "Mask unpublished observations": the data as they are now, each value not
+    yet released on the day removed, so later revisions of the rest stay in. "Use
+    historical vintage" (File → Load from connector…, Vintage; read_vintages) gives the
+    values as they were published. The masked data record the day, the release dates
+    used and that they are masked; the dataset's Overview, the nowcasts and news made
+    from them and their reports show it. The ragged edge takes each value's release day
+    from the calendar and labels a day worked out from a lag as an estimate.
 
     There are three ways of handling the edge. A model that handles missing values (the
     dynamic factor model, by the Kalman filter) takes the data as they are. Bridge

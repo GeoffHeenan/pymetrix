@@ -264,6 +264,19 @@ def _day_errors(text: str, required: bool) -> list[str]:
 
 _RELEASE_LAGS_HELP = ("publication lags in days after the period ends, for series whose metadata has none or to try "
                       "others: ip=45, pmi=1; empty = each series' own (Variable.release_lag)")
+_CALENDAR_HELP = ("the actual release day of each figure (Release calendar from a table…); empty = estimated from each series' "
+                  "fixed publication lag, as are figures the calendar does not list")
+
+
+def _calendar_errors(session: Session, name: str) -> list[str]:
+    from ..release_calendar import ReleaseCalendar
+
+    name = name.strip()
+    if not name:
+        return []
+    if name not in session.objects:
+        return [f"no object named {name!r}"]
+    return [] if isinstance(session.objects[name], ReleaseCalendar) else [f"{name} is not a release calendar"]
 
 
 @command(menu="Estimate/Ragged edge...")
@@ -273,8 +286,12 @@ class RaggedEdge(Command):
 
     Indicators are published with different delays (a survey days after the month, industrial production six weeks
     later), so on any day they end in different months: the ragged edge. With a day, the table also says how many
-    periods each series is behind the most recent one, as it stood that day. Publication lags come from each
-    series' metadata (Variable.release_lag); give others to check what difference they make.
+    periods each series is behind the most recent one, as it stood that day.
+
+    The day each value came out is the release calendar's (chosen here, or the one the data were masked with on
+    Data as known on a day…) where it lists the figure. Otherwise it is an estimate, the period's end plus the
+    series' publication lag (Variable.release_lag, or as given under Advanced), and the table says so in its
+    "release date from" column.
     """
 
     topics: ClassVar[tuple[str, ...]] = _EDGE_TOPICS
@@ -283,17 +300,21 @@ class RaggedEdge(Command):
     when: Annotated[str, Widget("text", label="On the day", help="a date, e.g. 2025-02-15: the edge as it stood then; empty = the data as they are")] = ""
     name: str = "edge"
     release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
+    calendar: Annotated[str, Widget("object", source="ReleaseCalendar", label="Release calendar", empty="fixed publication lags",
+                                    help=_CALENDAR_HELP)] = ""
 
     def validate(self, session: Session) -> list[str]:
         data, errors = _time_series(session, self.data)
-        return errors or _day_errors(self.when, False) + _release_lag_errors(self.release_lags, list(data.names))
+        return errors or (_day_errors(self.when, False) + _calendar_errors(session, self.calendar)
+                          + _release_lag_errors(self.release_lags, list(data.names)))
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
+        extra = {"calendar": Ref(self.calendar.strip())} if self.calendar.strip() else {}  # written only when set: older steps replay unchanged
         return make_call("pymetrix:dataset.ragged_edge", Ref(self.data), output=self.name, recorded_by=self.command_id,
-                         when=self.when.strip() or None, lags=_release_lags(self.release_lags))
+                         when=self.when.strip() or None, lags=_release_lags(self.release_lags), **extra)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
@@ -308,10 +329,17 @@ class DataAsOf(Command):
     """The data as they were known on a day: every value published later removed, so a nowcast can be made (or
     checked) with only what was known then.
 
-    A value counts as published on the last day of its period plus the series' publication lag (from its metadata,
-    or given under Advanced). Run a nowcast on data as of a sequence of days to see how it would have moved as the
-    figures came out, a pseudo-real-time evaluation. Values are only removed, not revised: earlier vintages of
-    revised data come from the provider (File → Load from connector…, Vintage).
+    This is "Mask unpublished observations": the data as they are now, with each value not yet released on the
+    day masked. Values are only removed, not revised, so later revisions of the figures that were out stay in. For
+    the values as they were published then, "Use historical vintage": load the vintage from the provider (File →
+    Load from connector…, Vintage) or give the vintages to the backtest.
+
+    A value counts as released on the day the Release calendar gives (Release calendar from a table…); without
+    one, or for a figure it does not list, on the last day of its period plus the series' publication lag (from
+    its metadata, or given under Advanced), an estimate. The result records the day, the release dates used and
+    that it is masked rather than a vintage: its Overview, the results made from it and their reports say so. Run
+    a nowcast on data as of a sequence of days to see how it would have moved as the figures came out, a
+    pseudo-real-time evaluation.
 
     Apply the as-of date to the raw data before adjusting. Series kept up to date (a seasonal adjustment or filter
     with Keep updated, a derived series) are recomputed here from the values known on the day, so later data cannot
@@ -321,21 +349,27 @@ class DataAsOf(Command):
 
     topics: ClassVar[tuple[str, ...]] = _EDGE_TOPICS
 
-    when: Annotated[str, Widget("text", label="On the day", help="a date, e.g. 2025-02-15")]
+    when: Annotated[str, Widget("text", label="On the day", help="a date, e.g. 2025-02-15. Mask unpublished observations: values "
+                                "released after it are removed, later revisions of the rest are kept. Use historical vintage "
+                                "(File → Load from connector…, Vintage) for the values as published then")]
     data: Annotated[str, Widget("object", source="Dataset", help="the data with publication lags (Variable.release_lag)")] = "data"
     name: str = "known"
     release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
+    calendar: Annotated[str, Widget("object", source="ReleaseCalendar", label="Release calendar", empty="fixed publication lags",
+                                    help=_CALENDAR_HELP)] = ""
 
     def validate(self, session: Session) -> list[str]:
         data, errors = _time_series(session, self.data)
-        return errors or _day_errors(self.when, True) + _release_lag_errors(self.release_lags, list(data.names))
+        return errors or (_day_errors(self.when, True) + _calendar_errors(session, self.calendar)
+                          + _release_lag_errors(self.release_lags, list(data.names)))
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
+        extra = {"calendar": Ref(self.calendar.strip())} if self.calendar.strip() else {}  # written only when set: older steps replay unchanged
         return make_call("pymetrix:dataset.as_of", Ref(self.data), output=self.name, recorded_by=self.command_id,
-                         when=self.when.strip(), lags=_release_lags(self.release_lags))
+                         when=self.when.strip(), lags=_release_lags(self.release_lags), **extra)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
