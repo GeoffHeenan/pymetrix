@@ -337,3 +337,73 @@ def test_toolkit_fit_stats_durbin_watson_with_time(ar_frame):
     fit = Equation("y ~ x").fit(data)
     assert_allclose(toolkit.fit_stats(d.y, u, d.k, time=d.index)["durbin_watson"], fit.stats["durbin_watson"], rtol=1e-12)
     assert_allclose(toolkit.fit_stats(d.y, u, d.k)["durbin_watson"], np.sum(np.diff(u) ** 2) / np.sum(u**2), rtol=1e-12)
+
+
+# 5. weighted fits: serial-correlation statistics of the transformed model, sqrt(w) u (statsmodels WLS wresid)
+
+
+@pytest.fixture(scope="module")
+def weighted_frame(ar_frame):
+    rng = np.random.default_rng(5)
+    w = np.exp(0.8 * rng.normal(size=len(ar_frame)))
+    return ar_frame.assign(y=ar_frame.y + 0.5 * rng.normal(size=len(ar_frame)) / np.sqrt(w), w=w)
+
+
+def _wls(df):
+    return sm.WLS(df.y.to_numpy(), sm.add_constant(df.x.to_numpy()), weights=df.w.to_numpy()).fit()
+
+
+@pytest.mark.reference("OLS", "Equation", ref="statsmodels WLS durbin_watson(wresid), acorr_ljungbox, het_arch; "
+                       "acorr_breusch_godfrey on OLS of sqrt(w) y on sqrt(w) X",
+                       what="serial-correlation statistics of a weighted fit", tol="1e-10")
+def test_weighted_fit_serial_correlation_of_the_transformed_model_matches_statsmodels(weighted_frame):
+    from statsmodels.stats.diagnostic import (
+        acorr_breusch_godfrey,
+        acorr_ljungbox,
+        het_arch,
+    )
+    from statsmodels.stats.stattools import durbin_watson
+
+    df = weighted_frame
+    fit = Equation("y ~ x").fit(Dataset.from_frame(df), weights="w")
+    ref = _wls(df)
+    assert_allclose(fit.params.values, ref.params, rtol=1e-10)
+    assert_allclose(fit.stats["durbin_watson"], durbin_watson(ref.wresid), rtol=1e-12)
+    assert_allclose(fit.test("ljung_box", lags=3).statistic, acorr_ljungbox(ref.wresid, lags=[3])["lb_stat"].iloc[0], rtol=1e-10)
+    assert_allclose(fit.test("arch", lags=2).statistic, het_arch(ref.wresid, nlags=2)[0], rtol=1e-10)
+    sw = np.sqrt(df.w.to_numpy())
+    transformed = sm.OLS(df.y.to_numpy() * sw, sm.add_constant(df.x.to_numpy()) * sw[:, None]).fit()
+    assert_allclose(fit.test("breusch_godfrey", lags=2, auxiliary_constant=True).statistic,
+                    acorr_breusch_godfrey(transformed, nlags=2)[0], rtol=1e-10)
+
+
+@pytest.mark.reference("OLS", "Equation", ref="statsmodels WLS wresid, pairs of consecutive periods by hand",
+                       what="weighted Durbin-Watson, Ljung-Box and ARCH LM on a gapped sample", tol="1e-10")
+def test_weighted_fit_on_a_gapped_sample_pairs_calendar_periods(weighted_frame):
+    df = weighted_frame.drop(index=GAP)
+    fit = Equation("y ~ x").fit(Dataset.from_frame(df), weights="w")
+    e = pd.Series(_wls(df).wresid, index=df.index)
+    a, b = _pairs(e)
+    ok = np.isfinite(b)
+    assert_allclose(fit.stats["durbin_watson"], np.sum((a[ok] - b[ok]) ** 2) / np.sum(a**2), rtol=1e-10)
+    x = e - e.mean()
+    n = len(x)
+    rho = [np.nansum(x.to_numpy() * _pairs(x, k)[1]) / np.sum(x.to_numpy() ** 2) for k in (1, 2)]
+    assert_allclose(fit.test("ljung_box", lags=2).statistic, n * (n + 2) * sum(r**2 / (n - k) for k, r in zip((1, 2), rho)),
+                    rtol=1e-10)
+    e2 = e**2
+    lags = np.column_stack([_pairs(e2, k)[1] for k in (1, 2)])
+    keep = np.isfinite(lags).all(axis=1)
+    Z = np.column_stack([np.ones(keep.sum()), lags[keep]])
+    yy = e2.to_numpy()[keep]
+    r = yy - Z @ np.linalg.lstsq(Z, yy, rcond=None)[0]
+    assert_allclose(fit.test("arch", lags=2).statistic, keep.sum() * (1 - r @ r / np.sum((yy - yy.mean()) ** 2)), rtol=1e-10)
+
+
+def test_weighted_fit_zero_weight_rows_are_left_out_as_gaps(weighted_frame):
+    zero = weighted_frame.assign(w=weighted_frame.w.where(~weighted_frame.index.isin(GAP), 0.0))
+    fit = Equation("y ~ x").fit(Dataset.from_frame(zero), weights="w")
+    omitted = Equation("y ~ x").fit(Dataset.from_frame(weighted_frame.drop(index=GAP)), weights="w")
+    assert_allclose(fit.stats["durbin_watson"], omitted.stats["durbin_watson"], rtol=1e-10)
+    for name, options in (("ljung_box", {"lags": 3}), ("arch", {"lags": 2}), ("breusch_godfrey", {"lags": 2})):
+        assert_allclose(fit.test(name, **options).statistic, omitted.test(name, **options).statistic, rtol=1e-9)

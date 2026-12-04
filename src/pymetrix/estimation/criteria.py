@@ -79,8 +79,9 @@ DEFINITIONS: dict[str, Definition] = _defs(
     Definition("df_resid", "residual degrees of freedom", "n − k (less the fixed effects absorbed)", "statsmodels df_resid"),
     Definition("se_regression", "standard error of the regression", "√(SSR / df_resid)", "EViews S.E. of regression, Stata root MSE"),
     Definition("durbin_watson", "Durbin-Watson statistic", "Σ(u_t − u_{t−1})² / Σu_t², the differences over pairs of consecutive "
-               "calendar periods (a pair straddling a gap or an omitted period is left out), the denominator over every residual",
-               "statsmodels durbin_watson, EViews (samples without gaps)"),
+               "calendar periods (a pair straddling a gap or an omitted period is left out), the denominator over every residual; "
+               "weighted: of √w·u, zero weights left out as gaps",
+               "statsmodels durbin_watson (WLS: of wresid), EViews (samples without gaps)"),
     Definition("ssr", "sum of squared residuals", "Σ w·u²"),
     Definition("nobs", "observations", "the rows estimated on, after missing values, lags and any presample"),
     Definition("backend", "as reported by the library", "the library's own value; see the result's provenance.backend"),
@@ -141,12 +142,21 @@ def se_regression(ssr: float, df_resid: float) -> float:
     return float(np.sqrt(ssr / df_resid))
 
 
-def durbin_watson(u: np.ndarray, positions: np.ndarray | None = None) -> float:
+def durbin_watson(u: np.ndarray, positions: np.ndarray | None = None, w: np.ndarray | None = None) -> float:
     """Σ(u_t − u_{t−1})² / Σu_t². ``positions``: each residual's calendar period (``covariance.calendar_positions``);
     then only differences between consecutive calendar periods count, a pair straddling a gap (an omitted or blank
     period, or rows left out by ``where``) being dropped, as HAC lags are counted in calendar periods; the sum of
-    squares is over every residual. Without positions, or without a gap, rows in order: statsmodels' number."""
+    squares is over every residual. Without positions, or without a gap, rows in order: statsmodels' number.
+
+    ``w``: least-squares weights; the statistic is then of the transformed model's residuals sqrt(w_t) u_t
+    (statsmodels WLS ``durbin_watson(wresid)``), rows with a zero weight left out, as gaps: a difference across
+    one is not counted."""
     u = np.asarray(u, dtype=float)
+    if w is not None:
+        w = np.asarray(w, dtype=float)
+        keep = np.isfinite(w) & (w > 0)
+        positions = np.arange(len(u)) if positions is None else np.asarray(positions)
+        u, positions = u[keep] * np.sqrt(w[keep]), positions[keep]
     d = np.diff(u)
     if positions is not None and len(positions) == len(u) and len(u) > 1:
         order = np.argsort(positions, kind="stable")

@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-345 checks of 224 estimators and functions; 12 public estimators have no outside reference yet (rows with reference "none").
+349 checks of 224 estimators and functions; 12 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -108,6 +108,8 @@ Each row is one test that checks an estimator or function against something outs
 | `Equation` | statsmodels durbin_watson | Durbin-Watson without gaps | 1e-12 | `tests/test_numerical_leftovers.py::test_durbin_watson_without_gaps_matches_statsmodels` |  |
 | `Equation` | hand calculation | Ljung-Box Q and ARCH LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_ljung_box_and_arch_pair_calendar_periods` |  |
 | `Equation` | statsmodels acorr_breusch_godfrey, acorr_ljungbox, het_arch | serial-correlation tests without gaps | 1e-10 | `tests/test_numerical_leftovers.py::test_serial_correlation_tests_without_gaps_match_statsmodels` |  |
+| `Equation` | statsmodels WLS wresid, pairs of consecutive periods by hand | weighted Durbin-Watson, Ljung-Box and ARCH LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_fit_on_a_gapped_sample_pairs_calendar_periods` |  |
+| `Equation` | statsmodels WLS durbin_watson(wresid), acorr_ljungbox, het_arch; acorr_breusch_godfrey on OLS of sqrt(w) y on sqrt(w) X | serial-correlation statistics of a weighted fit | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_fit_serial_correlation_of_the_transformed_model_matches_statsmodels` |  |
 | `Equation` | hand recursion | dynamic forecast with an unknown last lag | 1e-10 | `tests/test_sweep_numerical.py::test_a_truly_unknown_last_lag_is_forecast_through` |  |
 | `Equation` | hand recursion | dynamic forecast after a past gap | 1e-10 | `tests/test_sweep_numerical.py::test_an_old_gap_followed_by_complete_data_does_not_change_the_forecast` |  |
 | `Equation` | Bartlett sandwich on dated pairs (by hand) | exactly identified GMM with HAC weighting and calendar holes | 1e-8 | `tests/test_sweep_numerical.py::test_gmm_hac_uses_calendar_lags` |  |
@@ -234,6 +236,8 @@ Each row is one test that checks an estimator or function against something outs
 | `OLS` | statsmodels durbin_watson | Durbin-Watson without gaps | 1e-12 | `tests/test_numerical_leftovers.py::test_durbin_watson_without_gaps_matches_statsmodels` |  |
 | `OLS` | hand calculation | Ljung-Box Q and ARCH LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_ljung_box_and_arch_pair_calendar_periods` |  |
 | `OLS` | statsmodels acorr_breusch_godfrey, acorr_ljungbox, het_arch | serial-correlation tests without gaps | 1e-10 | `tests/test_numerical_leftovers.py::test_serial_correlation_tests_without_gaps_match_statsmodels` |  |
+| `OLS` | statsmodels WLS wresid, pairs of consecutive periods by hand | weighted Durbin-Watson, Ljung-Box and ARCH LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_fit_on_a_gapped_sample_pairs_calendar_periods` |  |
+| `OLS` | statsmodels WLS durbin_watson(wresid), acorr_ljungbox, het_arch; acorr_breusch_godfrey on OLS of sqrt(w) y on sqrt(w) X | serial-correlation statistics of a weighted fit | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_fit_serial_correlation_of_the_transformed_model_matches_statsmodels` |  |
 | `OLS` | Bartlett sandwich on dated pairs (by hand) | HAC covariance with calendar holes | 1e-10 | `tests/test_sweep_numerical.py::test_hac_lags_count_calendar_periods` |  |
 | `OLS` | statsmodels HAC | HAC without holes unchanged | 1e-10 | `tests/test_sweep_numerical.py::test_hac_without_holes_still_matches_statsmodels` |  |
 | `OLS` | statsmodels cov_cluster_2groups | two-way clusters with labels containing the separator | 1e-12 | `tests/test_sweep_numerical.py::test_two_way_clusters_keep_distinct_intersections_and_survive_relabelling` |  |
