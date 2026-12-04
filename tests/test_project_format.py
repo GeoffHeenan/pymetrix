@@ -134,4 +134,4 @@ def test_ids_are_checked_when_commands_register():
         command(None, id="pymetrix:fit_equation")(FitEquation2)
     with pytest.raises(ValueError, match="must look like 'plugin:name'"):
         command(None, id="Not An ID")(FitEquation2)
-    assert FitEquation.command_id == "pymetrix:fit_equation" and FitEquation.schema_version == 1
+    assert FitEquation.command_id == "pymetrix:fit_equation" and FitEquation.schema_version == 2  # 2: hac_lags empty = automatic

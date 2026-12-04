@@ -10,6 +10,14 @@
   setting now means automatic; the result records `lags requested` beside `lags used`. KPSS run with `lags=0` gives
   different numbers. The linearmodels IV and panel estimators' `hac_lags=0` likewise asked for an automatic
   bandwidth; it now gives a Bartlett kernel with no autocovariances (White's errors). From the time-series QA sweep.
+- **`hac_lags=0` means zero lags everywhere; empty means automatic.** `GMM`, `MomentGMM` and the Estimate and
+  Rolling dialogs read `hac_lags=0` as "choose the lags", 4(n/100)^(2/9), while OLS, IV, systems and the linearmodels
+  estimators read only an empty setting that way. One rule now holds: empty (`None`) is automatic, and 0 is a
+  Newey-West covariance with no autocovariances, the same as White's. `GMM` and `MomentGMM` default to `None` (was 0),
+  so a script that leaves `hac_lags` out computes what it did; a script that wrote `hac_lags=0` for GMM now gets White
+  errors and weighting, and should leave it out for the automatic lag. The dialogs' HAC lags field is empty by default
+  (empty = automatic) and accepts 0; their schema rises to 2 (`fit_equation`, `fit_rolling`), and steps saved before
+  with 0 open as empty, so old projects compute the same.
 - **World Bank years published without a value are kept, as missing values.** `worldbank://` dropped every year the
   World Bank lists with a null value, so a country with 2022 = 55 and 2023 = null came back with one year, not two,
   and nothing said a period was gone. The published years are now all kept, the null ones missing: panels from the

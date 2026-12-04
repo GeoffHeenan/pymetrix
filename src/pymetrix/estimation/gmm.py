@@ -15,7 +15,8 @@ Tests and estimators beside the fit: ``c_test`` (difference-in-Sargan: are some 
 the confidence sets they give), and ``minimum_distance`` (classical minimum distance from estimates and their
 covariance). S is heteroskedasticity-robust
 (``cov="white"``, the default), assumes homoskedastic errors (``"classic"``) or allows autocorrelation as well
-(``"hac"``, Newey-West with the Bartlett kernel). Hansen's J statistic tests the over-identifying restrictions.
+(``"hac"``, Newey-West with the Bartlett kernel: ``hac_lags`` lags, or none given for 4(n/100)^(2/9); 0 lags is
+White's). Hansen's J statistic tests the over-identifying restrictions.
 
 ``MomentGMM`` takes moment conditions written as a Python function of the parameters and the data instead of an
 equation and instruments (several equations at once, moments of a distribution): see its docstring.
@@ -92,7 +93,8 @@ class GMM:
     steps: Annotated[Literal["two", "iterated", "cue"], Widget("choice", help="two-step, iterated until the estimates settle, or continuously updated (CUE)")] = "two"
     cov: Annotated[str, Widget("", help="covariance S of the moments, which weights them and gives the standard errors: "
                                         "white, classic or hac")] = "white"  # "white" (robust), "classic" (homoskedastic) or "hac"
-    hac_lags: Annotated[int, Widget("number", min=0, max=100, advanced=True, help="Newey-West lags; 0 = automatic")] = 0
+    hac_lags: Annotated[int | None, Widget("number", min=0, max=100, advanced=True,
+                                           help="Newey-West lags; empty = automatic, 4(n/100)^(2/9); 0 = none (White)")] = None
     constant: Annotated[bool, Widget("checkbox", advanced=True, help="a constant among the instruments")] = True
     start: Annotated[Mapping[str, float] | None, Widget("", help="starting values for explicit-form equations, e.g. beta=0.99, "
                                                                 "gamma=2; empty = 0.1 or the Param's")] = None
@@ -166,7 +168,7 @@ def _moments(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights
     return _Moments(u, G, Z, z_names, names, index, np.broadcast_to(lhs, (n,)), np.asarray(start, float), bounds, dropped)
 
 
-def _S(kind: str, Z: np.ndarray, u: np.ndarray, lags: int, positions: np.ndarray | None = None) -> np.ndarray:
+def _S(kind: str, Z: np.ndarray, u: np.ndarray, lags: int | None, positions: np.ndarray | None = None) -> np.ndarray:
     """The covariance of the moments sqrt(n) mean(z u): robust, homoskedastic or Newey-West (lags in calendar
     periods: ``positions``, each row's period)."""
     from .covariance import bartlett_meat, hac_lag_choice
@@ -177,7 +179,7 @@ def _S(kind: str, Z: np.ndarray, u: np.ndarray, lags: int, positions: np.ndarray
         return (u @ u / n) * (Z.T @ Z) / n
     S = g.T @ g / n
     if kind == "hac":
-        S = bartlett_meat(g, hac_lag_choice(lags or None, n, positions), positions) / n
+        S = bartlett_meat(g, hac_lag_choice(lags, n, positions), positions) / n
     elif kind != "white":
         raise SpecificationError(f"GMM's cov is 'white', 'classic' or 'hac', not {kind!r}")
     return S
@@ -293,7 +295,7 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
     if m.cov == "hac":
         from .covariance import hac_lag_choice
 
-        stats["hac_lags"] = float(hac_lag_choice(m.hac_lags or None, n, _calendar(m, mo.index)))
+        stats["hac_lags"] = float(hac_lag_choice(m.hac_lags, n, _calendar(m, mo.index)))
     weighting = ("W = I, one step" if m.weights == "identity" else "continuously updated (CUE), S " + m.cov if m.steps == "cue" else
                  f"{'two-step' if m.steps == 'two' else f'iterated ({steps} steps)'} efficient weighting, S {m.cov}")
     notes = [f"GMM: {L} moments for {p} parameters; {weighting}.",
@@ -315,7 +317,7 @@ register("methods", GMM)
 # GMM on moment functions written in Python
 
 
-def _S_moments(kind: str, g: np.ndarray, lags: int, center: bool, positions: np.ndarray | None = None) -> np.ndarray:
+def _S_moments(kind: str, g: np.ndarray, lags: int | None, center: bool, positions: np.ndarray | None = None) -> np.ndarray:
     """The covariance of sqrt(n) times the mean of the moment contributions ``g`` (n x L): robust or Newey-West (lags
     in calendar periods: ``positions``, each row's period)."""
     from .covariance import bartlett_meat, hac_lag_choice
@@ -325,7 +327,7 @@ def _S_moments(kind: str, g: np.ndarray, lags: int, center: bool, positions: np.
         g = g - g.mean(axis=0)
     S = g.T @ g / n
     if kind == "hac":
-        S = bartlett_meat(g, hac_lag_choice(lags or None, n, positions), positions) / n
+        S = bartlett_meat(g, hac_lag_choice(lags, n, positions), positions) / n
     elif kind != "white":
         raise SpecificationError(f"GMM on moment functions takes cov='white' or 'hac', not {kind!r} (there is no residual "
                                  "to be homoskedastic)")
@@ -347,8 +349,8 @@ class MomentGMM:
     The function gets the whole frame (so lags reach before the span); the rows used are those in ``span`` whose
     moments are all finite at the starting values. The first step weights the moments equally (W = I, as statsmodels'
     GMM); ``steps="two"`` re-weights once by the inverse of their covariance S, ``"iterated"`` until the estimates
-    settle, ``"cue"`` continuously updates S. S is robust (``cov="white"``) or Newey-West (``"hac"``), from the
-    contributions as they are or ``center``-ed. Derivatives are numerical. Hansen's J tests the over-identifying
+    settle, ``"cue"`` continuously updates S. S is robust (``cov="white"``) or Newey-West (``"hac"``, ``hac_lags`` lags:
+    None for 4(n/100)^(2/9), 0 for none), from the contributions as they are or ``center``-ed. Derivatives are numerical. Hansen's J tests the over-identifying
     restrictions. Written in code only: a function cannot be recorded as a dialog step."""
 
     moments: Any
@@ -356,7 +358,7 @@ class MomentGMM:
     weights: Literal["optimal", "identity"] = "optimal"
     steps: Literal["two", "iterated", "cue"] = "two"
     cov: Literal["white", "hac"] = "white"
-    hac_lags: int = 0
+    hac_lags: int | None = None  # empty: automatic, 4(n/100)^(2/9); 0: no autocovariances (White)
     center: bool = False
     bounds: Mapping[str, tuple[float, float]] = field(default_factory=dict)
     max_iter: int = 100
@@ -543,7 +545,7 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
     if m.cov == "hac":
         from .covariance import hac_lag_choice
 
-        stats["hac_lags"] = float(hac_lag_choice(m.hac_lags or None, n, positions))
+        stats["hac_lags"] = float(hac_lag_choice(m.hac_lags, n, positions))
     weighting = ("W = I, one step" if m.weights == "identity" else f"continuously updated (CUE), S {m.cov}" if m.steps == "cue" else
                  f"{'two-step' if m.steps == 'two' else f'iterated ({steps} steps)'} efficient weighting, S {m.cov}"
                  + (" (centred)" if m.center else ""))
