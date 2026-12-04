@@ -122,13 +122,13 @@ class IndexNumbers(Command):
     backcast: Annotated[bool, Widget("checkbox", show_if=("operation", ("splice",)),
                                      help="keep the new series' level and carry the old one's growth back; untick to keep the "
                                           "old level and carry the new growth forward")] = True
-    values: Annotated[str, Widget("series", depends_on="data", multiple=True, show_if=("operation", _ITEMS),
+    values: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, show_if=("operation", _ITEMS),
                                   help="each item's or component's value at current prices (or give quantities instead)")] = ""
-    prices: Annotated[str, Widget("series", depends_on="data", multiple=True, show_if=("operation", _ITEMS),
+    prices: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, show_if=("operation", _ITEMS),
                                   help="each one's price, price index or deflator, in the same order")] = ""
-    quantities: Annotated[str, Widget("series", depends_on="data", multiple=True, show_if=("operation", _ITEMS),
+    quantities: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, show_if=("operation", _ITEMS),
                                       help="each one's quantity or volume, in the same order (instead of the values)")] = ""
-    previous_year_prices: Annotated[str, Widget("series", depends_on="data", multiple=True,
+    previous_year_prices: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
                                                 show_if=("operation", ("chain-link", "contributions")),
                                                 help="instead of prices: each component's values at the previous year's prices "
                                                      "(annual overlap only)")] = ""

@@ -70,7 +70,7 @@ class PlotSeries(Command):
 
     topics: ClassVar[tuple[str, ...]] = ()
 
-    series: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the series to plot (x first for a scatter plot)")]
+    series: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="the series to plot (x first for a scatter plot)")]
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
     kind: Annotated[Literal["line", "step", "bar", "barh", "area", "scatter", "histogram", "box", "contributions", "fan", "vintages",
                             "correlation", "ecdf", "hist2d", "violin", "hexbin", "surface"],

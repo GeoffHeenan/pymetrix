@@ -143,6 +143,6 @@ def test_the_dialogs():
     rng = np.random.default_rng(1)
     data, cols = _curves(np.column_stack([5 + rng.normal(0, 0.1, 40), -1 + rng.normal(0, 0.1, 40), rng.normal(0, 1, 40)]), np.array(m), 0.5)
     s.objects["data"] = data
-    s.run(COMMANDS["FitYieldCurve"].cls(", ".join(cols), "0.25, 1, 2, 5, 10", lam=0.5))
+    s.run(COMMANDS["FitYieldCurve"].cls("; ".join(f"{c}: {t}" for c, t in zip(cols, m)), lam=0.5))
     assert s.objects["curve"].lam == 0.5
     assert [t for t, _ in sections(s.objects["curve"])][0] == "Fit"

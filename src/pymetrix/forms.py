@@ -40,7 +40,13 @@ class Widget:
           "variances"; the field's default is always offered too),
           "options" (a sub-form for the settings of the extension named by field ``depends_on``;
           ``source`` is its registry group: "tests" (the default), "methods", "variances", "filters"...;
-          fields named in ``exclude`` are set by the main form and left out).
+          fields named in ``exclude`` are set by the main form and left out),
+          "table" (rows of cells, one column per entry of ``columns``: ``(label, kind)`` or ``(label, kind, default)``,
+          the kind "series" (the dataset named by ``depends_on``), "number", "text" or a tuple of fixed choices (values, or (value, words shown) pairs); the
+          value is text, ``first: second, third; first: second, third``, read with ``table_rows``).
+    ``ordered`` (with ``multiple``): the order of the picks means something (a Cholesky ordering, weights or
+    maturities given in the same order), so the form keeps it as saved and lets it be changed, rather than listing
+    the picks in the dataset's order.
     ``advanced`` fields go in the dialog's collapsed Advanced settings section (with a sub-form's own advanced settings).
     """
 
@@ -59,6 +65,8 @@ class Widget:
     advanced: bool = False
     exclude: tuple[str, ...] = ()  # "options": settings the main form sets itself, left out of the sub-form
     empty: str = ""  # "object": what leaving it empty means (offered as a blank choice), e.g. "the file's own data"
+    ordered: bool = False  # with multiple: the picks' order matters, and is kept (see the class's docstring)
+    columns: tuple[tuple[Any, ...], ...] = ()  # "table": (label, kind[, default]) per column
 
 
 def advanced(**kw: Any) -> Widget:
@@ -88,6 +96,8 @@ class FieldSpec:
     exclude: tuple[str, ...] = ()
     empty: str = ""
     owner: str = ""  # the command (or settings class) whose field it is: its own labels for the field and choices
+    ordered: bool = False
+    columns: tuple[tuple[Any, ...], ...] = ()
 
     @property
     def dynamic(self) -> bool:
@@ -299,9 +309,36 @@ def form_spec(cls: type) -> list[FieldSpec]:
                 exclude=w.exclude,
                 empty=w.empty,
                 owner=cls.__name__,
+                ordered=w.ordered,
+                columns=w.columns,
             )
         )
     return specs
+
+
+def table_rows(text: Any, width: int) -> list[list[str]]:
+    """The rows of a "table" field's text, each ``width`` cells: ``"a: 0.25; b: 1"`` -> ``[["a", "0.25"], ["b", "1"]]``.
+    Rows are separated by semicolons, the first cell from the others by a colon and the others by commas; missing
+    cells are empty, empty rows are dropped, and the rows keep their order."""
+    rows = []
+    for part in str(text or "").split(";"):
+        if not part.strip():
+            continue
+        first, colon, rest = part.partition(":") if width > 1 else (part, "", "")
+        cells = [first.strip(), *(c.strip() for c in rest.split(","))] if colon else [first.strip()]
+        rows.append((cells + [""] * width)[:width])
+    return rows
+
+
+def table_text(rows: Any) -> str:
+    """A "table" field's text for ``rows`` (``table_rows`` reads it back): ``[["a", 0.25], ["b", 1]]`` -> ``"a: 0.25; b: 1"``."""
+    out = []
+    for row in rows:
+        cells = ["" if c is None else str(c).strip() for c in row]
+        if not any(cells):
+            continue
+        out.append(cells[0] + (": " + ", ".join(cells[1:]) if len(cells) > 1 else ""))
+    return "; ".join(out)
 
 
 # --- what a form needs before it can run (validation only: kept apart from labels and choices) -----------------------

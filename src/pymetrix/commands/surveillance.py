@@ -92,7 +92,7 @@ class MakeSurveillanceHeatmap(Command):
     )
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
-    series: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the indicators, in the order to show them")]
+    series: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="the indicators, in the order to show them")]
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
     normalise: Annotated[Literal["zscore", "robust_zscore", "pctrank", "level", "gap"],
                          Widget("choice", help="how unusual each reading is: its z-score, robust z-score, percentile rank (0 to 100), "

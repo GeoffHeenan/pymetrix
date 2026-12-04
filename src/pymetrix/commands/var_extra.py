@@ -65,7 +65,7 @@ class FitBVARSV(_CallCommand):
     maturity: ClassVar[str] = "beta"
     topics: ClassVar[tuple[str, ...]] = ("large-and-switching-vars", "bayesian-var", "var")
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True,
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
                                      help="in the list's order: the recursive ordering of the shocks")]
     data: Annotated[str, Widget("object", source="Dataset", help="a single time series (not a panel)")] = "data"
     lags: Annotated[int, Widget("number", min=1, max=12, help="lags of every variable; 4 is usual for quarterly data")] = 4
@@ -115,7 +115,7 @@ class FitMSVAR(_CallCommand):
     maturity: ClassVar[str] = "beta"
     topics: ClassVar[tuple[str, ...]] = ("large-and-switching-vars", "markov-switching", "var")
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the VAR's series; the first orders the regimes")]
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="the VAR's series; the first orders the regimes")]
     data: Annotated[str, Widget("object", source="Dataset", help="a single time series (not a panel)")] = "data"
     lags: Annotated[int, Widget("number", min=0, max=8, help="lags of every variable (0: switching means and covariances only)")] = 1
     regimes: Annotated[int, Widget("number", min=2, max=5, help="number of regimes; two (e.g. recession and expansion) is usual")] = 2
@@ -155,7 +155,7 @@ class FitQuantileVAR(_CallCommand):
     maturity: ClassVar[str] = "beta"
     topics: ClassVar[tuple[str, ...]] = ("quantile-regression", "var")
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True,
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
                                      help="in the list's order: each equation includes the ones before it in the same period")]
     data: Annotated[str, Widget("object", source="Dataset", help="a single time series (not a panel)")] = "data"
     lags: Annotated[int, Widget("number", min=1, max=12, help="lags of every variable")] = 1
@@ -189,7 +189,7 @@ class FitVARMA(_CallCommand):
     maturity: ClassVar[str] = "beta"
     topics: ClassVar[tuple[str, ...]] = ("var",)
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the series, in the order of the Cholesky responses")]
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="the series, in the order of the Cholesky responses")]
     data: Annotated[str, Widget("object", source="Dataset", help="a single time series (not a panel)")] = "data"
     p: Annotated[int, Widget("number", min=0, max=8, help="autoregressive order")] = 1
     q: Annotated[int, Widget("number", min=0, max=8, help="moving-average order")] = 1
@@ -225,7 +225,7 @@ class FitThresholdVAR(_CallCommand):
     maturity: ClassVar[str] = "beta"
     topics: ClassVar[tuple[str, ...]] = ("var", "smooth-transition")
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the VAR's series")]
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="the VAR's series")]
     data: Annotated[str, Widget("object", source="Dataset", help="a single time series (not a panel)")] = "data"
     lags: Annotated[int, Widget("number", min=1, max=8, help="lags of every variable, in both regimes")] = 1
     threshold: Annotated[str, Widget("series", depends_on="data", help="the series that splits the regimes (empty: the first variable)")] = ""
