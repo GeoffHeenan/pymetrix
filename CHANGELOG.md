@@ -4,6 +4,12 @@
 
 ### Changed results
 
+- **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
+  lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
+  and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty
+  setting now means automatic; the result records `lags requested` beside `lags used`. KPSS run with `lags=0` gives
+  different numbers. The linearmodels IV and panel estimators' `hac_lags=0` likewise asked for an automatic
+  bandwidth; it now gives a Bartlett kernel with no autocovariances (White's errors). From the time-series QA sweep.
 - **World Bank years published without a value are kept, as missing values.** `worldbank://` dropped every year the
   World Bank lists with a null value, so a country with 2022 = 55 and 2023 = null came back with one year, not two,
   and nothing said a period was gone. The published years are now all kept, the null ones missing: panels from the
@@ -472,6 +478,12 @@
 
 ### Fixed
 
+- **Trend-cycle filters refuse an omitted period, as they refuse a blank one.** HP, Baxter-King,
+  Christiano-Fitzgerald, Hamilton and the moving average refused a quarter left blank inside the sample but accepted
+  the same quarter when its row was absent, filtering 2003Q2 and 2003Q4 as if adjacent. The periods are now checked on
+  the calendar, entity by entity in a panel, and the message names the first missing period (blank or absent). The
+  growth-cycle gap of the surveillance heatmap, which uses the same filters, is checked the same way. From the
+  time-series QA sweep.
 - **An ALFRED vintage in the address is the dataset's vintage.** `Dataset.read("fred://GDP?vintage=2024-08-15")`
   asked FRED for that vintage and stamped it on the series, but the dataset recorded the latest data; with the
   address's 2024-08-15 and `vintage="2024-09-15"`, the series used one date and the dataset advertised the other. The
