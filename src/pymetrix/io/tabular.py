@@ -353,4 +353,7 @@ def read_excel(path: str, *, time: str | None = None, entity: Any = None, freq: 
 
 
 def write_excel(ds: Dataset, path: str, **kw: Any) -> None:
-    _flat(ds).to_excel(path, index=False, **kw)
+    """The dataset as an Excel sheet; its strings (identifiers, labels) are written as text, never as formulas."""
+    from .._excel import write_frame
+
+    write_frame(_flat(ds), path, index=False, **kw)

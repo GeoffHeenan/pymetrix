@@ -936,8 +936,8 @@ class Session:
 
     def _run(self, cmd: Command) -> Any:
         settle = getattr(cmd, "as_recorded", None)
-        if settle is not None:  # fields fixed when the step first runs (a forecast round's creation time): replay keeps them
-            cmd = settle()
+        if settle is not None:  # fields fixed when the step first runs (a forecast round's creation time): replay keeps them;
+            cmd = settle(self) if _takes_session(settle) else settle()  # or settled from the session (a report's cautions)
         errors = span_errors(cmd) + cmd.validate(self)
         if errors:
             raise CommandError("; ".join(errors))

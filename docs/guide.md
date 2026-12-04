@@ -5634,7 +5634,9 @@ theirs.summary(); theirs.to_frame("Coefficients"); theirs.provenance
 
 A dataset is kept with the project; to hand it on as a spreadsheet, **File → Export → Data…** (or **Export data…**
 on its right-click menu in Objects) writes it to an Excel, CSV or Parquet file, by the extension chosen
-(`data.write("data.xlsx")` in code). **File → Export → Chart…** saves the chart of the active window as PNG, SVG or PDF,
+(`data.write("data.xlsx")` in code). In an Excel file, text such as `=3+4` or `-2` is written as text, never as a
+formula; a CSV file holds values exactly as they are, so a spreadsheet that opens it may read such a cell as a
+formula. **File → Export → Chart…** saves the chart of the active window as PNG, SVG or PDF,
 as the chart's own **Save…** button and its right-click **Save chart…** do. Find anything finds both by "export
 data", "excel", "export chart" or "png".
 

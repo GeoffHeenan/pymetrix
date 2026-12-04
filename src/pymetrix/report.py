@@ -258,6 +258,7 @@ class Report:
         final = path.with_name(f"{path.stem}_files")
         fresh = path.with_name(f".{path.stem}_files.{os.getpid()}.tmp")
         old = path.with_name(f".{path.stem}_files.{os.getpid()}.old")
+        installed = False  # whether this save put a figures' folder at ``final`` (new, or in place of the old)
         try:
             with replacing(path) as written:
                 self._markdown(written, folder=fresh, link=final.name)
@@ -265,7 +266,10 @@ class Report:
                     if final.exists():
                         replace(final, old)
                     replace(fresh, final)
+                    installed = True
         except BaseException:
+            if installed:  # this save's figures go: a first save leaves no folder behind, an overwrite the old one
+                shutil.rmtree(final, ignore_errors=True)
             if old.exists():  # put the earlier figures back
                 if final.exists():
                     shutil.rmtree(final, ignore_errors=True)
@@ -366,6 +370,9 @@ class Report:
                     img.anchor = "A3"
                     ws.add_image(img)
         contents.column_dimensions["A"].width = 110
+        from ._excel import keep_text
+
+        keep_text(wb)  # held text (labels, headings, notes) stays text: "=3+4" is never written as a formula
         wb.save(path)
 
     @staticmethod

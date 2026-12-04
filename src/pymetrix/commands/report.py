@@ -85,6 +85,8 @@ class ExportReport(Command):
     figure_width: Annotated[float, Widget("number", min=2.0, max=20.0, step=0.5, advanced=True,
                                           help="the width figures are drawn at, in inches (their height keeps their shape)")] = 6.0
     outline: Annotated[str, Widget("hidden", help="the report outline, as JSON: taken from the Report panel when it opens this")] = ""
+    cautions: Annotated[str, Widget("hidden", help="the cautions the report says at its top, as JSON: set from the session "
+                                                   "when the step runs, so the recorded script says them too")] = ""
 
     @classmethod
     def from_outline(cls, session: Session, **fields: Any) -> ExportReport:
@@ -153,22 +155,46 @@ class ExportReport(Command):
             out["figure_size"] = (self.figure_width, None)
         return out
 
-    def _cautioned(self, rep: Any, session: Session) -> Any:
-        """Results that were out of date (or frozen while their inputs changed), or whose optimiser did not converge
-        (``metadata.result_cautions``), are said so at the top; with
-        ``plugin_notes``, the plugins' notes on the reported results (``ReportNote``) go in sections at the end."""
-        for caution in session.current_cautions:
-            rep.caution(caution)
+    def _reported(self) -> list[str]:
+        """The results in the report, each once, in order."""
+        names = [i["source"] for i in self._items() if i["kind"] == "item"] if self.use_outline else _names(self.objects)
+        return list(dict.fromkeys(names))
+
+    def _session_cautions(self, session: Session) -> list[str]:
+        """What the report says at its top, from the session as it is: results out of date (or frozen while their
+        inputs changed, or not computed), then what the results say about themselves (``metadata.result_cautions``:
+        an optimiser that did not converge, "name: ...")."""
         from ..metadata import result_cautions
 
-        reported = ([i["source"] for i in self._items() if i["kind"] == "item"] if self.use_outline else _names(self.objects))
-        for name in dict.fromkeys(reported):  # what the results say about themselves: an optimiser that did not converge
-            for caution in result_cautions(session.objects.get(name)):
-                rep.caution(f"{name}: {caution}")
+        reported = self._reported()
+        about = [] if getattr(session, "_recomputing", False) else session.cautions(reported)  # brought up to date
+        about += [f"{n}: {c}" for n in reported for c in result_cautions(session.objects.get(n))]
+        return list(dict.fromkeys(about))
+
+    def as_recorded(self, session: Session) -> ExportReport:
+        """The step as recorded: with the cautions the report says (``cautions``), worked out from the session each
+        time it runs, so the recorded script writes the same report, cautions and all."""
+        import json
+        from dataclasses import replace
+
+        shown = self._session_cautions(session)
+        return replace(self, cautions=json.dumps(shown) if shown else "")
+
+    def _recorded_cautions(self) -> list[str]:
+        import json
+
+        return [str(c) for c in json.loads(self.cautions)] if self.cautions else []
+
+    def _cautioned(self, rep: Any, session: Session) -> Any:
+        """Results that were out of date (or frozen while their inputs changed), or whose optimiser did not converge
+        (``metadata.result_cautions``), are said so at the top, as the recorded script says them (``cautions``); with
+        ``plugin_notes``, the plugins' notes on the reported results (``ReportNote``) go in sections at the end."""
+        recorded = self._recorded_cautions() if self.cautions else self._session_cautions(session)
+        for caution in dict.fromkeys([*session.current_cautions, *recorded]):
+            rep.caution(caution)
         if not self.plugin_notes:
             return rep
-        names = ([i["source"] for i in self._items() if i["kind"] == "item"] if self.use_outline else _names(self.objects))
-        return report_notes(rep, session, list(dict.fromkeys(names)))
+        return report_notes(rep, session, self._reported())
 
     def to_code(self) -> str:
         code = self._code()
@@ -180,12 +206,14 @@ class ExportReport(Command):
         options = ([f"author={self.author!r}"] if self.author else []) + ([f"theme={self.theme!r}"] if self.theme else []) \
             + ([f"span={self._span()!r}"] if self._span() else [])
         extra = self._extra()
+        said = [f"report.caution({c!r})" for c in self._recorded_cautions()]  # as the report said them when written
         if self.template and not self.use_outline:  # the outline wins: run ignores template and all_sections with it
             results = "{" + ", ".join(f"{n!r}: {n}" for n in _names(self.objects)) + "}"
             dated = [f"date={extra['date']!r}"] if "date" in extra else []
             lines = [f"report = Report.from_template({self.template!r}, {results}, title={self.title!r}{''.join(', ' + o for o in options + dated)})"]
             lines += [] if self.provenance else ["report.provenance = False"]
             lines += [f"report.figure_size = {extra['figure_size']!r}"] if "figure_size" in extra else []
+            lines += said
             lines.append(f"report.save({self.path!r})")
             return "\n".join(lines)
         args = [repr(self.title)] + options + ([] if self.provenance else ["provenance=False"]) + [f"{k}={v!r}" for k, v in extra.items()]
@@ -201,9 +229,11 @@ class ExportReport(Command):
                     caption = f", caption={item['caption']!r}" if item.get("caption") else ""
                     tab = f", sections=[{item['tab']!r}]" if item.get("tab") else ""
                     lines.append(f"report.add({item['source']}{caption}{tab})")
+            lines += said
             lines.append(f"report.save({self.path!r})")
             return "\n".join(lines)
         lines += [f"report.heading({n!r}, 2).add({n}{sections})" for n in _names(self.objects)]
+        lines += said
         lines.append(f"report.save({self.path!r})")
         return "\n".join(lines)
 
