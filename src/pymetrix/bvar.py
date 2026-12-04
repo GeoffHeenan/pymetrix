@@ -39,7 +39,7 @@ from ._serial import to_jsonable
 from ._version import __version__
 from .errors import SpecificationError
 from .forms import Widget
-from .metadata import Provenance
+from .metadata import Provenance, labels_of, series_labels
 from .output import Table
 from .var import IRF, FittedVAR, _Arrays, _Estimate, _lag_matrices, _ma, _scheme_label
 
@@ -371,6 +371,7 @@ def fit_bayes(spec: VAR, data: Dataset, span: Any, method: Any, p: int, a: _Arra
         nobs=len(a.index), dropped=0, package_version=__version__, seed=method.seed,
         data_fingerprint=data_fingerprint(data, [*spec.variables, *getattr(spec, "exog", ())], a.index, p),
         resolved={"lags": p, "chosen by": spec.lags} if isinstance(spec.lags, str) else None,
+        labels=series_labels(data, spec.variables) or None,
         **_sample_fields(data, span),
     )
     from .var import Cholesky
@@ -413,6 +414,7 @@ def _independent_result(spec: VAR, data: Dataset, span: Any, method: Any, p: int
         nobs=len(a.index), dropped=0, package_version=__version__, seed=method.seed,
         data_fingerprint=data_fingerprint(data, [*spec.variables, *getattr(spec, "exog", ())], a.index, p),
         resolved={"lags": p, "chosen by": spec.lags} if isinstance(spec.lags, str) else None,
+        labels=series_labels(data, spec.variables) or None,
         **_sample_fields(data, span),
     )
     from .var import Cholesky
@@ -572,7 +574,7 @@ class FittedBVAR(FittedVAR):
             values = np.median(sims, axis=0)
             lower, upper = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
         label = (_scheme_label(self.identification) if orthogonal else "reduced-form (unit) shocks") + ", posterior median"
-        return IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha)
+        return IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha, labels=labels_of(self))
 
     def _hd_draws(self, draws: int, seed: int) -> tuple[list[tuple[np.ndarray, np.ndarray, np.ndarray]], str]:
         """(A, Bd, P) for the first ``draws`` posterior draws: under sign (or zero and sign) restrictions, a rotation

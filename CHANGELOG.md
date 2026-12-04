@@ -116,6 +116,34 @@
   and as wide as its longest line (the panel scrolls sideways to it) or the rest of the panel; From and Made take at
   most 30% and 20% of the panel. In a 270-pixel panel it showed eight characters ("data = D…"). From the
   desktop QA review.
+- **Data graphs and impulse responses name series as the data describe them.** A dataset's Graph view and
+  `Dataset.plot(..., layout="each")` title each panel "Consumption (c), currency units"; series sharing a panel are
+  named "Consumption (c)" in the legend (and at the lines' ends), with their units on the axis where all share them;
+  a transformed series (growth, change...) is titled without its levels' units. Impulse responses (VAR, SVAR, BVAR,
+  VECM, panel, proxy, FAVAR, Markov-switching, TVP and the others made from a fitted model, and DSGE-VARs) name the
+  response and the shock: "Log of Consumption (lc)" over "to Log of GDP (ly)" in a grid, with the responses' units
+  and a line saying how to read the panels in the footnote, and "Response of Log of Consumption (lc) to a shock to
+  Log of GDP (ly)" for one response, its units on the axis; a local projection's title is "Response of Log of GDP
+  (ly) to Log of Investment (li)". A label too long for its panel at the app's size is shortened at a word with an
+  ellipsis, the name kept whole ("Real gross domestic… (ly)"), and given in full in the footnote. Series without a
+  label keep their names as before ("lc, shock to ly"); none is made up. The labels come from the data a model was
+  fitted on: fits keep them in their provenance (`Provenance.labels`, from `series_labels`), impulse responses in
+  `IRF.labels`; both default to none and are kept when pickled, saved or encoded. Layers keep their names, so styles
+  (`fig.line("c")`), changes and a figure's data still use them; the figure's `names` say how legends, line ends and
+  alt text show them. Copy plotting code and saved figures draw the same titles and legends.
+- **Missing periods keep their place on a chart's date axis; a figure option says whether lines break or join
+  there.** A dated line bridged a quarter left out of its dates but broke at the same quarter left blank. Lines and
+  bands (intervals, fans) are now drawn on their complete calendar, so an omitted period and a blank one look the
+  same, and the new figure option `gaps` decides how: `"break"` (the default) leaves a gap, so no observation is
+  implied; `"connect"` draws a straight line across, for drawing only (the figure's data are unchanged). It is set in
+  code (`with_options(gaps="connect")`, `Dataset.plot(..., gaps=...)`) or in Edit… → Titles, shading and marks
+  (Missing periods), written into Copy plotting code and kept by saved figures and reports. From an independent QA
+  pass on 0.1.0a24.
+- **A forecast's interval starts at the first forecast period.** Fan charts (a round's and a simulation's) and a
+  forecast's chart with its history joined the bands to the last actual value, so an interval showed a period before
+  the forecast began (from 2024Q2 for a forecast from 2024Q3). The central path still joins the last actual value;
+  the bands start with the forecast, whatever `gaps` says. PNG and SVG files and report figures keep the labels, the
+  intervals' subtitle, the dashed start line and its footnote. From an independent QA pass on 0.1.0a24.
 
 ### Documentation
 

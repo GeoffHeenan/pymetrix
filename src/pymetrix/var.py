@@ -36,7 +36,7 @@ from .adapters import native
 from .errors import SpecificationError
 from .estimation.params import PointEstimate, point
 from .forms import Widget
-from .metadata import Provenance
+from .metadata import Provenance, labels_of
 from .output import Figure, Table
 from .plugins import register
 
@@ -936,7 +936,8 @@ class FittedVAR:
         if cumulative:
             point, sims = np.cumsum(point, axis=1), np.cumsum(sims, axis=1)
         lower, upper = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
-        return IRF(np.median(point, axis=0), self.variables, self.shocks, lower, upper, cumulative, f"{label} ({detail})", 1 - alpha)
+        return IRF(np.median(point, axis=0), self.variables, self.shocks, lower, upper, cumulative, f"{label} ({detail})", 1 - alpha,
+                   labels=labels_of(self))
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
@@ -967,7 +968,8 @@ class FittedVAR:
             lower, upper = _band(values, sims, alpha, setting.interval)
         label = _scheme_label(self.identification) if orthogonal else "reduced-form (unit) shocks"
         shocks = self.shocks if orthogonal else self.variables
-        return self._reported(IRF(values, self.variables, shocks, lower, upper, cumulative, label, 1 - alpha), report, alpha)
+        return self._reported(IRF(values, self.variables, shocks, lower, upper, cumulative, label, 1 - alpha, labels=labels_of(self)),
+                              report, alpha)
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
@@ -984,7 +986,8 @@ class FittedVAR:
         if got:
             sims = np.stack([self._generalised(A, S, periods, cumulative) for A, S, _ in got])
             lower, upper = _band(values, sims, alpha, setting.interval)
-        return self._reported(IRF(values, self.variables, self.variables, lower, upper, cumulative, "generalised (Pesaran-Shin)", 1 - alpha),
+        return self._reported(IRF(values, self.variables, self.variables, lower, upper, cumulative, "generalised (Pesaran-Shin)", 1 - alpha,
+                                  labels=labels_of(self)),
                               report, alpha)
 
     def _boot_draws(self, bootstrap: Any, draws: int, seed: int, percentile_only: bool = False) -> tuple[list, Any, Any]:
@@ -1577,6 +1580,8 @@ class IRF:
     coverage: float = 0.95
     bootstrap: Any = None  # a BootstrapReport (pymetrix.bootstrap): how the bands were made, draws used, failures
     provenance: Any = None  # the model's provenance with the bootstrap under method["bootstrap"]
+    # what the data said each variable is, for charts ("Log of GDP (ly)"): {name: {"label", "units"}} (pymetrix.metadata.series_labels)
+    labels: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
     def __getitem__(self, key: tuple[str, str]) -> pd.Series:
         response, shock = key

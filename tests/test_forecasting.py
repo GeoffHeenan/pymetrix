@@ -77,8 +77,11 @@ def test_fan_chart(data, round_2022):
     assert [b.label for b in bands] == ["90%", "60%", "30%"]
     se = round_2022.paths["ly_se"]
     assert np.allclose(bands[0].upper.iloc[1:] - round_2022.paths["ly"], stats.norm.ppf(0.95) * se)
-    last = data["ly"][data["ly"].index < round_2022.paths.index[0]].dropna()  # the fan starts at the last actual
-    assert bands[0].upper.index[0] == last.index[-1] and bands[0].upper.iloc[0] == bands[0].lower.iloc[0] == last.iloc[-1]
+    last = data["ly"][data["ly"].index < round_2022.paths.index[0]].dropna()  # the central path starts at the last actual
+    central = next(layer for layer in fig.panels[0].drawn() if type(layer).__name__ == "Line" and layer.label == "forecast")
+    assert central.y.index[0] == last.index[-1] and central.y.iloc[0] == last.iloc[-1]
+    assert bands[0].upper.index[0] == last.index[-1] and np.isnan(bands[0].upper.iloc[0])  # the bands start with the forecast
+    assert bands[0].upper.first_valid_index() == round_2022.paths.index[0]
 
 
 @pytest.mark.reference("diebold_mariano", ref="scipy.stats t-test of the loss differential; the small-sample factor by its formula",

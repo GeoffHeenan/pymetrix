@@ -67,6 +67,81 @@ def _series_title(name: str, *sources: Any) -> str:
     return f"{shown}, {units}" if units else shown
 
 
+def _legend_name(name: str, *sources: Any) -> str:
+    """A series' name in a legend, a scatter's axis or a title shared with others: "Log of GDP (ly)" where ``sources``
+    (as ``_described_name`` reads them) give it a label, else the name alone; no units."""
+    return _described_name(name, *sources)[0]
+
+
+def _wrapped(text: str, width: int) -> str:
+    """``text`` on lines of at most ``width`` characters, broken at spaces (a footnote across the figure)."""
+    import textwrap
+
+    return "\n".join(textwrap.wrap(text, width, break_long_words=False, break_on_hyphens=False)) if len(text) > width else text
+
+
+def _title_chars(columns: int) -> int:
+    """About how many characters of a panel's title fit on a line, with ``columns`` panels across a figure at the
+    app's size (about 7.3 inches wide), less the room its value labels take."""
+    return max(20, int((7.3 / max(columns, 1) - 0.45) * 72 / (0.55 * get_theme().title_size)))
+
+
+FOOTNOTE_CHARS = 135  # about how many characters of a footnote fit on a line across a figure at the app's size
+LEGEND_CHARS = 60  # and of a series' name in a legend, inside its panel
+
+
+def _shortened(text: str, chars: int) -> str:
+    """``text`` cut at a space to at most ``chars`` characters, an ellipsis marking the cut; as it is if it fits."""
+    if len(text) <= chars:
+        return text
+    kept = ""
+    for word in text.split():
+        if len(f"{kept} {word}".strip()) + 1 > chars:
+            break
+        kept = f"{kept} {word}".strip()
+    return (kept or text[:max(chars - 1, 1)]).rstrip(" ,;:-") + "\u2026"  # a first word too long: cut inside it
+
+
+def _fit_name(name: str, sources: Any, chars: int) -> tuple[str, bool]:
+    """A series' name as a chart shows it ("Log of GDP (ly)", as ``_legend_name`` makes it) in at most ``chars``
+    characters: a long label shortened ("Real gross domestic\u2026 (ly)"), the code kept whole; and whether it was."""
+    shown = _legend_name(name, *sources)
+    if len(shown) <= chars or shown == name:
+        return shown, False
+    label = shown[: -len(f" ({name})")]
+    return f"{_shortened(label, max(chars - len(name) - 3, 8))} ({name})", True
+
+
+def _fitted_title(name: str, sources: Any, units: str, chars: int) -> tuple[str, bool]:
+    """A panel's title for one series, "Log of GDP (ly), log of currency units", on one line where it fits in ``chars``
+    characters; else the name, then its units, each on a line of its own and shortened to fit, so a long label runs
+    neither into the next panel nor down into its own; and whether anything was shortened (for ``_in_full``)."""
+    shown, cut = _fit_name(name, sources, chars)
+    if not units:
+        return shown, cut
+    if len(f"{shown}, {units}") <= chars:
+        return f"{shown}, {units}", cut
+    short = _shortened(units, chars)
+    return f"{shown},\n{short}", cut or short != units
+
+
+def _in_full(names: Sequence[str], sources: Any, units: bool = True) -> str:
+    """A footnote giving in full the series a chart had to shorten: "In full: ly, Real gross domestic product,
+    seasonally adjusted (log of billions of chained 2017 dollars); ..." ("" for none)."""
+    parts = []
+    for n in names:
+        label = _legend_name(n, *sources)
+        label = label[: -len(f" ({n})")] if label != n else ""
+        measure = _described_name(n, *sources)[1] if units else ""
+        parts.append(f"{n}, {label}" + (f" ({measure})" if measure else ""))
+    return ("In full: " + "; ".join(parts) + ".") if parts else ""
+
+
+def _notes(*notes: str) -> str:
+    """A figure's footnote from its notes (those given), on lines that fit across the figure."""
+    return "\n".join(_wrapped(n, FOOTNOTE_CHARS) for n in notes if n)
+
+
 def _forecast_start(first: Any, last: Any = None) -> tuple[Rule, str]:
     """What marks where a forecast starts, after the history: a dashed vertical line at its first period (a layer
     for each panel), and the figure's footnote that says so, with the last period of data."""
@@ -552,9 +627,17 @@ class Figure:
     house: bool = True  # drawn with the house style first (set_house_style), where it applies
     ybreak: tuple[float, float] | None = None  # (low, high): the values between left out, the value axis split in two
     xbreak: tuple[Any, Any] | None = None  # (first, last): the periods left out, the time axis split in two
+    # missing periods of dated lines and bands (a blank value, or a period left out of the dates): "break" leaves a gap,
+    # "connect" draws straight across it; either way every period keeps its place on the date axis (drawing only)
+    gaps: str = "break"
+    # how legends, line ends and alt text name series: {label: shown}, e.g. {"c": "Consumption (c)"} from the data's
+    # labels; layers keep their labels (codes), so styles, changes and the figure's data still find them by those
+    names: Mapping[str, str] | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "panels", tuple(self.panels))
+        if self.gaps not in GAPS:
+            raise SpecificationError(f"gaps is 'break' (a gap where periods are missing) or 'connect' (a line across them), not {self.gaps!r}")
         object.__setattr__(self, "ybreak", value_break(self.ybreak))
         object.__setattr__(self, "xbreak", period_break(self.xbreak))
         if self.ybreak is not None and self.xbreak is not None:
@@ -580,9 +663,11 @@ class Figure:
         values span them drawn in two parts, one above the other, with break marks: for a spike that squashes the
         rest); ``xbreak`` ((first, last) periods, or ``"1986Q1:2004Q4"``: those periods left out, each dated panel
         that spans them drawn in two parts side by side). One of the two per figure; a split value axis is for
-        panels without a right-hand axis."""
+        panels without a right-hand axis. ``gaps``: how dated lines and bands are drawn where periods are missing (a
+        blank value, or a period left out of the dates): ``"break"`` (the default) leaves a gap, ``"connect"`` draws a
+        straight line across; either way the date axis keeps every period, and the data are unchanged."""
         allowed = {"title", "subtitle", "footnote", "theme", "span", "columns", "width", "height", "shade", "events",
-                   "reference", "log", "ylim", "sharey", "bar_labels", "line_labels", "house", "ybreak", "xbreak"}
+                   "reference", "log", "ylim", "sharey", "bar_labels", "line_labels", "house", "ybreak", "xbreak", "gaps"}
         unknown = sorted(set(options) - allowed)
         if unknown:
             raise TypeError(f"no figure option {', '.join(unknown)}; options: {', '.join(sorted(allowed))}")
@@ -800,6 +885,11 @@ class Figure:
         panels = tuple(replace(p, layers=p.drawn()) if any(isinstance(layer, Fan) for layer in p.layers) else p for p in self.panels)
         return panels if self.span is None else tuple(_clip_panel(p, self.span) for p in panels)
 
+    def _drawn_panels(self) -> tuple[Panel, ...]:
+        """The panels as drawn: dated lines and bands on their complete calendar, broken or joined at missing periods
+        as ``gaps`` says (``_on_calendar``). For drawing only: ``data()`` and the views keep the series as they are."""
+        return tuple(_gapped_panel(p, self.gaps) for p in self._panels())
+
     @property
     def rows(self) -> int:
         return int(np.ceil(len(self.panels) / max(1, self.columns)))
@@ -846,7 +936,7 @@ class Figure:
             fig = MplFigure(figsize=(self.width, height), layout="constrained")
             axes = fig.subplots(rows, cols, squeeze=False, sharey=self.sharey)
             drawn = []
-            for i, panel in enumerate(self._panels()):
+            for i, panel in enumerate(self._drawn_panels()):
                 ax = axes[i // cols][i % cols]
                 if panel.projection:  # a 3-D panel: its own kind of axes, in the same place
                     ax.remove()
@@ -914,8 +1004,9 @@ class Figure:
 
         if not technical:
             words = [x for x in (self.title, self.subtitle) if x] or ["A figure"]
+            shown = self.names or {}
             for i, panel in enumerate(self._panels()):
-                names = list(dict.fromkeys(str(getattr(layer, "label", "")) for layer in panel.layers if getattr(layer, "label", "")))
+                names = list(dict.fromkeys(shown.get(str(layer.label), str(layer.label)) for layer in panel.layers if getattr(layer, "label", "")))
                 where = panel.title or (f"panel {i + 1}" if len(self.panels) > 1 else "")
                 if names:
                     words.append((f"{where}: " if where else "") + ", ".join(names))
@@ -929,6 +1020,8 @@ class Figure:
         options = {k: getattr(self, k) for k in ("span", "shade", "events", "reference", "log", "ylim", "sharey", "bar_labels", "line_labels",
                                                  "ybreak", "xbreak")
                    if getattr(self, k) not in (None, (), False)}
+        if self.gaps != "break":
+            options["gaps"] = self.gaps
         if options:
             lines.append("Options: " + ", ".join(f"{k}={v!r}" for k, v in options.items()))
         housed = self._housed()
@@ -1133,6 +1226,50 @@ def _clip(series: pd.Series, span: tuple[Any, Any]) -> pd.Series:
 def _period(value: Any) -> pd.Period:
     """A span's end as a period of its own frequency: "2023Q4" a quarter, "2023-05" a month, "2023" a year."""
     return value if isinstance(value, pd.Period) else pd.Period(str(value))
+
+
+GAPS = ("break", "connect")  # how a figure draws missing periods (Figure.gaps)
+
+
+def _on_calendar(s: pd.Series, gaps: str = "break", step: bool = False) -> pd.Series:
+    """``s`` as a line or band is drawn: a dated series (by period, or by date with a frequency) on every period from its
+    first to its last, so a period left out of its dates is missing in its place, as a blank value is; then with
+    ``gaps="connect"`` each run of missing values inside it filled on a straight line between its neighbours (a step
+    line holds its last value), so the line is drawn across; with ``"break"`` they stay missing, a gap in the line."""
+    index = s.index
+    if not index.is_unique or not index.is_monotonic_increasing or len(index) < 2:
+        return s
+    full = None
+    if isinstance(index, pd.PeriodIndex):
+        full = pd.period_range(index[0], index[-1], freq=index.freq)
+    elif isinstance(index, pd.DatetimeIndex) and (index.freq or pd.infer_freq(index[:3]) if len(index) >= 3 else index.freq):
+        try:
+            full = pd.date_range(index[0], index[-1], freq=index.freq or pd.infer_freq(index[:3]))
+        except (TypeError, ValueError):
+            full = None
+        if full is not None and not index.isin(full).all():  # not a regular calendar after all: as it is
+            full = None
+    else:
+        return s
+    if full is not None and len(full) != len(index):
+        s = s.reindex(full)
+    if gaps == "connect" and s.isna().any():
+        s = s.ffill().where(s.bfill().notna()) if step else s.interpolate(limit_area="inside")  # inside only: never before or after
+    return s
+
+
+def _gapped_panel(panel: Panel, gaps: str) -> Panel:
+    """``panel`` with its dated lines and bands on their complete calendar, as ``gaps`` draws missing periods."""
+    if panel.projection:
+        return panel
+    layers = []
+    for layer in panel.layers:
+        if isinstance(layer, Line):
+            layer = replace(layer, y=_on_calendar(layer.y, gaps, layer.step))
+        elif isinstance(layer, Band):
+            layer = replace(layer, lower=_on_calendar(layer.lower, gaps, layer.step), upper=_on_calendar(layer.upper, gaps, layer.step))
+        layers.append(layer)
+    return replace(panel, layers=tuple(layers))
 
 
 def _clip_panel(panel: Panel, span: tuple[Any, Any]) -> Panel:
@@ -1537,6 +1674,9 @@ def _panel_indexes(figure: Figure, ax: Any) -> list[int]:
             raise SpecificationError(f"no panel {ax}: this figure has {len(figure.panels)} (0 to {len(figure.panels) - 1})")
         return [ax]
     titles = [p.title for p in figure.panels]
+    named = [k for k, t in enumerate(titles) if isinstance(ax, str) and f"({ax})" in t]
+    if ax not in titles and len(named) == 1:  # a panel titled by a series' label, found by its code: "c" for "Consumption (c), ..."
+        return named
     if ax not in titles:
         raise SpecificationError(f"no panel titled {ax!r}; the panels are {', '.join(repr(x) for x in titles)}")
     return [titles.index(ax)]
@@ -2131,6 +2271,11 @@ def _draw_panel(ax: Any, panel: Panel, theme: Theme | None = None, figure: Figur
     named_lines: list[tuple[Any, Any, str]] = []  # (axes, line, label), for labels at the lines' ends
     artists: dict[str, list[Any]] = {}  # each layer's label -> what it drew, for styling
     end_labels = figure is not None and figure.line_labels
+    series_names = (getattr(figure, "names", None) or {}) if figure is not None else {}
+
+    def shown(label: str) -> str:  # a series as the legend and line ends name it ("Consumption (c)"); its artists keep the label
+        return series_names.get(label, label)
+
     categories: list[str] | None = None
     for layer in panel.layers:
         target = right if getattr(layer, "axis", "left") == "right" and right is not None else ax
@@ -2150,7 +2295,7 @@ def _draw_panel(ax: Any, panel: Panel, theme: Theme | None = None, figure: Figur
                                   drawstyle="steps-post" if layer.step else "default")
             artists.setdefault(layer.label, []).append(("line", line))
             if end_labels and layer.label:
-                named_lines.append((target, line, layer.label))
+                named_lines.append((target, line, shown(layer.label)))
             else:
                 labelled |= bool(layer.label)
         elif isinstance(layer, Bars):
@@ -2321,6 +2466,7 @@ def _draw_panel(ax: Any, panel: Panel, theme: Theme | None = None, figure: Figur
         if not panel.legend:
             handles, names = [h for h, n in zip(handles, names) if n in shade_labels], [n for n in names if n in shade_labels]
         handles = _fan_keys(handles, names)
+        names = [shown(n) for n in names]  # each series as the figure names it: "Consumption (c)" for c
         ax.legend(handles, names, fontsize=theme.font_size - 0.5, frameon=False, **legend_place(panel.legend_loc, len(names)))
     if freq is not None:
         _period_axis(ax, freq)
@@ -2915,11 +3061,12 @@ def _distribution_figure(data: Dataset, names: Sequence[str] | None, kind: str, 
         columns = {n: _transform(whole[n], transform).reindex(s.index) for n, s in columns.items()}
     if kind == "ecdf":
         layers = tuple(Ecdf(s, n, color=PALETTE[k % len(PALETTE)]) for k, (n, s) in enumerate(columns.items()))
-        return Figure((Panel(layers, legend=len(layers) > 1, xlabel=TRANSFORMS[transform]),), title=title)
+        shown = {n: _legend_name(n, data) for n in columns if _legend_name(n, data) != n}
+        return Figure((Panel(layers, legend=len(layers) > 1, xlabel=TRANSFORMS[transform]),), title=title, names=shown or None)
     if len(names) != 2:
         what = "hexagonal bins need" if kind == "hexbin" else "a two-dimensional histogram needs"
         raise SpecificationError(f"{what} two series: x first, then y")
-    x, y = (columns[n].rename(n) for n in names)
+    x, y = (columns[n].rename(_legend_name(n, data)) for n in names)  # its axes named as the data describe them
     layer = Hexbin(x, y, gridsize=int(bins or 30)) if kind == "hexbin" else Hist2d(x, y, bins=int(bins or 30))
     return Figure((Panel((layer,), title=f"{names[1]} against {names[0]}", legend=False),), title=title)
 
@@ -2960,7 +3107,7 @@ def _macro_figure(data: Dataset, names: Sequence[str] | None, kind: str, span: A
         raise SpecificationError("total is for kind='contributions'")
     if kind == "vintages":
         return vintages_figure(frame[names], title=title)
-    panels = [Panel((Fan.from_frame(frame, n, coverages, color=PALETTE[k % len(PALETTE)]),), title=n if len(names) > 1 else "",
+    panels = [Panel((Fan.from_frame(frame, n, coverages, color=PALETTE[k % len(PALETTE)]),), title=_series_title(n, data) if len(names) > 1 else "",
                     legend=k == 0, legend_loc="above") for k, n in enumerate(names)]
     return Figure(tuple(panels), title=title, columns=2 if len(panels) > 3 else 1)
 
@@ -3024,20 +3171,40 @@ def _series_figure(data: Dataset, names: Sequence[str] | None, kind: str, layout
             shown = {n: _index_to_100(s) for n, s in shown.items()}
     columns = shown
     axis_label = TRANSFORMS[transform]
+    # each series as the data describe it: "Consumption (c)" in legends and on shared axes, with its units in a title of
+    # its own ("Consumption (c), currency units"), but not once transformed (a growth rate is not in currency units);
+    # a long label shortened to fit its panel, given in full in the footnote
+    titles_across = (min(2, len(columns)) if kind == "histogram" else 2 if len(columns) > 3 else 1) if layout == "each" or kind == "histogram" else 1
+    fitted = {n: _fitted_title(n, (data,), _described_name(n, data)[1] if transform == "none" else "", _title_chars(titles_across))
+              for n in columns}
+    titled = {n: t for n, (t, _) in fitted.items()}
+    legend = {n: _fit_name(n, (data,), LEGEND_CHARS) for n in columns}
+    named = {n: t for n, (t, _) in legend.items()}
+    one_title = len(columns) == 1 and named[next(iter(columns))] != next(iter(columns))  # one described series: named above it
+    titles = layout == "each" or kind == "histogram" or one_title
+    cut = [n for n in columns if (fitted[n][1] if titles else legend[n][1])]
+    note = _in_full(cut, (data,), units=transform == "none" and titles)
+
+    shown = {k: v for n in columns if named[n] != n for k, v in ((n, named[n]), (f"{n} (right)", f"{named[n]} (right)"))}
+
+    def noted(figure: Figure) -> Figure:  # the series named in legends as the data describe them; shortened ones in full below
+        figure = replace(figure, names=shown) if shown else figure
+        return replace(figure, footnote=_notes(note)) if note else figure
+
     if kind == "scatter":
         if len(names) < 2:
             raise SpecificationError("a scatter plot needs two series: x first, then y")
-        x = columns[names[0]]
-        panels = [Panel((Scatter(x, columns[n], fit=True),), title=f"{n} against {names[0]}") for n in names[1:]]
+        x = columns[names[0]].rename(named[names[0]])
+        panels = [Panel((Scatter(x, columns[n].rename(named[n]), fit=True),), title=f"{n} against {names[0]}") for n in names[1:]]
         return Figure(tuple(panels), title=title, columns=min(2, len(panels)))
     if kind == "histogram":
-        panels = [Panel((Histogram(s, label=n),), title=n) for n, s in columns.items()]
-        return Figure(tuple(panels), title=title, columns=min(2, len(panels)))
+        panels = [Panel((Histogram(s, label=n),), title=titled[n]) for n, s in columns.items()]
+        return noted(Figure(tuple(panels), title=title, columns=min(2, len(panels))))
     if kind in ("box", "violin"):
         shape = Box if kind == "box" else Violin
         if layout == "each":
-            panels = [Panel((shape((s,), (n,)),), title=n, ylabel=axis_label, legend=False) for n, s in columns.items()]
-            return Figure(tuple(panels), title=title, columns=2 if len(panels) > 3 else 1)
+            panels = [Panel((shape((s,), (n,)),), title=titled[n], ylabel=axis_label, legend=False) for n, s in columns.items()]
+            return noted(Figure(tuple(panels), title=title, columns=2 if len(panels) > 3 else 1))
         return Figure((Panel((shape(tuple(columns.values()), tuple(columns)),), ylabel=axis_label, legend=False),), title=title)
 
     def layer(name: str, s: pd.Series, color: str | None = None) -> Any:
@@ -3056,9 +3223,9 @@ def _series_figure(data: Dataset, names: Sequence[str] | None, kind: str, layout
         return (Rule(0.0, vertical=kind == "barh"),) if crosses and wanted else ()
 
     if layout == "each":
-        panels = [Panel((*zero([s]), layer(n, s, PALETTE[i % len(PALETTE)])), title=n, legend=False, ylabel=axis_label)
+        panels = [Panel((*zero([s]), layer(n, s, PALETTE[i % len(PALETTE)])), title=titled[n], legend=False, ylabel=axis_label)
                   for i, (n, s) in enumerate(columns.items())]
-        return Figure(tuple(panels), title=title, columns=2 if len(panels) > 3 else 1)
+        return noted(Figure(tuple(panels), title=title, columns=2 if len(panels) > 3 else 1))
     if kind == "area" and stacked:
         layers, below, above = [], None, None
         for i, (n, s) in enumerate(columns.items()):
@@ -3068,12 +3235,23 @@ def _series_figure(data: Dataset, names: Sequence[str] | None, kind: str, layout
             base = above.where(v >= 0, below)
             layers.append(Band(base, base + v, label=n, color=PALETTE[i % len(PALETTE)], alpha=0.75))
             above, below = above + v.clip(lower=0), below + v.clip(upper=0)
-        return Figure((Panel((*zero(list(columns.values())), *layers), legend=len(columns) > 1, ylabel=axis_label),), title=title)
+        return noted(Figure((Panel((*zero(list(columns.values())), *layers), legend=len(columns) > 1,
+                                   ylabel=axis_label or _shared_units(columns, data)),), title=title))
     left_names = [n for n in columns if n not in right]
-    panel = Panel((*zero(list(columns.values())), *(layer(n, s) for n, s in columns.items())), legend=len(columns) > 1,
-                  ylabel=axis_label if not right else ", ".join(left_names) + (f" ({axis_label})" if axis_label else ""),
+    single = titled[next(iter(columns))] if one_title else ""
+    panel = Panel((*zero(list(columns.values())), *(layer(n, s) for n, s in columns.items())), legend=len(columns) > 1, title=single,
+                  ylabel=(axis_label or ("" if single else _shared_units(columns, data))) if not right
+                  else ", ".join(left_names) + (f" ({axis_label})" if axis_label else ""),
                   ylabel_right=", ".join(right) + (f" ({axis_label})" if axis_label and right else ""))
-    return Figure((panel,), title=title)
+    return noted(Figure((panel,), title=title))
+
+
+def _shared_units(names: Any, data: Any) -> str:
+    """The units the data give every one of ``names``, when they all have the same ("currency units"), for the axis of
+    the panel that draws them together; "" when any has none, or they differ (then each name, in the legend, says what
+    it is)."""
+    units = {_described_name(n, data)[1] for n in names}
+    return units.pop() if len(units) == 1 else ""
 
 
 def contribution_layers(parts: Mapping[str, pd.Series] | pd.DataFrame, total: pd.Series | None = None,
@@ -3256,10 +3434,10 @@ def forecast_figure(forecast: Dataset, data: Dataset | None = None, history: int
         if data is not None and mean != "forecast" and mean in data.names:
             past = data[mean]
             past = past[past.index < frame.index[0]].dropna().iloc[-history:]
-        if past is not None and len(past):  # the forecast and its interval start where the history ends
+        if past is not None and len(past):  # the forecast starts where the history ends; its interval at the first forecast period
             last = past.index[-1] if last is None else max(last, past.index[-1])
             joint = pd.Series([float(past.iloc[-1])], index=past.index[-1:])
-            centre, lower, upper = (pd.concat([joint, x]) for x in (centre, lower, upper))
+            centre = pd.concat([joint, centre])
         layers: list[Any] = [Band(lower, upper, "interval")]
         if past is not None and len(past):
             layers.append(Line(past, "actual", color="#444444"))
@@ -3276,11 +3454,20 @@ def forecast_figure(forecast: Dataset, data: Dataset | None = None, history: int
 
 
 def responses_figure(irf: Any, responses: Sequence[str] | None = None, shocks: Sequence[str] | None = None) -> Figure:
-    """Impulse responses: a grid of responses (rows) by shocks (columns), with bands when available."""
+    """Impulse responses: a grid of responses (rows) by shocks (columns), with bands when available. Where the data the
+    model was fitted on describe the variables (``irf.labels``), each panel names the response and the shock by label
+    and name, "Log of Consumption (lc)" over "to Log of GDP (ly)" (a single panel: "Response of Log of Consumption (lc)
+    to a shock to Log of GDP (ly)"), a long label shortened to fit its panel and given in full in the footnote, with the
+    responses' units on the axis of a single panel or in the footnote of a grid; else by name, "lc, shock to ly"."""
+    from .metadata import labels_of
+
     responses = list(responses or irf.responses)
     shocks = list(shocks or irf.shocks)
+    labels = labels_of(irf)
     horizon = pd.RangeIndex(len(irf.values), name="horizon")
-    panels = []
+    chars = _title_chars(len(shocks))  # a title's line no wider than its panel
+    single = len(responses) == 1 and len(shocks) == 1
+    panels, described, cut = [], False, set()
     for r in responses:
         i = list(irf.responses).index(r)
         for s in shocks:
@@ -3291,15 +3478,58 @@ def responses_figure(irf: Any, responses: Sequence[str] | None = None, shocks: S
                                    f"{irf.coverage:.0%} band"))
             layers.append(Line(pd.Series(irf.values[:, i, k], index=horizon), "response"))
             bottom = r == responses[-1]
-            panels.append(Panel(tuple(layers), title=f"{r}, shock to {s}", legend=False, xlabel="horizon" if bottom else ""))
+            title, shortened = _response_title(r, s, labels, chars, single)
+            described |= title != f"{r}, shock to {s}"
+            cut |= shortened
+            panels.append(Panel(tuple(layers), title=title, legend=False, xlabel="horizon" if bottom else "",
+                                ylabel=_described_name(r, labels)[1] if single else ""))
     kind = "Cumulative responses" if irf.cumulative else "Impulse responses"
-    return Figure(tuple(panels), title=f"{kind}: {irf.identification}", columns=len(shocks), width=max(7.5, 2.6 * len(shocks)))
+    explained = "Each panel: the response of the first variable named to a shock to the second." if described and not single else ""
+    full = _in_full([n for n in dict.fromkeys([*responses, *shocks]) if n in cut], (labels,), units=False)
+    return Figure(tuple(panels), title=f"{kind}: {irf.identification}", columns=len(shocks), width=max(7.5, 2.6 * len(shocks)),
+                  footnote=_notes(explained, "" if single else _units_note(responses, labels), full))
+
+
+def _response_title(response: str, shock: str, labels: Mapping[str, Any], chars: int, single: bool = False) -> tuple[str, set[str]]:
+    """A panel's title for the response of ``response`` to ``shock``, and the names it had to shorten: "lc, shock to
+    ly" where ``labels`` describe neither; else "Log of Consumption (lc)" over "to Log of GDP (ly)" in a grid (a shock
+    named after no labelled variable as it is: "to demand"), or "Response of Log of Consumption (lc) to a shock to Log
+    of GDP (ly)" for a single panel; a label too long for a line of ``chars`` characters shortened (``_fit_name``)."""
+    if (_legend_name(response, labels), _legend_name(shock, labels)) == (response, shock):
+        return f"{response}, shock to {shock}", set()
+    if single:
+        whole = f"Response of {_legend_name(response, labels)} to a shock to {_legend_name(shock, labels)}"
+        if len(whole) <= chars:
+            return whole, set()
+        (name, a), (cause, b) = _fit_name(response, (labels,), chars - 12), _fit_name(shock, (labels,), chars - 14)
+        return f"Response of {name}\nto a shock to {cause}", {n for n, c in ((response, a), (shock, b)) if c}
+    (name, a), (cause, b) = _fit_name(response, (labels,), chars), _fit_name(shock, (labels,), chars - 3)
+    return f"{name}\nto {cause}", {n for n, c in ((response, a), (shock, b)) if c}
+
+
+def _units_note(names: Sequence[str], labels: Mapping[str, Any]) -> str:
+    """A grid's footnote on the units of the series it draws, where ``labels`` give them: "Responses in log of currency
+    units." when all share them, else "Units: ly, lc: log of currency units; r: percent."; "" when none has units."""
+    units = {n: _described_name(n, labels)[1] for n in names}
+    if not any(units.values()):
+        return ""
+    if len(set(units.values())) == 1:
+        return f"Responses in {next(iter(units.values()))}."
+    by: dict[str, list[str]] = {}
+    for n, u in units.items():
+        if u:
+            by.setdefault(u, []).append(n)
+    return "Units: " + "; ".join(f"{', '.join(ns)}: {u}" for u, ns in by.items()) + "."
 
 
 def local_projection_figure(lp: Any) -> Figure:
+    from .metadata import labels_of
+
     irf = lp.irf
+    labels = labels_of(lp)
     horizon = pd.Index(irf.index, name="horizon")
     regimes = [""] if "response" in irf.columns else ["state ", "other "]
+    units = _described_name(lp.spec.response, labels)[1]  # the response's units, where it is a series the data describe
     panels = []
     for regime in regimes:
         layers = [Rule(0.0),
@@ -3309,8 +3539,9 @@ def local_projection_figure(lp: Any) -> Figure:
                        "68%", alpha=0.28),
                   Line(pd.Series(irf[f"{regime}response"].to_numpy(), index=horizon), "response")]
         title = {"": "", "state ": "In the state", "other ": "Otherwise"}[regime]
-        panels.append(Panel(tuple(layers), title=title, xlabel="horizon"))
-    return Figure(tuple(panels), title=f"Response of {lp.spec.response} to {lp.spec.shock}", columns=len(panels))
+        panels.append(Panel(tuple(layers), title=title, xlabel="horizon", ylabel=units))
+    title = f"Response of {_legend_name(lp.spec.response, labels)} to {_legend_name(lp.spec.shock, labels)}"
+    return Figure(tuple(panels), title=_wrapped(title, 72), columns=len(panels))
 
 
 def states_figure(fit: Any, which: Literal["smoothed", "filtered"] = "smoothed") -> Figure:

@@ -32,6 +32,7 @@ import pandas as pd
 
 from ._api import api, complement, renamed_arguments
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 from ._random import generator as make_rng
 
@@ -179,7 +180,7 @@ class FittedFAVAR:
             sims = np.stack(list(self._bootstrap(series, periods, draws, seed)))
             lower, upper = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
             label += f"; bands from {draws} bootstraps of the whole procedure"
-        return IRF(through(base.values), series, list(base.shocks), lower, upper, False, label, 1 - alpha)
+        return IRF(through(base.values), series, list(base.shocks), lower, upper, False, label, 1 - alpha, labels=labels_of(self))
 
     def _bootstrap(self, series: Sequence[str], periods: int, draws: int, seed: int):
         """Responses of ``series`` from the whole procedure on simulated data (see the module docstring)."""

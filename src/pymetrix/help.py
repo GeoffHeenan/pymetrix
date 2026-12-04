@@ -1927,6 +1927,19 @@ add_topic("chart-look", "How charts look", """
     turn light; anything copied, saved or put in a report is light. Charts are drawn at
     the screen's full resolution, and a chart's size in inches never changes with the
     screen or the theme.
+
+    Series are named as the data describe them: a panel of its own is titled by label,
+    name and units ("Log of GDP (ly), log of currency units"), a legend gives label and
+    name, and impulse responses name the response and the shock the same way, from the
+    data the model was fitted on. A series without a label keeps its name. A label too
+    long for its panel is shortened and given in full in the footnote.
+
+    Missing periods of a dated line or band, a blank value or a period left out of the
+    dates, keep their place on the date axis. The figure option gaps (Edit… → Titles,
+    shading and marks → Missing periods, or with_options(gaps=...)) says how they are drawn:
+    "break" (the default) leaves a gap, so no observation is implied; "connect" draws a
+    straight line across, for drawing only. A forecast's interval starts at the first
+    forecast period either way; its central path joins the last actual value.
     """, ("Okabe, M. and Ito, K. (2008). Color Universal Design (CUD): how to make figures and presentations that are friendly to colorblind people. J*Fly, jfly.uni-koeln.de/color.",), ())
 add_topic("defaults", "Defaults, and other packages' defaults", """
     Results that differ from another package's usually differ in a default, not in the

@@ -33,6 +33,7 @@ import pandas as pd
 
 from ._api import api, renamed_arguments, renamed_call
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 from ._random import generator as make_rng
 from .ms_var_bands import band_source, check_coverage, quantile_bands
@@ -235,10 +236,11 @@ class FittedMSVAR:
         values = _ma(self._lag_matrices(regime), periods) @ np.linalg.cholesky(self.sigmas[regime])
         label = f"Cholesky, regime {regime}"
         if not draws:
-            return IRF(values, self.variables, self.variables, None, None, False, label)
+            return IRF(values, self.variables, self.variables, None, None, False, label, labels=labels_of(self))
         sims = np.stack([_ma(A, periods) @ np.linalg.cholesky(S) for A, S in self._regime_draws(regime, draws, coverage, seed)])
         lo, hi = quantile_bands(sims, coverage)
-        return IRF(values, self.variables, self.variables, lo, hi, False, f"{label}; bands from {band_source(self, draws)}", coverage)
+        return IRF(values, self.variables, self.variables, lo, hi, False, f"{label}; bands from {band_source(self, draws)}", coverage,
+                   labels=labels_of(self))
 
     @renamed_arguments(horizons="periods")
     @api(version=2)

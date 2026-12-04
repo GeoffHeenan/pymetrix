@@ -32,6 +32,7 @@ from scipy import linalg, optimize
 
 from .._api import api
 from ..expr import Name, diff, evaluate
+from ..metadata import labels_of
 from ..output import Table
 from .solvers import ModelError
 from .._random import generator as make_rng
@@ -499,7 +500,7 @@ class LinearSolution:
         prov = derived_provenance(self.provenance, irf=_irf_record(periods, chosen, shock_sd, shock_corr, factor is not None))
         return IRF(values, list(self.model.observed), chosen,
                    identification="rational-expectations solution" + ("" if factor is None else ", correlated shocks orthogonalised (Cholesky)"),
-                   provenance=prov)
+                   provenance=prov, labels=labels_of(self))
 
     def simulate(self, periods: int, shock_sd: Mapping[str, float], seed: int | None = 0, levels: bool = True,
                  shock_corr: Mapping[Any, float] | None = None) -> pd.DataFrame:

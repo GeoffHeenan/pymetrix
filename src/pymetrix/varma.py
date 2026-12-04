@@ -25,6 +25,7 @@ from pymetrix._lazy import stats as sps
 
 from ._api import api
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 
 if TYPE_CHECKING:
@@ -138,7 +139,7 @@ class FittedVARMA:
         Psi = self.ma_representation(periods)
         values = Psi @ np.linalg.cholesky(self.sigma) if orthogonal else Psi
         return IRF(values, self.variables, self.variables, None, None, False,
-                   "Cholesky (VARMA order)" if orthogonal else "reduced-form (unit) shocks")
+                   "Cholesky (VARMA order)" if orthogonal else "reduced-form (unit) shocks", labels=labels_of(self))
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         if view is not None:

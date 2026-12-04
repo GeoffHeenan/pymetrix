@@ -35,7 +35,7 @@ from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import AdapterSpec, BackendOptions, check_backend_options, with_backend
 from .forms import Widget
 from .plugins import register
-from .metadata import Provenance
+from .metadata import Provenance, labels_of
 from .output import Table
 from .var import FEVD, IRF, Cholesky, LagSelection, _impact, _ma, _scheme_label
 from ._random import generator as make_rng
@@ -679,7 +679,7 @@ class FittedVECM(BackendResult):
         label = _scheme_label(self.identification) if orthogonal else "reduced-form (unit) shocks"
         if report is not None:
             label += f"; residual bootstrap, {draws} draws" if bootstrap is None else f"; {report.kind} bootstrap, {report.succeeded} draws"
-        result = IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha)
+        result = IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha, labels=labels_of(self))
         if report is None:
             return result
         report = replace(report, coverage=1 - alpha)

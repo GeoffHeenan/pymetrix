@@ -38,6 +38,7 @@ import pandas as pd
 
 from ._api import api, renamed_arguments
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 from ._random import generator as make_rng
 
@@ -199,7 +200,7 @@ class HeteroskedasticitySVAR:
         values = _ma(self.coefs, periods) @ self.impact
         if cumulative:
             values = np.cumsum(values, axis=0)
-        return IRF(values, self.variables, self.shocks, None, None, cumulative, "heteroskedasticity (Rigobon)")
+        return IRF(values, self.variables, self.shocks, None, None, cumulative, "heteroskedasticity (Rigobon)", labels=labels_of(self))
 
     @api()
     def fevd(self, periods: int = 20) -> Any:

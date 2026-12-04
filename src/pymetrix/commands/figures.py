@@ -261,6 +261,10 @@ class FigureOptions(Command):
                                                      "for a spike that squashes the rest (empty: none)")] = ""
     split_dates: Annotated[str, Widget("text", advanced=True, help="periods to leave out, splitting the time axis in two, e.g. "
                                                     "1986Q1:2004Q4 (empty: none)")] = ""
+    gaps: Annotated[Literal["break", "connect"], Widget("choice", advanced=True,
+                                                        help="where periods are missing (a blank, or a date left out): break the lines "
+                                                             "and bands there, or connect them with a straight line; the dates "
+                                                             "keep every period either way")] = "break"
 
     @classmethod
     def for_figure(cls, source: str, figure: Any, tab: str = "Graph", is_figure: bool = False) -> FigureOptions:
@@ -280,7 +284,8 @@ class FigureOptions(Command):
                    bar_labels=figure.bar_labels, house=figure.house,
                    split_values="" if figure.ybreak is None else ":".join(f"{v:.15g}" for v in figure.ybreak),
                    split_dates="" if figure.xbreak is None else ":".join(f"{v:.15g}" if isinstance(v, float) else str(v)
-                                                                         for v in figure.xbreak))
+                                                                         for v in figure.xbreak),
+                   gaps=figure.gaps)
 
     def _layout(self) -> dict[str, Any]:
         """The dates, theme and panel options. The dates, theme and columns are given only when set, so a figure keeps
@@ -288,7 +293,7 @@ class FigureOptions(Command):
         out: dict[str, Any] = {"span": (self.start or None, self.end or None)} if self.start or self.end else {}
         out.update({k: v for k, v in (("theme", self.theme or None), ("columns", self.columns)) if v is not None})
         return out | {"sharey": self.sharey, "bar_labels": self.bar_labels, "house": self.house,
-                      "ybreak": self.split_values.strip() or None, "xbreak": self.split_dates.strip() or None}
+                      "ybreak": self.split_values.strip() or None, "xbreak": self.split_dates.strip() or None, "gaps": self.gaps}
 
     def _target(self) -> str:
         return self.name or f"{self.source}_figure"

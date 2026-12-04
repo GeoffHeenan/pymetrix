@@ -206,6 +206,31 @@ class Param:
         return Param(**out)
 
 
+def series_labels(data: Any, names: Any) -> dict[str, dict[str, str]]:
+    """What ``data`` (a ``Dataset``, or a mapping of name to ``Variable``) says each of ``names`` is, for charts:
+    ``{name: {"label", "units"}}`` for those with a label or units, so a chart can name them ("Log of GDP (ly)");
+    series it does not describe are left out (never a label made up)."""
+    variables = getattr(data, "variables", data)
+    out: dict[str, dict[str, str]] = {}
+    if not isinstance(variables, Mapping):
+        return out
+    for name in dict.fromkeys(names or ()):
+        found = variables.get(name) if isinstance(name, str) else None
+        label, units = str(getattr(found, "label", "") or ""), str(getattr(found, "units", "") or "")
+        if label or units:
+            out[name] = {"label": label, "units": units}
+    return out
+
+
+def labels_of(obj: Any) -> dict[str, dict[str, str]]:
+    """The series labels a result keeps (``series_labels``): its own ``labels``, else its provenance's; {} if none."""
+    own = getattr(obj, "labels", None)
+    if isinstance(own, Mapping) and own and all(isinstance(v, Mapping) for v in own.values()):
+        return {k: dict(v) for k, v in own.items()}
+    kept = getattr(getattr(obj, "provenance", None), "labels", None)
+    return {k: dict(v) for k, v in kept.items()} if isinstance(kept, Mapping) else {}
+
+
 @dataclass(frozen=True)
 class Provenance:
     """Where a result came from: data vintages, specification, method and sample."""
@@ -240,6 +265,9 @@ class Provenance:
     # the pymetrix that made it, beside package_version (pymetrix.build): {"commit": sha, "dirty": bool} from a git
     # checkout, {"commit": None, "note": ...} from an installed package; None: not recorded (made before it was)
     build: Mapping[str, Any] | None = None
+    # what the data said each series used is, for charts: {name: {"label": "Log of GDP", "units": "log of currency units"}},
+    # for those the data describe (series_labels); None: none described, or made before labels were kept
+    labels: Mapping[str, Mapping[str, str]] | None = None
 
     def __post_init__(self) -> None:
         if self.seed is not None and self.random_generator is None:  # the draws were made with the generator in use now

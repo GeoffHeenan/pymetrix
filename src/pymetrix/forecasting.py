@@ -132,11 +132,9 @@ class ForecastRound:
                 history = recent if len(recent) else None
         rows = tuple(dict(r) for r in conditions) if conditions is not None else _recorded_conditions(forecast, paths.index)
         prov = _round_provenance(forecast, data, name, keep, paths, data_end, info)
-        labels = {}
-        for v in keep:  # what the data say each variable is, so its charts name it ("Log of GDP (ly)")
-            described = getattr(data, "variables", {}).get(v) if data is not None else None
-            if described is not None and (described.label or described.units):
-                labels[v] = {"label": described.label, "units": described.units}
+        from .metadata import series_labels
+
+        labels = series_labels(data, keep) if data is not None else {}  # so its charts name each variable ("Log of GDP (ly)")
         return cls(name, paths, data_end=data_end, notes=notes, source=info, history=history, conditions=rows, provenance=prov,
                    labels=labels)
 
@@ -309,14 +307,14 @@ def fan_figure(paths: pd.DataFrame, data: Dataset | None = None, variables: Sequ
 
 
 def _joined(frame: pd.DataFrame, name: str, past: pd.Series) -> pd.DataFrame:
-    """``name``'s forecast columns with the last actual value put before them, so the forecast line and its fan start
-    where the history ends (the bands from zero width there: the last actual is known)."""
+    """``name``'s forecast columns with the last actual value put before them, so the forecast line starts where the
+    history ends; its bands stay blank there and start at the first forecast period (no interval before the forecast)."""
     columns = [c for c in frame.columns if c == name or (isinstance(c, str) and re.fullmatch(re.escape(name) + r"_(se|lo\d+|hi\d+)", c))]
     own = frame[columns]
     last = past.index[-1]
     if last in own.index:
         return own
-    row = {c: (0.0 if c.endswith("_se") and c != name else float(past.iloc[-1])) for c in columns}
+    row = {c: (float(past.iloc[-1]) if c == name else np.nan) for c in columns}  # the central path joined; no band yet
     joined = pd.concat([pd.DataFrame([row], index=pd.PeriodIndex([last], freq=own.index.freq) if isinstance(own.index, pd.PeriodIndex)
                                      else [last]), own])
     joined.index.name = own.index.name
