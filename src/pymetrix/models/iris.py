@@ -296,8 +296,10 @@ def read_iris(source: str | Path, params: Mapping[str, float] | None = None, gue
     from .model import Model
     from .templates import Template
 
+    from .source_files import read_model_file
+
     path = Path(source) if not isinstance(source, str) or ("\n" not in source and "!" not in source) else None
-    text = path.read_text(encoding="utf-8") if path is not None else str(source)
+    text = read_model_file(path) if path is not None else str(source)  # a project's copy, when one is being opened
     text = _expand_for(_strip_comments(text))
     if "!if" in text:
         text = _resolve_if(text, params or {})

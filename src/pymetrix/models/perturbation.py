@@ -136,7 +136,14 @@ class SecondOrderSolution:
                 cf, cs = self._step(calm_f, calm_s, np.zeros(len(self.shocks)))
                 out[h, :, j] = (xf + xs - cf - cs)[keep]
                 f, s2, calm_f, calm_s = xf[st], xs[st], cf[st], cs[st]
-        return IRF(out, list(self.endogenous), list(self.shocks), identification="model, second order (from the stochastic steady state)")
+        from .._capture import derived_provenance
+        from .linear import _irf_record
+
+        prov = derived_provenance(self.provenance, irf={**_irf_record(periods, list(self.shocks), dict(zip(self.shocks, map(float, sizes)))),
+                                                        **({} if shock_sd else {"shock scale": "one-standard-deviation shocks (the solution's sizes)"}),
+                                                        "start": "the stochastic steady state"})
+        return IRF(out, list(self.endogenous), list(self.shocks), identification="model, second order (from the stochastic steady state)",
+                   provenance=prov)
 
     def rules(self) -> Table:
         """The decision rules, Dynare style: the constant (half ghs2), then each term, for the model's variables."""

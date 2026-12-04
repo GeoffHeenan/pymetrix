@@ -213,7 +213,7 @@ def interactive_fe(data: Dataset, outcome: str, regressors: Sequence[str], facto
     if frame is None:
         missing = [n for n in [outcome, *regressors] if n not in data.frame.columns]
         raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
-    frame = frame.astype(float)
+    frame = frame[data.sample_mask()].astype(float)  # the active sample's rows
     wide = frame.unstack(time)
     if wide.isna().to_numpy().any():
         raise SpecificationError("interactive fixed effects need a balanced panel with no missing values")

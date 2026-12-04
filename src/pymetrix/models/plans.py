@@ -260,11 +260,18 @@ def _solve_plan(sol: LinearSolution, data: Dataset | None, span: tuple[Any, Any]
               **({"ranges": "least-norm free shocks within the bounds (SLSQP)"} if sc.ranges else {})}
     if plan is not None:
         method["regimes"] = plan.spells(T)
+    held = _held_record(sc, periods, x, dev, variables, shocks, steady, trend, least_norm and holding)
+    if held:
+        method["conditions"] = held["conditions"]
+    from .._capture import model_record
+
     provenance = Provenance(
         data_vintages={v: data.variables[v].vintage for v in data.names if v in data.variables} if data is not None else {},
         spec={"variables": observed, "shocks": shocks, "scenario": sc.name, "unanticipated": list(sc.unanticipated),
               "targets": list(sc.hold), "free": list(sc.free),
-              **({"ranges": sorted({*sc.hold_lower, *sc.hold_upper})} if sc.ranges else {})},
+              **({"held": held["held"], "implied shocks": held["implied"]} if held else {}),
+              **({"ranges": sorted({*sc.hold_lower, *sc.hold_upper})} if sc.ranges else {}),
+              "model": model_record(getattr(sol, "model", sol))},
         method=method,
         sample=(str(periods[0]), str(periods[-1])), nobs=T, dropped=0, package_version=__version__,
         data_fingerprint=data_fingerprint(data),
@@ -273,6 +280,36 @@ def _solve_plan(sol: LinearSolution, data: Dataset | None, span: tuple[Any, Any]
     variables_meta = {k: v for k, v in shell.variables.items() if k in out.columns}
     return Solution(out, shell.axes, variables_meta, meta=shell.meta, model=sol, scenario=sc, converged=True, iterations=0,
                     provenance=provenance), sol, plan
+
+
+def _held_record(sc: Scenario, periods: pd.PeriodIndex, x: np.ndarray, dev: np.ndarray, variables: list[str], shocks: list[str],
+                 steady: Mapping[str, float], trend: Mapping[str, float], least_norm: bool) -> dict[str, Any]:
+    """What a scenario's provenance records of its holds: each held variable with its target path and the shock freed
+    for it (paired in order; all free shocks together for a least-norm plan), a condition for each held period (the
+    target, the value achieved and, when paired, the freed shock's value there), and the free shocks' implied paths
+    over the held periods."""
+    if not sc.hold:
+        return {}
+    held, conditions, implied = [], [], {}
+    pairs = list(zip(sc.hold.items(), [None] * len(sc.hold) if least_norm else sc.free))
+    last = -1
+    for (v, path), s in pairs:
+        p = _path(path, periods)
+        at = np.flatnonzero(np.isfinite(p))
+        held.append({"variable": v, "freed shock": s if s is not None else list(sc.free),
+                     "path": {str(periods[t]): float(p[t]) for t in at}})
+        j = variables.index(v)
+        for t in at:
+            row: dict[str, Any] = {"target": v, "period": str(periods[t]), "value": float(p[t]),
+                                   "achieved": float(x[t, j] + steady[v] + trend.get(v, 0.0) * int(t))}
+            if s is not None:
+                row.update({"freed shock": s, "implied shock": float(dev[t, shocks.index(s)] + steady.get(s, 0.0))})
+            conditions.append(row)
+        last = max(last, int(at.max()) if len(at) else -1)
+    for s in sc.free:
+        k = shocks.index(s)
+        implied[s] = {str(periods[t]): float(dev[t, k] + steady.get(s, 0.0)) for t in range(last + 1)}
+    return {"held": held, "conditions": conditions, "implied": implied}
 
 
 def _least_norm(sc: Scenario, periods: pd.PeriodIndex, variables: list[str], shocks: list[str], steady: Mapping[str, float],

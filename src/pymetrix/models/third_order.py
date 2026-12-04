@@ -222,7 +222,14 @@ class ThirdOrderSolution:
             out[:, :, j] = (x - calm).mean(axis=1)[:, keep]
         kind = f"generalised, {draws} replications" if draws else "no other shocks"
         start = "from the given state" if state else "from the stochastic steady state"
-        return IRF(out, list(self.endogenous), list(self.shocks), identification=f"model, third order ({kind}, {start})")
+        from .._capture import derived_provenance
+        from .linear import _irf_record
+
+        prov = derived_provenance(self.provenance, irf={**_irf_record(periods, list(self.shocks), dict(zip(self.shocks, map(float, sizes)))),
+                                                        **({} if shock_sd else {"shock scale": "one-standard-deviation shocks (the solution's sizes)"}),
+                                                        "start": start, "replications": kind, "seed": seed if draws else None})
+        return IRF(out, list(self.endogenous), list(self.shocks), identification=f"model, third order ({kind}, {start})",
+                   provenance=prov)
 
     def moments(self, periods: int = 100_000, seed: int | None = 0, burn: int = 1000, pruning: bool = True) -> Table:
         """Moments of the variables from a long simulation (pruned unless ``pruning=False``): mean, standard deviation,

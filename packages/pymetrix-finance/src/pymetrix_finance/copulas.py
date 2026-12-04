@@ -1700,7 +1700,7 @@ def _prepare(data: Dataset, series: Sequence[str], garch: bool, dist: str | None
     missing = [s for s in series if s not in data.names]
     if missing:
         raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
-    frame = data.frame[list(series)].dropna()
+    frame = data.to_pandas(list(series), sample=None).dropna()  # the active sample's rows
     if len(frame) < 50:
         raise SpecificationError(f"{len(frame)} periods are too few for a copula")
     fits: tuple[Margin, ...] = ()

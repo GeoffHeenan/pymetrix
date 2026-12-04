@@ -445,7 +445,7 @@ with plugin_context(PLUGIN):
         missing = [v for v in variables if v not in data.names]
         if missing:
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
-        frame = data.frame[variables].dropna()
+        frame = data.to_pandas(list(variables), sample=None).dropna()  # the active sample's rows
         if len(frame) < 100:
             raise SpecificationError("at least 100 periods of returns are needed")
         r = frame.to_numpy(float)

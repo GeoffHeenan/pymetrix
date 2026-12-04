@@ -235,7 +235,7 @@ with plugin_context(PLUGIN):
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
         if data.time_axis is None or data.kind != "time_series":
             raise SpecificationError("the Merton model over time needs equity and debt over time")
-        frame = data.frame[list(dict.fromkeys(names))].dropna()
+        frame = data.to_pandas(list(dict.fromkeys(names)), sample=None).dropna()  # the active sample's rows
         if len(frame) < 20:
             raise SpecificationError("too few periods to estimate the assets' volatility")
         E, D = frame[equity].to_numpy(float), frame[debt].to_numpy(float)

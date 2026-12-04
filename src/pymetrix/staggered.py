@@ -7,7 +7,10 @@ interaction-weighted event study, and Goodman-Bacon's decomposition of the two-w
     bacon_decomposition(panel, "y", "d")                             # what two-way fixed effects averages, and with what weights
 
 Units adopt the treatment at different times and keep it (``treatment`` is 0 before adoption, 1 from it; a cohort
-is the units that adopt in the same period). With effects that change over time or differ by cohort, the two-way
+is the units that adopt in the same period). The estimators use the dataset's active sample (``with_sample``), as if
+the panel had been trimmed to it: cohorts and base periods are found within the sample, and units already treated in
+its first period, which have no pre-treatment period there, are left out (counted in the summary and provenance, as
+R's ``did`` does; the Goodman-Bacon decomposition refuses them). With effects that change over time or differ by cohort, the two-way
 fixed effects coefficient averages comparisons that use already-treated units as controls, with weights that can be
 negative (Goodman-Bacon 2021; de Chaisemartin and D'Haultfoeuille 2020). The estimators here compare each cohort only
 with units not (yet) treated.
@@ -27,7 +30,13 @@ which is consistent if either the outcome regression or the logit propensity is 
 **Sun and Abraham (2021):** a regression of the outcome on unit and period fixed effects and the cohort-by-event-time
 indicators (e = -1 left out), with never-treated (or, with none, the last-treated) units as controls; each event
 time's estimate is the average of the cohorts' coefficients weighted by their shares. Errors are clustered by unit.
-In a balanced panel without covariates it equals Callaway and Sant'Anna's with never-treated controls.
+In a balanced panel without covariates it equals Callaway and Sant'Anna's with never-treated controls. Its comparison
+group is fixed by the data, so ``control="notyet"`` is refused; the result's ``control`` (and its provenance) records
+the one used, ``"never"`` or ``"last"`` (the last-treated cohort, whose periods from its adoption are dropped).
+
+``window=(first, last)`` limits the event times *shown* (the event table and graph). The estimates are made on the
+full specification, every cohort-by-event-time indicator the data support, so narrowing the window never changes the
+effects it keeps, the cohorts' effects or the overall ATT.
 
 **Goodman-Bacon (2021):** the two-way fixed effects coefficient is an exact weighted average of 2x2 comparisons:
 each cohort against the never-treated, each earlier cohort against a later one before the later adopts, and each
@@ -56,20 +65,27 @@ if TYPE_CHECKING:
 __all__ = ["BaconDecomposition", "StaggeredDiD", "bacon_decomposition", "staggered_did"]
 
 
-def _wide(data: Dataset, outcome: str, treatment: str) -> tuple[pd.DataFrame, pd.Series, list[Any], str, str]:
-    """The outcome as units by periods, each unit's cohort (its first treated period's position; inf if never), the
-    periods, and the axis names. The panel must be balanced and the treatment absorbing."""
+def _wide(data: Dataset, outcome: str, treatment: str, drop_treated_at_start: bool = False
+          ) -> tuple[pd.DataFrame, pd.Series, list[Any], str, str, pd.DataFrame, int]:
+    """The outcome as units by periods over the dataset's active sample (all rows without one), each unit's cohort
+    (its first treated period's position in the sample; inf if never), the periods, the axis names, the sample's
+    rows (for controls and provenance) and how many units were left out as already treated in the sample's first
+    period. The panel must be balanced over the sample and the treatment absorbing.
+
+    A unit already treated in the first period of the sample has no pre-treatment period in it, so no ATT(g, t)
+    can be formed for it: with ``drop_treated_at_start`` it is left out (as R's ``did`` does), otherwise refused."""
     if data.kind != "panel":
         raise SpecificationError("staggered difference-in-differences needs a panel (units by periods)")
     unit, time = data.entity_axes[0].name, data.time_axis.name
     for name in (outcome, treatment):
         if name not in data.names:
             raise SpecificationError(f"no series {name!r} in the dataset")
-    frame = data.frame[[outcome, treatment]].dropna()
+    rows = data.frame[data.sample_mask()]  # the active sample: a cutoff is the same as trimming the panel
+    frame = rows[[outcome, treatment]].dropna()
     Y = frame[outcome].unstack(time)
     D = frame[treatment].unstack(time)
     if Y.isna().any().any():
-        raise SpecificationError("the panel must be balanced: every unit observed in every period")
+        raise SpecificationError("the panel must be balanced: every unit observed in every period of the sample")
     Dv = D.to_numpy(float)
     if not np.isin(Dv, (0.0, 1.0)).all():
         raise SpecificationError(f"{treatment} must be 0 or 1")
@@ -77,9 +93,17 @@ def _wide(data: Dataset, outcome: str, treatment: str) -> tuple[pd.DataFrame, pd
         raise SpecificationError(f"{treatment} must stay 1 once a unit is treated (staggered adoption)")
     periods = list(Y.columns)
     first = np.where(Dv.any(axis=1), Dv.argmax(axis=1), np.inf)
-    if (first == 0).any():
-        raise SpecificationError("some units are treated in the first period: they have no pre-treatment period")
-    return Y, pd.Series(first, index=Y.index), periods, unit, time
+    at_start = first == 0
+    left_out = 0
+    if at_start.any():
+        if not drop_treated_at_start:
+            raise SpecificationError("some units are treated in the first period of the sample: they have no pre-treatment period")
+        if at_start.all():
+            raise SpecificationError("every unit is treated in the first period of the sample: there is no pre-treatment period")
+        left_out = int(at_start.sum())
+        Y, first = Y[~at_start], first[~at_start]
+        frame = frame[frame.index.get_level_values(unit).isin(Y.index)]
+    return Y, pd.Series(first, index=Y.index), periods, unit, time, frame, left_out
 
 
 def _logit(X: np.ndarray, d: np.ndarray) -> np.ndarray:
@@ -171,6 +195,7 @@ class StaggeredDiD:
     total: tuple[float, float] = (np.nan, np.nan)
     units: int = 0
     provenance: Any = field(default=None, repr=False)  # data, sample and method
+    already_treated: int = 0  # units left out as already treated in the sample's first period (no pre-treatment period)
 
     stage = "estimate"
 
@@ -189,10 +214,13 @@ class StaggeredDiD:
         rows.append([o["ATT"], o["se"], o["lower"], o["upper"]])
         how = ("Callaway and Sant'Anna, base period g - 1, " + ("never-treated" if self.control == "never" else "not-yet-treated")
                + " controls; bootstrap over units" if self.method == "callaway_santanna"
-               else "Sun and Abraham, interaction-weighted, errors clustered by unit")
+               else "Sun and Abraham, interaction-weighted, " + _SA_CONTROL.get(self.control, str(self.control))
+               + " as controls, errors clustered by unit")
         return Table(["estimate", "std err", "lower 95%", "upper 95%"], rows, index=[f"e = {i}" for i in e.index] + ["overall (post)"],
                      index_name="event time", title=f"Staggered DiD: {self.treatment} on {self.outcome}",
                      notes=(f"{how}; {self.units} units, {len(self.cohorts)} cohorts.",
+                            *([f"{self.already_treated} units already treated in the first period of the sample are left out: "
+                               "they have no pre-treatment period."] if self.already_treated else []),
                             "Event time 0 is the period of adoption; negative event times test parallel trends."))
 
     def plot(self) -> Figure:
@@ -213,20 +241,25 @@ class StaggeredDiD:
         return f"<StaggeredDiD {self.method}: overall ATT {self.total[0]:.4g}>"
 
 
-def _sun_abraham(Y: pd.DataFrame, G: np.ndarray, window: tuple[int, int] | None) -> tuple[dict[int, tuple[float, float]], pd.DataFrame, tuple[float, float], dict[int, float]]:
+_SA_CONTROL = {"never": "never-treated units", "last": "the last-treated cohort (its periods from adoption dropped)"}
+
+
+def _sun_abraham(Y: pd.DataFrame, G: np.ndarray) -> tuple[dict[int, tuple[float, float]], pd.DataFrame, tuple[float, float], dict[int, float], str]:
+    """The interaction-weighted estimates on the full specification: every cohort-by-event-time indicator the data
+    support (a display window is applied by the caller afterwards), and the comparison group used."""
     N, T = Y.shape
     finite = np.isfinite(G)
     if (~finite).any():
-        ctrl_mask = ~finite
+        ctrl_mask, used = ~finite, "never"
     else:  # no never-treated: the last-treated cohort is the control, and its treated periods are dropped
-        ctrl_mask = G == G.max()
+        ctrl_mask, used = G == G.max(), "last"
     cohorts = sorted(np.unique(G[finite & ~ctrl_mask]).astype(int))
     rows, cols = [], []
     keep_t = range(T) if (~finite).any() else range(int(G.max()))
     names = []
     for g in cohorts:
         for e in range(-g, T - g):
-            if e == -1 or (window and not window[0] <= e <= window[1]) or g + e not in keep_t:
+            if e == -1 or g + e not in keep_t:
                 continue
             names.append((g, e))
     y, Xd, unit_ids, time_ids = [], [], [], []
@@ -274,7 +307,7 @@ def _sun_abraham(Y: pd.DataFrame, G: np.ndarray, window: tuple[int, int] | None)
     wp = wp / wp.sum()
     total = (float(wp @ beta[post]), float(np.sqrt(wp @ cov[np.ix_(post, post)] @ wp)))
     cohort = {g: float(np.mean([beta[k] for k in post if names[k][0] == g])) for g in cohorts}
-    return event, coefs, total, cohort
+    return event, coefs, total, cohort, used
 
 
 @renamed_arguments(covariates="controls")
@@ -285,8 +318,11 @@ def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["
     """Effects of a staggered treatment by event time, cohort and overall: Callaway and Sant'Anna's group-time
     effects, or Sun and Abraham's interaction-weighted event study (see the module notes). ``controls`` (each unit's
     values in the first period) make parallel trends conditional on them, by ``estimator``: doubly robust, outcome
-    regression or inverse probability weighting."""
-    Y, first, periods, unit, time = _wide(data, outcome, treatment)
+    regression or inverse probability weighting. ``window=(first, last)`` limits the event times shown; the
+    estimates (and the cohorts' and overall effects) are always made on the full specification. Sun and Abraham's
+    estimator compares with the never-treated units, or with none the last-treated cohort, and refuses
+    ``control="notyet"``; the result's ``control`` records the group used."""
+    Y, first, periods, unit, time, used, left_out = _wide(data, outcome, treatment, drop_treated_at_start=True)
     G = first.to_numpy()
     Yv = Y.to_numpy(float)
     controls = [controls] if isinstance(controls, str) else list(controls)
@@ -299,13 +335,22 @@ def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["
         missing = [c for c in controls if c not in data.names]
         if missing:
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
-        Xc = np.column_stack([data.frame[c].unstack(time).reindex(Y.index).iloc[:, 0].to_numpy(float) for c in controls])
+        first_rows = data.frame[data.sample_mask()]
+        Xc = np.column_stack([first_rows[c].unstack(time).reindex(Y.index).iloc[:, 0].to_numpy(float) for c in controls])
         if not np.isfinite(Xc).all():
-            raise SpecificationError("the controls must be observed in the first period for every unit")
+            raise SpecificationError("the controls must be observed in the first period of the sample for every unit")
     if method not in ("callaway_santanna", "sun_abraham"):
         raise SpecificationError("method is 'callaway_santanna' or 'sun_abraham'")
     if control not in ("never", "notyet"):
         raise SpecificationError("control is 'never' or 'notyet'")
+    if method == "sun_abraham" and control != "never":
+        raise SpecificationError("Sun and Abraham's estimator compares each cohort with the never-treated units (or, if there are "
+                                 "none, the last-treated cohort); not-yet-treated controls are Callaway and Sant'Anna's: use "
+                                 "method='callaway_santanna' with control='notyet'")
+    if window is not None:
+        window = (int(window[0]), int(window[1]))
+        if window[0] > window[1]:
+            raise SpecificationError("window is (first, last) with first <= last")
     if method == "callaway_santanna":
         if control == "never" and np.isfinite(G).all():
             raise SpecificationError("no unit is never treated: use control='notyet'")
@@ -332,11 +377,11 @@ def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["
         att_frame = pd.DataFrame([{"cohort": periods[g], "period": periods[t], "event": t - g, "ATT": v, "cohort size": n}
                                   for (g, t), (v, n) in sorted(att.items())])
     else:
-        ev, att_frame, total, cohort = _sun_abraham(Y, G, window)
+        ev, att_frame, total, cohort, control = _sun_abraham(Y, G)
         rows = [{"event time": e, "estimate": v, "se": s} for e, (v, s) in ev.items()]
         att_frame["cohort"] = [periods[int(g)] for g in att_frame["cohort"]]
     event_frame = pd.DataFrame(rows).set_index("event time")
-    if window and method == "callaway_santanna":
+    if window:  # display only: the estimates above use the full specification
         event_frame = event_frame.loc[window[0]:window[1]]
     event_frame["lower"] = event_frame["estimate"] - 1.96 * event_frame["se"]
     event_frame["upper"] = event_frame["estimate"] + 1.96 * event_frame["se"]
@@ -346,14 +391,19 @@ def staggered_did(data: Dataset, outcome: str, treatment: str, method: Literal["
 
     how = ({"type": "group-time effects (Callaway and Sant'Anna 2021)", "control": control,
             "standard errors": {"bootstrap": "units", "draws": int(draws)}}
-           if method == "callaway_santanna" else {"type": "interaction-weighted event study (Sun and Abraham 2021)"})
+           if method == "callaway_santanna" else {"type": "interaction-weighted event study (Sun and Abraham 2021)",
+                                                   "control": _SA_CONTROL[control], "standard errors": "clustered by unit"})
+    if window:
+        how["window"] = f"event times {window[0]} to {window[1]} shown; estimated on the full specification"
     if controls:
         how["estimator"] = estimator
+    if left_out:
+        how["already treated at the start of the sample"] = {"units": left_out, "handling": "left out (no pre-treatment period)"}
     prov = fit_provenance({"type": "staggered DiD", "outcome": outcome, "treatment": treatment, "method": method, "control": control,
                            "window": list(window) if window else None, "controls": controls, "estimator": estimator},
-                          data, [outcome, treatment, *controls], data.frame[[outcome, treatment]].dropna().index, how,
+                          data, [outcome, treatment, *controls], used.index, how,
                           seed=seed if method == "callaway_santanna" else None, wraps="pymetrix.staggered_did")
-    return StaggeredDiD(outcome, treatment, method, control, periods, event_frame, cohorts, att_frame, total, len(G), prov)
+    return StaggeredDiD(outcome, treatment, method, control, periods, event_frame, cohorts, att_frame, total, len(G), prov, left_out)
 
 
 @dataclass(frozen=True, eq=False)
@@ -404,7 +454,7 @@ class BaconDecomposition:
 @api("pymetrix:bacon_decomposition")
 def bacon_decomposition(data: Dataset, outcome: str, treatment: str) -> BaconDecomposition:
     """Goodman-Bacon's decomposition of the two-way fixed effects DiD estimate into 2x2 comparisons and their weights."""
-    Y, first, periods, _, _ = _wide(data, outcome, treatment)
+    Y, first, periods, _, _, used, _ = _wide(data, outcome, treatment)
     G = first.to_numpy()
     Yv = Y.to_numpy(float)
     N, T = Yv.shape
@@ -445,7 +495,7 @@ def bacon_decomposition(data: Dataset, outcome: str, treatment: str) -> BaconDec
     from ._capture import fit_provenance
 
     prov = fit_provenance({"type": "Bacon decomposition", "outcome": outcome, "treatment": treatment}, data, [outcome, treatment],
-                          data.frame[[outcome, treatment]].dropna().index,
+                          used.index,
                           {"type": "decomposition of the two-way fixed effects estimate (Goodman-Bacon 2021)"},
                           wraps="pymetrix.bacon_decomposition")
     return BaconDecomposition(outcome, treatment, twfe, pd.DataFrame(rows), prov)

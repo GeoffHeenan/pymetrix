@@ -21,6 +21,10 @@ parallel shift of the whole curve.
 - mu) + e_t with e_t ~ N(0, Q), and the yields are y_t = Z(l) f_t + u_t with independent errors of a variance for
 each maturity. The decay, mu, A (diagonal, or ``full``), Q and the error variances are estimated together by maximum
 likelihood, from the two-step estimates; missing yields are handled by the filter. The factors are the smoothed states.
+The model runs on the calendar: every period from the first with a quote to the last, at the data's frequency. A
+period with no quote at all (a whole month missing) is kept, and the filter carries the factors through it by the
+VAR(1) alone, without a measurement update, so the time between the observations around it is right; the result's
+``observed`` marks the periods with at least one quote, and the summary and provenance count both.
 """
 
 from __future__ import annotations
@@ -182,6 +186,17 @@ class FittedDNS:
 
     stage = "finance"
 
+    @property
+    def observed(self) -> pd.Series:
+        """True for each calendar period with at least one quote; False for those the filter carried the factors
+        through without a measurement update."""
+        return self.yields.notna().any(axis=1).rename("observed")
+
+    @property
+    def gaps(self) -> pd.Index:
+        """The calendar periods without any quote."""
+        return self.yields.index[~self.observed.to_numpy()]
+
     def fitted(self) -> pd.DataFrame:
         Z = loadings(self.maturities, self.lam)
         return pd.DataFrame(self.factors.to_numpy() @ Z.T, index=self.factors.index, columns=list(self.series))
@@ -204,7 +219,10 @@ class FittedDNS:
         rows += [[f"A {a} on {b}", float(self.A[i, j])] for i, a in enumerate(names) for j, b in enumerate(names) if self.full or i == j]
         rows += [[f"sd shock {n}", float(np.sqrt(self.Q[i, i]))] for i, n in enumerate(names)]
         rows += [[f"sd error {s}", float(np.sqrt(self.H[i, i]))] for i, s in enumerate(self.series)]
-        notes = (f"Log likelihood: {self.loglike:.4f}", f"Periods: {len(self.yields)}", f"Maturities: {len(self.series)}",
+        gaps = len(self.gaps)
+        periods = f"Periods: {len(self.yields)}" + (f" ({len(self.yields) - gaps} with quotes; {gaps} without any, carried by the "
+                                                    "factors' VAR(1) without a measurement update)" if gaps else "")
+        notes = (f"Log likelihood: {self.loglike:.4f}", periods, f"Maturities: {len(self.series)}",
                  f"Factors: {'a full' if self.full else 'a diagonal'} VAR(1)")
         if not self.converged:
             notes += ("The optimiser stopped before converging: treat the estimates with care.",)
@@ -242,7 +260,10 @@ with plugin_context(PLUGIN):
         two = yield_curve(data, series, maturities)
         series = list(two.series)
         m = two.maturities
-        Y = two.yields.to_numpy(float)
+        quoted = two.yields  # the periods with at least one quote
+        calendar = _calendar(data, quoted.index)
+        yields = quoted.reindex(calendar)  # every period between the first and last quote: none is skipped
+        Y = yields.to_numpy(float)
         F = two.factors.dropna().to_numpy()
         mu0 = F.mean(axis=0)
         dev = F - mu0
@@ -267,17 +288,37 @@ with plugin_context(PLUGIN):
         kf = kalman_filter(Y, system, a0, P0)
         smooth, _ = kalman_smoother(kf, system)
         names = ["level", "slope", "curvature"]
-        idx = two.yields.index
+        idx = yields.index
         from pymetrix.metadata import Provenance
 
+        gaps = idx[yields.isna().all(axis=1).to_numpy()]
+        how = {"type": "dynamic Nelson-Siegel", "estimation": "maximum likelihood by the Kalman filter (L-BFGS-B), "
+               "from the two-step fit", "var": var,
+               "calendar": f"{len(idx)} periods, {idx[0]} to {idx[-1]}; {len(quoted)} with quotes"}
+        if len(gaps):
+            how["periods without quotes"] = (f"{len(gaps)}: " + ", ".join(map(str, gaps[:12])) + (", ..." if len(gaps) > 12 else "")
+                                             + "; the factors carried through them by the VAR(1) without a measurement update")
         prov = Provenance.from_data({"type": "dynamic Nelson-Siegel", "series": series, "maturities": [float(x) for x in m], "var": var,
-                                     "maxiter": int(maxiter)}, data, series, idx,
-                                    {"type": "dynamic Nelson-Siegel", "estimation": "maximum likelihood by the Kalman filter (L-BFGS-B), "
-                                     "from the two-step fit", "var": var}, converged=bool(found.success),
+                                     "maxiter": int(maxiter)}, data, series, quoted.index, how, converged=bool(found.success),
                                     wraps="pymetrix_finance.dynamic_nelson_siegel")
         return FittedDNS(tuple(series), m, parts["lam"], parts["mu"], parts["A"], parts["Q"], parts["H"], float(kf.loglike),
                          pd.DataFrame(smooth + parts["mu"], index=idx, columns=names),
-                         pd.DataFrame(kf.a_filt + parts["mu"], index=idx, columns=names), two.yields, full, bool(found.success), prov)
+                         pd.DataFrame(kf.a_filt + parts["mu"], index=idx, columns=names), yields, full, bool(found.success), prov)
+
+
+def _calendar(data: Dataset, quoted: pd.Index) -> pd.Index:
+    """Every period from the first quoted to the last: at the index's frequency for periods, else the data's own rows
+    in that span (which include the rows where every yield is missing)."""
+    if len(quoted) and isinstance(quoted, pd.PeriodIndex):
+        return pd.period_range(quoted[0], quoted[-1], freq=quoted.freq, name=quoted.name)
+    if len(quoted) and isinstance(quoted, pd.DatetimeIndex) and quoted.freq is None:
+        freq = pd.infer_freq(data.frame.index) if len(data.frame.index) >= 3 else None
+        if freq is not None:
+            return pd.date_range(quoted[0], quoted[-1], freq=freq, name=quoted.name)
+    rows = data.frame.index
+    if not len(quoted) or not rows.is_monotonic_increasing:
+        return quoted
+    return rows[(rows >= quoted[0]) & (rows <= quoted[-1])]
 
 
 with plugin_context(PLUGIN):  # a recorded call: the Bond measures dialog (app.py) builds it

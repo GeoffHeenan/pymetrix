@@ -104,3 +104,43 @@ def test_the_dialog():
     s.objects["data"] = data
     s.run(COMMANDS["FitDynamicNelsonSiegel"].cls(", ".join(NAMES), ", ".join(f"{m:g}" for m in YEARS)))
     assert s.history[-1].code.startswith("dns = dynamic_nelson_siegel(data, ['m3'")
+
+
+def _reference_loglike(Y, fit):
+    from statsmodels.tsa.statespace.mlemodel import MLEModel
+
+    Z = yl.loadings(YEARS, fit.lam)
+    mod = MLEModel(Y, k_states=3)
+    mod["design"], mod["obs_intercept"], mod["obs_cov"] = Z, Z @ fit.mu, fit.H
+    mod["transition"], mod["selection"], mod["state_cov"] = fit.A, np.eye(3), fit.Q
+    mod.ssm.initialize_stationary()
+    return mod.ssm.loglike()
+
+
+@pytest.mark.parametrize("rows", ["blank", "absent"])
+def test_dns_keeps_months_without_any_quote(rows):
+    """A month with every quote missing used to be dropped, so the filter stepped from the month before it to the
+    month after as if they were adjacent (QA: 150 months became 147 model periods; log likelihood 1637.86136 on the
+    compressed timeline against 1640.11228 on the calendar). The months are kept, whether the rows are blank or
+    absent from the data, and carried by the VAR(1) without a measurement update."""
+    data, _ = _simulate(T=150, seed=3)
+    frame = data.frame[NAMES].copy()
+    frame.iloc[10:20, 8] = np.nan  # one maturity missing for a while
+    frame.iloc[33, :4] = np.nan  # the short end missing in one month
+    frame.iloc[80:83] = np.nan  # a block of months with no quote at all
+    if rows == "absent":
+        frame = frame.drop(frame.index[80:83])
+    fit = dynamic_nelson_siegel(Dataset.from_frame(frame), NAMES, YEARS)
+    calendar = data.frame.index
+    assert fit.factors.index.equals(calendar) and fit.filtered.index.equals(calendar) and fit.yields.index.equals(calendar)
+    assert list(fit.gaps) == list(calendar[80:83]) and int(fit.observed.sum()) == 147
+    Y = fit.yields.to_numpy(float)
+    assert np.isnan(Y[80:83]).all() and np.isnan(Y[10:20, 8]).all() and np.isfinite(Y[33, 4:]).all()
+    assert fit.loglike == pytest.approx(_reference_loglike(Y, fit), abs=1e-6)  # statsmodels on the calendar, NaN rows
+    assert abs(fit.loglike - _reference_loglike(Y[~np.isnan(Y).all(axis=1)], fit)) > 1e-3  # not the compressed timeline
+    filtered = fit.filtered.to_numpy()
+    for t in range(80, 83):  # no measurement update: the filtered factors are last month's, one VAR(1) step on
+        assert filtered[t] == pytest.approx(fit.mu + fit.A @ (filtered[t - 1] - fit.mu), abs=1e-10)
+    assert "147 with quotes; 3 without any" in fit.summary().notes[1]
+    assert fit.provenance.nobs == 147 and "3:" in fit.provenance.method["periods without quotes"]
+    assert fit.forecast(1).index[0] == calendar[-1] + 1

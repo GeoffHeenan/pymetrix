@@ -74,22 +74,65 @@ def as_of(data: Dataset, when: Any, lags: Mapping[str, int] | None = None, calen
 
     ``calendar``, a ``ReleaseCalendar``, gives the actual release dates instead: a value is known from the day the
     calendar says it was published. Series and periods the calendar does not list keep the lag rule; a series made
-    from others (``with_series``) takes the latest date of the series its formula names."""
+    from others (``with_series``) takes the latest date of the series its formula names.
+
+    Series kept up to date (``derive``, a seasonal adjustment or filter with Keep updated) are recomputed from the
+    masked inputs, so an adjusted or filtered value uses only what was known on ``when``: adjusting the full series
+    and then masking would let later data revise earlier adjusted values. One that cannot be computed from what
+    was known (too short a sample) is left empty, with the reason in its variable's ``extra["as_of"]``. A frozen
+    adjusted series (no recipe) cannot be recomputed: apply the as-of date to the raw data before adjusting, or
+    use the historical vintage that was published."""
     index = _time_index(data)
     day = _day(when)
     frame = data.frame.copy()
     if calendar is not None:
         calendar = calendar.for_data(data)
         listed = set(calendar.series)
+    hidden: dict[str, np.ndarray] = {}
     for name, lag in _lags(data, lags).items():
         if calendar is not None and name in listed:
             published = calendar.published(name, index, fallback=lag)
         else:
             published = _published(index, lag)
-        frame.loc[published > day, name] = np.nan
+        hidden[name] = np.asarray(published > day)
+        frame.loc[hidden[name], name] = np.nan
     from .data import Dataset
 
-    return Dataset(frame, data.axes, data.variables, data.flags, data.meta)
+    out = Dataset(frame, data.axes, data.variables, data.flags, data.meta)
+    return _recompute_known(out, hidden, day) if data.derived else out
+
+
+def _recompute_known(data: Dataset, hidden: Mapping[str, np.ndarray], day: pd.Timestamp) -> Dataset:
+    """Recompute the kept-up-to-date series of a snapshot from its masked inputs, then hide what each of them would
+    itself not yet have published."""
+    from .data import Dataset
+    from .data.derived import order
+    from .errors import PyMetrixError
+
+    try:
+        current = data._recompute(None)
+    except (PyMetrixError, ValueError):  # one series cannot be computed from the snapshot: the others still can
+        recipes = data.derived
+        current = data
+        for name in order(recipes, data):
+            frame, variables = current.frame.copy(), dict(current.variables)
+            recipe, extra = recipes[name], dict(variables[name].extra)
+            try:
+                if hasattr(recipe, "compute_noted"):
+                    values, extra = recipe.compute_noted(current, extra)
+                else:
+                    values = recipe.compute(current)
+                frame[name] = values.reindex(frame.index).to_numpy()
+            except (PyMetrixError, ValueError) as exc:
+                frame[name] = np.nan
+                extra["as_of"] = f"not computed from the data known on {day.date()}: {exc}"
+            variables[name] = replace(variables[name], extra=extra)
+            current = Dataset(frame, current.axes, variables, current.flags, current.meta)
+    frame = current.frame.copy()
+    for name in data.derived:
+        if name in hidden:
+            frame.loc[hidden[name], name] = np.nan
+    return Dataset(frame, current.axes, current.variables, current.flags, current.meta)
 
 
 def ragged_edge(data: Dataset, when: Any = None, lags: Mapping[str, int] | None = None) -> Table:

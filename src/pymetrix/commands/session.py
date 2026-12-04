@@ -267,6 +267,34 @@ def load_target(cmd: Any) -> str | None:
     return None
 
 
+def model_target(cmd: Any) -> str | None:
+    """The model a step reads from a model file (Import Dynare file, Import IRIS file, a recorded ``read_mod`` or
+    ``read_iris``), or None for any other step."""
+    kind = type(cmd).__name__
+    if kind in ("ImportDynare", "ImportIris"):
+        return getattr(cmd, "name", None)
+    if kind == "Call" and getattr(cmd, "function", "") in ("pymetrix:read_mod", "pymetrix:read_iris"):
+        return getattr(cmd, "output", None) or None
+    return None
+
+
+def _model_file_cautions(reads: Any, code: str) -> tuple[str, ...]:
+    """A replayed step that read a model file kept by the project, which has changed on disk since: it used the copy;
+    say so (a caution on the step, and a warning)."""
+    if not reads.changed:
+        return ()
+    import warnings
+
+    from ..models.source_files import ModelFileChanged
+
+    out = tuple(f"{path} has changed since the project was saved: the model was read from the project's copy, as saved. "
+                "To use the file as it is now, refresh it: File > Refresh data..., or session.refresh(name)"
+                for path in dict.fromkeys(reads.changed))
+    for text in out:
+        warnings.warn(ModelFileChanged(f"{code.strip().splitlines()[0] if code.strip() else 'a step'}: {text}"), stacklevel=4)
+    return out
+
+
 class Session:
     def __init__(self) -> None:
         self.objects: dict[str, Any] = {}
@@ -274,6 +302,9 @@ class Session:
         self.initial: dict[str, Any] = {}  # objects placed in the session directly, as first seen by a command
         self.loaded: dict[str, Any] = {}  # datasets as read by Load data and Load from connector steps (projects keep them)
         self.opened: dict[str, bytes] = {}  # saved results as read by Open result commands, by path: projects keep a copy
+        # model files (Dynare .mod and its @#includes, IRIS .model) as read by import steps, by path: projects keep a
+        # copy, and replaying a step reads the copy (pymetrix.models.source_files)
+        self.sources: dict[str, str] = {}
         self.made: set[str] = set()  # names whose current objects commands produced
         self.path: Any = None  # project file, once saved or opened
         self.demo: str | None = None  # the demo it was opened from (pymetrix.demo), for the title and Reload demo
@@ -640,7 +671,7 @@ class Session:
     def _undo_state(self) -> dict[str, Any]:
         return {"objects": dict(self.objects), "history": list(self.history), "versions": dict(self.versions),
                 "ids": dict(self._ids), "made": set(self.made), "loaded": dict(self.loaded), "opened": dict(self.opened),
-                "initial": dict(self.initial), "frozen": set(self.frozen)}
+                "sources": dict(self.sources), "initial": dict(self.initial), "frozen": set(self.frozen)}
 
     def undo_blocked(self) -> str | None:
         """Why the last step cannot be undone, or None if it can."""
@@ -687,6 +718,7 @@ class Session:
         self.versions, self._ids = dict(state["versions"]), dict(state["ids"])
         self.made, self.frozen = set(state["made"]), set(state["frozen"])
         self.loaded, self.opened, self.initial = dict(state["loaded"]), dict(state["opened"]), dict(state["initial"])
+        self.sources = dict(state.get("sources", self.sources))
         self.dirty = True
         self.push()
         self._redo.append({"command": undone.command, "after": self._snapshot(), "frozen": set(self.frozen),
@@ -752,14 +784,20 @@ class Session:
         self.current_cautions = list(cautions)
         started = perf_counter()
         recorder = None
-        try:
-            if self.record_calls and type(cmd).__name__ == "RunCode" and getattr(cmd, "replayable", False):
-                from .._api import recording
+        from ..models.source_files import reading_model_files
 
-                with recording(self.namespace, source=cmd.source) as recorder:  # type: ignore[attr-defined]
+        # replaying a recorded step (opening a project, a recalculation) reads model files from the copies kept;
+        # a step run now reads the files themselves
+        pinned = self.sources if (self._opening or self._recomputing) else None
+        try:
+            with reading_model_files(pinned) as model_files:
+                if self.record_calls and type(cmd).__name__ == "RunCode" and getattr(cmd, "replayable", False):
+                    from .._api import recording
+
+                    with recording(self.namespace, source=cmd.source) as recorder:  # type: ignore[attr-defined]
+                        result = cmd.run(self)
+                else:
                     result = cmd.run(self)
-            else:
-                result = cmd.run(self)
         except Exception as exc:
             from ..progress import Cancelled
 
@@ -773,6 +811,8 @@ class Session:
         target = load_target(cmd)
         if target is not None and target in self.objects:
             self.loaded[target] = self.objects[target]
+        self.sources.update(model_files.files)
+        cautions += _model_file_cautions(model_files, code)
         self._note_reads([cmd])
         calls = self._typed_calls(cmd.code, recorder, result, before) if recorder is not None else None  # type: ignore[attr-defined]
         if calls:
@@ -793,17 +833,23 @@ class Session:
         return result
 
     def _load_step(self, name: str) -> CommandRecord | None:
-        """The step that last read ``name`` from its source (Load data, Load from connector or ``Dataset.read``)."""
-        return next((r for r in reversed(self.history) if r.ok and not r.pruned and load_target(r.command) == name), None)
+        """The step that last read ``name`` from its source (Load data, Load from connector or ``Dataset.read``; or a
+        model's file: Import Dynare file, Import IRIS file, ``read_mod``, ``read_iris``)."""
+        return next((r for r in reversed(self.history) if r.ok and not r.pruned
+                     and name in (load_target(r.command), model_target(r.command))), None)
 
     def refreshable(self) -> list[str]:
-        """The datasets File → Refresh data… can read again: those a load step read from a file or a data service."""
-        return sorted(n for n in self.loaded if n in self.objects and self._load_step(n) is not None)
+        """The datasets and models File → Refresh data… can read again: those a load step read from a file or a data
+        service, and those an import step read from a model file."""
+        models = {model_target(r.command) for r in self.history if r.ok and not r.pruned} - {None}
+        return sorted(n for n in set(self.loaded) | models if n in self.objects and self._load_step(n) is not None)
 
     def refresh(self, *names: str) -> list[CommandRecord]:
         """Read datasets again from their sources (all those ``refreshable`` lists, or the ones named): File → Refresh
         data…. A project keeps the data as it was read, so opening it gives the same numbers whatever the source holds
         by then; refreshing takes the source's current data (a load pinned to a vintage reads that vintage again).
+        The same goes for a model imported from a file (a Dynare ``.mod`` and the files it includes, an IRIS
+        ``.model``): the project keeps the files as read, and refreshing the model reads them as they are now.
 
         Each load step runs again, recorded as a new step, and so do the later steps that changed the dataset in place
         (series generated or added to it), in order. What was computed from the dataset is then out of date: Automatic

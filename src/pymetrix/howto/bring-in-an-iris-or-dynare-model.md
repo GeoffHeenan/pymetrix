@@ -125,6 +125,9 @@ assert np.allclose(dyn.irf(20).values, sol.irf(20).values)
   Dynare model of the same variables in levels gives level deviations.
 - **Commands in a `.mod` file are not run.** `estimated_params`, `varobs` and `estimation` are read for estimation
   (Model → Estimation → Estimate model…); `stoch_simul`'s options are not applied.
+- **The project keeps the model file as it was imported.** Editing the `.mod` (or a file it `@#include`s) after
+  saving does not change the reopened project: it uses its copy and says the file has changed. To take the edit,
+  File → Refresh data… (`session.refresh("nk")`), or import the file again.
 - **Decision rules in Dynare's own output are in its order.** `oo_.dr.ghx` and `oo_.dr.ghu` have their rows in
   `oo_.dr.order_var`'s order, not the declaration order pymetrix uses.
 

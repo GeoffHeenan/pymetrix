@@ -128,3 +128,63 @@ def test_uninformative_covariates_change_nothing():
         assert fit.to_numpy() == pytest.approx(plain.to_numpy(), abs=1e-10)
     with pytest.raises(SpecificationError, match="Callaway"):
         staggered_did(data, "y", "d", method="sun_abraham", controls=["x"])
+
+
+def _qa_staggered_panel():
+    """The external QA fixture: cohorts adopting in 2003 and 2005 and never-treated units, no noise; the effect at
+    adoption is 1, growing by 0.5 a year, plus 10 from 2008."""
+    units = np.repeat(np.arange(36), 10)
+    years = np.tile(np.arange(2000, 2010), 36)
+    cohort = np.repeat([2003, 2005, 9999], 120)
+    d = years >= cohort
+    effect = np.where(d, 1 + 0.5 * (years - cohort) + 10 * (years >= 2008), 0)
+    frame = pd.DataFrame({"unit": units, "year": years, "d": d.astype(float), "y": units / 10 + (years - 2000) / 5 + effect})
+    return Dataset.from_frame(frame, entity="unit", time="year", freq="Y")
+
+
+def test_sun_abraham_window_is_display_only():
+    """Narrowing the window used to drop the indicators outside it before estimating, which reversed the effect at
+    adoption (+1.000 became -3.375 with window -2 to 2) and moved the overall ATT from 5.625 to -2.2."""
+    data = _qa_staggered_panel()
+    full = staggered_did(data, "y", "d", method="sun_abraham")
+    shown = staggered_did(data, "y", "d", method="sun_abraham", window=(-2, 2))
+    assert full.event.loc[[-2, 0, 1, 2], "estimate"].to_numpy() == pytest.approx([0, 1, 1.5, 2], abs=1e-10)
+    assert list(shown.event.index) == [-2, 0, 1, 2]
+    pd.testing.assert_frame_equal(shown.event, full.event.loc[-2:2])
+    assert shown.overall()["ATT"] == pytest.approx(full.overall()["ATT"], abs=1e-12)
+    assert full.overall()["ATT"] == pytest.approx(5.625, abs=1e-10)
+    pd.testing.assert_frame_equal(shown.att, full.att)
+    pd.testing.assert_frame_equal(shown.cohorts, full.cohorts)
+    assert "full specification" in shown.provenance.method["window"]
+    cs, cs_shown = staggered_did(data, "y", "d", draws=0), staggered_did(data, "y", "d", draws=0, window=(-2, 2))
+    pd.testing.assert_frame_equal(cs_shown.event, cs.event.loc[-2:2])
+    with pytest.raises(SpecificationError, match="first <= last"):
+        staggered_did(data, "y", "d", method="sun_abraham", window=(2, -2))
+
+
+def test_sun_abraham_records_the_comparison_group_it_used():
+    """Sun and Abraham's estimator used to accept control='notyet', label the result with it, and use the
+    never-treated units anyway: identical estimates under a different label."""
+    data = _qa_staggered_panel()
+    sa = staggered_did(data, "y", "d", method="sun_abraham")
+    assert sa.control == "never" and sa.provenance.method["control"] == "never-treated units"
+    assert "never-treated units as controls" in sa.summary().notes[0]
+    with pytest.raises(SpecificationError, match="not-yet-treated controls are Callaway"):
+        staggered_did(data, "y", "d", method="sun_abraham", control="notyet")
+    no_never, _ = _panel(N=90, seed=5, never=False)
+    last = staggered_did(no_never, "y", "d", method="sun_abraham")
+    assert last.control == "last" and last.provenance.spec["control"] == "last"
+    assert "last-treated cohort" in last.provenance.method["control"]
+    # the dialog hides the comparison for Sun and Abraham, and a "notyet" left in it (or saved by an earlier
+    # version) is not passed on
+    from pymetrix.commands import Session
+    from pymetrix.commands.treatment import FitStaggeredDiD
+    from pymetrix.forms import form_spec
+
+    spec = {f.name: f for f in form_spec(FitStaggeredDiD)}
+    assert spec["control"].show_if[0] == "method" and "sun_abraham" not in spec["control"].show_if[1]
+    s = Session()
+    s.objects["data"] = data
+    s.run(FitStaggeredDiD("y", "d", method="sun_abraham", control="notyet", name="sa"))
+    assert s.history[-1].error is None, s.history[-1].error
+    assert "control" not in s.history[-1].code and s["sa"].control == "never"

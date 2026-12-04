@@ -42,7 +42,8 @@ class _Call(Command):
 @dataclass(frozen=True)
 class DifferenceInDifferences(_Call):
     """Difference-in-differences: the outcome on a 0/1 treatment (1 where the policy is in force) with unit and
-    period fixed effects, errors clustered by unit. The window shows the two groups' means by period.
+    period fixed effects, errors clustered by unit. The window shows the two groups' means by period, over the rows
+    the regression uses (the active sample).
 
     The coefficient on the treatment is the average effect on the treated only if, without the policy, treated and
     untreated units would have moved in parallel (parallel trends); the fixed effects remove level differences between
@@ -64,10 +65,11 @@ class DifferenceInDifferences(_Call):
     """
     results: ClassVar[tuple[tuple[str, str], ...]] = (
         ("Summary", "the treatment's effect with its clustered standard error, z, p-value and 95% interval"),
-        ("Means", ("the mean outcome of treated and controls before and after; with one adoption date the notes show "
-                   "the effect as their difference in differences")),
-        ("Graph", ("the mean outcome by period of the ever treated and the never treated: look for parallel paths "
-                   "before adoption")),
+        ("Unadjusted group means", ("the mean outcome of treated and controls before and after, on the regression's rows; "
+                                    "with one adoption date, a balanced panel and no controls the notes show the effect as "
+                                    "their difference in differences")),
+        ("Graph", ("the mean outcome by period of the ever treated and the never treated, on the regression's rows: look "
+                   "for parallel paths before adoption")),
         ("Regression", "the two-way fixed-effects regression behind the effect, with the within R-squared"),
     )
 
@@ -143,7 +145,10 @@ class FitStaggeredDiD(_Call):
 
     Callaway and Sant'Anna's group-time effects (against the never treated, or the not yet treated), aggregated by time
     since adoption, by cohort and overall, with a bootstrap over units; or Sun and Abraham's interaction-weighted event
-    study. Use these rather than two-way fixed effects when units adopt at different times and effects may change.
+    study, which compares with the never-treated units (or, if there are none, the last-treated cohort; the result
+    records which). Use these rather than two-way fixed effects when units adopt at different times and effects may
+    change. The earliest and latest periods shown only limit the event times displayed: the effects are estimated on
+    the full specification either way.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("staggered-did",)
@@ -155,7 +160,8 @@ class FitStaggeredDiD(_Call):
     treatment: Annotated[str, Widget("series", depends_on="data", help="0 before a unit adopts, 1 from then on")]
     data: Annotated[str, Widget("object", source="Dataset", help="a balanced panel of units and periods")] = "data"
     method: Annotated[Literal["callaway_santanna", "sun_abraham"], Widget("choice", help="Callaway and Sant'Anna (group-time effects, aggregated) or Sun and Abraham (interaction-weighted event study)")] = "callaway_santanna"
-    control: Annotated[Literal["never", "notyet"], Widget("choice", help="the comparison units: never treated, or not yet treated")] = "never"
+    control: Annotated[Literal["never", "notyet"], Widget("choice", show_if=("method", ("callaway_santanna",)),
+                                                          help="the comparison units: never treated, or not yet treated (Callaway and Sant'Anna; Sun and Abraham's are the never treated, else the last-treated cohort)")] = "never"
     draws: Annotated[int, Widget("number", min=0, max=10_000, step=100, advanced=True, help="bootstrap draws over units for Callaway and Sant'Anna's standard errors; more give steadier ones")] = 499
     controls: Annotated[str, Widget("series", depends_on="data", multiple=True,
                                       help="for conditional parallel trends: each unit's values in the first period (Callaway and Sant'Anna)")] = ""
@@ -163,8 +169,8 @@ class FitStaggeredDiD(_Call):
                                                             help="with covariates: doubly robust, outcome regression or inverse probability weighting")] = "dr"
     name: str = "staggered"
     first: Annotated[int | None, Widget("number", min=-40, max=-1, advanced=True,
-                                        help="the earliest period before adoption shown; empty = all")] = None
-    last: Annotated[int | None, Widget("number", min=0, max=40, advanced=True, help="the latest period after adoption shown; empty = all")] = None
+                                        help="the earliest period before adoption shown (display only: the estimates use every period); empty = all")] = None
+    last: Annotated[int | None, Widget("number", min=0, max=40, advanced=True, help="the latest period after adoption shown (display only); empty = all")] = None
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the bootstrap")] = 0
 
     def validate(self, session: Session) -> list[str]:
@@ -178,7 +184,10 @@ class FitStaggeredDiD(_Call):
             extra["window"] = (self.first, self.last)
         if self.seed:
             extra["seed"] = self.seed
-        return {"outcome": self.outcome, "treatment": self.treatment, "method": self.method, "control": self.control, "draws": self.draws,
+        # Sun and Abraham's comparison group is fixed by the data (the field is hidden for it): a "notyet" left over
+        # from Callaway and Sant'Anna, or saved by an earlier version that ignored it, is not passed on
+        control = {"control": self.control} if self.method == "callaway_santanna" else {}
+        return {"outcome": self.outcome, "treatment": self.treatment, "method": self.method, **control, "draws": self.draws,
                 **extra}
 
 

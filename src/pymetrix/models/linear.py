@@ -378,6 +378,27 @@ def _sub(a: Any, b: Any) -> Any:
     return BinOp("-", a, b)
 
 
+def _irf_record(periods: int, shocks: Sequence[str], shock_sd: Mapping[str, float] | None, shock_corr: Any = None,
+                orthogonalised: bool = False, default: str = "one-unit") -> dict[str, Any]:
+    """What an impulse response of a model's solution records under its solution's provenance: the horizon and the
+    size of each shock (one unit, or the standard deviations given, as Dynare's ``stoch_simul`` uses)."""
+    sizes = {s: float(shock_sd[s]) for s in shocks if shock_sd and s in shock_sd}
+    if not sizes:
+        scale = f"{default} shocks"
+    elif len(sizes) == len(shocks):
+        scale = "shocks of the standard deviations given"
+    else:
+        scale = f"shocks of the standard deviations given ({', '.join(sizes)}); the others {default} shocks"
+    out: dict[str, Any] = {"horizon": f"0 (impact) to {periods}: {periods + 1} periods", "shocks": list(shocks),
+                           "shock scale": scale, "shock sd": sizes or None}
+    if shock_corr:
+        out["shock correlations"] = {", ".join(map(str, k)) if isinstance(k, tuple) else str(k): float(v)
+                                     for k, v in dict(shock_corr).items()}
+    if orthogonalised:
+        out["orthogonalised"] = "Cholesky factor of the shocks' covariance, in the model's order of the shocks"
+    return out
+
+
 # ---------------------------------------------------------------------------------------------
 # the stable solution
 
@@ -473,8 +494,12 @@ class LinearSolution:
             x = self.P @ x
         if chosen != list(self.shocks):
             values = values[:, :, [self.shocks.index(s) for s in chosen]]
+        from .._capture import derived_provenance
+
+        prov = derived_provenance(self.provenance, irf=_irf_record(periods, chosen, shock_sd, shock_corr, factor is not None))
         return IRF(values, list(self.model.observed), chosen,
-                   identification="rational-expectations solution" + ("" if factor is None else ", correlated shocks orthogonalised (Cholesky)"))
+                   identification="rational-expectations solution" + ("" if factor is None else ", correlated shocks orthogonalised (Cholesky)"),
+                   provenance=prov)
 
     def simulate(self, periods: int, shock_sd: Mapping[str, float], seed: int | None = 0, levels: bool = True,
                  shock_corr: Mapping[Any, float] | None = None) -> pd.DataFrame:

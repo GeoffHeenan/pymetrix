@@ -23,10 +23,53 @@ The main additions, each detailed in its section below:
 
 **Results that change:** annual-overlap contributions in the first quarter (or month) of a year now follow the QNA
 Manual's equation (30), moving by up to about 0.1 percentage point; and a VECM summary's cointegrating-vector
-standard errors at rank 2 or more are now right. See Changed results.
+standard errors at rank 2 or more are now right. An independent QA review found estimators and steps that gave wrong
+numbers, now fixed: staggered and single-date DiD, the other treatment estimators, a VECM's automatic rank, yield
+curves and the finance plugin's other estimators ignored the active sample; Sun and Abraham's window changed the
+estimates; dynamic Nelson-Siegel closed up months without quotes; seasonal adjustment accepted an omitted month;
+historical snapshots leaked later releases into kept-up-to-date series (the nowcasting how-to's 2025Q1 nowcast moves
+from 8.19 to 8.52); and reconciliation accepted a contradictory locked benchmark and blanked quarters it skipped.
+Projects now also keep the Dynare and IRIS files they import. See Changed results.
 
 ### Changed results
 
+- **Staggered difference-in-differences uses the active sample.** `staggered_did` (Callaway and Sant'Anna, Sun and
+  Abraham) and `bacon_decomposition` built their panel from every row of the dataset, so a sample set with
+  `with_sample` was ignored: on a panel with the sample ending in 2007 the overall ATT was 5.625, with effects from
+  2008-2009 included and the provenance saying 2009, against 1.8125 from the panel trimmed to 2007. They now use the
+  sample's rows, as if the panel had been trimmed (cohorts, base periods and first-period controls found within it),
+  and record those rows in the provenance. Units already treated in the sample's first period have no pre-treatment
+  period there: `staggered_did` leaves them out (as R's `did` does), counts them in `StaggeredDiD.already_treated`
+  (a new last field), the summary and the provenance, where it used to refuse; `bacon_decomposition` still refuses.
+- **Single-date DiD: the group means and the trend chart describe the regression's rows.** `did` fitted on the
+  active sample but drew its group means and chart from every row: fitted through 2007, the treated post-adoption mean
+  was 9.582 (to 2009) instead of 6.905, and the chart ran to 2009. Both now use the regression's rows. The table is
+  titled **Unadjusted group means**, and the note that the estimate is their difference in differences appears only
+  for a balanced, single-date fit without controls (`DiD.two_by_two`, a new last field); otherwise a note says the
+  means are descriptive. The estimate and its standard error are unchanged.
+- **More treatment estimators use the active sample.** `rdd`, `treatment_effect`, `synthetic_control`,
+  `synthetic_did` and `interactive_fe` also took every row of the dataset, ignoring a sample set with
+  `with_sample`; they now use the sample's rows, the same as trimming the data (and record them in the provenance).
+  `event_study` fitted on the sample but dated adoption from every row, so units first treated after the sample
+  ended got lead indicators; they are now comparison units, as in the trimmed panel.
+- **A VECM's automatic rank is tested on the rows it is fitted to.** With `rank="trace"` or `"maxeig"`, the Johansen
+  tests ran on every row where the endogenous series were observed, while the model was fitted only where its
+  exogenous terms were too: with a control observed from 1982Q3, the trace test used 1890Q3-2012Q2 (rank-zero
+  statistic 20.75, rank 1) and the model 1983Q1-2012Q2, where the same test gives 10.06 and rank 0. The tests now
+  use the model's rows and presample (`VECM.johansen` too), so such a fit stops with the rank-zero guidance, naming
+  the rows tested. The fit's provenance records the rank selection (test, level, rank, test sample, observations,
+  presample) and its summary says which test chose the rank on which rows. The Johansen test does not model `exog`,
+  `exog_coint` or seasonal dummies; when the model has them, the test's notes, the provenance and the summary say so.
+  The module-level `johansen(data, variables)` is unchanged.
+- **Finance plugin: yield curves use the active sample.** `yield_curve` and `dynamic_nelson_siegel` took every row
+  of the dataset, so a sample set with `with_sample` was ignored: with the sample ending December 2020 the static
+  fit used yields to June 2022 and forecast from July 2022 (a first 10-year forecast of 7.34% after a three-point
+  rise in yields only after the cutoff, against 4.22% from the trimmed data), and the dynamic model was estimated on
+  the later months too. Both now fit the sample's rows, the same as trimming the data, and forecast from its end.
+- **Finance plugin: the other estimators use the active sample too.** `optimize_portfolio`, `risk_contributions`,
+  `performance`, `factor_model`, `backtest_strategy`, `mgarch`, `copula` (and `compare_copulas`, `tv_copula`,
+  `dcc_copula` and `vine_copula`, which share its data preparation) and `merton` took every row of the dataset, ignoring a sample set with
+  `with_sample`; they now use the sample's rows, the same as trimming the data.
 - **`provenance` on 32 more result types, with a Provenance tab.** The eleven core `Fitted*` types that lacked it
   (`FittedBVARSV`, `FittedMSVAR`, `FittedTVPVAR`, `FittedFAVAR`, `FittedPanelVAR`, `FittedQuantileVAR`,
   `FittedVARMA`, `FittedThresholdVAR`, `FittedSmoothTransitionAR`, `FittedSmoothLocalProjection`, `FittedARFIMA`),
@@ -85,6 +128,62 @@ standard errors at rank 2 or more are now right. See Changed results.
   per component (on the Manual's Example 8.9, 2013q1's A from 2.09 to 2.08, as printed); they still add up to the
   total's growth exactly, and the total, the other quarters, the year after the first and annual data are unchanged.
   Checked against Example 8.9 (`tests/test_qna_manual_examples.py`) and the equations by hand.
+- **Sun and Abraham's event study: the window only limits the event times shown, and the comparison group is the
+  one used.** `staggered_did(method="sun_abraham", window=(first, last))` (and the Staggered DiD dialog's earliest and
+  latest periods shown) dropped the cohort-by-event-time indicators outside the window before estimating, so the
+  periods left out were pooled into the reference period and every estimate changed: on a noise-free panel with a
+  known effect of 1 at adoption, the window -2 to 2 gave -3.375 at adoption, -3.4 two periods before it and an
+  overall ATT of -2.2 instead of 1, 0 and 5.625. The regression now always uses every indicator the data support, and
+  the window is applied to the event table and graph afterwards, as it already was for Callaway and Sant'Anna's;
+  the cohorts' effects and the overall ATT no longer depend on it, and the provenance says it is display only.
+  Results with a window change; those without are unchanged. Sun and Abraham's estimator also accepted
+  `control="notyet"`, recorded it, and compared with the never-treated units (or, with none, the last-treated
+  cohort) all the same. It now refuses `control="notyet"` with a message pointing to Callaway and Sant'Anna's, and
+  the result's `control` and its provenance record the group used: `"never"` or `"last"`. The dialog shows the
+  comparison only for Callaway and Sant'Anna's, and a saved Sun and Abraham step with "not yet treated" replays as
+  before (the setting is not passed on). `tests/test_staggered.py` checks both on the QA fixture.
+- **Dynamic Nelson-Siegel keeps months without any quote.** `dynamic_nelson_siegel` (finance plugin) dropped the
+  periods where every yield was missing, so the Kalman filter stepped from the month before a gap to the month after
+  it as if they were adjacent: on a 150-month panel with three blank months, the model had 147 periods and, at the
+  fitted parameters, a log likelihood of 1637.86136 (statsmodels on the compressed timeline) instead of 1640.11228
+  (statsmodels on the calendar with the blank months as missing rows). The model now runs on the calendar from the
+  first quote to the last, at the data's frequency (blank rows and rows absent from the data alike); a month with no
+  quote carries the factors forward by the VAR(1) without a measurement update. `factors`, `filtered`, `yields` and
+  `fitted()` have a row for every calendar period; the new `observed` (True where there is at least one quote) and
+  `gaps` tell them apart, and the summary and provenance count both. Estimates on data with such gaps change (on
+  that panel the log likelihood at the new maximum is 1640.28623, matching statsmodels on the calendar); data
+  without them give the same results as before.
+- **A month (or quarter) with no row is a gap for seasonal adjustment.** A missing value inside the sample was
+  refused, but a month omitted altogether was not: STL and classical decomposition treated the months either side of
+  it as consecutive, shifting every later season by one. On a monthly series with November 2015 omitted, the adjusted
+  level was off by up to 5.9% (robust STL; 2.4% without robustness) in November 2016. Both are now refused, within
+  each entity, between the first and last observation: "Sales is missing November 2015. Seasonal adjustment requires
+  consecutive monthly observations." Series that adjusted before without an error are unchanged.
+- **Historical snapshots recompute kept-up-to-date series from what was known.** `as_of` (Estimate → Mixed frequency →
+  Data as known on a day…) removed later values from every series, but a seasonal adjustment, filter or other derived series kept
+  up to date kept the values computed from the full data, so later releases leaked into earlier adjusted values:
+  with the cut-off at 31 December 2018 and only later Decembers changed, December 2018's adjusted value was 126.61
+  instead of 153.42, the value from adjusting the data known on the day (non-robust STL, checked against statsmodels).
+  A growth rate derived from a series with a publication lag leaked the same way, as a derived series has no lag
+  of its own: in the nowcasting how-to, the 15 February 2025 data had January's industrial production growth
+  (`gip = 1200*dlog(ip)`) although January's production came out in March. Its nowcast for 2025Q1 moves from 8.19
+  (standard error 3.01) to 8.52 (3.08), the news to April from -4.34 to -4.76, growth at risk from 4.64 to 4.59
+  and the bottom-up nowcast from 7.14 to 7.06; the guide's figures are updated.
+  Such series are now recomputed from the masked inputs; one that cannot be computed from them (too short a sample)
+  is left empty, with the reason in its variable's `extra["as_of"]`. A frozen adjusted series cannot be recomputed:
+  apply the as-of date to the raw data before adjusting, or use the historical vintage that was published.
+- **Reconciliation refuses a locked component that misses its own benchmark.** A fixed component was left out of the
+  low-frequency constraints and of the headline check, so a contradictory benchmark (government spending's 2021
+  quarters summing to 121.8 against an annual 129.8) returned successfully, its summary claiming every low-frequency
+  value met to within 1e-13. `reconcile` now checks each fixed component against every benchmark its sample covers
+  before solving ("Government spending in 2021 is locked. Its quarters sum to 121.8, but the annual benchmark is
+  129.8."), and `Reconciliation.check` includes the fixed components.
+- **Reconcile components no longer blanks the quarters it skipped.** With the total missing in a quarter at the end of
+  the data, the sample stopped before it, and Replace the components in the data then set the adjustable components
+  of that quarter to missing (consumption 164.8 and investment 43.5 in 2023Q4 of the how-to's data). The command,
+  its script line (`….combine_first(data['cons'])`) and saved projects now replace the reconciled quarters only, and
+  the summary (and provenance warnings) say what was left out: "2023Q4 skipped because gdp is missing. The 2023
+  annual benchmarks were not applied."
 
 ### Nowcasting
 
@@ -511,6 +610,35 @@ standard errors at rank 2 or more are now right. See Changed results.
   0 and 1, e.g. 0.95; got …" (the coverage given, not alpha), a nowcast density "coverage is a probability…",
   `dml_sensitivity` "alpha is between 0 and 1" (not "the level"), `treatment_effect` and `staggered_did` name
   `controls` (not "covariates"), and the specification grid's quantity hints write `irf(..., horizon=...)` (not `h=`).
+- **Projects keep the model files they import.** A project with Model → Import Dynare file… or Import IRIS file…
+  (or `read_mod(path)` / `read_iris(path)` in code) kept only the file's path: opening it without the file failed
+  with `FileNotFoundError`, and opening it after the file was edited used the edited model without a word (on the
+  New Keynesian guide model, `phi` edited from 1.5 to 1.8 moved the policy shock's impact on the output gap from
+  -1.9701622 to -1.8883758 in the reopened project). Projects now keep a copy of every model file an import step read,
+  the `.mod` and each file it `@#include`s, under `sources/` in the archive, with the manifest's `"sources"` mapping
+  each original path to its copy and SHA-256 (`Session.sources` holds them in a session). Opening reads the model
+  from the copy: the project opens where the files are missing or have moved, and an edited file does not change it;
+  the step then warns (`pymetrix.models.source_files.ModelFileChanged`) and carries a caution that the file has
+  changed and the copy was used. File → Refresh data… (`Session.refresh(name)`, which now lists imported models too)
+  reads the file as it is now. Importing a file in a session always reads the file. Projects saved before keep only
+  the path and open as they did, reading the file; older versions of pymetrix open the new projects the same way.
+  `tests/test_model_sources_in_projects.py` checks missing, moved, edited and included files, IRIS files, typed
+  `read_mod` and old projects.
+- **A structural model's impulse responses and scenarios record where they came from.** `LinearSolution.irf` (and
+  the second- and third-order solutions' `irf`) returned an `IRF` with `provenance=None`, so a report could not say
+  which model, parameter values or shock scale its responses had: a unit-shock impact of -1.9702 and a Dynare-style
+  one-standard-deviation impact of -0.3940 looked alike. The `IRF` now carries its solution's provenance (the
+  model's equations and parameter values, and the solution method) with `method["irf"]`: the horizon (impact at 0),
+  the shocks, the scale (`"one-unit shocks"`, or `"shocks of the standard deviations given"` with the sizes, as
+  `stoch_simul`), any correlations and the orthogonalisation; the IRF view has a Provenance tab. A scenario solved
+  with holds (`Scenario(hold=..., free=...)`) records in its provenance each held variable's target path and the
+  shock freed for it (`spec["held"]`), the free shocks' implied paths (`spec["implied shocks"]`), the model's
+  parameter values, and a condition for each held period with the value achieved and the implied shock
+  (`method["conditions"]`, shown as the solution's new Conditions tab). The numbers are unchanged.
+- **Seasonal adjustment records the scale it used.** With `log=None` the choice between multiplicative and additive
+  adjustment is made from the data, but the record said only the method and statsmodels' arguments. The adjusted
+  series and seasonal factor now carry `extra["seasonal_scale"]`, "Multiplicative (log)" or "Additive (levels)", shown
+  in the Variables view and reports and kept in Parquet files and projects.
 
 ### Development
 

@@ -42,7 +42,9 @@ def fixture(name: str) -> RTranslation:
 
 def portable(script: str) -> str:
     """The script with the fixtures' folder as {fixtures}, so the expected script does not depend on the machine."""
-    return script.replace(str(FIXTURES).replace("\\", "\\\\"), "{fixtures}").replace(str(FIXTURES), "{fixtures}")
+    out = script.replace(str(FIXTURES).replace("\\", "\\\\"), "{fixtures}").replace(str(FIXTURES), "{fixtures}")
+    # and the separator after it, a backslash (escaped in a string, or not in a comment) on Windows
+    return out.replace("{fixtures}\\\\", "{fixtures}/").replace("{fixtures}\\", "{fixtures}/")
 
 
 @pytest.mark.parametrize("name", sorted(COUNTS))

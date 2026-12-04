@@ -3343,7 +3343,9 @@ staggered_did(panel, "y", "d", method="sun_abraham")                  # interact
 bacon_decomposition(panel, "y", "d").summary()                        # what two-way fixed effects averages
 ```
 
-`d` is 0 before a unit adopts and 1 from then on; the panel must be balanced. With `controls=["x"]` (each unit's
+`d` is 0 before a unit adopts and 1 from then on; the panel must be balanced. The estimators use the active sample
+(`panel.with_sample(end="2007")`) as if the panel had been trimmed to it; units already treated in its first period
+have no pre-treatment period and are left out (the summary counts them). With `controls=["x"]` (each unit's
 value in the first period), parallel trends need hold only among units alike in them: `estimator="dr"` (doubly
 robust, the default), `"or"` (outcome regression) or `"ipw"`. **Estimate → Treatment effects →
 Staggered DiD…, Bacon decomposition…** in the app.
@@ -5528,6 +5530,13 @@ from (embedded, with metadata), the command history, and the Python script.
 **File → Open project** restores the data and replays the commands, rebuilding
 every result exactly. In code: `save_project(session, "work.pymx")` and
 `load_project("work.pymx")` from `pymetrix.commands`.
+
+A model imported from a file (Model → Import Dynare file…, Import IRIS file…, or `read_mod` and `read_iris` in
+code) is kept the same way: the project holds a copy of the `.mod` or `.model` file, and of every file it
+`@#include`s, with its original path and SHA-256, and opening reads the model from the copy. The project opens where
+the files are missing or have moved, and gives the same model if they have been edited since: then the step says the
+file has changed and the copy was used (a warning, and a caution in History), and **File → Refresh data…**
+(`session.refresh("nk")`) reads the file as it is now.
 
 Opening does only the work needed. Dead ends stay in the history and the script but
 are not run. Results of slow steps (two seconds or more, such as Metropolis-Hastings

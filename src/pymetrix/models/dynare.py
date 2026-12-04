@@ -377,8 +377,10 @@ def read_mod(source: str | Path) -> DynareModel:
     from ..metadata import Param
     from .model import Model
 
+    from .source_files import read_model_file
+
     path = Path(source) if not isinstance(source, str) or ("\n" not in source and source.endswith(".mod")) else None
-    text = path.read_text(encoding="utf-8") if path is not None else str(source)
+    text = read_model_file(path) if path is not None else str(source)  # a project's copy, when one is being opened
     text = _strip_comments(text)
     if has_macros(text):  # Dynare's macro processor first: see pymetrix.models.dynare_macros
         text = _strip_comments(expand_macros(text, base=path.parent if path is not None else None)[0])

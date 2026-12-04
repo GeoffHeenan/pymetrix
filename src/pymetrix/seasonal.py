@@ -207,8 +207,8 @@ def seasonal_components(data: Dataset, name: str, method: Any, notes: dict[str, 
         if not len(ok):
             continue
         first, last = ok[0], ok[-1]
-        if len(ok) != last - first + 1:
-            raise SpecificationError(f"{label} has missing values inside its sample; seasonal adjustment needs an unbroken series")
+        _check_consecutive(s.index.get_level_values(t.name)[first : last + 1], values[first : last + 1],  # type: ignore[union-attr]
+                           label, period)
         if last - first + 1 < 3 * period:
             raise SpecificationError(f"{label} is too short for seasonal adjustment: at least three years are needed")
         y = values[first : last + 1]
@@ -229,6 +229,8 @@ def seasonal_components(data: Dataset, name: str, method: Any, notes: dict[str, 
             runs.append((key, run))
         else:  # a plugin's method
             factor, multiplicative = method.decompose(y, period, label)
+            runs.append((key, run))
+        run["seasonal_scale"] = SCALES[bool(multiplicative)]  # the scale used: log=None leaves the choice to the data
         adjusted = y / factor if multiplicative else y - factor
         rows = s.index[first : last + 1]
         sa.loc[rows], seasonal.loc[rows] = adjusted, factor
@@ -238,6 +240,30 @@ def seasonal_components(data: Dataset, name: str, method: Any, notes: dict[str, 
             same = {v for _, v in values}
             notes[field] = same.pop() if len(same) == 1 else "; ".join(f"{_entity(key)}: {v}" for key, v in values)
     return sa, seasonal
+
+
+SCALES = {True: "Multiplicative (log)", False: "Additive (levels)"}
+
+
+def _check_consecutive(periods: pd.Index, values: np.ndarray, label: str, period: int) -> None:
+    """Refuse a gap between the first and last observation: a missing value, or a month (quarter) with no row at
+    all, which the decomposition would otherwise treat as adjacent to its neighbours."""
+    periods = pd.PeriodIndex(periods)
+    ordinals = periods.asi8
+    if len(ordinals) > 1 and np.any(np.diff(ordinals) <= 0):
+        raise SpecificationError(f"{label} has dates out of order or repeated; seasonal adjustment needs one observation per period")
+    gaps = np.flatnonzero(~np.isfinite(values))
+    if len(gaps):
+        missing = periods[gaps[0]]
+    else:
+        jumps = np.flatnonzero(np.diff(ordinals) > 1)
+        if not len(jumps):
+            return
+        missing = periods[jumps[0]] + 1
+    when = missing.strftime("%B %Y") if period == 12 else str(missing)
+    every = "monthly" if period == 12 else "quarterly"
+    raise SpecificationError(f"{label[:1].upper()}{label[1:]} is missing {when}. "
+                             f"Seasonal adjustment requires consecutive {every} observations.")
 
 
 def _label(method: Any) -> str:

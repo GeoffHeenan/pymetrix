@@ -121,7 +121,7 @@ statsmodels,statsmodels.tsa.stattools.kpss,KPSS (tests),
 statsmodels,statsmodels.tsa.vector_ar.vecm._endog_matrices,FittedVECM (_design); FittedVECM (_reduced_rank_data),
 statsmodels,statsmodels.tsa.vector_ar.vecm._linear_trend,FittedVECM (relations),
 statsmodels,statsmodels.tsa.vector_ar.vecm._r_matrices,FittedVECM (params),
-statsmodels,statsmodels.tsa.vector_ar.vecm.coint_johansen,johansen [adapter],
+statsmodels,statsmodels.tsa.vector_ar.vecm.coint_johansen,and 1 internal helper,vecm._johansen (internal) [adapter]
 statsmodels,statsmodels.tsa.vector_ar.vecm.select_order,VECM.select_order [adapter],
 statsmodels,statsmodels.tsa.vector_ar.vecm.VECM,VECM (model types),
 x13as,"x13as (US Census Bureau X-13ARIMA-SEATS), run as a separate program on a generated .spc file",X13 (seasonal adjustment),
