@@ -44,6 +44,12 @@ def report_notes(rep: Any, session: Session, names: list[str]) -> Any:
     return rep
 
 
+def _source_cautions(session: Session, names: list[str]) -> list[str]:
+    """The "Using the saved copy" notices of the files the reported results were made from (``Session.source_cautions``)."""
+    found = getattr(session, "source_cautions", None)
+    return list(found(names)) if found is not None else []
+
+
 @command(menu="File/Export report...")
 @dataclass(frozen=True)
 class ExportReport(Command):
@@ -167,7 +173,8 @@ class ExportReport(Command):
         from ..metadata import result_cautions
 
         reported = self._reported()
-        about = [] if getattr(session, "_recomputing", False) else session.cautions(reported)  # brought up to date
+        about = _source_cautions(session, reported)  # a reopened project's changed source files: first, as the replay says them
+        about += [] if getattr(session, "_recomputing", False) else session.cautions(reported)  # brought up to date
         about += [f"{n}: {c}" for n in reported for c in result_cautions(session.objects.get(n))]
         return list(dict.fromkeys(about))
 
@@ -190,7 +197,9 @@ class ExportReport(Command):
         (``metadata.result_cautions``), are said so at the top, as the recorded script says them (``cautions``); with
         ``plugin_notes``, the plugins' notes on the reported results (``ReportNote``) go in sections at the end."""
         recorded = self._recorded_cautions() if self.cautions else self._session_cautions(session)
-        for caution in dict.fromkeys([*session.current_cautions, *recorded]):
+        # a project reopened with a changed source file replays this step from its copy: the report says so first, as
+        # the load does (and as the recorded cautions of a report exported after reopening list it)
+        for caution in dict.fromkeys([*_source_cautions(session, self._reported()), *session.current_cautions, *recorded]):
             rep.caution(caution)
         if not self.plugin_notes:
             return rep

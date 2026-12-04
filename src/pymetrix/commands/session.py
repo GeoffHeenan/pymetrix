@@ -14,6 +14,7 @@ from .registry import Command, FieldSpec
 __all__ = ["CommandError", "CommandRecord", "Session"]
 
 SCRIPT_HEADER = "from pymetrix import *\n"
+SAVED_COPY = "Using the saved copy"  # how a reopened project's notice of a changed source file begins (commands.project)
 
 
 class CommandError(PyMetrixError, ValueError):
@@ -667,6 +668,26 @@ class Session:
             elif n in frozen:
                 out.append(f"{n} is frozen, and its inputs have changed since: {frozen[n]}")
         return out
+
+    def source_cautions(self, names: Any) -> list[str]:
+        """The "Using the saved copy" notices of the steps the named results were made from, back through their inputs
+        (each version as the step that made it read it): a reopened project's load of a file that has changed since,
+        said again wherever those results are reported."""
+        out: list[str] = []
+        current = self._snapshot()
+        queue = [(n, current.get(n)) for n in names]
+        seen: set[tuple[str, Any]] = set()
+        while queue:
+            name, version = queue.pop(0)
+            if (name, version) in seen or version is None:
+                continue
+            seen.add((name, version))
+            record = next((r for r in reversed(self.history) if r.ok and r.writes.get(name) == version), None)
+            if record is None:
+                continue
+            out += [c for c in record.cautions if c.startswith(SAVED_COPY)]
+            queue += list(record.reads.items())
+        return list(dict.fromkeys(out))
 
     @contextmanager
     def proposing(self, command_cls: type, by: str) -> Iterator[None]:

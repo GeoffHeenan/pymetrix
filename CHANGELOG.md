@@ -591,6 +591,12 @@
 
 ### Fixed
 
+- **A report on data read from the project's copy says so.** Reopened after its source file changed, a project
+  computes from its saved copy and the load step says "Using the saved copy: the source file has changed since import
+  ...", but the report the project wrote again on opening did not, so it looked as if it used the new file. The
+  report now carries the same caution, first in its cautions block, whether written again on opening, exported in the
+  reopened project or written by that project's script (its recorded `report.caution(...)`), for every result made
+  from that data (a data load, or vintages imported from a file). From the release gates.
 - **A result named like a pymetrix function no longer breaks the script.** Combine nowcasts with the result named
   `nowcast` wrote `nowcast = nowcast.combine(...)`: it ran in the session, but in the script the name was the result
   from then on, so a later `nowcast.combine(...)` failed. A step whose Python uses one of pymetrix's names that a
