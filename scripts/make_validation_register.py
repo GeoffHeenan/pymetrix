@@ -73,6 +73,8 @@ NOT_ESTIMATORS = {
 
 # Public estimators with no check against anything outside pymetrix in the test suite, and why. Shrink this list.
 NO_REFERENCE: dict[str, str] = {
+    "figure_defaults": "a settings read-out (the app-wide chart defaults), not an estimator: nothing to compare",
+    "set_figure_defaults": "sets the app-wide chart defaults, not an estimator: nothing to compare",
     "ols": "the array interface to Equation's OLS: checked only against the formula path "
            "(tests/test_ols_arrays.py::test_time_series_matches_the_formula_path)",
     "quantile_process": "Quantile at a grid of quantiles: checked only against Quantile fitted at each "

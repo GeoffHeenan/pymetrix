@@ -54,7 +54,7 @@ import numpy as np
 import pandas as pd
 
 from ._api import api
-from .errors import SpecificationError
+from .errors import NotFoundError, SpecificationError
 from .output import Table
 from .vintages import VintageError, VintageTable
 
@@ -541,7 +541,7 @@ class VintageArchive(Mapping[str, VintageTable]):
         try:
             return self.tables[key]
         except KeyError:
-            raise KeyError(f"no series {key!r} in the vintage file; it has {', '.join(self.tables)}") from None
+            raise NotFoundError(f"no series {key!r} in the vintage file; it has {', '.join(self.tables)}") from None
 
     def __iter__(self) -> Iterator[str]:
         return iter(self.tables)

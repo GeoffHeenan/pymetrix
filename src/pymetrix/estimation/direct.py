@@ -348,7 +348,8 @@ def _provenance(eq: Any, method: Any, raw: _Inputs, keep: np.ndarray, dropped: i
         periods = used.get_level_values(raw.time) if isinstance(used, pd.MultiIndex) else used
         span = (str(periods.min()), str(periods.max()))
         rows = _runs(used) if isinstance(used, pd.PeriodIndex) else _row_runs(_Data(raw.time), used)
-    resolved = {"hac_lags": int(fit.stats["hac_lags"])} if "hac_lags" in fit.stats else None
+    resolved = ({"hac_lags": int(fit.stats["hac_lags"]), "hac_lag_unit": "calendar periods"} if "hac_lags" in fit.stats
+                else None)
     dropped_rows = None
     if dropped:
         observed = np.ones(len(keep), dtype=bool)

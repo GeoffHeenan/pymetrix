@@ -6,6 +6,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
+from ..errors import SpecificationError
 from .registry import Command, Widget, command
 
 if TYPE_CHECKING:
@@ -84,7 +85,7 @@ class ModelImpulseResponses(Command):
         for part in (p.strip() for p in self.shock_sds.split(",") if p.strip()):
             name, eq, value = (p.strip() for p in part.partition("="))
             if not eq or not name:
-                raise ValueError(f"write each standard deviation as shock=value, e.g. ei=0.25; not {part!r}")
+                raise SpecificationError(f"write each standard deviation as shock=value, e.g. ei=0.25; not {part!r}")
             out[name] = float(value)
         return out
 
@@ -94,7 +95,7 @@ class ModelImpulseResponses(Command):
             pair, eq, value = (p.strip() for p in part.rpartition("="))
             names = [n.strip() for n in pair.split(",") if n.strip()]
             if not eq or len(names) != 2:
-                raise ValueError(f"write each correlation as shock, shock = value, e.g. ey, ei = 0.4; not {part!r}")
+                raise SpecificationError(f"write each correlation as shock, shock = value, e.g. ey, ei = 0.4; not {part!r}")
             out[(names[0], names[1])] = float(value)
         return out
 
@@ -109,7 +110,7 @@ class ModelImpulseResponses(Command):
 
         if self.estimates:
             if session is None:
-                raise ValueError("the shocks' sizes come from an estimated model: give the session")
+                raise SpecificationError("the shocks' sizes come from an estimated model: give the session")
             fit = session[self.estimates]
             sd = {str(k): float(v) for k, v in fit.shock_sd.items()}
             corr = {tuple(k) if not isinstance(k, str) else k: float(v)

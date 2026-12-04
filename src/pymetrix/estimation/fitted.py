@@ -330,7 +330,9 @@ class FittedEquation(BackendResult):
         ])
         cov = self.params.cov if self.params.cov is not None and coefficients else np.zeros((len(self.params), len(self.params)))
         s2 = self.stats.get("se_regression", 0.0) ** 2
-        se = pd.Series(np.sqrt(s2 + np.einsum("ij,jk,ik->i", G, cov, G)), index=point.index)
+        w = forecast_weights(self, data, mask)
+        shock = s2 if w is None else s2 / w  # weighted: Var(u_t) = s^2 / w_t, in the target's units
+        se = pd.Series(np.sqrt(shock + np.einsum("ij,jk,ik->i", G, cov, G)), index=point.index)
         frame = pd.DataFrame({"forecast": point, "se": se, "lower": point - z * se, "upper": point + z * se})
         frame["actual"] = self._over(data, evaluate(self.equation.lhs, data.lagged)).reindex(frame.index)
         return Dataset(frame, data.axes)
@@ -413,6 +415,29 @@ STAT_LABELS = {
 }
 
 
+def forecast_weights(fit: Any, data: Dataset, rows: Any) -> np.ndarray | None:
+    """A weighted fit's weights over the forecast ``rows`` (a boolean mask of ``data``'s rows), or None unweighted.
+
+    Least-squares weights are relative inverse variances (Var(u_t) = s^2 / w_t, s^2 the weighted equation's residual
+    variance), so a forecast period's shock variance needs that period's own weight: without it the forecast's
+    uncertainty is not defined, and it is refused rather than given in arbitrary units."""
+    name = getattr(fit, "weights", None)
+    if not name:
+        return None
+    if name not in data.frame.columns:
+        raise SpecificationError(f"the fit is weighted by {name!r}, which is not in the data: its forecast standard errors "
+                                 f"need {name} for the forecast periods (the shock variance there is s^2 / {name})")
+    w = data.frame[name].to_numpy(float)[np.asarray(rows, dtype=bool)]
+    bad = ~np.isfinite(w) | (w <= 0)
+    if bad.any():
+        periods = data.frame.index[np.asarray(rows, dtype=bool)][bad]
+        shown = ", ".join(map(str, periods[:5])) + (", ..." if len(periods) > 5 else "")
+        raise SpecificationError(f"the fit is weighted by {name!r}: its forecast standard errors need a positive {name} in "
+                                 f"every forecast period (the shock variance there is s^2 / {name}); it is missing or not "
+                                 f"positive in {shown}")
+    return w
+
+
 def _covariance_note(method: Any, nobs: Any, used: Any = None) -> str:
     """How the standard errors were computed, when not the conventional ones: '; HAC standard errors (...)'."""
     from .covariance import Cluster, default_hac_lags
@@ -429,7 +454,7 @@ def _covariance_note(method: Any, nobs: Any, used: Any = None) -> str:
         if lags is None and nobs:
             lags = default_hac_lags(int(nobs))
         plain = "" if getattr(method, "hac_correction", True) else ", without the n / (n - k) correction"
-        return (f"; HAC standard errors (Newey-West, Bartlett kernel, {lags} lags{plain})" if lags is not None
+        return (f"; HAC standard errors (Newey-West, Bartlett kernel, {lags} lags in calendar periods{plain})" if lags is not None
                 else f"; HAC standard errors (Newey-West{plain})")
     if cov in ("robust", "sandwich"):
         return "; robust (sandwich) standard errors"

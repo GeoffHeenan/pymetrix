@@ -367,13 +367,21 @@ def _solve_nonlinear(eq: Equation, start: np.ndarray, fun, jac, n_resid: int):
 # OLS
 
 
-def _hac_lags(m: Any, n: int) -> dict[str, float]:
-    """The HAC truncation lag actually used (automatic unless given), as a statistic of the fit."""
-    from .covariance import default_hac_lags
+def _hac_lags(m: Any, n: int, index: Any = None) -> dict[str, float]:
+    """The HAC truncation lag actually used (automatic unless given: from the calendar periods the sample spans), as
+    a statistic of the fit."""
+    from .covariance import calendar_positions, hac_lag_choice
 
     if getattr(m, "cov", None) != "hac":
         return {}
-    return {"hac_lags": float(m.hac_lags if m.hac_lags else default_hac_lags(n))}
+    return {"hac_lags": float(hac_lag_choice(m.hac_lags, n, calendar_positions(index)))}
+
+
+def _positions(m: Any, index: Any) -> Any:
+    """Each row's calendar period for a HAC covariance (lags in calendar periods), else None."""
+    from .covariance import calendar_positions
+
+    return calendar_positions(index) if getattr(m, "cov", None) == "hac" else None
 
 
 def _ols_linear(m: OLS, eq: Equation, data: Dataset, span, where, weights, missing) -> FittedEquation:
@@ -395,7 +403,8 @@ def _ols_on_design(m: OLS, eq: Equation, d: Any, groups: Any, time_series: bool,
     q = len(R[2]) if R else 0
     fe_leverage = (fixed_effect_leverage(d.fe_codes) if isinstance(m.cov, str) and m.cov in LEVERAGE_KINDS and d.absorbed
                    else None)
-    options = {"groups": groups(), "hac_lags": m.hac_lags, "hac_correction": getattr(m, "hac_correction", True)}
+    options = {"groups": groups(), "hac_lags": m.hac_lags, "hac_correction": getattr(m, "hac_correction", True),
+               "positions": _positions(m, d.index)}
     test: dict[str, float] = {}
     if R:  # the test of the restrictions, on the unrestricted fit with the same covariance
         lev_u = hat_values(Xt) + fe_leverage if fe_leverage is not None else None
@@ -420,7 +429,7 @@ def _ols_on_design(m: OLS, eq: Equation, d: Any, groups: Any, time_series: bool,
         method=m,
         resid=resid,
         fitted=pd.Series(d.y_observed - resid.to_numpy(), index=d.index, name="fitted"),
-        stats=_hac_lags(m, len(ut)) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, time_series, bool(eq.fixed_effects))
+        stats=_hac_lags(m, len(ut), d.index) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, time_series, bool(eq.fixed_effects))
         | test,
         provenance=prov(),
         design=pd.DataFrame(Xt, index=d.index, columns=d.names),
@@ -494,7 +503,7 @@ def _ols_explicit(m: OLS, eq: Equation, data: Dataset, span, where, weights, mis
     ut = nl.f(theta)
     X = -nl.jac(theta)  # derivative of the fitted value with respect to each parameter
     df_resid = d.n - len(theta)
-    cov = covariance(m.cov, X, ut, df_resid, groups=cov_groups(m.cov, data, d.index), hac_lags=m.hac_lags, hac_correction=getattr(m, "hac_correction", True))
+    cov = covariance(m.cov, X, ut, df_resid, groups=cov_groups(m.cov, data, d.index), hac_lags=m.hac_lags, hac_correction=getattr(m, "hac_correction", True), positions=_positions(m, d.index))
     lhs = nl.lhs(eq)
     resid = pd.Series(ut / nl.sw, index=d.index, name="resid")
     return FittedEquation(
@@ -503,7 +512,7 @@ def _ols_explicit(m: OLS, eq: Equation, data: Dataset, span, where, weights, mis
         method=m,
         resid=resid,
         fitted=pd.Series(lhs - resid.to_numpy(), index=d.index, name="fitted"),
-        stats=_hac_lags(m, len(ut)) | ls_stats(lhs, ut / nl.sw, d.w, len(theta), df_resid, True, data.kind == "time_series", False),
+        stats=_hac_lags(m, len(ut), d.index) | ls_stats(lhs, ut / nl.sw, d.w, len(theta), df_resid, True, data.kind == "time_series", False),
         provenance=provenance(eq, m, data, d.index, d.dropped),
         design=pd.DataFrame(X, index=d.index, columns=nl.names),
         weights=weights,
@@ -553,7 +562,7 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
     R = _restriction_matrices(m, d.names)
     q = len(R[2]) if R else 0
     options = {"groups": cov_groups(m.cov, data, d.index), "hac_lags": m.hac_lags,
-               "hac_correction": getattr(m, "hac_correction", True)}
+               "hac_correction": getattr(m, "hac_correction", True), "positions": _positions(m, d.index)}
     test: dict[str, float] = {}
     if R:  # the test of the restrictions, on the unrestricted 2SLS fit with the same covariance
         cov_u = covariance(m.cov, Xhat, yt - Xt @ beta, n - k - d.absorbed, **options)
@@ -572,7 +581,7 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
         method=m,
         resid=resid,
         fitted=pd.Series(d.y_observed - resid.to_numpy(), index=d.index, name="fitted"),
-        stats=_hac_lags(m, len(ut)) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, data.kind == "time_series", bool(eq.fixed_effects))
+        stats=_hac_lags(m, len(ut), d.index) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, data.kind == "time_series", bool(eq.fixed_effects))
         | test,
         provenance=provenance(eq, m, data, d.index, d.dropped, extra_variables=_instrument_variables(m)),
         design=pd.DataFrame(Xt, index=d.index, columns=d.names),
@@ -615,7 +624,7 @@ def _iv_explicit(m: IV, eq: Equation, data: Dataset, span, where, weights, missi
     X = -nl.jac(theta)
     Xhat = Q @ (Q.T @ X)
     df_resid = d.n - k
-    cov = covariance(m.cov, Xhat, ut, df_resid, groups=cov_groups(m.cov, data, d.index), hac_lags=m.hac_lags, hac_correction=getattr(m, "hac_correction", True))
+    cov = covariance(m.cov, Xhat, ut, df_resid, groups=cov_groups(m.cov, data, d.index), hac_lags=m.hac_lags, hac_correction=getattr(m, "hac_correction", True), positions=_positions(m, d.index))
     lhs = nl.lhs(eq)
     resid = pd.Series(ut / nl.sw, index=d.index, name="resid")
     return FittedEquation(
@@ -624,7 +633,7 @@ def _iv_explicit(m: IV, eq: Equation, data: Dataset, span, where, weights, missi
         method=m,
         resid=resid,
         fitted=pd.Series(lhs - resid.to_numpy(), index=d.index, name="fitted"),
-        stats=_hac_lags(m, len(ut)) | ls_stats(lhs, ut / nl.sw, d.w, k, df_resid, True, data.kind == "time_series", False),
+        stats=_hac_lags(m, len(ut), d.index) | ls_stats(lhs, ut / nl.sw, d.w, k, df_resid, True, data.kind == "time_series", False),
         provenance=provenance(eq, m, data, d.index, d.dropped, extra_variables=_instrument_variables(m)),
         design=pd.DataFrame(X, index=d.index, columns=nl.names),
         weights=weights,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -32,6 +33,63 @@ def default_hac_lags(n: int) -> int:
     return int(np.floor(4 * (n / 100) ** (2 / 9)))
 
 
+def calendar_positions(index: Any) -> np.ndarray | None:
+    """Each row's period, counted from the first, for HAC lags in calendar periods: from a ``PeriodIndex`` (or a
+    one-level index of periods), else None (lags are then counted in rows). Duplicated periods give None."""
+    if index is None:
+        return None
+    if isinstance(index, pd.MultiIndex):
+        if index.nlevels != 1:
+            return None
+        index = index.get_level_values(0)
+    if not isinstance(index, pd.PeriodIndex) or len(index) == 0 or index.hasnans:
+        return None
+    ordinals = np.asarray(index.asi8, dtype=np.int64)
+    if len(np.unique(ordinals)) != len(ordinals):
+        return None
+    return ordinals - ordinals.min()
+
+
+def calendar_span(n: int, positions: np.ndarray | None) -> int:
+    """The number of calendar periods the sample covers, first to last (its rows ``n`` without positions)."""
+    if positions is None or len(positions) == 0:
+        return n
+    return int(positions.max() - positions.min()) + 1
+
+
+def hac_lag_choice(hac_lags: int | None, n: int, positions: np.ndarray | None = None) -> int:
+    """The HAC truncation lag: as given (None: automatic), else Newey and West's rule 4 (T / 100)^(2/9), T the calendar periods the
+    sample spans (its rows when there is no gap: the same number)."""
+    return int(hac_lags) if hac_lags is not None else default_hac_lags(calendar_span(n, positions))
+
+
+def bartlett_meat(scores: np.ndarray, lags: int, positions: np.ndarray | None = None) -> np.ndarray:
+    """sum_t s_t s_t' + sum_{j=1..L} (1 - j / (L + 1)) (Gamma_j + Gamma_j'), Gamma_j = sum s_t s_{t-j}' over pairs of
+    rows ``j`` calendar periods apart (``positions``: each row's period). Without positions, or with no gap, rows
+    ``j`` apart: the same thing, and statsmodels' (row-order) number."""
+    S = scores.T @ scores
+    if positions is None or len(positions) < 2 or np.all(np.diff(positions) == 1):
+        for lag in range(1, lags + 1):
+            gamma = scores[lag:].T @ scores[:-lag]
+            S += (1 - lag / (lags + 1)) * (gamma + gamma.T)
+        return S
+    order = np.argsort(positions, kind="stable")
+    pos, sc = np.asarray(positions)[order], scores[order]
+    for lag in range(1, lags + 1):
+        at = np.searchsorted(pos, pos + lag)
+        hit = at < len(pos)
+        hit[hit] = pos[at[hit]] == pos[hit] + lag
+        if not hit.any():
+            continue
+        gamma = sc[at[hit]].T @ sc[hit]  # s_{t+j} s_t'
+        S += (1 - lag / (lags + 1)) * (gamma + gamma.T)
+    return S
+
+
+def has_calendar_gap(positions: np.ndarray | None) -> bool:
+    return positions is not None and len(positions) > 1 and bool(np.any(np.diff(np.sort(positions)) != 1))
+
+
 def covariance(
     kind: str | Cluster,
     X: np.ndarray,
@@ -42,7 +100,10 @@ def covariance(
     hac_lags: int | None = None,
     hac_correction: bool = True,
     leverage: np.ndarray | None = None,
+    positions: np.ndarray | None = None,
 ) -> np.ndarray:
+    """``positions``: each row's calendar period (``calendar_positions``), so that HAC lags count periods, not rows:
+    a gap in the sample is not treated as adjacency. Without gaps, or without positions, lags are rows apart."""
     n = len(u)
     bread = np.linalg.inv(X.T @ X)
     if isinstance(kind, Cluster):
@@ -62,11 +123,9 @@ def covariance(
         scaled = scores * leverage_weights(kind, h)[:, None]
         return bread @ (scaled.T @ scaled) @ bread
     if kind == "hac":  # Newey-West, Bartlett kernel; times n / (n - k) unless hac_correction is False (statsmodels' default)
-        lags = default_hac_lags(n) if hac_lags is None else hac_lags
-        S = scores.T @ scores
-        for lag in range(1, lags + 1):
-            gamma = scores[lag:].T @ scores[:-lag]
-            S += (1 - lag / (lags + 1)) * (gamma + gamma.T)
+        # lags in calendar periods: pairs of observations j periods apart (rows j apart when the sample has no gap)
+        lags = hac_lag_choice(hac_lags, n, positions)
+        S = bartlett_meat(scores, lags, positions)
         return (n / df_resid if hac_correction else 1.0) * bread @ S @ bread
     raise SpecificationError(f"unknown covariance {kind!r}; use {COVARIANCES} or Cluster(...)")
 
@@ -155,6 +214,7 @@ def _cluster(X: np.ndarray, u: np.ndarray, bread: np.ndarray, groups: Sequence[n
 
     if len(groups) == 1:
         return one(groups[0])
-    a, b = (pd.Series(g).astype(str).to_numpy() for g in groups)
-    both = np.char.add(np.char.add(a.astype(str), "|"), b.astype(str))
+    a, b = (pd.factorize(np.asarray(g, dtype=object), use_na_sentinel=False)[0] for g in groups)
+    # the intersection groups: pairs of codes (not joined labels, which "A|B" + "C" and "A" + "B|C" would share)
+    both = a.astype(np.int64) * (int(b.max()) + 1) + b
     return one(a) + one(b) - one(both)

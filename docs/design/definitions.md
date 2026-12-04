@@ -15,12 +15,19 @@ is kept for comparison, it is stored as `<key>_backend`.
 | Key | Definition id | Formula | Same as |
 | --- | --- | --- | --- |
 | `loglike` (least squares) | `loglike.gaussian` | −n/2 · (ln 2π + ln(SSR/n) + 1) | statsmodels OLS `llf`, Stata `e(ll)`, R `logLik(lm)` |
+| `loglike` (weighted least squares) | `loglike.gaussian_weighted` | −n/2 · (ln 2π + ln(SSR_w/n) + 1) + ½ Σ ln w, SSR_w = Σ w·u² | statsmodels WLS `llf` |
 | `loglike` (ML) | `loglike.exact` | the model's log likelihood at the estimates | statsmodels `llf`, arch `loglikelihood` |
 | `k` | `k.estimated` | parameters reported in `params`: for least squares the coefficients; the error variance is concentrated out | statsmodels `df_model + k_constant`, Stata `e(rank)` |
 | `aic` | `aic.total` | −2 · loglike + 2k | statsmodels, Stata `estat ic` |
 | `bic` | `bic.total` | −2 · loglike + k · ln n | statsmodels, Stata |
 | `hq`, `hq_total` | `hq.total` | −2 · loglike + 2k · ln ln n | |
 | (none) | `aic.per_observation` | (−2 · loglike + 2k) / n | EViews, which also divides BIC and HQ by n |
+
+**Weights.** Least-squares weights are relative inverse variances (Var(u_i) = σ²/w_i). The likelihood is that of
+the observations in their own units, so it, `aic`, `bic` and `hq` are unchanged when every weight is multiplied by
+the same constant; the weighted residual scale (`se_regression`, `ssr`) is in weighted units and does change.
+Forecast standard errors of a weighted fit use each forecast period's own weight (σ²/w_t), so the weight series
+must be in the data for the forecast periods.
 
 **How other packages differ:**
 - R's `AIC(lm)` counts the error variance (k + 1).

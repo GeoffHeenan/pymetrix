@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 
 __all__ = ["DEFINITIONS", "Definition", "aic", "bic", "definitions", "gaussian_loglike", "hq", "per_observation", "r2", "r2_adjusted",
-           "se_regression"]
+           "se_regression", "weight_log_jacobian"]
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,12 @@ def _defs(*items: Definition) -> dict[str, Definition]:
 DEFINITIONS: dict[str, Definition] = _defs(
     Definition("loglike.gaussian", "Gaussian log likelihood (concentrated)", "-n/2 · (ln 2π + ln(SSR/n) + 1)",
                "statsmodels OLS llf, Stata e(ll), R logLik(lm), EViews"),
+    Definition("loglike.gaussian_weighted", "Gaussian log likelihood (concentrated, weighted)",
+               "-n/2 · (ln 2π + ln(SSR_w/n) + 1) + ½ Σ ln w, SSR_w = Σ w·u²",
+               "statsmodels WLS llf", "Weights are relative inverse variances (Var(u_i) = σ²/w_i): the likelihood is of "
+               "the observations in their own units, so it, AIC, BIC and HQ do not change when every weight is "
+               "multiplied by a constant (the weighted residual scale, se_regression, does). Observations with zero "
+               "weight are left out of ½ Σ ln w."),
     Definition("loglike.exact", "log likelihood", "the model's own log likelihood at the estimates",
                "statsmodels llf, arch loglikelihood"),
     Definition("k.estimated", "parameters", "the number of estimated parameters reported in params; for least squares the "
@@ -93,6 +99,14 @@ def gaussian_loglike(ssr: float, n: int) -> float:
         return float(-n / 2 * (np.log(2 * np.pi) + np.log(ssr / n) + 1))
 
 
+def weight_log_jacobian(w: Any) -> float:
+    """½ Σ ln w over the positively weighted observations: what the weighted Gaussian likelihood adds for relative
+    inverse-variance weights (Var(u_i) = σ²/w_i), so that it is the likelihood of the observations in their own
+    units, as statsmodels' WLS (``loglike.gaussian_weighted``)."""
+    w = np.asarray(w, dtype=float)
+    return float(0.5 * np.sum(np.log(w[w > 0])))
+
+
 def aic(loglike: float, k: float) -> float:
     """``aic.total``: -2 · loglike + 2k."""
     return float(-2 * loglike + 2 * k)
@@ -140,7 +154,7 @@ def definitions(result: Any) -> dict[str, str]:
     if "r2" in out and out["r2"] == "r2.centred" and not _centred(result):
         out["r2"] = "r2.uncentred"
     if "loglike" in stats and out.get("loglike") == "loglike.exact" and _least_squares(result):
-        out["loglike"] = "loglike.gaussian"
+        out["loglike"] = "loglike.gaussian_weighted" if getattr(result, "weights", None) else "loglike.gaussian"
     if _quasi(result):  # quantile, robust regression and shrinkage: a Gaussian quasi-likelihood of their residuals
         for key, value in (("loglike", "loglike.gaussian"), ("aic", "aic.gaussian_quasi"), ("bic", "aic.gaussian_quasi")):
             if key in out:

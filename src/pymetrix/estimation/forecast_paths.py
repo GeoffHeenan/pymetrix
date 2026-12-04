@@ -12,7 +12,8 @@ the levels kept: a ``C()`` level the fit did not see is an error naming it; an `
 **Dynamic forecasts.** Where the equation is linear in the target's lags (the left-hand side the target itself,
 each term with it a plain lag ``y[-k]``), the forecast path is computed here, with its derivative in each
 coefficient: the forecast error variance h periods ahead is ``s^2 (psi_0^2 + ... + psi_{h-1}^2)``, ``psi`` the
-moving-average weights of the lag polynomial (the companion form's recursion), plus ``g_h' V g_h`` for the
+moving-average weights of the lag polynomial (the companion form's recursion) (a weighted fit: each step's shock
+with its own period's variance ``s^2 / w_t``, ``psi_{h-j}^2 s^2 / w_j`` summed), plus ``g_h' V g_h`` for the
 coefficients (the delta method: ``g_h`` the derivative of the h-step forecast, which carries through the lags).
 Otherwise the equation is simulated as a one-equation model (``Model.solve(draws=...)``).
 """
@@ -235,7 +236,15 @@ def linear_path(fit: FittedEquation, data: Dataset, span: Any, unseen: str = "na
     psi[0] = 1.0
     for j in range(1, h):
         psi[j] = sum(phi[k] * psi[j - k] for k in lags if k <= j)
-    var = fit.stats.get("se_regression", 0.0) ** 2 * np.cumsum(psi**2)
+    from .fitted import forecast_weights
+
+    s2 = fit.stats.get("se_regression", 0.0) ** 2
+    w = forecast_weights(fit, data, mask)
+    if w is None:
+        var = s2 * np.cumsum(psi**2)
+    else:  # each period's shock has its own variance s^2 / w_t: sum of psi_{i-j}^2 s^2 / w_j over the steps so far
+        shock = s2 / w
+        var = np.array([float(np.sum(psi[i::-1] ** 2 * shock[: i + 1])) for i in range(h)])
     if coefficients and fit.params.cov is not None:
         var = var + np.einsum("ij,jk,ik->i", G, np.asarray(fit.params.cov, dtype=float), G)
     periods = index[pos]
@@ -257,6 +266,11 @@ def dynamic_forecast(fit: FittedEquation, data: Dataset, span: Any, alpha: float
         if not effects_in:  # the model solver's path, as before (the same numbers)
             point = fit.predict(data, span, dynamic=True).reindex(point.index)
         return pd.DataFrame({"forecast": point, "se": se, "lower": point - z * se, "upper": point + z * se})
+    if getattr(fit, "weights", None):
+        raise SpecificationError(f"a dynamic forecast of a weighted fit (weights {fit.weights!r}) has analytic standard "
+                                 "errors only, where the equation is linear in the target's lags: each period's shock "
+                                 "variance is s^2 / w_t, which the stochastic simulation does not draw: " + (problem or
+                                 "uncertainty='simulation' is not available for it"))
     if effects_in:
         raise SpecificationError("a dynamic forecast of an equation with C() or fe() terms needs it linear in the "
                                  "target's lags (its standard errors are then analytic): " + (problem or "simulation "

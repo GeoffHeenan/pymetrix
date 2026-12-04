@@ -65,7 +65,7 @@ def test_series_lists_filter_count_and_show_the_working_set(app, wide):
     dialog = command_dialog(PlotSeries, s, initial=PlotSeries("gdp_001, u_005"))
     series = dialog.editors["series"]
     listed = [series.widget.item(i).text() for i in range(series.widget.count())]
-    assert len(listed) == 151 and listed[-1] == "u_005"  # the working set, and a ticked series outside it kept
+    assert len(listed) == 151 and listed[:2] == ["gdp_001", "u_005"]  # the working set, and a ticked series outside it kept (ticked first, in order)
     assert series.scope_row.isVisibleTo(dialog) and series.scope_note.text() == "150 of 400 series (working set: gdp_*)"
     assert series.count.text() == "2 ticked of 151"
     series.search.setText("gdp_01")  # the filter
