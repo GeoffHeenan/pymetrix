@@ -123,7 +123,7 @@ class ML:
             raise NotImplementedError("fixed effects in nonlinear ML models are not supported (incidental parameters)")
         if self.optimizer not in ("newton", "bhhh"):
             raise SpecificationError("optimizer is 'newton' or 'bhhh'")
-        d = linear_design(eq, data, span, where, weights, missing)
+        d = linear_design(eq, data, span, where, weights, missing, cov=self.cov)
         y, X = d.y, d.X
         _check_outcome(family, y)
         w = d.w if d.w is not None else np.ones(len(y))
@@ -175,7 +175,7 @@ def _ml_explicit(m: ML, eq: Equation, data: Dataset, span: Any, where: Any, weig
     from .design import explicit_design
     from .methods import _start
 
-    d = explicit_design(eq, data, span, where, weights, missing)
+    d = explicit_design(eq, data, span, where, weights, missing, cov=m.cov)
     names = list(eq.param_names)
     family = eq.family
     y = np.broadcast_to(np.asarray(evaluate(eq.lhs, d.resolve), dtype=float), (d.n,)).copy()

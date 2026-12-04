@@ -83,6 +83,8 @@ def ols(
     keep = np.isfinite(raw.y) & np.isfinite(Xall).all(axis=1)
     if raw.w is not None:
         keep &= np.isfinite(raw.w)
+    for labels in raw.groups(cov, np.ones(len(keep), dtype=bool)):  # a row with no cluster label is dropped (or refused)
+        keep &= ~pd.isna(labels)
     dropped = int(len(keep) - keep.sum())
     if dropped and missing == "raise":
         raise SpecificationError(f"{dropped} observations in the sample have missing values; use missing='drop'")
@@ -355,6 +357,8 @@ def _provenance(eq: Any, method: Any, raw: _Inputs, keep: np.ndarray, dropped: i
         observed = np.ones(len(keep), dtype=bool)
         for column in [*(values[v] for v in variables), *([raw.w] if raw.w is not None else [])]:
             observed &= ~np.isnan(column)
+        for labels in raw.groups(method.cov, np.ones(len(keep), dtype=bool)):  # a missing cluster label
+            observed &= ~pd.isna(labels)
         reasons: dict[str, int] = {}
         listed = []
         for pos in np.flatnonzero(~keep):

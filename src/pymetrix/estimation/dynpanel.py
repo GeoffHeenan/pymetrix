@@ -16,7 +16,8 @@ Conventions follow xtabond2 (Roodman 2009): instruments are one column per perio
 unless ``collapse``; missing instrument values count as zero; the one-step weight matrix
 uses the MA(1) structure of differenced errors (and the identity for the levels rows); the
 two-step standard errors carry the Windmeijer (2005) correction. Reported: Hansen's J test
-of the overidentifying restrictions, and Arellano-Bond tests for first- and second-order
+of the overidentifying restrictions (after two steps, the minimised two-step criterion: the
+second step's own weight matrix, as xtabond2), and Arellano-Bond tests for first- and second-order
 serial correlation in the differenced residuals (AR(1) is expected; AR(2) should not be).
 """
 
@@ -268,9 +269,10 @@ def _estimate(m: ArellanoBond, eq: Equation, data: Dataset, span: Any, where: st
         A, M_final = A2, M2
     else:
         b, u, V, A, M_final = b1, u1, V1, A1, M1
-    S = sum(Zi.T @ np.outer(ui, ui) @ Zi for (_, _, Zi, _, _), ui in zip(blocks, u))
+    # Hansen J (Roodman 2009; xtabond2): the two-step criterion at its minimum, g' A2 g with the second step's own
+    # weight matrix A2 = S(one-step residuals)^-1; after one step, the same robust weight at the one-step residuals
     g = sum(Zi.T @ ui for (_, _, Zi, _, _), ui in zip(blocks, u))
-    J = float(g @ np.linalg.pinv(S) @ g)
+    J = float(g @ (A2 if m.two_step else np.linalg.pinv(S1)) @ g)
     df_j = L - k
 
     def ar_test(order: int) -> tuple[float, float]:

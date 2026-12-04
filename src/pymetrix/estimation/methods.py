@@ -386,7 +386,7 @@ def _positions(m: Any, index: Any) -> Any:
 
 def _ols_linear(m: OLS, eq: Equation, data: Dataset, span, where, weights, missing) -> FittedEquation:
     check_hac(m.cov, data)
-    d = linear_design(eq, data, span, where, weights, missing)
+    d = linear_design(eq, data, span, where, weights, missing, cov=m.cov)
     return _ols_on_design(m, eq, d, lambda: cov_groups(m.cov, data, d.index), data.kind == "time_series",
                           lambda: provenance(eq, m, data, d.index, d.dropped), weights)
 
@@ -497,7 +497,7 @@ def _ols_explicit(m: OLS, eq: Equation, data: Dataset, span, where, weights, mis
     _no_restrictions(m, eq)
     check_hac(m.cov, data)
     check_leverage_kind(m.cov, "explicit-form (nonlinear) equations")
-    d = explicit_design(eq, data, span, where, weights, missing)
+    d = explicit_design(eq, data, span, where, weights, missing, cov=m.cov)
     nl = _Nonlinear(eq, d)
     theta = _solve_nonlinear(eq, _start(eq, m.start), nl.f, nl.jac, d.n)
     ut = nl.f(theta)
@@ -544,7 +544,7 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
     unknown = [e for e in m.endog if e not in labels]
     if unknown:
         raise SpecificationError(f"endog {unknown} must name regressors of the equation: {labels}")
-    d = linear_design(eq, data, span, where, weights, missing, instruments=instrument_series(m.instruments, data))
+    d = linear_design(eq, data, span, where, weights, missing, instruments=instrument_series(m.instruments, data), cov=m.cov)
     endog_idx = [d.names.index(e) for e in m.endog]
     exog_idx = [j for j in range(len(d.names)) if j not in endog_idx]
     sw = _weights(d.w, len(d.y))
@@ -609,7 +609,7 @@ def _iv_explicit(m: IV, eq: Equation, data: Dataset, span, where, weights, missi
     unknown = [e for e in m.endog if e not in current]
     if unknown:
         raise SpecificationError(f"endog {unknown} must be current-period variables on the right-hand side")
-    d = explicit_design(eq, data, span, where, weights, missing, instruments=instrument_series(m.instruments, data))
+    d = explicit_design(eq, data, span, where, weights, missing, instruments=instrument_series(m.instruments, data), cov=m.cov)
     nl = _Nonlinear(eq, d)
     exog_refs = sorted((r for r in eq.rhs.refs() if not (r.lag == 0 and r.id in m.endog)), key=str)
     Z = np.column_stack([np.ones(d.n), *(d.arrays[(r.id, r.lag)] for r in exog_refs), d.Z]) * nl.sw[:, None]

@@ -204,8 +204,14 @@ def _cluster(X: np.ndarray, u: np.ndarray, bread: np.ndarray, groups: Sequence[n
     n = len(u)
     k_eff = n - df_resid
 
+    for g in groups:  # pandas codes a missing label -1, which np.add.at would take as the last group
+        if pd.isna(np.asarray(g, dtype=object)).any():
+            raise SpecificationError("a cluster label is missing for some rows; drop those rows before the clustered covariance")
+
     def one(values: np.ndarray) -> np.ndarray:
         codes = pd.factorize(values)[0]
+        if len(codes) and codes.min() < 0:
+            raise SpecificationError("negative cluster code: a cluster label is missing")
         G = codes.max() + 1
         sums = np.zeros((G, X.shape[1]))
         np.add.at(sums, codes, X * u[:, None])

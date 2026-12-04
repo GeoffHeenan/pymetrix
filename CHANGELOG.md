@@ -14,6 +14,24 @@
   `scale`, the most specific statement winning (an observation's own, then its series', then the dataset's in
   SDMX-ML; each row's in SDMX-CSV). The values are kept as published, as pymetrix keeps every series' scale (2.4 with
   scale 6 is 2.4 million), and a series with mixed units or multipliers is refused. From the connector QA sweep.
+- **A row with a missing cluster label is dropped like a row with a missing variable.** With `cov=Cluster("group")`
+  and three of 280 rows without a group, the fit kept all 280 rows, and pandas' code -1 for the missing label made
+  the clustered covariance add their scores to the last group: slope 1.3612780953, clustered SE 0.1154371359. The
+  cluster labels are now under the missing-data rule like the equation's variables: those rows are dropped and
+  counted (`provenance.dropped`, reason "missing") under `missing="drop"`, and refused under `missing="raise"`, so
+  the fit uses 277 rows, slope 1.3622177671, SE 0.1184593664, as linearmodels `PooledOLS` clustered on the complete
+  rows. This holds for one- and two-way clusters, OLS, IV, ML (binary, count and limited-dependent families),
+  explicit-form equations, the linearmodels panel and IV wrappers and `pymetrix.ols(..., clusters=)`; the clustered
+  covariance itself now refuses a missing label (or a negative group code) instead of indexing with it. Two-way
+  intersections were already pairs of labels (so `("A|B", "C")` and `("A", "B|C")` stay distinct); independent QA
+  of 0.1.0a25 confirmed that reference now passes.
+- **Two-step Arellano-Bond and Blundell-Bond report Hansen's J as the minimised two-step criterion.** The statistic
+  recomputed the moment covariance at the two-step residuals; it is now g'A2g with the second step's own weight
+  matrix A2 (the inverse moment covariance at the one-step residuals), as xtabond2 (Roodman 2009) defines it.
+  Collapsed difference GMM on 95 entities by 8 periods, lags 2-3: 0.615227 (p 0.432826) is now 0.621526
+  (p 0.430481), matching an independently built two-step objective; a collapsed system GMM on 90 by 8, lags 2-3:
+  0.946248 (p 0.623053) is now 0.911159 (p 0.634080). Coefficients, Windmeijer standard errors, the AR tests and
+  one-step results are unchanged.
 - **Bridge equations follow the indicators' active sample as well as the quarterly one.** `Bridge`, `QuantileBridge`,
   targeted predictors in bridge mode and `ComponentBridge`'s bridges used the quarterly data's active sample but read
   every month of the indicators: with the monthly data's sample ending in June 2019, the fit still ran to 2024Q4 on
@@ -460,7 +478,11 @@
   both series the one name and kept CA's values. `name=` now needs a single series (one per entity with `entity=`)
   and is refused otherwise; two series whose names would be the same after normalising (U-S and U_S both as `u_s`)
   are refused as well. From the connector QA sweep.
-
+- **Ordered logit and probit predict with the default formula.** `Equation("r ~ x", family=OrderedLogit())` (and
+  `OrderedProbit`, `OrderedCLogLog`) fitted, but `fit.predict(data)` multiplied a design with the implicit constant
+  by the slopes alone and raised `ValueError`. The fit now keeps the design the model was estimated on (the cut
+  points take the constant's place), so prediction on the estimation or new data, and margins, work with `r ~ x` as
+  with `r ~ x - 1`; every category's probability matches statsmodels `OrderedModel` within 5e-5.
 - **Swapping two dated values makes what used them out of date.** A dataset's fingerprint summed a hash of each
   value without its row, so swapping x's 2014Q1 and 2017Q2 values (or two entities' values for one year) left a fit
   and its forecast current, and a report exported the old coefficients without a caution. Each series' hash now
