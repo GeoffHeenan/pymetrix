@@ -84,6 +84,8 @@ NEXT_STEPS: dict[str, tuple[tuple[str, str, str, str], ...]] = {
                               ("Nowcast backtest by release day…", "BacktestNowcasts", "model", "estimate"),
                               ("Track a nowcast…", "TrackNowcast", "model", "estimate")),
     "VintageTable": (("Revision analysis…", "AnalyseRevisions", "vintages", "estimate"),),
+    "VintageArchive": (("Nowcast backtest by release day…", "BacktestNowcasts", "vintages", "estimate"),
+                       ("Revision analysis…", "AnalyseRevisions", "vintages", "estimate")),
     "FittedPCA": (("Add components to a dataset…", "AddToDataset", "source", "explore"),),
     "KMeansClusters": (("Surveillance heatmap with these clusters…", "MakeSurveillanceHeatmap", "clusters", "explore"),),
     "FittedFactorModel": (("Add factor scores to a dataset…", "AddToDataset", "source", "explore"),),

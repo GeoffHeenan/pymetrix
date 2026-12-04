@@ -53,6 +53,7 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | Series browser for FRED, the World Bank and SDMX providers | `pymetrix.connectors.search`, `browse`, `structure`; File → Browse series… | beta | [guide](guide.md#finding-series) |
 | Large Parquet data: footers scanned, columns and rows read with conditions pushed down | `pymetrix.io.scan`, `Dataset.read(path, columns=, where=, span=)` | beta | *Large Parquet data* |
 | Release calendars, ALFRED vintages and revision analysis | `ReleaseCalendar`, `read_vintages`, `revision_analysis`; Estimate → Mixed frequency → Vintages from ALFRED… | beta | *Real-time data: masks, release calendars and vintages* |
+| Your own vintage archive from CSV or Excel (long or a real-time triangle), checked row by row, with the data as of a day | `read_vintage_file`, `VintageArchive.as_of`; Data → Import vintages (real-time archive)… | beta | *Import vintages: your own real-time archive of releases* |
 | FRED-MD transformation codes | `apply_tcodes`, `read_tcodes`; Data → Transform → Apply transformation codes… | beta | *Real-time data: masks, release calendars and vintages* |
 | Matrices with names: products that check names, decompositions, matrix equations | `Matrix`, `design`, `from_dataset`; Model > Matrix | beta | [guide](guide.md#matrices-with-names) |
 

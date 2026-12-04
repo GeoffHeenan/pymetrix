@@ -1350,6 +1350,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
         root.insertWidget(0, mark)
         dialog.plugin_mark = mark
     _data_preview(dialog, editors, root, Qt)  # Load data: the file's first rows, and its time and units guessed
+    _guessed_fields(dialog, editors, command_cls, values)  # Import vintages: the columns its headers suggest
     _family_hint(dialog, editors, root, Qt, session)  # Estimate: what the dependent variable looks like
     std = Qt.QDialogButtonBox.StandardButton
     buttons = Qt.QDialogButtonBox(std.Ok | std.Cancel | std.Help)
@@ -1542,6 +1543,34 @@ def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, sess
 def _short_names(names: Any, most: int = 6) -> str:
     names = list(names)
     return ", ".join(names[:most]) + (f", … ({len(names)})" if len(names) > most else "")
+
+
+def _guessed_fields(dialog: Any, editors: dict[str, Any], command_cls: Any, values: Any) -> None:
+    """Under a dialog whose command suggests some fields from others (``guess_fields``: Import vintages, the columns
+    its file's headers name): those suggestions, in the fields still empty or still holding an earlier suggestion,
+    whenever the file (or sheet) changes."""
+    if not hasattr(command_cls, "guess_fields") or "path" not in editors:
+        return
+    guessed: dict[str, Any] = {}
+
+    def update() -> None:
+        try:
+            found = command_cls.guess_fields(values())
+        except Exception:  # noqa: BLE001 - a suggestion is never an error
+            found = {}
+        for field, value in found.items():
+            if field not in editors:
+                continue
+            current = editors[field].get() or ""
+            if not current or current == guessed.get(field):
+                editors[field].set(value)
+                guessed[field] = value
+
+    for name in ("path", "sheet"):
+        if name in editors:
+            editors[name].connect(update)
+    update()
+    dialog.refresh_guesses = update  # for tests
 
 
 def _data_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any) -> None:
@@ -1744,6 +1773,7 @@ _KINDS = {
     "FittedComponentBridge": "Component bridge",
     "ComponentNowcast": "Component nowcast",
     "VintageTable": "Vintages",
+    "VintageArchive": "Vintage archive",
     "RevisionAnalysis": "Revision analysis",
     "SurveillanceHeatmap": "Surveillance heatmap",
     "KMeansClusters": "K-means clusters",

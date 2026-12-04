@@ -23,8 +23,8 @@ followed week by week through the quarter with each week's change split by indic
 - Which data as of that day. **Mask unpublished observations** (`as_of`, Data as known on a day…, used here) takes
   the data as they are now and removes each value not yet released on the day, by a release calendar or the
   publication lags: later revisions of the figures that were out stay in. **Use historical vintage** when the values
-  as published then matter (`read_vintages`, File → Load from connector… with a Vintage, or `vintages=` in the
-  backtest). The day, the release dates used and which of the two it is are recorded with the data and shown with
+  as published then matter (`read_vintages`, File → Load from connector… with a Vintage, `vintages=` in the
+  backtest, or your own archive: `read_vintage_file`, Data → Import vintages (real-time archive)…). The day, the release dates used and which of the two it is are recorded with the data and shown with
   every result made from them, in its window and in reports.
 - The blocks: which series load on which factors. Here a global factor on every series, a real factor on the hard
   data and GDP, and a soft factor on the survey alone, after the New York Fed's model.
@@ -56,6 +56,10 @@ followed week by week through the quarter with each week's change split by indic
    week from 6 January until GDP for 2025Q1 is out. In its window, News flow draws the nowcast as steps over bars of
    each week's change by indicator, Waterfall steps from the first nowcast to the last with each indicator's total,
    and Contributions table gives the numbers, with the indicator that moved the nowcast most each week.
+9. Data → Import vintages (real-time archive)…, with Vintage file: gdp_vintages.csv (the simulated archive under Use
+   your own vintage archive, below), Preview as of: 2024-08-15, Save the as-of data as: aug and Save as: archive.
+   The four columns are filled in from the file's headers, and the preview lists any problem by its
+   row and shows GDP as published by that day, a historical vintage: 2024Q1 at its second estimate, 2024Q3 missing.
 
 ## In code
 
@@ -144,6 +148,57 @@ track = nowcast_tracking(cb, comp, monthly, "gy", "2024Q4", step=30)
 track.by_group()                                  # consumption +1.89, investment +0.12, government +0.75
 ```
 
+### Use your own vintage archive
+
+ALFRED is not the only archive of vintages: central banks, ministries and statistics offices keep their own, each
+figure as it was published on each release date. Data → Import vintages (real-time archive)… reads one from a CSV or
+Excel file, with no API key: choose the file, check the four columns it found (series, period, release date,
+value), read the problems and warnings it names by row, and give a day under Preview as of to see the data as they
+stood then; Save the as-of data as keeps that dataset. The file below is simulated (GDP of the sample economy, each
+release publishing a quarter and revising earlier ones), a row per series, quarter, release date and value:
+
+```text gdp_vintages.csv
+code,quarter,vintage,value
+gdp,2023Q3,2023-10-30,548.0
+gdp,2023Q3,2024-01-30,548.6
+gdp,2023Q4,2024-01-30,546.0
+gdp,2023Q4,2024-04-30,546.8
+gdp,2024Q1,2024-04-30,549.9
+gdp,2024Q1,2024-07-30,550.7
+gdp,2024Q2,2024-07-30,559.6
+gdp,2024Q1,2024-10-30,551.1
+gdp,2024Q2,2024-10-30,560.5
+gdp,2024Q3,2024-10-30,572.4
+gdp,2023Q3,2025-01-30,549.2
+gdp,2023Q4,2025-01-30,547.1
+gdp,2024Q2,2025-01-30,561.0
+gdp,2024Q3,2025-01-30,573.8
+gdp,2024Q4,2025-01-30,584.3
+```
+
+```python
+from pymetrix import read_vintage_file
+
+archive = read_vintage_file("gdp_vintages.csv")   # code, quarter, vintage and value, found from the headers
+archive.report()                                  # 15 values, 6 release dates, no warnings; the file's SHA-256
+aug = archive.as_of("2024-08-15")                 # GDP as published by 15 August 2024: a historical vintage
+aug.frame["gdp"]                                  # 2024Q1 550.7 (549.9 first, 551.1 later); 2024Q3 not out: missing
+aug.meta.vintage["policy"]                        # "as_of": its Overview says "as published on 2024-08-15 (historical vintage ...)"
+archive["gdp"].first_release()                    # each quarter's first estimate: a VintageTable, as ALFRED's
+augm = aug.as_of("2024-08-15")                    # masking on top: "unpublished observations masked in the vintage ..."
+```
+
+The archive is a vintage table per series, so it goes wherever vintages are taken: `nowcast_backtest(...,
+vintages=archive)` (the backtest dialog's Vintages), `revision_analysis(archive["gdp"])`,
+`ReleaseCalendar.from_vintages(archive)`, and `backtest(..., vintages=archive.at_origins(("2015Q1", "2019Q4"),
+days=45))`, the data as they stood 45 days after each origin quarter.
+
+The Philadelphia Fed's Real-Time Data Set for Macroeconomists reads as it is downloaded: `read_vintage_file("routputQvQd.xlsx")`
+recognises its headings (ROUTPUT65Q4, CPI98M11: a mnemonic, a two-digit year, the quarter or month), and
+`sheet="all"` reads a workbook of several variables. The headings carry no day, so a quarterly vintage is dated the
+15th of the quarter's middle month and a monthly one the 15th of its month (`vintage_day=`, `vintage_month=` to
+change it); check that convention against your own use before reading a nowcast as of a day near it.
+
 ## Check the result
 
 - The nowcast for 2025Q1 on 15 February is 8.49 (annualised growth), with a standard error of 3.09 and a 90%
@@ -186,6 +241,10 @@ track.by_group()                                  # consumption +1.89, investmen
   its end (0.53 of the AR(1)'s); tracking 2024Q4 from July, its nowcast rises from 3.40 to 6.17 by 31 December, of
   which consumption +1.89, investment +0.12 and government +0.75, the parts adding up to each day's change.
 
+- Your own archive: as of 15 August 2024, 2024Q1 is 550.7, its second estimate (549.9 came out on 30 April, 551.1
+  on 30 October), 2024Q2 559.6, its first, and 2024Q3 is missing: not yet released. Each period's value is its
+  latest release on or before the day, whether a release lists every period or only those it revised.
+
 ## Pitfalls
 
 - **The band leaves out the parameters' uncertainty.** It is the uncertainty of the factors given the data and the
@@ -202,6 +261,10 @@ track.by_group()                                  # consumption +1.89, investmen
   does not restore earlier vintages (use historical vintage). With a FRED API key, `read_vintages("GDPC1")` reads every ALFRED vintage of GDP, `revision_analysis`
   shows how its figures were revised (news or noise), and `nowcast_backtest(..., vintages={"y": gdp})` uses on each
   day the vintage published by then: a real-time evaluation, usually with larger errors.
+- **A vintage file is checked, not trusted.** Two values for the same series, period and release date, a date or
+  value that cannot be read, stop the import, each named with its row; a release dated before its period ends is
+  only a warning (a flash estimate, or a mistyped date): read `archive.warnings` (the dialog's preview lists them).
+  Projects keep a copy of the file, so a revised file does not change a saved project's vintages.
 - **Fixed lags misdate releases.** Offices publish on set weekdays and move around holidays: give the actual dates
   as a `ReleaseCalendar` (`calendar=` in `as_of`, the backtest and tracking), which also groups series published
   together so news adds up by release.

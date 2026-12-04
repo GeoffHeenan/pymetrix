@@ -231,7 +231,7 @@ class PolicyRuleBenchmarks(Command):
                                   label="Okun coefficient", help="the output gap per point of unemployment gap")] = 2.0
     custom_rules: Annotated[str, Widget("table", advanced=True, label="Your own rules",
                                         columns=_CUSTOM_COLUMNS, help=_CUSTOM_HELP)] = ""
-    vintages: Annotated[str, Widget("object", source="VintageTable", multiple=True, advanced=True, group="Real time",
+    vintages: Annotated[str, Widget("object", source="VintageTable,VintageArchive", multiple=True, advanced=True, group="Real time",
                                     help="tables of vintages, one per input series (Vintages from ALFRED...): real-time prescriptions")] = ""
     as_of: Annotated[Literal["first", "days"], Widget("choice", advanced=True, group="Real time", label="Data as of",
                                                       help="each period's figures as first published, or as they stood some days after "
@@ -245,6 +245,7 @@ class PolicyRuleBenchmarks(Command):
         return [r for r in RULES if getattr(self, r)]
 
     def validate(self, session: Session) -> list[str]:
+        from ..vintage_files import VintageArchive
         from ..vintages import VintageTable
 
         data = session.objects.get(self.data)
@@ -270,7 +271,7 @@ class PolicyRuleBenchmarks(Command):
         if not self._rules() and not custom:
             problems.append("choose at least one rule")
         for n in _names(self.vintages):
-            if not isinstance(session.objects.get(n), VintageTable):
+            if not isinstance(session.objects.get(n), (VintageTable, VintageArchive)):
                 problems.append(f"{n} is not a table of vintages")
         return problems
 

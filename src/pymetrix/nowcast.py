@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
 import numpy as np
@@ -171,7 +172,7 @@ def cutoff_text(request: Any, day: bool = True) -> str | None:
         return None
     policy = request.get("policy")
     if policy == "as_of":
-        how = "historical vintage"
+        how = "historical vintage" + (f" from {Path(str(request['file'])).name}" if request.get("file") else "")
         return f"Data as published on {request.get('date', '?')}: {how}" if day else how
     if policy != MASKED:
         return None

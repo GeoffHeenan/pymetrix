@@ -935,6 +935,8 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "AnalyseRevisions": {"vintages": "Vintages", "releases": "Releases compared", "final": "Final value", "first": "First period",
                          "last": "Last period"},
     "ReleaseCalendarFromTable": {"path": "Calendar file", "releases": "Series of each release"},
+    "ImportVintages": {"path": "Vintage file", "sheet": "Sheet", "layout": "Layout", "series": "Series column", "period": "Period column",
+                       "released": "Release date column", "value": "Value column", "freq": "Frequency"},
     "ApplyTransformCodes": {"data": "Data", "codes": "Transformation codes", "file": "FRED-MD file", "scale": "Scale results by",
                             "drop": "Only the series with a code"},
     "TrackNowcast": {"model": "Nowcasting model", "variable": "Series to nowcast", "quarter": "Quarter", "low": "Quarterly data",
@@ -1183,6 +1185,8 @@ CHOICE_LABELS["family"].update(_copula_names())
 CHOICE_LABELS["families"] = CHOICE_LABELS["family"]
 
 COMMAND_CHOICE_LABELS: dict[str, dict[str, dict[Any, str]]] = {
+    "ImportVintages": {"layout": {"auto": "automatic", "long": "long (a row per value)", "wide": "real-time triangle",
+                                  "rtdsm": "Philadelphia Fed real-time triangle (RTDSM)"}},
     "DateBusinessCycles": {"method": {"auto": "automatic (monthly: Bry-Boschan; otherwise BBQ)", "bbq": "BBQ (Harding and Pagan)",
                                       "bry_boschan": "Bry and Boschan (monthly)"},
                            "detrend": {"none": "none (classical cycle)", "hp": "HP filter", "hamilton": "Hamilton filter",
