@@ -1,0 +1,49 @@
+"""Reports are written in full before they replace an earlier one: a save that fails part way leaves the earlier
+report (and, for Markdown, its figures) as it was, and nothing behind."""
+
+import pytest
+
+from pymetrix import Dataset
+from pymetrix.report import Report
+
+
+class Refused(OSError):
+    pass
+
+
+def _report(title="First"):
+    data = Dataset.example("sample_macro")
+    return Report(title).text("Some text.").add(data.graph("y") if hasattr(data, "graph") else data.plot("y"), caption="Output")
+
+
+@pytest.mark.parametrize("suffix", [".html", ".md", ".xlsx", ".docx"])
+def test_a_failed_save_keeps_the_earlier_report(tmp_path, monkeypatch, suffix):
+    if suffix == ".xlsx":
+        pytest.importorskip("openpyxl")
+    if suffix == ".docx":
+        pytest.importorskip("docx")
+    path = tmp_path / f"report{suffix}"
+    _report().save(path)
+    before = path.read_bytes()
+    figures = sorted((p.name, p.read_bytes()) for p in (tmp_path / "report_files").iterdir()) if suffix == ".md" else None
+
+    def fail(self, fig):
+        raise Refused("the disk is full")
+
+    monkeypatch.setattr(Report, "_png", fail)
+    with pytest.raises(Refused):
+        _report("Second").save(path)
+    monkeypatch.undo()
+    assert path.read_bytes() == before
+    if suffix == ".md":
+        assert sorted((p.name, p.read_bytes()) for p in (tmp_path / "report_files").iterdir()) == figures
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(["report" + suffix] + (["report_files"] if suffix == ".md" else []))
+
+
+def test_markdown_links_its_figures_folder(tmp_path):
+    path = _report().save(tmp_path / "r.md")
+    text = path.read_text(encoding="utf-8")
+    assert "](r_files/figure-1.png)" in text and (tmp_path / "r_files" / "figure-1.png").exists()
+    _report("Again").save(path)  # saving over it replaces both
+    assert "# Again" in path.read_text(encoding="utf-8") and (tmp_path / "r_files" / "figure-1.png").exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["r.md", "r_files"]

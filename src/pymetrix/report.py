@@ -238,8 +238,42 @@ class Report:
         writer = {".xlsx": self._excel, ".docx": self._word, ".html": self._html, ".htm": self._html, ".md": self._markdown}.get(path.suffix.lower())
         if writer is None:
             raise SpecificationError("save a report as .xlsx, .docx, .html or .md")
-        writer(path)
+        from ._atomic import replacing
+
+        if path.suffix.lower() == ".md":
+            self._save_markdown(path)
+        else:
+            with replacing(path) as written:  # written in full first: a failed save leaves an earlier report as it was
+                writer(written)
         return path
+
+    def _save_markdown(self, path: Path) -> None:
+        """The Markdown and its figures' folder, each written in full beside the old ones first, then put in place
+        together: a failed save leaves an earlier report and its figures as they were."""
+        import os
+        import shutil
+
+        from ._atomic import replace, replacing
+
+        final = path.with_name(f"{path.stem}_files")
+        fresh = path.with_name(f".{path.stem}_files.{os.getpid()}.tmp")
+        old = path.with_name(f".{path.stem}_files.{os.getpid()}.old")
+        try:
+            with replacing(path) as written:
+                self._markdown(written, folder=fresh, link=final.name)
+                if fresh.exists():  # the new figures in place of the old (kept aside until the text is in place too)
+                    if final.exists():
+                        replace(final, old)
+                    replace(fresh, final)
+        except BaseException:
+            if old.exists():  # put the earlier figures back
+                if final.exists():
+                    shutil.rmtree(final, ignore_errors=True)
+                replace(old, final)
+            raise
+        finally:
+            shutil.rmtree(fresh, ignore_errors=True)
+            shutil.rmtree(old, ignore_errors=True)
 
     def _appendix(self) -> Table | None:
         if not self.provenance or not self._sources:
@@ -488,9 +522,10 @@ class Report:
         notes = f"<div class='note'>{notes_html(t.notes)}</div>" if t.notes else ""  # statistics grouped, as in a notebook
         return f"<p><b>{title}</b></p><table><thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table>{notes}"
 
-    def _markdown(self, path: Path) -> None:
-        """Markdown, with figures as PNG files in ``<name>_files`` beside it."""
-        folder = path.with_name(f"{path.stem}_files")
+    def _markdown(self, path: Path, folder: Path | None = None, link: str | None = None) -> None:
+        """Markdown, with figures as PNG files in ``<name>_files`` beside it (written to ``folder``, linked as ``link``)."""
+        folder = folder or path.with_name(f"{path.stem}_files")
+        link = link or folder.name
         lines = [f"# {self.title}", ""]
         if self.author or self.date:
             lines += [f"*{' · '.join(x for x in (self.author, self.date) if x)}*", ""]
@@ -514,7 +549,7 @@ class Report:
                 (folder / name).write_bytes(self._png(block.value))
                 caption = block.caption or block.value.title
                 alt = self._alt(block.value, caption).replace("[", "(").replace("]", ")")
-                lines += [f"![{alt}]({folder.name}/{name})", "", f"*Figure {figures}. {caption}*", ""]
+                lines += [f"![{alt}]({link}/{name})", "", f"*Figure {figures}. {caption}*", ""]
         path.write_text("\n".join(lines), encoding="utf-8")
 
     def _markdown_table(self, t: Table, caption: str, number: int) -> list[str]:
