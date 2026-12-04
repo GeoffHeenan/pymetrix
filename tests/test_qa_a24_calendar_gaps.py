@@ -81,3 +81,20 @@ def test_the_first_difference_rule_needs_the_year_before():
     gap = _rules(frame.drop(pd.Period("2023Q3")))  # the year-ago slack of 2024Q3 is missing
     assert np.isnan(gap.loc["2024Q3", "First difference"])
     assert gap.loc["2024Q4", "First difference"] == pytest.approx(full.loc["2024Q4", "First difference"])
+
+
+@pytest.mark.parametrize("freq,start", [("M", "2023-01"), ("Y", "2015")])
+def test_the_same_at_monthly_and_annual_frequencies(freq, start):
+    periods = pd.period_range(start, periods=30 if freq == "M" else 8, freq=freq)
+    rng = np.random.default_rng(1)
+    q = pd.DataFrame(rng.uniform(40, 60, (len(periods), 2)), index=periods, columns=["a", "b"])
+    p = pd.DataFrame(1.0, index=periods, columns=["a", "b"])
+    gone = periods[-3]
+    out = contributions_to_growth(quantities=q.drop(gone), prices=p.drop(gone), method="fisher", change="year")
+    assert out.loc[periods[-1]].isna().all()  # its year runs through the missing period
+    assert out.loc[periods[-4]].tolist() == pytest.approx(
+        contributions_to_growth(quantities=q, prices=p, method="fisher", change="year").loc[periods[-4]].tolist())
+    rates = pd.DataFrame({"r": np.linspace(1, 3, len(periods)), "pi": 2.0, "gap": 0.0}, index=periods)
+    rules = _rules(rates.drop(gone))
+    assert np.isnan(rules.loc[periods[-2], "Inertial"])  # the period after the gap has no last-period rate
+    assert rules.loc[periods[-1], "Inertial"] == pytest.approx(_rules(rates).loc[periods[-1], "Inertial"])

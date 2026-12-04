@@ -167,7 +167,10 @@ def test_projects_saved_without_the_copy_read_the_file_as_before(nk_project, tmp
             if item.filename == "manifest.json":
                 manifest = json.loads(data)
                 del manifest["sources"]
+                manifest.pop("source_texts", None)  # and the versions by step (0.1.0a25)
                 data = json.dumps(manifest).encode()
+            elif item.filename == "commands.json":
+                data = json.dumps([{k: v for k, v in e.items() if k != "sources"} for e in json.loads(data)]).encode()
             out.writestr(item, data)
     source.write_text(NK.replace("phi = 1.5", "phi = 1.8"), encoding="utf-8")
     assert load_project(old)["nk"].params["phi"] == 1.8  # no copy: the file as it is

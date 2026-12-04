@@ -177,6 +177,9 @@ class CommandRecord:
     proposed_by: str = ""  # who proposed the step the user then ran from its dialog (an AI assistant: "Claude"); see Session.proposing
     note: str = ""  # a deferred step: why it may not compute where it stands (an object it uses is missing there)
     inputs: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)  # a deferred step: the objects it reads, as at its place
+    # the model files the step read, by path, as the SHA-256 of their text (Session.source_texts has the text): a step
+    # replays from the files as it read them, even when the same path was imported again after an edit
+    sources: dict[str, str] = field(default_factory=dict)
 
     @property
     def typed(self) -> bool:
@@ -304,7 +307,9 @@ class Session:
         self.opened: dict[str, bytes] = {}  # saved results as read by Open result commands, by path: projects keep a copy
         # model files (Dynare .mod and its @#includes, IRIS .model) as read by import steps, by path: projects keep a
         # copy, and replaying a step reads the copy (pymetrix.models.source_files)
-        self.sources: dict[str, str] = {}
+        self.sources: dict[str, str] = {}  # each model file's path: its text as last read
+        self.source_texts: dict[str, str] = {}  # every version of the model files read, by the SHA-256 of its text
+        self._step_sources: dict[str, str] | None = None  # replaying a step: the versions it read (path -> SHA-256)
         self.made: set[str] = set()  # names whose current objects commands produced
         self.path: Any = None  # project file, once saved or opened
         self.demo: str | None = None  # the demo it was opened from (pymetrix.demo), for the title and Reload demo
@@ -579,6 +584,26 @@ class Session:
         self._emit("step" if ok else "failed", records=(record,))
         return record
 
+    def _pinned_sources(self) -> dict[str, str]:
+        """The model files a replayed step reads: the versions it read when it ran, where recorded, else each path's
+        last version (projects saved before versions were kept by step)."""
+        pins = dict(self.sources)
+        for path, sha in (self._step_sources or {}).items():
+            if sha in self.source_texts:
+                pins[path] = self.source_texts[sha]
+        return pins
+
+    def _kept_sources(self, files: dict[str, str]) -> dict[str, str]:
+        """Keep the texts of the model files a step read, once each by content, and say which it read (path -> hash)."""
+        from ..models.source_files import digest
+
+        read = {}
+        for path, text in files.items():
+            sha = digest(text)
+            self.source_texts.setdefault(sha, text)
+            read[path] = sha
+        return read
+
     def _remember_initial(self) -> None:
         for name, obj in self.objects.items():
             if name not in self.made and name not in self.initial:
@@ -671,7 +696,7 @@ class Session:
     def _undo_state(self) -> dict[str, Any]:
         return {"objects": dict(self.objects), "history": list(self.history), "versions": dict(self.versions),
                 "ids": dict(self._ids), "made": set(self.made), "loaded": dict(self.loaded), "opened": dict(self.opened),
-                "sources": dict(self.sources), "initial": dict(self.initial), "frozen": set(self.frozen)}
+                "sources": dict(self.sources), "source_texts": dict(self.source_texts), "initial": dict(self.initial), "frozen": set(self.frozen)}
 
     def undo_blocked(self) -> str | None:
         """Why the last step cannot be undone, or None if it can."""
@@ -719,6 +744,7 @@ class Session:
         self.made, self.frozen = set(state["made"]), set(state["frozen"])
         self.loaded, self.opened, self.initial = dict(state["loaded"]), dict(state["opened"]), dict(state["initial"])
         self.sources = dict(state.get("sources", self.sources))
+        self.source_texts = dict(state.get("source_texts", self.source_texts))
         self.dirty = True
         self.push()
         self._redo.append({"command": undone.command, "after": self._snapshot(), "frozen": set(self.frozen),
@@ -788,7 +814,7 @@ class Session:
 
         # replaying a recorded step (opening a project, a recalculation) reads model files from the copies kept;
         # a step run now reads the files themselves
-        pinned = self.sources if (self._opening or self._recomputing) else None
+        pinned = self._pinned_sources() if (self._opening or self._recomputing) else None
         try:
             with reading_model_files(pinned) as model_files:
                 if self.record_calls and type(cmd).__name__ == "RunCode" and getattr(cmd, "replayable", False):
@@ -812,13 +838,20 @@ class Session:
         if target is not None and target in self.objects:
             self.loaded[target] = self.objects[target]
         self.sources.update(model_files.files)
+        read = self._kept_sources(model_files.files)
         cautions += _model_file_cautions(model_files, code)
         self._note_reads([cmd])
         calls = self._typed_calls(cmd.code, recorder, result, before) if recorder is not None else None  # type: ignore[attr-defined]
+        first = len(self.history)
         if calls:
             self._record_calls(calls, before, perf_counter() - started, cautions)
         else:
             self._record(cmd, code, True, None, before, reads, perf_counter() - started, cautions, call)
+        if read:
+            from dataclasses import replace as _with
+
+            for i in range(first, len(self.history)):
+                self.history[i] = _with(self.history[i], sources=dict(read))
         self.push()
         if not self._recomputing:
             self.recalculation_stopped = False
@@ -1088,10 +1121,12 @@ class Session:
             for i in steps:
                 self._recomputing = True
                 try:
+                    self._step_sources = self.history[i].sources or None  # the model files as the step read them
                     with _generator_of(self.history[i]), self._inputs_at(self.history[i]):  # as at its place
                         self.run(self.history[i].command)
                 finally:
                     self._recomputing = False
+                    self._step_sources = None
                 done.append(self.history.pop())
                 self.history[i] = done[-1]
         self.push()

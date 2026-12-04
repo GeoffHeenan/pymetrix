@@ -16,6 +16,10 @@
 
 ### Fixed
 
+- **Two imports of one model file replay as each was read.** A project kept one copy of each model file by path, so
+  importing the same Dynare or IRIS file twice, edited in between (phi from 1.5 to 1.8), saved only the second
+  version, and reopening gave both models phi = 1.8. Each step now records the versions it read (by SHA-256, each
+  kept once), and opening or recomputing a step reads those; projects saved before open as they did.
 - **A command whose write-back fails publishes nothing.** Reconcile with "replace the components", and temporal
   disaggregation adding its series to the data, published their result before writing to the data: when the data
   refused the new values (a log seasonal adjustment built on a component made negative), the command failed and kept
