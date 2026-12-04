@@ -2797,8 +2797,9 @@ class Forecast(Command):
     equation is linear in the target's lags (c ~ c[-1] + y); otherwise (dlog(c) ~ dlog(c)[-1] + ..., or Uncertainty:
     simulation) they are the quantiles of simulated paths (Draws, 1,000 unless given; Seed; Errors drawn normal or
     bootstrapped from the residuals). Equations with C() and fe() terms forecast from the categories and fixed effects
-    they were estimated with. A least-squares VAR's intervals reflect shock uncertainty only, so they are too narrow in
-    small samples.
+    they were estimated with. A least-squares VAR's or a VECM's intervals reflect shock uncertainty only, so they are
+    too narrow in small samples; a Bayesian VAR's include parameter uncertainty. The forecast's table and graph say
+    which, with the coverage ("80% prediction intervals · shock uncertainty only").
     """
 
     maturity: ClassVar[str] = "stable"

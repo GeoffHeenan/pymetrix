@@ -31,6 +31,7 @@ from scipy.special import logsumexp
 
 from pymetrix._lazy import stats as sps
 
+from ._lineage import records_forecast
 from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import SpecificationError
 from .forms import Widget
@@ -204,6 +205,7 @@ class FittedBMA:
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = False) -> Any:
         """Model-averaged forecasts for the periods of ``span`` whose regressors are known (like an equation's static
         forecasts): each model's predictive Student-t, averaged with the posterior probabilities. Columns: forecast, se

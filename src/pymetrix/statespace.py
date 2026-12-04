@@ -59,6 +59,7 @@ import numpy as np
 import pandas as pd
 from scipy import linalg, optimize
 
+from ._lineage import records_forecast
 from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import NotFoundError, SpecificationError
 from ._capture import data_fingerprint, records_warnings, with_effective_sample
@@ -1302,6 +1303,7 @@ class FittedStateSpace:
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:
         """Forecasts of the observed series (and states) for the periods in ``span``, with intervals.
 

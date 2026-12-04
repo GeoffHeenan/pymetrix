@@ -1,0 +1,181 @@
+"""Forecast lineage: a forecast keeps the provenance of the fit that made it, with what the forecast itself used.
+
+Three things are told apart, as a forecast's record and a stored round's show them:
+
+- the fit's sample: ``provenance.sample`` (and ``rows``), the rows the model was estimated on;
+- the forecast periods: ``provenance.method["forecast"]["periods"]``;
+- the input data cutoff: ``provenance.method["forecast"]["data_end"]``, the last period of the data given to the
+  forecast in which any of the model's variables is observed before the first forecast period. It can be later than
+  the fit's sample (a model estimated to 2019Q4 and forecast from data to 2024Q4).
+"""
+
+from __future__ import annotations
+
+import functools
+import inspect
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import pandas as pd
+
+from .data import Dataset
+from .metadata import Provenance
+
+# arguments of a forecast method recorded as they were given (numbers, text and flags; spans as text); the coverage
+# also when left at its default, so the intervals' meaning is never lost
+_RECORDED = ("coverage", "dynamic", "draws", "seed", "horizon", "uncertainty", "scenario")
+
+
+# what a forecast's intervals reflect, in its metadata (``meta.extra["uncertainty"]``) and above its table and graph
+SHOCKS_ONLY = "shock uncertainty only"
+SHOCKS_AND_PARAMETERS = "shock and parameter uncertainty"
+
+
+def intervals(alpha: float, uncertainty: str) -> dict[str, Any]:
+    """A forecast's metadata on its intervals: their coverage and what they reflect."""
+    return {"coverage": 1 - alpha, "uncertainty": uncertainty}
+
+
+def intervals_text(obj: Any) -> str | None:
+    """What a forecast's intervals are, for above its table and graph: "80% prediction intervals · shock uncertainty
+    only". None for data that are not a forecast with intervals, or a forecast that does not say."""
+    frame = getattr(obj, "frame", None)
+    if frame is None or not any(str(c).endswith("_lower") for c in frame.columns):
+        return None
+    extra = dict(getattr(getattr(obj, "meta", None), "extra", None) or {})
+    record = obj.record if isinstance(obj, Forecast) else {}
+    coverage = record.get("coverage", extra.get("coverage"))
+    uncertainty = extra.get("uncertainty")
+    if not isinstance(coverage, (int, float)) or isinstance(coverage, bool) or not 0 < coverage < 1:
+        return None
+    level = f"{100 * coverage:.1f}".rstrip("0").rstrip(".")
+    return f"{level}% prediction intervals" + (f" · {uncertainty}" if isinstance(uncertainty, str) and uncertainty else "")
+
+
+@dataclass(frozen=True, eq=False, repr=False)
+class Forecast(Dataset):
+    """A forecast's paths (a ``Dataset``) with the provenance of the fit that made them: the fit's own, with a
+    ``forecast`` entry under its method (the method that forecast, the periods, the input data's cutoff and the
+    settings). ``ForecastRound.from_forecast`` and ``ForecastStore`` keep it."""
+
+    provenance: Provenance | None = None
+
+    @property
+    def fit_sample(self) -> tuple[str, str] | None:
+        """The rows the model was estimated on (first and last period)."""
+        return self.provenance.sample if self.provenance is not None else None
+
+    @property
+    def record(self) -> dict[str, Any]:
+        """What the forecast used: the method, its periods, the input data's cutoff and the settings."""
+        method = self.provenance.method if self.provenance is not None else {}
+        return dict(method.get("forecast") or {})
+
+    def __repr__(self) -> str:
+        rec = self.record
+        periods = " to ".join(rec.get("periods") or ()) or "?"
+        fit = " to ".join(self.fit_sample) if self.fit_sample else "?"
+        return f"<Forecast {periods} by {rec.get('by', '?')}, fitted on {fit}, data to {rec.get('data_end') or '?'}>"
+
+
+def _variables(frame: pd.DataFrame) -> list[str]:
+    suffixes = ("_se", "_lower", "_upper", "_sd", "_median")
+    return [c for c in frame.columns if not str(c).endswith(suffixes)]
+
+
+def _data_end(data: Any, names: list[str], first: Any) -> str | None:
+    if not isinstance(data, Dataset) or data.time_axis is None or first is None:
+        return None
+    present = [n for n in names if n in data.names]
+    if not present:
+        return None
+    observed = data.frame[present].dropna(how="all")
+    try:
+        before = observed.index[observed.index < first]
+    except TypeError:  # an index of another kind than the forecast's
+        return None
+    return str(before[-1]) if len(before) else None
+
+
+def _own_end(own: Any, first: Any) -> str | None:
+    """The last observed period before ``first`` of the series or frame a fit keeps (not a dataset)."""
+    if not isinstance(own, (pd.Series, pd.DataFrame)) or first is None or not isinstance(own.index, pd.PeriodIndex):
+        return None
+    observed = own.dropna() if isinstance(own, pd.Series) else own.dropna(how="all")
+    try:
+        before = observed.index[observed.index < first]
+    except (TypeError, ValueError):
+        return None
+    return str(before[-1]) if len(before) else None
+
+
+def _input_record(data: Any, names: list[str], data_end: str | None) -> dict[str, Any] | None:
+    """The data the forecast was given, as far as it used it: its vintage request and a fingerprint of the model's
+    variables up to the cutoff (the same data gives the same fingerprint)."""
+    if not isinstance(data, Dataset) or data.time_axis is None:
+        return None
+    from ._capture import data_fingerprint
+
+    present = [n for n in names if n in data.names]
+    rows = data.frame.index if data_end is None else data.frame.index[data.frame.index <= pd.Period(data_end, freq=data.frame.index.freq)] \
+        if isinstance(data.frame.index, pd.PeriodIndex) else data.frame.index
+    return {"vintage_request": dict(data.meta.vintage) if data.meta.vintage else None,
+            "fingerprint": data_fingerprint(data, present or None, rows)}
+
+
+def forecast_provenance(fit: Any, out: Any, by: str, data: Any = None, settings: dict[str, Any] | None = None) -> Provenance | None:
+    """The fit's provenance with a ``forecast`` record for the paths in ``out``: None when the fit has none."""
+    from ._capture import derived_provenance
+    from ._serial import to_jsonable
+
+    base = getattr(fit, "provenance", None)
+    if not isinstance(base, Provenance):
+        return None
+    frame = out.frame
+    first = frame.index[0] if len(frame.index) else None
+    target = ((out.meta.extra or {}).get("target") or getattr(getattr(fit, "equation", None), "dependent", None)  # an equation's
+              or getattr(fit, "dependent", None))  # a univariate model's (ARIMA, exponential smoothing, ...)
+    fitted = [v for v in (getattr(fit, "variables", None) or ()) if isinstance(v, str)]
+    names = [target] if isinstance(target, str) and target else fitted or _variables(frame)
+    data_end = _data_end(data, names, first)
+    if data_end is None:  # forecast from the fit's own series (no data given): where that ends
+        data_end = _own_end(getattr(fit, "data", None), first)
+    record: dict[str, Any] = {"by": by, "periods": [str(frame.index[0]), str(frame.index[-1])] if len(frame.index) else None,
+                              "data_end": data_end}
+    record.update({k: to_jsonable(v) for k, v in (settings or {}).items() if v is not None})
+    given = _input_record(data, names, data_end)
+    if given is not None:
+        record["data"] = given
+    return derived_provenance(base, forecast=record)
+
+
+def records_forecast(method: Callable[..., Any]) -> Callable[..., Any]:
+    """Decorate a fit's forecast method: a ``Dataset`` it returns becomes a ``Forecast`` carrying the fit's provenance
+    and the forecast's record. Results with provenance of their own, and anything not a dataset, are returned as
+    they are."""
+    signature = inspect.signature(method)
+    by = method.__qualname__
+
+    @functools.wraps(method)
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
+        out = method(self, *args, **kwargs)
+        if type(out) is not Dataset:  # a Solution, a Forecast already, a table, or nothing
+            return out
+        try:
+            bound = signature.bind(self, *args, **kwargs)
+        except TypeError:
+            return out
+        given = bound.arguments
+        settings = {k: given[k] for k in _RECORDED if k in given and isinstance(given[k], (int, float, str, bool))}
+        default = signature.parameters["coverage"].default if "coverage" in signature.parameters else None
+        if "coverage" not in settings and isinstance(default, (int, float)) and not isinstance(default, bool):
+            settings["coverage"] = default  # the intervals' coverage, also when left at its default
+        if "conditions" in given and given["conditions"]:
+            settings["conditioned_on"] = sorted(str(k) for k in dict(given["conditions"]))
+        prov = forecast_provenance(self, out, by, data=given.get("data"), settings=settings)
+        if prov is None:
+            return out
+        return Forecast(out.frame, out.axes, out.variables, out.flags, out.meta, provenance=prov)
+
+    return wrapper

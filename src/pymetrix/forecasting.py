@@ -22,7 +22,9 @@ so the evaluation is real-time.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -36,7 +38,8 @@ import pandas as pd
 from pymetrix._lazy import stats as sps
 
 from ._api import api, call_migration, renamed_arguments, renamed_call
-from .errors import NotFoundError, SpecificationError
+from ._lineage import Forecast
+from .errors import DataError, NotFoundError, SpecificationError
 from .output import Table
 
 if TYPE_CHECKING:
@@ -44,7 +47,7 @@ if TYPE_CHECKING:
     from .fan_charts import FanChart
     from .stats import TestResult
 
-__all__ = ["Backtest", "ForecastRound", "ForecastStore", "backtest", "diebold_mariano", "fan_figure"]
+__all__ = ["Backtest", "Forecast", "ForecastRound", "ForecastStore", "backtest", "diebold_mariano", "fan_figure"]
 
 _SUFFIXES = ("_se", "_lower", "_upper", "_median")
 
@@ -345,9 +348,22 @@ class ForecastStore:
         slug = _slug(name)
         return self.folder / f"{slug}.parquet", self.folder / f"{slug}.json"
 
+    def _owner(self, record_file: Path) -> str | None:
+        """The name of the round whose record ``record_file`` is (None: no such file)."""
+        if not record_file.exists():
+            return None
+        return str(json.loads(record_file.read_text(encoding="utf-8")).get("name"))
+
     @api()
     def save(self, rnd: ForecastRound, overwrite: bool = False) -> Path:
+        """Save a round under its name: its paths (Parquet) and its record (JSON). Both are written in full before
+        either replaces a round's earlier files, so a failed save leaves the round as it was. Names whose files would
+        be the same ("Forecast March" and "Forecast_March") cannot both be in a store."""
         data_file, record_file = self._files(rnd.name)
+        owner = self._owner(record_file)
+        if owner is not None and owner != rnd.name:  # another round's files: never taken over, even with overwrite
+            raise FileExistsError(f"the round {owner!r} in {self.folder} is saved under the same file name as {rnd.name!r} "
+                                  f"({record_file.name}); choose a name that differs in its letters or digits")
         if record_file.exists() and not overwrite:
             if self._same(self.load(rnd.name), rnd):  # saving the same round again (e.g. replaying a project) is harmless
                 return record_file
@@ -355,23 +371,47 @@ class ForecastStore:
         self.folder.mkdir(parents=True, exist_ok=True)
         frame = pd.concat([rnd.paths, rnd.base.add_prefix("__base__")], axis=1)  # type: ignore[union-attr]
         frame.index = frame.index.astype(str)
-        frame.to_parquet(data_file)
         record = {"name": rnd.name, "made": rnd.made, "data_end": rnd.data_end, "notes": rnd.notes, "freq": rnd.paths.index.freqstr,
                   "adjustments": list(rnd.adjustments), "source": dict(rnd.source), "conditions": list(rnd.conditions),
                   "history": None if rnd.history is None else {str(p): {k: (None if pd.isna(v) else float(v)) for k, v in row.items()}
                                                                for p, row in rnd.history.iterrows()}}
-        record_file.write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+        if rnd.provenance is not None:  # the lineage: the fit's sample and method, the forecast's record, the round's
+            from .codec import SerialisationError, encode
+
+            try:
+                record["provenance"] = encode(rnd.provenance)
+            except SerialisationError:  # something in it that cannot be saved: the round without its lineage, as before
+                pass
+        from ._atomic import replace
+
+        stem = f".{record_file.stem}.{os.getpid()}"
+        data_tmp, record_tmp = self.folder / f"{stem}.parquet.tmp", self.folder / f"{stem}.json.tmp"
+        try:  # both written in full first: a failure here leaves the earlier round untouched
+            frame.to_parquet(data_tmp)
+            record["paths_sha256"] = hashlib.sha256(data_tmp.read_bytes()).hexdigest()  # which paths file the record goes with
+            record_tmp.write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+            replace(data_tmp, data_file)
+            replace(record_tmp, record_file)
+        finally:
+            data_tmp.unlink(missing_ok=True)
+            record_tmp.unlink(missing_ok=True)
         return record_file
 
     @staticmethod
     def _same(a: ForecastRound, b: ForecastRound) -> bool:
-        """The same round as saved: paths, judgement, conditions, notes and data (the time it was made aside, so a
-        replay is accepted); a revised note or condition is a different round, which needs ``overwrite=True``."""
+        """The same round as saved: its periods, paths before and after judgement, judgement, conditions, notes, source
+        and data (the time it was made aside, so a replay is accepted); a round with other periods, or a revised note or
+        condition, is a different round, which needs ``overwrite=True``."""
         def saved(x: Any) -> Any:  # as the record stores it: JSON, with dates and numbers as text where it has to
             return json.loads(json.dumps(x, default=str))
 
-        return (a.paths.shape == b.paths.shape and list(a.paths.columns) == list(b.paths.columns)
-                and np.allclose(a.paths.to_numpy(float), b.paths.to_numpy(float), equal_nan=True)
+        def same_frame(x: pd.DataFrame | None, y: pd.DataFrame | None) -> bool:
+            if x is None or y is None:
+                return x is None and y is None
+            return (x.shape == y.shape and list(x.columns) == list(y.columns) and list(map(str, x.index)) == list(map(str, y.index))
+                    and np.allclose(x.to_numpy(float), y.to_numpy(float), equal_nan=True))
+
+        return (same_frame(a.paths, b.paths) and same_frame(a.base, b.base) and saved(dict(a.source)) == saved(dict(b.source))
                 and saved(list(a.adjustments)) == saved(list(b.adjustments)) and a.data_end == b.data_end
                 and (a.notes or "") == (b.notes or "") and saved(list(a.conditions)) == saved(list(b.conditions)))
 
@@ -384,6 +424,12 @@ class ForecastStore:
         if not record_file.exists():
             raise NotFoundError(f"no round {name!r} in {self.folder}; rounds: {self.names()}")
         record = json.loads(record_file.read_text(encoding="utf-8"))
+        if record.get("name") != name:  # another round with the same file name
+            raise NotFoundError(f"no round {name!r} in {self.folder} (its file holds {record.get('name')!r}); rounds: {self.names()}")
+        expected = record.get("paths_sha256")  # rounds saved before 0.1.0a25 have none
+        if expected and hashlib.sha256(data_file.read_bytes()).hexdigest() != expected:
+            raise DataError(f"the round {name!r} in {self.folder} is incomplete: its paths ({data_file.name}) are not the ones its "
+                            f"record ({record_file.name}) was saved with (an interrupted save?); save the round again")
         frame = pd.read_parquet(data_file)
         frame.index = pd.PeriodIndex(frame.index, freq=record["freq"])
         base = frame[[c for c in frame.columns if c.startswith("__base__")]].rename(columns=lambda c: c[len("__base__"):])
@@ -392,15 +438,28 @@ class ForecastStore:
         if record.get("history"):
             history = pd.DataFrame.from_dict(record["history"], orient="index").astype(float)
             history.index = pd.PeriodIndex(history.index, freq=record["freq"])
-        from ._capture import input_provenance
-
-        prov = input_provenance({"store": str(self.folder), "round": record["name"], "made": record["made"], "data_end": record["data_end"],
-                                 "source": record["source"]}, {"type": "forecast round read from a store",
-                                                               "judgement": f"{len(record['adjustments'])} adjustment(s)"},
-                                wraps="pymetrix.ForecastStore.load")
+        prov = self._provenance(record)
         return ForecastRound(record["name"], paths, record["made"], record["data_end"], record["notes"],
                              tuple(record["adjustments"]), record["source"], base, history,
                              tuple(record.get("conditions", ())), prov)  # rounds saved before conditions were recorded have none
+
+    def _provenance(self, record: Mapping[str, Any]) -> Any:
+        """A loaded round's provenance: the one it was saved with (the fit's sample and method, the forecast's record and
+        the round's), with where it was read from; a round saved without one (before pymetrix 0.1.0a25, or made without
+        a fit) has the store's record alone."""
+        from ._capture import derived_provenance, input_provenance
+
+        read = {"store": str(self.folder), "round": record["name"], "made": record["made"]}
+        if record.get("provenance") is not None:
+            from .codec import SerialisationError, decode
+
+            try:
+                return derived_provenance(decode(record["provenance"]), read_from=read)
+            except (SerialisationError, KeyError, ValueError):
+                pass  # saved by another version in a form this one cannot read: the store's record, as before
+        return input_provenance({**read, "data_end": record["data_end"], "source": record["source"]},
+                                {"type": "forecast round read from a store", "judgement": f"{len(record['adjustments'])} adjustment(s)"},
+                                wraps="pymetrix.ForecastStore.load")
 
     def rounds(self) -> Table:
         rows = []

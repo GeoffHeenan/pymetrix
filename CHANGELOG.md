@@ -2,12 +2,61 @@
 
 ## Unreleased
 
+### Forecast evaluation
+
+- **Forecast lineage.** A fit's forecast (`forecast`, and a VAR's or Bayesian VAR's `conditional_forecast`) is now a
+  `Forecast`: VARs, Bayesian VARs, VECMs, DSGE-VARs, equations and rolling fits, ARIMA, Theta, STL, exponential
+  smoothing, state-space, transfer-function, smooth-transition and threshold models, Bayesian ARMA, BMA and
+  machine-learning learners. A `Forecast` has the same paths as a `Dataset`, carrying the fit's provenance
+  with a `forecast` record. That record has what forecast, the periods, the input data's cutoff (the last period
+  observed before the forecast; the fit's own series when no data is given), the settings, and the input data's
+  vintage request and fingerprint. A model's `Solution` keeps the provenance it already had.
+  `ForecastRound.from_forecast` keeps it under the round, and `ForecastStore` saves it with the round and reads it
+  back. Three things are labelled apart, in the Provenance tab and a report's appendix: the fit's sample, the
+  forecast periods and the data the forecast started from ("estimated on 2000Q3 to 2019Q4; forecast 2023Q1 to 2024Q4
+  from data to 2022Q4"). Before, a round recorded the data's rows as its sample and "forecast round" as its method,
+  and one read from a store had only the store's record. Rounds saved before load as they did.
+
 ### Plugins
 
 - **Floors raised to pymetrix 0.1.0a24** for the plugins that use extension API 1.13 (assistant, EViews,
   heterogeneous-agent, lab book, PSETS, R) and for the guide, whose How do I walkthroughs need it. New versions to
   release: pymetrix-assistant 0.1.0a2, pymetrix-eviews 0.1.0a3, pymetrix-labbook 0.1.0a2 and pymetrix-guide 0.1.0a2
   (with the walkthroughs).
+
+### Fixed
+
+- **A failed save leaves the last good copy.** A project resave that failed part way (writing an embedded dataset,
+  say) had already replaced the `.pymx`, which then no longer opened; the archive is now written to a temporary file
+  beside it, which replaces the project only when complete. Saved results (`.pymxr`) are written the same way.
+- **A failed forecast-round update leaves the round as it was.** `ForecastStore.save` wrote a round's paths before its
+  record: when the record failed, the round reopened with the new numbers under the old notes. Both are now written
+  in full before either replaces the round's files, and the record names the paths file it goes with (its SHA-256), so
+  a round left half-replaced is reported when read. Rounds saved before load as they did.
+- **Round names that share a file.** "Forecast March" and "Forecast_March" are saved under the same file name: saving
+  one reported success without saving it, and with `overwrite=True` replaced the other. A name whose file holds
+  another round is now refused, overwrite or not, and loading checks the name.
+- **A forecast store tells a round for other periods apart.** Saving a round under a name already in the store,
+  with the same values but its periods moved on (a year later, say), was taken for the same round: the save
+  succeeded and kept the old dates. The periods, the paths before judgement and the round's source are now compared
+  too, so such a round needs `overwrite=True`; saving the same round again is still accepted.
+- **A forecast round added to a report keeps the reasons for its judgement.** Add result to report, and
+  `Report.add(round)` without `sections`, gave a round's paths and graph only: an HTML export mentioned two
+  adjustments but not the reason shown in its Judgement tab ("port strike"). A round now adds its paths and graph
+  with its judgement and conditions, when it has them (`views.report_defaults` names what a result adds). Its
+  window's corner button reads Add forecast round with judgement, and the Report panel names the sections
+  ("forecast_round (paths, graph and judgement)") rather than "summary and graph".
+- **A VAR's or VECM's forecast says what its intervals are.** A VECM forecast's table and graph showed lower and
+  upper bounds without their coverage or that they reflect the shocks only, and it had no `{var}_se` columns,
+  which the Forecast command's help promised. It has them now (the width of statsmodels' interval over 2z), and a
+  forecast's Data table and graph start "80% prediction intervals · shock uncertainty only" (a Bayesian VAR's:
+  "shock and parameter uncertainty"). The coverage is recorded in a forecast's provenance also when left at its
+  default.
+- **A Bayesian VAR's conditional forecast from one draw.** With every variable fixed by exact conditions and
+  `draws=1`, it gave the paths with NaN standard errors and a degrees-of-freedom warning. Values fixed by exact
+  conditions now have a standard error of zero from any number of draws; where one draw leaves values free, it
+  cannot measure their uncertainty, so it stops and asks for at least 2 draws, as a posterior forecast already did
+  (a Bayesian VAR's `forecast(draws=1)` and a classical VAR's simulated or bootstrapped conditional forecast too).
 
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 
@@ -785,7 +834,6 @@ Projects now also keep the Dynare and IRIS files they import. See Changed result
 - **Docs readability.** Paragraphs that ran long lists of functions, options or features through prose (the guide,
   other docs pages, the README, a How do I page and the help topics) give them as bulleted lists or tables instead.
 
-
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)
 
 ### Changed results
@@ -816,7 +864,6 @@ bands, the unscrambled Halton draws of the mixed logit, the factor model's sampl
 models without masks, and `nowcast_backtest`'s outturn (`"latest"`).
 
 ### Renamed (old names still work)
-
 
 One name per concept (docs/notes/api-conventions.md): `coverage` for bands and prediction intervals, `alpha` for tests
 and parameter intervals, `periods` for a path's length, `horizon` for steps ahead, `draws` for simulation counts,

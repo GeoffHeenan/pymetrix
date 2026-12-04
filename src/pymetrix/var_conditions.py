@@ -171,6 +171,15 @@ def record(conds: Sequence[Condition], periods: pd.PeriodIndex, variables: Seque
     return {"conditions": rows, "shocks": None if driving is None else list(driving)}
 
 
+def pinned(conds: Sequence[Condition], H: int, K: int) -> np.ndarray:
+    """(periods, variables): True where an exact condition fixes a variable's value, which so has no uncertainty."""
+    out = np.zeros((H, K), bool)
+    for c in conds:
+        if c.exact and not c.on_shock:
+            out[c.i, c.k] = True
+    return out
+
+
 def summary(conds: Sequence[Condition], variables: Sequence[str], shock_names: Sequence[str]) -> str:
     held = sorted({variables[c.k] for c in conds if not c.on_shock and c.exact})
     ranged = sorted({variables[c.k] for c in conds if not c.on_shock and not c.exact})

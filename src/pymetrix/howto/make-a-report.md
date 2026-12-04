@@ -23,7 +23,8 @@ from. Writing the report is a recorded step, so the script writes it again.
 1. File → Load example data…, with Example dataset: sample_macro and Save as: data. Estimate → Equation…, with
    Formula: `dlog(c) ~ dlog(y) + log(c)[-1] + log(y)[-1]` and Save as: ecm.
 2. In the result's window, Add to report (in its corner) puts its summary and graph in the report outline. Choose
-   the Diagnostics view, and Add to report under its table puts that table in too.
+   the Diagnostics view, and Add to report under its table puts that table in too. (A forecast round with judgement
+   has Add forecast round with judgement there instead: its paths and graph with the judgement and its reasons.)
 3. View → Report shows the Report panel: the outline, an item a line. Heading… adds a heading at the end (The
    consumption function); Up and Down move the selected item, so put the heading first. Text… adds a paragraph:
    Consumption returns to its long-run ratio to output. Double-click the Diagnostics item to give it a caption:

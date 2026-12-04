@@ -38,6 +38,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize
 
+from .._lineage import records_forecast
 from .._api import api, call_migration, renamed_arguments
 from ..errors import SpecificationError
 from ..output import Table, bounds_text
@@ -156,6 +157,7 @@ class FittedModel:
                      notes=[n for n in notes if n])
 
     @api()
+    @records_forecast
     def forecast(self, span: tuple[Any, Any], scenario: Any = None, data: Any = None, tunes: Any = None,
                  draws: int | None = None, seed: int | None = 0, occbin: bool | None = None, tune_sd: Any = None,
                  regimes: Any = None) -> Any:

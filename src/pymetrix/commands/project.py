@@ -201,26 +201,29 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
 
         manifest["cache"] = {"package_version": __version__, "steps": {str(i): f"results/{i}.pkl" for i in cache},
                              "fingerprint": code_fingerprint([hashlib.sha256(b).hexdigest() for _, b in sorted(cache.items())])}
-    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        z.writestr("manifest.json", json.dumps(manifest, indent=2))
-        z.writestr("commands.json", json.dumps(commands, indent=2))
-        z.writestr("session.py", session.script())
-        for name, ds in roots.items():
-            buffer = io.BytesIO()
-            write_parquet(ds, buffer)
-            z.writestr(f"data/{name}.parquet", buffer.getvalue())
-        for i, blob in cache.items():
-            z.writestr(f"results/{i}.pkl", blob)
-        for p, blob in opened.items():
-            z.writestr(manifest["opened"][p], blob)
-        for p, text in sources.items():
-            z.writestr(manifest["sources"][p]["file"], text.encode("utf-8"))
-        for i, folder in enumerate(session.courses):
-            for file in _course_files(Path(folder)):
-                z.write(file, f"course/{i}/{file.relative_to(folder).as_posix()}")
-        for key, files in attachments.items():
-            for name, blob in files.items():
-                z.writestr(f"attachments/{key}/{name}", blob)
+    from .._atomic import replacing
+
+    with replacing(path) as written:  # the whole archive first: a failed save leaves the previous copy as it was
+        with zipfile.ZipFile(written, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("manifest.json", json.dumps(manifest, indent=2))
+            z.writestr("commands.json", json.dumps(commands, indent=2))
+            z.writestr("session.py", session.script())
+            for name, ds in roots.items():
+                buffer = io.BytesIO()
+                write_parquet(ds, buffer)
+                z.writestr(f"data/{name}.parquet", buffer.getvalue())
+            for i, blob in cache.items():
+                z.writestr(f"results/{i}.pkl", blob)
+            for p, blob in opened.items():
+                z.writestr(manifest["opened"][p], blob)
+            for p, text in sources.items():
+                z.writestr(manifest["sources"][p]["file"], text.encode("utf-8"))
+            for i, folder in enumerate(session.courses):
+                for file in _course_files(Path(folder)):
+                    z.write(file, f"course/{i}/{file.relative_to(folder).as_posix()}")
+            for key, files in attachments.items():
+                for name, blob in files.items():
+                    z.writestr(f"attachments/{key}/{name}", blob)
     if not as_copy:
         session.path = path
         session.dirty = False

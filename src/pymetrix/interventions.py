@@ -41,6 +41,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from ._lineage import records_forecast
 from ._api import api, complement, renamed_arguments, renamed_call
 from .adapters import require
 from .errors import SpecificationError
@@ -522,6 +523,7 @@ class FittedTransferFunction(BackendResult):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, horizon: int | None = None) -> Any:
         """Forecasts after the sample with standard errors and a (``coverage``) interval; the interventions' effects
         carry on as they unwind (``effect`` column), and ``counterfactual`` is the forecast without them."""

@@ -19,6 +19,8 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from ._lineage import SHOCKS_AND_PARAMETERS, SHOCKS_ONLY, records_forecast
+from ._lineage import intervals as _intervals
 from ._api import api, call_migration, complement, renamed_arguments, renamed_call
 from ._capture import (
     _sample_fields,
@@ -1078,6 +1080,7 @@ class FittedVAR:
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:
         """Dynamic forecasts from the period before ``span``; intervals reflect shock uncertainty only."""
         alpha = complement(coverage)
@@ -1109,11 +1112,13 @@ class FittedVAR:
             cols[f"{v}_se"] = se[:, j]
             cols[f"{v}_lower"] = out[:, j] - z * se[:, j]
             cols[f"{v}_upper"] = out[:, j] + z * se[:, j]
-        meta = DatasetMeta(title=f"VAR({p}) forecast", description="Intervals reflect shock uncertainty only, not parameter uncertainty.")
+        meta = DatasetMeta(title=f"VAR({p}) forecast", description="Intervals reflect shock uncertainty only, not parameter uncertainty.",
+                           extra=_intervals(alpha, SHOCKS_ONLY))
         return Dataset(pd.DataFrame(cols, index=periods), data.axes, meta=meta)
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def conditional_forecast(self, data: Dataset, span: tuple[Any, Any], conditions: Mapping[str, Any], coverage: float = 0.95,
                              draws: int | None = None, seed: int = 0, shocks: Sequence[str] | None = None,
                              shock_conditions: Mapping[str, Any] | None = None, bootstrap: Any = None) -> Dataset:
@@ -1181,7 +1186,7 @@ class FittedVAR:
                 cols[f"{v}_upper"] = mean[:, j] + z * se[:, j]
             meta = DatasetMeta(title=title, description=(
                 f"Given {how} (Waggoner-Zha: the most likely shocks that meet them). Intervals reflect the shocks the "
-                "conditions leave free, not parameter uncertainty."), extra=info)
+                "conditions leave free, not parameter uncertainty."), extra={**info, **_intervals(alpha, SHOCKS_ONLY)})
             return Dataset(pd.DataFrame(cols, index=periods), data.axes, meta=meta)
         impact = self.impact() if structural else np.linalg.cholesky(e.sigma)
         rng = make_rng(seed)
@@ -1190,7 +1195,8 @@ class FittedVAR:
         paths = vc.draw_paths(prepared, rng)[0].reshape(n, H, K)
         return self._summarised(data, periods, paths, alpha, DatasetMeta(title=title, description=(
             f"Given {how}: mean and {1 - alpha:.0%} interval of {n} simulated paths (ranges by Gibbs sampling from the "
-            "truncated normal). Intervals reflect the shocks, not parameter uncertainty."), extra=info))
+            "truncated normal). Intervals reflect the shocks, not parameter uncertainty."), extra={**info, **_intervals(alpha, SHOCKS_ONLY)}),
+            pinned=vc.pinned(conds, H, K))
 
     def _bootstrapped_conditional(self, data: Dataset, periods: pd.PeriodIndex, D: Any, history: Any, conds: Any, structural: bool,
                                   names: Sequence[str], shocks: Sequence[str] | None, alpha: float, seed: int, bootstrap: Any,
@@ -1235,15 +1241,26 @@ class FittedVAR:
         return self._summarised(data, periods, paths, alpha, DatasetMeta(title=title, description=(
             f"Given {how} (draw by draw): mean and {1 - alpha:.0%} interval of {len(got)} paths, one under each of "
             f"{report.succeeded} bootstrap draws of the VAR ({report.procedure}), so the intervals include parameter "
-            "uncertainty."), extra=info))
+            "uncertainty."), extra={**info, **_intervals(alpha, SHOCKS_AND_PARAMETERS)}), pinned=vc.pinned(conds, H, K))
 
-    def _summarised(self, data: Dataset, periods: pd.PeriodIndex, paths: np.ndarray, alpha: float, meta: Any) -> Dataset:
-        """Simulated paths (draws, periods, variables) as forecast columns: mean, sd, median and the 1 - alpha interval."""
+    def _summarised(self, data: Dataset, periods: pd.PeriodIndex, paths: np.ndarray, alpha: float, meta: Any,
+                    pinned: np.ndarray | None = None) -> Dataset:
+        """Simulated paths (draws, periods, variables) as forecast columns: mean, sd, median and the 1 - alpha interval.
+
+        ``pinned`` (periods, variables) marks the values exact conditions fix: they have no uncertainty, so their sd
+        is zero, from any number of paths. Elsewhere one path cannot measure the uncertainty (its sd would be
+        undefined), so a single path is refused unless exact conditions fix every value."""
         from .data import Dataset
 
+        pinned = np.zeros(paths.shape[1:], bool) if pinned is None else np.asarray(pinned, bool)
+        if len(paths) < 2 and not pinned.all():
+            raise SpecificationError(f"{len(paths)} draw cannot measure the forecast's uncertainty: use at least 2 draws "
+                                     "(hundreds for intervals worth reading), or fix every value with exact conditions")
         cols: dict[str, np.ndarray] = {}
         lo, hi = np.quantile(paths, [alpha / 2, 1 - alpha / 2], axis=0)
-        mean, sd, median = paths.mean(axis=0), paths.std(axis=0, ddof=1), np.median(paths, axis=0)
+        mean, median = paths.mean(axis=0), np.median(paths, axis=0)
+        sd = paths.std(axis=0, ddof=1) if len(paths) > 1 else np.zeros(paths.shape[1:])
+        sd[pinned] = 0.0  # known exactly: what rounding leaves (about 1e-13) is not uncertainty
         for j, v in enumerate(self.variables):
             cols[v] = mean[:, j]
             cols[f"{v}_se"] = sd[:, j]
