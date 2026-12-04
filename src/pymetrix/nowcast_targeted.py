@@ -128,10 +128,12 @@ def _quarterly(low: Dataset, high: Dataset, variable: str, candidates: Sequence[
     if missing:
         raise SpecificationError(f"no indicator {', '.join(missing)} in the monthly data")
     freq = low.frame.index.freqstr
-    m = high.frame[list(candidates)].astype(float)
+    from .nowcast import active_frame
+
+    m = active_frame(high, candidates).astype(float)  # each dataset's active sample, as if trimmed to it
     quarter = pd.PeriodIndex(m.index).asfreq(freq)
     means = m.groupby(quarter).mean().where(m.groupby(quarter).count() == 3)  # complete quarters only
-    y = low.frame[variable].astype(float)
+    y = active_frame(low, [variable])[variable].astype(float)
     parts = {variable: y, **{f"{variable}[-{k}]": y.shift(k) for k in range(1, lags + 1)}}
     frame = pd.concat([pd.DataFrame(parts), means], axis=1).dropna()
     if len(frame) < lags + 5:

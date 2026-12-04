@@ -15,6 +15,12 @@ def _names(text: str) -> list[str]:
     return [s.strip() for s in text.split(",") if s.strip()]
 
 
+def _span(start: str, end: str) -> tuple[str | None, str | None] | None:
+    """An explicit estimation span from the Estimation start and end fields; None (the data's active sample) when both are empty."""
+    start, end = (start or "").strip(), (end or "").strip()
+    return (start or None, end or None) if start or end else None
+
+
 def _datasets(session: Session, *names: str) -> list[str]:
     return [f"no dataset named {n!r}" for n in names if n and n not in session.objects]
 
@@ -87,6 +93,9 @@ class FitBridge(Command):
     Masked periods (under Advanced) leave those quarters out of the estimation sample, e.g. 2020-03 to 2021-06 for
     the pandemic (a quarter is masked when any of its months is): ranges and single periods separated by semicolons.
     Their values are still used as lags.
+
+    The estimation sample is the quarterly data's active sample, the same as trimming the data to it, as for other
+    estimators; Estimation start and Estimation end replace it. The result's provenance records the periods used.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("midas",)
@@ -96,6 +105,10 @@ class FitBridge(Command):
     high: Annotated[str, Widget("object", source="Dataset", help="the dataset with the monthly indicators; they may end in different months (a ragged edge)")] = "data"
     how: Annotated[Literal["mean", "sum", "last"], Widget("choice", help="how three months make a quarter: mean for rates and indices, sum for flows, last for stocks")] = "mean"
     fill_lags: Annotated[int, Widget("number", min=1, max=12, advanced=True, help="lags of the autoregressions that forecast each indicator's missing months to complete the quarter")] = 2
+    start: Annotated[str, Widget("period", group="Sample",
+                                 help="first quarter of the estimation sample (empty = from the quarterly data's active sample)")] = ""
+    end: Annotated[str, Widget("period", group="Sample",
+                               help="last quarter of the estimation sample (empty = to the end of the quarterly data's active sample)")] = ""
     name: str = "bridge"
     mask: Annotated[str, Widget("text", advanced=True, help="periods left out of the estimation sample, e.g. 2020-03 to 2021-06; "
                                                             "ranges and periods separated by semicolons; empty = none")] = ""
@@ -114,8 +127,9 @@ class FitBridge(Command):
         from ..calls import make_call
         from ..codec import Ref
 
+        span = _span(self.start, self.end)  # written only when set: older steps replay unchanged
         return make_call("pymetrix:bridge.fit", self._spec(), output=self.name, recorded_by=self.command_id,
-                         low=Ref(self.low), high=Ref(self.high))
+                         low=Ref(self.low), high=Ref(self.high), **({"span": span} if span else {}))
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)

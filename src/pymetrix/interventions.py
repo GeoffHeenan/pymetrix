@@ -209,7 +209,7 @@ class TransferFunction:
     inputs: Annotated[tuple[Any, ...], Widget("text", help='interventions or input series, e.g. step("2011Q1"); Transfer(..., den=1) for a decay')] = ()
     order: Annotated[tuple[int, int, int], Widget("text", help="(p, d, q) of the disturbance")] = (1, 0, 0)
     seasonal_order: Annotated[tuple[int, int, int], Widget("text", help="(P, D, Q) of the disturbance")] = (0, 0, 0)
-    period: Annotated[int, Widget("spin", help="the season length s; 0 = from the frequency (4 or 12)")] = 0
+    period: Annotated[int, Widget("number", help="the season length s; 0 = from the frequency (4 or 12)")] = 0
     trend: Annotated[Literal["auto", "n", "c", "t", "ct"], Widget("choice", help="auto: a constant without differencing, none with it")] = "auto"
 
     def __post_init__(self) -> None:

@@ -409,13 +409,13 @@ class _Editor:
                 self.widget.setDecimals(4)
             if self.optional:  # one step below the range reads as what leaving it empty means, and gives None
                 low = low - step
-                self.widget.setSpecialValueText(_empty_means(spec.help) or "automatic")
+                self.widget.setSpecialValueText(spec.empty or _empty_means(spec.help) or "automatic")
             self.widget.setRange(low, high)
             self.widget.setSingleStep(step)
-            zero = _zero_means(spec.help)
-            if zero and low <= 0 <= high and not self.optional:
+            zero = spec.empty or _zero_means(spec.help)
+            if zero and low == 0 and not self.optional:  # the special text reads at the minimum, which must be 0
                 self.widget.setSpecialValueText(zero)  # "automatic", not a bare 0
-            self.widget.setValue(low if self.optional and default is None else (default or 0))
+            self.widget.setValue(low if self.optional and default is None else _spin_number(default, number))
         elif spec.kind == "period":
             role = "start" if spec.name.endswith("start") else "end" if spec.name.endswith("end") else None
             self.widget = _period_spin(Qt)("" if default is None else str(default), role)
@@ -641,7 +641,8 @@ class _Editor:
         elif spec.kind == "number" and spec.scientific:
             w.setText(repr(value) if value is not None else "")
         elif spec.kind == "number":
-            w.setValue(w.minimum() if getattr(self, "optional", False) and value is None else (value or 0))
+            number = int if isinstance(w, self.Qt.QSpinBox) else float
+            w.setValue(w.minimum() if getattr(self, "optional", False) and value is None else _spin_number(value, number))
         elif spec.kind == "period":
             w.lineEdit().setText("" if value is None else str(value))
         else:
@@ -1762,6 +1763,20 @@ def short_placeholder(help_text: str, most: int = 40) -> str:
     if len(first) <= most:
         return first
     return first[:most].rsplit(" ", 1)[0].rstrip(",:;") + "…"
+
+
+def _spin_number(value: Any, number: type) -> Any:
+    """What a spin box shows for a saved value: the number, also from the text ('12') older forms saved for some
+    whole-number fields; 0 for nothing or for text that is not a number (the step's validation names the problem)."""
+    if isinstance(value, str):
+        try:
+            value = float(value.strip())
+        except ValueError:
+            return number(0)
+    try:
+        return number(value or 0)
+    except (TypeError, ValueError, OverflowError):
+        return number(0)
 
 
 def _empty_means(help_text: str) -> str:

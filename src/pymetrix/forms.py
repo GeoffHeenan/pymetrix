@@ -58,7 +58,8 @@ class Widget:
     step: float | None = None
     advanced: bool = False
     exclude: tuple[str, ...] = ()  # "options": settings the main form sets itself, left out of the sub-form
-    empty: str = ""  # "object": what leaving it empty means (offered as a blank choice), e.g. "the file's own data"
+    empty: str = ""  # "object": what leaving it empty means (offered as a blank choice), e.g. "the file's own data";
+    # "number": how its automatic value reads in the spin box (None for ``int | None``, else 0), e.g. "Automatic"
 
 
 def advanced(**kw: Any) -> Widget:
@@ -240,9 +241,12 @@ def build(entry: Any, options: str = "", **main: Any) -> Any:
     return entry.build(**kw)
 
 
+KIND_ALIASES = {"spin": "number"}  # kinds once written that no frontend builds: a "spin" field became a text box returning '0'
+
+
 def _kind(widget: Widget | None, base: Any, choices: tuple | None) -> str:
     if widget is not None and widget.kind:
-        return widget.kind
+        return KIND_ALIASES.get(widget.kind, widget.kind)
     if choices:
         return "choice"
     if base is bool:
@@ -302,6 +306,31 @@ def form_spec(cls: type) -> list[FieldSpec]:
             )
         )
     return specs
+
+
+def whole_number(value: Any, automatic: Any = 0, field: str = "") -> Any:
+    """A whole-number setting as forms and saved steps may hold it: ``12`` or ``"12"`` -> 12, an empty or None value ->
+    ``automatic`` (what leaving the field automatic means). Older forms built some whole-number fields as text boxes,
+    so projects saved by them hold ``'0'`` or ``'12'``; those are read as the numbers. Anything else raises
+    ``SpecificationError`` naming ``field``."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return automatic
+    if isinstance(value, bool):
+        raise SpecificationError(f"{field or 'the value'} is a whole number, not {value!r}")
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            number = float(text)
+        except ValueError:
+            raise SpecificationError(f"{field or 'the value'} is a whole number, not {value!r}") from None
+    else:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise SpecificationError(f"{field or 'the value'} is a whole number, not {value!r}") from None
+    if not number.is_integer():
+        raise SpecificationError(f"{field or 'the value'} is a whole number, not {value!r}")
+    return int(number)
 
 
 # --- what a form needs before it can run (validation only: kept apart from labels and choices) -----------------------

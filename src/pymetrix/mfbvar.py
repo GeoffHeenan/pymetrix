@@ -78,7 +78,9 @@ def _panel(spec: MixedFrequencyBVAR, low: Dataset | None, high: Dataset, through
     missing = [n for n in monthly if n not in high.names] + [n for n in quarterly if low is None or n not in low.names]
     if missing:
         raise MixedFrequencyBVARError(f"{', '.join(missing)} not in the data (monthly series in the monthly data, quarterly in the quarterly)")
-    m = high.frame[monthly].astype(float)
+    from .nowcast import active_frame
+
+    m = active_frame(high, monthly).astype(float)  # each dataset's active sample, as if trimmed to it
     mindex = pd.PeriodIndex(m.index)
     if mindex.freqstr != "M":
         raise MixedFrequencyBVARError(f"the monthly data are by {mindex.freqstr}, not by month")
@@ -89,7 +91,7 @@ def _panel(spec: MixedFrequencyBVAR, low: Dataset | None, high: Dataset, through
     last = max(m[c].last_valid_index() for c in monthly)
     q = None
     if quarterly:
-        q = low.frame[quarterly].astype(float)
+        q = active_frame(low, quarterly).astype(float)
         qindex = pd.PeriodIndex(q.index)
         if qindex.freqstr[0] != "Q":
             raise MixedFrequencyBVARError(f"the quarterly data are by {qindex.freqstr}, not by quarter")
@@ -226,9 +228,11 @@ def _draw_states(panel: _Panel, B: np.ndarray, Sigma: np.ndarray, p: int, m0: np
 def _initial(panel: _Panel, quarterly: Sequence[str], low: Dataset | None, monthly_count: int) -> np.ndarray:
     """A first completed panel: each monthly series' missing months carried forward (back), each quarterly variable's
     months its quarter's figure (the last one after it)."""
+    from .nowcast import active_frame
+
     Z = pd.DataFrame(panel.values).ffill().bfill().to_numpy(copy=True)
     for j, name in enumerate(quarterly):
-        series = low.frame[name].astype(float).ffill().bfill()
+        series = active_frame(low, [name])[name].astype(float).ffill().bfill()  # the figures the sampler is given, no later ones
         quarter = panel.index.asfreq("Q")
         Z[:, monthly_count + j] = series.reindex(quarter).ffill().bfill().to_numpy()
     return Z
@@ -271,7 +275,7 @@ class MixedFrequencyBVAR:
     @api("pymetrix:mixed_frequency_bvar.fit")
     def fit(self, low: Dataset | None, high: Dataset, through: Any = None) -> FittedMixedFrequencyBVAR:
         """Gibbs sampling on the quarterly data ``low`` and the monthly data ``high``, the months through the quarter of
-        the latest month (or ``through``, a quarter)."""
+        the latest month (or ``through``, a quarter); each dataset over its active sample, the same as trimming it."""
         from .bvar import _choose
         from .progress import report
 

@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
-from .registry import Command, Widget, command
+from ..forms import whole_number
+from .registry import Command, Widget, command, migration
 
 if TYPE_CHECKING:
     from .session import Session
@@ -80,6 +81,7 @@ class GeneralToSpecific(_Selection):
         ("Diagnostics", "the diagnostic tests on the GUM and on the final model"),
     )
     topics: ClassVar[tuple[str, ...]] = _TOPICS
+    schema_version: ClassVar[int] = 2  # 2: max_paths automatic is None, as the API's default (was 0)
 
     fit: Annotated[str, Widget("object", source="FittedEquation", help="the general unrestricted model (GUM), fitted by least squares")]
     data: Annotated[str, Widget("object", source="Dataset", help="the data the GUM was fitted to")] = "data"
@@ -89,11 +91,24 @@ class GeneralToSpecific(_Selection):
     diag_pval: Annotated[float, Widget("number", min=0.0001, max=0.5, help="the level of the diagnostic checks")] = 0.025
     keep: Annotated[str, Widget("text", help="terms never deleted, separated by commas (const: the constant)")] = "const"
     ic: Annotated[Literal["bic", "aic", "hq"], Widget("choice", help="the criterion that chooses among the terminal models")] = "bic"
-    max_paths: Annotated[int, Widget("spin", min=0, max=1000, advanced=True, help="most search paths; 0 = one for each insignificant term")] = 0
+    max_paths: Annotated[int | None, Widget("number", min=1, max=1000, advanced=True, empty="Automatic (one per insignificant term)",
+                                            help="most search paths; Automatic: one for each insignificant term of the GUM, "
+                                                 "as the Python default (max_paths=None) does")] = None
     name: str = "selection"
+
+    def __post_init__(self) -> None:
+        # Older forms saved this field as text, and wrote 0 for automatic: the API has no 0 paths (max_paths is at least
+        # 1), so a saved 0 or '0' can only have meant automatic, and is read as None; '12' is read as 12.
+        try:
+            paths = whole_number(self.max_paths, None)
+        except SpecificationError:
+            return  # left for validate to report
+        object.__setattr__(self, "max_paths", None if paths == 0 else paths)
 
     def validate(self, session: Session) -> list[str]:
         problems = _gum_problems(session, self.fit, self.data)
+        if self.max_paths is not None and (not isinstance(self.max_paths, int) or isinstance(self.max_paths, bool) or self.max_paths < 1):
+            problems.append(f"most search paths is Automatic or a whole number of 1 or more, not {self.max_paths!r}")
         try:
             from ..gets import _diagnostic_names
 
@@ -107,11 +122,20 @@ class GeneralToSpecific(_Selection):
         from ..codec import Ref
 
         extra: dict[str, Any] = {}
-        if self.max_paths:
-            extra["max_paths"] = int(self.max_paths)
+        if self.max_paths is not None:  # written only when limited: Automatic is the API's default, None
+            extra["max_paths"] = whole_number(self.max_paths, None, "most search paths")
         return make_call("pymetrix:gets", output=self.name, recorded_by=self.command_id, model=Ref(self.fit), data=Ref(self.data),
                          t_pval=float(self.t_pval), diagnostics=_list(self.diagnostics), diag_pval=float(self.diag_pval),
                          keep=_list(self.keep), ic=self.ic, **extra)
+
+
+@migration("pymetrix:general_to_specific", 1)
+def _gets_automatic_paths(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2: automatic max_paths became None
+    # schema 1's default and automatic value was 0 (left out of saved steps); the API takes no 0 paths, so 0 or '0' can
+    # only have meant automatic
+    paths = fields.get("max_paths", 0)
+    fields["max_paths"] = None if paths in (0, "0", "", None) else paths
+    return fields
 
 
 @command(menu="Estimate/Indicator saturation (outliers and breaks)...")
@@ -151,13 +175,21 @@ class SaturateIndicators(_Selection):
     iis: Annotated[bool, Widget("checkbox", help="impulse indicators: an outlier in one period")] = True
     sis: Annotated[bool, Widget("checkbox", help="step indicators: a shift in the level from a date on")] = False
     t_pval: Annotated[float, Widget("number", min=0.00001, max=0.2, help="target size: the share of indicators kept by chance; about 1/T")] = 0.001
-    blocks: Annotated[int, Widget("spin", min=1, max=20, help="blocks of indicators searched in turn (2: split-half)")] = 2
+    blocks: Annotated[int, Widget("number", min=1, max=20, help="blocks of indicators searched in turn (2: split-half)")] = 2
     name: str = "saturation"
+
+    def __post_init__(self) -> None:
+        try:  # older forms saved this field as text ('2'): the number
+            object.__setattr__(self, "blocks", whole_number(self.blocks, 2))
+        except SpecificationError:
+            pass  # left for validate to report
 
     def validate(self, session: Session) -> list[str]:
         problems = _gum_problems(session, self.fit, self.data)
         if not (self.iis or self.sis):
             problems.append("tick impulse indicators, step indicators or both")
+        if not isinstance(self.blocks, int) or isinstance(self.blocks, bool) or self.blocks < 1:
+            problems.append(f"blocks is a whole number of 1 or more, not {self.blocks!r}")
         return problems
 
     def to_call(self) -> Any:
