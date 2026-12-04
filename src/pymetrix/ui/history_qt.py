@@ -19,6 +19,8 @@ from ..commands.session import SCRIPT_HEADER, _plugin_imports
 from . import theme
 
 SOURCES = {"immediate": "Immediate", "editor": "Code window", "script": "Script"}
+CODE = 2  # the Code column
+SHARES = {1: 0.3, 3: 0.2}  # From and Made: at most these shares of the panel's width, the rest Code's
 
 
 def describe(record: CommandRecord) -> str:
@@ -59,9 +61,14 @@ class HistoryPanel(QtWidgets.QTreeWidget):
                  rerun: Callable[[list[CommandRecord]], None], open_dialog: Callable[[CommandRecord], None]) -> None:
         super().__init__()
         self.send_immediate, self.send_editor, self.rerun, self.open_dialog = send_immediate, send_editor, rerun, open_dialog
+        self.records: list[CommandRecord] = []
+        self._fitting = False
         self.setHeaderLabels(["#", "From", "Code", "Made", "Time"])
         self.header().setStretchLastSection(False)
-        self.header().setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.Stretch)  # Code gets the spare width
+        # Code last, after From and Made, and as wide as its longest line (the panel scrolls sideways to it), or the
+        # panel's spare width: with Code stretched between From and Made, a 270-pixel panel showed "data = D…"
+        self.header().moveSection(self.header().visualIndex(CODE), self.header().count() - 1)
+        self.header().sectionResized.connect(self._section_resized)
         self.number_shown = False  # # and Time hidden at first: in a 270-pixel panel they left Code three letters ("dat…");
         for col in (0, 4):  # the header's menu shows them, and each row's tooltip has its time
             self.setColumnHidden(col, True)
@@ -80,7 +87,6 @@ class HistoryPanel(QtWidgets.QTreeWidget):
         copy.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
         copy.triggered.connect(self.copy)
         self.addAction(copy)
-        self.records: list[CommandRecord] = []
 
     def show_session(self, session: Session) -> None:
         self.clear()
@@ -138,16 +144,47 @@ class HistoryPanel(QtWidgets.QTreeWidget):
             self.addTopLevelItem(empty)
             empty.setFirstColumnSpanned(True)  # the whole row, not the narrow Code column
         self.setColumnHidden(0, not self.number_shown and bool(self.records))  # the empty line spans from column 0
-        for col in (0, 1, 3, 4):
-            self.resizeColumnToContents(col)
+        self.fit_columns()
         if self.records:
             self.scrollToBottom()
+
+    def fit_columns(self) -> None:
+        """# and Time as wide as their entries; From and Made too, but at most a share of the panel each
+        (``SHARES``); Code, last, as wide as its longest line or the rest of the panel, whichever is wider."""
+        self._fitting = True
+        try:
+            room = max(self.viewport().width(), 1)
+            for col in (0, 1, 3, 4):
+                self.resizeColumnToContents(col)
+                if col in SHARES and self.records:
+                    self.setColumnWidth(col, min(self.columnWidth(col), max(48, round(SHARES[col] * room))))
+            self._fill_code()
+        finally:
+            self._fitting = False
+
+    def _fill_code(self) -> None:
+        others = sum(self.columnWidth(c) for c in (0, 1, 3, 4) if not self.isColumnHidden(c))
+        self.setColumnWidth(CODE, max(self.sizeHintForColumn(CODE) if self.records else 40,
+                                      self.viewport().width() - others))
+
+    def _section_resized(self, col: int, _old: int, _new: int) -> None:
+        """Another column made wider or narrower by hand: Code still fills the rest of the panel."""
+        if not self._fitting and col != CODE:
+            self._fitting = True
+            try:
+                self._fill_code()
+            finally:
+                self._fitting = False
+
+    def resizeEvent(self, event: QtGui.QResizeEvent) -> None:  # noqa: N802 - Qt's name
+        super().resizeEvent(event)
+        self.fit_columns()
 
     def _show_column(self, col: int, on: bool) -> None:
         if col == 0:
             self.number_shown = on
         self.setColumnHidden(col, not on)
-        self.resizeColumnToContents(col)
+        self.fit_columns()
 
     def _columns_menu(self, pos: QtCore.QPoint) -> None:
         """The header's menu: show or hide each column but Code."""

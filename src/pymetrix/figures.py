@@ -43,6 +43,37 @@ __all__ = ["SIZES", "QQ", "Band", "Bars", "Contour", "Ecdf", "Estimates", "Fan",
 PALETTE = OKABE_ITO  # the colours results give their layers; a theme maps them to its own palette
 
 
+def _described_name(name: str, *sources: Any) -> tuple[str, str]:
+    """A series' name as a chart shows it, and its units: "Log of GDP (ly)" and "log of currency units" where the
+    first of ``sources`` (datasets, or mappings of name to a ``Variable`` or to {"label", "units"}) that describes it
+    has a label, else the name alone with the units given ("" when none). The code stays, in brackets."""
+    for source in sources:
+        variables = getattr(source, "variables", source)
+        found = variables.get(name) if isinstance(variables, Mapping) else None
+        if found is None:
+            continue
+        label = found.get("label", "") if isinstance(found, Mapping) else getattr(found, "label", "")
+        units = found.get("units", "") if isinstance(found, Mapping) else getattr(found, "units", "")
+        label, units = str(label or "").strip(), str(units or "").strip()
+        if label or units:
+            return (f"{label} ({name})" if label and label != name else name), units
+    return name, ""
+
+
+def _series_title(name: str, *sources: Any) -> str:
+    """A panel's title for one series: its label, its name in brackets and its units ("Log of GDP (ly), log of
+    currency units"), as ``_described_name`` finds them; the name alone where nothing describes it."""
+    shown, units = _described_name(name, *sources)
+    return f"{shown}, {units}" if units else shown
+
+
+def _forecast_start(first: Any, last: Any = None) -> tuple[Rule, str]:
+    """What marks where a forecast starts, after the history: a dashed vertical line at its first period (a layer
+    for each panel), and the figure's footnote that says so, with the last period of data."""
+    after = f", after data to {last}" if last is not None else ""
+    return Rule(str(first), style="--", color="#555555", vertical=True), f"Dashed line: the forecast starts in {first}{after}."
+
+
 @dataclass(frozen=True, eq=False)
 class Line:
     y: pd.Series
@@ -3216,13 +3247,17 @@ def forecast_figure(forecast: Dataset, data: Dataset | None = None, history: int
         variables = [(c, f"{c}_lower", f"{c}_upper", None, c) for c in frame.columns if f"{c}_lower" in frame.columns]
     if not variables:
         raise SpecificationError("no forecast columns with intervals in this dataset")
+    last = None
     for mean, lo, hi, actual, title in variables:
+        if mean != "forecast":  # "Log of GDP (ly), ..." in its units, where the data (or the forecast) describe it
+            title = _series_title(mean, *(x for x in (data, forecast) if x is not None))
         centre, lower, upper = frame[mean], frame[lo], frame[hi]
         past = None
         if data is not None and mean != "forecast" and mean in data.names:
             past = data[mean]
             past = past[past.index < frame.index[0]].dropna().iloc[-history:]
         if past is not None and len(past):  # the forecast and its interval start where the history ends
+            last = past.index[-1] if last is None else max(last, past.index[-1])
             joint = pd.Series([float(past.iloc[-1])], index=past.index[-1:])
             centre, lower, upper = (pd.concat([joint, x]) for x in (centre, lower, upper))
         layers: list[Any] = [Band(lower, upper, "interval")]
@@ -3233,7 +3268,11 @@ def forecast_figure(forecast: Dataset, data: Dataset | None = None, history: int
         layers.append(Line(centre, "forecast", color=PALETTE[0]))
         # one legend, above the first panel, clear of the data and the dates: it is the same in every panel
         panels.append(Panel(tuple(layers), title=title, legend=not panels, legend_loc="above"))
-    return Figure(tuple(panels), columns=2 if len(panels) > 3 else 1)
+    footnote = ""
+    if last is not None and isinstance(frame.index, pd.PeriodIndex):  # after the history: where the forecast starts
+        start, footnote = _forecast_start(frame.index[0], last)
+        panels = [replace(p, layers=(*p.layers, start)) for p in panels]
+    return Figure(tuple(panels), columns=2 if len(panels) > 3 else 1, footnote=footnote)
 
 
 def responses_figure(irf: Any, responses: Sequence[str] | None = None, shocks: Sequence[str] | None = None) -> Figure:

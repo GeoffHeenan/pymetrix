@@ -20,7 +20,7 @@ def round_():
 def test_the_forecast_rounds_fan_starts_at_the_last_actual(round_):
     rnd = round_["forecast_round"]
     fig = rnd.plot()
-    for panel in fig.panels:
+    for panel, variable in zip(fig.panels, rnd.variables, strict=True):  # titled "Log of GDP (ly), ...": by order
         fan = next(layer for layer in panel.layers if isinstance(layer, Fan))
         actual = next(layer for layer in panel.layers if isinstance(layer, Line) and layer.label == "actual")
         last = actual.y.index[-1]
@@ -28,7 +28,7 @@ def test_the_forecast_rounds_fan_starts_at_the_last_actual(round_):
         assert fan.center.iloc[0] == pytest.approx(actual.y.iloc[-1])  # joined: no gap between history and forecast
         for lo, hi in zip(fan.lower, fan.upper):  # the bands open from the known last value
             assert lo.iloc[0] == pytest.approx(hi.iloc[0]) == pytest.approx(actual.y.iloc[-1])
-        assert np.allclose(fan.center.iloc[1:].to_numpy(), rnd.paths[panel.title].to_numpy())  # the forecast unchanged
+        assert np.allclose(fan.center.iloc[1:].to_numpy(), rnd.paths[variable].to_numpy())  # the forecast unchanged
     assert [p.legend for p in fig.panels] == [True, False, False] and fig.panels[0].legend_loc == "above"
 
 

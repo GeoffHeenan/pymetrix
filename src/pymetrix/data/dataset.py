@@ -8,6 +8,7 @@ multi-dimensional data are all Datasets; ``kind`` says which.
 from __future__ import annotations
 
 import itertools
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
@@ -55,9 +56,23 @@ def _formula_described(variable: Variable, expr: str, variables: Mapping[str, Va
 
     fields = formula_metadata(expr, variables)
     if not fields:
-        return variable
+        return _log_described(variable, expr, variables)
     extra = {**variable.extra, **fields.pop("extra", {})}
     return replace(variable, **fields, extra=extra)
+
+
+_LOG_OF = re.compile(r"\s*log\(\s*([A-Za-z_]\w*)\s*\)\s*")
+
+
+def _log_described(variable: Variable, expr: str, variables: Mapping[str, Variable]) -> Variable:
+    """``variable`` labelled from the series it is the log of, when its formula is ``log(x)`` and x has a label: "Log
+    of GDP", in "log of" x's units (a chart then names it, as "Log of GDP (ly)"); unchanged for any other formula, or
+    where it has a label of its own."""
+    found = _LOG_OF.fullmatch(expr)
+    source = variables.get(found.group(1)) if found else None
+    if source is None or not source.label or variable.label:
+        return variable
+    return replace(variable, label=f"Log of {source.label}", units=f"log of {source.units}" if source.units else "")
 
 
 def _latest_vintage(variables: Mapping[str, Variable], inputs: Any) -> Any:

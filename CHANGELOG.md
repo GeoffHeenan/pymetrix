@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### App and dialogs
+
+- **One obvious first path on the Start window.** **Open forecast demo** (the forecast round demo, `forecast_round`)
+  comes first, set apart, with **Open the walkthrough** beside it (the How do I page Run a forecast round, which can
+  be followed step by step); Load example data…, Load a data file…, Open a project… and Help contents follow as the
+  other ways in, and the demo list stays below. While the session is empty the Immediate panel starts lower (at most
+  100 pixels) and the empty History panel takes a third of the left column, so the Start window has the room; with
+  the first step both go back to their usual sizes (unless you have arranged the panels yourself). From the desktop
+  QA review.
+- **Forecast charts name each series and mark the forecast start.** A forecast round's fan chart, a stochastic
+  simulation's fan chart and a forecast's chart with its history title each panel by the series' label, with its name
+  in brackets and its units, where the data describe the series ("Log of GDP (ly), log of currency units"); a dashed
+  line marks the first forecast period in each panel, and the footnote says so, with the last period of data ("Dashed
+  line: the forecast starts in 2025Q1, after data to 2024Q4."). Copy plotting code draws the same. A series made by
+  `log(x)` (Generate series, `with_series`, `derive`) is now labelled from x, "Log of GDP" in "log of currency
+  units", so the demo's `ly`, `lc` and `li` are described; a round keeps its variables' labels
+  (`ForecastRound.labels`, saved by a `ForecastStore`). From the desktop QA review.
+- **An imported Dynare model's Commands view says its commands were read, not run.** Its title is "Commands in the
+  file: read, not run", with a note that PyMetrix reads Dynare's commands (steady, stoch_simul...) without running
+  them and how to solve the model, as the import dialog says. From the desktop QA review.
+- **The History panel's Code column shows the recorded Python.** Code is now the last column, after From and Made,
+  and as wide as its longest line (the panel scrolls sideways to it) or the rest of the panel; From and Made take at
+  most 30% and 20% of the panel. In a 270-pixel panel it showed eight characters ("data = D…"). From the
+  desktop QA review.
+
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 
 The main additions, each detailed in its section below:
