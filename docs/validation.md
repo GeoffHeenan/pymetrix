@@ -326,7 +326,7 @@ can be fetched from NIST.
 | Markov switching | statsmodels (wrapped); recovery of simulated regimes | 1e-6 (log likelihood) |
 | Unrestricted MIDAS | statsmodels OLS | default |
 | Bridge equations | OLS on quarterly means by hand; the nowcast step by step (AR fill, average, equation) | 1e-10 |
-| Mixed-frequency dynamic factor model | statsmodels `DynamicFactorMQ` called directly; nowcast from its smoothed prediction | 1e-8 |
+| Mixed-frequency dynamic factor model | statsmodels `DynamicFactorMQ` called directly (with `em_initialization=False`, as pymetrix calls it); nowcast from its smoothed prediction | 1e-8 |
 | News decomposition | identity: impacts plus revisions equal the change in the nowcast | 1e-10 |
 | Nowcast densities (`tests/test_nowcast_uncertainty.py`) | factor model: the variance against `DynamicFactorMQ`'s own `get_prediction(...).var_pred_mean` (fitted directly), the interval against its `conf_int`; bridge with no month filled: statsmodels OLS `get_prediction` (`se_obs`) on the quarterly means; bridge with months filled: the 90% interval's coverage of 20,000 outcomes drawn from the true process (0.87 to 0.93), and the standard error against their spread; U-MIDAS: OLS `get_prediction` on the lag design; log score, CRPS and PIT against the normal formulas | 1e-10; 1e-10; 0.03 (coverage), 8%; 1e-10; 1e-12 |
 | Factor blocks and the full sample | `DynamicFactorMQ` called directly with the same blocks (parameters, log likelihood, nowcast and its variance), and on the uncut data with a series starting five years late (the default cut against the data from that year) | 1e-8 |

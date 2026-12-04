@@ -123,7 +123,7 @@ def test_the_dynamic_factor_model_is_statsmodels(growth):
     fit = DynamicFactor(monthly=names, quarterly=["gy"]).fit(quarterly, known)
     month = known.frame[names].loc["2000-02":]  # from the first month every series has data (growth rates start a month after the survey)
     direct = DynamicFactorMQ(month, endog_quarterly=quarterly.frame[["gy"]], factors=1, factor_orders=2,
-                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500)
+                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500, em_initialization=False)
     np.testing.assert_allclose(fit.result.params.to_numpy(), direct.params.to_numpy(), rtol=1e-8)
     assert fit.result.llf == pytest.approx(direct.llf) and fit.provenance.converged
     nowcast = fit.nowcast("gy")
@@ -152,7 +152,30 @@ def test_news_adds_up_to_the_revision(growth):
     assert april.provenance.method["parameters"].startswith(f"estimated on {february.provenance.sample[0]}")
     assert list(april.provenance.options["stages"]) == ["apply"]  # the fitted model applied, not a new fit
     assert february.provenance.backend["wraps"].endswith("DynamicFactorMQ")
-    assert february.provenance.options["stages"]["fit"] == {"disp": False, "maxiter": 500}
+    assert february.provenance.options["stages"]["fit"] == {"disp": False, "em_initialization": False, "maxiter": 500}
+
+
+def test_em_starts_each_step_from_the_stationary_state(growth):
+    """statsmodels' default EM initialisation takes the previous step's smoothed first state, whose variance is singular
+    (the series are observed without error): the first month's forecast variance was zero up to rounding, and whether
+    rounding left it a hair above zero (a log likelihood of +36 for one month, then a singular matrix in the next
+    M-step) depended on the processor's BLAS kernels. These data stopped EM with LinAlgError on some Windows runners."""
+    pytest.importorskip("statsmodels")
+    from pymetrix import DynamicFactor
+
+    quarterly, monthly = growth
+    q = quarterly.with_series(gc="400*dlog(c)").select(span=("2010Q1", "2024Q4"))
+    m = monthly.select(span=("2010-01", "2025-03"))
+    fit = DynamicFactor(monthly=["gr", "gemp"], quarterly=["gc"]).fit(q, m)
+    first = np.asarray(fit.result.filter_results.forecasts_error_cov)[:2, :2, 0]  # gr and gemp in January 2010
+    assert np.linalg.eigvalsh(first).min() > 0.1  # statsmodels' default: ~1e-17
+    assert fit.provenance.converged and not [w for w in fit.provenance.warnings if "decreased" in w]
+    assert fit.provenance.options["stages"]["fit"]["em_initialization"] is False
+    lls = np.asarray(fit.result.mle_retvals["llf"])
+    assert np.all(np.diff(lls) > -1e-6)  # EM's likelihood never falls
+    restored = DynamicFactor(monthly=["gr", "gemp"], quarterly=["gc"], max_iter=3,
+                             backend_options={"fit.em_initialization": True}).fit(q, m)
+    assert restored.provenance.options["stages"]["fit"]["em_initialization"] is True
 
 
 @pytest.mark.reference("PCA", ref="hand SVD", what="factors and loadings", tol="1e-10")

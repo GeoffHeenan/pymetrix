@@ -167,7 +167,11 @@ DYNAMIC_FACTOR_MQ = AdapterSpec(
      Option("mask", None, "periods pymetrix sets to missing in the data before the call"),
      Option("outliers", None, "outliers pymetrix sets to missing in the data before the call"),
      Option("outlier_method", None, "how pymetrix measures the distance of an outlier from the median")),
-    {"fit.disp": (False, "no optimiser output on the console")},
+    {"fit.disp": (False, "no optimiser output on the console"),
+     "fit.em_initialization": (False, "each EM step starts the Kalman filter from the model's stationary initial state; "
+                               "statsmodels' default, the previous step's smoothed first state, has a singular variance "
+                               "(the series are observed without measurement error), so the first month's forecast "
+                               "variance is zero and the estimates depended on rounding: on the processor and BLAS")},
     {"factors.smoothed": "factors", "params": "loadings", "llf": "stats['loglike']", "mle_retvals['iter']": "provenance.method['iterations']",
      "apply": "update (the same parameters on newer data)", "news": "news"},
     stages=("model", "fit", "apply"))

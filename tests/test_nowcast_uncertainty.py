@@ -44,7 +44,7 @@ def test_the_factor_models_variance_is_statsmodels(growth, dfm):
     quarterly, monthly = growth
     month = monthly.as_of("2025-02-15").frame[NAMES].loc["2000-02":]
     direct = DynamicFactorMQ(month, endog_quarterly=quarterly.frame[["gy"]], factors=1, factor_orders=2,
-                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500)
+                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500, em_initialization=False)
     pred = direct.get_prediction(end="2025-03", information_set="smoothed")
     variance = np.asarray(pred.var_pred_mean)[:, 4, 4]
     density = dfm.nowcast_density("gy")
@@ -217,7 +217,7 @@ def test_block_factors_are_statsmodels(growth):
     quarterly, monthly = _short(growth)
     fit = DynamicFactor(monthly=NAMES, quarterly=["gy"], factors=BLOCKS, max_iter=60).fit(quarterly, monthly)
     direct = DynamicFactorMQ(monthly.frame[NAMES].loc["2010-01":], endog_quarterly=quarterly.frame[["gy"]].loc["2010Q1":],
-                             factors=BLOCKS, factor_orders=2, idiosyncratic_ar1=True).fit(disp=False, maxiter=60)
+                             factors=BLOCKS, factor_orders=2, idiosyncratic_ar1=True).fit(disp=False, maxiter=60, em_initialization=False)
     np.testing.assert_allclose(fit.result.params.to_numpy(), direct.params.to_numpy(), rtol=1e-8)
     assert fit.result.llf == pytest.approx(direct.llf, rel=1e-10)
     assert list(fit.factors.columns) == ["Global", "Real", "Soft"] == list(direct.model.factor_names)
@@ -250,13 +250,13 @@ def test_the_full_sample_is_statsmodels_on_the_uncut_data(growth):
     late = Dataset.from_frame(frame)
     full = DynamicFactor(monthly=NAMES, quarterly=["gy"], max_iter=60, full_sample=True).fit(quarterly, late)
     direct = DynamicFactorMQ(frame[NAMES].loc["2010-01":], endog_quarterly=quarterly.frame[["gy"]].loc["2010Q1":],
-                             factors=1, factor_orders=2, idiosyncratic_ar1=True).fit(disp=False, maxiter=60)
+                             factors=1, factor_orders=2, idiosyncratic_ar1=True).fit(disp=False, maxiter=60, em_initialization=False)
     np.testing.assert_allclose(full.result.params.to_numpy(), direct.params.to_numpy(), rtol=1e-8)
     assert full.provenance.sample == ("2010-01", "2025-03") and full.provenance.spec["full_sample"] is True
     assert full.nowcast("gy").iloc[0] == pytest.approx(float(direct.get_prediction(end="2025-03").predicted_mean["gy"].iloc[-1]), rel=1e-8)
     cut = DynamicFactor(monthly=NAMES, quarterly=["gy"], max_iter=60).fit(quarterly, late)  # the default: from 2015
     direct_cut = DynamicFactorMQ(frame[NAMES].loc["2015-01":], endog_quarterly=quarterly.frame[["gy"]].loc["2015Q1":],
-                                 factors=1, factor_orders=2, idiosyncratic_ar1=True).fit(disp=False, maxiter=60)
+                                 factors=1, factor_orders=2, idiosyncratic_ar1=True).fit(disp=False, maxiter=60, em_initialization=False)
     np.testing.assert_allclose(cut.result.params.to_numpy(), direct_cut.params.to_numpy(), rtol=1e-8)
     assert cut.provenance.sample[0] == "2015-01" and "full_sample" not in cut.provenance.spec
     assert "Full sample" in str(full.summary()) and "Full sample" not in str(cut.summary())

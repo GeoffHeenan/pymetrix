@@ -28,7 +28,7 @@ def _direct(spec, q, m, removed):
         (month if series in month.columns else quarter).loc[period, series] = np.nan
     quarter = quarter[quarter.index >= month.index[0].asfreq("Q")]
     return DynamicFactorMQ(month, endog_quarterly=quarter, factors=spec.factors, factor_orders=spec.factor_order,
-                           idiosyncratic_ar1=True).fit(disp=False, maxiter=spec.max_iter)
+                           idiosyncratic_ar1=True).fit(disp=False, maxiter=spec.max_iter, em_initialization=False)
 
 
 def test_a_masked_range_equals_the_values_set_to_missing(data):

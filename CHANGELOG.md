@@ -20,6 +20,16 @@
   and the year-ago slack, from the rows before: with a quarter missing, 2024Q3's inertial prescription used
   2024Q1's rate (1.45% instead of none; 3.15% with 2024Q2's 3%). A prescription that needs a missing period is now
   blank; the rules with no lag are unchanged.
+- **Dynamic factor models no longer depend on the processor.** statsmodels' EM re-estimated the Kalman filter's
+  initial state at each step from the previous step's smoothed first month, whose variance is singular when the
+  series are observed without measurement error (`idiosyncratic_ar1`, the default). The first month's forecast
+  variance was then zero up to rounding, and the rounding decided the fit: on the component-bridge test's data
+  (`gr`, `gemp` and `gc`, 2010 to 2025) EM ran 157 steps with one BLAS kernel and stopped after 2 or 3 with
+  others, at a log likelihood inflated by +36 from that one month (2025Q1's nowcast 4.59, 4.87 or 5.05), and
+  stopped with "Singular matrix" on some Windows runners. `DynamicFactor` now starts each EM step from the model's
+  stationary initial state (statsmodels' `em_initialization=False`), the same on every processor and the one
+  `update` uses: there 4.48 on all of them. Other estimates move slightly (the example four-indicator models'
+  nowcasts by 0.005 to 0.02 points). `backend_options={"fit.em_initialization": True}` restores the old start.
 
 ### Forecast evaluation
 

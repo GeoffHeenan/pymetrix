@@ -689,6 +689,13 @@ class DynamicFactor:
     the first month any of them has data, and EM treats the months before a series starts as missing: what a panel
     of series with very different start dates needs.
 
+    Each EM step starts the Kalman filter from the model's stationary initial state (statsmodels'
+    ``em_initialization=False``). statsmodels' default re-estimates the initial state too, from the previous step's
+    smoothed first month, whose variance is singular when the series are observed without measurement error
+    (``idiosyncratic_ar1``): the first month's forecast variance is then zero up to rounding, and on some processors
+    the estimates went astray or EM stopped with a singular matrix. ``backend_options={"fit.em_initialization": True}``
+    restores it.
+
     ``mask`` sets chosen periods to missing for estimation, so EM and the Kalman filter treat them as not observed:
     ``{"2020-03": "2021-06"}`` (a range, for every series), a list of periods, or a dict from series to either
     (``{"gip": {"2020-03": "2020-12"}}``); a quarter is masked when any of its months is. ``outliers``: values more
