@@ -18,7 +18,7 @@ body:
     id: reproduce
     attributes:
       label: How to see it
-      description: Steps, or the smallest script that shows it (File → Export script… gives the app's steps), with example
+      description: Steps, or the smallest script that shows it (File → Export → Script… gives the app's steps), with example
         or public data; the error message and its traceback, or a screenshot.
     validations:
       required: true

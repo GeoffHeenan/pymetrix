@@ -925,7 +925,7 @@ NumPy, pandas and SciPy are in the session namespace as `np`, `pd` and `sp`; scr
 - **`pymetrix.report.Report(title, author, date, provenance=True)`:** an ordered list of blocks. `heading(text, level)`; `text()` (blank lines separate paragraphs); `add(obj, caption, sections)`. A Table, Figure or DataFrame goes in as it is. Any result goes through the same view sections as its window: by default its summary and graph, `sections=[...]` by tab title, or `"all"`.
 - **Excel (openpyxl):** a Contents sheet with title, author and date, the headings and text, and internal hyperlinks to one sheet per table or figure. Numbers are stored as numbers with formats; figures are PNG images. **Word (python-docx, new `report` extra; also in `dev`):** title, headings, numbered table and figure captions, tables with notes, pictures 6 inches wide, document properties. **HTML:** self-contained, with figures embedded.
 - **Provenance appendix:** for every result added, the method, sample, observations, data vintages (release dates) and pymetrix version. Provenance is made visible in deliverables.
-- **UI:** File → Export report… (objects in order, path, title, author; all sections and the appendix under Advanced). Help topic `reports`.
+- **UI:** File → Export → Report… (objects in order, path, title, author; all sections and the appendix under Advanced). Help topic `reports`.
 - **Testing note:** python-docx is not installed globally. The Word tests ran in a repo-local `.venv` (git-ignored, with system site packages plus python-docx), and CI installs it through `dev`.
 - **Not yet:** PowerPoint (python-pptx), report templates or house styles, and editable Excel charts (native chart objects rather than images).
 

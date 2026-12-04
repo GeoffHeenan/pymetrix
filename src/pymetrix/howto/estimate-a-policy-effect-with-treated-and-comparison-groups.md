@@ -47,7 +47,7 @@ the trends before adoption, the standard errors and the rows each estimate used.
 6. Data → Sample → Set active sample…, with Data: data and End: 2014. Then Estimate → Treatment effects →
    Difference-in-differences… again, with Outcome: y, Treatment: d and Save as: dd_2014: 2.15 (standard error
    0.19) from 750 observations, 2000 to 2014.
-7. File → Export report…, with Results: dd, cs, dd_2014, Write to: did.html and Report title: Policy effect. Its
+7. File → Export → Report…, with Results: dd, cs, dd_2014, Write to: did.html and Report title: Policy effect. Its
    appendix, Where the numbers come from, gives each result's method, sample and observations: 2000 to 2019 and
    1000 for dd, 2000 to 2014 and 750 for dd_2014.
 

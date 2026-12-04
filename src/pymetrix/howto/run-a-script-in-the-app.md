@@ -41,7 +41,7 @@ script stays an ordinary Python file, which runs the same way outside the app.
 4. Open `ecm` from Objects and carry on with the dialogs: Next ▸ → Test…, say, or Test → Run test… with Object to
    test: ecm.
 5. View → Script shows the session as one script: the code as run, and the dialogs' steps after it as code.
-   File → New script from session opens it in a Code window; File → Export script… saves it.
+   File → New script from session opens it in a Code window; File → Export → Script… saves it.
 6. Save (Ctrl+S while the Code window has the focus) writes the script back to `consumption.py`.
 
 ## In code

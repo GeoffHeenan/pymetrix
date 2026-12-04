@@ -44,7 +44,7 @@ body:
     id: reproduce
     attributes:
       label: How to see it (if it is a problem)
-      description: Steps, or the generated script (File → Export script…), an error message or a screenshot.
+      description: Steps, or the generated script (File → Export → Script…), an error message or a screenshot.
   - type: input
     id: version
     attributes:

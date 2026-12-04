@@ -190,7 +190,7 @@ file = "report-dialog"
 dialog = "ExportReport"
 place = "app"
 alt = "The Export report dialog with Use the report outline ticked, writing consumption.html with the title Consumption and the author Forecasting team."
-caption = "File → Export report… on the outline (step 4)."
+caption = "File → Export → Report… on the outline (step 4)."
 
 [[app]]
 page = "make-a-report"

@@ -32,7 +32,7 @@ runs without the app; a colleague can open the project, or run the script.
 5. To share it, send the file. When a colleague opens it, the app shows the typed code first and asks: Run the code
    and trust this project, or Open without running the code (the dialogs' steps run either way; the typed code is
    kept, marked not run).
-6. File → Export script…, and name it `consumption.py`: the session as a Python script, the same text as View →
+6. File → Export → Script…, and name it `consumption.py`: the session as a Python script, the same text as View →
    Script. It runs with `python consumption.py`, without the app.
 
 ## In code

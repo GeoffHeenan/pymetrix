@@ -135,7 +135,7 @@ case for a new one here first. Status: **exists**, **partial** (exists but incom
 | compare | `compare(...)`, `ForecastStore.compare`, `Backtest.compare`, side-by-side tables | exists |
 | record | `CommandRecord`, `Session.script()` | exists |
 | replay | `load_project`, `Session.recompute` | exists |
-| export | `Report.save`, File → Export script, table and figure export | exists |
+| export | `Report.save`, File → Export → Script, table and figure export | exists |
 | explain | help pages, the defaults page, algebraic notation | exists |
 | package | forecast packets, replication packages | planned |
 | suggest, preview, approve, apply, audit, redact | the AI layer; *approve* exists for typed code in projects (trust) | planned |

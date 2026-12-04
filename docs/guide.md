@@ -1568,7 +1568,7 @@ rep.save("forecast.docx")                     # or .xlsx, .html, .md
 An appendix lists where each number came from: data vintages, sample, method and
 pymetrix version. Word needs python-docx (`pip install pymetrix[report]`). Markdown writes its
 figures as PNG files in a folder beside it.
-**File → Export report…** in the app.
+**File → Export → Report…** in the app.
 
 ### Templates, themes and chart options
 
@@ -5503,7 +5503,7 @@ Task page: [Run a script in the app](../src/pymetrix/howto/run-a-script-in-the-a
   the posterior, the zero-lower-bound episode), as the status bar says. In code:
   `pymetrix.demo("forecast_round")`. The window title names the demo; **File →
   Reload demo project** opens it again as it first was, after trying things in
-  it; its steps are in Script, and **File → Export script…** saves them as a
+  it; its steps are in Script, and **File → Export → Script…** saves them as a
   Python file. Each demo's script is tested in a fresh Python process with no
   display: it reproduces the session's results and loads no Qt or plotting
   library.
@@ -5632,9 +5632,9 @@ theirs = load_result("consumption.pymxr")
 theirs.summary(); theirs.to_frame("Coefficients"); theirs.provenance
 ```
 
-A dataset is kept with the project; to hand it on as a spreadsheet, **File → Export data…** (or **Export data…**
+A dataset is kept with the project; to hand it on as a spreadsheet, **File → Export → Data…** (or **Export data…**
 on its right-click menu in Objects) writes it to an Excel, CSV or Parquet file, by the extension chosen
-(`data.write("data.xlsx")` in code). **File → Save chart…** saves the chart of the active window as PNG, SVG or PDF,
+(`data.write("data.xlsx")` in code). **File → Export → Chart…** saves the chart of the active window as PNG, SVG or PDF,
 as the chart's own **Save…** button and its right-click **Save chart…** do. Find anything finds both by "export
 data", "excel", "export chart" or "png".
 

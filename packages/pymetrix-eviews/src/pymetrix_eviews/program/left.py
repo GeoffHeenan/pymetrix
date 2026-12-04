@@ -31,7 +31,7 @@ _DISPLAY = ("display only", "the Results area; print(...) in a script")
 _SETTINGS = ("a program setting or display", "none needed")
 _EXTERNAL = ("runs an external program", "none")
 PHASE4_COMMANDS = {
-    "graph": _GRAPHS, "table": _TABLES, "spool": ("output collections", "Report, File → Export report"),
+    "graph": _GRAPHS, "table": _TABLES, "spool": ("output collections", "Report, File → Export → Report"),
     "freeze": ("a view becomes an object in EViews; in pymetrix, results already are objects", "the result itself, by name"),
     "show": _DISPLAY, "print": _DISPLAY, "output": _DISPLAY, "close": _DISPLAY, "logmode": _SETTINGS, "tic": _SETTINGS,
     "toc": _SETTINGS, "statusline": _SETTINGS, "setmaxerrs": _SETTINGS, "pon": _SETTINGS, "poff": _SETTINGS, "cd": _SETTINGS,

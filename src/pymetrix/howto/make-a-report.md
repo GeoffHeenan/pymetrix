@@ -29,10 +29,10 @@ from. Writing the report is a recorded step, so the script writes it again.
    consumption function); Up and Down move the selected item, so put the heading first. Text… adds a paragraph:
    Consumption returns to its long-run ratio to output. Double-click the Diagnostics item to give it a caption:
    Tests of the residuals.
-4. Export… opens File → Export report… on the outline, with Use the report outline ticked. Write to:
+4. Export… opens File → Export → Report… on the outline, with Use the report outline ticked. Write to:
    consumption.html, Report title: Consumption and Author: Forecasting team. Provenance appendix (under Advanced
    settings) is ticked: the appendix lists the data, samples and methods behind each result.
-5. Without the outline, File → Export report… takes Results (each with its summary and graph, or the views a
+5. Without the outline, File → Export → Report… takes Results (each with its summary and graph, or the views a
    template names under Views: estimation_summary, forecast_round, technical_appendix) and writes them in the order
    listed.
 

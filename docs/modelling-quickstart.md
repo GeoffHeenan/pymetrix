@@ -128,7 +128,7 @@ anticipated paths; `PerfectForesight(terminal="growth")` ends them on a balanced
 
 `pymetrix-gui --demo nk_estimation` (or **File → Open demo project…**) opens sections 3 and 4 as a project, built one dialog at a time;
 `pymetrix-gui --demo policy_and_nonlinear` opens section 5. **History** lists the steps, **Script** shows them as
-code like the above, and **File → Export script…** saves it. The script runs in plain Python, with no display:
+code like the above, and **File → Export → Script…** saves it. The script runs in plain Python, with no display:
 
 ```python
 from pymetrix import demo

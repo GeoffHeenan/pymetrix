@@ -20,10 +20,10 @@ A forecasting team's quarter, in the app or in the [lab notebook](03_forecast_ro
 5. **Track record**: backtest the VAR from 2015Q1 to 2022Q4, four quarters ahead (**Forecast → Backtest**),
    then a Bayesian VAR (tick **Bayesian** in **Estimate → VARs and local projections → VAR**). Which forecasts output better, and is the
    difference significant?
-6. **Report**: **File → Export report** with the round, the revisions and the backtest, as Word, Excel,
+6. **Report**: **File → Export → Report** with the round, the revisions and the backtest, as Word, Excel,
    HTML or Markdown; choose the `forecast_round` template and the `policy` theme for the standard layout.
    Read the appendix: where did each number come from?
-7. **Save** the project, close it, open it again and check the round is unchanged. **File → Export script**
+7. **Save** the project, close it, open it again and check the round is unchanged. **File → Export → Script**
    gives every step as Python.
 8. **Nowcast**: load `sample_monthly` (**File → Load example data**), add monthly growth rates with
    **Data → Calculate series (fixed values)**, and estimate **Estimate → Mixed frequency → Bridge equation** and **Estimate → Mixed frequency →

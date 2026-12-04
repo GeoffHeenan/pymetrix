@@ -27,7 +27,7 @@ EMPTY_STATES = {
     "problems": "No problems: every result is up to date, and no step failed or warned.",
     "report": "No report items yet: use <b>Add to report</b> under a figure or a table, or in a result window.",
     "script": "No steps yet: everything done in the dialogs and the Immediate window appears here as Python, and replays "
-              "without the app (File → Export script…).",
+              "without the app (File → Export → Script…).",
     "model_problems": "No problems: the model's text checks out (errors and warnings are listed here, at their line).",
 }
 

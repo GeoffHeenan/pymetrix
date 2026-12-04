@@ -40,5 +40,5 @@ The worked solution is in the [example notebook](01_consumption.ipynb).
 Press **F1** in the Estimate dialog. Its help page lists this lecture under **Course
 material**, beside the pages on least squares and the OLS method, with links to the papers
 behind them. **Help → Help contents** searches every page and every note. Once you have
-estimated something, **File → Export script** shows the same steps as Python, which is the
+estimated something, **File → Export → Script** shows the same steps as Python, which is the
 code in the example notebook.
