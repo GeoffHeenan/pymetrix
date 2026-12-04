@@ -4,6 +4,23 @@
 
 ### Changed results
 
+- **Diebold-Mariano and the other forecast-evaluation tests count lags in calendar periods.** With a gap in the
+  targets two backtests share, `Backtest.compare` took the forecasts either side of it as adjacent: at horizon 3,
+  with 15 common quarterly targets out of 21, the HLN statistic was 8.758536. The loss differential's
+  autocovariances now use only the pairs of targets 1 to h - 1 calendar periods apart, as the HAC covariances of
+  the estimators already do, and n (in the mean and the Harvey-Leybourne-Newbold correction) is the 15 forecasts
+  there are: 6.708254 (df 14), the QA hand reference. `diebold_mariano` does the same for errors given as series
+  indexed by period (arrays are still taken as consecutive). Mincer-Zarnowitz (`efficiency`), Clark-West,
+  encompassing and Giacomini-White follow the same rule; Giacomini-White's conditional instrument is the
+  differential h calendar periods before each target, and a target without one is left out. A note ("lags in
+  calendar periods") says when a gap was bridged. Consecutive targets give the same numbers as before.
+- **A loss differential with no variance is no longer reported as equal accuracy.** Squared errors of 4 against 1
+  at all 12 origins gave a Diebold-Mariano statistic of 0 and p-value 1. A differential that is the same non-zero
+  value at every target now gives +-infinity (the sign of the mean difference) with p-value 0 and a note that the
+  estimated variance is zero and no reference distribution applies; the mean loss differential is in `details`.
+  Identical losses give NaN with p-value 1 and the note "the forecasts' losses are identical". Clark-West and
+  Giacomini-White (whose variance matrix was then singular) do the same; Clark-West returned 0 before.
+
 - **World Bank years published without a value are kept, as missing values.** `worldbank://` dropped every year the
   World Bank lists with a null value, so a country with 2022 = 55 and 2023 = null came back with one year, not two,
   and nothing said a period was gone. The published years are now all kept, the null ones missing: panels from the
@@ -472,6 +489,19 @@
 
 ### Fixed
 
+- **Backtests scored against different outturns are no longer mixed.** `Backtest.compare`, `encompasses`, `spa` and
+  `combine_forecasts` paired the losses of backtests whose actuals differed (one against the first release, one
+  against the latest data): with first-target actuals of 1 and 7 the comparison returned -14.5449517, and the
+  combination took the first member's actual. They now check that the members' actuals agree on every common target
+  (and that recorded outturn conventions match) and refuse otherwise, naming the first period and both values. A new
+  `outturn=` argument (a dataset, a series by period, or a mapping of variable to series) gives the common outturn:
+  every member's actuals, errors, losses and (for normal densities and probabilities) density scores are recomputed
+  on it with the new `Backtest.with_outturn`, and the result records it (`details["outturn"]`, or the combination's
+  provenance). Compare backtests... and Combine forecasts... have an Outturn dataset field.
+- **Forecast-evaluation horizons are validated.** With five forecasts, `diebold_mariano` at horizon 0 or 7 returned
+  finite statistics (t 1.262284, p 0.275427; t 0.325920, p 0.760823). The horizon must now be a whole number from 1
+  to n - 1 (n the forecasts matched), and the error names both; the same check applies to Mincer-Zarnowitz,
+  Clark-West, Giacomini-White and encompassing.
 - **An ALFRED vintage in the address is the dataset's vintage.** `Dataset.read("fred://GDP?vintage=2024-08-15")`
   asked FRED for that vintage and stamped it on the series, but the dataset recorded the latest data; with the
   address's 2024-08-15 and `vintage="2024-09-15"`, the series used one date and the dataset advertised the other. The

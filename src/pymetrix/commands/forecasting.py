@@ -469,6 +469,16 @@ def _backtests(session: Session, text: str, least: int = 2) -> list[str]:
     return problems + ([f"name at least {least} backtests, separated by commas"] if len(names) < least else [])
 
 
+def _outturn_problems(session: Session, name: str) -> list[str]:
+    from ..data import Dataset
+
+    if not name:
+        return []
+    if name not in session.objects:
+        return [f"outturn: no object named {name!r}"]
+    return [] if isinstance(session.objects[name], Dataset) else [f"outturn: {name} is not a dataset"]
+
+
 @command(menu="Forecast/Combine forecasts...")
 @dataclass(frozen=True)
 class CombineForecasts(Command):
@@ -476,6 +486,9 @@ class CombineForecasts(Command):
 
     Equal weights (the simple average, hard to beat), weights in proportion to 1 / MSE, or regression weights that
     sum to one. Weights are estimated in real time: at each origin only from the outcomes known by then.
+
+    The backtests must score each target against the same outturn; if they were scored against different releases,
+    choose an Outturn dataset to rescore every member against it before combining.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
@@ -484,16 +497,19 @@ class CombineForecasts(Command):
     method: Annotated[Literal["equal", "inverse_mse", "regression"], Widget("choice", help="equal (robust, hard to beat), inverse MSE, or regression weights (can be negative; noisy if few outcomes)")] = "equal"
     min_history: Annotated[int, Widget("number", min=1, max=200, advanced=True, help="equal weights until this many outcomes are known")] = 4
     name: str = "combination"
+    outturn: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="each backtest's own outturns (they must agree)",
+                                   help="a dataset of the outturns to score every member against, when the backtests were scored against different releases")] = ""
 
     def validate(self, session: Session) -> list[str]:
-        return _backtests(session, self.backtests)
+        return _backtests(session, self.backtests) + _outturn_problems(session, self.outturn)
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
         return make_call("pymetrix:combine_forecasts", output=self.name, recorded_by=self.command_id,
-                         backtests={n: Ref(n) for n in _names(self.backtests)}, method=self.method, min_history=self.min_history)
+                         backtests={n: Ref(n) for n in _names(self.backtests)}, method=self.method, min_history=self.min_history,
+                         **({"outturn": Ref(self.outturn)} if self.outturn else {}))
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
@@ -517,7 +533,12 @@ class CompareBacktests(Command):
     favours the first. It treats the forecasts as given, which suits comparing forecasts, not population models; for
     nested models it is undersized, which is what Clark-West corrects. Long-horizon forecasts overlap, so their
     losses are serially correlated; the tests allow for this, but with few origins they have little power, and failing
-    to reject is not evidence that the forecasts are equally good.
+    to reject is not evidence that the forecasts are equally good. Lags count calendar periods, so a gap in the common
+    targets is not taken as adjacency.
+
+    Both backtests must score each target against the same outturn. If one was scored against the first release and
+    the other against the latest data, the comparison is refused, naming the first period that differs; choose an
+    Outturn dataset to score both against it.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
@@ -532,15 +553,18 @@ class CompareBacktests(Command):
     tau: Annotated[float, _TAU] = 0.5
     linex_a: Annotated[float, _LINEX] = 1.0
     name: str = "comparison"
+    outturn: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="each backtest's own outturns (they must agree)",
+                                   help="a dataset of the outturns to score both backtests against, when they were scored against different releases")] = ""
 
     def validate(self, session: Session) -> list[str]:
-        return _backtests(session, f"{self.first}, {self.second}") + ([] if self.variable else ["name the variable to compare"])
+        return (_backtests(session, f"{self.first}, {self.second}") + ([] if self.variable else ["name the variable to compare"])
+                + _outturn_problems(session, self.outturn))
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
-        record = {"output": self.name, "recorded_by": self.command_id}
+        record = {"output": self.name, "recorded_by": self.command_id, **({"outturn": Ref(self.outturn)} if self.outturn else {})}
         if self.test == "encompassing":
             return make_call("pymetrix:backtest.encompasses", Ref(self.first), other=Ref(self.second), variable=self.variable,
                              horizon=self.horizon, **record)

@@ -921,6 +921,111 @@ _DENSITY_BASIS = {"normal": "normal densities, from the forecasts' standard erro
                   "pool": "the linear pool (weighted mixture) of the members' normal densities"}
 
 
+def _outturn_series(outturn: Any, variable: str) -> pd.Series:
+    """The outturns of ``variable`` from what the caller gave in ``outturn=``: a dataset (its series, or an expression
+    of its series), a mapping of variable to series, or one series (for a backtest of one variable), by period."""
+    from .data import Dataset
+
+    if isinstance(outturn, Dataset):
+        if variable in outturn.names:
+            values = outturn.frame[variable]
+        else:
+            try:
+                values = outturn.eval(variable)
+            except Exception as exc:  # not a series or expression of the dataset's
+                raise SpecificationError(f"the outturn dataset has no series {variable!r}") from exc
+    elif isinstance(outturn, Mapping) and not isinstance(outturn, pd.Series):
+        if variable not in outturn:
+            raise SpecificationError(f"the outturns given have no series for {variable!r}; they have {', '.join(map(str, outturn))}")
+        values = outturn[variable]
+    elif isinstance(outturn, pd.Series):
+        values = outturn
+    else:
+        raise SpecificationError("give the common outturn as a dataset, a series by period, or a mapping of variable to series")
+    values = pd.Series(values).astype(float)
+    if not isinstance(values.index, pd.PeriodIndex):
+        try:
+            values = values.set_axis(pd.PeriodIndex([pd.Period(str(i)) for i in values.index]))
+        except (ValueError, TypeError) as exc:
+            raise SpecificationError("the outturns must be indexed by period (2020Q1, 2020-03, ...)") from exc
+    return values[~values.index.duplicated(keep="last")]
+
+
+def _outturn_text(outturn: Any) -> str:
+    """How the common outturn was chosen, for the result's record."""
+    from .data import Dataset
+
+    if isinstance(outturn, Dataset):
+        vintage = dict(outturn.meta.vintage or {})
+        policy = vintage.get("policy") or vintage.get("as_of") or vintage.get("as of")
+        return "given (outturn=): a dataset" + (f", {policy}" if policy else "")
+    if isinstance(outturn, pd.Series) and outturn.name is not None:
+        return f"given (outturn=): the series {outturn.name}"
+    return "given (outturn=)"
+
+
+def _outturn_convention(bt: Backtest) -> str | None:
+    """The outturn convention a backtest records (a nowcast backtest's first release, a common outturn given), if any."""
+    spec = getattr(bt.provenance, "spec", None) or {}
+    value = spec.get("outturn") if isinstance(spec, Mapping) else None
+    return None if value is None else str(value)
+
+
+def _check_common_outturns(members: Mapping[str, Backtest], variable: str | None = None, horizon: int | None = None) -> None:
+    """Refuse backtests that score the same target against different outturns (one against the first release, another
+    against the latest data, say): a comparison or a combination would mix them. Names the first conflicting
+    period and both values, and asks for a common outturn (``outturn=``)."""
+    names = list(members)
+    first = names[0]
+
+    def actuals(bt: Backtest) -> pd.Series:
+        e = bt.errors
+        if variable is not None:
+            e = e[e["variable"] == variable]
+        if horizon is not None:
+            e = e[e["horizon"] == int(horizon)]
+        e = e.dropna(subset=["actual"])
+        s = pd.Series(e["actual"].to_numpy(float), index=pd.MultiIndex.from_arrays([e["variable"], e["target"]]))
+        return s[~s.index.duplicated(keep="first")]
+
+    base = actuals(members[first])
+    for name in names[1:]:
+        other = actuals(members[name])
+        both = pd.concat([base.rename("a"), other.rename("b")], axis=1, join="inner")
+        if len(both):
+            try:
+                both = both.sort_index()  # the first conflict in calendar order
+            except TypeError:
+                pass
+            differ = ~np.isclose(both["a"].to_numpy(), both["b"].to_numpy(), rtol=1e-10, atol=1e-12)
+            if differ.any():
+                (var, period), row = both.index[differ][0], both[differ].iloc[0]
+                raise SpecificationError(
+                    f"{first} and {name} score {var} against different outturns: at {period} the actual is {row['a']:g} in "
+                    f"{first} and {row['b']:g} in {name} ({int(differ.sum())} of {len(both)} common targets differ). "
+                    "Comparing or pooling them would mix two releases: give the outturn to score both against (outturn=, "
+                    "a dataset or series), and each backtest's losses are recomputed on it")
+        a, b = _outturn_convention(members[first]), _outturn_convention(members[name])
+        if a is not None and b is not None and a != b:
+            raise SpecificationError(f"{first} is scored against {a} and {name} against {b}: give the outturn to score both "
+                                     "against (outturn=, a dataset or series)")
+
+
+def _pair(first: Backtest, second: Backtest) -> dict[str, Backtest]:
+    """Two backtests by name (their labels, told apart when they are the same), for ``_with_common_outturn``."""
+    a, b = first.label or "the first backtest", second.label or "the second backtest"
+    return {a: first, b: second} if a != b else {f"{a} (first)": first, f"{b} (second)": second}
+
+
+def _with_common_outturn(members: Mapping[str, Backtest], outturn: Any, variable: str | None = None,
+                         horizon: int | None = None) -> dict[str, Backtest]:
+    """The backtests rescored on ``outturn`` when given, else as they are once their outturns are checked to agree."""
+    if outturn is None:
+        _check_common_outturns(members, variable, horizon)
+        return dict(members)
+    return {name: bt.with_outturn(outturn) for name, bt in members.items()}
+
+
 @dataclass(frozen=True, eq=False)
 class Backtest:
     """Forecasts from each origin, with what happened: one row per origin, horizon and variable.
@@ -990,16 +1095,70 @@ class Backtest:
             out = e["crps"] if loss == "crps" else -e["log score"]
         return out.dropna().rename(self.label or "loss")
 
+    def with_outturn(self, outturn: Any) -> Backtest:
+        """These forecasts scored against ``outturn`` (a dataset, a series by period, or a mapping of variable to series):
+        each row's actual and error are recomputed, and its density scores where they can be (normal densities and
+        probabilities; those from draws or a pool are left blank). The provenance records the outturn as given.
+        Use it, or ``outturn=`` in ``compare`` and ``combine_forecasts``, to evaluate backtests scored against different
+        releases on one common outturn."""
+        e = self.errors.copy()
+        actual = np.full(len(e), np.nan)
+        for v in dict.fromkeys(e["variable"]):
+            rows = (e["variable"] == v).to_numpy()
+            values = _outturn_series(outturn, str(v))
+            targets = pd.PeriodIndex(e.loc[rows, "target"])
+            if values.index.freqstr != targets.freqstr:
+                raise SpecificationError(f"the outturns of {v} are by {values.index.freqstr}, the forecast targets by {targets.freqstr}")
+            actual[rows] = values.reindex(targets).to_numpy(float)
+        e["actual"] = actual
+        e["error"] = actual - e["forecast"].to_numpy(float)
+        if "density" in e.columns:
+            for i, r in enumerate(e.itertuples(index=False)):
+                kind = getattr(r, "density", "")
+                if kind == "probability":
+                    update = _probability_row(actual[i], float(r.forecast))
+                elif kind == "normal":
+                    update = _density_row(actual[i], float(r.forecast), float(r.sd), None)
+                elif kind:
+                    update = {"log score": np.nan, "crps": np.nan, "pit": np.nan}  # draws or a pool: not kept to rescore
+                else:
+                    continue
+                for k in ("log score", "crps", "pit"):
+                    e.iloc[i, e.columns.get_loc(k)] = update[k]
+        prov = self.provenance
+        text = _outturn_text(outturn)
+        if prov is not None and hasattr(prov, "spec"):
+            prov = replace(prov, spec={**dict(prov.spec or {}), "outturn": text})
+        else:
+            from .metadata import Provenance
+
+            prov = Provenance(data_vintages={}, spec={"outturn": text}, method={"type": "backtest rescored on a common outturn"},
+                              sample=None, nobs=int(np.isfinite(e["error"].to_numpy(float)).sum()), dropped=0)
+        return Backtest(e, self.label, prov, self.weights)
+
     @api()
     def compare(self, other: Backtest, variable: str, horizon: int, loss: str = "squared", test: str = "diebold-mariano",
-                tau: float = 0.5, a: float = 1.0) -> TestResult:
+                tau: float = 0.5, a: float = 1.0, outturn: Any = None) -> TestResult:
         """Test whether these forecasts and ``other``'s are equally accurate at one horizon, on the targets both forecast.
 
         ``test``: ``"diebold-mariano"`` (with the Harvey-Leybourne-Newbold correction; a negative statistic favours
         these forecasts), ``"giacomini-white"`` (conditional predictive ability), or ``"clark-west"`` when these
         forecasts come from a model that ``other``'s model nests (does the larger model forecast better?).
         ``loss`` (not for Clark-West, which uses squared errors): ``"squared"``, ``"absolute"``, ``"lin-lin"`` (``tau``),
-        ``"linex"`` (``a``), ``"crps"`` or ``"log score"``; the last two compare density forecasts. See ``losses``."""
+        ``"linex"`` (``a``), ``"crps"`` or ``"log score"``; the last two compare density forecasts. See ``losses``.
+
+        Lags count calendar periods: with a gap in the common targets, forecasts either side of it are not taken as
+        adjacent (the effective sample is the targets both forecast). The two backtests must score each target
+        against the same outturn: if one used the first release and the other the latest data, the comparison is
+        refused, naming the first period that differs, unless ``outturn`` (a dataset, or a series by period) gives
+        the common outturn, on which both backtests' losses are recomputed (``with_outturn``); ``details`` record it."""
+        pair = _with_common_outturn(_pair(self, other), outturn, variable, horizon)
+        first, second = pair.values()
+        record = {"outturn": _outturn_text(outturn)} if outturn is not None else {}
+        result = first._compare(second, variable, horizon, loss, test, tau, a)
+        return replace(result, details={**dict(result.details), **record}) if record else result
+
+    def _compare(self, other: Backtest, variable: str, horizon: int, loss: str, test: str, tau: float, a: float) -> TestResult:
         if test == "clark-west":
             from .stats.evaluation import clark_west
 
@@ -1018,31 +1177,43 @@ class Backtest:
             return giacomini_white(both["a"], both["b"], horizon)
         if test != "diebold-mariano":
             raise SpecificationError("test must be 'diebold-mariano', 'giacomini-white' or 'clark-west'")
-        return _dm_result((both["a"] - both["b"]).to_numpy(), horizon, loss)
+        from .estimation.covariance import calendar_positions
+
+        both = both.sort_index()
+        return _dm_result((both["a"] - both["b"]).to_numpy(), horizon, loss, positions=calendar_positions(both.index))
 
     @api()
-    def encompasses(self, other: Backtest, variable: str, horizon: int = 1) -> TestResult:
-        """Do these forecasts encompass ``other``'s (Harvey, Leybourne and Newbold), on the targets both forecast?"""
+    def encompasses(self, other: Backtest, variable: str, horizon: int = 1, outturn: Any = None) -> TestResult:
+        """Do these forecasts encompass ``other``'s (Harvey, Leybourne and Newbold), on the targets both forecast?
+        Both must score the targets against the same outturn, or ``outturn`` gives the common one (as ``compare``)."""
         from .stats.evaluation import encompassing
 
-        a, b = self._rows(variable, horizon), other._rows(variable, horizon)
+        pair = _with_common_outturn(_pair(self, other), outturn, variable, horizon)
+        first, second = pair.values()
+        a, b = first._rows(variable, horizon), second._rows(variable, horizon)
         both = pd.concat([a["actual"].rename("y"), a["forecast"].rename("f1"), b["forecast"].rename("f2")], axis=1, join="inner").dropna()
-        return encompassing(both["y"], both["f1"], both["f2"], horizon)
+        result = encompassing(both["y"], both["f1"], both["f2"], horizon)
+        return replace(result, details={**dict(result.details), "outturn": _outturn_text(outturn)}) if outturn is not None else result
 
     @renamed_arguments(reps="draws")
     @api(version=2)
     def spa(self, models: Mapping[str, Backtest], variable: str, horizon: int = 1, loss: str = "squared", tau: float = 0.5,
-            a: float = 1.0, draws: int = 1000, block: int | None = None, seed: int = 0) -> TestResult:
+            a: float = 1.0, draws: int = 1000, block: int | None = None, seed: int = 0, outturn: Any = None) -> TestResult:
         """Hansen's (2005) test for superior predictive ability, these forecasts the benchmark: does any of ``models``
         (backtests, by name) forecast ``variable`` at ``horizon`` with lower expected loss? Each backtest's ``losses``
         (``loss``, ``tau``, ``a`` as there) go to ``pymetrix.spa``, with its stationary bootstrap (``draws``, mean
-        ``block`` length, ``seed``). Needs the arch package."""
+        ``block`` length, ``seed``). Needs the arch package. All must score the targets against the same outturn, or
+        ``outturn`` gives the common one (as ``compare``)."""
         from .stats.evaluation import spa
 
         if not models:
             raise SpecificationError("give at least one backtest to compare with the benchmark")
-        return spa(self.losses(variable, horizon, loss, tau, a),
-                   {str(k): m.losses(variable, horizon, loss, tau, a) for k, m in dict(models).items()}, horizon, draws, block, seed)
+        named = {str(k): m for k, m in dict(models).items()}
+        bench = self.label or "the benchmark"
+        scored = _with_common_outturn({bench if bench not in named else "the benchmark": self, **named}, outturn, variable, horizon)
+        base = scored.pop(next(iter(scored)))
+        return spa(base.losses(variable, horizon, loss, tau, a),
+                   {k: m.losses(variable, horizon, loss, tau, a) for k, m in scored.items()}, horizon, draws, block, seed)
 
     def efficiency(self, variable: str, horizon: int = 1) -> TestResult:
         """Mincer-Zarnowitz test that the forecasts are efficient: outcome = a + b forecast, with a = 0 and b = 1."""
@@ -1426,7 +1597,18 @@ def diebold_mariano(e1: np.ndarray, e2: np.ndarray, horizon: int = 1, loss: str 
 
     The loss differential's variance allows for the MA(h-1) correlation of h-step errors; ``small_sample``
     applies the Harvey, Leybourne and Newbold (1997) correction and Student-t p-values. A negative statistic
-    means the first forecast is more accurate."""
+    means the first forecast is more accurate. ``horizon`` is a whole number from 1 to n - 1.
+
+    Errors given as series indexed by target period are matched on it, and the lags count calendar periods: with a
+    gap in the targets, forecasts either side of it are not taken as adjacent. Arrays are taken as consecutive.
+    A loss differential that is the same non-zero value at every target has no estimated variance: the statistic is
+    then +-infinity (the sign of the mean difference) with p-value 0, and a note says so; identical losses give NaN
+    and p-value 1."""
+    positions = None
+    if isinstance(e1, pd.Series) and isinstance(e2, pd.Series):
+        from .stats.evaluation import _dated
+
+        (e1, e2), positions = _dated(e1, e2)
     e1, e2 = np.asarray(e1, float), np.asarray(e2, float)
     if e1.shape != e2.shape or e1.ndim != 1:
         raise SpecificationError("give two error series of the same length")
@@ -1436,18 +1618,21 @@ def diebold_mariano(e1: np.ndarray, e2: np.ndarray, horizon: int = 1, loss: str 
         d = np.abs(e1) - np.abs(e2)
     else:
         raise SpecificationError("loss must be 'squared' or 'absolute'")
-    return _dm_result(d, horizon, loss, small_sample)
+    return _dm_result(d, horizon, loss, small_sample, positions)
 
 
-def _dm_result(d: np.ndarray, horizon: int, loss: str, small_sample: bool = True) -> TestResult:
-    """Diebold-Mariano on a loss differential (first less second): a negative statistic favours the first."""
+def _dm_result(d: np.ndarray, horizon: int, loss: str, small_sample: bool = True, positions: np.ndarray | None = None) -> TestResult:
+    """Diebold-Mariano on a loss differential (first less second): a negative statistic favours the first.
+    ``positions``: each target's calendar period (in order), for lags in calendar periods."""
     from .stats import TestResult
-    from .stats.evaluation import mean_differential_test
+    from .stats.evaluation import calendar_note, differential_notes
+    from .stats.evaluation import mean_differential_test as mean_test
 
-    stat, df, p = mean_differential_test(d, horizon, small_sample)
+    stat, df, p = mean_test(d, horizon, small_sample, positions)
     return TestResult("Diebold-Mariano" + (" (HLN)" if small_sample else ""), "the two forecasts are equally accurate",
                       stat, df, p, "t" if small_sample else "normal",
-                      details={"mean loss differential": float(np.mean(d)), "observations": len(d), "horizon": int(horizon), "loss": loss})
+                      details={"mean loss differential": float(np.mean(d)), "observations": len(d), "horizon": int(horizon), "loss": loss,
+                               **calendar_note(positions), **differential_notes(d)})
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1459,7 +1644,7 @@ _COMBINATIONS = ("equal", "inverse_mse", "regression")
 
 @api("pymetrix:combine_forecasts")
 def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], method: str = "equal", min_history: int = 4,
-                      label: str = "") -> Backtest:
+                      label: str = "", outturn: Any = None) -> Backtest:
     """Combine the forecasts of several backtests into one, and evaluate it as a backtest of its own.
 
     ``method``: ``"equal"`` (the simple average, hard to beat in practice), ``"inverse_mse"`` (weights in
@@ -1471,7 +1656,12 @@ def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], me
 
     Where every member has a predictive standard deviation and no weight is negative, the combination's density is
     the linear pool of the members' normal densities (their weighted mixture), and it is scored. ``weights`` holds
-    every weight used."""
+    every weight used.
+
+    The members must score each common target against the same outturn: members scored against different releases
+    are refused, naming the first period that differs and both values, unless ``outturn`` (a dataset, a series by
+    period, or a mapping of variable to series) gives the common outturn, on which every member is rescored
+    (``Backtest.with_outturn``) before the weights are estimated; the combination's provenance records it."""
     from functools import reduce
 
     from ._version import __version__
@@ -1489,6 +1679,7 @@ def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], me
             members[name if name not in members else f"{name} ({i + 1})"] = bt
     if len(members) < 2:
         raise SpecificationError("give at least two backtests to combine")
+    members = _with_common_outturn(members, outturn)
     keys = ["origin", "target", "horizon", "variable"]
     frames = []
     for i, bt in enumerate(members.values()):
@@ -1529,7 +1720,9 @@ def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], me
     first = next(iter(members.values())).provenance
     prov = Provenance(data_vintages=dict(getattr(first, "data_vintages", None) or {}),
                       spec={"what": "forecast combination", "members": names, "method": method, "min history": min_history,
-                            "re-estimates": {"over": "origins", "note": f"{len(names)} backtests combined"}},
+                            "re-estimates": {"over": "origins", "note": f"{len(names)} backtests combined"},
+                            **({"outturn": _outturn_text(outturn)} if outturn is not None else
+                               {"outturn": c} if (c := _outturn_convention(next(iter(members.values())))) else {})},
                       method={"type": "forecast combination", "weights": method, "estimated": "in real time, from the outcomes known at each origin"},
                       sample=(str(errors["origin"].iloc[0]), str(errors["origin"].iloc[-1])), nobs=len(errors), dropped=0,
                       package_version=__version__, data_fingerprint=getattr(first, "data_fingerprint", None),
