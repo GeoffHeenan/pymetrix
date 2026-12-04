@@ -7,19 +7,26 @@ summary: The six principles behind PyMetrix, from the user's side first. One wor
      delivers it, for programmers. The internal statements it draws on: docs/concepts.md (Principles),
      docs/design.md (Purpose and principles; superseded where the built sections differ), docs/roadmap.md
      (Guiding Principles), docs/notes/api-conventions.md and GOVERNANCE.md. Keep claims here no stronger than
-     those, and keep known gaps visible (docs/known-gaps.md). -->
+     those, and keep known gaps visible (docs/known-gaps.md). The one-line versions at the top are also in
+     docs/principles-promo.md, with shorter slogans for slides; change both together. -->
 
 # Design principles
 
 PyMetrix is free, open-source software for applied macroeconometrics. These six principles shape every part of it.
 Each says first what you get as a user, then how the code delivers it.
 
-1. **One workflow, from data to report.**
-2. **Every click is code.**
-3. **Every number can be traced.**
-4. **One consistent grammar.**
-5. **Checked against independent references.**
-6. **Open and standalone.**
+1. **One workflow, from data to report.** Load data, estimate, solve models, forecast and write the report in one
+   place, with no hand-offs between tools.
+2. **Every click is code.** Work in menus, notebooks, scripts or with an AI assistant; every step is recorded as
+   Python you can read and rerun.
+3. **Every number can be traced.** Results record the data, sample, method and version that produced them, so anyone
+   with the project can check them and produce them again.
+4. **One consistent grammar.** Learn it once and it works the same everywhere: the same verbs, the same names and the
+   same kind of result, from a single equation to a full model.
+5. **Checked against independent references.** Methods are tested against other libraries, other packages' output and
+   published results on every change.
+6. **Open and standalone.** Free and open source under BSD-3, tied to no institution, and built to work alongside the
+   tools economists already use.
 
 ## 1. One workflow, from data to report
 
