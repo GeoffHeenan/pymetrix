@@ -30,6 +30,9 @@ def _qt():
     return QtWidgets
 
 
+EMPTY_BOTTOM = 100  # pixels: the bottom panels (Immediate) at most, at first, while the session is empty
+
+
 def default_dock_size(area: str, height: int, width: int) -> int:
     """The size a panel first takes in a main window of ``width`` by ``height`` (its default layout, before the user
     arranges it): the bottom panels (Script, Immediate, Problems) about a fifth of the height, at most 240 pixels and
@@ -3255,6 +3258,7 @@ def main_window(session: Session) -> Any:
         Done again as the window resizes, until the user drags a panel's edge or moves a panel; a saved arrangement
         is never touched."""
         layout_fit["pending"] = True
+        layout_fit["empty"] = empty = not (current().history or current().objects)
         shown = [d for d in window.findChildren(Qt.QDockWidget) if d.isVisible() and not d.isFloating()]
         bottom = [d for d in shown if window.dockWidgetArea(d) == QtNS.DockWidgetArea.BottomDockWidgetArea]
         left = [d for d in shown if window.dockWidgetArea(d) == QtNS.DockWidgetArea.LeftDockWidgetArea]
@@ -3268,11 +3272,21 @@ def main_window(session: Session) -> Any:
             chrome = sum(max(bar.height(), bar.sizeHint().height()) for bar in bars if bar.isVisible())
             room = round(0.4 * window.height()) - chrome - 2 * window.style().pixelMetric(Qt.QStyle.PixelMetric.PM_DockWidgetSeparatorExtent)
             size = max(90, min(default_dock_size("bottom", window.height(), window.width()), room))
+            if empty:  # nothing typed or run yet: the Start window, not the empty Immediate panel, has the room
+                size = min(size, EMPTY_BOTTOM)
             window.resizeDocks(bottom, [size] * len(bottom), QtNS.Orientation.Vertical)
         if left:
             size = default_dock_size("left", window.height(), window.width())
             size = max(size, min(objects_panel_width(), round(0.4 * window.width())))  # Type in full, with this font
             window.resizeDocks(left[:1], [size], QtNS.Orientation.Horizontal)
+            stacked = [d for d in (objects_dock, history_dock) if d in left]
+            if len(stacked) == 2 and window.dockWidgetArea(history_dock) == window.dockWidgetArea(objects_dock):
+                # Objects over History: an empty History a third of the column at first, half once there are steps
+                share = 1 / 3 if empty else 1 / 2
+                column = objects_dock.height() + history_dock.height()
+                if column > 0 and not window.tabifiedDockWidgets(history_dock):
+                    window.resizeDocks(stacked, [round(column * (1 - share)), round(column * share)],
+                                       QtNS.Orientation.Vertical)
 
     def user_layout(*_: Any) -> None:
         layout_fit["pending"] = False
@@ -3582,6 +3596,8 @@ def main_window(session: Session) -> Any:
         calc_mode.update(s)
         script.setPlainText(s.script() if s.history else "")
         history.show_session(s)
+        if layout_fit["pending"] and layout_fit.get("empty") != (not (s.history or s.objects)):
+            fit_default_layout()  # the first steps (or a new, empty session): History and Immediate at their usual sizes
         update_problems()
         update_status()
         for name in list(open_windows):  # windows of objects that changed or disappeared
@@ -5371,6 +5387,9 @@ def shortcuts_dialog(window: Any) -> Any:
 DATA_FILES = (".csv", ".xlsx", ".xls", ".parquet", ".dta", ".sav", ".json", ".txt")  # dropped on the window: Load data
 START_SIZE = (620, 640)  # the Start window's natural size, at most: where the workspace has room for it
 START_LEAST = (360, 260)  # and its least, unless the workspace is smaller still (its content then scrolls)
+FIRST_DEMO = "forecast_round"  # the Start window's first path: this demo, and its how-to beside it
+FIRST_WALKTHROUGH = "howto-run-a-forecast-round"
+OPEN_FIRST_DEMO, OPEN_WALKTHROUGH = "Open forecast demo", "Open the walkthrough"
 FOLDED, UNFOLDED = "\u25b8", "\u25be"  # ▸ and ▾ before a folded and an unfolded section's toggle
 
 
@@ -5429,8 +5448,9 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
     # narrow workspace the room that kept the page from scrolling sideways)
     text = WrapLabel(  # short: on a small or scaled screen the demos and the ways to start come first
         f"<h2>{NAME}</h2>"
-        "<p>Open a demo project to see finished work, step by step, or start with data: the example economy used in "
-        "the course labs, a file of your own, or a saved project.</p>")
+        "<p>New here? <b>Open the forecast demo</b> to see a finished forecast round, step by step, and follow the "
+        "walkthrough beside it. Or start with data: the example economy used in the course labs, a file of your own, "
+        "or a saved project.</p>")
     text.setWordWrap(True)
     text.setTextFormat(QtNS.TextFormat.RichText)
     layout.addWidget(text)
@@ -5440,35 +5460,69 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
     sub = window.mdi.addSubWindow(scroll_area(page, sideways=False))
     sub.setAttribute(QtNS.WidgetAttribute.WA_DeleteOnClose)
     sub.setWindowTitle("Start")
-    buttons = {}
-    row = Qt.QWidget()  # the ways to start, two by two (half the height of a column), one under another when narrow,
-    # their text wrapped where even one column is narrower than it (a large font in a narrow workspace): the window
-    # never held wider than the workspace by a button
-    grid = Qt.QGridLayout(row)
-    grid.setContentsMargins(0, 0, 0, 0)
-    for label, action in (("Load example data…", lambda: run_dialog(LoadExample)), ("Load a data file…", lambda: run_dialog(LoadData)),
-                          ("Open a project…", open_project), ("Help contents", lambda: open_help())):
-        button = WrapButton(label)
-        button.clicked.connect(lambda _=False, a=action: (sub.close(), a()))
-        buttons[label] = button
-    layout.addWidget(row)
+    buttons: dict[str, Any] = {}
+    groups: list[tuple[Any, Any, list[Any]]] = []  # (row, its grid, its buttons): the first path, then the other ways in
+
+    def button_row(entries: list[tuple[str, Any, str]]) -> Any:
+        """Buttons two by two (half the height of a column), one under another when narrow, their text wrapped where
+        even one column is narrower than it (a large font in a narrow workspace): the window never held wider than the
+        workspace by a button."""
+        row = Qt.QWidget()
+        grid = Qt.QGridLayout(row)
+        grid.setContentsMargins(0, 0, 0, 0)
+        made = []
+        for label, action, tip in entries:
+            button = WrapButton(label)
+            if tip:
+                button.setToolTip(tip)
+            if label == OPEN_WALKTHROUGH:  # the how-to beside the Start window: it stays, its demo a click away
+                button.clicked.connect(lambda _=False, a=action: a())
+            else:
+                button.clicked.connect(lambda _=False, a=action: (sub.close(), a()))
+            buttons[label] = button
+            made.append(button)
+        groups.append((row, grid, made))
+        layout.addWidget(row)
+        return made
+
+    primary: dict[str, Any] = {}
+    from ..demos import demos as _demos
+
+    if open_demo is not None and FIRST_DEMO in _demos():  # one obvious first path: the forecast demo and its how-to
+        first, walk = button_row([
+            (OPEN_FIRST_DEMO, lambda: open_demo(FIRST_DEMO),
+             "a finished quarterly VAR forecast round with judgement: its fan chart opens, and History shows each step"),
+            (OPEN_WALKTHROUGH, lambda: open_help(f"pymetrix:topic/{FIRST_WALKTHROUGH}"),
+             "the forecast round's how-to: each step in the app and in Python, what to expect, and what goes wrong")])
+        bold = first.font()
+        bold.setBold(True)
+        first.setFont(bold)  # the first thing to do, set apart from the other ways in
+        first.setDefault(True)
+        primary = {OPEN_FIRST_DEMO: first, OPEN_WALKTHROUGH: walk}
+        more = WrapLabel("Or start another way:")
+        more.setWordWrap(True)
+        metrics.space_above(more)
+        layout.addWidget(more)
+    button_row([("Load example data…", lambda: run_dialog(LoadExample), ""), ("Load a data file…", lambda: run_dialog(LoadData), ""),
+                ("Open a project…", open_project, ""), ("Help contents", lambda: open_help(), "")])
 
     def arrange(width: int) -> None:
         # two columns where they fit beside each other in ``width`` (the scroll area's viewport): each column as wide as
         # its widest button with its text on one line (its size hint, not its least size: that wraps the text), the
         # grid's spacing across between them and the page's margins around. Not spacing(), which is -1 where a
         # style's spacing across and down differ or it spaces by the kind of widget
-        least = [b.sizeHint().expandedTo(b.minimumSize()).width() for b in buttons.values()]
-        margins = layout.contentsMargins()
-        both = (max(least[0::2]) + max(least[1::2]) + _spacing_across(grid, row)
-                + margins.left() + margins.right())
-        columns = 2 if width >= both else 1
-        if getattr(row, "columns", None) == columns:
-            return
-        row.columns = columns
-        for k, button in enumerate(buttons.values()):
-            grid.removeWidget(button)
-            grid.addWidget(button, k // columns, k % columns)
+        for row, grid, made in groups:
+            least = [b.sizeHint().expandedTo(b.minimumSize()).width() for b in made]
+            margins = layout.contentsMargins()
+            both = (max(least[0::2]) + max(least[1::2], default=0) + _spacing_across(grid, row)
+                    + margins.left() + margins.right())
+            columns = 2 if width >= both else 1
+            if getattr(row, "columns", None) == columns:
+                continue
+            row.columns = columns
+            for k, button in enumerate(made):
+                grid.removeWidget(button)
+                grid.addWidget(button, k // columns, k % columns)
 
     from PySide6.QtCore import QObject
 
@@ -5560,6 +5614,7 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
     sub.widget().viewport().installEventFilter(follow)  # two columns of buttons, or one, as the window's width allows
     arrange(sub.widget().viewport().width())
     sub.buttons, sub.lists, sub.gallery, sub.about, sub.tour, sub.follow_width = buttons, lists, gallery, about, tour, follow
+    sub.primary = primary
     return sub
 
 

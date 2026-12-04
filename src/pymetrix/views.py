@@ -219,6 +219,12 @@ def dataset_status(data: Any) -> str:
     return " · ".join(parts)
 
 
+# an imported Dynare model's Commands view: as the import dialog says, the file's commands are read, not run
+DYNARE_COMMANDS_TITLE = "Commands in the file: read, not run"
+DYNARE_COMMANDS_NOTE = ("Imported from the .mod file. PyMetrix reads Dynare's commands (steady, stoch_simul...) without "
+                        "running them: solve the model with Model → Rational expectations, or with its solve() in code.")
+
+
 def _forecast(obj: Dataset) -> bool:
     return "forecast" in obj.frame.columns or any(f"{c}_lower" in obj.frame.columns for c in obj.names)
 
@@ -840,7 +846,8 @@ def _register_late() -> None:
         if obj.shock_sd:
             out.append(("Shocks", Table(["standard deviation"], [[v] for v in obj.shock_sd.values()], index=list(obj.shock_sd), title="Shocks")))
         if obj.commands:
-            out.append(("Commands", Table(["not run"], [[c] for c in obj.commands], title="Commands in the file")))
+            out.append(("Commands", Table(["command (read, not run)"], [[c] for c in obj.commands], title=DYNARE_COMMANDS_TITLE,
+                                          notes=(DYNARE_COMMANDS_NOTE,))))
         return out
 
     @register_view(QuantileProcess)

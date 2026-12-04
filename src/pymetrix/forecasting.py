@@ -82,6 +82,7 @@ class ForecastRound:
     history: pd.DataFrame | None = field(default=None, repr=False)  # recent actual values, for charts (from_forecast's data)
     conditions: tuple[dict[str, Any], ...] = ()  # {variable or shock, period, value or lower/upper[, shocks]}
     provenance: Any = field(default=None, repr=False)  # the forecast's (a model solution's), else its data's, with the round and its judgement (pymetrix.metadata.Provenance)
+    labels: Mapping[str, Mapping[str, str]] = field(default_factory=dict)  # {variable: {"label", "units"}}, from the data: for charts
 
     def __post_init__(self) -> None:
         paths = self.paths.copy()
@@ -131,7 +132,13 @@ class ForecastRound:
                 history = recent if len(recent) else None
         rows = tuple(dict(r) for r in conditions) if conditions is not None else _recorded_conditions(forecast, paths.index)
         prov = _round_provenance(forecast, data, name, keep, paths, data_end, info)
-        return cls(name, paths, data_end=data_end, notes=notes, source=info, history=history, conditions=rows, provenance=prov)
+        labels = {}
+        for v in keep:  # what the data say each variable is, so its charts name it ("Log of GDP (ly)")
+            described = getattr(data, "variables", {}).get(v) if data is not None else None
+            if described is not None and (described.label or described.units):
+                labels[v] = {"label": described.label, "units": described.units}
+        return cls(name, paths, data_end=data_end, notes=notes, source=info, history=history, conditions=rows, provenance=prov,
+                   labels=labels)
 
     @property
     def variables(self) -> list[str]:
@@ -209,7 +216,7 @@ class ForecastRound:
             frame.index = _periods(frame.index)
             frame.index.name = "time"
             data = Dataset.from_frame(frame)
-        return fan_figure(self.paths, data, variables or self.variables, coverages, history, title=self.name)
+        return fan_figure(self.paths, data, variables or self.variables, coverages, history, title=self.name, labels=self.labels)
 
     @api()
     def fan(self, variable: str | None = None, uncertainty: Any = None, skew: Any = 0.0, backtest: Any = None,
@@ -261,15 +268,20 @@ def _recorded_conditions(forecast: Any, periods: pd.Index) -> tuple[dict[str, An
 
 
 def fan_figure(paths: pd.DataFrame, data: Dataset | None = None, variables: Sequence[str] | None = None,
-               coverages: Sequence[float] = (0.3, 0.6, 0.9), history: int = 16, title: str = "") -> Any:
+               coverages: Sequence[float] = (0.3, 0.6, 0.9), history: int = 16, title: str = "",
+               labels: Mapping[str, Any] | None = None) -> Any:
     """Fan charts: central path with bands at each coverage, from ``{variable}_se`` (normal) or, if given,
-    ``{variable}_lo{pct}`` and ``{variable}_hi{pct}`` columns; a ``Fan`` layer, after the recent history."""
-    from .figures import PALETTE, Fan, Figure, Line, Panel
+    ``{variable}_lo{pct}`` and ``{variable}_hi{pct}`` columns; a ``Fan`` layer, after the recent history, and a dashed
+    line where the forecast starts (and a footnote that says so). Each panel is named by the variable's label and units
+    where ``labels``
+    ({variable: {"label", "units"}}) or the data's variables give them ("Log of GDP (ly)"), else by its name."""
+    from .figures import PALETTE, Fan, Figure, Line, Panel, _forecast_start, _series_title
 
     frame = paths.copy()
     frame.index = _periods(frame.index)
     variables = list(variables) if variables else _variables(frame)
     panels = []
+    last = None  # the last period of history shown
     for v in variables:
         layers: list[Any] = []
         own = frame
@@ -279,16 +291,21 @@ def fan_figure(paths: pd.DataFrame, data: Dataset | None = None, variables: Sequ
             if len(past):
                 layers.append(Line(past, "actual", color="#444444"))
                 own = _joined(frame, v, past)
+                last = past.index[-1] if last is None else max(last, past.index[-1])
         try:
             fan = Fan.from_frame(own, v, coverages, label="forecast", color=PALETTE[0], start=False)
             layers.insert(0, fan)  # the bands under the lines
         except SpecificationError:  # no bands: the central path alone
             layers.append(Line(own[v], "forecast", color=PALETTE[0]))
         # one legend, above the first panel clear of the data and the dates: the bands are the same in every panel
-        panels.append(Panel(tuple(layers), title=v, legend=not panels, legend_loc="above"))
+        if last is not None and isinstance(frame.index, pd.PeriodIndex):  # a dashed line where the forecast starts
+            layers.append(_forecast_start(frame.index[0])[0])
+        name = _series_title(v, *(x for x in (labels, data) if x is not None))  # "Log of GDP (ly), ..." where described
+        panels.append(Panel(tuple(layers), title=name, legend=not panels, legend_loc="above"))
     if not panels:
         raise SpecificationError("no variables to plot")
-    return Figure(tuple(panels), title=title, columns=2 if len(panels) > 3 else 1)
+    footnote = _forecast_start(frame.index[0], last)[1] if last is not None and isinstance(frame.index, pd.PeriodIndex) else ""
+    return Figure(tuple(panels), title=title, columns=2 if len(panels) > 3 else 1, footnote=footnote)
 
 
 def _joined(frame: pd.DataFrame, name: str, past: pd.Series) -> pd.DataFrame:
@@ -373,6 +390,7 @@ class ForecastStore:
         frame.index = frame.index.astype(str)
         record = {"name": rnd.name, "made": rnd.made, "data_end": rnd.data_end, "notes": rnd.notes, "freq": rnd.paths.index.freqstr,
                   "adjustments": list(rnd.adjustments), "source": dict(rnd.source), "conditions": list(rnd.conditions),
+                  "labels": {k: dict(v) for k, v in rnd.labels.items()},
                   "history": None if rnd.history is None else {str(p): {k: (None if pd.isna(v) else float(v)) for k, v in row.items()}
                                                                for p, row in rnd.history.iterrows()}}
         if rnd.provenance is not None:  # the lineage: the fit's sample and method, the forecast's record, the round's
@@ -441,7 +459,8 @@ class ForecastStore:
         prov = self._provenance(record)
         return ForecastRound(record["name"], paths, record["made"], record["data_end"], record["notes"],
                              tuple(record["adjustments"]), record["source"], base, history,
-                             tuple(record.get("conditions", ())), prov)  # rounds saved before conditions were recorded have none
+                             tuple(record.get("conditions", ())), prov,  # rounds saved before conditions were recorded have none
+                             record.get("labels") or {})  # nor, before labels were, labels
 
     def _provenance(self, record: Mapping[str, Any]) -> Any:
         """A loaded round's provenance: the one it was saved with (the fit's sample and method, the forecast's record and
