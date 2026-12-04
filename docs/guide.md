@@ -5391,12 +5391,18 @@ of more than 300 series without one suggests it in its window's header.
 spreadsheet**. Periods are rows and series columns; for panels, choose an
 entity or show all rows. Type values or paste blocks from Excel (thousands
 separators and NA are understood), with Undo/Redo. The **edit line** above the
-table shows the selected cell (its series and period) and its value in full: type
+table names the selected cell (entity, period and series: "Entity B · 2024Q1 · x")
+and shows its value in full: type
 a new value there, then **✓** (or Enter, which also moves down a row) to accept
-it or **✗** (or Esc) to put the old one back; empty means missing. A derived
-series' cell is shown but not editable. Edits stay pending, with
-derived series already showing their effect, until **Apply** (Ctrl+Enter, which
-also takes a value still in the edit line) records them as one step:
+it or **✗** (or Esc) to put the old one back; empty means missing. A value too
+large or infinite (`1e309`, `inf`) is refused. A derived
+series' cell is shown but not editable. Enter only stages an edit: edits stay
+pending, with derived series already showing their effect, until **Apply 3 edits**
+(at the end of the edit line, beside **Discard pending edits**; Ctrl+Enter, which
+also takes a value still in the edit line) records them as one step. A paste that
+does not all fit (past the last row or column, into a derived series) lists what
+it would skip first, with **Cancel** to change nothing; a copy of separate blocks
+of cells (series that are not next to each other) is refused, as in Excel:
 
 ```python
 data = data.edit({'c': {'2020Q1': 1.2, '2020Q2': None}})   # panels: {('FRA', '2020Q1'): ...}

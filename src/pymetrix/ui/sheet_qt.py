@@ -3,9 +3,14 @@
 Periods are rows and series are columns (for panels, pick an entity or show
 all rows). The edit line above the table shows the selected cell's value in full,
 to change it there: ✓ (or Enter) accepts it, ✗ (or Esc) puts the value back.
-Typed and pasted values are pending until Apply, which records them
-as one step (``data = data.edit({...})``); until then Undo and Redo work cell by
-cell, and derived series already show what the edits will do. Renaming,
+Beside it, the cell's name (entity · period · series) stays in view however narrow
+the window. Typed and pasted values are pending until "Apply n edits" (beside
+"Discard pending edits", at the end of the edit line), which records them as one
+step (``data = data.edit({...})``); until then Undo and Redo work cell by
+cell, and derived series already show what the edits will do. A paste that does
+not all fit (past the last row or column, into a derived series, a value that is
+not a number or not finite) says which cells it would skip before it changes
+anything; a copy of separate blocks of cells is refused, as in Excel. Renaming,
 removing, freezing and describing series are steps too. Shading shows pending
 edits, cells edited earlier, derived series (read-only) and flagged
 observations.
@@ -41,7 +46,19 @@ def parse_cell(text: str) -> float | None:
         return None
     if re.fullmatch(r"[-+]?\d{1,3}(,\d{3})+(\.\d*)?", t):
         t = t.replace(",", "")
-    return float(t)
+    value = float(t)
+    if math.isnan(value):  # "-nan" and the like: missing, as "nan" is
+        return None
+    if not math.isfinite(value):  # 1e309, inf, -infinity: a typo or an overflow, never data
+        raise NotFinite(text)
+    return value
+
+
+class NotFinite(ValueError):
+    """A typed or pasted value that overflows or is infinite (1e309, inf): refused, as a value not a number is."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(f"{text.strip()!r} is too large or infinite (not a finite number)")
 
 
 def _fmt(value: Any) -> str:
@@ -112,6 +129,16 @@ class DataModel(QtCore.QAbstractTableModel):
 
     def label(self, row: int) -> Any:
         return self.working.frame.index[self.rows[row]]
+
+    def cell_name(self, row: int, column: int) -> str:
+        """The cell as the edit line and messages name it: "Entity B · 2024Q1 · x" in a panel (the entity even when
+        only its rows are shown, where the row heading is the period alone), "2024Q1 · x" otherwise."""
+        parts = _parts(self.label(row))
+        n = len(self.working.entity_axes)
+        where = " ".join(parts[n:]) or " ".join(parts)
+        if n and len(parts) > n:
+            where = f"Entity {' '.join(parts[:n])} · {where}"
+        return f"{where} · {self.columns[column]}"
 
     def is_derived(self, column: int) -> bool:
         return self.working.variables[self.columns[column]].recipe is not None
@@ -248,24 +275,28 @@ class _Delegate(QtWidgets.QStyledItemDelegate):
 
 
 class _CellName(QtWidgets.QLabel):
-    """The edit line's cell name: 140 pixels wide or more when there is room, so the value beside it does not jump
-    as the selection moves; narrower (cut short) in a narrow window rather than over the ✓ and ✗ buttons."""
+    """The edit line's cell name (entity · period · series): 180 pixels wide or more when there is room, so the value
+    beside it does not jump as the selection moves. In a narrow window the value's box gives way first: the name
+    keeps its full width up to 260 pixels, so which entity, period and series an edit goes to stays in view."""
 
-    WIDTH = 140
+    WIDTH = 180
+    MOST = 260
 
     def sizeHint(self) -> QtCore.QSize:
         hint = super().sizeHint()
         return QtCore.QSize(max(hint.width(), self.WIDTH), hint.height())
 
     def minimumSizeHint(self) -> QtCore.QSize:
-        return QtCore.QSize(min(super().minimumSizeHint().width(), 40), super().minimumSizeHint().height())
+        hint = super().minimumSizeHint()
+        return QtCore.QSize(min(hint.width(), self.MOST), hint.height())
 
 
 class _EditLine(QtWidgets.QWidget):
     """The edit line above the table, as in a spreadsheet: the selected cell's name and its value in full precision,
-    to change there. ✓ or Enter accepts the new value (a pending edit, as typing in the cell makes, so Undo, Revert
+    to change there. ✓ or Enter accepts the new value (a pending edit, as typing in the cell makes, so Undo, Discard
     and Apply work as ever) and moves down a row on Enter; ✗ or Esc puts the cell's value back. A derived series'
-    cell is shown but not editable."""
+    cell is shown but not editable. At the end of the line, "Discard pending edits" and "Apply n edits": Enter only
+    stages an edit, Apply records the edits as a step."""
 
     def __init__(self, sheet: SheetWindow) -> None:
         super().__init__()
@@ -273,8 +304,8 @@ class _EditLine(QtWidgets.QWidget):
         row = QtWidgets.QHBoxLayout(self)
         set_margins(row, "tight", "hairline")  # a compact bar, as the code editor's find bar
         set_spacing(row, "tight")
-        self.where = _CellName()  # the cell: series and period
-        self.where.setToolTip("the selected cell: its series and period")
+        self.where = _CellName()  # the cell: entity, period and series
+        self.where.setToolTip("the selected cell: its entity (in a panel), period and series")
         self.accept_button = QtWidgets.QToolButton()
         self.accept_button.setText("✓")
         self.accept_button.setAccessibleName("Accept value")  # screen readers say this, not the symbol
@@ -291,6 +322,17 @@ class _EditLine(QtWidgets.QWidget):
         for widget in (self.where, self.accept_button, self.cancel_button):
             row.addWidget(widget)
         row.addWidget(self.line, 1)
+        # what is staged and what is recorded, side by side at the end of the line (never in the toolbar's overflow)
+        self.discard_button = QtWidgets.QPushButton("Discard pending edits")
+        self.discard_button.setToolTip("drop the pending edits: the data stay as they were, nothing is recorded")
+        self.discard_button.clicked.connect(lambda _=False: sheet.revert())
+        self.apply_button = QtWidgets.QPushButton("Apply")
+        self.apply_button.setToolTip(f"record the pending edits as one step ({key_text('Ctrl+Return')}); "
+                                     "Enter in a cell or here only stages an edit")
+        self.apply_button.clicked.connect(lambda _=False: sheet.apply())
+        for button in (self.discard_button, self.apply_button):
+            button.setAutoDefault(False)
+            row.addWidget(button)
         self.accept_button.clicked.connect(lambda: self.accept(move=False))
         self.cancel_button.clicked.connect(self.cancel)
         self.line.returnPressed.connect(lambda: self.accept(move=True))
@@ -327,8 +369,7 @@ class _EditLine(QtWidgets.QWidget):
             self._changed()
             return
         self.cell = (index.row(), index.column())
-        label = model.headerData(index.row(), Qt.Orientation.Vertical)
-        self.where.setText(f"{model.columns[index.column()]} · {label}")
+        self.where.setText(model.cell_name(index.row(), index.column()))
         self.shown = model.data(index, Qt.ItemDataRole.EditRole) or ""
         self.line.setText(self.shown)
         derived = model.is_derived(index.column())
@@ -433,7 +474,7 @@ class SheetWindow(QtWidgets.QWidget):
         self.status = QtWidgets.QLabel()
         layout.addWidget(self.status)
 
-        def act(label: str, handler: Callable[[], Any], keys: Any = None, tip: str = "") -> QtGui.QAction:
+        def act(label: str, handler: Callable[[], Any], keys: Any = None, tip: str = "", on_bar: bool = True) -> QtGui.QAction:
             action = QtGui.QAction(label, self)
             if keys is not None:
                 action.setShortcut(QtGui.QKeySequence(keys))
@@ -441,12 +482,15 @@ class SheetWindow(QtWidgets.QWidget):
             action.setToolTip(tip or label)
             action.triggered.connect(lambda _=False: handler())
             self.addAction(action)
-            bar.addAction(action)
+            if on_bar:
+                bar.addAction(action)
             return action
 
-        self.apply_action = act("Apply", self.apply, "Ctrl+Return", f"record the pending edits as one step ({key_text('Ctrl+Return')})")
-        act("Revert", self.revert, None, "discard the pending edits")
-        bar.addSeparator()
+        # Apply and Discard are buttons at the end of the edit line; the action keeps Apply's key
+        self.apply_action = act("Apply", self.apply, "Ctrl+Return", f"record the pending edits as one step ({key_text('Ctrl+Return')})",
+                                on_bar=False)
+        self.apply_button, self.discard_button = self.edit_line.apply_button, self.edit_line.discard_button
+        self.notice = ""  # the last thing refused (a copy of separate blocks), shown in the status line
         undo, redo = self.undo.createUndoAction(self, "Undo"), self.undo.createRedoAction(self, "Redo")
         for action, keys in ((undo, QtGui.QKeySequence.StandardKey.Undo), (redo, QtGui.QKeySequence.StandardKey.Redo)):
             action.setShortcut(QtGui.QKeySequence(keys))
@@ -529,6 +573,11 @@ class SheetWindow(QtWidgets.QWidget):
     def update_status(self) -> None:
         n = len(self.model.pending)
         self.apply_action.setEnabled(bool(n))
+        self.apply_button.setEnabled(bool(n))
+        self.apply_button.setText(f"Apply {n} edit{'s' if n != 1 else ''}" if n else "Apply")
+        self.discard_button.setEnabled(bool(n))
+        self.notice = ""
+        self.status.setStyleSheet("")
         found = self._scope() if hasattr(self, "scope_action") else None
         total = len(self.model.working.names)
         scope = ((f" of {total:,} ({found[1]})" if self.picked else f" of {total:,} (working set: {found[1]})")
@@ -557,13 +606,13 @@ class SheetWindow(QtWidgets.QWidget):
         if current is self.model.original:
             return True
         if self.model.pending and not self._applying:
-            self.banner.setText(f"{self.name} has changed since you started editing. Apply to put your edits on the new version, or Revert to discard them.")
+            self.banner.setText(f"{self.name} has changed since you started editing. Apply to put your edits on the new version, or Discard pending edits to drop them.")
             self.banner.setVisible(True)
             self.model.original = current
             try:
                 self.model.apply_pending(self.model.pending)
             except (KeyError, ValueError) as exc:
-                self.banner.setText(f"{self.name} has changed and your edits no longer fit it ({exc}). Revert to continue.")
+                self.banner.setText(f"{self.name} has changed and your edits no longer fit it ({exc}). Discard pending edits to continue.")
             return True
         self.model.load(current)
         self.undo.clear()
@@ -574,23 +623,42 @@ class SheetWindow(QtWidgets.QWidget):
 
     # -- editing --------------------------------------------------------------------------
 
+    def check_cells(self, typed: dict[tuple[int, int], str]) -> tuple[dict[tuple[int, int], float | None], list[str]]:
+        """Which cells (row, column) -> text can be set: their values, and a line for each skipped, naming the cell
+        (or, past the last row or column, how many fall there)."""
+        model = self.model
+        rows, cols = model.rowCount(), model.columnCount()
+        values: dict[tuple[int, int], float | None] = {}
+        problems: list[str] = []
+        below = [cell for cell in typed if cell[0] >= rows]
+        right = [cell for cell in typed if cell[0] < rows and cell[1] >= cols]
+        if below:
+            last = model.headerData(rows - 1, Qt.Orientation.Vertical) if rows else "none"
+            problems.append(f"{len(below)} value{'s' if len(below) != 1 else ''} below the last row ({last})")
+        if right:
+            last = model.columns[-1] if cols else "none"
+            problems.append(f"{len(right)} value{'s' if len(right) != 1 else ''} right of the last column ({last})")
+        for (row, col), text in typed.items():
+            if row >= rows or col >= cols:
+                continue
+            if model.is_derived(col):
+                problems.append(f"{model.columns[col]} is derived; freeze it to edit")
+                continue
+            try:
+                values[(row, col)] = parse_cell(text)
+            except NotFinite as exc:
+                problems.append(f"{model.cell_name(row, col)}: {exc}")
+            except ValueError:
+                problems.append(f"{model.cell_name(row, col)}: {text.strip()!r} is not a number")
+        return values, list(dict.fromkeys(problems))
+
     def set_cells(self, typed: dict[tuple[int, int], str], label: str) -> list[str]:
         """Set cells (row, column) -> text as one undoable change; returns problems (skipped cells)."""
         before = dict(self.model.pending)
         after = dict(before)
-        problems = []
-        for (row, col), text in typed.items():
-            if row >= self.model.rowCount() or col >= self.model.columnCount():
-                continue
+        values, problems = self.check_cells(typed)
+        for (row, col), value in values.items():
             name = self.model.columns[col]
-            if self.model.is_derived(col):
-                problems.append(f"{name} is derived; freeze it to edit")
-                continue
-            try:
-                value = parse_cell(text)
-            except ValueError:
-                problems.append(f"{text!r} is not a number")
-                continue
             label_ = self.model.label(row)
             original = self.model.original.frame.loc[label_, name]
             if (value is None and pd.isna(original)) or (value is not None and not pd.isna(original) and value == float(original)):
@@ -673,27 +741,75 @@ class SheetWindow(QtWidgets.QWidget):
         menu.addAction("Copy the column", lambda: (self.table.selectColumn(column), self.copy()))
         return menu
 
+    def say(self, text: str) -> None:
+        """Something refused (not a pending edit): in the status line, in the error colour, until the next change."""
+        self.notice = text
+        self.status.setText(f"  {text}")
+        self.status.setStyleSheet(theme.css("error"))
+        QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), text, self)
+
     def copy(self) -> str:
+        """The selected cells, tab-separated, to the clipboard. One block only, as in Excel: separate blocks (series
+        apart, Ctrl-clicked) would land side by side when pasted, losing the gap, so such a copy is refused."""
         indexes = self.table.selectionModel().selectedIndexes()
         if not indexes:
             return ""
         rows = sorted({i.row() for i in indexes})
         cols = sorted({i.column() for i in indexes})
         chosen = {(i.row(), i.column()) for i in indexes}
+        if len(chosen) != len(rows) * len(cols) or rows[-1] - rows[0] + 1 != len(rows) or cols[-1] - cols[0] + 1 != len(cols):
+            if cols[-1] - cols[0] + 1 != len(cols):
+                names = [self.model.columns[c] for c in cols]
+                why = f"{', '.join(names[:-1])} and {names[-1]} are not next to each other"
+            elif rows[-1] - rows[0] + 1 != len(rows):
+                why = "the rows selected are not next to each other"
+            else:
+                why = "the cells selected are not one block"
+            self.say(f"Not copied: {why}. Copy one block of cells at a time, as in Excel.")
+            return ""
         edit = Qt.ItemDataRole.EditRole  # the values at full precision, not the four decimals shown
-        lines = ["\t".join(self.model.data(self.model.index(r, c), edit) if (r, c) in chosen else "" for c in cols) for r in rows]
+        lines = ["\t".join(self.model.data(self.model.index(r, c), edit) for c in cols) for r in rows]
         text = "\n".join(lines)
         QtWidgets.QApplication.clipboard().setText(text)
         return text
 
     def paste(self, text: str | None = None) -> list[str]:
+        """Values from Excel or another table, from the current cell: pending edits, one undoable change. When some
+        cannot go in (past the last row or column, a derived series, not a number, too large or infinite), the
+        preview says which before anything changes: Paste the rest, or Cancel. Returns the cells skipped."""
         text = QtWidgets.QApplication.clipboard().text() if text is None else text
         start = self.table.currentIndex()
         if not text or not start.isValid():
             return []
         lines = text.replace("\r\n", "\n").rstrip("\n").split("\n")
         typed = {(start.row() + r, start.column() + c): cell for r, line in enumerate(lines) for c, cell in enumerate(line.split("\t"))}
-        return self.set_cells(typed, "Paste")
+        values, problems = self.check_cells(typed)
+        if problems:
+            n, fit = len(typed), len(values)
+            summary = (f"{fit} of {n} value{'s' if n != 1 else ''} fit; {n - fit} will be skipped." if fit
+                       else f"None of the {n} value{'s' if n != 1 else ''} can be pasted here.")
+            if not self.confirm_paste(summary, problems, fit):
+                return problems  # cancelled: nothing changed
+            typed = {cell: typed[cell] for cell in values}
+        if typed:
+            self.set_cells(typed, "Paste")
+        return problems
+
+    def confirm_paste(self, summary: str, problems: list[str], fit: int) -> bool:
+        """The paste preview: which values will be skipped, and whether to paste the ones that fit (default: Cancel)."""
+        box = QtWidgets.QMessageBox(self)
+        box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
+        box.setWindowTitle("Paste")
+        shown = problems[:12] + ([f"and {len(problems) - 12} more"] if len(problems) > 12 else [])
+        box.setText(summary)
+        box.setStyleSheet("QLabel#qt_msgbox_label, QLabel#qt_msgbox_informativelabel { min-width: 340px; }")  # the skipped cells on a line each, not wrapped
+        box.setInformativeText("Skipped:\n" + "\n".join(f"• {line}" for line in shown))
+        paste = box.addButton(f"Paste {fit} value{'s' if fit != 1 else ''}", QtWidgets.QMessageBox.ButtonRole.AcceptRole) if fit else None
+        cancel = box.addButton(QtWidgets.QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        return paste is not None and box.clickedButton() is paste
 
     def apply(self) -> bool:
         if self.edit_line.editing() and not self.edit_line.accept():  # a value typed in the edit line goes in too
