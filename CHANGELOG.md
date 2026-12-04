@@ -44,6 +44,17 @@
   every row of the quarterly and monthly data; each dataset is now cut to its active sample, as if trimmed to it
   (periods left out inside the sample are blank), so a quarterly sample ending in 2022Q4 no longer lets the later
   quarterly figures into the estimates. Without a sample nothing changes.
+- **A historical nowcast is of the quarter after the estimation sample.** A bridge equation fitted on quarterly
+  data whose active sample (or `span`) ends in 2022Q4 nowcast the quarter after the target's last figure in the data,
+  2025Q1, from every month there is. It now nowcasts 2023Q1 from the monthly data through March 2023 only (the
+  ragged edge as at that quarter's end), the same numbers as fitting and nowcasting on data trimmed there; `through`
+  still sets the last quarter. The same holds for `QuantileBridge`, component bridges, targeted predictors (bridge
+  or factor model), `DynamicFactor` (`fit` and `update` are given the months through the quarter after the sample,
+  so its smoothed nowcast cannot draw on later months) and `MixedFrequencyBVAR`. The quarter and why are recorded:
+  `"2023Q1, after the estimation sample's end, 2022Q4"` in the nowcast's `attrs["nowcast"]` and the density's
+  provenance (a bridge), the provenance's `spec["nowcast"]` (a factor model, a component bridge) or `method["nowcast"]`
+  (the BVAR), and the summaries' notes. For a strict real-time exercise use data as of a day (`as_of`) or vintages.
+  Without a sample, or with one that reaches the last figure, nothing changes.
 - **Temporal disaggregation and reconciliation use the active samples.** `TemporalDisaggregation.fit` (every method:
   Chow-Lin and its minimum-RSS variant, Fernández, Litterman and its minimum-RSS variant, proportional and additive
   Denton-Cholette, with an aggregation matrix too) and `reconcile` read every row of both datasets, so a sample set

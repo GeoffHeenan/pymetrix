@@ -353,6 +353,40 @@ def realign(data: Dataset) -> Dataset:
 # nowcast densities
 
 
+def sample_end(low: Dataset | None, end: Any = None) -> pd.Period | None:
+    """The last quarter of a historical estimation sample: ``end`` (a fit's explicit span) or the quarterly data's
+    active sample's last period; None without one."""
+    if end is not None:
+        return pd.Period(str(end), freq=pd.PeriodIndex(low.frame.index).freq) if low is not None else None
+    if low is None or low.meta.sample is None or low.time_axis is None:
+        return None
+    mask = np.asarray(low.sample_mask(), dtype=bool)
+    return pd.PeriodIndex(low.frame.index)[np.flatnonzero(mask)[-1]] if mask.any() else None
+
+
+def historical(low: Dataset | None, high: Dataset, names: Sequence[str], through: Any = None,
+               end: Any = None) -> tuple[Dataset | None, Dataset, str | None]:
+    """The data a historical nowcast reads, as if trimmed: when the estimation sample (``end``, or the quarterly data's
+    active sample) ends before the quarterly series ``names`` do, the quarterly data end at the sample's end and the
+    monthly data at the end of the quarter after it (or of ``through``, which wins), so the nowcast is of the quarter
+    right after the sample, from the months known by its end and nothing later (the ragged edge as at that quarter's
+    end, not as at a day: for a strict real-time exercise use data as of a day, ``as_of``, or vintages). Returns the
+    data and a note ("after the estimation sample's end, 2022Q4"), or the data unchanged and None."""
+    last = sample_end(low, end)
+    if last is None or low is None:
+        return low, high, None
+    names = [n for n in names if n in low.names]
+    observed = [low.frame[n].last_valid_index() for n in names if low.frame[n].notna().any()]
+    if not observed or max(pd.Period(str(p), freq=last.freq) for p in observed) <= last:
+        return low, high, None  # the sample reaches the last figure: nowcast after it, as without a sample
+    target = pd.Period(str(through), freq=last.freq) if through is not None else last + 1
+    month_freq = pd.PeriodIndex(high.frame.index).freq
+    cut_low = low.select(span=(None, str(last)))
+    cut_high = high.select(span=(None, str(target.asfreq(month_freq, "e"))))
+    shown = f"{last + 1}" + (f" to {target}" if target > last + 1 else "")
+    return cut_low, cut_high, f"{shown}, after the estimation sample's end, {last}"
+
+
 def density_provenance(model: Any, source: str, coverage: float, **more: Any) -> Any:
     """A nowcast density's provenance: its model's, with the density (how its spread was made, the coverage)."""
     from ._capture import derived_provenance
@@ -548,8 +582,12 @@ class Bridge:
             data = data.with_sample(low.sample)  # so the fit uses its rows unless ``span`` says otherwise, as trimming would
             if span is None and self.mask is not None:  # the mask is a row condition, which would replace the active sample
                 span = low.sample
+        last = None
+        if span is not None or low.meta.sample is not None:  # a historical fit: its nowcasts start after this quarter
+            rows = np.asarray(data.sample_mask(span), dtype=bool)
+            last = str(pd.PeriodIndex(data.frame.index)[np.flatnonzero(rows)[-1]]) if rows.any() else None
         if self.mask is None:
-            return FittedBridge(self, Equation(self.formula).fit(data, method=self.method or OLS(), span=span))
+            return FittedBridge(self, Equation(self.formula).fit(data, method=self.method or OLS(), span=span), sample_end=last)
         from .data import Dataset
         from .nowcast_masks import mask_ranges, masked_rows
 
@@ -558,7 +596,7 @@ class Bridge:
         frame[MASK_COLUMN] = hit.astype(float)
         data = Dataset.from_frame(frame, variables=data.variables)
         fit = Equation(self.formula).fit(data, method=self.method or OLS(), span=span, where=f"{MASK_COLUMN} == 0")
-        return FittedBridge(self, fit, tuple(str(p) for p in data.frame.index[hit]))
+        return FittedBridge(self, fit, tuple(str(p) for p in data.frame.index[hit]), sample_end=last)
 
 
 @dataclass(frozen=True, eq=False)
@@ -568,6 +606,7 @@ class FittedBridge:
     spec: Bridge
     equation: Any  # FittedEquation on the quarterly averages
     masked: tuple[str, ...] = ()  # the quarters the mask left out of the estimation sample
+    sample_end: str | None = None  # the last quarter of an active sample or span the fit was made on (None: all quarters)
 
     @property
     def provenance(self) -> Any:
@@ -593,14 +632,27 @@ class FittedBridge:
     def _label(self) -> str:
         return self.equation.equation.text.split("~")[0].strip()
 
+    def _historical(self, low: Dataset, high: Dataset, through: Any) -> tuple[Dataset, Dataset, str | None]:
+        """The data as a historical nowcast reads them (see ``historical``): after the fit's sample when it ends before
+        the target's figures do."""
+        return historical(low, high, [self._label()], through, self.sample_end)
+
     @api("pymetrix:fitted_bridge.nowcast")
     def nowcast(self, low: Dataset, high: Dataset, through: Any = None) -> pd.Series:
         """The left-hand side for each quarter after the last observation of the target, through the quarter of
-        the indicators' latest month (or ``through``): missing months forecast, months averaged, the equation applied."""
+        the indicators' latest month (or ``through``): missing months forecast, months averaged, the equation applied.
+
+        A fit on an active sample or span that ends before the target's figures do nowcasts the quarter after the
+        sample's end (or through ``through``) from the months known by that quarter's end, as on data trimmed there;
+        the series' ``attrs["nowcast"]`` says so. For a strict real-time exercise give data as of a day (``as_of``)."""
+        low, high, note = self._historical(low, high, through)
         start, end, month = self._edge(low, high, through)
         data = self.spec._quarterly(low, high, through=month)
         forecast = self.equation.forecast(data, (str(start), str(end)))
-        return forecast["forecast"].rename(self._label())
+        out = forecast["forecast"].rename(self._label())
+        if note:
+            out.attrs["nowcast"] = note
+        return out
 
     @renamed_arguments(level="coverage")
     @api("pymetrix:fitted_bridge.nowcast_density", version=2)
@@ -616,6 +668,7 @@ class FittedBridge:
 
         from .data import Dataset
 
+        low, high, note = self._historical(low, high, through)
         start, end, month = self._edge(low, high, through)
         span = (str(start), str(end))
         filled = fill_edge(high, self.spec.fill_lags, through=month)
@@ -637,7 +690,7 @@ class FittedBridge:
             variance = variance + np.einsum("ij,jk,ik->i", grads, cov, grads)
         source = (f"the equation's forecast error, and {len(cells)} missing indicator month(s) filled by AR({self.spec.fill_lags}) "
                   "forecasts (delta method)") if cells else "the equation's forecast error (no months filled)"
-        prov = density_provenance(self, source, coverage)
+        prov = density_provenance(self, source, coverage, nowcast=note)
         if prov is not None:  # the data nowcast from (cut to its day), which may be later than the data fitted on
             prov = replace(prov, vintage_request=data_request(high, low) or prov.vintage_request)
         return NowcastDensity(self._label(), point.rename(self._label()), np.sqrt(variance).rename("se"), coverage, source, prov)
@@ -649,6 +702,9 @@ class FittedBridge:
         cut = cutoff_text(getattr(self.provenance, "vintage_request", None))
         if cut and cut not in notes:
             notes.append(cut)
+        if self.sample_end is not None:
+            notes.append(f"Estimated through {self.sample_end}: nowcasts on data that run past it start in the quarter after "
+                         "it, from the months known by that quarter's end (as_of data for a strict real-time exercise)")
         if self.spec.mask is not None:
             from .nowcast_masks import describe_mask
 
@@ -791,6 +847,7 @@ class DynamicFactor:
         missing = [n for n in self.monthly if n not in high.names] + [n for n in self.quarterly if low is None or n not in low.names]
         if missing:
             raise NotFoundError(f"no series {', '.join(missing)} in the data")
+        low, high, _ = historical(low, high, self.quarterly)  # a historical sample: the months through the quarter after it
         month = active_frame(high, self.monthly).astype(float)  # each dataset's active sample, as if trimmed to it
         starts = [month[c].first_valid_index() for c in month.columns]
         if any(s is None for s in starts):
@@ -820,7 +877,13 @@ class DynamicFactor:
             result = run.call("fit", model.fit, maxiter=self.max_iter)
         iterations = int(result.mle_retvals.get("iter", 0)) if isinstance(result.mle_retvals, dict) else 0
         prov = with_backend(_provenance(self, high, month, quarter, caught, iterations, masked, low), run.record)
-        return FittedDynamicFactor(self, result, prov, masked)
+        return FittedDynamicFactor(self, result, _with_nowcast_note(prov, low, high, self.quarterly), masked)
+
+
+def _with_nowcast_note(prov: Any, low: Dataset | None, high: Dataset, quarterly: Sequence[str]) -> Any:
+    """The provenance with which quarter a historical sample's nowcast is of, and why (see ``historical``)."""
+    note = historical(low, high, quarterly)[2]
+    return replace(prov, spec={**prov.spec, "nowcast": note}) if note and prov is not None else prov
 
 
 def _masked_record(masked: pd.DataFrame | None) -> dict[str, Any]:
@@ -928,7 +991,10 @@ class FittedDynamicFactor(BackendResult):
     def nowcast(self, variable: str, through: Any = None) -> pd.Series:
         """``variable`` for each period after its last observation, through the quarter of the latest month (or
         ``through``): quarterly series by quarter, monthly series by month. Uses all the data (smoothed estimates),
-        so it equals the ``after`` value of ``news``."""
+        so it equals the ``after`` value of ``news``. A model fitted (or updated) on quarterly data whose active sample
+        ends before their figures do was given the months through the quarter after the sample's end only, so that
+        quarter is the one nowcast (the provenance's ``spec["nowcast"]`` says so); for a strict real-time exercise use
+        data as of a day (``as_of``)."""
         end = self._end_month(through)
         return self._after(variable, self.result.get_prediction(end=end, information_set="smoothed").predicted_mean[variable])
 
@@ -964,7 +1030,7 @@ class FittedDynamicFactor(BackendResult):
         prov = with_backend(_provenance(self.spec, high, month, quarter, caught, iterations, masked, low), run.record)
         prov = replace(prov, method={**prov.method, "parameters": f"estimated on {old.sample[0]} to {old.sample[1]}, not re-estimated"},
                        converged=old.converged)
-        return FittedDynamicFactor(self.spec, result, prov, masked)
+        return FittedDynamicFactor(self.spec, result, _with_nowcast_note(prov, low, high, self.spec.quarterly), masked)
 
     def news(self, previous: FittedDynamicFactor, variable: str, period: Any = None) -> News:
         """How the new figures in this model's data, compared with ``previous`` (an earlier ``update``), moved the
@@ -999,6 +1065,10 @@ class FittedDynamicFactor(BackendResult):
         cut = cutoff_text(getattr(self.provenance, "vintage_request", None))
         if cut:
             notes.append(cut)
+        historical_note = (getattr(self.provenance, "spec", None) or {}).get("nowcast")
+        if historical_note:
+            notes.append(f"Nowcast: {historical_note}; the months after that quarter are left out (as_of data for a strict "
+                         "real-time exercise)")
         if self.spec.full_sample:
             notes.append("Full sample: each series from its first month, EM treating the months before a series starts as missing")
         if self.spec.mask is not None or self.spec.outliers is not None:
