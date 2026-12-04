@@ -261,7 +261,7 @@ class FactorModel:
         from ._capture import provenance_for
 
         prov = provenance_for(self, data, names, frame.index, frame, [], {"type": "maximum-likelihood factor analysis",
-                                                                         "rotation": self.rotation})
+                                                                         "rotation": self.rotation}, converged=bool(found.success))
         return FittedFactorModel(
             self, pd.DataFrame(L, index=names, columns=columns), pd.Series(psi, index=names, name="uniqueness"),
             None if phi is None else pd.DataFrame(phi, index=columns, columns=columns), S, frame,

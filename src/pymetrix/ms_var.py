@@ -144,7 +144,8 @@ class MSVAR:
         prov = fit_provenance(self, data, self.variables, frame.index[self.lags:], {
             "type": "Markov-switching VAR", "estimation": "maximum likelihood (EM, then the exact likelihood)",
             "regimes": M, "switching": self.switching, "starts": starts, "max_iter": max_iter, "tol": tol,
-            "iterations": int(best["iterations"])}, span=span, before=self.lags, presample=frame.index[:self.lags], seed=seed)
+            "iterations": int(best["iterations"])}, span=span, before=self.lags, presample=frame.index[:self.lags], seed=seed,
+            converged=best.get("converged"))
         return FittedMSVAR(self, best["C"], best["B"], best["S"], best["P"], best["ll"], best["iterations"],
                            pd.DataFrame(best["filt"], index=frame.index[self.lags:], columns=[f"regime {j}" for j in range(M)]),
                            pd.DataFrame(best["smooth"], index=frame.index[self.lags:], columns=[f"regime {j}" for j in range(M)]),

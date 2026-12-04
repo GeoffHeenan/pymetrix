@@ -1096,8 +1096,8 @@ class StateSpace:
                         best = polish
             estimate = {**fixed, **{p.name: float(v) for p, v in zip(free, best.x)}}  # type: ignore[union-attr]
             converged = bool(best.success) or _at_optimum(objective, best.x, bounds)
-        else:
-            estimate, converged = dict(fixed), True
+        else:  # every parameter fixed: nothing optimised, so convergence does not arise (provenance.converged None)
+            estimate, converged = dict(fixed), None
         covariance = None
         if free and cov == "classic":
             covariance = _covariance(self, y, estimate, [p.name for p in free], bounds, diffuse_terms)  # type: ignore[union-attr]
@@ -1105,7 +1105,9 @@ class StateSpace:
                             diffuse_terms=diffuse_terms)
 
     def _result(self, data: Dataset, index: pd.Index, y: np.ndarray, values: dict[str, float], covariance: np.ndarray | None,
-                estimated: tuple[str, ...], converged: bool = True, diffuse_terms: str = "include") -> FittedStateSpace:
+                estimated: tuple[str, ...], converged: bool | None = None, diffuse_terms: str = "include") -> FittedStateSpace:
+        """The fitted model at ``values``. ``converged``: whether the optimiser converged, when one was run (None: the
+        values were given, or every parameter fixed, so nothing was optimised)."""
         from .data import Dataset
         from .estimation.params import point
 
@@ -1119,7 +1121,7 @@ class StateSpace:
         k_free = len(names)
         stats = {"loglike": ll, "nobs": float(nobs), "k": float(k_free), "aic": -2 * ll + 2 * k_free,
                  "bic": -2 * ll + k_free * np.log(max(nobs, 1)), "diffuse periods": float(diffuse)}
-        if not converged:
+        if converged is False:
             stats["converged"] = 0.0
         frame_index = pd.Index(index, name=data.time_axis.name)  # type: ignore[union-attr]
 
@@ -1142,7 +1144,8 @@ class StateSpace:
         observed = frame_index[~np.isnan(y).all(axis=1)]  # periods with an observation; the filter runs through the others
         prov = with_effective_sample(prov, data, observed, span=(str(frame_index[0]), str(frame_index[-1])),
                                      variables=sorted(set().union(*(lhs.variables() for _, lhs, _ in self._measurements))))
-        if not converged:
+        prov = replace(prov, converged=converged)
+        if converged is False:
             prov = replace(prov, messages=(*prov.messages, "the optimiser did not converge"))
         return FittedStateSpace(self, params, values, m, kf, states_frame(kf.a_filt, kf.P_filt), states_frame(kf.a_smooth, kf.P_smooth),
                                 states_frame(kf.a_pred, kf.P_pred), y, frame_index, stats, prov, data.axes)
@@ -1302,7 +1305,10 @@ class FittedStateSpace:
         for n, v in self.values.items():
             if n not in names:
                 rows.append([n, v, "fixed"])
-        notes = [f"{k}: {v:.4f}" if isinstance(v, float) else f"{k}: {v}" for k, v in self.stats.items()]
+        from .metadata import NOT_CONVERGED
+
+        notes = [NOT_CONVERGED if k == "converged" else f"{k}: {v:.4f}" if isinstance(v, float) else f"{k}: {v}"
+                 for k, v in self.stats.items()]
         estimation = self.provenance.method["estimation"] if self.provenance else ""
         return Table(["parameter", "value", "std err"], rows, title=f"State space ({estimation}): {', '.join(self.model.states)}", notes=notes)
 

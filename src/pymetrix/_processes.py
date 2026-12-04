@@ -33,7 +33,13 @@ def run_in_processes(jobs: Sequence[tuple[Callable[..., Any], tuple]], workers: 
                      done: Callable[[int, Any], Any] | None = None, what: str = "job") -> list[Any] | None:
     """The results of ``func(*args)`` for each job, ``workers`` processes at a time; ``done(i, result)`` as each ends.
     None if the jobs cannot be sent to another process (not picklable, or defined where another process cannot import
-    it, such as the calling script): run them here then."""
+    it, such as the calling script): run them here then.
+
+    Cancel (``pymetrix.progress``) is checked before each process is started and while waiting for them: once it is
+    pressed no further process starts, and ``Cancelled`` is raised. Whatever ends the wait (Cancel, a failed job, an
+    exception from ``done``), the processes still running are stopped and reaped, and their logs closed."""
+    from .progress import check
+
     try:
         payloads = [pickle.dumps(job) for job in jobs]
     except Exception:  # noqa: BLE001 - whatever cannot be pickled
@@ -51,44 +57,58 @@ def run_in_processes(jobs: Sequence[tuple[Callable[..., Any], tuple]], workers: 
         def out(j: int) -> Path:
             return Path(folder, f"{what}{j}.pkl")
 
-        def stop_all() -> None:
-            for k, proc in running.items():
-                proc.kill()
-                proc.wait()
-                logs[k].close()
-
-        while pending or running:
-            while pending and len(running) < max(1, workers):
-                j = pending.pop(0)
-                logs[j] = open(Path(folder, f"{what}{j}.err"), "wb")  # noqa: SIM115 - closed when the process ends
-                proc = subprocess.Popen([sys.executable, "-m", "pymetrix._processes", str(out(j))], stdin=subprocess.PIPE,
-                                        stdout=subprocess.DEVNULL, stderr=logs[j], env=env)
-                assert proc.stdin is not None
-                proc.stdin.write(payloads[j])
-                proc.stdin.close()
-                running[j] = proc
-            for j, proc in list(running.items()):
-                if proc.poll() is None:
-                    continue
-                del running[j]
-                logs[j].close()
-                error = Path(folder, f"{what}{j}.err").read_bytes().decode(errors="replace").strip()
-                if proc.returncode != 0 or not out(j).exists():
-                    stop_all()
-                    raise ProcessError(f"{what} {j + 1} failed in its process: {error.splitlines()[-1] if error else proc.returncode}")
-                status, value = pickle.loads(out(j).read_bytes())
-                if status == "unsendable":  # e.g. a function defined in the calling script: the caller runs the jobs
-                    stop_all()
-                    return None
-                if status != "ok":
-                    stop_all()
-                    raise ProcessError(f"{what} {j + 1}: {value}")
-                results[j] = value
-                if done is not None:
-                    done(j, value)
-            if running:
-                time.sleep(0.05)
+        try:
+            while pending or running:
+                while pending and len(running) < max(1, workers):
+                    check()  # cancelled: start nothing more
+                    j = pending.pop(0)
+                    logs[j] = open(Path(folder, f"{what}{j}.err"), "wb")  # noqa: SIM115 - closed when the process ends
+                    proc = subprocess.Popen([sys.executable, "-m", "pymetrix._processes", str(out(j))], stdin=subprocess.PIPE,
+                                            stdout=subprocess.DEVNULL, stderr=logs[j], env=env)
+                    running[j] = proc
+                    assert proc.stdin is not None
+                    try:
+                        proc.stdin.write(payloads[j])
+                        proc.stdin.close()
+                    except OSError:  # it ended before reading its job: its log and exit status say why, below
+                        pass
+                check()
+                for j, proc in list(running.items()):
+                    if proc.poll() is None:
+                        continue
+                    del running[j]
+                    logs[j].close()
+                    error = Path(folder, f"{what}{j}.err").read_bytes().decode(errors="replace").strip()
+                    if proc.returncode != 0 or not out(j).exists():
+                        raise ProcessError(f"{what} {j + 1} failed in its process: {error.splitlines()[-1] if error else proc.returncode}")
+                    status, value = pickle.loads(out(j).read_bytes())
+                    if status == "unsendable":  # e.g. a function defined in the calling script: the caller runs the jobs
+                        return None
+                    if status != "ok":
+                        raise ProcessError(f"{what} {j + 1}: {value}")
+                    results[j] = value
+                    if done is not None:
+                        done(j, value)
+                if running:
+                    time.sleep(0.05)
+        finally:  # however the wait ended: no process left running, none left unreaped, every log closed
+            _stop(running)
+            for log in logs.values():
+                log.close()
     return results
+
+
+def _stop(running: dict[int, subprocess.Popen]) -> None:
+    """Stop the processes still running and wait for each to end (so none is left a zombie)."""
+    for proc in running.values():
+        if proc.poll() is None:
+            proc.kill()
+    for proc in running.values():
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:  # pragma: no cover - killed processes end at once
+            pass
+    running.clear()
 
 
 def main() -> None:

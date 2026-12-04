@@ -217,8 +217,9 @@ def _cue(m: GMM, mo: _Moments, theta0: np.ndarray) -> np.ndarray:
     return polish.x if polish.fun <= best.fun else best.x
 
 
-def _minimise(mo: _Moments, W: np.ndarray, theta0: np.ndarray, linear: bool) -> np.ndarray:
-    """The theta minimising n gbar' W gbar, gbar = Z'u / n: closed form when linear, else least squares on W^1/2 gbar."""
+def _minimise(mo: _Moments, W: np.ndarray, theta0: np.ndarray, linear: bool, solved: list[bool] | None = None) -> np.ndarray:
+    """The theta minimising n gbar' W gbar, gbar = Z'u / n: closed form when linear, else least squares on W^1/2 gbar
+    (whether it converged appended to ``solved``)."""
     n = len(mo.index)
     if linear:
         X = -mo.G(theta0)
@@ -239,6 +240,8 @@ def _minimise(mo: _Moments, W: np.ndarray, theta0: np.ndarray, linear: bool) -> 
         raise SpecificationError("the equation cannot be evaluated at the starting values; set start={...}")
     found = least_squares(r, theta0, jac=jac, bounds=(lo, hi) if bounded else (-np.inf, np.inf), method="trf",
                           xtol=1e-12, ftol=1e-12, gtol=1e-12, max_nfev=5000)
+    if solved is not None:
+        solved.append(bool(found.success))
     return found.x
 
 
@@ -253,19 +256,23 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
     linear = eq.form == "linear"
     n, L, p = len(mo.index), mo.Z.shape[1], len(mo.names)
     W = np.eye(L) if m.weights == "identity" else np.linalg.inv(mo.Z.T @ mo.Z / n)
-    theta = _minimise(mo, W, mo.start, linear)
+    solved: list[bool] = []  # whether each nonlinear minimisation converged
+    theta = _minimise(mo, W, mo.start, linear, solved)
     steps = 1
+    settled = True  # the iterated estimator: whether the estimates settled within max_iter
     if m.steps == "cue" and m.weights != "optimal":
         raise SpecificationError("the continuously updated estimator weights optimally: weights='optimal'")
     if m.weights == "optimal":
         rounds = 1 if m.steps in ("two", "cue") else m.max_iter
+        settled = m.steps != "iterated"
         for _ in range(rounds):
             S = _S(m.cov, mo.Z, mo.u(theta), m.hac_lags, _calendar(m, mo.index))
             W = np.linalg.inv(S)
-            new = _minimise(mo, W, theta, linear)
+            new = _minimise(mo, W, theta, linear, solved)
             change = np.max(np.abs(new - theta)) / (1 + np.max(np.abs(theta)))
             theta, steps = new, steps + 1
             if change < m.tol:
+                settled = True
                 break
     if m.steps == "cue":
         theta = _cue(m, mo, theta)
@@ -297,7 +304,8 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
         resid=pd.Series(u, index=mo.index, name="resid"), fitted=pd.Series(mo.lhs - u, index=mo.index, name="fitted"),
         stats=stats, provenance=provenance(eq, m, data, mo.index, mo.dropped, extra_variables=list(m.instruments)),
         design=pd.DataFrame(-mo.G(theta), index=mo.index, columns=mo.names),
-        extra={"instruments": pd.DataFrame(mo.Z, index=mo.index, columns=mo.z_names), "notes": notes, "converged": True})
+        extra={"instruments": pd.DataFrame(mo.Z, index=mo.index, columns=mo.z_names), "notes": notes,
+               "converged": settled and all(solved)})
 
 
 register("methods", GMM)
@@ -486,21 +494,26 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
         found = least_squares(r, start, jac=lambda th: C @ jacobian(th) * np.sqrt(n),
                               bounds=(lo, hi) if bounded else (-np.inf, np.inf), method="trf", xtol=1e-12, ftol=1e-12,
                               gtol=1e-12, max_nfev=5000)
+        solved.append(bool(found.success))
         return found.x
 
     def S_at(theta: np.ndarray) -> np.ndarray:
         return _S_moments(m.cov, g(theta), m.hac_lags, m.center, positions)
 
     W = np.eye(L)
+    solved: list[bool] = []  # whether each minimisation converged
     theta = minimise(W, theta0)
     steps = 1
+    settled = True  # the iterated estimator: whether the estimates settled within max_iter
     if m.weights == "optimal":
+        settled = m.steps != "iterated"
         for _ in range(1 if m.steps in ("two", "cue") else m.max_iter):
             W = np.linalg.inv(S_at(theta))
             new = minimise(W, theta)
             change = np.max(np.abs(new - theta)) / (1 + np.max(np.abs(theta)))
             theta, steps = new, steps + 1
             if change < m.tol:
+                settled = True
                 break
     if m.steps == "cue":
         def objective(th: np.ndarray) -> float:
@@ -543,7 +556,8 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
                             method={"estimator": "GMM on moment functions", "weights": m.weights, "steps": m.steps, "cov": m.cov,
                                     "center": m.center, "steps taken": steps},
                             sample=(str(index[0]), str(index[-1])), nobs=n, dropped=int(len(frame) - n), package_version=__version__,
-                            data_fingerprint=data_fingerprint(dataset) if dataset is not None else None)
+                            data_fingerprint=data_fingerprint(dataset) if dataset is not None else None,
+                            converged=settled and all(solved))
     return FittedGMM(point(names, theta, cov), stats, pd.DataFrame(g(theta), index=index, columns=moment_names), m, notes, provenance)
 
 

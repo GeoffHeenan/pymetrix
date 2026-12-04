@@ -84,6 +84,17 @@
   two labels with "|", so ("A|B", "C") and ("A", "B|C") were one group: the slope variance was 0.00318651 instead of
   statsmodels' 0.00364748. The intersections are now pairs of codes, and relabelling either variable one to one
   gives the same covariance.
+- **Dynare models with `predetermined_variables` now solve as Dynare solves them.** The declaration was ignored, so a
+  capital stock written at the start of the period (`k(+1) = 0.7*k + e; y = k;`) was read in end-of-period timing:
+  the model was declared indeterminate (one stable root, no predetermined variable) or solved with the wrong timing.
+  `read_mod` now shifts each predetermined variable's timing back one period in every equation and model-local
+  variable (`k` read as `k(-1)`, `k(+1)` as `k`), as Dynare does, so the model holds the end-of-period variable and
+  its impulse responses, simulations and the variable matched to `varobs` data are Dynare's: output's response is
+  0, 1, 0.7, 0.49, the same as the model written in end-of-period timing. A name not declared with `var` is refused,
+  naming the declaration and the timing convention.
+- **Iterated GMM that stops at `max_iter` says it did not converge.** `GMM(steps="iterated")` (and GMM on moment
+  functions) recorded `converged` as true whatever happened; it is now false when the estimates had not settled
+  within `max_iter`, or a nonlinear minimisation stopped at its evaluation limit, with the caution below.
 - **Contributions to growth across a calendar gap.** `contributions_to_growth` with the chained Fisher or Laspeyres
   method took the period before as the row before, so with a quarter missing from the data a change was measured
   from the wrong period (a year-on-year 56.25% where the change from a year before was 25%). A period missing, or
@@ -507,6 +518,43 @@
 - **A forecast round keeps the time it was made.** Opening a project, or running its script, made the round again
   with the time of the replay. Make forecast round now records the time with the step (`made=`, a new argument of
   `ForecastRound.from_forecast`), so the reopened round, the script's and a store's copy all carry the original time.
+- **Dynare deterministic shocks are kept.** A shocks block's `periods` and `values` (`var e; periods 1:2; values 1;`)
+  were dropped without a word, while the perfect-foresight commands were listed. They are now kept as
+  `shock_schedule` (`{"e": {1: 1.0, 2: 1.0}}`, periods numbered as Dynare's from 1; ranges, lists, parameters,
+  `(expressions)` and vectors `[...]`). `scenario(start)` gives them as a `Scenario` setting each shock's path, and
+  `perfect_foresight()` runs `perfect_foresight_setup` and `perfect_foresight_solver` on them from the file's initial
+  values: x = 0.7 x(-1) + e gives 1, 1.7, 1.19, 0.833, and the zero-lower-bound example file matches Dynare 6.0's
+  recorded perfect-foresight paths, with and without the floor, to 1e-9. `varexo_det` variables are read as
+  exogenous. What cannot be carried over (`mshocks`, `endval`, `learnt_in`, a clause that cannot be read) is listed in
+  `import_notes`, clause by clause and naming the shock: the model's Commands tab says "Not imported: ...", the import
+  step's History record keeps it and Problems lists it. The model's window gains a **Shock schedule** tab.
+- **An optimiser that did not converge is said so everywhere.** A state-space fit stopped by its iteration limit
+  recorded `stats["converged"] = 0` and a provenance message, but `provenance.converged` was None, its step was a
+  plain success, Problems said "No problems" and the report showed "converged: 0.0000". `Provenance.converged` is
+  now True or False whenever an optimiser ran, and None when nothing was optimised (every parameter fixed, values
+  given to `filter`, a closed form). One mechanism (`metadata.result_cautions`) puts "Optimizer did not converge.
+  Treat estimates and inference as provisional." on any result whose provenance says False: in the notes of its
+  summary, on its step's History record (`cautions`, as "name: ..."), in Problems (by result), and at the top of an
+  exported report; the "Used results that are not up to date" message after a dialog step is not shown for it. The
+  state-space fit, maximum-likelihood factor analysis and the Markov-switching VAR (EM settled, or its polish
+  converged) now record it; ARIMA, ETS, Markov switching, GARCH, arch, ML, robust regression, DSGE estimation and the
+  dynamic factor model already did and now show it the same way.
+- **Cancel stops parallel work.** With more than one worker, Cancel was not checked while processes were started or
+  awaited: a parallel nowcast backtest started all its segments, recorded a successful step and replaced the previous
+  result. The process scheduler (`pymetrix._processes`) now checks Cancel before starting each process and while
+  waiting, starts nothing more once it is pressed, and stops and reaps the processes still running and closes their
+  logs however the wait ends (Cancel, a failed job, an exception from the progress callback). Every parallel path
+  uses it: nowcast backtests (now reporting progress per segment), bootstrap draws, Metropolis-Hastings and NUTS
+  chains, SMC, estimation starts, stochastic simulation, Monte Carlo replications, specification grids and parameter
+  sweeps and scenario lists (which ran in a `ProcessPoolExecutor` that ignored Cancel and now run through the same
+  scheduler, falling back to one process when the job cannot be sent). The previous result and History are kept,
+  and a retry with two workers gives the serial result.
+- **A late Cancel no longer commits the result.** Cancel pressed during a backtest's last forecast origin let the
+  step finish, record a success and replace the result. The session now checks once more after a step that reports
+  progress has run and before its results are published (put in place, versions raised, History recorded): if Cancel
+  was pressed after its last report, the objects are put back as they were and the step stops. A step that never
+  reports finishes and is recorded as before ("Finished before stopping"). Forecast and nowcast backtests also check
+  after their last origin or segment.
 - **Whole-number dialog fields return numbers.** Five fields were declared with a widget kind no form builds
   ("spin"), so they showed as text boxes and returned text. **Season length** in Theta method, Seasonal ARIMA and
   STL forecasting returned `'0'`: Theta's backend refused it and SARIMA and STL read it as an explicit zero period.

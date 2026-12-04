@@ -377,12 +377,21 @@ def _run(model: _Model, low: Dataset, high: Dataset, known: _Known, dates: list[
     if workers > 1 and len(jobs) > 1:
         from ._processes import run_in_processes
 
-        results = run_in_processes(jobs, workers, what=what)
+        finished = [0]
+
+        def progress(k: int, part: Any) -> None:  # each segment as its process ends; Cancel stops the rest
+            finished[0] += 1
+            report(finished[0] / len(jobs), f"{what}: {finished[0]} of {len(jobs)} segments done")
+
+        results = run_in_processes(jobs, workers, progress, what=what)
     if results is None:
         results = []
         for k, (fn, args) in enumerate(jobs):
             report(k / max(len(jobs), 1), f"{what}: {args[4][0].date()} ({k + 1} of {len(jobs)})")
             results.append(fn(*args))
+    from .progress import check
+
+    check()  # Cancel pressed during the last segment: stop before the result is made
     return {day: (values, estimated, used) for part in results for day, values, estimated, used in part}
 
 
