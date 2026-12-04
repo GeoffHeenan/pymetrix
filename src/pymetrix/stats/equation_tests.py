@@ -113,6 +113,29 @@ def _time_series_residuals(fit: FittedEquation, test: str) -> np.ndarray:
     return fit.resid.to_numpy(float)
 
 
+def _calendar_lags(fit: FittedEquation, x: np.ndarray, lags: int) -> np.ndarray:
+    """``x`` at each row's period less 1, ..., ``lags`` periods (n x lags), NaN where that period is not in the sample:
+    before its start, or across a gap (an omitted or blank period, or rows left out by ``where``). Serial correlation
+    is between calendar periods, as HAC lags and Durbin-Watson count them; without a gap, the rows before."""
+    from ..estimation.covariance import calendar_positions
+
+    n = len(x)
+    out = np.full((n, lags), np.nan)
+    positions = calendar_positions(fit.resid.index) if fit.resid is not None and len(fit.resid) == n else None
+    if positions is None or np.all(np.diff(positions) == 1):
+        for k in range(1, lags + 1):
+            if k < n:
+                out[k:, k - 1] = x[: n - k]
+        return out
+    at = {int(p): i for i, p in enumerate(positions)}
+    for i, p in enumerate(positions):
+        for k in range(1, lags + 1):
+            j = at.get(int(p) - k)
+            if j is not None:
+                out[i, k - 1] = x[j]
+    return out
+
+
 def _innovations(fit: FittedEquation) -> np.ndarray:
     """Standardised residuals when the fit has an error model (ARMA, GARCH), else residuals."""
     std = fit.extra.get("std_resid")
@@ -130,7 +153,11 @@ class LjungBox(Test):
     in the residuals: add lags or ARMA terms. The number of lags trades off: many dilute the power against
     correlation at short lags, few miss seasonal correlation. For least-squares residuals with a lagged dependent
     variable among the regressors, prefer Breusch-Godfrey. The squared version detects volatility clustering; a
-    rejection there points to an ARCH or GARCH model of the variance."""
+    rejection there points to an ARCH or GARCH model of the variance.
+
+    Autocorrelations pair residuals k calendar periods apart: across a gap in the sample (an omitted or blank
+    period, rows left out by ``where``) the pairs that straddle it are left out of the numerator (the denominator,
+    the sum of squares, is over every residual). Without a gap this is statsmodels' ``acorr_ljungbox``."""
 
     maturity: ClassVar[str] = "stable"
     example: ClassVar[str] = """
@@ -170,7 +197,8 @@ class LjungBox(Test):
         x = x - x.mean()
         n = len(x)
         denom = x @ x
-        rho = np.array([x[k:] @ x[:-k] / denom for k in range(1, self.lags + 1)])
+        lagged = _calendar_lags(fit, x, self.lags)  # pairs k calendar periods apart (rows k apart without a gap)
+        rho = np.array([np.nansum(x * lagged[:, k - 1]) / denom for k in range(1, self.lags + 1)])
         stat = float(n * (n + 2) * np.sum(rho**2 / (n - np.arange(1, self.lags + 1))))
         df = self.lags - (0 if self.squared else int(fit.extra.get("model_df", 0)))
         if df < 1:
@@ -202,7 +230,12 @@ class BreuschGodfrey(Test):
     coefficients in the auxiliary regression are zero, on ``lags`` and n - (regressors + lags) degrees of freedom; it
     is more conservative in small samples. ``presample="drop"`` drops the first ``lags`` observations from the
     auxiliary regression instead of setting their missing lagged residuals to zero (Davidson and MacKinnon; Stata's
-    ``estat bgodfrey, nomiss0``): n is then the observations kept."""
+    ``estat bgodfrey, nomiss0``): n is then the observations kept.
+
+    Lags are calendar periods: a residual's lag k is the residual k periods before, unknown (set to zero, or the row
+    dropped with ``presample="drop"``) when that period is not in the sample, as before the start; a sample with a
+    gap (an omitted or blank period, rows left out by ``where``) does not pair the rows either side of it. Without a
+    gap this is the rows before, statsmodels' number."""
 
     maturity: ClassVar[str] = "stable"
     example: ClassVar[str] = """
@@ -246,11 +279,13 @@ class BreuschGodfrey(Test):
         u = _time_series_residuals(fit, self.name)
         _, X, _ = _ols_parts(fit, self.name)
         p = self.lags
-        lagged = np.column_stack([np.concatenate([np.zeros(k), u[:-k]]) for k in range(1, p + 1)])
+        lagged = _calendar_lags(fit, u, p)  # the residual k calendar periods before: unknown before the start or across a gap
+        known = np.isfinite(lagged).all(axis=1)
+        lagged = np.nan_to_num(lagged, nan=0.0)
         if self.auxiliary_constant and not _has_constant(X):
             X = np.column_stack([np.ones(len(u)), X])
-        if self.presample == "drop":
-            u, X, lagged = u[p:], X[p:], lagged[p:]
+        if self.presample == "drop":  # the rows whose lags are all known (without a gap: all but the first p)
+            u, X, lagged = u[known], X[known], lagged[known]
         n = len(u)
         Z = np.column_stack([X, lagged])
         e = u - Z @ np.linalg.lstsq(Z, u, rcond=None)[0]
@@ -399,7 +434,10 @@ class ARCH(Test):
     of that regression, chi-squared with as many degrees of freedom as lags. A rejection suggests modelling the
     variance with an ARCH or GARCH model, or at least heteroskedasticity-robust standard errors; on a GARCH fit it
     checks whether the model has captured the volatility clustering. A misspecified mean equation can also produce a
-    rejection, so check the residuals' autocorrelation first."""
+    rejection, so check the residuals' autocorrelation first.
+
+    The lags are calendar periods: the regression uses the rows whose p previous periods are all in the sample, so
+    with a gap the rows just after it are left out, as the first p are (without a gap, statsmodels' ``het_arch``)."""
 
     maturity: ClassVar[str] = "stable"
     example: ClassVar[str] = """
@@ -439,9 +477,11 @@ class ARCH(Test):
         _time_series_residuals(fit, self.name)
         e2 = _innovations(fit) ** 2
         p = self.lags
-        Z = np.column_stack([np.ones(len(e2) - p)] + [e2[p - k : len(e2) - k] for k in range(1, p + 1)])
-        r2, _ = _aux_r2(e2[p:], Z)
-        stat = (len(e2) - p) * r2
+        lagged = _calendar_lags(fit, e2, p)  # lags in calendar periods: rows with every lag known (all but p without a gap)
+        known = np.isfinite(lagged).all(axis=1)
+        Z = np.column_stack([np.ones(int(known.sum())), lagged[known]])
+        r2, _ = _aux_r2(e2[known], Z)
+        stat = int(known.sum()) * r2
         return TestResult("ARCH LM", self.null, stat, p, float(sps.chi2.sf(stat, p)), "chi2")
 
 

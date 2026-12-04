@@ -15,7 +15,8 @@ coefficient: the forecast error variance h periods ahead is ``s^2 (psi_0^2 + ...
 moving-average weights of the lag polynomial (the companion form's recursion) (a weighted fit: each step's shock
 with its own period's variance ``s^2 / w_t``, ``psi_{h-j}^2 s^2 / w_j`` summed), plus ``g_h' V g_h`` for the
 coefficients (the delta method: ``g_h`` the derivative of the h-step forecast, which carries through the lags).
-Otherwise the equation is simulated as a one-equation model (``Model.solve(draws=...)``).
+Otherwise the equation is simulated as a one-equation model (``Model.solve(draws=...)``; a weighted fit's errors with
+each period's own sd ``s / sqrt(w_t)``, the weights needed in every forecast period as above).
 """
 
 from __future__ import annotations
@@ -266,11 +267,6 @@ def dynamic_forecast(fit: FittedEquation, data: Dataset, span: Any, alpha: float
         if not effects_in:  # the model solver's path, as before (the same numbers)
             point = fit.predict(data, span, dynamic=True).reindex(point.index)
         return pd.DataFrame({"forecast": point, "se": se, "lower": point - z * se, "upper": point + z * se})
-    if getattr(fit, "weights", None):
-        raise SpecificationError(f"a dynamic forecast of a weighted fit (weights {fit.weights!r}) has analytic standard "
-                                 "errors only, where the equation is linear in the target's lags: each period's shock "
-                                 "variance is s^2 / w_t, which the stochastic simulation does not draw: " + (problem or
-                                 "uncertainty='simulation' is not available for it"))
     if effects_in:
         raise SpecificationError("a dynamic forecast of an equation with C() or fe() terms needs it linear in the "
                                  "target's lags (its standard errors are then analytic): " + (problem or "simulation "

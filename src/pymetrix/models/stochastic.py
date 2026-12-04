@@ -8,7 +8,10 @@ each fitted equation in every period of the span, as an add factor (the equation
 and solves the model again, nonlinear equations and all. The errors are
 
 - ``errors="normal"``: normal, with each equation's standard error of regression (SSR / (n - k)) and the correlations
-  of the equations' residuals over the periods they share (EViews' default);
+  of the equations' residuals over the periods they share (EViews' default). A weighted least-squares equation's
+  error sd in a period is s / sqrt(w_t), in the target's units, with that period's weight (which must be in the data,
+  positive, for every simulated period, else the simulation is refused, as its forecast is), and its residuals are
+  standardised as sqrt(w_t) u_t / s for the correlations and the bootstrap;
 - ``errors="bootstrap"``: the residuals themselves, a whole period of them at a time (so their correlations and
   shapes are kept), drawn with replacement from the periods every equation has a residual;
 - ``errors=<a DataFrame>``: a sample of residuals given (periods by equation, columns named by equation, as
@@ -149,10 +152,51 @@ def _garch(fit: Any) -> bool:
     return getattr(fit.equation, "variance", None) is not None
 
 
+def _weighted(fit: Any, frame: pd.DataFrame | None, periods: pd.PeriodIndex | None,
+              constant: bool) -> tuple[np.ndarray, np.ndarray | None] | None:
+    """A weighted least-squares fit's weights: over its residuals' periods (to standardise them: sqrt(w_t) u_t / s),
+    and over the simulation ``periods`` (each period's error sd is s / sqrt(w_t), in the target's units), or None
+    unweighted. ``constant``: a ``shock_sd`` replaces the sd, so the simulation periods' weights are not needed.
+
+    The convention of ``FittedEquation.forecast`` (``forecast_weights``): weights are relative inverse variances, and
+    a period without a positive weight has no defined shock variance, so the simulation is refused, naming it."""
+    name = getattr(fit, "weights", None)
+    if not name or frame is None:
+        return None
+    label = fit.equation.label
+    if name not in frame.columns:
+        raise SpecificationError(f"equation {label!r} is weighted by {name!r}, which is not in the data: its errors' "
+                                 f"variance is s^2 / {name} in each period, so the stochastic simulation needs {name}")
+    from ..estimation.fitted import weight_values
+
+    w = frame[name].astype(float)
+    kept = weight_values(fit)  # the estimation's own weights (else the data's), NaN where zero: no information on the scale
+    est = (kept if kept is not None else w.reindex(fit.resid.index).where(lambda v: v > 0)).to_numpy(float)
+    if constant or periods is None:
+        return est, None
+    sim = w.reindex(periods).to_numpy(float)
+    bad = ~np.isfinite(sim) | (sim <= 0)
+    if bad.any():
+        shown = periods[bad]
+        listed = ", ".join(map(str, shown[:5])) + (", ..." if len(shown) > 5 else "")
+        raise SpecificationError(f"equation {label!r} is weighted by {name!r}: its errors' variance in a simulated period "
+                                 f"is s^2 / {name}, so the stochastic simulation needs a positive {name} in every period "
+                                 f"of the span; it is missing or not positive in {listed} (or give shock_sd for it)")
+    return est, sim
+
+
 def _errors(model: Any, names: list[str], periods: int, draws: int, kind: str, shock_sd: Mapping[str, float] | None,
-            rng: np.random.Generator) -> tuple[np.ndarray, dict[str, Any], list[str]]:
+            rng: np.random.Generator, frame: pd.DataFrame | None = None,
+            span: pd.PeriodIndex | None = None) -> tuple[np.ndarray, dict[str, Any], list[str]]:
     """Errors for the stochastic equations ``names`` (draws x periods x equations), how they were made, and the
-    equations with GARCH variance, whose columns are standardised draws, scaled period by period in ``backward``."""
+    equations with GARCH variance, whose columns are standardised draws, scaled period by period in ``backward``.
+
+    A weighted least-squares equation (weights relative inverse variances, ``se_regression`` s in weighted units) has
+    the error sd s / sqrt(w_t) in the target's units in each period: its residuals are standardised as
+    sqrt(w_t) u_t / s (for the correlations, and for the bootstrap), and its draws scaled by s / sqrt(w_t) with the
+    simulated period's weight (``frame``, the data on the calendar; ``span``, the simulated periods), so the
+    covariance between two equations in a period is rho s_i s_j / sqrt(w_it w_jt), in the target's units. A
+    ``shock_sd`` for it replaces that with a constant sd."""
     from scipy import stats
 
     if kind not in ("normal", "bootstrap"):
@@ -169,7 +213,10 @@ def _errors(model: Any, names: list[str], periods: int, draws: int, kind: str, s
     if fixed:
         raise SpecificationError(f"{', '.join(fixed)} have GARCH variance, which sets the size of their errors: leave them out of shock_sd")
     sd = {n: float(fitted[n].stats["se_regression"]) for n in with_fit if n not in garch}
-    standard = {n: (fitted[n].extra["std_resid"] if n in garch else fitted[n].resid / sd[n]).astype(float) for n in with_fit}
+    weighted = {n: w for n in sd if (w := _weighted(fitted[n], frame, span, n in override)) is not None}
+    standard = {n: (fitted[n].extra["std_resid"] if n in garch else
+                    fitted[n].resid * np.sqrt(weighted[n][0]) / sd[n] if n in weighted else fitted[n].resid / sd[n]).astype(float)
+                for n in with_fit}
     common = pd.concat(standard, axis=1).dropna() if with_fit else pd.DataFrame()
     scale = {n: (override[n] / sd[n] if sd[n] > 0 else 0.0) if n in override else 1.0 for n in sd}
     out = np.zeros((draws, periods, len(names)))
@@ -194,11 +241,22 @@ def _errors(model: Any, names: list[str], periods: int, draws: int, kind: str, s
                     values[:, :, j] = stats.t.ppf(stats.norm.cdf(values[:, :, j]), nu) * np.sqrt((nu - 2) / nu)
             if len(with_fit) > 1:
                 info["correlations from"] = len(common)
+        per_period: dict[str, np.ndarray] = {}
         for j, n in enumerate(with_fit):
-            if n not in garch:
+            if n in garch:
+                continue
+            sim = weighted[n][1] if n in weighted else None
+            if sim is not None:  # weighted: s / sqrt(w_t) in each simulated period, the target's units
+                per_period[n] = sd[n] / np.sqrt(sim)
+                values[:, :, j] *= per_period[n][None, :]
+            else:
                 values[:, :, j] *= sd[n] * scale[n]
         out[:, :, cols] = values
-        info["sd"].update({n: sd[n] * scale[n] for n in sd})
+        info["sd"].update({n: (float(np.sqrt(np.mean(per_period[n] ** 2))) if n in per_period else sd[n] * scale[n]) for n in sd})
+        if per_period:  # the sd reported for a weighted equation is the root mean square of its periods' sds
+            info["weighted"] = {n: {"weights": fitted[n].weights, "se_regression": sd[n],
+                                    "sd by period": dict(zip(map(str, span), map(float, per_period[n])))}
+                                for n in per_period}
         if garch:
             info["GARCH"] = garch
     for n in names:
@@ -464,7 +522,8 @@ def backward(model: Any, data: Any, span: Any, scenario: Any, solver: Any, base:
         garch: list[str] = []
     else:
         stochastic = [e.name for e in eqs if e.stochastic]
-        E, info, garch = _errors(model, stochastic, T, D, errors, shock_sd, rng)
+        E, info, garch = _errors(model, stochastic, T, D, errors, shock_sd, rng,
+                                 data.frame.reindex(prep.full), prep.full[positions])
     if error_scale:
         info["error_scale"] = {str(p): float(v) for p, v in zip(prep.full[positions], scales) if v != 1.0}
     drawn: dict[str, np.ndarray] = {}

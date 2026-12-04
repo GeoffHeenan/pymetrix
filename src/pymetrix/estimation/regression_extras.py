@@ -53,7 +53,7 @@ def _fitted(eq: Equation, method: Any, data: Dataset, d: Any, beta: np.ndarray, 
     from .params import point
 
     n, k = d.X.shape
-    stats = ls_stats(d.y, u, None, k, df_resid, eq.intercept, data.kind == "time_series", False)
+    stats = ls_stats(d.y, u, None, k, df_resid, eq.intercept, data.kind == "time_series", False, d.index)
     stats.update(extra_stats)
     return FittedEquation(eq, point(d.names, beta, cov), method, resid=pd.Series(u, index=d.index, name="resid"),
                           fitted=pd.Series(d.y - u, index=d.index, name="fitted"), stats=stats,

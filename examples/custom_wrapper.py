@@ -71,7 +71,8 @@ class Huber:
         d = toolkit.design(eq, data, span=span, where=where, missing=missing)  # formulas, lags, sample: pymetrix's
         scale_est = "mad" if self.scale == "mad" else sm.robust.scale.HuberScale()  # pymetrix's words, the library's objects
         res = sm.RLM(d.y, d.X, M=sm.robust.norms.HuberT(t=self.t)).fit(maxiter=self.max_iter, scale_est=scale_est)
-        stats_ = {**toolkit.fit_stats(d.y, res.resid, d.k, df_resid=d.df_resid, intercept="const" in d.names, time_series=True),
+        stats_ = {**toolkit.fit_stats(d.y, res.resid, d.k, df_resid=d.df_resid, intercept="const" in d.names, time_series=True,
+                                       time=d.index),
                   "scale": float(res.scale), "iterations": float(res.fit_history["iteration"])}
         return toolkit.result(eq, data, d, self, res.params, res.cov_params(), res.resid, stats=stats_,
                               extra={"weights": pd.Series(res.weights, index=d.index, name="weight")},

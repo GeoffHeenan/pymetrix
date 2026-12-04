@@ -89,7 +89,7 @@
   own weight (statsmodels WLS `get_prediction` with future weights: 0.5440320), static and dynamic; a dynamic
   forecast linear in the target's lags adds psi_{h-j}^2 s^2 / w_j over its steps. The weight series must be in the
   data, positive, for every forecast period, or the forecast is refused saying so; a weighted dynamic forecast that
-  would need stochastic simulation is refused too.
+  would need stochastic simulation draws each period's errors with s / sqrt(w_t) too (see below).
 - **The weighted Gaussian likelihood is in observation units.** For OLS, NLS, IV and `pymetrix.ols` with weights
   (relative inverse variances), `loglike` now adds ½ Σ ln w (zero weights left out), as statsmodels' WLS `llf`, and
   `aic`, `bic` and `hq` follow: -155.8882481 became -140.3722305 in the sweep's example, and rescaling the weights no
@@ -114,6 +114,41 @@
   samples no longer match statsmodels' row-order convention. The provenance records `hac_lag_unit: "calendar
   periods"` beside `hac_lags`, and the note reads "lags in calendar periods". `hac_lags=0` now reports 0 lags in
   the statistics, as it computed.
+- **Stochastic simulation of weighted equations draws errors in the target's units.** `Model.solve(draws=...)` drew a
+  weighted least-squares equation's errors with its weighted `se_regression`, constant over the span: in
+  `tests/test_numerical_leftovers.py`'s example the simulated sd in 2018Q1 was 1.0235 (s = 1.0181), and 10.2354 with
+  the weights multiplied by 100, against the forecast's s / sqrt(w_t) = 1.2024 either way. Each simulated period's
+  error sd is now s / sqrt(w_t) with that period's weight (1.2088 from 4,000 draws, and the same with the weights
+  rescaled), the residuals are standardised as sqrt(w_t) u_t / s for the equations' correlations and for
+  `errors="bootstrap"`, so the covariance of two weighted equations in a period is rho s_1 s_2 / sqrt(w_1t w_2t)
+  (0.6879 in 2018Q1, against 0.4884 before and 4.8840 with the first equation's weights rescaled). As for the
+  forecast, the weight series must be in the data and positive in every simulated period, or the simulation is
+  refused, naming the periods (a `shock_sd` for the equation replaces its sd with a constant one and needs no
+  weights). `info["sd"]` reports a weighted equation's root mean square sd over the span, and `info["weighted"]`
+  each period's. A weighted dynamic forecast that needs simulation (`uncertainty="simulation"`, or an equation not
+  linear in its lags) is no longer refused. Weighted fits keep their weights over the estimation rows
+  (`extra["weight_values"]`).
+- **The fit chart's ±2 s.e. band of a weighted fit is in the target's units.** `fit.plot()` drew the residuals
+  (in the target's units) against a constant band of ±2 times the weighted `se_regression`: ±2.0362 in every
+  period of the example, whatever the period's weight. The band is now ±2 s / sqrt(w_t) with each period's weight
+  (±1.8502 in 1990Q1, w = 1.2112), labelled with the weight series; unweighted fits are unchanged.
+- **Durbin-Watson and the serial-correlation tests count calendar periods.** With a gap in the sample (an omitted
+  or blank period, or rows left out by `where`), `durbin_watson` differenced the residuals in row order, so the
+  rows either side of a gap were taken as consecutive: in the example (100 quarters, three missing) 1.054113 is now
+  1.033909, the differences over consecutive calendar periods only, the sum of squares over every residual (the
+  same rule as HAC lags). Every least-squares path that reports it follows (OLS, NLS, IV, robust and quantile
+  regression, the regression extras, systems, the scikit-learn plugin, `toolkit.result` and `toolkit.fit_stats`
+  with `time=`). On dated residuals `fit.test("breusch_godfrey")` takes each lag k periods back, unknown (zero, or
+  the row dropped with `presample="drop"`) across a gap as before the start: 22.7263 is now 19.5750 (lags 2;
+  22.2366 to 19.3082 with `presample="drop"`); `ljung_box` pairs residuals k periods apart: 24.8639 to 20.2409
+  (lags 3); `arch` regresses on the rows whose lags are all known: 10.1219 to 5.7750 (lags 2). Samples without gaps
+  are unchanged and match statsmodels (`durbin_watson`, `acorr_breusch_godfrey`, `acorr_ljungbox`, `het_arch`).
+  The residual correlogram already refused a gapped sample and still does; ARMA and GARCH fits and VARs refuse gaps.
+- **`toolkit.covariance` and `toolkit.sandwich` take `time=` for HAC lags in calendar periods.** Without it, HAC
+  lags are counted in rows, as before (documented); with `time=d.index` (or integer period positions) they pair rows
+  by their periods and the automatic lag follows the calendar span, as `OLS(cov="hac")`: on the gapped example with 3
+  lags the slope s.e. is 0.1083251, the estimator's, against 0.1095642 counted in rows. `toolkit.fit_stats` takes
+  `time=` for Durbin-Watson, and `toolkit.result` passes the design's periods.
 - **Two-way cluster covariance no longer depends on the labels.** The intersection groups were built by joining the
   two labels with "|", so ("A|B", "C") and ("A", "B|C") were one group: the slope variance was 0.00318651 instead of
   statsmodels' 0.00364748. The intersections are now pairs of codes, and relabelling either variable one to one

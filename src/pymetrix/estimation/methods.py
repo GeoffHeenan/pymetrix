@@ -429,7 +429,7 @@ def _ols_on_design(m: OLS, eq: Equation, d: Any, groups: Any, time_series: bool,
         method=m,
         resid=resid,
         fitted=pd.Series(d.y_observed - resid.to_numpy(), index=d.index, name="fitted"),
-        stats=_hac_lags(m, len(ut), d.index) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, time_series, bool(eq.fixed_effects))
+        stats=_hac_lags(m, len(ut), d.index) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, time_series, bool(eq.fixed_effects), d.index)
         | test,
         provenance=prov(),
         design=pd.DataFrame(Xt, index=d.index, columns=d.names),
@@ -512,7 +512,7 @@ def _ols_explicit(m: OLS, eq: Equation, data: Dataset, span, where, weights, mis
         method=m,
         resid=resid,
         fitted=pd.Series(lhs - resid.to_numpy(), index=d.index, name="fitted"),
-        stats=_hac_lags(m, len(ut), d.index) | ls_stats(lhs, ut / nl.sw, d.w, len(theta), df_resid, True, data.kind == "time_series", False),
+        stats=_hac_lags(m, len(ut), d.index) | ls_stats(lhs, ut / nl.sw, d.w, len(theta), df_resid, True, data.kind == "time_series", False, d.index),
         provenance=provenance(eq, m, data, d.index, d.dropped),
         design=pd.DataFrame(X, index=d.index, columns=nl.names),
         weights=weights,
@@ -581,7 +581,7 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
         method=m,
         resid=resid,
         fitted=pd.Series(d.y_observed - resid.to_numpy(), index=d.index, name="fitted"),
-        stats=_hac_lags(m, len(ut), d.index) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, data.kind == "time_series", bool(eq.fixed_effects))
+        stats=_hac_lags(m, len(ut), d.index) | ls_stats(d.y, ut / sw, d.w, k - q, df_resid, eq.intercept, data.kind == "time_series", bool(eq.fixed_effects), d.index)
         | test,
         provenance=provenance(eq, m, data, d.index, d.dropped, extra_variables=_instrument_variables(m)),
         design=pd.DataFrame(Xt, index=d.index, columns=d.names),
@@ -633,7 +633,7 @@ def _iv_explicit(m: IV, eq: Equation, data: Dataset, span, where, weights, missi
         method=m,
         resid=resid,
         fitted=pd.Series(lhs - resid.to_numpy(), index=d.index, name="fitted"),
-        stats=_hac_lags(m, len(ut), d.index) | ls_stats(lhs, ut / nl.sw, d.w, k, df_resid, True, data.kind == "time_series", False),
+        stats=_hac_lags(m, len(ut), d.index) | ls_stats(lhs, ut / nl.sw, d.w, k, df_resid, True, data.kind == "time_series", False, d.index),
         provenance=provenance(eq, m, data, d.index, d.dropped, extra_variables=_instrument_variables(m)),
         design=pd.DataFrame(X, index=d.index, columns=nl.names),
         weights=weights,

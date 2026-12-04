@@ -586,7 +586,7 @@ def _result(system: System, data: Dataset, method: Any, a: _Arrays, theta: np.nd
         p = point([o for _, o in own], theta[idx], cov[np.ix_(idx, idx)])
         y = np.broadcast_to(np.asarray(evaluate(eq.lhs, a.resolve), float), (n,))
         u = U[:, i]
-        stats = ls_stats(y, u, None, len(idx), n - len(idx), centered=True, time_series=data.kind == "time_series", within=False)
+        stats = ls_stats(y, u, None, len(idx), n - len(idx), centered=True, time_series=data.kind == "time_series", within=False, index=a.index)
         fits.append(FittedEquation(eq, p, method, resid=pd.Series(u, index=a.index, name=system.names[i]),
                                    fitted=pd.Series(y - u, index=a.index, name=system.names[i]), stats=stats,
                                    provenance=provenance(eq, method, data, a.index, a.dropped),

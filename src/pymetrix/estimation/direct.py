@@ -98,6 +98,10 @@ def ols(
     groups = lambda: raw.groups(cov, keep)  # noqa: E731
     with capture() as caught:
         fit = _ols_on_design(method, eq, design, groups, raw.kind == "time_series", lambda: None, raw.w_name)
+    if raw.w is not None:  # the weights over the rows used: the residuals' sd in y's units is s / sqrt(w_t)
+        from .fitted import store_weight_values
+
+        store_weight_values(fit, pd.Series(raw.w, index=raw.index))
     object.__setattr__(fit, "provenance", _provenance(eq, method, raw, keep, dropped, fit, caught))
     return fit
 

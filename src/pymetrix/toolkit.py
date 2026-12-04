@@ -13,8 +13,8 @@ Data to arrays:
 Inference:
 
     beta, u = least_squares(d.y, d.X)
-    V = covariance("hac", d.X, u, d.df_resid)                    # classic, white, hac, Cluster(...)
-    V = sandwich(H, scores, kind="white")                        # for M- and ML estimators
+    V = covariance("hac", d.X, u, d.df_resid, time=d.index)      # classic, white, hac, Cluster(...)
+    V = sandwich(H, scores, kind="white")                        # for M- and ML estimators (time= for kind="hac")
     H = hessian(f, x); J = jacobian(g, x)                        # numerical derivatives
 
 Results:
@@ -36,7 +36,7 @@ import numpy as np
 import pandas as pd
 
 from .errors import SpecificationError
-from .estimation.covariance import Cluster, default_hac_lags
+from .estimation.covariance import Cluster, bartlett_meat, calendar_positions, default_hac_lags, hac_lag_choice
 from .estimation.covariance import covariance as _covariance
 from .estimation.design import cov_groups, instrument_series, linear_design, ls_stats, provenance
 from .estimation.numdiff import hessian, jacobian
@@ -150,29 +150,62 @@ def least_squares(y: np.ndarray, X: np.ndarray, w: np.ndarray | None = None) -> 
     return beta, y - X @ beta
 
 
+def _time_positions(time: Any, n: int) -> np.ndarray | None:
+    """Each row's calendar period, counted from the first, from ``time``: a ``PeriodIndex`` (``d.index``, the rows
+    used) or integer positions (period numbers: 0, 1, 3, ... with period 2 missing); None without it."""
+    if time is None:
+        return None
+    if isinstance(time, (pd.Index, pd.Series)) and isinstance(getattr(time, "dtype", None), pd.PeriodDtype):
+        index = pd.PeriodIndex(time)
+        if len(index) != n:
+            raise SpecificationError(f"time= has {len(index)} periods for {n} rows")
+        positions = calendar_positions(index)
+        if positions is None:
+            raise SpecificationError("time= must give each row its own period: it has missing or repeated periods")
+        return positions
+    values = np.asarray(time)
+    if values.ndim != 1 or len(values) != n:
+        raise SpecificationError(f"time= is a PeriodIndex or one integer position per row ({n})")
+    if not np.issubdtype(values.dtype, np.number) or not np.all(np.isfinite(values.astype(float))) \
+            or not np.all(values.astype(float) == np.round(values.astype(float))):
+        raise SpecificationError("time= positions must be whole numbers (each row's period number), or give a PeriodIndex")
+    positions = values.astype(np.int64)
+    if len(np.unique(positions)) != n:
+        raise SpecificationError("time= positions must be distinct: one period per row")
+    return positions - positions.min()
+
+
 def covariance(kind: Any, X: np.ndarray, u: np.ndarray, df_resid: int | None = None, *, groups: Sequence[np.ndarray] = (),
-               hac_lags: int | None = None) -> np.ndarray:
+               hac_lags: int | None = None, time: Any = None) -> np.ndarray:
     """Least-squares coefficient covariance: ``classic``, ``white`` (HC1), ``hc0``, ``hc2`` to ``hc5``, ``hac`` (Newey-West) or
     ``Cluster(...)`` (pass ``groups=design.groups(cov)``). ``X`` is the regressors, or the Jacobian of
-    the residuals for nonlinear least squares."""
+    the residuals for nonlinear least squares.
+
+    ``time``: each row's period, a ``PeriodIndex`` (``d.index``) or integer positions, so that HAC lags count calendar
+    periods as pymetrix's own estimators do: with a gap in the sample (an omitted or blank period, rows left out by
+    ``where``), rows either side of it are not taken as adjacent, and the automatic lag is the rule applied to the
+    periods the sample spans. Without ``time`` HAC lags are counted in rows (the same thing when there is no gap)."""
     df = len(u) - X.shape[1] if df_resid is None else df_resid
-    return _covariance(kind, X, u, df, groups=groups, hac_lags=hac_lags)
+    return _covariance(kind, X, u, df, groups=groups, hac_lags=hac_lags, positions=_time_positions(time, len(u)))
 
 
-def sandwich(H: np.ndarray, scores: np.ndarray, kind: str = "white", hac_lags: int | None = None) -> np.ndarray:
+def sandwich(H: np.ndarray, scores: np.ndarray, kind: str = "white", hac_lags: int | None = None, *,
+             time: Any = None) -> np.ndarray:
     """``H^-1 S H^-1`` for M- and ML estimators: ``H`` is the Hessian of the objective (or of the
     negative log likelihood), ``scores`` the per-observation gradients (n, k). ``kind``: ``white``
-    (S = scores' scores), ``hac`` (Newey-West S) or ``classic`` (H^-1 alone)."""
+    (S = scores' scores), ``hac`` (Newey-West S) or ``classic`` (H^-1 alone).
+
+    ``time``: each row's period (a ``PeriodIndex`` or integer positions), for HAC lags in calendar periods, pairs of
+    rows j periods apart, as ``covariance``; without it HAC lags are counted in rows."""
     Hinv = np.linalg.inv(H)
     if kind == "classic":
         return Hinv
-    S = scores.T @ scores
     if kind == "hac":
-        lags = default_hac_lags(len(scores)) if hac_lags is None else hac_lags
-        for lag in range(1, lags + 1):
-            gamma = scores[lag:].T @ scores[:-lag]
-            S += (1 - lag / (lags + 1)) * (gamma + gamma.T)
-    elif kind != "white":
+        positions = _time_positions(time, len(scores))
+        S = bartlett_meat(np.asarray(scores, dtype=float), hac_lag_choice(hac_lags, len(scores), positions), positions)
+    elif kind == "white":
+        S = scores.T @ scores
+    else:
         raise SpecificationError("kind must be 'classic', 'white' or 'hac'")
     return Hinv @ S @ Hinv
 
@@ -183,11 +216,13 @@ def gradient(f: Callable[[np.ndarray], float], x: np.ndarray) -> np.ndarray:
 
 
 def fit_stats(y: np.ndarray, resid: np.ndarray, k: int, *, w: np.ndarray | None = None, df_resid: int | None = None,
-              intercept: bool = True, time_series: bool = True) -> dict[str, float]:
+              intercept: bool = True, time_series: bool = True, time: Any = None) -> dict[str, float]:
     """The usual least-squares statistics: R², adjusted R², standard error, log likelihood, AIC, BIC,
-    Durbin-Watson."""
+    Durbin-Watson. ``time`` (a ``PeriodIndex`` or integer positions, as for ``covariance``): Durbin-Watson's
+    differences only between consecutive calendar periods, as pymetrix's estimators compute it; without it, rows."""
     df = len(resid) - k if df_resid is None else df_resid
-    return ls_stats(np.asarray(y, float), np.asarray(resid, float), w, k, df, intercept, time_series, within=False)
+    positions = _time_positions(time, len(resid))
+    return ls_stats(np.asarray(y, float), np.asarray(resid, float), w, k, df, intercept, time_series, within=False, index=positions)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -210,7 +245,8 @@ def result(equation: Equation, data: Dataset, d: Design, method: Any, coefficien
     fitted = y_obs - resid if fitted is None else np.asarray(fitted, dtype=float)
     if stats is None:
         stats = fit_stats(y_obs, resid, len(names), w=d.w, df_resid=d.df_resid, intercept="const" in names,
-                          time_series=data.kind == "time_series")
+                          time_series=data.kind == "time_series",
+                          time=d.index if isinstance(d.index, pd.PeriodIndex) and d.index.is_unique else None)
     prov = provenance(equation, method, data, d.index, d.dropped)
     if backend:
         prov = replace(prov, method={**prov.method, "backend": backend})

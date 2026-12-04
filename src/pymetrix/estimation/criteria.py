@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-__all__ = ["DEFINITIONS", "Definition", "aic", "bic", "definitions", "gaussian_loglike", "hq", "per_observation", "r2", "r2_adjusted",
+__all__ = ["DEFINITIONS", "Definition", "aic", "bic", "definitions", "durbin_watson", "gaussian_loglike", "hq", "per_observation", "r2", "r2_adjusted",
            "se_regression", "weight_log_jacobian"]
 
 
@@ -78,7 +78,9 @@ DEFINITIONS: dict[str, Definition] = _defs(
                "statsmodels rsquared_adj, Stata, EViews"),
     Definition("df_resid", "residual degrees of freedom", "n − k (less the fixed effects absorbed)", "statsmodels df_resid"),
     Definition("se_regression", "standard error of the regression", "√(SSR / df_resid)", "EViews S.E. of regression, Stata root MSE"),
-    Definition("durbin_watson", "Durbin-Watson statistic", "Σ(u_t − u_{t−1})² / Σu_t²", "statsmodels durbin_watson, EViews"),
+    Definition("durbin_watson", "Durbin-Watson statistic", "Σ(u_t − u_{t−1})² / Σu_t², the differences over pairs of consecutive "
+               "calendar periods (a pair straddling a gap or an omitted period is left out), the denominator over every residual",
+               "statsmodels durbin_watson, EViews (samples without gaps)"),
     Definition("ssr", "sum of squared residuals", "Σ w·u²"),
     Definition("nobs", "observations", "the rows estimated on, after missing values, lags and any presample"),
     Definition("backend", "as reported by the library", "the library's own value; see the result's provenance.backend"),
@@ -137,6 +139,20 @@ def r2_adjusted(r2_value: float, n: float, df_resid: float, centred: bool) -> fl
 
 def se_regression(ssr: float, df_resid: float) -> float:
     return float(np.sqrt(ssr / df_resid))
+
+
+def durbin_watson(u: np.ndarray, positions: np.ndarray | None = None) -> float:
+    """Σ(u_t − u_{t−1})² / Σu_t². ``positions``: each residual's calendar period (``covariance.calendar_positions``);
+    then only differences between consecutive calendar periods count, a pair straddling a gap (an omitted or blank
+    period, or rows left out by ``where``) being dropped, as HAC lags are counted in calendar periods; the sum of
+    squares is over every residual. Without positions, or without a gap, rows in order: statsmodels' number."""
+    u = np.asarray(u, dtype=float)
+    d = np.diff(u)
+    if positions is not None and len(positions) == len(u) and len(u) > 1:
+        order = np.argsort(positions, kind="stable")
+        d = np.diff(u[order])[np.diff(np.asarray(positions)[order]) == 1]
+    with np.errstate(divide="ignore", invalid="ignore"):  # an exact fit has ssr = 0
+        return float(np.sum(d**2) / np.sum(u**2))
 
 
 def definitions(result: Any) -> dict[str, str]:

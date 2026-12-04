@@ -263,6 +263,10 @@ class Equation:
 
         with capture() as caught:
             fit = method.estimate(self, data, span=span, where=where, weights=weights, missing=missing)
+        if weights and weights in data.frame.columns:  # kept with the fit: a residual's sd in the target's units is s / sqrt(w_t)
+            from .fitted import store_weight_values
+
+            store_weight_values(fit, data.frame[weights])
         if self.categoricals or self.fixed_effects:  # their levels and effects, to predict from (estimation.forecast_paths)
             from .forecast_paths import store_levels
 
