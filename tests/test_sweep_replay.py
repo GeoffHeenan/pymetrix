@@ -247,6 +247,7 @@ def test_core_normalise_and_finance_risk_scripts_run(tmp_path):
 
 
 def test_opening_and_accepting_a_saved_var_keeps_its_order(tmp_path, monkeypatch):
+    pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication, QDialogButtonBox
 
     from pymetrix import VAR
