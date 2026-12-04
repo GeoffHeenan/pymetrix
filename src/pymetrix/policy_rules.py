@@ -410,6 +410,11 @@ def policy_rules(data: Any, rate: str, inflation: str, gap: str | None = None, u
     if stray:
         raise SpecificationError(f"the vintages of {', '.join(stray)} are of no input: the inputs are {', '.join(names)}")
     k = _per_year(frame.index, per_year)
+    given = frame.index
+    if isinstance(given, pd.PeriodIndex) and len(given) and not given.has_duplicates:
+        # on a complete calendar: last period's rate and the year-ago slack are those of the period before and the
+        # same period a year before, so a missing period gives no prescription that needs it (not the row before's)
+        frame = frame.reindex(pd.period_range(given.min(), given.max(), freq=given.freq))
     src = _Inputs(frame, tables, vintage_lag)
 
     actual = src.get(rate).rename(rate)
@@ -458,6 +463,8 @@ def policy_rules(data: Any, rate: str, inflation: str, gap: str | None = None, u
         inputs["long-run unemployment"] = src.get(long_run_unemployment)
     if z is not None:
         inputs["shortfall Z"] = z
+    if len(frame.index) != len(given) or not frame.index.equals(given):  # back to the periods given
+        prescriptions, inputs, actual = prescriptions.loc[given], inputs.loc[given], actual.loc[given]
     unemp = unemployment is not None
     rows = []
     for n in out:
@@ -486,5 +493,5 @@ def policy_rules(data: Any, rate: str, inflation: str, gap: str | None = None, u
     resolved: dict[str, Any] = {"per_year": k}
     if src.used:
         resolved["vintages_used"] = src.used
-    prov = _provenance(frame, [n for n in names if n in frame.columns], data, method, resolved)
+    prov = _provenance(frame.loc[given], [n for n in names if n in frame.columns], data, method, resolved)
     return PolicyRules(prescriptions, actual, inputs, rules_frame, rate, inflation, slack_words, real_time, prov)

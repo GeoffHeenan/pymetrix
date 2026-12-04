@@ -47,7 +47,15 @@ class DebtProfile:
         if unknown:
             raise DataError(f"columns not in the layout: {', '.join(unknown)} (see pymetrix_fiscal.layout.COLUMNS)")
         layout.check_ranges(frame, "the debt profile")
-        object.__setattr__(self, "frame", frame.loc[frame["debt"].notna()].copy())
+        kept = frame.loc[frame["debt"].notna()].copy()
+        years = kept.index
+        if isinstance(years, pd.PeriodIndex) and len(years) > 1:  # the identity runs year to year: no year left out
+            gone = pd.period_range(years.min(), years.max(), freq=years.freq).difference(years)
+            if len(gone):
+                raise DataError(f"the debt history must be consecutive years: {', '.join(map(str, gone[:5]))}"
+                                f"{' ...' if len(gone) > 5 else ''} {'has' if len(gone) == 1 else 'have'} no debt ratio "
+                                "(limit the history with span=, or fill the year)")
+        object.__setattr__(self, "frame", kept)
         if self.provenance is None:
             object.__setattr__(self, "provenance", self._provenance())
 
@@ -75,6 +83,8 @@ class DebtProfile:
         frame = data.frame
         if not isinstance(frame.index, pd.PeriodIndex) or frame.index.freqstr[0] not in "YA":
             raise DataError("a debt profile is built from annual data (a dataset with yearly periods)")
+        if len(frame.index):  # on every year from the first to the last: growth and last year's debt are the year before's
+            frame = frame.reindex(pd.period_range(frame.index.min(), frame.index.max(), freq=frame.index.freq))
         named = {"debt": debt, "gdp": gdp, "real_gdp": real_gdp, "growth": growth, "inflation": inflation, "interest": interest,
                  "interest_paid": interest_paid, "interest_domestic": interest_domestic, "interest_foreign": interest_foreign,
                  "fx_share": fx_share, "short_term_share": short_term_share, "exchange_rate": exchange_rate,

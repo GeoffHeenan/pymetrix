@@ -190,11 +190,16 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
     opened = _opened(session, records)
     if opened:
         manifest["opened"] = {p: f"opened/{i}.pymxr" for i, p in enumerate(opened)}  # copies of the saved results opened
+    from ..models.source_files import digest
+
     sources = dict(session.sources)
     if sources:  # copies of the model files read, with their original paths and hashes: opening reads these
-        from ..models.source_files import digest
-
         manifest["sources"] = {p: {"file": f"sources/{i}.txt", "sha256": digest(text)} for i, (p, text) in enumerate(sources.items())}
+    texts = {sha: text for sha, text in session.source_texts.items()
+             if any(sha in r.sources.values() for r in records) and sha not in {digest(t) for t in sources.values()}}
+    if sources or texts:  # every version a step read, once each: those not already kept as a path's last version
+        last = {info["sha256"]: info["file"] for info in manifest.get("sources", {}).values()}
+        manifest["source_texts"] = {**last, **{sha: f"sources/v{i}.txt" for i, sha in enumerate(texts)}}
     commands = [_saved_entry(r, needed.get(id(r), False)) for r in records]
     if cache:
         from ..trust import code_fingerprint
@@ -218,6 +223,8 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
                 z.writestr(manifest["opened"][p], blob)
             for p, text in sources.items():
                 z.writestr(manifest["sources"][p]["file"], text.encode("utf-8"))
+            for sha, text in texts.items():
+                z.writestr(manifest["source_texts"][sha], text.encode("utf-8"))
             for i, folder in enumerate(session.courses):
                 for file in _course_files(Path(folder)):
                     z.write(file, f"course/{i}/{file.relative_to(folder).as_posix()}")
@@ -312,6 +319,8 @@ def _saved_entry(record: CommandRecord, needed: bool) -> dict[str, Any]:
         entry["random_generator"] = record.random_generator
     if record.proposed_by:
         entry["proposed_by"] = record.proposed_by
+    if record.sources:  # the model files the step read: path -> SHA-256 of the version (manifest "source_texts")
+        entry["sources"] = dict(record.sources)
     return entry
 
 
@@ -375,6 +384,7 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
         course_dirs = _unpack_courses(z, manifest.get("courses", []))
         opened = {p: z.read(name) for p, name in manifest.get("opened", {}).items()}  # plain files: no trust needed
         sources = _read_sources(z, manifest, path)  # model files as read (projects saved before kept only their paths)
+        source_texts = _read_source_texts(z, manifest, path)  # and every version a step read
         attachments = _read_attachments(z, manifest)
         cache = _usable_cache(z, manifest, path, trust)
     steps = _code_steps(commands)
@@ -391,7 +401,7 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
 
     load("commands")
     with quiet_show():
-        return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources)
+        return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources, source_texts)
 
 
 def _read_sources(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path) -> dict[str, str]:
@@ -405,6 +415,21 @@ def _read_sources(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path) -> d
             raise SpecificationError(f"{path.name}: the project's copy of the model file {original} is damaged (its SHA-256 "
                                      "does not match the one saved)")
         out[original] = text
+    return out
+
+
+def _read_source_texts(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path) -> dict[str, str]:
+    """Every version of the model files the project's steps read, by SHA-256 (projects saved before 0.1.0a25 keep
+    only each path's last version, in "sources")."""
+    from ..models.source_files import digest
+
+    out = {}
+    for sha, name in manifest.get("source_texts", {}).items():
+        text = z.read(name).decode("utf-8")
+        if digest(text) != sha:
+            raise SpecificationError(f"{path.name}: the project's copy {name} of a model file is damaged (its SHA-256 does not "
+                                     "match the one saved)")
+        out[sha] = text
     return out
 
 
@@ -428,10 +453,12 @@ def _usable_cache(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, trus
 
 def _replay(path: Path, manifest: dict[str, Any], commands: list[Any], datasets: dict[str, Any], course_dirs: list[Path],
             run_code: bool = True, cache: dict[str, bytes] | None = None, opened: dict[str, bytes] | None = None,
-            attachments: dict[str, dict[str, bytes]] | None = None, sources: dict[str, str] | None = None) -> Session:
+            attachments: dict[str, dict[str, bytes]] | None = None, sources: dict[str, str] | None = None,
+            source_texts: dict[str, str] | None = None) -> Session:
     session = Session()
     session.opened.update(opened or {})  # Open result steps read these copies, not the files
     session.sources.update(sources or {})  # and model imports these copies of the model files
+    session.source_texts.update(source_texts or {})  # each step the version it read
     session.attachments = {k: dict(v) for k, v in (attachments or {}).items()}  # before the steps: observers may read them
     session.save_log = list(manifest.get("save_log", []))
     session._opening = True
@@ -490,7 +517,11 @@ def _replay_entries(session: Session, path: Path, manifest: dict[str, Any], comm
     commands = _revive_used(commands)
     for i, entry in enumerate(commands):
         first = len(session.history)
-        _replay_entry(session, path, manifest, commands, datasets, run_code, cache, mode, deferred, unavailable, i, entry)
+        session._step_sources = dict(entry.get("sources") or {}) or None  # the model files as this step read them
+        try:
+            _replay_entry(session, path, manifest, commands, datasets, run_code, cache, mode, deferred, unavailable, i, entry)
+        finally:
+            session._step_sources = None
         by = entry.get("proposed_by")
         if by and len(session.history) > first:  # the step an assistant proposed: marked again, as saved
             session.history[first] = replace(session.history[first], proposed_by=" ".join(str(by).split())[:60])

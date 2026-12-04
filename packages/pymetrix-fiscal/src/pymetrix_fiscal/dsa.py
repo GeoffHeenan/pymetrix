@@ -78,6 +78,9 @@ class DSA:
             if pd.isna(before):
                 raise DataError(f"the exchange rate projection needs the rate of {self.profile.last} in the profile")
             eop = frame["exchange_rate"].astype(float)
+            years = eop.index
+            if isinstance(years, pd.PeriodIndex) and len(years) and len(pd.period_range(years.min(), years.max(), freq=years.freq)) != len(years):
+                raise DataError("the exchange rate projection must be for consecutive years: depreciation is on the year before")
             frame["depreciation"] = 100 * (eop / eop.shift(1).fillna(float(before)) - 1)
             if "exchange_rate_avg" in frame.columns and frame["exchange_rate_avg"].notna().all():
                 frame["average_to_end"] = frame["exchange_rate_avg"].astype(float) / eop

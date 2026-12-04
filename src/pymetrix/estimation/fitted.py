@@ -383,13 +383,14 @@ class FittedEquation(BackendResult):
     @api()
     def correlogram(self, lags: int = 20, squared: bool = False) -> Table:
         """Correlogram of the residuals (standardised after ARMA or GARCH), or of their squares."""
-        from ..stats.timeseries import correlogram_table
+        from ..stats.timeseries import correlogram_table, unbroken_values
 
         if self.resid is None or isinstance(self.resid.index, pd.MultiIndex):
             raise SpecificationError("a residual correlogram needs residuals from a single time series")
         std = self.extra.get("std_resid")
-        x = (std if std is not None else self.resid).to_numpy(float)
         what = ("standardised " if std is not None else "") + ("squared residuals" if squared else "residuals")
+        resid = std if std is not None else self.resid
+        x = unbroken_values(resid, f"The {what}") if isinstance(resid, pd.Series) else np.asarray(resid, float)
         model_df = 0 if squared else int(self.extra.get("model_df", 0))
         return correlogram_table(x**2 if squared else x, lags, f"Correlogram of {what}: {self.equation.text}", model_df)
 

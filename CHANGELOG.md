@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Changed results
+
+- **Contributions to growth across a calendar gap.** `contributions_to_growth` with the chained Fisher or Laspeyres
+  method took the period before as the row before, so with a quarter missing from the data a change was measured
+  from the wrong period (a year-on-year 56.25% where the change from a year before was 25%). A period missing, or
+  present but blank, now blanks the changes that need a link across it, period on period and year on year; the
+  annual-overlap method, linked through the year before's prices, gives the same values as before.
+- **Staggered DiD and the Bacon decomposition refuse a period missing for every unit.** Event time was counted by
+  position among the periods present: with April missing for every unit, May was event month +1 instead of +2.
+  Such a panel is now refused, naming the period, as an unbalanced one is.
+- **The fiscal stance after a missing year** (`pymetrix-fiscal`). The change in the structural primary balance was
+  taken on the row before: with a year missing, the next year's stance was a two-year change; it is now blank. A
+  debt history with a year missing is refused (the debt identity runs year to year), a profile's growth, inflation
+  and effective interest rate are on the year before, and an exchange-rate projection must be for consecutive years.
+- **Policy rules across a calendar gap.** The inertial, first-difference and custom rules took last period's rate,
+  and the year-ago slack, from the rows before: with a quarter missing, 2024Q3's inertial prescription used
+  2024Q1's rate (1.45% instead of none; 3.15% with 2024Q2's 3%). A prescription that needs a missing period is now
+  blank; the rules with no lag are unchanged.
+
 ### Forecast evaluation
 
 - **Forecast lineage.** A fit's forecast (`forecast`, and a VAR's or Bayesian VAR's `conditional_forecast`) is now a
@@ -118,6 +137,20 @@
   conditions now have a standard error of zero from any number of draws; where one draw leaves values free, it
   cannot measure their uncertainty, so it stops and asks for at least 2 draws, as a posterior forecast already did
   (a Bayesian VAR's `forecast(draws=1)` and a classical VAR's simulated or bootstrapped conditional forecast too).
+- **Correlograms refuse a gap inside the series.** A series' correlogram (`Dataset.correlogram`, the Correlogram
+  view) dropped blanks and paired each value with the one k rows before, and a residual correlogram did the same
+  with the rows of the fit: a blank or a missing period inside the series put values side by side that were not k
+  periods apart, at any frequency. A gap inside the series is now refused, naming the periods; missing values before
+  the first observation and after the last are fine.
+- **Two imports of one model file replay as each was read.** A project kept one copy of each model file by path, so
+  importing the same Dynare or IRIS file twice, edited in between (phi from 1.5 to 1.8), saved only the second
+  version, and reopening gave both models phi = 1.8. Each step now records the versions it read (by SHA-256, each
+  kept once), and opening or recomputing a step reads those; projects saved before open as they did.
+- **A command whose write-back fails publishes nothing.** Reconcile with "replace the components", and temporal
+  disaggregation adding its series to the data, published their result before writing to the data: when the data
+  refused the new values (a log seasonal adjustment built on a component made negative), the command failed and kept
+  the data but left a new result in the workspace, or replaced an earlier one. The result and the data are now
+  published together, or neither is.
 
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 

@@ -534,7 +534,10 @@ def cyclically_adjusted_balance(data: Any, *, method: str = "imf", revenue: str 
                          "less the CAB in per cent of potential GDP, so it mixes the two scales")
     structural = cab - one_s
     spb = structural + it_s
-    stance = pd.Series(spb, index=idx).diff().to_numpy()
+    spb_by_period = pd.Series(spb, index=idx)
+    if isinstance(idx, pd.PeriodIndex) and len(idx):  # the change on the period before: none after a missing period
+        spb_by_period = spb_by_period.reindex(pd.period_range(idx.min(), idx.max(), freq=idx.freq))
+    stance = spb_by_period.diff().reindex(idx).to_numpy()
     out = pd.DataFrame({"gap": 100 * u, "balance": b, "primary_balance": b + it, "balance_scaled": b_s,
                         "cyclical": cyc, "cab": cab, "cyclical_primary": cyc_p, "capb": capb, "interest": it_s,
                         "one_offs": one_s, "structural": structural, "structural_primary": spb, "stance": stance,
