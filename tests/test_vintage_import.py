@@ -406,3 +406,102 @@ def test_the_qt_dialog_fills_the_columns_and_previews(gdp_file, tmp_path):
     dialog.refresh_guesses()
     dialog.refresh_rows_preview()
     assert dialog.rows_note.text().startswith("7 problems in the file") and dialog.rows_preview.rowCount() == 7
+    dialog.editors["path"].set(str(_write(tmp_path, "routput.csv", RTDSM_Q)))  # a Philadelphia Fed file
+    for field in ("series", "period", "released", "value"):
+        dialog.editors[field].set("")
+    dialog.editors["when"].set("2000-03-01")
+    dialog.refresh_guesses()
+    dialog.refresh_rows_preview()
+    assert dialog.rows_note.text().startswith("Preview: Philadelphia Fed real-time triangle (RTDSM), mnemonics ROUTPUT")
+    assert dialog.rows_preview.item(0, 1).text() == "100.5"
+
+
+# -- Philadelphia Fed Real-Time Data Set for Macroeconomists (RTDSM) files ---------------------------------------------
+
+# simulated RTDSM triangles: vintages 1999Q4 (99 -> 1999), 2000Q1 and 2005Q1 (00 and 05 -> 2000s: the two-digit-year
+# pivot), revisions, #N/A and blank cells; and monthly CPI vintages
+RTDSM_Q = """DATE,ROUTPUT99Q4,ROUTPUT00Q1,ROUTPUT05Q1
+1999:Q2,100.0,100.5,101.0
+1999:Q3,102.0,102.4,#N/A
+1999:Q4,#N/A,103.0,103.6
+2004:Q4,,,110.0
+"""
+RTDSM_M = """DATE,CPI99M11,CPI99M12,CPI00M01
+1999M09,166.0,166.1,166.1
+1999M10,166.5,166.6,166.7
+1999M11,#N/A,167.0,167.2
+1999M12,#N/A,#N/A,167.8
+"""
+
+
+def test_a_philadelphia_fed_triangle_is_told_from_its_headings(tmp_path):
+    path = _write(tmp_path, "routput.csv", RTDSM_Q)
+    archive = read_vintage_file(str(path))
+    assert list(archive) == ["routput"] and archive.provenance["layout"] == "rtdsm"
+    table = archive["routput"]
+    # quarterly vintages dated the 15th of the quarter's middle month; 99 -> 1999, 00 and 05 -> 2000 and 2005
+    assert [str(d.date()) for d in table.vintage_dates] == ["1999-11-15", "2000-02-15", "2005-02-15"]
+    assert list(table.periods.astype(str)) == ["1999Q2", "1999Q3", "1999Q4", "2004Q4"]
+    v = table.values
+    assert list(v.loc[pd.Period("1999Q2")]) == [100.0, 100.5, 101.0]  # revised in each vintage
+    assert np.isnan(v.loc[pd.Period("1999Q3"), pd.Timestamp("2005-02-15")])  # #N/A: missing in that vintage, not carried
+    assert np.isnan(v.loc[pd.Period("1999Q4"), pd.Timestamp("1999-11-15")]) and archive.warnings == ()
+    p = archive.provenance
+    assert p["series ids"] == {"routput": "ROUTPUT"} and p["rtdsm"]["two-digit year pivot"] == 65
+    assert (p["rtdsm"]["vintage_day"], p["rtdsm"]["vintage_month"]) == (15, 2)
+    assert "day 15 of month 2 of its quarter" in p["vintage dates"] and "65-99 are 1965-1999" in p["vintage dates"]
+    assert "Philadelphia Fed real-time triangle (RTDSM)" in str(archive.report())
+    # as of a day: the vintage in force
+    assert archive.as_of("2000-02-14").frame["routput"]["1999Q2"] == 100.0
+    assert archive.as_of("2000-02-15").frame["routput"]["1999Q2"] == 100.5
+    assert np.isnan(archive.as_of("2000-03-01").frame["routput"]["2004Q4"])
+    assert archive.as_of("2006-01-01").frame["routput"]["2004Q4"] == 110.0
+    assert archive.as_of("2006-01-01").variables["routput"].source_key == "ROUTPUT"
+    # the convention can be changed, and the layout named
+    first = read_vintage_file(str(path), layout="philadelphia", vintage_day=1, vintage_month=1)
+    assert [str(d.date()) for d in first["routput"].vintage_dates] == ["1999-10-01", "2000-01-01", "2005-01-01"]
+    assert read_vintage_file(str(path), layout="rtdsm", name="gdp").series == ["gdp"]
+    with pytest.raises(VintageFileError, match="a heading such as ROUTPUT65Q4"):
+        read_vintage_file(str(_write(tmp_path, "plain.csv", "DATE,2024-04-30\n2024Q1,1\n")), layout="rtdsm")
+
+
+def test_monthly_vintages_and_a_whole_rtdsm_workbook(tmp_path):
+    pytest.importorskip("openpyxl")
+    quarterly = _write(tmp_path, "routput.csv", RTDSM_Q)
+    monthly = _write(tmp_path, "cpi.csv", RTDSM_M)
+    cpi = read_vintage_file(str(monthly))
+    assert cpi["cpi"].periods.freqstr.startswith("M")
+    assert [str(d.date()) for d in cpi["cpi"].vintage_dates] == ["1999-11-15", "1999-12-15", "2000-01-15"]
+    dec = cpi.as_of("1999-12-20").frame["cpi"]
+    assert dec.iloc[:3].tolist() == [166.1, 166.6, 167.0] and np.isnan(dec.iloc[3])
+    book = tmp_path / "rtdsm.xlsx"
+    with pd.ExcelWriter(book) as w:  # a sheet per variable, #N/A as text
+        pd.read_csv(quarterly, dtype=str, keep_default_na=False).to_excel(w, sheet_name="ROUTPUT", index=False)
+        pd.read_csv(monthly, dtype=str, keep_default_na=False).to_excel(w, sheet_name="CPI", index=False)
+    archive = read_vintage_file(str(book), sheet="all")
+    assert sorted(archive) == ["cpi", "routput"]
+    assert archive.provenance["rtdsm"]["mnemonics"] == {"routput": "ROUTPUT", "cpi": "CPI"}
+    pd.testing.assert_frame_equal(archive["routput"].values, read_vintage_file(str(quarterly))["routput"].values)
+    pd.testing.assert_frame_equal(archive["cpi"].values, cpi["cpi"].values)
+    assert archive.as_of("2000-01-20", series="cpi").frame["cpi"]["1999-12"] == 167.8
+
+
+def test_the_dialog_reads_a_philadelphia_fed_file(tmp_path):
+    from pymetrix.forms import form_spec
+
+    path = _write(tmp_path, "routput.csv", RTDSM_Q)
+    s = Session()
+    assert ImportVintages.guess_fields({"path": str(path)}) == {}  # a triangle: no columns to choose
+    cmd = ImportVintages(str(path), when="2000-03-01", dataset="q1")
+    assert cmd.validate(s) == []
+    preview = cmd.preview_rows(s)
+    assert preview["ok"] and preview["headings"] == ["period", "routput"] and preview["rows"][0] == ("1999Q2", "100.5")
+    assert preview["summary"].startswith("Philadelphia Fed real-time triangle (RTDSM), mnemonics ROUTPUT; quarterly vintages "
+                                         "dated day 15 of month 2 of the quarter")
+    assert "routput from the release of 2000-02-15" in preview["summary"]
+    assert cmd.to_code() == f"vintages = read_vintage_file({str(path)!r})\nq1 = vintages.as_of('2000-03-01')"
+    shifted = ImportVintages(str(path), layout="rtdsm", vintage_day=1, vintage_month=1)
+    assert shifted.to_code() == f"vintages = read_vintage_file({str(path)!r}, layout='rtdsm', vintage_day=1, vintage_month=1)"
+    check_project(s, cmd, tmp_path)
+    layout = next(f for f in form_spec(ImportVintages) if f.name == "layout")
+    assert layout.display("rtdsm") == "Philadelphia Fed real-time triangle (RTDSM)"

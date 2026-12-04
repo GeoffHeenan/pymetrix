@@ -1542,7 +1542,19 @@ add_topic("vintage-archives", "Import vintages: your own real-time archive of re
     (2024-04-30). A release may list every period as it then stood or only the periods it published or revised:
     either way each period's value on a day is its latest release on or before that day. Wide layout: a real-time
     triangle, a row per period and a column per release date (the headings), one series per file or sheet (Sheet:
-    all reads every sheet, each a series named after it).
+    all reads every sheet, each a series named after it). A triangle's column is the whole series as it then stood,
+    so a cell left empty there stays missing in that vintage.
+
+    Philadelphia Fed files. The Real-Time Data Set for Macroeconomists (RTDSM) is read as the Philadelphia Fed ships
+    it (Layout: Philadelphia Fed real-time triangle, or told from the headings; layout="rtdsm" in code): the
+    observation date first (1947:Q1, 1965:M01) and a column per vintage named <MNEMONIC><YY><Q|M><n>, such as
+    ROUTPUT65Q4 or CPI98M11, one mnemonic per sheet; Sheet: all reads a whole workbook, each series named by its
+    mnemonic in lower case (routput, cpi). Two-digit years 65-99 are 1965-1999 and 00-64 are 2000-2064 (the data
+    set's first vintage is 1965Q4). #N/A and blank cells are missing. The headings give a vintage's quarter or month
+    but no day, and the day decides what Preview as of shows: a quarterly vintage is dated the 15th of the quarter's
+    middle month and a monthly one the 15th of its month, the middle of the period, when the Philadelphia Fed
+    describes its vintages as taken. Vintage day and Month of the quarter, under Advanced (vintage_day=,
+    vintage_month=), change the convention, and the archive's report and provenance record it.
 
     The checks. The preview checks the file as the dialog is filled in, and names each problem with its row (the
     spreadsheet's row number; the header is row 1). Errors hold OK: two different values for the same series, period

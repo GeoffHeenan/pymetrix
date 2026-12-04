@@ -1542,6 +1542,8 @@
   "series": "",
   "sheet": "",
   "value": "",
+  "vintage_day": 15,
+  "vintage_month": 2,
   "when": ""
  },
  "command pymetrix:impulse_response (schema 1)": {

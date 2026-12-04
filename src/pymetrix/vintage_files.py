@@ -16,9 +16,14 @@ without a series column holds one series (named by ``name=``, else the file's na
 period as it then stood or only the periods it published or revised: either way each period's value on a day is its
 latest release on or before that day. **Wide** (a real-time triangle): a row per observation period (its first
 column), a column per release date (the headers), one series per file or sheet (``sheet="all"``: each sheet a series,
-named after it).
+named after it). **Philadelphia Fed RTDSM** (``layout="rtdsm"`` or ``"philadelphia"``, or told from the headings):
+the Real-Time Data Set for Macroeconomists' triangles, the observation date first (1947:Q1, 1965:M01) and a column per
+vintage named <MNEMONIC><YY><Q|M><n> (ROUTPUT65Q4, CPI98M11), one mnemonic per sheet, the series named by the
+mnemonic in lower case; years 65-99 are 1965-1999 and 00-64 2000-2064; a quarterly vintage is dated the 15th of the
+quarter's middle month and a monthly one the 15th of its month (``vintage_day=``, ``vintage_month=``), the middle of
+the period, when the Philadelphia Fed describes its vintages as taken; the convention is kept in ``provenance``.
 
-Periods are quarters (2024Q1, 2024-Q1, Q1 2024), months (2024-01, 2024M01), years (2024) or dates (2024-03-31: the
+Periods are quarters (2024Q1, 2024-Q1, 2024:Q1, Q1 2024), months (2024-01, 2024M01), years (2024) or dates (2024-03-31: the
 period that holds it; the frequency is then told from their spacing, or given with ``freq=``). Release dates are
 dates (2024-04-30); a month or quarter written alone means its first day.
 
@@ -58,7 +63,9 @@ if TYPE_CHECKING:
 
 __all__ = ["VintageArchive", "VintageFileError", "read_vintage_file"]
 
-LAYOUTS = ("auto", "long", "wide")
+LAYOUTS = ("auto", "long", "wide", "rtdsm", "philadelphia")  # "philadelphia" is "rtdsm"
+RTDSM_PIVOT = 65  # RTDSM vintages' two-digit years: 65-99 are 1965-1999 (its first vintage is 1965Q4), 00-64 are 2000-2064
+_RTDSM = re.compile(r"(.+)(\d{2})([QqMm])(\d{1,2})")  # ROUTPUT65Q4, CPI98M11: mnemonic, year, Q or M, quarter or month
 FREQS = ("Q", "M", "Y")
 MOST = 12  # problems listed one by one; the rest counted
 
@@ -110,11 +117,11 @@ def _period_text(cell: Any) -> tuple[str, Any] | None:
     if isinstance(cell, (int, np.integer)) or (isinstance(cell, (float, np.floating)) and float(cell).is_integer()):
         cell = str(int(cell))
     text = str(cell).strip()
-    m = re.fullmatch(r"(\d{4})\s*[-/ ]?\s*[Qq]([1-4])", text) or re.fullmatch(r"[Qq]([1-4])\s*[-/ ]?\s*(\d{4})", text)
+    m = re.fullmatch(r"(\d{4})\s*[-/ :]?\s*[Qq]([1-4])", text) or re.fullmatch(r"[Qq]([1-4])\s*[-/ :]?\s*(\d{4})", text)
     if m:
         year, q = (m.group(1), m.group(2)) if len(m.group(1)) == 4 else (m.group(2), m.group(1))
         return "Q", f"{year}Q{q}"
-    m = re.fullmatch(r"(\d{4})\s*[Mm](\d{1,2})", text) or re.fullmatch(r"(\d{4})[-/.](\d{1,2})", text)
+    m = re.fullmatch(r"(\d{4})\s*:?\s*[Mm](\d{1,2})", text) or re.fullmatch(r"(\d{4})[-/.](\d{1,2})", text)
     if m and 1 <= int(m.group(2)) <= 12:
         return "M", f"{m.group(1)}-{int(m.group(2)):02d}"
     if re.fullmatch(r"\d{4}", text):
@@ -196,6 +203,7 @@ class _Parsed:
     freq: dict[str, str]
     counts: dict[str, int]
     names: dict[str, str]  # table name -> the series' ID in the file
+    rtdsm: Mapping[str, Any] | None = None  # Philadelphia Fed headings: how their vintage dates were read, the mnemonics
 
 
 def _frames(blob: bytes, path: str, sheet: Any, header: bool = True) -> list[tuple[str | None, pd.DataFrame]]:
@@ -241,16 +249,42 @@ def _wide_headers(frame: pd.DataFrame) -> bool:
     return bool(rest) and all(_release_day(h) is not None for h in rest)
 
 
+def _rtdsm_headers(frame: pd.DataFrame, vintage_day: int, vintage_month: int) -> tuple[str, dict[Any, pd.Timestamp]] | None:
+    """A Philadelphia Fed real-time triangle (RTDSM): every heading after the first is <MNEMONIC><YY><Q|M><n> with one
+    mnemonic (ROUTPUT65Q4, CPI98M11). The mnemonic and each column's vintage date: a quarterly vintage on
+    ``vintage_day`` of the quarter's ``vintage_month``-th month, a monthly one on ``vintage_day`` of its month."""
+    rest = list(frame.columns[1:])
+    if not rest:
+        return None
+    mnemonics, days = set(), {}
+    for h in rest:
+        m = _RTDSM.fullmatch(str(h).strip())
+        if m is None:
+            return None
+        mnemonic, yy, kind, n = m.group(1), int(m.group(2)), m.group(3).upper(), int(m.group(4))
+        year = 1900 + yy if yy >= RTDSM_PIVOT else 2000 + yy
+        if (kind == "Q" and not 1 <= n <= 4) or (kind == "M" and not 1 <= n <= 12):
+            return None
+        month = 3 * (n - 1) + vintage_month if kind == "Q" else n
+        mnemonics.add(mnemonic)
+        days[h] = pd.Timestamp(year=year, month=month, day=vintage_day)
+    return (next(iter(mnemonics)), days) if len(mnemonics) == 1 else None
+
+
 def _where(sheet: str | None, index: int) -> str:
     return (f"sheet {sheet}, " if sheet else "") + f"row {index + 2}"
 
 
 def _parse(blob: bytes, path: str, series: str | None = None, period: str | None = None, released: str | None = None,
            value: str | None = None, sheet: Any = None, freq: str | None = None, layout: str = "auto",
-           name: str | None = None) -> _Parsed:
+           name: str | None = None, vintage_day: int = 15, vintage_month: int = 2) -> _Parsed:
     """Read and check a vintage file: the tables and every problem found (none made when there are errors)."""
     if layout not in LAYOUTS:
         raise SpecificationError(f"layout is {', '.join(LAYOUTS)}, not {layout!r}")
+    layout = "rtdsm" if layout == "philadelphia" else layout
+    if not 1 <= int(vintage_day) <= 28 or not 1 <= int(vintage_month) <= 3:
+        raise SpecificationError("vintage_day is a day from 1 to 28, vintage_month a month of the quarter from 1 to 3")
+    mnemonics: dict[str, str] = {}
     code = None
     if freq not in (None, ""):
         code = str(freq).strip().upper().replace("A", "Y")[:1]
@@ -261,6 +295,7 @@ def _parse(blob: bytes, path: str, series: str | None = None, period: str | None
     errors: list[str] = []
     warnings: list[str] = []
     rows = _Rows()
+    snapshots: set[str] = set()  # series read from triangles: each column the whole series as it then stood
     columns: dict[str, str | None] = {}
     chosen = layout
     for sheet_name, frame in frames:
@@ -274,7 +309,8 @@ def _parse(blob: bytes, path: str, series: str | None = None, period: str | None
                        f"{', '.join(map(str, frame.columns))}" for k in missing]
             continue
         long_ok = mapping["period"] and mapping["released"] and mapping["value"]
-        kind = layout if layout != "auto" else ("long" if long_ok else "wide" if _wide_headers(frame) else "long")
+        rtdsm = _rtdsm_headers(frame, int(vintage_day), int(vintage_month))
+        kind = layout if layout != "auto" else ("long" if long_ok else "wide" if _wide_headers(frame) else "rtdsm" if rtdsm else "long")
         chosen = kind if chosen in ("auto", kind) else "mixed"
         if kind == "long":
             if not long_ok:
@@ -285,6 +321,24 @@ def _parse(blob: bytes, path: str, series: str | None = None, period: str | None
                 continue
             columns = mapping
             _long_rows(frame, mapping, sheet_name, name or Path(path).stem, rows, errors, warnings)
+        elif kind == "rtdsm":
+            where = f"sheet {sheet_name}: " if sheet_name else ""
+            if rtdsm is None:
+                errors.append(f"{where}a Philadelphia Fed real-time triangle has a heading such as ROUTPUT65Q4 or CPI98M11 (one "
+                              f"mnemonic, a two-digit year, Q or M and its number) on each column after the first; it has "
+                              f"{', '.join(map(str, frame.columns[1:6]))}")
+                continue
+            mnemonic, days = rtdsm
+            columns = {"series": "the mnemonic in the headings", "period": str(frame.columns[0]),
+                       "released": "the vintage in the headings", "value": "cells"}
+            label = name if (name and len(frames) == 1) else mnemonic.lower()
+            mnemonics[label] = mnemonic
+            convention = (f"Philadelphia Fed RTDSM headings: a quarterly vintage dated day {int(vintage_day)} of month {int(vintage_month)} "
+                          f"of its quarter (the middle of the quarter, by default), a monthly one day {int(vintage_day)} of its "
+                          f"month; two-digit years {RTDSM_PIVOT}-99 are 19{RTDSM_PIVOT}-1999, 00-{RTDSM_PIVOT - 1} are "
+                          f"2000-20{RTDSM_PIVOT - 1}")
+            snapshots.add(label)
+            _wide_rows(frame, sheet_name, label, rows, errors, warnings, days)
         else:
             if not _wide_headers(frame):
                 bad = [str(h) for h in frame.columns[1:] if _release_day(h) is None]
@@ -293,8 +347,15 @@ def _parse(blob: bytes, path: str, series: str | None = None, period: str | None
                 continue
             columns = {"series": None, "period": str(frame.columns[0]), "released": "column headings", "value": "cells"}
             label = sheet_name if (sheet_name and len(frames) > 1) else (name or sheet_name or Path(path).stem)
+            snapshots.add(label)
             _wide_rows(frame, sheet_name, label, rows, errors, warnings)
-    return _build(rows, errors, warnings, columns, chosen, code)
+    from dataclasses import replace
+
+    rtdsm_info = None
+    if mnemonics:
+        rtdsm_info = {"vintage dates": convention, "vintage_day": int(vintage_day), "vintage_month": int(vintage_month),
+                      "two-digit year pivot": RTDSM_PIVOT, "mnemonics": mnemonics}
+    return replace(_build(rows, errors, warnings, columns, chosen, code, snapshots), rtdsm=rtdsm_info)
 
 
 def _long_rows(frame: pd.DataFrame, mapping: Mapping[str, str | None], sheet: str | None, default: str, rows: _Rows,
@@ -309,9 +370,10 @@ def _long_rows(frame: pd.DataFrame, mapping: Mapping[str, str | None], sheet: st
         _one(sid, r[mapping["period"]], r[mapping["released"]], r[mapping["value"]], where, rows, errors, warnings)
 
 
-def _wide_rows(frame: pd.DataFrame, sheet: str | None, label: str, rows: _Rows, errors: list[str], warnings: list[str]) -> None:
+def _wide_rows(frame: pd.DataFrame, sheet: str | None, label: str, rows: _Rows, errors: list[str], warnings: list[str],
+               days: Mapping[Any, pd.Timestamp] | None = None) -> None:
     first = frame.columns[0]
-    days = {h: _release_day(h) for h in frame.columns[1:]}
+    days = days if days is not None else {h: _release_day(h) for h in frame.columns[1:]}
     for i, (_, r) in enumerate(frame.iterrows()):
         where = _where(sheet, i)
         for h, day in days.items():
@@ -367,7 +429,7 @@ def _shown(found: tuple[str, Any] | None) -> str:
 
 
 def _build(rows: _Rows, errors: list[str], warnings: list[str], columns: dict[str, str | None], layout: str,
-           code: str | None) -> _Parsed:
+           code: str | None, snapshots: set[str] = frozenset()) -> _Parsed:
     """Periods at each series' frequency, duplicates and early releases checked, then a VintageTable per series."""
     freqs: dict[str, str] = {}
     period_of: list[pd.Period | None] = [None] * len(rows.series)
@@ -440,7 +502,8 @@ def _build(rows: _Rows, errors: list[str], warnings: list[str], columns: dict[st
                              "value": [rows.values[i] for i in idx]})
         wide = long.pivot(index="period", columns="released", values="value").sort_index().sort_index(axis=1)
         wide.index = pd.PeriodIndex(wide.index, freq=freqs[s])
-        wide = wide.ffill(axis=1)  # a release lists what it published or revised: the rest stands as before
+        if s not in snapshots:  # a long file's release lists what it published or revised: the rest stands as before
+            wide = wide.ffill(axis=1)  # (a triangle's column is the whole series then: a missing cell stays missing)
         ident = _ident(s)
         if ident in tables:
             errors.append(f"the series {names[ident]!r} and {s!r} would both be named {ident}: rename one in the file")
@@ -588,7 +651,9 @@ class VintageArchive(Mapping[str, VintageTable]):
         rows = [["file", Path(str(p.get("file", ""))).name], ["SHA-256", p.get("sha256", "")]]  # the path: provenance["file"]
         if p.get("sheet") not in (None, ""):
             rows.append(["sheet", str(p["sheet"])])
-        rows.append(["layout", str(p.get("layout", ""))])
+        rows.append(["layout", {"rtdsm": "Philadelphia Fed real-time triangle (RTDSM)"}.get(str(p.get("layout", "")), str(p.get("layout", "")))])
+        if p.get("vintage dates"):
+            rows.append(["vintage dates", str(p["vintage dates"])])
         for role, col in dict(p.get("columns", {})).items():
             rows.append([f"{role} column", col or ("(one series: " + ", ".join(self.series) + ")" if role == "series" else "")])
         rows.append(["frequency", ", ".join(f"{k} {v}" for k, v in dict(p.get("freq", {})).items())])
@@ -629,7 +694,11 @@ def _archive(parsed: _Parsed, path: str, sha: str, sheet: Any, imported: str) ->
     tables = {n: VintageTable(t.variable, t.values, source, imported) for n, t in parsed.tables.items()}
     provenance = {"file": str(path), "sha256": sha, "sheet": sheet, "layout": parsed.layout, "columns": dict(parsed.columns),
                   "freq": {n: parsed.freq.get(parsed.names[n], "") for n in tables}, "counts": dict(parsed.counts),
-                  "series ids": dict(parsed.names), "imported": imported}
+                  "series ids": {n: (parsed.rtdsm or {}).get("mnemonics", {}).get(n, i) for n, i in parsed.names.items()},
+                  "imported": imported}
+    if parsed.rtdsm:
+        provenance["vintage dates"] = parsed.rtdsm["vintage dates"]
+        provenance["rtdsm"] = {k: v for k, v in parsed.rtdsm.items() if k != "vintage dates"}
     return VintageArchive(tables, provenance, tuple(parsed.warnings))
 
 
@@ -660,16 +729,28 @@ def check(blob: bytes, path: str, **kw: Any) -> tuple[VintageArchive | None, lis
 @api("pymetrix:read_vintage_file")
 def read_vintage_file(path: str, series: str | None = None, period: str | None = None, released: str | None = None,
                       value: str | None = None, *, sheet: Any = None, freq: str | None = None, layout: str = "auto",
-                      name: str | None = None) -> VintageArchive:
+                      name: str | None = None, vintage_day: int = 15, vintage_month: int = 2) -> VintageArchive:
     """Vintages from your own archive: a CSV or Excel file with a row per series, observation period, release date
     and value (``layout="long"``), or a real-time triangle (``layout="wide"``: a row per period, a column per release
     date). ``series``, ``period``, ``released`` and ``value`` name the columns (default: found by their headers);
     ``sheet``: the Excel sheet (default the first; ``"all"``: every sheet); ``freq``: Q, M or Y (default: told from
-    the periods); ``name``: the series' name when the file has no series column. Returns a ``VintageArchive``: a
+    the periods); ``name``: the series' name when the file has no series column.
+
+    A Philadelphia Fed Real-Time Data Set for Macroeconomists (RTDSM) file is read too (``layout="rtdsm"``, also
+    ``"philadelphia"``, or told from its headings): a triangle whose first column is the observation date (1947:Q1,
+    1965:M01) and whose other columns are vintages named <MNEMONIC><YY><Q|M><n> (ROUTPUT65Q4, CPI98M11), one
+    mnemonic per sheet, the series named by the mnemonic in lower case (routput). Two-digit years 65-99 are 1965-1999,
+    00-64 are 2000-2064. The headings give no day, and the release date drives ``as_of``: following the Philadelphia
+    Fed's description of its vintages as the data available in the middle of the quarter (or month), a quarterly
+    vintage is dated ``vintage_day`` (15) of month ``vintage_month`` (2, the middle month) of its quarter and a
+    monthly one ``vintage_day`` of its month; ``provenance["vintage dates"]`` records the convention. #N/A and blank
+    cells are missing.
+
+    Returns a ``VintageArchive``: a
     ``VintageTable`` per series, ``as_of(day)`` for the data as they stood that day. Every problem is named with its
     row; errors raise ``VintageFileError``, warnings are kept in ``warnings``."""
     file = Path(str(path))
     if not file.is_file():
         raise VintageFileError(f"no file {str(path)!r}")
     return from_bytes(file.read_bytes(), str(path), series=series, period=period, released=released, value=value, sheet=sheet,
-                      freq=freq, layout=layout, name=name)
+                      freq=freq, layout=layout, name=name, vintage_day=vintage_day, vintage_month=vintage_month)

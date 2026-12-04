@@ -193,6 +193,12 @@ vintages=archive)` (the backtest dialog's Vintages), `revision_analysis(archive[
 `ReleaseCalendar.from_vintages(archive)`, and `backtest(..., vintages=archive.at_origins(("2015Q1", "2019Q4"),
 days=45))`, the data as they stood 45 days after each origin quarter.
 
+The Philadelphia Fed's Real-Time Data Set for Macroeconomists reads as it is downloaded: `read_vintage_file("routputQvQd.xlsx")`
+recognises its headings (ROUTPUT65Q4, CPI98M11: a mnemonic, a two-digit year, the quarter or month), and
+`sheet="all"` reads a workbook of several variables. The headings carry no day, so a quarterly vintage is dated the
+15th of the quarter's middle month and a monthly one the 15th of its month (`vintage_day=`, `vintage_month=` to
+change it); check that convention against your own use before reading a nowcast as of a day near it.
+
 ## Check the result
 
 - The nowcast for 2025Q1 on 15 February is 8.49 (annualised growth), with a standard error of 3.09 and a 90%

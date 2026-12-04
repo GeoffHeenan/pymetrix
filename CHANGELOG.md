@@ -103,6 +103,14 @@
   as-of data as a dataset. Projects keep a copy of the file, as they keep loaded data, and read it on opening. A help
   topic, Import vintages, and a section of the Nowcast GDP page, Use your own vintage archive, with a small
   simulated archive, cover it.
+- **Philadelphia Fed real-time files.** `read_vintage_file` (and Import vintages…) reads the Real-Time Data Set for
+  Macroeconomists as downloaded: told from its headings (ROUTPUT65Q4, CPI98M11) or `layout="rtdsm"` (also
+  `"philadelphia"`), observation dates such as 1947:Q1 and 1965:M01, #N/A as missing, one mnemonic per sheet
+  (`sheet="all"` for a workbook), each series named by its mnemonic in lower case. Two-digit years 65-99 are
+  1965-1999 and 00-64 2000-2064. The headings carry no day: a quarterly vintage is dated the 15th of its quarter's
+  middle month and a monthly one the 15th of its month (`vintage_day=`, `vintage_month=`), recorded in the archive's
+  provenance and report. A triangle's column is now read as the whole series of that vintage, so a cell left empty
+  stays missing rather than carrying the previous vintage's value.
 
 ### Plugins
 

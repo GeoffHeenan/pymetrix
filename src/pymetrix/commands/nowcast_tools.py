@@ -542,6 +542,14 @@ class ImportVintages(Command):
     A release may list every period as it then stood or only those it published or revised: each period's value on a
     day is its latest release on or before that day.
 
+    The Philadelphia Fed's Real-Time Data Set for Macroeconomists (RTDSM) files are read as they come (Layout:
+    Philadelphia Fed, or told from the headings): the observation date first (1947:Q1, 1965:M01) and a column per
+    vintage named like ROUTPUT65Q4 or CPI98M11, one mnemonic per sheet (Sheet: all reads a whole workbook), each series
+    named by its mnemonic in lower case. The headings give no day: a quarterly vintage is dated the 15th of the
+    quarter's middle month and a monthly one the 15th of its month, the middle of the period, as the Philadelphia Fed
+    describes its vintages (Vintage day and Month of the quarter, under Advanced, change it). Years 65-99 are 1965-1999,
+    00-64 are 2000-2064. #N/A cells are missing.
+
     The preview checks the file as you fill the dialog: problems are named with their row (two values for the same
     series, period and release; a period, date or value that cannot be read), with OK held until they are fixed;
     warnings (a release dated before its period ends, an empty value) are listed and the import goes ahead. With a
@@ -561,9 +569,10 @@ class ImportVintages(Command):
     path: Annotated[str, Widget("file", source=_VINTAGE_FILES, help="a CSV or Excel file of vintages: series, period, release date "
                                                                   "and value, or a real-time triangle")]
     sheet: Annotated[str, Widget("text", help="Excel: the sheet's name; empty = the first; all = every sheet (a triangle per sheet)")] = ""
-    layout: Annotated[Literal["auto", "long", "wide"], Widget("choice", help="long: a row per series, period, release and value; "
-                                                                             "wide: a real-time triangle, a column per release date; "
-                                                                             "auto: told from the headers")] = "auto"
+    layout: Annotated[Literal["auto", "long", "wide", "rtdsm"], Widget("choice", help="long: a row per series, period, release and value; "
+                                                                                      "wide: a real-time triangle, a column per release date; "
+                                                                                      "Philadelphia Fed: an RTDSM triangle (ROUTPUT65Q4...); "
+                                                                                      "auto: told from the headers")] = "auto"
     series: Annotated[str, Widget("column", depends_on="path", group="Columns", help="the series' ID; " + _INFERRED + " (none: one series)")] = ""
     period: Annotated[str, Widget("column", depends_on="path", group="Columns", help="the observation period, e.g. 2024Q1, 2024-01 or "
                                                                                     "2024-03-31; " + _INFERRED)] = ""
@@ -576,6 +585,10 @@ class ImportVintages(Command):
                                                                    "period's latest release by then); empty = the latest release")] = ""
     dataset: Annotated[str, Widget("text", label="Save the as-of data as", help="a name to keep the data as of that day as a "
                                                                               "dataset too; empty = the vintages only")] = ""
+    vintage_day: Annotated[int, Widget("number", min=1, max=28, advanced=True, label="Vintage day (Philadelphia Fed files)",
+                                       help="the day of the month an RTDSM vintage is dated: the 15th, the middle of the month")] = 15
+    vintage_month: Annotated[int, Widget("number", min=1, max=3, advanced=True, label="Month of the quarter (Philadelphia Fed files)",
+                                         help="the month of its quarter a quarterly RTDSM vintage is dated in: 2, the middle month")] = 2
 
     def _kw(self) -> dict[str, Any]:
         """The reader's arguments other than the path, as the call writes them (only those set)."""
@@ -586,6 +599,10 @@ class ImportVintages(Command):
             kw["freq"] = self.freq
         if self.layout != "auto":
             kw["layout"] = self.layout
+        if int(self.vintage_day) != 15:
+            kw["vintage_day"] = int(self.vintage_day)
+        if int(self.vintage_month) != 2:
+            kw["vintage_month"] = int(self.vintage_month)
         return kw
 
     def _blob(self, session: Session | None) -> bytes | None:
@@ -624,6 +641,8 @@ class ImportVintages(Command):
         except Exception:  # noqa: BLE001 - nothing to suggest
             return {}
         found = infer_columns(frames[0][1].columns) if frames else {}
+        if not (found.get("period") and found.get("released") and found.get("value")):
+            return {}  # a triangle (a Philadelphia Fed file among them): its columns are not chosen
         return {k: v for k, v in found.items() if v}
 
     def validate(self, session: Session) -> list[str]:
@@ -657,7 +676,12 @@ class ImportVintages(Command):
                                "columns, sheet, layout or frequency", "ok": False}
         mapping = ", ".join(f"{k} ← {v}" for k, v in columns.items() if v)
         counts = archive.provenance.get("counts", {})
-        parts = [f"Columns: {mapping}" if mapping else "", f"{len(archive)} series ({', '.join(archive.series)}), "
+        if archive.provenance.get("layout") == "rtdsm":
+            mapping = ("Philadelphia Fed real-time triangle (RTDSM), mnemonics "
+                       + ", ".join(archive.provenance["rtdsm"]["mnemonics"].values())
+                       + f"; quarterly vintages dated day {int(self.vintage_day)} of month {int(self.vintage_month)} of the quarter, "
+                       f"monthly ones day {int(self.vintage_day)} of the month")
+        parts = [(mapping if mapping.startswith("Philadelphia") else f"Columns: {mapping}") if mapping else "", f"{len(archive)} series ({', '.join(archive.series)}), "
                  f"{counts.get('observations', 0)} values, {len(archive.release_dates)} release dates"]
         if warnings:
             parts.append(f"{len(warnings)} warning{'s' if len(warnings) > 1 else ''}: " + "; ".join(warnings[:3])

@@ -1179,6 +1179,8 @@ CHOICE_LABELS["family"].update(_copula_names())
 CHOICE_LABELS["families"] = CHOICE_LABELS["family"]
 
 COMMAND_CHOICE_LABELS: dict[str, dict[str, dict[Any, str]]] = {
+    "ImportVintages": {"layout": {"auto": "automatic", "long": "long (a row per value)", "wide": "real-time triangle",
+                                  "rtdsm": "Philadelphia Fed real-time triangle (RTDSM)"}},
     "DateBusinessCycles": {"method": {"auto": "automatic (monthly: Bry-Boschan; otherwise BBQ)", "bbq": "BBQ (Harding and Pagan)",
                                       "bry_boschan": "Bry and Boschan (monthly)"},
                            "detrend": {"none": "none (classical cycle)", "hp": "HP filter", "hamilton": "Hamilton filter",
