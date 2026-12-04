@@ -238,7 +238,8 @@ def provenance(eq: Equation, method: Any, data: Dataset, used: pd.Index, dropped
 
 def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resid: int, centered: bool, time_series: bool, within: bool) -> dict[str, float]:
     n = len(u)
-    w = np.ones(n) if w is None else w
+    weighted = w is not None
+    w = np.ones(n) if w is None else np.asarray(w, dtype=float)
     ssr = float(np.sum(w * u**2))
     if within:
         tss = float(np.sum(y**2))  # y is already demeaned
@@ -249,6 +250,8 @@ def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resi
         tss = float(np.sum(w * y**2))
     r2 = criteria.r2(ssr, tss)
     loglike = criteria.gaussian_loglike(ssr, n)
+    if weighted:  # relative inverse-variance weights: the likelihood of the observations in their own units
+        loglike += criteria.weight_log_jacobian(w)
     with np.errstate(divide="ignore", invalid="ignore"):  # an exact fit has ssr = 0
         dw = np.sum(np.diff(u) ** 2) / np.sum(u**2)
     out = {  # the definitions are in estimation.criteria (and docs/design/definitions.md)

@@ -4,6 +4,42 @@
 
 ### Changed results
 
+- **Weighted least-squares forecast uncertainty is in the target's units.** A weighted fit's forecast standard
+  errors used the weighted equation's residual variance as if it were the target's: multiplying every weight by 100
+  left the coefficients and point forecasts unchanged but multiplied the shock standard error by 10 (1.1573853 to
+  11.5738534 in the sweep's example). The shock variance of a forecast period is now s^2 / w_t, with that period's
+  own weight (statsmodels WLS `get_prediction` with future weights: 0.5440320), static and dynamic; a dynamic
+  forecast linear in the target's lags adds psi_{h-j}^2 s^2 / w_j over its steps. The weight series must be in the
+  data, positive, for every forecast period, or the forecast is refused saying so; a weighted dynamic forecast that
+  would need stochastic simulation is refused too.
+- **The weighted Gaussian likelihood is in observation units.** For OLS, NLS, IV and `pymetrix.ols` with weights
+  (relative inverse variances), `loglike` now adds ½ Σ ln w (zero weights left out), as statsmodels' WLS `llf`, and
+  `aic`, `bic` and `hq` follow: -155.8882481 became -140.3722305 in the sweep's example, and rescaling the weights no
+  longer moves the criteria (AIC 317.7765 against 778.2935 with weights times 100 before). The definition is
+  `loglike.gaussian_weighted` (`criteria.definitions`); `se_regression` and `ssr` stay in weighted units. Unweighted
+  fits are unchanged. (Weighted ML families, Logit to Tobit, take weights as frequency weights and are unchanged.)
+- **Dynamic forecasts with ARMA errors after an old gap.** In an equation with lags of its left-hand side and ARMA
+  errors, a missing observation after estimation made every forecast missing and the standard errors wrong (first
+  s.e. 1.56088973 instead of 0.94563585), though the latest observations were there. The error's observed mask now
+  comes from the finite structural residuals, and the equation's own lags and the ARMA errors are one Kalman state:
+  observations after a gap update the mean and the variance, and a missing last lag is forecast through (the
+  forecast then equals the one from a period earlier). Results with complete data and AR errors are unchanged; with
+  MA errors the dynamic standard errors now include what the data leave unknown of the error state (they agree with
+  statsmodels SARIMAX on the equivalent ARMA for y), a difference that vanishes with the sample's length. Dynamic
+  forecasts with GARCH variance and own lags (or ARMA errors) refuse an error unknown between the estimation start
+  and the forecast span, instead of returning missing values.
+- **HAC lags in calendar periods.** Newey-West (Bartlett) covariances for OLS, NLS, IV, `pymetrix.ols`, equation
+  GMM, GMM on moment functions and systems now pair observations by their dates: with a gap in the sample, rows
+  either side are not taken as adjacent. Omitted rows, dated blanks and rows filtered out by `where` all give the
+  same answer (the sweep's slope s.e. 0.1475746, against 0.1447297 before). The automatic lag is the rule applied
+  to the calendar periods the sample spans. Samples without gaps are unchanged and still match statsmodels; gapped
+  samples no longer match statsmodels' row-order convention. The provenance records `hac_lag_unit: "calendar
+  periods"` beside `hac_lags`, and the note reads "lags in calendar periods". `hac_lags=0` now reports 0 lags in
+  the statistics, as it computed.
+- **Two-way cluster covariance no longer depends on the labels.** The intersection groups were built by joining the
+  two labels with "|", so ("A|B", "C") and ("A", "B|C") were one group: the slope variance was 0.00318651 instead of
+  statsmodels' 0.00364748. The intersections are now pairs of codes, and relabelling either variable one to one
+  gives the same covariance.
 - **Contributions to growth across a calendar gap.** `contributions_to_growth` with the chained Fisher or Laspeyres
   method took the period before as the row before, so with a quarter missing from the data a change was measured
   from the wrong period (a year-on-year 56.25% where the change from a year before was 25%). A period missing, or

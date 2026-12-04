@@ -279,6 +279,7 @@ class Equation:
             stats = getattr(fit, "stats", None) or {}
             if "hac_lags" in stats:  # the HAC truncation lag used (the rule's choice when none was given)
                 resolved["hac_lags"] = int(stats["hac_lags"])
+                resolved["hac_lag_unit"] = "calendar periods"  # pairs of observations j periods apart, gaps included
             object.__setattr__(fit, "provenance", replace(fit.provenance, sample_source=source, sample_definition=rule,
                                                           resolved=resolved or None))
             object.__setattr__(fit, "provenance", self._effective(fit, data, span, where, weights))

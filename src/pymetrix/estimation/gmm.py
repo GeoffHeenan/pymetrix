@@ -166,9 +166,10 @@ def _moments(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights
     return _Moments(u, G, Z, z_names, names, index, np.broadcast_to(lhs, (n,)), np.asarray(start, float), bounds, dropped)
 
 
-def _S(kind: str, Z: np.ndarray, u: np.ndarray, lags: int) -> np.ndarray:
-    """The covariance of the moments sqrt(n) mean(z u): robust, homoskedastic or Newey-West."""
-    from .covariance import default_hac_lags
+def _S(kind: str, Z: np.ndarray, u: np.ndarray, lags: int, positions: np.ndarray | None = None) -> np.ndarray:
+    """The covariance of the moments sqrt(n) mean(z u): robust, homoskedastic or Newey-West (lags in calendar
+    periods: ``positions``, each row's period)."""
+    from .covariance import bartlett_meat, hac_lag_choice
 
     n = len(u)
     g = Z * u[:, None]
@@ -176,13 +177,21 @@ def _S(kind: str, Z: np.ndarray, u: np.ndarray, lags: int) -> np.ndarray:
         return (u @ u / n) * (Z.T @ Z) / n
     S = g.T @ g / n
     if kind == "hac":
-        L = lags or default_hac_lags(n)
-        for j in range(1, L + 1):
-            Gamma = g[j:].T @ g[:-j] / n
-            S = S + (1 - j / (L + 1)) * (Gamma + Gamma.T)
+        S = bartlett_meat(g, hac_lag_choice(lags or None, n, positions), positions) / n
     elif kind != "white":
         raise SpecificationError(f"GMM's cov is 'white', 'classic' or 'hac', not {kind!r}")
     return S
+
+
+def _calendar(m: Any, index: Any) -> np.ndarray | None:
+    """Each row's calendar period for HAC weighting (lags in calendar periods), else None."""
+    from .covariance import calendar_positions
+
+    if getattr(m, "cov", None) != "hac":
+        return None
+    if isinstance(index, pd.MultiIndex) and index.nlevels > 1:
+        return None
+    return calendar_positions(index)
 
 
 def _cue_objective(m: GMM, mo: _Moments, theta: np.ndarray) -> float:
@@ -192,7 +201,7 @@ def _cue_objective(m: GMM, mo: _Moments, theta: np.ndarray) -> float:
         return 1e300
     gbar = mo.Z.T @ u / len(u)
     try:
-        return float(len(u) * gbar @ np.linalg.solve(_S(m.cov, mo.Z, u, m.hac_lags), gbar))
+        return float(len(u) * gbar @ np.linalg.solve(_S(m.cov, mo.Z, u, m.hac_lags, _calendar(m, mo.index)), gbar))
     except np.linalg.LinAlgError:
         return 1e300
 
@@ -251,7 +260,7 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
     if m.weights == "optimal":
         rounds = 1 if m.steps in ("two", "cue") else m.max_iter
         for _ in range(rounds):
-            S = _S(m.cov, mo.Z, mo.u(theta), m.hac_lags)
+            S = _S(m.cov, mo.Z, mo.u(theta), m.hac_lags, _calendar(m, mo.index))
             W = np.linalg.inv(S)
             new = _minimise(mo, W, theta, linear)
             change = np.max(np.abs(new - theta)) / (1 + np.max(np.abs(theta)))
@@ -261,9 +270,9 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
     if m.steps == "cue":
         theta = _cue(m, mo, theta)
         steps += 1
-        W = np.linalg.inv(_S(m.cov, mo.Z, mo.u(theta), m.hac_lags))
+        W = np.linalg.inv(_S(m.cov, mo.Z, mo.u(theta), m.hac_lags, _calendar(m, mo.index)))
     u = mo.u(theta)
-    S = _S(m.cov, mo.Z, u, m.hac_lags)
+    S = _S(m.cov, mo.Z, u, m.hac_lags, _calendar(m, mo.index))
     D = mo.Z.T @ mo.G(theta) / n  # derivative of the mean moments
     bread = np.linalg.inv(D.T @ W @ D)
     cov = bread @ D.T @ W @ S @ W @ D @ bread / n
@@ -275,9 +284,9 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
     stats = {"nobs": float(n), "k": float(p), "moments": float(L), "J": J, "J_pvalue": float(sps.chi2.sf(J, df)) if df > 0 else float("nan"),
              "J_df": float(df), "steps": float(steps), "ssr": float(u @ u)}
     if m.cov == "hac":
-        from .covariance import default_hac_lags
+        from .covariance import hac_lag_choice
 
-        stats["hac_lags"] = float(m.hac_lags or default_hac_lags(n))
+        stats["hac_lags"] = float(hac_lag_choice(m.hac_lags or None, n, _calendar(m, mo.index)))
     weighting = ("W = I, one step" if m.weights == "identity" else "continuously updated (CUE), S " + m.cov if m.steps == "cue" else
                  f"{'two-step' if m.steps == 'two' else f'iterated ({steps} steps)'} efficient weighting, S {m.cov}")
     notes = [f"GMM: {L} moments for {p} parameters; {weighting}.",
@@ -298,19 +307,17 @@ register("methods", GMM)
 # GMM on moment functions written in Python
 
 
-def _S_moments(kind: str, g: np.ndarray, lags: int, center: bool) -> np.ndarray:
-    """The covariance of sqrt(n) times the mean of the moment contributions ``g`` (n x L): robust or Newey-West."""
-    from .covariance import default_hac_lags
+def _S_moments(kind: str, g: np.ndarray, lags: int, center: bool, positions: np.ndarray | None = None) -> np.ndarray:
+    """The covariance of sqrt(n) times the mean of the moment contributions ``g`` (n x L): robust or Newey-West (lags
+    in calendar periods: ``positions``, each row's period)."""
+    from .covariance import bartlett_meat, hac_lag_choice
 
     n = len(g)
     if center:
         g = g - g.mean(axis=0)
     S = g.T @ g / n
     if kind == "hac":
-        L = lags or default_hac_lags(n)
-        for j in range(1, L + 1):
-            Gamma = g[j:].T @ g[:-j] / n
-            S = S + (1 - j / (L + 1)) * (Gamma + Gamma.T)
+        S = bartlett_meat(g, hac_lag_choice(lags or None, n, positions), positions) / n
     elif kind != "white":
         raise SpecificationError(f"GMM on moment functions takes cov='white' or 'hac', not {kind!r} (there is no residual "
                                  "to be homoskedastic)")
@@ -446,6 +453,7 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
     if m.cov == "hac" and not timed:
         raise SpecificationError("HAC weighting needs a time series")
     moment_names = columns or [f"m{i + 1}" for i in range(L)]
+    positions = _calendar(m, frame.index[rows]) if timed else None
 
     def g(theta: np.ndarray) -> np.ndarray:
         out = np.asarray(contributions(theta), dtype=float)
@@ -481,7 +489,7 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
         return found.x
 
     def S_at(theta: np.ndarray) -> np.ndarray:
-        return _S_moments(m.cov, g(theta), m.hac_lags, m.center)
+        return _S_moments(m.cov, g(theta), m.hac_lags, m.center, positions)
 
     W = np.eye(L)
     theta = minimise(W, theta0)
@@ -520,9 +528,9 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
     stats = {"nobs": float(n), "k": float(k), "moments": float(L), "J": J, "J_df": float(df),
              "J_pvalue": float(sps.chi2.sf(J, df)) if df > 0 else float("nan"), "steps": float(steps)}
     if m.cov == "hac":
-        from .covariance import default_hac_lags
+        from .covariance import hac_lag_choice
 
-        stats["hac_lags"] = float(m.hac_lags or default_hac_lags(n))
+        stats["hac_lags"] = float(hac_lag_choice(m.hac_lags or None, n, positions))
     weighting = ("W = I, one step" if m.weights == "identity" else f"continuously updated (CUE), S {m.cov}" if m.steps == "cue" else
                  f"{'two-step' if m.steps == 'two' else f'iterated ({steps} steps)'} efficient weighting, S {m.cov}"
                  + (" (centred)" if m.center else ""))
@@ -560,7 +568,7 @@ def c_test(equation: Equation, data: Dataset, method: GMM, suspect: Sequence[str
     W = np.linalg.inv(full.Z.T @ full.Z / n)
     theta = _minimise(full, W, full.start, linear)
     for _ in range(2):  # S from the two-step residuals; both J statistics are minima with that same S
-        S = _S(method.cov, full.Z, full.u(theta), method.hac_lags)
+        S = _S(method.cov, full.Z, full.u(theta), method.hac_lags, _calendar(method, full.index))
         Sinv = np.linalg.inv(S)
         theta = _minimise(full, Sinv, theta, linear)
 

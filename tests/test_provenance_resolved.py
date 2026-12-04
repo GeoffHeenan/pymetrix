@@ -16,7 +16,8 @@ def data():
 
 def test_automatic_choices_are_recorded(data):
     fit = Equation("c ~ y").fit(data, method=OLS(cov="hac"))
-    assert fit.provenance.method["hac_lags"] is None and fit.provenance.resolved == {"hac_lags": int(fit.stats["hac_lags"])}
+    assert fit.provenance.method["hac_lags"] is None and fit.provenance.resolved == {"hac_lags": int(fit.stats["hac_lags"]),
+                                                                                 "hac_lag_unit": "calendar periods"}
     assert Equation("c ~ y").fit(data).provenance.resolved is None  # nothing chosen automatically
     var = VAR(["c", "y"], lags="aic").fit(data)
     assert var.provenance.resolved == {"lags": var.lags, "chosen by": "aic"}
