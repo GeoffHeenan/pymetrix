@@ -104,9 +104,10 @@ class Disaggregate(Command):
         aggregation = session[self.aggregation] if self.aggregation else (self.aggregation_file or None)
         fit = self._spec().fit(session[self.low], session[self.high], aggregation=aggregation)
         session.objects[self.name] = fit
-        if self.add_to_high:
+        if self.add_to_high:  # the fitted periods only: periods outside them keep the values the data has
             target = fit.series.name
-            session.objects[self.high] = session[self.high].with_series(**{target: fit.series})
+            span = (fit.series.index[0], fit.series.index[-1])
+            session.objects[self.high] = session[self.high].with_series(within=span, **{target: fit.series})
         return fit
 
     def to_code(self) -> str:
@@ -115,7 +116,8 @@ class Disaggregate(Command):
         lines = [f"{self.name} = {_code(self._spec())}.fit({self.low}, {self.high}{self._aggregation()})"]
         if self.add_to_high:
             target = self.formula.split("~")[0].strip()
-            lines.append(f"{self.high} = {self.high}.with_series({target}={self.name}.series)")
+            span = f"({self.name}.series.index[0], {self.name}.series.index[-1])"
+            lines.append(f"{self.high} = {self.high}.with_series(within={span}, {target}={self.name}.series)")
         return "\n".join(lines)
 
 

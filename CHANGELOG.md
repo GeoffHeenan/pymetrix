@@ -28,8 +28,9 @@ numbers, now fixed: staggered and single-date DiD, the other treatment estimator
 curves and the finance plugin's other estimators ignored the active sample; Sun and Abraham's window changed the
 estimates; dynamic Nelson-Siegel closed up months without quotes; seasonal adjustment accepted an omitted month;
 historical snapshots leaked later releases into kept-up-to-date series (the nowcasting how-to's 2025Q1 nowcast moves
-from 8.19 to 8.52); reconciliation accepted a contradictory locked benchmark and blanked quarters it skipped; and
-unit-root and cointegration tests on a dataset, and the TVP-VAR, ignored its active sample.
+from 8.19 to 8.52); reconciliation accepted a contradictory locked benchmark and blanked quarters it skipped, and temporal
+disaggregation blanked periods it did not fit; unit-root and cointegration tests on a dataset, and the TVP-VAR,
+ignored its active sample; and a forecast store kept a round's old note when a revised one was saved.
 Projects now also keep the Dynare and IRIS files they import. See Changed results.
 
 ### Changed results
@@ -193,6 +194,16 @@ Projects now also keep the Dynare and IRIS files they import. See Changed result
   its script line (`….combine_first(data['cons'])`) and saved projects now replace the reconciled quarters only, and
   the summary (and provenance warnings) say what was left out: "2023Q4 skipped because gdp is missing. The 2023
   annual benchmarks were not applied."
+- **Temporal disaggregation writes back only the periods it fitted.** With "add the series to the high-frequency data"
+  (the dialog's default) the whole column was replaced, so periods the fit did not cover lost their values: with the
+  indicator missing in the first and last quarter (the fit covering 2020Q1-2022Q4), an existing `y` of 123 in 2019Q4
+  and 2023Q1 became missing. The command, its script line (`data.with_series(within=(first, last), y=...)`) and saved
+  projects now assign the fitted periods only; a new series is missing outside them, as before.
+- **A forecast store no longer keeps a stale round.** `ForecastStore.save` accepted a round under a name already
+  stored if its paths, judgement and data end matched, and then kept the stored record: a round whose note (or
+  conditions) had been revised returned success, and reloading gave the old note. Notes and conditions are now
+  compared too, so a revised round needs `overwrite=True`; saving the same round again (a project's replay) is still
+  accepted, whenever it was made.
 
 ### Nowcasting
 

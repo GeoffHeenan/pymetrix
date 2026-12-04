@@ -365,10 +365,15 @@ class ForecastStore:
 
     @staticmethod
     def _same(a: ForecastRound, b: ForecastRound) -> bool:
-        """The same forecast: paths, judgement and data (when it was made aside)."""
+        """The same round as saved: paths, judgement, conditions, notes and data (the time it was made aside, so a
+        replay is accepted); a revised note or condition is a different round, which needs ``overwrite=True``."""
+        def saved(x: Any) -> Any:  # as the record stores it: JSON, with dates and numbers as text where it has to
+            return json.loads(json.dumps(x, default=str))
+
         return (a.paths.shape == b.paths.shape and list(a.paths.columns) == list(b.paths.columns)
                 and np.allclose(a.paths.to_numpy(float), b.paths.to_numpy(float), equal_nan=True)
-                and list(a.adjustments) == [dict(x) for x in b.adjustments] and a.data_end == b.data_end)
+                and saved(list(a.adjustments)) == saved(list(b.adjustments)) and a.data_end == b.data_end
+                and (a.notes or "") == (b.notes or "") and saved(list(a.conditions)) == saved(list(b.conditions)))
 
     def names(self) -> list[str]:
         records = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(self.folder.glob("*.json"))]
