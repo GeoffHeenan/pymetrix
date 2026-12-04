@@ -225,6 +225,9 @@ class CommandRecord:
     # the model files the step read, by path, as the SHA-256 of their text (Session.source_texts has the text): a step
     # replays from the files as it read them, even when the same path was imported again after an edit
     sources: dict[str, str] = field(default_factory=dict)
+    # a load step (Load data, Load from connector, ``Dataset.read``): the dataset as this step read it. Projects keep it
+    # by step, so a result computed before the same name was loaded again replays on the data it used
+    loaded: Any = field(default=None, compare=False, repr=False)
 
     @property
     def typed(self) -> bool:
@@ -406,6 +409,7 @@ class Session:
         self.sources: dict[str, str] = {}  # each model file's path: its text as last read
         self.source_texts: dict[str, str] = {}  # every version of the model files read, by the SHA-256 of its text
         self._step_sources: dict[str, str] | None = None  # replaying a step: the versions it read (path -> SHA-256)
+        self._step_loads: dict[str, Any] = {}  # opening a project: the data load steps read, by SHA-256 (project.py)
         self.made: set[str] = set()  # names whose current objects commands produced
         self.path: Any = None  # project file, once saved or opened
         self.demo: str | None = None  # the demo it was opened from (pymetrix.demo), for the title and Reload demo
@@ -950,10 +954,12 @@ class Session:
         else:
             self._record(cmd, code, True, None, before, reads, perf_counter() - started, cautions, call)
         if read:
-            from dataclasses import replace as _with
-
             for i in range(first, len(self.history)):
-                self.history[i] = _with(self.history[i], sources=dict(read))
+                self.history[i] = replace(self.history[i], sources=dict(read))
+        for i in range(first, len(self.history)):  # a load step keeps the dataset as it read it (projects save it by step)
+            into = load_target(self.history[i].command)
+            if into is not None and into in self.objects:
+                self.history[i] = replace(self.history[i], loaded=self.objects[into])
         self.push()
         if not self._recomputing:
             self.recalculation_stopped = False
