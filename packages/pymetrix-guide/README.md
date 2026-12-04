@@ -48,7 +48,7 @@ Nothing is written twice: the walkthroughs are made from the pages and from `pym
 page's steps as the dialogs' commands that pymetrix's tests run (`tests/test_how_do_i.py`), when the panel loads.
 Three pages are not walkthroughs (`pymetrix.howto.skipped()` says why): loading data with Browse series (the network),
 running a script (a Code window, not dialogs) and translating an EViews program (the EViews plugin's panel). The
-walkthroughs need a pymetrix with `pymetrix.howto.steps` (the release after 0.1.0a23); with an older one the panel
+walkthroughs need a pymetrix with `pymetrix.howto.steps` (0.1.0a24 or later); with an older one the panel
 lists the case studies only.
 
 ## The format

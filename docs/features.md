@@ -4,7 +4,7 @@ What pymetrix does, area by area, and what is only planned. For the checks behin
 [validation.md](validation.md); for what is missing, [known-gaps.md](known-gaps.md), whose sections follow the same
 areas.
 
-## Status (version 0.1.0a22 and Unreleased)
+## Status (version 0.1.0a24)
 
 Each feature carries a proposed maturity tier (for the project lead's approval):
 
@@ -29,7 +29,7 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 [Nowcasting](#nowcasting) · [Forecasting and evaluation](#forecasting-and-evaluation) ·
 [Inference and model selection](#inference-and-model-selection) · [Bootstrap and simulation](#bootstrap-and-simulation) ·
 [Machine learning](#machine-learning) · [Models: solution and estimation](#models-solution-and-estimation) ·
-[Finance (plugin)](#finance-plugin) · [Reports and figures](#reports-and-figures) · [App and dialogs](#app-and-dialogs) ·
+[Fiscal (plugin)](#fiscal-plugin) · [Finance (plugin)](#finance-plugin) · [Reports and figures](#reports-and-figures) · [App and dialogs](#app-and-dialogs) ·
 [Programs, plugins and translators](#programs-plugins-and-translators)
 
 ## Data and connectors
