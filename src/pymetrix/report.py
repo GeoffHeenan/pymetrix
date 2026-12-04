@@ -244,16 +244,21 @@ class Report:
     def _appendix(self) -> Table | None:
         if not self.provenance or not self._sources:
             return None
+        from .nowcast import cutoff_text
         from .views import sample_text
 
-        rows = []
+        rows, cut = [], False
         for name, p in self._sources:
             vintages = ", ".join(f"{k}: {v.released}" for k, v in (p.data_vintages or {}).items() if v is not None) or "not recorded"
             sample = sample_text(p)  # a backtest's or rolling fit's: what its re-estimates ran over, and on what
             method = p.method.get("type", "") if isinstance(p.method, dict) else str(p.method)
-            rows.append([name, method, sample, p.nobs, vintages, p.package_version])
-        return Table(["result", "method", "sample", "observations", "data vintages (release dates)", "pymetrix"], rows,
-                     title="Where the numbers come from")
+            as_of = cutoff_text(getattr(p, "vintage_request", None)) or ""  # data cut to a day (as_of, a historical vintage)
+            cut = cut or bool(as_of)
+            rows.append([name, method, sample, p.nobs, vintages, p.package_version, as_of])
+        columns = ["result", "method", "sample", "observations", "data vintages (release dates)", "pymetrix"]
+        if cut:  # the day each result's data were cut to, where any was
+            columns.append("data as of")
+        return Table(columns, [r[:len(columns)] for r in rows], title="Where the numbers come from")
 
     @staticmethod
     def _frame(t: Table) -> pd.DataFrame:

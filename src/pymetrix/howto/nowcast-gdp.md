@@ -20,6 +20,12 @@ followed week by week through the quarter with each week's change split by indic
   statsmodels' `DynamicFactorMQ`, which needs stationary inputs.
 - The day of the nowcast: 15 February 2025. GDP for 2024Q4 is out (30 January), so the quarter to nowcast is 2025Q1;
   retail sales, employment and the PMI are out for January, industrial production only for December.
+- Which data as of that day. **Mask unpublished observations** (`as_of`, Data as known on a day…, used here) takes
+  the data as they are now and removes each value not yet released on the day, by a release calendar or the
+  publication lags: later revisions of the figures that were out stay in. **Use historical vintage** when the values
+  as published then matter (`read_vintages`, File → Load from connector… with a Vintage, or `vintages=` in the
+  backtest). The day, the release dates used and which of the two it is are recorded with the data and shown with
+  every result made from them, in its window and in reports.
 - The blocks: which series load on which factors. Here a global factor on every series, a real factor on the hard
   data and GDP, and a soft factor on the survey alone, after the New York Fed's model.
 
@@ -31,8 +37,10 @@ followed week by week through the quarter with each week's change split by indic
    Again with Data: monthly for the indicators' growth: New series name: gr, Formula: `1200*dlog(retail)`; New series
    name: gip, Formula: `1200*dlog(ip)`; New series name: gemp, Formula: `1200*dlog(emp)`.
 3. Estimate → Mixed frequency → Data as known on a day…, with On the day: 2025-02-15, Data: monthly and Save as: feb.
-   Each value published after that day (its month's end plus its publication lag) is removed. Estimate → Mixed
-   frequency → Ragged edge… shows where each series ends.
+   Each value published after that day (its month's end plus its publication lag, or the day a Release calendar
+   gives) is removed: unpublished observations masked, not a historical vintage. The dataset's Overview says so.
+   Estimate → Mixed frequency → Ragged edge… shows where each series ends and when that value came out, labelled an
+   estimate where no calendar gives the day.
 4. Estimate → Mixed frequency → Dynamic factor model (nowcasting)…, with Monthly series: gr, gip, gemp, pmi, Monthly
    data: feb, Quarterly series: gy, Quarterly data: data, Factor blocks: Global: gr, gip, gemp, pmi, gy; Real: gr,
    gip, gemp, gy; Soft: pmi and Save as: dfm. Each block is a factor that loads on the series listed after it.
@@ -190,13 +198,19 @@ track.by_group()                                  # consumption +1.89, investmen
 - **Not every change is news.** With the parameters re-estimated during the quarter (Re-estimate: once a quarter or
   each day) or earlier figures revised, part of a week's change is re-estimation or revisions, drawn apart
   (`plot_news_flow(by="kind")`, News flow by kind); estimate once to read every change as the news of a figure.
-- **Values are removed, not revised.** `as_of` drops what was not yet published; it does not restore earlier
-  vintages. With a FRED API key, `read_vintages("GDPC1")` reads every ALFRED vintage of GDP, `revision_analysis`
+- **Values are removed, not revised.** `as_of` drops what was not yet published (mask unpublished observations); it
+  does not restore earlier vintages (use historical vintage). With a FRED API key, `read_vintages("GDPC1")` reads every ALFRED vintage of GDP, `revision_analysis`
   shows how its figures were revised (news or noise), and `nowcast_backtest(..., vintages={"y": gdp})` uses on each
   day the vintage published by then: a real-time evaluation, usually with larger errors.
 - **Fixed lags misdate releases.** Offices publish on set weekdays and move around holidays: give the actual dates
   as a `ReleaseCalendar` (`calendar=` in `as_of`, the backtest and tracking), which also groups series published
   together so news adds up by release.
+- **A series made from others is out when the last of them is.** `as_of` dates a derived series (`gip =
+  1200*dlog(ip)`, or `b = a + 1` built on another derived `a`) by the latest release day of its sources, and masks
+  each before the series built on it are computed, so a delayed intermediate never shows through. A `derive` series'
+  own lag or calendar date counts only where it is later. The exception is a series released separately before its
+  components (a GDP total out before its breakdown): keep it as data or a `with_series` series and give it its own
+  lag or calendar dates; it is then shown from its own, earlier day.
 - **The pandemic months dominate the estimates.** Mask them (`mask=`, or Masked periods under Advanced settings in
   the dialog) or set outliers to missing (`outliers=10`, ten interquartile ranges from the median).
 - **The sample starts when every monthly series has data.** A series with a short history cuts everyone's. Tick Keep

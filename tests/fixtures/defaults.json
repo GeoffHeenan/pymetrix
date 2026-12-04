@@ -375,6 +375,7 @@
   "y": ""
  },
  "command pymetrix:data_as_of (schema 1)": {
+  "calendar": "",
   "data": "data",
   "name": "known",
   "release_lags": "",
@@ -1994,6 +1995,7 @@
   "vcov": "robust"
  },
  "command pymetrix:ragged_edge (schema 1)": {
+  "calendar": "",
   "data": "data",
   "name": "edge",
   "release_lags": "",
