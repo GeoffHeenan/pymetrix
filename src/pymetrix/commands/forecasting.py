@@ -66,6 +66,16 @@ class MakeRound(Command):
     as_name: Annotated[str, Widget("text", help="for an equation's forecast: the variable it forecasts")] = ""
     notes: Annotated[str, Widget("multiline", help="assumptions, story, sign-off")] = ""
     name: str = "forecast_round"
+    made: Annotated[str, Widget("hidden", help="when the round was made (set when the step first runs, so opening a project "
+                                                "or running its script keeps it)")] = ""
+
+    def as_recorded(self) -> MakeRound:
+        """The step as recorded: with the time the round is made, fixed when it first runs."""
+        from dataclasses import replace
+
+        from ..forecasting import _now
+
+        return self if self.made else replace(self, made=_now())
 
     @staticmethod
     def preferred(session: Session, values: Mapping[str, Any]) -> dict[str, Any]:
@@ -130,7 +140,7 @@ class MakeRound(Command):
         data = Ref(self.data) if self.data in session.objects else None  # sets the last data period, when there is one
         return make_call("pymetrix:forecast_round.from_forecast", output=self.name, recorded_by=self.command_id, name=self.round_name,
                          forecast=Ref(self.forecast), variables=_names(self.variables) or None, data=data, notes=self.notes,
-                         as_name=self.as_name or None)
+                         as_name=self.as_name or None, made=self.made or None)
 
     def run(self, session: Session) -> Any:
         return self.to_call(session).run(session)
@@ -145,6 +155,8 @@ class MakeRound(Command):
             args.append(f"notes={self.notes!r}")
         if self.as_name:
             args.append(f"as_name={self.as_name!r}")
+        if self.made:
+            args.append(f"made={self.made!r}")
         return f"{self.name} = ForecastRound.from_forecast({', '.join(args)})"
 
 

@@ -101,14 +101,19 @@ def aggregation_matrix(high: Any, periods: Sequence[Any], conversion: Conversion
 def _read_table(path: str) -> pd.DataFrame:
     from pathlib import Path
 
+    import io
+
+    from .models.source_files import read_source_bytes, read_source_file, source_file_exists
+
     suffix = Path(path).suffix.lower()
-    if not Path(path).exists():
+    if not source_file_exists(path):
         raise NotFoundError(f"no aggregation file {path!r}")
+    # read as a project keeps it: opening one reads its copy (models.source_files)
     if suffix in (".xlsx", ".xls"):
-        return pd.read_excel(path, index_col=0)
+        return pd.read_excel(io.BytesIO(read_source_bytes(path)), index_col=0)
     if suffix == ".parquet":
-        return pd.read_parquet(path)
-    return pd.read_csv(path, index_col=0)
+        return pd.read_parquet(io.BytesIO(read_source_bytes(path)))
+    return pd.read_csv(io.StringIO(read_source_file(path)), index_col=0)
 
 
 def _aggregation_rows(aggregation: Any, high: Dataset) -> tuple[np.ndarray, list[str] | None]:

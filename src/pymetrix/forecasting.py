@@ -59,6 +59,20 @@ def _periods(index: Any) -> pd.PeriodIndex:
     return pd.PeriodIndex(index)
 
 
+def _now() -> str:
+    """Now, as a round's creation time."""
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _made(made: str) -> str:
+    """A round's creation time, checked: ISO 8601, kept as given."""
+    try:
+        datetime.fromisoformat(str(made))
+    except ValueError:
+        raise SpecificationError(f"made is a date and time in ISO 8601, e.g. 2026-01-10T09:00:00, not {made!r}") from None
+    return str(made)
+
+
 def _variables(frame: pd.DataFrame) -> list[str]:
     return [c for c in frame.columns if not c.endswith(_SUFFIXES) and not c.startswith("__")]
 
@@ -74,7 +88,7 @@ class ForecastRound:
 
     name: str
     paths: pd.DataFrame  # PeriodIndex x columns: each variable, and optionally {variable}_se
-    made: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
+    made: str = field(default_factory=lambda: _now())
     data_end: str | None = None  # the last period of actual data the forecast used
     notes: str = ""
     adjustments: tuple[dict[str, Any], ...] = ()  # {variable, period, base, value, reason}
@@ -96,14 +110,17 @@ class ForecastRound:
     @api()
     def from_forecast(cls, name: str, forecast: Any, variables: Sequence[str] | None = None, data: Dataset | None = None,
                       notes: str = "", source: Mapping[str, Any] | None = None, as_name: str | None = None,
-                      conditions: Sequence[Mapping[str, Any]] | None = None) -> ForecastRound:
+                      conditions: Sequence[Mapping[str, Any]] | None = None, made: str | None = None) -> ForecastRound:
         """A round from a forecast: an equation's (``as_name`` names its variable), a VAR's or Bayesian VAR's, or a
         model ``Solution`` (give ``variables`` and keep only the forecast periods). ``data`` sets ``data_end``.
 
         The round records the conditions the forecast was made under: a VAR's conditional forecast's (exact values and
         ranges, and the shocks that met them) or a model plan's holds and ranges, read from the forecast; or give
         ``conditions`` as rows such as ``{"variable": "r", "period": "2026Q1", "value": 2.0}`` or ``{"variable": "pi",
-        "period": "2026Q1", "lower": 3.0, "upper": 4.0}``."""
+        "period": "2026Q1", "lower": 3.0, "upper": 4.0}``.
+
+        ``made`` is when the round was made (ISO 8601, e.g. ``"2026-01-10T09:00:00"``); None: now. Make forecast round
+        records it with the step, so a project or script made from the step keeps the round's original time."""
         frame = forecast.frame if hasattr(forecast, "frame") else pd.DataFrame(forecast)
         if "forecast" in frame.columns:  # a single equation's forecast
             target = as_name or (forecast.meta.extra.get("target") if hasattr(forecast, "meta") else None)
@@ -136,8 +153,9 @@ class ForecastRound:
         from .metadata import series_labels
 
         labels = series_labels(data, keep) if data is not None else {}  # so its charts name each variable ("Log of GDP (ly)")
+        when = {"made": _made(made)} if made else {}  # else now (the field's default)
         return cls(name, paths, data_end=data_end, notes=notes, source=info, history=history, conditions=rows, provenance=prov,
-                   labels=labels)
+                   labels=labels, **when)
 
     @property
     def variables(self) -> list[str]:

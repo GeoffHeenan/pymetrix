@@ -8,23 +8,39 @@ opens where the files are missing or have moved, and gives the same model when t
 there and differs from the copy, the copy is still used, and the step says so (a warning, and a caution on the step);
 ``Session.refresh(name)`` (File > Refresh data...) reads the files again.
 
-Readers call ``read_model_file(path)`` and ``model_file_exists(path)`` instead of reading the disk themselves.
+Readers call ``read_model_file(path)`` and ``model_file_exists(path)`` instead of reading the disk themselves. Other
+steps that read a file the same way use them too (``read_source_file``, ``read_source_bytes``): a release calendar's
+table, a FRED-MD file's transformation codes, an aggregation matrix's table, FRB/US XML and EViews program files.
+
+A step can instead be linked to its file (Release calendar from a table, Keep linked to the file): opening the project
+then checks the file is there and has the SHA-256 recorded, and refuses to open otherwise (``LinkedFileChanged``)
+rather than read the project's copy; ``load_project(path, changed_data="read")`` reads it as it is now, and
+``Session.refresh(name)`` reads it again in a session.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
-__all__ = ["ModelFileChanged", "SourceReads", "digest", "model_file_exists", "read_model_file", "reading_model_files"]
+from ..errors import DataError
+
+__all__ = ["LinkedFileChanged", "ModelFileChanged", "SourceReads", "digest", "linked_files", "model_file_exists", "read_model_file",
+           "read_source_bytes", "read_source_file", "reading_changed_files", "reading_model_files", "source_file_exists"]
 
 
 class ModelFileChanged(UserWarning):
     """A project's model file has changed on disk since the project was saved; the project's copy was used."""
+
+
+class LinkedFileChanged(DataError):
+    """A file a step is linked to (rather than kept a copy of) is missing, or has changed since the project was saved."""
 
 
 def digest(text: str) -> str:
@@ -44,6 +60,30 @@ class SourceReads:
 
 
 _READS: ContextVar[SourceReads | None] = ContextVar("pymetrix_model_file_reads", default=None)
+_LINKED: ContextVar[bool] = ContextVar("pymetrix_linked_source_files", default=False)
+_READ_CHANGED: ContextVar[bool] = ContextVar("pymetrix_read_changed_source_files", default=False)
+_BINARY = "pymetrix-base64:"  # a binary file (an Excel or Parquet table) kept as text: this prefix, then its bytes in base64
+
+
+@contextmanager
+def linked_files(linked: bool = True) -> Iterator[None]:
+    """Files read inside the block are linked to: when a project is opened, each must be unchanged (``LinkedFileChanged``
+    otherwise), not read from the project's copy."""
+    token = _LINKED.set(linked)
+    try:
+        yield
+    finally:
+        _LINKED.reset(token)
+
+
+@contextmanager
+def reading_changed_files(read: bool = True) -> Iterator[None]:
+    """While a project is opened with ``changed_data="read"``: linked files that changed are read as they are now."""
+    token = _READ_CHANGED.set(read)
+    try:
+        yield
+    finally:
+        _READ_CHANGED.reset(token)
 
 
 @contextmanager
@@ -72,23 +112,62 @@ def model_file_exists(path: str | Path) -> bool:
 
 def read_model_file(path: str | Path) -> str:
     """A model file's text: the project's copy while a project's step is replayed (comparing it with the file, if
-    the file is there), else the file's."""
+    the file is there), else the file's. A linked file (``linked_files``) must be unchanged instead."""
+    return _read(path, _text_of)
+
+
+def _text_of(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def _bytes_of(path: Path) -> str:
+    return _BINARY + base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def _read(path: str | Path, reader: Any) -> str:
     key = _key(path)
     reads = _READS.get()
     if reads is not None and reads.pinned is not None and key in reads.pinned:
         text = reads.pinned[key]
         file = Path(path)
-        if not file.is_file():
-            reads.missing.append(key)
-        else:
+        now = None
+        if file.is_file():
             try:
-                now = file.read_text(encoding="utf-8")
+                now = reader(file)
             except (OSError, UnicodeDecodeError):
                 now = None
-            if now is None or digest(now) != digest(text):
-                reads.changed.append(key)
+        differs = now is None or digest(now) != digest(text)
+        if differs and _LINKED.get():  # linked: the file as recorded, or (changed_data="read") as it is now; never the copy
+            if not (_READ_CHANGED.get() and now is not None):
+                what = "is missing" if not file.is_file() else "has changed since the project was saved"
+                was = f"SHA-256 then {digest(text)[:12]}..." + ("" if now is None else f", now {digest(now)[:12]}...")
+                raise LinkedFileChanged(
+                    f"{key} {what} ({was}); the step is linked to the file, so the project's copy is not used. Restore the "
+                    "file, or read it as it is now: open the project with load_project(path, changed_data='read'), or "
+                    "refresh it in a session (File > Refresh data..., session.refresh(name))")
+            text = now
+        elif differs:
+            (reads.missing if not file.is_file() else reads.changed).append(key)
     else:
-        text = Path(path).read_text(encoding="utf-8")
+        text = reader(Path(path))
     if reads is not None:
         reads.files.setdefault(key, text)
     return text
+
+
+def read_source_file(path: str | Path) -> str:
+    """A text file a step reads (a release calendar's CSV, a FRED-MD file): as ``read_model_file``."""
+    return read_model_file(path)
+
+
+def read_source_bytes(path: str | Path) -> bytes:
+    """A binary file a step reads (an Excel or Parquet table), kept and compared as ``read_model_file`` keeps text."""
+    text = _read(path, _bytes_of)
+    if not text.startswith(_BINARY):  # a copy kept as text
+        return text.encode("utf-8")
+    return base64.b64decode(text[len(_BINARY):])
+
+
+def source_file_exists(path: str | Path) -> bool:
+    """Whether a file a step reads can be read: on disk, or kept by the project being opened."""
+    return model_file_exists(path)

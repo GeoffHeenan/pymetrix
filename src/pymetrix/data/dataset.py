@@ -329,6 +329,11 @@ class Dataset:
             path = Path(str(source))
             modified = datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds") if path.exists() else None
             request = {"policy": "file", "source": str(source), "modified": modified}
+            if path.is_file():  # the file's SHA-256 as read: a script made from the session checks it before computing
+                import hashlib
+
+                with path.open("rb") as handle:
+                    request["sha256"] = hashlib.file_digest(handle, "sha256").hexdigest()
             if not embed:
                 from ..io.selection import fingerprint
 

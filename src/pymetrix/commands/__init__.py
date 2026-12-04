@@ -55,6 +55,7 @@ from .forecast_evaluation import BinaryForecastScores, EvaluateEarlyWarning, Sup
 from .cycles import DateBusinessCycles  # business-cycle dating (Data → Statistics)
 from .registry import COMMANDS, Command, CommandInfo, FieldSpec, Widget, command, form_spec, option_string
 from .project import load_project, save_project
+from .script_export import export_script
 from .session import CommandError, CommandRecord, Session
 
 __all__ = [
@@ -64,5 +65,5 @@ __all__ = [
     "AddFactors", "ExportModel", "ImportEViewsStateSpace", "ImportFRBUS", "OptimalControlCommand", "ShockDecomposition",
     "FitPanelMeanGroup", "GregoryHansenTest", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", "QuantileProcessPlot", "BinaryForecastScores", "EvaluateEarlyWarning", "DateBusinessCycles",
     "SuperiorPredictiveAbility", "FitTransferFunction", "GeneralToSpecific", "SaturateIndicators",
-    "SpecificationSensitivity",
+    "SpecificationSensitivity", "export_script",
 ]

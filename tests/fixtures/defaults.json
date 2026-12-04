@@ -1719,6 +1719,7 @@
   "as_name": "",
   "data": "data",
   "forecast": "<required>",
+  "made": "",
   "name": "forecast_round",
   "notes": "",
   "round_name": "<required>",
@@ -2065,6 +2066,7 @@
   "running": "<required>"
  },
  "command pymetrix:release_calendar_from_table (schema 1)": {
+  "linked": false,
   "name": "calendar",
   "path": "<required>",
   "releases": ""

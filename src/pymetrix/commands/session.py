@@ -182,14 +182,17 @@ def _plugin_imports(code: str) -> str:
         ours = isinstance(core, type) and core.__module__.split(".")[0] == "pymetrix"
         if isinstance(cls, type) and name in used and core is not cls and not ours:
             lines.add(f"from {cls.__module__} import {name}")
-    # a plugin's recorded functions (``ha:example`` -> example_result(...)) that pymetrix's namespace does not give
-    called = set(re.findall(r"(?<![\w.])([a-z_]\w*)\(", code))
+    # recorded functions that ``from pymetrix import *`` does not give: a plugin's (risk_contributions(...), found
+    # lazily through pymetrix but not star-imported), or one of pymetrix's own kept in a module (normalise(...));
+    # each is matched by the name the call writes (calls._function_name), so equal names written with their module
+    # (pymetrix_finance.returns(...)) import the module instead
+    from ..calls import _function_name, function_import
+
     for spec in API_CALLS.values():
-        fn = spec.function
-        name = getattr(fn, "__name__", "")
-        if (spec.plugin != "pymetrix" and spec.kind == "function" and name in called and "." not in fn.__qualname__
-                and getattr(pymetrix, name, None) is None and fn.__module__.split(".")[0] != "pymetrix"):
-            lines.add(f"from {fn.__module__} import {name}")
+        if spec.kind != "function" or spec.name not in code or (line := function_import(spec)) == "":
+            continue
+        if re.search(rf"(?<![\w.]){re.escape(_function_name(spec))}\(", code):
+            lines.add(line)
     return "".join(f"{line}\n" for line in sorted(lines))
 
 
@@ -369,13 +372,24 @@ def load_target(cmd: Any) -> str | None:
     return None
 
 
+_FILE_STEPS = ("ImportDynare", "ImportIris", "ImportFRBUS", "ImportEViewsStateSpace", "ReleaseCalendarFromTable")
+_FILE_CALLS = ("pymetrix:read_mod", "pymetrix:read_iris", "pymetrix:read_eviews_xml", "pymetrix:read_eviews_sspace",
+               "pymetrix:release_calendar.from_table")
+
+
 def model_target(cmd: Any) -> str | None:
-    """The model a step reads from a model file (Import Dynare file, Import IRIS file, a recorded ``read_mod`` or
-    ``read_iris``), or None for any other step."""
+    """The model a step reads from a model file (Import Dynare file, Import IRIS file, Import FRB/US XML file, Import
+    EViews state-space object, a recorded ``read_mod``, ``read_iris``...), or the result of another step that reads a
+    file a project keeps a copy of (Release calendar from a table, Apply transformation codes from a FRED-MD file, a
+    temporal disaggregation's aggregation file); None for any other step. File > Refresh data... reads them again."""
     kind = type(cmd).__name__
-    if kind in ("ImportDynare", "ImportIris"):
+    if kind in _FILE_STEPS:
         return getattr(cmd, "name", None)
-    if kind == "Call" and getattr(cmd, "function", "") in ("pymetrix:read_mod", "pymetrix:read_iris"):
+    if kind == "ApplyTransformCodes" and str(getattr(cmd, "file", "")).strip():
+        return getattr(cmd, "name", None)
+    if kind == "Disaggregate" and str(getattr(cmd, "aggregation_file", "")).strip():
+        return getattr(cmd, "name", None)
+    if kind == "Call" and getattr(cmd, "function", "") in _FILE_CALLS:
         return getattr(cmd, "output", None) or None
     return None
 
@@ -389,7 +403,7 @@ def _model_file_cautions(reads: Any, code: str) -> tuple[str, ...]:
 
     from ..models.source_files import ModelFileChanged
 
-    out = tuple(f"{path} has changed since the project was saved: the model was read from the project's copy, as saved. "
+    out = tuple(f"{path} has changed since the project was saved: it was read from the project's copy, as saved. "
                 "To use the file as it is now, refresh it: File > Refresh data..., or session.refresh(name)"
                 for path in dict.fromkeys(reads.changed))
     for text in out:
@@ -695,6 +709,15 @@ class Session:
                 pins[path] = self.source_texts[sha]
         return pins
 
+    def source_exists(self, path: str) -> bool:
+        """Whether a file a step reads is there: on disk, or (while a project's steps are replayed, or recomputed) kept
+        by the project (``models.source_files``)."""
+        from pathlib import Path
+
+        if Path(path).is_file():
+            return True
+        return (self._opening or self._recomputing) and str(Path(path)) in self._pinned_sources()
+
     def _kept_sources(self, files: dict[str, str]) -> dict[str, str]:
         """Keep the texts of the model files a step read, once each by content, and say which it read (path -> hash)."""
         from ..models.source_files import digest
@@ -901,6 +924,9 @@ class Session:
         return self.history[steps]
 
     def _run(self, cmd: Command) -> Any:
+        settle = getattr(cmd, "as_recorded", None)
+        if settle is not None:  # fields fixed when the step first runs (a forecast round's creation time): replay keeps them
+            cmd = settle()
         errors = span_errors(cmd) + cmd.validate(self)
         if errors:
             raise CommandError("; ".join(errors))
@@ -1486,21 +1512,12 @@ class Session:
 
     def script(self) -> str:
         """Python that reproduces the session's successful commands, importing any plugin classes it uses. Steps run
-        with a random generator other than the default are preceded by ``set_random_generator(...)``."""
-        lines, using = [], "pcg64"
-        for r in self.history:
-            if not ((r.ok or r.skipped or r.pruned or r.deferred) and r.code.strip()):
-                continue
-            if r.random_generator != using:
-                lines.append(f"set_random_generator({r.random_generator!r})  # the random generator these steps used")
-                using = r.random_generator
-            if r.proposed_by:
-                lines.append(f"# proposed by {r.proposed_by} (an assistant); run from its dialog")
-            if r.deferred:
-                lines.append(f"# not computed yet in the session (deferred): {', '.join(r.outputs) or 'the step'}")
-            lines.append(r.code if (r.ok or r.pruned or r.deferred) else _not_run(r.code))
-        body = "\n".join(lines)
-        return _standard_imports(body) + SCRIPT_HEADER + _plugin_imports(body) + _engine_line() + "\n" + body + "\n"
+        with a random generator other than the default are preceded by ``set_random_generator(...)``. The files the
+        steps read are listed at its top with their SHA-256 as read, and checked before the first step
+        (``pymetrix.script_inputs``); ``pymetrix.commands.export_script`` writes the script with copies of them."""
+        from .script_export import build_script
+
+        return build_script(self)
 
 
 def _note_call(session: Session, call: Any) -> None:

@@ -4764,6 +4764,21 @@ def main_window(session: Session) -> Any:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(current().script())
 
+    def export_script_with_inputs() -> None:
+        """The script in a folder with the files it reads, as the session (or its project) keeps them: it then computes
+        what the project does, whatever the original files hold by now."""
+        folder = Qt.QFileDialog.getExistingDirectory(window, "Export script with its inputs: choose an empty folder")
+        if not folder:
+            return
+        from ..commands.script_export import export_script as export_with_inputs
+
+        try:
+            written = export_with_inputs(current(), folder)
+        except Exception as exc:  # noqa: BLE001 - a folder that cannot be written: say so
+            Qt.QMessageBox.warning(window, "Export script with its inputs", f"Could not export the script: {exc}")
+            return
+        window.statusBar().showMessage(f"Exported {written} with its inputs", 5000)
+
     from ..plugins import load, set_mode
     from .plugins_qt import ask_new_plugins
 
@@ -4800,6 +4815,7 @@ def main_window(session: Session) -> Any:
                                  ("Save project", lambda: save_focused(as_new=False), QKeySequence.StandardKey.Save),
                                  ("Save project as…", lambda: save_focused(as_new=True), QKeySequence.StandardKey.SaveAs),
                                  ("Export script…", export_script, None),
+                                 ("Export script with its inputs…", export_script_with_inputs, None),
                                  ("Save result…", save_result_file, None),
                                  ("Export data…", export_data, None),  # a dataset as Excel, CSV or Parquet
                                  ("Save chart…", save_chart, None),  # the active window's chart as PNG, SVG or PDF

@@ -478,6 +478,11 @@ class ReleaseCalendarFromTable(_Runs, Command):
     Releases lists each release's series, e.g. employment: payrolls, unemp; and the row stands for each of them. In
     code, as_of, nowcast_backtest and nowcast_tracking take the calendar (calendar=) and date each figure by its
     release; tracking then adds the news up by release.
+
+    A project keeps the table as read, so opening it dates each figure as when it was saved, whatever the file holds
+    by then (a changed file is named, and File > Refresh data... reads it again). Keep linked to the file (under
+    Advanced) keeps the project tied to the file instead: opening the project checks the file is there and unchanged
+    (its SHA-256 as read) and refuses to open otherwise, until the file is restored or read again.
     """
 
     maturity: ClassVar[str] = "beta"
@@ -488,11 +493,12 @@ class ReleaseCalendarFromTable(_Runs, Command):
     releases: Annotated[str, Widget("text", help="release: series; release: series, e.g. employment: payrolls, unemp; empty = each "
                                                  "row names a series")] = ""
     name: str = "calendar"
+    linked: Annotated[bool, Widget("checkbox", advanced=True, label="Keep linked to the file",
+                                   help="opening the project checks the file is unchanged and refuses otherwise, rather than "
+                                        "using the copy the project keeps; File > Refresh data... reads it again")] = False
 
     def validate(self, session: Session) -> list[str]:
-        from pathlib import Path
-
-        errors = [] if self.path.strip() and Path(self.path.strip()).is_file() else [f"no file {self.path!r}" if self.path.strip() else "choose the CSV file"]
+        errors = [] if self.path.strip() and session.source_exists(self.path.strip()) else [f"no file {self.path!r}" if self.path.strip() else "choose the CSV file"]
         for part in [p for p in self.releases.split(";") if p.strip()]:
             release, colon, members = (x.strip() for x in part.partition(":"))
             if not colon or not release or not members:
@@ -502,6 +508,12 @@ class ReleaseCalendarFromTable(_Runs, Command):
     def to_call(self) -> Any:
         return _call("pymetrix:release_calendar.from_table", output=self.name, recorded_by=self.command_id, table=self.path.strip(),
                      releases=_releases(self.releases))
+
+    def run(self, session: Session) -> Any:
+        from ..models.source_files import linked_files
+
+        with linked_files(self.linked):  # a linked file is checked against its SHA-256 when a project is opened
+            return self.to_call().run(session)
 
 
 # -- your own vintage archive (Data → Import vintages) ----------------------------------------------------------------
@@ -770,15 +782,13 @@ class ApplyTransformCodes(_Runs, Command):
     name: str = "transformed"
 
     def validate(self, session: Session) -> list[str]:
-        from pathlib import Path
-
         data = session.objects.get(self.data)
         if data is None or not hasattr(data, "names"):
             return [f"no dataset named {self.data!r}"]
         if bool(self.codes.strip()) == bool(self.file.strip()):
             return ["give the codes (series=code) or a FRED-MD file, not both" if self.codes.strip() else "give the codes (series=code) or a FRED-MD file"]
         if self.file.strip():
-            return [] if Path(self.file.strip()).is_file() else [f"no file {self.file!r}"]
+            return [] if session.source_exists(self.file.strip()) else [f"no file {self.file!r}"]
         errors = []
         for part in _names(self.codes):
             series, eq, code = (x.strip() for x in part.partition("="))

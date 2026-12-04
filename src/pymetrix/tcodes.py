@@ -147,6 +147,12 @@ def apply_tcodes(data: Dataset, codes: Any, scale: Mapping[str, float] | float |
 @api("pymetrix:read_tcodes")
 def read_tcodes(path: Any) -> dict[str, int]:
     """The transformation codes of a FRED-MD or FRED-QD file: the row whose first cell is "Transform:", by column."""
+    if isinstance(path, (str, Path)):  # read as a project keeps it: opening one reads its copy (models.source_files)
+        import io
+
+        from .models.source_files import read_source_file
+
+        path = io.StringIO(read_source_file(path))
     table = pd.read_csv(path, dtype=str, nrows=3, header=0)
     first = table.columns[0]
     rows = table[table[first].astype(str).str.strip().str.lower().str.startswith("transform")]
