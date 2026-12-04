@@ -125,6 +125,14 @@
   controls show for the Svensson model only.
 - **Tables in dialogs.** A field can be a table of rows (`Widget("table", columns=...)`), and a field shown only for
   a choice of another hides when that other field is hidden too.
+- **From a forecast to a round and a fan chart, without wrong turns.** Make round started on the first dataset (the
+  workbook) and made a "round" of its 100 historical quarters: it now starts on the newest forecast, shows the periods
+  the round will hold and the data's last period before them, and refuses the data itself (any other dataset with no
+  forecast record or intervals gets a warning). Fan chart opened on Backtest with OK enabled and no backtest to choose:
+  it now starts on the forecast's own standard errors when it has them, and with Backtest chosen OK waits for one.
+  Dialogs opened from a result's Next menu get the same suggestions; a saved step reopened is never changed.
+- **A data check leads back to its data.** The result of Check data offers "Open source dataset" and "Run checks
+  again" in its Next menu, so a problem found (a missing quarter) can be fixed and checked again.
 - **One obvious first path on the Start window.** **Open forecast demo** (the forecast round demo, `forecast_round`)
   comes first, set apart, with **Open the walkthrough** beside it (the How do I page Run a forecast round, which can
   be followed step by step); Load example data…, Load a data file…, Open a project… and Help contents follow as the

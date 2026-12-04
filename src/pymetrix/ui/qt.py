@@ -1328,6 +1328,16 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                 if newest:
                     editors[spec.name].set(newest)
         refresh()
+    given = getattr(initial, "_prefilled", None)  # a step from a result's Next menu: the fields it filled in
+    preferred = getattr(command_cls, "preferred", None)  # what a new step should start on, by what the session holds
+    if callable(preferred) and (initial is None or given is not None):  # never a saved step reopened
+        import contextlib
+
+        with contextlib.suppress(Exception):  # a suggestion: never a reason not to open the dialog
+            for field, value in (preferred(session, values()) or {}).items():
+                if field in editors and field not in (given or ()) and value not in (None, ""):
+                    editors[field].set(value)
+        refresh()
 
     from ..plugins import plugin_of_command
 
@@ -4021,7 +4031,7 @@ def main_window(session: Session) -> Any:
     def next_steps_for(name: str) -> list[tuple[str, Any]]:
         """A result's Next menu: each step opens its dialog with the result filled in, in that stage's workspace;
         below a separator, the task pages ("How do I…") that carry on from that kind of result open in the help."""
-        from .next_steps import pages_for, prefilled, steps_for
+        from .next_steps import pages_for, prefilled, source_steps, steps_for
 
         def go(cls: type, field: str, stage: str) -> None:
             if getattr(window, "workspace", "all") != "all":  # in All, stay there
@@ -4030,7 +4040,9 @@ def main_window(session: Session) -> Any:
             run_dialog(cls, initial=initial) if initial is not None else run_dialog(cls)
 
         obj = current()[name]
-        steps: list[tuple[Any, Any]] = [(label, lambda c=cls, f=field, w=ws: go(c, f, w)) for label, cls, field, ws in steps_for(obj)]
+        steps: list[tuple[Any, Any]] = [(label, (lambda v=value: show_object(v)) if what == "open" else (lambda c=value: run_step(c)))
+                                        for label, what, value in source_steps(current(), name)]  # back to its source
+        steps += [(label, lambda c=cls, f=field, w=ws: go(c, f, w)) for label, cls, field, ws in steps_for(obj)]
         pages = [(f"How do I… {title}", lambda u=url: window.open_help(u)) for title, url in pages_for(obj)]
         return steps + ([(None, None)] if steps and pages else []) + pages
 

@@ -69,6 +69,7 @@ class Widget:
     # "number": how its automatic value reads in the spin box (None for ``int | None``, else 0), e.g. "Automatic"
     ordered: bool = False  # with multiple: the picks' order matters, and is kept (see the class's docstring)
     columns: tuple[tuple[Any, ...], ...] = ()  # "table": (label, kind[, default]) per column
+    required: bool = False  # needed while shown, although it has a default (an empty one): OK waits for it
 
 
 def advanced(**kw: Any) -> Widget:
@@ -289,6 +290,7 @@ def form_spec(cls: type) -> list[FieldSpec]:
         else:
             default, required = None, True
         w = widget or Widget(kind="")
+        required = required or bool(getattr(w, "required", False))
         specs.append(
             FieldSpec(
                 name=f.name,
