@@ -125,7 +125,7 @@ def explain(exc: BaseException, values: Mapping[str, Any] | None = None) -> Expl
                  r"operands could not be broadcast|shapes? \(\d+,?\) .*not aligned", low):
         return Explained(f"The series don't cover the sample{sample}: they have a different number of values than the "
                          "periods the step uses.",
-                         "Check Start and End and the series chosen (Data → Set sample… sets the sample; the spreadsheet "
+                         "Check Start and End and the series chosen (Data → Sample → Set active sample… sets the sample; the spreadsheet "
                          "shows where the series have values).", details)
     if "zero-size array" in low or "need at least one array to concatenate" in low or "no observations" in low \
             or "empty sample" in low or "found array with 0 sample" in low:

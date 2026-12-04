@@ -99,7 +99,7 @@ why: Every forecast starts from the data as they are now; their last period sets
 look: The four series c, i, g and y, quarterly from 2000Q1 to 2024Q4: 2024Q4 is the last period of data, so the forecast will start in 2025Q1.
 ```
 
-The VAR is in logs. Add log output, `ly = log(y)`, with **Data → Generate series**.
+The VAR is in logs. Add log output, `ly = log(y)`, with **Data → Calculate series (fixed values)**.
 
 ```pymetrix-step
 title: Log output

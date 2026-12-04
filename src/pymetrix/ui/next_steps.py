@@ -95,6 +95,10 @@ NEXT_STEPS["Backtest"] = (("Superior predictive ability…", "SuperiorPredictive
                           ("Compare backtests…", "CompareBacktests", "first", "forecast"))
 NEXT_STEPS["FittedSmoothTransitionAR"] = (("Forecast…", "Forecast", "fit", "forecast"),
                                           ("Generalised impulse responses…", "GeneralisedImpulseResponses", "fit", "estimate"))
+# a forecast (pymetrix.forecasting.Forecast, or data with forecast intervals): the round and fan chart it is made
+# for first, then what any data offers
+NEXT_STEPS["Forecast"] = (("Make forecast round…", "MakeRound", "forecast", "forecast"),
+                          ("Fan chart…", "MakeFanChart", "forecast", "forecast"), *NEXT_STEPS["Dataset"])
 # a solved linear (rational-expectations) model: its impulse responses (Model > Analysis > Impulse responses)
 NEXT_STEPS["LinearSolution"] = (("Impulse responses…", "ModelImpulseResponses", "solution", "model"),)
 
@@ -112,6 +116,7 @@ NEXT_PAGES: dict[str, tuple[str, ...]] = {
     "DynareModel": ("bring-in-an-iris-or-dynare-model",),
     "Solution": ("run-a-forecast-round", "solve-a-large-backward-looking-model"),
     "ForecastRound": ("run-a-forecast-round",),
+    "Forecast": ("run-a-forecast-round",),
     "Backtest": ("check-a-forecasts-record",),
     "SurveillanceHeatmap": ("make-a-surveillance-heatmap",),
     "KMeansClusters": ("make-a-surveillance-heatmap",),
@@ -126,13 +131,25 @@ NEXT_PAGES: dict[str, tuple[str, ...]] = {
 }
 
 
+def _kinds(obj: Any) -> list[str]:
+    """The names ``obj``'s Next menu is looked up by, most specific first: its type and base types, with "Forecast"
+    first for data that hold a forecast's intervals (a forecast saved or made without its lineage)."""
+    names = [c.__name__ for c in type(obj).__mro__]
+    frame = getattr(obj, "frame", None)
+    if "Forecast" not in names and "Dataset" in names and frame is not None:
+        columns = [str(c) for c in frame.columns]
+        if any(c.endswith("_lower") for c in columns) and any(c.endswith("_upper") for c in columns):
+            names.insert(0, "Forecast")
+    return names
+
+
 def pages_for(obj: Any) -> list[tuple[str, str]]:
     """The task pages for ``obj``'s Next menu: (title, help link), by its type (or a base type's)."""
     from ..help import link
     from ..howto import PREFIX, pages
 
     known = {p.id: p.title for p in pages()}
-    for kind in (c.__name__ for c in type(obj).__mro__):
+    for kind in _kinds(obj):
         if kind in NEXT_PAGES:
             return [(known[PREFIX + n], link("topic", PREFIX + n)) for n in NEXT_PAGES[kind] if PREFIX + n in known]
     return []
@@ -146,7 +163,7 @@ def steps_for(obj: Any) -> list[tuple[str, type, str, str]]:
     own = getattr(type(obj), "next_steps", None)  # a plugin's result says its own
     if own:
         return [(label, by_class[cls], fld, ws) for label, cls, fld, ws in own if cls in by_class]
-    for kind in (c.__name__ for c in type(obj).__mro__):
+    for kind in _kinds(obj):
         if kind in NEXT_STEPS:
             return [(label, by_class[cls], field, ws) for label, cls, field, ws in NEXT_STEPS[kind] if cls in by_class]
     return []

@@ -147,7 +147,7 @@ class SeriesInfo(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Data/Generate series...")
+@command(menu="Data/Calculate series (fixed values)...")
 @dataclass(frozen=True)
 class GenerateSeries(Command):
     """Add a series computed once from a formula; its values stay as computed (like EViews' genr).

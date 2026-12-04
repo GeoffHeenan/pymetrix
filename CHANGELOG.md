@@ -138,6 +138,29 @@
   edits** (Revert before) at the end of the edit line rather than in the toolbar, so Enter, which only stages an
   edit, is set apart from recording the edits as a step; Ctrl+Return still applies. From the QA review of the
   spreadsheet editor.
+- **From a forecast to its round.** A forecast's Next menu (a `Forecast` from a fitted model, or data holding a
+  forecast's intervals) now leads with **Make forecast round…** and **Fan chart…**, filled in with the forecast, then
+  the steps any data offers; it had offered seasonal adjustment and an equation but no round. The Forecast workspace's
+  toolbar starts with **Make forecast** (Forecast → Forecast…), before Make round. From the menu review of 0.1.0a24.
+- **Forecast → Nowcasting.** Three entry points to the nowcasting dialogs of Estimate → Mixed frequency, which keeps
+  all of them as they were: **Prepare as-of data…** (Data as known on a day…), **Estimate a nowcast…** (the dynamic
+  factor model, as the Nowcast GDP page uses) and **Update and evaluate** (Track a nowcast with its news by
+  indicator, Backtest nowcasts by release day, Combine nowcasts). Find anything now ranks Estimate a nowcast… first
+  for "nowcast" (a backtest came first) and finds the snapshot command by "as of", "as-of", "snapshot" or "vintage"
+  ("as of" found nothing). From the menu review of 0.1.0a24.
+- **Export data and Save chart.** **File → Export data…**, and **Export data…** on a dataset's right-click menu in
+  Objects, write a dataset to an Excel, CSV or Parquet file (Save result… keeps results, not data). **File → Save
+  chart…** saves the active window's chart as PNG, SVG or PDF, as the chart's own Save… does; a chart's right-click
+  menu calls it **Save chart…**. Both are on the Report workspace's toolbar, and Find anything finds them by "export
+  data", "excel", "csv", "export chart", "save chart" or "png" ("export chart" found nothing). From the menu review
+  of 0.1.0a24.
+- **Four menu items say how they differ from their neighbours.** Data → **Generate series…** is now **Calculate
+  series (fixed values)…**, Data → **Derived series…** is **Create derived series (keeps formula)…**, Data → Sample →
+  **Set sample…** is **Set active sample…** and Data → Sample → **New sample…** is **Create named sample…**. Find
+  anything still finds each by its old name, first; the help, the How do I pages, the guide, the course and the
+  guide plugin's case study use the new names. Projects record commands, not labels, so projects saved before
+  replay unchanged. Find anything now searches a menu item's other names (`pymetrix.commands.menus.SEARCH_TERMS`)
+  as if they were its label. From the menu review of 0.1.0a24.
 
 ### Documentation
 

@@ -5,14 +5,14 @@ import os
 import pytest
 
 from pymetrix.commands import COMMANDS
-from pymetrix.commands.menus import MENU_LAYOUT, menu_entries, menu_order
+from pymetrix.commands.menus import MENU_LAYOUT, Also, menu_entries, menu_order
 
 
 def _names(entries):
     out = []
     for entry in entries:
-        if entry is None or (isinstance(entry, str) and entry.startswith("@")):
-            continue
+        if entry is None or (isinstance(entry, str) and entry.startswith("@")) or isinstance(entry, Also):
+            continue  # an Also is a second way to a command placed in its own menu
         if isinstance(entry, tuple) and isinstance(entry[1], list):
             out += _names(entry[1])
         else:

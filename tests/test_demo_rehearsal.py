@@ -114,7 +114,7 @@ def test_the_demo_script_runs_through_the_app(app):
         _menu(window, "Test/Run test")
         assert len(session.history) == steps + 2 and session.history[-1].ok
         app["pending"].append({"start": "2010Q1", "end": "2024Q4"})
-        _menu(window, "Data/Sample/Set sample")
+        _menu(window, "Data/Sample/Set active sample")
         assert {"static", "dynamic", "fit"} <= set(session.stale())
         _menu(window, "Calculate/Recalculate")
         assert not session.stale()

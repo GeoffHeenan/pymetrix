@@ -421,14 +421,14 @@ With one argument, `max(y)` and `min(y)` are the statistic over the series; grou
 In a model, rounding is flat where it does not jump, as conditions and `step` are, so a model using it linearises;
 `iif` takes the derivative of the branch it takes.
 
-**The calendar and random draws** come from the data's rows, so they work on data (Generate series, derived series,
+**The calendar and random draws** come from the data's rows, so they work on data (Calculate series, derived series,
 `data.eval`, regressors written in an equation) and models refuse them:
 - `year()`, `quarter()`, `month()` and `day()` are those of each period's first day (`month()` of a quarter is 1, 4, 7
   or 10); `obsnum()` numbers the observations from 1, within each entity of a panel, in time order.
 - `normrnd(mu, sigma, seed=s)` and `unifrnd(a, b, seed=s)` draw one number a row (the parameters default to 0 and 1).
   `seed=` is required: a formula gives the same draws each time it is computed and when a project is replayed. The
   draws come from the generator `set_random_generator` chose. Being values rather than a recipe, they are made with
-  Generate series (`with_series`), not `derive`.
+  Calculate series (`with_series`), not `derive`.
 
 ```python
 data = data.with_series(q4="quarter() == 4", trend="obsnum()", noise="normrnd(0, 0.5, seed=1)")
@@ -515,7 +515,7 @@ data = data.derive(stress="movpctrank(spread, 60)", surprise="movrzscore(dlog(ip
 silently turns a gap into a "no".
 
 **Uses:**
-- **dummies:** made with **Data → Generate series**;
+- **dummies:** made with **Data → Calculate series (fixed values)**;
 - **regressors** written in the equation, such as `c ~ y + (gy < 0)`;
 - **switches in models**, such as `i ~ (infl > 2) * rule + (infl <= 2) * floor`;
 - **shading in charts:** `shade="recession"`.
@@ -642,8 +642,8 @@ used. A condition (`where=`, here and in estimation) is pandas' row-condition sy
   `arctan2`
 
 Anything else, such as `@` references to Python variables, `.` attribute access or other functions, is
-refused with an error saying what was found, so a project from someone else cannot run code through a condition. `&`, `|` and `~` combine samples. In the app: **Data → Sample → New sample…** names one,
-**Data → Sample → Set sample…** makes it a dataset's active sample; the data window, its graphs
+refused with an error saying what was found, so a project from someone else cannot run code through a condition. `&`, `|` and `~` combine samples. In the app: **Data → Sample → Create named sample…** names one,
+**Data → Sample → Set active sample…** makes it a dataset's active sample; the data window, its graphs
 and the start and end fields of every dialog then show that sample. Results estimated
 on the old sample are then out of date: **Recalculate** estimates them again on the new one.
 
@@ -663,7 +663,7 @@ data = data.with_series(d="1", within=Sample(where="u > 8", country=["FRA"]))  #
 Lags reach outside the sample. A formula that uses the series it assigns is computed one period at a time, each
 period seeing the values assigned before it, as in EViews: the third line compounds from the last value before
 2025Q1. A lead, or the series at the same period, sees the values before the call. Without `within` a formula is
-computed once over every row from the values before the call, as before. In the app, **Data → Generate series…**
+computed once over every row from the values before the call, as before. In the app, **Data → Calculate series (fixed values)…**
 has **Within** under Advanced: a named sample, or a first and last period. **Keep updated** (a derived series) and
 **Within** do not go together: a derived series follows its formula in every period. `with_each(..., within=...)` does
 the same for each of several series.
@@ -682,8 +682,7 @@ the frequency (`1990`, `1990Q1` or `1990-01` for quarters; not `1990-03`), and i
 
 `with_series` stays static (like EViews' `genr`); `derive` is dynamic. In code both add or
 replace; a replaced series keeps its label and units but not its source or vintage, which
-described the old values. The dialogs that add series (**Generate series**, **Derived
-series**, **Add to dataset**, **Derive for each series**) refuse a name the dataset already
+described the old values. The dialogs that add series (**Calculate series (fixed values)**, **Create derived series (keeps formula)**, **Add to dataset**, **Derive for each series**) refuse a name the dataset already
 has unless **Replace existing series** is ticked. A series of another frequency is refused rather than
 turned into missing values: a dataset has one frequency, so convert it first (`to_freq`;
 **Data → Transform → Convert frequency…**) or keep it in a dataset of its own. A panel's entities
@@ -691,8 +690,7 @@ add up to totals with `aggregate` (**Data → Panel → Aggregate over entities�
 are saved in Parquet files and projects. Taking a subset or converting the
 frequency keeps the values but drops the recipes. Two-sided filters revise
 their history when the series changes, as with a new release. A derived
-series' vintage is that of its most recent input. In the app: **Data → Derived
-series…**, and **Keep up to date** in **Data → Transform → Filter (trend and cycle)…** (on by default; the
+series' vintage is that of its most recent input. In the app: **Data → Create derived series (keeps formula)…**, and **Keep up to date** in **Data → Transform → Filter (trend and cycle)…** (on by default; the
 trend and cycle are added to the dataset itself).
 
 **One formula for several series.** `with_each` makes a series for each of several, from a name
@@ -712,7 +710,7 @@ first); `{{` and `}}` are literal braces. Names the dataset has already are refu
 is recorded, and written in scripts, as the one `with_series` (or, with `derived=True`, `derive`) call it
 makes, every new series written out:
 `data = data.with_series(us_growth='100*dlog(ip_us)', de_growth='100*dlog(ip_de)')`, so the script replays
-the same whatever series are added later. In the app: **Data → Generate series…** with **For each** filled
+the same whatever series are added later. In the app: **Data → Calculate series (fixed values)…** with **For each** filled
 in (or pick series in a dataset's series list and press **Generate for each…**); Series and Formula are then
 the templates, and a preview lists every new series, its formula and any problem (a name that is not valid,
 a formula that does not parse or uses a missing series, a name made twice, a series that exists: tick
@@ -1989,6 +1987,10 @@ Known gaps: [Nowcasting](known-gaps.md#nowcasting).
 and in the same menu the data tools: **Ragged edge…**, **Data as known on a day…**, **Fill the ragged edge…**
 (`known.fill_edge(lags=2)`), **Realign the ragged edge…** (`known.realign()`), **Combine nowcasts…**
 (`nowcast.combine(...)` of bridge and dynamic factor models' nowcasts), **Nowcast backtest by release day…** and **Track a nowcast…**.
+**Forecast → Nowcasting** has the three places a nowcast starts from, each opening the same dialog as
+Estimate → Mixed frequency: **Prepare as-of data…** (Data as known on a day…), **Estimate a nowcast…** (the dynamic
+factor model) and **Update and evaluate** (Track a nowcast, with the news by indicator; Backtest nowcasts by release
+day; Combine nowcasts). Find anything finds them by "nowcast", "as of" or "snapshot".
 
 ## Surveillance heatmaps and clusters
 
@@ -5139,8 +5141,8 @@ Redo, Save, Open, Find anything...) work in every workspace, whichever menus it 
 | Explore | Test | Objects, History | Load data, Spreadsheet, Plot series, Check data, Select series, Run test, Correlogram, Seasonal adjustment, Filter |
 | Estimate | Estimate, Test | Objects, History, Problems | Equation, VAR, Local projections, Run test, Coefficient plot, Forecast |
 | Model | Model | Objects, History, Problems | Define equation, Template model, Check, Solve, Estimate model, Parameter sweep, Compare scenarios |
-| Forecast | Forecast, Estimate | Objects, History | Make round, Adjust round, Save round, Compare rounds, Conditional forecast, Combine forecasts, Backtest |
-| Report | none more | Objects, Report, History | Export report, Plot series, Save result, Export script |
+| Forecast | Forecast, Estimate | Objects, History | Make forecast, Make round, Adjust round, Save round, Compare rounds, Conditional forecast, Combine forecasts, Backtest |
+| Report | none more | Objects, Report, History | Export report, Plot series, Save result, Export data, Save chart, Export script |
 
 - **A lens, not a gate.** Work rarely runs in a line (a data revision sends you back, forecasting draws on
   estimation, reporting goes on throughout), so switching is instant, the session stays as it is, everything is
@@ -5278,7 +5280,7 @@ Python API (`fit`, `span=`, `exog=`): each field's tooltip gives its argument, e
 | **series** | A column of data: one variable observed over periods (and, in a panel, over entities). Dialogs say Series for the columns they use. | variable (for a column of data) |
 | **variable** | A model's variable: endogenous (explained by the model's equations) or exogenous (given to it). A model's variables are usually filled from series of the same name. | series (for a model's variables) |
 | **dataset** | A table of series with its time (and entity) axes, metadata and active sample. Fields that pick one are labelled Data. | data table, frame |
-| **sample** | The active window of a dataset: the periods (and entities, or a condition on the rows) that estimation, tests and graphs use unless a step says otherwise. Data → Sample → Set sample… sets it. | span, range |
+| **sample** | The active window of a dataset: the periods (and entities, or a condition on the rows) that estimation, tests and graphs use unless a step says otherwise. Data → Sample → Set active sample… sets it. | span, range |
 | **Start and End** | The first and last period a step uses; left empty, the sample's first and last. | first and last, from and to |
 | **period** | One date of a time series: 2020Q1, 2024-03. Time series have periods; cross-sections have rows. | row (for a time series), observation date |
 | **estimate** | Fit a model to data: the Estimate menu, Model → Estimation → Estimate model…. Code calls it fit. | fit (in the app) |
@@ -5331,8 +5333,7 @@ place, "Data → Transform → Seasonal adjustment…"), the workspace's objects
 of any words ("seas adj", "var lag", "gdp") and press Enter, or choose another with the arrows. It opens what the
 menu would; nothing more is recorded.
 
-It knows EViews', IRIS's and Dynare's names too: `genr` offers **Generate series… (EViews: genr)**, `smpl` **Set
-sample…**, `ls` **Equation…**, `sstate` **Check model…**, `stoch_simul` **Rational expectations…** and
+It knows EViews', IRIS's and Dynare's names too: `genr` offers **Calculate series (fixed values)… (EViews: genr)**, `smpl` **Set active sample…**, `ls` **Equation…**, `sstate` **Check model…**, `stoch_simul` **Rational expectations…** and
 `estimated_params` **Estimate model…**. They come after whatever pymetrix's own names match, so they never push
 those down. The names come from the tables of the help pages **Coming from EViews** and **Coming from MATLAB/IRIS
 and Dynare** (`pymetrix.coming_from`), so the palette and the pages agree.
@@ -5415,14 +5416,14 @@ data = data.freeze('share')                                 # derived -> plain, 
 Shading shows pending edits, cells edited earlier (flagged `edited`, saved with
 the data), derived series (read-only) and other flagged observations. An edit
 keeps the series' vintage, because a vintage is a release date. New series
-come from a formula, fixed or kept updated (**Data → Generate series…** in
+come from a formula, fixed or kept updated (**Data → Calculate series (fixed values)…** in
 the menus). If the dataset changes elsewhere while edits are pending, the
 editor says so and Apply puts the edits on the new version.
 
 **Right-click in the spreadsheet.** On the cells: **Copy**, **Paste**, **Fill down** (each column's first selected
 value into the cells selected below it) and **Clear (make missing)**, each one change for Undo and pending until
 Apply. Then, for the selected series (or the cell's, when the right-click is outside the selection): **Plot…**,
-**Describe…** (descriptive statistics), **New series from it…** (Generate series, a formula for each), **Keep … as a
+**Describe…** (descriptive statistics), **New series from it…** (Calculate series, a formula for each), **Keep … as a
 new dataset…**, **Rename…**, **Remove**, **Freeze** for a derived series, and **Series info**. A right-click on a
 series' heading offers the same for that series (or the columns selected with it), and **Copy the column**.
 
@@ -5623,6 +5624,12 @@ save_result(fit, "consumption.pymxr")
 theirs = load_result("consumption.pymxr")
 theirs.summary(); theirs.to_frame("Coefficients"); theirs.provenance
 ```
+
+A dataset is kept with the project; to hand it on as a spreadsheet, **File → Export data…** (or **Export data…**
+on its right-click menu in Objects) writes it to an Excel, CSV or Parquet file, by the extension chosen
+(`data.write("data.xlsx")` in code). **File → Save chart…** saves the chart of the active window as PNG, SVG or PDF,
+as the chart's own **Save…** button and its right-click **Save chart…** do. Find anything finds both by "export
+data", "excel", "export chart" or "png".
 
 A saved result is a record of the result as it was, not the live object: its tables and figures
 can be read, copied and redrawn (in any theme), but it cannot be forecast from or estimated again.

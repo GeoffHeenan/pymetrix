@@ -24,7 +24,7 @@ forecasts carry the effect forward as it unwinds.
 
 ## In the app
 
-1. File → Load example data…, with Example dataset: sample_macro and Save as: data. Data → Generate series…, with
+1. File → Load example data…, with Example dataset: sample_macro and Save as: data. Data → Calculate series (fixed values)…, with
    Data: data, New series name: infl and Formula:
    `2 + 0.6*step("2021Q1") + 2*temporary("2021Q1", decay=0.85) + 0.25*normrnd(seed=1)`.
 2. Estimate → Equation…, with Formula: `infl ~ 1` and Save as: eq: inflation around a constant, the model with no
