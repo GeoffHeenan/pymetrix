@@ -461,7 +461,10 @@ def _vintage_text(request: Any) -> str | None:
     if policy == "latest":
         return f"latest release, retrieved {request.get('retrieved', '?')}"
     if policy == "as_of":
-        return f"as published on {request.get('date', '?')} (historical vintage)"
+        from pathlib import Path
+
+        of = f" from {Path(str(request['file'])).name}" if request.get("file") else ""
+        return f"as published on {request.get('date', '?')} (historical vintage{of})"
     if policy == "masked":  # as_of: the data cut to a day by masking what was released later
         from .nowcast import cutoff_text
 
@@ -1961,6 +1964,19 @@ def _register_realtime() -> None:
         releases.columns = [f"release {c}" if not isinstance(c, str) else c for c in releases.columns]
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Vintages", _frame_table(obj.to_frame(), "Each vintage (columns: vintage dates)")),
                 ("Releases", _frame_table(releases, "Each period's first, second... release and latest value"))]
+
+    from .vintage_files import VintageArchive
+
+    @register_view(VintageArchive)
+    def _(obj: VintageArchive) -> list[Section]:
+        out: list[Section] = [("Summary", obj.summary()), ("Report", obj.report())]
+        try:
+            latest = obj.latest()
+            out.append(("Latest", _frame_table(latest.frame, f"As of {latest.meta.vintage['date']}, the latest release")))
+        except Exception:  # noqa: BLE001 - series of several frequencies: each table apart below
+            pass
+        out += [(f"Vintages: {n}", _frame_table(t.to_frame(), f"{n}: each vintage (columns: release dates)")) for n, t in obj.items()]
+        return out
 
     @register_view(RevisionAnalysis)
     def _(obj: RevisionAnalysis) -> list[Section]:

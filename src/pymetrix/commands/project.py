@@ -9,7 +9,8 @@ Contents::
                           (Dataset.read(..., columns=, where=, span=)) is kept as selected, not the whole file;
                           one read with embed=False is not copied: the manifest's "references" keep its path and
                           fingerprint, and opening reads the file again, refusing if it has changed
-    opened/<n>.pymxr  every saved result an Open result step read (pymetrix.saved), as it was read
+    opened/<n>.pymxr  every saved result an Open result step read (pymetrix.saved), and every vintage file an Import
+                      vintages step read (pymetrix.vintage_files), as it was read
     sources/<n>.txt   every model file an import step read (a Dynare .mod and the files it @#includes, an IRIS
                       .model), as it was read; the manifest's "sources" maps each file's original path to its copy
                       and its SHA-256 (pymetrix.models.source_files)
@@ -300,10 +301,13 @@ def _read_attachments(z: zipfile.ZipFile, manifest: dict[str, Any]) -> dict[str,
 
 
 def _opened(session: Session, records: list[CommandRecord]) -> dict[str, bytes]:
-    """The saved results the project's Open result steps read, as read: the project opens without the files."""
+    """The files the project's Open result and Import vintages steps read (saved results; vintage archives), as
+    read: the project opens without the files."""
     from .builtin import OpenResult
+    from .nowcast_tools import ImportVintages
 
-    paths = dict.fromkeys(r.command.path for r in records if isinstance(r.command, OpenResult))
+    paths = dict.fromkeys(r.command.path.strip() if isinstance(r.command, ImportVintages) else r.command.path
+                          for r in records if isinstance(r.command, (OpenResult, ImportVintages)))
     return {p: session.opened[p] for p in paths if p in session.opened}
 
 

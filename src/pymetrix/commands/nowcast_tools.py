@@ -7,6 +7,7 @@ transformation codes (pymetrix.apply_tcodes)."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
@@ -425,7 +426,8 @@ class AnalyseRevisions(_Runs, Command):
     results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "the revisions to each release and to the final value"),
                                                       ("Tests", "the news and noise regressions"))
 
-    vintages: Annotated[str, Widget("object", source="VintageTable", help="a table of vintages (Vintages from ALFRED…)")]
+    vintages: Annotated[str, Widget("object", source="VintageTable,VintageArchive", help="a table of vintages (Vintages from ALFRED…, or "
+                                                                                     "one series from Import vintages…)")]
     releases: Annotated[int, Widget("number", min=1, max=40, help="revisions from the first release to each release up to this one")] = 4
     final: Annotated[str, Widget("text", help="the final value: latest, or a release number, e.g. 8")] = "latest"
     first: Annotated[str, Widget("period", help="the first period used, e.g. 1990Q1; empty = from the start")] = ""
@@ -437,10 +439,15 @@ class AnalyseRevisions(_Runs, Command):
         return int(text) if text.isdigit() else text
 
     def validate(self, session: Session) -> list[str]:
+        from ..vintage_files import VintageArchive
         from ..vintages import VintageTable
 
-        if not isinstance(session.objects.get(self.vintages), VintageTable):
-            return [f"{self.vintages or 'the vintages'} is not a table of vintages (Vintages from ALFRED…)"]
+        obj = session.objects.get(self.vintages)
+        if isinstance(obj, VintageArchive) and len(obj) != 1:
+            return [f"{self.vintages} holds the vintages of {len(obj)} series ({', '.join(obj)}): revision analysis takes one; import "
+                    "the series alone, or use revision_analysis(archive['name']) in code"]
+        if not isinstance(obj, (VintageTable, VintageArchive)):
+            return [f"{self.vintages or 'the vintages'} is not a table of vintages (Vintages from ALFRED… or Import vintages…)"]
         final = self._final()
         return [] if final == "latest" or (isinstance(final, int) and final >= 1) else [f"the final value is latest or a release number, not {self.final!r}"]
 
@@ -495,6 +502,212 @@ class ReleaseCalendarFromTable(_Runs, Command):
     def to_call(self) -> Any:
         return _call("pymetrix:release_calendar.from_table", output=self.name, recorded_by=self.command_id, table=self.path.strip(),
                      releases=_releases(self.releases))
+
+
+# -- your own vintage archive (Data → Import vintages) ----------------------------------------------------------------
+
+
+_VINTAGE_FILES = "Tables (*.csv *.xlsx *.xls);;All files (*)"
+_INFERRED = "empty = found from the headers"
+
+
+def _vintage_check(blob: bytes, path: str, key: tuple[Any, ...]) -> Any:
+    """The file checked (``pymetrix.vintage_files.check``), kept for the last few files and settings: the dialog's
+    preview follows each keystroke."""
+    hit = _CHECKED.get(key)
+    if hit is None:
+        from ..vintage_files import check
+
+        kw = dict(key[2:])
+        hit = check(blob, path, **kw)
+        _CHECKED[key] = hit
+        while len(_CHECKED) > 8:
+            _CHECKED.pop(next(iter(_CHECKED)))
+    return hit
+
+
+_CHECKED: dict[tuple[Any, ...], Any] = {}
+
+
+@command(menu="Data/Import vintages (real-time archive)...")
+@dataclass(frozen=True)
+class ImportVintages(Command):
+    """Vintages from your own archive: the figures as each release published them, from a CSV or Excel file that a
+    central bank, ministry or statistics office keeps, without ALFRED or an API key.
+
+    The file has a row per series, observation period, release date and value (Layout: long), or is a real-time
+    triangle: a row per period and a column per release date, one series per file or sheet (Layout: wide). The four
+    columns are found from the headers (series, id or code; period, date or observation; release, vintage or as of;
+    value) and can be chosen under Columns; a file without a series column holds one series, named after the file.
+    A release may list every period as it then stood or only those it published or revised: each period's value on a
+    day is its latest release on or before that day.
+
+    The preview checks the file as you fill the dialog: problems are named with their row (two values for the same
+    series, period and release; a period, date or value that cannot be read), with OK held until they are fixed;
+    warnings (a release dated before its period ends, an empty value) are listed and the import goes ahead. With a
+    day in Preview as of, the table shows the data as they stood that day; give Save the as-of data as to keep that
+    dataset too. It is a historical vintage, and its Overview and every result made from it say so, with the file.
+
+    The vintages work wherever vintages are taken: the nowcast backtest's Vintages (a real-time evaluation), Revision
+    analysis… (for one series), policy-rule benchmarks, and in code backtest(..., vintages=archive.at_origins(...)).
+    Projects keep a copy of the file, as they keep the data a Load data step read, and read the copy on opening.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    topics: ClassVar[tuple[str, ...]] = ("vintage-archives", "real-time-data")
+    results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "each series' periods and release dates"),
+                                                      ("Report", "the columns used, the counts and the warnings"))
+
+    path: Annotated[str, Widget("file", source=_VINTAGE_FILES, help="a CSV or Excel file of vintages: series, period, release date "
+                                                                  "and value, or a real-time triangle")]
+    sheet: Annotated[str, Widget("text", help="Excel: the sheet's name; empty = the first; all = every sheet (a triangle per sheet)")] = ""
+    layout: Annotated[Literal["auto", "long", "wide"], Widget("choice", help="long: a row per series, period, release and value; "
+                                                                             "wide: a real-time triangle, a column per release date; "
+                                                                             "auto: told from the headers")] = "auto"
+    series: Annotated[str, Widget("column", depends_on="path", group="Columns", help="the series' ID; " + _INFERRED + " (none: one series)")] = ""
+    period: Annotated[str, Widget("column", depends_on="path", group="Columns", help="the observation period, e.g. 2024Q1, 2024-01 or "
+                                                                                    "2024-03-31; " + _INFERRED)] = ""
+    released: Annotated[str, Widget("column", depends_on="path", group="Columns", help="the release (vintage) date; " + _INFERRED)] = ""
+    value: Annotated[str, Widget("column", depends_on="path", group="Columns", help="the value as released; " + _INFERRED)] = ""
+    freq: Annotated[Literal["", "Q", "M", "Y"], Widget("choice", help="the periods' frequency: quarters, months or years; empty = told "
+                                                                      "from the periods")] = ""
+    name: str = "vintages"
+    when: Annotated[str, Widget("text", label="Preview as of", help="a date, e.g. 2024-05-15: the data as they stood that day (each "
+                                                                   "period's latest release by then); empty = the latest release")] = ""
+    dataset: Annotated[str, Widget("text", label="Save the as-of data as", help="a name to keep the data as of that day as a "
+                                                                              "dataset too; empty = the vintages only")] = ""
+
+    def _kw(self) -> dict[str, Any]:
+        """The reader's arguments other than the path, as the call writes them (only those set)."""
+        kw: dict[str, Any] = {k: getattr(self, k).strip() for k in ("series", "period", "released", "value") if getattr(self, k).strip()}
+        if self.sheet.strip():
+            kw["sheet"] = self.sheet.strip()
+        if self.freq:
+            kw["freq"] = self.freq
+        if self.layout != "auto":
+            kw["layout"] = self.layout
+        return kw
+
+    def _blob(self, session: Session | None) -> bytes | None:
+        """The file's contents: a project's copy, when it was opened from one; else the file's."""
+        from pathlib import Path
+
+        path = self.path.strip()
+        kept = session.opened.get(path) if session is not None else None
+        if kept is not None:
+            return kept
+        return Path(path).read_bytes() if path and Path(path).is_file() else None
+
+    def checked(self, session: Session | None = None) -> tuple[Any, list[str], list[str], dict[str, Any]]:
+        """The archive the file gives (None when it has errors), the errors, the warnings and the columns used."""
+        import hashlib
+
+        blob = self._blob(session)
+        if blob is None:
+            return None, ["choose the file of vintages" if not self.path.strip() else f"no file {self.path.strip()!r}"], [], {}
+        kw = self._kw()
+        key = (self.path.strip(), hashlib.sha256(blob).hexdigest(), *sorted(kw.items()))
+        return _vintage_check(blob, self.path.strip(), key)
+
+    @classmethod
+    def guess_fields(cls, values: dict[str, Any]) -> dict[str, str]:
+        """The columns the file's headers suggest, for the dialog to fill in: series, period, released, value."""
+        from pathlib import Path
+
+        from ..vintage_files import _frames, infer_columns
+
+        path = str(values.get("path") or "")
+        if not path or not Path(path).is_file():
+            return {}
+        try:
+            frames = _frames(Path(path).read_bytes(), path, str(values.get("sheet") or "").strip() or None)
+        except Exception:  # noqa: BLE001 - nothing to suggest
+            return {}
+        found = infer_columns(frames[0][1].columns) if frames else {}
+        return {k: v for k, v in found.items() if v}
+
+    def validate(self, session: Session) -> list[str]:
+        errors = [] if self.name.isidentifier() else [f"{self.name!r} is not a valid name"]
+        if self.dataset.strip():
+            if not self.dataset.strip().isidentifier():
+                errors.append(f"{self.dataset.strip()!r} is not a valid name")
+            if self.dataset.strip() == self.name:
+                errors.append("the vintages and the as-of data need different names")
+        errors += _day_errors(self.when, False)
+        if errors:
+            return errors
+        archive, problems, _, _ = self.checked(session)
+        if problems:
+            return problems
+        if self.when.strip() and len({t.periods.freqstr for t in archive.values()}) > 1:
+            return ["the series are at different frequencies: the as-of data are made from one frequency; import them apart (a file or "
+                    "sheet each), or leave Preview as of empty"]
+        return []
+
+    def preview_rows(self, session: Session) -> dict[str, Any] | None:
+        """The dialog's preview: the problems found (each with its row), or the data as of the day (or the latest
+        release), with the columns used, the counts and the warnings in the summary."""
+        if not self.path.strip():
+            return None
+        archive, problems, warnings, columns = self.checked(session)
+        if problems:
+            more = f" (and {len(problems) - 50} more)" if len(problems) > 50 else ""
+            return {"headings": ["Problem"], "rows": [(p,) for p in problems[:50]], "marks": ["error"] * min(len(problems), 50),
+                    "summary": f"{len(problems)} problem{'s' if len(problems) > 1 else ''} in the file{more}: fix them, or choose the "
+                               "columns, sheet, layout or frequency", "ok": False}
+        mapping = ", ".join(f"{k} ← {v}" for k, v in columns.items() if v)
+        counts = archive.provenance.get("counts", {})
+        parts = [f"Columns: {mapping}" if mapping else "", f"{len(archive)} series ({', '.join(archive.series)}), "
+                 f"{counts.get('observations', 0)} values, {len(archive.release_dates)} release dates"]
+        if warnings:
+            parts.append(f"{len(warnings)} warning{'s' if len(warnings) > 1 else ''}: " + "; ".join(warnings[:3])
+                         + ("; …" if len(warnings) > 3 else ""))
+        try:
+            data = archive.as_of(self.when.strip()) if self.when.strip() else archive.latest()
+        except Exception as exc:  # noqa: BLE001 - mixed frequencies: the vintages import, the preview cannot be made
+            parts.append(str(exc))
+            return {"headings": [], "rows": [], "marks": [], "summary": ". ".join(p for p in parts if p), "ok": not self.when.strip()}
+        used = data.meta.vintage.get("vintages", {})
+        parts.append(f"As of {data.meta.vintage['date']} (historical vintage): "
+                     + ", ".join(f"{n} from the release of {d}" if d else f"{n} not yet released" for n, d in used.items()))
+        frame = data.frame
+        rows = [(str(p), *[("" if math.isnan(v) else f"{v:g}") for v in row]) for p, row in zip(frame.index, frame.to_numpy(float))]
+        return {"headings": ["period", *frame.columns], "rows": rows, "marks": [""] * len(rows),
+                "summary": ". ".join(p for p in parts if p), "ok": True}
+
+    def to_call(self) -> Any:
+        return _call("pymetrix:read_vintage_file", output=self.name, recorded_by=self.command_id, path=self.path.strip(), **self._kw())
+
+    def _as_of_call(self) -> Any:
+        from ..codec import Ref
+
+        return _call("pymetrix:vintage_archive.as_of", Ref(self.name), output=self.dataset.strip(), recorded_by=self.command_id,
+                     when=self.when.strip())
+
+    def run(self, session: Session) -> Any:
+        from pathlib import Path
+
+        from ..vintage_files import from_bytes
+
+        path = self.path.strip()
+        blob = session.opened.get(path)  # a project's copy, when it was opened from one
+        if blob is None:
+            blob = Path(path).read_bytes()
+        archive = from_bytes(blob, path, **self._kw())
+        session.opened[path] = blob  # projects keep a copy of the file read, as they keep a loaded dataset
+        session.objects[self.name] = archive
+        if self.dataset.strip():
+            session.objects[self.dataset.strip()] = archive.as_of(self.when.strip()) if self.when.strip() else archive.latest()
+        return archive
+
+    def to_code(self) -> str:
+        code = self.to_call().to_code()
+        if self.dataset.strip():
+            if self.when.strip():
+                code += "\n" + self._as_of_call().to_code()
+            else:
+                code += f"\n{self.dataset.strip()} = {self.name}.latest()"
+        return code
 
 
 # -- transformation codes (Data → Transform) ------------------------------------------------------------------------

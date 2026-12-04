@@ -1133,6 +1133,22 @@ def test_nowcast_gdp(ran):
     assert {"News flow", "Waterfall", "Contributions table"} <= {t for t, _ in sections(flow)}
 
 
+def test_nowcast_gdp_with_your_own_vintage_archive(ran):
+    """The simulated vintage file: the as-of data the page quotes, a historical vintage, and masking on top of it."""
+    from pymetrix.nowcast import cutoff_text
+
+    text = _flat(PAGES["nowcast-gdp"].text)
+    s = ran["nowcast-gdp"]
+    archive, aug, augm = s["archive"], s["aug"], s["augm"]
+    counts = archive.provenance["counts"]
+    assert (counts["observations"], counts["releases"], counts["warnings"]) == (15, 6, 0) and "15 values, 6 release dates" in text
+    assert aug.frame["gdp"].round(1).iloc[:4].tolist() == [548.6, 546.8, 550.7, 559.6] and aug.frame["gdp"].iloc[4:].isna().all()
+    assert "2024Q1 is 550.7, its second estimate (549.9 came out on 30 April, 551.1 on 30 October), 2024Q2 559.6" in text
+    assert aug.meta.vintage["policy"] == "as_of" and "as published on 2024-08-15 (historical vintage" in text
+    assert archive["gdp"].first_release().round(1).tolist() == [548.0, 546.0, 549.9, 559.6, 572.4, 584.3]
+    assert "unpublished observations masked in the vintage" in cutoff_text(augm.meta.vintage)
+
+
 # -- the steps in the app: the dialogs' commands, with the fields as the page names them ------------------------------
 
 # Each page's steps (pymetrix.howto.steps.STEPS, which the walkthroughs are made from too): the command, the page's

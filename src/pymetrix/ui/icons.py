@@ -42,7 +42,7 @@ _ACCENT = {"dataset": "link", "series": "link", "equation": "success", "system":
            "forecast": "warning", "figure": "link", "report": "muted", "test": "success", "table": "link", "generic": "muted"}
 
 _GROUPS = {
-    "dataset": ("Dataset", "Vintage", "VintageTable", "DebtProfile"),
+    "dataset": ("Dataset", "Vintage", "VintageTable", "VintageArchive", "DebtProfile"),
     "series": ("Series", "Variable", "Selection", "SeasonallyAdjusted", "Filtered"),
     "equation": ("Equation", "FittedEquation", "FittedBayesEquation", "FittedBayesARMA", "RollingFit", "Results", "OrderSelection"),
     "system": ("System", "FittedSystem", "VAR", "FittedVAR", "FittedBVAR", "FittedBVARSV", "FittedVECM", "FittedVARMA",

@@ -30,7 +30,8 @@ MENU_LAYOUT: dict[str, list[Any]] = {
         "CheckData", ("Sample", ["SetSample", "NewSample"]), ("Statistics", ["DescriptiveStatistics", "Correlations", "DateBusinessCycles", "MakeSurveillanceHeatmap"]), SEPARATOR,
         ("Transform", [("Filter", "Filter (trend and cycle)..."), "SeasonalAdjust", "CalendarRegressors", "ConvertFrequency", "Disaggregate", "Reconcile", "IndexNumbers",
                        "ApplyTransformCodes"]),
-        ("Panel", ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities"]),
+        ("Panel", ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities"]), SEPARATOR,
+        "ImportVintages",  # real-time data: your own archive of vintages (the ALFRED reader is in Estimate → Mixed frequency)
     ],
     "Estimate": [
         "FitEquation", "FitEach", "FitSystem", "FitRolling", "FitBMA", SEPARATOR,

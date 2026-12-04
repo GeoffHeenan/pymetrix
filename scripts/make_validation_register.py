@@ -62,7 +62,7 @@ NOT_ESTIMATORS = {
     "random_generator": "session settings", "read_mod": "I/O (reads a Dynare file)", "read_iris": "I/O (reads an IRIS file)",
     "read_eviews": "I/O", "read_eviews_xml": "I/O", "read_eviews_sspace": "I/O", "eviews_series": "I/O",
     "export_model": "I/O (writes a model file)", "parse_regimes": "parses a model's regimes", "read_tcodes": "I/O",
-    "read_vintages": "I/O", "register_sdmx_provider": "I/O settings", "report_templates": "report templates",
+    "read_vintages": "I/O", "read_vintage_file": "I/O", "register_sdmx_provider": "I/O settings", "report_templates": "report templates",
     "knn_weights": "builds a spatial weight matrix", "aggregation_matrix": "builds an aggregation matrix",
     "intervention": "builds an intervention regressor", "weekly_to_monthly": "data transformation",
     "apply_tcodes": "data transformation", "tcode_transform": "data transformation",

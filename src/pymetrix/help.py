@@ -1501,7 +1501,9 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
     Mankiw and Shapiro's two views of them: news (the first release is an efficient forecast, so the revision is
     unrelated to it) and noise (the first release is the truth measured with error, so the revision is unrelated to
     the final value). nowcast_backtest(..., vintages=) uses on each day the vintage then in force: a real-time
-    evaluation, whose errors are usually larger than a pseudo-real-time one's.
+    evaluation, whose errors are usually larger than a pseudo-real-time one's. Vintages kept in your own archive (a
+    central bank's or statistics office's) are read from a CSV or Excel file by read_vintage_file, or Data → Import
+    vintages (real-time archive)…, into the same tables: see Import vintages.
 
     Scoring. A real-time backtest is scored against the latest data by default; outturn="first" (or a release number)
     scores it against each quarter's first (or k-th) release instead, from the vintages: the earlier figures are what
@@ -1525,7 +1527,48 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
           "doi:10.1016/S0304-4076(01)00072-0",
           "McCracken, M. W. and Ng, S. (2016). FRED-MD: a monthly database for macroeconomic research. Journal of Business and Economic "
           "Statistics 34(4), 574-589. doi:10.1080/07350015.2015.1086655"),
-          ("nowcasting", "nowcast-evaluation", "data-connectors"))
+          ("nowcasting", "nowcast-evaluation", "data-connectors", "vintage-archives"))
+add_topic("vintage-archives", "Import vintages: your own real-time archive of releases", """
+    ALFRED keeps the vintages of FRED's series, but central banks, ministries and statistics offices keep their own
+    real-time archives: each figure as it was published on each release date. Data → Import vintages (real-time
+    archive)… reads such an archive from a CSV or Excel file, with no API key, into the same vintage tables ALFRED
+    gives, so everything that takes vintages takes it.
+
+    The file. Long layout (the one to prefer): a row per series, observation period, release date and value, with a
+    header row. The columns are found from the headers (series, id or code; period, date or observation; release,
+    vintage, released or as of; value) or chosen under Columns; a file without a series column holds one series,
+    named after the file. Periods are quarters (2024Q1, 2024-Q1, Q1 2024), months (2024-01, 2024M01), years (2024) or
+    dates (2024-03-31: the period that holds it); the frequency is told from them, or chosen. Release dates are dates
+    (2024-04-30). A release may list every period as it then stood or only the periods it published or revised:
+    either way each period's value on a day is its latest release on or before that day. Wide layout: a real-time
+    triangle, a row per period and a column per release date (the headings), one series per file or sheet (Sheet:
+    all reads every sheet, each a series named after it).
+
+    The checks. The preview checks the file as the dialog is filled in, and names each problem with its row (the
+    spreadsheet's row number; the header is row 1). Errors hold OK: two different values for the same series, period
+    and release date; a period or release date that cannot be read; a value that is not a number; a column named that
+    is not there. Warnings are listed and the import goes ahead: a release dated before its period ends (a flash
+    estimate, or a wrong date), and an empty value (the row is left out). Repeated rows with the same value are read
+    once.
+
+    As of a day. Preview as of shows the data as they stood on a day: each period's latest release on or before it,
+    and missing for a period not yet released. Save the as-of data as keeps that dataset. It is a historical vintage
+    (the values as published then, revisions undone), not masked data (Data as known on a day… removes what was not
+    yet out but keeps later revisions); its Overview says "as published on ... (historical vintage from the file)",
+    and so does every result made from it, in its window and in reports.
+
+    Using them. The archive is a vintage table per series: the nowcast backtest's Vintages (a real-time evaluation,
+    scored against the first or a later release if wished), Revision analysis… (for a file of one series) and the
+    policy-rule benchmarks' Vintages take it. In code, read_vintage_file(path) returns it: archive["gdp"] is a
+    VintageTable, archive.as_of("2024-05-15") the dataset as of that day, archive.at_origins(("2015Q1", "2019Q4"),
+    days=45) the datasets backtest(..., vintages=) takes, and archive.report() what was read: the file, its SHA-256,
+    the columns used, the counts and the warnings.
+
+    Projects keep a copy of the file, as they keep the data a Load data step read: opening the project reads the copy,
+    so it opens where the file has moved and gives the same vintages when the file has changed since.
+    """, ("Croushore, D. and Stark, T. (2001). A real-time data set for macroeconomists. Journal of Econometrics 105(1), 111-130. "
+          "doi:10.1016/S0304-4076(01)00072-0",),
+          ("real-time-data", "nowcasting", "nowcast-evaluation", "data-connectors"))
 add_topic("nowcasting-models", "Quantile nowcasts, targeted predictors, weekly data and the mixed-frequency BVAR", """
     Growth at risk now. QuantileBridge("gy ~ gr + pmi") estimates several quantiles of quarterly growth by quantile
     regression on the monthly indicators, averaged within each quarter (or each month apart: form="umidas"), the

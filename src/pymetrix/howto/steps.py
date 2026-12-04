@@ -158,6 +158,8 @@ STEPS: dict[str, list[tuple[str, dict[str, Any], dict[str, Any]]]] = {
         ("@news", {}, {}),
         ("TrackNowcast", {"Nowcasting model": "dfm", "Series to nowcast": "gy", "Quarter": "2025Q1", "Quarterly data": "data",
                           "Monthly data": "monthly", "Days before the quarter's end": "90", "Save as": "flow"}, {}),
+        ("ImportVintages", {"Vintage file": "{folder}/gdp_vintages.csv", "Preview as of": "2024-08-15", "Save the as-of data as": "aug",
+                            "Save as": "archive"}, {}),
     ],
     "translate-an-eviews-program": [
         ("TranslateEViewsProgram", {"Program": "{folder}/consumption.prg", "Workfile data": "{folder}/macro.csv",

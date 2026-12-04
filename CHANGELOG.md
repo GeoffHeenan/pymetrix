@@ -84,6 +84,25 @@
   `x`'s calendar date in February and its fallback elsewhere, and a mix of calendar and fallback dates takes the
   later of the two. `ReleaseCalendar.for_data` takes `lags=` and dates chains of derived series (`b` from `a` from
   `x`). `tests/test_qa_snapshot_derived.py` checks both findings on the review's fixtures.
+- **Your own vintage archive.** Real-time vintages could be read only from ALFRED, which needs a FRED API key, while
+  central banks, ministries and statistics offices keep their own archives. `read_vintage_file(path)` (Data → Import
+  vintages (real-time archive)…) reads one from a CSV or Excel file: a row per series, observation period, release
+  date and value, or a real-time triangle (a row per period, a column per release date; a sheet per series with
+  `sheet="all"`). The columns are found from the headers (series/id/code, period/date/observation,
+  release/vintage/as_of, value) or named; periods are quarters, months, years or dates (the frequency told from
+  them, or `freq=`). Every problem is named with its row: two values for the same series, period and release, a
+  period, date or value that cannot be read (errors, raising `VintageFileError`), a release dated before its period
+  ends or an empty value (warnings, kept in `archive.warnings`). It returns a `VintageArchive`, a `VintageTable` per
+  series with the file, its SHA-256, the columns used and the counts in `provenance`; it goes wherever vintages are
+  taken (`nowcast_backtest(vintages=)`, `revision_analysis`, `ReleaseCalendar.from_vintages`, policy-rule
+  benchmarks, and `backtest(vintages=archive.at_origins(...))`). `archive.as_of(day)` gives the data as they stood
+  that day, each period's latest release on or before it, recorded as a historical vintage from the file
+  (`meta.vintage`), which the Overview and the cut-off shown with results now name ("historical vintage from
+  gdp_vintages.csv"); `VintageTable.to_dataset(day)` records its historical vintage too. The dialog fills the four
+  columns from the headers and previews the problems, or the data as of a day, before importing; it can keep the
+  as-of data as a dataset. Projects keep a copy of the file, as they keep loaded data, and read it on opening. A help
+  topic, Import vintages, and a section of the Nowcast GDP page, Use your own vintage archive, with a small
+  simulated archive, cover it.
 
 ### Plugins
 

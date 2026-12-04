@@ -79,7 +79,12 @@ _WEEKLY_HELP = ("weekly or daily series, made monthly on each day from what was 
                 "the month so far as name_mtd) and put beside the monthly data; empty = none")
 
 
-def _object_errors(session: Session, name: str, kind: type, what: str) -> list[str]:
+def _vintage_series(obj: Any) -> list[str]:
+    """The series a vintage table (one) or an imported archive (each of its tables) holds vintages of."""
+    return [obj.variable] if hasattr(obj, "variable") else list(obj)
+
+
+def _object_errors(session: Session, name: str, kind: Any, what: str) -> list[str]:
     if not name:
         return []
     obj = session.objects.get(name)
@@ -93,20 +98,21 @@ def _real_time_errors(session: Session, calendar: str, weekly: str, vintages: st
     data needs vintages to read the releases from."""
     from ..data import Dataset
     from ..release_calendar import ReleaseCalendar
+    from ..vintage_files import VintageArchive
     from ..vintages import VintageTable
 
     errors = _object_errors(session, calendar, ReleaseCalendar, "a release calendar")
     errors += _object_errors(session, weekly, Dataset, "a dataset")
     tables = _names(vintages)
     for n in tables:
-        errors += _object_errors(session, n, VintageTable, "a table of vintages (Vintages from ALFRED…)")
+        errors += _object_errors(session, n, (VintageTable, VintageArchive), "a table of vintages (Vintages from ALFRED…, or Import vintages…)")
     if not errors and len(tables) > 1:
         seen: dict[str, str] = {}
         for n in tables:
-            series = session.objects[n].variable
-            if series in seen:
-                errors.append(f"{seen[series]} and {n} are both vintages of {series}: choose one")
-            seen[series] = n
+            for series in _vintage_series(session.objects[n]):
+                if series in seen:
+                    errors.append(f"{seen[series]} and {n} are both vintages of {series}: choose one")
+                seen[series] = n
     if outturn != "latest" and not tables:
         errors.append("scoring against the first or a later release reads each quarter's releases from vintages: choose the "
                       "vintages of the series nowcast (or of the quarterly series it is made from), or score against the latest data")
@@ -184,8 +190,8 @@ class BacktestNowcasts(Command):
     workers: Annotated[int, Widget("number", min=1, max=64, advanced=True, help="processes to run the re-estimations in at once")] = 1
     calendar: Annotated[str, Widget("object", source="ReleaseCalendar", advanced=True, empty="fixed publication lags",
                                     help=_CALENDAR_HELP)] = ""
-    vintages: Annotated[str, Widget("object", source="VintageTable", multiple=True, advanced=True,
-                                    help="tables of vintages, one per series (Vintages from ALFRED…): each day uses the vintage "
+    vintages: Annotated[str, Widget("object", source="VintageTable,VintageArchive", multiple=True, advanced=True,
+                                    help="tables of vintages, one per series (Vintages from ALFRED…, or Import vintages…): each day uses the vintage "
                                          "published by then, a real-time backtest; empty = the latest data (pseudo-real time)")] = ""
     outturn: Annotated[Literal["latest", "first", "release"], Widget("choice", advanced=True,
                                                                       help="what the nowcasts are scored against: the latest data, "
@@ -203,8 +209,8 @@ class BacktestNowcasts(Command):
         errors += _real_time_errors(session, self.calendar, self.weekly, self.vintages, self.outturn)
         names = _all_names(session, self.low, self.high)
         if not errors:
-            errors += [f"{n} holds the vintages of {session.objects[n].variable}, which is in neither dataset"
-                       for n in _names(self.vintages) if session.objects[n].variable not in names]
+            errors += [f"{n} holds the vintages of {v}, which is in neither dataset"
+                       for n in _names(self.vintages) for v in _vintage_series(session.objects[n]) if v not in names]
         if self.outturn == "release" and int(self.release) < 1:
             errors.append("the release to score against: 1 or more")
         return errors + _release_lag_errors(self.release_lags, names)

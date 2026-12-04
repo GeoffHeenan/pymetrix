@@ -202,7 +202,7 @@ class PolicyRuleBenchmarks(Command):
                                         label="Output-gap response (b)", help="the response to the output gap")] = 0.5
     custom_smoothing: Annotated[float, Widget("number", min=0.0, max=0.99, step=0.05, advanced=True, group="Your own rule",
                                               label="Smoothing of your rule", help="the weight on last period's rate (0: none)")] = 0.0
-    vintages: Annotated[str, Widget("object", source="VintageTable", multiple=True, advanced=True, group="Real time",
+    vintages: Annotated[str, Widget("object", source="VintageTable,VintageArchive", multiple=True, advanced=True, group="Real time",
                                     help="tables of vintages, one per input series (Vintages from ALFRED...): real-time prescriptions")] = ""
     as_of: Annotated[Literal["first", "days"], Widget("choice", advanced=True, group="Real time", label="Data as of",
                                                       help="each period's figures as first published, or as they stood some days after "
@@ -216,6 +216,7 @@ class PolicyRuleBenchmarks(Command):
         return [r for r in RULES if getattr(self, r)]
 
     def validate(self, session: Session) -> list[str]:
+        from ..vintage_files import VintageArchive
         from ..vintages import VintageTable
 
         data = session.objects.get(self.data)
@@ -236,7 +237,7 @@ class PolicyRuleBenchmarks(Command):
         if not self._rules() and not self.custom_name.strip():
             problems.append("choose at least one rule")
         for n in _names(self.vintages):
-            if not isinstance(session.objects.get(n), VintageTable):
+            if not isinstance(session.objects.get(n), (VintageTable, VintageArchive)):
                 problems.append(f"{n} is not a table of vintages")
         return problems
 
