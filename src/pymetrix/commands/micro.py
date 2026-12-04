@@ -324,7 +324,7 @@ class ShiftShareIV(_Call):
 
     outcome: Annotated[str, Widget("series", depends_on="data", help="the regional outcome")]
     treatment: Annotated[str, Widget("series", depends_on="data", help="the endogenous regional treatment the instrument moves")]
-    shares: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the exposure shares, one series per industry")]
+    shares: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="the exposure shares, one series per industry")]
     shocks: Annotated[str, Widget("text", help="one shock per share: 'share: value, ...', or values in the order of the shares")]
     data: Annotated[str, Widget("object", source="Dataset", help="one row per region")] = "data"
     controls: Annotated[str, Widget("series", depends_on="data", multiple=True, help="regional controls (a constant is always included); add the sum of shares when they do not sum to one")] = ""

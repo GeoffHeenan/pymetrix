@@ -43,8 +43,8 @@ class PivotTable(_OnData):
     topics: ClassVar[tuple[str, ...]] = _TOPICS
 
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
-    rows: Annotated[str, Widget("level", depends_on="data", multiple=True, help="axes or categories down the side, e.g. region, country")] = ""
-    columns: Annotated[str, Widget("level", depends_on="data", multiple=True, help="axes or categories across the top, e.g. time; empty = none")] = ""
+    rows: Annotated[str, Widget("level", depends_on="data", multiple=True, ordered=True, help="axes or categories down the side, e.g. region, country")] = ""
+    columns: Annotated[str, Widget("level", depends_on="data", multiple=True, ordered=True, help="axes or categories across the top, e.g. time; empty = none")] = ""
     values: Annotated[str, Widget("series", depends_on="data", multiple=True, help="series to summarise; empty = all")] = ""
     agg: Annotated[str, Widget("text", help="mean, sum, count, min, max, median, std, first, last; several separated by commas")] = "mean"
     margins: Annotated[bool, Widget("checkbox", advanced=True, help="add a Total row and column, each computed with the same summary over all the data")] = False

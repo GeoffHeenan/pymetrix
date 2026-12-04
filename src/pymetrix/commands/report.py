@@ -61,7 +61,7 @@ class ExportReport(Command):
 
     topics: ClassVar[tuple[str, ...]] = ("reports",)
 
-    objects: Annotated[str, Widget("object", source="Reportable", multiple=True, show_if=("use_outline", (False,)), help="results to include, in order")]
+    objects: Annotated[str, Widget("object", source="Reportable", multiple=True, ordered=True, show_if=("use_outline", (False,)), help="results to include, in order")]
     path: Annotated[str, Widget("savefile", source="Excel (*.xlsx);;Word (*.docx);;Web page (*.html);;Markdown (*.md)",
                                 help="the file to write: .xlsx, .docx, .html or .md")] = "report.xlsx"
     title: Annotated[str, Widget("text", help="the heading at the top of the report (and the Word document's title)")] = "Report"

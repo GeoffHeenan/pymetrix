@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .registry import Command, Widget, command
+from ..errors import SpecificationError
+from .registry import Command, Widget, command, migration
 
 if TYPE_CHECKING:
     from .session import Session
@@ -131,6 +132,39 @@ def _number_or_series(text: str) -> float | str:
         return text
 
 
+_CUSTOM_COLUMNS = (("Name", "text"), ("Form", (("level", "Level"), ("difference", "First difference")), "level"),
+                   ("Inflation response (a)", "number", "0.5"), ("Output-gap response (b)", "number", "0.5"),
+                   ("Smoothing", "number", "0"))
+_CUSTOM_HELP = ("rules of your own, a row each: in levels, R = rho R[-1] + (1 - rho)(r* + pi + a (pi - pi*) + b gap); in first "
+                "differences, R = R[-1] + a (pi - pi*) + b (gap - gap a year earlier), with no smoothing. As text: "
+                "name: level, a, b, rho; name: difference, a, b, 0")
+
+
+def _custom_rules(text: str) -> dict[str, dict[str, Any]]:
+    """The custom= rules of a table of them (``name: level or difference, a, b, rho; ...``), in the rows' order."""
+    from ..forms import table_rows
+
+    out: dict[str, dict[str, Any]] = {}
+    for name, form, *numbers in table_rows(text, len(_CUSTOM_COLUMNS)):
+        if not name:
+            continue
+        if form not in ("level", "difference", ""):
+            raise SpecificationError(f"your rule {name!r}: the form is level or difference, not {form!r}")
+        values = []
+        for (label, *_), number, default in zip(_CUSTOM_COLUMNS[2:], numbers, ("0.5", "0.5", "0")):
+            try:
+                values.append(float(number or default))
+            except ValueError:
+                raise SpecificationError(f"your rule {name!r}: {label} must be a number, not {number!r}") from None
+        if name in out:
+            raise SpecificationError(f"two of your rules are named {name!r}: give each its own name")
+        rule: dict[str, Any] = {"inflation": values[0], "gap": values[1], "smoothing": values[2]}
+        if form == "difference":
+            rule["difference"] = True
+        out[name] = rule
+    return out
+
+
 @command(menu="Model/Policy rule benchmarks...")
 @dataclass(frozen=True)
 class PolicyRuleBenchmarks(Command):
@@ -165,6 +199,7 @@ class PolicyRuleBenchmarks(Command):
         ("Inputs, Rules", "inflation, the target, the neutral rate and the gap used; each rule's formula, source and parameters"),
     )
     topics: ClassVar[tuple[str, ...]] = ("policy-rules", "qpm")
+    schema_version: ClassVar[int] = 2  # 2: the one rule of your own (custom_name...) became a table of rules (custom_rules)
 
     rate: Annotated[str, Widget("series", depends_on="data", label="Policy rate", help="the actual policy rate, in percent")]
     inflation: Annotated[str, Widget("series", depends_on="data", help="four-quarter inflation, in percent (the Fed uses core PCE)")]
@@ -194,14 +229,8 @@ class PolicyRuleBenchmarks(Command):
                                  help="the adjusted Taylor rule's floor, in percent (0.125: 12.5 basis points)")] = 0.125
     okun: Annotated[float, Widget("number", min=0.5, max=5.0, step=0.5, advanced=True, show_if=("slack", ("unemployment",)),
                                   label="Okun coefficient", help="the output gap per point of unemployment gap")] = 2.0
-    custom_name: Annotated[str, Widget("text", advanced=True, group="Your own rule", label="Name of your rule",
-                                       help="a rule of your own: r* + pi + a (pi - pi*) + b gap, smoothed; empty for none")] = ""
-    custom_inflation: Annotated[float, Widget("number", min=0.0, max=10.0, step=0.1, advanced=True, group="Your own rule",
-                                              label="Inflation response (a)", help="the response to inflation less the target")] = 0.5
-    custom_gap: Annotated[float, Widget("number", min=0.0, max=10.0, step=0.1, advanced=True, group="Your own rule",
-                                        label="Output-gap response (b)", help="the response to the output gap")] = 0.5
-    custom_smoothing: Annotated[float, Widget("number", min=0.0, max=0.99, step=0.05, advanced=True, group="Your own rule",
-                                              label="Smoothing of your rule", help="the weight on last period's rate (0: none)")] = 0.0
+    custom_rules: Annotated[str, Widget("table", advanced=True, label="Your own rules",
+                                        columns=_CUSTOM_COLUMNS, help=_CUSTOM_HELP)] = ""
     vintages: Annotated[str, Widget("object", source="VintageTable", multiple=True, advanced=True, group="Real time",
                                     help="tables of vintages, one per input series (Vintages from ALFRED...): real-time prescriptions")] = ""
     as_of: Annotated[Literal["first", "days"], Widget("choice", advanced=True, group="Real time", label="Data as of",
@@ -233,7 +262,12 @@ class PolicyRuleBenchmarks(Command):
             value = _number_or_series(text) if text.strip() else None
             if isinstance(value, str) and value not in names:
                 problems.append(f"{value!r} is neither a number nor a series of {self.data}")
-        if not self._rules() and not self.custom_name.strip():
+        try:
+            custom = _custom_rules(self.custom_rules)
+        except SpecificationError as error:
+            problems.append(str(error))
+            custom = {}
+        if not self._rules() and not custom:
             problems.append("choose at least one rule")
         for n in _names(self.vintages):
             if not isinstance(session.objects.get(n), VintageTable):
@@ -255,9 +289,9 @@ class PolicyRuleBenchmarks(Command):
         chosen = self._rules()
         if chosen != list(RULES):
             extra["rules"] = chosen
-        if self.custom_name.strip():
-            extra["custom"] = {self.custom_name.strip(): {"inflation": self.custom_inflation, "gap": self.custom_gap,
-                                                          "smoothing": self.custom_smoothing}}
+        custom = _custom_rules(self.custom_rules)
+        if custom:
+            extra["custom"] = custom
         if self.smoothing != 0.85:
             extra["smoothing"] = self.smoothing
         if self.elb != 0.125:
@@ -276,3 +310,14 @@ class PolicyRuleBenchmarks(Command):
 
     def to_code(self) -> str:
         return self.to_call().to_code()
+
+
+@migration("pymetrix:policy_rule_benchmarks", 1)
+def _custom_rule_table(fields: dict[str, Any]) -> dict[str, Any]:
+    """Schema 2: the one rule of your own (custom_name, custom_inflation, custom_gap, custom_smoothing) became the first
+    row of a table of rules, in levels, with the same coefficients: a step saved before replays as it ran."""
+    name = str(fields.pop("custom_name", "") or "").strip()
+    a, b, rho = (fields.pop(k, d) for k, d in (("custom_inflation", 0.5), ("custom_gap", 0.5), ("custom_smoothing", 0.0)))
+    if name:
+        fields["custom_rules"] = f"{name}: level, {float(a)!r}, {float(b)!r}, {float(rho)!r}"
+    return fields

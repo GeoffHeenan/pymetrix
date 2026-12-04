@@ -1281,7 +1281,7 @@ class FitVAR(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'bayesian-var')
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True,
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
                                      help="the VAR's series, in the list's order: the default Cholesky ordering")]
     lags: Annotated[str, Widget("text", help="a number, or aic / bic / hq / fpe to choose")] = "2"
     max_lags: Annotated[int, Widget("number", advanced=True, help="searched when lags is a criterion", min=1, max=24)] = 8
@@ -1410,7 +1410,7 @@ class FitPanelVAR(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'panel-var')
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True,
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
                                      help="the VAR's series, in the list's order: the default Cholesky ordering")]
     by: Annotated[str, Widget("text", help="the dataset's entity axis (firm, country...)")]
     lags: Annotated[int, Widget("number", min=1, max=12,
@@ -1598,7 +1598,7 @@ class FitTVPVAR(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'tvp-var')
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True,
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
                                      help="in the list's order: the recursive ordering of the shocks (A_t lower triangular)")]
     data: Annotated[str, Widget("object", source="Dataset",
                                 help="a single time series (not a panel); its first Training periods set the priors")] = "data"
@@ -1648,7 +1648,7 @@ class FitFAVAR(Command):
     topics: ClassVar[tuple[str, ...]] = ('large-and-switching-vars',)
 
     panel: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the panel the factors come from")]
-    observed: Annotated[str, Widget("series", depends_on="data", multiple=True, help="observed variables in the VAR, e.g. the policy rate")]
+    observed: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="observed variables in the VAR, e.g. the policy rate")]
     factors: Annotated[str, Widget("text", help="a number, or icp1, icp2, icp3 (Bai and Ng)")] = "3"
     lags: Annotated[str, Widget("text", help="a number, or aic, bic, hq, fpe")] = "2"
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
@@ -2539,7 +2539,7 @@ class FitVECM(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('cointegration',)
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, help="levels of the (cointegrated) series")]
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="levels of the (cointegrated) series")]
     lags: Annotated[int, Widget("number", min=0, max=24, help="lags in first differences")] = 1
     rank: Annotated[str, Widget("text", help="a number, or trace / maxeig to choose by Johansen tests")] = "trace"
     deterministic: Case = "unrestricted constant (case 3)"
@@ -2752,7 +2752,7 @@ class Johansen(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('cointegration',)
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True)]
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True)]
     lags: Annotated[int, Widget("number", min=0, max=24, help="lags in first differences")] = 1
     trend: Annotated[Literal["none", "constant", "linear trend"],
                      Widget("", help="deterministic terms: none, a constant, or a linear trend; match how the series trend")] = "constant"

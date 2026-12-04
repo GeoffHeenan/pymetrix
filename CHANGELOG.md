@@ -115,6 +115,16 @@
 
 ### App and dialogs
 
+- **Policy rule benchmarks: a table of your own rules.** The dialog took one rule of your own, in levels; `custom=`
+  takes any number, in levels or first differences. **Your own rules** (in Advanced settings) is now a table, a row
+  per rule: its name, its form (level or first difference), the inflation and output-gap responses and the smoothing,
+  passed as `custom=` in the rules' order, so a rule from the dialog gives the same prescriptions as the call. A step
+  saved with one rule opens with it as the table's first row and replays as it ran.
+- **Yield curve: Svensson's second decay can be fixed** (`pymetrix-finance`). **Second decay (Svensson)** in Advanced
+  settings estimates it, or fixes it at a value (`lam2=`), whether the first decay is estimated or fixed; the
+  controls show for the Svensson model only.
+- **Tables in dialogs.** A field can be a table of rows (`Widget("table", columns=...)`), and a field shown only for
+  a choice of another hides when that other field is hidden too.
 - **One obvious first path on the Start window.** **Open forecast demo** (the forecast round demo, `forecast_round`)
   comes first, set apart, with **Open the walkthrough** beside it (the How do I page Run a forecast round, which can
   be followed step by step); Load example data…, Load a data file…, Open a project… and Help contents follow as the
@@ -219,7 +229,6 @@
   test builds every registered dialog and checks that no whole-number field returns text. Steps saved with the text
   replay as the numbers (`'12'` as 12, `'0'` as automatic); a saved GETS step with 0 paths, which could only have
   meant automatic, replays as automatic (the step's schema is now 2). From the desktop-dialog audit of 0.1.0a24.
-
 - **Reports are written safely too.** `Report.save` (HTML, Excel, Word and Markdown, and Export report in the app)
   wrote the file in place, so a save that failed part way (a figure that could not be drawn, a full disk) left a
   broken report where an earlier one had been. The report is now written in full beside it first, and a Markdown
@@ -273,6 +282,27 @@
   refused the new values (a log seasonal adjustment built on a component made negative), the command failed and kept
   the data but left a new result in the workspace, or replaced an earlier one. The result and the data are now
   published together, or neither is.
+- **Yield curves keep each series with its maturity** (`pymetrix-finance`). The Yield curve and Dynamic
+  Nelson-Siegel dialogs took the yields as a tick list and the maturities as text, paired by position. Reopening a
+  saved step listed the ticked series in the dataset's order and left the maturities as typed, so with the yields
+  saved longest first, accepting the form unchanged paired each series with another's maturity: in the audit's
+  six-maturity Svensson fixture the second decay went from 0.1800 to 0.1430. **Series / Maturity in years** is now a
+  table with a row per yield (Add row, Remove row, Move up, Move down), and moving a row moves its maturity with it.
+  A step saved with the two lists is paired in the order it was saved, never re-sorted, and replays as it ran; opening
+  and accepting it without edits gives the same call and fit.
+- **Dialogs keep the order of picks whose order matters.** A tick list gave its picks in the dataset's order, so
+  reopening a step re-sorted an order chosen on purpose, and a new step could only take the dataset's: a VAR's
+  recursive (Cholesky) ordering "y, i, c" came back "c, i, y", changing the responses, and Risk contributions'
+  assets drifted from their weights. These lists now keep the order saved, or the order ticked, with the ticked
+  entries first and **Move up** and **Move down** to change it: the series of VAR, panel VAR, TVP-VAR, VAR with
+  stochastic volatility, Markov-switching, quantile, threshold VAR and VARMA, FAVAR's observed variables, VECM and
+  Johansen (the normalisation of the cointegrating vectors), Plot's series (x first for a scatter plot), Export
+  report's results, Matrix from series' columns, the surveillance heatmap's rows, Index numbers' values, prices and
+  quantities (paired by position), Shift-share IV's shares (paired with the shocks), Pivot table's rows and columns,
+  Aggregate's grouping, and in `pymetrix-finance` Risk contributions' and Black-Litterman's assets (paired with the
+  weights). Opening and accepting any of them without edits gives the same order. Fields that declare it use
+  `Widget(..., ordered=True)`. The impulse-response, variance
+  decomposition and historical decomposition dialogs' Cholesky orderings were already typed, in order.
 
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 

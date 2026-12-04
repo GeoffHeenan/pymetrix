@@ -350,10 +350,14 @@ class _Editor:
             self.advanced_part = Qt.QWidget()  # the chosen extension's advanced settings: in the dialog's Advanced section
             self.advanced_form = _form(Qt, self.advanced_part)
             metrics.set_margins(self.advanced_form, "indent", "none", "none", "none")
+        elif spec.kind == "table":  # rows of paired cells (pymetrix.ui.ordered_fields)
+            from . import ordered_fields
+
+            ordered_fields.build_table(self, Qt)
         elif spec.multiple:
             self.widget = Qt.QListWidget()
             self.widget.setMaximumHeight(120)
-            self.picked = set(s.strip() for s in str(default or "").split(",") if s.strip())
+            self.picked = dict.fromkeys(s.strip() for s in str(default or "").split(",") if s.strip())  # in order
         elif spec.dynamic or (spec.kind == "choice" and not spec.radio):
             self.widget = Qt.QComboBox()
             if not spec.dynamic:
@@ -437,6 +441,12 @@ class _Editor:
         self.on_scope: Any = None
         if spec.kind == "series":
             self._series_tools(Qt)
+        if spec.kind == "table":
+            self.outer = self.table_outer
+        if spec.multiple and spec.ordered:  # its picks' order matters: Move up and Move down
+            from . import ordered_fields
+
+            ordered_fields.order_tools(self, Qt)
         if spec.kind == "formula" or (spec.kind == "text" and spec.name in ("formula", "where")):
             self._message_line(Qt)
 
@@ -561,6 +571,10 @@ class _Editor:
             from ..commands import option_string
 
             return option_string(self.sub_specs, {k: e.get() for k, e in self.sub.items()})
+        if spec.kind == "table":
+            from . import ordered_fields
+
+            return ordered_fields.get_table(self)
         if spec.multiple:
             items = [w.item(i) for i in range(w.count())]
             return ", ".join(i.text() for i in items if i.checkState() == self.Qt_checked())
@@ -615,10 +629,18 @@ class _Editor:
         if spec.kind == "options":
             self.pending = str(value or "")
             self.for_value = object()  # rebuild, and apply the settings
+        elif spec.kind == "table":
+            from . import ordered_fields
+
+            ordered_fields.set_table(self, value)
         elif spec.multiple:
             from PySide6.QtCore import Qt as QtNS
 
-            self.picked = {s.strip() for s in str(value or "").split(",") if s.strip()}
+            self.picked = dict.fromkeys(s.strip() for s in str(value or "").split(",") if s.strip())
+            if spec.ordered and w.count():  # the picks first, in the order given
+                from . import ordered_fields
+
+                ordered_fields.fill(self, ordered_fields.arranged(self.picked, [w.item(i).text() for i in range(w.count())], True))
             w.blockSignals(True)  # one change for the whole set, not a refresh after each tick
             for i in range(w.count()):
                 item = w.item(i)
@@ -650,13 +672,23 @@ class _Editor:
 
     def set_options(self, options: list[str]) -> None:
         w = self.widget
+        if self.spec.kind == "table":  # the series its series cells offer
+            from . import ordered_fields
+
+            ordered_fields.table_series(self, options)
+            return
         w.blockSignals(True)
         if self.spec.multiple:
             from PySide6.QtCore import Qt as QtNS
 
             if w.count():
-                self.picked = set(s.strip() for s in self.get().split(",") if s.strip())
-            names = [*options, *sorted(p for p in self.picked if p not in options and self.spec.kind == "series")]
+                self.picked = dict.fromkeys(s.strip() for s in self.get().split(",") if s.strip())
+            if self.spec.ordered:  # the picks first, in their order (a saved step's, or as ticked and moved)
+                from . import ordered_fields
+
+                names = ordered_fields.arranged(self.picked, options, self.spec.kind == "series")
+            else:
+                names = [*options, *sorted(p for p in self.picked if p not in options and self.spec.kind == "series")]
             if [w.item(i).text() for i in range(w.count())] == names:  # the same list: its items kept, ticks as picked
                 for i in range(w.count()):
                     item = w.item(i)
@@ -729,6 +761,9 @@ class _Editor:
             return
         if spec.kind in ("file", "savefile"):
             self.path.textChanged.connect(lambda *_: callback())
+            return
+        if spec.kind == "table":
+            self.table_handlers.append(callback)
             return
         if spec.multiple:
             self.on_tick(callback)
@@ -1133,6 +1168,8 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                         editor.set_scope(_scope_note(session, current.get(spec.depends_on or "", "")))
                     elif spec.dynamic:
                         editor.set_options(session.choices(spec, values()))
+                    elif spec.kind == "table" and spec.depends_on:  # its series cells: the dataset's series
+                        editor.set_options(session.choices(_dc.replace(spec, kind="series", multiple=True), values()))
                     if spec.kind == "options":
                         current = values()
                         editor.rebuild(session.options_form(spec, current), current.get(spec.depends_on))
@@ -1144,7 +1181,9 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
             for spec in specs:
                 if spec.kind == "period":
                     editors[spec.name].widget.set_periods(periods, bounds)
-            shown.update({spec.name: spec.visible(current) for spec in specs})
+            for spec in specs:  # shown when its condition holds and the field it depends on is shown too
+                parent = spec.show_if[0] if spec.show_if is not None else None
+                shown[spec.name] = spec.visible(current) and (parent not in editors or shown.get(parent, True))
             for spec in specs:
                 if not spec.advanced:
                     form, row = rows[spec.name]

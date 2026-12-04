@@ -1937,14 +1937,11 @@
   "total": "",
   "transform": "none"
  },
- "command pymetrix:policy_rule_benchmarks (schema 1)": {
+ "command pymetrix:policy_rule_benchmarks (schema 2)": {
   "adjusted_taylor": true,
   "as_of": "first",
   "balanced_approach": true,
-  "custom_gap": 0.5,
-  "custom_inflation": 0.5,
-  "custom_name": "",
-  "custom_smoothing": 0.0,
+  "custom_rules": "",
   "data": "data",
   "days": 30,
   "elb": 0.125,
