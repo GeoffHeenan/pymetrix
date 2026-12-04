@@ -169,6 +169,15 @@
   (lags 3); `arch` regresses on the rows whose lags are all known: 10.1219 to 5.7750 (lags 2). Samples without gaps
   are unchanged and match statsmodels (`durbin_watson`, `acorr_breusch_godfrey`, `acorr_ljungbox`, `het_arch`).
   The residual correlogram already refused a gapped sample and still does; ARMA and GARCH fits and VARs refuse gaps.
+- **Serial-correlation statistics of a weighted fit are the transformed model's.** For a weighted least-squares fit
+  `durbin_watson` used the unweighted residuals u_t, and `ljung_box` and `arch` did too, while `breusch_godfrey`
+  refused weighted fits. All four now use the transformed model's residuals sqrt(w_t) u_t (statsmodels WLS
+  `wresid`), Breusch-Godfrey with the transformed regressors sqrt(w_t) x_t (statsmodels `acorr_breusch_godfrey` on
+  OLS of sqrt(w) y on sqrt(w) X), keeping the calendar pairing above; rows with a zero weight are left out, as gaps.
+  In `tests/test_numerical_leftovers.py`'s weighted example (100 quarters): Durbin-Watson 1.172573 is now 1.032882
+  (statsmodels WLS `durbin_watson(wresid)`), Ljung-Box Q (lags 3) 21.5530 is 31.6614, ARCH LM (lags 2) 4.5176 is
+  13.8506, and Breusch-Godfrey (lags 2), refused before, is 23.1653; with three quarters missing, 1.221939 is
+  1.110043, 13.6434 is 16.2845, 3.0100 is 5.2285, and Breusch-Godfrey is 14.5646. Unweighted fits are unchanged.
 - **`toolkit.covariance` and `toolkit.sandwich` take `time=` for HAC lags in calendar periods.** Without it, HAC
   lags are counted in rows, as before (documented); with `time=d.index` (or integer period positions) they pair rows
   by their periods and the automatic lag follows the calendar span, as `OLS(cov="hac")`: on the gapped example with 3

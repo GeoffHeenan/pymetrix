@@ -271,7 +271,9 @@ def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resi
     if time_series:  # differences between consecutive calendar periods (``index``: the rows' periods, or positions), as HAC lags
         from .covariance import calendar_positions
 
-        dw = criteria.durbin_watson(u, index if isinstance(index, np.ndarray) else calendar_positions(index))
+        # weighted: of the transformed model's residuals sqrt(w) u (statsmodels WLS), zero weights left out
+        dw = criteria.durbin_watson(u, index if isinstance(index, np.ndarray) else calendar_positions(index),
+                                    w if weighted else None)
     out = {  # the definitions are in estimation.criteria (and docs/design/definitions.md)
         "nobs": float(n),
         "k": float(k),

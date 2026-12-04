@@ -113,7 +113,27 @@ def _time_series_residuals(fit: FittedEquation, test: str) -> np.ndarray:
     return fit.resid.to_numpy(float)
 
 
-def _calendar_lags(fit: FittedEquation, x: np.ndarray, lags: int) -> np.ndarray:
+def _serial_residuals(fit: FittedEquation, test: str) -> tuple[pd.Index, np.ndarray, np.ndarray | None]:
+    """The residuals a serial-correlation test is on (their rows, values and, where the fit has one, the design's
+    rows to match): the residuals (standardised after ARMA or GARCH), or for a weighted least-squares fit those of
+    the transformed model, sqrt(w_t) u_t, the rows with a zero weight left out (as gaps), with the transformed
+    regressors (``fit.design`` is sqrt(w) X): the convention of Durbin-Watson and of statsmodels' WLS ``wresid``."""
+    _time_series_residuals(fit, test)
+    from ..estimation.fitted import weight_values
+
+    index, u = fit.resid.index, _innovations(fit)
+    design = fit.design.to_numpy(float) if getattr(fit, "design", None) is not None else None
+    if not fit.weights:
+        return index, u, design
+    w = weight_values(fit)
+    if w is None:
+        raise SpecificationError(f"{test} on a weighted fit needs its weights ({fit.weights!r}), which this fit did not keep: "
+                                 "fit it again")
+    keep = w.notna().to_numpy()
+    return index[keep], u[keep] * np.sqrt(w.to_numpy()[keep]), None if design is None else design[keep]
+
+
+def _calendar_lags(fit: FittedEquation | pd.Index, x: np.ndarray, lags: int) -> np.ndarray:
     """``x`` at each row's period less 1, ..., ``lags`` periods (n x lags), NaN where that period is not in the sample:
     before its start, or across a gap (an omitted or blank period, or rows left out by ``where``). Serial correlation
     is between calendar periods, as HAC lags and Durbin-Watson count them; without a gap, the rows before."""
@@ -121,7 +141,8 @@ def _calendar_lags(fit: FittedEquation, x: np.ndarray, lags: int) -> np.ndarray:
 
     n = len(x)
     out = np.full((n, lags), np.nan)
-    positions = calendar_positions(fit.resid.index) if fit.resid is not None and len(fit.resid) == n else None
+    index = fit if isinstance(fit, pd.Index) else (fit.resid.index if fit.resid is not None else None)
+    positions = calendar_positions(index) if index is not None and len(index) == n else None
     if positions is None or np.all(np.diff(positions) == 1):
         for k in range(1, lags + 1):
             if k < n:
@@ -157,7 +178,9 @@ class LjungBox(Test):
 
     Autocorrelations pair residuals k calendar periods apart: across a gap in the sample (an omitted or blank
     period, rows left out by ``where``) the pairs that straddle it are left out of the numerator (the denominator,
-    the sum of squares, is over every residual). Without a gap this is statsmodels' ``acorr_ljungbox``."""
+    the sum of squares, is over every residual). Without a gap this is statsmodels' ``acorr_ljungbox``. On a weighted
+    least-squares fit the residuals are the transformed model's, sqrt(w_t) u_t (statsmodels WLS ``wresid``), rows with
+    a zero weight left out as gaps."""
 
     maturity: ClassVar[str] = "stable"
     example: ClassVar[str] = """
@@ -190,14 +213,13 @@ class LjungBox(Test):
     applies_to = (FittedEquation,)
 
     def run(self, fit: FittedEquation) -> TestResult:
-        _time_series_residuals(fit, self.name)
-        x = _innovations(fit)
+        index, x, _ = _serial_residuals(fit, self.name)  # weighted: sqrt(w) u, the transformed model's
         if self.squared:
             x = x**2
         x = x - x.mean()
         n = len(x)
         denom = x @ x
-        lagged = _calendar_lags(fit, x, self.lags)  # pairs k calendar periods apart (rows k apart without a gap)
+        lagged = _calendar_lags(index, x, self.lags)  # pairs k calendar periods apart (rows k apart without a gap)
         rho = np.array([np.nansum(x * lagged[:, k - 1]) / denom for k in range(1, self.lags + 1)])
         stat = float(n * (n + 2) * np.sum(rho**2 / (n - np.arange(1, self.lags + 1))))
         df = self.lags - (0 if self.squared else int(fit.extra.get("model_df", 0)))
@@ -217,7 +239,9 @@ class BreuschGodfrey(Test):
     zero), and n R-squared is chi-squared with as many degrees of freedom as lags. Unlike Durbin-Watson it stays
     valid with a lagged dependent variable among the regressors. A rejection means the usual standard errors are
     wrong and, with a lagged dependent variable, the estimates are inconsistent too: add dynamics to the equation, or,
-    if it is otherwise right, use HAC standard errors. It applies to unweighted least-squares fits.
+    if it is otherwise right, use HAC standard errors. It applies to least-squares fits; on a weighted one, to the
+    transformed model (sqrt(w) u on sqrt(w) X and the lags of sqrt(w) u, rows with a zero weight left out as gaps),
+    as Durbin-Watson: statsmodels' ``acorr_breusch_godfrey`` on OLS of sqrt(w) y on sqrt(w) X.
 
     Convention: the auxiliary regression has exactly the equation's regressors (Breusch 1978, Godfrey 1978; Greene,
     Econometric Analysis, 8th ed., chapter 20), all n observations with the missing initial lags of the residuals set to zero,
@@ -276,10 +300,10 @@ class BreuschGodfrey(Test):
     def run(self, fit: FittedEquation) -> TestResult:
         if self.presample not in ("zero", "drop"):
             raise SpecificationError(f"presample must be 'zero' or 'drop', not {self.presample!r}")
-        u = _time_series_residuals(fit, self.name)
-        _, X, _ = _ols_parts(fit, self.name)
+        _ols_parts(fit, self.name, weighted=True)
+        index, u, X = _serial_residuals(fit, self.name)  # weighted: sqrt(w) u on sqrt(w) X, the transformed model
         p = self.lags
-        lagged = _calendar_lags(fit, u, p)  # the residual k calendar periods before: unknown before the start or across a gap
+        lagged = _calendar_lags(index, u, p)  # the residual k calendar periods before: unknown before the start or across a gap
         known = np.isfinite(lagged).all(axis=1)
         lagged = np.nan_to_num(lagged, nan=0.0)
         if self.auxiliary_constant and not _has_constant(X):
@@ -332,13 +356,15 @@ class JarqueBera(Test):
 # helpers for least-squares diagnostics
 
 
-def _ols_parts(fit: FittedEquation, test: str, linear: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(y, X, u) of an unweighted least-squares fit."""
+def _ols_parts(fit: FittedEquation, test: str, linear: bool = False,
+               weighted: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(y, X, u) of an unweighted least-squares fit (``weighted``: a weighted one allowed, the caller taking the
+    transformed model's residuals and regressors from ``_serial_residuals``)."""
     from ..estimation import OLS
 
     if not isinstance(fit.method, OLS):
         raise SpecificationError(f"{test} applies to least-squares (OLS) fits")
-    if fit.weights:
+    if fit.weights and not weighted:
         raise NotImplementedError(f"{test} for weighted fits")
     if linear and (fit.equation.form != "linear" or fit.equation.fixed_effects):
         raise SpecificationError(f"{test} needs a linear-form equation without fixed effects")
@@ -437,7 +463,8 @@ class ARCH(Test):
     rejection, so check the residuals' autocorrelation first.
 
     The lags are calendar periods: the regression uses the rows whose p previous periods are all in the sample, so
-    with a gap the rows just after it are left out, as the first p are (without a gap, statsmodels' ``het_arch``)."""
+    with a gap the rows just after it are left out, as the first p are (without a gap, statsmodels' ``het_arch``). On
+    a weighted least-squares fit the residuals are the transformed model's, sqrt(w_t) u_t, zero weights left out."""
 
     maturity: ClassVar[str] = "stable"
     example: ClassVar[str] = """
@@ -474,10 +501,10 @@ class ARCH(Test):
     applies_to = (FittedEquation,)
 
     def run(self, fit: FittedEquation) -> TestResult:
-        _time_series_residuals(fit, self.name)
-        e2 = _innovations(fit) ** 2
+        index, e, _ = _serial_residuals(fit, self.name)  # weighted: sqrt(w) u, the transformed model's
+        e2 = e**2
         p = self.lags
-        lagged = _calendar_lags(fit, e2, p)  # lags in calendar periods: rows with every lag known (all but p without a gap)
+        lagged = _calendar_lags(index, e2, p)  # lags in calendar periods: rows with every lag known (all but p without a gap)
         known = np.isfinite(lagged).all(axis=1)
         Z = np.column_stack([np.ones(int(known.sum())), lagged[known]])
         r2, _ = _aux_r2(e2[known], Z)

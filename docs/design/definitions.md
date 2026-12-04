@@ -65,7 +65,7 @@ aic_total / T = aic + K(1 + ln 2π).
 | `r2_adj` | `r2.adjusted` | 1 − (n − c)/df_resid · (1 − R²), c = 1 with a constant, 0 without |
 | `df_resid` | `df_resid` | n − k, less the fixed effects absorbed |
 | `se_regression` | `se_regression` | √(SSR / df_resid) |
-| `durbin_watson` | `durbin_watson` | Σ(u_t − u_{t−1})² / Σu_t², the differences over consecutive calendar periods only (a pair straddling a gap is left out), the sum of squares over every residual |
+| `durbin_watson` | `durbin_watson` | Σ(u_t − u_{t−1})² / Σu_t², the differences over consecutive calendar periods only (a pair straddling a gap is left out), the sum of squares over every residual; for a weighted fit, of the transformed residuals √w·u, zero weights left out as gaps |
 
 ## Covariance estimators (`cov=`)
 
