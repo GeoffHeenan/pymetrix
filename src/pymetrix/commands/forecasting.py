@@ -268,6 +268,11 @@ class CompareRounds(Command):
     are the record of how the forecast changed: separate those that come from new data (the later round's last data
     period is later) from those that come from judgement or a changed model, which the rounds' notes and adjustment
     logs explain. Persistent revisions in one direction can be a sign that a model or assumption is biased.
+
+    The table's notes say what changed between the rounds besides the numbers: the data they started from (the last
+    period, the data asked for, a fingerprint of the data used), the model (its specification and estimation sample),
+    the forecast's periods and settings, the conditions, and each judgement added, removed or changed with its reason.
+    In code, ``store.changes(old, new)`` lists them item by item.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS

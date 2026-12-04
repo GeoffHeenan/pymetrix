@@ -82,6 +82,7 @@ store = ForecastStore("forecasts")
 store.save(baseline)
 store.save(scenario)
 revisions = store.compare("2025Q1 baseline", "2025Q1 weak investment")   # dly revision -1.42 in 2025Q1
+changed = store.changes("2025Q1 baseline", "2025Q1 weak investment")     # what else differs: conditions, notes...
 report = Report.from_template("forecast_round", {"baseline": baseline, "scenario": scenario},
                               title="Forecast round 2025Q1")
 report.save("round.html")
