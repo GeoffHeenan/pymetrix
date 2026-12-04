@@ -91,7 +91,7 @@ def test_the_same_at_monthly_and_annual_frequencies(freq, start):
     p = pd.DataFrame(1.0, index=periods, columns=["a", "b"])
     gone = periods[-3]
     out = contributions_to_growth(quantities=q.drop(gone), prices=p.drop(gone), method="fisher", change="year")
-    assert out.loc[periods[-1]].isna().all()  # its year runs through the missing period
+    assert out.loc[periods[-2]].isna().all()  # its year runs through the missing period (annual: its year before is it)
     assert out.loc[periods[-4]].tolist() == pytest.approx(
         contributions_to_growth(quantities=q, prices=p, method="fisher", change="year").loc[periods[-4]].tolist())
     rates = pd.DataFrame({"r": np.linspace(1, 3, len(periods)), "pi": 2.0, "gap": 0.0}, index=periods)
