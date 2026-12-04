@@ -87,7 +87,7 @@
   "pymetrix:fit_rolling": 1,
   "pymetrix:fit_sarima": 1,
   "pymetrix:fit_transfer_function": 1,
-  "pymetrix:general_to_specific": 1,
+  "pymetrix:general_to_specific": 2,
   "pymetrix:generalised_impulse_responses": 2,
   "pymetrix:specification_sensitivity": 1,
   "pymetrix:saturate_indicators": 1,

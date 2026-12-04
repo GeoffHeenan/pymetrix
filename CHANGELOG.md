@@ -30,6 +30,20 @@
   stationary initial state (statsmodels' `em_initialization=False`), the same on every processor and the one
   `update` uses: there 4.48 on all of them. Other estimates move slightly (the example four-indicator models'
   nowcasts by 0.005 to 0.02 points). `backend_options={"fit.em_initialization": True}` restores the old start.
+- **Bridge equations use the quarterly data's active sample.** `Bridge.fit` put the quarterly data and the monthly
+  indicators' quarterly averages in a new dataset, which lost the quarterly data's sample: with the sample ending in
+  2022Q4 the fit (and the Bridge equation dialog's) used the quarters through 2024Q4, figures after the cut-off in
+  what was meant as a historical analysis, while `span=(None, "2022Q4")` stopped at 2022Q4. It now uses the sample's
+  quarters, the same as trimming the quarterly data (with masked periods too), unless `span` is given, and the
+  provenance records the quarters and the rule (`sample_source`, `sample_definition`). `QuantileBridge`, component
+  bridges and targeted predictors with a bridge, which fit through it, follow. The Bridge equation and MIDAS dialogs
+  gain **Estimation start** and **Estimation end** (empty: the active sample); MIDAS already used the sample. From
+  the desktop-dialog audit of 0.1.0a24.
+- **The other mixed-frequency estimators use the active samples too.** `DynamicFactor.fit` (and `update`),
+  `MixedFrequencyBVAR.fit` and the targeted-predictor selection (`select_predictors`, `TargetedPredictors`) took
+  every row of the quarterly and monthly data; each dataset is now cut to its active sample, as if trimmed to it
+  (periods left out inside the sample are blank), so a quarterly sample ending in 2022Q4 no longer lets the later
+  quarterly figures into the estimates. Without a sample nothing changes.
 
 ### Forecast evaluation
 
@@ -192,6 +206,19 @@
   and the Adjust round dialog's help say so, and the page's test checks the bands.
 
 ### Fixed
+
+- **Whole-number dialog fields return numbers.** Five fields were declared with a widget kind no form builds
+  ("spin"), so they showed as text boxes and returned text. **Season length** in Theta method, Seasonal ARIMA and
+  STL forecasting returned `'0'`: Theta's backend refused it and SARIMA and STL read it as an explicit zero period.
+  It is now a spin box whose lowest value reads **Automatic (from the data's frequency)** and gives `period=0`, the
+  Python default (4 for quarterly data, 12 for monthly); 1 and other values that are not a season are refused.
+  **Most search paths** in General to specific (GETS) returned `'0'`, which the API refuses (`max_paths` is at least
+  1); its **Automatic (one per insignificant term)** now gives `max_paths=None`, the API's default, and an explicit
+  limit is passed as it is. **Blocks** in Indicator saturation is a spin box too (it was converted before the call,
+  so its results do not change). The kind is fixed at its source (`pymetrix.forms` reads "spin" as "number") and a
+  test builds every registered dialog and checks that no whole-number field returns text. Steps saved with the text
+  replay as the numbers (`'12'` as 12, `'0'` as automatic); a saved GETS step with 0 paths, which could only have
+  meant automatic, replays as automatic (the step's schema is now 2). From the desktop-dialog audit of 0.1.0a24.
 
 - **Reports are written safely too.** `Report.save` (HTML, Excel, Word and Markdown, and Export report in the app)
   wrote the file in place, so a save that failed part way (a figure that could not be drawn, a full disk) left a

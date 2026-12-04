@@ -147,6 +147,21 @@ def data_request(*datasets: Any) -> dict[str, Any] | None:
     return next((r for r in requests if r.get("policy") in (MASKED, "as_of")), requests[0] if requests else None)
 
 
+def active_frame(data: Dataset, names: Sequence[str]) -> pd.DataFrame:
+    """The series ``names`` as if ``data`` had been trimmed to its active sample, as estimators read a dataset (all rows
+    without one): the periods from the sample's first to its last, any period between them left out of the sample
+    blank, so a mixed-frequency model keeps regular periods and cannot see figures after the sample ends."""
+    frame = data.frame[list(names)]
+    if data.meta.sample is None:
+        return frame
+    mask = np.asarray(data.sample_mask(), dtype=bool)
+    if not mask.any():
+        raise SpecificationError(f"the active sample {data.sample} selects no rows")
+    first, last = np.flatnonzero(mask)[[0, -1]]
+    inside = pd.Series(mask[first:last + 1], index=frame.index[first:last + 1])
+    return frame.iloc[first:last + 1].where(inside, axis=0)
+
+
 def cutoff_text(request: Any, day: bool = True) -> str | None:
     """The cut-off of a vintage request in words, None when the data were not cut to a day: "Data as known on
     2025-02-15: unpublished observations masked (release dates from the release calendar, else publication lags);
@@ -537,9 +552,15 @@ class Bridge:
 
     @api("pymetrix:bridge.fit")
     def fit(self, low: Dataset, high: Dataset, span: Any = None) -> FittedBridge:
+        """Estimate on the quarters of ``span`` (first, last), or else of the quarterly data's active sample, the same
+        as trimming them (all quarters without one); the provenance records the quarters used and how they were chosen."""
         from .estimation import OLS, Equation
 
         data = self._quarterly(low, high)
+        if low.meta.sample is not None:  # the combined data are built afresh: they keep the quarterly data's active sample,
+            data = data.with_sample(low.sample)  # so the fit uses its rows unless ``span`` says otherwise, as trimming would
+            if span is None and self.mask is not None:  # the mask is a row condition, which would replace the active sample
+                span = low.sample
         if self.mask is None:
             return FittedBridge(self, Equation(self.formula).fit(data, method=self.method or OLS(), span=span))
         from .data import Dataset
@@ -783,7 +804,7 @@ class DynamicFactor:
         missing = [n for n in self.monthly if n not in high.names] + [n for n in self.quarterly if low is None or n not in low.names]
         if missing:
             raise NotFoundError(f"no series {', '.join(missing)} in the data")
-        month = high.frame[list(self.monthly)].astype(float)
+        month = active_frame(high, self.monthly).astype(float)  # each dataset's active sample, as if trimmed to it
         starts = [month[c].first_valid_index() for c in month.columns]
         if any(s is None for s in starts):
             raise SpecificationError(f"no data for {', '.join(c for c, s in zip(month.columns, starts) if s is None)}")
@@ -793,13 +814,14 @@ class DynamicFactor:
         month = month.loc[min(starts) if self.full_sample else max(starts):]
         quarter = None
         if self.quarterly:
-            quarter = low.frame[list(self.quarterly)].astype(float)
+            quarter = active_frame(low, self.quarterly).astype(float)
             quarter = quarter.loc[quarter.index >= month.index[0].asfreq("Q")]
         return month, quarter
 
     @api("pymetrix:dynamic_factor.fit")
     def fit(self, low: Dataset | None, high: Dataset) -> FittedDynamicFactor:
-        """Estimate on monthly ``high`` and quarterly ``low`` data (``low`` may be None)."""
+        """Estimate on monthly ``high`` and quarterly ``low`` data (``low`` may be None), each over its active sample, the
+        same as trimming it (all periods without one)."""
         from statsmodels.tsa.statespace.dynamic_factor_mq import DynamicFactorMQ
 
         from ._capture import capture

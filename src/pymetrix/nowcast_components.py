@@ -519,6 +519,7 @@ def _provenance(spec: ComponentBridge, low: Dataset, high: Dataset, fits: Mappin
     from ._capture import data_fingerprint
     from ._version import __version__
     from .metadata import Provenance
+    from .nowcast import active_frame
 
     samples = [p.sample for p in (getattr(f, "provenance", None) for f in fits.values()) if p is not None and p.sample]
     converged = [p.converged for p in (getattr(f, "provenance", None) for f in fits.values()) if p is not None and p.converged is not None]
@@ -531,7 +532,7 @@ def _provenance(spec: ComponentBridge, low: Dataset, high: Dataset, fits: Mappin
         method={"type": "component bridge: each component's model, aggregated by "
                 + ("nominal shares" if spec.aggregation == "shares" else "chained (Fisher) contributions")},
         sample=(min(s[0] for s in samples), max(s[1] for s in samples)) if samples else None,
-        nobs=int(low.frame[list(spec.components)].notna().all(axis=1).sum()), dropped=0, package_version=__version__,
+        nobs=int(active_frame(low, list(spec.components)).notna().all(axis=1).sum()), dropped=0, package_version=__version__,
         data_fingerprint=data_fingerprint(low, used) or "", converged=all(converged) if converged else None)
 
 

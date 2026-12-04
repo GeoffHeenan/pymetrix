@@ -153,7 +153,7 @@ class SARIMA:
     series: Annotated[str, Widget("text", help="the series, unbroken in the sample; let d difference it, so forecasts are in its levels")]
     order: Annotated[tuple[int, int, int], Widget("text", help="(p, d, q): AR order, differences, MA order")] = (1, 0, 0)
     seasonal_order: Annotated[tuple[int, int, int], Widget("text", help="(P, D, Q): seasonal AR order, seasonal differences, seasonal MA order")] = (0, 0, 0)
-    period: Annotated[int, Widget("spin", help="the season length s; 0 = from the frequency (4 or 12)")] = 0
+    period: Annotated[int, Widget("number", help="the season length s; 0 = from the frequency (4 or 12)")] = 0
     exog: Annotated[tuple[str, ...], Widget("text", help="regressors (their future values are needed to forecast)")] = ()
     trend: Annotated[Literal["auto", "n", "c", "t", "ct"], Widget("choice", help="auto: a constant without differencing, none with it; c constant, t trend, ct both")] = "auto"
     backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other statsmodels arguments; model.x for the constructor")] = field(default_factory=dict)
@@ -360,7 +360,7 @@ class Theta:
 
     series: Annotated[str, Widget("text", help="the series to forecast, unbroken in the sample; positive for multiplicative adjustment")]
     deseasonalize: Annotated[Literal["auto", "yes", "no"], Widget("choice", help="auto: adjust when a test finds seasonality")] = "auto"
-    period: Annotated[int, Widget("spin", help="the season length; 0 = from the frequency")] = 0
+    period: Annotated[int, Widget("number", help="the season length; 0 = from the frequency")] = 0
     method: Annotated[Literal["auto", "additive", "multiplicative"], Widget("choice", advanced=True, help="the seasonal adjustment: multiplicative for positive series")] = "auto"
     backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other statsmodels arguments; model.x for the constructor")] = field(default_factory=dict)
 
@@ -491,7 +491,7 @@ class STLForecast:
     order: Annotated[tuple[int, int, int], Widget("text", help="the ARIMA's (p, d, q) for the adjusted series; with d > 0 it has no constant, so no drift")] = (1, 1, 0)
     trend: Annotated[Literal["none", "add"], Widget("choice", help="ETS: an additive trend in the adjusted series, or none (a level only, flat forecasts)")] = "add"
     damped: Annotated[bool, Widget("checkbox", help="ETS: damp the trend, so long-horizon forecasts level off instead of extending the latest slope")] = True
-    period: Annotated[int, Widget("spin", help="the season length; 0 = from the frequency (4 or 12)")] = 0
+    period: Annotated[int, Widget("number", help="the season length; 0 = from the frequency (4 or 12)")] = 0
     backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other statsmodels arguments; model.x for the constructor")] = field(default_factory=dict)
 
     adapter_spec: ClassVar[AdapterSpec] = statsmodels_adapter.STL_FORECAST
