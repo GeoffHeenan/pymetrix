@@ -108,7 +108,11 @@ def save_result(obj: Any, path: str | Path, name: str = "", call: Any = None) ->
     path = Path(path)
     if path.suffix != SUFFIX:
         path = path.with_suffix(SUFFIX)
-    path.write_bytes(result_bytes(obj, name or path.stem, call=call))
+    from ._atomic import replacing
+
+    content = result_bytes(obj, name or path.stem, call=call)
+    with replacing(path) as written:  # a failed write leaves an earlier file of that name as it was
+        written.write_bytes(content)
     return path
 
 

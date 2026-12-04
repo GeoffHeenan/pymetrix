@@ -19,6 +19,17 @@
 
 ### Fixed
 
+- **A failed save leaves the last good copy.** A project resave that failed part way (writing an embedded dataset,
+  say) had already replaced the `.pymx`, which then no longer opened; the archive is now written to a temporary file
+  beside it, which replaces the project only when complete. Saved results (`.pymxr`) are written the same way.
+- **A failed forecast-round update leaves the round as it was.** `ForecastStore.save` wrote a round's paths before its
+  record: when the record failed, the round reopened with the new numbers under the old notes. Both are now written
+  in full before either replaces the round's files, and the record names the paths file it goes with (its SHA-256), so
+  a round left half-replaced is reported when read. Rounds saved before load as they did.
+- **Round names that share a file.** "Forecast March" and "Forecast_March" are saved under the same file name: saving
+  one reported success without saving it, and with `overwrite=True` replaced the other. A name whose file holds
+  another round is now refused, overwrite or not, and loading checks the name.
+
 - **A forecast store tells a round for other periods apart.** Saving a round under a name already in the store,
   with the same values but its periods moved on (a year later, say), was taken for the same round: the save
   succeeded and kept the old dates. The periods, the paths before judgement and the round's source are now compared

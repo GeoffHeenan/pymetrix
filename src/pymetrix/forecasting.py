@@ -22,7 +22,9 @@ so the evaluation is real-time.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -37,7 +39,7 @@ from pymetrix._lazy import stats as sps
 
 from ._api import api, call_migration, renamed_arguments, renamed_call
 from ._lineage import Forecast
-from .errors import NotFoundError, SpecificationError
+from .errors import DataError, NotFoundError, SpecificationError
 from .output import Table
 
 if TYPE_CHECKING:
@@ -346,9 +348,22 @@ class ForecastStore:
         slug = _slug(name)
         return self.folder / f"{slug}.parquet", self.folder / f"{slug}.json"
 
+    def _owner(self, record_file: Path) -> str | None:
+        """The name of the round whose record ``record_file`` is (None: no such file)."""
+        if not record_file.exists():
+            return None
+        return str(json.loads(record_file.read_text(encoding="utf-8")).get("name"))
+
     @api()
     def save(self, rnd: ForecastRound, overwrite: bool = False) -> Path:
+        """Save a round under its name: its paths (Parquet) and its record (JSON). Both are written in full before
+        either replaces a round's earlier files, so a failed save leaves the round as it was. Names whose files would
+        be the same ("Forecast March" and "Forecast_March") cannot both be in a store."""
         data_file, record_file = self._files(rnd.name)
+        owner = self._owner(record_file)
+        if owner is not None and owner != rnd.name:  # another round's files: never taken over, even with overwrite
+            raise FileExistsError(f"the round {owner!r} in {self.folder} is saved under the same file name as {rnd.name!r} "
+                                  f"({record_file.name}); choose a name that differs in its letters or digits")
         if record_file.exists() and not overwrite:
             if self._same(self.load(rnd.name), rnd):  # saving the same round again (e.g. replaying a project) is harmless
                 return record_file
@@ -356,7 +371,6 @@ class ForecastStore:
         self.folder.mkdir(parents=True, exist_ok=True)
         frame = pd.concat([rnd.paths, rnd.base.add_prefix("__base__")], axis=1)  # type: ignore[union-attr]
         frame.index = frame.index.astype(str)
-        frame.to_parquet(data_file)
         record = {"name": rnd.name, "made": rnd.made, "data_end": rnd.data_end, "notes": rnd.notes, "freq": rnd.paths.index.freqstr,
                   "adjustments": list(rnd.adjustments), "source": dict(rnd.source), "conditions": list(rnd.conditions),
                   "history": None if rnd.history is None else {str(p): {k: (None if pd.isna(v) else float(v)) for k, v in row.items()}
@@ -368,7 +382,19 @@ class ForecastStore:
                 record["provenance"] = encode(rnd.provenance)
             except SerialisationError:  # something in it that cannot be saved: the round without its lineage, as before
                 pass
-        record_file.write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+        from ._atomic import replace
+
+        stem = f".{record_file.stem}.{os.getpid()}"
+        data_tmp, record_tmp = self.folder / f"{stem}.parquet.tmp", self.folder / f"{stem}.json.tmp"
+        try:  # both written in full first: a failure here leaves the earlier round untouched
+            frame.to_parquet(data_tmp)
+            record["paths_sha256"] = hashlib.sha256(data_tmp.read_bytes()).hexdigest()  # which paths file the record goes with
+            record_tmp.write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+            replace(data_tmp, data_file)
+            replace(record_tmp, record_file)
+        finally:
+            data_tmp.unlink(missing_ok=True)
+            record_tmp.unlink(missing_ok=True)
         return record_file
 
     @staticmethod
@@ -398,6 +424,12 @@ class ForecastStore:
         if not record_file.exists():
             raise NotFoundError(f"no round {name!r} in {self.folder}; rounds: {self.names()}")
         record = json.loads(record_file.read_text(encoding="utf-8"))
+        if record.get("name") != name:  # another round with the same file name
+            raise NotFoundError(f"no round {name!r} in {self.folder} (its file holds {record.get('name')!r}); rounds: {self.names()}")
+        expected = record.get("paths_sha256")  # rounds saved before 0.1.0a25 have none
+        if expected and hashlib.sha256(data_file.read_bytes()).hexdigest() != expected:
+            raise DataError(f"the round {name!r} in {self.folder} is incomplete: its paths ({data_file.name}) are not the ones its "
+                            f"record ({record_file.name}) was saved with (an interrupted save?); save the round again")
         frame = pd.read_parquet(data_file)
         frame.index = pd.PeriodIndex(frame.index, freq=record["freq"])
         base = frame[[c for c in frame.columns if c.startswith("__base__")]].rename(columns=lambda c: c[len("__base__"):])
