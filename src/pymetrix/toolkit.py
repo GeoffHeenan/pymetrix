@@ -219,8 +219,10 @@ def fit_stats(y: np.ndarray, resid: np.ndarray, k: int, *, w: np.ndarray | None 
               intercept: bool = True, time_series: bool = True, time: Any = None) -> dict[str, float]:
     """The usual least-squares statistics: R², adjusted R², standard error, log likelihood, AIC, BIC,
     Durbin-Watson. ``time`` (a ``PeriodIndex`` or integer positions, as for ``covariance``): Durbin-Watson's
-    differences only between consecutive calendar periods, as pymetrix's estimators compute it; without it, rows."""
-    df = len(resid) - k if df_resid is None else df_resid
+    differences only between consecutive calendar periods, as pymetrix's estimators compute it; without it, rows.
+    Rows with a zero weight ``w`` are left out (n, the default degrees of freedom and the likelihood are the rows with
+    a positive weight), as the estimators leave them out of the sample."""
+    df = (len(resid) if w is None else int(np.sum(np.asarray(w, float) != 0))) - k if df_resid is None else df_resid
     positions = _time_positions(time, len(resid))
     return ls_stats(np.asarray(y, float), np.asarray(resid, float), w, k, df, intercept, time_series, within=False, index=positions)
 

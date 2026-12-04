@@ -304,7 +304,10 @@ class Equation:
         cov = getattr(getattr(fit, "method", None), "cov", None)
         clusters = list(cov.levels) if type(cov).__name__ == "Cluster" else []  # a missing group label drops the row too
         variables = [*self.variables(), *([weights] if weights else []), *clusters]
-        return with_effective_sample(fit.provenance, data, used, span=span, where=where, variables=variables, presample=presample)
+        zero = (data.frame.index[(data.frame[weights] == 0).to_numpy()] if weights and weights in data.frame.columns
+                else ())  # rows left out for a zero weight
+        return with_effective_sample(fit.provenance, data, used, span=span, where=where, variables=variables, presample=presample,
+                                     zero_weight=zero)
 
     @api("pymetrix:equation.select_lags")
     def select_lags(self, data: Dataset, max_lags: int = 8, of: Sequence[str] | None = None, span: tuple[Any, Any] | None = None,

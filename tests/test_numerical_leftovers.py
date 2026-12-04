@@ -407,3 +407,83 @@ def test_weighted_fit_zero_weight_rows_are_left_out_as_gaps(weighted_frame):
     assert_allclose(fit.stats["durbin_watson"], omitted.stats["durbin_watson"], rtol=1e-10)
     for name, options in (("ljung_box", {"lags": 3}), ("arch", {"lags": 2}), ("breusch_godfrey", {"lags": 2})):
         assert_allclose(fit.test(name, **options).statistic, omitted.test(name, **options).statistic, rtol=1e-9)
+
+
+# 6. zero weights: the row carries no information and is left out of the sample (statsmodels WLS on the positive rows)
+
+
+@pytest.fixture(scope="module")
+def zero_frame():
+    rng = np.random.default_rng(8)
+    n = 80
+    x, z = rng.normal(size=(2, n))
+    w = np.exp(0.7 * rng.normal(size=n))
+    w[[5, 20, 21, 60]] = 0.0
+    y = 1 + 0.5 * x + rng.normal(size=n) / np.sqrt(np.where(w > 0, w, 1))
+    return pd.DataFrame({"y": y, "x": x, "z": z + 0.7 * x, "w": w},
+                        index=pd.period_range("2000Q1", periods=n, freq="Q", name="time"))
+
+
+@pytest.mark.reference("OLS", "Equation", ref="statsmodels WLS on the rows with a positive weight",
+                       what="zero weights: coefficients, standard errors (classic, HC1), statistics", tol="1e-10")
+def test_zero_weight_rows_are_left_out_as_statsmodels_wls_on_the_positive_rows(zero_frame):
+    import warnings
+
+    df = zero_frame
+    pos = df[df.w > 0]
+    ref = sm.WLS(pos.y, sm.add_constant(pos.x), weights=pos.w).fit()
+    data = Dataset.from_frame(df)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # no 0 / 0
+        fit = Equation("y ~ x").fit(data, weights="w")
+    assert_allclose(fit.params.values, ref.params, rtol=1e-10)
+    assert_allclose(fit.params.se, ref.bse, rtol=1e-10)
+    for key, value in (("nobs", ref.nobs), ("df_resid", ref.df_resid), ("ssr", ref.ssr), ("se_regression", np.sqrt(ref.scale)),
+                       ("loglike", ref.llf), ("aic", ref.aic), ("bic", ref.bic), ("r2", ref.rsquared), ("r2_adj", ref.rsquared_adj)):
+        assert_allclose(fit.stats[key], value, rtol=1e-10, err_msg=key)
+    assert np.isfinite(fit.resid).all() and len(fit.resid) == len(pos)
+    white = Equation("y ~ x").fit(data, weights="w", method=OLS(cov="white"))
+    assert_allclose(white.params.se, sm.WLS(pos.y, sm.add_constant(pos.x), weights=pos.w).fit(cov_type="HC1").bse, rtol=1e-10)
+    prov = fit.provenance
+    assert prov.nobs == 76 and prov.dropped_rows["by_reason"] == {"zero weight": 4}
+
+
+def test_zero_weights_on_every_weighted_path_equal_leaving_the_rows_out(zero_frame):
+    """NLS, IV, HAC (calendar lags: the rows left out are gaps), pymetrix.ols and toolkit.fit_stats: the same numbers as
+    without those rows."""
+    import pymetrix as px
+    from pymetrix import IV
+
+    df = zero_frame
+    data, omitted = Dataset.from_frame(df), Dataset.from_frame(df[df.w > 0])
+    cases = [("y ~ x", {}), ("y ~ a + b*x", {"params": ["a", "b"]}), ("y ~ x", {"method": IV(["x"], ["z"])}),
+             ("y ~ x", {"method": OLS(cov="hac", hac_lags=2)})]
+    for formula, options in cases:
+        method = options.pop("method", None)
+        eq = Equation(formula, **options)
+        got = eq.fit(data, weights="w", method=method)
+        want = eq.fit(omitted, weights="w", method=method)
+        assert_allclose(got.params.values, want.params.values, rtol=1e-9)
+        assert_allclose(got.params.se, want.params.se, rtol=1e-9)
+        for key in ("nobs", "df_resid", "ssr", "se_regression", "loglike", "durbin_watson"):
+            assert_allclose(got.stats[key], want.stats[key], rtol=1e-9, err_msg=f"{formula} {key}")
+    direct = px.ols(df.y, df[["x"]], weights=df.w)
+    want = Equation("y ~ x").fit(omitted, weights="w")
+    assert_allclose(direct.params.se, want.params.se, rtol=1e-10)
+    assert direct.provenance.dropped_rows["by_reason"] == {"zero weight": 4}
+    d = toolkit.design("y ~ x", data, weights="w")
+    assert d.n == 76
+    _, u = toolkit.least_squares(df.y.to_numpy(), sm.add_constant(df.x.to_numpy()), df.w.to_numpy())
+    stats = toolkit.fit_stats(df.y.to_numpy(), u, 2, w=df.w.to_numpy(), time=df.index)
+    for key in ("nobs", "df_resid", "ssr", "se_regression", "loglike", "durbin_watson"):
+        assert_allclose(stats[key], want.stats[key], rtol=1e-9, err_msg=key)
+
+
+def test_negative_weights_are_refused(zero_frame):
+    import pymetrix as px
+
+    bad = zero_frame.assign(w=zero_frame.w.where(zero_frame.index != zero_frame.index[3], -1.0))
+    with pytest.raises(SpecificationError, match="weights must be 0 or more"):
+        Equation("y ~ x").fit(Dataset.from_frame(bad), weights="w")
+    with pytest.raises(SpecificationError, match="weights must be 0 or more"):
+        px.ols(bad.y, bad[["x"]], weights=bad.w)
