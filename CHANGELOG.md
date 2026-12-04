@@ -426,6 +426,34 @@
 
 ### Fixed
 
+- **Panel codes written with leading zeros stay distinct.** A CSV or Excel column of codes such as `001`, `01` and
+  `002` was read as the numbers 1, 1 and 2, in Load data's preview and in the load, which then refused the panel
+  for a duplicate entity-period. A column of whole numbers in which any is written with leading zeros is now kept as
+  text, as written (Excel cells stored as text included), the same way in the preview and the load, and the load's
+  notes say so. Plain numeric codes, and numbers stored as numbers in Excel, stay numbers. From the data-input
+  review of integrate/a25.
+- **A CSV row with more fields than its header is refused.** pandas took the first field of such rows as row labels
+  and shifted every column (`ignored,2024Q1,9,40` under `time,y,z` became time 2024Q1, y 9, z 40), and a trailing
+  delimiter did the same. The file is now checked first, quote-aware, and refused naming the first such row, in the
+  preview and the load.
+- **A header that names a column twice is refused.** `t,gdp,gdp` loaded as `gdp` and `gdp.1`. It is now refused,
+  naming the header and the columns, with how to fix it (rename one in the file, or read with `names=`).
+- **A row with no date is refused.** A blank or unreadable value in the time column became an observation at no
+  date (NaT), after the dated ones. `Dataset.from_frame`, and so every file read, now refuses it, naming the column
+  and, for a CSV or Excel file, the row of the file.
+- **Dates such as 03/04/2024 are no longer read month first without asking.** When every date in the time column
+  reads both ways, the load is refused until the order is given: `dayfirst=True` or `False`, or a `date_format`
+  (Load data: Date order, recorded as `dayfirst=` in the generated Python and the load's options). A column with a
+  day above 12 settles the order, and the load's notes, and the preview, say which order was used and why, with the
+  first dates so read.
+- **An Excel formula with no saved result is reported.** A formula cell whose result the file does not store (a
+  workbook written by a program rather than saved by a spreadsheet) was read as missing with no notice. It is still
+  read as missing, since refusing would block such files, but a warning (`UncachedFormula`) names the sheet, cell and
+  formula, the load's notes keep it, and the preview shows it.
+- **Reopening a project says when a load used the saved copy of a changed file.** A load step replays the copy of
+  the data saved in the project; when the file it was read from has since changed (its modification time, then its
+  SHA-256), opening now warns "Using the saved copy: the source file has changed since import", also kept with the
+  step in History. A file only touched gives no notice.
 - **Swapping two dated values makes what used them out of date.** A dataset's fingerprint summed a hash of each
   value without its row, so swapping x's 2014Q1 and 2017Q2 values (or two entities' values for one year) left a fit
   and its forecast current, and a report exported the old coefficients without a caution. Each series' hash now

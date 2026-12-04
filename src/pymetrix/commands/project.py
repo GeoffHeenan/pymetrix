@@ -617,6 +617,34 @@ def _revive_used(commands: list[Any]) -> list[Any]:
     return out
 
 
+class SourceFileChanged(UserWarning):
+    """Opening a project: a load step used the copy of the data saved in the project, and the file it was read from has
+    changed since (its modification time, then its SHA-256, differ from those recorded when it was read)."""
+
+
+def _source_changed(data: Any) -> str:
+    """A notice when the file ``data`` was read from (its ``meta.vintage``) has changed since: a cheap check of its
+    modification time first, then its SHA-256 when one was recorded; "" when unchanged, gone, or not a file."""
+    vintage = dict(getattr(getattr(data, "meta", None), "vintage", None) or {})
+    if vintage.get("policy") != "file" or vintage.get("embed") is False or not vintage.get("source"):
+        return ""
+    source = Path(str(vintage["source"]))
+    try:
+        if not source.is_file():
+            return ""
+        modified = datetime.fromtimestamp(source.stat().st_mtime).isoformat(timespec="seconds")  # noqa: DTZ006 - as Dataset.read records it
+        if modified == vintage.get("modified"):
+            return ""
+        if vintage.get("sha256"):
+            with source.open("rb") as handle:
+                if hashlib.file_digest(handle, "sha256").hexdigest() == vintage["sha256"]:
+                    return ""  # touched, not changed
+    except OSError:
+        return ""
+    return (f"Using the saved copy: the source file has changed since import ({source.name}, read "
+            f"{vintage.get('modified') or 'earlier'}, now modified {modified}); load it again to use the new data")
+
+
 def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], commands: list[Any], datasets: dict[str, Any],
                   run_code: bool, cache: dict[str, bytes], mode: str, deferred: set[str], unavailable: set[str], i: int,
                   entry: dict[str, Any]) -> None:
@@ -682,8 +710,12 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
         session.made.add(read_into)
         # the version it wrote, so the step counts as needed when the project is saved again (not a dead end)
         version = session._snapshot()[read_into]
+        changed = _source_changed(read)
+        if changed:
+            warnings.warn(SourceFileChanged(f"{path.name}: {read_into}: {changed}"), stacklevel=4)
         session.history.append(CommandRecord(command, command.to_code(), ok=True, writes={read_into: version}, outputs=(read_into,),
-                                             call=command if type(command).__name__ == "Call" else None, loaded=read))
+                                             call=command if type(command).__name__ == "Call" else None, loaded=read,
+                                             cautions=(changed,) if changed else ()))
         return
     if not run_code and isinstance(command, RunCode) and command.replayable:
         session.history.append(CommandRecord(command, command.to_code(), ok=False, error=_NOT_RUN, skipped=True))

@@ -158,6 +158,24 @@ def _frequency_of(values: Any) -> tuple[str | None, str]:
     return None, ""
 
 
+def _date_notes(values: Any, column: Any) -> list[str]:
+    """For a time column of dates written 03/04/2024: which order they are read in and the first dates so read, or
+    that they read both ways and Date order must say which."""
+    import pandas as pd
+
+    from ..data.dataset import date_order
+    from ..errors import DataError
+
+    try:
+        rule, how = date_order(values, None, column)
+    except DataError as exc:
+        return [f"{exc}"]
+    if not how:
+        return []
+    shown = pd.to_datetime(pd.Series(values).dropna().head(3), dayfirst=rule, format="mixed", errors="coerce")
+    return [how + " (Date order to change it); first dates: " + ", ".join(str(d.date()) for d in shown if not pd.isna(d))]
+
+
 def sniff(source: str, rows: int = 500) -> Sniff:
     """Read the first ``rows`` rows of a data file and guess, for Load data, which column holds the periods (and their
     frequency) and which identifies the units (a column that, with the period, picks out one row). Nothing is
@@ -174,15 +192,19 @@ def sniff(source: str, rows: int = 500) -> Sniff:
             if pf.schema_arrow.metadata and any(k.startswith(b"pymetrix") for k in pf.schema_arrow.metadata):
                 return Sniff(head.head(20), notes=("a pymetrix Parquet file: its periods and units are saved with it",), axes_in_file=True)
             head = head.reset_index() if not isinstance(head.index, pd.RangeIndex) else head
-        elif key == ".csv":
-            head = pd.read_csv(source, nrows=rows)
-        elif key in (".xlsx", ".xls"):
-            head = pd.read_excel(source, nrows=rows)
+        elif key in (".csv", ".xlsx", ".xls"):  # checked and typed as Load data reads it (pymetrix.io.tabular)
+            import warnings
+
+            from .tabular import read_frame
+
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")  # the preview says it in its notes
+                head, read_notes = read_frame(source, nrows=rows)
         else:
             return Sniff(pd.DataFrame(), notes=("this kind of file is not previewed",))
     except (OSError, ValueError, ImportError, StopIteration) as exc:
         return Sniff(pd.DataFrame(), notes=(f"could not be read: {exc}",))
-    notes: list[str] = []
+    notes: list[str] = list(read_notes) if key in (".csv", ".xlsx", ".xls") else []
     time = freq = None
     ordered = sorted(head.columns, key=lambda c: (str(c).strip().lower() not in _TIME_NAMES, list(head.columns).index(c)))
     for col in ordered:
@@ -191,6 +213,9 @@ def sniff(source: str, rows: int = 500) -> Sniff:
             time, freq = str(col), guess
             notes.append(f"time: {col} ({why})")
             break
+    for col in head.columns:  # dates written 03/04/2024, in any column one could choose as Time
+        if not pd.api.types.is_numeric_dtype(head[col].dtype):
+            notes.extend(_date_notes(head[col], col))
     entity = None
     rest = [c for c in head.columns if str(c) != time]
     named = sorted(rest, key=lambda c: (not any(w in str(c).lower() for w in _ENTITY_NAMES), list(head.columns).index(c)))
@@ -229,12 +254,14 @@ def _with_load(data: Dataset, source: str, options: dict[str, Any]) -> Dataset:
     from dataclasses import replace
     from datetime import datetime
 
-    entry = {"source": source, "retrieved": datetime.now().isoformat(timespec="seconds")}
+    entry: dict[str, Any] = {"source": source, "retrieved": datetime.now().isoformat(timespec="seconds")}
     if options:
         entry["options"] = {k: str(v) for k, v in options.items()}
     extra = dict(data.meta.extra or {})
     if "_selection" in extra:  # what a Parquet read with columns=, where= or span= read (pymetrix.io.selection)
         entry["selection"] = extra.pop("_selection")
+    if "_notes" in extra:  # what reading did that the file does not say: codes kept as text, the date order, formulas
+        entry["notes"] = list(extra.pop("_notes"))
     loads = [*list(extra.get("loads", [])), entry]
     meta = replace(data.meta, extra={**extra, "loads": loads})
     return type(data)(data.frame, data.axes, data.variables, data.flags, meta)
