@@ -22,7 +22,7 @@ import io
 from functools import lru_cache
 from pathlib import Path
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -628,8 +628,9 @@ class Figure:
     ybreak: tuple[float, float] | None = None  # (low, high): the values between left out, the value axis split in two
     xbreak: tuple[Any, Any] | None = None  # (first, last): the periods left out, the time axis split in two
     # missing periods of dated lines and bands (a blank value, or a period left out of the dates): "break" leaves a gap,
-    # "connect" draws straight across it; either way every period keeps its place on the date axis (drawing only)
-    gaps: str = "break"
+    # "connect" draws straight across it; either way every period keeps its place on the date axis (drawing only).
+    # A new figure takes the session's default (set_figure_defaults; "break" unless set), and keeps it
+    gaps: str = field(default_factory=lambda: _FIGURE_DEFAULTS["gaps"])
     # how legends, line ends and alt text name series: {label: shown}, e.g. {"c": "Consumption (c)"} from the data's
     # labels; layers keep their labels (codes), so styles, changes and the figure's data still find them by those
     names: Mapping[str, str] | None = None
@@ -888,7 +889,7 @@ class Figure:
     def _drawn_panels(self) -> tuple[Panel, ...]:
         """The panels as drawn: dated lines and bands on their complete calendar, broken or joined at missing periods
         as ``gaps`` says (``_on_calendar``). For drawing only: ``data()`` and the views keep the series as they are."""
-        return tuple(_gapped_panel(p, self.gaps) for p in self._panels())
+        return tuple(_gapped_panel(p, getattr(self, "gaps", "break")) for p in self._panels())
 
     @property
     def rows(self) -> int:
@@ -1133,9 +1134,12 @@ def _panel_dates(panel: Panel, horizontal: bool = False) -> tuple[Any, bool]:
 
 def legend_place(where: str, entries: int) -> dict[str, Any]:
     """``Axes.legend``'s placement for a panel's ``legend_loc``: nothing (the best place inside) for "", the legend in
-    one row above the panel, at its right end, for "above", or matplotlib's own ``loc``."""
+    one row above the panel, at its right end, for "above", in a column beside the panel, outside it, for "right" (for
+    panels the data fill, such as shares adding up to 100), or matplotlib's own ``loc``."""
     if not where:
         return {}
+    if where == "right":
+        return {"loc": "center left", "bbox_to_anchor": (1.01, 0.5), "borderaxespad": 0.2, "handlelength": 1.5}
     if where == "above":
         return {"loc": "lower right", "bbox_to_anchor": (1.0, 1.0), "ncols": max(1, min(entries, 6)), "borderaxespad": 0.2,
                 "columnspacing": 1.0, "handlelength": 1.5}
@@ -1229,6 +1233,32 @@ def _period(value: Any) -> pd.Period:
 
 
 GAPS = ("break", "connect")  # how a figure draws missing periods (Figure.gaps)
+BUILT_IN_DEFAULTS = {"gaps": "break"}  # what figures take unless set_figure_defaults says otherwise
+_FIGURE_DEFAULTS: dict[str, Any] = dict(BUILT_IN_DEFAULTS)
+
+
+@api("pymetrix:set_figure_defaults")
+def set_figure_defaults(gaps: str | None = None, reset: bool = False) -> dict[str, Any]:
+    """Defaults for the figures made from now on in this session, as ``set_theme`` sets the theme: ``gaps``, how dated
+    lines and bands are drawn where periods are missing ("break", the built-in default, or "connect"; see
+    ``Figure.with_options``). A figure's own ``gaps=`` overrides it, and a figure keeps the value it was made with, so
+    a saved figure or its plotting code draws the same anywhere; a script records the call (the app records it as a
+    step when Edit → Preferences sets it). ``reset=True`` restores the built-in defaults first. Returns the previous
+    defaults."""
+    global _FIGURE_DEFAULTS
+    previous = dict(_FIGURE_DEFAULTS)
+    if gaps is not None and gaps not in GAPS:
+        raise SpecificationError(f"gaps is 'break' (a gap where periods are missing) or 'connect' (a line across them), not {gaps!r}")
+    updated = dict(BUILT_IN_DEFAULTS) if reset else dict(_FIGURE_DEFAULTS)
+    if gaps is not None:
+        updated["gaps"] = gaps
+    _FIGURE_DEFAULTS = updated
+    return previous
+
+
+def figure_defaults() -> dict[str, Any]:
+    """The defaults new figures take now (``set_figure_defaults``): ``{"gaps": "break"}`` unless set."""
+    return dict(_FIGURE_DEFAULTS)
 
 
 def _on_calendar(s: pd.Series, gaps: str = "break", step: bool = False) -> pd.Series:
@@ -3505,6 +3535,53 @@ def _response_title(response: str, shock: str, labels: Mapping[str, Any], chars:
         return f"Response of {name}\nto a shock to {cause}", {n for n, c in ((response, a), (shock, b)) if c}
     (name, a), (cause, b) = _fit_name(response, (labels,), chars), _fit_name(shock, (labels,), chars - 3)
     return f"{name}\nto {cause}", {n for n, c in ((response, a), (shock, b)) if c}
+
+
+def variance_figure(fevd: Any, variables: Sequence[str] | None = None) -> Figure:
+    """A forecast-error variance decomposition: a panel per variable (one above another), the shocks' shares of its
+    variance at each horizon as stacked bars adding up to 100, one legend above the first panel. Variables and the
+    shocks named after one are named as the data describe them ("Log of GDP (ly)"), a long label shortened to fit and
+    given in full in the footnote; else by name."""
+    from .metadata import labels_of
+
+    labels = labels_of(fevd)
+    names = list(variables) if variables else list(fevd.variables)
+    shocks = list(fevd.shocks)
+    across = 1 if len(names) <= 4 else 2
+    chars = _title_chars(across)
+    horizon = pd.RangeIndex(1, len(fevd.values) + 1, name="horizon")
+    fitted = {v: _fit_name(v, (labels,), chars) for v in names}
+    legend = {s: _fit_name(s, (labels,), 30) for s in shocks}  # in a column beside the panels
+    panels = []
+    for v in names:
+        i = list(fevd.variables).index(v)
+        layers = [Bars(pd.Series(100 * fevd.values[:, i, k], index=horizon), s, color=PALETTE[k % len(PALETTE)], stacked=True)
+                  for k, s in enumerate(shocks)]
+        panels.append(Panel(tuple(layers), title=fitted[v][0], ylabel="% of variance", xlabel="horizon" if v == names[-1] else "",
+                            legend=not panels, legend_loc="right"))
+    cut = [n for n in dict.fromkeys([*names, *shocks]) if (fitted.get(n, (None, False))[1] or legend.get(n, (None, False))[1])]
+    shown = {s: t for s, (t, _) in legend.items() if t != s}
+    return Figure(tuple(panels), title=f"Variance decomposition: {fevd.identification}", columns=across, names=shown or None,
+                  footnote=_notes(_in_full(cut, (labels,), units=False)))
+
+
+def decomposition_names(decomposition: Any, variables: Sequence[str]) -> tuple[dict[str, str], dict[str, str], str]:
+    """For a shock decomposition's chart: each variable's panel title ("Log of GDP (ly), log of currency units"), the
+    legend's names for its parts named after a labelled variable ("Log of Consumption (lc)"; initial conditions and the
+    rest as they are), and a footnote giving in full the labels shortened to fit."""
+    from .metadata import labels_of
+
+    labels = labels_of(decomposition)
+    chars = _title_chars(2 if len(variables) > 3 else 1)
+    titles, cut = {}, []
+    for v in variables:
+        titles[v], shortened = _fitted_title(v, (labels,), _described_name(v, labels)[1], chars)
+        cut += [v] if shortened else []
+    parts = list(dict.fromkeys(str(c) for v in variables for c in decomposition.contributions[v].columns))
+    legend = {p: _fit_name(p, (labels,), 40) for p in parts}
+    cut += [p for p, (_, c) in legend.items() if c and p not in cut]
+    shown = {p: t for p, (t, _) in legend.items() if t != p}
+    return titles, shown, _notes(_in_full(cut, (labels,), units=True))
 
 
 def _units_note(names: Sequence[str], labels: Mapping[str, Any]) -> str:

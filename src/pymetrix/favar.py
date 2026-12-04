@@ -230,7 +230,8 @@ class FittedFAVAR:
         theta = np.einsum("sk,hkj->hsj", L, _ma(self.var.coefs, periods - 1) @ self.var.impact())
         contributions = np.cumsum(theta**2, axis=0)
         shares = contributions / contributions.sum(axis=2, keepdims=True)
-        return FEVD(shares, series, list(self.var.shocks), f"FAVAR common components, {self.var.irf(1, draws=0).identification}")
+        return FEVD(shares, series, list(self.var.shocks), f"FAVAR common components, {self.var.irf(1, draws=0).identification}",
+                    labels=labels_of(self))
 
     def summary(self) -> Table:
         rows = [[s, float(self.r2[s])] for s in self.r2.sort_values(ascending=False).index[:15]]

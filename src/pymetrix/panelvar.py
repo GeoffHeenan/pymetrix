@@ -361,7 +361,7 @@ class FittedPanelVAR:
         theta = _ma(self.coefs, periods - 1) @ self.impact()
         contributions = np.cumsum(theta**2, axis=0)
         return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, list(self.variables),
-                    _scheme_label(self.identification or Cholesky()))
+                    _scheme_label(self.identification or Cholesky()), labels=labels_of(self))
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)

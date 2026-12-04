@@ -210,7 +210,7 @@ class HeteroskedasticitySVAR:
         theta = _ma(self.coefs, periods - 1) @ self.impact
         contributions = np.cumsum(theta**2, axis=0)
         return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, self.shocks,
-                    "heteroskedasticity (Rigobon), first variance regime")
+                    "heteroskedasticity (Rigobon), first variance regime", labels=labels_of(self))
 
     def summary(self) -> Table:
         rows = [[v, *map(float, self.impact[i])] for i, v in enumerate(self.variables)]

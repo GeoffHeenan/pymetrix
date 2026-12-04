@@ -303,10 +303,10 @@ class FittedMSVAR:
         theta = _ma(self._lag_matrices(regime), periods - 1) @ np.linalg.cholesky(self.sigmas[regime])
         label = f"Cholesky, regime {regime} held fixed"
         if not draws:
-            return FEVD(fevd_shares(theta), self.variables, self.variables, label)
+            return FEVD(fevd_shares(theta), self.variables, self.variables, label, labels=labels_of(self))
         shares = np.stack([fevd_shares(_ma(A, periods - 1) @ np.linalg.cholesky(S)) for A, S in self._regime_draws(regime, draws, coverage, seed)])
         lo, hi = quantile_bands(shares, coverage)
-        return FEVD(fevd_shares(theta), self.variables, self.variables, label, lo, hi, coverage, band_source(self, draws))
+        return FEVD(fevd_shares(theta), self.variables, self.variables, label, lo, hi, coverage, band_source(self, draws), labels=labels_of(self))
 
     def regime_path(self) -> pd.Series:
         """The most likely regime each period, by the smoothed probabilities."""

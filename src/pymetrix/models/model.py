@@ -59,6 +59,10 @@ class Model:
     params: Mapping[str, float] | Any = None  # calibrated values for equations not estimated (a dict or a ParameterSet)
     links: Sequence[Any] = ()  # with over: variables each entity takes from the others (Link; see pymetrix.models.links)
     specs: Sequence[Param] = ()  # parameter metadata (priors, bounds, labels, symbols...), also for sd_<shock>, sd_<series>, corr_<a>_<b>
+    # what the model's variables and shocks are, for charts ("Monetary policy shock"): {name: description} or
+    # {name: {"label", "units"}}; from an imported file's descriptions (Dynare long_name, IRIS), a template's, or the
+    # data the fitted equations were estimated on
+    labels: Mapping[str, Any] = field(default_factory=dict)
 
     model_equations: tuple[ModelEquation, ...] = field(init=False, repr=False)
 
@@ -83,6 +87,16 @@ class Model:
                 object.__setattr__(self, "roles", {**roles, **(self.roles or {})})
             if not self.specs:
                 object.__setattr__(self, "specs", tuple(s for m in held for s in m.specs))
+        from ..metadata import labels_of, normalised_labels
+
+        found: dict[str, dict[str, str]] = {}
+        for m in held:  # a held model's labels, then the data's for fitted equations, then those given here
+            found.update(m.chart_labels)
+        for item in self.equations:
+            if isinstance(item, FittedEquation):
+                found.update({k: v for k, v in labels_of(item).items() if k not in found})
+        # ``labels`` stays as given (so the model encodes as it was written); what its charts use is worked out here
+        object.__setattr__(self, "_chart_labels", {**found, **normalised_labels(self.labels)})
         if self.links:
             from .links import Link
 
@@ -104,6 +118,26 @@ class Model:
         object.__setattr__(self, "_innovations", {  # equations with MA terms: their innovations' history, from the fit
             innovation_name(item.equation.label): item.resid for item in self.equations
             if isinstance(item, FittedEquation) and item.equation.errors is not None and item.equation.errors.ma_lags})
+
+    def with_labels(self, labels: Mapping[str, Any]) -> Model:
+        """The same model with ``labels`` (descriptions of its variables and shocks, ``{"y": "Output gap"}``) added to
+        its own, for its charts; the equations are not compiled again."""
+        import copy
+
+        from ..metadata import normalised_labels
+
+        out = copy.copy(self)
+        object.__setattr__(out, "labels", {**dict(getattr(self, "labels", {}) or {}), **dict(labels)})
+        object.__setattr__(out, "_chart_labels", {**self.chart_labels, **normalised_labels(labels)})
+        return out
+
+    @property
+    def chart_labels(self) -> dict[str, dict[str, str]]:
+        """What its charts call its variables and shocks: ``{name: {"label", "units"}}``, from ``labels``, the models it
+        holds and the data its fitted equations were estimated on (none if nothing describes them)."""
+        from ..metadata import normalised_labels
+
+        return dict(getattr(self, "_chart_labels", None) or normalised_labels(getattr(self, "labels", None)))
 
     def __getstate__(self) -> dict[str, Any]:
         """Pickled without the structure shared by ``with_parameters`` copies (compiled code, which does not pickle;

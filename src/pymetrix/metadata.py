@@ -222,6 +222,20 @@ def series_labels(data: Any, names: Any) -> dict[str, dict[str, str]]:
     return out
 
 
+def normalised_labels(labels: Any) -> dict[str, dict[str, str]]:
+    """``{name: {"label", "units"}}`` from labels given as descriptions (``{"y": "Output gap"}``, as models, templates
+    and imported Dynare and IRIS files keep them) or already so; names with neither label nor units left out."""
+    out: dict[str, dict[str, str]] = {}
+    for name, value in dict(labels or {}).items():
+        if isinstance(value, Mapping):
+            label, units = str(value.get("label", "") or "").strip(), str(value.get("units", "") or "").strip()
+        else:
+            label, units = str(value or "").strip(), ""
+        if label or units:
+            out[str(name)] = {"label": label, "units": units}
+    return out
+
+
 def labels_of(obj: Any) -> dict[str, dict[str, str]]:
     """The series labels a result keeps (``series_labels``): its own ``labels``, else its provenance's; {} if none."""
     own = getattr(obj, "labels", None)

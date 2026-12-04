@@ -196,3 +196,142 @@ def test_the_plotting_code_draws_the_same_titles_and_legends(data, irf):
     exec(compile(code, "plotting", "exec"), namespace)  # the script runs and titles its panels the same
     titles = [ax.get_title(loc="left") for ax in namespace["fig"].axes]
     assert titles[:9] == [p.title for p in grid.panels]
+
+
+# ---------------------------------------------------------------------------------------------
+# variance and historical decompositions
+
+
+def test_a_variance_decomposition_names_its_variables_and_shocks(data):
+    from pymetrix import VECM
+    from pymetrix.views import view_sections
+
+    fevd = VAR(["ly", "lc", "li"], lags=2).fit(data).fevd(8)
+    assert fevd.labels["lc"]["label"] == "Log of Consumption"
+    fig = fevd.plot()
+    assert [p.title for p in fig.panels] == [GDP, CONS, INV] and fig.names == {"ly": GDP, "lc": CONS, "li": INV}
+    legend = fig.to_matplotlib().axes[0].get_legend()
+    assert [t.get_text() for t in legend.get_texts()] == [GDP, CONS, INV]
+    assert [layer.label for layer in fig.panels[0].layers] == ["ly", "lc", "li"]  # the layers keep the codes
+    table = fevd.table("ly")
+    assert table.title == f"Variance decomposition (%): {GDP}" and list(table.columns) == [GDP, CONS, INV]
+    assert list(fevd.table().columns)[:2] == ["ly: ly", "ly: lc"]  # all variables side by side: the codes
+    assert "Graph" in [t for t, _ in view_sections(fevd)]
+    assert VECM(["ly", "lc"], lags=2, rank=1).fit(data).fevd(6).plot().panels[1].title == CONS
+    bvar = VAR(["ly", "lc"], lags=2).fit(data, method=Bayes(prior=Minnesota(), draws=20)).fevd(6)
+    assert bvar.plot().names == {"ly": GDP, "lc": CONS}
+
+
+def test_a_historical_decomposition_names_its_variables_and_shocks(data):
+    hd = VAR(["ly", "lc", "li"], lags=2).fit(data).historical_decomposition()
+    assert hd.labels["ly"]["units"] == UNITS
+    fig = hd.plot()
+    assert [p.title for p in fig.panels] == [f"{GDP}, {UNITS}", f"{CONS}, {UNITS}", f"{INV}, {UNITS}"]
+    texts = [t.get_text() for t in fig.to_matplotlib().axes[0].get_legend().get_texts()]
+    assert "total" in texts and {GDP, CONS, INV} <= set(texts)
+    assert hd.table("lc").title.startswith(f"Historical decomposition (Cholesky (VAR order)): {CONS} (")
+    assert list(hd.contributions["ly"].columns)[:3] == ["ly", "lc", "li"]  # the frames keep the codes
+    code = fig.matplotlib_code()
+    assert f"set_title({fig.panels[0].title!r}" in code and f"label={CONS!r}" in code
+
+
+def test_decompositions_without_labels_keep_their_codes(plain):
+    fit = VAR(["ly", "lc"], lags=2).fit(plain)
+    fevd, hd = fit.fevd(6), fit.historical_decomposition()
+    assert [p.title for p in fevd.plot().panels] == ["ly", "lc"] and not fevd.plot().names
+    assert [p.title for p in hd.plot().panels] == ["ly", "lc"] and not hd.plot().names and hd.plot().panels[0].legend_loc == ""
+    assert fevd.table("ly").title == "Variance decomposition (%): ly"
+
+
+def test_long_labels_in_decompositions_are_shortened_and_given_in_full(data):
+    fit = VAR(["ly", "lc", "li"], lags=2).fit(_long(data))
+    fevd = fit.fevd(6).plot()
+    assert all(len(name) <= 30 for name in fevd.names.values()) and "\u2026 (ly)" in fevd.names["ly"]
+    assert "In full: ly, Real gross domestic product" in fevd.footnote
+    hd = fit.historical_decomposition().plot()
+    assert all(p.title.count("\n") <= 1 for p in hd.panels) and hd.footnote.startswith("In full:")
+
+
+def test_decomposition_labels_survive_pickling_and_saving(data, tmp_path):
+    fit = VAR(["ly", "lc"], lags=2).fit(data)
+    fevd, hd = fit.fevd(6), fit.historical_decomposition()
+    assert pickle.loads(pickle.dumps(fevd)).labels == fevd.labels and pickle.loads(pickle.dumps(hd)).labels == hd.labels
+    graph = dict(load_result(save_result(fevd, tmp_path / "fevd.pmxr")).views)["Graph"]
+    assert [p.title for p in graph.panels] == [GDP, CONS] and graph.names == {"ly": GDP, "lc": CONS}
+    graph = dict(load_result(save_result(hd, tmp_path / "hd.pmxr")).views)["Graph"]
+    assert graph.panels[0].title == f"{GDP}, {UNITS}"
+
+
+# ---------------------------------------------------------------------------------------------
+# model responses: labels from Dynare's long_name, IRIS descriptions and templates
+
+
+LABELLED_MOD = """
+var y (long_name='Output gap') pi (long_name='Inflation') i (long_name='Policy rate');
+varexo ey (long_name='Demand shock') epi (long_name='Cost-push shock') ei (long_name='Monetary policy shock');
+parameters sig bet kap rho phi;
+sig = 1; bet = 0.99; kap = 0.1; rho = 0.8; phi = 1.5;
+model;
+y = y(+1) - sig*(i - pi(+1)) + ey;
+pi = bet*pi(+1) + kap*y + epi;
+i = rho*i(-1) + (1-rho)*(phi*pi + 0.5*y) + ei;
+end;
+shocks; var ey; stderr 0.5; var epi; stderr 0.3; var ei; stderr 0.2; end;
+"""
+
+
+def test_a_dynare_models_long_names_reach_its_responses():
+    from pymetrix import read_mod
+    from pymetrix.codec import decode, encode
+    from pymetrix.models.templates import Template
+
+    m = read_mod(LABELLED_MOD)
+    assert m.model.chart_labels["ei"] == {"label": "Monetary policy shock", "units": ""} and m.model.labels["ei"] == "Monetary policy shock"
+    irf = m.solve().irf(8)
+    assert irf.plot("y", "ei").panels[0].title == "Response of Output gap (y) to a shock to Monetary policy shock (ei)"
+    grid = irf.plot()
+    assert grid.panels[0].title == "Output gap (y)\nto Demand shock (ey)"
+    assert all(len(line) <= _title_chars(3) for p in grid.panels for line in p.title.split("\n"))
+    assert decode(encode(m.model)).labels == m.model.labels and pickle.loads(pickle.dumps(m.model)).labels == m.model.labels
+    second = Template("nk", m.model, m.exogenous, m.shock_sd).solve(order=2).irf(4)  # a second-order solution too
+    assert second.plot("pi", "ey").panels[0].title == "Response of Inflation (pi) to a shock to Demand shock (ey)"
+    assert f"set_title({grid.panels[0].title!r}" in grid.matplotlib_code()
+
+
+def test_iris_descriptions_and_templates_label_their_responses():
+    from test_iris import IRIS_NK
+
+    from pymetrix import read_iris, templates
+
+    nk = read_iris(IRIS_NK, params={"phi": 1.5, "std_ey": 0.5, "std_me_pi": 0.1})
+    assert nk.solve().irf(4).plot().panels[0].title == "Output gap (y)\nto ey"  # shocks without a description keep their names
+    qpm = templates.qpm()
+    one = qpm.solve().irf(4).plot("rs", "e_rs").panels[0].title
+    assert one == "Response of policy interest rate, percent a year (rs) to a shock to e_rs"
+
+
+def test_model_responses_without_labels_keep_their_codes():
+    from test_dynare import NK
+
+    from pymetrix import read_mod
+
+    m = read_mod(NK)
+    assert m.solve().irf(4).plot().panels[0].title == "y, shock to ey" and m.model.chart_labels.get("r") == {"label": "real rate", "units": ""}
+
+
+def test_an_occbin_path_and_a_saved_project_keep_the_labels(tmp_path):
+    from pymetrix.commands import Session, load_project, save_project
+    from pymetrix.commands.builtin import ImportDynare
+
+    path = tmp_path / "nk.mod"
+    path.write_text(LABELLED_MOD, encoding="utf-8")
+    s = Session()
+    s.run(ImportDynare(str(path)))
+    reopened = load_project(save_project(s, tmp_path / "nk.pymx"))
+    assert reopened["dynare"].solve().irf(4).plot("y", "ei").panels[0].title.startswith("Response of Output gap (y)")
+    from pymetrix import occbin, templates
+
+    zlb = replace(templates.new_keynesian(lower_bound=0.0), labels={"y": "Output gap"})  # a template given descriptions
+    assert zlb.model.chart_labels["y"]["label"] == "Output gap"
+    pathway = occbin(zlb, {zlb.shocks[0]: {1: -1.0}}, periods=8)
+    assert pathway.plot("y").panels[0].title == "Output gap (y)"

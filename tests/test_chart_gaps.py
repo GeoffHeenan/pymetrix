@@ -204,3 +204,60 @@ def test_a_report_keeps_the_forecast_charts_texts(forecast_chart, tmp_path):
     with zipfile.ZipFile(tmp_path / "r.docx") as z:
         document = html.unescape(z.read("word/document.xml").decode("utf-8"))
     assert "Log of GDP (ly), log of currency units" in document and "prediction intervals" in document
+
+
+# ---------------------------------------------------------------------------------------------
+# the session's default (set_figure_defaults), recorded where it changes a chart
+
+
+@pytest.fixture
+def built_in_defaults():
+    from pymetrix import set_figure_defaults
+
+    set_figure_defaults(reset=True)
+    yield
+    set_figure_defaults(reset=True)
+
+
+def test_new_figures_take_the_sessions_default_and_their_own_setting_wins(built_in_defaults):
+    from pymetrix import figure_defaults, set_figure_defaults
+
+    assert figure_defaults() == {"gaps": "break"} and _figure(_omitted()).gaps == "break"
+    previous = set_figure_defaults(gaps="connect")
+    assert previous == {"gaps": "break"} and figure_defaults() == {"gaps": "connect"}
+    made = _figure(_omitted())
+    assert made.gaps == "connect" and np.allclose(np.asarray(_drawn(made)[0].get_ydata(), float), VALUES)
+    assert _figure(_omitted(), "break").gaps == "break"  # its own setting overrides the default
+    assert "gaps='connect'" in made.matplotlib_code()  # the code says what it was drawn with
+    with pytest.raises(SpecificationError, match="break"):
+        set_figure_defaults(gaps="join")
+    set_figure_defaults(reset=True)
+    assert figure_defaults() == {"gaps": "break"} and _figure(_omitted()).gaps == "break"
+    assert made.gaps == "connect"  # a figure keeps the value it was made with
+
+
+def test_the_default_is_a_recorded_step_that_a_script_and_a_project_replay(built_in_defaults, tmp_path):
+    from pymetrix import set_figure_defaults
+    from pymetrix.commands import (
+        FigureDefaults,
+        PlotSeries,
+        Session,
+        load_project,
+        save_project,
+    )
+
+    s = Session()
+    s.objects["data"] = Dataset.from_frame(pd.DataFrame({"y": _omitted()}).rename_axis("time"))
+    s.run(FigureDefaults(gaps="connect"))
+    s.run(PlotSeries("y", title="Joined"))
+    assert "set_figure_defaults('connect')" in s.script() and s["figure"].gaps == "connect"
+    set_figure_defaults(reset=True)  # another machine: no preference
+    frame = pd.DataFrame({"y": _omitted()}).rename_axis("time")
+    namespace = {"data": Dataset.from_frame(frame)}
+    exec(compile(s.script(), "session", "exec"), namespace)  # noqa: S102 - the session's own script
+    assert namespace["figure"].gaps == "connect"
+    set_figure_defaults(reset=True)
+    path = save_project(s, tmp_path / "joined.pymx")
+    set_figure_defaults(gaps="break")
+    reopened = load_project(path)
+    assert reopened["figure"].gaps == "connect"

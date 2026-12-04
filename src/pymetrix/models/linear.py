@@ -201,6 +201,7 @@ class LinearModel:
     steady: SteadyState
     observed: tuple[str, ...] = ()  # the model's own endogenous variables (not auxiliary)
     c: np.ndarray | None = None  # a constant term (+ c): equations that do not hold at the steady state (an OccBin regime)
+    labels: Mapping[str, Any] = field(default_factory=dict)  # the model's: {name: {"label", "units"}}, for charts
 
     @api()
     def solve(self, start: LinearSolution | None = None) -> LinearSolution:
@@ -370,7 +371,8 @@ def linearize(model: Model, ss: SteadyState, shocks: Sequence[str] = (), transfo
                 target[i, variables.index(ref.id)] += d
             elif ref.id in shocks:
                 B[i, shocks.index(ref.id)] += d
-    return LinearModel(A0, A1, A2, B, variables, shocks, ss, tuple(endo), c if constant else None)
+    return LinearModel(A0, A1, A2, B, variables, shocks, ss, tuple(endo), c if constant else None,
+                       dict(getattr(model, "chart_labels", {}) or {}))
 
 
 def _sub(a: Any, b: Any) -> Any:
@@ -417,6 +419,11 @@ class LinearSolution:
     @property
     def variables(self) -> tuple[str, ...]:
         return self.model.variables
+
+    @property
+    def labels(self) -> dict[str, dict[str, str]]:
+        """What the model's variables and shocks are, for charts: {name: {"label", "units"}} (none if not described)."""
+        return dict(getattr(self.model, "labels", {}) or {})
 
     @cached_property
     def provenance(self) -> Any:

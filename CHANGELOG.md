@@ -131,14 +131,32 @@
   `IRF.labels`; both default to none and are kept when pickled, saved or encoded. Layers keep their names, so styles
   (`fig.line("c")`), changes and a figure's data still use them; the figure's `names` say how legends, line ends and
   alt text show them. Copy plotting code and saved figures draw the same titles and legends.
+- **Variance and historical decompositions and model responses are named too.** A variance decomposition has a
+  Graph (`FEVD.plot()`): a panel per variable titled "Log of GDP (ly)", the shocks' shares of its variance at each
+  horizon as stacked bars, the shocks named "Log of Consumption (lc)" in a legend beside the panels; its table for one
+  variable is titled and headed the same way (the table of every variable keeps "ly: lc"). A historical (shock)
+  decomposition titles each variable's panel "Log of GDP (ly), log of currency units" and names the shocks in its
+  legend, beside the bars; initial conditions, other parts and the total keep their names. `FEVD.labels` and
+  `Decomposition.labels` come from the fit, as `IRF.labels` do, and are kept when pickled or saved; frames
+  (`contributions`, `values`) keep the codes. A DSGE model's responses (first, second and third order, Bayesian
+  posterior bands, OccBin paths) use the descriptions of its variables and shocks: `Model.labels` (new, from
+  `long_name` in a Dynare file, the descriptions of an IRIS file, a template's labels, or the data its fitted
+  equations were estimated on; kept by the codec and projects), so "Response of Output gap (y) to a shock to Monetary
+  policy shock (ei)". Long labels follow the same rules. IRF heatmaps and the IRF tables' columns ("lc <- ly") keep
+  the codes.
 - **Missing periods keep their place on a chart's date axis; a figure option says whether lines break or join
   there.** A dated line bridged a quarter left out of its dates but broke at the same quarter left blank. Lines and
   bands (intervals, fans) are now drawn on their complete calendar, so an omitted period and a blank one look the
   same, and the new figure option `gaps` decides how: `"break"` (the default) leaves a gap, so no observation is
   implied; `"connect"` draws a straight line across, for drawing only (the figure's data are unchanged). It is set in
   code (`with_options(gaps="connect")`, `Dataset.plot(..., gaps=...)`) or in Edit… → Titles, shading and marks
-  (Missing periods), written into Copy plotting code and kept by saved figures and reports. From an independent QA
-  pass on 0.1.0a24.
+  (Missing periods), written into Copy plotting code and kept by saved figures and reports. A session default sets it
+  for new charts: `set_figure_defaults(gaps="connect")` (`figure_defaults()` reads it, `reset=True` restores
+  "break"), or **Edit → Preferences… → Charts** (the application menu's Preferences on macOS), which the app keeps for
+  the next start and records in each new session as a step (`FigureDefaults`), so the session's script and projects
+  draw the same charts on a machine without the preference; a chart keeps the value it was made with, and its own
+  setting overrides the default. A project sets its own defaults from its steps. From an independent QA pass on
+  0.1.0a24.
 - **A forecast's interval starts at the first forecast period.** Fan charts (a round's and a simulation's) and a
   forecast's chart with its history joined the bands to the last actual value, so an interval showed a period before
   the forecast began (from 2024Q2 for a forecast from 2024Q3). The central path still joins the last actual value;

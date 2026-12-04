@@ -1347,6 +1347,35 @@ class TableHeatmap(Command):
         return self.to_call().to_code()
 
 
+@command(menu=None)  # opened by Edit → Preferences… (Charts), which records it in each new session
+@dataclass(frozen=True)
+class FigureDefaults(Command):
+    """How the figures made from now on draw missing periods: **gaps** "break" (the built-in default) leaves a gap in
+    lines and bands where a period is blank or left out of the dates, "connect" draws a straight line across (for
+    drawing only). A figure's own setting (Titles, shading and marks → Missing periods) overrides it. Recorded as
+    ``set_figure_defaults(gaps=...)``, so a script or project draws the same anywhere; Edit → Preferences… keeps the
+    choice for the app's next start and records this step.
+    """
+
+    topics: ClassVar[tuple[str, ...]] = ("chart-look",)
+    dialog_title: ClassVar[str] = "Chart defaults"
+
+    gaps: Annotated[Literal["break", "connect"], Widget("choice", help="missing periods in the lines and bands of new charts: "
+                                                                        "break them there, or connect them with a straight line")] = "break"
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+
+        return make_call("pymetrix:set_figure_defaults", recorded_by=self.command_id, gaps=self.gaps)
+
+    def run(self, session: Session) -> Any:
+        self.to_call().run(session)
+        return None
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
+
+
 @command(menu=None)  # opened by a figure's Edit… > Use as house style…
 @dataclass(frozen=True)
 class UseHouseStyle(Command):

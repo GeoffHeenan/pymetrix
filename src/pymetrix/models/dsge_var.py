@@ -623,7 +623,7 @@ class FittedDSGEVAR:
         theta = _ma(post.phi, len(self.observables), self.lags, periods - 1) @ (np.linalg.cholesky(post.sigma) @ rotation(_impact(system)))
         contributions = np.cumsum(theta**2, axis=0)
         return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.observables, shocks,
-                    "DSGE rotation (Del Negro-Schorfheide)")
+                    "DSGE rotation (Del Negro-Schorfheide)", labels=labels_of(self))
 
     def _bvar(self, draws: int, seed: int | None) -> Any:
         """The VAR as a ``FittedBVAR`` (posterior mean given the mode; the draws given theta's draws), for its forecasts."""

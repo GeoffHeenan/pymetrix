@@ -259,7 +259,7 @@ class FittedBVARSV:
                            for d in range(len(self.B))])
         lo, hi = np.quantile(shares, [(1 - coverage) / 2, (1 + coverage) / 2], axis=0)
         return FEVD(shares.mean(axis=0), self.variables, self.variables, f"recursive (BVAR-SV, volatilities of {self.index[t]}), posterior mean",
-                    lo, hi, coverage, f"{len(shares)} posterior draws")
+                    lo, hi, coverage, f"{len(shares)} posterior draws", labels=labels_of(self))
 
     @api()
     def historical_decomposition(self, coverage: float = 0.68, draws: int | None = None) -> Any:

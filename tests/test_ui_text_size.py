@@ -5,6 +5,7 @@ files keep their sizes; and windows and dialogs still fit their screens at every
 import os
 import warnings
 
+import numpy as np
 import pytest
 
 QtWidgets = pytest.importorskip("PySide6.QtWidgets")
@@ -181,8 +182,9 @@ def test_charts_follow_on_screen_and_files_keep_their_sizes(app, normal_after):
     assert look()[1].text_scale == pytest.approx(1.3)
     # every text by the same scale: the theme's two sizes are scaled, and the half or one point a legend or a bar label
     # takes off them stays as it is (a legend at 10.4 - 0.5 rather than 1.3 x 7.5)
-    assert sizes(on_screen) == pytest.approx([s * 1.3 for s in sizes(exported)], abs=0.5 * 0.3 + 1e-9)
-    assert sum(sizes(on_screen)) > 1.25 * sum(sizes(exported))
+    # (each size once: larger text leaves room for fewer date ticks, so the count of tick labels may differ)
+    assert sorted(set(sizes(on_screen))) == pytest.approx(sorted({s * 1.3 for s in sizes(exported)}), abs=0.5 * 0.3 + 1e-9)
+    assert np.mean(sizes(on_screen)) > 1.25 * np.mean(sizes(exported))
     assert sizes(figure.draw()) == pytest.approx(sizes(exported))  # a file, a copy: the theme's own sizes
     assert on_screen.get_size_inches().tolist() == exported.get_size_inches().tolist()  # the size in inches kept
 

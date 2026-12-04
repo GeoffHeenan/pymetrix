@@ -49,6 +49,8 @@ class Decomposition:
     band_source: str = ""  # what the draws are, e.g. "500 posterior draws"
     bootstrap: Any = None  # a BootstrapReport (pymetrix.bootstrap), for bands from a VAR's bootstrap
     provenance: Any = field(default=None, repr=False)  # the model's, with the decomposition and its bands under its method (pymetrix.metadata.Provenance)
+    # what the data said each variable (and shock named after one) is, for charts and tables: {name: {"label", "units"}}
+    labels: Any = field(default_factory=dict)
 
     @property
     def has_bands(self) -> bool:
@@ -68,17 +70,30 @@ class Decomposition:
         frame = self.contributions[variable].copy()
         frame["total"] = self.deviations[variable]
         frame.index = frame.index.astype(str)
-        return Table.from_frame(frame, title=f"{self.title}: {variable} ({self.measure})")
+        return Table.from_frame(frame, title=f"{self.title}: {self._named(variable)} ({self.measure})")
+
+    def _named(self, name: str) -> str:
+        """A variable as tables name it: "Log of GDP (ly)" where the data describe it, else its name."""
+        from ..figures import _legend_name
+        from ..metadata import labels_of
+
+        return _legend_name(name, labels_of(self))
 
     def plot(self, variables: Sequence[str] | None = None) -> Any:
-        """A panel for each variable: the contributions as stacked bars, the path being decomposed as a line."""
-        from ..figures import Figure, Panel, contribution_layers
+        """A panel for each variable: the contributions as stacked bars, the path being decomposed as a line. Where the
+        data describe them, each panel is titled by the variable's label, name and units ("Log of GDP (ly), log of
+        currency units": the contributions are in its units) and the shocks named after a variable are named so in
+        the legend ("Log of Consumption (lc)"); a label too long for its panel is shortened and given in full in the
+        footnote. Initial conditions, other parts and the total are named as they are."""
+        from ..figures import Figure, Panel, contribution_layers, decomposition_names
 
         names = list(variables) if variables else list(self.contributions)
+        titles, shown, footnote = decomposition_names(self, names)
         panels = []
         for v in names:  # the parts as stacked bars, the path as the total (any residual as "other")
-            panels.append(Panel(contribution_layers(self.contributions[v], self.deviations[v]), title=v, legend=not panels))
-        return Figure(tuple(panels), title=self.title, columns=2 if len(panels) > 3 else 1)
+            panels.append(Panel(contribution_layers(self.contributions[v], self.deviations[v]), title=titles[v], legend=not panels,
+                                legend_loc="right" if shown else ""))  # longer names: beside the bars, not over them
+        return Figure(tuple(panels), title=self.title, columns=2 if len(panels) > 3 else 1, names=shown or None, footnote=footnote)
 
     def bands_table(self, variable: str) -> Table:
         """The variable's contributions with their bands: for each shock, the point contribution and the lower,
@@ -132,6 +147,9 @@ def with_provenance(result: Decomposition, base: Any, seed: int | None = None, *
 
     band = {"source": result.band_source, "coverage": result.coverage} if result.has_bands else None
     prov = derived_provenance(base, decomposition={"type": result.title, "measure": result.measure, **method}, band=band)
+    kept = getattr(base, "labels", None)  # what the data said the variables are, for its charts
+    if kept and not result.labels:
+        result = replace(result, labels={k: dict(v) for k, v in kept.items()})
     if prov is not None and result.bootstrap is not None:
         from ..bootstrap import provenance_with
 

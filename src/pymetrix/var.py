@@ -1064,7 +1064,7 @@ class FittedVAR:
         theta = _ma(self.coefs, periods - 1) @ self.impact()
         contributions = np.cumsum(theta**2, axis=0)  # (h, variable, shock)
         shares = contributions / contributions.sum(axis=2, keepdims=True)
-        result = FEVD(shares, self.variables, self.shocks, _scheme_label(self.identification))
+        result = FEVD(shares, self.variables, self.shocks, _scheme_label(self.identification), labels=labels_of(self))
         if bootstrap is None:
             return result
         if isinstance(self.identification, SignRestrictions):
@@ -1668,10 +1668,26 @@ class FEVD:
     band_source: str = ""  # what the draws are, e.g. "500 posterior draws"
     bootstrap: Any = None  # a BootstrapReport (pymetrix.bootstrap), for bands from a VAR's bootstrap
     provenance: Any = None  # the model's provenance with the bootstrap under method["bootstrap"]
+    # what the data said each variable is, for charts and tables ("Log of GDP (ly)"): {name: {"label", "units"}}
+    labels: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
     @property
     def has_bands(self) -> bool:
         return self.lower is not None and self.upper is not None
+
+    def _named(self, name: str) -> str:
+        """A variable or shock as tables name it: "Log of GDP (ly)" where the data describe it, else its name."""
+        from .figures import _legend_name
+        from .metadata import labels_of
+
+        return _legend_name(name, labels_of(self))
+
+    def plot(self, variables: Sequence[str] | None = None) -> Figure:
+        """Each variable's forecast-error variance split by shock, in %, at each horizon: a panel per variable, the
+        shocks' shares as stacked bars adding up to 100, named as the data describe them."""
+        from .figures import variance_figure
+
+        return variance_figure(self, variables)
 
     def bands_table(self, variable: str) -> Table:
         """The variable's shares (%) by horizon with their bands: for each shock the point share, then the lower and
@@ -1688,7 +1704,7 @@ class FEVD:
         frame = pd.DataFrame(cols, index=pd.Index([h + 1 for h in rows_h], name="horizon"))
         notes = [f"{self.coverage:.0%} bands: pointwise quantiles over {self.band_source}" if self.coverage else self.band_source,
                  "The point shares add up to 100 at each horizon; the bands' ends do not"]
-        return Table.from_frame(frame, title=f"Variance decomposition (%): {variable}, bands", notes=notes)
+        return Table.from_frame(frame, title=f"Variance decomposition (%): {self._named(variable)}, bands", notes=notes)
 
     def summary(self) -> Table:
         """The decomposition as a table, as ``table()`` gives it: what every result answers."""
@@ -1700,10 +1716,13 @@ class FEVD:
         frames = []
         for v in variables:
             i = list(self.variables).index(v)
-            frames.append(pd.DataFrame(100 * self.values[[h - 1 for h in rows_h], i, :], index=pd.Index(rows_h, name="horizon"), columns=[f"{v}: {s}" for s in self.shocks]))
+            # one variable: its shocks by name ("Log of GDP (ly)"); all: "ly: lc", short enough to sit side by side
+            columns = [self._named(s) for s in self.shocks] if variable else [f"{v}: {s}" for s in self.shocks]
+            frames.append(pd.DataFrame(100 * self.values[[h - 1 for h in rows_h], i, :], index=pd.Index(rows_h, name="horizon"), columns=columns))
         notes = [f"Identification: {self.identification}"] + ([f"Bands ({self.coverage:.0%}) from {self.band_source}: bands_table(variable)"] if self.has_bands else [])
         notes += [self.bootstrap.line] if self.bootstrap is not None else []
-        return Table.from_frame(pd.concat(frames, axis=1), title="Variance decomposition (%)", notes=notes)
+        title = f"Variance decomposition (%): {self._named(variable)}" if variable else "Variance decomposition (%)"
+        return Table.from_frame(pd.concat(frames, axis=1), title=title, notes=notes)
 
     def heatmap(self, horizon: int | None = None) -> Figure:
         """Each variable's forecast-error variance split by shock, in %, at ``horizon`` steps (the last by default):

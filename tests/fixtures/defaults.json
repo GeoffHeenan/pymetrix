@@ -611,6 +611,9 @@
   "title": "Report",
   "use_outline": false
  },
+ "command pymetrix:figure_defaults (schema 1)": {
+  "gaps": "break"
+ },
  "command pymetrix:figure_options (schema 1)": {
   "bar_labels": false,
   "columns": null,

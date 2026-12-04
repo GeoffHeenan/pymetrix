@@ -133,7 +133,7 @@ def _commitment(lin: Any, drop: int, W: np.ndarray, beta: float) -> Any:
     Bz = np.vstack([B, Z((n, B.shape[1]))])
     names = [f"mult_{j}" for j in range(m)]
     steady = SteadyState({**lin.steady.values, **{nm: 0.0 for nm in names}}, lin.steady.model)
-    big = LinearModel(A0z, A1z, A2z, Bz, tuple(lin.variables) + tuple(names), lin.shocks, steady, lin.observed)
+    big = LinearModel(A0z, A1z, A2z, Bz, tuple(lin.variables) + tuple(names), lin.shocks, steady, lin.observed, labels=dict(getattr(lin, "labels", {}) or {}))
     return big.solve()
 
 

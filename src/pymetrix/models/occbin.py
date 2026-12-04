@@ -140,7 +140,7 @@ def _regime(model: Any, ss: Any, shocks: Sequence[str], constraints: Sequence[_C
     for j, s in enumerate(present):
         B[:, list(shocks).index(s)] = lin.B[:, j]
     c = lin.c if lin.c is not None else np.zeros(len(lin.variables))
-    return LinearModel(lin.A0, lin.A1, lin.A2, B, lin.variables, tuple(shocks), ss, lin.observed, c)
+    return LinearModel(lin.A0, lin.A1, lin.A2, B, lin.variables, tuple(shocks), ss, lin.observed, c, labels=dict(getattr(lin, "labels", {}) or {}))
 
 
 @dataclass(frozen=True, eq=False)
@@ -157,6 +157,7 @@ class OccBinPath:
     anticipated: bool = False
     steady: Mapping[str, float] = field(default_factory=dict)
     provenance: Any = field(default=None, repr=False)  # the model, the shocks and the method (pymetrix.metadata.Provenance)
+    labels: Any = field(default_factory=dict)  # the model's: {name: {"label", "units"}}, for charts
 
     def summary(self) -> Table:
         rows = []
@@ -170,12 +171,25 @@ class OccBinPath:
 
     def plot(self, variables: Sequence[str] | str | None = None) -> Any:
         """Each variable with the constraints (solid) and without them (dashed)."""
-        from ..figures import Figure, Line, Panel
+        from ..figures import (
+            Figure,
+            Line,
+            Panel,
+            _described_name,
+            _fitted_title,
+            _in_full,
+            _notes,
+            _title_chars,
+        )
 
         names = [variables] if isinstance(variables, str) else list(variables or list(self.frame.columns)[:6])
-        panels = tuple(Panel((Line(self.frame[v], "with constraints"), Line(self.linear[v], "without", style="--")), title=v,
+        labels = dict(getattr(self, "labels", {}) or {})  # each variable as the model describes it ("Output gap (y)")
+        chars = _title_chars(min(2, len(names)))
+        titled = {v: _fitted_title(v, (labels,), _described_name(v, labels)[1], chars) for v in names}
+        panels = tuple(Panel((Line(self.frame[v], "with constraints"), Line(self.linear[v], "without", style="--")), title=titled[v][0],
                              legend=i == 0) for i, v in enumerate(names))
-        return Figure(panels, title="Occasionally binding constraints", columns=min(2, len(panels)))
+        return Figure(panels, title="Occasionally binding constraints", columns=min(2, len(panels)),
+                      footnote=_notes(_in_full([v for v in names if titled[v][1]], (labels,))))
 
     def __repr__(self) -> str:
         spells = "; ".join(f"{n}: {_spells([int(p) for p in self.binding.index[self.binding[n]]]) or 'never'}" for n in self.constraints)
@@ -529,7 +543,16 @@ def occbin(obj: Any, shocks: Mapping[str, Any], periods: int = 40, anticipated: 
                             wraps="pymetrix.occbin")
     return OccBinPath(levels, dev, pd.DataFrame(binding, index=idx, columns=[c.label for c in constraints]), linear,
                       pd.DataFrame(E, index=idx, columns=list(names)), tuple(c.label for c in constraints), iterations, anticipated,
-                      steady, prov)
+                      steady, prov, _model_labels(obj, model))
+
+
+def _model_labels(obj: Any, model: Any) -> dict[str, dict[str, str]]:
+    """What the model's variables are, for the path's chart: a template's or imported file's descriptions, else the
+    model's own (``Model.labels``)."""
+    from ..metadata import normalised_labels
+
+    return {**(getattr(model, "chart_labels", None) or normalised_labels(getattr(model, "labels", None))),
+            **normalised_labels(getattr(obj, "labels", None))}
 
 
 def _branches(constraints: Sequence[_Constraint | None], full: np.ndarray, steady: Mapping[str, float], index: Mapping[str, int],
