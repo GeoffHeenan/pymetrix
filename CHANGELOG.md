@@ -561,6 +561,14 @@
 
 ### Documentation
 
+- **Release gates.** Two end-to-end tests (`tests/test_release_gates.py`, marker `release_gate`, run with
+  `pytest -m release_gate`) must pass before any release: a workbook to a forecast round, fan chart and report, and a
+  vintage archive to an as-of nowcast scored against the first release and the revised figure. Each runs the workflow
+  through the desktop's commands (and the key dialog), as the session's script (in a fresh namespace and, exported
+  with its inputs, in a fresh process) and as a reopened project (as saved, with its file deleted and with it changed),
+  and requires them to agree on the values, periods, units, sample, vintage and outturn conventions and cautions, with
+  values checked by hand on tiny data. They found the three fixes marked "From the release gates" below. The release
+  checklist (docs/releasing.md, "Release gates") runs them.
 - **How do I… Estimate a policy effect with treated and comparison groups.** A new task page and walkthrough for
   policy evaluation on a panel, where the only policy page modelled one series with an intervention model: the
   entity and time columns, the adoption date and cohorts, difference-in-differences, the event study, and Callaway
