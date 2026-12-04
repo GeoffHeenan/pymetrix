@@ -219,26 +219,77 @@ def _current_generator() -> str:
 _HIDDEN = {"In", "Out", "exit", "quit", "get_ipython", "open"}
 
 
+# what of a series' metadata changes no number computed from it: its label or description, where it came from
+_DISPLAY_ONLY = frozenset({"name", "label", "description", "source", "source_key", "retrieved", "external_ref", "symbol"})
+
+
+def _digest(*parts: Any) -> int:
+    """A 64-bit digest of bytes and text, in order."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for part in parts:
+        h.update(part if isinstance(part, bytes) else str(part).encode())
+        h.update(b"\x00")
+    return int.from_bytes(h.digest()[:8], "big")
+
+
+def _ordered_hash(obj: Any, index: bool) -> bytes:
+    """Each row's hash (bound to its date or entity key when ``index``), in row order: two values swapped between
+    rows give other bytes, where a sum of the row hashes would not change."""
+    import pandas as pd
+
+    return pd.util.hash_pandas_object(obj, index=index).to_numpy().tobytes()
+
+
+def _result_metadata(variable: Any) -> str:
+    """The parts of a series' metadata that can change what is computed from it (its release lag, whether it is a
+    flow or a stock, its scale, prices, adjustment, recipe...), as text; not its label or description."""
+    import json
+
+    if variable is None:
+        return ""
+    try:
+        info = variable.to_dict()
+    except Exception:  # noqa: BLE001 - metadata that cannot be written out: compared as it prints
+        return repr(variable)
+    return json.dumps({k: v for k, v in info.items() if k not in _DISPLAY_ONLY}, sort_keys=True, default=str)
+
+
 def series_fingerprint(obj: Any) -> dict[str, int] | None:
     """For a dataset, a hash of its rows, its active sample and each series, so a change can be told apart from an
     addition: adding residuals to ``data`` does not make a fit of ``c ~ y`` out of date, but setting a new sample
-    does (estimates use the active sample unless they give their own)."""
+    does (estimates use the active sample unless they give their own).
+
+    Each series' hash binds every value to its row (its date, or its entity and date), in row order, so swapping two
+    values counts as a change; it also covers the metadata that can change results computed from the series (release
+    lag, flow or stock, ...) and its observation flags, but not its label or description. The active sample's hash
+    covers the rows it selects as well as its definition: a sample defined by a condition (``flag == 1``) changes when
+    the series in the condition change which rows it selects."""
     from ..data import Dataset
 
     if not isinstance(obj, Dataset):
         return None
-    import pandas as pd
-
-    import hashlib
     import json
 
+    import numpy as np
+
     frame = obj.frame
-    out = {"(rows)": int(pd.util.hash_pandas_object(frame.index.to_frame(index=False), index=False).sum())}
+    out = {"(rows)": _digest(_ordered_hash(frame.index.to_frame(index=False), index=False))}
     sample = obj.meta.sample
     text = json.dumps(sample.to_dict() if hasattr(sample, "to_dict") else sample, sort_keys=True, default=str)
-    out["(sample)"] = int.from_bytes(hashlib.sha256(text.encode()).digest()[:8], "big")
+    rows = b""
+    if sample is not None:
+        try:
+            rows = np.packbits(np.asarray(obj.sample_mask(), dtype=bool)).tobytes()  # the rows it selects now
+        except Exception as exc:  # noqa: BLE001 - a sample that cannot be applied: its definition, and why
+            rows = repr(exc).encode()
+    out["(sample)"] = _digest(text, rows)
+    flags, variables = obj.flags, obj.variables
     for name in frame.columns:
-        out[str(name)] = int(pd.util.hash_pandas_object(frame[name], index=False).sum())
+        flag = flags[name] if flags is not None and name in flags.columns else None
+        out[str(name)] = _digest(_ordered_hash(frame[name], index=True), _result_metadata(variables.get(str(name))),
+                                 _ordered_hash(flag.astype(str), index=True) if flag is not None else b"")
     return out
 
 
