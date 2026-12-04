@@ -498,7 +498,7 @@ Large models & policy simulation,export_model,function,pymetrix,
 Large models & policy simulation,Fallback,class,pymetrix,
 Large models & policy simulation,GaussSeidel,class,pymetrix,yes
 Large models & policy simulation,Link,class,pymetrix,
-Large models & policy simulation,Model,class,pymetrix,
+Large models & policy simulation,Model,class,pymetrix,yes
 Large models & policy simulation,ModelSource,class,pymetrix,
 Large models & policy simulation,ModelSystem,class,pymetrix,
 Large models & policy simulation,Newton,class,pymetrix,yes

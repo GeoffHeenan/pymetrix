@@ -3049,7 +3049,8 @@ add_topic("custom-estimators", "Writing your own estimator or solver", """
     - toolkit.design(equation, data) turns a formula and a sample into arrays (y, X, names, rows used; lags, fixed
       effects and missing values handled)
     - toolkit.least_squares, toolkit.covariance (classic, white, hac, Cluster), toolkit.sandwich, toolkit.hessian and
-      toolkit.gradient do the inference
+      toolkit.gradient do the inference; give covariance and sandwich time=d.index for HAC lags in calendar periods,
+      as PyMetrix's estimators count them (without it, lags are rows, which a gap in the sample makes wrong)
     - toolkit.result builds the fitted equation, with statistics and provenance
 
     An estimator is a frozen dataclass of settings with

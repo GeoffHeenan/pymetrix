@@ -251,7 +251,8 @@ def provenance(eq: Equation, method: Any, data: Dataset, used: pd.Index, dropped
     )
 
 
-def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resid: int, centered: bool, time_series: bool, within: bool) -> dict[str, float]:
+def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resid: int, centered: bool, time_series: bool, within: bool,
+             index: Any = None) -> dict[str, float]:
     n = len(u)
     weighted = w is not None
     w = np.ones(n) if w is None else np.asarray(w, dtype=float)
@@ -267,8 +268,10 @@ def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resi
     loglike = criteria.gaussian_loglike(ssr, n)
     if weighted:  # relative inverse-variance weights: the likelihood of the observations in their own units
         loglike += criteria.weight_log_jacobian(w)
-    with np.errstate(divide="ignore", invalid="ignore"):  # an exact fit has ssr = 0
-        dw = np.sum(np.diff(u) ** 2) / np.sum(u**2)
+    if time_series:  # differences between consecutive calendar periods (``index``: the rows' periods, or positions), as HAC lags
+        from .covariance import calendar_positions
+
+        dw = criteria.durbin_watson(u, index if isinstance(index, np.ndarray) else calendar_positions(index))
     out = {  # the definitions are in estimation.criteria (and docs/design/definitions.md)
         "nobs": float(n),
         "k": float(k),

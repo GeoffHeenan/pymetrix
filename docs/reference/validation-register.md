@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-331 checks of 223 estimators and functions; 12 public estimators have no outside reference yet (rows with reference "none").
+345 checks of 224 estimators and functions; 12 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -103,6 +103,11 @@ Each row is one test that checks an estimator or function against something outs
 | `ElasticNet` | the optimality (KKT) conditions | coefficients | 1e-7 | `tests/test_sklearn_plugin.py::test_lasso_and_elastic_net_meet_their_optimality_conditions` | ml |
 | `Equation` | scipy.optimize.curve_fit | nonlinear least-squares coefficients and standard errors | 1e-6 (s.e. 1e-4) | `tests/test_crosschecks.py::test_nonlinear_least_squares_against_scipy` |  |
 | `Equation` | statsmodels OLS | coefficients, standard errors, R-squared, AIC | default | `tests/test_estimation.py::test_ols_matches_statsmodels` |  |
+| `Equation` | hand calculation | Breusch-Godfrey LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_breusch_godfrey_lags_are_calendar_periods` |  |
+| `Equation` | hand calculation | Durbin-Watson on a gapped sample | 1e-12 | `tests/test_numerical_leftovers.py::test_durbin_watson_counts_consecutive_calendar_periods` |  |
+| `Equation` | statsmodels durbin_watson | Durbin-Watson without gaps | 1e-12 | `tests/test_numerical_leftovers.py::test_durbin_watson_without_gaps_matches_statsmodels` |  |
+| `Equation` | hand calculation | Ljung-Box Q and ARCH LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_ljung_box_and_arch_pair_calendar_periods` |  |
+| `Equation` | statsmodels acorr_breusch_godfrey, acorr_ljungbox, het_arch | serial-correlation tests without gaps | 1e-10 | `tests/test_numerical_leftovers.py::test_serial_correlation_tests_without_gaps_match_statsmodels` |  |
 | `Equation` | hand recursion | dynamic forecast with an unknown last lag | 1e-10 | `tests/test_sweep_numerical.py::test_a_truly_unknown_last_lag_is_forecast_through` |  |
 | `Equation` | hand recursion | dynamic forecast after a past gap | 1e-10 | `tests/test_sweep_numerical.py::test_an_old_gap_followed_by_complete_data_does_not_change_the_forecast` |  |
 | `Equation` | Bartlett sandwich on dated pairs (by hand) | exactly identified GMM with HAC weighting and calendar holes | 1e-8 | `tests/test_sweep_numerical.py::test_gmm_hac_uses_calendar_lags` |  |
@@ -192,6 +197,10 @@ Each row is one test that checks an estimator or function against something outs
 | `MixedFrequencyBVAR` | closed form (the conditional normal) | mean and covariance of the draws | 0.15 | `tests/test_mfbvar.py::test_the_simulation_smoother_draws_the_conditional_normal` |  |
 | `ML` | statsmodels GenericLikelihoodModel | coefficients and standard errors of explicit-form likelihoods | 1e-6 (s.e. 1e-5) | `tests/test_ml_explicit.py::test_nonlinear_indexes_against_statsmodels` |  |
 | `ML` | statsmodels Logit, Probit, Poisson | coefficients, standard errors, log likelihood | 1e-6 | `tests/test_single_equation.py::test_ml_matches_statsmodels` |  |
+| `Model` | hand calculation with the same seed | correlated weighted errors, rho s1 s2 / sqrt(w1 w2) | 1e-10 | `tests/test_numerical_leftovers.py::test_correlated_weighted_equations_covariance_in_target_units` |  |
+| `Model` | hand calculation with the same seed | weighted bootstrap errors | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_bootstrap_resamples_standardised_residuals` |  |
+| `Model` | hand calculation with the same seed | a weighted equation's simulated errors, s / sqrt(w_t) | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_equation_draws_errors_with_each_periods_own_sd` |  |
+| `Model` | recovery from simulation | weighted simulation sd against s / sqrt(w_t) | 5% | `tests/test_numerical_leftovers.py::test_weighted_simulation_matches_the_analytic_forecast_se` |  |
 | `model_confidence_set` | arch.bootstrap SPA and MCS (wrapped), simulation | the best forecast found; provenance names arch | exact | `tests/test_forecast_evaluation.py::test_spa_and_the_model_confidence_set_find_the_best_forecast` | arch |
 | `MomentGMM` | statsmodels GMM | one-step, two-step and iterated estimates and standard errors | 1e-6 (s.e. 1e-5) | `tests/test_moment_gmm.py::test_one_and_two_step_and_iterated_match_statsmodels` |  |
 | `MovingAverage` | pandas rolling mean | filtered series | default | `tests/test_crosschecks.py::test_moving_average_is_pandas_rolling` |  |
@@ -220,6 +229,11 @@ Each row is one test that checks an estimator or function against something outs
 | `OLS` | statsmodels OLS (two-way cluster) | coefficients and two-way clustered standard errors | 1e-8 | `tests/test_crosschecks.py::test_two_way_cluster_covariance` |  |
 | `OLS` | statsmodels OLS (cluster covariance) | clustered standard errors | default | `tests/test_estimation.py::test_cluster_matches_statsmodels` |  |
 | `OLS` | statsmodels OLS | coefficients, standard errors, R-squared, AIC | default | `tests/test_estimation.py::test_ols_matches_statsmodels` |  |
+| `OLS` | hand calculation | Breusch-Godfrey LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_breusch_godfrey_lags_are_calendar_periods` |  |
+| `OLS` | hand calculation | Durbin-Watson on a gapped sample | 1e-12 | `tests/test_numerical_leftovers.py::test_durbin_watson_counts_consecutive_calendar_periods` |  |
+| `OLS` | statsmodels durbin_watson | Durbin-Watson without gaps | 1e-12 | `tests/test_numerical_leftovers.py::test_durbin_watson_without_gaps_matches_statsmodels` |  |
+| `OLS` | hand calculation | Ljung-Box Q and ARCH LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_ljung_box_and_arch_pair_calendar_periods` |  |
+| `OLS` | statsmodels acorr_breusch_godfrey, acorr_ljungbox, het_arch | serial-correlation tests without gaps | 1e-10 | `tests/test_numerical_leftovers.py::test_serial_correlation_tests_without_gaps_match_statsmodels` |  |
 | `OLS` | Bartlett sandwich on dated pairs (by hand) | HAC covariance with calendar holes | 1e-10 | `tests/test_sweep_numerical.py::test_hac_lags_count_calendar_periods` |  |
 | `OLS` | statsmodels HAC | HAC without holes unchanged | 1e-10 | `tests/test_sweep_numerical.py::test_hac_without_holes_still_matches_statsmodels` |  |
 | `OLS` | statsmodels cov_cluster_2groups | two-way clusters with labels containing the separator | 1e-12 | `tests/test_sweep_numerical.py::test_two_way_clusters_keep_distinct_intersections_and_survive_relabelling` |  |

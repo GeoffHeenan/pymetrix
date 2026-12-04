@@ -156,7 +156,7 @@ class RobustLS:
                                      "raise the tuning constant or use Huber's norm")
         K = 1 + k / n * dpsi.var() / m**2
         cov = K**2 * (np.sum(self._psi(z) ** 2) / (n - k) * s**2) / m**2 * np.linalg.inv(X.T @ X)
-        stats = ls_stats(y, u, None, k, n - k, eq.intercept, data.kind == "time_series", False)
+        stats = ls_stats(y, u, None, k, n - k, eq.intercept, data.kind == "time_series", False, d.index)
         stats.pop("r2", None), stats.pop("r2_adj", None)
         stats.update({"scale": float(s), "iterations": float(iterations), "df_resid": float(n - k)})
         how = "fixed" if self.scale is not None else "by the MAD of the residuals, updated each iteration"

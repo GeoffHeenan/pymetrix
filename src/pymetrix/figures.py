@@ -3431,7 +3431,10 @@ def _vintage_lines(frame: pd.DataFrame) -> tuple[Any, ...]:
 
 
 def fit_figure(fit: Any) -> Figure:
-    """Actual, fitted and residuals (with ±2 standard errors of the regression)."""
+    """Actual, fitted and residuals (with ±2 standard errors of the regression). The residuals are in the target's
+    units, and so is the band: for a weighted least-squares fit (weights relative inverse variances) it is
+    ±2 s / sqrt(w_t) in each period, with that period's weight (none where the weight is missing or zero), s the
+    weighted equation's standard error."""
     if fit.resid is None:
         raise SpecificationError("this fit has no residuals to plot")
     resid, fitted = fit.resid, fit.fitted
@@ -3441,8 +3444,13 @@ def fit_figure(fit: Any) -> Figure:
         return Figure((panel, Panel((Histogram(resid.rename("residuals"), label="residuals"),), title="Residuals")),
                       title=fit.equation.text, columns=2)
     se = fit.stats.get("se_regression") or float(resid.std())
+    from .estimation.fitted import weight_values
+
+    w = weight_values(fit)
+    band = pd.Series(se, index=resid.index) if w is None else se / np.sqrt(w)  # weighted: s / sqrt(w_t), the target's units
+    label = "±2 s.e." if w is None else f"±2 s.e. (s / √{fit.weights})"
     top = Panel((Line(actual, "actual"), Line(fitted, "fitted")), title="Actual and fitted")
-    bottom = Panel((Band(pd.Series(-2 * se, index=resid.index), pd.Series(2 * se, index=resid.index), "±2 s.e.", color="#888888", alpha=0.15),
+    bottom = Panel((Band(-2 * band, 2 * band, label, color="#888888", alpha=0.15),
                     Rule(0.0), Line(resid, "residuals", color=PALETTE[2], width=1.2)), title="Residuals")
     return Figure((top, bottom), title=fit.equation.text)
 

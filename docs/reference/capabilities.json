@@ -5,7 +5,7 @@
     "functions": 415,
     "dialogs": 233,
     "groups": 16,
-    "validated": 220,
+    "validated": 221,
     "public_names": 680
   },
   "rows": [
@@ -301,7 +301,7 @@
       "group": "Large models & policy simulation",
       "functions": 19,
       "dialogs": 15,
-      "validated": 7,
+      "validated": 8,
       "basic": {
         "label": "Solve a backward-looking model (Gauss-Seidel)",
         "name": "GaussSeidel",
