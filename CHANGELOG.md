@@ -591,6 +591,22 @@
 
 ### Fixed
 
+- **A report on data read from the project's copy says so.** Reopened after its source file changed, a project
+  computes from its saved copy and the load step says "Using the saved copy: the source file has changed since import
+  ...", but the report the project wrote again on opening did not, so it looked as if it used the new file. The
+  report now carries the same caution, first in its cautions block, whether written again on opening, exported in the
+  reopened project or written by that project's script (its recorded `report.caution(...)`), for every result made
+  from that data (a data load, or vintages imported from a file). From the release gates.
+- **A result named like a pymetrix function no longer breaks the script.** Combine nowcasts with the result named
+  `nowcast` wrote `nowcast = nowcast.combine(...)`: it ran in the session, but in the script the name was the result
+  from then on, so a later `nowcast.combine(...)` failed. A step whose Python uses one of pymetrix's names that a
+  result (made by the step, or already in the session) would hide now writes it in full, `pymetrix.nowcast.combine(...)`,
+  and the script imports `pymetrix`. A result that would hide Python's own or NumPy's (`len`, `np`) is refused, naming
+  the clash. From the release gates.
+- **Make round refuses a forecast with no values, saying why.** An equation's forecast past the end of its regressors
+  (`y ~ x` forecast where x has no data) is missing in every period, and Make round on it failed with an IndexError.
+  The dialog's check and `ForecastRound.from_forecast` now refuse it, naming the forecast: every period is missing,
+  because an equation's forecast is missing where its exogenous variables are. From the release gates.
 - **A script that records a day from typed code runs.** `q = vintages.latest()` typed in the Code window is recorded
   as the call it makes, `vintages.as_of(datetime.datetime(2024, 11, 15, 0, 0))`, but the session's script (and File >
   Export > Script) did not import `datetime`, so it stopped there with a NameError. The script now imports `datetime`

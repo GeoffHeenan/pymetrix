@@ -185,3 +185,52 @@ def test_markdown_overwrite_failure_keeps_earlier_report_and_figures(tmp_path, m
     after = {f.relative_to(tmp_path): f.read_bytes() for f in tmp_path.rglob("*") if f.is_file()}
     assert after == before
     assert sorted(f.name for f in tmp_path.iterdir()) == ["report.md", "report_files"]
+
+
+def test_saved_copy_caution_in_replayed_direct_and_scripted_reports(stale_session, tmp_path):
+    """A project reopened after its data file changed computes from its copy, and the load step says "Using the saved
+    copy". A report on results made from that data now says it too: the report the reopened project writes again, a
+    report exported after reopening, and that report's script; first, before the out-of-date cautions."""
+    import os
+    import runpy
+
+    from pymetrix.commands import load_project, save_project
+    from pymetrix.commands.script_export import export_script
+
+    path = tmp_path / "report.md"
+    stale_session.run(ExportReport("fit", path=str(path)))
+    original = CAUTIONS.findall(path.read_text())
+    assert original and not any("saved copy" in c for c in original)
+    project = save_project(stale_session, tmp_path / "work")
+    source = tmp_path / "data.csv"
+    source.write_text(source.read_text().replace("\n2000Q2,", "\n2000Q2,7"), encoding="utf-8")  # another first digit
+    stamp = source.stat().st_mtime + 60
+    os.utime(source, (stamp, stamp))
+    path.unlink()
+    with pytest.warns(UserWarning, match="Using the saved copy"):
+        opened = load_project(project, trust=True)
+    replayed = CAUTIONS.findall(path.read_text())
+    assert replayed[0].startswith("Using the saved copy: the source file has changed since import (data.csv")
+    assert replayed[1:] == original  # and the out-of-date cautions as before
+    again = tmp_path / "again.md"
+    opened.run(ExportReport("fit", path=str(again)))
+    assert CAUTIONS.findall(again.read_text()) == replayed
+    assert "report.caution('Using the saved copy" in opened.script()
+    again.unlink()
+    path.unlink()
+    runpy.run_path(str(export_script(opened, tmp_path / "exported")))  # reads its own copies of the inputs
+    assert CAUTIONS.findall(again.read_text()) == replayed
+
+
+def test_no_saved_copy_caution_when_the_source_is_unchanged(stale_session, tmp_path):
+    from pymetrix.commands import load_project, save_project
+
+    path = tmp_path / "report.md"
+    stale_session.run(ExportReport("fit", path=str(path)))
+    project = save_project(stale_session, tmp_path / "work")
+    opened = load_project(project, trust=True)
+    assert not any("saved copy" in c for c in CAUTIONS.findall(path.read_text()))
+    assert opened.source_cautions(["fit"]) == []
+
+
+CAUTIONS = re.compile(r"^Caution: (.*)$", re.MULTILINE)

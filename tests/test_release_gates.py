@@ -319,8 +319,8 @@ def test_gate1_every_path_reports_the_results_out_of_date(gate1):
     assert set(gate1["stale"]) == {"fit", "fc", "rnd", "fan"}
     assert set(gate1["c stale"]) == set(gate1["stale"])
     expected = sorted(f"{name} is out of date: {why}" for name, why in gate1["stale"].items() if name in ("fit", "rnd", "fan"))
-    for path in ["a", *PATHS1]:
-        assert sorted(gate1[f"{path} reports"]["cautions"]) == expected, path
+    for path in ["a", *PATHS1]:  # with the workbook changed, the saved-copy caution too (checked below)
+        assert sorted(c for c in gate1[f"{path} reports"]["cautions"] if not c.startswith("Using the saved copy")) == expected, path
     assert gate1["script"].count("report.caution(") == 2 * len(expected)  # Markdown and Excel
 
 
@@ -328,7 +328,7 @@ def test_gate1_reports_agree_and_hold_the_results(gate1):
     """The Markdown report is the same text whichever path wrote it; its tables and the Excel report's are the result
     objects' values; the Excel report's text cells are text, its numbers numbers, and nothing is a formula."""
     base = gate1["a reports"]
-    for path in ["b1", "b2", "c", "c deleted", "c changed"]:
+    for path in ["b1", "b2", "c", "c deleted"]:  # "c changed" adds a caution: see the next tests
         assert gate1[f"{path} reports"]["md"] == base["md"], path
         assert gate1[f"{path} reports"]["xlsx"] == base["xlsx"], path
     a = gate1["a"]
@@ -370,7 +370,19 @@ def test_gate1_reopened_with_a_changed_workbook_says_so(gate1):
     assert any(notice in w for w in gate1["c changed warnings"]), gate1["c changed warnings"]
     assert any(notice in c for c in gate1["c changed history"])
     said = gate1["c changed reports"]["cautions"]
-    assert sorted(c for c in said if notice not in c) == sorted(gate1["a reports"]["cautions"])
+    assert said[0].startswith(f"{notice} (macro.xlsx") and said[1:] == gate1["a reports"]["cautions"]
+
+
+def test_gate1_report_reopened_with_a_changed_workbook_has_the_same_numbers_and_the_caution(gate1):
+    """The report the reopened project writes again is the original with the saved-copy caution first in its cautions
+    block: the same numbers, tables and other cautions, in Markdown and in Excel."""
+    base, changed = gate1["a reports"], gate1["c changed reports"]
+    notice = changed["cautions"][0]
+    first = f"Caution: {base['cautions'][0]}"
+    assert changed["md"] == base["md"].replace(first, f"Caution: {notice}\n\n{first}", 1)
+    caution_cell = ("Contents", f"Caution: {notice}", "s")
+    assert caution_cell in changed["xlsx"]
+    assert [c for c in changed["xlsx"] if c != caution_cell] == base["xlsx"]
 
 
 def test_gate1_make_round_dialog_gives_the_same_round(gate1):
@@ -478,13 +490,13 @@ def gate2_steps(book: Path, report: Path) -> list:
     return [ImportVintages(path, sheet="monthly", name="vm", when=G2_AS_OF, dataset="m_asof"),
             ImportVintages(path, sheet="quarterly", name="vq", when=G2_AS_OF, dataset="q_asof"),
             FitBridge("gdp ~ ip", low="q_asof", high="m_asof", name="bridge"),
-            CombineNowcasts("bridge", low="q_asof", high="m_asof", name="nc"),
+            CombineNowcasts("bridge", low="q_asof", high="m_asof", name="nowcast"),
             RunCode("q_latest = vq.latest()\nm_latest = vm.latest()"),
             *[BacktestNowcasts("bridge", "gdp", G2_TARGET, G2_TARGET, low="q_latest", high="m_latest", before=0, after=32, step=32,
                                benchmark="none", vintages="vm, vq", outturn=outturn, name=f"bt_{outturn}")
               for outturn in ("first", "latest")],
             RunCode("b_first = bt_first.as_backtest()\nb_latest = bt_latest.as_backtest()"),
-            ExportReport("nc, bridge, bt_first, bt_latest", path=str(report), title="Nowcast", date=G2_DATE)]
+            ExportReport("nowcast, bridge, bt_first, bt_latest", path=str(report), title="Nowcast", date=G2_DATE)]
 
 
 def _vintage_request(request) -> dict:
@@ -517,8 +529,8 @@ def gate2_summary(objects) -> dict:
                      "sample": list(prov.sample), "dropped": int(prov.dropped), "dropped_rows": json.loads(json.dumps(prov.dropped_rows)),
                      "data_vintages": {k: str(getattr(v, "released", None)) for k, v in prov.data_vintages.items()},
                      "vintage_request": _vintage_request(prov.vintage_request), "fingerprint": prov.data_fingerprint}
-    nc = objects["nc"]
-    out["nc"] = {"periods": [str(p) for p in nc.index], "values": _floats(nc)}
+    nc = objects["nowcast"]
+    out["nowcast"] = {"periods": [str(p) for p in nc.index], "values": _floats(nc)}
     for name in ("bt_first", "bt_latest"):
         bt = objects[name]
         rows = bt.nowcasts
@@ -586,12 +598,16 @@ def gate2(tmp_path_factory):
 
 
 PATHS2 = ["b1", "b2", "c", "c deleted", "c changed"]
+G2_SAVED_COPY = "Using the saved copy: the source file has changed since import (vintages.xlsx); import it again to use the new data"
 
 
 @pytest.mark.parametrize("path", PATHS2)
 def test_gate2_paths_agree_on_vintages_sample_nowcast_and_outturns(gate2, path):
     _agree(gate2["a"], gate2[path], path)
-    assert gate2[f"{path} report"] == gate2["a report"], path
+    report = gate2["a report"]
+    if path == "c changed":  # the same report, with the saved-copy caution at the top
+        report = report.replace(f"*{G2_DATE}*\n", f"*{G2_DATE}*\n\nCaution: {G2_SAVED_COPY}\n", 1)
+    assert gate2[f"{path} report"] == report, path
 
 
 def test_gate2_uses_only_what_was_published_by_the_day(gate2):
@@ -613,9 +629,10 @@ def test_gate2_uses_only_what_was_published_by_the_day(gate2):
     assert a["bridge"]["dropped_rows"]["rows"] == [["2024Q2", "missing"], ["2024Q3", "missing"], ["2024Q4", "missing"]]
     assert a["bridge"]["vintage_request"]["date"] == G2_AS_OF
     np.testing.assert_allclose(a["bridge"]["params"], hand["params"], rtol=1e-10)
-    assert a["nc"]["periods"] == [G2_TARGET]
-    np.testing.assert_allclose(a["nc"]["values"], [hand["nowcast"]], rtol=1e-10)
+    assert a["nowcast"]["periods"] == [G2_TARGET]
+    np.testing.assert_allclose(a["nowcast"]["values"], [hand["nowcast"]], rtol=1e-10)
     assert f"Data as published on {G2_AS_OF}: historical vintage from vintages.xlsx" in gate2["a report"]
+    assert "nowcast = pymetrix.nowcast.combine(" in gate2["script"]  # the result named nowcast does not hide pymetrix's
 
 
 def test_gate2_the_backtest_on_the_day_is_the_nowcast(gate2):
@@ -662,9 +679,9 @@ def test_gate2_reopened_with_the_file_deleted_or_changed(gate2):
     file has changed since, each import step says so, as a data load does."""
     assert not gate2["c warnings"], gate2["c warnings"]
     assert not any("saved copy" in w for w in gate2["c deleted warnings"]), gate2["c deleted warnings"]
-    notice = "Using the saved copy: the source file has changed since import (vintages.xlsx)"
-    assert len([w for w in gate2["c changed warnings"] if notice in w]) == 2, gate2["c changed warnings"]  # monthly and quarterly
-    assert len([c for c in gate2["c changed history"] if notice in c]) == 2
+    assert len([w for w in gate2["c changed warnings"] if G2_SAVED_COPY in w]) == 2, gate2["c changed warnings"]  # both sheets
+    assert len([c for c in gate2["c changed history"] if G2_SAVED_COPY in c]) == 2
+    assert "Caution:" not in gate2["a report"]  # said only when the file has changed
 
 
 def test_gate2_import_dialog_gives_the_as_of_data(gate2):
