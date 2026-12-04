@@ -117,8 +117,8 @@ PyPI, released when it changes, by the same `release` workflow:
 1. Set its version in `packages/<plugin>/src/<module>/_version.py`. If it needs a newer pymetrix, raise the floor in
    its `pyproject.toml`; that pymetrix must be on PyPI first. **Since extension API 1.13** (pymetrix 0.1.0a24), the
    assistant, EViews, heterogeneous-agent, lab-book, PSETS and R plugins import names that only 1.13 has
-   (`PluginInfo.api="1.13"`): their next releases need `pymetrix>=0.1.0a24`, raised once 0.1.0a24 is on PyPI (not
-   before: an editable install of this checkout, still at the older version, would then not resolve).
+   (`PluginInfo.api="1.13"`), so their floors are `pymetrix>=0.1.0a24` (raised once 0.1.0a24 was on PyPI), as is the
+   guide's, for the How do I walkthroughs.
 2. Commit, wait for CI, and tag the commit `<plugin>-v<version>` (`pymetrix-seasonal-v0.1.0`, say), as in step 5.
 3. Actions → release → Run workflow, on that tag, with the plugin chosen as the package. It checks that the tag and
    the version agree, builds the plugin, publishes it to TestPyPI, installs it from there with pymetrix from PyPI and

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Plugins
+
+- **Floors raised to pymetrix 0.1.0a24** for the plugins that use extension API 1.13 (assistant, EViews,
+  heterogeneous-agent, lab book, PSETS, R) and for the guide, whose How do I walkthroughs need it. New versions to
+  release: pymetrix-assistant 0.1.0a2, pymetrix-eviews 0.1.0a3, pymetrix-labbook 0.1.0a2 and pymetrix-guide 0.1.0a2
+  (with the walkthroughs).
+
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 
 The main additions, each detailed in its section below:
