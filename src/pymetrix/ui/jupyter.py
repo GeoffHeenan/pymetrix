@@ -191,7 +191,11 @@ def form(command_cls: type[Command], session: Session) -> Any:
         out.clear_output()
         with out:
             try:
-                cmd = command_cls(**values())
+                from ..forms import active_values
+
+                current = values()
+                hook = getattr(command_cls, "inactive_fields", None)
+                cmd = command_cls(**active_values(specs, current, hook(current, session) if hook else ()))  # hidden: defaults
                 result = session.run(cmd)
                 recorded = session.history[-1].code if session.history else cmd.to_code()  # as recorded, from the session
                 code.value = f"<pre>{html.escape(recorded)}</pre>"

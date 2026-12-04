@@ -168,6 +168,32 @@
   guide plugin's case study use the new names. Projects record commands, not labels, so projects saved before
   replay unchanged. Find anything now searches a menu item's other names (`pymetrix.commands.menus.SEARCH_TERMS`)
   as if they were its label. From the menu review of 0.1.0a24.
+- **Advanced settings the API had and five dialogs lacked.** From the dialog options audit of 0.1.0a24; each
+  dialog's code is the API call that gives the same numbers, and steps saved before replay unchanged (the new
+  settings' defaults are the previous behaviour).
+  - **Conditional forecast**: **Block type** (moving or stationary blocks) for the block bootstrap; stationary
+    blocks of random length change the intervals. Conditions on the shocks alone (Structural scenario) are enough:
+    Conditions may be left empty.
+  - **Forecast from an estimated equation or VAR**: the Advanced settings shown follow the model chosen and change
+    as it changes: a least-squares VAR shows Coverage only, a Bayesian VAR Draws and Seed too, a single equation
+    also Uncertainty, Errors and Coefficients. A setting left for another model is kept in its box but not used.
+  - **VAR**: **Lag decay** (longer lags shrink as 1/lag^decay; 2 as before) for the Minnesota and independent
+    normal-Wishart priors, shown only for those; the hierarchical prior's own setting is now labelled **Estimate the
+    lag decay (hierarchical)**.
+  - **Dynamic factor model (nowcasting)**: **Idiosyncratic dynamics** (AR(1), as before, or white noise),
+    **Maximum EM iterations** (500 as before), **Outlier measure** (interquartile ranges or scaled median absolute
+    deviations, shown when Outliers is above 0) and **Masked periods by series** (e.g. `gip: 2020-03 to 2020-12;
+    pmi: 2020-04`, with the common masked periods). The stationary initial state of each EM step is kept.
+  - **Impulse responses of a solved model**: **Shock correlations** (`ey, ei = 0.4`) and **Other shocks' standard
+    deviations**, orthogonalised by Cholesky in the model's shock order as `LinearSolution.irf` does (the help says
+    so); **Sizes and correlations from** an estimated model (its estimated standard deviations and correlations);
+    and **Also trace**, more shocks in the same run.
+- **Settings that are hidden are not used.** A dialog builds its step from the settings it shows: one hidden by
+  another's choice (Block length once Bootstrap is none), or not taken by the model chosen, counts as its default,
+  in the code, the check before running and the step recorded, while its box keeps what was typed should it show
+  again (`pymetrix.forms.active_values`; a command may name the settings that do not apply to the objects chosen,
+  `inactive_fields`). A setting can now be shown only when several others hold (`show_if` with several pairs).
+  Python code of a call whose argument is a dict keyed by pairs writes the keys as tuples.
 
 ### Documentation
 
@@ -246,6 +272,13 @@
   refused the new values (a log seasonal adjustment built on a component made negative), the command failed and kept
   the data but left a new result in the workspace, or replaced an earlier one. The result and the data are now
   published together, or neither is.
+- **Conditional forecast: switching the bootstrap off, or conditions on the shocks only.** With Bootstrap set back
+  to none after a block length had been typed, the hidden length still failed the check ("choose a Bootstrap kind,
+  or leave the Bootstrap group at its defaults") though the call had no bootstrap; settings of a kind not chosen are
+  now ignored, in the dialog and in the command. A forecast with conditions on the shocks alone, which the API runs,
+  was refused ("give at least one condition"); a condition on the variables, on the shocks, or both, is accepted.
+- **Forecast: Coefficients with a VAR.** The Coefficients box stayed enabled when a VAR was chosen, and changing it
+  failed the check ("FittedVAR forecasts take no coefficients"). It is now hidden for a VAR (see App and dialogs).
 
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 

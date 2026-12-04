@@ -51,7 +51,8 @@ class Widget:
     depends_on: str | None = None
     multiple: bool = False  # "series"/"object": pick several (the value is comma-separated)
     show_if: tuple[str, Any] | None = None  # (field, values): shown only when field has one of values;
-    # values may be a function returning them, e.g. the labels of the IV methods registered now
+    # values may be a function returning them, e.g. the labels of the IV methods registered now; several such pairs,
+    # ((field, values), (field, values)), when all must hold
     group: str = ""  # section heading in the form
     min: float | None = None  # "number" bounds and step
     max: float | None = None
@@ -112,10 +113,7 @@ class FieldSpec:
         return self.kind == "choice" and self.choices is not None and len(self.choices) <= 3
 
     def visible(self, values: dict[str, Any]) -> bool:
-        if self.show_if is None:
-            return True
-        name, allowed = self.show_if
-        return values.get(name) in (allowed() if callable(allowed) else allowed)
+        return all(values.get(name) in (allowed() if callable(allowed) else allowed) for name, allowed in show_conditions(self.show_if))
 
     def bounds(self) -> tuple[float, float, float]:
         is_int = self.type is int
@@ -327,6 +325,32 @@ def is_blank(value: Any) -> bool:
     if isinstance(value, (tuple, list, set, dict)):
         return not value
     return False
+
+
+def show_conditions(show_if: Any) -> tuple[tuple[str, Any], ...]:
+    """A ``show_if`` as its (field, values) pairs: none, one, or several that must all hold."""
+    if show_if is None:
+        return ()
+    return tuple(show_if) if isinstance(show_if[0], tuple) else (show_if,)
+
+
+def active_values(specs: list[FieldSpec], values: dict[str, Any], inactive: Any = ()) -> dict[str, Any]:
+    """The form's values as the step takes them: a field the form hides (its ``show_if`` does not hold) or that does
+    not apply (``inactive``: e.g. a setting the chosen model does not take) at its default, so a value typed before
+    it was hidden is neither validated nor emitted; the editor keeps it, should the field show again. Hiding one field
+    can hide others that depend on it, so this repeats until nothing changes. Fields without a default are kept."""
+    out = dict(values)
+    for _ in range(len(specs) + 1):
+        changed = False
+        for spec in specs:
+            if spec.required or spec.name not in out:
+                continue
+            if (spec.name in inactive or not spec.visible(out)) and out[spec.name] != spec.default:
+                out[spec.name] = spec.default
+                changed = True
+        if not changed:
+            break
+    return out
 
 
 def missing_fields(specs: list[FieldSpec], values: dict[str, Any]) -> list[FieldSpec]:

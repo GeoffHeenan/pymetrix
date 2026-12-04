@@ -100,8 +100,10 @@ def check_form(cls: type, *, help_required: bool = True) -> None:
         missing = [s.name for s in specs if not s.help and s.kind != "options"]
         assert not missing, f"{cls.__name__}: give these settings one line of help (Widget(help=...)): {missing}"
     for s in specs:
-        if s.show_if is not None:
-            assert s.show_if[0] in shown, f"{cls.__name__}.{s.name}: show_if names {s.show_if[0]!r}, which is not a setting"
+        from .forms import show_conditions
+
+        for field, _ in show_conditions(s.show_if):
+            assert field in shown, f"{cls.__name__}.{s.name}: show_if names {field!r}, which is not a setting"
         if s.kind == "number" and s.default is not None:
             low, high, _ = s.bounds()
             assert low <= s.default <= high, f"{cls.__name__}.{s.name}: default {s.default} is outside min/max"

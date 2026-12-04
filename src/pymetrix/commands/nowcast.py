@@ -52,6 +52,36 @@ def _mask_errors(text: str) -> list[str]:
     return []
 
 
+def _series_mask(text: str) -> dict[str, Any]:
+    """Masked periods by series as typed, "gip: 2020-03 to 2020-12, 2021-01; pmi: 2020-04", as {series: mask}."""
+    out: dict[str, Any] = {}
+    for part in (p.strip() for p in (text or "").split(";") if p.strip()):
+        series, _, periods = (p.strip() for p in part.partition(":"))
+        mask = _mask(periods.replace(",", ";"))
+        if series and mask:
+            out[series] = mask
+    return out
+
+
+def _series_mask_errors(text: str, names: list[str]) -> list[str]:
+    from ..errors import SpecificationError
+    from ..nowcast_masks import normalise_mask
+
+    errors = []
+    for part in (p.strip() for p in (text or "").split(";") if p.strip()):
+        series, colon, periods = (p.strip() for p in part.partition(":"))
+        if not colon or not series or not periods:
+            errors.append(f"masked periods by series: write series: periods, e.g. gip: 2020-03 to 2020-12; not {part!r}")
+        elif names and series not in names:
+            errors.append(f"masked periods by series: {series} is not one of the model's series")
+        else:
+            try:
+                normalise_mask(_mask(periods.replace(",", ";")))
+            except SpecificationError as exc:
+                errors.append(f"masked periods by series: {series}: {exc}")
+    return errors
+
+
 def _block_errors(text: str, names: list[str]) -> list[str]:
     errors = []
     for part in (p.strip() for p in text.split(";")):
@@ -146,8 +176,14 @@ class FitDynamicFactor(Command):
 
     Masked periods (under Advanced) are set to missing for estimation, for every series: ranges and single periods
     separated by semicolons, e.g. 2020-03 to 2021-06 for the pandemic (a quarter is masked when any of its months is).
-    Outliers sets values more than that many interquartile ranges from each series' median to missing too (0: none);
-    the model's window lists what was masked.
+    Masked periods by series masks periods of the series named only, e.g. gip: 2020-03 to 2020-12; pmi: 2020-04
+    (each series' ranges separated by commas). Outliers sets values more than that many interquartile ranges (or,
+    with Outlier measure, scaled median absolute deviations) from each series' median to missing too (0: none); the
+    model's window lists what was masked.
+
+    Idiosyncratic dynamics: each series' own error (the part the factors do not explain) follows an AR(1), as Banbura
+    and Modugno, or is white noise. EM stops at Maximum EM iterations if it has not converged by then (the model's
+    window says whether it converged).
     """
 
     topics: ClassVar[tuple[str, ...]] = ("midas", "state-space")
@@ -167,6 +203,29 @@ class FitDynamicFactor(Command):
                                                             "ranges and periods separated by semicolons; empty = none")] = ""
     outliers: Annotated[float, Widget("number", advanced=True, min=0, help="values more than this many interquartile ranges from "
                                                                           "each series' median set to missing (e.g. 10); 0 = none")] = 0.0
+    idiosyncratic: Annotated[Literal["ar1", "white_noise"], Widget("choice", advanced=True,
+                                                                   help="each series' own error: an AR(1) (the usual) or white noise")] = "ar1"
+    max_iter: Annotated[int, Widget("number", advanced=True, min=1, max=100_000, step=100,
+                                    help="EM stops after this many iterations if it has not converged")] = 500
+    outlier_method: Annotated[Literal["iqr", "mad"], Widget("choice", advanced=True,
+                                                            help="with Outliers above 0: the distance from the median in "
+                                                                 "interquartile ranges or in scaled median absolute deviations")] = "iqr"
+    series_mask: Annotated[str, Widget("text", advanced=True, help="periods set to missing for some series only, e.g. "
+                                                                   "gip: 2020-03 to 2020-12, 2021-01; pmi: 2020-04; empty = none")] = ""
+
+    @classmethod
+    def inactive_fields(cls, values: dict[str, Any], session: Session) -> set[str]:
+        """Outlier measure applies only with Outliers above 0."""
+        return set() if values.get("outliers") else {"outlier_method"}
+
+    def _full_mask(self) -> Any:
+        """Masked periods for every series, and those by series: {"*": ranges, series: ranges} with any by series."""
+        from ..nowcast_masks import ALL
+
+        common, per = _mask(self.mask), _series_mask(self.series_mask)
+        if not per:
+            return common
+        return ({ALL: common} if common else {}) | per
 
     def _spec(self) -> Any:
         from ..nowcast import DynamicFactor
@@ -178,10 +237,16 @@ class FitDynamicFactor(Command):
         more: dict[str, Any] = {}
         if self.full_sample:
             more["full_sample"] = True
-        if _mask(self.mask):
-            more["mask"] = _mask(self.mask)
+        if self._full_mask():
+            more["mask"] = self._full_mask()
         if self.outliers:
             more["outliers"] = float(self.outliers)
+            if self.outlier_method != "iqr":
+                more["outlier_method"] = self.outlier_method
+        if self.idiosyncratic != "ar1":
+            more["idiosyncratic_ar1"] = False
+        if self.max_iter != 500:
+            more["max_iter"] = int(self.max_iter)
         return DynamicFactor(tuple(_names(self.monthly)), tuple(_names(self.quarterly)), factors, self.factor_order, **more)
 
     def validate(self, session: Session) -> list[str]:
@@ -189,9 +254,11 @@ class FitDynamicFactor(Command):
         if _names(self.quarterly) and not self.low:
             errors.append("choose the quarterly data for the quarterly series")
         errors += [] if _names(self.monthly) else ["give the monthly series"]
-        errors += _mask_errors(self.mask)
+        errors += _mask_errors(self.mask) + _series_mask_errors(self.series_mask, [*_names(self.monthly), *_names(self.quarterly)])
         if self.outliers < 0:
             errors.append("outliers is 0 (none) or a number of interquartile ranges, e.g. 10")
+        if self.max_iter < 1:
+            errors.append("Maximum EM iterations is 1 or more")
         return errors + _block_errors(self.blocks, [*_names(self.monthly), *_names(self.quarterly)])
 
     def to_call(self) -> Any:

@@ -455,7 +455,7 @@ def python_code(obj: Any, top: bool = False) -> str:
     if isinstance(obj, (set, frozenset)):
         return f"{{{', '.join(python_code(v) for v in sorted(obj, key=repr))}}}" if obj else "set()"
     if isinstance(obj, Mapping):
-        return f"{{{', '.join(f'{python_code(k)}: {python_code(v, top)}' for k, v in obj.items())}}}"  # an argument's dict holds arguments
+        return f"{{{', '.join(f'{python_code(k, True)}: {python_code(v, top)}' for k, v in obj.items())}}}"  # an argument's dict holds arguments; a key is never a list
     if isinstance(obj, float) and not math.isfinite(obj):
         return f"float({str(obj)!r})"
     return repr(obj)

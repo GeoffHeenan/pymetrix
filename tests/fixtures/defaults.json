@@ -299,10 +299,11 @@
  "command pymetrix:conditional_forecast (schema 1)": {
   "bias_correct": false,
   "block_length": 0,
+  "block_type": "moving",
   "bootstrap_design": "recursive",
   "bootstrap_draws": 500,
   "bootstrap_kind": "none",
-  "conditions": "<required>",
+  "conditions": "",
   "coverage": 0.95,
   "data": "data",
   "draws": null,
@@ -814,12 +815,16 @@
   "factors": 1,
   "full_sample": false,
   "high": "data",
+  "idiosyncratic": "ar1",
   "low": "",
   "mask": "",
+  "max_iter": 500,
   "monthly": "<required>",
   "name": "dfm",
+  "outlier_method": "iqr",
   "outliers": 0.0,
-  "quarterly": ""
+  "quarterly": "",
+  "series_mask": ""
  },
  "command pymetrix:fit_each (schema 1)": {
   "cov": "classic",
@@ -1328,6 +1333,7 @@
   "block_exogenous": "",
   "cross_tightness": 0.5,
   "data": "data",
+  "decay": 2.0,
   "draws": 5000,
   "end": "",
   "exog": "",
@@ -1768,9 +1774,13 @@
   "var": ""
  },
  "command pymetrix:model_impulse_responses (schema 1)": {
+  "also": "",
+  "correlations": "",
+  "estimates": "",
   "name": "irf",
   "periods": 20,
   "shock": "<required>",
+  "shock_sds": "",
   "size": 1.0,
   "solution": "<required>"
  },

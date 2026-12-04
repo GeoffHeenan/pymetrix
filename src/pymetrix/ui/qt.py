@@ -1117,6 +1117,23 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     def values() -> dict[str, Any]:
         return {**carried, **{k: e.get() for k, e in editors.items()}}
 
+    def inactive(current: dict[str, Any]) -> set[str]:
+        """Fields that do not apply to the objects chosen (``Command.inactive_fields``): hidden, as show_if hides."""
+        hook = getattr(command_cls, "inactive_fields", None)
+        if hook is None:
+            return set()
+        try:
+            return set(hook(current, session))
+        except Exception:  # noqa: BLE001 - a field not filled in yet: every field applies
+            return set()
+
+    def step_values() -> dict[str, Any]:
+        """The values the step is built from: hidden and inactive fields at their defaults (``forms.active_values``)."""
+        from ..forms import active_values
+
+        current = values()
+        return active_values(specs, current, inactive(current))
+
     def refresh() -> None:
         nonlocal busy
         if busy:
@@ -1143,7 +1160,8 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
             for spec in specs:
                 if spec.kind == "period":
                     editors[spec.name].widget.set_periods(periods, bounds)
-            shown.update({spec.name: spec.visible(current) for spec in specs})
+            off = inactive(current)
+            shown.update({spec.name: spec.visible(current) and spec.name not in off for spec in specs})
             for spec in specs:
                 if not spec.advanced:
                     form, row = rows[spec.name]
@@ -1288,7 +1306,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     needed.setStyleSheet(theme.muted_css())
     needed.setVisible(False)
     root.addWidget(needed)
-    _code_panel(dialog, root, Qt, command_cls, values, after_refresh, session)  # the Python the step records: for experts, folded
+    _code_panel(dialog, root, Qt, command_cls, step_values, after_refresh, session)  # the Python the step records: for experts, folded
     root.addWidget(buttons)
     ok_button.append(buttons.button(std.Ok))
     gate = OkGate(ok_button[0], needed)
@@ -1325,7 +1343,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
 
         if dialog.running or _BUSY["running"]:  # OK pressed again, or another step is still running
             return
-        current = values()
+        current = step_values()
         missing, fields = missing_now(current)
         bad = advanced.update_header()[1] if advanced is not None else 0  # an advanced setting that is not valid
         if missing or gate.held() or bad:  # never run (or record) a step whose call cannot be built: say why, here
