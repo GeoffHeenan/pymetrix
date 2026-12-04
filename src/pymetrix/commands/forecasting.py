@@ -90,7 +90,8 @@ class AdjustRound(Command):
     """Judgement: change a round's path of one variable in some periods, with the reason.
 
     Write the changes as period=value, separated by commas (2026Q4=-0.3, 2027Q1=-0.1). Add adds them to the path;
-    Set replaces it. Every change is logged with the path before it.
+    Set replaces it. Every change is logged with the path before it. Judgement recentres the fan chart on the
+    adjusted path. Its width still comes from the model's forecast standard errors.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS

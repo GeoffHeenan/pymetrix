@@ -47,7 +47,7 @@ def test_every_page_is_a_walkthrough_or_a_skip_with_its_reason(tmp_path):
 def test_each_command_is_placed_at_the_step_of_the_page_that_names_it():
     assert steps.placement("estimate-and-test-an-equation") == [0, 1, 3, 4, 5]
     assert steps.placement("cointegration-in-a-short-sample") == [0, 1, 2, 2, 3, 4, 5]
-    assert steps.placement("run-a-forecast-round") == [0, 0, 0, 1, 1, 2, 3, 4, 4, 5, 5, 6, 7]
+    assert steps.placement("run-a-forecast-round") == [0, 0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6, 7]
     for stem in steps.STEPS:
         where = steps.placement(stem)
         assert where == sorted(where) and len(where) == len(steps.STEPS[stem]), stem

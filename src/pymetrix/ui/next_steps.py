@@ -120,6 +120,9 @@ NEXT_PAGES: dict[str, tuple[str, ...]] = {
     "FittedDynamicFactor": ("nowcast-gdp",),
     "IndicatorSaturation": ("estimate-the-effect-of-a-policy-change",),
     "FittedTransferFunction": ("estimate-the-effect-of-a-policy-change",),
+    "DiD": ("estimate-a-policy-effect-with-treated-and-comparison-groups",),
+    "EventStudy": ("estimate-a-policy-effect-with-treated-and-comparison-groups",),
+    "StaggeredDiD": ("estimate-a-policy-effect-with-treated-and-comparison-groups",),
 }
 
 

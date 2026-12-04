@@ -10,7 +10,7 @@ This page is the plan: the pages, the template they follow, how readers reach th
 
 ## The pages
 
-All twenty-two are written:
+All twenty-three are written:
 
 - [Estimate an equation and test its residuals](../../src/pymetrix/howto/estimate-and-test-an-equation.md)
 - [Load data with Browse series (FRED, IMF, ECB, Eurostat, World Bank)](../../src/pymetrix/howto/load-data-with-browse-series.md)
@@ -34,6 +34,7 @@ All twenty-two are written:
 - [Evaluate early-warning signals of crises](../../src/pymetrix/howto/evaluate-early-warning-signals.md)
 - [Assess debt sustainability](../../src/pymetrix/howto/assess-debt-sustainability.md) (the `pymetrix-fiscal` plugin)
 - [Build a QPM forecast for a small open economy](../../src/pymetrix/howto/build-a-qpm-forecast.md)
+- [Estimate a policy effect with treated and comparison groups](../../src/pymetrix/howto/estimate-a-policy-effect-with-treated-and-comparison-groups.md)
 
 The list, by priority: the tasks most readers meet first, then those of one audience. Audiences: **new** (new to
 pymetrix and to econometrics software), **EViews** (experienced EViews users), **IRIS/Dynare** (MATLAB users of
@@ -63,9 +64,16 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 20 | Evaluate early-warning signals of crises | financial stability analysts, forecasters | Forecast → Evaluate early-warning signals… | written |
 | 21 | Assess debt sustainability (the `pymetrix-fiscal` plugin) | fiscal and debt analysts | Fiscal → Debt profile… | written |
 | 22 | Build a QPM forecast for a small open economy | forecasters, IRIS/Dynare | Model → Template model… | written |
+| 23 | Estimate a policy effect with treated and comparison groups | policy analysts, applied economists | Estimate → Treatment effects → Difference-in-differences… | written |
 
 Notes on the list:
 
+- **A policy effect from a panel (23) is added** for policy analysts and applied economists, after an independent
+  review found that the only policy page (17) models one series with no comparison group. It joins the panel's
+  entity and time columns, the adoption date and cohorts, difference-in-differences, the event study and the
+  staggered estimators, with the comparison group each supports, parallel trends, standard errors clustered by
+  unit, and the sample checked in the report. Its staggered example is made on the page from the example panel,
+  so the true effects are known.
 - **Early-warning signals (20) are added** for financial stability and macroprudential analysts: which indicators
   would have warned of crises in time, at what cost in false alarms. The page joins the pre-crisis windows, the AUROC
   with DeLong and country-bootstrap intervals, the threshold a policymaker's loss picks and the noise-to-signal one,
