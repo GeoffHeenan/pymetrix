@@ -92,6 +92,11 @@ def _wide(data: Dataset, outcome: str, treatment: str, drop_treated_at_start: bo
     if (np.diff(Dv, axis=1) < 0).any():
         raise SpecificationError(f"{treatment} must stay 1 once a unit is treated (staggered adoption)")
     periods = list(Y.columns)
+    missing = _missing_periods(Y.columns)
+    if missing:  # event times are counted in periods: a period missing for every unit would close the gap up
+        listed = ", ".join(map(str, missing[:5])) + (" ..." if len(missing) > 5 else "")
+        raise SpecificationError(f"the panel must be balanced over consecutive periods: {listed} "
+                                 f"{'is' if len(missing) == 1 else 'are'} missing for every unit")
     first = np.where(Dv.any(axis=1), Dv.argmax(axis=1), np.inf)
     at_start = first == 0
     left_out = 0
@@ -104,6 +109,19 @@ def _wide(data: Dataset, outcome: str, treatment: str, drop_treated_at_start: bo
         Y, first = Y[~at_start], first[~at_start]
         frame = frame[frame.index.get_level_values(unit).isin(Y.index)]
     return Y, pd.Series(first, index=Y.index), periods, unit, time, frame, left_out
+
+
+def _missing_periods(columns: pd.Index) -> list[Any]:
+    """The periods between the first and the last that are not among ``columns`` (periods or dates with a
+    frequency); none for a time axis of plain numbers or labels, whose spacing is not known."""
+    values = pd.Index(columns)
+    if isinstance(values, pd.PeriodIndex) and len(values):
+        full = pd.period_range(values.min(), values.max(), freq=values.freq)
+    elif isinstance(values, pd.DatetimeIndex) and len(values) > 2 and (freq := values.freq or pd.infer_freq(values[:3])):
+        full = pd.date_range(values.min(), values.max(), freq=freq)
+    else:
+        return []
+    return list(full.difference(values))
 
 
 def _logit(X: np.ndarray, d: np.ndarray) -> np.ndarray:

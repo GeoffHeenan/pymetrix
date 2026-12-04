@@ -131,3 +131,35 @@ def test_a_residual_correlogram_refuses_a_gap():
     gappy = Equation("y ~ x").fit(Dataset.from_frame(frame.drop(periods[30])))
     with pytest.raises(DataError, match="residuals has 1 missing period"):
         gappy.correlogram(lags=4)
+
+
+# Staggered DiD counted event time by position among the periods present: with April missing for every unit, May
+# was event month +1 instead of +2. A period missing for every unit is now refused, as an unbalanced panel is.
+def _adoptions():
+    months = pd.period_range("2020-01", periods=8, freq="M")
+    rows = []
+    for i in range(6):
+        adopt = 2 if i < 2 else (4 if i < 4 else 99)  # March, May, or never
+        for t, m in enumerate(months):
+            d = int(t >= adopt)
+            rows.append((f"u{i}", m, i * 0.1 + t * 0.05 + d * (1 + (t - adopt)), d))
+    return pd.DataFrame(rows, columns=["id", "month", "y", "d"])
+
+
+@pytest.mark.parametrize("estimator", ["staggered_did", "bacon_decomposition"])
+def test_staggered_did_refuses_a_period_missing_for_every_unit(estimator):
+    import warnings
+
+    import pymetrix.staggered as st
+    from pymetrix import Dataset
+    from pymetrix.errors import SpecificationError
+
+    frame = _adoptions()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        full = getattr(st, estimator)(Dataset.from_frame(frame, entity="id", time="month", freq="M"), "y", "d")
+    if estimator == "staggered_did":
+        assert full.event.loc[2, "estimate"] == pytest.approx(3.0)  # two months after adoption
+    gappy = Dataset.from_frame(frame[frame.month != pd.Period("2020-04", "M")], entity="id", time="month", freq="M")
+    with pytest.raises(SpecificationError, match="2020-04 is missing for every unit"):
+        getattr(st, estimator)(gappy, "y", "d")

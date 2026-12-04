@@ -9,6 +9,13 @@
   from the wrong period (a year-on-year 56.25% where the change from a year before was 25%). A period missing, or
   present but blank, now blanks the changes that need a link across it, period on period and year on year; the
   annual-overlap method, linked through the year before's prices, gives the same values as before.
+- **Staggered DiD and the Bacon decomposition refuse a period missing for every unit.** Event time was counted by
+  position among the periods present: with April missing for every unit, May was event month +1 instead of +2.
+  Such a panel is now refused, naming the period, as an unbalanced one is.
+- **The fiscal stance after a missing year** (`pymetrix-fiscal`). The change in the structural primary balance was
+  taken on the row before: with a year missing, the next year's stance was a two-year change; it is now blank. A
+  debt history with a year missing is refused (the debt identity runs year to year), a profile's growth, inflation
+  and effective interest rate are on the year before, and an exchange-rate projection must be for consecutive years.
 - **Policy rules across a calendar gap.** The inertial, first-difference and custom rules took last period's rate,
   and the year-ago slack, from the rows before: with a quarter missing, 2024Q3's inertial prescription used
   2024Q1's rate (1.45% instead of none; 3.15% with 2024Q2's 3%). A prescription that needs a missing period is now
