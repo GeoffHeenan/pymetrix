@@ -169,6 +169,24 @@ def steps_for(obj: Any) -> list[tuple[str, type, str, str]]:
     return []
 
 
+def source_steps(session: Any, name: str) -> list[tuple[str, str, Any]]:
+    """Steps that go back to what a result was made from, as (label, what, value): for a data check, "Open source
+    dataset" (``"open"``, the dataset's name) and "Run checks again" (``"rerun"``, the step's command, to run as it was,
+    on the dataset as it is now). Empty for other results, or when the step that made it is not in the history."""
+    obj = session.objects.get(name)
+    if type(obj).__name__ != "Validation":
+        return []
+    record = next((r for r in reversed(session.history) if r.ok and name in r.outputs), None)
+    data = getattr(getattr(record, "command", None), "data", None)
+    if record is None or not isinstance(data, str) or not data:
+        return []
+    steps: list[tuple[str, str, Any]] = []
+    if data in session.objects:
+        steps.append(("Open source dataset", "open", data))
+        steps.append(("Run checks again", "rerun", record.command))
+    return steps
+
+
 def prefilled(cls: type, **values: Any) -> Any:
     """The dialog's command with ``values`` filled in and its other required fields empty, to finish in the dialog;
     None if it cannot be made that way."""
@@ -181,6 +199,8 @@ def prefilled(cls: type, **values: Any) -> Any:
         elif f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING:
             filled[f.name] = ""  # a required field: left for the dialog
     try:
-        return cls(**filled)
+        command = cls(**filled)
     except Exception:  # noqa: BLE001 - a command that will not take empty fields: the dialog opens unfilled
         return None
+    object.__setattr__(command, "_prefilled", frozenset(values))  # the dialog may suggest the rest (Command.preferred)
+    return command

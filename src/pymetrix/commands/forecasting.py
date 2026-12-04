@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import contextlib
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
@@ -36,6 +38,16 @@ def _cells(text: str) -> dict[str, float]:
     return out
 
 
+def _is_forecast(obj: Any) -> bool:
+    """A forecast a round or a fan chart can be made from: a ``Forecast``, a model ``Solution``, or data with forecast
+    intervals."""
+    kinds = {c.__name__ for c in type(obj).__mro__}
+    if kinds & {"Forecast", "Solution", "ForecastRound"}:
+        return True
+    cols = [str(c) for c in getattr(getattr(obj, "frame", None), "columns", [])]
+    return any(c.endswith("_lower") for c in cols) and any(c.endswith("_upper") for c in cols)
+
+
 @command(menu="Forecast/Make round...")
 @dataclass(frozen=True)
 class MakeRound(Command):
@@ -55,9 +67,61 @@ class MakeRound(Command):
     notes: Annotated[str, Widget("multiline", help="assumptions, story, sign-off")] = ""
     name: str = "forecast_round"
 
+    @staticmethod
+    def preferred(session: Session, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Start on the newest forecast (not the data it was made from): a ``Forecast``, a model solution, or data with
+        forecast intervals (``<v>_lower`` and ``<v>_upper``)."""
+        names = [n for n, o in session.objects.items() if _is_forecast(o)]
+        return {"forecast": names[-1]} if names else {}
+
+    def _periods(self, session: Session) -> tuple[Any, Any] | None:
+        """The forecast's periods with values, and the data's last period before them (as the round records it)."""
+        fc, data = session.objects.get(self.forecast), session.objects.get(self.data)
+        frame = getattr(fc, "frame", None)
+        if frame is None or not len(frame.index):
+            return None
+        keep = _names(self.variables) or [c for c in frame.columns if not str(c).endswith(("_se", "_lower", "_upper", "_sd", "_median"))]
+        have = frame[[c for c in keep if c in frame.columns]].dropna(how="all").index if keep else frame.index
+        last = None
+        if data is not None and getattr(data, "time_axis", None) is not None and len(have):
+            present = [v for v in keep if v in data.names] or ([self.as_name] if self.as_name in data.names else [])
+            if present:
+                observed = data.frame[present].dropna(how="all").index
+                with contextlib.suppress(TypeError):
+                    before = observed[observed < have[0]]
+                    last = before[-1] if len(before) else None
+        return have, last
+
+    def _is_the_data(self, session: Session) -> bool:
+        fc = session.objects.get(self.forecast)
+        return fc is not None and (self.forecast == self.data or fc is session.objects.get(self.data))
+
+    def preview_rows(self, session: Session) -> dict[str, Any] | None:
+        """The round the dialog would make: its periods and the data's last period before them; it cannot be made from
+        the data the forecast used (its history is not a forecast)."""
+        if self.forecast not in session.objects:
+            return None
+        found = self._periods(session)
+        if found is None or not len(found[0]):
+            return {"headings": ["", ""], "rows": [], "marks": [], "summary": f"{self.forecast} has no periods", "ok": False}
+        have, last = found
+        rows = [["periods in the round", f"{have[0]} to {have[-1]} ({len(have)})"],
+                ["data to", str(last) if last is not None else "not known (choose the data the forecast used)"]]
+        if self._is_the_data(session):
+            return {"headings": ["", ""], "rows": rows, "marks": ["error", ""], "ok": False,
+                    "summary": f"{self.forecast} is the data, not a forecast of it: choose the forecast (Estimate > Forecast)."}
+        looks = _is_forecast(session.objects[self.forecast]) or "forecast" in getattr(session.objects[self.forecast], "names", ())
+        summary = f"The round will hold {len(have)} period{'s' if len(have) != 1 else ''}, {have[0]} to {have[-1]}."
+        if not looks:
+            summary += f" {self.forecast} has no forecast record or intervals: check it is a forecast, not data."
+        return {"headings": ["", ""], "rows": rows, "marks": ["" if looks else "warning", ""], "summary": summary, "ok": True}
+
     def validate(self, session: Session) -> list[str]:
         missing = [n for n in (self.forecast, self.data) if n and n not in session.objects]
-        return [f"no object named {n!r}" for n in missing] + ([] if self.round_name.strip() else ["give the round a name"])
+        problems = [f"no object named {n!r}" for n in missing] + ([] if self.round_name.strip() else ["give the round a name"])
+        if not missing and self._is_the_data(session):
+            problems.append(f"{self.forecast} is the data the forecast used, not a forecast: choose the forecast itself")
+        return problems
 
     def to_call(self, session: Session) -> Any:
         from ..calls import make_call
@@ -161,7 +225,7 @@ class MakeFanChart(Command):
     uncertainty_from: Annotated[Literal["backtest", "given", "forecast"],
                                 Widget("choice", help="backtest: its RMSE at each horizon; given: the numbers below; "
                                                       "forecast: the forecast's own standard errors")] = "backtest"
-    backtest: Annotated[str, Widget("object", source="Backtest", show_if=("uncertainty_from", ("backtest",)),
+    backtest: Annotated[str, Widget("object", source="Backtest", show_if=("uncertainty_from", ("backtest",)), required=True,
                                     help="a backtest of the model, run far enough ahead to cover every period of the fan")] = ""
     uncertainty: Annotated[str, Widget("text", show_if=("uncertainty_from", ("given",)),
                                        help="one number for every period, or one per period separated by commas, or period=value, ...")] = ""
@@ -176,6 +240,19 @@ class MakeFanChart(Command):
                      Widget("choice", advanced=True, help="highest-density: the narrowest bands, around the mode (the Bank's); "
                                                           "equal-tailed: between quantiles, the same probability in each tail")] = "highest-density"
     name: str = "fan"
+
+    @staticmethod
+    def preferred(session: Session, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Start on the newest forecast or round, and on its own standard errors when it has them (a backtest only when
+        it has none and there is one to choose)."""
+        names = [n for n, o in session.objects.items() if _is_forecast(o)]
+        out: dict[str, Any] = {"forecast": names[-1]} if names else {}  # (a field the Next menu filled in is kept)
+        chosen = session.objects.get(values.get("forecast") if values.get("forecast") in names else out.get("forecast", ""))
+        paths = getattr(chosen, "paths", None)
+        frame = paths if paths is not None else getattr(chosen, "frame", None)
+        if frame is not None and any(str(c).endswith("_se") for c in frame.columns):
+            out["uncertainty_from"] = "forecast"
+        return out
 
     def validate(self, session: Session) -> list[str]:
         problems = [f"no object named {n!r}" for n in (self.forecast,) if n not in session.objects]

@@ -58,6 +58,7 @@ class Widget:
     step: float | None = None
     advanced: bool = False
     exclude: tuple[str, ...] = ()  # "options": settings the main form sets itself, left out of the sub-form
+    required: bool = False  # needed while shown, although it has a default (an empty one): OK waits for it
     empty: str = ""  # "object": what leaving it empty means (offered as a blank choice), e.g. "the file's own data"
 
 
@@ -277,6 +278,7 @@ def form_spec(cls: type) -> list[FieldSpec]:
         else:
             default, required = None, True
         w = widget or Widget(kind="")
+        required = required or bool(getattr(w, "required", False))
         specs.append(
             FieldSpec(
                 name=f.name,
