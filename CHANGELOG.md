@@ -163,6 +163,10 @@
 
 ### Fixed
 
+- **Reports are written safely too.** `Report.save` (HTML, Excel, Word and Markdown, and Export report in the app)
+  wrote the file in place, so a save that failed part way (a figure that could not be drawn, a full disk) left a
+  broken report where an earlier one had been. The report is now written in full beside it first, and a Markdown
+  report's figures folder is replaced together with it, so a failed save leaves the earlier report as it was.
 - **A failed save leaves the last good copy.** A project resave that failed part way (writing an embedded dataset,
   say) had already replaced the `.pymx`, which then no longer opened; the archive is now written to a temporary file
   beside it, which replaces the project only when complete. Saved results (`.pymxr`) are written the same way.
