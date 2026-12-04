@@ -135,10 +135,10 @@ class DataModel(QtCore.QAbstractTableModel):
         only its rows are shown, where the row heading is the period alone), "2024Q1 · x" otherwise."""
         parts = _parts(self.label(row))
         n = len(self.working.entity_axes)
-        where = " ".join(parts[n:]) or " ".join(parts)
+        place = " ".join(parts[n:]) or " ".join(parts)
         if n and len(parts) > n:
-            where = f"Entity {' '.join(parts[:n])} · {where}"
-        return f"{where} · {self.columns[column]}"
+            place = f"Entity {' '.join(parts[:n])} · {place}"
+        return f"{place} · {self.columns[column]}"
 
     def is_derived(self, column: int) -> bool:
         return self.working.variables[self.columns[column]].recipe is not None
