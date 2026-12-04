@@ -96,7 +96,7 @@ def test_diebold_mariano():
     assert dm.statistic < 0 and dm.p_value < 0.05  # the first forecast is more accurate
     assert diebold_mariano(e2, e1, 1).statistic == pytest.approx(-dm.statistic)
     same = diebold_mariano(e1, e1, 4)
-    assert same.statistic == 0 and same.p_value == 1
+    assert np.isnan(same.statistic) and same.p_value == 1 and "identical" in same.details["note"]
     # horizon h: the long-run variance includes h-1 autocovariances, by the formula
     d = np.abs(e1) - np.abs(e2)
     n, h = len(d), 3
