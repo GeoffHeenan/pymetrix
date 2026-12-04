@@ -77,8 +77,8 @@ def _cov(cov: Any, hac_lags: int | None, data: Dataset, index: pd.Index, panel: 
         return "robust", {}
     if cov == "hac":
         config: dict[str, Any] = {"kernel": "bartlett"}
-        if hac_lags:
-            config["bandwidth"] = hac_lags
+        if hac_lags is not None:  # None: linearmodels' automatic bandwidth; 0 is a choice (no autocovariances)
+            config["bandwidth"] = int(hac_lags)
         return "kernel", config
     if isinstance(cov, Cluster):
         if panel:
