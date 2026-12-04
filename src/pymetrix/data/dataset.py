@@ -322,8 +322,9 @@ class Dataset:
         if not embed and not parquet:
             raise DataError(f"embed=False keeps a reference to a Parquet file or folder in projects; {source} is not one")
         data = read(source, **selection, **kw)
-        if remote:
-            request = {"policy": "as_of", "date": str(vintage)} if vintage not in (None, "latest") else \
+        if remote:  # a connector that resolved a vintage (e.g. one in the address, fred://GDP?vintage=...) states it
+            stated = data.meta.vintage if isinstance(data.meta.vintage, Mapping) and data.meta.vintage.get("policy") == "as_of" else None
+            request = dict(stated) if stated else {"policy": "as_of", "date": str(vintage)} if vintage not in (None, "latest") else \
                 {"policy": "latest", "retrieved": datetime.now().isoformat(timespec="seconds")}
         else:
             path = Path(str(source))
