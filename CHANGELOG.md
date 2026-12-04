@@ -472,6 +472,23 @@
 
 ### Fixed
 
+- **Text written to Excel stays text, never a formula.** A report table holding the label `=3+4` was stored as a
+  formula (cell type `f`), so a recalculating workbook showed 7 in its place. Every Excel file pymetrix writes (report
+  titles, headings, paragraphs, table labels, captions and notes; `Dataset.write("....xlsx")` and File > Export >
+  Data; a result window's table export; a matrix's Export to Excel) now stores its strings as text, quote-prefixed
+  where they start with `=`, `+`, `-` or `@` so editing the cell in Excel keeps it text. Numbers stay numeric cells
+  and the held strings are unchanged. CSV exports write values exactly as held: a spreadsheet that opens a CSV may
+  still read such a cell as a formula. From the outputs QA sweep.
+- **A report's recorded script says the report's cautions.** Exporting a report on an out-of-date fit put "Caution:
+  fit is out of date..." at its top, but the step's generated Python rebuilt the report without it. The step now
+  records the cautions it says (`ExportReport.cautions`, worked out from the session each time it runs: results out
+  of date, frozen or not computed, then what the results say about themselves, such as an optimiser that did not
+  converge), and its code repeats them as `report.caution(...)`, so the script, a reopened project and the direct
+  export write the same cautions, each once. From the outputs QA sweep.
+- **A failed first Markdown save leaves no figures' folder behind.** When the final rename of a new report failed,
+  `report_files/` with its figures was left beside no report. The save now removes the figures' folder it put in
+  place when the report itself cannot be, and puts back an earlier report's figures on an overwrite. From the
+  outputs QA sweep.
 - **An ALFRED vintage in the address is the dataset's vintage.** `Dataset.read("fred://GDP?vintage=2024-08-15")`
   asked FRED for that vintage and stamped it on the series, but the dataset recorded the latest data; with the
   address's 2024-08-15 and `vintage="2024-09-15"`, the series used one date and the dataset advertised the other. The

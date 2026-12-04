@@ -2977,7 +2977,12 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
         def save(_: bool = False, f: Any = frame, name: str = title) -> None:
             path, _ = Qt.QFileDialog.getSaveFileName(tabs, "Export table", f"{name}.csv", "CSV (*.csv);;Excel (*.xlsx)")
             if path:
-                f.to_excel(path) if path.lower().endswith(".xlsx") else f.to_csv(path)
+                if path.lower().endswith(".xlsx"):
+                    from .._excel import write_frame
+
+                    write_frame(f, path)  # its labels written as text, never as formulas
+                else:
+                    f.to_csv(path)
 
         export.clicked.connect(save)
         bar.addWidget(copy)
