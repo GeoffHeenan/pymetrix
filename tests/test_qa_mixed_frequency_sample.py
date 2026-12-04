@@ -179,13 +179,13 @@ def test_active_frame_is_the_trimmed_frame(data):
 
 def test_dynamic_factor_uses_the_active_samples(data):
     _, low, trimmed, high = data
-    monthly_cut = high.with_sample(end="2024-06")
+    monthly_cut = high.with_sample(end="2022-09")
     spec = DynamicFactor(monthly=["gr", "gemp"], quarterly=["gy"], max_iter=20)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         fit = spec.fit(low, monthly_cut)
-        same = spec.fit(trimmed, high.select(span=(None, "2024-06")))
-    assert fit.provenance.sample[1] == "2024-06"
+        same = spec.fit(trimmed, high.select(span=(None, "2022-09")))
+    assert fit.provenance.sample[1] == "2022-09"
     np.testing.assert_allclose(fit.result.params, same.result.params)
     np.testing.assert_allclose(fit.result.llf, same.result.llf)
 
@@ -194,7 +194,7 @@ def test_mixed_frequency_bvar_uses_the_active_samples(data):
     _, low, trimmed, high = data
     spec = MixedFrequencyBVAR(monthly=("gr", "pmi"), quarterly=("gy",), lags=1, draws=20, burn=5, seed=3)
     fit = spec.fit(low.with_sample(start="2010Q1", end=CUT), high)
-    same = spec.fit(trimmed.select(span=("2010Q1", None)), high)
+    same = spec.fit(trimmed.select(span=("2010Q1", None)), high.select(span=(None, "2023-03")))  # months through the quarter after the sample
     np.testing.assert_allclose(fit.draws_B, same.draws_B)
     assert fit.panel.targets.size == same.panel.targets.size
 

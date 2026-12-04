@@ -228,7 +228,8 @@ class FittedQuantileBridge:
 
         return QuantileNowcast(self.variable, frame, skew, source,
                                density_provenance(self, source, None, quantiles=list(self.spec.quantiles),
-                                                  matched="a skewed t at " + ", ".join(f"{q:g}" for q in MATCHED)))
+                                                  matched="a skewed t at " + ", ".join(f"{q:g}" for q in MATCHED),
+                                                  nowcast=next(iter(self.fits.values()))._historical(low, high, through)[2]))
 
     @api("pymetrix:fitted_quantile_bridge.nowcast")
     def nowcast(self, low: Dataset, high: Dataset, through: Any = None) -> pd.Series:

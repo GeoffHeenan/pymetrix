@@ -172,6 +172,37 @@ def _litterman_cov(n: int, rho: float) -> np.ndarray:
     return np.linalg.inv(HD.T @ HD)
 
 
+def _samples(low: Dataset, high: Dataset, span: Any) -> tuple[Dataset, Dataset, str, dict[str, Any] | None]:
+    """The data as the fit reads them, and the rule that chose the rows (for the provenance): ``span`` (low-frequency
+    periods, first and last, the indicators' periods within them; or a ``Sample``) when given, else each dataset's
+    active sample, the same as trimming it; values outside are blank, so the calendar and an aggregation matrix's
+    positions stay as they are."""
+    from .data.sample import Sample, as_span, blank_outside
+
+    span = as_span(span)
+    low_series = low.kind == "time_series" and low.time_axis is not None
+    if span is not None:
+        if isinstance(span, Sample):
+            low_mask = low.sample_mask(span) if low_series else np.ones(len(low.frame), bool)
+            high_mask = high.sample_mask(span)
+            rule: dict[str, Any] = span.to_dict()
+        else:
+            start, end = (None if p is None or str(p).strip() == "" else str(p).strip() for p in span)
+            rule = {"span": [start, end]}
+            low_mask = low.sample_mask((start, end)) if low_series else np.ones(len(low.frame), bool)
+            if low_series:
+                lf, hf = pd.PeriodIndex(low.frame.index).freq, pd.PeriodIndex(high.frame.index).freq
+                start = None if start is None else str(pd.Period(start, freq=lf).asfreq(hf, "s"))
+                end = None if end is None else str(pd.Period(end, freq=lf).asfreq(hf, "e"))
+            high_mask = high.sample_mask((start, end))
+        return blank_outside(low, low_mask), blank_outside(high, high_mask), "explicit", rule
+    rules = {k: d.sample.to_dict() for k, d in (("low", low), ("high", high)) if d.meta.sample is not None}
+    if not rules:
+        return low, high, "all observations", None
+    definition = next(iter(rules.values())) if len(rules) == 1 else rules
+    return blank_outside(low), blank_outside(high), "active sample of the dataset", definition
+
+
 @dataclass(frozen=True)
 class _GLS:
     beta: np.ndarray
@@ -376,8 +407,13 @@ class TemporalDisaggregation:
             sd = np.array([given.get(k, 0.0) for k in labels])
         return sd if np.any(sd > 0) else None
 
-    def fit(self, low: Dataset, high: Dataset, aggregation: Any = None) -> FittedDisaggregation:
+    def fit(self, low: Dataset, high: Dataset, aggregation: Any = None, span: Any = None) -> FittedDisaggregation:
         """Disaggregate ``low``'s series with ``high``'s indicators.
+
+        The sample: each dataset's active sample, the same as trimming it (the low-frequency values and the indicators
+        outside it are not used, and a lag reaching before it is blank), or ``span``, the first and last low-frequency
+        periods (the indicators' periods within them; or a ``Sample``), which replaces both. The provenance records
+        the high-frequency periods fitted and the rule that chose them.
 
         ``aggregation``: an aggregation matrix C (low × high) in place of ``conversion``, so that C y = Y: a Matrix or
         DataFrame with one row per low-frequency value (named as ``low``'s rows: periods, or any labels in a
@@ -399,6 +435,8 @@ class TemporalDisaggregation:
             raise SpecificationError("temporal disaggregation needs two time series datasets (or an aggregation matrix)")
         if aggregation is not None and self.conversion != "sum":
             raise SpecificationError("an aggregation matrix replaces conversion: put the averages' weights in the matrix")
+        original_low, original_high = low, high
+        low, high, sample_source, sample_definition = _samples(low, high, span)
         hi_index = high.frame.index
         y_low_all = low[target].astype(float)
         cols = []
@@ -470,8 +508,9 @@ class TemporalDisaggregation:
                            **({target: low.variables[target].vintage} if target in low.variables else {})},
             spec=spec, method={"type": "temporal disaggregation", "method": self.method},
             sample=(str(hi[0]), str(hi[-1])), nobs=len(lo), dropped=dropped, package_version=__version__,
-            data_fingerprint=f"{data_fingerprint(low, [target], used_rows)}:{data_fingerprint(high, indicators, hi)}",
-            messages=(info["rho_note"],) if "rho_note" in info else ())
+            data_fingerprint=f"{data_fingerprint(original_low, [target], used_rows)}:{data_fingerprint(original_high, indicators, hi)}",
+            messages=(info["rho_note"],) if "rho_note" in info else (), sample_source=sample_source,
+            sample_definition=sample_definition)
         return FittedDisaggregation(self, series, names, params, cov, rho, lo, y_low, C, info, prov)
 
     def _matrix_rows(self, aggregation: Any, high: Dataset, y_low_all: pd.Series, first: int, last: int) -> tuple[Any, ...]:

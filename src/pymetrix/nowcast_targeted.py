@@ -128,7 +128,7 @@ def _quarterly(low: Dataset, high: Dataset, variable: str, candidates: Sequence[
     if missing:
         raise SpecificationError(f"no indicator {', '.join(missing)} in the monthly data")
     freq = low.frame.index.freqstr
-    from .nowcast import active_frame
+    from .data.sample import active_frame
 
     m = active_frame(high, candidates).astype(float)  # each dataset's active sample, as if trimmed to it
     quarter = pd.PeriodIndex(m.index).asfreq(freq)

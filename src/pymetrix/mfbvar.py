@@ -32,7 +32,7 @@ drawn the same way, so the nowcast's draws are posterior predictive draws.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -78,7 +78,10 @@ def _panel(spec: MixedFrequencyBVAR, low: Dataset | None, high: Dataset, through
     missing = [n for n in monthly if n not in high.names] + [n for n in quarterly if low is None or n not in low.names]
     if missing:
         raise MixedFrequencyBVARError(f"{', '.join(missing)} not in the data (monthly series in the monthly data, quarterly in the quarterly)")
-    from .nowcast import active_frame
+    from .data.sample import active_frame
+    from .nowcast import historical
+
+    low, high, _ = historical(low, high, quarterly, through)  # a historical sample: the months through the quarter after it
 
     m = active_frame(high, monthly).astype(float)  # each dataset's active sample, as if trimmed to it
     mindex = pd.PeriodIndex(m.index)
@@ -228,7 +231,7 @@ def _draw_states(panel: _Panel, B: np.ndarray, Sigma: np.ndarray, p: int, m0: np
 def _initial(panel: _Panel, quarterly: Sequence[str], low: Dataset | None, monthly_count: int) -> np.ndarray:
     """A first completed panel: each monthly series' missing months carried forward (back), each quarterly variable's
     months its quarter's figure (the last one after it)."""
-    from .nowcast import active_frame
+    from .data.sample import active_frame
 
     Z = pd.DataFrame(panel.values).ffill().bfill().to_numpy(copy=True)
     for j, name in enumerate(quarterly):
@@ -275,7 +278,10 @@ class MixedFrequencyBVAR:
     @api("pymetrix:mixed_frequency_bvar.fit")
     def fit(self, low: Dataset | None, high: Dataset, through: Any = None) -> FittedMixedFrequencyBVAR:
         """Gibbs sampling on the quarterly data ``low`` and the monthly data ``high``, the months through the quarter of
-        the latest month (or ``through``, a quarter); each dataset over its active sample, the same as trimming it."""
+        the latest month (or ``through``, a quarter); each dataset over its active sample, the same as trimming it. When
+        the quarterly sample ends before the quarterly figures do, the months run through the quarter after its end (or
+        ``through``) only, so that quarter is the one nowcast (the provenance's ``method["nowcast"]`` says so); for a
+        strict real-time exercise use data as of a day (``as_of``)."""
         from .bvar import _choose
         from .progress import report
 
@@ -304,7 +310,13 @@ class MixedFrequencyBVAR:
                 Bs[i - self.burn], Ss[i - self.burn], Zs[i - self.burn] = B, Sigma, Z
             elif self.prior.optimize and i >= self.burn // 2:
                 burned.append(Z)
-        return FittedMixedFrequencyBVAR(self, panel, Bs, Ss, Zs, hyper, (m0, v0), _provenance(self, low, high, panel, hyper))
+        prov = _provenance(self, low, high, panel, hyper)
+        from .nowcast import historical
+
+        note = historical(low, high, list(self.quarterly), through)[2]
+        if note:
+            prov = replace(prov, method={**prov.method, "nowcast": note})
+        return FittedMixedFrequencyBVAR(self, panel, Bs, Ss, Zs, hyper, (m0, v0), prov)
 
 
 def _provenance(spec: MixedFrequencyBVAR, low: Dataset | None, high: Dataset, panel: _Panel, hyper: dict[str, float]) -> Any:

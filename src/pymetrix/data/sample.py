@@ -19,15 +19,55 @@ are kept as text and evaluated on the data each time, so a revised dataset is se
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
 
-from ..errors import DataError
+from ..errors import DataError, SpecificationError
 
-__all__ = ["Sample", "as_span"]
+if TYPE_CHECKING:
+    from .dataset import Dataset
+
+__all__ = ["Sample", "active_frame", "as_span", "blank_outside"]
+
+
+def active_frame(data: Dataset, names: Sequence[str]) -> pd.DataFrame:
+    """The series ``names`` as if ``data`` had been trimmed to its active sample, as estimators read a dataset (all rows
+    without one): the periods from the sample's first to its last, any period between them left out of the sample
+    blank, so a model that needs regular periods keeps them and cannot see figures after the sample ends."""
+    frame = data.frame[list(names)]
+    if data.meta.sample is None:
+        return frame
+    mask = np.asarray(data.sample_mask(), dtype=bool)
+    if not mask.any():
+        raise SpecificationError(f"the active sample {data.sample} selects no rows")
+    first, last = np.flatnonzero(mask)[[0, -1]]
+    inside = pd.Series(mask[first:last + 1], index=frame.index[first:last + 1])
+    return frame.iloc[first:last + 1].where(inside, axis=0)
+
+
+def blank_outside(data: Dataset, mask: Any = None) -> Dataset:
+    """``data`` with every value outside ``mask`` (default: its active sample) blank and no active sample left: what
+    an estimator that reads whole series sees of trimmed data, lags included (a lag reaching before the sample is
+    blank), while keeping every row, so periods, positions and aggregation matrices still line up. ``data`` itself
+    when nothing is left out."""
+    from .dataset import Dataset
+
+    if mask is None:
+        if data.meta.sample is None:
+            return data
+        mask = data.sample_mask()
+    mask = np.asarray(mask, dtype=bool)
+    if not mask.any():
+        raise SpecificationError("the sample selects no rows")
+    meta = replace(data.meta, sample=None)
+    if mask.all():
+        return Dataset(data.frame, data.axes, data._static(), data.flags, meta)
+    frame = data.frame.where(pd.Series(mask, index=data.frame.index), axis=0)
+    return Dataset(frame, data.axes, data._static(), data.flags, meta)
 
 
 def as_span(span: Any) -> Any:

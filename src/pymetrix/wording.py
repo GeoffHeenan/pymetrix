@@ -703,7 +703,7 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "Disaggregate": {"high": "High-frequency data (indicators)", "low": "Low-frequency data", "rho": "Fixed rho",
                      "differences": "Denton differences", "level_penalty": "Weight on first differences",
                      "soft": "Soft constraints (standard deviation)", "aggregation": "Aggregation matrix",
-                     "aggregation_file": "Aggregation matrix file"},
+                     "aggregation_file": "Aggregation matrix file", "start": "Estimation start", "end": "Estimation end"},
     "IndexNumbers": {"operation": "Operation", "series": "Series", "old": "Old (discontinued) series", "new": "New series",
                      "price": "Price index", "real": "Series at constant prices", "base": "Base period", "value": "Value at the base",
                      "at": "Overlap", "splice_method": "Link by", "backcast": "Keep the new series' level",
