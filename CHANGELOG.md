@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Changed results
+
+- **Contributions to growth across a calendar gap.** `contributions_to_growth` with the chained Fisher or Laspeyres
+  method took the period before as the row before, so with a quarter missing from the data a change was measured
+  from the wrong period (a year-on-year 56.25% where the change from a year before was 25%). A period missing, or
+  present but blank, now blanks the changes that need a link across it, period on period and year on year; the
+  annual-overlap method, linked through the year before's prices, gives the same values as before.
+- **Policy rules across a calendar gap.** The inertial, first-difference and custom rules took last period's rate,
+  and the year-ago slack, from the rows before: with a quarter missing, 2024Q3's inertial prescription used
+  2024Q1's rate (1.45% instead of none; 3.15% with 2024Q2's 3%). A prescription that needs a missing period is now
+  blank; the rules with no lag are unchanged.
+
+### Fixed
+
+- **A command whose write-back fails publishes nothing.** Reconcile with "replace the components", and temporal
+  disaggregation adding its series to the data, published their result before writing to the data: when the data
+  refused the new values (a log seasonal adjustment built on a component made negative), the command failed and kept
+  the data but left a new result in the workspace, or replaced an earlier one. The result and the data are now
+  published together, or neither is.
+
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 
 The main additions, each detailed in its section below:

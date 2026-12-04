@@ -103,11 +103,15 @@ class Disaggregate(Command):
     def run(self, session: Session) -> Any:
         aggregation = session[self.aggregation] if self.aggregation else (self.aggregation_file or None)
         fit = self._spec().fit(session[self.low], session[self.high], aggregation=aggregation)
-        session.objects[self.name] = fit
+        updated = None
         if self.add_to_high:  # the fitted periods only: periods outside them keep the values the data has
             target = fit.series.name
             span = (fit.series.index[0], fit.series.index[-1])
-            session.objects[self.high] = session[self.high].with_series(within=span, **{target: fit.series})
+            updated = session[self.high].with_series(within=span, **{target: fit.series})
+        # published only once everything is made: if the data cannot take the series, nothing is replaced
+        session.objects[self.name] = fit
+        if updated is not None:
+            session.objects[self.high] = updated
         return fit
 
     def to_code(self) -> str:
@@ -206,11 +210,15 @@ class Reconcile(Command):
 
         low = session[self.low] if self.low else None
         result = reconcile(session[self.data], self._names(self.components), self.total, low, **self._kwargs())
-        session.objects[self.name] = result
+        updated = None
         if self.replace:  # the reconciled periods only: a period skipped (its total missing) keeps its values
             data = session[self.data]
-            session.objects[self.data] = data.with_series(**{c: result.series[c].combine_first(data[c]) for c in result.components
-                                                             if c not in result.fixed})
+            updated = data.with_series(**{c: result.series[c].combine_first(data[c]) for c in result.components if c not in result.fixed})
+        # published only once everything is made: if the data cannot take the new values (a recipe built on them
+        # refuses them), neither the result nor the data is replaced
+        session.objects[self.name] = result
+        if updated is not None:
+            session.objects[self.data] = updated
         return result
 
     def to_code(self) -> str:
