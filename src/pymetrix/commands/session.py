@@ -421,6 +421,7 @@ class Session:
         self.working_sets: dict[str, str] = {}  # dataset -> patterns or a selection's name: the series the app offers
         self.report_outline: list[dict[str, Any]] = []  # the report being put together: results' tabs, headings, text
         self._recomputing = False
+        self._refreshing = False  # File > Refresh data: the steps of one refresh run before anything is recalculated
         self.recalculation_stopped = False  # the last step stands, but Cancel stopped the recalculation after it
         self._undo: list[dict[str, Any]] = []  # the state before each of the last dialog steps (see ``undo``)
         self._redo: list[dict[str, Any]] = []  # the steps undone, last undone last, to run again (see ``redo``)
@@ -795,6 +796,17 @@ class Session:
                 "ids": dict(self._ids), "made": set(self.made), "loaded": dict(self.loaded), "opened": dict(self.opened),
                 "sources": dict(self.sources), "source_texts": dict(self.source_texts), "initial": dict(self.initial), "frozen": set(self.frozen)}
 
+    def _restore_state(self, state: dict[str, Any]) -> None:
+        """Put back the objects, history and what goes with them as ``_undo_state`` kept them."""
+        self.objects.clear()
+        self.objects.update(state["objects"])
+        self.history[:] = state["history"]
+        self.versions, self._ids = dict(state["versions"]), dict(state["ids"])
+        self.made, self.frozen = set(state["made"]), set(state["frozen"])
+        self.loaded, self.opened, self.initial = dict(state["loaded"]), dict(state["opened"]), dict(state["initial"])
+        self.sources = dict(state.get("sources", self.sources))
+        self.source_texts = dict(state.get("source_texts", self.source_texts))
+
     def undo_blocked(self) -> str | None:
         """Why the last step cannot be undone, or None if it can."""
         if not self._undo:
@@ -834,14 +846,7 @@ class Session:
         state = self._undo.pop()["state"]
         undone = self.history[len(state["history"])]
         removed = tuple(self.history[len(state["history"]):])  # the step, and the recalculation after it
-        self.objects.clear()
-        self.objects.update(state["objects"])
-        self.history[:] = state["history"]
-        self.versions, self._ids = dict(state["versions"]), dict(state["ids"])
-        self.made, self.frozen = set(state["made"]), set(state["frozen"])
-        self.loaded, self.opened, self.initial = dict(state["loaded"]), dict(state["opened"]), dict(state["initial"])
-        self.sources = dict(state.get("sources", self.sources))
-        self.source_texts = dict(state.get("source_texts", self.source_texts))
+        self._restore_state(state)
         self.dirty = True
         self.push()
         self._redo.append({"command": undone.command, "after": self._snapshot(), "frozen": set(self.frozen),
@@ -1001,11 +1006,35 @@ class Session:
                                          "refreshing")
             plans.append((step, later))
         start = len(self.history)
-        for step, later in plans:
-            self.run(step.command)
-            for r in later:
-                self.run(r.command)
-        return self.history[start:]
+        # the reload and the steps that change the dataset in place are one refresh: what depends on the dataset is
+        # recalculated once the revised dataset is whole again (its generated series back), not in between; if a step
+        # fails, the workspace keeps the dataset as it was before the refresh, and the failure stays in the history
+        state, undo = self._undo_state(), len(self._undo)
+        self._refreshing = True
+        try:
+            for step, later in plans:
+                self.run(step.command)
+                for r in later:
+                    self.run(r.command)
+        except BaseException:
+            failed = [r for r in self.history[start:] if not r.ok]
+            self._restore_state(state)
+            self.history += failed
+            del self._undo[undo:]
+            self.push()
+            raise
+        finally:
+            self._refreshing = False
+        steps = self.history[start:]
+        try:
+            self._after_change()
+        except Exception as exc:
+            from ..progress import Cancelled
+
+            if not isinstance(exc, Cancelled):
+                raise
+            self.recalculation_stopped = True
+        return steps
 
     def _typed_calls(self, code: str, recorder: Any, result: Any, before: dict[str, int]) -> list[Any] | None:
         """The API calls typed code consists of (see ``pymetrix.calls.as_calls``), if it can be replayed as them: each
@@ -1164,7 +1193,7 @@ class Session:
         self._after_change()
 
     def _after_change(self) -> None:
-        if self.mode == "automatic" and not self._recomputing:
+        if self.mode == "automatic" and not self._recomputing and not self._refreshing:
             self.recompute()
 
     def needed(self) -> list[bool]:
@@ -1353,10 +1382,10 @@ class Session:
         memo: dict[str, str | None] = {}
 
         def reason(name: str, seen: frozenset[str]) -> str | None:
+            if name in self.frozen and seen:
+                return None  # a frozen input is taken as it is (before the memo, which holds its own warning)
             if name in memo:
                 return memo[name]
-            if name in self.frozen and seen:
-                return None  # a frozen input is taken as it is
             record = self.producer(name)
             why = None
             if record is not None:
@@ -1403,7 +1432,9 @@ class Session:
         return f"{listed} in {used} {'has' if len(changed) == 1 else 'have'} changed since {name} was computed"
 
     def recompute(self, names: Any = None) -> list[CommandRecord]:
-        """Re-run, in history order, the steps that produced stale objects (all, or those named)."""
+        """Re-run, in history order, the steps that produced stale objects (all, or those named). Named results are
+        recomputed with the out-of-date results they depend on, upstream first, each once; a frozen result is
+        taken as it is."""
         from ..output import quiet_show
 
         done: list[CommandRecord] = []
@@ -1416,16 +1447,36 @@ class Session:
             self._recomputing = False
 
     def _recompute_steps(self, wanted: set[str] | None, done: list[CommandRecord]) -> list[CommandRecord]:
+        rerun: set[str] = set()  # results recomputed already: each once (one still out of date is not retried)
         for _ in range(len(self.history) + 1):
-            targets = [n for n in self.stale() if wanted is None or n in wanted]
+            stale = self.stale()
+            chosen = stale if wanted is None else self._prerequisites(wanted, stale)
+            targets = [n for n in stale if n in chosen and n not in rerun]
             producers = [r for n in targets if (r := self.producer(n)) is not None]
             if not producers:
                 break
             first = min(producers, key=self.history.index)
+            rerun |= set(first.writes) | set(first.outputs)
             with _generator_of(first):  # the generator the result was first made with
                 self.run(first.command)
             done.append(self.history[-1])
         return done
+
+    def _prerequisites(self, names: set[str], stale: dict[str, str]) -> set[str]:
+        """The named results and the out-of-date results they depend on, back through their inputs (not through a
+        frozen result, which is taken as it is)."""
+        need: set[str] = set()
+        queue = list(names)
+        while queue:
+            name = queue.pop()
+            if name in need:
+                continue
+            need.add(name)
+            record = self.producer(name)
+            if record is None:
+                continue
+            queue += [u for u in record.reads if u in stale and u not in self.frozen and u not in record.writes]
+        return need
 
     def script(self) -> str:
         """Python that reproduces the session's successful commands, importing any plugin classes it uses. Steps run
