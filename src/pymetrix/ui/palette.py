@@ -99,6 +99,8 @@ def rank(entries: list[PaletteEntry], text: str, limit: int = 60) -> list[Palett
         score = 0.0
         if own.rstrip(".…") == typed_text or typed_text in terms:  # exactly its name: an object called data, for "data"
             score -= 6
+            if entry.kind == "Object":  # the user's own object, named in full, comes before a command of that name
+                score -= 2  # ("data" opens the dataset called data, not File → Export → Data…)
         elif own.startswith(typed[0]) or any(t.startswith(typed_text) for t in terms):
             score -= 4
         score -= sum(1.5 for word in typed if any(w.startswith(word) for w in starts))

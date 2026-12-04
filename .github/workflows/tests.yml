@@ -54,6 +54,7 @@ jobs:
     name: ${{ needs.scope.outputs.scope == 'slow' && 'slow tests' || 'full' }} (${{ matrix.os }}, Python ${{ matrix.python }})
     needs: scope
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120  # a test that waits for a person (a modal dialog) fails the job instead of holding it for hours
     strategy:
       fail-fast: false
       matrix:
@@ -161,6 +162,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.scope != 'slow'
     runs-on: ubuntu-latest
+    timeout-minutes: 120  # a test that waits for a person (a modal dialog) fails the job instead of holding it for hours
     strategy:
       fail-fast: false
       matrix:
@@ -194,6 +196,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.scope != 'slow'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120  # a test that waits for a person (a modal dialog) fails the job instead of holding it for hours
     strategy:
       fail-fast: false
       matrix:
@@ -287,6 +290,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.scope != 'slow'
     runs-on: ubuntu-latest
+    timeout-minutes: 120  # a test that waits for a person (a modal dialog) fails the job instead of holding it for hours
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
