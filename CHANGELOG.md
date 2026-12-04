@@ -16,6 +16,11 @@
 
 ### Fixed
 
+- **Correlograms refuse a gap inside the series.** A series' correlogram (`Dataset.correlogram`, the Correlogram
+  view) dropped blanks and paired each value with the one k rows before, and a residual correlogram did the same
+  with the rows of the fit: a blank or a missing period inside the series put values side by side that were not k
+  periods apart, at any frequency. A gap inside the series is now refused, naming the periods; missing values before
+  the first observation and after the last are fine.
 - **Two imports of one model file replay as each was read.** A project kept one copy of each model file by path, so
   importing the same Dynare or IRIS file twice, edited in between (phi from 1.5 to 1.8), saved only the second
   version, and reopening gave both models phi = 1.8. Each step now records the versions it read (by SHA-256, each

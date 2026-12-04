@@ -1590,11 +1590,11 @@ class Dataset:
     @api()
     def correlogram(self, name: str, lags: int = 20) -> Table:
         """Autocorrelations, partial autocorrelations and Ljung-Box Q statistics of one series."""
-        from ..stats.timeseries import correlogram_table
+        from ..stats.timeseries import correlogram_table, unbroken_values
 
         if self.kind != "time_series":
             raise DataError("a correlogram needs a single time series; select one entity first")
-        return correlogram_table(self.in_sample()[name].dropna().to_numpy(float), lags, f"Correlogram of {name}")
+        return correlogram_table(unbroken_values(self.in_sample()[name], name), lags, f"Correlogram of {name}")
 
     @api()
     def select_order(self, name: str, max_ar: int = 4, max_ma: int = 2, exog: Sequence[str] = (), intercept: bool = True, span: Span | None = None) -> Any:

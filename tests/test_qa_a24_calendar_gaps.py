@@ -98,3 +98,36 @@ def test_the_same_at_monthly_and_annual_frequencies(freq, start):
     rules = _rules(rates.drop(gone))
     assert np.isnan(rules.loc[periods[-2], "Inertial"])  # the period after the gap has no last-period rate
     assert rules.loc[periods[-1], "Inertial"] == pytest.approx(_rules(rates).loc[periods[-1], "Inertial"])
+
+
+# Correlograms paired each value with the row k rows before: a blank (dropped first) or an omitted row put values
+# side by side that are not k periods apart. A gap inside the series is now refused, at every frequency; missing
+# values before the first observation and after the last are fine.
+@pytest.mark.parametrize("freq", ["D", "W", "M", "Q", "Y"])
+@pytest.mark.parametrize("how", ["missing date", "dated blank"])
+def test_a_correlogram_refuses_a_gap(freq, how):
+    from pymetrix import Dataset
+    from pymetrix.errors import DataError
+
+    periods = pd.period_range("2000-01-01", periods=60, freq=freq)
+    y = pd.Series(np.random.default_rng(3).standard_normal(60), index=periods)
+    y.iloc[:2] = np.nan  # leading and trailing blanks are no gap
+    y.iloc[-1] = np.nan
+    assert len(Dataset.from_frame(y.to_frame("y")).correlogram("y", lags=4).rows) == 4
+    broken = y.drop(periods[30]) if how == "missing date" else y.where(y.index != periods[30])
+    with pytest.raises(DataError, match=f"1 missing period inside it \\({periods[30]}\\)"):
+        Dataset.from_frame(broken.to_frame("y")).correlogram("y", lags=4)
+
+
+def test_a_residual_correlogram_refuses_a_gap():
+    from pymetrix import Dataset, Equation
+    from pymetrix.errors import DataError
+
+    periods = pd.period_range("2000Q1", periods=60, freq="Q")
+    rng = np.random.default_rng(4)
+    frame = pd.DataFrame({"y": rng.standard_normal(60), "x": rng.standard_normal(60)}, index=periods)
+    fit = Equation("y ~ x").fit(Dataset.from_frame(frame))
+    assert len(fit.correlogram(lags=4).rows) == 4
+    gappy = Equation("y ~ x").fit(Dataset.from_frame(frame.drop(periods[30])))
+    with pytest.raises(DataError, match="residuals has 1 missing period"):
+        gappy.correlogram(lags=4)
