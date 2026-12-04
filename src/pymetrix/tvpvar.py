@@ -98,7 +98,8 @@ class TVPVAR:
     def fit(self, data: Dataset, draws: int = 2000, burn: int = 1000, training: int = 40, kq: float = 0.01, ks: float = 0.1,
             kw: float = 0.01, thin: int = 1, seed: int = 0) -> FittedTVPVAR:
         """Gibbs sampling: ``burn`` draws discarded, then ``draws`` kept (every ``thin``-th); priors from least squares on
-        the first ``training`` periods (see the module notes)."""
+        the first ``training`` periods (see the module notes). The data's active sample (``with_sample``) is used as if the
+        data had been trimmed to it: the lags and the training periods are its first periods."""
         from .progress import report
 
         if data.kind != "time_series":
@@ -106,7 +107,7 @@ class TVPVAR:
         missing = [v for v in self.variables if v not in data.names]
         if missing:
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
-        frame = data.frame[list(self.variables)].dropna()
+        frame = data.frame.loc[data.sample_mask(), list(self.variables)].dropna()  # the active sample's rows: as trimming
         K, p = len(self.variables), self.lags
         Yall = frame.to_numpy(float)
         rows = np.arange(p, len(Yall))

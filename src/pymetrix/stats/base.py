@@ -126,7 +126,7 @@ def run_test(obj: Any, test: str | Test, *args: Any, **opts: Any) -> TestResult:
         raise TypeError("options go on the test object when one is passed")
     if test.applies_to and not isinstance(obj, test.applies_to):
         raise TypeError(f"{test.name} does not apply to {type(obj).__name__}")
-    result = test.run(obj)
+    result = test.run(_sample_rows(obj))
     if isinstance(result, TestResult) and result.provenance is None:
         result = replace(result, provenance=_test_provenance(obj, test))
     if isinstance(result, TestResult) and result.backend_call is not None:
@@ -140,6 +140,17 @@ def run_test(obj: Any, test: str | Test, *args: Any, **opts: Any) -> TestResult:
         if chosen:  # e.g. the ADF lag chosen by AIC: what was used, next to what was asked for
             result = replace(result, provenance=replace(result.provenance, resolved={**(result.provenance.resolved or {}), **chosen}))
     return result
+
+
+def _sample_rows(obj: Any) -> Any:
+    """A dataset with an active sample cut to the sample's rows, as if the data had been trimmed (the sample kept as
+    its record, now selecting every row): tests on a dataset compute from the arrays of its series, with their lags
+    taken within those, so the sample has to be applied before. Anything else is tested as it is."""
+    from ..data import Dataset
+
+    if isinstance(obj, Dataset) and obj.meta.sample is not None:
+        return obj.select()  # no arguments: the active sample's rows
+    return obj
 
 
 def _resolved(details: Any) -> dict[str, Any]:

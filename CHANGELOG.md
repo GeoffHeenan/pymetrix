@@ -28,7 +28,8 @@ numbers, now fixed: staggered and single-date DiD, the other treatment estimator
 curves and the finance plugin's other estimators ignored the active sample; Sun and Abraham's window changed the
 estimates; dynamic Nelson-Siegel closed up months without quotes; seasonal adjustment accepted an omitted month;
 historical snapshots leaked later releases into kept-up-to-date series (the nowcasting how-to's 2025Q1 nowcast moves
-from 8.19 to 8.52); and reconciliation accepted a contradictory locked benchmark and blanked quarters it skipped.
+from 8.19 to 8.52); reconciliation accepted a contradictory locked benchmark and blanked quarters it skipped; and
+unit-root and cointegration tests on a dataset, and the TVP-VAR, ignored its active sample.
 Projects now also keep the Dynare and IRIS files they import. See Changed results.
 
 ### Changed results
@@ -70,6 +71,14 @@ Projects now also keep the Dynare and IRIS files they import. See Changed result
   `performance`, `factor_model`, `backtest_strategy`, `mgarch`, `copula` (and `compare_copulas`, `tv_copula`,
   `dcc_copula` and `vine_copula`, which share its data preparation) and `merton` took every row of the dataset, ignoring a sample set with
   `with_sample`; they now use the sample's rows, the same as trimming the data.
+- **Tests on a dataset use its active sample.** The 20 unit-root and cointegration tests run on a dataset (`data.test(...)`,
+  `run_test(data, ...)`, the Run test dialog: ADF, KPSS, DF-GLS, ERS, Ng-Perron, Phillips-Perron, Perron's and
+  Zivot-Andrews' break tests, the variance ratio, Engle-Granger, Phillips-Ouliaris and the nine panel tests) took
+  every row, while the result's provenance recorded the sample: on a series stationary to 2009 and trending after it,
+  with the sample 2000Q1-2009Q4, ADF gave 3.13 (p = 1.00, a unit root) from all 80 quarters, labelled 2000Q1-2009Q4,
+  against -3.51 (p = 0.008) from the sample's 40. They now use the sample's rows, the same as trimming the data (lags
+  within them). `TVPVAR.fit` took every row too and now does the same (the training periods are the sample's first).
+  Without a sample nothing changes. `tests/test_dataset_tests_sample.py` checks each against the trimmed data.
 - **`provenance` on 32 more result types, with a Provenance tab.** The eleven core `Fitted*` types that lacked it
   (`FittedBVARSV`, `FittedMSVAR`, `FittedTVPVAR`, `FittedFAVAR`, `FittedPanelVAR`, `FittedQuantileVAR`,
   `FittedVARMA`, `FittedThresholdVAR`, `FittedSmoothTransitionAR`, `FittedSmoothLocalProjection`, `FittedARFIMA`),
