@@ -18,6 +18,13 @@ def data():
     return q, m
 
 
+def _em_then_ml(model, maxiter):
+    """What DynamicFactor does by default: EM from statsmodels' start (each step from the stationary state), then the
+    likelihood maximised by L-BFGS from EM's estimates."""
+    em = model.fit(disp=False, maxiter=maxiter, em_initialization=False)
+    return model.fit(start_params=em.params, method="lbfgs", maxiter=1000, disp=False)
+
+
 def _direct(spec, q, m, removed):
     """DynamicFactorMQ called directly, on the data with the values ``removed`` (series, period) set to NaN."""
     from statsmodels.tsa.statespace.dynamic_factor_mq import DynamicFactorMQ
@@ -27,8 +34,8 @@ def _direct(spec, q, m, removed):
     for series, period in removed:
         (month if series in month.columns else quarter).loc[period, series] = np.nan
     quarter = quarter[quarter.index >= month.index[0].asfreq("Q")]
-    return DynamicFactorMQ(month, endog_quarterly=quarter, factors=spec.factors, factor_orders=spec.factor_order,
-                           idiosyncratic_ar1=True).fit(disp=False, maxiter=spec.max_iter, em_initialization=False)
+    return _em_then_ml(DynamicFactorMQ(month, endog_quarterly=quarter, factors=spec.factors, factor_orders=spec.factor_order,
+                                       idiosyncratic_ar1=True), spec.max_iter)
 
 
 def test_a_masked_range_equals_the_values_set_to_missing(data):
