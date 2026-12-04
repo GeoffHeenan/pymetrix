@@ -144,11 +144,12 @@ def standard_modules() -> dict[str, Any]:
 
 
 # a day recorded from typed code (``archive.latest()`` calls ``as_of`` with a date) is written datetime.datetime(...)
-_IMPORTS = (("np", "import numpy as np"), ("pd", "import pandas as pd"), ("sp", "import scipy as sp"), ("datetime", "import datetime"))
+_IMPORTS = (("np", "import numpy as np"), ("pd", "import pandas as pd"), ("sp", "import scipy as sp"), ("datetime", "import datetime"),
+            ("pymetrix", "import pymetrix"))  # pymetrix.nowcast.combine(...): where a result named nowcast would hide it
 
 
 def _standard_imports(code: str) -> str:
-    """Import lines for the short module names a script uses (np., pd., sp., datetime.)."""
+    """Import lines for the module names a script uses (np., pd., sp., datetime., pymetrix.)."""
     import re
 
     return "".join(f"{line}\n" for name, line in _IMPORTS if re.search(rf"(?<![\w.]){name}\.", code))
@@ -948,6 +949,14 @@ class Session:
         self._remember_initial()
         before = self._snapshot()
         reads = _step_reads(cmd, self, before, call)
+        hidden = _shadowing(cmd, code, self.objects, reads)
+        if hidden:  # pymetrix's own names are written pymetrix.nowcast.combine(...); Python's and NumPy's cannot be
+            code = _qualify(code, [n for n in hidden if n in _pymetrix_names()])
+            refused = [n for n in hidden if n not in _pymetrix_names()]
+            if refused and not (self._opening or self._recomputing):  # replays run as saved
+                raise CommandError("; ".join(
+                    f"this step's Python uses {n} (imported by the session's script), and a result named {n} would hide it "
+                    f"there, so the script would fail: name the result something else, e.g. {n}_1" for n in refused))
         from time import perf_counter
 
         cautions = tuple(self.cautions(reads)) if not self._recomputing else ()
@@ -1672,6 +1681,61 @@ def _check_code(cmd: Any, code: str) -> None:
     except SyntaxError:
         raise CommandError("the step could not be written as Python, so it was not run: a field it needs is empty or "
                            f"not valid ({code.strip().splitlines()[0][:80] if code.strip() else type(cmd).__name__})") from None
+
+
+def _pymetrix_names() -> set[str]:
+    """The names ``from pymetrix import *`` gives a script."""
+    import pymetrix
+
+    return set(pymetrix.__all__)
+
+
+def _qualify(code: str, names: list[str]) -> str:
+    """``code`` with each use of pymetrix's ``names`` as a module or function (``nowcast.combine(...)``) written
+    ``pymetrix.nowcast.combine(...)``, so a result of the same name (``nowcast = ...``) cannot hide it in the script."""
+    if not names:
+        return code
+    import ast
+
+    tree = ast.parse(code)
+    targets = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    targets |= {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    spots = sorted(((n.lineno, n.col_offset, n.end_col_offset, n.id) for n in ast.walk(tree)
+                    if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in names and id(n) in targets), reverse=True)
+    lines = [line.encode("utf-8") for line in code.split("\n")]  # offsets are in UTF-8 bytes
+    for row, start, end, name in spots:
+        lines[row - 1] = lines[row - 1][:start] + f"pymetrix.{name}".encode() + lines[row - 1][end:]
+    return "\n".join(line.decode("utf-8") for line in lines)
+
+
+def _script_names() -> set[str]:
+    """The names a session's script gets from its imports: pymetrix's (``from pymetrix import *``), the short module
+    names (np, pd, sp, datetime) and Python's builtins."""
+    import builtins
+
+    import pymetrix
+
+    return set(pymetrix.__all__) | {name for name, _ in _IMPORTS} | {n for n in dir(builtins) if not n.startswith("_")}
+
+
+def _shadowing(cmd: Any, code: str, objects: Any, reads: set[str]) -> list[str]:
+    """The names a dialog step's Python uses from the script's imports (``nowcast.combine(...)``, ``fan_chart(...)``)
+    that a result of the session would hide in the script: one this step makes (``nowcast = nowcast.combine(...)``),
+    or one already in the session that the step does not use as a result. In the script the name would then be the
+    result, and the step would fail or call something else."""
+    if type(cmd).__name__ == "RunCode" or not code:
+        return []
+    import ast
+
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return []
+    made = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    used = {n.value.id for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)}
+    used |= {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+    clash = (used & _script_names()) - set(reads)  # used as the import, not as a result the step reads
+    return sorted(n for n in clash if n in made or n in objects)
 
 
 def _dialog_code(cmd: Any, session: Session) -> str:

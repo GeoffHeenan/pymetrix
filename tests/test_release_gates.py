@@ -478,13 +478,13 @@ def gate2_steps(book: Path, report: Path) -> list:
     return [ImportVintages(path, sheet="monthly", name="vm", when=G2_AS_OF, dataset="m_asof"),
             ImportVintages(path, sheet="quarterly", name="vq", when=G2_AS_OF, dataset="q_asof"),
             FitBridge("gdp ~ ip", low="q_asof", high="m_asof", name="bridge"),
-            CombineNowcasts("bridge", low="q_asof", high="m_asof", name="nc"),
+            CombineNowcasts("bridge", low="q_asof", high="m_asof", name="nowcast"),
             RunCode("q_latest = vq.latest()\nm_latest = vm.latest()"),
             *[BacktestNowcasts("bridge", "gdp", G2_TARGET, G2_TARGET, low="q_latest", high="m_latest", before=0, after=32, step=32,
                                benchmark="none", vintages="vm, vq", outturn=outturn, name=f"bt_{outturn}")
               for outturn in ("first", "latest")],
             RunCode("b_first = bt_first.as_backtest()\nb_latest = bt_latest.as_backtest()"),
-            ExportReport("nc, bridge, bt_first, bt_latest", path=str(report), title="Nowcast", date=G2_DATE)]
+            ExportReport("nowcast, bridge, bt_first, bt_latest", path=str(report), title="Nowcast", date=G2_DATE)]
 
 
 def _vintage_request(request) -> dict:
@@ -517,8 +517,8 @@ def gate2_summary(objects) -> dict:
                      "sample": list(prov.sample), "dropped": int(prov.dropped), "dropped_rows": json.loads(json.dumps(prov.dropped_rows)),
                      "data_vintages": {k: str(getattr(v, "released", None)) for k, v in prov.data_vintages.items()},
                      "vintage_request": _vintage_request(prov.vintage_request), "fingerprint": prov.data_fingerprint}
-    nc = objects["nc"]
-    out["nc"] = {"periods": [str(p) for p in nc.index], "values": _floats(nc)}
+    nc = objects["nowcast"]
+    out["nowcast"] = {"periods": [str(p) for p in nc.index], "values": _floats(nc)}
     for name in ("bt_first", "bt_latest"):
         bt = objects[name]
         rows = bt.nowcasts
@@ -613,9 +613,10 @@ def test_gate2_uses_only_what_was_published_by_the_day(gate2):
     assert a["bridge"]["dropped_rows"]["rows"] == [["2024Q2", "missing"], ["2024Q3", "missing"], ["2024Q4", "missing"]]
     assert a["bridge"]["vintage_request"]["date"] == G2_AS_OF
     np.testing.assert_allclose(a["bridge"]["params"], hand["params"], rtol=1e-10)
-    assert a["nc"]["periods"] == [G2_TARGET]
-    np.testing.assert_allclose(a["nc"]["values"], [hand["nowcast"]], rtol=1e-10)
+    assert a["nowcast"]["periods"] == [G2_TARGET]
+    np.testing.assert_allclose(a["nowcast"]["values"], [hand["nowcast"]], rtol=1e-10)
     assert f"Data as published on {G2_AS_OF}: historical vintage from vintages.xlsx" in gate2["a report"]
+    assert "nowcast = pymetrix.nowcast.combine(" in gate2["script"]  # the result named nowcast does not hide pymetrix's
 
 
 def test_gate2_the_backtest_on_the_day_is_the_nowcast(gate2):

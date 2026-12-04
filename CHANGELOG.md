@@ -591,6 +591,12 @@
 
 ### Fixed
 
+- **A result named like a pymetrix function no longer breaks the script.** Combine nowcasts with the result named
+  `nowcast` wrote `nowcast = nowcast.combine(...)`: it ran in the session, but in the script the name was the result
+  from then on, so a later `nowcast.combine(...)` failed. A step whose Python uses one of pymetrix's names that a
+  result (made by the step, or already in the session) would hide now writes it in full, `pymetrix.nowcast.combine(...)`,
+  and the script imports `pymetrix`. A result that would hide Python's own or NumPy's (`len`, `np`) is refused, naming
+  the clash. From the release gates.
 - **Make round refuses a forecast with no values, saying why.** An equation's forecast past the end of its regressors
   (`y ~ x` forecast where x has no data) is missing in every period, and Make round on it failed with an IndexError.
   The dialog's check and `ForecastRound.from_forecast` now refuse it, naming the forecast: every period is missing,

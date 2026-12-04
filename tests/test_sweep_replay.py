@@ -399,3 +399,31 @@ def test_a_round_keeps_when_it_was_made_through_replay_and_its_script(tmp_path, 
     assert _run(s.script())["forecast_round"].made == "2025-01-10T09:00:00"
     with pytest.raises(Exception, match="ISO 8601"):
         forecasting.ForecastRound.from_forecast("bad", s["forecast"], made="January")
+
+
+def test_a_result_named_like_a_pymetrix_function_does_not_hide_it_in_the_script():
+    """A result named nowcast made ``nowcast = nowcast.combine(...)``: the step ran, but in the script the name was the
+    result by then, not pymetrix's nowcast, for that step and any later one. Such steps now write the call
+    ``pymetrix.nowcast.combine(...)``, so the script runs; a name that hides Python's or NumPy's own is refused."""
+    from pymetrix.commands.nowcast import CombineNowcasts, FitBridge
+    from pymetrix.commands.session import _pymetrix_names, _shadowing
+
+    s = Session()
+    s.objects["q"] = Dataset.example("sample_macro").with_series(gy="400*dlog(y)")
+    s.objects["m"] = Dataset.example("sample_monthly").with_series(gr="1200*dlog(retail)")
+    s.run(FitBridge("gy ~ gr", low="q", high="m", name="bridge"))
+    s.run(CombineNowcasts("bridge", low="q", high="m", name="nc"))  # no clash: written as before
+    assert s.history[-1].code == "nc = nowcast.combine({'bridge': bridge.nowcast(q, m)})"
+    s.run(CombineNowcasts("bridge", low="q", high="m", name="nowcast"))
+    s.run(CombineNowcasts("bridge", low="q", high="m", name="again"))  # a later step: nowcast is the result by now
+    script = s.script()
+    assert "nowcast = pymetrix.nowcast.combine({'bridge': bridge.nowcast(q, m)})" in script
+    assert "again = pymetrix.nowcast.combine(" in script and script.startswith("import pymetrix\nfrom pymetrix import *\n")
+    scope = {"q": s["q"], "m": s["m"]}
+    exec(script, scope)  # noqa: S102 - the session's own script
+    for name in ("nc", "nowcast", "again"):
+        pd.testing.assert_series_equal(scope[name], s[name])
+    # Python's and NumPy's names cannot be written another way: a step whose result would hide one is refused
+    assert _shadowing(object(), "len = len([x])", {}, set()) == ["len"] and "len" not in _pymetrix_names()
+    assert _shadowing(object(), "np = np.mean(x)", {}, set()) == ["np"]
+    assert _shadowing(object(), "fit = fit.forecast(data)", {"fit": 1}, {"fit"}) == []  # a result the step reads
