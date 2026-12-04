@@ -155,19 +155,31 @@ def _model(model: Any, variable: str) -> _Model:
 
 @dataclass(frozen=True)
 class _ARBenchmark:
-    """An autoregression of the target with a constant, on its history as known that day, run forward."""
+    """An autoregression of the target with a constant, on its history as known that day, run forward. The lags are
+    dated: the history is put on the full calendar from its first known period to its last, so a quarter left blank
+    or absent is a gap, and only periods whose value and lags are all known enter the estimation (a gap never makes
+    two quarters on either side of it look adjacent)."""
 
     variable: str
     lags: int = 1
 
     def __call__(self, low: Dataset, high: Dataset) -> pd.Series:
-        y = low.frame[self.variable].dropna().astype(float)
-        if len(y) <= self.lags + 2:
-            raise NowcastBacktestError(f"too few known values of {self.variable} for an AR({self.lags}) benchmark")
-        v = y.to_numpy()
+        known = low.frame[self.variable].astype(float).dropna()
         p = self.lags
-        X = np.column_stack([np.ones(len(v) - p)] + [v[p - k - 1:len(v) - k - 1] for k in range(p)])
-        beta = np.linalg.lstsq(X, v[p:], rcond=None)[0]
+        if known.empty:
+            raise NowcastBacktestError(f"too few known values of {self.variable} for an AR({p}) benchmark")
+        index = pd.PeriodIndex(known.index)
+        y = known.reindex(pd.period_range(index[0], index[-1], freq=index.freq))
+        v = y.to_numpy()
+        X = np.column_stack([np.ones(len(v) - p)] + [v[p - k - 1:len(v) - k - 1] for k in range(p)]) if len(v) > p else np.empty((0, p + 1))
+        target = v[p:]
+        ok = np.isfinite(target) & np.isfinite(X).all(axis=1)
+        if ok.sum() <= p + 1:
+            raise NowcastBacktestError(f"too few pairs of known values of {self.variable} in adjacent periods for an AR({p}) benchmark")
+        beta = np.linalg.lstsq(X[ok], target[ok], rcond=None)[0]
+        if not np.isfinite(v[-p:]).all():
+            raise NowcastBacktestError(f"the AR({p}) benchmark needs {self.variable}'s last {p} periods known; "
+                                       f"{', '.join(str(q) for q, x in zip(y.index[-p:], v[-p:]) if not np.isfinite(x))} missing")
         history, out, period = list(v[-p:]), {}, y.index[-1]
         for _ in range(8):
             period = period + 1

@@ -198,6 +198,8 @@ class StateSpaceSystem(SystemMatrices):
             made = self.measurement.observed(data, span)
             return np.column_stack([made[o].to_numpy(float) for o in self.observables]), made.index
         frame = data.frame[data.sample_mask(span)]
+        if isinstance(frame.index, pd.PeriodIndex) and len(frame):  # an absent period is unobserved, like a blank one
+            frame = frame.reindex(pd.period_range(frame.index[0], frame.index[-1], freq=frame.index.freq, name=frame.index.name))
         names = list(self.observables)
         missing = [n for n in names if n not in frame.columns]
         if missing:
@@ -1007,6 +1009,9 @@ class StateSpace:
         if data.kind != "time_series":
             raise SpecificationError("state-space models need a single time series")
         frame = data.frame[data.sample_mask(span)]
+        if isinstance(frame.index, pd.PeriodIndex) and len(frame):  # every calendar period from the first to the last:
+            frame = frame.reindex(pd.period_range(frame.index[0], frame.index[-1], freq=frame.index.freq,  # a period whose
+                                                  name=frame.index.name))  # row is absent is unobserved, as a blank one is
         sub = type(data)(frame, data.axes, data.variables)
         cols = []
         for name, lhs, _ in self._measurements:  # type: ignore[attr-defined]

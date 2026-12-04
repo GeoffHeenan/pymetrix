@@ -58,6 +58,20 @@ def _season_length(index: pd.PeriodIndex, period: int) -> int:
     return s
 
 
+def unbroken_periods(y: pd.Series, name: str, what: str) -> pd.Series:
+    """``y`` (the sample's periods, from its first to its last observation) on every period of the calendar between
+    them, refused if any is missing: a period left blank and a period whose row is absent are the same gap, named the
+    same way. Periods missing only before or after the sample are not checked (they are not given)."""
+    index = y.index
+    if isinstance(index, pd.PeriodIndex) and len(index):
+        y = y.reindex(pd.period_range(index[0], index[-1], freq=index.freq, name=index.name))
+    gaps = y.index[y.isna().to_numpy()]
+    if len(gaps):
+        shown = ", ".join(map(str, gaps[:3])) + (f" and {len(gaps) - 3} more" if len(gaps) > 3 else "")
+        raise SpecificationError(f"{name} has missing values inside the sample ({shown}): {what} needs an unbroken series")
+    return y
+
+
 def _unbroken(data: Dataset, name: str, span: Any, what: str, needed: int) -> pd.Series:
     """The series on the sample's periods, from its first to its last observation, which must be unbroken."""
     if data.kind != "time_series":
@@ -68,9 +82,7 @@ def _unbroken(data: Dataset, name: str, span: Any, what: str, needed: int) -> pd
     first, last = y.first_valid_index(), y.last_valid_index()
     if first is None:
         raise SpecificationError(f"{name} has no observations in the sample")
-    y = y.loc[first:last]
-    if y.isna().any():
-        raise SpecificationError(f"{name} has missing values inside the sample: {what} needs an unbroken series")
+    y = unbroken_periods(y.loc[first:last], name, what)
     if len(y) < needed:
         raise SpecificationError(f"fewer than {needed} observations for this model")
     return y
