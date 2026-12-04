@@ -75,7 +75,10 @@ aic_total / T = aic + K(1 + ln 2π).
 | `white` | HC1: n/df_resid · (X'X)⁻¹ X'ΩX (X'X)⁻¹ | statsmodels `cov_type="HC1"`, Stata `robust`, EViews White |
 | `hac` | Newey-West, Bartlett kernel, with n/df_resid; lags `hac_lags`, or ⌊4(n/100)^(2/9)⌋ (recorded in `stats["hac_lags"]`) | statsmodels `cov_type="HAC", use_correction=True` |
 | `Cluster(g)` | G/(G−1) · (n−1)/(n−k) · sandwich over clusters | statsmodels `cov_type="cluster"`, Stata `vce(cluster g)` |
-| `Cluster(g, h)` | Cameron-Gelbach-Miller: V_g + V_h − V_gh | statsmodels two-way cluster |
+| `Cluster(g, h)` | Cameron-Gelbach-Miller: V_g + V_h − V_gh, the intersection groups being pairs of labels | statsmodels two-way cluster |
+
+A row whose cluster label is missing is treated like a row with a missing variable: dropped (and counted in
+`provenance.dropped`) with `missing="drop"`, refused with `missing="raise"`.
 
 **Tests.** Wald tests use the χ² form by default; F forms are labelled where they are reported.
 

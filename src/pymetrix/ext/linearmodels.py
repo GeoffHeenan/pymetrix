@@ -86,6 +86,8 @@ def _cov(cov: Any, hac_lags: int | None, data: Dataset, index: pd.Index, panel: 
             if set(cov.levels) <= {entity, time}:
                 return "clustered", {"cluster_entity": entity in cov.levels, "cluster_time": time in cov.levels}
         codes = pd.DataFrame({lvl: pd.factorize(data.values_of(lvl).reindex(index))[0] for lvl in cov.levels})
+        if (codes.to_numpy() < 0).any():  # pandas codes a missing label -1; the design drops those rows first
+            raise SpecificationError("a cluster label is missing for some rows used; a row with no group cannot be clustered")
         codes.index = index if panel else pd.RangeIndex(len(index))
         return "clustered", {"clusters": codes}
     raise SpecificationError(f"unknown covariance {cov!r}")
@@ -118,7 +120,7 @@ def _iv_data(m: Any, eq: Equation, data: Dataset, span, where, weights, missing)
         raise SpecificationError(f"endog {unknown} must name regressors of the equation: {labels}")
     if eq.fixed_effects:
         raise SpecificationError("fe() terms are not supported with linearmodels IV estimators; use IV()")
-    d = linear_design(eq, data, span, where, weights, missing, instruments=instrument_series(m.instruments, data))
+    d = linear_design(eq, data, span, where, weights, missing, instruments=instrument_series(m.instruments, data), cov=m.cov)
     rows = pd.RangeIndex(len(d.y))
     X = pd.DataFrame(d.X, index=rows, columns=d.names)
     exog = X[[n for n in d.names if n not in m.endog]]
@@ -250,7 +252,7 @@ def _panel_fit(m: Any, model_name: str, eq: Equation, data: Dataset, span, where
     if eq.fixed_effects:
         raise SpecificationError(f"{model_name} handles entity effects itself; remove fe() terms")
     panel = require("linearmodels.panel")
-    d = linear_design(eq, data, span, where, weights, missing)
+    d = linear_design(eq, data, span, where, weights, missing, cov=m.cov)
     pindex = _panel_frame(data, d)
     names = [n for n in d.names if not (drop_const and n == "const")]
     X = pd.DataFrame(d.X, index=pindex, columns=d.names)[names]

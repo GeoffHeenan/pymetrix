@@ -76,6 +76,17 @@ def sample(frame: pd.DataFrame, mask: np.ndarray, missing: str) -> tuple[pd.Data
     return used, int(bad.sum())
 
 
+def cluster_columns(cov: Any, data: Dataset) -> dict[str, pd.Series]:
+    """For a ``Cluster(...)`` covariance, one column per grouping that is 0 where the row's group label is known and
+    NaN where it is missing, so the missing-data rule (drop listwise, or refuse) applies to cluster labels as to any
+    variable of the fit: a row with no group cannot enter a clustered covariance."""
+    if not isinstance(cov, Cluster):
+        return {}
+    index = data.frame.index
+    return {f"__cl__{level}": pd.Series(np.where(pd.isna(data.values_of(level).reindex(index)).to_numpy(), np.nan, 0.0),
+                                        index=index) for level in cov.levels}
+
+
 def as_series(value: Any, index: pd.Index) -> pd.Series:
     if isinstance(value, pd.Series):
         return value.astype(float)
@@ -148,6 +159,7 @@ def linear_design(
     missing: str,
     instruments: Mapping[str, pd.Series] | None = None,
     allow_empty: bool = False,
+    cov: Any = None,
 ) -> LinearDesign:
     index = data.frame.index
     cols: dict[str, pd.Series] = {"__y__": as_series(evaluate(eq.lhs, data.lagged), index)}
@@ -161,6 +173,7 @@ def linear_design(
     if weights:
         cols["__w__"] = data[weights].astype(float)
     cols.update(_prefixed(instruments or {}, "__z__"))
+    cols.update(cluster_columns(cov, data))
     used, dropped = sample(pd.DataFrame(cols), data.sample_mask(span, where), missing)
     names = [c for c in used.columns if not c.startswith("__")]
     z_names = [c[5:] for c in used.columns if c.startswith("__z__")]
@@ -193,12 +206,14 @@ def explicit_design(
     weights: str | None,
     missing: str,
     instruments: Mapping[str, pd.Series] | None = None,
+    cov: Any = None,
 ) -> ExplicitDesign:
     refs = sorted(eq.lhs.refs() | eq.rhs.refs(), key=str)
     cols = {str(r): data.lagged(r.id, r.lag).astype(float) for r in refs}
     if weights:
         cols["__w__"] = data[weights].astype(float)
     cols.update(_prefixed(instruments or {}, "__z__"))
+    cols.update(cluster_columns(cov, data))
     used, dropped = sample(pd.DataFrame(cols, index=data.frame.index), data.sample_mask(span, where), missing)
     z_names = [c[5:] for c in used.columns if c.startswith("__z__")]
     return ExplicitDesign(
@@ -275,7 +290,12 @@ def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resi
 def cov_groups(cov: Any, data: Dataset, used: pd.Index) -> list[np.ndarray]:
     if not isinstance(cov, Cluster):
         return []
-    return [data.values_of(level).reindex(used).to_numpy() for level in cov.levels]
+    out = [data.values_of(level).reindex(used).to_numpy() for level in cov.levels]
+    for level, values in zip(cov.levels, out):
+        if pd.isna(values).any():  # the design drops these rows when given cov=; a path that did not must not go on
+            raise SpecificationError(f"cluster {level!r} has {int(pd.isna(values).sum())} missing label(s) among the "
+                                     "rows used; a row with no group cannot enter a clustered covariance")
+    return out
 
 
 def check_hac(cov: Any, data: Dataset) -> None:

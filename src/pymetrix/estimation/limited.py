@@ -347,7 +347,7 @@ def estimate(method: Any, eq: Equation, data: Dataset, span: Any, where: Any, we
         raise NotImplementedError("fixed effects in nonlinear ML models are not supported (incidental parameters)")
     if method.cov == "hac":
         raise SpecificationError("these models take cov='classic', 'white' or Cluster(...)")
-    d = linear_design(eq, data, span, where, weights, missing)
+    d = linear_design(eq, data, span, where, weights, missing, cov=method.cov)
     y, X, names, index = d.y, d.X, list(d.names), d.index
     Z = z_names = None
     if isinstance(family, ZeroInflatedPoisson):
@@ -380,7 +380,10 @@ def estimate(method: Any, eq: Equation, data: Dataset, span: Any, where: Any, we
     return FittedEquation(
         equation=eq, params=point(model.names, values, cov), method=method,
         resid=pd.Series(resid, index=index, name="resid"), fitted=pd.Series(fitted, index=index, name="fitted"),
-        stats=stats, provenance=provenance(eq, method, data, index, d.dropped), design=pd.DataFrame(X, index=index, columns=names),
+        # the design the model was estimated on: for ordered models the cut points take the constant's place, so a
+        # default formula (y ~ x, with its implicit constant) keeps the slopes' columns only, and predict() rebuilds those
+        stats=stats, provenance=provenance(eq, method, data, index, d.dropped),
+        design=pd.DataFrame(model.inputs["X"], index=index, columns=model.input_names["X"]),
         weights=weights,
         extra={"converged": True, "notes": notes,
                "limited": {"theta": theta, "cov": cov_internal, "y": y, "Z": Z, "z_names": z_names, "categories": model.categories}})

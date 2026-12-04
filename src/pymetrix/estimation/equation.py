@@ -297,7 +297,9 @@ class Equation:
         if used is None:
             return fit.provenance
         presample = rows.difference(used, sort=False) if rows is not None and len(used) < len(rows) else ()
-        variables = [*self.variables(), *([weights] if weights else [])]
+        cov = getattr(getattr(fit, "method", None), "cov", None)
+        clusters = list(cov.levels) if type(cov).__name__ == "Cluster" else []  # a missing group label drops the row too
+        variables = [*self.variables(), *([weights] if weights else []), *clusters]
         return with_effective_sample(fit.provenance, data, used, span=span, where=where, variables=variables, presample=presample)
 
     @api("pymetrix:equation.select_lags")
