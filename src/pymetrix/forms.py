@@ -138,7 +138,7 @@ from .wording import CHOICE_LABELS, FIELD_LABELS as LABELS  # noqa: E402, F401  
 
 VOCABULARY = {
     "cov": "coefficient covariance: classic, white (robust), hac (Newey-West) or Cluster(...)",
-    "hac_lags": "HAC truncation lag; empty or 0 = automatic",
+    "hac_lags": "HAC truncation lag; empty = automatic, 4(n/100)^(2/9); 0 = none (White's errors)",
     "endog": "regressors correlated with the error, to be instrumented; list them in the formula too",
     "instruments": "excluded instruments, e.g. g, y[-1]",
     "lags": "lag length: too few leaves dynamics in the errors, too many costs degrees of freedom",

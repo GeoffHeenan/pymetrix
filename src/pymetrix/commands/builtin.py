@@ -484,6 +484,7 @@ class FitEquation(Command):
     )
 
     topics: ClassVar[tuple[str, ...]] = ('least-squares', 'instrumental-variables', 'maximum-likelihood', 'garch')
+    schema_version: ClassVar[int] = 2  # 2: hac_lags empty = automatic, 0 = no lags (0 was automatic)
 
     formula: Annotated[str, Widget("formula")]
     params: Annotated[str, Widget("text")] = ""
@@ -519,8 +520,9 @@ class FitEquation(Command):
     method_settings: Annotated[str, Widget("options", depends_on="method", source="methods", exclude=_MAIN_METHOD_FIELDS,
                                            group="Method settings")] = ""
     # advanced
-    hac_lags: Annotated[int, Widget("number", min=0, max=100, advanced=True, group="Covariance", show_if=("cov", ("hac",)),
-                                    help="Newey-West truncation lag; 0 = automatic, 4(n/100)^(2/9); more for persistent errors")] = 0
+    hac_lags: Annotated[int | None, Widget("number", min=0, max=100, advanced=True, group="Covariance", show_if=("cov", ("hac",)),
+                                           help="Newey-West truncation lag; empty = automatic, 4(n/100)^(2/9); 0 = none "
+                                                "(White's errors); more for persistent errors")] = None
     hac_correction: Annotated[bool, Widget("checkbox", advanced=True, group="Covariance", show_if=("cov", ("hac",)),
                                            help="multiply HAC by n / (n - k), as EViews and Stata's newey; untick for "
                                                 "statsmodels' default")] = True
@@ -605,8 +607,8 @@ class FitEquation(Command):
             kw["start"] = {k: float(v) for k, v in parse_options(kw["start"])[1].items()} or None
         main: dict[str, Any] = {"endog": _names(self.endog), "instruments": _names(self.instruments),
                                 "cov": Cluster(*_names(self.cluster)) if self.cov == "cluster" else self.cov}
-        if self.hac_lags:
-            main["hac_lags"] = self.hac_lags
+        if self.hac_lags is not None:  # empty: the method's automatic lag; 0 is a choice (no autocovariances)
+            main["hac_lags"] = int(self.hac_lags)
         if not self.hac_correction:
             main["hac_correction"] = False
         names = {f.name for f in fields(entry.obj)}
@@ -1211,6 +1213,7 @@ class FitRolling(Command):
     """
 
     topics: ClassVar[tuple[str, ...]] = ('least-squares', 'diagnostic-tests')
+    schema_version: ClassVar[int] = 2  # 2: hac_lags empty = automatic, 0 = no lags (0 was automatic)
 
     formula: Annotated[str, Widget("formula", help="the equation re-estimated in every window, e.g. c ~ y + c[-1]")]
     params: Annotated[str, Widget("text", help="comma-separated parameter names; empty for the linear form")] = ""
@@ -1223,14 +1226,15 @@ class FitRolling(Command):
     end: Annotated[str, Widget("period")] = ""
     name: str = "rolling"
     step: Annotated[int, Widget("number", min=1, max=1000, advanced=True, help="estimate every step-th window")] = 1
-    hac_lags: Annotated[int, Widget("number", min=0, max=100, advanced=True, show_if=("cov", ("hac",)),
-                                    help="Newey-West truncation lag; 0 = automatic, 4(n/100)^(2/9)")] = 0
+    hac_lags: Annotated[int | None, Widget("number", min=0, max=100, advanced=True, show_if=("cov", ("hac",)),
+                                           help="Newey-West truncation lag; empty = automatic, 4(n/100)^(2/9); 0 = none "
+                                                "(White's errors)")] = None
 
     def validate(self, session: Session) -> list[str]:
         return [] if self.data in session.objects else [f"no dataset named {self.data!r}"]
 
     def _method(self) -> OLS:
-        return OLS(cov=self.cov, hac_lags=self.hac_lags or None)
+        return OLS(cov=self.cov, hac_lags=None if self.hac_lags is None else int(self.hac_lags))
 
     def to_call(self) -> Any:
         from ..calls import make_call
@@ -4667,5 +4671,14 @@ def _sampler_seed_and_workers(fields: dict[str, Any]) -> dict[str, Any]:
     return fields
 
 
+def _hac_lags_zero_was_automatic(fields: dict[str, Any]) -> dict[str, Any]:
+    """Steps saved before: hac_lags 0 meant automatic, which is now empty (0 is now no lags, White's errors)."""
+    if fields.get("hac_lags") in (0, "0"):
+        fields["hac_lags"] = None
+    return fields
+
+
+migration("pymetrix:fit_equation", 1)(_hac_lags_zero_was_automatic)
+migration("pymetrix:fit_rolling", 1)(_hac_lags_zero_was_automatic)
 migration("pymetrix:run_mcmc", 1)(_sampler_seed_and_workers)
 migration("pymetrix:run_smc", 2)(_sampler_seed_and_workers)

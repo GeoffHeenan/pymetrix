@@ -58,9 +58,10 @@ def calendar_span(n: int, positions: np.ndarray | None) -> int:
 
 
 def hac_lag_choice(hac_lags: int | None, n: int, positions: np.ndarray | None = None) -> int:
-    """The HAC truncation lag: as given (None: automatic), else Newey and West's rule 4 (T / 100)^(2/9), T the calendar periods the
-    sample spans (its rows when there is no gap: the same number)."""
-    return int(hac_lags) if hac_lags is not None else default_hac_lags(calendar_span(n, positions))
+    """The HAC truncation lag: as given (0 included: no autocovariances, White's), else (None or empty: automatic) Newey
+    and West's rule 4 (T / 100)^(2/9), T the calendar periods the sample spans (its rows when there is no gap: the
+    same number)."""
+    return int(hac_lags) if hac_lags not in (None, "") else default_hac_lags(calendar_span(n, positions))
 
 
 def bartlett_meat(scores: np.ndarray, lags: int, positions: np.ndarray | None = None) -> np.ndarray:

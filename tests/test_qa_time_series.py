@@ -124,3 +124,97 @@ def test_linearmodels_hac_takes_zero_lags():
 
     np.testing.assert_allclose(errors(cov="hac", hac_lags=0), errors(cov="white"), rtol=1e-12)
     assert not np.allclose(errors(cov="hac"), errors(cov="white"))
+
+
+# One rule for HAC lags everywhere: empty (None) = automatic, 4(n/100)^(2/9); 0 = no autocovariances (White's errors).
+# GMM, MomentGMM and the Estimate and Rolling dialogs took 0 for automatic.
+
+
+@pytest.fixture(scope="module")
+def dated_iv():
+    rng = np.random.default_rng(5)
+    n = 300
+    z1, z2, w, v = (rng.normal(size=n) for _ in range(4))
+    x = 0.8 * z1 + 0.5 * z2 + 0.3 * w + v
+    e = rng.normal(size=n)
+    u = 0.6 * v + e + 0.5 * np.r_[0.0, e[:-1]]  # endogenous and autocorrelated
+    y = 1.0 + 2.0 * x - 0.5 * w + u
+    return Dataset.from_frame(pd.DataFrame({"y": y, "x": x, "w": w, "z1": z1, "z2": z2},
+                                           index=pd.period_range("1950Q1", periods=n, freq="Q")))
+
+
+def _gmm(data, **kw):
+    from pymetrix import GMM, Equation
+
+    return Equation("y ~ x + w").fit(data, method=GMM(instruments=["w", "z1", "z2"], **kw))
+
+
+def test_gmm_hac_with_zero_lags_is_white(dated_iv):
+    zero, white = _gmm(dated_iv, cov="hac", hac_lags=0), _gmm(dated_iv, cov="white")
+    assert zero.stats["hac_lags"] == 0
+    np.testing.assert_allclose(zero.params.values, white.params.values, rtol=1e-10)
+    np.testing.assert_allclose(zero.params.se, white.params.se, rtol=1e-10)
+    assert zero.stats["J"] == pytest.approx(white.stats["J"], rel=1e-10)
+    from pymetrix.estimation.gmm import _S
+
+    Z, u = zero.extra["instruments"].to_numpy(float), zero.resid.to_numpy(float)
+    g = Z * u[:, None]
+    by_hand = g.T @ g / len(u)  # a Bartlett S with no autocovariances: the outer products alone
+    np.testing.assert_allclose(_S("hac", Z, u, 0), by_hand, rtol=1e-12)
+    assert not np.allclose(_S("hac", Z, u, None), by_hand, rtol=1e-3)  # empty: the automatic lags
+
+
+def test_gmm_hac_with_no_lags_given_is_automatic(dated_iv):
+    auto, white = _gmm(dated_iv, cov="hac"), _gmm(dated_iv, cov="white")
+    n = len(auto.resid)
+    assert auto.stats["hac_lags"] == int(np.floor(4 * (n / 100) ** (2 / 9))) > 0
+    assert not np.allclose(auto.params.se, white.params.se, rtol=1e-3)
+    fixed = _gmm(dated_iv, cov="hac", hac_lags=int(auto.stats["hac_lags"]))
+    np.testing.assert_allclose(auto.params.se, fixed.params.se, rtol=1e-12)
+
+
+def test_moment_gmm_hac_with_zero_lags_is_white():
+    from pymetrix.estimation.gmm import MomentGMM
+
+    rng = np.random.default_rng(3)
+    n = 400
+    x = rng.normal(size=n)
+    y = 1 + 2 * x + rng.normal(size=n) * (1 + np.abs(x))
+    frame = pd.DataFrame({"y": y, "x": x}, index=pd.period_range("1900Q1", periods=n, freq="Q"))
+
+    def moments(p, f):
+        e = f.y - p["a"] - p["b"] * f.x
+        return np.column_stack([e, e * f.x])
+
+    X = np.column_stack([np.ones(n), x])
+    b = np.linalg.lstsq(X, y, rcond=None)[0]
+    e = y - X @ b
+    bread = np.linalg.inv(X.T @ X)
+    white = np.sqrt(np.diag(bread @ (X.T * e ** 2) @ X @ bread))
+    zero = MomentGMM(moments, start={"a": 0.0, "b": 0.0}, cov="hac", hac_lags=0).fit(frame)
+    assert zero.stats["hac_lags"] == 0
+    assert np.allclose(zero.params.se, white, rtol=1e-5)
+    auto = MomentGMM(moments, start={"a": 0.0, "b": 0.0}, cov="hac").fit(frame)
+    assert auto.stats["hac_lags"] == int(np.floor(4 * (n / 100) ** (2 / 9)))
+    assert not np.allclose(auto.params.se, white, rtol=1e-3)
+
+
+def test_the_estimate_and_rolling_dialogs_tell_empty_from_zero():
+    from pymetrix.commands.builtin import FitEquation, FitRolling
+
+    assert FitEquation("y ~ x", method="GMM", instruments="z1 z2", cov="hac")._method().hac_lags is None
+    assert FitEquation("y ~ x", method="GMM", instruments="z1 z2", cov="hac", hac_lags=0)._method().hac_lags == 0
+    assert FitEquation("y ~ x", cov="hac", hac_lags=0)._method().hac_lags == 0
+    assert FitRolling("y ~ x", cov="hac")._method().hac_lags is None
+    assert FitRolling("y ~ x", cov="hac", hac_lags=0)._method().hac_lags == 0
+
+
+@pytest.mark.parametrize("command", ["fit_equation", "fit_rolling"])
+def test_steps_saved_with_zero_hac_lags_still_mean_automatic(command):
+    from pymetrix.commands.registry import from_json
+
+    old = {"kind": "command", "id": f"pymetrix:{command}", "version": 1,
+           "fields": {"formula": "y ~ x", "cov": "hac", "hac_lags": 0}}
+    assert from_json(old).hac_lags is None  # 0 meant automatic then; it is empty now
+    old["fields"]["hac_lags"] = 4
+    assert from_json(old).hac_lags == 4

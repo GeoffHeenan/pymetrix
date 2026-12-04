@@ -847,7 +847,7 @@
   "series": "",
   "start": ""
  },
- "command pymetrix:fit_equation (schema 1)": {
+ "command pymetrix:fit_equation (schema 2)": {
   "ar": "",
   "censor_left": "0",
   "censor_right": "",
@@ -860,7 +860,7 @@
   "family": "gaussian",
   "formula": "<required>",
   "hac_correction": true,
-  "hac_lags": 0,
+  "hac_lags": null,
   "inflate": "",
   "instruments": "",
   "ma": "",
@@ -1146,12 +1146,12 @@
   "start": "",
   "variables": "<required>"
  },
- "command pymetrix:fit_rolling (schema 1)": {
+ "command pymetrix:fit_rolling (schema 2)": {
   "cov": "classic",
   "data": "data",
   "end": "",
   "formula": "<required>",
-  "hac_lags": 0,
+  "hac_lags": null,
   "min_obs": 0,
   "name": "rolling",
   "params": "",
@@ -2558,7 +2558,7 @@
   "constant": true,
   "cov": "white",
   "endog": "()",
-  "hac_lags": 0,
+  "hac_lags": null,
   "instruments": "()",
   "max_iter": 100,
   "start": null,
