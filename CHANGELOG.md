@@ -33,6 +33,13 @@
 
 ### Forecast evaluation
 
+- **What changed between two forecast rounds.** `ForecastStore.changes(old, new)` lists, item by item, what
+  changed besides the numbers: the data the rounds started from (the last period of data, the data asked for and a
+  fingerprint of the data used), the model (its kind, specification, method, estimation sample and observations), the
+  forecast's periods and settings (coverage, draws...), each condition and each judgement added, removed or changed
+  with its reason, and the notes. `compare` (and Compare rounds in the app) keeps its table of revisions and now says
+  what changed in its notes. Rounds saved before forecast lineage was recorded say "not recorded" for the data and
+  model.
 - **Forecast lineage.** A fit's forecast (`forecast`, and a VAR's or Bayesian VAR's `conditional_forecast`) is now a
   `Forecast`: VARs, Bayesian VARs, VECMs, DSGE-VARs, equations and rolling fits, ARIMA, Theta, STL, exponential
   smoothing, state-space, transfer-function, smooth-transition and threshold models, Bayesian ARMA, BMA and
