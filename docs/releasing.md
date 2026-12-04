@@ -90,6 +90,9 @@ guessing at a cause. Where a crash report appears in a failed job:
 3. **Version and notes.** Bump `src/pymetrix/_version.py` (the single source; `pyproject.toml` reads it), move the
    CHANGELOG's "Unreleased" entries under a heading for the new version with the date, and regenerate the API
    reference (`python scripts/make_api_reference.py`) and the defaults snapshot (`python tests/test_defaults_guard.py`).
+   Update the version the pages name as current, so the site deployed with the release says it: the README's status
+   and install lines (and its "New in" list), `docs/install.md` (the wheel's file name and the tag), the top of
+   `docs/known-gaps.md` and `docs/features.md`'s Status heading, and the plugin versions where they changed.
 4. **Green again, with Windows.** Push that commit and run the `tests` workflow on it with scope `release`; wait for
    every job, Windows included. This is the release's one full run. Fast-forward `main` to it.
 5. **Tag** that exact commit from a fresh clone, naming the full hash:
