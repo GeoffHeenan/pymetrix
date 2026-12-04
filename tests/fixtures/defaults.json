@@ -451,6 +451,7 @@
   "aggregation_file": "",
   "conversion": "sum",
   "differences": "first",
+  "end": "",
   "formula": "<required>",
   "high": "data",
   "level_penalty": null,
@@ -459,7 +460,8 @@
   "name": "disaggregation",
   "rho": null,
   "rho_bounds": "0, 0.999",
-  "soft": null
+  "soft": null,
+  "start": ""
  },
  "command pymetrix:double_machine_learning (schema 1)": {
   "cluster": "",

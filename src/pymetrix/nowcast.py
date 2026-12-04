@@ -30,6 +30,7 @@ from ._api import api, renamed_arguments, renamed_call
 from .results import BackendResult, deprecated_alias
 from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import AdapterSpec, BackendOptions, check_backend_options, with_backend
+from .data.sample import active_frame  # noqa: F401  (the mixed-frequency estimators import it from here)
 from .errors import NotFoundError, SpecificationError
 from .forms import Widget
 from .output import Table
@@ -146,21 +147,6 @@ def data_request(*datasets: Any) -> dict[str, Any] | None:
     a day (masked by ``as_of``, or a historical vintage), else the first one's request."""
     requests = [dict(d.meta.vintage) for d in datasets if d is not None and getattr(getattr(d, "meta", None), "vintage", None)]
     return next((r for r in requests if r.get("policy") in (MASKED, "as_of")), requests[0] if requests else None)
-
-
-def active_frame(data: Dataset, names: Sequence[str]) -> pd.DataFrame:
-    """The series ``names`` as if ``data`` had been trimmed to its active sample, as estimators read a dataset (all rows
-    without one): the periods from the sample's first to its last, any period between them left out of the sample
-    blank, so a mixed-frequency model keeps regular periods and cannot see figures after the sample ends."""
-    frame = data.frame[list(names)]
-    if data.meta.sample is None:
-        return frame
-    mask = np.asarray(data.sample_mask(), dtype=bool)
-    if not mask.any():
-        raise SpecificationError(f"the active sample {data.sample} selects no rows")
-    first, last = np.flatnonzero(mask)[[0, -1]]
-    inside = pd.Series(mask[first:last + 1], index=frame.index[first:last + 1])
-    return frame.iloc[first:last + 1].where(inside, axis=0)
 
 
 def cutoff_text(request: Any, day: bool = True) -> str | None:

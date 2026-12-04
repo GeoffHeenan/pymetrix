@@ -60,7 +60,10 @@ def reconcile(data: Dataset, components: str | Sequence[str], total: str, low: D
     to the value), or ``weighted`` (minimises sum_c sum_t e_ct^2 / w_c: each component's adjustments have a constant
     variance w_c, whatever its level and sign, so with equal weights it is the minimum-norm adjustment).
     ``conversion``: how the low-frequency values aggregate (sum, average, first, last). ``weights``:
-    {component: relative weight}, larger moving more (default 1 each; positive: hold a component with ``fixed``)."""
+    {component: relative weight}, larger moving more (default 1 each; positive: hold a component with ``fixed``).
+
+    Each dataset is read over its active sample, the same as trimming it: periods outside ``data``'s are not
+    reconciled, and ``low``'s values outside its own are not imposed. The provenance records the rule."""
     names = _names(components)
     held = _names(fixed)
     if method not in RECONCILE_METHODS:
@@ -82,6 +85,14 @@ def reconcile(data: Dataset, components: str | Sequence[str], total: str, low: D
         raise SpecificationError("reconciliation needs a time series dataset")
     if low is not None and (low.kind != "time_series" or low.time_axis is None):
         raise SpecificationError("the low-frequency data must be a time series dataset")
+    from .data.sample import blank_outside
+
+    rules = {k: d.sample.to_dict() for k, d in (("data", data), ("low", low)) if d is not None and d.meta.sample is not None}
+    sample_source = "active sample of the dataset" if rules else "all observations"
+    sample_definition = (next(iter(rules.values())) if len(rules) == 1 else rules) if rules else None
+    original = data
+    data = blank_outside(data)  # values outside each active sample blank: as if trimmed, with the calendar kept
+    low = blank_outside(low) if low is not None else None
     w = {n: 1.0 for n in names}
     for k, v in (weights or {}).items():
         if k not in names:
@@ -179,12 +190,13 @@ def reconcile(data: Dataset, components: str | Sequence[str], total: str, low: D
         spec["conversion"] = conversion
     if weights:
         spec["weights"] = dict(w)
-    fingerprint = data_fingerprint(data, [*names, total], hi)
+    fingerprint = data_fingerprint(original, [*names, total], hi)
     if low is not None and low_used:
         fingerprint = f"{fingerprint}:{data_fingerprint(low, sorted(low_used))}"
     vintages = {c: data.variables[c].vintage for c in [*names, total] if c in data.variables}
     prov = Provenance(vintages, spec, {"type": "reconciliation", "method": method}, (str(hi[0]), str(hi[-1])), n,
-                      len(skipped_rows), package_version=__version__, data_fingerprint=fingerprint, warnings=skipped)
+                      len(skipped_rows), package_version=__version__, data_fingerprint=fingerprint, warnings=skipped,
+                      sample_source=sample_source, sample_definition=sample_definition)
     return Reconciliation(out, P.copy(), pd.Series(z, index=hi, name=total), tuple(names), tuple(held), method, conversion,
                           low_used, C_of, dict(w), prov, skipped)
 

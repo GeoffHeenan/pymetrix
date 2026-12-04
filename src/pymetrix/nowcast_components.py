@@ -519,7 +519,7 @@ def _provenance(spec: ComponentBridge, low: Dataset, high: Dataset, fits: Mappin
     from ._capture import data_fingerprint
     from ._version import __version__
     from .metadata import Provenance
-    from .nowcast import active_frame
+    from .data.sample import active_frame
 
     samples = [p.sample for p in (getattr(f, "provenance", None) for f in fits.values()) if p is not None and p.sample]
     converged = [p.converged for p in (getattr(f, "provenance", None) for f in fits.values()) if p is not None and p.converged is not None]

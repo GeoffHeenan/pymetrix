@@ -78,7 +78,7 @@ def _panel(spec: MixedFrequencyBVAR, low: Dataset | None, high: Dataset, through
     missing = [n for n in monthly if n not in high.names] + [n for n in quarterly if low is None or n not in low.names]
     if missing:
         raise MixedFrequencyBVARError(f"{', '.join(missing)} not in the data (monthly series in the monthly data, quarterly in the quarterly)")
-    from .nowcast import active_frame
+    from .data.sample import active_frame
 
     m = active_frame(high, monthly).astype(float)  # each dataset's active sample, as if trimmed to it
     mindex = pd.PeriodIndex(m.index)
@@ -228,7 +228,7 @@ def _draw_states(panel: _Panel, B: np.ndarray, Sigma: np.ndarray, p: int, m0: np
 def _initial(panel: _Panel, quarterly: Sequence[str], low: Dataset | None, monthly_count: int) -> np.ndarray:
     """A first completed panel: each monthly series' missing months carried forward (back), each quarterly variable's
     months its quarter's figure (the last one after it)."""
-    from .nowcast import active_frame
+    from .data.sample import active_frame
 
     Z = pd.DataFrame(panel.values).ffill().bfill().to_numpy(copy=True)
     for j, name in enumerate(quarterly):

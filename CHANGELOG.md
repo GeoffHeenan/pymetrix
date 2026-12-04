@@ -44,6 +44,17 @@
   every row of the quarterly and monthly data; each dataset is now cut to its active sample, as if trimmed to it
   (periods left out inside the sample are blank), so a quarterly sample ending in 2022Q4 no longer lets the later
   quarterly figures into the estimates. Without a sample nothing changes.
+- **Temporal disaggregation and reconciliation use the active samples.** `TemporalDisaggregation.fit` (every method:
+  Chow-Lin and its minimum-RSS variant, Fernández, Litterman and its minimum-RSS variant, proportional and additive
+  Denton-Cholette, with an aggregation matrix too) and `reconcile` read every row of both datasets, so a sample set
+  with `with_sample` was ignored: annual totals after the low-frequency sample's end, and indicators after the
+  high-frequency sample's end, entered the estimates. Each dataset is now read as if trimmed to its active sample
+  (values outside it blank, so the calendar and an aggregation matrix's columns stay in place; a lag reaching before
+  the sample is blank, as in the trimmed data), and the provenance records the rule (`sample_source`,
+  `sample_definition`). `TemporalDisaggregation.fit` takes `span=(first, last)` in low-frequency periods, which
+  replaces both samples; the Temporal disaggregation dialog gains **Estimation start** and **Estimation end**, and
+  its write-back to the high-frequency data still covers only the fitted periods. Reconcile components replaces only
+  the periods of the data's sample. Without a sample nothing changes.
 
 ### Forecast evaluation
 
