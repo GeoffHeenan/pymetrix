@@ -4,6 +4,32 @@
 
 ### Changed results
 
+- **The dynamic factor model's loadings are estimated.** `DynamicFactor` ran statsmodels' EM, and with the series
+  observed without measurement error (`idiosyncratic_ar1=True`, the default) the loadings are a fixed point of EM's
+  M-step: each smoothed state satisfies y = loadings x factor + idiosyncratic exactly, so the regression that updates
+  them returns the loadings it was given. They stayed at statsmodels' principal-components start to the last digit,
+  however many iterations ran (statsmodels' `DynamicFactorMQ` called directly does the same, with or without
+  `em_initialization`), while the factor VAR and idiosyncratic parameters moved. EM now gives the starting values and
+  the same likelihood is then maximised from them by L-BFGS (the model's own `fit(method="lbfgs")`); `refine=False`
+  keeps EM's estimates. The Windows fix stays: EM still starts each step from the stationary state
+  (`em_initialization=False`), and the quasi-Newton step uses the model's stationary initial state. On the guide's
+  example (gr, gip, gemp, pmi and gy, data as known on 15 February 2025) the log likelihood rises from -1547.262 to
+  -1534.894, the loadings (gr, gip, gemp, pmi, gy) move from -0.4274, -0.4787, -0.5165, -0.5703, -0.0696 to -0.3532,
+  -0.3975, -0.5079, -0.6911, -0.0692, and the 2025Q1 nowcast from 7.5356 to 7.1303. Every `DynamicFactor` fit,
+  nowcast, density, backtest and tracking result changes accordingly; a fit takes about a second longer.
+- **The dynamic factor model and the mixed-frequency BVAR keep the months before the indicators' sample start as lag
+  history**, as the bridge equation does; they trimmed them away. `MixedFrequencyBVAR`'s first equation is now for
+  the sample's first month, its p lags taken from the p months before it where the data have them (and a quarterly
+  figure whose months all lie there constrains them); before, the sample's first p months were the initial
+  conditions. `DynamicFactor` runs the Kalman filter from the data's start, so the earlier months condition the state,
+  and counts the likelihood from the sample's start (statsmodels' `loglikelihood_burn`); EM's starting values and the
+  standardisation use the sample's months only, and a quarterly figure for a quarter that starts before the sample
+  is not used. Months after the sample's end and months left out inside it are still unused, and a sample that starts
+  with the data changes nothing. With the example data's indicators from January 2010 (`with_sample(start="2010-01")`):
+  the MF-BVAR (gr, pmi; gy; 3 lags, seed 0) now starts its panel in October 2009, and its 2025Q1 nowcast moves from
+  0.0904 to 0.0439; the dynamic factor model (gr, gemp, pmi; gy) moves from 5.1297 (EM on the trimmed data) to 4.7633
+  (4.7718 of that from the estimated loadings above, the rest from the lag history).
+
 - **World Bank years published without a value are kept, as missing values.** `worldbank://` dropped every year the
   World Bank lists with a null value, so a country with 2022 = 55 and 2023 = null came back with one year, not two,
   and nothing said a period was gone. The published years are now all kept, the null ones missing: panels from the

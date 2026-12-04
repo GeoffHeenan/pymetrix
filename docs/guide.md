@@ -1717,7 +1717,12 @@ available: leave the gaps for the factor model (its Kalman filter handles them),
 fill them by autoregressions (bridge equations), or realign the series (MIDAS works
 on realigned data). The dynamic factor model is statsmodels' `DynamicFactorMQ`
 (Bańbura and Modugno; quarterly series as in Mariano and Murasawa); series must be
-stationary, so transform them first. Its news adds up exactly to the change in the
+stationary, so transform them first. EM gives the starting values and the likelihood
+is then maximised from them by L-BFGS (EM alone cannot move the loadings when the
+series carry no measurement error; `refine=False` keeps EM's estimates). With an
+active sample on the indicators, the months before its start are lag history: the
+Kalman filter runs through them and the likelihood counts from the start (the
+mixed-frequency BVAR likewise takes its first lags from before the start). Its news adds up exactly to the change in the
 nowcast between two data sets. `factors` is a number of common factors or a dict of
 each series' blocks (statsmodels' convention); every series needs at least one. The
 sample starts when every monthly series has data; `full_sample=True` keeps each

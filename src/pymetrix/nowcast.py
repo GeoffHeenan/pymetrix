@@ -30,7 +30,7 @@ from ._api import api, renamed_arguments, renamed_call
 from .results import BackendResult, deprecated_alias
 from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import AdapterSpec, BackendOptions, check_backend_options, with_backend
-from .data.sample import active_frame  # noqa: F401  (the mixed-frequency estimators import it from here)
+from .data.sample import active_frame, history_frame  # noqa: F401  (the mixed-frequency estimators import them from here)
 from .errors import NotFoundError, SpecificationError
 from .forms import Widget
 from .output import Table
@@ -807,6 +807,20 @@ class DynamicFactor:
     the estimates went astray or EM stopped with a singular matrix. ``backend_options={"fit.em_initialization": True}``
     restores it.
 
+    EM gives the starting values; the likelihood is then maximised from them by a quasi-Newton method (L-BFGS, the
+    model's own ``fit(method="lbfgs")``), ``refine=True``, the default. EM alone cannot move the loadings here: the
+    series are observed without measurement error (the idiosyncratic parts are states), so every smoothed state
+    satisfies y_t = loadings x factors_t + idiosyncratic_t exactly, and the M-step's regression of y_t less the
+    idiosyncratic part on the factors returns the loadings it was given. They would stay at their principal-components
+    start while the other parameters move; ``refine=False`` keeps EM's estimates (as pymetrix did before).
+
+    With an active sample on the monthly data, its first month starts the likelihood and the months before it are lag
+    history, as for ``Bridge``: the Kalman filter runs through them, so they condition the state at the sample's start,
+    but the likelihood is that of the sample's months given the earlier ones (statsmodels' ``loglikelihood_burn``) and
+    the data are standardised on the sample's months. EM, for the starting values, uses the sample's months only. A
+    quarterly figure for a quarter that starts before the sample does is not used. Months after the sample ends are
+    left out, and months left out between its first and last month are missing.
+
     ``mask`` sets chosen periods to missing for estimation, so EM and the Kalman filter treat them as not observed:
     ``{"2020-03": "2021-06"}`` (a range, for every series), a list of periods, or a dict from series to either
     (``{"gip": {"2020-03": "2020-12"}}``); a quarter is masked when any of its months is. ``outliers``: values more
@@ -826,6 +840,7 @@ class DynamicFactor:
     mask: Any = None
     outliers: float | None = None
     outlier_method: str = "iqr"
+    refine: bool = True
 
     adapter_spec: ClassVar[AdapterSpec] = statsmodels_adapter.DYNAMIC_FACTOR_MQ
 
@@ -872,15 +887,16 @@ class DynamicFactor:
                                             for b, names in self.blocks.items())
 
     def _frames(self, low: Dataset | None, high: Dataset) -> tuple[pd.DataFrame, pd.DataFrame | None]:
-        month, quarter, _ = self._inputs(low, high)
+        month, quarter, _, _ = self._inputs(low, high)
         return month, quarter
 
-    def _inputs(self, low: Dataset | None, high: Dataset) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None]:
-        """The monthly and quarterly frames the model is given, with masked periods and outliers set to missing, and
-        the values so removed (None without a mask or an outlier rule)."""
-        month, quarter = self._sample(low, high)
+    def _inputs(self, low: Dataset | None, high: Dataset) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None, int]:
+        """The monthly and quarterly frames the model is given, with masked periods and outliers set to missing, the
+        values so removed (None without a mask or an outlier rule), and how many of the first months are lag history
+        before the monthly sample's start (they condition the state; the likelihood starts after them)."""
+        month, quarter, burn = self._sample(low, high)
         if self.mask is None and self.outliers is None:
-            return month, quarter, None
+            return month, quarter, None, burn
         from .nowcast_masks import apply_masks, mask_ranges, masked_frame
 
         ranges = mask_ranges(self.mask, [*self.monthly, *self.quarterly])
@@ -888,14 +904,15 @@ class DynamicFactor:
         month = apply_masks(month, ranges, self.outliers, self.outlier_method, rows)
         if quarter is not None:
             quarter = apply_masks(quarter, ranges, self.outliers, self.outlier_method, rows)
-        return month, quarter, masked_frame(rows)
+        return month, quarter, masked_frame(rows), burn
 
-    def _sample(self, low: Dataset | None, high: Dataset) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    def _sample(self, low: Dataset | None, high: Dataset) -> tuple[pd.DataFrame, pd.DataFrame | None, int]:
         missing = [n for n in self.monthly if n not in high.names] + [n for n in self.quarterly if low is None or n not in low.names]
         if missing:
             raise NotFoundError(f"no series {', '.join(missing)} in the data")
         low, high, _ = historical(low, high, self.quarterly)  # a historical sample: the months through the quarter after it
-        month = active_frame(high, self.monthly).astype(float)  # each dataset's active sample, as if trimmed to it
+        month, begins = history_frame(high, self.monthly)  # through the sample's end; earlier months kept as lag history
+        month = month.astype(float)
         starts = [month[c].first_valid_index() for c in month.columns]
         if any(s is None for s in starts):
             raise SpecificationError(f"no data for {', '.join(c for c, s in zip(month.columns, starts) if s is None)}")
@@ -903,28 +920,48 @@ class DynamicFactor:
         # month before the growth rates) makes the EM steps ill-conditioned; missing values later are no problem.
         # full_sample: from the first month any series has data, EM treating the months before the others start as missing
         month = month.loc[min(starts) if self.full_sample else max(starts):]
+        burn = 0 if begins is None else int((pd.PeriodIndex(month.index) < begins).sum())
         quarter = None
         if self.quarterly:
             quarter = active_frame(low, self.quarterly).astype(float)
             quarter = quarter.loc[quarter.index >= month.index[0].asfreq("Q")]
-        return month, quarter
+            if burn and begins.asfreq("Q").asfreq("M", "s") < begins:  # a quarter that starts before the sample: not used
+                quarter = quarter.copy()
+                quarter.loc[quarter.index == begins.asfreq("Q")] = np.nan
+        return month, quarter, burn
 
     @api("pymetrix:dynamic_factor.fit")
     def fit(self, low: Dataset | None, high: Dataset) -> FittedDynamicFactor:
-        """Estimate on monthly ``high`` and quarterly ``low`` data (``low`` may be None), each over its active sample, the
-        same as trimming it (all periods without one)."""
+        """Estimate on monthly ``high`` and quarterly ``low`` data (``low`` may be None), each over its active sample (all
+        periods without one); the months before the monthly sample's start are lag history (see the class notes)."""
         from statsmodels.tsa.statespace.dynamic_factor_mq import DynamicFactorMQ
 
         from ._capture import capture
 
-        month, quarter, masked = self._inputs(low, high)
+        month, quarter, masked, burn = self._inputs(low, high)
+        shape = {"factors": self.factors, "factor_orders": self.factor_order, "idiosyncratic_ar1": self.idiosyncratic_ar1}
+        refined: dict[str, Any] = {}
         with capture() as caught, statsmodels_adapter.ADAPTER.run(self.adapter_spec, self) as run:
-            model = run.call("model", DynamicFactorMQ, month, endog_quarterly=quarter, factors=self.factors,
-                             factor_orders=self.factor_order, idiosyncratic_ar1=self.idiosyncratic_ar1)
+            # EM on the sample's months (the lag history cannot enter EM's M-step without being estimated on)
+            inside = month.iloc[burn:]
+            q_inside = None if quarter is None else quarter.loc[quarter.index >= inside.index[0].asfreq("Q")]
+            model = run.call("model", DynamicFactorMQ, inside, endog_quarterly=q_inside, **shape)
             result = run.call("fit", model.fit, maxiter=self.max_iter)
-        iterations = int(result.mle_retvals.get("iter", 0)) if isinstance(result.mle_retvals, dict) else 0
-        prov = with_backend(_provenance(self, high, month, quarter, caught, iterations, masked, low), run.record)
+            em_iterations = int(result.mle_retvals.get("iter", 0)) if isinstance(result.mle_retvals, dict) else 0
+            if burn:  # the whole frame, the likelihood from the sample's start, standardised as on the sample
+                model = run.call("model", DynamicFactorMQ, month, endog_quarterly=quarter, **shape,
+                                 standardize=(model._endog_mean, model._endog_std), loglikelihood_burn=burn)
+            if self.refine:
+                em = result
+                result = run.call("refine", model.fit, start_params=em.params)
+                retvals = result.mle_retvals if isinstance(result.mle_retvals, dict) else {}
+                refined = {"iterations": int(retvals.get("iterations", 0) or 0), "converged": bool(retvals.get("converged", False)),
+                           "em_loglike": float(model.loglike(em.params))}
+            elif burn:
+                result = model.smooth(result.params)
+        prov = with_backend(_provenance(self, high, month, quarter, caught, em_iterations, masked, low, burn, refined), run.record)
         return FittedDynamicFactor(self, result, _with_nowcast_note(prov, low, high, self.quarterly), masked)
+
 
 
 def _with_nowcast_note(prov: Any, low: Dataset | None, high: Dataset, quarterly: Sequence[str]) -> Any:
@@ -949,7 +986,8 @@ def _masked_record(masked: pd.DataFrame | None) -> dict[str, Any]:
 
 
 def _provenance(spec: DynamicFactor, high: Dataset, month: pd.DataFrame, quarter: pd.DataFrame | None, caught: list[str],
-                iterations: int, masked: pd.DataFrame | None = None, low: Dataset | None = None) -> Any:
+                iterations: int, masked: pd.DataFrame | None = None, low: Dataset | None = None, burn: int = 0,
+                refined: Mapping[str, Any] | None = None) -> Any:
     from ._capture import fingerprint
     from ._version import __version__
     from .metadata import Provenance
@@ -961,10 +999,14 @@ def _provenance(spec: DynamicFactor, high: Dataset, month: pd.DataFrame, quarter
               "factor_order": spec.factor_order, **({"full_sample": True} if spec.full_sample else {}),
               **({"mask": spec.mask} if spec.mask is not None else {}),
               **({"outliers": float(spec.outliers), "outlier_method": spec.outlier_method} if spec.outliers is not None else {}),
-              **_masked_record(masked)},
-        method={"type": "dynamic factor (EM, Kalman filter)", "iterations": iterations},
-        sample=(str(month.index[0]), str(month.index[-1])), nobs=len(month), dropped=0, package_version=__version__,
-        data_fingerprint=fingerprint(used), warnings=tuple(caught), converged=iterations < spec.max_iter,
+              **({} if spec.refine else {"refine": False}), **_masked_record(masked)},
+        method={"type": "dynamic factor (EM, then quasi-Newton maximum likelihood; Kalman filter)" if spec.refine
+                else "dynamic factor (EM, Kalman filter)", "iterations": iterations,
+                **({"refine": dict(refined)} if refined else {}),
+                **({"lag_history": f"{burn} months before the sample's start condition the state, from {month.index[0]}"} if burn else {})},
+        sample=(str(month.index[burn]), str(month.index[-1])), nobs=len(month) - burn, dropped=0, package_version=__version__,
+        data_fingerprint=fingerprint(used), warnings=tuple(caught),
+        converged=bool(refined["converged"]) if refined else iterations < spec.max_iter,
         vintage_request=data_request(high, low) or {"policy": "unknown"},
     )
 
@@ -1015,6 +1057,10 @@ class FittedDynamicFactor(BackendResult):
     def stats(self) -> dict[str, float]:
         return {"loglike": float(self.result.llf), "nobs": float(self.result.nobs),
                 "iterations": float(self.provenance.method.get("iterations", 0) if self.provenance else 0)}
+
+    @property
+    def _refined(self) -> dict[str, Any]:
+        return dict((getattr(self.provenance, "method", None) or {}).get("refine") or {})
 
     def _end_month(self, through: Any) -> pd.Period:
         if through is None:
@@ -1068,13 +1114,13 @@ class FittedDynamicFactor(BackendResult):
         """The same model (parameters unchanged) on newer data: for nowcasts as new figures arrive, and for news."""
         from ._capture import capture
 
-        month, quarter, masked = self.spec._inputs(low, high)
+        month, quarter, masked, burn = self.spec._inputs(low, high)
         with capture() as caught, statsmodels_adapter.ADAPTER.run(self.spec.adapter_spec) as run:
             result = run.call("apply", self.result.apply, month, endog_quarterly=quarter)
         # the new data's sample and fingerprint; the parameters, and whether their estimation converged, are the fit's
         old = self.provenance
         iterations = int((old.method or {}).get("iterations", 0))
-        prov = with_backend(_provenance(self.spec, high, month, quarter, caught, iterations, masked, low), run.record)
+        prov = with_backend(_provenance(self.spec, high, month, quarter, caught, iterations, masked, low, burn), run.record)
         prov = replace(prov, method={**prov.method, "parameters": f"estimated on {old.sample[0]} to {old.sample[1]}, not re-estimated"},
                        converged=old.converged)
         return FittedDynamicFactor(self.spec, result, _with_nowcast_note(prov, low, high, self.spec.quarterly), masked)
@@ -1108,7 +1154,11 @@ class FittedDynamicFactor(BackendResult):
                  f"{', '.join(self.spec.monthly)}" + (f"; quarterly {', '.join(self.spec.quarterly)}" if self.spec.quarterly else ""),
                  f"Log likelihood: {self.result.llf:.3f}",
                  f"EM iterations: {int(self.stats['iterations'])}"
+                 + (f", then quasi-Newton maximum likelihood ({int(self._refined.get('iterations', 0))} iterations)" if self._refined else "")
                  + ("" if not self.provenance or self.provenance.converged else " (did not converge)")]
+        history = (getattr(self.provenance, "method", None) or {}).get("lag_history")
+        if history:
+            notes.append(f"Lag history: {history}")
         cut = cutoff_text(getattr(self.provenance, "vintage_request", None))
         if cut:
             notes.append(cut)

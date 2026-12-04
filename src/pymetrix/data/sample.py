@@ -31,7 +31,7 @@ from ..errors import DataError, SpecificationError
 if TYPE_CHECKING:
     from .dataset import Dataset
 
-__all__ = ["Sample", "active_frame", "as_span", "blank_outside"]
+__all__ = ["Sample", "active_frame", "as_span", "blank_outside", "history_frame"]
 
 
 def active_frame(data: Dataset, names: Sequence[str]) -> pd.DataFrame:
@@ -47,6 +47,24 @@ def active_frame(data: Dataset, names: Sequence[str]) -> pd.DataFrame:
     first, last = np.flatnonzero(mask)[[0, -1]]
     inside = pd.Series(mask[first:last + 1], index=frame.index[first:last + 1])
     return frame.iloc[first:last + 1].where(inside, axis=0)
+
+
+def history_frame(data: Dataset, names: Sequence[str]) -> tuple[pd.DataFrame, pd.Period | None]:
+    """The series ``names`` as an estimator that keeps lag history reads them: through the active sample's last period,
+    periods left out between its first and last blank, and the periods before its first kept (as lag history or
+    initial conditions, the way a sample keeps a regression's lagged values); with the sample's first period (None, and
+    every row, without an active sample). ``active_frame`` is the same from the sample's first period on."""
+    frame = data.frame[list(names)]
+    if data.meta.sample is None:
+        return frame, None
+    mask = np.asarray(data.sample_mask(), dtype=bool)
+    if not mask.any():
+        raise SpecificationError(f"the active sample {data.sample} selects no rows")
+    first, last = np.flatnonzero(mask)[[0, -1]]
+    keep = mask[: last + 1].copy()
+    keep[:first] = True  # lag history before the start
+    frame = frame.iloc[: last + 1].where(pd.Series(keep, index=frame.index[: last + 1]), axis=0)
+    return frame, pd.PeriodIndex(frame.index)[first]
 
 
 def blank_outside(data: Dataset, mask: Any = None) -> Dataset:

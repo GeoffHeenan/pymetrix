@@ -166,15 +166,22 @@ DYNAMIC_FACTOR_MQ = AdapterSpec(
      Option("full_sample", None, "where the monthly sample starts (pymetrix cuts the data before the call)"),
      Option("mask", None, "periods pymetrix sets to missing in the data before the call"),
      Option("outliers", None, "outliers pymetrix sets to missing in the data before the call"),
-     Option("outlier_method", None, "how pymetrix measures the distance of an outlier from the median")),
+     Option("outlier_method", None, "how pymetrix measures the distance of an outlier from the median"),
+     Option("refine", None, "after EM, the likelihood is maximised from the EM estimates (the refine stage: the model's fit "
+            "by a quasi-Newton method)")),
     {"fit.disp": (False, "no optimiser output on the console"),
      "fit.em_initialization": (False, "each EM step starts the Kalman filter from the model's stationary initial state; "
                                "statsmodels' default, the previous step's smoothed first state, has a singular variance "
                                "(the series are observed without measurement error), so the first month's forecast "
-                               "variance is zero and the estimates depended on rounding: on the processor and BLAS")},
+                               "variance is zero and the estimates depended on rounding: on the processor and BLAS"),
+     "refine.method": ("lbfgs", "EM cannot move the loadings when the series are observed without measurement error "
+                       "(idiosyncratic_ar1): the loadings are a fixed point of its M-step, so they stay at their principal-"
+                       "components start; a quasi-Newton maximisation of the same likelihood from the EM estimates moves them"),
+     "refine.maxiter": (1000, "statsmodels' default of 50 stops some fits before the maximum"),
+     "refine.disp": (False, "no optimiser output on the console")},
     {"factors.smoothed": "factors", "params": "loadings", "llf": "stats['loglike']", "mle_retvals['iter']": "provenance.method['iterations']",
      "apply": "update (the same parameters on newer data)", "news": "news"},
-    stages=("model", "fit", "apply"))
+    stages=("model", "fit", "refine", "apply"))
 
 SPECS = {"Quantile": QUANTREG, "ExponentialSmoothing": ETS, "MarkovSwitching": MARKOV, "ARDL": ARDL, "VECM": VECM, "SARIMA": SARIMAX,
          "Theta": THETA, "STLForecast": STL_FORECAST, "ADF": ADF, "KPSS": KPSS, "EngleGranger": ENGLE_GRANGER,

@@ -109,7 +109,7 @@ def test_midas_with_a_ragged_edge_and_combination(growth):
         combine({"midas": from_midas}, {"midas": -1})
 
 
-@pytest.mark.reference("DynamicFactor", ref="statsmodels DynamicFactorMQ",
+@pytest.mark.reference("DynamicFactor", ref="statsmodels DynamicFactorMQ (EM, then its L-BFGS fit)",
                        what="log likelihood, parameters and nowcasts", tol="1e-8")
 def test_the_dynamic_factor_model_is_statsmodels(growth):
     pytest.importorskip("statsmodels")
@@ -122,15 +122,57 @@ def test_the_dynamic_factor_model_is_statsmodels(growth):
     known = monthly.as_of("2025-02-15")
     fit = DynamicFactor(monthly=names, quarterly=["gy"]).fit(quarterly, known)
     month = known.frame[names].loc["2000-02":]  # from the first month every series has data (growth rates start a month after the survey)
-    direct = DynamicFactorMQ(month, endog_quarterly=quarterly.frame[["gy"]], factors=1, factor_orders=2,
-                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500, em_initialization=False)
+    model = DynamicFactorMQ(month, endog_quarterly=quarterly.frame[["gy"]], factors=1, factor_orders=2, idiosyncratic_ar1=True)
+    em = model.fit(disp=False, maxiter=500, em_initialization=False)  # EM for the starting values
+    direct = model.fit(start_params=em.params, method="lbfgs", maxiter=1000, disp=False)  # then the likelihood maximised
     np.testing.assert_allclose(fit.result.params.to_numpy(), direct.params.to_numpy(), rtol=1e-8)
     assert fit.result.llf == pytest.approx(direct.llf) and fit.provenance.converged
+    assert fit.provenance.method["iterations"] == em.mle_retvals["iter"]
+    assert fit.provenance.method["refine"]["em_loglike"] == pytest.approx(em.llf)
+    em_only = DynamicFactor(monthly=names, quarterly=["gy"], refine=False).fit(quarterly, known)  # EM alone, as before
+    np.testing.assert_allclose(em_only.result.params.to_numpy(), em.params.to_numpy(), rtol=1e-8)
     nowcast = fit.nowcast("gy")
     assert list(nowcast.index.astype(str)) == ["2025Q1"]
     smoothed = direct.get_prediction(end="2025-03", information_set="smoothed").predicted_mean["gy"]
     assert nowcast.iloc[0] == pytest.approx(float(smoothed.iloc[-1]))
     assert fit.loadings.shape == (5, 1) and fit.factors.shape[1] == 1 and "Factor loadings" in str(fit.summary())
+    assert "quasi-Newton" in str(fit.summary())
+
+
+def test_the_loadings_are_estimated_not_left_at_their_start(growth):
+    """With the series observed without measurement error (idiosyncratic AR(1) states), the loadings are a fixed point of
+    EM's M-step: EM alone left them at statsmodels' principal-components start to the last digit while the other
+    parameters moved. The quasi-Newton step after EM moves them to the maximum of the same likelihood."""
+    pytest.importorskip("statsmodels")
+    from pymetrix import DynamicFactor
+
+    quarterly, monthly = growth
+    names = ["gr", "gip", "gemp", "pmi"]
+    known = monthly.as_of("2025-02-15")
+    fit = DynamicFactor(monthly=names, quarterly=["gy"]).fit(quarterly, known)
+    em_only = DynamicFactor(monthly=names, quarterly=["gy"], refine=False).fit(quarterly, known)
+    model = fit.result.model
+    start = pd.Series(np.asarray(model.start_params), index=fit.result.params.index)
+    loads = [n for n in start.index if n.startswith("loading")]
+    # EM: the loadings never leave the start (every EM step, to rounding), though EM ran and the rest moved
+    path = np.asarray(em_only.result.mle_retvals["params"])[:, : len(loads)]
+    assert em_only.provenance.method["iterations"] > 5 and np.abs(path - start[loads].to_numpy()).max() < 1e-12
+    assert np.abs(em_only.result.params.drop(loads) - start.drop(loads)).max() > 0.1
+    # refined: the loadings move; the factor's scale is not identified, so compare directions (unit vectors)
+    def direction(params):
+        v = params[loads].to_numpy()
+        return v / np.linalg.norm(v)
+    moved = np.abs(direction(fit.result.params) - direction(start)).max()
+    assert moved > 0.05  # pmi's share rises from 0.57 to 0.69 of the loading vector
+    assert fit.result.llf > em_only.result.llf + 10  # -1534.89 against EM's -1547.26
+    # and it is the maximum: no direction of the loadings raises the likelihood
+    for j in range(len(loads)):
+        for step in (-1e-3, 1e-3):
+            nudged = fit.result.params.copy()
+            nudged.iloc[j] += step
+            assert model.loglike(nudged.to_numpy()) <= fit.result.llf + 1e-6
+    assert fit.nowcast("gy").loc["2025Q1"] == pytest.approx(7.1303, abs=1e-3)  # EM alone: 7.5356
+    assert em_only.nowcast("gy").loc["2025Q1"] == pytest.approx(7.5356, abs=1e-3)
 
 
 def test_news_adds_up_to_the_revision(growth):
@@ -171,8 +213,10 @@ def test_em_starts_each_step_from_the_stationary_state(growth):
     assert np.linalg.eigvalsh(first).min() > 0.1  # statsmodels' default: ~1e-17
     assert fit.provenance.converged and not [w for w in fit.provenance.warnings if "decreased" in w]
     assert fit.provenance.options["stages"]["fit"]["em_initialization"] is False
-    lls = np.asarray(fit.result.mle_retvals["llf"])
-    assert np.all(np.diff(lls) > -1e-6)  # EM's likelihood never falls
+    em = DynamicFactor(monthly=["gr", "gemp"], quarterly=["gc"], refine=False).fit(q, m)
+    lls = np.asarray(em.result.mle_retvals["llf"])
+    assert np.all(np.diff(lls) > -1e-6) and em.provenance.converged  # EM's likelihood never falls
+    assert fit.result.llf >= em.result.llf  # the quasi-Newton step after it starts there and only climbs
     restored = DynamicFactor(monthly=["gr", "gemp"], quarterly=["gc"], max_iter=3,
                              backend_options={"fit.em_initialization": True}).fit(q, m)
     assert restored.provenance.options["stages"]["fit"]["em_initialization"] is True
