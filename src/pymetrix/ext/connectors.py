@@ -116,10 +116,11 @@ def _vintage(released: date | None) -> Vintage | None:
     return Vintage(released, retrieved=datetime.now()) if released else None
 
 
-def _dataset(frame: pd.DataFrame, variables: Mapping[str, Variable], title: str, entity: str | None = None) -> Dataset:
+def _dataset(frame: pd.DataFrame, variables: Mapping[str, Variable], title: str, entity: str | None = None,
+             vintage: Mapping[str, Any] | None = None) -> Dataset:
     from ..data import Dataset
 
-    meta = DatasetMeta(title=title, extra={"retrieved": datetime.now().isoformat(timespec="seconds")})
+    meta = DatasetMeta(title=title, extra={"retrieved": datetime.now().isoformat(timespec="seconds")}, vintage=vintage)
     if entity:
         flat = frame.reset_index()
         return Dataset.from_frame(flat, time="time", entity=entity, variables=dict(variables), meta=meta)
@@ -131,6 +132,23 @@ def _dataset(frame: pd.DataFrame, variables: Mapping[str, Variable], title: str,
 # FRED
 
 
+def _fred_vintage(in_address: str | None, keyword: Any) -> str | None:
+    """The one ALFRED vintage of a read, as YYYY-MM-DD: given in the address (``?vintage=``), as ``vintage=``, or
+    both when they agree; refused when they differ, so the request, the series and the dataset cannot disagree."""
+    found = []
+    for where, given in (("the address", in_address), ("vintage=", keyword)):
+        if given in (None, "", "latest"):
+            continue
+        try:
+            found.append((where, date.fromisoformat(str(given).strip()).isoformat()))
+        except ValueError:
+            raise SpecificationError(f"the FRED vintage in {where} is a date, YYYY-MM-DD; not {given!r}") from None
+    if len({day for _, day in found}) > 1:
+        raise SpecificationError(f"two different vintages asked for: {found[0][1]} in the address and {found[1][1]} "
+                                 "as vintage=; give one of them")
+    return found[0][1] if found else None
+
+
 def read_fred(source: str, **kw: Any) -> Dataset:
     """``fred://ID1,ID2``; ``?vintage=YYYY-MM-DD`` gives the data as they were on that date (ALFRED); ``start=`` and
     ``end=`` (periods, e.g. 1990Q1) keep the periods between them: FRED's download is the whole history, cut here."""
@@ -138,7 +156,7 @@ def read_fred(source: str, **kw: Any) -> Dataset:
     ids = [i.strip().upper() for i in path.split(",") if i.strip()]
     if not ids:
         raise SpecificationError("give FRED series IDs, e.g. fred://GDPC1,UNRATE")
-    vintage = query.get("vintage") or kw.get("vintage")
+    vintage = _fred_vintage(query.get("vintage"), kw.get("vintage"))
     columns, variables = {}, {}
     freqs = set()
     for sid in ids:
@@ -154,13 +172,15 @@ def read_fred(source: str, **kw: Any) -> Dataset:
         name = _ident(sid)
         columns[name] = pd.Series(table[sid].astype(float).to_numpy(), index=index)
         note = f" (ALFRED vintage as of {vintage})" if vintage else ""
-        released = date.fromisoformat(str(vintage)) if vintage else None  # ALFRED: the data as released by that date
+        released = date.fromisoformat(vintage) if vintage else None  # ALFRED: the data as released by that date
         variables[name] = Variable(name, label=sid, source=f"FRED, Federal Reserve Bank of St. Louis: {sid}{note}", source_key=sid,
                                    vintage=_vintage(released), retrieved=_now())
     if len(freqs) > 1:
         raise SpecificationError(f"the series have different frequencies ({', '.join(sorted(freqs))}); read them separately")
     frame = pd.DataFrame(columns)
-    data = _dataset(frame, variables, f"FRED: {', '.join(ids)}")
+    # the one vintage asked for, in the address or as vintage=: Dataset.read keeps it as meta.vintage
+    request = {"policy": "as_of", "date": vintage} if vintage else None
+    data = _dataset(frame, variables, f"FRED: {', '.join(ids)}", vintage=request)
     start, end = query.get("start") or kw.get("start"), query.get("end") or kw.get("end")
     return data.select(span=(start or None, end or None)) if start or end else data
 
@@ -172,7 +192,7 @@ def read_fred(source: str, **kw: Any) -> Dataset:
 def read_worldbank(source: str, **kw: Any) -> Dataset:
     """``worldbank://INDICATOR1,INDICATOR2?country=WSM;TON&date=2000:2023`` (default: all countries), as a
     panel by country (ISO3 codes); ``start=2000&end=2023`` is the same as ``date=2000:2023``. The World Bank's
-    last-update date is the vintage."""
+    last-update date is the vintage. A year the World Bank lists without a value (null) is kept, as a missing value."""
     path, query = _parse_uri(source, "worldbank")
     start, end = query.pop("start", ""), query.pop("end", "")
     if (start or end) and "date" not in query:  # the API takes years: 2000:2023
@@ -202,8 +222,9 @@ def read_worldbank(source: str, **kw: Any) -> Dataset:
             for obs in data:
                 label = obs["indicator"]["value"]
                 code = obs.get("countryiso3code") or obs["country"]["id"]
-                if obs["value"] is not None:
-                    rows.setdefault((code, obs["date"]), {})[_ident(indicator)] = float(obs["value"])
+                # a period published without a value is kept, missing: an unavailable observation, not an absent period
+                value = obs.get("value")
+                rows.setdefault((code, obs["date"]), {})[_ident(indicator)] = np.nan if value is None else float(value)
             page += 1
         released = date.fromisoformat(updated) if updated else None
         variables[_ident(indicator)] = Variable(_ident(indicator), label=label, source=f"World Bank: {indicator}", source_key=indicator,
@@ -262,6 +283,63 @@ def _sdmx_error(body: bytes) -> str | None:
     return None
 
 
+# Units and multipliers: UNIT_MEASURE (or UNIT, as the ECB names it) and UNIT_MULT, the power of ten the values are
+# in. The most specific statement wins: an observation's own, else its series', else the dataset's (SDMX-ML; in
+# SDMX-CSV every row carries its own). They become the variable's ``units`` and ``scale``; the values are kept as
+# published (2.4 with UNIT_MULT 6 is 2.4 with scale 6, i.e. 2.4 million), as pymetrix keeps scale for every series.
+_UNIT_ATTRIBUTES = ("UNIT_MEASURE", "UNIT")
+_MULT_ATTRIBUTES = ("UNIT_MULT",)
+
+
+def _attribute(names: tuple[str, ...], *levels: Mapping[str, Any]) -> str:
+    """The first non-empty attribute of ``names`` (any case), from the most specific level given first."""
+    for attrs in levels:
+        upper = {str(k).upper(): v for k, v in attrs.items()}
+        for name in names:
+            value = str(upper.get(name) or "").strip()
+            if value:
+                return value
+    return ""
+
+
+def _new_series(dims: Mapping[str, str], title: str) -> dict[str, Any]:
+    return {"dims": dict(dims), "title": title, "obs": {}, "where": {}, "units": {}, "mults": {}, "notes": []}
+
+
+def _observe(s: dict[str, Any], period: str, value: float, where: int, noun: str, unit: str, mult: str) -> None:
+    """Add one observation to a series; a period given twice is refused unless both values agree (kept once, noted)."""
+    key = ".".join(s["dims"].values())
+    if period in s["obs"]:
+        first, before = s["obs"][period], s["where"][period]
+        if not (first == value or (np.isnan(first) and np.isnan(value))):
+            raise SpecificationError(f"SDMX: duplicate observations of series {key} for {period}, {noun}s {before} and {where}, "
+                                     f"with different values ({first:g} and {value:g}); the response does not say which "
+                                     "is right, so neither is read")
+        s["notes"].append(f"{period}: {noun}s {before} and {where} of the response repeat the same observation ({value:g}); kept once")
+        return
+    s["obs"][period], s["where"][period] = value, where
+    if unit:
+        s["units"].setdefault(unit, where)
+    if mult:
+        s["mults"].setdefault(mult, where)
+
+
+def _units(s: dict[str, Any], noun: str) -> tuple[str, int]:
+    """A series' one unit and multiplier; mixed ones are refused (values in different units are not one series)."""
+    key = ".".join(s["dims"].values())
+    for what, found in (("units", s["units"]), ("unit multipliers (UNIT_MULT)", s["mults"])):
+        if len(found) > 1:
+            listed = " and ".join(f"{v} ({noun} {w})" for v, w in found.items())
+            raise SpecificationError(f"SDMX: series {key} has mixed {what}: {listed}; read the parts separately")
+    unit = next(iter(s["units"]), "")
+    mult = next(iter(s["mults"]), "0")
+    try:
+        scale = int(float(mult))
+    except ValueError:
+        raise SpecificationError(f"SDMX: series {key} has a unit multiplier (UNIT_MULT) that is not a power of ten: {mult!r}") from None
+    return unit, scale
+
+
 def _series_from_csv(body: bytes, n_dims: int | None) -> tuple[list[dict[str, Any]], date | None]:
     rows = list(csv.DictReader(io.StringIO(body.decode("utf-8-sig"))))
     if not rows or "TIME_PERIOD" not in rows[0] or "OBS_VALUE" not in rows[0]:
@@ -273,11 +351,12 @@ def _series_from_csv(body: bytes, n_dims: int | None) -> tuple[list[dict[str, An
     if "LAST UPDATE" in header and rows[0]["LAST UPDATE"]:
         released = datetime.strptime(rows[0]["LAST UPDATE"].split()[0], "%d/%m/%y").date()
     series: dict[tuple[str, ...], dict[str, Any]] = {}
-    for r in rows:
+    for row_number, r in enumerate(rows, start=2):  # the header is row 1
         key = tuple(r[d] for d in dims)
-        s = series.setdefault(key, {"dims": dict(zip(dims, key)), "title": r.get("TITLE", ""), "obs": {}})
+        s = series.setdefault(key, _new_series(dict(zip(dims, key)), r.get("TITLE", "")))
         value = r["OBS_VALUE"].strip()
-        s["obs"][r["TIME_PERIOD"]] = float(value) if value not in ("", "NaN", "NA") else np.nan
+        _observe(s, r["TIME_PERIOD"], float(value) if value not in ("", "NaN", "NA") else np.nan, row_number, "row",
+                 _attribute(_UNIT_ATTRIBUTES, r), _attribute(_MULT_ATTRIBUTES, r))
     return list(series.values()), released
 
 
@@ -286,29 +365,41 @@ def _series_from_xml(body: bytes, n_dims: int | None) -> tuple[list[dict[str, An
     if root.tag.endswith("Error"):
         raise SpecificationError(_sdmx_error(body) or "the SDMX service returned an error")
     released = None
-    out = []
+    dataset_attrs: Mapping[str, str] = {}
+    series: dict[tuple[tuple[str, str], ...], dict[str, Any]] = {}
+    count = 0
     for element in root.iter():
         tag = element.tag.rsplit("}", 1)[-1]
         if tag == "DataSet":
+            dataset_attrs = element.attrib
             stamp = element.attrib.get("UPDATE_DATE") or element.attrib.get("PUBLICATION_DATE")
             if stamp:
                 released = datetime.fromisoformat(stamp[:19]).date()
         elif tag == "Series":
-            obs = {o.attrib["TIME_PERIOD"]: float(o.attrib.get("OBS_VALUE", "nan")) for o in element
-                   if o.tag.rsplit("}", 1)[-1] == "Obs" and "TIME_PERIOD" in o.attrib}
             attrs = {k: v for k, v in element.attrib.items() if not k.startswith("{")}
             title = attrs.pop("TITLE", "")
             dims = dict(list(attrs.items())[:n_dims])  # dimensions come first, then attributes
-            out.append({"dims": dims, "title": title, "obs": obs})
-    if not out:
+            s = series.setdefault(tuple(dims.items()), _new_series(dims, title))
+            for o in element:
+                if o.tag.rsplit("}", 1)[-1] != "Obs" or "TIME_PERIOD" not in o.attrib:
+                    continue
+                count += 1
+                _observe(s, o.attrib["TIME_PERIOD"], float(o.attrib.get("OBS_VALUE", "nan")), count, "observation",
+                         _attribute(_UNIT_ATTRIBUTES, o.attrib, attrs, dataset_attrs),
+                         _attribute(_MULT_ATTRIBUTES, o.attrib, attrs, dataset_attrs))
+    if not series:
         raise SpecificationError("the SDMX message has no series")
-    return out, released
+    return list(series.values()), released
 
 
 def read_sdmx(source: str, **kw: Any) -> Dataset:
     """``sdmx://PROVIDER/FLOW/KEY?startPeriod=...&endPeriod=...``. Several series (a key with ``+`` or a
     wildcard) become several columns, named by the dimensions that differ; ``entity=DIMENSION`` makes a
-    panel by that dimension instead; ``name=...`` names a single series."""
+    panel by that dimension instead; ``name=...`` names a single series (one per entity in a panel), and is
+    refused when the response has several. Two series whose names would be the same are refused, as are two
+    different values for one series and period (an equal repeat is kept once, noted in the variable's
+    ``extra["notes"]``). Each series' unit (UNIT_MEASURE) and multiplier (UNIT_MULT) are its ``units`` and
+    ``scale``, the values kept as published; a series with mixed units or multipliers is refused."""
     path, query = _parse_uri(source, "sdmx")
     parts = path.split("/", 2)
     if len(parts) != 3:
@@ -324,24 +415,41 @@ def read_sdmx(source: str, **kw: Any) -> Dataset:
         url += ("&" if "?" in url else "?") + urllib.parse.urlencode(query)
     body = _get(url)
     n_dims = None if key.lower() in ("", "all", "*") else len(key.split("."))
-    series, released = _series_from_xml(body, n_dims) if body.lstrip()[:1] == b"<" else _series_from_csv(body, n_dims)
+    xml = body.lstrip()[:1] == b"<"
+    series, released = _series_from_xml(body, n_dims) if xml else _series_from_csv(body, n_dims)
+    noun = "observation" if xml else "row"
     varying = [d for d in series[0]["dims"] if len({s["dims"].get(d) for s in series}) > 1]
     if entity and entity not in series[0]["dims"]:
         raise SpecificationError(f"no dimension {entity!r}; dimensions: {list(series[0]['dims'])}")
     name_dims = [d for d in varying if d != entity]
+    if single_name and name_dims:
+        per = f" for each {entity}" if entity else ""
+        raise SpecificationError(f"name={single_name!r} names a single series, but the response has {len(series)} series "
+                                 f"(differing in {', '.join(name_dims)}{per}); leave name= out to read each as its own "
+                                 "column, or narrow the key to one series")
     vintage = _vintage(released)
     columns: dict[Any, pd.Series] = {}
     variables: dict[str, Variable] = {}
+    named: dict[Any, str] = {}
     base = single_name or (flow.split(",")[1] if "," in flow else flow)  # "IMF.STA,CPI" -> CPI
     for s in series:
         name = _ident("_".join(s["dims"][d] for d in name_dims)) if name_dims and not single_name else _ident(base)
+        series_key = ".".join(s["dims"].values())
+        column = (s["dims"][entity], name) if entity else name
+        if column in named:  # e.g. U-S and U_S both become u_s
+            raise SpecificationError(f"two series would both be named {name!r}: {named[column]} and {series_key}; "
+                                     "read them separately")
+        named[column] = series_key
         periods = list(s["obs"])
         values = pd.Series(list(s["obs"].values()), index=_period_index(periods) if periods else pd.PeriodIndex([], freq="M"))
         label = s["title"] or ".".join("*" if d == entity else v for d, v in s["dims"].items())
-        series_key = ".".join(s["dims"].values())
-        variables[name] = Variable(name, label=label.strip(), source=f"{provider} SDMX: {flow}/{key}", source_key=f"{flow}/{series_key}",
-                                   vintage=vintage, retrieved=_now())
-        columns[(s["dims"][entity], name) if entity else name] = values
+        units, scale = _units(s, noun)
+        notes = list(variables[name].extra.get("notes", [])) if name in variables else []
+        notes += [f"{series_key} {n}" for n in s["notes"]]
+        variables[name] = Variable(name, label=label.strip(), units=units, scale=scale, source=f"{provider} SDMX: {flow}/{key}",
+                                   source_key=f"{flow}/{series_key}", vintage=vintage, retrieved=_now(),
+                                   extra={"notes": notes} if notes else {})
+        columns[column] = values
     title = f"{provider}: {flow}/{key}"
     if entity:
         pieces = [pd.DataFrame({entity: ent, "time": values.index, name: values.to_numpy()}) for (ent, name), values in columns.items()]

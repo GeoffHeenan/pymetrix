@@ -4,6 +4,16 @@
 
 ### Changed results
 
+- **World Bank years published without a value are kept, as missing values.** `worldbank://` dropped every year the
+  World Bank lists with a null value, so a country with 2022 = 55 and 2023 = null came back with one year, not two,
+  and nothing said a period was gone. The published years are now all kept, the null ones missing: panels from the
+  World Bank can have more rows than before (an unavailable observation is no longer an absent period). From the
+  connector QA sweep.
+- **SDMX series carry their units and multipliers.** UNIT_MEASURE (or the ECB's UNIT) and UNIT_MULT were read as
+  nothing: 2.4 with USD and multiplier 6 came back with no units and scale 0. They are now the variable's `units` and
+  `scale`, the most specific statement winning (an observation's own, then its series', then the dataset's in
+  SDMX-ML; each row's in SDMX-CSV). The values are kept as published, as pymetrix keeps every series' scale (2.4 with
+  scale 6 is 2.4 million), and a series with mixed units or multipliers is refused. From the connector QA sweep.
 - **Bridge equations follow the indicators' active sample as well as the quarterly one.** `Bridge`, `QuantileBridge`,
   targeted predictors in bridge mode and `ComponentBridge`'s bridges used the quarterly data's active sample but read
   every month of the indicators: with the monthly data's sample ending in June 2019, the fit still ran to 2024Q4 on
@@ -436,6 +446,20 @@
   and the Adjust round dialog's help say so, and the page's test checks the bands.
 
 ### Fixed
+
+- **An ALFRED vintage in the address is the dataset's vintage.** `Dataset.read("fred://GDP?vintage=2024-08-15")`
+  asked FRED for that vintage and stamped it on the series, but the dataset recorded the latest data; with the
+  address's 2024-08-15 and `vintage="2024-09-15"`, the series used one date and the dataset advertised the other. The
+  vintage is now resolved once, for the request, the series and the dataset's `meta.vintage`; two different dates are
+  refused, naming both. The address, with its date, is what a replay reads again. From the connector QA sweep.
+- **Conflicting SDMX observations are refused, not overwritten.** The same series and period given twice (M.US for
+  2024-01 as 18 and as 97) kept the last silently. It is now refused, naming the series, the period, both values and
+  their rows (or observations, in SDMX-ML); an equal repeat is kept once and noted in the variable's
+  `extra["notes"]`. From the connector QA sweep.
+- **An SDMX `name=` no longer merges several series into one column.** With a key for US and CA, `name="flow"` gave
+  both series the one name and kept CA's values. `name=` now needs a single series (one per entity with `entity=`)
+  and is refused otherwise; two series whose names would be the same after normalising (U-S and U_S both as `u_s`)
+  are refused as well. From the connector QA sweep.
 
 - **Swapping two dated values makes what used them out of date.** A dataset's fingerprint summed a hash of each
   value without its row, so swapping x's 2014Q1 and 2017Q2 values (or two entities' values for one year) left a fit
