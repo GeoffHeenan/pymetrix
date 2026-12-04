@@ -36,6 +36,7 @@ import pandas as pd
 from pymetrix._lazy import stats as sps
 
 from ._api import api, call_migration, renamed_arguments, renamed_call
+from ._lineage import Forecast
 from .errors import NotFoundError, SpecificationError
 from .output import Table
 
@@ -44,7 +45,7 @@ if TYPE_CHECKING:
     from .fan_charts import FanChart
     from .stats import TestResult
 
-__all__ = ["Backtest", "ForecastRound", "ForecastStore", "backtest", "diebold_mariano", "fan_figure"]
+__all__ = ["Backtest", "Forecast", "ForecastRound", "ForecastStore", "backtest", "diebold_mariano", "fan_figure"]
 
 _SUFFIXES = ("_se", "_lower", "_upper", "_median")
 
@@ -360,6 +361,13 @@ class ForecastStore:
                   "adjustments": list(rnd.adjustments), "source": dict(rnd.source), "conditions": list(rnd.conditions),
                   "history": None if rnd.history is None else {str(p): {k: (None if pd.isna(v) else float(v)) for k, v in row.items()}
                                                                for p, row in rnd.history.iterrows()}}
+        if rnd.provenance is not None:  # the lineage: the fit's sample and method, the forecast's record, the round's
+            from .codec import SerialisationError, encode
+
+            try:
+                record["provenance"] = encode(rnd.provenance)
+            except SerialisationError:  # something in it that cannot be saved: the round without its lineage, as before
+                pass
         record_file.write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
         return record_file
 
@@ -392,15 +400,28 @@ class ForecastStore:
         if record.get("history"):
             history = pd.DataFrame.from_dict(record["history"], orient="index").astype(float)
             history.index = pd.PeriodIndex(history.index, freq=record["freq"])
-        from ._capture import input_provenance
-
-        prov = input_provenance({"store": str(self.folder), "round": record["name"], "made": record["made"], "data_end": record["data_end"],
-                                 "source": record["source"]}, {"type": "forecast round read from a store",
-                                                               "judgement": f"{len(record['adjustments'])} adjustment(s)"},
-                                wraps="pymetrix.ForecastStore.load")
+        prov = self._provenance(record)
         return ForecastRound(record["name"], paths, record["made"], record["data_end"], record["notes"],
                              tuple(record["adjustments"]), record["source"], base, history,
                              tuple(record.get("conditions", ())), prov)  # rounds saved before conditions were recorded have none
+
+    def _provenance(self, record: Mapping[str, Any]) -> Any:
+        """A loaded round's provenance: the one it was saved with (the fit's sample and method, the forecast's record and
+        the round's), with where it was read from; a round saved without one (before pymetrix 0.1.0a25, or made without
+        a fit) has the store's record alone."""
+        from ._capture import derived_provenance, input_provenance
+
+        read = {"store": str(self.folder), "round": record["name"], "made": record["made"]}
+        if record.get("provenance") is not None:
+            from .codec import SerialisationError, decode
+
+            try:
+                return derived_provenance(decode(record["provenance"]), read_from=read)
+            except (SerialisationError, KeyError, ValueError):
+                pass  # saved by another version in a form this one cannot read: the store's record, as before
+        return input_provenance({**read, "data_end": record["data_end"], "source": record["source"]},
+                                {"type": "forecast round read from a store", "judgement": f"{len(record['adjustments'])} adjustment(s)"},
+                                wraps="pymetrix.ForecastStore.load")
 
     def rounds(self) -> Table:
         rows = []

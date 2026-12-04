@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 import numpy as np
 import pandas as pd
 
+from ._lineage import records_forecast
 from .results import BackendResult
 from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import SpecificationError
@@ -798,6 +799,7 @@ class FittedVECM(BackendResult):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:
         """Forecasts of the levels from the end of the estimation sample (statsmodels ``predict``)."""
         alpha = complement(coverage)

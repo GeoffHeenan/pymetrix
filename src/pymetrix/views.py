@@ -366,6 +366,15 @@ def provenance_table(prov: Any) -> Table:
             "warnings": "; ".join(prov.warnings) or "none", "messages": "; ".join(getattr(prov, "messages", ()) or ()) or None,
             "package": prov.package_version, "commit": _commit_text(getattr(prov, "build", None)), "created": prov.created,
             **{f"vintage {k}": v for k, v in prov.data_vintages.items()}}
+    forecast = _forecast_record(prov)
+    if forecast is not None:  # the fit's sample, the forecast periods and the forecast's input data, each labelled
+        sample = getattr(prov, "sample", None)
+        periods = forecast.get("periods")
+        given = forecast.get("data") if isinstance(forecast.get("data"), Mapping) else {}
+        rows = {"fit sample": f"{sample[0]} to {sample[1]}" if sample else None, **{k: v for k, v in rows.items() if k != "sample"},
+                "forecast by": forecast.get("by"), "forecast periods": f"{periods[0]} to {periods[1]}" if periods else None,
+                "forecast data to": forecast.get("data_end"), "forecast data asked for": _vintage_text(given.get("vintage_request")),
+                "forecast data fingerprint": given.get("fingerprint")}
     from ._capture import NO_DATA
 
     if getattr(prov, "sample_source", "") == NO_DATA:  # made from given numbers or a model alone: what they were
@@ -398,6 +407,9 @@ def sample_text(prov: Any) -> str:
     if not isinstance(record, Mapping) and isinstance(origins, (list, tuple)) and origins:  # a backtest saved before
         record, sample = {"over": "origins", "count": len(origins)}, (origins[0], origins[-1])  # the record (its sample was wrong)
     span = f"{sample[0]} to {sample[1]}" if sample else ""
+    forecast = _forecast_record(prov)
+    if forecast is not None:  # a forecast (or a round made from one): the fit's sample, the periods and the data's cutoff
+        return "; ".join(t for t in (f"estimated on {span}" if span else "", _forecast_text(forecast)) if t)
     if not isinstance(record, Mapping):
         return span
     text = f"{record.get('over', '')} {span}".strip()
@@ -412,6 +424,19 @@ def sample_text(prov: Any) -> str:
         if list(first) != list(last):
             text += f" at the first and {last[0]} to {last[1]} at the last"
     return text
+
+
+def _forecast_record(prov: Any) -> Mapping[str, Any] | None:
+    """A forecast's record (pymetrix._lineage): what forecast, which periods, and the input data's cutoff."""
+    method = getattr(prov, "method", None)
+    record = method.get("forecast") if isinstance(method, Mapping) else None
+    return record if isinstance(record, Mapping) else None
+
+
+def _forecast_text(record: Mapping[str, Any]) -> str:
+    periods = record.get("periods")
+    text = f"forecast {periods[0]} to {periods[1]}" if periods else "forecast"
+    return text + (f" from data to {record['data_end']}" if record.get("data_end") else "")
 
 
 def _vintage_text(request: Any) -> str | None:

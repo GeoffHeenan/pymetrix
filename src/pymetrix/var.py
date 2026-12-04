@@ -19,6 +19,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from ._lineage import records_forecast
 from ._api import api, call_migration, complement, renamed_arguments, renamed_call
 from ._capture import (
     _sample_fields,
@@ -1078,6 +1079,7 @@ class FittedVAR:
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:
         """Dynamic forecasts from the period before ``span``; intervals reflect shock uncertainty only."""
         alpha = complement(coverage)
@@ -1114,6 +1116,7 @@ class FittedVAR:
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def conditional_forecast(self, data: Dataset, span: tuple[Any, Any], conditions: Mapping[str, Any], coverage: float = 0.95,
                              draws: int | None = None, seed: int = 0, shocks: Sequence[str] | None = None,
                              shock_conditions: Mapping[str, Any] | None = None, bootstrap: Any = None) -> Dataset:

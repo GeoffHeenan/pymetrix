@@ -48,6 +48,7 @@ from typing import Any
 
 import numpy as np
 
+from .._lineage import records_forecast
 from .._api import api, renamed_arguments
 from ..errors import SpecificationError
 from ..output import Table
@@ -404,6 +405,7 @@ class Posterior:
         return [dict(zip(self.names, map(float, x[i]))) for i in idx]
 
     @api()
+    @records_forecast
     def forecast(self, span: tuple[Any, Any], scenario: Any = None, data: Any = None, tunes: Any = None, draws: int = 500,
                  shocks: bool = True, seed: int | None = 0, occbin: bool | None = None, regimes: Any = None,
                  measurement_errors: bool = False) -> Any:

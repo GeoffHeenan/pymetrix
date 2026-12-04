@@ -30,6 +30,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from .._lineage import records_forecast
 from .._api import api, complement, renamed_arguments, renamed_call
 from .._random import generator as make_rng
 from .._version import __version__
@@ -537,6 +538,7 @@ class FittedLearner(BackendResult):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], dynamic: bool = False, coverage: float = 0.95) -> Any:
         """Forecasts over ``span`` with a (``coverage``) interval from the cross-validated RMSE. Static forecasts are of the
         left-hand side; dynamic ones of the target series (as for equations). Dynamic forecasts that feed on themselves

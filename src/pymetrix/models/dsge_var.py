@@ -47,6 +47,7 @@ import numpy as np
 import pandas as pd
 from scipy import linalg, special
 
+from .._lineage import records_forecast
 from .._api import api, complement, renamed_arguments, renamed_call
 from ..errors import DataError, SpecificationError
 from ..output import Table
@@ -641,6 +642,7 @@ class FittedDSGEVAR:
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, span: tuple[Any, Any], data: Any = None, draws: int = 500, coverage: float = 0.9, seed: int | None = 0) -> Any:
         """Forecasts of the observables over ``span`` from the VAR's predictive distribution: each draw of (theta, Phi,
         Sigma) simulates a path with its own shocks, so the bands include parameter uncertainty. From the end of the

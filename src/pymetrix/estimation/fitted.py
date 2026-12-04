@@ -11,6 +11,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from .._lineage import records_forecast
 from .._api import api, complement, renamed_arguments, renamed_call
 from ..errors import SpecificationError
 from ..expr import Coef, Expr, diff, evaluate
@@ -262,6 +263,7 @@ class FittedEquation(BackendResult):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(
         self,
         data: Dataset,

@@ -25,6 +25,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from ._lineage import records_forecast
 from ._api import api, complement, renamed_arguments, renamed_call
 from .adapters import require
 from .adapters import statsmodels as statsmodels_adapter
@@ -299,6 +300,7 @@ class FittedSARIMA(BackendResult):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample, for the periods of ``span`` (or the next ``horizon`` periods), with
@@ -441,6 +443,7 @@ class FittedTheta(BackendResult):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample, with intervals from the exponential smoothing's variance."""
@@ -582,6 +585,7 @@ class FittedSTLForecast(BackendResult):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample; the interval is the adjusted series' model's (the seasonal part is

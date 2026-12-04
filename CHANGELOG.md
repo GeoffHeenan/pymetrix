@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Forecast evaluation
+
+- **Forecast lineage.** A fit's forecast (`forecast`, and a VAR's or Bayesian VAR's `conditional_forecast`) is now a
+  `Forecast`: VARs, Bayesian VARs, VECMs, DSGE-VARs, equations and rolling fits, ARIMA, Theta, STL, exponential
+  smoothing, state-space, transfer-function, smooth-transition and threshold models, Bayesian ARMA, BMA and
+  machine-learning learners. A `Forecast` has the same paths as a `Dataset`, carrying the fit's provenance
+  with a `forecast` record. That record has what forecast, the periods, the input data's cutoff (the last period
+  observed before the forecast; the fit's own series when no data is given), the settings, and the input data's
+  vintage request and fingerprint. A model's `Solution` keeps the provenance it already had.
+  `ForecastRound.from_forecast` keeps it under the round, and `ForecastStore` saves it with the round and reads it
+  back. Three things are labelled apart, in the Provenance tab and a report's appendix: the fit's sample, the
+  forecast periods and the data the forecast started from ("estimated on 2000Q3 to 2019Q4; forecast 2023Q1 to 2024Q4
+  from data to 2022Q4"). Before, a round recorded the data's rows as its sample and "forecast round" as its method,
+  and one read from a store had only the store's record. Rounds saved before load as they did.
+
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 
 The main additions, each detailed in its section below:

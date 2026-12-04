@@ -30,6 +30,7 @@ from scipy import linalg, optimize, special
 
 from pymetrix._lazy import stats
 
+from ._lineage import records_forecast
 from ._api import api, complement, renamed_arguments, renamed_call
 from ._capture import _sample_fields, data_fingerprint
 from ._random import generator as make_rng
@@ -595,6 +596,7 @@ class FittedBVAR(FittedVAR):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True, draws: int | None = None,
                  seed: int = 0) -> Dataset:
         """Forecasts from the predictive distribution: each posterior draw simulates a path with its own shocks,
@@ -612,6 +614,7 @@ class FittedBVAR(FittedVAR):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def conditional_forecast(self, data: Dataset, span: tuple[Any, Any], conditions: Mapping[str, Any], coverage: float = 0.95,
                              draws: int | None = None, seed: int = 0, shocks: Sequence[str] | None = None,
                              shock_conditions: Mapping[str, Any] | None = None, update_posterior: bool = False) -> Dataset:

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
+from .._lineage import records_forecast
 from .._api import api
 from ..errors import SpecificationError
 from ..output import Figure, Table
@@ -59,6 +60,7 @@ class RollingFit:
         return coefficient_paths_figure(self, names)
 
     @api()
+    @records_forecast
     def forecast(self, data: Dataset, horizon: int = 1, dynamic: bool = False) -> Dataset:
         """Forecast of period end + horizon from each window's estimates (pseudo out-of-sample)."""
         from ..data import Dataset
