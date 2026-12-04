@@ -99,8 +99,9 @@
   be followed step by step); Load example data…, Load a data file…, Open a project… and Help contents follow as the
   other ways in, and the demo list stays below. While the session is empty the Immediate panel starts lower (at most
   100 pixels) and the empty History panel takes a third of the left column, so the Start window has the room; with
-  the first step both go back to their usual sizes (unless you have arranged the panels yourself). From the desktop
-  QA review.
+  the first step both go back to their usual sizes (unless you have arranged the panels yourself). In a narrow
+  workspace the Start window's buttons wrap, breaking a long word ("walkthrough") where it alone is wider than the
+  button, as its labels do, so the window never scrolls sideways. From the desktop QA review.
 - **Forecast charts name each series and mark the forecast start.** A forecast round's fan chart, a stochastic
   simulation's fan chart and a forecast's chart with its history title each panel by the series' label, with its name
   in brackets and its units, where the data describe the series ("Log of GDP (ly), log of currency units"); a dashed

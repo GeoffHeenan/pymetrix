@@ -223,7 +223,16 @@ def test_empty_history_and_immediate_panels_start_small(app, first_run):
         window.close()
 
 
-def test_the_history_code_column_shows_the_recorded_python(app):
+@pytest.fixture(params=("default", "wide", "windows"))
+def look(request, app):
+    """This machine's font and style, a wider font, and Windows' style (tests/_fit_check.py)."""
+    import _fit_check as fc
+
+    with fc.look(request.param) as name:
+        yield name
+
+
+def test_the_history_code_column_shows_the_recorded_python(app, look):
     from pymetrix.ui.history_qt import CODE, HistoryPanel
 
     s = Session()
@@ -236,15 +245,25 @@ def test_the_history_code_column_shows_the_recorded_python(app):
     _settle(app, 5)
     header = panel.header()
     assert header.logicalIndex(header.count() - 1) == CODE  # Code last, after From and Made
+    longest = panel.sizeHintForColumn(CODE)  # its longest line, in this machine's font and style
     metrics = panel.fontMetrics()
     for row in range(panel.topLevelItemCount()):
-        text = panel.topLevelItem(row).text(CODE)
-        assert panel.columnWidth(CODE) >= metrics.horizontalAdvance(text)  # the whole line, scrolled to if need be
-    room = panel.viewport().width()
-    assert panel.columnWidth(1) <= 0.3 * room + 1 and panel.columnWidth(3) <= 0.2 * room + 1
-    shown = sum(panel.columnWidth(c) for c in range(5) if not panel.isColumnHidden(c))
-    assert shown >= room  # no empty space right of Code
-    panel.resize(900, 300)  # a wide panel: Code fills the rest
-    _settle(app, 5)
-    assert sum(panel.columnWidth(c) for c in range(5) if not panel.isColumnHidden(c)) == panel.viewport().width()
+        assert longest >= metrics.horizontalAdvance(panel.topLevelItem(row).text(CODE))
+
+    def check() -> None:
+        """The design, whatever the font: From and Made within their shares of the panel; Code as wide as its longest
+        line or the rest of the panel, whichever is wider; the panel scrolls sideways exactly when Code is wider."""
+        room = panel.viewport().width()
+        others = sum(panel.columnWidth(c) for c in (0, 1, 3, 4) if not panel.isColumnHidden(c))
+        assert panel.columnWidth(1) <= max(48, round(0.3 * room)) and panel.columnWidth(3) <= max(48, round(0.2 * room))
+        assert panel.columnWidth(CODE) == max(longest, room - others), (panel.columnWidth(CODE), longest, room, others)
+        assert (others + panel.columnWidth(CODE) > room) == (panel.horizontalScrollBar().maximum() > 0)
+
+    check()  # a 270-pixel panel: Code as wide as its longest line, scrolled to
+    assert panel.columnWidth(CODE) == longest and panel.horizontalScrollBar().maximum() > 0
+    for width in (600, 900, 3000):  # wider panels: Code its longest line, or the rest of the panel where that is wider
+        panel.resize(width, 300)
+        _settle(app, 5)
+        check()
+    assert panel.horizontalScrollBar().maximum() == 0  # 3000 pixels: no line wider than that
     panel.close()
