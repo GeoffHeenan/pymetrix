@@ -56,6 +56,7 @@ PANEL_TESTS = {
     "breitung": ("y",), "cips": ("y",), "fisher_adf": ("y",), "hadri": ("y",), "im_pesaran_shin": ("y",),
     "levin_lin_chu": ("y",), "kao": ("y, x",), "pedroni": ("y, x",), "westerlund": ("y, x",),
 }
+NEEDS_ARCH = {"dfgls", "phillips_ouliaris", "phillips_perron", "variance_ratio", "zivot_andrews"}  # arch's implementations
 OPTIONS = {"pedroni": {"draws": 200}, "westerlund": {"draws": 50}, "zivot_andrews": {"lags": 2}, "perron_break": {"date": "2005Q1"}}
 
 
@@ -71,6 +72,8 @@ def _same(sampled, trimmed, name):
 
 @pytest.mark.parametrize("name", sorted(SERIES_TESTS))
 def test_a_series_test_uses_the_sample(series, name):
+    if name in NEEDS_ARCH:
+        pytest.importorskip("arch")
     args, opts = SERIES_TESTS[name], OPTIONS.get(name, {})
     sampled = _quiet(run_test, series.with_sample(SPAN), name, *args, **opts)
     trimmed = _quiet(run_test, series.select(span=SPAN), name, *args, **opts)
