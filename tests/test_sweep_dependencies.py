@@ -361,7 +361,15 @@ def test_reopening_replays_a_fit_on_the_data_it_was_made_from(data, tmp_path, fr
     np.testing.assert_allclose(resaved["fit"].params.values, fit.params.values)
 
 
-def test_loads_of_the_same_data_are_kept_once(data, tmp_path):
+def test_loads_of_the_same_data_are_kept_once(data, tmp_path, monkeypatch):
+    import datetime as _dt
+
+    class _Frozen(_dt.datetime):  # each load records when it read the file: the same second for both reads here
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 1, 9, 0, 0, tzinfo=tz)
+
+    monkeypatch.setattr(_dt, "datetime", _Frozen)
     source = tmp_path / "same.parquet"  # its series say when they were retrieved: reading it twice gives the same data
     stamped = {n: Variable(n, retrieved="2026-12-01T09:00:00") for n in data.names}
     Dataset.from_frame(data.frame, variables=stamped).write(str(source))

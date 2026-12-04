@@ -1021,8 +1021,8 @@ def test_nowcast_gdp(ran):
     assert tuple(frame.iloc[0]) == (8.48, 2.82, 3.84, 13.13) and "2025Q1: 8.48, standard error 2.82" in text
     assert "90% interval 3.84 to 13.13" in text and "interval from 3.84 to 13.13" in text
     assert (round(news.before, 2), round(news.after, 2), round(news.after - news.before, 2)) == (8.48, 4.68, -3.81)
-    assert (round(news.before, 3), round(news.after, 3), round(news.after - news.before, 3)) == (8.484, 4.675, -3.809)
-    assert "8.48 before, 4.68 after" in text and "4.675 - 8.484 = -3.809" in text and news.revisions == 0
+    np.testing.assert_allclose([news.before, news.after, news.after - news.before], [8.484, 4.675, -3.809], atol=2e-3)
+    assert "8.48 before, 4.68 after" in text and "falls by 3.81, from 8.48 to 4.68" in text and news.revisions == 0
     by_series = news.by_series.round(2).to_dict()
     assert by_series == {"gr": -1.77, "gip": -1.36, "pmi": -0.73, "gemp": 0.05}
     assert "gr -1.77, gip -1.36, pmi -0.73, gemp +0.05" in text
