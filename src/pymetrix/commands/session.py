@@ -38,6 +38,49 @@ def _named_objects(cmd: Command, session: Session) -> set[str]:
     return names
 
 
+def _step_reads(cmd: Command, session: Session, versions: dict[str, int], call: Any = None) -> set[str]:
+    """The workspace objects a step uses, told before it runs: those it says it reads (``reads``), else those its fields
+    name, and, for a dialog built on an API call, every object its call refers to (a backtest's vintages given as
+    ``2021Q4=vintage``, a component bridge's models), so staleness, recalculation and projects' dead ends see them."""
+    reads = set(cmd.reads(session, versions)) if hasattr(cmd, "reads") else _named_objects(cmd, session)
+    if type(cmd).__name__ not in ("Call", "RunCode"):
+        if call is None:
+            call = _dialog_call(cmd, session)
+        refs = getattr(call, "refs", None)
+        if refs is not None:
+            reads |= refs() & set(versions)
+    return reads
+
+
+# calls on a dataset whose result covers every series it has (when not given series by name): a series added to the
+# dataset changes what they would give
+_WHOLE_DATASET_CALLS = frozenset(f"pymetrix:dataset.{m}" for m in (
+    "validate", "as_of", "to_freq", "ragged_edge", "realign", "describe", "corr", "cov", "coverage", "fill_edge",
+    "freeze", "balance"))
+
+
+def _whole_datasets(cmd: Any, call: Any, reads: Any) -> frozenset[str]:
+    """The datasets a step uses whole: a command saying so (``whole_dataset = True``), or a call such as
+    ``data.validate()`` or ``data.to_freq("Q")`` on a dataset it reads, given no series by name."""
+    from collections.abc import Mapping
+
+    reads = set(reads)
+    if getattr(cmd, "whole_dataset", False) and isinstance(getattr(cmd, "data", None), str):
+        return frozenset({cmd.data} & reads)
+    if type(call).__name__ != "Call" or call.function not in _WHOLE_DATASET_CALLS:
+        return frozenset()
+    receiver = call.receiver
+    if not (isinstance(receiver, Mapping) and set(receiver) == {"$ref"}):
+        return frozenset()
+    for key in ("names", "stubs"):
+        given = call.arguments.get(key)
+        if isinstance(given, Mapping) and "$tuple" in given:
+            given = given["$tuple"]
+        if given:  # series named: a series added is not among them
+            return frozenset()
+    return frozenset({receiver["$ref"]} & reads)
+
+
 def result_items(obj: Any) -> list[str]:
     """Series an object can contribute to a dataset (residuals, fitted values, columns...)."""
     from ..data import Dataset
@@ -166,6 +209,8 @@ class CommandRecord:
     reads: dict[str, int] = field(default_factory=dict)
     writes: dict[str, int] = field(default_factory=dict)
     series: dict[str, frozenset[str]] = field(default_factory=dict)  # dataset -> the series the step used, when known
+    # datasets the step used whole (Check data, Data as of, Convert frequency): a series added to one changes its result
+    schema: frozenset[str] = frozenset()
     skipped: bool = False  # kept from a project but not run (its typed code was not trusted); saved again
     seconds: float = 0.0  # how long the step took to run
     pruned: bool = False  # a dead end (nothing current depends on it): kept in the history, not run on opening
@@ -626,7 +671,8 @@ class Session:
             proposed_by = self._proposal[1]  # the proposed step itself, not a recalculation after it
             self._proposal = None
         record = CommandRecord(cmd, code, ok, error, reads={n: before[n] for n in reads if n in before}, writes=writes, series=series,
-                               seconds=seconds, outputs=tuple(sorted(writes)), cautions=cautions, call=call, proposed_by=proposed_by)
+                               schema=_whole_datasets(cmd, call, reads), seconds=seconds, outputs=tuple(sorted(writes)),
+                               cautions=cautions, call=call, proposed_by=proposed_by)
         self.history.append(record)
         if ok:
             self.made |= set(writes)
@@ -854,7 +900,7 @@ class Session:
         _check_code(cmd, code)  # a step that cannot be written as Python is neither run nor recorded
         self._remember_initial()
         before = self._snapshot()
-        reads = cmd.reads(self, before) if hasattr(cmd, "reads") else _named_objects(cmd, self)
+        reads = _step_reads(cmd, self, before, call)
         from time import perf_counter
 
         cautions = tuple(self.cautions(reads)) if not self._recomputing else ()
@@ -994,7 +1040,8 @@ class Session:
         start = len(self.history)
         for c in calls:
             writes = {c.output: after[c.output]} if c.output in after else {}
-            record = CommandRecord(c, c.to_code(), True, reads={n: local[n] for n in c.refs() if n in local}, writes=writes,
+            reads = {n: local[n] for n in c.refs() if n in local}
+            record = CommandRecord(c, c.to_code(), True, reads=reads, writes=writes, schema=_whole_datasets(c, c, set(reads)),
                                    seconds=seconds / len(calls), outputs=tuple(writes), cautions=cautions, call=c)
             self.history.append(record)
             local.update(writes)
@@ -1007,7 +1054,7 @@ class Session:
         """Record a step whose results are already known (from a project's results cache) without running it."""
         self._remember_initial()
         before = self._snapshot()
-        reads = cmd.reads(self, before) if hasattr(cmd, "reads") else _named_objects(cmd, self)
+        reads = _step_reads(cmd, self, before)
         self.objects.update(objects)
         record = self._record(cmd, cmd.to_code(), True, None, before, reads, seconds)
         self.push()
@@ -1317,7 +1364,8 @@ class Session:
                     if used in record.writes:
                         continue  # updated by the same step, e.g. adding a series to data
                     if versions.get(used) != version:
-                        why = self._change(used, version, versions.get(used), name, record.series.get(used))
+                        why = self._change(used, version, versions.get(used), name, record.series.get(used),
+                                           used in record.schema)
                         if why:
                             break
                     if used not in seen and reason(used, seen | {name}):
@@ -1329,9 +1377,11 @@ class Session:
         found = {n: r for n in self.objects if (r := reason(n, frozenset()))}
         return {n: r for n, r in found.items() if (n in self.frozen) == frozen}
 
-    def _change(self, used: str, then: int, now: int | None, name: str, only: frozenset[str] | None = None) -> str | None:
+    def _change(self, used: str, then: int, now: int | None, name: str, only: frozenset[str] | None = None,
+                whole: bool = False) -> str | None:
         """Why ``used`` counts as changed for ``name`` (None: only series were added to a dataset, or
-        only series the step did not use, when ``only`` lists those it did)."""
+        only series the step did not use, when ``only`` lists those it did). For a step that used the dataset whole
+        (``whole``: Check data), a series added counts too."""
         if now is None:
             return f"{used} no longer exists"
         old, new = self._series.get(then), self._series.get(now)
@@ -1342,6 +1392,11 @@ class Session:
         if old.get("(sample)") != new.get("(sample)"):
             return f"the active sample of {used} has changed since {name} was computed"
         changed = [s for s in old if s not in ("(rows)", "(sample)") and old[s] != new.get(s) and (only is None or s in only)]
+        if whole:
+            added = [s for s in new if s not in old]
+            if added and not changed:
+                listed = ", ".join(added[:3]) + (" …" if len(added) > 3 else "")
+                return f"{listed} {'was' if len(added) == 1 else 'were'} added to {used} since {name} was computed"
         if not changed:
             return None
         listed = ", ".join(changed[:3]) + (" …" if len(changed) > 3 else "")
