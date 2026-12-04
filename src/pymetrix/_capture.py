@@ -274,8 +274,12 @@ def with_effective_sample(provenance: Any, data: Any, used: Any, **kw: Any) -> A
 
     if provenance is None or data is None or not hasattr(data, "sample_mask"):
         return provenance
+    from .metadata import series_labels
+
     request = getattr(getattr(data, "meta", None), "vintage", None)
-    return replace(provenance, **effective_sample(data, used, **kw), vintage_request=dict(request) if request else {"policy": "unknown"})
+    labels = series_labels(data, kw.get("variables") or ())  # what the data say the series are, for charts
+    return replace(provenance, **effective_sample(data, used, **kw), vintage_request=dict(request) if request else {"policy": "unknown"},
+                   **({"labels": labels} if labels else {}))
 
 
 def records_warnings(fit: Any) -> Any:

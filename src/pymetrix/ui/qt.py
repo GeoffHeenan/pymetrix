@@ -5,6 +5,7 @@ Run with ``pymetrix-gui`` after ``pip install pymetrix[qt]``.
 
 from __future__ import annotations
 
+import contextlib
 import sys
 import warnings
 from pathlib import Path
@@ -3023,6 +3024,11 @@ def main_window(session: Session) -> Any:
 
     collector.install(Qt.QApplication.instance())  # Python's cyclic collector on this (the GUI) thread only
     text_size.apply(text_size.saved())  # View → Text size, as last chosen: before any widget is made
+    if not session.history:  # a new session: Edit → Preferences' chart defaults, as a recorded step (none for the built-in)
+        from . import preferences
+
+        with contextlib.suppress(Exception):
+            preferences.apply_at_start(session)
     state = {"session": session}
 
     from PySide6.QtCore import QEvent, QTimer
@@ -4485,7 +4491,12 @@ def main_window(session: Session) -> Any:
 
     def new_session() -> None:
         if confirm_discard():
-            switch(Session())
+            from . import preferences
+
+            fresh = Session()
+            with contextlib.suppress(Exception):
+                preferences.apply_at_start(fresh)  # Edit → Preferences' chart defaults, recorded in the new session
+            switch(fresh)
             window.start_page = start_page(window, run_dialog, open_project, open_help, recent_projects(), open_demo)  # where to begin, again
 
     def built_demo(name: str) -> Session:
@@ -4907,6 +4918,20 @@ def main_window(session: Session) -> Any:
     edit_menu.aboutToShow.connect(update_undo)
     window.edit_menu, window.undo_action, window.update_undo, window.undo_step = edit_menu, undo_action, update_undo, undo_step
     window.redo_action, window.redo_step = redo_action, redo_step
+    edit_menu.addSeparator()
+    preferences_action = edit_menu.addAction("Preferences…")
+    preferences_action.setMenuRole(preferences_action.MenuRole.PreferencesRole)  # the application menu's, on macOS
+    preferences_action.setToolTip("app-wide choices kept for the next start: how new charts draw missing periods")
+
+    def open_preferences() -> Any:
+        from .preferences import preferences_dialog
+
+        dialog = preferences_dialog(window, run_step)
+        dialog.open()
+        return dialog
+
+    preferences_action.triggered.connect(open_preferences)
+    window.open_preferences = open_preferences
     window.follow_focus = follow_focus
 
     def fill(menu: Any, entries: list[Any]) -> None:

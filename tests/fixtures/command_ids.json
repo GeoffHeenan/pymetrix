@@ -8,6 +8,7 @@
   "pymetrix:save_figure": 1,
   "pymetrix:table_heatmap": 1,
   "pymetrix:use_house_style": 1,
+  "pymetrix:figure_defaults": 1,
   "pymetrix:balance_panel": 1,
   "pymetrix:calendar_regressors": 1,
   "pymetrix:calibrate": 1,

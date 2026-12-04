@@ -48,7 +48,7 @@ def test_series_figures_of_every_kind(data):
     assert _layers(data.plot("i", kind="bar", span=("2020Q1", None)), Bars)[0].y.index[0] == pd.Period("2020Q1", "Q")
     assert _layers(data.plot("i", kind="area"), Band)
     scatter = data.plot(["y", "c"], kind="scatter")
-    assert _layers(scatter, Scatter)[0].x.name == "y" and _layers(scatter, Scatter)[0].fit
+    assert _layers(scatter, Scatter)[0].x.name == "GDP (y)" and _layers(scatter, Scatter)[0].fit  # its axis as the data describe it
     assert _layers(data.plot("i", kind="histogram"), Histogram)
     with pytest.raises(ValueError, match="x first"):
         data.plot("y", kind="scatter")
@@ -143,7 +143,7 @@ def test_figures_in_windows_and_notebooks(data):
     assert not app.clipboard().image().isNull()
     shown = object_view(data.plot(["c", "y"]))
     assert shown.tabText(0) == "Figure"
-    assert to_html(data.plot("c")).startswith('<img alt="&lt;Figure: 1 panel&gt;" src="data:image/png;base64,')
+    assert to_html(data.plot("c")).startswith('<img alt="&lt;Figure: 1 panel (Consumption (c), currency units)&gt;" src="data:image/png;base64,')
 
 
 # -- more kinds of series plot: bars side by side and stacked, across, steps, areas, boxes, a right axis, transforms --
@@ -218,7 +218,7 @@ def test_a_right_hand_axis(data):
     drawn = _drawn(fig)
     assert len(drawn.axes) == 2  # the twin
     legend = [t.get_text() for t in drawn.axes[0].get_legend().get_texts()]
-    assert legend == ["y", "i (right)"]
+    assert legend == ["GDP (y)", "Investment (i) (right)"]  # named as the data describe them
     with pytest.raises(ValueError, match="some, not all"):
         data.plot(["y", "i"], right=["y", "i"])
     with pytest.raises(ValueError, match="right-hand axis"):
@@ -583,9 +583,10 @@ def test_lines_named_at_their_ends(data):
     fig = data.plot(["c", "i", "g", "y"], line_labels=True)
     ax = _drawn(fig).axes[0]
     notes = {t.get_text(): t for t in ax.texts}
-    assert set(notes) == {"c", "i", "g", "y"} and ax.get_legend() is None  # names at the lines instead of a legend
+    names = ["Consumption (c)", "Investment (i)", "Government spending (g)", "GDP (y)"]  # as the data describe them
+    assert set(notes) == set(names) and ax.get_legend() is None  # names at the lines instead of a legend
     lines = [l for l in ax.lines if len(l.get_xdata()) == len(data)]
-    for line, name in zip(lines, ["c", "i", "g", "y"]):
+    for line, name in zip(lines, names):
         assert notes[name].get_color() == line.get_color()
     heights = sorted(t.xy[1] for t in notes.values())
     gap = 0.055 * (ax.get_ylim()[1] - ax.get_ylim()[0])
@@ -1746,13 +1747,13 @@ def test_reports_draw_figures_at_their_size_with_alt_text(data, tmp_path):
     from pymetrix.report import Report
 
     fig = data.plot(["c", "i"], title="Spending", footnote="Source: sample data.")
-    assert fig.describe(technical=False) == "Spending. c, i. Source: sample data."
+    assert fig.describe(technical=False) == "Spending. Consumption (c), Investment (i). Source: sample data."
     rep = Report("Test", figure_size="column").add(fig, caption="Consumption and investment")
     html = (rep.save(str(tmp_path / "r.html")) or tmp_path / "r.html").read_text(encoding="utf-8")
-    assert 'alt="Spending. c, i. Source: sample data."' in html
+    assert 'alt="Spending. Consumption (c), Investment (i). Source: sample data."' in html
     md = tmp_path / "r.md"
     rep.save(str(md))
-    assert "![Spending. c, i. Source: sample data.](" in md.read_text(encoding="utf-8")
+    assert "![Spending. Consumption (c), Investment (i). Source: sample data.](" in md.read_text(encoding="utf-8")
     pytest.importorskip("docx")  # Word reports need python-docx (pymetrix[report])
     rep.save(str(tmp_path / "r.docx"))
     with zipfile.ZipFile(tmp_path / "r.docx") as z:
@@ -1763,7 +1764,7 @@ def test_reports_draw_figures_at_their_size_with_alt_text(data, tmp_path):
 
         with Image.open(io.BytesIO(z.read(image))) as png:
             width = png.size[0]
-    assert 'descr="Spending. c, i. Source: sample data."' in document
+    assert 'descr="Spending. Consumption (c), Investment (i). Source: sample data."' in document
     assert abs(width - 89 / 25.4 * 200) < 2  # drawn 89 mm wide at 200 dots an inch, the size it appears
     cx = int(re.search(r'<wp:extent cx="(\d+)"', document).group(1))
     assert abs(cx / 914400 - 89 / 25.4) < 0.01  # and placed at that width (EMUs)
@@ -1790,7 +1791,7 @@ def test_a_house_style_starts_every_figure_where_it_applies(data):
         mine = _drawn(own).axes[0]
         assert mine.get_ylabel() == "mine" and to_hex(mine.lines[0].get_color()) == to_hex("C1")  # its own calls come after, and win
         assert _drawn(data.plot("y")).axes[0].get_ylabel() == "house units"  # no series c: the line call is left out, the rest applies
-        assert _drawn(plain.with_options(house=False)).axes[0].get_ylabel() == ""  # opted out
+        assert _drawn(plain.with_options(house=False)).axes[0].get_ylabel() == "currency units"  # opted out: its own, the units c and y share
         assert "House style: line('c', color='C3')" in plain.describe()
         code = plain.matplotlib_code()
         assert "set_ylabel('house units')" in code or "ylabel='house units'" in code  # the script draws it too
@@ -1800,7 +1801,7 @@ def test_a_house_style_starts_every_figure_where_it_applies(data):
         assert [c.kind for c in house_style()][-1] == "annotate"
     finally:
         set_house_style(None)
-    assert house_style() == () and _drawn(data.plot(["c", "y"])).axes[0].get_ylabel() == ""
+    assert house_style() == () and _drawn(data.plot(["c", "y"])).axes[0].get_ylabel() == "currency units"  # its own: the units they share
 
 
 def test_the_house_style_step_records_replays_and_reopens(data, tmp_path):
@@ -1957,7 +1958,7 @@ def test_the_script_matches_pymetrix_for_calls_on_every_panel(data):
 def test_the_script_matches_pymetrix_for_legends(data):
     twin = data.plot(["c", "i"], right="i", span=("2023Q1", None)).line("c", color="red").legend(ax=0, frameon=True, loc="upper left")
     ours, theirs = _drawn(twin).axes[0].get_legend(), _run_standalone(twin.matplotlib_code()).axes[0].get_legend()
-    assert [t.get_text() for t in ours.get_texts()] == [t.get_text() for t in theirs.get_texts()] == ["c", "i (right)"]
+    assert [t.get_text() for t in ours.get_texts()] == [t.get_text() for t in theirs.get_texts()] == ["Consumption (c)", "Investment (i) (right)"]
     from matplotlib.colors import to_hex
 
     assert to_hex(ours.legend_handles[0].get_color()) == to_hex(theirs.legend_handles[0].get_color()) == "#ff0000"  # styled first

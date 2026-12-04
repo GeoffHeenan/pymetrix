@@ -51,6 +51,7 @@ import numpy as np
 from .._lineage import records_forecast
 from .._api import api, renamed_arguments
 from ..errors import SpecificationError
+from ..metadata import labels_of
 from ..output import Table
 from .solvers import ModelError
 from .._random import generator as make_rng, get_random_generator as _current_generator, seed_sequence
@@ -438,7 +439,8 @@ class Posterior:
         tail = (1 - coverage) / 2
         first = results[0]
         return IRF(np.median(stack, axis=0), first.responses, first.shocks, np.quantile(stack, tail, axis=0),
-                   np.quantile(stack, 1 - tail, axis=0), identification="model (posterior median and band)", coverage=coverage)
+                   np.quantile(stack, 1 - tail, axis=0), identification="model (posterior median and band)", coverage=coverage,
+                   labels=dict(first.labels) or labels_of(self))
 
     def plot(self) -> Any:
         """Prior (dashed) and posterior densities of each parameter."""

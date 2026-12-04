@@ -156,6 +156,10 @@ class DynareModel:
     shock_corr: dict[tuple[str, str], float] = field(default_factory=dict)  # correlations of the shocks (corr in shocks)
     measurement_corr: dict[tuple[str, str], float] = field(default_factory=dict)  # correlations of measurement errors (varobs order)
 
+    def __post_init__(self) -> None:
+        if self.labels and self.model is not None and hasattr(self.model, "with_labels"):  # long_name, for the solutions' charts
+            object.__setattr__(self, "model", self.model.with_labels(self.labels))
+
     @property
     def guess(self) -> dict[str, float]:
         """Steady-state starting values for the model's variables (logs, for a log-linear model)."""
@@ -226,7 +230,7 @@ class DynareModel:
         model = self.model
         structural = {n: v for n, v in self.start.items() if n in model.parameters.names}
         if structural:
-            model = Model(model.equations, params=model.parameters.with_values(structural))
+            model = Model(model.equations, params=model.parameters.with_values(structural), labels=model.labels)
         shock_corr = self._corr(self.start)
         start, presample = self._filter_options()
         kwargs.setdefault("start", start)
@@ -270,7 +274,7 @@ class DynareModel:
         model = self.model
         structural = {n: v for n, v in self.start.items() if n in model.parameters.names and n != weight}
         if structural:
-            model = Model(model.equations, params=model.parameters.with_values(structural))
+            model = Model(model.equations, params=model.parameters.with_values(structural), labels=model.labels)
         kwargs.setdefault("shock_corr", self._corr(self.start) or None)
         lags = int(self.options.get("dsge_varlag", 4)) if lags is None else lags
         estimate_names = names + ([LAMBDA] if hasattr(lambda_, "logpdf") else [])
@@ -342,7 +346,8 @@ class DynareModel:
             raise ModelError("no varobs in the file: name the observed variables")
         point = {**self.start, **dict(values or {})}
         structural = {n: v for n, v in point.items() if n in self.model.parameters.names}
-        model = Model(self.model.equations, params=self.model.parameters.with_values(structural), roles=self.model.roles)
+        model = Model(self.model.equations, params=self.model.parameters.with_values(structural), roles=self.model.roles,
+                      labels=self.model.labels)
         solution = model.linearize(model.steady_state(guess=self.guess or None), shocks=list(self.exogenous)).solve()
         system = solution.system(self._measurement(point), self._shock_sd(point), shock_corr=self._corr(point) or None)
         start, presample = self._filter_options()

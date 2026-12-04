@@ -1,5 +1,6 @@
-"""Fan charts and forecast intervals start at the last actual value, and their one legend sits above the first panel,
-clear of the data and of the dates (the forecast round's graph, Lab 3's headline figure, had the legend over both)."""
+"""Fan charts and forecasts join the last actual value with their central path, their bands (intervals) start at the
+first forecast period and never before it, and their one legend sits above the first panel, clear of the data and of
+the dates (the forecast round's graph, Lab 3's headline figure, had the legend over both)."""
 
 import numpy as np
 import pandas as pd
@@ -26,8 +27,9 @@ def test_the_forecast_rounds_fan_starts_at_the_last_actual(round_):
         last = actual.y.index[-1]
         assert fan.center.index[0] == last and fan.center.index[1] == rnd.paths.index[0]
         assert fan.center.iloc[0] == pytest.approx(actual.y.iloc[-1])  # joined: no gap between history and forecast
-        for lo, hi in zip(fan.lower, fan.upper):  # the bands open from the known last value
-            assert lo.iloc[0] == pytest.approx(hi.iloc[0]) == pytest.approx(actual.y.iloc[-1])
+        for lo, hi in zip(fan.lower, fan.upper):  # no band at the last actual: the bands start with the forecast
+            assert np.isnan(lo.iloc[0]) and np.isnan(hi.iloc[0])
+            assert lo.first_valid_index() == hi.first_valid_index() == rnd.paths.index[0]
         assert np.allclose(fan.center.iloc[1:].to_numpy(), rnd.paths[variable].to_numpy())  # the forecast unchanged
     assert [p.legend for p in fig.panels] == [True, False, False] and fig.panels[0].legend_loc == "above"
 
@@ -61,8 +63,8 @@ def test_a_forecasts_interval_joins_the_history_and_has_one_legend(round_):
         band = next(layer for layer in panel.layers if isinstance(layer, Band))
         central = next(layer for layer in panel.layers if isinstance(layer, Line) and layer.label == "forecast")
         actual = next(layer for layer in panel.layers if isinstance(layer, Line) and layer.label == "actual")
-        assert central.y.index[0] == actual.y.index[-1] == band.lower.index[0]
-        assert central.y.iloc[0] == band.lower.iloc[0] == band.upper.iloc[0] == actual.y.iloc[-1]
+        assert central.y.index[0] == actual.y.index[-1] and central.y.iloc[0] == actual.y.iloc[-1]  # the path joins the history
+        assert band.lower.index[0] == band.upper.index[0] == fc.frame.index[0] > actual.y.index[-1]  # the interval does not
     assert [p.legend for p in fig.panels] == [True] + [False] * (len(fig.panels) - 1)
     alone = forecast_figure(fc)  # no data: the forecast alone, as before
     assert alone.panels[0].layers[-1].y.index[0] == fc.frame.index[0]
@@ -90,7 +92,7 @@ def test_a_simulation_fan_joins_its_data():
     fig = fan_figure(paths, Dataset.from_frame(history.rename_axis("time")))
     fan = fig.panels[0].layers[0]
     assert str(fan.center.index[0]) == "2021Q4" and fan.center.iloc[0] == 7.0
-    assert all(lo.iloc[0] == hi.iloc[0] == 7.0 for lo, hi in zip(fan.lower, fan.upper))
+    assert all(np.isnan(lo.iloc[0]) and np.isnan(hi.iloc[0]) for lo, hi in zip(fan.lower, fan.upper))  # no band before 2022Q1
     assert fan.upper[0].iloc[1] > 8.0  # the bands beyond, from the standard errors
 
 

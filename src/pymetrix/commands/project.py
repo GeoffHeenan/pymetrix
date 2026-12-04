@@ -365,9 +365,10 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
     ``changed_data``: a dataset kept as a reference to its file (``Dataset.read(..., embed=False)``) is read from the
     file again; "refuse" (the default) raises ``DataError`` if the file's fingerprint differs from the one saved,
     "read" reads it as it is now."""
-    from ..figures import set_house_style
+    from ..figures import set_figure_defaults, set_house_style
 
     set_house_style(None)  # a project's house style is the one its own steps set
+    set_figure_defaults(reset=True)  # and so are its figure defaults (gaps): its steps record any it set
     from ..trust import code_fingerprint, is_trusted, remember
 
     from ..io.parquet import read_parquet

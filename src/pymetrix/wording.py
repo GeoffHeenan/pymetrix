@@ -438,6 +438,7 @@ FIELD_LABELS: dict[str, str] = {
     "highest": "Highest value",
     "bins": "Bins",
     "line_labels": "Label lines at their ends",
+    "gaps": "Missing periods",
     "bar_labels": "Label bars with values",
     "shade": "Shaded periods",
     "events": "Events",

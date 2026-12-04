@@ -32,6 +32,7 @@ from pymetrix._lazy import stats as sps
 from ._api import api
 from ._random import generator as make_rng
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 
 if TYPE_CHECKING:
@@ -270,7 +271,7 @@ class FittedTVPVAR:
             sims.append(_ma(A, periods) @ impact)
         sims = np.stack(sims)
         lo, med, hi = np.quantile(sims, [(1 - coverage) / 2, 0.5, (1 + coverage) / 2], axis=0)
-        return IRF(med, self.variables, self.variables, lo, hi, False, f"recursive, at {self.index[t]}", coverage)
+        return IRF(med, self.variables, self.variables, lo, hi, False, f"recursive, at {self.index[t]}", coverage, labels=labels_of(self))
 
     def irf_paths(self, periods: int = 20, draws: int = 200) -> np.ndarray:
         """The posterior median responses at every date: (dates, horizons 0 to ``periods``, responses, shocks), as

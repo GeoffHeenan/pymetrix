@@ -35,7 +35,7 @@ from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import AdapterSpec, BackendOptions, check_backend_options, with_backend
 from .forms import Widget
 from .plugins import register
-from .metadata import Provenance
+from .metadata import Provenance, labels_of
 from .output import Table
 from .var import FEVD, IRF, Cholesky, LagSelection, _impact, _ma, _scheme_label
 from ._random import generator as make_rng
@@ -679,7 +679,7 @@ class FittedVECM(BackendResult):
         label = _scheme_label(self.identification) if orthogonal else "reduced-form (unit) shocks"
         if report is not None:
             label += f"; residual bootstrap, {draws} draws" if bootstrap is None else f"; {report.kind} bootstrap, {report.succeeded} draws"
-        result = IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha)
+        result = IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha, labels=labels_of(self))
         if report is None:
             return result
         report = replace(report, coverage=1 - alpha)
@@ -796,7 +796,8 @@ class FittedVECM(BackendResult):
     def fevd(self, periods: int = 20) -> FEVD:
         theta = _ma(self.coefs, periods - 1) @ self.impact()
         contributions = np.cumsum(theta**2, axis=0)
-        return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, self.variables, _scheme_label(self.identification))
+        return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, self.variables, _scheme_label(self.identification),
+                    labels=labels_of(self))
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)

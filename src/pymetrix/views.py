@@ -1597,7 +1597,7 @@ def _register_late() -> None:
 
     @register_view(FEVD)
     def _(obj: FEVD) -> list[Section]:
-        return ([("Decomposition", obj.table()), *[("Heatmap", f) for _, f in _figure(obj.heatmap)]]
+        return ([("Decomposition", obj.table()), *_figure(obj.plot), *[("Heatmap", f) for _, f in _figure(obj.heatmap)]]
                 + [(v, obj.table(v)) for v in obj.variables]
                 + ([(f"Bands: {v}", obj.bands_table(v)) for v in obj.variables] if obj.has_bands else []) + _bootstrap_view(obj))
 

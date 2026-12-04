@@ -149,7 +149,7 @@ def matplotlib_code(figure: Any) -> str:
     figure = figure._housed()  # the house style's calls are written out like the figure's own
     _, drawn = replace(figure, style=())._draw()  # what pymetrix drew before the styles: colours and widths, by layer
     theme = get_theme(figure.theme)
-    panels = figure._panels()
+    panels = figure._drawn_panels()  # dated lines and bands on their complete calendar, as figure.gaps draws missing periods
     cols = max(1, min(figure.columns, len(panels)))
     rows = figure.rows
     height = figure.drawn_height()
@@ -160,12 +160,14 @@ def matplotlib_code(figure: Any) -> str:
     rc = {k: v for k, v in chart_rc(theme).items()
           if isinstance(v, (str, int, float, bool)) or (isinstance(v, list) and all(isinstance(x, str) for x in v))}
     sc.add(f"plt.rcParams.update({rc!r})")
+    sc.add(f"# missing periods: gaps={figure.gaps!r} (" + ("a gap in each line and band; " if figure.gaps == "break" else
+           "lines and bands drawn straight across, the values between filled for drawing only; ") + "every period keeps its place on the axis)")
     sc.add(f"fig, axes = plt.subplots({rows}, {cols}, figsize=({_value(figure.width)}, {_value(height)}), squeeze=False, "
            f"layout='constrained', sharey={figure.sharey!r})")
     artists: dict[int, dict[str, list[tuple[str, str]]]] = {}  # panel -> label -> (kind, variable)
     for i, panel in enumerate(panels):
         sc.add()
-        sc.add(f"# panel {i}" + (f": {panel.title}" if panel.title else ""))
+        sc.add(f"# panel {i}" + (f": {' / '.join(panel.title.splitlines())}" if panel.title else ""))  # a title of two lines on one
         ax = f"ax{i}"
         split = drawn[i].get("split")
         if split:  # two parts in the panel's place, the panel drawn in each (below), then each cut at the break
@@ -198,6 +200,7 @@ def matplotlib_code(figure: Any) -> str:
         for layer in panel.layers:
             target = f"{ax}r" if getattr(layer, "axis", "left") == "right" else ax
             label = getattr(layer, "label", "")
+            shown = (figure.names or {}).get(label, label)  # as the legend names it ("Consumption (c)")
             key = (kinds.get(type(layer), ""), label)
             k = seen.get(key, 0)  # this label's how-many-th artist of its kind
             seen[key] = k + 1
@@ -210,7 +213,7 @@ def matplotlib_code(figure: Any) -> str:
                 var = sc.name("line")
                 extra = ", drawstyle='steps-post'" if layer.step else ""
                 sc.add(f"({var},) = {target}.plot({x}, {y}, linestyle={style!r}, color={color!r}, linewidth={_value(width)}, "
-                       f"label={label!r}{extra})")
+                       f"label={shown!r}{extra})")
                 artists[i].setdefault(label, []).append(("line", var))
             elif isinstance(layer, Band):
                 x, lo_v, hi_v = sc.x(layer.lower.index, drawn[i]["mid"]), sc.values(layer.lower), sc.values(layer.upper)
@@ -220,7 +223,7 @@ def matplotlib_code(figure: Any) -> str:
                 var = sc.name("band")
                 step = ", step='post'" if layer.step else ""
                 sc.add(f"{var} = {target}.fill_between({x}, {lo_v}, {hi_v}, color={color!r}, alpha={_value(alpha)}, linewidth=0, "
-                       f"label={label or None!r}{step})")
+                       f"label={shown or None!r}{step})")
                 artists[i].setdefault(label, []).append(("band", var))
             elif isinstance(layer, Bars):
                 container = [a for kind, a in made.get(label, []) if kind == "bars"][k] if label in made else None
@@ -231,7 +234,7 @@ def matplotlib_code(figure: Any) -> str:
                     ys = [p.get_y() for p in patches]
                     sc.add(f"{var} = {target}.barh([{', '.join(_value(v) for v in ys)}], [{', '.join(_value(p.get_width()) for p in patches)}], "
                            f"height={_value(patches[0].get_height() if patches else 0.8)}, left=[{', '.join(_value(p.get_x()) for p in patches)}], "
-                           f"align='edge', color={color!r}, label={label or None!r})")
+                           f"align='edge', color={color!r}, label={shown or None!r})")
                 else:
                     from matplotlib import dates
 
@@ -241,7 +244,7 @@ def matplotlib_code(figure: Any) -> str:
                                  else f"[{', '.join(_value(v) for v in lefts)}]")
                     sc.add(f"{var} = {target}.bar({left_code}, [{', '.join(_value(p.get_height()) for p in patches)}], "
                            f"width={_value(patches[0].get_width() if patches else 0.8)}, bottom=[{', '.join(_value(p.get_y()) for p in patches)}], "
-                           f"align='edge', color={color!r}, label={label or None!r})")
+                           f"align='edge', color={color!r}, label={shown or None!r})")
                 artists[i].setdefault(label, []).append(("bars", var))
             elif isinstance(layer, Estimates):
                 group = [e for e in panel.layers if isinstance(e, Estimates)]
@@ -251,7 +254,7 @@ def matplotlib_code(figure: Any) -> str:
                 est, lo_v, hi_v = sc.values(layer.estimate), sc.values(layer.lower), sc.values(layer.upper)
                 var = sc.name("estimates")
                 errors = f"np.vstack([{est} - {lo_v}, {hi_v} - {est}])"
-                style = f"fmt={layer.marker!r}, color={color!r}, markersize=4, capsize=2, linewidth=1.2, label={label or None!r}"
+                style = f"fmt={layer.marker!r}, color={color!r}, markersize=4, capsize=2, linewidth=1.2, label={shown or None!r}"
                 if isinstance(layer.estimate.index, pd.PeriodIndex):
                     x = sc.x(layer.estimate.index, drawn[i]["mid"])
                     if n > 1:
@@ -272,7 +275,7 @@ def matplotlib_code(figure: Any) -> str:
                 sc.add("p = (np.arange(1, len(z) + 1) - 0.5) / len(z)")
                 sc.add("from scipy.stats import norm")
                 sc.add(f"theory = norm.ppf(p)  # the normal quantiles at the same probabilities")
-                sc.add(f"{ax}.scatter(theory, z, s=12, alpha=0.75, color={theme.palette[0]!r}, label={label or None!r})")
+                sc.add(f"{ax}.scatter(theory, z, s=12, alpha=0.75, color={theme.palette[0]!r}, label={shown or None!r})")
                 sc.add(f"{ax}.axline((0, 0), slope=1, color='#888888', linewidth=0.9, linestyle='--')  # where normal values lie")
                 sc.add(f"{ax}.set_xlabel({panel.xlabel or 'normal quantiles'!r}); {ax}.set_ylabel({panel.ylabel or 'standardised values'!r})")
             elif isinstance(layer, Ecdf):
@@ -285,7 +288,7 @@ def matplotlib_code(figure: Any) -> str:
                 var = sc.name("ecdf")
                 v = sc.values(layer.values.dropna())
                 sc.add(f"{var} = {target}.ecdf({v}, complementary={layer.complementary!r}, color={color!r}, linewidth={_value(width)}, "
-                       f"label={label or None!r})")
+                       f"label={shown or None!r})")
                 sc.add(f"{target}.set_ylabel({panel.ylabel or ('share above' if layer.complementary else 'share at or below')!r})")
                 artists[i].setdefault(label, []).append(("line", var))
             elif isinstance(layer, Hist2d):
@@ -340,7 +343,7 @@ def matplotlib_code(figure: Any) -> str:
                     color = _hex(found[k].get_color()[0]) if k < len(found) else theme.palette[0]
                     var = sc.name("wireframe")
                     sc.add(f"{var} = {ax}.plot_wireframe(X, Y, {z}, rstride=1, cstride=1, color={color!r}, linewidth=0.7, "
-                           f"alpha={_value(layer.alpha)}, label={label or None!r})")
+                           f"alpha={_value(layer.alpha)}, label={shown or None!r})")
                     artists[i].setdefault(label, []).append(("wireframe", var))
                 else:
                     sc.add(f"surface = {ax}.plot_surface(X, Y, {z}, rstride=1, cstride=1, cmap={layer.cmap!r}, linewidth=0, "
@@ -358,11 +361,11 @@ def matplotlib_code(figure: Any) -> str:
                 if isinstance(layer, Line3d):
                     color = _hex(artist.get_color()) if artist is not None else theme.palette[0]
                     width = artist.get_linewidth() if artist is not None else theme.line_width
-                    sc.add(f"({var},) = {ax}.plot({x}, {y}, {z}, color={color!r}, linewidth={_value(width)}, label={label or None!r})")
+                    sc.add(f"({var},) = {ax}.plot({x}, {y}, {z}, color={color!r}, linewidth={_value(width)}, label={shown or None!r})")
                 else:
                     color = _hex(artist.get_facecolor()[0]) if artist is not None else theme.palette[0]
                     sc.add(f"ok = np.isfinite({x}) & np.isfinite({y}) & np.isfinite({z})")
-                    sc.add(f"{var} = {ax}.scatter({x}[ok], {y}[ok], {z}[ok], s=12, alpha=0.8, color={color!r}, label={label or None!r})")
+                    sc.add(f"{var} = {ax}.scatter({x}[ok], {y}[ok], {z}[ok], s=12, alpha=0.8, color={color!r}, label={shown or None!r})")
                 artists[i].setdefault(label, []).append((kind, var))
                 for a in ("x", "y", "z"):
                     if isinstance(getattr(layer, a).dtype, pd.PeriodDtype) or pd.api.types.is_datetime64_any_dtype(getattr(layer, a).dtype):
@@ -441,7 +444,7 @@ def matplotlib_code(figure: Any) -> str:
             elif isinstance(layer, Scatter):
                 x, y = sc.values(layer.x), sc.values(layer.y)
                 sc.add(f"ok = np.isfinite({x}) & np.isfinite({y})")
-                sc.add(f"{ax}.scatter({x}[ok], {y}[ok], s=12, alpha=0.7, color={theme.palette[0]!r}, label={label or None!r})")
+                sc.add(f"{ax}.scatter({x}[ok], {y}[ok], s=12, alpha=0.7, color={theme.palette[0]!r}, label={shown or None!r})")
                 if layer.fit:
                     sc.add(f"slope, intercept = np.polyfit({x}[ok], {y}[ok], 1)")
                     sc.add(f"grid = np.linspace({x}[ok].min(), {x}[ok].max(), 50)")
@@ -451,7 +454,7 @@ def matplotlib_code(figure: Any) -> str:
                 if not layer.values.notna().any():  # nothing to draw, as in pymetrix
                     continue
                 v = sc.values(layer.values.dropna())
-                sc.add(f"{ax}.hist({v}, bins={layer.bins}, density=True, color='#56B4E9', edgecolor='white', linewidth=0.4, label={label or None!r})")
+                sc.add(f"{ax}.hist({v}, bins={layer.bins}, density=True, color='#56B4E9', edgecolor='white', linewidth=0.4, label={shown or None!r})")
                 if layer.normal and layer.values.notna().sum() > 1:  # as pymetrix: a curve needs two values
                     sc.add(f"grid = np.linspace({v}.min(), {v}.max(), 200); m, sd = {v}.mean(), {v}.std(ddof=1)")
                     sc.add(f"{ax}.plot(grid, np.exp(-0.5 * ((grid - m) / sd) ** 2) / (sd * np.sqrt(2 * np.pi)), color='#D55E00', linewidth=1.4, label='normal')")
