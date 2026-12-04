@@ -428,6 +428,7 @@ class CodeEditor(QtWidgets.QPlainTextEdit):
     def _jedi(self) -> Any:
         import jedi
 
+        _writable_jedi_cache()
         return jedi.Interpreter(self.toPlainText(), [self.namespace()])
 
     def _line_col(self) -> tuple[int, int]:
@@ -743,3 +744,30 @@ def statements(code: str, first: int = 1) -> list[tuple[str, int]]:
         text = "\n".join(lines[start - 1 : node.end_lineno])
         out.append((text, first + start - 1))
     return out
+
+
+_JEDI_CACHE_CHECKED = False
+
+
+def _writable_jedi_cache() -> None:
+    """Point Jedi's cache at a writable folder: its default (~/.cache/jedi, or $XDG_CACHE_HOME/jedi) can be read-only (a
+    locked-down home folder, a sandbox), and Jedi then fails on every completion, which the editor would show as no
+    completions at all. Checked once; a temporary folder for this session when the default cannot be written."""
+    global _JEDI_CACHE_CHECKED
+    if _JEDI_CACHE_CHECKED:
+        return
+    _JEDI_CACHE_CHECKED = True
+    import os
+    import tempfile
+    from pathlib import Path
+
+    import jedi.settings
+
+    folder = Path(jedi.settings.cache_directory)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        probe = folder / f".pymetrix-write-test-{os.getpid()}"
+        probe.write_bytes(b"")
+        probe.unlink()
+    except OSError:
+        jedi.settings.cache_directory = tempfile.mkdtemp(prefix="pymetrix-jedi-")
