@@ -38,6 +38,49 @@ def _named_objects(cmd: Command, session: Session) -> set[str]:
     return names
 
 
+def _step_reads(cmd: Command, session: Session, versions: dict[str, int], call: Any = None) -> set[str]:
+    """The workspace objects a step uses, told before it runs: those it says it reads (``reads``), else those its fields
+    name, and, for a dialog built on an API call, every object its call refers to (a backtest's vintages given as
+    ``2021Q4=vintage``, a component bridge's models), so staleness, recalculation and projects' dead ends see them."""
+    reads = set(cmd.reads(session, versions)) if hasattr(cmd, "reads") else _named_objects(cmd, session)
+    if type(cmd).__name__ not in ("Call", "RunCode"):
+        if call is None:
+            call = _dialog_call(cmd, session)
+        refs = getattr(call, "refs", None)
+        if refs is not None:
+            reads |= refs() & set(versions)
+    return reads
+
+
+# calls on a dataset whose result covers every series it has (when not given series by name): a series added to the
+# dataset changes what they would give
+_WHOLE_DATASET_CALLS = frozenset(f"pymetrix:dataset.{m}" for m in (
+    "validate", "as_of", "to_freq", "ragged_edge", "realign", "describe", "corr", "cov", "coverage", "fill_edge",
+    "freeze", "balance"))
+
+
+def _whole_datasets(cmd: Any, call: Any, reads: Any) -> frozenset[str]:
+    """The datasets a step uses whole: a command saying so (``whole_dataset = True``), or a call such as
+    ``data.validate()`` or ``data.to_freq("Q")`` on a dataset it reads, given no series by name."""
+    from collections.abc import Mapping
+
+    reads = set(reads)
+    if getattr(cmd, "whole_dataset", False) and isinstance(getattr(cmd, "data", None), str):
+        return frozenset({cmd.data} & reads)
+    if type(call).__name__ != "Call" or call.function not in _WHOLE_DATASET_CALLS:
+        return frozenset()
+    receiver = call.receiver
+    if not (isinstance(receiver, Mapping) and set(receiver) == {"$ref"}):
+        return frozenset()
+    for key in ("names", "stubs"):
+        given = call.arguments.get(key)
+        if isinstance(given, Mapping) and "$tuple" in given:
+            given = given["$tuple"]
+        if given:  # series named: a series added is not among them
+            return frozenset()
+    return frozenset({receiver["$ref"]} & reads)
+
+
 def result_items(obj: Any) -> list[str]:
     """Series an object can contribute to a dataset (residuals, fitted values, columns...)."""
     from ..data import Dataset
@@ -166,6 +209,8 @@ class CommandRecord:
     reads: dict[str, int] = field(default_factory=dict)
     writes: dict[str, int] = field(default_factory=dict)
     series: dict[str, frozenset[str]] = field(default_factory=dict)  # dataset -> the series the step used, when known
+    # datasets the step used whole (Check data, Data as of, Convert frequency): a series added to one changes its result
+    schema: frozenset[str] = frozenset()
     skipped: bool = False  # kept from a project but not run (its typed code was not trusted); saved again
     seconds: float = 0.0  # how long the step took to run
     pruned: bool = False  # a dead end (nothing current depends on it): kept in the history, not run on opening
@@ -180,6 +225,9 @@ class CommandRecord:
     # the model files the step read, by path, as the SHA-256 of their text (Session.source_texts has the text): a step
     # replays from the files as it read them, even when the same path was imported again after an edit
     sources: dict[str, str] = field(default_factory=dict)
+    # a load step (Load data, Load from connector, ``Dataset.read``): the dataset as this step read it. Projects keep it
+    # by step, so a result computed before the same name was loaded again replays on the data it used
+    loaded: Any = field(default=None, compare=False, repr=False)
 
     @property
     def typed(self) -> bool:
@@ -219,26 +267,77 @@ def _current_generator() -> str:
 _HIDDEN = {"In", "Out", "exit", "quit", "get_ipython", "open"}
 
 
+# what of a series' metadata changes no number computed from it: its label or description, where it came from
+_DISPLAY_ONLY = frozenset({"name", "label", "description", "source", "source_key", "retrieved", "external_ref", "symbol"})
+
+
+def _digest(*parts: Any) -> int:
+    """A 64-bit digest of bytes and text, in order."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for part in parts:
+        h.update(part if isinstance(part, bytes) else str(part).encode())
+        h.update(b"\x00")
+    return int.from_bytes(h.digest()[:8], "big")
+
+
+def _ordered_hash(obj: Any, index: bool) -> bytes:
+    """Each row's hash (bound to its date or entity key when ``index``), in row order: two values swapped between
+    rows give other bytes, where a sum of the row hashes would not change."""
+    import pandas as pd
+
+    return pd.util.hash_pandas_object(obj, index=index).to_numpy().tobytes()
+
+
+def _result_metadata(variable: Any) -> str:
+    """The parts of a series' metadata that can change what is computed from it (its release lag, whether it is a
+    flow or a stock, its scale, prices, adjustment, recipe...), as text; not its label or description."""
+    import json
+
+    if variable is None:
+        return ""
+    try:
+        info = variable.to_dict()
+    except Exception:  # noqa: BLE001 - metadata that cannot be written out: compared as it prints
+        return repr(variable)
+    return json.dumps({k: v for k, v in info.items() if k not in _DISPLAY_ONLY}, sort_keys=True, default=str)
+
+
 def series_fingerprint(obj: Any) -> dict[str, int] | None:
     """For a dataset, a hash of its rows, its active sample and each series, so a change can be told apart from an
     addition: adding residuals to ``data`` does not make a fit of ``c ~ y`` out of date, but setting a new sample
-    does (estimates use the active sample unless they give their own)."""
+    does (estimates use the active sample unless they give their own).
+
+    Each series' hash binds every value to its row (its date, or its entity and date), in row order, so swapping two
+    values counts as a change; it also covers the metadata that can change results computed from the series (release
+    lag, flow or stock, ...) and its observation flags, but not its label or description. The active sample's hash
+    covers the rows it selects as well as its definition: a sample defined by a condition (``flag == 1``) changes when
+    the series in the condition change which rows it selects."""
     from ..data import Dataset
 
     if not isinstance(obj, Dataset):
         return None
-    import pandas as pd
-
-    import hashlib
     import json
 
+    import numpy as np
+
     frame = obj.frame
-    out = {"(rows)": int(pd.util.hash_pandas_object(frame.index.to_frame(index=False), index=False).sum())}
+    out = {"(rows)": _digest(_ordered_hash(frame.index.to_frame(index=False), index=False))}
     sample = obj.meta.sample
     text = json.dumps(sample.to_dict() if hasattr(sample, "to_dict") else sample, sort_keys=True, default=str)
-    out["(sample)"] = int.from_bytes(hashlib.sha256(text.encode()).digest()[:8], "big")
+    rows = b""
+    if sample is not None:
+        try:
+            rows = np.packbits(np.asarray(obj.sample_mask(), dtype=bool)).tobytes()  # the rows it selects now
+        except Exception as exc:  # noqa: BLE001 - a sample that cannot be applied: its definition, and why
+            rows = repr(exc).encode()
+    out["(sample)"] = _digest(text, rows)
+    flags, variables = obj.flags, obj.variables
     for name in frame.columns:
-        out[str(name)] = int(pd.util.hash_pandas_object(frame[name], index=False).sum())
+        flag = flags[name] if flags is not None and name in flags.columns else None
+        out[str(name)] = _digest(_ordered_hash(frame[name], index=True), _result_metadata(variables.get(str(name))),
+                                 _ordered_hash(flag.astype(str), index=True) if flag is not None else b"")
     return out
 
 
@@ -310,6 +409,7 @@ class Session:
         self.sources: dict[str, str] = {}  # each model file's path: its text as last read
         self.source_texts: dict[str, str] = {}  # every version of the model files read, by the SHA-256 of its text
         self._step_sources: dict[str, str] | None = None  # replaying a step: the versions it read (path -> SHA-256)
+        self._step_loads: dict[str, Any] = {}  # opening a project: the data load steps read, by SHA-256 (project.py)
         self.made: set[str] = set()  # names whose current objects commands produced
         self.path: Any = None  # project file, once saved or opened
         self.demo: str | None = None  # the demo it was opened from (pymetrix.demo), for the title and Reload demo
@@ -325,6 +425,7 @@ class Session:
         self.working_sets: dict[str, str] = {}  # dataset -> patterns or a selection's name: the series the app offers
         self.report_outline: list[dict[str, Any]] = []  # the report being put together: results' tabs, headings, text
         self._recomputing = False
+        self._refreshing = False  # File > Refresh data: the steps of one refresh run before anything is recalculated
         self.recalculation_stopped = False  # the last step stands, but Cancel stopped the recalculation after it
         self._undo: list[dict[str, Any]] = []  # the state before each of the last dialog steps (see ``undo``)
         self._redo: list[dict[str, Any]] = []  # the steps undone, last undone last, to run again (see ``redo``)
@@ -575,7 +676,8 @@ class Session:
             proposed_by = self._proposal[1]  # the proposed step itself, not a recalculation after it
             self._proposal = None
         record = CommandRecord(cmd, code, ok, error, reads={n: before[n] for n in reads if n in before}, writes=writes, series=series,
-                               seconds=seconds, outputs=tuple(sorted(writes)), cautions=cautions, call=call, proposed_by=proposed_by)
+                               schema=_whole_datasets(cmd, call, reads), seconds=seconds, outputs=tuple(sorted(writes)),
+                               cautions=cautions, call=call, proposed_by=proposed_by)
         self.history.append(record)
         if ok:
             self.made |= set(writes)
@@ -698,6 +800,17 @@ class Session:
                 "ids": dict(self._ids), "made": set(self.made), "loaded": dict(self.loaded), "opened": dict(self.opened),
                 "sources": dict(self.sources), "source_texts": dict(self.source_texts), "initial": dict(self.initial), "frozen": set(self.frozen)}
 
+    def _restore_state(self, state: dict[str, Any]) -> None:
+        """Put back the objects, history and what goes with them as ``_undo_state`` kept them."""
+        self.objects.clear()
+        self.objects.update(state["objects"])
+        self.history[:] = state["history"]
+        self.versions, self._ids = dict(state["versions"]), dict(state["ids"])
+        self.made, self.frozen = set(state["made"]), set(state["frozen"])
+        self.loaded, self.opened, self.initial = dict(state["loaded"]), dict(state["opened"]), dict(state["initial"])
+        self.sources = dict(state.get("sources", self.sources))
+        self.source_texts = dict(state.get("source_texts", self.source_texts))
+
     def undo_blocked(self) -> str | None:
         """Why the last step cannot be undone, or None if it can."""
         if not self._undo:
@@ -737,14 +850,7 @@ class Session:
         state = self._undo.pop()["state"]
         undone = self.history[len(state["history"])]
         removed = tuple(self.history[len(state["history"]):])  # the step, and the recalculation after it
-        self.objects.clear()
-        self.objects.update(state["objects"])
-        self.history[:] = state["history"]
-        self.versions, self._ids = dict(state["versions"]), dict(state["ids"])
-        self.made, self.frozen = set(state["made"]), set(state["frozen"])
-        self.loaded, self.opened, self.initial = dict(state["loaded"]), dict(state["opened"]), dict(state["initial"])
-        self.sources = dict(state.get("sources", self.sources))
-        self.source_texts = dict(state.get("source_texts", self.source_texts))
+        self._restore_state(state)
         self.dirty = True
         self.push()
         self._redo.append({"command": undone.command, "after": self._snapshot(), "frozen": set(self.frozen),
@@ -803,7 +909,7 @@ class Session:
         _check_code(cmd, code)  # a step that cannot be written as Python is neither run nor recorded
         self._remember_initial()
         before = self._snapshot()
-        reads = cmd.reads(self, before) if hasattr(cmd, "reads") else _named_objects(cmd, self)
+        reads = _step_reads(cmd, self, before, call)
         from time import perf_counter
 
         cautions = tuple(self.cautions(reads)) if not self._recomputing else ()
@@ -848,10 +954,12 @@ class Session:
         else:
             self._record(cmd, code, True, None, before, reads, perf_counter() - started, cautions, call)
         if read:
-            from dataclasses import replace as _with
-
             for i in range(first, len(self.history)):
-                self.history[i] = _with(self.history[i], sources=dict(read))
+                self.history[i] = replace(self.history[i], sources=dict(read))
+        for i in range(first, len(self.history)):  # a load step keeps the dataset as it read it (projects save it by step)
+            into = load_target(self.history[i].command)
+            if into is not None and into in self.objects:
+                self.history[i] = replace(self.history[i], loaded=self.objects[into])
         self.push()
         if not self._recomputing:
             self.recalculation_stopped = False
@@ -904,11 +1012,35 @@ class Session:
                                          "refreshing")
             plans.append((step, later))
         start = len(self.history)
-        for step, later in plans:
-            self.run(step.command)
-            for r in later:
-                self.run(r.command)
-        return self.history[start:]
+        # the reload and the steps that change the dataset in place are one refresh: what depends on the dataset is
+        # recalculated once the revised dataset is whole again (its generated series back), not in between; if a step
+        # fails, the workspace keeps the dataset as it was before the refresh, and the failure stays in the history
+        state, undo = self._undo_state(), len(self._undo)
+        self._refreshing = True
+        try:
+            for step, later in plans:
+                self.run(step.command)
+                for r in later:
+                    self.run(r.command)
+        except BaseException:
+            failed = [r for r in self.history[start:] if not r.ok]
+            self._restore_state(state)
+            self.history += failed
+            del self._undo[undo:]
+            self.push()
+            raise
+        finally:
+            self._refreshing = False
+        steps = self.history[start:]
+        try:
+            self._after_change()
+        except Exception as exc:
+            from ..progress import Cancelled
+
+            if not isinstance(exc, Cancelled):
+                raise
+            self.recalculation_stopped = True
+        return steps
 
     def _typed_calls(self, code: str, recorder: Any, result: Any, before: dict[str, int]) -> list[Any] | None:
         """The API calls typed code consists of (see ``pymetrix.calls.as_calls``), if it can be replayed as them: each
@@ -943,7 +1075,8 @@ class Session:
         start = len(self.history)
         for c in calls:
             writes = {c.output: after[c.output]} if c.output in after else {}
-            record = CommandRecord(c, c.to_code(), True, reads={n: local[n] for n in c.refs() if n in local}, writes=writes,
+            reads = {n: local[n] for n in c.refs() if n in local}
+            record = CommandRecord(c, c.to_code(), True, reads=reads, writes=writes, schema=_whole_datasets(c, c, set(reads)),
                                    seconds=seconds / len(calls), outputs=tuple(writes), cautions=cautions, call=c)
             self.history.append(record)
             local.update(writes)
@@ -956,7 +1089,7 @@ class Session:
         """Record a step whose results are already known (from a project's results cache) without running it."""
         self._remember_initial()
         before = self._snapshot()
-        reads = cmd.reads(self, before) if hasattr(cmd, "reads") else _named_objects(cmd, self)
+        reads = _step_reads(cmd, self, before)
         self.objects.update(objects)
         record = self._record(cmd, cmd.to_code(), True, None, before, reads, seconds)
         self.push()
@@ -1066,7 +1199,7 @@ class Session:
         self._after_change()
 
     def _after_change(self) -> None:
-        if self.mode == "automatic" and not self._recomputing:
+        if self.mode == "automatic" and not self._recomputing and not self._refreshing:
             self.recompute()
 
     def needed(self) -> list[bool]:
@@ -1255,10 +1388,10 @@ class Session:
         memo: dict[str, str | None] = {}
 
         def reason(name: str, seen: frozenset[str]) -> str | None:
+            if name in self.frozen and seen:
+                return None  # a frozen input is taken as it is (before the memo, which holds its own warning)
             if name in memo:
                 return memo[name]
-            if name in self.frozen and seen:
-                return None  # a frozen input is taken as it is
             record = self.producer(name)
             why = None
             if record is not None:
@@ -1266,7 +1399,8 @@ class Session:
                     if used in record.writes:
                         continue  # updated by the same step, e.g. adding a series to data
                     if versions.get(used) != version:
-                        why = self._change(used, version, versions.get(used), name, record.series.get(used))
+                        why = self._change(used, version, versions.get(used), name, record.series.get(used),
+                                           used in record.schema)
                         if why:
                             break
                     if used not in seen and reason(used, seen | {name}):
@@ -1278,9 +1412,11 @@ class Session:
         found = {n: r for n in self.objects if (r := reason(n, frozenset()))}
         return {n: r for n, r in found.items() if (n in self.frozen) == frozen}
 
-    def _change(self, used: str, then: int, now: int | None, name: str, only: frozenset[str] | None = None) -> str | None:
+    def _change(self, used: str, then: int, now: int | None, name: str, only: frozenset[str] | None = None,
+                whole: bool = False) -> str | None:
         """Why ``used`` counts as changed for ``name`` (None: only series were added to a dataset, or
-        only series the step did not use, when ``only`` lists those it did)."""
+        only series the step did not use, when ``only`` lists those it did). For a step that used the dataset whole
+        (``whole``: Check data), a series added counts too."""
         if now is None:
             return f"{used} no longer exists"
         old, new = self._series.get(then), self._series.get(now)
@@ -1291,13 +1427,20 @@ class Session:
         if old.get("(sample)") != new.get("(sample)"):
             return f"the active sample of {used} has changed since {name} was computed"
         changed = [s for s in old if s not in ("(rows)", "(sample)") and old[s] != new.get(s) and (only is None or s in only)]
+        if whole:
+            added = [s for s in new if s not in old]
+            if added and not changed:
+                listed = ", ".join(added[:3]) + (" …" if len(added) > 3 else "")
+                return f"{listed} {'was' if len(added) == 1 else 'were'} added to {used} since {name} was computed"
         if not changed:
             return None
         listed = ", ".join(changed[:3]) + (" …" if len(changed) > 3 else "")
         return f"{listed} in {used} {'has' if len(changed) == 1 else 'have'} changed since {name} was computed"
 
     def recompute(self, names: Any = None) -> list[CommandRecord]:
-        """Re-run, in history order, the steps that produced stale objects (all, or those named)."""
+        """Re-run, in history order, the steps that produced stale objects (all, or those named). Named results are
+        recomputed with the out-of-date results they depend on, upstream first, each once; a frozen result is
+        taken as it is."""
         from ..output import quiet_show
 
         done: list[CommandRecord] = []
@@ -1310,16 +1453,36 @@ class Session:
             self._recomputing = False
 
     def _recompute_steps(self, wanted: set[str] | None, done: list[CommandRecord]) -> list[CommandRecord]:
+        rerun: set[str] = set()  # results recomputed already: each once (one still out of date is not retried)
         for _ in range(len(self.history) + 1):
-            targets = [n for n in self.stale() if wanted is None or n in wanted]
+            stale = self.stale()
+            chosen = stale if wanted is None else self._prerequisites(wanted, stale)
+            targets = [n for n in stale if n in chosen and n not in rerun]
             producers = [r for n in targets if (r := self.producer(n)) is not None]
             if not producers:
                 break
             first = min(producers, key=self.history.index)
+            rerun |= set(first.writes) | set(first.outputs)
             with _generator_of(first):  # the generator the result was first made with
                 self.run(first.command)
             done.append(self.history[-1])
         return done
+
+    def _prerequisites(self, names: set[str], stale: dict[str, str]) -> set[str]:
+        """The named results and the out-of-date results they depend on, back through their inputs (not through a
+        frozen result, which is taken as it is)."""
+        need: set[str] = set()
+        queue = list(names)
+        while queue:
+            name = queue.pop()
+            if name in need:
+                continue
+            need.add(name)
+            record = self.producer(name)
+            if record is None:
+                continue
+            queue += [u for u in record.reads if u in stale and u not in self.frozen and u not in record.writes]
+        return need
 
     def script(self) -> str:
         """Python that reproduces the session's successful commands, importing any plugin classes it uses. Steps run

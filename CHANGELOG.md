@@ -390,6 +390,53 @@
 
 ### Fixed
 
+- **Swapping two dated values makes what used them out of date.** A dataset's fingerprint summed a hash of each
+  value without its row, so swapping x's 2014Q1 and 2017Q2 values (or two entities' values for one year) left a fit
+  and its forecast current, and a report exported the old coefficients without a caution. Each series' hash now
+  binds every value to its date or entity key, in row order. Changing a series a result does not use, or adding
+  one, still leaves it current. From the dependency sweep of 0.1.0a24.
+- **Row conditions and active samples depend on the series they read.** A fit with Rows where `flag == 1`, or on a
+  named active sample with that condition, stayed current when only `flag` changed, though its sample went from 68
+  to 67 rows. The series a dialog's row condition reads are now among those the step uses, and an active sample
+  counts as changed when the rows it selects change (not when a series in its condition changes without changing
+  them). Setting a named sample as the active sample also no longer marks the sample, the dataset and every result
+  computed after it out of date (Manual mode), or runs the two steps twice (Automatic mode): a named sample is a
+  definition and does not depend on the dataset it was checked against. From the dependency sweep of 0.1.0a24.
+- **A dialog step reads every object its call refers to.** Forecast backtest's real-time vintages
+  (`2021Q4=vintage`) and Component bridge's component models were in the step's recorded call but not among what it
+  read: editing the vintage, or fitting a component model again under its name, left the result current, and Clean
+  up could drop the step that made an earlier version of the vintage. A step now reads what its fields name and what
+  its call refers to, for every dialog. From the dependency sweep of 0.1.0a24.
+- **Metadata that changes results makes them out of date; a label does not.** Changing a series' release lag (0 to
+  40 days) left a Data as of result showing January's value, and turning a flow into a stock left a frequency
+  conversion at the old sum. A series now counts as changed when its values, its observation flags or the metadata
+  that can change a result (release lag, flow or stock, scale, prices, adjustment, base period, units, recipe) change;
+  its label, description, source and retrieval time do not. From the dependency sweep of 0.1.0a24.
+- **Check data and other whole-dataset results see a series added.** Check data kept reporting four series after a
+  fifth was added. Steps that use a dataset whole (Check data, Data as of, Convert frequency, Ragged edge, and the
+  `validate`, `describe`, `corr`, `cov`, `coverage`, `balance`, `freeze`, `fill_edge`, `realign`, `as_of` and
+  `to_freq` calls given no series by name) are now out of date when a series is added; a fit of named series is not.
+  From the dependency sweep of 0.1.0a24.
+- **Recalculating one result recalculates what it depends on first.** Recalculate on a forecast whose fit was out of
+  date ran the forecast again and again (four times) and left both out of date; it now recalculates the out-of-date
+  results the forecast depends on, upstream first, then the forecast, each once. A frozen fit is the boundary: a
+  forecast from it is recalculated with the frozen fit as it is, and no longer stays out of date because of the
+  frozen fit's own warning. From the dependency sweep of 0.1.0a24.
+- **Refreshing data in Automatic mode restores generated series before recalculating.** File > Refresh data
+  recalculated what depended on the dataset as soon as the file was read again, before the series generated in it
+  were made again, so a fit of `y ~ z` failed and the raw data were left without `z`. The reload and the steps that
+  change the dataset in place are now one refresh, recalculated once at the end; if one of them fails, the dataset
+  and what was computed from it stay as they were before the refresh, with the failed step in the history. From the
+  dependency sweep of 0.1.0a24.
+- **A project keeps the data each load step read.** A project kept one copy of each dataset by name, so after a file
+  was loaded again under the same name (refreshed after a revision), reopening replayed a fit made before the second
+  load on the revised data: its slope went from 0.590 to 0.925, frozen or not, without being marked out of date.
+  Each load step's data is now saved with the project (once for each content, by SHA-256; the last load of each
+  name is the dataset's own file, as before), and opening replays every step on the data it read, so the fit keeps
+  its value and is out of date (or frozen with changed inputs), as it was when saved, even with the file gone.
+  Projects saved before open as they did; earlier pymetrix versions open the new projects, using the last load of
+  each name as before. Reopening a project and saving it again also no longer marks its load steps as dead ends,
+  which made the copy saved that way fail to open ("no dataset named 'data'"). From the dependency sweep of 0.1.0a24.
 - **Whole-number dialog fields return numbers.** Five fields were declared with a widget kind no form builds
   ("spin"), so they showed as text boxes and returned text. **Season length** in Theta method, Seasonal ARIMA and
   STL forecasting returned `'0'`: Theta's backend refused it and SARIMA and STL read it as an explicit zero period.

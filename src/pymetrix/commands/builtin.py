@@ -60,6 +60,11 @@ def series_used(cmd: Any) -> frozenset[str] | None:
         for field_name in ("exog", "exog_coint", "instruments"):
             for expr in _names(str(getattr(cmd, field_name, "") or "")):
                 used |= set(parse_expression(expr).variables())
+        where = getattr(cmd, "where", "")
+        if isinstance(where, str) and where.strip():  # a row condition: the series it reads choose the rows used
+            from ..data.conditions import condition_names
+
+            used |= condition_names(where.strip())
     except (ExpressionError, ValueError):
         return None
     return frozenset(used)

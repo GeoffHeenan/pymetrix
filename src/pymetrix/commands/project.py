@@ -9,6 +9,10 @@ Contents::
                           (Dataset.read(..., columns=, where=, span=)) is kept as selected, not the whole file;
                           one read with embed=False is not copied: the manifest's "references" keep its path and
                           fingerprint, and opening reads the file again, refusing if it has changed
+    data/loads/<sha>.parquet  the data an earlier load step read, when the same name was loaded again later (a file
+                          refreshed after a revision): each step's data is kept once by content, the manifest's
+                          "loads" maps its SHA-256 to the file (the last load of a name is data/<name>.parquet) and
+                          the step's "loaded" names it, so each step replays on the data it read
     opened/<n>.pymxr  every saved result an Open result step read (pymetrix.saved), and every vintage file an Import
                       vintages step read (pymetrix.vintage_files), as it was read
     sources/<n>.txt   every model file an import step read (a Dynare .mod and the files it @#includes, an IRIS
@@ -149,8 +153,6 @@ def _starting_points(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
 def save_project(session: Session, path: str | Path, as_copy: bool = False) -> Path:
     """Save the session as a project. ``as_copy=True`` writes a copy (an autosave) and leaves the session's own path
     and unsaved-changes flag as they were."""
-    from ..io.parquet import write_parquet
-
     path = Path(path)
     if path.suffix != SUFFIX:
         path = path.with_suffix(SUFFIX)
@@ -167,6 +169,8 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
     roots, info = _starting_points(session)
     references = _references(roots)
     roots = {n: ds for n, ds in roots.items() if n not in references}
+    root_files = {name: _parquet_bytes(ds) for name, ds in roots.items()}
+    loads, step_loads = _step_loads(records, needed, roots, root_files)
     cache = _cache(session, records, needed)
     manifest = {
         "format_version": FORMAT_VERSION,
@@ -201,7 +205,9 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
     if sources or texts:  # every version a step read, once each: those not already kept as a path's last version
         last = {info["sha256"]: info["file"] for info in manifest.get("sources", {}).values()}
         manifest["source_texts"] = {**last, **{sha: f"sources/v{i}.txt" for i, sha in enumerate(texts)}}
-    commands = [_saved_entry(r, needed.get(id(r), False)) for r in records]
+    if loads:  # each load step's data as it read it, once each by content (the last of each name is data/<name>.parquet)
+        manifest["loads"] = {sha: file for sha, (file, _) in loads.items()}
+    commands = [_saved_entry(r, needed.get(id(r), False), step_loads.get(id(r))) for r in records]
     if cache:
         from ..trust import code_fingerprint
 
@@ -214,10 +220,11 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
             z.writestr("manifest.json", json.dumps(manifest, indent=2))
             z.writestr("commands.json", json.dumps(commands, indent=2))
             z.writestr("session.py", session.script())
-            for name, ds in roots.items():
-                buffer = io.BytesIO()
-                write_parquet(ds, buffer)
-                z.writestr(f"data/{name}.parquet", buffer.getvalue())
+            for name, blob in root_files.items():
+                z.writestr(f"data/{name}.parquet", blob)
+            for file, blob in loads.values():
+                if blob is not None:  # not already written as a dataset's own file
+                    z.writestr(file, blob)
             for i, blob in cache.items():
                 z.writestr(f"results/{i}.pkl", blob)
             for p, blob in opened.items():
@@ -311,8 +318,42 @@ def _opened(session: Session, records: list[CommandRecord]) -> dict[str, bytes]:
     return {p: session.opened[p] for p in paths if p in session.opened}
 
 
-def _saved_entry(record: CommandRecord, needed: bool) -> dict[str, Any]:
+def _parquet_bytes(ds: Any) -> bytes:
+    from ..io.parquet import write_parquet
+
+    buffer = io.BytesIO()
+    write_parquet(ds, buffer)
+    return buffer.getvalue()
+
+
+def _step_loads(records: list[CommandRecord], needed: dict[int, bool], roots: dict[str, Any],
+                root_files: dict[str, bytes]) -> tuple[dict[str, tuple[str, bytes | None]], dict[int, str]]:
+    """The data each load step read (``CommandRecord.loaded``), so a step replays against the data it used even when
+    the same name was loaded again later (a file reloaded after a revision): ``(sha -> (archive file, bytes to write,
+    None when the file is a dataset's own data/<name>.parquet), id(record) -> sha)``. Each content is kept once, by the
+    SHA-256 of its Parquet bytes. Steps not replayed (dead ends) and data kept as a reference to its file are left out."""
+    by_object = {id(ds): name for name, ds in roots.items()}
+    out: dict[str, tuple[str, bytes | None]] = {}
+    keys: dict[int, str] = {}
+    for r in records:
+        if r.loaded is None or not r.ok or r.pruned or not needed.get(id(r), False) or load_target(r.command) is None:
+            continue
+        if _references({"_": r.loaded}):
+            continue  # read with embed=False: the step reads its file again, checked by its fingerprint
+        root = by_object.get(id(r.loaded))
+        blob = root_files[root] if root is not None else _parquet_bytes(r.loaded)
+        sha = hashlib.sha256(blob).hexdigest()
+        if sha not in out:
+            same = next((n for n, b in root_files.items() if b == blob), None)
+            out[sha] = (f"data/{same}.parquet", None) if same is not None else (f"data/loads/{sha[:16]}.parquet", blob)
+        keys[id(r)] = sha
+    return out, keys
+
+
+def _saved_entry(record: CommandRecord, needed: bool, loaded: str | None = None) -> dict[str, Any]:
     entry = _entry(record.command, record.call)
+    if loaded:  # a load step: the SHA-256 of the data it read (the manifest's "loads" names the file)
+        entry["loaded"] = loaded
     entry["seconds"] = round(record.seconds, 3)
     entry["outputs"] = list(record.outputs)
     if record.pruned or not needed:
@@ -386,6 +427,7 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
         commands = json.loads(z.read("commands.json"))
         _check_references(path, manifest, changed_data)
         datasets = {name: read_parquet(io.BytesIO(z.read(f"data/{name}.parquet"))) for name in manifest.get("datasets", [])}
+        loads = _read_loads(z, manifest, path, datasets)  # each load step's data as read (projects saved before: none)
         course_dirs = _unpack_courses(z, manifest.get("courses", []))
         opened = {p: z.read(name) for p, name in manifest.get("opened", {}).items()}  # plain files: no trust needed
         sources = _read_sources(z, manifest, path)  # model files as read (projects saved before kept only their paths)
@@ -406,7 +448,24 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
 
     load("commands")
     with quiet_show():
-        return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources, source_texts)
+        return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources, source_texts,
+                       loads)
+
+
+def _read_loads(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, datasets: dict[str, Any]) -> dict[str, Any]:
+    """The data each load step read, by the SHA-256 of its Parquet bytes (the manifest's "loads"), checked; one that is
+    also a dataset's own file is that dataset."""
+    from ..io.parquet import read_parquet
+
+    out = {}
+    for sha, name in manifest.get("loads", {}).items():
+        blob = z.read(name)
+        if hashlib.sha256(blob).hexdigest() != sha:
+            raise SpecificationError(f"{path.name}: the project's copy {name} of the data a load step read is damaged (its "
+                                     "SHA-256 does not match the one saved)")
+        own = name[len("data/"):-len(".parquet")] if name.startswith("data/") and name.count("/") == 1 else None
+        out[sha] = datasets[own] if own in datasets else read_parquet(io.BytesIO(blob))
+    return out
 
 
 def _read_sources(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path) -> dict[str, str]:
@@ -459,7 +518,7 @@ def _usable_cache(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, trus
 def _replay(path: Path, manifest: dict[str, Any], commands: list[Any], datasets: dict[str, Any], course_dirs: list[Path],
             run_code: bool = True, cache: dict[str, bytes] | None = None, opened: dict[str, bytes] | None = None,
             attachments: dict[str, dict[str, bytes]] | None = None, sources: dict[str, str] | None = None,
-            source_texts: dict[str, str] | None = None) -> Session:
+            source_texts: dict[str, str] | None = None, loads: dict[str, Any] | None = None) -> Session:
     session = Session()
     session.opened.update(opened or {})  # Open result steps read these copies, not the files
     session.sources.update(sources or {})  # and model imports these copies of the model files
@@ -467,10 +526,12 @@ def _replay(path: Path, manifest: dict[str, Any], commands: list[Any], datasets:
     session.attachments = {k: dict(v) for k, v in (attachments or {}).items()}  # before the steps: observers may read them
     session.save_log = list(manifest.get("save_log", []))
     session._opening = True
+    session._step_loads = dict(loads or {})  # load steps replay the data each read (CommandRecord.loaded)
     try:
         _replay_steps(session, path, manifest, commands, datasets, course_dirs, run_code, cache)
     finally:
         session._opening = False
+        session._step_loads = {}
     session._emit("opened", path=str(path), records=tuple(session.history))
     return session
 
@@ -609,12 +670,17 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
         deferred |= set(outputs)
         return
     read_into = load_target(command)
-    if read_into and read_into in datasets:
+    # the data this step read (projects saved before 0.1.0a25 keep only the last load of each name: that one)
+    read = session._step_loads.get(entry.get("loaded") or "", datasets.get(read_into)) if read_into else None
+    if read is not None:
         # the embedded copy stands in for the original file or connector: the data as it was read
-        session.objects[read_into] = session.loaded[read_into] = datasets[read_into]
+        session._remember_initial()
+        session.objects[read_into] = session.loaded[read_into] = read
         session.made.add(read_into)
-        session.history.append(CommandRecord(command, command.to_code(), ok=True, writes={read_into: 0}, outputs=(read_into,),
-                                             call=command if type(command).__name__ == "Call" else None))
+        # the version it wrote, so the step counts as needed when the project is saved again (not a dead end)
+        version = session._snapshot()[read_into]
+        session.history.append(CommandRecord(command, command.to_code(), ok=True, writes={read_into: version}, outputs=(read_into,),
+                                             call=command if type(command).__name__ == "Call" else None, loaded=read))
         return
     if not run_code and isinstance(command, RunCode) and command.replayable:
         session.history.append(CommandRecord(command, command.to_code(), ok=False, error=_NOT_RUN, skipped=True))

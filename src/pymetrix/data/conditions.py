@@ -201,6 +201,20 @@ class _Check:
                 raise self.refuse("arithmetic on text")
 
 
+def condition_names(text: str) -> set[str]:
+    """The names a row condition reads (columns, or axes such as ``year``), backtick names as written; checked first
+    (``check_condition``), so a condition that is refused raises."""
+    quoted = _BACKTICKS.findall(text)
+    tree = check_condition(text)
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            match = re.fullmatch(r"_bt(\d+)", node.id)
+            out.add(quoted[int(match.group(1))] if match and int(match.group(1)) < len(quoted) else node.id)
+    calls = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+    return out - (calls & FUNCTIONS) - {"True", "False"}
+
+
 def condition_mask(frame: Any, where: str) -> np.ndarray:
     """The rows of ``frame`` (a Dataset's frame, its axes as index levels) where ``where`` holds: checked first
     (``check_condition``), then evaluated by ``DataFrame.eval`` on the frame with its index as columns, with no Python

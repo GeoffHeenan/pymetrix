@@ -73,7 +73,9 @@ class NewSample(Command):
         if not self.name.isidentifier():
             return [f"{self.name!r} is not a valid name"]
         if self.data not in session.objects:
-            return [f"no dataset named {self.data!r}"]
+            # opening a project: the definition is replayed as saved (the step does not read the dataset, so the
+            # step that made it may not be replayed)
+            return [] if session._opening else [f"no dataset named {self.data!r}"]
         try:
             sample = _make(self.start, self.end, self.where, self.entities, self.windows)
             if not sample.mask(session[self.data]).any():
@@ -81,6 +83,11 @@ class NewSample(Command):
         except Exception as exc:  # noqa: BLE001 - shown in the dialog
             return [str(exc)]
         return []
+
+    def reads(self, session: Session, versions: dict[str, int]) -> set[str]:
+        """Nothing: a named sample is a definition. The dataset is only where the dialog checks it selects rows, so
+        setting it as that dataset's active sample (which replaces the dataset) does not make it out of date."""
+        return set()
 
     def to_call(self) -> Any:
         from ..calls import VALUE, make_call
