@@ -74,16 +74,16 @@ feb.ragged_edge("2025-02-15")                     # ip ends in December, the oth
 blocks = {"gr": ["Global", "Real"], "gip": ["Global", "Real"], "gemp": ["Global", "Real"],
           "pmi": ["Global", "Soft"], "gy": ["Global", "Real"]}
 dfm = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"], factors=blocks).fit(data, feb)
-band = dfm.nowcast_density("gy")                  # 2025Q1: 8.49, standard error 3.09
-band.to_frame()                                   # 90% interval 3.41 to 13.57
+band = dfm.nowcast_density("gy")                  # 2025Q1: 8.48, standard error 2.82
+band.to_frame()                                   # 90% interval 3.84 to 13.13
 ```
 
 ```python
 apr = monthly.as_of("2025-04-15")                 # two more months of figures
 april = dfm.update(data, apr)                     # the same parameters, the new data
-news = april.news(dfm, "gy")                      # 8.49 before, 3.73 after
-news.by_series                                    # gr -2.02, gip -1.64, pmi -1.12, gemp +0.02
-april.nowcast_density("gy")                       # standard error 2.66, interval -0.64 to 8.10
+news = april.news(dfm, "gy")                      # 8.48 before, 4.68 after
+news.by_series                                    # gr -1.77, gip -1.36, pmi -0.73, gemp +0.05
+april.nowcast_density("gy")                       # standard error 2.41, interval 0.70 to 8.65
 ```
 
 The news flow: the nowcast each week through the quarter, its changes split by indicator.
@@ -93,8 +93,8 @@ from pymetrix import nowcast_tracking
 
 flow = nowcast_tracking(dfm, data, monthly, "gy", "2025Q1", days=(-90, 30))   # every 7 days from 6 January
 flow.plot_news_flow()                             # the nowcast as steps over each week's news by indicator
-flow.contributions_table()                        # by week; 3 March: the February PMI takes 2.24 off
-flow.plot_waterfall()                             # 5.33 to 3.65: pmi -1.32, gip -1.30, gr +0.69, gemp +0.13, gy +0.12
+flow.contributions_table()                        # by week; 3 March: the February PMI takes 1.86 off
+flow.plot_waterfall()                             # 5.50 to 4.66: gip -1.00, gr +1.00, pmi -0.82, gemp +0.04, gy -0.06
 flow.plot_news_flow(by="kind")                    # news, revisions and re-estimation apart (all news here)
 ```
 
@@ -105,7 +105,7 @@ from pymetrix import ReleaseCalendar
 
 masked = DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"], factors=blocks,
                        mask={"2020-03": "2021-06"}).fit(data, feb)   # those months set to missing for estimation
-masked.nowcast_density("gy")                      # 2025Q1: 8.43, standard error 3.08
+masked.nowcast_density("gy")                      # 2025Q1: 8.55, standard error 2.84
 len(masked.masked)                                # 70 values: 16 months of each indicator, 6 quarters of GDP
 
 cal = ReleaseCalendar.from_lags(Dataset.example("sample_monthly"))   # or ReleaseCalendar.from_table("releases.csv")
@@ -201,23 +201,23 @@ change it); check that convention against your own use before reading a nowcast 
 
 ## Check the result
 
-- The nowcast for 2025Q1 on 15 February is 8.49 (annualised growth), with a standard error of 3.09 and a 90%
-  interval from 3.41 to 13.57. The standard error is statsmodels' own variance of the smoothed prediction
+- The nowcast for 2025Q1 on 15 February is 8.48 (annualised growth), with a standard error of 2.82 and a 90%
+  interval from 3.84 to 13.13. The standard error is statsmodels' own variance of the smoothed prediction
   (`DynamicFactorMQ`'s `get_prediction(...).var_pred_mean`), and the interval is its `conf_int(alpha=0.1)`.
 - The blocks: in the loadings, pmi has no Real loading and the hard data no Soft one. Fitted with statsmodels'
   `DynamicFactorMQ` directly, with `factors=blocks` and the data from February 2000 (the first month every
-  indicator has data), the parameters are the same.
-- The news adds up: 3.73 - 8.49 = -4.76, the sum of the impacts (gr -2.02, gip -1.64, pmi -1.12, gemp +0.02) and of
-  revised data (none here). Weaker retail sales and industrial production in February and March account for most
+  indicator has data), by EM and then its own `fit(method="lbfgs")` from EM's estimates, the parameters are the same.
+- The news adds up: 4.675 - 8.484 = -3.809, the sum of the impacts (gr -1.77, gip -1.36, pmi -0.73, gemp +0.05) and
+  of revised data (none here). Weaker retail sales and industrial production in February and March account for most
   of it.
-- The band narrows as the quarter's data come in: a standard error of 2.66 in April against 3.09 in February.
-- The news flow adds up: from 5.33 on 6 January to 3.65 on 28 April (-1.68), the PMI -1.32, industrial production
-  -1.30, retail sales +0.69, employment +0.13 and GDP's own figure for 2024Q4 +0.12, the bars of each week adding up
-  to that week's step. The largest move is the February PMI, in the data by 3 March: 4.28 points below what the model
-  expected, with a weight of 0.52, it took 2.24 off. The nowcast of 17 February, 8.41, is not the 8.49 above: the
+- The band narrows as the quarter's data come in: a standard error of 2.41 in April against 2.82 in February.
+- The news flow adds up: from 5.50 on 6 January to 4.66 on 28 April (-0.84), industrial production -1.00, retail
+  sales +1.00, the PMI -0.82, employment +0.04 and GDP's own figure for 2024Q4 -0.06, the bars of each week adding up
+  to that week's step. Over the whole quarter the hard data all but cancel, so the net fall is mostly the PMI's. The largest move is the February PMI, in the data by 3 March: 4.45 points below what the model
+  expected, with a weight of 0.42, it took 1.86 off. The nowcast of 17 February, 8.44, is not the 8.48 above: the
   tracking estimates the parameters once, on the data of its first day.
-- With the pandemic months masked (March 2020 to June 2021, 70 values set to missing), the nowcast is 8.43 with a
-  standard error of 3.08: the same parameters as `DynamicFactorMQ` fitted on the data with those values set to NaN.
+- With the pandemic months masked (March 2020 to June 2021, 70 values set to missing), the nowcast is 8.55 with a
+  standard error of 2.84: the same parameters as `DynamicFactorMQ` fitted (EM, then L-BFGS) on the data with those values set to NaN.
   A calendar built from the fixed lags gives exactly the data `as_of` gives without one.
 - Growth at risk on 15 February: the quantile regressions put 2025Q1's 5% quantile at 4.59, its median at 5.80 and
   its 95% quantile at 8.02; each quantile's coefficients are statsmodels' `QuantReg` on the quarterly averages of the

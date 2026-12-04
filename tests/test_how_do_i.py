@@ -1001,6 +1001,13 @@ def test_build_a_qpm_forecast(ran):
     assert "Less the baseline" in [t for t, _ in sections(s["comparison"])]
 
 
+def _em_then_ml(model, maxiter=500):
+    """What DynamicFactor does by default: EM from statsmodels' start (each step from the stationary state), then the
+    likelihood maximised by L-BFGS from EM's estimates."""
+    em = model.fit(disp=False, maxiter=maxiter, em_initialization=False)
+    return model.fit(start_params=em.params, method="lbfgs", maxiter=1000, disp=False)
+
+
 def test_nowcast_gdp(ran):
     """The block factor model against statsmodels' DynamicFactorMQ called directly on the same data and blocks, and
     the band against its own prediction interval."""
@@ -1011,20 +1018,21 @@ def test_nowcast_gdp(ran):
     dfm, band, news, april = s["dfm"], s["band"], s["news"], s["april"]
     frame = band.to_frame().round(2)
     assert list(frame.index.astype(str)) == ["2025Q1"]
-    assert tuple(frame.iloc[0]) == (8.49, 3.09, 3.41, 13.57) and "2025Q1: 8.49, standard error 3.09" in text
-    assert "90% interval 3.41 to 13.57" in text and "interval from 3.41 to 13.57" in text
-    assert (round(news.before, 2), round(news.after, 2), round(news.after - news.before, 2)) == (8.49, 3.73, -4.76)
-    assert "8.49 before, 3.73 after" in text and "3.73 - 8.49 = -4.76" in text and news.revisions == 0
+    assert tuple(frame.iloc[0]) == (8.48, 2.82, 3.84, 13.13) and "2025Q1: 8.48, standard error 2.82" in text
+    assert "90% interval 3.84 to 13.13" in text and "interval from 3.84 to 13.13" in text
+    assert (round(news.before, 2), round(news.after, 2), round(news.after - news.before, 2)) == (8.48, 4.68, -3.81)
+    assert (round(news.before, 3), round(news.after, 3), round(news.after - news.before, 3)) == (8.484, 4.675, -3.809)
+    assert "8.48 before, 4.68 after" in text and "4.675 - 8.484 = -3.809" in text and news.revisions == 0
     by_series = news.by_series.round(2).to_dict()
-    assert by_series == {"gr": -2.02, "gip": -1.64, "pmi": -1.12, "gemp": 0.02}
-    assert "gr -2.02, gip -1.64, pmi -1.12, gemp +0.02" in text
+    assert by_series == {"gr": -1.77, "gip": -1.36, "pmi": -0.73, "gemp": 0.05}
+    assert "gr -1.77, gip -1.36, pmi -0.73, gemp +0.05" in text
     later = april.nowcast_density("gy").to_frame().round(2).iloc[0]
-    assert (later["se"], later["lower"], later["upper"]) == (2.66, -0.64, 8.1)
-    assert "standard error 2.66, interval -0.64 to 8.10" in text and "2.66 in April against 3.09 in February" in text
+    assert (later["se"], later["lower"], later["upper"]) == (2.41, 0.7, 8.65)
+    assert "standard error 2.41, interval 0.70 to 8.65" in text and "2.41 in April against 2.82 in February" in text
     blocks = s["blocks"]
     month = s["feb"].frame[["gr", "gip", "gemp", "pmi"]].loc["2000-02":]
-    direct = DynamicFactorMQ(month, endog_quarterly=s["data"].frame[["gy"]], factors=blocks, factor_orders=2,
-                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500, em_initialization=False)
+    direct = _em_then_ml(DynamicFactorMQ(month, endog_quarterly=s["data"].frame[["gy"]], factors=blocks, factor_orders=2,
+                                         idiosyncratic_ar1=True))
     np.testing.assert_allclose(dfm.result.params.to_numpy(), direct.params.to_numpy(), rtol=1e-8)
     interval = direct.get_prediction(end="2025-03", information_set="smoothed").conf_int(alpha=0.1).iloc[-1]
     np.testing.assert_allclose([band.lower.iloc[0], band.upper.iloc[0]], [interval["lower gy"], interval["upper gy"]], rtol=1e-8)
@@ -1036,15 +1044,15 @@ def test_nowcast_gdp(ran):
     assert [t for t, _ in sections(news)] == ["News", "By series", "Provenance"]
     masked = s["masked"]
     frame = masked.nowcast_density("gy").to_frame().round(2).iloc[0]
-    assert (frame["forecast"], frame["se"]) == (8.43, 3.08) and "2025Q1: 8.43, standard error 3.08" in text
+    assert (frame["forecast"], frame["se"]) == (8.55, 2.84) and "2025Q1: 8.55, standard error 2.84" in text
     assert len(masked.masked) == 70 and "70 values: 16 months of each indicator, 6 quarters of GDP" in text
     assert masked.masked.groupby("series").size().to_dict() == {"gemp": 16, "gip": 16, "gr": 16, "gy": 6, "pmi": 16}
     removed = s["feb"].frame[["gr", "gip", "gemp", "pmi"]].loc["2000-02":].copy()
     removed.loc["2020-03":"2021-06"] = np.nan
     quarterly = s["data"].frame[["gy"]].copy()
     quarterly.loc["2020Q1":"2021Q2"] = np.nan
-    direct = DynamicFactorMQ(removed, endog_quarterly=quarterly, factors=blocks, factor_orders=2,
-                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500, em_initialization=False)
+    direct = _em_then_ml(DynamicFactorMQ(removed, endog_quarterly=quarterly, factors=blocks, factor_orders=2,
+                                         idiosyncratic_ar1=True))
     np.testing.assert_allclose(masked.result.params.to_numpy(), direct.params.to_numpy(), rtol=1e-8)
     assert "Masked" in {t for t, _ in sections(masked)}
     assert str(s["cal"].release_date("ip", "2025-01").date()) == "2025-03-17" and "17 March 2025" in text
@@ -1114,21 +1122,21 @@ def test_nowcast_gdp(ran):
     # the news flow: each week's bars add up to its step; the totals, the largest move, the views
     flow = s["flow"]
     p, days = flow.path["nowcast"], flow.path.index.astype(str)
-    assert (round(p.iloc[0], 2), round(p.iloc[-1], 2), days[0], days[-1]) == (5.33, 3.65, "2025-01-06", "2025-04-28")
-    assert "from 5.33 on 6 January to 3.65 on 28 April (-1.68)" in text and round(p.iloc[-1] - p.iloc[0], 2) == -1.68
+    assert (round(p.iloc[0], 2), round(p.iloc[-1], 2), days[0], days[-1]) == (5.5, 4.66, "2025-01-06", "2025-04-28")
+    assert "from 5.50 on 6 January to 4.66 on 28 April (-0.84)" in text and round(p.iloc[-1] - p.iloc[0], 2) == -0.84
     totals = flow.contributions().sum().round(2).to_dict()
-    assert totals == {"pmi": -1.32, "gr": 0.69, "gip": -1.3, "gemp": 0.13, "gy": 0.12}
-    assert "the PMI -1.32, industrial production -1.30, retail sales +0.69, employment +0.13 and GDP's own figure for 2024Q4 +0.12" in text
-    assert "5.33 to 3.65: pmi -1.32, gip -1.30, gr +0.69, gemp +0.13, gy +0.12" in text
+    assert totals == {"pmi": -0.82, "gr": 1.0, "gip": -1.0, "gemp": 0.04, "gy": -0.06}
+    assert "industrial production -1.00, retail sales +1.00, the PMI -0.82, employment +0.04 and GDP's own figure for 2024Q4 -0.06" in text
+    assert "5.50 to 4.66: gip -1.00, gr +1.00, pmi -0.82, gemp +0.04, gy -0.06" in text
     bars = [layer.y for layer in flow.plot_news_flow().panels[0].layers if type(layer).__name__ == "Bars"]
     np.testing.assert_allclose(pd.concat(bars, axis=1).iloc[1:].sum(axis=1).to_numpy(float), flow.path["change"].iloc[1:].to_numpy(float),
                                rtol=0, atol=1e-10)
     table = flow.contributions_table().to_frame()
     assert table.loc["2025-03-03", "moved most"] == "pmi" and table["change"].iloc[1:-1].abs().idxmax() == "2025-03-03"
     pmi = flow.news[(flow.news["series"] == "pmi") & (flow.news["period"].astype(str) == "2025-02")].iloc[0]
-    assert (round(pmi["news"], 2), round(pmi["weight"], 2), round(pmi["impact"], 2)) == (-4.28, 0.52, -2.24)
-    assert "4.28 points below what the model expected, with a weight of 0.52, it took 2.24 off" in text
-    assert round(p.loc["2025-02-17"], 2) == 8.41 and "The nowcast of 17 February, 8.41, is not the 8.49 above" in text
+    assert (round(pmi["news"], 2), round(pmi["weight"], 2), round(pmi["impact"], 2)) == (-4.45, 0.42, -1.86)
+    assert "4.45 points below what the model expected, with a weight of 0.42, it took 1.86 off" in text
+    assert round(p.loc["2025-02-17"], 2) == 8.44 and "The nowcast of 17 February, 8.44, is not the 8.48 above" in text
     assert set(flow.contributions(by="kind").columns) == {"news"}  # parameters estimated once: all news
     assert {"News flow", "Waterfall", "Contributions table"} <= {t for t, _ in sections(flow)}
 
