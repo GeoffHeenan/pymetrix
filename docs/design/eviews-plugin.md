@@ -314,7 +314,7 @@ These are listed, each with a reason and the pymetrix equivalent where there is 
 | --- | --- | --- |
 | `graph`, `x.line`, `x.bar`, `x.scat`, `freeze(g) x.line`, `g.addtext`, `g.setelem`, `g.axis`, other graph formatting | graphs are not translated: their formatting has no one-to-one mapping | `data.plot(...)`, `Figure`, Data → Plot series |
 | `table`, `t(1, 1) = ...`, `t.setformat` | tables are made by results, not cell by cell | `Table`, a result's `summary()` |
-| `spool`, `sp.append` | output collections | `Report`, File → Export report |
+| `spool`, `sp.append` | output collections | `Report`, File → Export → Report |
 | `freeze(name) view` | a view becomes an object in EViews; in pymetrix, results already are objects | the result itself, by name |
 | `show`, `print`, `output`, `close` | display only | the Results area; `print(eq.summary())` in a script |
 | `logmode`, `tic`, `toc`, `statusline`, `setmaxerrs`, `pon`, `poff`, `cd` | program settings and display | none needed |

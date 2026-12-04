@@ -145,9 +145,21 @@ def test_find_anything_finds_nowcasting_saving_and_exporting(window):
         assert "Forecast → Nowcasting → Prepare as-of data…" in found, words
     assert "Estimate → Mixed frequency → Data as known on a day…" in _found(win, "vintage", 5)
     for words in ("export chart", "save chart", "png"):
-        assert _found(win, words, 1) == ["File → Save chart…"], words
+        assert _found(win, words, 1) == ["File → Export → Chart…"], words
     for words in ("export data", "excel"):
-        assert _found(win, words, 1) == ["File → Export data…"], words
+        assert _found(win, words, 1) == ["File → Export → Data…"], words
+    # File → Export's lines, by the names they had as lines of File until 0.1.0a25
+    for words, found in (("export script", "Script…"), ("export script with its inputs", "Script with its inputs…"),
+                         ("export report", "Report…")):
+        assert _found(win, words, 1) == ["File → Export → " + found], words
+
+
+def test_file_export_gathers_the_exports(window):
+    """File had more lines than letters for their access keys: the exports are one submenu of it."""
+    file_menu = window[0].command_menus["File"]
+    assert _texts(_submenu(file_menu, "Export")) == ["Script…", "Script with its inputs…", "Data…", "Chart…", "Report…"]
+    assert not {"Export script…", "Export data…", "Save chart…", "Export report…"} & set(_texts(file_menu))
+    assert "Save result…" in _texts(file_menu)
 
 
 def test_the_renamed_items_and_their_old_names(window):
@@ -174,7 +186,7 @@ def test_a_dataset_s_right_click_exports_it_and_a_chart_is_saved_from_the_menus(
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(path), ""))
     next(a for a in win.last_objects_qmenu.actions() if a.text() == "Export data…").trigger()
     assert path.exists() and "y" in path.read_text().splitlines()[0]
-    # File → Save chart… saves the chart of the active window
+    # File → Export → Chart… saves the chart of the active window
     from pymetrix.commands import PlotSeries
 
     session.run(PlotSeries(series="c", name="fig"))
@@ -183,8 +195,8 @@ def test_a_dataset_s_right_click_exports_it_and_a_chart_is_saved_from_the_menus(
     assert page is not None
     saved = []
     monkeypatch.setattr(page, "save_chart", lambda: saved.append("fig"))
-    file_menu = win.command_menus["File"]
-    next(a for a in file_menu.actions() if a.text().replace("&", "") == "Save chart…").trigger()
+    export_menu = _submenu(win.command_menus["File"], "Export")
+    next(a for a in export_menu.actions() if a.text().replace("&", "") == "Chart…").trigger()
     assert saved == ["fig"]
     menu = page.context_menu(2, 2)
     assert "Save chart…" in [a.text() for a in menu.actions()]

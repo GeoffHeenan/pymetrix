@@ -17,4 +17,4 @@ An exercise from start to finish, in the app or in the [lab notebook](02_lab.ipy
 4. **Scenario**: solve 2020Q1-2024Q4 again in **Model → Solution → Solve model**, with **Shift** `g=5` in its Scenario section,
    saved as `more_g`; compare `y` in the two solutions. What is the multiplier, and why does it grow?
 5. **Save** the project (**File → Save project**), close it, **open** it again, and check the results are
-   unchanged. The History window shows each step; **File → Export script** gives the same steps as Python.
+   unchanged. The History window shows each step; **File → Export → Script** gives the same steps as Python.

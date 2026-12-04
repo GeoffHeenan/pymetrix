@@ -240,7 +240,7 @@ def _eviews_text() -> str:
     - **Model object**: a Model of estimated equations and identities; **scenarios** are Scenario objects
       (shift, set, fix, hold and free), and `scenarios(...)` solves several and compares them (a ScenarioSet).
     - **Spool**, **report** and frozen tables: every result is already an object; collect them in the report
-      outline (Add to report, under any table or figure; View → Report) and export it (File → Export report…), or
+      outline (Add to report, under any table or figure; View → Report) and export it (File → Export → Report…), or
       write a Report in code.
     - **Program** and the command window: Python scripts (File → New script) and the Immediate window
       (View → Immediate).
@@ -266,7 +266,7 @@ def _eviews_text() -> str:
     ## Different by design
 
     - **Every step is recorded.** Each dialog runs one line of Python, listed in the History and Script windows;
-      File → Export script… saves them as a script that reproduces the work outside the app.
+      File → Export → Script… saves them as a script that reproduces the work outside the app.
     - **Results are not changed in place.** Estimating again makes a new result; `data.with_series(...)` returns a
       new dataset. A derived series keeps its formula and follows its inputs (EViews' `frml`).
     - **Undo.** Edit → Undo (Ctrl+Z) takes back the last dialog step, up to 20; `session.undo()` in code.
@@ -329,7 +329,7 @@ def _iris_text() -> str:
     ## Different by design
 
     - **Every step is recorded.** Each dialog runs one line of Python, listed in the History and Script windows;
-      File → Export script… saves them as a script that runs in plain Python.
+      File → Export → Script… saves them as a script that runs in plain Python.
     - **Results are objects.** A solution, an estimate or a posterior is kept under a name, with the settings and
       data that made it.
     - **Undo.** Edit → Undo (Ctrl+Z) takes back the last dialog step; `session.undo()` in code.

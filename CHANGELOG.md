@@ -283,6 +283,13 @@
 
 ### App and dialogs
 
+- **File → Export: the exports in one submenu.** File had grown to more lines than there are letters, so with every
+  plugin installed New dataset…, Open result… and Export report… had no access key. Its five exports are now one
+  submenu: **File → Export → Script…**, **Script with its inputs…**, **Data…**, **Chart…** and **Report…** (formerly
+  File → Export script…, Export script with its inputs…, Export data…, Save chart… and Export report…). Find anything
+  still finds each by its former name ("export script", "save chart", "export report"), and the help, the how-to
+  pages and the courses give the new paths. Save result… stays in File, beside Save project; the Report workspace's
+  toolbar is unchanged.
 - **Policy rule benchmarks: a table of your own rules.** The dialog took one rule of your own, in levels; `custom=`
   takes any number, in levels or first differences. **Your own rules** (in Advanced settings) is now a table, a row
   per rule: its name, its form (level or first difference), the inflation and output-gap responses and the smoothing,
@@ -556,8 +563,8 @@
   after a file changed (an edited CSV read 101 where the project kept 1; a Dynare parameter 0.85 where it kept
   0.70). The script now lists its input files at its top with their SHA-256 as read and checks them before its first
   step (`check_inputs`), stopping with a message naming each file that is missing or has changed;
-  `check_inputs(..., check=False)` or `PYMETRIX_SKIP_INPUT_CHECK=1` runs it on the files as they are. **File >
-  Export script with its inputs...** (`pymetrix.commands.export_script(session, folder)`) writes the script into a
+  `check_inputs(..., check=False)` or `PYMETRIX_SKIP_INPUT_CHECK=1` runs it on the files as they are. **File →
+  Export → Script with its inputs…** (`pymetrix.commands.export_script(session, folder)`) writes the script into a
   folder with the inputs as the project keeps them (each dataset as read, as Parquet; each model file and table as
   its step read it, keeping a Dynare file's `@#include` layout; saved results), and the script reads those copies.
   Data loads record the file's SHA-256 in the dataset's vintage request.

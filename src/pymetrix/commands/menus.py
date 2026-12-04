@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-__all__ = ["MENU_LAYOUT", "MENU_TOPS", "SEARCH_TERMS", "Also", "MenuEntry", "access_key", "menu_entries", "menu_order",
+__all__ = ["ACTION_LABELS", "MENU_LAYOUT", "MENU_TOPS", "SEARCH_TERMS", "Also", "MenuEntry", "access_key", "menu_entries", "menu_order",
            "search_terms", "with_access_keys"]
 
 MENU_TOPS = ("File", "Data", "Estimate", "Test", "Model", "Forecast")  # the menu bar, left to right; plugins' menus follow
@@ -20,6 +20,16 @@ SEPARATOR = None
 SPREADSHEET = "@spreadsheet"  # the app's spreadsheet editor: an action of the window, not a command
 SERIES_BROWSER = "@series-browser"  # File → Browse series…: finds codes; what it loads is a Load from connector step
 REFRESH_DATA = "@refresh-data"  # File → Refresh data…: reads loaded datasets again (Session.refresh), not a command
+# File → Export: the app's ways of writing work out to files, beside the Export report step; not steps themselves
+# (replaying them would write files)
+EXPORT_SCRIPT = "@export-script"  # the session as a Python script
+EXPORT_SCRIPT_INPUTS = "@export-script-inputs"  # the script in a folder with the files it reads
+EXPORT_DATA = "@export-data"  # a dataset as Excel, CSV or Parquet
+SAVE_CHART = "@save-chart"  # the active window's chart as PNG, SVG or PDF
+
+# the lines of the app actions a layout places (the spreadsheet, the series browser and Refresh data label their own)
+ACTION_LABELS = {EXPORT_SCRIPT: "Script...", EXPORT_SCRIPT_INPUTS: "Script with its inputs...", EXPORT_DATA: "Data...",
+                 SAVE_CHART: "Chart..."}
 
 
 
@@ -38,7 +48,9 @@ class Also:
 # An entry is a command's class name, SEPARATOR, an app action ("@..."), (submenu title, [entries]), or ``Also``. A
 # command's label is its own (the part of its menu path after the "/"), unless given as (class name, label).
 MENU_LAYOUT: dict[str, list[Any]] = {
-    "File": ["LoadData", "LoadFromConnector", SERIES_BROWSER, REFRESH_DATA, "LoadExample", "NewDataset", "OpenResult", SEPARATOR, "ExportReport"],
+    "File": ["LoadData", "LoadFromConnector", SERIES_BROWSER, REFRESH_DATA, "LoadExample", "NewDataset", "OpenResult", SEPARATOR,
+             # every export in one submenu: as five lines of File (until 0.1.0a25) they left File more lines than letters
+             ("Export", [EXPORT_SCRIPT, EXPORT_SCRIPT_INPUTS, SEPARATOR, EXPORT_DATA, SAVE_CHART, ("ExportReport", "Report...")])],
     "Data": [
         "PlotSeries", SPREADSHEET, SEPARATOR,
         "SelectSeries", "GenerateSeries", "DeriveSeries", "DeriveEach", "AddToDataset", SEPARATOR,
@@ -130,6 +142,10 @@ SEARCH_TERMS: dict[str, tuple[str, ...]] = {
     "SetSample": ("set sample", "smpl"),
     "NewSample": ("new sample", "name a sample"),
     "DataAsOf": ("as of", "as-of", "snapshot", "vintage", "real time"),
+    # File → Export: each line's name until 0.1.0a25 ("Export script…", "Save chart…") finds it first
+    "@export-script": ("export script", "save script", "python script", "session script"),
+    "@export-script-inputs": ("export script with its inputs", "script with inputs", "replication package"),
+    "ExportReport": ("export report", "write report"),
     "@export-data": ("export data", "export dataset", "excel", "xlsx", "csv", "parquet", "write data", "save data"),
     "@save-chart": ("export chart", "save chart", "export figure", "save figure", "save graph", "png", "svg", "pdf",
                     "image"),
@@ -182,7 +198,7 @@ def menu_entries(top: str, infos: list[Any]) -> list[MenuEntry]:
             if entry is SEPARATOR:
                 out.append(MenuEntry("separator"))
             elif isinstance(entry, str) and entry.startswith("@"):
-                out.append(MenuEntry("action", action=entry[1:]))
+                out.append(MenuEntry("action", ACTION_LABELS.get(entry, ""), action=entry[1:], terms=search_terms(entry)))
             elif isinstance(entry, Also):
                 info = anywhere.get(entry.name)
                 if info is not None:

@@ -26,7 +26,7 @@ published as packages, and the courses saved with the open project. For the chos
 - for a case study that starts from a demo project (`demo:`), an offer to open it while another project is open.
   The demo opens as with **File → Open demo project…**: the app asks to save unsaved work first.
 
-The steps are ordinary steps of the session: the History, **File → Export script**, the saved project and the
+The steps are ordinary steps of the session: the History, **File → Export → Script**, the saved project and the
 lab book (`pymetrix-labbook`) all record them. The guide keeps no record of its own.
 
 The plugin ships Lab 3 of the example course, the quarterly forecast round (`examples/course/03_forecast_round`), as

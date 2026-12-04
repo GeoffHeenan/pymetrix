@@ -45,7 +45,7 @@ report.
 7. Forecast → Compare rounds…, with Earlier round: 2025Q1 baseline, Later round: 2025Q1 weak investment, Store
    folder: forecasts and Save as: revisions: both paths of each variable, and the difference, period by period.
    dly's revision in 2025Q1 is -1.42, the scenario's effect of step 4: the judgement is in both rounds.
-8. File → Export report…, with Results: baseline, scenario, Write to: round.html, Report title: Forecast round 2025Q1
+8. File → Export → Report…, with Results: baseline, scenario, Write to: round.html, Report title: Forecast round 2025Q1
    and Views: forecast_round (fan charts, paths, judgement). Word (`.docx`) and Excel (`.xlsx`) work the same way.
 
 ## In code

@@ -5,7 +5,7 @@ model files, a release calendar's table, saved results) with their SHA-256 as re
 (``pymetrix.script_inputs.check_inputs``): the script stops if one is missing or has changed, rather than compute other
 numbers than the project, which keeps its inputs as read.
 
-``export_script(session, folder)`` (File > Export script with its inputs...) writes the script into a folder with
+``export_script(session, folder)`` (File > Export > Script with its inputs...) writes the script into a folder with
 those inputs as the session (or the project it was opened from) keeps them: each dataset as read (a Parquet file), each
 model file and table as the step read it, each saved result. The script reads the copies, so it computes what the
 project does, wherever the original files are and whatever they hold by then.
@@ -92,8 +92,8 @@ def _inputs_block(inputs: dict[str, tuple[str, str]]) -> str:
     rows = "".join(f"    {path!r}: {sha!r},  # {what}\n" for path, (sha, what) in inputs.items())
     return ("# Input files: this script reads these files. Before its first step it checks each is there with the SHA-256 it\n"
             "# had when the step read it, and stops if one is missing or has changed. To run it on the files as they are\n"
-            "# now: check=False below, or set PYMETRIX_SKIP_INPUT_CHECK=1. A project keeps these inputs as read: File >\n"
-            "# Export script with its inputs... writes a folder holding them and a script that reads them.\n"
+            "# now: check=False below, or set PYMETRIX_SKIP_INPUT_CHECK=1. A project keeps these inputs as read: File > Export >\n"
+            "# Script with its inputs... writes a folder holding them and a script that reads them.\n"
             "check_inputs({\n" + rows + "}, check=True)\n")
 
 
@@ -142,7 +142,7 @@ def _relink(code: str, path: str, new: str) -> str:
 
 def export_script(session: Session, folder: str | Path) -> Path:
     """Write the session's script into ``folder`` (``session.py``) with the inputs it reads, as the session keeps them
-    (File > Export script with its inputs...): ``inputs/data/<name>.parquet`` for each dataset read (the data as read),
+    (File > Export > Script with its inputs...): ``inputs/data/<name>.parquet`` for each dataset read (the data as read),
     ``inputs/files/<n>/...`` for the model files and tables steps read (as each step read them, keeping their layout,
     so a Dynare file's ``@#include`` files are found), ``inputs/opened/<n>/...`` for saved results and vintage files.
     The script reads those copies (from its own folder, wherever that is moved) and checks them, so it computes what

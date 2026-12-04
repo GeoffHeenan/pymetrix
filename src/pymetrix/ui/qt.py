@@ -2232,7 +2232,7 @@ def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: 
         if path:
             figure.save(path)
 
-    page.save_chart = save  # File → Save chart… saves the active window's chart through this
+    page.save_chart = save  # File → Export → Chart… saves the active window's chart through this
     if on_edit is not None:
         edit = Qt.QPushButton("Edit…")
         edit.setToolTip("change the figure: titles, shading and marks, or its matplotlib style (each recorded as a step)")
@@ -2497,7 +2497,7 @@ def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: 
         if on_edit is not None:
             menu.addAction("Titles, shading and marks…", lambda: on_edit("options"))
         menu.addAction("Copy image", copy_image)
-        menu.addAction("Save chart…", save).setToolTip("save as PNG, SVG or PDF (File → Save chart… too)")
+        menu.addAction("Save chart…", save).setToolTip("save as PNG, SVG or PDF (File → Export → Chart… too)")
         return menu
 
     def context_requested(pos: Any) -> None:
@@ -4704,7 +4704,7 @@ def main_window(session: Session) -> Any:
         obj = current().objects[name]
         if isinstance(obj, Dataset):
             Qt.QMessageBox.information(window, "Save result", f"{name} is a dataset: it is saved with the project, or as an "
-                                       "Excel, CSV or Parquet file with File → Export data… (or a right-click on it in "
+                                       "Excel, CSV or Parquet file with File → Export → Data… (or a right-click on it in "
                                        f"the Objects panel; {name}.write(\"{name}.xlsx\") in code).")
             return
         if path is None:
@@ -4761,7 +4761,7 @@ def main_window(session: Session) -> Any:
         page = active_chart()
         if page is None:
             Qt.QMessageBox.information(window, "Save chart", "No chart is shown: open a graph (a figure, or a result's "
-                                       "Graph tab) and choose Save chart… again, or right-click the chart.")
+                                       "Graph tab) and choose File → Export → Chart… again, or right-click the chart.")
             return
         page.save_chart()
 
@@ -4814,20 +4814,14 @@ def main_window(session: Session) -> Any:
             save(as_new=as_new)
 
     file_menu = menus["File"]
-    from ..commands.menus import search_terms
-
-    file_terms = {"Export data…": search_terms("@export-data"), "Save chart…": search_terms("@save-chart")}
+    # File → Export (script, script with its inputs, data, chart, report) is laid out with the commands, below
     for label, handler, keys in(("New session", new_session, QKeySequence.StandardKey.New),
                                  ("Open project…", open_project, QKeySequence.StandardKey.Open),
                                  ("Open demo project…", open_demo, None),
                                  ("Reload demo project", reload_demo, None),
                                  ("Save project", lambda: save_focused(as_new=False), QKeySequence.StandardKey.Save),
                                  ("Save project as…", lambda: save_focused(as_new=True), QKeySequence.StandardKey.SaveAs),
-                                 ("Export script…", export_script, None),
-                                 ("Export script with its inputs…", export_script_with_inputs, None),
                                  ("Save result…", save_result_file, None),
-                                 ("Export data…", export_data, None),  # a dataset as Excel, CSV or Parquet
-                                 ("Save chart…", save_chart, None),  # the active window's chart as PNG, SVG or PDF
                                  (None, None, None),
                                  ("New script", lambda: open_editor(), "Ctrl+Shift+N"),
                                  ("New script from session", new_script_from_session, None),
@@ -4837,7 +4831,6 @@ def main_window(session: Session) -> Any:
             continue
         action = file_menu.addAction(label)
         action.triggered.connect(lambda _=False, h=handler: h())
-        set_search_terms(action, file_terms.get(label, ()))
         if keys is not None:
             action.setShortcut(QKeySequence(keys))
         if label == "Open project…":  # the projects opened or saved here, newest first
@@ -5007,11 +5000,18 @@ def main_window(session: Session) -> Any:
                 menu.addAction("Browse series…").triggered.connect(lambda: open_series_browser())
             elif entry.kind == "action" and entry.action == "refresh-data":
                 menu.addAction("Refresh data…").triggered.connect(lambda: open_refresh_data())
+            elif entry.kind == "action" and entry.action in exports:  # File → Export's lines that are not steps
+                action = menu.addAction(entry.label)
+                action.triggered.connect(lambda _=False, h=exports[entry.action]: h())
+                set_search_terms(action, entry.terms)
             elif entry.kind == "command":
                 action = menu.addAction(entry.label)
                 action.triggered.connect(lambda _=False, c=entry.info.cls: run_dialog(c))
                 set_search_terms(action, entry.terms)
 
+    exports = {"export-script": export_script, "export-script-inputs": export_script_with_inputs,
+               "export-data": export_data,  # a dataset as Excel, CSV or Parquet
+               "save-chart": save_chart}  # the active window's chart as PNG, SVG or PDF
     infos = [i for i in COMMANDS.values() if i.menu]
     submenus: list[Any] = []
     for top, menu in menus.items():
@@ -5817,7 +5817,7 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
         "<p>The bar above picks a <b>workspace</b> for each stage: <b>Explore</b> the data, <b>Estimate</b>, "
         "<b>Model</b>, <b>Forecast</b>, <b>Report</b>, or <b>All</b>; <b>Next ▸</b> on a result leads on. "
         f"<b>{key_text('Ctrl+K')}</b> finds any command. Every step is recorded as Python in the <b>History</b> and "
-        "<b>Script</b> windows, and <b>File → Export script</b> saves it. Files can be dropped on the window to open them.</p>")
+        "<b>Script</b> windows, and <b>File → Export → Script</b> saves it. Files can be dropped on the window to open them.</p>")
     tour.setWordWrap(True)
     tour.setTextFormat(QtNS.TextFormat.RichText)
     tour.setVisible(False)
