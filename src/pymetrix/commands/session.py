@@ -143,11 +143,12 @@ def standard_modules() -> dict[str, Any]:
     return {"np": numpy, "pd": pandas, "sp": scipy}
 
 
-_IMPORTS = (("np", "import numpy as np"), ("pd", "import pandas as pd"), ("sp", "import scipy as sp"))
+# a day recorded from typed code (``archive.latest()`` calls ``as_of`` with a date) is written datetime.datetime(...)
+_IMPORTS = (("np", "import numpy as np"), ("pd", "import pandas as pd"), ("sp", "import scipy as sp"), ("datetime", "import datetime"))
 
 
 def _standard_imports(code: str) -> str:
-    """Import lines for the short module names a script uses (np., pd., sp.)."""
+    """Import lines for the short module names a script uses (np., pd., sp., datetime.)."""
     import re
 
     return "".join(f"{line}\n" for name, line in _IMPORTS if re.search(rf"(?<![\w.]){name}\.", code))

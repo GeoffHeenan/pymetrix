@@ -83,10 +83,46 @@ guessing at a cause. Where a crash report appears in a failed job:
 - **Artifacts** of the run (`crash-dumps-full-…`, `crash-dumps-wheel-…`): the dumps themselves, kept five days; open
   one in WinDbg (`File → Open dump file`, then `.ecxr` and `k`) with the same PySide6 version to look further.
 
+## Release gates
+
+The biggest risk in a release is not a crash but a plausible number from the wrong dates, vintage, sample or
+settings. Two end-to-end tests guard against it, in `tests/test_release_gates.py` (marker `release_gate`). Each runs a
+whole workflow three ways and requires them to agree:
+
+- **through the desktop's commands**, as the dialogs run them through the session (and the key dialog itself,
+  offscreen, where PySide6 is installed; that test is skipped without it);
+- **as the script the session writes**: `Session.script()` in a fresh namespace, and File > Export > Script with its
+  inputs run in a fresh Python process;
+- **as a saved project reopened** with `load_project`: as saved, with its input file deleted (the project's copy is
+  used) and with it changed (the copy is used, and "Using the saved copy" is said).
+
+They must agree on the values (to a relative 1e-9), the periods, the units and scale, the effective sample (the
+observations, first and last period and rows dropped, with the data fingerprint), the vintage and outturn conventions,
+and the cautions (results out of date, "Using the saved copy"); the reports each path writes must be the same text.
+A few values are also computed by hand on tiny synthetic data, so a gate is not only self-consistent.
+
+| Gate | Workflow | Checked by hand |
+|---|---|---|
+| 1. Workbook to report | An Excel workbook (two sheets, one series with units and scale, a blank cell) → Load data → an active sample → an equation `y ~ y[-1]` → a dynamic forecast → Make round → fan chart → the data edited after fitting → Export report as Markdown and Excel | least squares and the forecast path; 30 observations with the blank's 2 rows dropped; the round starts the quarter after the data's end; each report carries the out-of-date cautions; the reports' tables are the results' values; the Excel report's text cells are text and nothing is a formula |
+| 2. Vintages to outturn | A vintage file (long layout, a monthly indicator and a quarterly target, five releases) → Import vintages as of a day between releases → bridge equation → nowcast → real-time nowcast backtests scored against the first release and the latest data → report | the data as known on the day (nothing published after it), the bridge equation and its nowcast; the backtest's nowcast on the day is the same; the errors against the first and the revised figure; each backtest records and reports its outturn, and comparing the two is refused |
+
+They take about 20 seconds together and run in every CI run, like any other test. Before a release (step 2 of the
+checklist), run them on their own as well, so a failure is seen as a release blocker rather than one test among
+thousands:
+
+```bash
+python -m pytest -m release_gate
+```
+
+A gate that fails is not loosened to pass: find which path disagrees (each assertion names the path and the first
+value that differs) and fix the cause. When a workflow changes on purpose (a new default, a renamed caution), change
+the gate in the same commit and say why in the CHANGELOG.
+
 ## Release checklist
 
 1. **Freeze.** About a day before tagging, stop merging features; only fixes go to `main`.
-2. **Green.** CI (scope `linux`) on the commit to be released is green on every job.
+2. **Green.** CI (scope `linux`) on the commit to be released is green on every job, and the release gates pass
+   (`python -m pytest -m release_gate`; see Release gates above).
 3. **Version and notes.** Bump `src/pymetrix/_version.py` (the single source; `pyproject.toml` reads it), move the
    CHANGELOG's "Unreleased" entries under a heading for the new version with the date, and regenerate the API
    reference (`python scripts/make_api_reference.py`) and the defaults snapshot (`python tests/test_defaults_guard.py`).

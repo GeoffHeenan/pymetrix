@@ -559,6 +559,8 @@ class NowcastBacktest:
         if self.benchmark_label:
             notes.append(f"Benchmark: {self.benchmark_label}; relative RMSE below 1 favours the model; Diebold-Mariano on squared "
                          "errors (HLN), negative favours the model")
+        if self.provenance is not None and self.provenance.spec.get("outturn"):
+            notes.append(f"Scored against: {self.provenance.spec['outturn']}")
         return Table.from_frame(frame, title=f"Nowcast accuracy by horizon{': ' + self.label if self.label else ''}", notes=notes)
 
     def compare(self) -> Table:
@@ -601,6 +603,8 @@ class NowcastBacktest:
                  f"{self.nowcasts['date'].nunique()} days on which the model nowcast, {len(self.nowcasts)} nowcasts"]
         if self.provenance is not None:
             notes.append(f"Parameters: {self.provenance.spec.get('reestimate', '')}")
+            if self.provenance.spec.get("outturn"):  # first release, a later one or the latest data: say which
+                notes.append(f"Scored against: {self.provenance.spec['outturn']}")
         if self.benchmark_label:
             notes.append(f"Benchmark: {self.benchmark_label}")
         if self.provenance is not None and self.provenance.spec.get("vintages"):
@@ -646,7 +650,7 @@ def _reestimate_text(model: _Model, reestimate: Any) -> str:
 
 
 def _outturns(low: Dataset, variable: str, tables: Mapping[str, Any], outturn: Any) -> tuple[pd.Series, str]:
-    """The values the nowcasts are scored against, by quarter, and how they were chosen ("" for the latest data)."""
+    """The values the nowcasts are scored against, by quarter, and how they were chosen (recorded and reported)."""
     if isinstance(outturn, str) and outturn.strip().isdigit():
         outturn = int(outturn)
     if isinstance(outturn, str) and outturn in ("latest", "first"):
@@ -656,7 +660,7 @@ def _outturns(low: Dataset, variable: str, tables: Mapping[str, Any], outturn: A
     else:
         raise SpecificationError(f"outturn is 'latest', 'first' or a release number (1 or more); not {outturn!r}")
     if k is None:
-        return low.frame[variable].astype(float), ""
+        return low.frame[variable].astype(float), f"the latest data ({variable} in the quarterly data)"
     values = _target_vintages(low, variable, tables).release(k)
     values = values[~values.index.duplicated(keep="last")]
     freq = pd.PeriodIndex(low.frame.index).freqstr
@@ -801,7 +805,7 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
               "reestimate": _reestimate_text(spec, reestimate), "benchmark": bench_label or "none",
               "publication lags": dict(lags) if lags else "each series' release_lag",
               **({"release calendar": _calendar_text(calendar)} if calendar is not None else {}),
-              **({"outturn": outturn_text} if outturn_text else {}),
+              "outturn": outturn_text,
               **({"weekly": f"{', '.join(weekly.names)} by {weekly.frame.index.freqstr}, made monthly on each day (month to date)"}
                  if weekly is not None else {}),
               **({"vintages": {n: [str(t.vintage_dates[0].date()), str(t.vintage_dates[-1].date()), len(t.vintage_dates)]

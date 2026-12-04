@@ -157,6 +157,22 @@ def test_panel_edits_and_correlated_shocks_have_scripts_that_run(tmp_path):
     np.testing.assert_allclose(_run(m.script())["response"].values, m["response"].values)
 
 
+def test_a_day_recorded_from_typed_code_has_a_script_that_runs(tmp_path):
+    """``archive.latest()`` typed in the Code window records ``as_of`` with the release day, written
+    ``datetime.datetime(...)``: the script imports datetime, so it runs (it stopped with a NameError)."""
+    from pymetrix.commands.nowcast_tools import ImportVintages
+
+    path = tmp_path / "vintages.csv"
+    path.write_text("series,period,released,value\ngdp,2024Q1,2024-05-01,1.0\ngdp,2024Q1,2024-08-01,1.5\n"
+                    "gdp,2024Q2,2024-08-01,2.0\n", encoding="utf-8")
+    s = Session()
+    s.run(ImportVintages(str(path), name="v"))
+    s.run_code("latest = v.latest()")
+    script = s.script()
+    assert "datetime.datetime(2024, 8, 1, 0, 0)" in script and "import datetime\n" in script
+    pd.testing.assert_frame_equal(_run(script)["latest"].frame, s["latest"].frame)
+
+
 # -- 3. the script imports the functions it calls -----------------------------------------------------------------------
 
 
