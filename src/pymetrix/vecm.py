@@ -22,7 +22,8 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 import numpy as np
 import pandas as pd
 
-from ._lineage import records_forecast
+from ._lineage import SHOCKS_ONLY, records_forecast
+from ._lineage import intervals as _intervals
 from .results import BackendResult
 from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import SpecificationError
@@ -801,8 +802,12 @@ class FittedVECM(BackendResult):
     @api(version=2)
     @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:
-        """Forecasts of the levels from the end of the estimation sample (statsmodels ``predict``)."""
+        """Forecasts of the levels from the end of the estimation sample (statsmodels ``predict``): for each variable
+        the mean, its standard error and the ``coverage`` interval (mean +/- z se). Intervals reflect shock uncertainty
+        only, not parameter uncertainty."""
         alpha = complement(coverage)
+        import scipy.stats as sps
+
         from .data import Dataset
         from .estimation.design import instrument_series
         from .metadata import DatasetMeta
@@ -829,10 +834,13 @@ class FittedVECM(BackendResult):
             return out
 
         mean, lower, upper = self.results.predict(steps=len(periods), alpha=alpha, exog_fc=future(self.spec.exog), exog_coint_fc=future(self.spec.exog_coint))
+        z = float(sps.norm.ppf(1 - alpha / 2))  # statsmodels' intervals are mean +/- z se: the se back from their width
         cols = {}
         for j, v in enumerate(self.variables):
-            cols[v], cols[f"{v}_lower"], cols[f"{v}_upper"] = mean[:, j], lower[:, j], upper[:, j]
-        meta = DatasetMeta(title="VECM forecast", description="Intervals reflect shock uncertainty only, not parameter uncertainty.")
+            cols[v], cols[f"{v}_se"] = mean[:, j], (upper[:, j] - lower[:, j]) / (2 * z)
+            cols[f"{v}_lower"], cols[f"{v}_upper"] = lower[:, j], upper[:, j]
+        meta = DatasetMeta(title="VECM forecast", description="Intervals reflect shock uncertainty only, not parameter uncertainty.",
+                           extra=_intervals(alpha, SHOCKS_ONLY))
         return Dataset(pd.DataFrame(cols, index=periods), data.axes, meta=meta)
 
     @api()

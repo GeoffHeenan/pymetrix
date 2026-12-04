@@ -197,7 +197,8 @@ class Report:
         return self
 
     def add(self, obj: Any, caption: str = "", sections: Sequence[str] | str | None = None) -> Report:
-        """Add a table, a figure, or a result. A result adds its summary and its graph; ``sections`` picks
+        """Add a table, a figure, or a result. A result adds its summary and its graph (a forecast round its paths,
+        graph, judgement and conditions: ``views.report_defaults``); ``sections`` picks
         others by the titles of its window's tabs, in that order (e.g. ``["Summary", "Diagnostics"]``), or ``"all"``."""
         from .figures import Figure
 
@@ -210,9 +211,11 @@ class Report:
         else:
             from .views import view_sections
 
+            from .views import default_parts
+
             parts = view_sections(obj)
-            if sections is None:  # the summary and the graph (one figure: a result whose first view is its graph adds no other)
-                parts = parts[:1] + ([] if isinstance(parts[0][1], Figure) else [p for p in parts[1:] if isinstance(p[1], Figure)][:1])
+            if sections is None:  # the summary and the graph; a forecast round's judgement and conditions too
+                parts = default_parts(obj, parts)
             elif sections != "all":
                 wanted = [sections] if isinstance(sections, str) else list(sections)
                 missing = [x for x in wanted if x not in [t for t, _ in parts]]

@@ -30,7 +30,8 @@ from scipy import linalg, optimize, special
 
 from pymetrix._lazy import stats
 
-from ._lineage import records_forecast
+from ._lineage import SHOCKS_AND_PARAMETERS, SHOCKS_ONLY, records_forecast
+from ._lineage import intervals as _intervals
 from ._api import api, complement, renamed_arguments, renamed_call
 from ._capture import _sample_fields, data_fingerprint
 from ._random import generator as make_rng
@@ -610,7 +611,8 @@ class FittedBVAR(FittedVAR):
         periods, paths = self.predictive_draws(data, span, draws, seed)
         return self._summarised(data, periods, paths, alpha, DatasetMeta(
             title=f"Bayesian VAR({self.lags}) forecast",
-            description=f"Predictive mean and {1 - alpha:.0%} interval from {len(paths)} posterior draws, including parameter uncertainty."))
+            description=f"Predictive mean and {1 - alpha:.0%} interval from {len(paths)} posterior draws, including parameter uncertainty.",
+            extra=_intervals(alpha, SHOCKS_AND_PARAMETERS)))
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
@@ -622,7 +624,9 @@ class FittedBVAR(FittedVAR):
         path that meets the conditions (Waggoner and Zha 1999 for exact ones; a truncated-normal Gibbs sampler for
         ranges), with the shocks the conditions leave free drawn at random, so the intervals include parameter
         uncertainty. Conditions, ``shocks`` and ``shock_conditions`` as for ``FittedVAR.conditional_forecast``; the
-        impact matrix of the identification is recomputed for each draw.
+        impact matrix of the identification is recomputed for each draw. Values that exact conditions fix have a
+        standard error of zero; elsewhere the uncertainty is measured across the draws, so ``draws=1`` is refused
+        unless exact conditions fix every value.
 
         By default the posterior itself is not updated by the conditions (the usual shortcut): each posterior draw
         is conditioned in turn. ``update_posterior=True`` runs Waggoner and Zha's Gibbs sampler instead, which
@@ -646,8 +650,9 @@ class FittedBVAR(FittedVAR):
                                      "available yet: identify it another way, or use a classical VAR")
         if update_posterior and structural:
             raise SpecificationError("update_posterior=True needs every shock free to move: leave out shocks= and shock_conditions=")
-        info = vc.record(conds, periods, self.variables, names, shocks)
+        info = {**vc.record(conds, periods, self.variables, names, shocks), **_intervals(alpha, SHOCKS_AND_PARAMETERS)}
         how = vc.summary(conds, self.variables, names) + (f", met by the shocks {', '.join(shocks)}" if shocks is not None else "")
+        pinned = vc.pinned(conds, H, K)  # values exact conditions fix: no uncertainty, from however many draws
         rng = make_rng(seed)
         if update_posterior:
             paths = self._updated_paths(conds, D, history, H, draws, rng)
@@ -655,7 +660,8 @@ class FittedBVAR(FittedVAR):
             return self._summarised(data, periods, paths, alpha, DatasetMeta(
                 title=f"Bayesian VAR({self.lags}) conditional forecast",
                 description=f"Given {how}, with the posterior updated by the conditions (Waggoner-Zha Gibbs sampler): "
-                            f"predictive mean and {1 - alpha:.0%} interval from {len(paths)} draws after burn-in.", extra=info))
+                            f"predictive mean and {1 - alpha:.0%} interval from {len(paths)} draws after burn-in.", extra=info),
+                pinned=pinned)
         coefs = self._draw_coefs(draws)
         Bd_all = self.draws_B[: len(coefs), :d]  # type: ignore[index]
         paths = np.empty((len(coefs), H, K))
@@ -684,7 +690,7 @@ class FittedBVAR(FittedVAR):
             title=f"Bayesian VAR({self.lags}) conditional forecast",
             description=f"Given {how} (draw by draw): predictive mean and {1 - alpha:.0%} interval from "
                         f"{len(paths)} posterior draws, including parameter uncertainty. The posterior is not updated by "
-                        "the conditions.", extra=info))
+                        "the conditions.", extra=info), pinned=pinned)
 
     def _updated_paths(self, conds: Any, D: Any, history: Any, H: int, draws: int | None, rng: np.random.Generator,
                        burn: int = 200) -> np.ndarray:

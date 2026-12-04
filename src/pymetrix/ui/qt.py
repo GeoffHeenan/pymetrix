@@ -2753,9 +2753,14 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
         if matrix_menu is not None:
             row.addWidget(_matrix_button(tabs, matrix_menu))
         if add_to_report is not None:
+            from .report_qt import _sections_text
+            from ..forecasting import ForecastRound
+
             whole = Qt.QToolButton()
-            whole.setText("Add result to report")  # the whole result; under each table or figure: that view
-            whole.setToolTip("put this result in the report being put together: its summary and graph")
+            judged = isinstance(obj, ForecastRound) and bool(obj.adjustments)
+            # the whole result; under each table or figure: that view. A round's judgement goes with it, reasons and all
+            whole.setText("Add forecast round with judgement" if judged else "Add result to report")
+            whole.setToolTip(f"put this result in the report being put together: its {_sections_text(obj)}")
             whole.clicked.connect(lambda: add_to_report(None))
             row.addWidget(whole)
             tabs.add_result_to_report = whole

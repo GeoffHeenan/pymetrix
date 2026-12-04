@@ -133,7 +133,12 @@ def _(obj: Dataset) -> list[Section]:
         rows.append(row)
     meta = pd.DataFrame(rows)
     meta = meta.set_index("name").dropna(axis=1, how="all")
-    return [("Data", _frame_table(obj.in_sample(), dataset_status(obj))), *_figure(lambda: obj.plot(layout="each") if not _forecast(obj) else obj.plot()),
+    from ._lineage import intervals_text
+
+    intervals = intervals_text(obj)  # a forecast's: "80% prediction intervals · shock uncertainty only", above table and graph
+    status = dataset_status(obj) if intervals is None else f"{intervals} · {dataset_status(obj)}"
+    plot = (lambda: obj.plot(layout="each")) if not _forecast(obj) else (lambda: obj.plot(subtitle=intervals) if intervals else obj.plot())
+    return [("Data", _frame_table(obj.in_sample(), status)), *_figure(plot),
             ("Variables", _frame_table(meta, "Data dictionary: metadata, sample and gaps of each series"))]
 
 
@@ -561,6 +566,28 @@ def fields(obj: Any, name: str = "result", code: str = "") -> Table:
 def titles(obj: Any) -> list[str]:
     """The names of an object's views (its window's tabs): ``["Summary", "Graph", "Coefficients", ...]``."""
     return [t for t, _ in view_sections(obj)]
+
+
+def default_parts(obj: Any, parts: list[Section] | None = None) -> list[Section]:
+    """The views a report adds for ``obj`` when none are chosen (``Report.add`` without ``sections``, a result added
+    to the report outline): its summary and its graph (a result whose first view is its graph adds no other). A
+    forecast round adds its paths and graph with its judgement and conditions, when it has them, so the reasons for
+    an adjustment travel with the numbers they changed."""
+    from .figures import Figure
+    from .forecasting import ForecastRound
+
+    parts = view_sections(obj) if parts is None else parts
+    if isinstance(obj, ForecastRound):
+        return [p for p in parts if p[0] in ("Paths", "Graph", "Judgement", "Conditions")]
+    if not parts:
+        return []
+    return parts[:1] + ([] if isinstance(parts[0][1], Figure) else [p for p in parts[1:] if isinstance(p[1], Figure)][:1])
+
+
+def report_defaults(obj: Any) -> list[str]:
+    """The names of the views a report adds for ``obj`` when none are chosen (``default_parts``): ``["Summary",
+    "Graph"]`` for most results; ``["Paths", "Graph", "Judgement"]`` for a forecast round with judgement."""
+    return [t for t, _ in default_parts(obj)]
 
 
 def view(obj: Any, title: str) -> Any:

@@ -1165,7 +1165,8 @@ add_topic("fan-charts", "Fan charts and the balance of risks", """
 add_topic("reports", "Reports", """
     A report collects results for others to read: headings and text, tables and
     figures, in Excel, Word or HTML. Each result adds the tables and graph its window
-    shows: by default its summary and graph, or chosen tabs, or all of them. Excel puts
+    shows: by default its summary and graph (a forecast round's paths and graph with
+    its judgement, reasons and all, and its conditions), or chosen tabs, or all of them. Excel puts
     each table on its own sheet, with a contents sheet linking to them, and keeps the
     numbers as numbers, so they can be reused. Word and HTML follow the report's order,
     with numbered tables and figures.

@@ -13,13 +13,28 @@ from . import theme
 from .metrics import set_margins
 
 
-def _describe(item: dict[str, Any]) -> str:
+def _sections_text(obj: Any) -> str:
+    """What a result adds to the report when no tab is chosen, in words: "summary and graph", "paths, graph and
+    judgement" (a forecast round with judgement)."""
+    from ..views import report_defaults
+
+    try:
+        names = [n.lower() for n in report_defaults(obj)] if obj is not None else []
+    except Exception:  # a result whose views fail is described as most are
+        names = []
+    if not names:
+        return "summary and graph"
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _describe(item: dict[str, Any], obj: Any = None) -> str:
+    """An outline entry in words; ``obj``, the result an item names, says which of its views it adds."""
     if item["kind"] == "heading":
         return f"{'#' * item.get('level', 2)} {item['text']}"
     if item["kind"] == "text":
         text = " ".join(str(item["text"]).split())
         return f"¶ {text[:80]}{'…' if len(text) > 80 else ''}"
-    what = f"{item['source']} — {item['tab']}" if item.get("tab") else f"{item['source']} (summary and graph)"
+    what = f"{item['source']} — {item['tab']}" if item.get("tab") else f"{item['source']} ({_sections_text(obj)})"
     return what + (f"  “{item['caption']}”" if item.get("caption") else "")
 
 
@@ -52,8 +67,9 @@ def report_panel(session: Callable[[], Any], export: Callable[[], Any], changed:
     def refresh(select: int | None = None) -> None:
         keep = listing.currentRow() if select is None else select
         listing.clear()
+        objects = getattr(session(), "objects", {})
         for item in outline():
-            listing.addItem(_describe(item))
+            listing.addItem(_describe(item, objects.get(item.get("source")) if item["kind"] == "item" else None))
         empty = not outline()
         hint.setVisible(empty)
         listing.setVisible(not empty)

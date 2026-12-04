@@ -22,8 +22,35 @@ import pandas as pd
 from .data import Dataset
 from .metadata import Provenance
 
-# arguments of a forecast method recorded as they were given (numbers, text and flags; spans as text)
+# arguments of a forecast method recorded as they were given (numbers, text and flags; spans as text); the coverage
+# also when left at its default, so the intervals' meaning is never lost
 _RECORDED = ("coverage", "dynamic", "draws", "seed", "horizon", "uncertainty", "scenario")
+
+
+# what a forecast's intervals reflect, in its metadata (``meta.extra["uncertainty"]``) and above its table and graph
+SHOCKS_ONLY = "shock uncertainty only"
+SHOCKS_AND_PARAMETERS = "shock and parameter uncertainty"
+
+
+def intervals(alpha: float, uncertainty: str) -> dict[str, Any]:
+    """A forecast's metadata on its intervals: their coverage and what they reflect."""
+    return {"coverage": 1 - alpha, "uncertainty": uncertainty}
+
+
+def intervals_text(obj: Any) -> str | None:
+    """What a forecast's intervals are, for above its table and graph: "80% prediction intervals · shock uncertainty
+    only". None for data that are not a forecast with intervals, or a forecast that does not say."""
+    frame = getattr(obj, "frame", None)
+    if frame is None or not any(str(c).endswith("_lower") for c in frame.columns):
+        return None
+    extra = dict(getattr(getattr(obj, "meta", None), "extra", None) or {})
+    record = obj.record if isinstance(obj, Forecast) else {}
+    coverage = record.get("coverage", extra.get("coverage"))
+    uncertainty = extra.get("uncertainty")
+    if not isinstance(coverage, (int, float)) or isinstance(coverage, bool) or not 0 < coverage < 1:
+        return None
+    level = f"{100 * coverage:.1f}".rstrip("0").rstrip(".")
+    return f"{level}% prediction intervals" + (f" · {uncertainty}" if isinstance(uncertainty, str) and uncertainty else "")
 
 
 @dataclass(frozen=True, eq=False, repr=False)
@@ -141,6 +168,9 @@ def records_forecast(method: Callable[..., Any]) -> Callable[..., Any]:
             return out
         given = bound.arguments
         settings = {k: given[k] for k in _RECORDED if k in given and isinstance(given[k], (int, float, str, bool))}
+        default = signature.parameters["coverage"].default if "coverage" in signature.parameters else None
+        if "coverage" not in settings and isinstance(default, (int, float)) and not isinstance(default, bool):
+            settings["coverage"] = default  # the intervals' coverage, also when left at its default
         if "conditions" in given and given["conditions"]:
             settings["conditioned_on"] = sorted(str(k) for k in dict(given["conditions"]))
         prov = forecast_provenance(self, out, by, data=given.get("data"), settings=settings)

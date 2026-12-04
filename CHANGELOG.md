@@ -17,6 +17,26 @@
   from data to 2022Q4"). Before, a round recorded the data's rows as its sample and "forecast round" as its method,
   and one read from a store had only the store's record. Rounds saved before load as they did.
 
+### Fixed
+
+- **A forecast round added to a report keeps the reasons for its judgement.** Add result to report, and
+  `Report.add(round)` without `sections`, gave a round's paths and graph only: an HTML export mentioned two
+  adjustments but not the reason shown in its Judgement tab ("port strike"). A round now adds its paths and graph
+  with its judgement and conditions, when it has them (`views.report_defaults` names what a result adds). Its
+  window's corner button reads Add forecast round with judgement, and the Report panel names the sections
+  ("forecast_round (paths, graph and judgement)") rather than "summary and graph".
+- **A VAR's or VECM's forecast says what its intervals are.** A VECM forecast's table and graph showed lower and
+  upper bounds without their coverage or that they reflect the shocks only, and it had no `{var}_se` columns,
+  which the Forecast command's help promised. It has them now (the width of statsmodels' interval over 2z), and a
+  forecast's Data table and graph start "80% prediction intervals · shock uncertainty only" (a Bayesian VAR's:
+  "shock and parameter uncertainty"). The coverage is recorded in a forecast's provenance also when left at its
+  default.
+- **A Bayesian VAR's conditional forecast from one draw.** With every variable fixed by exact conditions and
+  `draws=1`, it gave the paths with NaN standard errors and a degrees-of-freedom warning. Values fixed by exact
+  conditions now have a standard error of zero from any number of draws; where one draw leaves values free, it
+  cannot measure their uncertainty, so it stops and asks for at least 2 draws, as a posterior forecast already did
+  (a Bayesian VAR's `forecast(draws=1)` and a classical VAR's simulated or bootstrapped conditional forecast too).
+
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 
 The main additions, each detailed in its section below:

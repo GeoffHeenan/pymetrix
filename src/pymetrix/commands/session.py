@@ -952,7 +952,8 @@ class Session:
 
     def add_to_report(self, source: str, tab: str | None = None, caption: str = "") -> dict[str, Any]:
         """Put a result in the report outline: one of its tabs (a figure or a table), or, without ``tab``, its
-        summary and graph. Collecting is not a step: exporting the outline is (the Report panel's Export…)."""
+        summary and graph (``views.report_defaults``: a forecast round's paths and graph with its judgement and
+        conditions). Collecting is not a step: exporting the outline is (the Report panel's Export…)."""
         from ..views import titles
 
         if source not in self.objects:

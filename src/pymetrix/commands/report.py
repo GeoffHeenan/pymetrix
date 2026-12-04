@@ -49,7 +49,8 @@ def report_notes(rep: Any, session: Session, names: list[str]) -> Any:
 class ExportReport(Command):
     """Write results to a report: Excel (each table on its own sheet), Word, HTML or Markdown (in order).
 
-    Each result adds its summary and its graph, under a heading with its name; Sections all adds every tab of its
+    Each result adds its summary and its graph (a forecast round its paths and graph with its judgement and
+    conditions, reasons and all), under a heading with its name; Sections all adds every tab of its
     window. A template chooses the views instead: estimation_summary (summary, graph, diagnostics), forecast_round
     (fan charts, paths, judgement, accuracy) or technical_appendix (everything). The theme sets how figures look and
     the decimals in tables; the sample limits the dates drawn in figures. An appendix lists where the numbers come
