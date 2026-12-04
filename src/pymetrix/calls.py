@@ -55,7 +55,7 @@ MATRIX_EXPRESSION = "pymetrix:matrix.expression"  # pymetrix.matrix_expr: a matr
 @api(VALUE)
 def _value(value: Any) -> Any:
     """A setting kept under a name (``ce = Equation('c ~ y')``): the step that typed code defining a setting, and the
-    Define equation and New sample dialogs, record. Its code is the setting itself."""
+    Define equation and Create named sample dialogs, record. Its code is the setting itself."""
     return value
 
 

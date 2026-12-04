@@ -1348,7 +1348,7 @@ def _register_late() -> None:
     @register_view(Sample)
     def _(obj: Sample) -> list[Section]:
         return [("Sample", Table(["value"], [[str(obj)], [repr(obj)]], index=["selects", "code"], title="Sample",
-                                 notes=["Set it as a dataset's active sample with Data > Sample > Set sample (data.with_sample(...))."]))]
+                                 notes=["Set it as a dataset's active sample with Data > Sample > Set active sample (data.with_sample(...))."]))]
 
     @register_view(Template)
     def _(obj: Template) -> list[Section]:

@@ -78,7 +78,7 @@ def test_a_parse_error_gives_the_parsers_reason_and_where():
 def test_equations_and_expressions_are_told_apart():
     assert check_formula("c ~ y + c[-1]", "equation").level == "ok"
     assert "not an equation" in check_formula("c + y", "equation").message  # Estimate → Equation needs a ~
-    assert check_formula("c ~ y", "expression").error  # Generate series takes an expression
+    assert check_formula("c ~ y", "expression").error  # Calculate series takes an expression
     assert check_formula("y > 0 and c <= 2", "auto").level == "ok"  # comparisons are not the = of an identity
     assert check_formula("y = c + i", "auto").level == "ok"
 
@@ -102,7 +102,7 @@ def test_parameters_and_template_stand_ins_are_not_series():
     names = ["c", "y"]
     assert check_formula("c ~ rho*c[-1] + b*y", "equation", names, "rho, b").level == "ok"
     assert check_formula("d{s} ~ d{s}[-1] + y", "equation", names).level == "ok"  # Equation for each selected series
-    assert check_formula("100*d(log({x}))", "expression", names).level == "ok"  # Generate series, For each
+    assert check_formula("100*d(log({x}))", "expression", names).level == "ok"  # Calculate series, For each
     found = check_formula("d{s} ~ (y", "equation", names)
     assert found.error and "d{s} ~ (y" in found.message  # the stand-in as typed, not what it was parsed as
     found = check_formula("c ~ rho*c[-1]", "equation", names, "rho, b", equation_class=True)

@@ -1382,7 +1382,7 @@ GLOSSARY: list[tuple[str, str, str]] = [
     ("dataset", "A table of series with its time (and entity) axes, metadata and active sample. Fields that pick one "
                 "are labelled Data.", "data table, frame"),
     ("sample", "The active window of a dataset: the periods (and entities, or a condition on the rows) that "
-               "estimation, tests and graphs use unless a step says otherwise. Data → Sample → Set sample… sets it.",
+               "estimation, tests and graphs use unless a step says otherwise. Data → Sample → Set active sample… sets it.",
      "span, range"),
     ("Start and End", "The first and last period a step uses; left empty, the sample's first and last.", "first and last, from and to"),
     ("period", "One date of a time series: 2020Q1, 2024-03. Time series have periods; cross-sections have rows.",

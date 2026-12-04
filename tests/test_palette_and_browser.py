@@ -12,7 +12,7 @@ from pymetrix.ui.palette import PaletteEntry, rank
 
 
 def _entries(log):
-    titles = ["Data → Transform → Seasonal adjustment…", "Data → Sample → Set sample…", "Estimate → VARs and local projections → VAR…",
+    titles = ["Data → Transform → Seasonal adjustment…", "Data → Sample → Set active sample…", "Estimate → VARs and local projections → VAR…",
               "Estimate → VARs and local projections → VAR lag selection…", "Test → Run test…", "File → Save project"]
     out = [PaletteEntry(t, "Menu", lambda t=t: log.append(t)) for t in titles]
     out.append(PaletteEntry("data", "Object", lambda: log.append("open data"), "Dataset"))
@@ -46,9 +46,9 @@ def test_the_palette_dialog_runs_what_is_chosen(app):
     log: list[str] = []
     dialog = palette_dialog(lambda: _entries(log))
     QTest.keyClicks(dialog.search, "set sam")
-    assert dialog.found.count() == 1 and dialog.found.item(0).text().startswith("Data → Sample → Set sample…")
+    assert dialog.found.count() == 1 and dialog.found.item(0).text().startswith("Data → Sample → Set active sample…")
     QTest.keyClick(dialog.search, Qt.Key.Key_Return)
-    assert log == ["Data → Sample → Set sample…"] and dialog.result() == dialog.DialogCode.Accepted
+    assert log == ["Data → Sample → Set active sample…"] and dialog.result() == dialog.DialogCode.Accepted
     dialog = palette_dialog(lambda: _entries(log))
     QTest.keyClicks(dialog.search, "var")
     QTest.keyClick(dialog.search, Qt.Key.Key_Down)  # the arrows choose another

@@ -29,7 +29,7 @@ NA = "na"
 # day(): of each period's first day; obsnum(): the observation's number, from 1, within each entity in time order),
 # and random draws (normrnd(mu = 0, sigma = 1, seed=s), unifrnd(a = 0, b = 1, seed=s): one draw a row, from the
 # generator pymetrix.set_random_generator chose, seeded, so a formula gives the same draws each time). They need
-# a dataset (data.eval, Generate series, regressors), not model solvers. Random draws are stored with the seed last,
+# a dataset (data.eval, Calculate series, regressors), not model solvers. Random draws are stored with the seed last,
 # Call("normrnd", (mu, sigma, Num(seed))).
 CALENDAR = frozenset({"year", "quarter", "month", "day", "obsnum"})
 RANDOM: dict[str, tuple[float, float]] = {"normrnd": (0.0, 1.0), "unifrnd": (0.0, 1.0)}

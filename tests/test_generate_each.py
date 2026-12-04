@@ -1,4 +1,4 @@
-"""Generate series for each: the For each field of Data → Generate series, Dataset.with_each and the expansion behind
+"""Calculate series for each: the For each field of Data → Calculate series (fixed values), Dataset.with_each and the expansion behind
 them (pymetrix.data.each).
 
 Checks are against values computed directly with numpy and against the explicit with_series / derive call each

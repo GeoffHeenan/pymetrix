@@ -1437,7 +1437,7 @@ def _takes_session(to_call: Any) -> bool:
 
 
 def _dialog_call_before(cmd: Any, session: Session) -> Any:
-    """The call of a dialog whose call is built from the session, as it stands before the step runs (Generate series
+    """The call of a dialog whose call is built from the session, as it stands before the step runs (Calculate series
     for each ``ip_*``: the series matched then, not those the step adds). None for the others: theirs is made after."""
     to_call = getattr(cmd, "to_call", None)
     return _dialog_call(cmd, session) if to_call is not None and _takes_session(to_call) else None

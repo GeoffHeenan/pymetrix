@@ -36,12 +36,17 @@ WORKSPACES: tuple[Workspace, ...] = (
               ("DefineEquation", "LoadTemplate", "CheckModel", "SolveModel", "EstimateModel", "ParameterSweep", "CompareScenarios"),
               "structural and semi-structural models: define, solve, estimate, simulate"),
     Workspace("forecast", "Forecast", ("Forecast", "Estimate"), ("Objects", "History"),
-              ("MakeRound", "AdjustRound", "SaveRound", "CompareRounds", "ConditionalForecast", "CombineForecasts", "RunBacktest"),
+              ("Forecast", "MakeRound", "AdjustRound", "SaveRound", "CompareRounds", "ConditionalForecast", "CombineForecasts",
+               "RunBacktest"),
               "forecast rounds, judgement, scenarios and evaluation"),
     Workspace("report", "Report", (), ("Objects", "Report", "History"),
-              ("ExportReport", "PlotSeries", "@save_result", "@export_script"),
+              ("ExportReport", "PlotSeries", "@save_result", "@export_data", "@save_chart", "@export_script"),
               "figures, tables, reports and exports"),
 )
+
+# a tool's label where the command's own menu label would not say what it does on a bar of its own: Forecast…, in
+# the Forecast menu, is the forecast from an estimated model that a round starts from
+TOOL_LABELS = {"Forecast": "Make forecast"}
 
 
 # which stage a result belongs to, by its type (or a base type): its badge on the stage bar when it needs attention
@@ -201,7 +206,7 @@ def install_workspaces(window: Any, menus: dict[str, Any], docks: dict[str, Any]
                 action.triggered.connect(lambda _=False, r=run: r())
             elif name in by_class:
                 info = by_class[name]
-                action = QAction(menu_label(info.menu).rstrip(".…"), tools)
+                action = QAction(TOOL_LABELS.get(name) or menu_label(info.menu).rstrip(".…"), tools)
                 action.setToolTip(f"{info.menu.partition('/')[0]} → {menu_label(info.menu)}")
                 action.triggered.connect(lambda _=False, c=info.cls: run_command(c))
             else:

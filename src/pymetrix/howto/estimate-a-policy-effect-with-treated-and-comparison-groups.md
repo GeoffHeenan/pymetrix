@@ -44,7 +44,7 @@ the trends before adoption, the standard errors and the rows each estimate used.
 5. Estimate → Treatment effects → Staggered DiD… again, with Outcome: y, Treatment: d, Method: Sun and Abraham and
    Save as: sa. The Comparison group field is hidden: Sun and Abraham's estimator compares with the never-treated
    states, or, if there are none, the last cohort to adopt, and its summary says which. It gives 1.86 too.
-6. Data → Sample → Set sample…, with Data: data and End: 2014. Then Estimate → Treatment effects →
+6. Data → Sample → Set active sample…, with Data: data and End: 2014. Then Estimate → Treatment effects →
    Difference-in-differences… again, with Outcome: y, Treatment: d and Save as: dd_2014: 2.15 (standard error
    0.19) from 750 observations, 2000 to 2014.
 7. File → Export report…, with Results: dd, cs, dd_2014, Write to: did.html and Report title: Policy effect. Its
@@ -148,8 +148,7 @@ bacon = bacon_decomposition(panel, "y", "d")  # treated against never treated: w
 - **Controls the policy itself changes are bad controls.** A control that responds to the policy takes part of its
   effect away. Use controls fixed before adoption, or Callaway and Sant'Anna's Covariates, each unit's value in the
   first period.
-- **Check the rows used, not only the dates set.** The estimators use the active sample (Data → Sample → Set
-  sample…); units already treated in its first period have no period before adoption, and Staggered DiD leaves them
+- **Check the rows used, not only the dates set.** The estimators use the active sample (Data → Sample → Set active sample…); units already treated in its first period have no period before adoption, and Staggered DiD leaves them
   out (its summary counts them). The report's appendix gives each result's sample and observations.
 
 ## See also

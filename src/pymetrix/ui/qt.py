@@ -1307,7 +1307,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
 
     after_refresh.append(keys)
     keys()
-    _rows_preview(dialog, editors, root, Qt, session, command_cls, gate.proxy("preview"), values)  # Generate series for each: the rows
+    _rows_preview(dialog, editors, root, Qt, session, command_cls, gate.proxy("preview"), values)  # Calculate series for each: the rows
     buttons.helpRequested.connect(toggle_help)
     from PySide6.QtGui import QKeySequence, QShortcut
 
@@ -1414,7 +1414,7 @@ def _live_expression(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, s
 
 def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, session: Any, command_cls: Any, ok: Any,
                   values: Any) -> None:
-    """Under a dialog whose command previews what it will make (``preview_rows``: Generate series with For each): a
+    """Under a dialog whose command previews what it will make (``preview_rows``: Calculate series with For each): a
     table of the rows, problems in red, replacements in amber, and a summary; OK is held while there are problems. It
     follows the fields a moment (300 ms) after typing stops."""
     if not hasattr(command_cls, "preview_rows"):
@@ -1976,6 +1976,21 @@ def style_steps_dialog(figure: Any, parent: Any = None) -> Any:
 ARROW_SAY = "press where the arrow starts and drag to where it points"
 
 
+SEARCH_PROPERTY = "pymetrix_search_terms"  # a menu action's words for Find anything (pymetrix.commands.menus.SEARCH_TERMS)
+
+
+def set_search_terms(action: Any, terms: Any) -> None:
+    """Give a menu action the words Find anything finds it by besides its label."""
+    if terms:
+        action.setProperty(SEARCH_PROPERTY, "|".join(terms))
+
+
+def search_terms_of(action: Any) -> tuple[str, ...]:
+    """The words ``set_search_terms`` gave the action (none: ())."""
+    value = action.property(SEARCH_PROPERTY)
+    return tuple(t for t in str(value).split("|") if t) if value else ()
+
+
 def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: Any = None, on_place: Any = None,
                 on_report: Any = None, on_pick: Any = None, on_restyle: Any = None, on_remove: Any = None,
                 on_format: Any = None, on_style: Any = None) -> Any:
@@ -2103,6 +2118,7 @@ def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: 
         if path:
             figure.save(path)
 
+    page.save_chart = save  # File → Save chart… saves the active window's chart through this
     if on_edit is not None:
         edit = Qt.QPushButton("Edit…")
         edit.setToolTip("change the figure: titles, shading and marks, or its matplotlib style (each recorded as a step)")
@@ -2367,7 +2383,7 @@ def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: 
         if on_edit is not None:
             menu.addAction("Titles, shading and marks…", lambda: on_edit("options"))
         menu.addAction("Copy image", copy_image)
-        menu.addAction("Save…", save)
+        menu.addAction("Save chart…", save).setToolTip("save as PNG, SVG or PDF (File → Save chart… too)")
         return menu
 
     def context_requested(pos: Any) -> None:
@@ -4015,6 +4031,7 @@ def main_window(session: Session) -> Any:
         menu.addAction("Open", lambda: show_object(item.text(0)))
         if isinstance(current().objects.get(item.text(0)), Dataset):
             menu.addAction("Edit as spreadsheet", lambda: open_sheet(item.text(0)))
+            menu.addAction("Export data…", lambda: export_data(item.text(0))).setToolTip("write it to an Excel, CSV or Parquet file")
             menu.addAction("Working set…", lambda: choose_working_set(item.text(0)))
             if item.text(0) in current().working_sets:
                 menu.addAction("Clear working set", lambda: apply_working_set(item.text(0), None))
@@ -4551,8 +4568,9 @@ def main_window(session: Session) -> Any:
             return
         obj = current().objects[name]
         if isinstance(obj, Dataset):
-            Qt.QMessageBox.information(window, "Save result", f"{name} is a dataset: it is saved with the project, or as a data file "
-                                       f"in code ({name}.write(\"{name}.parquet\")).")
+            Qt.QMessageBox.information(window, "Save result", f"{name} is a dataset: it is saved with the project, or as an "
+                                       "Excel, CSV or Parquet file with File → Export data… (or a right-click on it in "
+                                       f"the Objects panel; {name}.write(\"{name}.xlsx\") in code).")
             return
         if path is None:
             path, _ = Qt.QFileDialog.getSaveFileName(window, "Save result", f"{name}.pymxr", "PyMetrix results (*.pymxr)")
@@ -4565,6 +4583,54 @@ def main_window(session: Session) -> Any:
             window.statusBar().showMessage(f"{name} saved to {written.name}: File → Open result… reads it back", 8000)
 
     window.save_result = save_result_file
+
+    def export_data(name: str | None = None, path: str | None = None) -> None:
+        """Write a dataset to an Excel, CSV or Parquet file (``Dataset.write``, by the file's extension): the one
+        named, else the one open or selected, else the only one. Nothing is recorded: the project keeps the data."""
+        from ..data import Dataset
+
+        datasets = [n for n, o in current().objects.items() if isinstance(o, Dataset)]
+        if name is None:
+            chosen = chosen_object()
+            name = chosen if chosen in datasets else (datasets[0] if len(datasets) == 1 else None)
+        if name is None and datasets:
+            name, ok = Qt.QInputDialog.getItem(window, "Export data", "Dataset:", datasets, 0, False)
+            if not ok:
+                return
+        if name is None:
+            Qt.QMessageBox.information(window, "Export data", "There is no dataset to export: load or make one first.")
+            return
+        if path is None:
+            path, _ = Qt.QFileDialog.getSaveFileName(window, "Export data", f"{name}.xlsx",
+                                                     "Excel (*.xlsx);;CSV (*.csv);;Parquet, with pymetrix's axes and metadata (*.parquet)")
+        if not path:
+            return
+        try:
+            current().objects[name].write(path)
+        except Exception as exc:  # noqa: BLE001 - say why the file was not written
+            Qt.QMessageBox.critical(window, *titled("Could not export the data", str(exc)))
+            return
+        window.statusBar().showMessage(f"{name} written to {Path(path).name}", 8000)
+
+    def active_chart() -> Any:
+        """The chart shown in the active window (its page: figure_view), or None."""
+        sub = mdi.activeSubWindow()
+        widget = sub.widget() if sub is not None else None
+        if widget is None:
+            return None
+        pages = [w for w in [widget, *widget.findChildren(Qt.QWidget)] if callable(getattr(w, "save_chart", None))]
+        return next((p for p in pages if p.isVisible()), pages[0] if pages else None)
+
+    def save_chart() -> None:
+        """Save the active window's chart (PNG, SVG or PDF), as its own Save… does."""
+        page = active_chart()
+        if page is None:
+            Qt.QMessageBox.information(window, "Save chart", "No chart is shown: open a graph (a figure, or a result's "
+                                       "Graph tab) and choose Save chart… again, or right-click the chart.")
+            return
+        page.save_chart()
+
+    window.export_data, window.save_chart, window.active_chart = export_data, save_chart, active_chart
 
     def export_script() -> None:
         path, _ = Qt.QFileDialog.getSaveFileName(window, "Export script", "session.py", "Python (*.py)")
@@ -4598,7 +4664,10 @@ def main_window(session: Session) -> Any:
             save(as_new=as_new)
 
     file_menu = menus["File"]
-    for label, handler, keys in (("New session", new_session, QKeySequence.StandardKey.New),
+    from ..commands.menus import search_terms
+
+    file_terms = {"Export data…": search_terms("@export-data"), "Save chart…": search_terms("@save-chart")}
+    for label, handler, keys in(("New session", new_session, QKeySequence.StandardKey.New),
                                  ("Open project…", open_project, QKeySequence.StandardKey.Open),
                                  ("Open demo project…", open_demo, None),
                                  ("Reload demo project", reload_demo, None),
@@ -4606,6 +4675,8 @@ def main_window(session: Session) -> Any:
                                  ("Save project as…", lambda: save_focused(as_new=True), QKeySequence.StandardKey.SaveAs),
                                  ("Export script…", export_script, None),
                                  ("Save result…", save_result_file, None),
+                                 ("Export data…", export_data, None),  # a dataset as Excel, CSV or Parquet
+                                 ("Save chart…", save_chart, None),  # the active window's chart as PNG, SVG or PDF
                                  (None, None, None),
                                  ("New script", lambda: open_editor(), "Ctrl+Shift+N"),
                                  ("New script from session", new_script_from_session, None),
@@ -4615,6 +4686,7 @@ def main_window(session: Session) -> Any:
             continue
         action = file_menu.addAction(label)
         action.triggered.connect(lambda _=False, h=handler: h())
+        set_search_terms(action, file_terms.get(label, ()))
         if keys is not None:
             action.setShortcut(QKeySequence(keys))
         if label == "Open project…":  # the projects opened or saved here, newest first
@@ -4771,7 +4843,9 @@ def main_window(session: Session) -> Any:
             elif entry.kind == "action" and entry.action == "refresh-data":
                 menu.addAction("Refresh data…").triggered.connect(lambda: open_refresh_data())
             elif entry.kind == "command":
-                menu.addAction(entry.label).triggered.connect(lambda _=False, c=entry.info.cls: run_dialog(c))
+                action = menu.addAction(entry.label)
+                action.triggered.connect(lambda _=False, c=entry.info.cls: run_dialog(c))
+                set_search_terms(action, entry.terms)
 
     infos = [i for i in COMMANDS.values() if i.menu]
     submenus: list[Any] = []
@@ -4830,7 +4904,7 @@ def main_window(session: Session) -> Any:
                 if action.menu() is not None:
                     walk(action.menu(), f"{path} → {text}")
                 elif text and action.isEnabled() and action is not palette_action:
-                    out.append(PaletteEntry(f"{path} → {text}", "Menu", action.trigger))
+                    out.append(PaletteEntry(f"{path} → {text}", "Menu", action.trigger, terms=search_terms_of(action)))
 
         for top in window.menuBar().actions():
             if top.menu() is not None:
@@ -5141,6 +5215,7 @@ def main_window(session: Session) -> Any:
                         "Problems": problems_dock, "Report": report_dock, **plugin_docks},  # by name: Problems' title carries a count
                        view, settings, run_dialog,
                        {"spreadsheet": ("Spreadsheet", lambda: open_sheet()), "save_result": ("Save result", save_result_file),
+                        "export_data": ("Export data", export_data), "save_chart": ("Save chart", save_chart),
                         "export_script": ("Export script", export_script)})
     refresh()  # the badges, now the stage bar is there
     window.show_object = show_object  # for scripting and tests

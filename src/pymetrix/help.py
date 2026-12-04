@@ -1391,6 +1391,11 @@ add_topic("nowcasting", "Nowcasting and the ragged edge", """
     release calendar, so a model can be evaluated with only the data that were known
     when its nowcast would have been made.
 
+    Forecast → Nowcasting has the three places a nowcast starts from, opening the same
+    dialogs: Prepare as-of data… (Data as known on a day…), Estimate a nowcast… (the
+    dynamic factor model) and Update and evaluate (tracking with the news, backtests,
+    combinations). Estimate → Mixed frequency has every nowcasting dialog.
+
     That is "Mask unpublished observations": the data as they are now, each value not
     yet released on the day removed, so later revisions of the rest stay in. "Use
     historical vintage" (File → Load from connector…, Vintage; read_vintages) gives the
@@ -2799,9 +2804,9 @@ add_topic("derived-series", "Derived series", """
       observation's number within each entity; normrnd(mu, sigma, seed=s) and unifrnd(a, b, seed=s) draw one number
       a row, seeded so the draws are the same each time and when the project is replayed.
 
-    These work on data (Generate series, data.eval, regressors
+    These work on data (Calculate series, data.eval, regressors
     written in an equation), not in models; random draws are values, so make them
-    with Generate series rather than as a derived series.
+    with Calculate series rather than as a derived series.
     """, (), ("trend-cycle-filters", "distributions-and-moments"))
 add_topic("distributions-and-moments", "Distribution functions and moments", """
     Formulas (derived series, equations, measurement maps and model text) can use
@@ -2884,8 +2889,8 @@ add_topic("selections-and-loops", "Selections and loops", """
     as for any list, f-strings replace %s substitution, and ordinary variables replace !i
     scalars. Everything run in the Immediate or Code window is recorded, loops included.
     """, (), ("derived-series",))
-add_topic("generate-for-each", "Generate series for each", """
-    Data > Generate series makes one series from a formula; fill in For each and it
+add_topic("generate-for-each", "Calculate series for each", """
+    Data > Calculate series (fixed values) makes one series from a formula; fill in For each and it
     makes one for each of several series. For each takes names (gdp cons inv),
     wildcards (*_sa, ip_*: * any run of characters, ? one character) or both; in a
     dataset's window, pick series in the series list and press Generate for each.
@@ -2908,8 +2913,8 @@ add_topic("generate-for-each", "Generate series for each", """
 add_topic("samples", "Samples", """
     A sample chooses the rows a command uses: a span of periods, entities of a panel
     (country: DEU, FRA), a span per entity, and a condition on the data, in any
-    combination. Name one with Data > Sample > New sample (Sample(...) in code) and make it a
-    dataset's active sample with Data > Sample > Set sample (data.with_sample(...)), the
+    combination. Name one with Data > Sample > Create named sample (Sample(...) in code) and make it a
+    dataset's active sample with Data > Sample > Set active sample (data.with_sample(...)), the
     equivalent of EViews' smpl: estimation, tests, tables and graphs on that dataset
     then use it unless they are given another span. It belongs to the dataset, and the
     line that sets it is recorded, so scripts and projects replay it. A sample only
@@ -2919,7 +2924,7 @@ add_topic("samples", "Samples", """
     code, samples combine with & (and), | (or) and ~ (not).
 
     To assign a series only within a sample, as EViews' smpl followed by y = ... does,
-    give the sample under Within in Data > Generate series (with_series(y="...",
+    give the sample under Within in Data > Calculate series (fixed values) (with_series(y="...",
     within=Sample(...)) in code): the sample's rows are assigned and the others keep
     their values, missing in a new series. A formula that uses the series it assigns,
     such as y[-1]*1.02, is then computed one period at a time, each period seeing the
