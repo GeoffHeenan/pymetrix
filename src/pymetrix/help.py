@@ -2003,7 +2003,7 @@ add_topic("chart-look", "How charts look", """
     "break" (the default) leaves a gap, so no observation is implied; "connect" draws a
     straight line across, for drawing only. New charts take the session's default,
     set_figure_defaults(gaps="connect") (figure_defaults() reads it; reset=True restores
-    "break") or Edit → Preferences… → Charts, which the app keeps
+    "break") or Edit → Preferences… (its Charts section), which the app keeps
     for the next start and records in the session's script, so the script draws the same
     charts elsewhere; a chart keeps the value it was made with. A forecast's interval
     starts at the first forecast period either way; its central path joins the last actual
