@@ -21,6 +21,25 @@
   `ragged_edge` (Ragged edge…) also takes `calendar=`. A day worked out from a lag is labelled an estimate in a new
   "release date from" column; a series made from others (`gip = 1200*dlog(ip)`) is dated with its sources rather than
   at its period's end. `tests/test_qa_nowcast_dates.py` checks both on the review's fixtures.
+- **A delayed intermediate series no longer leaks into a snapshot.** With `a = 2*x`, `b = a + 1` (both `derive`) and
+  a 17-day release lag on `a`, `as_of("2025-03-15")` blanked February's `a` but showed February's `b = 23`: the
+  recomputation masked `a` only after `b` had been computed from the unmasked value. Derived series are now
+  recomputed in dependency order and each is masked by its own release date before the series made from it are
+  computed, so February's `b` is missing too. Changes results: a snapshot (and every nowcast, backtest and tracking
+  run on one) no longer holds values of a series built on an input that was not yet out. Each series' release day
+  is resolved the same way everywhere (`pymetrix.release_calendar.release_days`): a series made from others is out
+  on the latest day of its sources; a `derive` series' own lag or calendar date counts only where it is later than
+  its sources'. One exception, documented in `as_of` and the Nowcast GDP page: a series with fixed values
+  (`with_series`) that has its own lag or calendar date is taken as released separately (an aggregate published
+  before its components) and keeps its own, earlier day. A `with_series` series without one was dated at its
+  period's end by `as_of` without a calendar; it now waits for its sources, as it already did with a calendar.
+- **A sparse release calendar no longer aborts a snapshot with derived data.** A calendar giving only February's
+  date for `x`, with a derived `a = 2*x`, raised pandas' "Encountered all NA values" in `as_of` (`idxmax` over the
+  months the calendar does not list). Sources' fallback dates (period end plus lag) are now resolved before a
+  derived series' day is taken as the latest of them, and the latest is picked without `idxmax`: `a` is dated with
+  `x`'s calendar date in February and its fallback elsewhere, and a mix of calendar and fallback dates takes the
+  later of the two. `ReleaseCalendar.for_data` takes `lags=` and dates chains of derived series (`b` from `a` from
+  `x`). `tests/test_qa_snapshot_derived.py` checks both findings on the review's fixtures.
 
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 

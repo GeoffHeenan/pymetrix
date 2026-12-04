@@ -205,6 +205,12 @@ track.by_group()                                  # consumption +1.89, investmen
 - **Fixed lags misdate releases.** Offices publish on set weekdays and move around holidays: give the actual dates
   as a `ReleaseCalendar` (`calendar=` in `as_of`, the backtest and tracking), which also groups series published
   together so news adds up by release.
+- **A series made from others is out when the last of them is.** `as_of` dates a derived series (`gip =
+  1200*dlog(ip)`, or `b = a + 1` built on another derived `a`) by the latest release day of its sources, and masks
+  each before the series built on it are computed, so a delayed intermediate never shows through. A `derive` series'
+  own lag or calendar date counts only where it is later. The exception is a series released separately before its
+  components (a GDP total out before its breakdown): keep it as data or a `with_series` series and give it its own
+  lag or calendar dates; it is then shown from its own, earlier day.
 - **The pandemic months dominate the estimates.** Mask them (`mask=`, or Masked periods under Advanced settings in
   the dialog) or set outliers to missing (`outliers=10`, ten interquartile ranges from the median).
 - **The sample starts when every monthly series has data.** A series with a short history cuts everyone's. Tick Keep

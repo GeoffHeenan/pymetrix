@@ -14,8 +14,9 @@ Situation: payrolls, the unemployment rate and hours). A calendar holds the actu
 published together; news can then be added up by release.
 
 Series or periods the calendar does not list fall back to the fixed lag, so a calendar can cover just the series and
-periods whose dates matter. A series made from others (``with_series``: ``gemp = 1200*dlog(emp)``) that the calendar
-does not list takes, for each period, the latest date of the series its formula names, and their release.
+periods whose dates matter. A series made from others (``with_series`` or ``derive``: ``gemp = 1200*dlog(emp)``) that
+the calendar does not list takes, for each period, the latest date of the series it is made from (calendar dates and
+lag fallbacks alike), and their release; ``release_days`` gives every series' days as ``as_of`` masks by them.
 """
 
 from __future__ import annotations
@@ -78,6 +79,7 @@ class ReleaseCalendar:
         object.__setattr__(self, "releases", {str(k): tuple(str(s) for s in v) for k, v in dict(self.releases).items()})
         object.__setattr__(self, "_lookup", {(s, p): d for s, p, d in zip(frame["series"], frame["period"], frame["date"])})
         object.__setattr__(self, "_release_of", dict(zip(frame["series"], frame["release"])))
+        object.__setattr__(self, "_lookup_series", set(frame["series"]))
 
     # -- building ------------------------------------------------------------------------------------------------
 
@@ -185,25 +187,25 @@ class ReleaseCalendar:
             dates = dates.where(dates.notna(), _published(pd.PeriodIndex(index), int(fallback)))
         return dates
 
-    def for_data(self, data: Dataset) -> ReleaseCalendar:
-        """The calendar with rows for ``data``'s series made from others (``with_series``) that it does not list: each
-        period published on the latest day of the series its formula names, in their release (the last one's)."""
+    def for_data(self, data: Dataset, lags: Mapping[str, int] | None = None) -> ReleaseCalendar:
+        """The calendar with rows for ``data``'s series made from others (``with_series`` or ``derive``) that it does
+        not list: each period published on the latest day of the series it is made from, in that series' release.
+        Those series' dates are first resolved as ``as_of`` resolves them: the calendar's date, else the period's end
+        plus the publication lag (``lags``, else ``Variable.release_lag``), else, for a series itself made from others,
+        the latest of theirs. A row is added only for the periods where that day comes from the calendar; the other
+        periods keep the lag rule (``release_days`` gives every period's day)."""
+        if not isinstance(data.frame.index, pd.PeriodIndex):
+            return self
         known = set(self.series)
-        index = pd.PeriodIndex(data.frame.index) if isinstance(data.frame.index, pd.PeriodIndex) else None
+        days = release_days(data, lags, self)
         rows = []
-        for name in data.names:
+        for name, (dates, explicit, release) in days.items():
             var = data.variables.get(name)
-            if name in known or index is None or var is None or not var.derived_from:
+            if name in known or var is None or not _sources(data, name):
                 continue
-            sources = [w for w in dict.fromkeys(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", var.derived_from)) if w in known and w != name]
-            if not sources:
-                continue
-            dates = pd.DataFrame({s: self.published(s, index) for s in sources}, index=index)
-            latest = dates.max(axis=1, skipna=False)
-            last = dates.idxmax(axis=1).where(latest.notna())
-            for p, when, src in zip(index, latest, last):
-                if pd.notna(when):
-                    rows.append((name, str(p), when, self.release_of(str(src))))
+            for p, when, listed, rel in zip(data.frame.index, dates, explicit, release):
+                if listed:
+                    rows.append((name, str(p), when, rel))
         if not rows:
             return self
         return ReleaseCalendar(pd.concat([self.table, pd.DataFrame(rows, columns=list(COLUMNS))], ignore_index=True), self.releases,
@@ -277,6 +279,93 @@ class ReleaseCalendar:
 
     def __reduce__(self) -> Any:  # the lookups are rebuilt from the table
         return (ReleaseCalendar, (self.table, dict(self.releases), self.source))
+
+
+def _sources(data: Dataset, name: str) -> list[str]:
+    """The series of ``data`` that ``name`` is made from: a derived series' recipe inputs, or the series named in the
+    formula of one made by ``with_series`` (``Variable.derived_from``); none for a series of data."""
+    var = data.variables.get(name)
+    if var is None:
+        return []
+    names = set(data.names)
+    if var.recipe is not None:
+        used = sorted(var.recipe.inputs(data))
+    elif var.derived_from:
+        used = list(dict.fromkeys(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", var.derived_from)))
+    else:
+        return []
+    return [w for w in used if w in names and w != name]
+
+
+def _own_lag(data: Dataset, name: str, lags: Mapping[str, int] | None) -> int | None:
+    given = (lags or {}).get(name)
+    if given is not None:
+        return int(given)
+    var = data.variables.get(name)
+    return int(var.release_lag) if var is not None and var.release_lag is not None else None
+
+
+def release_days(data: Dataset, lags: Mapping[str, int] | None = None,
+                 calendar: ReleaseCalendar | None = None) -> dict[str, tuple[pd.DatetimeIndex, np.ndarray, list[str]]]:
+    """The day each period of each series of ``data`` (a time series) is published, the rule ``as_of`` masks by:
+    {series: (days, whether each day comes from ``calendar``, the release of each)}.
+
+    A series of data: ``calendar``'s date, else the period's end plus its publication lag (``lags``, else
+    ``Variable.release_lag``, else none). A series made from others takes, in each period, the latest day of the
+    series it is made from (their own days resolved first, in dependency order), so it is never known before them:
+
+    - one kept up to date (``derive``: a recipe, recomputed by ``as_of`` from the known inputs) can only be later than
+      its inputs: its own calendar date or lag counts only where it is later than theirs;
+    - one with fixed values (``with_series``) that has its own calendar date or lag is taken as released separately
+      (an aggregate published before its components): its own day, even if earlier; without one, its inputs' day.
+    """
+    from .nowcast import _published, _time_index
+
+    index = _time_index(data)
+    end = _published(index, 0).as_unit("ns")
+    out: dict[str, tuple[pd.DatetimeIndex, np.ndarray, list[str]]] = {}
+    visiting: set[str] = set()
+
+    def resolve(name: str) -> None:
+        if name in out or name in visiting:
+            return
+        visiting.add(name)
+        sources = _sources(data, name)
+        for s in sources:
+            resolve(s)
+        sources = [s for s in sources if s in out]  # a circular reference counts as none
+        visiting.discard(name)
+        n = len(index)
+        lag = _own_lag(data, name, lags)
+        listed = calendar.published(name, index) if calendar is not None and name in calendar._lookup_series else pd.DatetimeIndex([pd.NaT] * n)  # type: ignore[attr-defined]
+        listed = listed.as_unit("ns")
+        explicit = np.asarray(listed.notna())
+        own = listed.where(explicit, end + pd.Timedelta(days=lag)) if lag is not None else listed
+        own_known = np.asarray(own.notna())
+        release = [calendar.release_of(name) if calendar is not None else name] * n
+        if not sources:
+            days = own.where(own_known, end)
+            out[name] = (pd.DatetimeIndex(days), explicit, release)
+            return
+        stack = np.stack([out[s][0].as_unit("ns").asi8 for s in sources])  # resolved: no missing days
+        pick = stack.argmax(axis=0)
+        cols = np.arange(n)
+        inputs = pd.DatetimeIndex(stack[pick, cols].astype("datetime64[ns]"))
+        in_explicit = np.array([out[sources[k]][1][i] for i, k in enumerate(pick)], dtype=bool)
+        in_release = [out[sources[k]][2][i] for i, k in enumerate(pick)]
+        recipe = data.variables[name].recipe is not None
+        own_ns = own.asi8
+        if recipe:
+            use_own = own_known & (own_ns > inputs.asi8)
+        else:
+            use_own = own_known
+        days = pd.DatetimeIndex(np.where(use_own, own_ns, inputs.asi8).astype("datetime64[ns]"))
+        flags = np.where(use_own, explicit, in_explicit)
+        out[name] = (days, flags, [r if u else ir for u, r, ir in zip(use_own, release, in_release)])
+
+    for name in data.names:
+        resolve(name)
+    return out
 
 
 def _delays(rows: pd.DataFrame) -> np.ndarray:
