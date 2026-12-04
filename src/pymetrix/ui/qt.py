@@ -981,17 +981,7 @@ def _code_panel(dialog: Any, root: Any, Qt: Any, command_cls: Any, values: Any, 
     def make_room(on: bool) -> None:
         """Open, the code takes its height from the form's share of the screen, so the dialog still opens within the
         screen (a long form scrolls a little sooner); folded, the form has its share back."""
-        form = getattr(dialog, "form_scroll", None)
-        if form is None:
-            return
-        from .fit import _available
-
-        area = _available(form)
-        taken = (row.sizeHint().height() + max(root.spacing(), 0)) / area.height() if on and area is not None else 0.0
-        form.share = max(FORM_SCREEN_SHARE - taken, 0.3)
-        form.updateGeometry()
-        for layout in (root, *root.findChildren(Qt.QLayout)):  # the dialog's size hints read the new share at once
-            layout.invalidate()
+        _room_below_form(dialog, root, Qt, "code", row.sizeHint().height() + max(root.spacing(), 0) if on else 0)
 
     def show(on: bool) -> None:
         toggle.setArrowType(QtNS.ArrowType.DownArrow if on else QtNS.ArrowType.RightArrow)
@@ -1483,6 +1473,25 @@ def _live_expression(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, s
     update()
 
 
+def _room_below_form(dialog: Any, root: Any, Qt: Any, part: str, height: int) -> None:
+    """``part`` (the code, a preview table) takes ``height`` pixels below the form: the form's share of the screen is
+    what the parts shown leave, so the dialog still opens within the screen (a long form scrolls a little sooner)."""
+    form = getattr(dialog, "form_scroll", None)
+    if form is None:
+        return
+    from .fit import _available
+
+    taken = getattr(dialog, "room_below_form", {})
+    taken[part] = height
+    dialog.room_below_form = taken
+    area = _available(form)
+    share = sum(taken.values()) / area.height() if area is not None and area.height() else 0.0
+    form.share = max(FORM_SCREEN_SHARE - share, 0.3)
+    form.updateGeometry()
+    for layout in (root, *root.findChildren(Qt.QLayout)):  # the dialog's size hints read the new share at once
+        layout.invalidate()
+
+
 def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, session: Any, command_cls: Any, ok: Any,
                   values: Any) -> None:
     """Under a dialog whose command previews what it will make (``preview_rows``: Calculate series with For each): a
@@ -1496,7 +1505,6 @@ def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, sess
     note = Qt.QLabel()
     note.setWordWrap(True)
     table = Qt.QTableWidget(0, 0)
-    table.setMaximumHeight(220)
     table.setEditTriggers(Qt.QAbstractItemView.EditTrigger.NoEditTriggers)
     table.verticalHeader().setVisible(False)
     root.insertWidget(root.count() - 1, note)
@@ -1514,6 +1522,7 @@ def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, sess
         if not shown:
             ok.setEnabled(True)
             ok.setToolTip("")
+            _room_below_form(dialog, root, Qt, "preview", 0)
             return
         table.setColumnCount(len(found["headings"]))
         table.setHorizontalHeaderLabels(found["headings"])
@@ -1525,10 +1534,16 @@ def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, sess
                     item.setForeground(colours[mark])
                 table.setItem(r, c, item)
         table.resizeColumnsToContents()
+        # as tall as its rows (up to 220 pixels, then it scrolls): two rows do not hold a dialog a table's height taller
+        rows_height = sum(table.rowHeight(r) for r in range(table.rowCount()))
+        table.setFixedHeight(min(220, table.horizontalHeader().sizeHint().height() + rows_height + 2 * table.frameWidth() + 2))
         note.setText(("Preview: " if found["ok"] else "") + found["summary"])
         note.setStyleSheet("" if found["ok"] else theme.css("error"))
         ok.setEnabled(found["ok"])
         ok.setToolTip("" if found["ok"] else found["summary"])
+        spacing = max(root.spacing(), 0)
+        _room_below_form(dialog, root, Qt, "preview", note.sizeHint().height() + spacing
+                         + (table.height() + spacing if table.isVisibleTo(dialog) else 0))
 
     timer = QTimer(dialog)
     timer.setSingleShot(True)
