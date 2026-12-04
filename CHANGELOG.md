@@ -39,6 +39,15 @@
 - **The nowcast backtest's AR benchmark pairs dated lags.** The AR(1) benchmark took the known values in order, so a
   quarter missing (blank, or absent) made the quarters on either side of it a pair: 5.3851 against 0.7465 fitted on
   adjacent quarters. It now puts the history on the calendar and estimates on the pairs of adjacent quarters only.
+- **Growth at risk and other period-on-period operations count calendar periods.** `growth_at_risk` averaged growth
+  over the next h rows, so with a quarter absent from the data the four-quarter average of 1999Q1 to 1999Q4 ran to
+  2000Q2 (with the quarter present but blank, those averages were missing): a blank and an absent quarter gave 111
+  and 115 observations and different coefficients. The series is now put on its full calendar first, so an average
+  that spans a missing period is missing either way. The same row-for-period error is fixed in the FRED-MD
+  transformation codes (`tcode_transform`, `apply_tcodes`), `VintageTable.transform`, chart transformations
+  (change, growth, year-on-year), the lags of `nonparametric_autoregression`, MIDAS's autoregressive lags, the
+  target's lags in targeted-predictor selection, and vertical realignment (`realign`), which now moves a series on
+  by calendar periods.
 - **Contributions to growth across a calendar gap.** `contributions_to_growth` with the chained Fisher or Laspeyres
   method took the period before as the row before, so with a quarter missing from the data a change was measured
   from the wrong period (a year-on-year 56.25% where the change from a year before was 25%). A period missing, or

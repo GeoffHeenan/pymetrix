@@ -2998,16 +2998,18 @@ def _transform(s: pd.Series, how: str) -> pd.Series:
     """``s`` transformed (``TRANSFORMS``); ``index`` is applied later, to the periods shown."""
     if how in ("none", "index"):
         return s
+    from ._calendar import on_calendar
+
     if how == "change":
-        return s.diff()
+        return on_calendar(s, lambda x: x.diff())  # on the calendar: an absent period is a gap, as a blank one is
     if how == "growth":
-        return 100 * s.pct_change(fill_method=None)
+        return 100 * on_calendar(s, lambda x: x.pct_change(fill_method=None))
     if how == "yoy":
         from .filters import periods_per_year
 
         if not isinstance(s.index, pd.PeriodIndex):
             raise SpecificationError("year-on-year changes need dated (time-series) data")
-        return 100 * s.pct_change(periods_per_year(s.index.freqstr), fill_method=None)
+        return 100 * on_calendar(s, lambda x: x.pct_change(periods_per_year(s.index.freqstr), fill_method=None))
     with np.errstate(divide="ignore", invalid="ignore"):
         return pd.Series(np.log(s.where(s > 0).to_numpy(float)), index=s.index, name=s.name)
 

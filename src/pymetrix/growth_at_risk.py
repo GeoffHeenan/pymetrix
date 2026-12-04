@@ -224,8 +224,11 @@ def growth_at_risk(data: Dataset, growth: str, regressors: Sequence[str], horizo
     y = data.eval(growth)
     X = pd.DataFrame({f"x{i}": data.eval(p) for i, p in enumerate(regressors)})
     fits, predicted, skew = {}, {}, {}
+    periods = pd.PeriodIndex(y.index)  # the future average counts calendar periods: on the full calendar, a period
+    calendar = pd.period_range(periods.min(), periods.max(), freq=periods.freq, name=periods.name)  # absent is a gap,
+    y_cal = y.reindex(calendar)  # as a blank one is, and an average spanning it is missing
     for h in horizons:
-        future = sum(y.shift(-k) for k in range(1, h + 1)) / h
+        future = (sum(y_cal.shift(-k) for k in range(1, h + 1)) / h).reindex(y.index)
         frame = pd.concat([future.rename("future"), X], axis=1)
         work = _D.from_frame(frame.dropna())
         eq = Equation(f"future ~ {' + '.join(X.columns)}")

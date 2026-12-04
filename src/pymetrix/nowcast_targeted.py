@@ -134,7 +134,9 @@ def _quarterly(low: Dataset, high: Dataset, variable: str, candidates: Sequence[
     quarter = pd.PeriodIndex(m.index).asfreq(freq)
     means = m.groupby(quarter).mean().where(m.groupby(quarter).count() == 3)  # complete quarters only
     y = active_frame(low, [variable])[variable].astype(float)
-    parts = {variable: y, **{f"{variable}[-{k}]": y.shift(k) for k in range(1, lags + 1)}}
+    from ._calendar import dated_lag
+
+    parts = {variable: y, **{f"{variable}[-{k}]": dated_lag(y, k) for k in range(1, lags + 1)}}
     frame = pd.concat([pd.DataFrame(parts), means], axis=1).dropna()
     if len(frame) < lags + 5:
         raise SpecificationError(f"too few complete quarters ({len(frame)}) to choose predictors")

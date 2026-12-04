@@ -158,13 +158,15 @@ class VintageTable:
         ``"d"`` (difference), or ``"400*dlog"``-style with a factor in front; ``scale`` multiplies the result."""
         factor, _, kind = how.replace(" ", "").rpartition("*")
         factor_value = float(factor) if factor else 1.0
+        from ._calendar import on_calendar
+
         v = self.values
         if kind == "dlog":
-            out = np.log(v).diff()
+            out = on_calendar(np.log(v), lambda f: f.diff())  # on the calendar: a reference period absent is a gap
         elif kind == "pch":
-            out = 100 * v.pct_change(fill_method=None)
+            out = 100 * on_calendar(v, lambda f: f.pct_change(fill_method=None))
         elif kind == "d":
-            out = v.diff()
+            out = on_calendar(v, lambda f: f.diff())
         else:
             raise SpecificationError(f"transform is dlog, pch or d (with a factor, e.g. 400*dlog), not {how!r}")
         out = out * factor_value * (scale if scale is not None else 1.0)

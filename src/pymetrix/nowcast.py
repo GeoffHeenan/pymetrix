@@ -391,7 +391,7 @@ def realign(data: Dataset) -> Dataset:
     latest = max(e for e in ends.values() if e is not None)
     for name, end in ends.items():
         if end is not None and end < latest:
-            frame[name] = frame[name].shift((latest - end).n)
+            frame[name] = frame[name].reindex(frame.index - (latest - end).n).to_numpy()  # moved on by calendar periods
     from .data import Dataset
 
     return Dataset(frame, data.axes, data.variables, None, data.meta)

@@ -353,3 +353,90 @@ def test_ar_benchmark_unchanged_without_gaps(mixed):
     known = low.as_of(result.nowcasts["date"].iloc[0], lags={"g": 30}).frame["g"].dropna().to_numpy()
     c, phi = np.linalg.lstsq(np.column_stack([np.ones(len(known) - 1), known[:-1]]), known[1:], rcond=None)[0]
     assert result.nowcasts["benchmark"].iloc[0] == pytest.approx(c + phi * known[-1])
+
+
+# -- 6. growth at risk and other period-on-period operations count calendar periods --------------------------------------
+
+
+@pytest.fixture(scope="module")
+def quarterly_gap():
+    rng = np.random.default_rng(3)
+    idx = pd.period_range("1990Q1", periods=120, freq="Q", name="time")
+    frame = pd.DataFrame({"g": rng.normal(2, 1, 120), "f": rng.normal(size=120),
+                          "level": 100 + np.cumsum(rng.normal(1, 1, 120))}, index=idx)
+    gap = pd.Period("2000Q1", "Q")
+    blank = frame.where(pd.Series(frame.index != gap, index=frame.index), axis=0)
+    return frame, blank, frame.drop(index=gap), gap
+
+
+def test_growth_at_risk_future_average_is_missing_across_an_absent_quarter(quarterly_gap):
+    from pymetrix.growth_at_risk import growth_at_risk
+
+    _, blank, omitted, gap = quarterly_gap
+    a, b = [growth_at_risk(Dataset.from_frame(f), "g", ["f"], horizons=(4,)) for f in (blank, omitted)]
+    for q in (0.05, 0.5, 0.95):
+        pd.testing.assert_index_equal(a.fits[(4, q)].resid.index, b.fits[(4, q)].resid.index)
+        np.testing.assert_allclose(a.fits[(4, q)].params.values, b.fits[(4, q)].params.values)
+    used = b.fits[(4, 0.5)].resid.index
+    assert all(p not in used for p in pd.period_range(gap - 4, gap, freq="Q"))  # their four-quarter averages need it
+    assert gap - 5 in used and gap + 1 in used
+
+
+def test_fred_md_codes_difference_on_the_calendar(quarterly_gap):
+    from pymetrix.tcodes import tcode_transform
+
+    _, blank, omitted, gap = quarterly_gap
+    for code in (2, 5, 7):
+        a = tcode_transform(blank["level"], code)
+        b = tcode_transform(omitted["level"], code)
+        pd.testing.assert_series_equal(a.drop(index=gap), b)
+        assert np.isnan(b.loc[gap + 1])
+
+
+def test_vintage_transforms_difference_on_the_calendar(quarterly_gap):
+    from pymetrix.vintages import VintageTable
+
+    _, blank, omitted, gap = quarterly_gap
+    a = VintageTable("level", pd.DataFrame({"2025-01-01": blank["level"]})).transform("400*dlog").values
+    b = VintageTable("level", pd.DataFrame({"2025-01-01": omitted["level"]})).transform("400*dlog").values
+    pd.testing.assert_frame_equal(a.drop(index=gap), b)
+    assert np.isnan(b.loc[gap + 1].iloc[0])
+
+
+def test_chart_changes_are_on_the_calendar(quarterly_gap):
+    from pymetrix.figures import _transform
+
+    _, blank, omitted, gap = quarterly_gap
+    for how in ("change", "growth", "yoy"):
+        pd.testing.assert_series_equal(_transform(blank["level"], how).drop(index=gap), _transform(omitted["level"], how))
+
+
+def test_nonparametric_autoregression_uses_dated_lags(quarterly_gap):
+    from pymetrix.nonparametric import nonparametric_autoregression
+
+    _, blank, omitted, _ = quarterly_gap
+    a, b = [nonparametric_autoregression(Dataset.from_frame(f), "g", bandwidth=0.5) for f in (blank, omitted)]
+    pd.testing.assert_series_equal(a.fitted, b.fitted)
+
+
+def test_midas_autoregressive_lags_are_dated(mixed):
+    from pymetrix.midas import MIDAS
+
+    low, high = mixed
+    gap = pd.Period("2020Q2", "Q")
+    blank = Dataset.from_frame(low.frame.assign(g=low.frame.g.where(low.frame.index != gap)))
+    omitted = Dataset.from_frame(low.frame.drop(index=gap))
+    a, b = [MIDAS("g ~ x", lags=3, weights="unrestricted", ar=1).fit(d, high) for d in (blank, omitted)]
+    pd.testing.assert_index_equal(a.resid.index, b.resid.index)
+    assert gap + 1 not in a.resid.index
+    np.testing.assert_allclose(a.params.values, b.params.values)
+
+
+def test_realignment_moves_by_calendar_periods():
+    from pymetrix.nowcast import realign
+
+    idx = pd.period_range("2024-01", "2024-08", freq="M", name="time")
+    frame = pd.DataFrame({"a": np.arange(8.0), "b": [0.0, 1, 2, 3, 4, 5, 6, np.nan]}, index=idx)
+    out = realign(Dataset.from_frame(frame.drop(index=idx[3]))).frame  # April absent; b one month behind
+    assert np.isnan(out.loc[idx[4], "b"])  # May takes April's value, which there is none of
+    assert out.loc[idx[5], "b"] == 4.0 and out.loc[idx[7], "b"] == 6.0
