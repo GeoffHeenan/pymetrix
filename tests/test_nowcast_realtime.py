@@ -300,8 +300,12 @@ def test_a_real_time_backtest_scored_against_a_chosen_release():
     plain = nowcast_backtest(_zero, q, m, "gy", **run)
     for quarter in ("2023Q1", "2023Q2", "2023Q3", "2023Q4"):
         assert np.allclose(plain.nowcasts[plain.nowcasts["quarter"] == pd.Period(quarter)]["actual"], latest[quarter])
-    assert "outturn" not in plain.provenance.spec
-    assert nowcast_backtest(_zero, q, m, "gy", outturn="first", **run).provenance.spec["outturn"] == "first release of gy, from its vintages"
+    assert plain.provenance.spec["outturn"] == "the latest data (gy in the quarterly data)"  # recorded and said, as a release is
+    assert "Scored against: the latest data (gy in the quarterly data)" in plain.summary().notes
+    first_release = nowcast_backtest(_zero, q, m, "gy", outturn="first", **run)
+    assert first_release.provenance.spec["outturn"] == "first release of gy, from its vintages"
+    for table in (first_release.summary(), first_release.accuracy()):
+        assert "Scored against: first release of gy, from its vintages" in table.notes
     with pytest.raises(PyMetrixError, match="outturn is"):
         nowcast_backtest(_zero, q, m, "gy", outturn="final", **run)
     with pytest.raises(PyMetrixError, match="needs the vintages of gy"):

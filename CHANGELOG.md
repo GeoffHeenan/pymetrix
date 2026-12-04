@@ -587,6 +587,12 @@
   as the call it makes, `vintages.as_of(datetime.datetime(2024, 11, 15, 0, 0))`, but the session's script (and File >
   Export > Script) did not import `datetime`, so it stopped there with a NameError. The script now imports `datetime`
   when a step uses it. From the release gates.
+- **A nowcast backtest says what it was scored against.** Scored against each quarter's first release, a later release
+  or the latest data, a real-time nowcast backtest gave the same summary, accuracy table and report: only a first or
+  later release was recorded (`provenance.spec["outturn"]`), and nothing said it. The latest data are now recorded too
+  ("the latest data (gdp in the quarterly data)"), and the summary and accuracy tables, so the report, say "Scored
+  against: ...". Comparing or combining backtests scored against different outturns was and is refused. From the
+  release gates.
 - **Trend-cycle filters refuse an omitted period, as they refuse a blank one.** HP, Baxter-King,
   Christiano-Fitzgerald, Hamilton and the moving average refused a quarter left blank inside the sample but accepted
   the same quarter when its row was absent, filtering 2003Q2 and 2003Q4 as if adjacent. The periods are now checked on
