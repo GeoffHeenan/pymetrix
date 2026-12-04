@@ -211,3 +211,26 @@ def test_a_touched_but_unchanged_source_gives_no_notice(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         load_project(project)
+
+
+def test_reopening_with_a_changed_vintage_file_says_the_saved_copy_is_used(tmp_path):
+    """An Import vintages step replays from the project's copy of the file, as a load does from its copy of the data;
+    when the file has changed since, it says so (it said nothing), and an unchanged or deleted file gives no notice."""
+    from pymetrix.commands.nowcast_tools import ImportVintages
+
+    file = csv_file(tmp_path, "series,period,released,value\ngdp,2024Q1,2024-05-01,1.0\n", name="vintages.csv")
+    session = Session()
+    session.run(ImportVintages(str(file), name="v", when="2024-06-01", dataset="known"))
+    project = save_project(session, tmp_path / "copy.pymx")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        load_project(project)  # unchanged: no notice
+    file.write_text("series,period,released,value\ngdp,2024Q1,2024-05-01,7.0\n", encoding="utf-8")
+    with pytest.warns(UserWarning, match=r"known, v: Using the saved copy: the source file has changed since import \(vintages.csv\)"):
+        reopened = load_project(project)
+    assert reopened["known"]["gdp"].tolist() == [1.0]
+    assert any("Using the saved copy" in c for step in reopened.history for c in step.cautions)
+    file.unlink()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert load_project(project)["known"]["gdp"].tolist() == [1.0]  # the copy, without the file: no notice

@@ -593,6 +593,11 @@
   ("the latest data (gdp in the quarterly data)"), and the summary and accuracy tables, so the report, say "Scored
   against: ...". Comparing or combining backtests scored against different outturns was and is refused. From the
   release gates.
+- **Reopening a project says when a vintage file has changed.** An Import vintages (or Open result) step replays from
+  the project's copy of the file, as Load data does; when the file on disk had changed since, Load data said "Using
+  the saved copy: the source file has changed since import ..." but these steps said nothing, so a reopened nowcast
+  looked as if it used the new releases. They now warn the same way and the step carries the caution; an unchanged
+  or deleted file gives no notice. From the release gates.
 - **Trend-cycle filters refuse an omitted period, as they refuse a blank one.** HP, Baxter-King,
   Christiano-Fitzgerald, Hamilton and the moving average refused a quarter left blank inside the sample but accepted
   the same quarter when its row was absent, filtering 2003Q2 and 2003Q4 as if adjacent. The periods are now checked on

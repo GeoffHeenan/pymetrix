@@ -645,6 +645,23 @@ def _source_changed(data: Any) -> str:
             f"{vintage.get('modified') or 'earlier'}, now modified {modified}); load it again to use the new data")
 
 
+def _kept_file_changed(session: Session, command: Any) -> str:
+    """A notice when the file a replayed step read from the project's copy (Import vintages, Open result:
+    ``Session.opened``) differs on disk from that copy; "" when it is the same, gone, or not such a step."""
+    file = str(getattr(command, "path", "") or "").strip()
+    kept = session.opened.get(file) if file else None
+    if kept is None:
+        return ""
+    source = Path(file)
+    try:
+        if not source.is_file() or (source.stat().st_size == len(kept) and source.read_bytes() == kept):
+            return ""
+    except OSError:
+        return ""
+    return (f"Using the saved copy: the source file has changed since import ({source.name}); import it again to use "
+            "the new data")
+
+
 def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], commands: list[Any], datasets: dict[str, Any],
                   run_code: bool, cache: dict[str, bytes], mode: str, deferred: set[str], unavailable: set[str], i: int,
                   entry: dict[str, Any]) -> None:
@@ -727,6 +744,10 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
         if isinstance(where, str) and where.strip():
             check_condition(where.strip())
         session.run(command)
+        changed = _kept_file_changed(session, command)
+        if changed and session.history and session.history[-1].command is command:  # it used the copy: say so, as a load does
+            warnings.warn(SourceFileChanged(f"{path.name}: {', '.join(outputs) or type(command).__name__}: {changed}"), stacklevel=4)
+            session.history[-1] = replace(session.history[-1], cautions=(*session.history[-1].cautions, changed))
     except Exception as exc:
         from ..errors import PluginUnavailable
 
