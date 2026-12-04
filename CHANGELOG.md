@@ -141,6 +141,10 @@
 
 ### Fixed
 
+- **Code completion with a read-only cache folder.** Where Jedi's cache folder (`~/.cache/jedi`) could not be
+  written (a locked-down home folder, a sandbox), every completion, signature and Help-on-name request failed, which
+  the Code and Immediate windows showed as no completions at all. The editor now checks the folder once and uses a
+  temporary one for the session when it cannot be written.
 - **A failed save leaves the last good copy.** A project resave that failed part way (writing an embedded dataset,
   say) had already replaced the `.pymx`, which then no longer opened; the archive is now written to a temporary file
   beside it, which replaces the project only when complete. Saved results (`.pymxr`) are written the same way.
