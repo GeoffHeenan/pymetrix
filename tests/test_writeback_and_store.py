@@ -102,3 +102,22 @@ def test_a_changed_condition_needs_overwrite(rnd, tmp_path):
     store.save(conditioned, overwrite=True)
     store.save(conditioned)  # and then the same again
     assert store.load("r").conditions[0]["value"] == 1.0
+
+
+def test_a_round_for_other_periods_needs_overwrite(rnd, tmp_path):
+    """The same values four quarters later are a different round (QA of 0.1.0a24: it was kept, with the old dates)."""
+    from dataclasses import replace
+
+    store = ForecastStore(tmp_path)
+    store.save(rnd)
+    later = rnd.paths.copy()
+    later.index = later.index + 4
+    base = rnd.base.copy()
+    base.index = base.index + 4
+    moved = replace(rnd, paths=later, base=base)
+    with pytest.raises(FileExistsError, match="a different round"):
+        store.save(moved)
+    assert str(store.load("r").paths.index[0]) == "2023Q1"
+    store.save(moved, overwrite=True)
+    assert str(store.load("r").paths.index[0]) == "2024Q1"
+    store.save(store.load("r"))  # and saving what was read is still the same round

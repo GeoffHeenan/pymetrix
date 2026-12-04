@@ -373,13 +373,19 @@ class ForecastStore:
 
     @staticmethod
     def _same(a: ForecastRound, b: ForecastRound) -> bool:
-        """The same round as saved: paths, judgement, conditions, notes and data (the time it was made aside, so a
-        replay is accepted); a revised note or condition is a different round, which needs ``overwrite=True``."""
+        """The same round as saved: its periods, paths before and after judgement, judgement, conditions, notes, source
+        and data (the time it was made aside, so a replay is accepted); a round with other periods, or a revised note or
+        condition, is a different round, which needs ``overwrite=True``."""
         def saved(x: Any) -> Any:  # as the record stores it: JSON, with dates and numbers as text where it has to
             return json.loads(json.dumps(x, default=str))
 
-        return (a.paths.shape == b.paths.shape and list(a.paths.columns) == list(b.paths.columns)
-                and np.allclose(a.paths.to_numpy(float), b.paths.to_numpy(float), equal_nan=True)
+        def same_frame(x: pd.DataFrame | None, y: pd.DataFrame | None) -> bool:
+            if x is None or y is None:
+                return x is None and y is None
+            return (x.shape == y.shape and list(x.columns) == list(y.columns) and list(map(str, x.index)) == list(map(str, y.index))
+                    and np.allclose(x.to_numpy(float), y.to_numpy(float), equal_nan=True))
+
+        return (same_frame(a.paths, b.paths) and same_frame(a.base, b.base) and saved(dict(a.source)) == saved(dict(b.source))
                 and saved(list(a.adjustments)) == saved(list(b.adjustments)) and a.data_end == b.data_end
                 and (a.notes or "") == (b.notes or "") and saved(list(a.conditions)) == saved(list(b.conditions)))
 

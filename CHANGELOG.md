@@ -19,6 +19,11 @@
 
 ### Fixed
 
+- **A forecast store tells a round for other periods apart.** Saving a round under a name already in the store,
+  with the same values but its periods moved on (a year later, say), was taken for the same round: the save
+  succeeded and kept the old dates. The periods, the paths before judgement and the round's source are now compared
+  too, so such a round needs `overwrite=True`; saving the same round again is still accepted.
+
 - **A forecast round added to a report keeps the reasons for its judgement.** Add result to report, and
   `Report.add(round)` without `sections`, gave a round's paths and graph only: an HTML export mentioned two
   adjustments but not the reason shown in its Judgement tab ("port strike"). A round now adds its paths and graph
