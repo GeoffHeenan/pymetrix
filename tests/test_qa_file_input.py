@@ -22,7 +22,7 @@ from pymetrix.io.registry import sniff
 
 def csv_file(tmp_path, text, name="input.csv"):
     file = tmp_path / name
-    file.write_text(text, encoding="utf-8")
+    file.write_bytes(text.encode("utf-8"))  # as written: no \r\n for \n on Windows
     return file
 
 

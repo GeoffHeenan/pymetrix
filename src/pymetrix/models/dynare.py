@@ -448,7 +448,8 @@ class DynareModel:
         frame = pd.DataFrame({v: np.full(len(index), float(values.get(v, 0.0))) for v in (*self.endogenous, *self.exogenous)},
                              index=index)
         frame.index.name = "time"
-        return self.model.solve(Dataset.from_frame(frame), (str(first), str(first + (n - 1))), scenario=self.scenario(start),
+        return self.model.solve(Dataset.from_frame(frame), (first, first + (n - 1)), scenario=self.scenario(start),  # Periods: their text
+                                # ("1Q1" for year 1) is not read back by older pandas
                                 solver=PerfectForesight(terminal="data"))
 
     def __repr__(self) -> str:

@@ -81,7 +81,7 @@ band.to_frame()                                   # 90% interval 3.84 to 13.13
 ```python
 apr = monthly.as_of("2025-04-15")                 # two more months of figures
 april = dfm.update(data, apr)                     # the same parameters, the new data
-news = april.news(dfm, "gy")                      # 8.48 before, 4.68 after
+news = april.news(dfm, "gy")                      # 8.48 before, about 4.7 after
 news.by_series                                    # gr -1.77, gip -1.36, pmi -0.73, gemp +0.05
 april.nowcast_density("gy")                       # standard error 2.41, interval 0.70 to 8.65
 ```
@@ -207,7 +207,7 @@ change it); check that convention against your own use before reading a nowcast 
 - The blocks: in the loadings, pmi has no Real loading and the hard data no Soft one. Fitted with statsmodels'
   `DynamicFactorMQ` directly, with `factors=blocks` and the data from February 2000 (the first month every
   indicator has data), by EM and then its own `fit(method="lbfgs")` from EM's estimates, the parameters are the same.
-- The news adds up: the nowcast falls by 3.81, from 8.48 to 4.68 (rounded), the sum of the impacts (gr -1.77, gip -1.36, pmi -0.73, gemp +0.05) and
+- The news adds up: the nowcast falls by 3.81, from 8.48 to about 4.7, the sum of the impacts (gr -1.77, gip -1.36, pmi -0.73, gemp +0.05) and
   of revised data (none here). Weaker retail sales and industrial production in February and March account for most
   of it.
 - The band narrows as the quarter's data come in: a standard error of 2.41 in April against 2.82 in February.

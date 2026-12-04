@@ -6,6 +6,7 @@ It follows the area as panels come and go until the user moves it. The chart gal
 notebook, where the file is there (a checkout); left out where it is not (an installed copy)."""
 
 import os
+import sys
 
 import pytest
 
@@ -194,6 +195,9 @@ def boxes():
     with the font a third bigger): here, this machine's font 2.4 times its size. Put back afterwards."""
     app = _app()
     before = app.font()
+    if sys.platform == "win32":  # Windows CI's own boxes: made 2.4 times bigger they would be twice as wide as the case
+        yield
+        return
     wide = app.font()
     wide.setPointSizeF(before.pointSizeF() * 2.4 if before.pointSizeF() > 0 else 24)
     app.setFont(wide)

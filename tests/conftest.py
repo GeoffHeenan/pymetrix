@@ -385,6 +385,19 @@ def _consoles_shut_down_here():
 
 
 @pytest.fixture(autouse=True)
+def _working_folder_kept():
+    """Every test ends in the folder it started in. A generated script moves to its own folder (to read the inputs
+    kept beside it): run in-process by a test, it would leave the worker there, and a later test's relative paths
+    (examples/sample_macro.parquet) would not be found."""
+    import os
+
+    here = os.getcwd()
+    yield
+    if os.getcwd() != here:
+        os.chdir(here)
+
+
+@pytest.fixture(autouse=True)
 def _code_notation():
     """Every test starts and ends in code notation, whatever a desktop setting or another test chose."""
     from pymetrix.notation import set_notation
