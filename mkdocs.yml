@@ -131,6 +131,7 @@ nav:
       - Overview: overview.md
       - Why PyMetrix: why.md
       - How PyMetrix works: how-it-works.md
+      - Design principles: principles.md
       - Install: install.md
       - Modelling quickstart: modelling-quickstart.md
       - Case studies: case-studies.md
