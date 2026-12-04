@@ -227,12 +227,13 @@ def _row_runs(data: Any, used: pd.Index) -> Any:
 
 
 def effective_sample(data: Any, used: Any, *, span: Any = None, where: str | None = None, variables: Any = (),
-                     presample: Any = ()) -> dict[str, Any]:
+                     presample: Any = (), zero_weight: Any = ()) -> dict[str, Any]:
     """The provenance fields that describe the rows a result used: ``sample`` (first and last period), ``nobs``,
     ``dropped`` (rows of the requested sample not used), ``rows`` (runs of consecutive periods), ``presample`` and
     ``dropped_rows`` with a reason for each: ``"presample"`` (taken by the library for lags or initial values),
-    ``"missing"`` (a variable of the result is missing there) or ``"lag"`` (its variables are observed, but a lag,
-    lead or difference reaches outside the data)."""
+    ``"missing"`` (a variable of the result is missing there), ``"zero weight"`` (its weight is 0, ``zero_weight``
+    the rows so weighted) or ``"lag"`` (its variables are observed, but a lag, lead or difference reaches outside the
+    data)."""
     used = used if isinstance(used, pd.Index) else pd.Index(used)  # (pd.Index of a MultiIndex flattens it to tuples)
     out: dict[str, Any] = {"nobs": len(used)}
     t = data.time_axis
@@ -251,10 +252,12 @@ def effective_sample(data: Any, used: Any, *, span: Any = None, where: str | Non
     pre = presample if isinstance(presample, pd.Index) else (pd.Index(presample) if len(presample) else pd.Index([]))
     names = [n for n in dict.fromkeys(variables) if n in frame.columns]
     observed = frame.loc[unused, names].notna().all(axis=1) if names and len(unused) else pd.Series(True, index=unused)
+    zeros = set(zero_weight)
     reasons: dict[str, int] = {}
     listed = []
     for row in unused:
-        reason = "presample" if row in pre else ("lag" if bool(observed.get(row, True)) else "missing")
+        reason = ("presample" if row in pre else "missing" if not bool(observed.get(row, True)) else
+                  "zero weight" if row in zeros else "lag")
         reasons[reason] = reasons.get(reason, 0) + 1
         if len(listed) < _LISTED:
             listed.append([_label(row), reason])

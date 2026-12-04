@@ -83,11 +83,16 @@ def ols(
     keep = np.isfinite(raw.y) & np.isfinite(Xall).all(axis=1)
     if raw.w is not None:
         keep &= np.isfinite(raw.w)
+        if np.any(raw.w[keep] < 0):
+            raise SpecificationError(f"weights must be 0 or more: {int(np.sum(raw.w[keep] < 0))} are negative")
     for labels in raw.groups(cov, np.ones(len(keep), dtype=bool)):  # a row with no cluster label is dropped (or refused)
         keep &= ~pd.isna(labels)
     dropped = int(len(keep) - keep.sum())
     if dropped and missing == "raise":
         raise SpecificationError(f"{dropped} observations in the sample have missing values; use missing='drop'")
+    if raw.w is not None:  # a zero weight carries no information: the row is left out (reason "zero weight")
+        keep &= raw.w != 0
+        dropped = int(len(keep) - keep.sum())
     if not keep.any():
         raise SpecificationError("no observations left in the sample")
     full = bool(keep.all())
@@ -366,7 +371,8 @@ def _provenance(eq: Any, method: Any, raw: _Inputs, keep: np.ndarray, dropped: i
         reasons: dict[str, int] = {}
         listed = []
         for pos in np.flatnonzero(~keep):
-            reason = "lag" if observed[pos] else "missing"  # (a row whose values are all there but infinite, as a dataset says)
+            reason = ("zero weight" if raw.w is not None and raw.w[pos] == 0 and observed[pos] else
+                      "lag" if observed[pos] else "missing")  # (a row whose values are all there but infinite, as a dataset says)
             reasons[reason] = reasons.get(reason, 0) + 1
             if len(listed) < _LISTED:
                 listed.append([_label(raw.index[pos]), reason])

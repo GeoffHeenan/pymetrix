@@ -76,6 +76,26 @@ def sample(frame: pd.DataFrame, mask: np.ndarray, missing: str) -> tuple[pd.Data
     return used, int(bad.sum())
 
 
+def positive_weights(used: pd.DataFrame, column: str = "__w__") -> tuple[pd.DataFrame, int]:
+    """The rows of the sample with a positive weight, and how many had a zero one. A weight is a relative inverse
+    variance (or a frequency): a row with weight 0 carries no information, so it is left out of the estimation sample
+    (its residual, the statistics' n and degrees of freedom, the likelihood and the covariance) exactly as if it were
+    absent, the convention of statsmodels WLS on the rows with positive weights; ``provenance.dropped_rows`` gives
+    it the reason "zero weight". A negative weight has no meaning and is refused."""
+    if column not in used.columns:
+        return used, 0
+    w = used[column].to_numpy(float)
+    negative = w < 0
+    if negative.any():
+        first = used.index[negative][0]
+        raise SpecificationError(f"weights must be 0 or more: {int(negative.sum())} are negative (the first in "
+                                 f"{'/'.join(map(str, first)) if isinstance(first, tuple) else first})")
+    zero = w == 0
+    if zero.all():
+        raise SpecificationError("every weight in the sample is 0: no observations left to estimate on")
+    return (used[~zero], int(zero.sum())) if zero.any() else (used, 0)
+
+
 def cluster_columns(cov: Any, data: Dataset) -> dict[str, pd.Series]:
     """For a ``Cluster(...)`` covariance, one column per grouping that is 0 where the row's group label is known and
     NaN where it is missing, so the missing-data rule (drop listwise, or refuse) applies to cluster labels as to any
@@ -175,6 +195,8 @@ def linear_design(
     cols.update(_prefixed(instruments or {}, "__z__"))
     cols.update(cluster_columns(cov, data))
     used, dropped = sample(pd.DataFrame(cols), data.sample_mask(span, where), missing)
+    used, zero = positive_weights(used)  # a zero weight: the row carries no information, so it is left out
+    dropped += zero
     names = [c for c in used.columns if not c.startswith("__")]
     z_names = [c[5:] for c in used.columns if c.startswith("__z__")]
     if not names and not allow_empty:
@@ -215,6 +237,8 @@ def explicit_design(
     cols.update(_prefixed(instruments or {}, "__z__"))
     cols.update(cluster_columns(cov, data))
     used, dropped = sample(pd.DataFrame(cols, index=data.frame.index), data.sample_mask(span, where), missing)
+    used, zero = positive_weights(used)  # a zero weight: the row carries no information, so it is left out
+    dropped += zero
     z_names = [c[5:] for c in used.columns if c.startswith("__z__")]
     return ExplicitDesign(
         arrays={(r.id, r.lag): used[str(r)].to_numpy(float) for r in refs},
@@ -253,8 +277,13 @@ def provenance(eq: Equation, method: Any, data: Dataset, used: pd.Index, dropped
 
 def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resid: int, centered: bool, time_series: bool, within: bool,
              index: Any = None) -> dict[str, float]:
-    n = len(u)
     weighted = w is not None
+    if weighted and np.any(np.asarray(w, dtype=float) == 0):  # rows with a zero weight carry nothing: left out (as gaps)
+        keep = np.asarray(w, dtype=float) != 0
+        y, u, w = np.asarray(y)[keep], np.asarray(u)[keep], np.asarray(w, dtype=float)[keep]
+        if index is not None and len(index) == len(keep):
+            index = index[keep]
+    n = len(u)
     w = np.ones(n) if w is None else np.asarray(w, dtype=float)
     ssr = float(np.sum(w * u**2))
     if within:

@@ -202,6 +202,18 @@
   (statsmodels WLS `durbin_watson(wresid)`), Ljung-Box Q (lags 3) 21.5530 is 31.6614, ARCH LM (lags 2) 4.5176 is
   13.8506, and Breusch-Godfrey (lags 2), refused before, is 23.1653; with three quarters missing, 1.221939 is
   1.110043, 13.6434 is 16.2845, 3.0100 is 5.2285, and Breusch-Godfrey is 14.5646. Unweighted fits are unchanged.
+- **A row with weight 0 is left out of the sample.** A zero weight gave the row a residual of 0 / 0: the residual
+  was missing there and `ssr`, `se_regression`, the likelihood, AIC, BIC, R-squared and Durbin-Watson were all
+  missing, while the standard errors counted the row in n and the degrees of freedom. A zero-weight row carries no
+  information, so it is now left out of the estimation sample, as if absent (statsmodels WLS on the rows with a
+  positive weight; statsmodels on all rows gives a log likelihood of minus infinity): in
+  `tests/test_numerical_leftovers.py`'s example (80 quarters, 4 with weight 0) the slope's s.e. 0.0754212 (n 80, 78
+  degrees of freedom) is now 0.0774327 (n 76, 74), HC1 0.0753424 is 0.0753933, `se_regression` (missing) is
+  0.9489817 and the log likelihood (missing) -100.399968. This holds for OLS, NLS, IV, the maximum-likelihood
+  families, the Bayesian equation, `pymetrix.ols` and `toolkit.design` (all through the shared design), and
+  `toolkit.fit_stats` leaves zero-weight rows out of n and the default degrees of freedom. The rows left out are
+  gaps for HAC lags and Durbin-Watson, and are listed in `provenance.dropped_rows` with the reason "zero weight". A
+  negative weight is refused. (A forecast or simulation period with weight 0 was, and is, refused.)
 - **`toolkit.covariance` and `toolkit.sandwich` take `time=` for HAC lags in calendar periods.** Without it, HAC
   lags are counted in rows, as before (documented); with `time=d.index` (or integer period positions) they pair rows
   by their periods and the automatic lag follows the calendar span, as `OLS(cov="hac")`: on the gapped example with 3
