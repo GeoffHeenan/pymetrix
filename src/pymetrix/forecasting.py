@@ -81,6 +81,12 @@ def _variables(frame: pd.DataFrame) -> list[str]:
 # rounds
 
 
+def _forecast_label(forecast: Any) -> str:
+    """How a refusal names a forecast: its title, else "the forecast"."""
+    title = getattr(getattr(forecast, "meta", None), "title", "") or ""
+    return f"the forecast {title!r}" if title else "the forecast"
+
+
 @dataclass(frozen=True, eq=False)
 class ForecastRound:
     """The forecast paths of one round, with their record: when, from which data, notes, source, judgement and the
@@ -133,6 +139,11 @@ class ForecastRound:
             raise NotFoundError(f"the forecast has no {', '.join(missing)}")
         cols = [c for v in keep for c in (v, f"{v}_se") if c in frame.columns]
         paths = frame[cols].dropna(how="all", subset=keep)
+        if paths.empty:  # nothing to put in a round (its periods are those with values)
+            span = f" ({frame.index[0]} to {frame.index[-1]})" if len(frame.index) else ""
+            raise SpecificationError(f"{_forecast_label(forecast)} has no forecast values{span}: every period is missing. An equation's "
+                                     "forecast is missing where its regressors are: check that the exogenous variables reach the "
+                                     "forecast periods, or forecast only the periods they cover")
         data_end = None
         if data is not None and data.time_axis is not None:
             observed = data.frame[[v for v in keep if v in data.names]].dropna(how="all")

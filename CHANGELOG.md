@@ -591,6 +591,10 @@
 
 ### Fixed
 
+- **Make round refuses a forecast with no values, saying why.** An equation's forecast past the end of its regressors
+  (`y ~ x` forecast where x has no data) is missing in every period, and Make round on it failed with an IndexError.
+  The dialog's check and `ForecastRound.from_forecast` now refuse it, naming the forecast: every period is missing,
+  because an equation's forecast is missing where its exogenous variables are. From the release gates.
 - **A script that records a day from typed code runs.** `q = vintages.latest()` typed in the Code window is recorded
   as the call it makes, `vintages.as_of(datetime.datetime(2024, 11, 15, 0, 0))`, but the session's script (and File >
   Export > Script) did not import `datetime`, so it stopped there with a NameError. The script now imports `datetime`

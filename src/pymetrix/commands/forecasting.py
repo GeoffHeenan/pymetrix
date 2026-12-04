@@ -131,6 +131,11 @@ class MakeRound(Command):
         problems = [f"no object named {n!r}" for n in missing] + ([] if self.round_name.strip() else ["give the round a name"])
         if not missing and self._is_the_data(session):
             problems.append(f"{self.forecast} is the data the forecast used, not a forecast: choose the forecast itself")
+        elif not missing and getattr(session.objects[self.forecast], "frame", None) is not None \
+                and ((found := self._periods(session)) is None or not len(found[0])):
+            problems.append(f"{self.forecast} has no forecast values: every period is missing. An equation's forecast is missing "
+                            "where its regressors are: check that the exogenous variables reach the forecast periods, or "
+                            "forecast only the periods they cover")
         return problems
 
     def to_call(self, session: Session) -> Any:

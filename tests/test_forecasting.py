@@ -228,3 +228,28 @@ def test_a_backtest_gathers_its_refits_warnings_by_origin():
                             "2020Q3": fit(("ConvergenceWarning: did not converge",), {"name": "statsmodels"})})
     assert record["warnings"] == ("ConvergenceWarning: did not converge (origins 2020Q1, 2020Q3)",)
     assert record["backend"] == {"name": "statsmodels"} and record["converged"] is False
+
+
+def test_a_round_from_a_forecast_with_no_values_is_refused_naming_it():
+    """An equation forecast beyond its regressors' data is missing everywhere: Make round failed with an IndexError;
+    it now says which forecast and why, in the dialog's check and in ForecastRound.from_forecast."""
+    from pymetrix.commands import FitEquation, MakeRound, Session
+    from pymetrix.commands.builtin import Forecast
+    from pymetrix.commands.session import CommandError
+    from pymetrix.errors import SpecificationError
+
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=40)
+    frame = pd.DataFrame({"x": x, "y": 1 + 0.5 * x + rng.normal(scale=0.1, size=40)},
+                         index=pd.period_range("2010Q1", periods=40, freq="Q"))
+    s = Session()
+    s.objects["data"] = Dataset.from_frame(frame)
+    s.run(FitEquation("y ~ x", name="fit"))
+    s.run(Forecast("fit", "2020Q1", "2021Q4", name="fc"))  # x ends in 2019Q4: every period is missing
+    problems = MakeRound("fc", "base", as_name="y").validate(s)
+    assert any(p.startswith("fc has no forecast values") and "exogenous variables" in p for p in problems), problems
+    with pytest.raises(CommandError, match="fc has no forecast values"):  # refused before it runs: nothing recorded
+        s.run(MakeRound("fc", "base", as_name="y"))
+    assert "forecast_round" not in s.objects
+    with pytest.raises(SpecificationError, match="has no forecast values: every period is missing"):
+        ForecastRound.from_forecast("base", s["fc"], as_name="y", data=s["data"])
