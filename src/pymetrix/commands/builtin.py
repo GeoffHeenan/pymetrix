@@ -117,6 +117,11 @@ class LoadData(Command):
     dated in. Check the dataset's overview after loading: a frequency read wrongly, or a fiscal year
     taken for a calendar year, shifts every date without raising an error.
 
+    Dates written like 03/04/2024 are read day first or month first as a date in the column with a day above 12
+    shows; when every date reads both ways, choose Date order, or the load is refused. A row with no date, a CSV row
+    with more fields than the header, and a header naming a column twice are refused, naming the row. Codes written
+    with leading zeros (001, 01) are kept as text, as written.
+
     For a Parquet file larger than 100 MB, the dialog also offers Part of a large file: the columns to read, a row
     condition and a span of periods. pyarrow then reads only those columns, and skips the row groups the condition
     and span rule out; the dataset holds only the rows and columns selected, and projects keep that selection, not the
@@ -130,6 +135,10 @@ class LoadData(Command):
     time: Annotated[str, Widget("column", depends_on="path", help="column of dates or periods (not needed for our Parquet files)")] = ""
     entity: Annotated[str, Widget("column", depends_on="path", help="column identifying countries, firms, households... (panels, cross-sections)")] = ""
     freq: Annotated[Literal["", "Y", "Y-JUN", "Q", "M", "W", "D"], Widget("choice", help="period frequency of the time column; Y-JUN = July-June fiscal year")] = ""
+    date_order: Annotated[Literal["", "day/month/year", "month/day/year"],
+                          Widget("choice", label="Date order",
+                                 help="for dates written like 03/04/2024 (3 April or March 4): needed when every date in "
+                                      "the column reads both ways; empty = settled by a day above 12, or refused")] = ""
     name: str = "data"
     columns: Annotated[str, Widget("column", depends_on="path", multiple=True, show_if=("path", _LargeParquet()),
                                    group="Part of a large file", label="Columns",
@@ -155,6 +164,8 @@ class LoadData(Command):
 
     def _kw(self) -> dict[str, Any]:
         kw: dict[str, Any] = {k: v for k, v in (("time", self.time), ("entity", self.entity), ("freq", self.freq)) if v}
+        if self.date_order and not self._parquet():  # the rule goes in the recorded call: dayfirst=True or False
+            kw["dayfirst"] = self.date_order == "day/month/year"
         if self._parquet():  # the selection fields are offered for Parquet only; for other files they stay unused
             if _names(self.columns):
                 kw["columns"] = _names(self.columns)
