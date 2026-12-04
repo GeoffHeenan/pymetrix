@@ -1181,6 +1181,9 @@ def backtest(fitted: Any, data: Dataset, origins: tuple[Any, Any], horizon: int 
                 row.update(_probability_row(actual, float(value)) if probability else
                            _density_row(actual, float(value), sd, None if draws is None else draws[v].loc[period].to_numpy(float)))
                 rows.append(row)
+    from .progress import check
+
+    check()  # Cancel pressed during the last origin: stop before the result is made and published
     from ._capture import data_fingerprint
     from ._version import __version__
     from .metadata import Provenance

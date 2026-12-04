@@ -171,7 +171,9 @@ class CommandRecord:
     pruned: bool = False  # a dead end (nothing current depends on it): kept in the history, not run on opening
     deferred: bool = False  # an expensive step not computed yet (opened in Manual mode); Compute runs it
     outputs: tuple[str, ...] = ()  # the objects the step writes, as saved (for pruned and deferred steps)
-    cautions: tuple[str, ...] = ()  # results it used that were out of date, frozen with changed inputs, or not computed
+    # results it used that were out of date, frozen with changed inputs, or not computed; and what the results it made
+    # say about themselves ("name: Optimizer did not converge...": metadata.result_cautions, is_result_caution)
+    cautions: tuple[str, ...] = ()
     call: Any = None  # the API call the step made (a pymetrix.calls.Call): a dialog's, or typed code recorded as one
     random_generator: str = field(default_factory=lambda: _current_generator())  # the bit generator its draws used (pymetrix.set_random_generator)
     proposed_by: str = ""  # who proposed the step the user then ran from its dialog (an AI assistant: "Claude"); see Session.proposing
@@ -528,6 +530,13 @@ class Session:
             del self.versions[name], self._ids[name]
         return dict(self.versions)
 
+    def _result_cautions(self, names: Any) -> tuple[str, ...]:
+        """What the named results say about themselves (``metadata.result_cautions``), as "name: ...": recorded on the
+        step that made them, beside the cautions about what it used."""
+        from ..metadata import result_cautions
+
+        return tuple(f"{n}: {c}" for n in sorted(names) if n in self.objects for c in result_cautions(self.objects[n]))
+
     def cautions(self, names: Any) -> list[str]:
         """Warnings about the named results: out of date, frozen while their inputs changed, or not computed."""
         names = set(names)
@@ -561,6 +570,8 @@ class Session:
                 seconds: float = 0.0, cautions: tuple[str, ...] = (), call: Any = None) -> CommandRecord:
         after = self._snapshot()
         writes = {n: v for n, v in after.items() if before.get(n) != v}
+        if ok:  # what the results it made say about themselves (an optimiser that did not converge...)
+            cautions = (*cautions, *self._result_cautions(writes))
         series: dict[str, frozenset[str]] = {}
         if type(cmd).__name__ != "RunCode":  # dialog steps know which series they use; typed code does not
             from .builtin import series_used
@@ -815,6 +826,11 @@ class Session:
         # replaying a recorded step (opening a project, a recalculation) reads model files from the copies kept;
         # a step run now reads the files themselves
         pinned = self._pinned_sources() if (self._opening or self._recomputing) else None
+        from .. import progress
+
+        running = progress.current()
+        reported = running.reports if running is not None else 0
+        kept = dict(self.objects)  # as they were: put back if Cancel came too late for the step to stop by itself
         try:
             with reading_model_files(pinned) as model_files:
                 if self.record_calls and type(cmd).__name__ == "RunCode" and getattr(cmd, "replayable", False):
@@ -824,6 +840,7 @@ class Session:
                         result = cmd.run(self)
                 else:
                     result = cmd.run(self)
+            self._last_check(running, reported, kept)
         except Exception as exc:
             from ..progress import Cancelled
 
@@ -864,6 +881,24 @@ class Session:
                 raise
             self.recalculation_stopped = True  # the step is recorded; what depends on it stays out of date
         return result
+
+    def _last_check(self, running: Any, reported: int, kept: dict[str, Any]) -> None:
+        """The last check for Cancel, once the step has run and before its results are published (recorded in History,
+        their versions raised, recalculation after them): a step that can be stopped (it reported progress) and was
+        cancelled after its last report has its results taken back, the objects as they were, and stops (``Cancelled``),
+        as if Cancel had come a moment earlier. A step that never reports finishes and is recorded, as before; so is
+        one that changed a dataset in place, which cannot be taken back."""
+        from ..progress import Cancelled
+
+        if running is None or not running.cancelled or running.reports <= reported:
+            return
+        for name, obj in kept.items():  # a dataset changed in place (same object, other series): it cannot be undone
+            if self.objects.get(name) is obj and self.versions.get(name) in self._series:
+                if series_fingerprint(obj) != self._series[self.versions[name]]:
+                    return
+        self.objects.clear()
+        self.objects.update(kept)
+        raise Cancelled("cancelled")
 
     def _load_step(self, name: str) -> CommandRecord | None:
         """The step that last read ``name`` from its source (Load data, Load from connector or ``Dataset.read``; or a
@@ -944,7 +979,8 @@ class Session:
         for c in calls:
             writes = {c.output: after[c.output]} if c.output in after else {}
             record = CommandRecord(c, c.to_code(), True, reads={n: local[n] for n in c.refs() if n in local}, writes=writes,
-                                   seconds=seconds / len(calls), outputs=tuple(writes), cautions=cautions, call=c)
+                                   seconds=seconds / len(calls), outputs=tuple(writes),
+                                   cautions=(*cautions, *self._result_cautions(writes)), call=c)
             self.history.append(record)
             local.update(writes)
             self.made |= set(writes)

@@ -154,10 +154,17 @@ class ExportReport(Command):
         return out
 
     def _cautioned(self, rep: Any, session: Session) -> Any:
-        """Results that were out of date (or frozen while their inputs changed) are said so at the top; with
+        """Results that were out of date (or frozen while their inputs changed), or whose optimiser did not converge
+        (``metadata.result_cautions``), are said so at the top; with
         ``plugin_notes``, the plugins' notes on the reported results (``ReportNote``) go in sections at the end."""
         for caution in session.current_cautions:
             rep.caution(caution)
+        from ..metadata import result_cautions
+
+        reported = ([i["source"] for i in self._items() if i["kind"] == "item"] if self.use_outline else _names(self.objects))
+        for name in dict.fromkeys(reported):  # what the results say about themselves: an optimiser that did not converge
+            for caution in result_cautions(session.objects.get(name)):
+                rep.caution(f"{name}: {caution}")
         if not self.plugin_notes:
             return rep
         names = ([i["source"] for i in self._items() if i["kind"] == "item"] if self.use_outline else _names(self.objects))

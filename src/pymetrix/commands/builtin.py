@@ -3759,7 +3759,11 @@ class ImportDynare(Command):
     and shock standard deviations, as a PyMetrix model ready to solve.
 
     Commands in the file (steady, stoch_simul...) are listed, not run. Use Rational expectations to solve the model,
-    or the imported object's solve() in code.
+    or the imported object's solve() in code. Variables declared predetermined_variables have their timing shifted as
+    Dynare does (k read as k(-1), k(+1) as k). Deterministic shocks (periods and values in the shocks block) are kept as
+    the model's shock schedule: its scenario() in code, solved by its perfect_foresight(). What the import cannot carry
+    over (mshocks, endval, learnt_in, a clause it cannot read) is listed with the commands as not imported, and in
+    Problems.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("forward-looking-models",)

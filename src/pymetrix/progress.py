@@ -5,7 +5,10 @@ goes: how far it is (0 to 1) and what it is doing. When the desktop app runs a s
 ``task``; ``report`` then updates that task's progress bar and, if Cancel was pressed, stops the step by raising
 ``Cancelled``. Outside a task (scripts, notebooks, tests) ``report`` does nothing and costs almost nothing.
 
-Cancelling is cooperative: a step stops where it reports. A computation that never reports runs to its end.
+Cancelling is cooperative: a step stops where it reports. A computation that never reports runs to its end, and is
+recorded. A step that does report and is cancelled after its last report (while it finishes up) is stopped by the
+session before its results are put in place: ``Session.run`` checks once more before publishing them, so a late
+Cancel leaves the previous results, their versions and History as they were.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from dataclasses import dataclass, field
 
 from .errors import PyMetrixError
 
-__all__ = ["Cancelled", "Task", "check", "report", "task"]
+__all__ = ["Cancelled", "Task", "check", "current", "report", "task"]
 
 
 class Cancelled(PyMetrixError):
@@ -32,6 +35,7 @@ class Task:
     message: str = ""
     cancelled: bool = False
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    reports: int = 0  # how many times the step has reported (or checked): one that has can be stopped (``cancellable``)
 
     def cancel(self) -> None:
         self.cancelled = True
@@ -45,6 +49,7 @@ def report(fraction: float | None = None, message: str = "") -> None:
     t = _current
     if t is None:
         return
+    t.reports += 1
     if t.cancelled:
         raise Cancelled("cancelled")
     with t.lock:
@@ -57,8 +62,16 @@ def report(fraction: float | None = None, message: str = "") -> None:
 def check() -> None:
     """Stop the running step here if Cancel was pressed."""
     t = _current
-    if t is not None and t.cancelled:
+    if t is None:
+        return
+    t.reports += 1
+    if t.cancelled:
         raise Cancelled("cancelled")
+
+
+def current() -> Task | None:
+    """The task the running step reports to (None outside one: scripts, notebooks, tests)."""
+    return _current
 
 
 @contextmanager

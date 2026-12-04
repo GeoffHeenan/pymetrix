@@ -223,6 +223,9 @@ def dataset_status(data: Any) -> str:
 DYNARE_COMMANDS_TITLE = "Commands in the file: read, not run"
 DYNARE_COMMANDS_NOTE = ("Imported from the .mod file. PyMetrix reads Dynare's commands (steady, stoch_simul...) without "
                         "running them: solve the model with Model → Rational expectations, or with its solve() in code.")
+DYNARE_SCHEDULE_NOTE = ("Periods are numbered as in Dynare, from 1, the first simulated period. In code, scenario(start) gives "
+                        "them as a Scenario that sets each shock's path, and perfect_foresight() runs the deterministic "
+                        "simulation (perfect_foresight_setup and perfect_foresight_solver).")
 
 
 def _forecast(obj: Dataset) -> bool:
@@ -740,7 +743,25 @@ def view_sections(obj: Any) -> list[Section]:
         if type(value).__name__ in ("DataFrame", "Series"):
             value = _frame_table(value, title)
         out.append((title, value))
-    return out
+    return _with_result_cautions(obj, out)
+
+
+def _with_result_cautions(obj: Any, parts: list[Section]) -> list[Section]:
+    """An optimiser that did not converge (``metadata.result_cautions``) said in the notes of the result's first table
+    (its summary, in its window and in reports), whichever estimator made it."""
+    from dataclasses import replace
+
+    from .metadata import NOT_CONVERGED, result_cautions
+
+    if NOT_CONVERGED not in result_cautions(obj):
+        return parts
+    for i, (title, value) in enumerate(parts):
+        if isinstance(value, Table):
+            notes = tuple(value.notes or ())
+            if NOT_CONVERGED not in notes:
+                parts[i] = (title, replace(value, notes=(NOT_CONVERGED, *notes)))
+            break
+    return parts
 
 
 def _matrix_sections(obj: Any) -> list[Section]:
@@ -848,9 +869,15 @@ def _register_late() -> None:
         out: list[Section] = [("Equations", equations), ("Parameters", params)]
         if obj.shock_sd:
             out.append(("Shocks", Table(["standard deviation"], [[v] for v in obj.shock_sd.values()], index=list(obj.shock_sd), title="Shocks")))
-        if obj.commands:
+        schedule = getattr(obj, "shock_schedule", None) or {}
+        if schedule:  # deterministic shocks (periods and values): a Scenario with obj.scenario(), solved by obj.perfect_foresight()
+            rows = [[shock, t, v] for shock, by_period in schedule.items() for t, v in sorted(by_period.items())]
+            out.append(("Shock schedule", Table(["shock", "period", "value"], rows, title="Deterministic shocks (periods and values)",
+                                                notes=(DYNARE_SCHEDULE_NOTE,))))
+        notes = tuple(getattr(obj, "import_notes", ()) or ())
+        if obj.commands or notes:
             out.append(("Commands", Table(["command (read, not run)"], [[c] for c in obj.commands], title=DYNARE_COMMANDS_TITLE,
-                                          notes=(DYNARE_COMMANDS_NOTE,))))
+                                          notes=(DYNARE_COMMANDS_NOTE, *(f"Not imported: {n}" for n in notes)))))
         return out
 
     @register_view(QuantileProcess)

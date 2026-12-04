@@ -3494,6 +3494,7 @@ def main_window(session: Session) -> Any:
         found += [(n, "not computed yet (deferred: a slow step when the project was opened, or a step added deferred)"
                    + (f"; it may not compute: {r.note}" if r.note else "")) for n, r in s.pending().items()]
         refers = [("stale", n) for n in s.stale()] + [("stale", n) for n in s.pending()]  # what each line is about
+        from ..metadata import is_result_caution, result_cautions
         from ..plugins import load_problems
 
         found += [(f"plugin {name}", f"could not load: {why} (Help → Plugins)") for name, why in load_problems().items()]
@@ -3510,9 +3511,14 @@ def main_window(session: Session) -> Any:
                 found.append((step, f"failed: {record.error}"))
                 refers.append(("step", i))
             for caution in getattr(record, "cautions", ()) or ():
+                if is_result_caution(caution):  # what a result says about itself: listed by result, below
+                    continue
                 found.append((step, f"used {caution}"))
                 refers.append(("step", i))
         for n, obj in s.objects.items():
+            for caution in result_cautions(obj):  # an optimiser that did not converge, what an import left out
+                found.append((n, caution))
+                refers.append(("object", n))
             for warning in getattr(getattr(obj, "provenance", None), "warnings", ()) or ():
                 found.append((n, f"warning: {warning}"))
                 refers.append(("object", n))
@@ -3775,9 +3781,12 @@ def main_window(session: Session) -> Any:
         if accepted:
             refresh()
             last = current().history[-1] if current().history else None
-            if last is not None and last.ok and last.cautions:  # it used results that were not up to date
+            from ..metadata import is_result_caution
+
+            used = [c for c in (last.cautions if last is not None and last.ok else ()) if not is_result_caution(c)]
+            if used:  # it used results that were not up to date (what its own results say is in Problems)
                 Qt.QMessageBox.warning(window, "Used results that are not up to date",
-                                       "This step used:\n\n" + "\n".join(f"• {c}" for c in last.cautions)
+                                       "This step used:\n\n" + "\n".join(f"• {c}" for c in used)
                                        + "\n\nRecalculate (F9) and run it again for up-to-date results.")
             name = getattr(dialog, "command", None) and getattr(dialog.command, "name", None)
             if name in current().objects:

@@ -165,6 +165,7 @@ def em(spec: MSVAR, Y: np.ndarray, Xl: np.ndarray, w: np.ndarray, iters: int, to
         np.fill_diagonal(P, 0.9)
     ll_old = -np.inf
     it = 0
+    settled = False  # the log likelihood stopped changing within iters (else EM stopped at its limit)
     for it in range(1, iters + 1):
         try:
             C, B, S = spec._mstep(Y, Xl, w, S)
@@ -180,11 +181,12 @@ def em(spec: MSVAR, Y: np.ndarray, Xl: np.ndarray, w: np.ndarray, iters: int, to
         P = r["trans"] / np.maximum(r["trans"].sum(axis=1, keepdims=True), 1e-300)
         ll = r["ll"]
         if abs(ll - ll_old) < tol * (1 + abs(ll)):
+            settled = True
             break
         ll_old = ll
     if not np.isfinite(ll):
         return None
-    return {"C": C, "B": B, "S": S, "P": P, "ll": ll, "w": w, "iterations": it}
+    return {"C": C, "B": B, "S": S, "P": P, "ll": ll, "w": w, "iterations": it, "converged": settled}
 
 
 def collapsed(spec: MSVAR, r: dict[str, Any], Y: np.ndarray) -> bool:
@@ -343,7 +345,8 @@ def polish(spec: MSVAR, r: dict[str, Any], Y: np.ndarray, Xl: np.ndarray) -> dic
     C, B, L, P = (np.array(x[0]) for x in unpack(theta, shape))
     S = L @ np.swapaxes(L, -1, -2)
     fb = forward_backward(log_densities(Y, _means(C, B, Xl), S), P)
-    return {**r, "C": C, "B": B, "S": S, "P": P, "ll": fb["ll"], "filt": fb["filt"], "smooth": fb["smooth"]}
+    return {**r, "C": C, "B": B, "S": S, "P": P, "ll": fb["ll"], "filt": fb["filt"], "smooth": fb["smooth"],
+            "converged": bool(r.get("converged")) or bool(found.success)}  # EM settled, or the polish converged
 
 
 # --- the whole fit ----------------------------------------------------------------------------------------------------
