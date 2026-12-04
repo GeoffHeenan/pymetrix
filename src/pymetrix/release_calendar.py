@@ -89,8 +89,12 @@ class ReleaseCalendar:
         """From a table (a CSV file or a DataFrame) with a ``series`` or a ``release`` column, a ``period`` (2025-01,
         2025Q1) and a release ``date``. A row naming a release in ``releases`` stands for each of its series; a row
         with both a series and a release puts the series in that release."""
-        if isinstance(table, (str, Path)):
-            table = pd.read_csv(table, dtype=str)
+        if isinstance(table, (str, Path)):  # read as a project keeps it: opening one reads its copy (models.source_files)
+            import io
+
+            from .models.source_files import read_source_file
+
+            table = pd.read_csv(io.StringIO(read_source_file(table)), dtype=str)
         if not isinstance(table, pd.DataFrame):
             raise ReleaseCalendarError(f"a release calendar's table is a CSV file or a DataFrame, not {type(table).__name__}")
         series_col, release_col = _column(table, "series", "variable"), _column(table, "release")

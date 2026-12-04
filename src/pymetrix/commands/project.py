@@ -368,7 +368,8 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
 
     ``changed_data``: a dataset kept as a reference to its file (``Dataset.read(..., embed=False)``) is read from the
     file again; "refuse" (the default) raises ``DataError`` if the file's fingerprint differs from the one saved,
-    "read" reads it as it is now."""
+    "read" reads it as it is now. The same goes for a file a step is linked to (a release calendar kept linked to its
+    table): "refuse" raises ``LinkedFileChanged`` if it is missing or its SHA-256 differs, "read" reads it as it is."""
     from ..figures import set_figure_defaults, set_house_style
 
     set_house_style(None)  # a project's house style is the one its own steps set
@@ -405,7 +406,9 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
     from ..plugins import load
 
     load("commands")
-    with quiet_show():
+    from ..models.source_files import reading_changed_files
+
+    with quiet_show(), reading_changed_files(changed_data == "read"):  # linked files that changed: refused, or read as now
         return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources, source_texts)
 
 

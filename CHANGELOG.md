@@ -346,6 +346,40 @@
 
 ### Fixed
 
+- **A project keeps every file its steps read, not only data and model files.** Release calendar from a table read
+  its CSV file again each time a project was opened, so changing the file after saving changed the project's
+  historical information set: a figure withheld at a February 1 cutoff appeared once the file gave an earlier
+  release date. The calendar's table is now kept with the step as read (as model files are, by version), and so are
+  the other files a step reads: a FRED-MD file's transformation codes (Apply transformation codes), an aggregation
+  matrix's table (Temporal disaggregation, CSV, Excel or Parquet), FRB/US XML files and EViews programs and
+  state-space objects read by path. Opening the project uses the copy when the file has changed, been deleted or
+  moved (a changed file is named); File > Refresh data... (`session.refresh(name)`) reads it again. A calendar can
+  instead be **kept linked to the file** (Advanced): the project then records the file's SHA-256 and refuses to open
+  (`LinkedFileChanged`) if the file is missing or differs, until it is restored or read as it is now
+  (`load_project(path, changed_data="read")`).
+- **Scripts import every function they call.** A step made by a function `from pymetrix import *` does not give
+  wrote a script that stopped with a `NameError`: all 27 Finance functions (`risk_contributions`, `yield_curve`,
+  `value_at_risk`...), found lazily through `pymetrix` but not star-imported, and the core `normalise`
+  (`pymetrix.heatmap`). The script now imports each from where the call was registered (`from pymetrix_finance
+  import risk_contributions`); a function whose name is already pymetrix's, or another registered function's, is
+  written with its module (`import pymetrix_finance`; `pymetrix_finance.returns(...)`), so equal names never shadow
+  each other.
+- **Nested tuple keys in generated Python.** A key holding a tuple inside a tuple (`{(('a', 'b'), 1): 2}`) or a
+  frozenset was written with a list or set inside, which Python cannot hash; keys are now written hashable all the
+  way down.
+- **A script names the files it reads and stops if one has changed.** A project's `session.py` and File > Export
+  script read the current data and model files while the project uses the copies it keeps, so the two disagreed
+  after a file changed (an edited CSV read 101 where the project kept 1; a Dynare parameter 0.85 where it kept
+  0.70). The script now lists its input files at its top with their SHA-256 as read and checks them before its first
+  step (`check_inputs`), stopping with a message naming each file that is missing or has changed;
+  `check_inputs(..., check=False)` or `PYMETRIX_SKIP_INPUT_CHECK=1` runs it on the files as they are. **File >
+  Export script with its inputs...** (`pymetrix.commands.export_script(session, folder)`) writes the script into a
+  folder with the inputs as the project keeps them (each dataset as read, as Parquet; each model file and table as
+  its step read it, keeping a Dynare file's `@#include` layout; saved results), and the script reads those copies.
+  Data loads record the file's SHA-256 in the dataset's vintage request.
+- **A forecast round keeps the time it was made.** Opening a project, or running its script, made the round again
+  with the time of the replay. Make forecast round now records the time with the step (`made=`, a new argument of
+  `ForecastRound.from_forecast`), so the reopened round, the script's and a store's copy all carry the original time.
 - **Whole-number dialog fields return numbers.** Five fields were declared with a widget kind no form builds
   ("spin"), so they showed as text boxes and returned text. **Season length** in Theta method, Seasonal ARIMA and
   STL forecasting returned `'0'`: Theta's backend refused it and SARIMA and STL read it as an explicit zero period.

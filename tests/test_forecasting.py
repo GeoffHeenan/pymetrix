@@ -154,7 +154,8 @@ def test_dialogs_record_and_replay(data, tmp_path):
     s.run(CompareRounds("2022Q4 round", "copy", folder=folder, variables="ly"))
     s.run(RunBacktest("var", "2021Q1", "2022Q4", horizon=2))
     script = s.script()
-    for line in ("forecast_round = ForecastRound.from_forecast('2022Q4 round', fc, data=data, notes='baseline')",
+    made = s["forecast_round"].made  # the time the round was made, recorded with the step (replay and scripts keep it)
+    for line in (f"forecast_round = ForecastRound.from_forecast('2022Q4 round', fc, data=data, notes='baseline', made={made!r})",
                  "forecast_round = forecast_round.adjust('ly', {'2023Q1': -0.5, '2023Q2': -0.25}, 'port strike')",
                  "backtest_result = backtest(var, data, ('2021Q1', '2022Q4'), horizon=2, label='var')"):
         assert line in script
