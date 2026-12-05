@@ -10,6 +10,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from .._calendar import calendar_lags
 from .._random import generator as make_rng
 from ..errors import SpecificationError
 from ..estimation import FittedEquation
@@ -146,30 +147,6 @@ def _serial_residuals(fit: FittedEquation, test: str) -> tuple[pd.Index, np.ndar
     return index[keep], u[keep] * np.sqrt(w.to_numpy()[keep]), None if design is None else design[keep]
 
 
-def _calendar_lags(fit: FittedEquation | pd.Index, x: np.ndarray, lags: int) -> np.ndarray:
-    """``x`` at each row's period less 1, ..., ``lags`` periods (n x lags), NaN where that period is not in the sample:
-    before its start, or across a gap (an omitted or blank period, or rows left out by ``where``). Serial correlation
-    is between calendar periods, as HAC lags and Durbin-Watson count them; without a gap, the rows before."""
-    from ..estimation.covariance import calendar_positions
-
-    n = len(x)
-    out = np.full((n, lags), np.nan)
-    index = fit if isinstance(fit, pd.Index) else (fit.resid.index if fit.resid is not None else None)
-    positions = calendar_positions(index) if index is not None and len(index) == n else None
-    if positions is None or np.all(np.diff(positions) == 1):
-        for k in range(1, lags + 1):
-            if k < n:
-                out[k:, k - 1] = x[: n - k]
-        return out
-    at = {int(p): i for i, p in enumerate(positions)}
-    for i, p in enumerate(positions):
-        for k in range(1, lags + 1):
-            j = at.get(int(p) - k)
-            if j is not None:
-                out[i, k - 1] = x[j]
-    return out
-
-
 def _innovations(fit: FittedEquation) -> np.ndarray:
     """Standardised residuals when the fit has an error model (ARMA, GARCH), else residuals."""
     std = fit.extra.get("std_resid")
@@ -232,7 +209,7 @@ class LjungBox(Test):
         x = x - x.mean()
         n = len(x)
         denom = x @ x
-        lagged = _calendar_lags(index, x, self.lags)  # pairs k calendar periods apart (rows k apart without a gap)
+        lagged = calendar_lags(x, index, self.lags)  # pairs k calendar periods apart (rows k apart without a gap)
         rho = np.array([np.nansum(x * lagged[:, k - 1]) / denom for k in range(1, self.lags + 1)])
         stat = float(n * (n + 2) * np.sum(rho**2 / (n - np.arange(1, self.lags + 1))))
         df = self.lags - (0 if self.squared else int(fit.extra.get("model_df", 0)))
@@ -316,7 +293,7 @@ class BreuschGodfrey(Test):
         _ols_parts(fit, self.name, weighted=True)
         index, u, X = _serial_residuals(fit, self.name)  # weighted: sqrt(w) u on sqrt(w) X, the transformed model
         p = self.lags
-        lagged = _calendar_lags(index, u, p)  # the residual k calendar periods before: unknown before the start or across a gap
+        lagged = calendar_lags(u, index, p)  # the residual k calendar periods before: unknown before the start or across a gap
         known = np.isfinite(lagged).all(axis=1)
         lagged = np.nan_to_num(lagged, nan=0.0)
         if self.auxiliary_constant and not _has_constant(X):
@@ -517,7 +494,7 @@ class ARCH(Test):
         index, e, _ = _serial_residuals(fit, self.name)  # weighted: sqrt(w) u, the transformed model's
         e2 = e**2
         p = self.lags
-        lagged = _calendar_lags(index, e2, p)  # lags in calendar periods: rows with every lag known (all but p without a gap)
+        lagged = calendar_lags(e2, index, p)  # lags in calendar periods: rows with every lag known (all but p without a gap)
         known = np.isfinite(lagged).all(axis=1)
         Z = np.column_stack([np.ones(int(known.sum())), lagged[known]])
         r2, _ = _aux_r2(e2[known], Z)

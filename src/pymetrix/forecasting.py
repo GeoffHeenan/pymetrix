@@ -1196,7 +1196,7 @@ class Backtest:
             return giacomini_white(both["a"], both["b"], horizon)
         if test != "diebold-mariano":
             raise SpecificationError("test must be 'diebold-mariano', 'giacomini-white' or 'clark-west'")
-        from .estimation.covariance import calendar_positions
+        from ._calendar import calendar_positions
 
         both = both.sort_index()
         return _dm_result((both["a"] - both["b"]).to_numpy(), horizon, loss, positions=calendar_positions(both.index))

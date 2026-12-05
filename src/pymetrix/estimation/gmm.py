@@ -38,6 +38,7 @@ from .._api import api
 from ..errors import SpecificationError
 from ..forms import Widget
 from ..plugins import register
+from .covariance import hac_positions
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -185,17 +186,6 @@ def _S(kind: str, Z: np.ndarray, u: np.ndarray, lags: int | None, positions: np.
     return S
 
 
-def _calendar(m: Any, index: Any) -> np.ndarray | None:
-    """Each row's calendar period for HAC weighting (lags in calendar periods), else None."""
-    from .covariance import calendar_positions
-
-    if getattr(m, "cov", None) != "hac":
-        return None
-    if isinstance(index, pd.MultiIndex) and index.nlevels > 1:
-        return None
-    return calendar_positions(index)
-
-
 def _cue_objective(m: GMM, mo: _Moments, theta: np.ndarray) -> float:
     """n gbar(theta)' S(theta)^-1 gbar(theta): the continuously updated objective."""
     u = mo.u(theta)
@@ -203,7 +193,7 @@ def _cue_objective(m: GMM, mo: _Moments, theta: np.ndarray) -> float:
         return 1e300
     gbar = mo.Z.T @ u / len(u)
     try:
-        return float(len(u) * gbar @ np.linalg.solve(_S(m.cov, mo.Z, u, m.hac_lags, _calendar(m, mo.index)), gbar))
+        return float(len(u) * gbar @ np.linalg.solve(_S(m.cov, mo.Z, u, m.hac_lags, hac_positions(m, mo.index)), gbar))
     except np.linalg.LinAlgError:
         return 1e300
 
@@ -268,7 +258,7 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
         rounds = 1 if m.steps in ("two", "cue") else m.max_iter
         settled = m.steps != "iterated"
         for _ in range(rounds):
-            S = _S(m.cov, mo.Z, mo.u(theta), m.hac_lags, _calendar(m, mo.index))
+            S = _S(m.cov, mo.Z, mo.u(theta), m.hac_lags, hac_positions(m, mo.index))
             W = np.linalg.inv(S)
             new = _minimise(mo, W, theta, linear, solved)
             change = np.max(np.abs(new - theta)) / (1 + np.max(np.abs(theta)))
@@ -279,9 +269,9 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
     if m.steps == "cue":
         theta = _cue(m, mo, theta)
         steps += 1
-        W = np.linalg.inv(_S(m.cov, mo.Z, mo.u(theta), m.hac_lags, _calendar(m, mo.index)))
+        W = np.linalg.inv(_S(m.cov, mo.Z, mo.u(theta), m.hac_lags, hac_positions(m, mo.index)))
     u = mo.u(theta)
-    S = _S(m.cov, mo.Z, u, m.hac_lags, _calendar(m, mo.index))
+    S = _S(m.cov, mo.Z, u, m.hac_lags, hac_positions(m, mo.index))
     D = mo.Z.T @ mo.G(theta) / n  # derivative of the mean moments
     bread = np.linalg.inv(D.T @ W @ D)
     cov = bread @ D.T @ W @ S @ W @ D @ bread / n
@@ -295,7 +285,7 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
     if m.cov == "hac":
         from .covariance import hac_lag_choice
 
-        stats["hac_lags"] = float(hac_lag_choice(m.hac_lags, n, _calendar(m, mo.index)))
+        stats["hac_lags"] = float(hac_lag_choice(m.hac_lags, n, hac_positions(m, mo.index)))
     weighting = ("W = I, one step" if m.weights == "identity" else "continuously updated (CUE), S " + m.cov if m.steps == "cue" else
                  f"{'two-step' if m.steps == 'two' else f'iterated ({steps} steps)'} efficient weighting, S {m.cov}")
     notes = [f"GMM: {L} moments for {p} parameters; {weighting}.",
@@ -466,7 +456,7 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
     if m.cov == "hac" and not timed:
         raise SpecificationError("HAC weighting needs a time series")
     moment_names = columns or [f"m{i + 1}" for i in range(L)]
-    positions = _calendar(m, frame.index[rows]) if timed else None
+    positions = hac_positions(m, frame.index[rows]) if timed else None
 
     def g(theta: np.ndarray) -> np.ndarray:
         out = np.asarray(contributions(theta), dtype=float)
@@ -587,7 +577,7 @@ def c_test(equation: Equation, data: Dataset, method: GMM, suspect: Sequence[str
     W = np.linalg.inv(full.Z.T @ full.Z / n)
     theta = _minimise(full, W, full.start, linear)
     for _ in range(2):  # S from the two-step residuals; both J statistics are minima with that same S
-        S = _S(method.cov, full.Z, full.u(theta), method.hac_lags, _calendar(method, full.index))
+        S = _S(method.cov, full.Z, full.u(theta), method.hac_lags, hac_positions(method, full.index))
         Sinv = np.linalg.inv(S)
         theta = _minimise(full, Sinv, theta, linear)
 

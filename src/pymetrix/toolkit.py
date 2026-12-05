@@ -36,7 +36,8 @@ import numpy as np
 import pandas as pd
 
 from .errors import SpecificationError
-from .estimation.covariance import Cluster, bartlett_meat, calendar_positions, default_hac_lags, hac_lag_choice
+from ._calendar import calendar_positions
+from .estimation.covariance import Cluster, bartlett_meat, default_hac_lags, hac_lag_choice
 from .estimation.covariance import covariance as _covariance
 from .estimation.design import cov_groups, instrument_series, linear_design, ls_stats, provenance
 from .estimation.numdiff import hessian, jacobian

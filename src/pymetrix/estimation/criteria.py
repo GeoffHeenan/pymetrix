@@ -143,7 +143,7 @@ def se_regression(ssr: float, df_resid: float) -> float:
 
 
 def durbin_watson(u: np.ndarray, positions: np.ndarray | None = None, w: np.ndarray | None = None) -> float:
-    """Σ(u_t − u_{t−1})² / Σu_t². ``positions``: each residual's calendar period (``covariance.calendar_positions``);
+    """Σ(u_t − u_{t−1})² / Σu_t². ``positions``: each residual's calendar period (``_calendar.calendar_positions``);
     then only differences between consecutive calendar periods count, a pair straddling a gap (an omitted or blank
     period, or rows left out by ``where``) being dropped, as HAC lags are counted in calendar periods; the sum of
     squares is over every residual. Without positions, or without a gap, rows in order: statsmodels' number.

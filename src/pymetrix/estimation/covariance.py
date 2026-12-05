@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .._calendar import calendar_positions, calendar_span
 from ..errors import SpecificationError
 
 
@@ -33,28 +34,10 @@ def default_hac_lags(n: int) -> int:
     return int(np.floor(4 * (n / 100) ** (2 / 9)))
 
 
-def calendar_positions(index: Any) -> np.ndarray | None:
-    """Each row's period, counted from the first, for HAC lags in calendar periods: from a ``PeriodIndex`` (or a
-    one-level index of periods), else None (lags are then counted in rows). Duplicated periods give None."""
-    if index is None:
-        return None
-    if isinstance(index, pd.MultiIndex):
-        if index.nlevels != 1:
-            return None
-        index = index.get_level_values(0)
-    if not isinstance(index, pd.PeriodIndex) or len(index) == 0 or index.hasnans:
-        return None
-    ordinals = np.asarray(index.asi8, dtype=np.int64)
-    if len(np.unique(ordinals)) != len(ordinals):
-        return None
-    return ordinals - ordinals.min()
-
-
-def calendar_span(n: int, positions: np.ndarray | None) -> int:
-    """The number of calendar periods the sample covers, first to last (its rows ``n`` without positions)."""
-    if positions is None or len(positions) == 0:
-        return n
-    return int(positions.max() - positions.min()) + 1
+def hac_positions(method: Any, index: Any) -> np.ndarray | None:
+    """Each row's calendar period (``calendar_positions``) when ``method``'s covariance is HAC, so its lags count
+    calendar periods; None otherwise (no lags to count) or without a calendar."""
+    return calendar_positions(index) if getattr(method, "cov", None) == "hac" else None
 
 
 def hac_lag_choice(hac_lags: int | None, n: int, positions: np.ndarray | None = None) -> int:
@@ -85,10 +68,6 @@ def bartlett_meat(scores: np.ndarray, lags: int, positions: np.ndarray | None = 
         gamma = sc[at[hit]].T @ sc[hit]  # s_{t+j} s_t'
         S += (1 - lag / (lags + 1)) * (gamma + gamma.T)
     return S
-
-
-def has_calendar_gap(positions: np.ndarray | None) -> bool:
-    return positions is not None and len(positions) > 1 and bool(np.any(np.diff(np.sort(positions)) != 1))
 
 
 def covariance(

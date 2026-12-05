@@ -441,10 +441,10 @@ def _estimate(system: System, data: Dataset, method: Any, span: Any, where: str 
     U = residuals(theta)
     G = jacobian(theta)
     sigma_final = _sigma(U, system, method, n)
-    from .estimation.covariance import calendar_positions
+    from .estimation.covariance import hac_positions
 
     cov = _covariance(G, U, S, sigma_final if not method.weighted else sigma, method, constraints(theta)[1] if restr else None,
-                      calendar_positions(a.index) if method.cov == "hac" else None)
+                      hac_positions(method, a.index))
     return _result(system, data, method, a, theta, cov, U, sigma_final, iterations, rounds, S, project, len(restr))
 
 

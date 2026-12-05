@@ -52,7 +52,7 @@ def _dated(*series: Any) -> tuple[list[np.ndarray], np.ndarray | None]:
     series are indexed by periods: the HAC lags of the tests then count calendar periods, as everywhere in pymetrix, so
     the forecasts either side of a missing target are not taken as adjacent. Dated rows come in calendar order; arrays
     and other indexes give None (rows are then taken as consecutive)."""
-    from ..estimation.covariance import calendar_positions
+    from .._calendar import calendar_positions
 
     if all(isinstance(s, pd.Series) for s in series):
         frame = pd.concat(list(series), axis=1, join="inner").dropna()
@@ -184,7 +184,7 @@ def mean_differential_test(d: np.ndarray, horizon: int = 1, small_sample: bool =
 
 def calendar_note(positions: np.ndarray | None) -> dict[str, str]:
     """A test's note that its lags count calendar periods across a gap in the targets (empty without a gap)."""
-    from ..estimation.covariance import has_calendar_gap
+    from .._calendar import has_calendar_gap
 
     return {"lags": "in calendar periods: forecasts either side of a missing target are not paired"} if has_calendar_gap(positions) else {}
 

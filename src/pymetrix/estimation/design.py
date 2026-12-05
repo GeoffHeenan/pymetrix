@@ -319,7 +319,7 @@ def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resi
     if weighted:  # relative inverse-variance weights: the likelihood of the observations in their own units
         loglike += criteria.weight_log_jacobian(w)
     if time_series:  # differences between consecutive calendar periods (``index``: the rows' periods, or positions), as HAC lags
-        from .covariance import calendar_positions
+        from .._calendar import calendar_positions
 
         # weighted: of the transformed model's residuals sqrt(w) u (statsmodels WLS), zero weights left out
         dw = criteria.durbin_watson(u, index if isinstance(index, np.ndarray) else calendar_positions(index),
