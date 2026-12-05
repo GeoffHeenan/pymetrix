@@ -285,20 +285,121 @@ class ReleaseCalendar:
         return (ReleaseCalendar, (self.table, dict(self.releases), self.source))
 
 
+# How a value in period t uses a source: ("at", k) its value in period t + k (a lag or a lead); ("upto", k) every value
+# to t + k (an expanding window); ("periods", k, positions) its values in those fixed periods, moved by k (the base of
+# a rebase, the overlap of a splice); ("all",) every value it has (a group-wise statistic, or a calculation that does
+# not say which periods it reads).
+Use = tuple
+
+
 def _sources(data: Dataset, name: str) -> list[str]:
     """The series of ``data`` that ``name`` is made from: a derived series' recipe inputs, or the series named in the
     formula of one made by ``with_series`` (``Variable.derived_from``); none for a series of data."""
+    return list(uses_of(data, name)[0])
+
+
+def uses_of(data: Dataset, name: str) -> tuple[dict[str, list[Use]], bool]:
+    """The series of ``data`` that ``name`` is made from, each with the periods every period of ``name`` uses
+    (``Use``), and whether those could be told. A formula's terms say it: ``x[+1]`` uses x's next period, ``x[-1]``
+    its last, ``cumavg(x)`` every period to this one, ``mean(x)`` all of them, ``rebase(x, 2020)`` this one and 2020's.
+
+    A series kept up to date (``derive``) is recomputed from what was known, so only the periods its terms name by
+    lag or lead date it (a statistic of what was known is out with this period). A recipe other than a formula (a
+    filter, an adjustment) is dated with its inputs' same period. A series with fixed values (``with_series``) whose
+    ``derived_from`` is not a formula (a frozen filter or adjustment, user code) cannot say which periods it read: it
+    uses every period of the series it names, and the flag is False."""
+    from .data.derived import Formula
+    from .expr import parse_expression
+
     var = data.variables.get(name)
     if var is None:
-        return []
-    names = set(data.names)
-    if var.recipe is not None:
-        used = sorted(var.recipe.inputs(data))
-    elif var.derived_from:
-        used = list(dict.fromkeys(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", var.derived_from)))
-    else:
-        return []
-    return [w for w in used if w in names and w != name]
+        return {}, True
+    names = set(data.names) - {name}
+    recipe = var.recipe
+    if recipe is not None and not isinstance(recipe, Formula):
+        return {s: [("at", 0)] for s in sorted(recipe.inputs(data)) if s in names}, True
+    text = recipe.expr if recipe is not None else _formula(var.derived_from)
+    if not text:
+        return {}, True
+    try:
+        node = parse_expression(text)
+    except PyMetrixError:  # not a formula: every period of the series it names
+        words = dict.fromkeys(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", str(var.derived_from)))
+        return {w: [("all",)] for w in words if w in names}, False
+    found: dict[str, list[Use]] = {}
+    _walk(node, None, found, data, names)
+    if recipe is not None:
+        found = {s: list(dict.fromkeys(u if u[0] == "at" else ("at", u[1] if u[0] == "upto" else 0) for u in us))
+                 for s, us in sorted(found.items())}
+    return {s: sorted(us, key=lambda u: (u != ("at", 0), str(u))) for s, us in found.items()}, True
+
+
+def _formula(derived_from: str | None) -> str:
+    """The formula of a series made by ``with_series``: its ``derived_from``, less any ``within`` sample."""
+    text = str(derived_from or "")
+    m = re.fullmatch(r"(.*\S) within \S.*", text, flags=re.DOTALL)
+    return m.group(1) if m else text
+
+
+def _walk(node: Any, ctx: str | None, found: dict[str, list[Use]], data: Dataset, names: set[str]) -> None:
+    """Add the uses of ``node``'s series to ``found``; ``ctx``: inside an expanding window ("upto") or a statistic of
+    every period ("all")."""
+    from .expr.nodes import EXPANDING, GROUPWISE, SERIES_OP_INPUTS, SERIES_OPS, Call, Level, Name, Num, Text
+
+    def add(series: str, use: Use) -> None:
+        if series in names and use not in found.setdefault(series, []):
+            found[series].append(use)
+
+    if isinstance(node, Name):
+        add(node.id, ("all",) if ctx == "all" else (ctx or "at", int(node.lag)))
+        return
+    if isinstance(node, Level) and not isinstance(node, Text):  # a grouping series: every period of it
+        add(node.id, ("all",))
+        return
+    if isinstance(node, Call) and node.fn in GROUPWISE and not node.elementwise:
+        for a in node.args:
+            _walk(a, "all", found, data, names)
+        return
+    if isinstance(node, Call) and node.fn in EXPANDING:
+        for a in node.args:
+            _walk(a, "all" if ctx == "all" else "upto", found, data, names)
+        return
+    if isinstance(node, Call) and node.fn in SERIES_OPS and ctx != "all":
+        k = SERIES_OP_INPUTS[node.fn]
+        series, constants = node.args[:k], node.args[k:]
+        try:
+            if not all(isinstance(c, (Text, Num)) for c in constants):
+                raise ValueError("a constant computed from the data")
+            fixed = _fixed_periods(node.fn, series, [c.id if isinstance(c, Text) else c.value for c in constants], data)
+        except (PyMetrixError, ValueError, KeyError, TypeError, IndexError):  # which periods it reads cannot be told
+            for a in node.args:
+                _walk(a, "all", found, data, names)
+            return
+        for i, a in enumerate(series):
+            _walk(a, ctx, found, data, names)
+            for ref in (a.refs() if i in fixed else ()):
+                add(ref.id, ("periods", int(ref.lag), fixed[i]))
+        return
+    for child in node.children():
+        _walk(child, ctx, found, data, names)
+
+
+def _fixed_periods(fn: str, series: Sequence[Any], constants: Sequence[Any], data: Dataset) -> dict[int, tuple[int, ...]]:
+    """The positions of the periods an index-number operation reads besides each period's own, by series argument:
+    the base of ``rebase`` and of ``deflate``'s price index, the overlap of ``splice``."""
+    from .indexnumbers import WORDS, _aligned, _overlap, base_periods
+
+    index = data.frame.index
+    if fn == "rebase":
+        return {0: tuple(int(i) for i in np.flatnonzero(base_periods(index, constants[0])))}
+    if fn == "deflate" and constants:
+        return {1: tuple(int(i) for i in np.flatnonzero(base_periods(index, constants[0])))}
+    if fn == "splice":
+        at = next((c for c in constants if not WORDS.get(str(c).strip().lower())), None)
+        old, new = _aligned(data.eval(str(series[0])), data.eval(str(series[1])))
+        hits = tuple(int(i) for i in np.flatnonzero(_overlap(old.reindex(index), new.reindex(index), at)))
+        return {0: hits, 1: hits}
+    return {}
 
 
 def _own_lag(data: Dataset, name: str, lags: Mapping[str, int] | None) -> int | None:
@@ -309,19 +410,48 @@ def _own_lag(data: Dataset, name: str, lags: Mapping[str, int] | None) -> int | 
     return int(var.release_lag) if var is not None and var.release_lag is not None else None
 
 
-def release_days(data: Dataset, lags: Mapping[str, int] | None = None,
-                 calendar: ReleaseCalendar | None = None) -> dict[str, tuple[pd.DatetimeIndex, np.ndarray, list[str]]]:
+def _positions(use: Use, days: pd.DatetimeIndex, values: pd.Series) -> np.ndarray:
+    """For each period, the period of a source whose release ``use`` waits for (its latest, for a use of several).
+    A lag or lead outside the data is taken at the data's first or last period (the value is missing there anyway)."""
+    n = len(days)
+    i = np.arange(n)
+    kind = use[0]
+    if kind in ("at", "upto"):
+        at = np.clip(i + int(use[1]), 0, n - 1)
+        if kind == "at":
+            return at
+        ns = days.as_unit("ns").asi8
+        latest = np.zeros(n, dtype=int)  # the latest day to each period
+        for j in range(1, n):
+            latest[j] = j if ns[j] > ns[latest[j - 1]] else latest[j - 1]
+        return latest[at]
+    if kind == "periods":
+        where = np.clip(np.asarray(use[2], dtype=int) + int(use[1]), 0, n - 1)
+    else:  # every period the source has a value in
+        where = np.flatnonzero(values.notna().to_numpy()) if values.notna().any() else i
+    ns = days.as_unit("ns").asi8
+    return np.full(n, where[int(np.argmax(ns[where]))], dtype=int)
+
+
+def release_days(data: Dataset, lags: Mapping[str, int] | None = None, calendar: ReleaseCalendar | None = None,
+                 undated: dict[str, str] | None = None) -> dict[str, tuple[pd.DatetimeIndex, np.ndarray, list[str]]]:
     """The day each period of each series of ``data`` (a time series) is published, the rule ``as_of`` masks by:
     {series: (days, whether each day comes from ``calendar``, the release of each)}.
 
     A series of data: ``calendar``'s date, else the period's end plus its publication lag (``lags``, else
     ``Variable.release_lag``, else none). A series made from others takes, in each period, the latest day of the
-    series it is made from (their own days resolved first, in dependency order), so it is never known before them:
+    figures it is made from (their own days resolved first, in dependency order), so it is never known before them.
+    Each term counts with the period it names (``uses_of``): ``x[+1]`` in November waits for December's x, ``x[-1]``
+    in February only for January's; an expanding window for every period to its own, a statistic of the whole series
+    for all of them:
 
     - one kept up to date (``derive``: a recipe, recomputed by ``as_of`` from the known inputs) can only be later than
       its inputs: its own calendar date or lag counts only where it is later than theirs;
     - one with fixed values (``with_series``) that has its own calendar date or lag is taken as released separately
       (an aggregate published before its components): its own day, even if earlier; without one, its inputs' day.
+      One whose ``derived_from`` is not a formula (a frozen filter or adjustment, user code) cannot say which periods
+      it read, so without its own day it waits for every figure of the series it names; ``undated``, a dict, is given
+      the reason for each such series.
     """
     from .nowcast import _published, _time_index
 
@@ -334,10 +464,10 @@ def release_days(data: Dataset, lags: Mapping[str, int] | None = None,
         if name in out or name in visiting:
             return
         visiting.add(name)
-        sources = _sources(data, name)
-        for s in sources:
+        uses, told = uses_of(data, name)
+        for s in uses:
             resolve(s)
-        sources = [s for s in sources if s in out]  # a circular reference counts as none
+        sources = [s for s in uses if s in out]  # a circular reference counts as none
         visiting.discard(name)
         n = len(index)
         lag = _own_lag(data, name, lags)
@@ -351,18 +481,25 @@ def release_days(data: Dataset, lags: Mapping[str, int] | None = None,
             days = own.where(own_known, end)
             out[name] = (pd.DatetimeIndex(days), explicit, release)
             return
-        stack = np.stack([out[s][0].as_unit("ns").asi8 for s in sources])  # resolved: no missing days
+        # each use of each source: the period of the source whose day it waits for, in each period
+        used = [(s, _positions(u, out[s][0], data.frame[s])) for s in sources for u in uses[s]]
+        stack = np.stack([out[s][0].as_unit("ns").asi8[at] for s, at in used])  # resolved: no missing days
         pick = stack.argmax(axis=0)
         cols = np.arange(n)
         inputs = pd.DatetimeIndex(stack[pick, cols].astype("datetime64[ns]"))
-        in_explicit = np.array([out[sources[k]][1][i] for i, k in enumerate(pick)], dtype=bool)
-        in_release = [out[sources[k]][2][i] for i, k in enumerate(pick)]
+        in_explicit = np.array([out[used[k][0]][1][used[k][1][i]] for i, k in enumerate(pick)], dtype=bool)
+        in_release = [out[used[k][0]][2][used[k][1][i]] for i, k in enumerate(pick)]
         recipe = data.variables[name].recipe is not None
         own_ns = own.asi8
         if recipe:
             use_own = own_known & (own_ns > inputs.asi8)
         else:
             use_own = own_known
+            if not told and undated is not None and not use_own.all():
+                undated[name] = (f"{name} is withheld until every figure of {', '.join(sources)} it could use is out: its "
+                                 f"values were fixed by {data.variables[name].derived_from!r}, which does not say which "
+                                 "periods it read; give it a release lag or calendar dates, or make it with derive "
+                                 "so it is recomputed from what was known")
         days = pd.DatetimeIndex(np.where(use_own, own_ns, inputs.asi8).astype("datetime64[ns]"))
         flags = np.where(use_own, explicit, in_explicit)
         out[name] = (days, flags, [r if u else ir for u, r, ir in zip(use_own, release, in_release)])

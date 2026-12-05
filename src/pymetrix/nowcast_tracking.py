@@ -30,7 +30,7 @@ import pandas as pd
 
 from ._api import api
 from .errors import SpecificationError
-from .nowcast_backtest import NowcastBacktestError, _estimation_days, _information, _inherited_lags, _model, _offsets, _quarter_end, _stage
+from .nowcast_backtest import NowcastBacktestError, _estimation_days, _information, _model, _offsets, _quarter_end, _stage
 from .output import Table
 
 if TYPE_CHECKING:
@@ -450,7 +450,7 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
 
         return track_components(spec.spec, low, high, variable, q, days, step, groups, reestimate, lags, label, calendar, weekly)
     group_of = _group_of(groups)
-    lags = {**_inherited_lags(high, None), **_inherited_lags(low, None), **dict(lags or {})} or None
+    lags = dict(lags or {}) or None  # series made from others are dated by the figures they use (release_days)
     if calendar is not None:
         resolved = calendar.for_data(high).for_data(low)
         group_of = {**{s: resolved.release_of(s) for s in [*high.names, *low.names] if s in set(resolved.series)}, **group_of}

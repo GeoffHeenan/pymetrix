@@ -517,6 +517,27 @@
   `x`'s calendar date in February and its fallback elsewhere, and a mix of calendar and fallback dates takes the
   later of the two. `ReleaseCalendar.for_data` takes `lags=` and dates chains of derived series (`b` from `a` from
   `x`). `tests/test_qa_snapshot_derived.py` checks both findings on the review's fixtures.
+- **A lead or lag in a calculated series is dated with the period it names.** A series made from others was out,
+  in each period, with the same period of its sources, whatever its terms referred to. With a fixed
+  `with_series(next_x="x[+1]")`, November's value showed December's `x` (0.5274567936) in the snapshot of 16
+  December 2012, though December's figure came out on 12 January 2013, and raising only that unpublished figure by
+  50 moved the 21 December backtest forecast from 0.5274567936 to 50.5274567936; it is now missing until 12
+  January, and both runs give the model's fallback, 0. A live `derive(previous="x[-1]")` erred the other way:
+  February's lag was missing on 16 February, when January's `x`, all it uses, came out, and appeared only with
+  February's `x` on 12 March; it now shows 0.5109724483 from 16 February. Each term now counts with its own period
+  (`release_calendar.uses_of`): `x[+1]` waits for next period's figure, `x[-1]` only for last period's, an expanding
+  window (`cumavg`) for every period to its own, a statistic of the whole series (`mean(x)`) for all of them, and
+  `rebase`, `deflate` and `splice` also for their base or overlap. A fixed series whose recipe is not a formula (a
+  frozen filter or adjustment, user code) cannot say which periods it read: without its own release lag or
+  calendar dates it is withheld until every figure of the series it names is out, with the reason in its
+  variable's `extra["as_of"]`. Backtests, tracking, component and refresh runs no longer give such series the
+  longest lag of their sources as a lag of their own, which outranked these dates: with `x` 12 days late,
+  `x[+1]` showed December's figure from 12 December. Changes results: snapshots, nowcasts and backtests on series
+  with leads, expanding windows, whole-series statistics or index-number bases no longer use figures not yet
+  published, and those with lags show them as soon as the figures they use are out; series of the same period's
+  figures (`1200*dlog(ip)`) are dated as before. `tests/test_qa_release_information.py` checks the findings against
+  an independent release ledger and changes only unpublished figures in two runs, which must agree. From the
+  forecast-information QA sweep.
 - **Your own vintage archive.** Real-time vintages could be read only from ALFRED, which needs a FRED API key, while
   central banks, ministries and statistics offices keep their own archives. `read_vintage_file(path)` (Data → Import
   vintages (real-time archive)…) reads one from a CSV or Excel file: a row per series, observation period, release

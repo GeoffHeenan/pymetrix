@@ -872,7 +872,7 @@ def track_components(spec: ComponentBridge, low: Dataset, high: Dataset, variabl
     from ._capture import data_fingerprint
     from ._version import __version__
     from .metadata import Provenance
-    from .nowcast_backtest import NowcastBacktestError, _calendar_text, _estimation_days, _information, _inherited_lags, _Known, _reestimate_text, _stage
+    from .nowcast_backtest import NowcastBacktestError, _calendar_text, _estimation_days, _information, _Known, _reestimate_text, _stage
     from .nowcast_tracking import NowcastTracking, _group_of
 
     if variable not in low.names:
@@ -880,7 +880,7 @@ def track_components(spec: ComponentBridge, low: Dataset, high: Dataset, variabl
     spec._check(low)
     names = spec.names
     release_of = _group_of(groups)
-    lags = {**_inherited_lags(high, None), **_inherited_lags(low, None), **dict(lags or {})} or None
+    lags = dict(lags or {}) or None  # series made from others are dated by the figures they use (release_days)
     if calendar is not None:
         resolved = calendar.for_data(high).for_data(low)
         release_of = {**{s: resolved.release_of(s) for s in [*high.names, *low.names] if s in set(resolved.series)}, **release_of}
