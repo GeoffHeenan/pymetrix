@@ -136,6 +136,8 @@ def test_reconcile_is_unchanged_by_the_shared_solver():
     rec = reconcile(data, ["a", "b"], "t", method="weighted")
     assert np.allclose(rec.series[["a", "b"]].sum(axis=1), [4, 4, 6, 6])
     assert np.allclose(rec.series["a"] - data["a"], [0.5, 0.0, 0.5, 0.0])  # each period's gap split equally
+    assert not rec.provenance.confidential
+    assert reconcile(data.mark_confidential(), ["a", "b"], "t", method="weighted").provenance.confidential
     y, miss = _constrained_minimum(np.eye(2), np.ones((1, 2)), np.array([3.0]), np.array([1.0, 1.0]))
     assert np.allclose(y, [1.5, 1.5]) and miss < 1e-12
 

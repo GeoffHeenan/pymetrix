@@ -170,7 +170,7 @@ def reconcile(data: Dataset, components: str | Sequence[str], total: str, low: D
         out[c] = y[j]
     out.columns.name = None
 
-    from ._capture import data_fingerprint
+    from ._capture import data_fingerprint, is_confidential
     from ._version import __version__
     from .metadata import Provenance
 
@@ -187,7 +187,8 @@ def reconcile(data: Dataset, components: str | Sequence[str], total: str, low: D
     vintages = {c: data.variables[c].vintage for c in [*names, total] if c in data.variables}
     prov = Provenance(vintages, spec, {"type": "reconciliation", "method": method}, (str(hi[0]), str(hi[-1])), n,
                       len(skipped_rows), package_version=__version__, data_fingerprint=fingerprint, warnings=skipped,
-                      sample_source=sample_source, sample_definition=sample_definition)
+                      sample_source=sample_source, sample_definition=sample_definition,
+                      confidential=is_confidential(original) or is_confidential(low))  # (a time series: no unit is named)
     return Reconciliation(out, P.copy(), pd.Series(z, index=hi, name=total), tuple(names), tuple(held), method, conversion,
                           low_used, C_of, dict(w), prov, skipped)
 
