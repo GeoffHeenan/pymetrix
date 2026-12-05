@@ -161,7 +161,7 @@ def test_nothing_of_the_data_names_values_formulas_or_paths_is_recorded(counted,
     with pytest.raises(PyMetrixError):
         s.run(FitEquation(f"{SECRET_SERIES} ~ zqmissing", data=SECRET_DATA, name="zqbad"))
     with pytest.raises(ValueError):
-        s.run_code(f"raise ValueError('zqmessage {path}')", "immediate")
+        s.run_code(f"raise ValueError('zqmessage ' + {str(path)!r})", "immediate")  # a Windows path's \\U is no escape
     usage.flush()
     stored = (counted / "usage.json").read_text(encoding="utf-8")
     report = feedback.gather(s, "x", include={"usage"}).file("usage.json").text

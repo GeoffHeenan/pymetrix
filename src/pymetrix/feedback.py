@@ -106,7 +106,9 @@ def redact(text: str) -> str:
         return text
     flags = re.IGNORECASE if os.name == "nt" else 0
     for home in _homes():
-        text = re.sub(re.escape(home) + r"(?=$|[\\/\s'\")\],:;])", "~", text, flags=flags)
+        # also as Python writes it in a string literal (a script's repr of a Windows path doubles the backslashes)
+        for form in dict.fromkeys((home.replace("\\", "\\\\"), home)):
+            text = re.sub(re.escape(form) + r"(?=$|[\\/\s'\")\],:;])", "~", text, flags=flags)
     for name in _user_names():
         text = re.sub(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])", "<user>", text, flags=re.IGNORECASE)
     return text

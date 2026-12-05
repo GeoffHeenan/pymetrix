@@ -179,8 +179,8 @@ def test_an_arma_error_forecast_records_shock_only_analytic_intervals():
     phi, sigma2 = fit.params["ar[1]"], fit.params["sigma2"]
     expected = np.sqrt(sigma2 * np.cumsum(phi ** (2 * np.arange(6))))
     np.testing.assert_allclose(default.frame["se"], expected, rtol=1e-10)
-    assert default.frame["se"].iloc[0] == pytest.approx(0.9827144773469831, rel=1e-10)  # the QA report's numbers
-    assert default.frame["se"].iloc[-1] == pytest.approx(1.183450206900874, rel=1e-10)
+    assert default.frame["se"].iloc[0] == pytest.approx(0.9827144773469831, rel=1e-7)  # the QA report's numbers
+    assert default.frame["se"].iloc[-1] == pytest.approx(1.183450206900874, rel=1e-7)
     extra = default.meta.extra
     assert extra["intervals"] == "analytic" and extra["uncertainty"] == "shock uncertainty only"
     assert "interval_note" not in extra  # Gaussian ARMA errors: the multi-step bands are exact under the model

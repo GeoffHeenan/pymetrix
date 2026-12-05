@@ -7,6 +7,7 @@ import io
 import itertools
 import json
 import os
+import re
 import sys
 import threading
 import zipfile
@@ -158,7 +159,8 @@ def test_the_home_folder_and_login_name_are_taken_out(session, tmp_path, monkeyp
                              error=error, screenshots=SHOTS)
     texts = _bundle_texts(bundle)
     assert "zelda" not in texts and str(home) not in texts
-    assert "~/data/gdp.csv" in bundle.file("session.py").text and "~/data/gdp.csv" in bundle.file("crash.txt").text
+    assert re.search(r"~[\\/]+data[\\/]+gdp\.csv", bundle.file("session.py").text)  # Windows: ~\\data\\gdp.csv in the code
+    assert "~/data/gdp.csv" in bundle.file("crash.txt").text
     assert "<user>'s report" == bundle.report["title"]
     url = feedback.mailto_url(bundle.report, home / "Downloads" / bundle.file_name)
     assert "zelda" not in unquote(url) and str(home) not in unquote(url)
@@ -453,3 +455,11 @@ def test_the_help_topic_says_what_is_collected():
     text = topic("report-a-problem").text
     for words in ("feedback@pymetrix.org", "nothing is sent", "Screenshots", "data", "~", "report_problem("):
         assert words in text
+
+
+def test_a_windows_home_folder_is_taken_out_as_a_script_writes_it(monkeypatch):
+    monkeypatch.setattr(feedback, "_homes", lambda: ["C:\\Users\\zq"])
+    monkeypatch.setattr(feedback, "_user_names", lambda: [])
+    code = "where = " + repr("C:\\Users\\zq\\data\\gdp.csv")  # 'C:\\Users\\zq\\data\\gdp.csv' in the script
+    assert feedback.redact(code) == "where = '~\\\\data\\\\gdp.csv'"
+    assert feedback.redact("open C:\\Users\\zq\\data") == "open ~\\data"
