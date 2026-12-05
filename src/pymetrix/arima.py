@@ -88,6 +88,14 @@ def _unbroken(data: Dataset, name: str, span: Any, what: str, needed: int) -> pd
     return y
 
 
+def dynamic_only(dynamic: bool, what: str) -> None:
+    """Refuse ``dynamic=False`` for a model whose forecasts after the sample are multi-step only: the option would
+    otherwise be accepted and ignored."""
+    if not dynamic:
+        raise SpecificationError(f"{what} forecasts after the end of the sample are dynamic (each step from the ones "
+                                 "before): there are no static one-step forecasts to give; leave dynamic=True")
+
+
 def _forecast_periods(last: pd.Period, span: Any, horizon: int | None, what: str) -> tuple[pd.Period, pd.Period]:
     if span is not None:
         from .data.sample import as_span
@@ -323,6 +331,7 @@ class FittedSARIMA(BackendResult):
         ``data``."""
         alpha = complement(coverage)
         last = self.data.index[-1]
+        dynamic_only(dynamic, "ARIMA")
         start, end = _forecast_periods(last, span, horizon, "ARIMA")
         steps = (end - last).n
         exog = None
@@ -467,6 +476,7 @@ class FittedTheta(BackendResult):
         """Forecasts after the end of the sample, with intervals from the exponential smoothing's variance."""
         alpha = complement(coverage)
         last = self.data.index[-1]
+        dynamic_only(dynamic, "Theta")
         start, end = _forecast_periods(last, span, horizon, "theta")
         steps = (end - last).n
         mean = np.asarray(self.result.forecast(steps), float)
@@ -613,6 +623,7 @@ class FittedSTLForecast(BackendResult):
         taken as known)."""
         alpha = complement(coverage)
         last = self.data.index[-1]
+        dynamic_only(dynamic, "STL")
         start, end = _forecast_periods(last, span, horizon, "STL")
         steps = (end - last).n
         prediction = self.result.get_prediction(start=len(self.data), end=len(self.data) + steps - 1)

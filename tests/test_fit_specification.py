@@ -323,3 +323,33 @@ def test_the_report_appendix_gives_status_and_uncertainty(data):
     assert {r[0]: r for r in report._appendix().rows}["logit"][-2] == "yes"
     assert rows["hac"][-1] == "HAC (Newey-West), 3 lags"
     assert rows["boot"][-1].startswith("pairs bootstrap") and "9 draws" in rows["boot"][-1]
+
+
+# -- forecast options that cannot be applied are refused ----------------------------------------------------------------
+
+
+def test_univariate_models_refuse_static_forecasts():
+    from pymetrix.ets import ExponentialSmoothing
+
+    macro = Dataset.example("sample_macro")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit = ExponentialSmoothing("y").fit(macro, span=(None, "2020Q4"))
+    assert len(fit.forecast(macro, ("2021Q1", "2021Q4")).frame) == 4
+    with pytest.raises(SpecificationError, match="dynamic"):
+        fit.forecast(macro, ("2021Q1", "2021Q4"), dynamic=False)
+
+
+def test_bma_refuses_dynamic_forecasts_it_cannot_make():
+    from pymetrix import BMA
+
+    macro = Dataset.example("sample_macro")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        own = BMA("dlog(c)", ["dlog(y)", "dlog(c)[-1]"]).fit(macro, span=(None, "2015Q4"))
+        other = BMA("dlog(c)", ["dlog(y)", "dlog(i)"]).fit(macro, span=(None, "2015Q4"))
+    with pytest.raises(SpecificationError, match="static"):
+        own.forecast(macro, ("2016Q1", "2016Q4"), dynamic=True)
+    one = own.forecast(macro, ("2016Q1", "2016Q1"), dynamic=True).frame  # one period: static and dynamic agree
+    assert float(one["forecast"].iloc[0]) == pytest.approx(float(own.forecast(macro, ("2016Q1", "2016Q1")).frame["forecast"].iloc[0]))
+    assert len(other.forecast(macro, ("2016Q1", "2016Q4"), dynamic=True).frame) == 4  # no lag of the outcome: the same

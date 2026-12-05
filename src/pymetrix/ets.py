@@ -212,8 +212,10 @@ class FittedExponentialSmoothing(BackendResult):
         has the series."""
         alpha = complement(coverage)
         from .data import Dataset
+        from .arima import dynamic_only
         from .metadata import DatasetMeta
 
+        dynamic_only(dynamic, "Exponential smoothing")
         last = self.data.index[-1]
         if span is not None:
             from .data.sample import as_span

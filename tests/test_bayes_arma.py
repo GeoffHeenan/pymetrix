@@ -146,6 +146,14 @@ def test_posterior_predictive_forecasts_fan_chart_and_checks(fit, data):
     assert abs(frame["forecast"].iloc[-1] - fit.params.as_dict()["const"]) < abs(frame["forecast"].iloc[0] - fit.params.as_dict()["const"]) + 0.05
     static = fit.forecast(data, ("1990Q1", "1990Q4"))
     assert "forecast" in static.frame.columns
+    from pymetrix.errors import SpecificationError
+
+    for options in ({"draws": 300}, {"uncertainty": "simulation"}, {"seed": 4}):  # static: not simulated, so refused
+        with pytest.raises(SpecificationError, match="posterior mean"):
+            fit.forecast(data, ("1990Q1", "1990Q4"), **options)
+    for options in ({"errors": "bootstrap"}, {"unseen": "raise"}):  # options the posterior predictive cannot apply
+        with pytest.raises(SpecificationError, match="leave"):
+            fit.forecast(extended, ("2000Q1", "2001Q4"), dynamic=True, draws=50, **options)
     assert len(fit.fan_chart(extended, ("2000Q1", "2001Q4"), draws=200).panels) == 1
     checks = fit.predictive_checks(draws=60)
     p = checks.to_frame()["p-value"]
