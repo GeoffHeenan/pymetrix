@@ -217,13 +217,20 @@ class _Base:
     method: Any = None
     identification: Any = None
     max_lags: int = 8
+    fit_spec: Any = None  # a fitted base's effective specification (FitSpecification): its row condition and weights
+
+
+def _fitted(fit: Any) -> Any:
+    """A fitted base's effective specification (``FitSpecification``), refusing a sample that combines samples."""
+    from .estimation.specification import FitSpecification
+
+    return FitSpecification.from_fit(fit).movable("a specification grid", "give the base unfitted, with span=")
 
 
 def _span_of(fit: Any) -> Any:
-    prov = getattr(fit, "provenance", None)
-    definition = getattr(prov, "sample_definition", None) or {}
-    span = definition.get("span") if isinstance(definition, Mapping) else None
-    return tuple(span) if span else None
+    """The (first, last) periods a fitted base's sample requested (None: every period)."""
+    spec = _fitted(fit)
+    return (spec.start, spec.end) if spec.start is not None or spec.end is not None else None
 
 
 def _base(obj: Any, span: Any, method: Any, max_lags: int) -> _Base:
@@ -242,22 +249,23 @@ def _base(obj: Any, span: Any, method: Any, max_lags: int) -> _Base:
         if obj.equation.form != "linear":
             raise SpecificationError("the base equation must be linear in its coefficients (no params=)")
         return _Base("equation", obj.equation, span if span is not None else _span_of(obj), method if method is not None else obj.method,
-                     None, max_lags)
+                     None, max_lags, _fitted(obj))
     if isinstance(obj, VAR):
         return _Base("var", obj, span, method, None, max_lags)
     if isinstance(obj, FittedVAR):
         from .var import Cholesky
 
         scheme = obj.identification if not (isinstance(obj.identification, Cholesky) and not obj.identification.order) else None
-        return _Base("var", obj.spec, span if span is not None else _span_of(obj), method if method is not None else obj.restriction,
-                     scheme, max_lags)
+        fit_spec = _fitted(obj)  # its method: a Bayesian VAR's prior, or a restricted VAR's restrictions
+        return _Base("var", obj.spec, span if span is not None else _span_of(obj), method if method is not None else fit_spec.method,
+                     scheme, max_lags, fit_spec)
     if isinstance(obj, VECM):
         return _Base("vecm", obj, span, None, None, max_lags)
     if isinstance(obj, FittedVECM):
         from .var import Cholesky
 
         scheme = obj.identification if not (isinstance(obj.identification, Cholesky) and not obj.identification.order) else None
-        return _Base("vecm", obj.spec, span, None, scheme, max_lags)
+        return _Base("vecm", obj.spec, span if span is not None else _span_of(obj), None, scheme, max_lags)
     if isinstance(obj, LocalProjection):
         return _Base("lp", obj, span, None, None, max_lags)
     if isinstance(obj, FittedLocalProjection):
@@ -385,10 +393,11 @@ class _Variant:
     identification: Any
     lag_rule: str | None = None  # an equation's lags chosen by a criterion: "aic", "bic"
     max_lags: int = 8
+    fit_spec: Any = None  # a fitted base's specification: its row condition and weights are kept in every variant
 
 
 def _apply(base: _Base, settings: Sequence[tuple[str, Any]], data: Any) -> _Variant:
-    v = _Variant(base.kind, base.spec, base.span, base.method, base.identification, None, base.max_lags)
+    v = _Variant(base.kind, base.spec, base.span, base.method, base.identification, None, base.max_lags, base.fit_spec)
     for dim, value in settings:
         v = _apply_one(v, dim, value, data)
     return v
@@ -460,9 +469,14 @@ def _fit(v: _Variant, data: Any) -> Any:
             parts = _Parts.of(spec)
             stripped = replace(spec, text=replace(parts, terms=tuple(t for t in parts.terms if t not in parts.lag_terms())).text())
             spec = stripped.select_lags(data, max_lags=v.max_lags, span=v.span, method=v.method).equation(v.lag_rule)
+        if v.fit_spec is not None:  # the fitted base's row condition and weights, with this variant's changes
+            return v.fit_spec.refit(data, span=v.span or (None, None), model=spec, method=v.method)
         return spec.fit(data, span=v.span, method=v.method)
     if v.kind == "var":
-        fit = v.spec.fit(data, span=v.span, method=v.method)
+        if v.fit_spec is not None:
+            fit = v.fit_spec.refit(data, span=v.span or (None, None), model=v.spec, method=v.method)
+        else:
+            fit = v.spec.fit(data, span=v.span, method=v.method)
         return fit.identify(v.identification) if v.identification is not None else fit
     if v.kind == "vecm":
         spec = v.spec

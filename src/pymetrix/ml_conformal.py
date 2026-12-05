@@ -148,7 +148,8 @@ def _sample(fit: Any) -> pd.Index:
 
 
 def _refit(fit: Any, data: Dataset, train: pd.Index, method: Any = None) -> Any:
-    """The fit again on the training periods, with ``method`` (default: the fit's own)."""
+    """The fit again on the training periods, with ``method`` (default: the fit's own): its effective specification
+    (``FitSpecification``: the row condition, weights and the method's covariance settings) on those rows only."""
     from .ext import sklearn as sk
 
     method = fit.method if method is None else method
@@ -159,7 +160,9 @@ def _refit(fit: Any, data: Dataset, train: pd.Index, method: Any = None) -> Any:
             model.fit(fit.X.loc[train].to_numpy(float), fit.y.loc[train].to_numpy(float))
         return replace(fit, method=method, model=model, y=fit.y.loc[train], X=fit.X.loc[train], cv_rmse=float("nan"),
                        cv_resid=pd.Series(dtype=float, name="cv error"))
-    return fit.equation.fit(data, span=(str(train[0]), str(train[-1])), method=method)
+    from .estimation.specification import FitSpecification
+
+    return FitSpecification.from_fit(fit).refit(data, span=(str(train[0]), str(train[-1])), rows=train, method=method)
 
 
 def _predict(fit: Any, data: Dataset, periods: pd.Index) -> np.ndarray:

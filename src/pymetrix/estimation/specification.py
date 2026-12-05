@@ -106,11 +106,11 @@ class FitSpecification:
 
     # -- the sample -------------------------------------------------------------------------------------------------
 
-    def movable(self, what: str = "a backtest") -> FitSpecification:
+    def movable(self, what: str = "a backtest", instead: str | None = None) -> FitSpecification:
         """This specification, refusing a sample that combines samples: it has no single start to keep and end to move."""
         if self.combined is not None:
-            raise SpecificationError(f"the fit's sample combines samples, so {what} cannot move its end to each origin: "
-                                     f"give {what.split()[-1]} a function (data, origin) -> fit that sets the sample")
+            instead = instead or "give backtest a function (data, origin) -> fit that sets the sample"
+            raise SpecificationError(f"the fit's sample combines samples, so {what} cannot move its end to each origin: {instead}")
         return self
 
     def first(self, origin: Any, window: int | None = None) -> str | None:
@@ -130,7 +130,7 @@ class FitSpecification:
 
         if self.combined is not None:
             if span is not None:
-                self.movable("a refit over another span")
+                self.movable("a refit over another span", "refit it on its own sample, or on given rows")
             return Sample.from_dict(self.combined)
         start, end = (self.start, self.end) if span is None else (span[0], span[1])
         start, end = (None if start is None else str(start)), (None if end is None else str(end))
@@ -177,7 +177,7 @@ class FitSpecification:
         from ..data import Sample
 
         in_sample = isinstance(sample, Sample)
-        if rows is not None:
+        if rows is not None and _beyond(data, sample, where, rows):  # rows the rule alone would add: mark the ones to use
             data = data.with_series(**{ROWS_COLUMN: _marker(rows, data)})
             sample = (sample if in_sample else Sample(sample, where=where)) & Sample(where=f"{ROWS_COLUMN} == 1")
             in_sample, where = True, None
@@ -227,7 +227,8 @@ def _what(fitted: Any) -> tuple[Any, Any, str]:
     from ..var import FittedVAR
 
     if isinstance(fitted, FittedVAR):
-        return fitted.spec, getattr(fitted, "method", None), "var"  # a Bayesian VAR keeps its prior
+        # a Bayesian VAR keeps its prior (method), a VAR with zero restrictions its Restricted (restriction)
+        return fitted.spec, getattr(fitted, "method", None) or getattr(fitted, "restriction", None), "var"
     if callable(getattr(getattr(fitted, "spec", None), "fit", None)):
         return fitted.spec, None, "spec"
     return None, None, ""
@@ -238,3 +239,9 @@ def _marker(rows: Any, data: Any) -> pd.Series:
     index = data.frame.index
     keep = index.isin(pd.Index(rows))
     return pd.Series(keep.astype(float), index=index)
+
+
+def _beyond(data: Any, sample: Any, where: str | None, rows: Any) -> bool:
+    """Whether the rule (``sample`` and ``where``) selects rows of ``data`` that are not among ``rows``."""
+    mask = data.sample_mask(sample, where=where)
+    return bool(len(data.frame.index[mask].difference(pd.Index(rows))))

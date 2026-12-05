@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -305,12 +305,18 @@ def _min_p(checks: dict[str, float]) -> float:
 # -- the GUM ------------------------------------------------------------------------------------------------------------
 
 def _gum(model: Any, data: Any, span: Any) -> tuple[Any, Any]:
-    """The GUM's equation and its least-squares fit."""
+    """The GUM's equation and its least-squares fit. A fitted equation's own specification is kept
+    (``FitSpecification``: its sample rule, row condition, weights and covariance settings); ``span`` then replaces
+    only its time window."""
     from .estimation import OLS, Equation, FittedEquation
+    from .estimation.specification import FitSpecification
 
-    if isinstance(model, FittedEquation):  # the fitted equation's own sample, unless a span is given
-        if span is None and model.resid is not None and len(model.resid):
-            span = (str(model.resid.index[0]), str(model.resid.index[-1]))
+    spec = None
+    if isinstance(model, FittedEquation):  # the fitted equation's own specification, unless a span is given
+        if type(model.method).__name__ != "OLS":
+            raise SpecificationError(f"GETS selects by least squares: the GUM is estimated by {model.method.label}; give a "
+                                     "least-squares fit (OLS, with any covariance) or the equation")
+        spec = FitSpecification.from_fit(model)
         model = model.equation
     eq = Equation(model) if isinstance(model, str) else model
     if not isinstance(eq, Equation):
@@ -322,8 +328,27 @@ def _gum(model: Any, data: Any, span: Any) -> tuple[Any, Any]:
         raise SpecificationError("GETS needs the data the GUM is estimated on")
     if data.kind != "time_series":
         raise SpecificationError("GETS and indicator saturation need a single time series")
-    fit = eq.fit(data, span=span, method=OLS())
+    if spec is None:
+        spec = FitSpecification.of(eq, OLS(), span=span)
+        span = None
+    fit = spec.refit(data, span=span)
     return eq, fit
+
+
+def _weighted(fit: Any) -> tuple[np.ndarray, np.ndarray]:
+    """The GUM's regressand and regressors for the search, multiplied by the square roots of the weights when the GUM
+    is weighted: least squares on them is the weighted fit, so its t tests are those of the weighted model."""
+    X = fit.design.to_numpy(float)
+    y = (fit.fitted + fit.resid).to_numpy(float)
+    if fit.weights:
+        from .estimation.fitted import weight_values
+
+        w = weight_values(fit)
+        if w is None or not np.all(np.isfinite(w)):
+            raise SpecificationError(f"GETS needs the weights {fit.weights!r} on every row of the GUM's sample")
+        root = np.sqrt(w.to_numpy(float))
+        X, y = X * root[:, None], y * root
+    return y, X
 
 
 def _term_texts(eq: Any) -> dict[str, str]:
@@ -345,16 +370,25 @@ def _formula(eq: Any, columns: Sequence[str], texts: dict[str, str]) -> str:
 
 
 def _refit(eq: Any, columns: Sequence[str], texts: dict[str, str], data: Any, gum: Any) -> Any:
-    """The model of ``columns`` refitted on the GUM's sample, as a FittedEquation."""
-    from .estimation import OLS, Equation
+    """The model of ``columns`` refitted on the GUM's rows, as a FittedEquation: the GUM's specification
+    (``FitSpecification``: weights, row condition, covariance settings) with only its terms changed."""
+    from .estimation import Equation
 
+    return _rows_refit(gum, data, Equation(_formula(eq, columns, texts)))
+
+
+def _rows_refit(gum: Any, data: Any, model: Any) -> Any:
+    """``model`` estimated with the GUM's specification on the GUM's rows (a shorter model would otherwise use more)."""
+    from .estimation import OLS
+    from .estimation.specification import FitSpecification
+
+    spec = FitSpecification.from_fit(gum)
+    if spec.combined is not None:  # a GUM on given rows (indicator saturation's): its own specification, on its rows
+        spec = replace(spec, combined=None)
+    if not spec.kind:
+        spec = FitSpecification.of(model, OLS())
     index = gum.resid.index
-    final = Equation(_formula(eq, columns, texts)).fit(data, span=(str(index[0]), str(index[-1])), method=OLS())
-    if len(final.resid) != len(index):  # a gap in the GUM's sample: the shorter model would use more rows
-        where = data.with_series(_gets_sample=pd.Series(1.0, index=index).reindex(data.frame.index).fillna(0.0))
-        final = Equation(_formula(eq, columns, texts)).fit(where, span=(str(index[0]), str(index[-1])), where="_gets_sample == 1",
-                                                           method=OLS())
-    return final
+    return spec.refit(data, span=(str(index[0]), str(index[-1])), rows=index, model=model)
 
 
 def _keep_columns(keep: Any, columns: Sequence[str]) -> set[int]:
@@ -578,8 +612,7 @@ def _select(eq: Any, gum_fit: Any, data: Any, keep: Any, t_pval: float, diagnost
     columns = list(gum_fit.params.names)
     texts = _term_texts(eq)
     keep_idx = _keep_columns(keep, columns)
-    X = gum_fit.design.to_numpy(float)
-    y = (gum_fit.fitted + gum_fit.resid).to_numpy(float)
+    y, X = _weighted(gum_fit)
     S = _Search(y, X, columns, gum_fit.resid.index, keep_idx, t_pval, wald_pval, diag_pval, diagnostics, ar_lags, arch_lags, ic)
     gum_diag, used = _gum_diagnostics(S, gum_fit)
     S.diagnostics = used
@@ -706,9 +739,12 @@ def isat(model: Any, data: Dataset, iis: bool = True, sis: bool = False, t_pval:
     with capture() as caught:
         base_cols = list(base.params.names)
         texts = _term_texts(eq)
-        y = (base.fitted + base.resid).to_numpy(float)
-        Xb = base.design.to_numpy(float)
+        y, Xb = _weighted(base)
         ind = _indicator_matrix(cand, index)
+        if base.weights:  # the search is on the weighted model (see _weighted): the indicators are weighted too
+            from .estimation.fitted import weight_values
+
+            ind = ind * np.sqrt(weight_values(base).to_numpy(float))[:, None]
         n_blocks = int(blocks)
         kinds = [("impulse", [c for c in cand if c.startswith("pulse")]), ("step", [c for c in cand if c.startswith("step")])]
         block_rows, survivors = [], []
@@ -732,7 +768,7 @@ def isat(model: Any, data: Dataset, iis: bool = True, sis: bool = False, t_pval:
         if survivors:
             aug = Equation(_formula(eq, base_cols, texts) .replace(" - 1", "") + " + " + " + ".join(survivors)
                            + ("" if "const" in base_cols else " - 1"))
-        gum_fit = aug.fit(data, span=(str(index[0]), str(index[-1])))
+        gum_fit = _rows_refit(base, data, aug)
         sel = _select(aug, gum_fit, data, base_cols, t_pval, names_d, diag_pval, ic, max_paths, wald_pval, ar_lags, arch_lags,
                       cls=IndicatorSaturation,
                       extra={"blocks": pd.DataFrame(block_rows).set_index("block") if block_rows else pd.DataFrame(),

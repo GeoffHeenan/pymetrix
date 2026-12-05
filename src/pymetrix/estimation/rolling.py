@@ -134,12 +134,21 @@ def fit_windows(
     span: tuple[Any, Any] | None,
     method: Any,
     step: int,
+    where: str | None = None,
+    weights: str | None = None,
 ) -> RollingFit:
+    from dataclasses import replace as _replace
+
+    from .specification import FitSpecification
+
     t = data.time_axis
     if t is None:
         raise SpecificationError("rolling and recursive estimation need a time axis")
-    full = eq.fit(data, span=span, method=method)
+    spec = FitSpecification.of(eq, method, span=span, where=where, weights=weights)
+    full = spec.refit(data)
     method = full.method
+    spec = _replace(spec, method=method).movable("rolling and recursive estimation",
+                                                    "give the sample as a span and the condition as where=")  # each window: the same specification
     periods = pd.PeriodIndex(sorted(set(full.resid.index.get_level_values(t.name))))  # type: ignore[union-attr]
     k = len(full.params)
     size = window if window is not None else (min_obs or k + 1)
@@ -171,7 +180,7 @@ def fit_windows(
                                f"(gaps in the calendar); it needs more than {k}")
                 continue
         try:
-            fits[end] = eq.fit(data, span=(str(first), str(end)), method=method)
+            fits[end] = spec.refit(data, span=(str(first), str(end)))
         except Exception as exc:  # a window that cannot be estimated is recorded, not fatal
             failed[end] = str(exc)
     return RollingFit(eq, method, window, fits, failed)
