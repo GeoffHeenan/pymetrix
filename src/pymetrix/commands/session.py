@@ -805,17 +805,44 @@ class Session:
         dialog step can be undone (``undo``); typed code cannot, since it may change objects in place."""
         if self._recomputing:
             return self._run(cmd)
-        if not self._redoing:  # a new step: what was undone can no longer be redone
-            self._redo.clear()
-        if type(cmd).__name__ == "RunCode":
+        if type(cmd).__name__ == "RunCode":  # typed code may change objects in place: always a new start
+            if not self._redoing:
+                self._redo.clear()
             self._undo.clear()
             return self._run(cmd)
         state = self._undo_state()
-        result = self._run(cmd)
+        with self._keeping_redo():
+            result = self._run(cmd)
         self._undo.append({"state": state, "after": self._snapshot(), "step": self.history[len(state["history"])],
                            "frozen": set(self.frozen)})
         del self._undo[:-UNDO_STEPS]
         return result
+
+    @contextmanager
+    def _keeping_redo(self) -> Iterator[None]:
+        """Run a dialog step, then clear what can be redone only if the step committed (recorded a successful step):
+        a step that failed or was cancelled has been rolled back (``_run``) and changed nothing, so the step undone
+        can still be redone. A failed step's record stays in the history (for diagnosis; never saved or replayed), and
+        the redo follows it rather than being lost."""
+        if self._redoing:
+            yield
+            return
+        entry = self._redo[-1] if self._redo and self.redo_blocked() is None else None
+        steps = len(self.history)
+        try:
+            yield
+        except BaseException:
+            added = self.history[steps:]
+            if any(r.ok for r in added):  # it committed and failed after (in the recalculation): a new step
+                self._redo.clear()
+            elif entry is not None and self._redo and self._redo[-1] is entry and len(entry["history"]) == steps \
+                    and all(a is b for a, b in zip(self.history, entry["history"])) \
+                    and self._snapshot() == entry["after"] and self.frozen == entry["frozen"]:
+                entry["history"] = list(self.history)  # nothing changed, failed records added: the redo follows them
+            else:
+                self._redo.clear()
+            raise
+        self._redo.clear()  # a new step: what was undone can no longer be redone
 
     def add(self, cmd: Command, deferred: bool = False, outputs: Any = None) -> Any:
         """Add a step to the session. ``deferred=False`` (the default) runs it now, exactly as ``run`` does, and returns
@@ -938,8 +965,9 @@ class Session:
 
     def redo(self) -> CommandRecord:
         """Run the last step undone again, as it was recorded (with the recalculation after it): what Undo took back,
-        in order, while the objects are as Undo left them. A new step clears what can be redone. Observers hear of it
-        as a step, as of any step run."""
+        in order, while the objects are as Undo left them. A new step clears what can be redone once it is recorded
+        (a dialog step that fails or is cancelled changes nothing, and keeps it; typed code always clears it).
+        Observers hear of it as a step, as of any step run."""
         reason = self.redo_blocked()
         if reason is not None:
             raise CommandError(reason)
@@ -993,20 +1021,26 @@ class Session:
 
         running = progress.current()
         reported = running.reports if running is not None else 0
-        kept = dict(self.objects)  # as they were: put back if Cancel came too late for the step to stop by itself
+        typed = type(cmd).__name__ == "RunCode"
+        # the session as it was: put back whole if the step does not finish (see _staged)
+        staged = self._staged()
         try:
             with reading_model_files(pinned) as model_files:
-                if self.record_calls and type(cmd).__name__ == "RunCode" and getattr(cmd, "replayable", False):
+                if self.record_calls and typed and getattr(cmd, "replayable", False):
                     from .._api import recording
 
                     with recording(self.namespace, source=cmd.source) as recorder:  # type: ignore[attr-defined]
                         result = cmd.run(self)
                 else:
                     result = cmd.run(self)
-            self._last_check(running, reported, kept)
-        except Exception as exc:
+            self._last_check(running, reported, staged)
+        except BaseException as exc:
             from ..progress import Cancelled
 
+            if not typed:  # typed code keeps what it did before it failed, as Python does
+                self._roll_back(staged)
+            if not isinstance(exc, Exception):
+                raise
             if not isinstance(exc, Cancelled):  # a cancelled step leaves no trace in the history: as if never run
                 self._record(cmd, code, False, str(exc), before, reads, perf_counter() - started, cautions)
             else:  # but observers hear of it
@@ -1047,22 +1081,37 @@ class Session:
             self.recalculation_stopped = True  # the step is recorded; what depends on it stays out of date
         return result
 
-    def _last_check(self, running: Any, reported: int, kept: dict[str, Any]) -> None:
+    def _staged(self) -> dict[str, Any]:
+        """What a step can change, as it is before the step runs: its objects, their versions and lineage (which objects
+        commands made, the datasets and files read for the project), the frozen set and plugins' attachments. A step
+        that does not finish (it fails, or is cancelled, inside or after its run) has all of it put back together
+        (``_roll_back``), so the session, its saved project and its script still agree on the last step that did."""
+        state = self._undo_state()
+        del state["history"]  # a failed step keeps its (failed) record; a cancelled one never adds one
+        state["attachments"] = {k: dict(v) for k, v in self.attachments.items()}
+        return state
+
+    def _roll_back(self, state: dict[str, Any]) -> None:
+        """Put back what ``_staged`` kept, and the code namespace with it."""
+        self._restore_state({**state, "history": self.history})
+        self.attachments = {k: dict(v) for k, v in state["attachments"].items()}
+        self.push()
+
+    def _last_check(self, running: Any, reported: int, staged: dict[str, Any]) -> None:
         """The last check for Cancel, once the step has run and before its results are published (recorded in History,
         their versions raised, recalculation after them): a step that can be stopped (it reported progress) and was
-        cancelled after its last report has its results taken back, the objects as they were, and stops (``Cancelled``),
+        cancelled after its last report has its results taken back, the session as it was, and stops (``Cancelled``),
         as if Cancel had come a moment earlier. A step that never reports finishes and is recorded, as before; so is
         one that changed a dataset in place, which cannot be taken back."""
         from ..progress import Cancelled
 
         if running is None or not running.cancelled or running.reports <= reported:
             return
-        for name, obj in kept.items():  # a dataset changed in place (same object, other series): it cannot be undone
-            if self.objects.get(name) is obj and self.versions.get(name) in self._series:
-                if series_fingerprint(obj) != self._series[self.versions[name]]:
-                    return
-        self.objects.clear()
-        self.objects.update(kept)
+        for name, obj in staged["objects"].items():  # a dataset changed in place (same object, other series): it cannot be undone
+            version = staged["versions"].get(name)
+            if self.objects.get(name) is obj and version in self._series and series_fingerprint(obj) != self._series[version]:
+                return
+        self._roll_back(staged)
         raise Cancelled("cancelled")
 
     def _load_step(self, name: str) -> CommandRecord | None:
