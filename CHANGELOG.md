@@ -4,6 +4,17 @@
 
 ### Changed results
 
+- **Least-squares covariances are computed without inverting X'X.** OLS, WLS, NLS and IV standard errors (classical,
+  HC0 to HC5, clustered, two-way clustered and HAC) were sandwiches around (X'X)^-1, X'X formed and inverted, which
+  squares the design's condition number. On a full-rank near-collinear design (z = x + 2e-7 v, 170 rows) the
+  standard error of x was 559,247.89 (classical), 525,587.62 (HC1) and 507,982.42 (HC3), up to 4.3% off the
+  531,028.90 that statsmodels gives on the well-scaled basis (1, x, (z - x) / 2e-7) mapped back. Every covariance is
+  now computed in the orthonormal basis of the design's singular value decomposition, X = U S V': the bread is
+  V S^-2 V', the meat is built from the scores of U, and the leverages are the squared row norms of U; the restricted
+  least-squares bread is the same. The rank policy is the one the coefficients use: the singular values are cut off
+  at max(n, k) eps s_max, as `lstsq` and the collinearity check do, so a design that passes the check gets a
+  covariance and one that fails is refused. The fixture now gives 562,491.79, 517,705.46 and 531,028.90 (to 1e-6).
+  Well-conditioned fits change only in the last digits (1e-12 relative or less). From the fragile-inference QA sweep.
 - **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
   lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
   and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty

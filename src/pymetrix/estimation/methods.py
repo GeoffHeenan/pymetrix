@@ -22,7 +22,7 @@ from ..errors import SpecificationError
 from ..forms import Widget
 from ..plugins import register
 from ..expr import BinOp, Coef, ExpressionError, diff, evaluate
-from .covariance import LEVERAGE_KINDS, Cluster, check_leverage_kind, covariance, fixed_effect_leverage, hat_values
+from .covariance import LEVERAGE_KINDS, Cluster, check_leverage_kind, covariance, fixed_effect_leverage, hat_values, stable_bread
 from .priors import Beta as _Beta, Gamma as _Gamma, InvGamma as _InvGamma, InvGamma1 as _InvGamma1, Normal as _Normal, Uniform as _Uniform
 from .design import (
     ExplicitDesign,
@@ -416,7 +416,7 @@ def _ols_on_design(m: OLS, eq: Equation, d: Any, groups: Any, time_series: bool,
     leverage = None
     if isinstance(m.cov, str) and m.cov in LEVERAGE_KINDS and (R or d.absorbed):
         # restricted: the hat matrix X M (X'X)^-1 X'; absorbed fe(): plus the dummies' own leverage (exact)
-        leverage = hat_values(Xt, M @ np.linalg.inv(Xt.T @ Xt) if R else None)
+        leverage = hat_values(Xt, M @ stable_bread(Xt) if R else None)
         if fe_leverage is not None:
             leverage = leverage + fe_leverage
     cov = covariance(m.cov, Xt, ut, df_resid, leverage=leverage, **options)
@@ -452,7 +452,7 @@ def _restrict(beta: np.ndarray, X: np.ndarray, R: tuple[np.ndarray, np.ndarray, 
     regressors, or for 2SLS their projection on the instruments)."""
     from .restrictions import restricted
 
-    return restricted(beta, np.linalg.inv(X.T @ X), R[0], R[1])
+    return restricted(beta, stable_bread(X), R[0], R[1])
 
 
 def restriction_test(R: tuple[np.ndarray, np.ndarray, list[str]], beta: np.ndarray, cov: np.ndarray, df: int) -> dict[str, float]:
