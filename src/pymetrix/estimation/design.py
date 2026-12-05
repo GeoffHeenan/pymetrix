@@ -76,6 +76,21 @@ def sample(frame: pd.DataFrame, mask: np.ndarray, missing: str) -> tuple[pd.Data
     return used, int(bad.sum())
 
 
+def finite_weights(weights: pd.Series, mask: np.ndarray, name: str) -> None:
+    """Refuse an infinite weight (+inf or -inf) among the selected rows. Without this check the generic missing-value
+    rule would drop such a row silently, as if the weight were missing: an infinite weight is not a missing value but
+    an invalid one (a relative inverse variance of zero, or a row standing for infinitely many observations). A
+    missing weight (NaN) is still dropped and counted like any missing value, and a zero weight still leaves the row
+    out ("zero weight")."""
+    values = weights.to_numpy(float)
+    infinite = np.asarray(mask, dtype=bool) & np.isinf(values)
+    if infinite.any():
+        first = weights.index[infinite][0]
+        raise SpecificationError(f"weight {name!r} must be finite: {int(infinite.sum())} selected observation(s) are "
+                                 f"infinite (the first, {values[infinite][0]:+}, in "
+                                 f"{'/'.join(map(str, first)) if isinstance(first, tuple) else first})")
+
+
 def positive_weights(used: pd.DataFrame, column: str = "__w__") -> tuple[pd.DataFrame, int]:
     """The rows of the sample with a positive weight, and how many had a zero one. A weight is a relative inverse
     variance (or a frequency): a row with weight 0 carries no information, so it is left out of the estimation sample
@@ -194,7 +209,10 @@ def linear_design(
         cols["__w__"] = data[weights].astype(float)
     cols.update(_prefixed(instruments or {}, "__z__"))
     cols.update(cluster_columns(cov, data))
-    used, dropped = sample(pd.DataFrame(cols), data.sample_mask(span, where), missing)
+    mask = data.sample_mask(span, where)
+    if weights:  # before the missing-value rule, which would otherwise drop an infinite weight silently
+        finite_weights(cols["__w__"], mask, weights)
+    used, dropped = sample(pd.DataFrame(cols), mask, missing)
     used, zero = positive_weights(used)  # a zero weight: the row carries no information, so it is left out
     dropped += zero
     names = [c for c in used.columns if not c.startswith("__")]
@@ -236,7 +254,10 @@ def explicit_design(
         cols["__w__"] = data[weights].astype(float)
     cols.update(_prefixed(instruments or {}, "__z__"))
     cols.update(cluster_columns(cov, data))
-    used, dropped = sample(pd.DataFrame(cols, index=data.frame.index), data.sample_mask(span, where), missing)
+    mask = data.sample_mask(span, where)
+    if weights:  # before the missing-value rule, which would otherwise drop an infinite weight silently
+        finite_weights(cols["__w__"], mask, weights)
+    used, dropped = sample(pd.DataFrame(cols, index=data.frame.index), mask, missing)
     used, zero = positive_weights(used)  # a zero weight: the row carries no information, so it is left out
     dropped += zero
     z_names = [c[5:] for c in used.columns if c.startswith("__z__")]

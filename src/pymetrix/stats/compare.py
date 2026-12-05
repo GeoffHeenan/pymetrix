@@ -26,6 +26,13 @@ def compare(*fits: FittedEquation, test: Literal["lr", "hausman"] | None = None,
     if test == "lr":
         if len(fits) != 2:
             raise SpecificationError("the likelihood-ratio test compares two nested fits")
+        from ..estimation.ml import weight_kind_of
+
+        sampled = [f.name for f in fits if weight_kind_of(f) == "sampling"]
+        if sampled:  # a pseudo-likelihood: twice its gain is not chi-squared, and its level depends on the weights' scale
+            raise SpecificationError(f"a likelihood-ratio test is not valid with sampling weights ({', '.join(sampled)}): "
+                                     "test the restrictions with a Wald test (fit.test), or fit with "
+                                     "ML(weight_kind='frequency') if each row stands for w identical observations")
         small, big = sorted(fits, key=lambda f: f.stats["k"])
         stat = 2 * (big.stats["loglike"] - small.stats["loglike"])
         df = int(big.stats["k"] - small.stats["k"])

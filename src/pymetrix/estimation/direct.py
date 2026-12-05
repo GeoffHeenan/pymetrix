@@ -82,6 +82,10 @@ def ols(
     Xall = np.column_stack([np.ones(len(raw.y)), raw.X]) if constant else raw.X
     keep = np.isfinite(raw.y) & np.isfinite(Xall).all(axis=1)
     if raw.w is not None:
+        if np.isinf(raw.w).any():  # invalid, not missing: refused, as fit(weights=...) does (design.finite_weights)
+            from .design import finite_weights
+
+            finite_weights(pd.Series(raw.w, index=raw.index), np.ones(len(raw.w), dtype=bool), raw.w_name or "weights")
         keep &= np.isfinite(raw.w)
         if np.any(raw.w[keep] < 0):
             raise SpecificationError(f"weights must be 0 or more: {int(np.sum(raw.w[keep] < 0))} are negative")
@@ -349,6 +353,7 @@ def _provenance(eq: Any, method: Any, raw: _Inputs, keep: np.ndarray, dropped: i
     from .._version import __version__
     from ..adapters import native
     from ..metadata import Provenance
+    from .fitted import weight_record
 
     used = fit.resid.index
     variables = sorted({raw.y_name, *raw.x_names})
@@ -397,4 +402,5 @@ def _provenance(eq: Any, method: Any, raw: _Inputs, keep: np.ndarray, dropped: i
         presample=(),
         dropped_rows=dropped_rows,
         vintage_request={"policy": "direct"},
+        weights=weight_record(fit) if raw.w is not None else None,
     )

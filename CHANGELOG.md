@@ -4,6 +4,25 @@
 
 ### Changed results
 
+- **Margins of a weighted likelihood model average with its weights.** `marginal_effects` and `predictive_margins`
+  after a weighted logit, probit, Poisson or limited dependent variable model took plain averages over the rows
+  (and plain means for `at="mean"`), as if every row stood for one observation. They now weight the average, the
+  means and the delta method's derivative by the fit's weights, under sampling and frequency weights alike (Stata's
+  `margins` after a weighted fit); the table says so. On the QA fixture's logit (weights 1 and 5) the average
+  effect moves from 0.179401 (SE 0.018795) to 0.192980 (0.023993), and the effect at the means from 0.208855
+  (0.029132) to 0.213717 (0.031971), the replicated data's statsmodels values. Weighted least squares and IV
+  margins stay unweighted averages (their weights are relative inverse variances), but they now use the data's
+  regressors: they used the sqrt(w)-scaled design the fit keeps, so a weighted `y ~ x + x^2` gave the coefficient
+  of x alone as x's effect, and predictive margins averaged sqrt(w) times the fitted values. From the weights QA
+  sweep.
+- **The linearmodels estimators keep their weights, and a backtest refits with them.** LIML, IV-GMM, random
+  effects, between, first-difference and Fama-MacBeth fitted with `weights=` estimated with the weights but returned
+  a result with `weights=None`. A backtest or rolling refit, which re-estimates the fit's specification at each
+  origin from that field, was then unweighted: on the QA fixture the first one-step forecast was 1.816330 (LIML) and
+  1.816246 (IV-GMM) instead of 1.783685 and 1.789172, the weighted linearmodels references. The results now carry
+  the weight variable, so refits, forecasts (which need the weight in the forecast periods, as for OLS and IV),
+  saved projects and the summary see it. Weighted backtests of these estimators give different numbers. From the
+  weights QA sweep.
 - **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
   lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
   and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty
@@ -299,6 +318,37 @@
   replaces both samples; the Temporal disaggregation dialog gains **Estimation start** and **Estimation end**, and
   its write-back to the high-frequency data still covers only the fitted periods. Reconcile components replaces only
   the periods of the data's sample. Without a sample nothing changes.
+
+### Estimation
+
+- **A weighted fit says so, and what its weights are.** `FittedEquation.summary()` and the reports made from it
+  (Markdown, HTML, Word, Excel) did not name the weight variable, so a weighted fit read as an unweighted one. The
+  summary now has a line such as "Weights: w (relative inverse variance)" for least squares, IV and the
+  linearmodels estimators, "Weights: w (sampling weights)" with a caution on the criteria not reported, or
+  "Weights: w (frequency weights: 160 rows stand for 528 observations)" for a likelihood model. The record behind
+  it (`fit.provenance.weights`: the name, the kind, the rows and the sum of the weights) is saved with the result
+  and shown on its Provenance tab, and a backtest's fit specification records the kind beside the weight
+  variable. CSV copies of a table carry its numbers only, as before. From the weights QA sweep.
+- **Likelihood models say what their weights are: `ML(weight_kind="sampling")` or `"frequency"`.** Logit, probit,
+  Poisson, complementary log-log and the limited dependent variable models (negative binomial, zero-inflated
+  Poisson, ordered, multinomial, Tobit) multiplied each row's log likelihood by its weight, which gives the right
+  estimates for either kind, but reported the rest under no stated convention. As Stata's pweight and fweight:
+  - `"sampling"` (the default; inverse probabilities of selection): the estimates and the classic, white and
+    clustered covariances are as before. The weighted log likelihood is a pseudo-likelihood, so AIC, BIC,
+    Hannan-Quinn and the LR statistic and its p-value are now NaN, the summary says why, and
+    `compare(..., test="lr")` refuses (use a Wald test). Use white or clustered standard errors; the classic ones
+    treat the weights as frequencies.
+  - `"frequency"` (each row stands for w identical observations, as statsmodels' `freq_weights`): every number is
+    the replicated data's. BIC and Hannan-Quinn count n = sum of w, given as `stats["nobs_effective"]` beside
+    `nobs` (the rows): on the QA fixture (160 rows, 528 observations) BIC 686.299140 / 686.312018 / 1672.426084 for
+    logit / probit / Poisson becomes 688.686985 / 688.699863 / 1674.813929. The white covariance sums w s s' over
+    the rows (HC0 of the replicated data): logit standard errors 0.223366 / 0.223349 (the sampling-weight sandwich)
+    against 0.128266 / 0.129597. Clustered covariances sum each row's w s by group under either kind (copies of a
+    row share its group), so they are the same for both.
+
+  Least squares, IV and the linearmodels estimators keep their weights' meaning, relative inverse variances
+  (Var(u_t) = s^2 / w_t). The Estimate dialog gains **Weight kind** (Sample group, for ML methods), saved with
+  the step only when it is frequency, so projects saved before replay unchanged. From the weights QA sweep.
 
 ### Forecast evaluation
 
@@ -603,6 +653,14 @@
 
 ### Fixed
 
+- **An infinite weight is refused.** OLS, NLS, IV2SLS, LIML, IVGMM, logit, Poisson and the other estimators that
+  take `weights=` treated a weight of +inf or -inf as a missing value: the row was dropped silently and the fit went
+  ahead (159 of the 160 rows on the QA fixture, with w = inf at 1995Q3). Such a weight is now refused before the
+  missing-value rule, naming the weight variable, the count and the first date ("weight 'w' must be finite: 1
+  selected observation(s) are infinite (the first, +inf, in 1995Q3)"). A zero weight still leaves its row out
+  ("zero weight") and a missing weight is still dropped and counted; rows outside the sample are not looked at.
+  `pymetrix.ols(y, X, weights=w)` on arrays, which dropped such rows the same way, refuses them too. From the
+  weights QA sweep.
 - **A report on data read from the project's copy says so.** Reopened after its source file changed, a project
   computes from its saved copy and the load step says "Using the saved copy: the source file has changed since import
   ...", but the report the project wrote again on opening did not, so it looked as if it used the new file. The

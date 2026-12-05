@@ -131,6 +131,8 @@ class FittedEquation(BackendResult):
         if self.provenance is not None:
             sample = f"{self.provenance.sample[0]} to {self.provenance.sample[1]}, " if self.provenance.sample else ""
             notes.append(f"Sample: {sample}{self.provenance.nobs} observations ({self.provenance.dropped} dropped)")
+        weighting = weight_notes(self)
+        notes += weighting[:1]  # "Weights: w (relative inverse variance)"; a caution on sampling weights goes with the statistics
         if "instruments" in self.extra:
             notes.append("Instruments: " + ", ".join(self.extra["instruments"].columns))
         elif "instrument_names" in self.extra:
@@ -142,7 +144,12 @@ class FittedEquation(BackendResult):
             notes[0] += f" [{backend}]"
         shown = ("r2", "r2_within", "r2_between", "r2_overall", "r2_adj", "pseudo_r2", "se_regression", "kappa", "theta_mean",
                  "hansen_j", "hansen_j_pvalue", "loglike", "ll_null", "lr", "aic", "bic", "hq", "durbin_watson")
-        notes += [f"{STAT_LABELS.get(k, k)}: {self.stats[k]:.4f}" for k in shown if k in self.stats]
+        from .ml import NOT_WITH_SAMPLING_WEIGHTS
+
+        invalid = NOT_WITH_SAMPLING_WEIGHTS if len(weighting) > 1 else ()  # NaN with sampling weights: said in the caution
+        notes += [f"{STAT_LABELS.get(k, k)}: {self.stats[k]:.4f}" for k in shown if k in self.stats
+                  and not (k in invalid and self.stats[k] != self.stats[k])]
+        notes += weighting[1:]
         stat = "t" if df else "z"
         from ..notation import get_notation, labelled
 
@@ -400,6 +407,57 @@ class FittedEquation(BackendResult):
         from ..stats import diagnostics
 
         return diagnostics(self)
+
+
+WEIGHT_KINDS = {  # what a fit's observation weights mean, in its summary and reports
+    "relative inverse variance": "relative inverse variance",  # least squares, IV, the linearmodels estimators
+    "sampling": "sampling weights",  # likelihood models, ML(weight_kind="sampling"): Stata's pweight
+    "frequency": "frequency weights",  # likelihood models, ML(weight_kind="frequency"): Stata's fweight
+    "likelihood": "likelihood weights",  # other likelihood estimators: each row's log likelihood multiplied by its weight
+}
+
+
+def weight_record(fit: Any) -> dict[str, Any] | None:
+    """What a weighted fit's weights are (None unweighted), the one source its summary, reports and provenance use:
+    ``{"name": "w", "kind": ..., "rows": 160, "total": 528.0}``. ``kind`` is "relative inverse variance" for a
+    Gaussian equation (least squares, IV and the linearmodels estimators: Var(u_t) = s^2 / w_t, so only the weights'
+    ratios matter), "sampling" or "frequency" for a likelihood model estimated by ``ML`` (its ``weight_kind``), and
+    "likelihood" for another likelihood estimator. ``rows`` are the rows estimated on, ``total`` the sum of their
+    weights: with frequency weights, the number of observations the rows stand for."""
+    name = getattr(fit, "weights", None)
+    if not name:
+        return None
+    from .families import Gaussian
+    from .ml import weight_kind_of
+
+    family = getattr(getattr(fit, "equation", None), "family", None)
+    kind = weight_kind_of(fit) or ("relative inverse variance" if family is None or isinstance(family, Gaussian) else "likelihood")
+    stats = getattr(fit, "stats", None) or {}
+    rows = stats.get("nobs")
+    w = weight_values(fit)
+    total = float(w.sum()) if w is not None and w.notna().any() else stats.get("nobs_effective")
+    return {"name": str(name), "kind": kind, "rows": None if rows is None else int(rows),
+            "total": None if total is None else float(total)}
+
+
+def weight_notes(fit: Any) -> list[str]:
+    """The summary's lines on a weighted fit's weights (none unweighted): "Weights: w (relative inverse variance)", and
+    with sampling weights why the likelihood's criteria and LR test are not reported."""
+    prov = getattr(fit, "provenance", None)
+    record = getattr(prov, "weights", None) or weight_record(fit)
+    if not record:
+        return []
+    name, kind = record["name"], record.get("kind", "relative inverse variance")
+    if kind == "frequency" and record.get("rows") is not None and record.get("total") is not None:
+        out = [f"Weights: {name} (frequency weights: {record['rows']} rows stand for {record['total']:g} observations)"]
+    else:
+        out = [f"Weights: {name} ({WEIGHT_KINDS.get(kind, kind)})"]
+    if kind == "sampling":
+        cov = getattr(getattr(fit, "method", None), "cov", "classic")
+        out.append("With sampling weights the log likelihood is a pseudo-likelihood: AIC, BIC, Hannan-Quinn and the LR test "
+                   "are not reported (they are not valid)" + ("; the classic standard errors treat the weights as "
+                   "frequencies, white or clustered ones allow for sampling weights." if cov == "classic" else "."))
+    return out
 
 
 STAT_LABELS = {

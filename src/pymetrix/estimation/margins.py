@@ -14,6 +14,12 @@ plain variables this is the old term-by-term calculation. The terms are rebuilt 
 variable is a term on its own; otherwise (``log(w)`` with no ``w`` term) give ``data=``, the dataset the model was
 estimated on. ``terms=True`` keeps the old behaviour: each term varied on its own. A lagged variable (``x[-1]``) is a
 variable of its own, as Stata's ``L.x``. Delta-method standard errors throughout.
+
+A likelihood model fitted with weights (logit, probit, Poisson, the limited dependent variable models: sampling or
+frequency weights, ``ML(weight_kind=...)``) averages over the sample with those weights, and takes the means at the
+weighted means, as Stata's ``margins`` after a weighted fit: the effect in the population the weights describe (with
+frequency weights, the replicated data's). Linear equations' weights are relative inverse variances, which say how
+precise each row is rather than how many it stands for, so their margins stay unweighted averages.
 """
 
 from __future__ import annotations
@@ -63,7 +69,7 @@ def _setup(fit: FittedEquation) -> dict[str, Any]:
         if list(fit.design.columns) != list(fit.params.names):
             raise SpecificationError("margins need a fit whose coefficients are its regressors' (this one's are not)")
         theta, cov = np.asarray(fit.params.values, float), np.asarray(fit.params.cov, float)
-        inputs, names, categories = {"X": fit.design.to_numpy(float)}, {"X": list(fit.design.columns)}, []
+        inputs, names, categories = {"X": _untransformed(fit, theta)}, {"X": list(fit.design.columns)}, []
         if isinstance(family, Gaussian):
             def response(t: np.ndarray, inp: Mapping[str, np.ndarray]) -> np.ndarray:
                 return inp["X"] @ t
@@ -76,7 +82,42 @@ def _setup(fit: FittedEquation) -> dict[str, Any]:
     what = ("each outcome's probability" if categories else "the probability" if isinstance(family, (Logit, Probit, CLogLog))
             else "E[y], censored as observed" if isinstance(family, Tobit) else "E[y]")
     return {"theta": theta, "cov": cov, "response": response, "inputs": inputs, "names": names, "exprs": exprs,
-            "categories": list(categories), "what": what, "index": fit.design.index, "linear": isinstance(family, Gaussian)}
+            "categories": list(categories), "what": what, "index": fit.design.index, "linear": isinstance(family, Gaussian),
+            "weights": None if isinstance(family, Gaussian) else _averaging_weights(fit, fit.design.index)}
+
+
+def _untransformed(fit: FittedEquation, theta: np.ndarray) -> np.ndarray:
+    """The fit's regressors in the data's units. Weighted least squares and IV keep the transformed design,
+    sqrt(w_t) x_t (what their leverages and covariances use): margins need x_t itself, so the rows are divided by
+    sqrt(w_t) when the design times the coefficients is sqrt(w) times the fitted values."""
+    X = fit.design.to_numpy(float)
+    if not getattr(fit, "weights", None) or fit.fitted is None:
+        return X
+    from .fitted import weight_values
+
+    w = weight_values(fit)
+    if w is None:
+        return X
+    sw = np.sqrt(w.reindex(fit.design.index).to_numpy(float))
+    fitted = fit.fitted.reindex(fit.design.index).to_numpy(float)
+    xb = X @ theta
+    if np.isfinite(sw).all() and not np.allclose(xb, fitted) and np.allclose(xb, sw * fitted):
+        return X / sw[:, None]
+    return X
+
+
+def _averaging_weights(fit: FittedEquation, index: Any) -> np.ndarray | None:
+    """A weighted likelihood fit's weights over its estimation rows (``index``), to average over; None unweighted."""
+    from .fitted import weight_values
+
+    if not getattr(fit, "weights", None):
+        return None
+    w = weight_values(fit)
+    w = None if w is None else w.reindex(index).to_numpy(float)
+    if w is None or not np.isfinite(w).all() or (w <= 0).any():
+        raise SpecificationError(f"margins of a fit weighted by {fit.weights!r} average with those weights, which this fit "
+                                 "does not keep for every row it used: estimate it again")
+    return w
 
 
 class _Space:
@@ -242,7 +283,8 @@ def _margins(fit: FittedEquation, at: Any, alpha: float, data: Dataset | None, d
     space = _Space(setup, data, terms)
     if not space.keys and not predict:
         raise SpecificationError("the model has no regressors besides the constant")
-    base = space.state if mode == "average" else {k: np.mean(v, keepdims=True) for k, v in space.state.items()}
+    weights = setup["weights"]  # a weighted likelihood fit: averages and means weighted by its weights
+    base = space.state if mode == "average" else {k: np.atleast_1d(np.average(v, weights=weights)) for k, v in space.state.items()}
     profiles = _profiles(space, profile_at)
     changes = {space.find(str(k)): _change(space, space.find(str(k)), v) for k, v in (change or {}).items()}
     if predict:
@@ -284,6 +326,7 @@ def _margins(fit: FittedEquation, at: Any, alpha: float, data: Dataset | None, d
             tasks.append((space.build(hi), space.build(lo), scale))
             labels.append(space.label(v))
     response = setup["response"]
+    n = space.n
 
     def values(t: np.ndarray) -> np.ndarray:
         out = []
@@ -291,7 +334,7 @@ def _margins(fit: FittedEquation, at: Any, alpha: float, data: Dataset | None, d
             r = response(t, hi)
             if lo is not None:
                 r = (r - response(t, lo)) / scale
-            out.append(np.atleast_1d(np.mean(r, axis=0)))
+            out.append(np.atleast_1d(np.average(r, axis=0, weights=weights if np.shape(r)[0] == n else None)))
         return np.concatenate(out)
 
     theta, cov = setup["theta"], setup["cov"]
@@ -323,11 +366,12 @@ def _margins(fit: FittedEquation, at: Any, alpha: float, data: Dataset | None, d
     q = sps.norm.ppf(1 - alpha / 2)
     rows = [[float(v), float(s), float(zz), float(2 * sps.norm.sf(abs(zz))), float(v - q * s), float(v + q * s)]
             for v, s, zz in zip(value, se, z)]
-    return _table(Table, setup, space, rows, index, mode, alpha, predict, bool(profile_at), how, terms, bool(changes))
+    return _table(Table, setup, space, rows, index, mode, alpha, predict, bool(profile_at), how, terms, bool(changes),
+                  getattr(fit, "weights", None) if weights is not None else None)
 
 
 def _table(Table: Any, setup: Mapping[str, Any], space: _Space, rows: list, index: list[str], mode: str, alpha: float, predict: bool,
-           profiled: bool, how: Mapping[str, str], terms: bool, changed: bool) -> Any:
+           profiled: bool, how: Mapping[str, str], terms: bool, changed: bool, weighted: str | None = None) -> Any:
     what = setup["what"]
     others = "the other variables at their observed values, averaged" if mode == "average" else "the other variables at their means"
     if predict:
@@ -352,6 +396,9 @@ def _table(Table: Any, setup: Mapping[str, Any], space: _Space, rows: list, inde
         elif space.rebuilt:
             notes.append("Effects of each variable through every term it enters (" + ", ".join(dict.fromkeys(space.rebuilt))
                          + "): the variable is changed and the terms rebuilt.")
+    if weighted:
+        notes.append(f"Weighted by {weighted}, as the fit is: " + ("the average over the sample" if mode == "average" else "the means")
+                     + f" weighted by {weighted}.")
     if space.unresolved and not terms:
         notes.append("Taken as variables in their own right (give data= to vary what they are built from): " + ", ".join(dict.fromkeys(space.unresolved)) + ".")
     columns = ["margin" if predict else "effect", "std err", "z", "p-value", f"[{alpha / 2:.3g}", f"{1 - alpha / 2:.3g}]"]

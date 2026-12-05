@@ -287,6 +287,10 @@ class Equation:
             object.__setattr__(fit, "provenance", replace(fit.provenance, sample_source=source, sample_definition=rule,
                                                           resolved=resolved or None))
             object.__setattr__(fit, "provenance", self._effective(fit, data, span, where, weights))
+            if getattr(fit, "weights", None):  # what the weights are (estimation.fitted.weight_record), for the summary and reports
+                from .fitted import weight_record
+
+                object.__setattr__(fit, "provenance", replace(fit.provenance, weights=weight_record(fit)))
         return fit
 
     def _effective(self, fit: Any, data: Dataset, span: Any, where: Any, weights: Any) -> Any:

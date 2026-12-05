@@ -374,7 +374,8 @@ def provenance_table(prov: Any) -> Table:
             "dropped by reason": ", ".join(f"{k} {v}" for k, v in dropped["by_reason"].items()) if dropped else None,
             "gaps": f"{len(runs)} runs of periods: " + ", ".join(f"{a} to {b}" for a, b in runs[:6]) + (" ..." if len(runs) > 6 else "")
             if isinstance(runs, list) and len(runs) > 1 else None,
-            "presample": ", ".join(getattr(prov, "presample", ()) or ()) or None, "method": prov.method,
+            "presample": ", ".join(getattr(prov, "presample", ()) or ()) or None,
+            "weights": _weights_text(getattr(prov, "weights", None)), "method": prov.method,
             "backend": f"{backend['name']} {backend.get('version', '')} ({backend.get('wraps', '')})".strip() if backend else None,
             "backend options": dict((getattr(prov, "options", None) or {}).get("backend_options") or {}) or None,
             "data asked for": _vintage_text(getattr(prov, "vintage_request", None)),
@@ -399,6 +400,19 @@ def provenance_table(prov: Any) -> Table:
                 **{f"input {k}": v for k, v in (prov.spec.items() if isinstance(prov.spec, Mapping) else ())}}
     blank = [k for k, v in rows.items() if v is None or (isinstance(v, float) and v != v)]  # unknown: left out
     return _pairs({k: _readable(k, v) for k, v in rows.items() if k not in blank}, "Provenance")
+
+
+def _weights_text(record: Any) -> str | None:
+    """A weighted fit's weights in words ("w, relative inverse variance; total 528 over 160 rows"); None unweighted."""
+    if not isinstance(record, Mapping) or not record.get("name"):
+        return None
+    from .estimation.fitted import WEIGHT_KINDS
+
+    kind = record.get("kind")
+    text = f"{record['name']}, {WEIGHT_KINDS.get(kind, kind)}"
+    if record.get("total") is not None and record.get("rows") is not None:
+        text += f"; total {record['total']:g} over {record['rows']} rows"
+    return text
 
 
 def _commit_text(build: Any) -> str | None:

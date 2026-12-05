@@ -3046,6 +3046,31 @@ restricted or with `fe(...)` terms (whose leverage is the dummy regression's: th
 for one term), not explicit-form equations or IV; HC0 is also offered for IV. In the app: **Estimate → Equation…**,
 Standard errors HC0, HC2 to HC5. The help page **Least squares** gives the formulas.
 
+**Weights.** `fit(data, weights="w")` means different things by estimator, and the summary says which
+("Weights: w (relative inverse variance)").
+
+```python
+Equation("y ~ x").fit(data, weights="w")                                           # WLS: Var(u_t) = s^2 / w_t
+Equation("d ~ x", family=Logit()).fit(data, method=ML(cov="white"), weights="w")   # sampling weights (pweight)
+Equation("d ~ x", family=Logit()).fit(data, method=ML(weight_kind="frequency"), weights="n")  # n copies of each row
+```
+
+- Least squares, NLS, IV, LIML, IV-GMM and the linearmodels panel estimators: relative inverse variances, so only
+  the weights' ratios matter. Forecasts need the weight in the forecast periods (the shock variance there is
+  s^2 / w_t), and margins of these fits are plain averages.
+- `ML` families (logit, probit, Poisson, complementary log-log, negative binomial, zero-inflated Poisson, ordered,
+  multinomial, Tobit): each row's log likelihood times its weight, with `weight_kind` saying what the weights are.
+  `"sampling"` (the default, Stata's pweight): inverse probabilities of selection; the log likelihood is a
+  pseudo-likelihood, so AIC, BIC, Hannan-Quinn and the LR test are NaN and `compare(..., test="lr")` refuses; use
+  white or clustered standard errors. `"frequency"` (Stata's fweight, statsmodels' `freq_weights`): every number is
+  that of the data with each row repeated w times; `stats["nobs_effective"]` is the sum of the weights, and BIC
+  counts it. Clustered standard errors are the same under both kinds. Marginal effects and predictive margins
+  average with the weights under both.
+- A weight of zero leaves its row out ("zero weight" in the provenance's dropped rows), a missing one drops it as a
+  missing value does, and a negative or infinite weight is refused.
+
+In the app: **Estimate → Equation…**, Advanced, **Weights** and, for ML methods, **Weight kind**.
+
 ## AR(1) errors, multiplicative heteroskedasticity, frontiers and non-nested tests
 
 ```python

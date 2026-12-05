@@ -296,8 +296,11 @@ def maximise(loglike: Callable[[np.ndarray], np.ndarray], start: np.ndarray, w: 
 
 
 def covariance(kind: Any, loglike: Callable[[np.ndarray], np.ndarray], theta: np.ndarray, w: np.ndarray,
-               groups: list[np.ndarray]) -> np.ndarray:
-    """``classic``: inverse of minus the Hessian; ``white``: the sandwich; ``Cluster(...)``: scores summed by group."""
+               groups: list[np.ndarray], frequency: bool = False) -> np.ndarray:
+    """``classic``: inverse of minus the Hessian; ``white``: the sandwich; ``Cluster(...)``: scores summed by group.
+    With ``frequency`` weights the sandwich's meat is the replicated observations' sum of w s s' (as in
+    ``estimation.ml``); otherwise (sampling weights, or none) that of the weighted scores, (w s)(w s)'. Clustered
+    covariances sum the rows' w s by group under either kind."""
     H = hessian(lambda t: float(np.sum(w * loglike(t))), theta)
     try:
         inv_info = np.linalg.inv(-H)
@@ -307,7 +310,9 @@ def covariance(kind: Any, loglike: Callable[[np.ndarray], np.ndarray], theta: np
         return inv_info
     S = jacobian(lambda t: w * loglike(t), theta)  # (n, p): each observation's score
     if kind == "white":
-        return inv_info @ (S.T @ S) @ inv_info
+        from .ml import score_outer
+
+        return inv_info @ score_outer(S, w if frequency else None) @ inv_info
     if isinstance(kind, Cluster):
         if len(groups) != 1:
             raise NotImplementedError("two-way clustering for these models")
@@ -338,8 +343,10 @@ def estimate(method: Any, eq: Equation, data: Dataset, span: Any, where: Any, we
     from . import criteria
     from .design import cov_groups, linear_design, provenance
     from .fitted import FittedEquation
+    from .ml import check_weight_kind, weighted_criteria
     from .params import point
 
+    check_weight_kind(method)
     family = eq.family
     if eq.form != "linear":
         raise SpecificationError(f"{type(family).__name__} equations are linear in their coefficients: y ~ x1 + x2")
@@ -362,7 +369,8 @@ def estimate(method: Any, eq: Equation, data: Dataset, span: Any, where: Any, we
     w = d_w if d_w is not None else np.ones(len(y))
     model = build(family, y, X, names, Z, z_names)
     theta, ll, iterations = maximise(model.loglike, model.start, w, method.max_iter, method.tol)
-    cov_internal = covariance(method.cov, model.loglike, theta, w, cov_groups(method.cov, data, index))
+    frequency = d_w is not None and getattr(method, "weight_kind", "sampling") == "frequency"
+    cov_internal = covariance(method.cov, model.loglike, theta, w, cov_groups(method.cov, data, index), frequency)
     values, cov = _reported(model, theta, cov_internal)
     null = _null_model(family, y)
     _, ll0, _ = maximise(null.loglike, null.start, w, method.max_iter, method.tol)
@@ -376,6 +384,7 @@ def estimate(method: Any, eq: Equation, data: Dataset, span: Any, where: Any, we
     stats = {"nobs": float(n), "k": float(p), "loglike": float(ll), "ll_null": float(ll0), "pseudo_r2": float(1 - ll / ll0),
              "lr": float(lr), "lr_pvalue": float(sps.chi2.sf(lr, p - len(null.start))), "aic": criteria.aic(ll, p),
              "bic": criteria.bic(ll, p, n), "hq": criteria.hq(ll, p, n), "iterations": float(iterations)}
+    weighted_criteria(stats, method, d_w)
     notes = _notes(family, model, theta)
     return FittedEquation(
         equation=eq, params=point(model.names, values, cov), method=method,

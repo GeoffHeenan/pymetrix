@@ -27,7 +27,27 @@ is kept for comparison, it is stored as `<key>_backend`.
 the observations in their own units, so it, `aic`, `bic` and `hq` are unchanged when every weight is multiplied by
 the same constant; the weighted residual scale (`se_regression`, `ssr`) is in weighted units and does change.
 Forecast standard errors of a weighted fit use each forecast period's own weight (σ²/w_t), so the weight series
-must be in the data for the forecast periods.
+must be in the data for the forecast periods. IV, LIML, IV-GMM and the linearmodels panel estimators read weights
+the same way (relative inverse variances).
+
+**Likelihood weights.** Logit, probit, Poisson, complementary log-log and the limited dependent variable models
+(`ML`) multiply each row's log likelihood by its weight, and `ML(weight_kind=...)` says what the weights are, as
+Stata's pweight and fweight:
+
+| | `weight_kind="sampling"` (default) | `weight_kind="frequency"` |
+| --- | --- | --- |
+| meaning | inverse probabilities of selection | each row stands for w identical observations |
+| estimates, classic covariance | the replicated rows' | the replicated rows' (statsmodels `freq_weights`) |
+| `white` covariance (HC0) | sandwich of the weighted scores, Σ (w s)(w s)' | the replicated rows', Σ w s s' |
+| clustered covariance | each row's w s summed by group, G/(G−1) | the same (copies of a row share its group) |
+| `loglike`, `pseudo_r2` | reported (a pseudo-likelihood) | the replicated rows' |
+| `aic`, `bic`, `hq`, `lr`, `lr_pvalue` | NaN: not valid, their level depends on the weights' scale | n = Σ w in `bic` and `hq` |
+| `nobs` | the rows | the rows; `nobs_effective` = Σ w |
+| `compare(..., test="lr")` | refused | the replicated rows' |
+| margins | averaged with the weights | averaged with the weights |
+
+A weighted fit's summary says which (`Weights: w (relative inverse variance)`, `... (sampling weights)`,
+`... (frequency weights: 160 rows stand for 528 observations)`), from `fit.provenance.weights`.
 
 **How other packages differ:**
 - R's `AIC(lm)` counts the error variance (k + 1).
