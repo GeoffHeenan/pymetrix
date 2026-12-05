@@ -243,6 +243,21 @@ def test_multi_step_garch_bands_are_labelled_approximate_against_a_conditional_s
     assert "approximation" in overview  # and the forecast's window (and so its report)
 
 
+def test_arch_backed_garch_forecasts_say_the_same():
+    pytest.importorskip("arch")
+    from pymetrix import GARCH
+
+    _, data, _, span = _garch_case()
+    arch_fit = Equation("y ~ 1", variance=GARCH(backend="arch")).fit(data, span=(None, str(data.frame.index[-7])))
+    dynamic = arch_fit.forecast(data, span, dynamic=True, coverage=0.8)
+    static = arch_fit.forecast(data, span, coverage=0.8)
+    assert dynamic.meta.extra["intervals"] == "analytic, approximate beyond one step"
+    assert "approximation" in dynamic.meta.description
+    assert static.meta.extra["intervals"] == "analytic" and "approximation" not in static.meta.description
+    with pytest.raises(SpecificationError, match="unsupported"):
+        arch_fit.forecast(data, span, dynamic=True, draws=500)
+
+
 def test_one_step_garch_bands_are_not_labelled_approximate():
     fit, data, _, span = _garch_case()
     static = fit.forecast(data, span, coverage=0.8)

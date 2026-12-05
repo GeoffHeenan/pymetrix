@@ -738,8 +738,9 @@
   approximate beyond one step"` and an `interval_note`), in the notes of its Data table (window and reports) and
   in its chart's footnote. ARMA-error and GARCH forecasts also record their coverage, what the intervals reflect
   and how they were made in `meta.extra`, and their table's title gives the coverage ("95% prediction intervals ·
-  shock uncertainty only"), as VAR forecasts' do. Static and one-step forecasts are not labelled approximate. From
-  the fit-reliability QA sweep.
+  shock uncertainty only"), as VAR forecasts' do. GARCH-family fits estimated with the arch backend (EGARCH,
+  TARCH, `backend="arch"`) say the same. Static and one-step forecasts are not labelled approximate. From the
+  fit-reliability QA sweep.
 - **An explicit-form logit or probit with perfectly predicted outcomes is refused.** `Equation("y ~ a + b*x",
   params=["a", "b"], family=Logit())` on completely separated data (every 1 at x > 0) reported a converged fit with
   slope 249.152396 (24.478870 with x in tenths), a log likelihood of -6.74e-11 and standard errors near 2e5, with

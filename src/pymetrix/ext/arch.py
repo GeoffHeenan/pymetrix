@@ -300,8 +300,17 @@ def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic:
     actual = pd.Series(np.broadcast_to(actual, (len(data.frame),)), index=data.frame.index).reindex(periods).to_numpy()
     frame = pd.DataFrame({"forecast": mean, "se": se, "variance": var, "lower": mean + lo * se, "upper": mean + hi * se, "actual": actual}, index=periods)
     kind = "Dynamic" if dynamic else "Static (one-step-ahead)"
+    from .._lineage import SHOCKS_ONLY, intervals
+    from ..estimation.timeseries import GARCH_BANDS_NOTE
+
+    approximate = h > 1  # beyond one step the error is a mixture over future variances: quantile times se approximates
+    extra = {**intervals(alpha, SHOCKS_ONLY), "point": "mean", "variance": f"arch {method}",
+             "intervals": "analytic, approximate beyond one step" if approximate else "analytic"}
+    if approximate:
+        extra["interval_note"] = GARCH_BANDS_NOTE
     meta = DatasetMeta(title=f"{kind} forecast: {eq.text}",
-                       description=f"arch {method} forecasts; intervals reflect shock uncertainty only, not parameter uncertainty.")
+                       description=f"arch {method} forecasts; intervals reflect shock uncertainty only, not parameter uncertainty."
+                       + (" " + GARCH_BANDS_NOTE if approximate else ""), extra=extra)
     return Dataset(frame, data.axes, meta=meta)
 
 
