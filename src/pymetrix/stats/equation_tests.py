@@ -47,6 +47,11 @@ class Wald(Test):
     residual degrees of freedom the F form (the statistic over the number of restrictions, against the residual degrees of freedom) is in the
     details and is more conservative in small samples. With nonlinear restrictions the result depends on how they
     are written (b1 / b2 = 1 and b1 = b2 can give different answers), so prefer the linear form when there is one.
+
+    Linear restrictions that repeat one another (x = 0, 2*x = 0) count once: the degrees of freedom are the number of
+    independent restrictions. Restrictions that contradict one another (x = 0, x = 1), and nonlinear restrictions
+    that are dependent at the estimates, are refused. The statistic is computed in a well-scaled basis of the
+    restrictions, so nearly repeated ones (x = 0, x + 1e-8 z = 0, which is x = 0, z = 0) lose no accuracy.
     """
 
     maturity: ClassVar[str] = "beta"
@@ -59,7 +64,7 @@ class Wald(Test):
         fit.test("wald", "educ = 2 * exper")                     # coefficients are named by their terms
     """
     results: ClassVar[tuple[tuple[str, str], ...]] = (
-        ("statistic", ("chi-squared with as many df as restrictions, from the fit's own covariance (robust or HAC if "
+        ("statistic", ("chi-squared with as many df as independent restrictions, from the fit's own covariance (robust or HAC if "
                        "it used one)")),
         ("p-value", "a small one rejects that all the restrictions hold jointly"),
         ("F, F p-value", ("the statistic over the restrictions against the residual df; more conservative in small "
@@ -85,18 +90,26 @@ class Wald(Test):
             raise SpecificationError("the fit has no covariance matrix")
         names = list(p.names)
         values = p.as_dict()
-        g, R = [], []
-        from ..estimation.restrictions import parse_restrictions
+        g, R, texts = [], [], []
+        linear = True
+        from ..estimation.restrictions import parse_restrictions, wald_form
 
         for part in _split_top_level(self.restriction):
             if "=" not in part:
                 raise ExpressionError(f"restriction {part!r} needs '='")
+        nowhere = lambda *_: np.nan  # noqa: E731 - restrictions involve no data
         for part, expr in parse_restrictions(self.restriction, names):  # the parser restricted least squares uses
-            g.append(float(evaluate(expr, lambda *_: np.nan, values)))
-            R.append([float(evaluate(diff(expr, Coef(n)), lambda *_: np.nan, values)) for n in names])
+            texts.append(part)
+            g.append(float(evaluate(expr, nowhere, values)))
+            derivs = [diff(expr, Coef(n)) for n in names]
+            linear = linear and not any(d.params() for d in derivs)
+            R.append([float(evaluate(d, nowhere, values)) for d in derivs])
         g_arr, R_arr = np.array(g), np.array(R)
-        stat = float(g_arr @ np.linalg.solve(R_arr @ p.cov @ R_arr.T, g_arr))
-        q = len(g)
+        if linear:  # R b = r: repeated restrictions reduced to their rank, contradictory ones refused
+            r = np.array([-float(evaluate(e, nowhere, {n: 0.0 for n in names})) for _, e in parse_restrictions(self.restriction, names)])
+            stat, q = wald_form(R_arr, g_arr, np.asarray(p.cov, float), texts, r=r, beta=np.array([values[n] for n in names]))
+        else:
+            stat, q = wald_form(R_arr, g_arr, np.asarray(p.cov, float), texts)
         details = {}
         df_resid = fit.stats.get("df_resid")
         if df_resid:

@@ -22,7 +22,7 @@ import numpy as np
 from ..errors import SpecificationError
 from ..expr import Coef, Expr, ExpressionError, diff, evaluate, parse_equation
 
-__all__ = ["linear_restrictions", "parse_restrictions", "split_restrictions"]
+__all__ = ["independent_restrictions", "linear_restrictions", "parse_restrictions", "split_restrictions", "wald_form"]
 
 
 def split_restrictions(restrictions: str | Sequence[str] | None) -> list[str]:
@@ -83,19 +83,94 @@ def linear_restrictions(restrictions: str | Sequence[str] | None, names: Sequenc
         r[i] = -float(evaluate(expr, nowhere, {n: 0.0 for n in names}))
         if not np.any(R[i]):
             raise SpecificationError(f"the restriction {part!r} involves no coefficient")
-    if parsed and np.linalg.matrix_rank(R) < len(parsed):
-        raise SpecificationError(f"the restrictions {[p for p, _ in parsed]} repeat or contradict one another: "
-                                 "give each only once")
-    return R, r, [p for p, _ in parsed]
+    texts = [p for p, _ in parsed]
+    if parsed:
+        rank, inconsistent = _rank_and_consistency(R, r)
+        if inconsistent:
+            raise SpecificationError(f"the restrictions {texts} are inconsistent (they contradict one another): no "
+                                     "coefficients satisfy them all")
+        if rank < len(parsed):
+            raise SpecificationError(f"the restrictions {texts} are linearly dependent (one repeats what the others say; "
+                                     f"rank {rank} of {len(parsed)}): give each only once")
+    return R, r, texts
+
+
+def _row_scaled_svd(R: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]:
+    """``(norms, U, s, Vt, rank)``: each row of R scaled to unit length (a restriction does not change when multiplied
+    by a number), then its singular value decomposition, the rank counted as ``matrix_rank`` does (singular values
+    above max(q, k) eps s_max)."""
+    norms = np.linalg.norm(R, axis=1)
+    norms = np.where(norms > 0, norms, 1.0)
+    U, s, Vt = np.linalg.svd(R / norms[:, None])
+    rank = int(np.sum(s > max(R.shape) * np.finfo(float).eps * (s[0] if len(s) else 0.0))) if len(s) else 0
+    return norms, U, s, Vt, rank
+
+
+def _rank_and_consistency(R: np.ndarray, r: np.ndarray) -> tuple[int, bool]:
+    """The rank of the linear restrictions R b = r, and whether they contradict one another (r has a component in a
+    direction where R's rows combine to zero)."""
+    norms, U, s, _, rank = _row_scaled_svd(R)
+    rn = r / norms
+    null = U[:, rank:]
+    if not null.shape[1]:
+        return rank, False
+    tol = np.sqrt(np.finfo(float).eps) * max(1.0, float(np.max(np.abs(rn))))
+    return rank, bool(np.any(np.abs(null.T @ rn) > tol))
+
+
+def independent_restrictions(R: np.ndarray, r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``(A, c)``: restrictions A b = c equivalent to R b = r (full row rank), with A's rows orthonormal: from the
+    singular value decomposition of R with its rows scaled to unit length, A = V_r', c = S_r^-1 U_r' r. Nearly
+    redundant restrictions (x = 0, x + 1e-8 z = 0) become well scaled (x = 0, z = 0), so the tests and the restricted
+    estimate built from them do not lose accuracy to a nearly singular R A R'."""
+    norms, U, s, Vt, rank = _row_scaled_svd(R)
+    return Vt[:rank], (U[:, :rank].T @ (r / norms)) / s[:rank]
+
+
+def wald_form(R: np.ndarray, g: np.ndarray, cov: np.ndarray, texts: Sequence[str], *,
+              r: np.ndarray | None = None, beta: np.ndarray | None = None) -> tuple[float, int]:
+    """The Wald statistic g' (R V R')^-1 g of the restrictions with values ``g`` and Jacobian ``R`` at the estimates
+    (covariance ``cov``), and its degrees of freedom: the number of independent restrictions.
+
+    The statistic is computed in the well-scaled basis of ``independent_restrictions``. Linear restrictions (``r`` and
+    ``beta`` given: g = R beta - r) that repeat one another (x = 0, 2*x = 0) are reduced to their independent
+    directions, the degrees of freedom being their rank (the test of x = 0 alone); restrictions that contradict one
+    another (x = 0, x = 1) are refused. Nonlinear restrictions whose Jacobian is rank deficient at the estimates are
+    refused (the delta method needs independent restrictions)."""
+    texts = list(texts)
+    norms, U, s, Vt, rank = _row_scaled_svd(R)
+    if rank == 0:
+        raise SpecificationError(f"the restrictions {texts} involve no coefficient (their derivatives are zero at the estimates)")
+    if r is not None and beta is not None:
+        _, inconsistent = _rank_and_consistency(R, r)
+        if inconsistent:
+            raise SpecificationError(f"the restrictions {texts} are inconsistent (they contradict one another): no "
+                                     "coefficients satisfy them all, so there is no null hypothesis to test")
+        A, c = Vt[:rank], (U[:, :rank].T @ (r / norms)) / s[:rank]
+        gap = A @ beta - c
+    else:
+        if rank < len(g):
+            raise SpecificationError(f"the nonlinear restrictions {texts} are dependent at the estimates (their Jacobian "
+                                     f"has rank {rank} of {len(g)}): write them as independent restrictions")
+        A = Vt[:rank]
+        gap = (U[:, :rank].T @ (g / norms)) / s[:rank]
+    middle = A @ cov @ A.T
+    try:
+        stat = float(gap @ np.linalg.solve(middle, gap))
+    except np.linalg.LinAlgError:
+        raise SpecificationError(f"the covariance of the restrictions {texts} is singular: the coefficients they involve "
+                                 "are not estimated with independent variation") from None
+    return stat, rank
 
 
 def restricted(beta: np.ndarray, bread: np.ndarray, R: np.ndarray, r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The restricted estimate ``b - A R' (R A R')^-1 (R b - r)`` with ``A = bread`` (``(X'X)^-1``, or ``(Xhat'Xhat)^-1``
     for two-stage least squares), and ``M = I - A R' (R A R')^-1 R``, which maps the unrestricted covariance's sandwich
     to the restricted one (``M V M'``)."""
-    AR = bread @ R.T
-    K = AR @ np.linalg.inv(R @ AR)
-    return beta - K @ (R @ beta - r), np.eye(len(beta)) - K @ R
+    A, c = independent_restrictions(R, r)  # the same restrictions, well scaled: R A R' can be nearly singular
+    AR = bread @ A.T
+    K = AR @ np.linalg.inv(A @ AR)
+    return beta - K @ (A @ beta - c), np.eye(len(beta)) - K @ A
 
 
 def normalise(restrictions: Any) -> tuple[str, ...] | None:

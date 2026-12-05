@@ -101,3 +101,74 @@ def test_a_singular_design_is_still_refused():
     x = np.arange(30.0)
     with pytest.raises(SpecificationError, match=r"collinear.*x.*z"):
         Equation("y ~ x + z").fit(_data({"y": x**2, "x": x, "z": 2 * x}))
+
+
+@pytest.fixture(scope="module")
+def simple():
+    rng = np.random.default_rng(261)
+    x, u = rng.normal(size=(2, 100))
+    y = 1.5 * x + u
+    return Equation("y ~ x").fit(_data({"x": x, "y": y})), float(sm.OLS(y, sm.add_constant(x)).fit().tvalues[1]) ** 2
+
+
+@pytest.mark.parametrize("restriction", ["x = 0, 2*x = 0", "x = 0, x = 0", "x = 0, -x = 0, 3 * x = 0"])
+def test_redundant_wald_restrictions_use_their_rank(simple, restriction):
+    fit, reference = simple
+    out = fit.wald(restriction)
+    assert out.df == 1
+    assert out.statistic == pytest.approx(reference, rel=1e-10)
+    assert out.p_value == pytest.approx(stats.chi2.sf(reference, 1), abs=1e-12)
+    assert out.details["F"] == pytest.approx(reference, rel=1e-10)
+
+
+@pytest.mark.parametrize("restriction", ["x = 0, x = 1", "x = 0, 2*x = 1", "x + const = 1, x = 0, const = 0"])
+def test_inconsistent_wald_restrictions_are_refused(simple, restriction):
+    fit, _ = simple
+    with pytest.raises(SpecificationError, match="inconsistent"):
+        fit.wald(restriction)
+
+
+def test_nearly_redundant_wald_matches_the_equivalent_well_scaled_null():
+    rng = np.random.default_rng(261)
+    x, z, u = rng.normal(size=(3, 100))
+    y = 1.5 * x - 0.4 * z + u
+    fit = Equation("y ~ x + z").fit(_data({"x": x, "z": z, "y": y}))
+    ref = sm.OLS(y, sm.add_constant(np.column_stack([x, z]))).fit()
+    expected = float(ref.wald_test("x1 = 0, x2 = 0", use_f=False, scalar=True).statistic)
+    assert expected == pytest.approx(246.913498, abs=1e-6)
+    out = fit.wald("x = 0, x + 0.00000002*z = 0")  # was 247.027519
+    assert out.df == 2
+    assert out.statistic == pytest.approx(expected, rel=1e-8)
+
+
+def test_restricted_least_squares_refuses_dependent_restrictions_by_kind():
+    rng = np.random.default_rng(5)
+    x, z, u = rng.normal(size=(3, 80))
+    d = _data({"x": x, "z": z, "y": x + z + u})
+    with pytest.raises(SpecificationError, match="linearly dependent"):
+        Equation("y ~ x + z").fit(d, method=OLS(restrictions="x + z = 2, 2*x + 2*z = 4"))
+    with pytest.raises(SpecificationError, match="inconsistent"):
+        Equation("y ~ x + z").fit(d, method=OLS(restrictions="x + z = 2, 2*x + 2*z = 3"))
+
+
+def test_nearly_redundant_restricted_least_squares_matches_the_well_scaled_restrictions():
+    """x = 1, x + 1e-8 z = 1 is z = 0 and x = 1: the restricted fit and its test equal those of the well-scaled pair."""
+    rng = np.random.default_rng(11)
+    x, z, w, u = rng.normal(size=(4, 120))
+    d = _data({"x": x, "z": z, "w": w, "y": 1 + x + 0.05 * z + 0.5 * w + u})
+    near = Equation("y ~ x + z + w").fit(d, method=OLS(restrictions="x = 1, x + 0.00000001*z = 1"))
+    clean = Equation("y ~ x + z + w").fit(d, method=OLS(restrictions="x = 1, z = 0"))
+    # before: x 1.0270 and z 0.0156 (the restrictions not met); now z is zero to the problem's own conditioning (the
+    # restriction's 1e-8 scale times machine precision)
+    np.testing.assert_allclose(near.params.values, clean.params.values, rtol=1e-8, atol=1e-7)
+    np.testing.assert_allclose(near.params.se, clean.params.se, rtol=1e-8, atol=1e-7)
+    assert near.stats["restrictions_wald"] == pytest.approx(clean.stats["restrictions_wald"], rel=1e-5)  # conditioning, as above
+    # the independent reference: least squares of y - x on (1, w)
+    ref = sm.OLS(d["y"].to_numpy() - x, sm.add_constant(w)).fit()
+    assert near.params["w"] == pytest.approx(float(ref.params[1]), rel=1e-7)
+
+
+def test_nonlinear_wald_with_a_dependent_jacobian_is_refused(simple):
+    fit, _ = simple
+    with pytest.raises(SpecificationError, match="dependent"):
+        fit.wald("x^2 = 2.25, x^3 = 3.375")

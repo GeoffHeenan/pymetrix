@@ -106,7 +106,7 @@ def test_the_restriction_matrices():
     ("x1 * x2 = 1", "the restriction 'x1 \\* x2 = 1' is not linear"),
     ("x1 + x2", "could not read the restriction 'x1 \\+ x2'"),
     ("x1 ~ 1", "the restriction 'x1 ~ 1' needs '='"),
-    ("x1 = 1, x1 = 2", "repeat or contradict"),
+    ("x1 = 1, x1 = 2", "are inconsistent \\(they contradict one another\\)"),
     ("1 = 1", "the restriction '1 = 1' involves no coefficient"),
 ])
 def test_a_bad_restriction_is_named(data, text, message):

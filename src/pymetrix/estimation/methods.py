@@ -460,13 +460,13 @@ def restriction_test(R: tuple[np.ndarray, np.ndarray, list[str]], beta: np.ndarr
     ``wald_test`` and ``f_test`` on the unrestricted fit: ``restrictions_wald`` (chi-squared with q degrees of
     freedom), ``restrictions_f`` (Wald / q, F with q and ``df`` degrees of freedom), their p-values, and
     ``restrictions_q`` and ``restrictions_df``."""
-    Rm, r, _ = R
-    gap = Rm @ beta - r
-    try:
-        wald = float(gap @ np.linalg.solve(Rm @ cov @ Rm.T, gap))
-    except np.linalg.LinAlgError:
+    from .restrictions import wald_form
+
+    Rm, r, texts = R
+    try:  # in the well-scaled basis of the restrictions (R V R' can be nearly singular)
+        wald, q = wald_form(Rm, Rm @ beta - r, cov, texts, r=r, beta=beta)
+    except SpecificationError:
         return {}
-    q = len(r)
     return {"restrictions_wald": wald, "restrictions_wald_pvalue": float(sps.chi2.sf(wald, q)),
             "restrictions_f": wald / q, "restrictions_f_pvalue": float(sps.f.sf(wald / q, q, df)),
             "restrictions_q": float(q), "restrictions_df": float(df)}
