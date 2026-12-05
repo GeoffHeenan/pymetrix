@@ -109,7 +109,7 @@ def _row_scaled_svd(R: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, 
 def _rank_and_consistency(R: np.ndarray, r: np.ndarray) -> tuple[int, bool]:
     """The rank of the linear restrictions R b = r, and whether they contradict one another (r has a component in a
     direction where R's rows combine to zero)."""
-    norms, U, s, _, rank = _row_scaled_svd(R)
+    norms, U, _, _, rank = _row_scaled_svd(R)
     rn = r / norms
     null = U[:, rank:]
     if not null.shape[1]:
