@@ -84,3 +84,62 @@ def test_rolling_window_without_enough_observations_is_listed_as_failed():
     assert "2 usable periods" in fit.failed[full.index[31]]  # 20..31: periods 30 and 31
     assert fit.fits[full.index[32]].stats["nobs"] == 3
     assert not any(full.index[i] in fit.fits or full.index[i] in fit.failed for i in range(20, 30))  # ends are observed
+
+
+# C4: panel first differences do not cross a period missing for every entity -----------------------------------------
+
+def _panel():
+    g = ar_frame().reset_index()
+    return g, pd.concat([g.assign(id=str(i), y=g.y + i * g.x / 3) for i in range(6)], ignore_index=True)
+
+
+def _fd_reference(f, ids, times, cluster=False):
+    """Within-entity differences on the full (entity x calendar) grid with pandas, then least squares."""
+    long = f.set_index(["id", "time"]).reindex(pd.MultiIndex.from_product([ids, times], names=["id", "time"]))
+    dx = long.groupby(level=0)[["y", "x"]].diff().dropna()
+    if cluster:
+        groups = pd.factorize(dx.index.get_level_values(0))[0]
+        return sm.OLS(dx.y, dx[["x"]]).fit(cov_type="cluster", cov_kwds={"groups": groups}), dx
+    return sm.OLS(dx.y, dx[["x"]]).fit(), dx
+
+
+@pytest.mark.parametrize("complete_gap", [False, True])
+def test_panel_first_difference_does_not_cross_missing_periods(complete_gap):
+    pytest.importorskip("linearmodels")
+    from pymetrix.ext.linearmodels import FirstDifference
+
+    g, panels = _panel()
+    missing = g.time.iloc[37]  # 2009Q2
+    row = (panels.time == missing) & ((panels.id == "1") | complete_gap)
+    out = []
+    for f in (panels, panels.loc[~row], panels.assign(y=panels.y.mask(row), x=panels.x.mask(row))):
+        ref, dx = _fd_reference(f, panels.id.unique(), g.time)
+        got = Equation("y ~ x").fit(Dataset.from_frame(f, time="time", entity="id", freq="Q"), method=FirstDifference())
+        close([got.params["x"], got.params.se[0], got.stats["nobs"]], [ref.params.x, ref.bse.x, len(dx)])
+        out.append(got)
+    if complete_gap:
+        assert [o.stats["nobs"] for o in out] == [444, 432, 432]
+    pd.testing.assert_series_equal(out[1].resid, out[2].resid)
+    assert out[1].resid.index.names == ["id", "time"] and set(out[1].resid.index.get_level_values(0)) == set("012345")
+
+
+def test_panel_first_difference_across_whole_panel_gaps_with_entity_clusters():
+    pytest.importorskip("linearmodels")
+    from pymetrix.estimation.covariance import Cluster
+    from pymetrix.ext.linearmodels import FirstDifference
+
+    g, panels = _panel()
+    panels["id"] = panels.id.astype(int)  # integer entity labels
+    gone = panels.time.isin(g.time.iloc[[20, 21, 50]])  # two adjacent periods and one more, for every entity
+    ref, dx = _fd_reference(panels.loc[~gone], list(range(6)), g.time, cluster=True)
+    data = Dataset.from_frame(panels.loc[~gone], time="time", entity="id", freq="Q")
+    got = Equation("y ~ x").fit(data, method=FirstDifference(cov=Cluster("id")))
+    close([got.params["x"], got.stats["nobs"]], [ref.params.x, len(dx)])
+    assert len(dx) == 6 * (74 - 3 - 2)  # 74 differences an entity, less the 3 missing and the 2 after a gap
+    # clustered by the six entities (not by the runs between gaps). statsmodels scales the cluster sandwich by
+    # G / (G - 1) (N - 1) / (N - K), linearmodels (debiased) by N / (N - K): with G = 6 and K = 1
+    n = len(dx)
+    close(got.params.se[0], ref.bse.x * np.sqrt(5 / 6 * n / (n - 1)))
+    runs = pd.factorize(pd.Index([f"{e}/{int(t > g.time.iloc[21]) + int(t > g.time.iloc[50])}" for e, t in dx.index]))[0]
+    by_run = sm.OLS(dx.y, dx[["x"]]).fit(cov_type="cluster", cov_kwds={"groups": runs})
+    assert not np.isclose(got.params.se[0], by_run.bse.x * np.sqrt((runs.max()) / (runs.max() + 1) * n / (n - 1)))

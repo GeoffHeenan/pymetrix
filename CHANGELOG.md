@@ -4,6 +4,16 @@
 
 ### Changed results
 
+- **Panel first differences do not span a period missing for every entity.** `FirstDifference` (linearmodels'
+  `FirstDifferenceOLS`) differences each observation against the entity's in the preceding period that occurs in the
+  panel, so a period absent for all entities (omitted, or blank in every row) was not a period at all and the
+  differences reached across it. On the QA fixture (six entities, quarterly, 2009Q2 missing for all) the slope was
+  1.273327 (standard error 0.039243) on 438 differences; it is now 1.261514 (0.038814) on 432, as differencing each
+  entity on the full calendar with pandas gives, for the period omitted or blank (complete data: 1.265076 on 444,
+  unchanged). A period missing for only some entities already broke those entities' differences and still does.
+  The panel is split at such periods before linearmodels differences it, and clustering by entity still clusters
+  by the entity; `FirstDifference(cov=Cluster(<entity>))`, which linearmodels refused ("cluster_time is not
+  accepted"), now runs. From the calendar-gap QA sweep.
 - **The HAR counts trading days, not rows** (`pymetrix-finance`). `har` built yesterday's realised variance and its
   5- and 22-day averages from the rows present, so a missing trading day made the lag and every average around it
   reach one day further back. The features are now built and lagged on the trading-day calendar (business days for
