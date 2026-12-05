@@ -5383,6 +5383,9 @@ def main_window(session: Session) -> Any:
     help_menu.addSeparator()
     help_menu.addAction("Plugins…").triggered.connect(show_plugins)
     help_menu.addSeparator()
+    from .feedback_qt import install as install_feedback
+
+    install_feedback(window, current, help_menu)  # Help → Report a problem (alpha reviewers)…: window.report_problem
     help_menu.addAction(f"About {NAME}").triggered.connect(lambda: about_dialog(window).exec())
     window.help_menu, window.open_help, window.walk_through = help_menu, open_help, walk_through
     problems = restore_courses(settings)
@@ -5972,6 +5975,12 @@ def main(argv: list[str] | None = None, app: Any = None, splash: Any = None) -> 
     from PySide6.QtCore import QTimer
 
     QTimer.singleShot(0, window.offer_recovery)  # work left by a crash, once the window is up
+    from .. import feedback
+    from .feedback_qt import install_excepthook, offer_crash_logs
+
+    QTimer.singleShot(0, lambda: offer_crash_logs(window))  # a hard crash of the last run: offer to report it
+    feedback.enable_crash_log()  # this run's hard crash, if any, is offered at the next start
+    app.aboutToQuit.connect(install_excepthook(window))  # an error nothing caught: offer a report
     sys.exit(_run(app))
 
 
