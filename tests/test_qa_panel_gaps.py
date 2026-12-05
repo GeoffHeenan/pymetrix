@@ -134,3 +134,57 @@ def test_mean_group_trend_counts_calendar_periods(units):
     if units is None:
         closed = mean_group(_data(_closed(frame)), "y", ["x"], trend=True)
         assert abs(closed.params[1] - omitted.params[1]) > 1e-4
+
+
+pytest.importorskip("linearmodels")
+
+
+@pytest.mark.parametrize("method", [
+    lambda: pm.FamaMacBeth(cov="hac", hac_lags=3),
+    lambda: pm.RandomEffects(cov="hac"),
+    lambda: pm.Between(cov="hac"),
+    lambda: pm.FirstDifference(cov="hac"),
+], ids=["fama-macbeth", "random-effects", "between", "first-difference"])
+@pytest.mark.parametrize("make", [_omitted, _blank], ids=["omitted", "dated blank"])
+def test_panel_hac_refuses_a_period_missing_for_every_unit(method, make):
+    with pytest.raises(SpecificationError, match=r"counts lags in observed periods.*1920"):
+        Equation("y ~ x").fit(_data(make(_panel())), method=method())
+
+
+def test_panel_hac_with_one_unit_missing_a_period_still_runs():
+    fit = Equation("y ~ x").fit(_data(_omitted(_panel(), [2])), method=pm.FamaMacBeth(cov="hac", hac_lags=3))
+    assert np.all(np.isfinite(fit.params.se))
+
+
+@pytest.mark.parametrize("make", [_omitted, _blank], ids=["omitted", "dated blank"])
+def test_first_difference_refuses_a_period_missing_for_every_unit(make):
+    """linearmodels differenced 1921 against 1919 (slope 0.50339638, the closed-up panel's); on the calendar it is
+    0.51964388."""
+    with pytest.raises(SpecificationError, match=r"first-difference estimator.*1920"):
+        Equation("y ~ x").fit(_data(make(_panel())), method=pm.FirstDifference())
+
+
+def test_first_difference_with_one_unit_missing_a_period_is_on_the_calendar():
+    frame = _omitted(_panel(), [2])
+    fit = Equation("y ~ x").fit(_data(frame), method=pm.FirstDifference())
+    dy, dx = [], []
+    for _, g in frame.groupby("u"):
+        h = g.set_index("t").reindex(range(START, START + T))
+        dy.append(h.y.diff()), dx.append(h.x.diff())
+    dy, dx = pd.concat(dy), pd.concat(dx)
+    ok = dy.notna() & dx.notna()
+    assert fit.params.values[0] == pytest.approx(float(sm.OLS(dy[ok], dx[ok]).fit().params.iloc[0]), rel=1e-10)
+
+
+def test_liml_hac_refuses_a_gap_in_a_single_series():
+    rng = np.random.default_rng(1)
+    n = 80
+    z, u, v = rng.normal(size=(3, n))
+    x = z + v
+    frame = pd.DataFrame({"y": 1 + x + u, "x": x, "z": z}, index=pd.period_range("2000Q1", periods=n, freq="Q"))
+    data = Dataset.from_frame(frame.drop(pd.Period("2005Q3")))
+    with pytest.raises(SpecificationError, match=r"counts lags in observed periods.*2005Q3"):
+        Equation("y ~ x").fit(data, method=pm.LIML(["x"], ["z"], cov="hac", hac_lags=2))
+    with pytest.raises(SpecificationError, match=r"kernel weighting matrix.*2005Q3"):
+        Equation("y ~ x").fit(data, method=pm.IVGMM(["x"], ["z"], weight_type="kernel"))
+    assert Equation("y ~ x").fit(data, method=pm.LIML(["x"], ["z"], cov="white")).params.values[1] == pytest.approx(1, abs=0.3)
