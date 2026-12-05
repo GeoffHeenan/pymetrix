@@ -349,23 +349,6 @@ def _run_segment(model: _Model, low: Dataset, high: Dataset, at: _Known, days: l
     return out
 
 
-def _inherited_lags(data: Dataset, lags: Mapping[str, int] | None) -> dict[str, int]:
-    """Publication lags for series made from others (``with_series``) that have none: the longest of the series their
-    formula names. Lags given in ``lags`` win."""
-    import re
-
-    out = dict(lags or {})
-    for name in data.names:
-        var = data.variables.get(name)
-        if name in out or var is None or var.release_lag is not None or not var.derived_from:
-            continue
-        found = [data.variables[w].release_lag for w in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", var.derived_from)
-                 if w in data.variables and w != name and data.variables[w].release_lag is not None]
-        if found:
-            out[name] = int(max(found))
-    return out
-
-
 def _run(model: _Model, low: Dataset, high: Dataset, known: _Known, dates: list[pd.Timestamp],
          through: Mapping[pd.Timestamp, pd.Period], reestimate: Any, workers: int, what: str) -> dict[pd.Timestamp, tuple[pd.Series, str, str]]:
     from .progress import report
@@ -748,7 +731,7 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     for q, _, day in grid:
         through[day] = max(through.get(day, q), q)
     spec = _model(model, variable)
-    lags = {**_inherited_lags(high, None), **_inherited_lags(low, None), **dict(lags or {})} or None
+    lags = dict(lags or {}) or None  # series made from others are dated by the figures they use (release_days)
     bench, bench_label = _benchmark(benchmark, variable)
     tables = as_tables(vintages)
     unknown = [n for n in tables if n not in low.names and n not in high.names]
