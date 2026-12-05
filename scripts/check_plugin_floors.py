@@ -35,9 +35,7 @@ from packaging.version import Version
 ROOT = Path(__file__).resolve().parents[1]
 
 # plugin -> (the pymetrix it really needs, why); its floor is raised with that release (docs/releasing.md)
-PENDING = {
-    "pymetrix-finance": ("0.1.0a25", "its dialogs use Widget(..., ordered=True), new in 0.1.0a25"),
-}
+PENDING: dict[str, tuple[str, str]] = {}
 
 
 def floor_spec(plugin: str) -> SpecifierSet:

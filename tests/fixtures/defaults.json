@@ -240,7 +240,8 @@
   "backtests": "<required>",
   "method": "equal",
   "min_history": 4,
-  "name": "combination"
+  "name": "combination",
+  "outturn": ""
  },
  "command pymetrix:combine_nowcasts (schema 1)": {
   "high": "data",
@@ -257,6 +258,7 @@
   "linex_a": 1.0,
   "loss": "squared",
   "name": "comparison",
+  "outturn": "",
   "second": "<required>",
   "tau": 0.5,
   "test": "diebold-mariano",
@@ -600,6 +602,7 @@
  "command pymetrix:export_report (schema 1)": {
   "all_sections": false,
   "author": "",
+  "cautions": "",
   "date": "",
   "end": "",
   "figure_width": 6.0,

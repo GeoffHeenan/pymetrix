@@ -1,6 +1,37 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a25: correctness on calendars and weights, real-time data, and problem reports (5 December 2026)
+
+The main additions, each detailed in its section below:
+
+- **Calendar periods, not rows.** About thirty places that counted rows where they should count periods now count
+  periods, or refuse a period omitted from the index as they refuse a blank one: HAC lags, Durbin-Watson and the
+  serial-correlation tests, forecast-evaluation tests, rolling windows, policy rules, growth at risk, contributions to
+  growth, staggered DiD, the pooled mean group, panel first differences, the dynamic factor model, the HAR (now on a
+  trading calendar, with `holidays=`), trend-cycle filters and the univariate time-series models.
+- **Weights.** Weighted least squares gives its forecast uncertainty, likelihood, simulation draws and fit band in
+  the target's units; likelihood models state their weight kind, `ML(weight_kind="sampling")` (the default, as
+  Stata's pweight) or `"frequency"`; margins average with the weights; a zero weight leaves the row out and an
+  infinite one is refused; every weighted result says it is weighted, and by what.
+- **Numerical reliability.** Least-squares covariances without inverting X'X; Wald tests in a well-scaled basis of
+  the restrictions; perfect prediction in logit and probit detected and refused; a fit that did not converge says so
+  in its summary.
+- **Real-time data and nowcasting.** Results made from data as known on a day record the day; the ragged edge
+  follows the release calendar; no derived series leaks into a snapshot; your own vintage archive and the
+  Philadelphia Fed's real-time files, without a FRED key.
+- **Forecasting.** Forecast lineage (a forecast carries its fit's provenance into rounds and stores), what changed
+  between two forecast rounds, and forecast charts that name each series and mark the forecast start.
+- **Safer data input and reproducibility.** Stricter CSV, Excel, SDMX and World Bank reading; a step that fails or
+  is cancelled takes back everything it made; projects keep every file their steps read, and scripts stop if one has
+  changed.
+- **For alpha reviewers:** Help → Report a problem makes a report file to email to feedback@pymetrix.org, and Help →
+  Usage summary shows the local, never-sent count of the commands used.
+- **Plugins:** each plugin's floor is the latest pymetrix release, checked by a new CI job.
+
+**Results that change:** with an omitted period in the sample, or with weights, many numbers change; a weighted
+logit, probit or Poisson now reports AIC, BIC and LR as not defined under sampling weights; least-squares standard
+errors on near-collinear designs move (up to a few per cent where X'X was ill-conditioned); the dynamic factor
+model's loadings are now estimated. See Changed results.
 
 ### Changed results
 
@@ -578,6 +609,8 @@
   tests failed and 16 errored); pymetrix-finance said 0.1.0a8 and pymetrix-seasonal 0.1.0a14. pymetrix-finance as it
   is now needs 0.1.0a25 (`Widget(..., ordered=True)`), so its next release waits for that one; its published 0.1.0a2
   is unaffected.
+- **Floors raised to pymetrix 0.1.0a25** for every plugin (this release commit), so the next pymetrix-finance,
+  0.1.0a3, can be released with its dialogs' ordered tables.
 - **A CI job tests each plugin against its floor** (scope `release`): `scripts/check_plugin_floors.py` installs the
   plugin's wheel with the oldest pymetrix on PyPI that its floor allows and runs its tests outside the checkout. The
   everyday jobs cannot catch a floor that is too low: pytest puts this checkout's `src` first on the path.
