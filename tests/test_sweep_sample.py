@@ -161,7 +161,8 @@ def test_equation_backtest_carries_the_row_condition_and_weights(series, setting
     direct = fitted.forecast(data, span=(target, target), dynamic=True).frame["forecast"].iloc[0]
     result = backtest(fitted, data, (origin, origin), horizon=1)
     assert result.errors["forecast"].iloc[0] == pytest.approx(direct)
-    assert result.provenance.spec["fit specification"] == {"start": start, **settings}
+    kind = {"weight_kind": "relative inverse variance"} if "weights" in settings else {}  # what the weights are
+    assert result.provenance.spec["fit specification"] == {"start": start, **settings, **kind}
 
 
 def test_equation_backtest_moves_only_the_end_at_each_origin(series):

@@ -317,6 +317,9 @@ class Provenance:
     # what the data said each series used is, for charts: {name: {"label": "Log of GDP", "units": "log of currency units"}},
     # for those the data describe (series_labels); None: none described, or made before labels were kept
     labels: Mapping[str, Mapping[str, str]] | None = None
+    # the observation weights of a weighted fit (pymetrix.estimation.fitted.weight_record): {"name": "w", "kind":
+    # "relative inverse variance" | "sampling" | "frequency" | "likelihood", "rows": 160, "total": 528.0}; None unweighted
+    weights: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if self.seed is not None and self.random_generator is None:  # the draws were made with the generator in use now

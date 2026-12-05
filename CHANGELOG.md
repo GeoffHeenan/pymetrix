@@ -318,6 +318,14 @@
 
 ### Estimation
 
+- **A weighted fit says so, and what its weights are.** `FittedEquation.summary()` and the reports made from it
+  (Markdown, HTML, Word, Excel) did not name the weight variable, so a weighted fit read as an unweighted one. The
+  summary now has a line such as "Weights: w (relative inverse variance)" for least squares, IV and the
+  linearmodels estimators, "Weights: w (sampling weights)" with a caution on the criteria not reported, or
+  "Weights: w (frequency weights: 160 rows stand for 528 observations)" for a likelihood model. The record behind
+  it (`fit.provenance.weights`: the name, the kind, the rows and the sum of the weights) is saved with the result
+  and shown on its Provenance tab, and a backtest's fit specification records the kind beside the weight
+  variable. CSV copies of a table carry its numbers only, as before. From the weights QA sweep.
 - **Likelihood models say what their weights are: `ML(weight_kind="sampling")` or `"frequency"`.** Logit, probit,
   Poisson, complementary log-log and the limited dependent variable models (negative binomial, zero-inflated
   Poisson, ordered, multinomial, Tobit) multiplied each row's log likelihood by its weight, which gives the right
@@ -648,7 +656,8 @@
   missing-value rule, naming the weight variable, the count and the first date ("weight 'w' must be finite: 1
   selected observation(s) are infinite (the first, +inf, in 1995Q3)"). A zero weight still leaves its row out
   ("zero weight") and a missing weight is still dropped and counted; rows outside the sample are not looked at.
-  From the weights QA sweep.
+  `pymetrix.ols(y, X, weights=w)` on arrays, which dropped such rows the same way, refuses them too. From the
+  weights QA sweep.
 - **A report on data read from the project's copy says so.** Reopened after its source file changed, a project
   computes from its saved copy and the load step says "Using the saved copy: the source file has changed since import
   ...", but the report the project wrote again on opening did not, so it looked as if it used the new file. The

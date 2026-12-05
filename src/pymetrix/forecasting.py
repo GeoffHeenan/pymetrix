@@ -699,7 +699,8 @@ _store_codec()
 class FitSpecification:
     """How a fit chose its estimation rows, kept so that a backtest re-estimates the same specification at each
     origin: the requested ``start`` (not the first row the fit happened to use), the row condition ``where``,
-    entity ``levels`` and ``windows``, and the ``weights`` series. Only the time window changes from origin to origin:
+    entity ``levels`` and ``windows``, and the ``weights`` series with what they are (``weight_kind``: "relative
+    inverse variance", or for a likelihood model "sampling" or "frequency", which the refit's method carries). Only the time window changes from origin to origin:
     ``start`` (or, with a rolling window, the window's first period) to the origin; the rest is carried forward.
 
         FitSpecification.from_fit(fitted).sample(origin)   # the rows a refit at ``origin`` uses
@@ -710,6 +711,7 @@ class FitSpecification:
     start: str | None = None
     where: str | None = None
     weights: str | None = None
+    weight_kind: str | None = None
     levels: Mapping[str, Any] = field(default_factory=dict)
     windows: Mapping[str, Any] = field(default_factory=dict)
 
@@ -720,6 +722,12 @@ class FitSpecification:
         rule = getattr(prov, "sample_definition", None) or {}
         weights = getattr(fitted, "weights", None)
         weights = weights if isinstance(weights, str) else None
+        kind = None
+        if weights is not None:
+            from .estimation.fitted import weight_record
+
+            record = getattr(prov, "weights", None) or weight_record(fitted)
+            kind = record.get("kind") if isinstance(record, Mapping) else None
         if not isinstance(rule, Mapping):
             rule = {}
         if "op" in rule:
@@ -727,7 +735,7 @@ class FitSpecification:
                                      "give backtest a function (data, origin) -> fit that sets the sample")
         span = rule.get("span")
         start = span[0] if span else rule.get("start")
-        return cls(start=None if start is None else str(start), where=rule.get("where"), weights=weights,
+        return cls(start=None if start is None else str(start), where=rule.get("where"), weights=weights, weight_kind=kind,
                    levels=dict(rule.get("levels") or {}), windows=dict(rule.get("windows") or {}))
 
     def first(self, origin: Any, window: int | None = None) -> str | None:
@@ -762,7 +770,7 @@ class FitSpecification:
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"start": self.start}
-        for k in ("where", "weights"):
+        for k in ("where", "weights", "weight_kind"):
             if getattr(self, k) is not None:
                 out[k] = getattr(self, k)
         if self.levels:
