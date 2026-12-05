@@ -105,7 +105,7 @@ class ConformalIntervals:
             rows.insert(2, ["score window", self.window])
             rows.append(["last level alpha_t", float(self.frame["alpha_t"].iloc[-1])])
         notes = [f"{label}: {self.dependent}, {self.title}." if self.title else f"{label}: {self.dependent}.",
-                 "The model is estimated again on the training periods with the same method and settings; its errors on the "
+                 "The model is estimated again on the training periods with the same method and settings (row condition and weights too); its errors on the "
                  "calibration periods (the last part of the sample) set the width."]
         if self.method == "aci":
             notes.append("The level moves after each period with an outcome: alpha_t+1 = alpha_t + gamma (alpha - miss). Over T periods the "
@@ -118,7 +118,9 @@ class ConformalIntervals:
                          "Use a larger alpha or a larger calibration share.")
         if self.overlap:
             notes.append(f"{self.overlap} periods of the span are inside the estimation sample: no guarantee holds there.")
-        return Table(["", "value"], rows, title=f"Conformal intervals ({1 - self.alpha:.0%})", notes=tuple(notes))
+        from ._capture import with_status
+
+        return Table(["", "value"], rows, title=f"Conformal intervals ({1 - self.alpha:.0%})", notes=tuple(with_status(notes, self.provenance)))
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         if view is not None:

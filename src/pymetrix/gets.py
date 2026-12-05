@@ -516,6 +516,16 @@ class GetsSelection:
         if dropped:
             notes.append(f"The GUM fails {', '.join(DIAGNOSTICS[d] for d in dropped)}: left out of the battery (a warning was given).")
         notes.append(f"Final model: {self.fit.equation.text}, on the GUM's sample ({int(self.fit.stats['nobs'])} observations).")
+        from ._capture import with_status
+        from .estimation.fitted import _covariance_note, weight_notes
+
+        cov = _covariance_note(self.fit.method, self.fit.stats.get("nobs"), self.fit.stats.get("hac_lags"),
+                               (getattr(self.fit.provenance, "resolved", None) or {}).get("clusters")).lstrip("; ")
+        weighted = weight_notes(self.fit)[:1]
+        notes.append(f"Standard errors of the final model: {cov or 'classic'}; the search's t tests are classic"
+                     + (" (on the weighted model)." if weighted else "."))
+        notes += weighted
+        notes = with_status(notes, self.fit.provenance)
         return Table(["estimate", "std err", "t", "p-value", "why"], rows, index=list(p.names), index_name="term",
                      title=f"GETS: final model for {self.fit.dependent}", notes=tuple(n for n in notes if n))
 

@@ -987,7 +987,8 @@ class Backtest:
         frame = self.scores(variables)
         rows = [[int(r["n"]), r["RMSE"], r["MAE"], r["mean error"]] for _, r in frame.iterrows()]
         index = [f"{v}, h={h}" for v, h in frame.index]
-        return Table(["n", "RMSE", "MAE", "mean error"], rows, index=index, title=f"Backtest accuracy{': ' + self.label if self.label else ''}")
+        return Table(["n", "RMSE", "MAE", "mean error"], rows, index=index, title=f"Backtest accuracy{': ' + self.label if self.label else ''}",
+                     notes=tuple(self._status_notes(())))
 
     def losses(self, variable: str, horizon: int, loss: str = "squared", tau: float = 0.5, a: float = 1.0) -> pd.Series:
         """The loss of each forecast of ``variable`` at ``horizon``, by target period: the ``"squared"`` or
@@ -1302,7 +1303,24 @@ class Backtest:
         notes = ["p-values: small values reject efficiency, calibrated densities, or correct interval coverage. Blank: too few forecasts."]
         if dens:
             notes.append("The Berkowitz and Christoffersen tests assume independent PITs and misses: read them with care beyond one step ahead.")
-        return Table(columns, rows, index=index, title=f"Forecast evaluation tests{': ' + self.label if self.label else ''}", notes=notes)
+        return Table(columns, rows, index=index, title=f"Forecast evaluation tests{': ' + self.label if self.label else ''}",
+                     notes=self._status_notes(notes, densities=dens))
+
+    def _status_notes(self, notes: Sequence[str], densities: bool = False) -> list[str]:
+        """A table's ``notes`` with how the refits ended (a caution first when an origin's did not converge) and, for
+        density scores, what the densities are (normal from standard errors, or simulated draws)."""
+        from .metadata import NOT_CONVERGED
+
+        prov = getattr(self, "provenance", None)
+        out = list(notes)
+        if prov is not None and prov.converged is False:
+            which = [w for w in (prov.warnings or ()) if "converge" in w.lower()]
+            out[:0] = [NOT_CONVERGED, "At least one origin's refit did not converge" + (f": {'; '.join(which[:3])}" if which else "")]
+        if densities and "density" in self.errors.columns:
+            kinds = [k for k in dict.fromkeys(self.errors["density"].dropna()) if k]
+            if kinds:
+                out.append("Densities: " + "; ".join(_DENSITY_BASIS.get(k, k) for k in kinds) + ".")
+        return out
 
     def weights_table(self) -> Table:
         """A combination's average weight on each member, by variable and horizon."""

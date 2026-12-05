@@ -271,3 +271,55 @@ def test_the_nowcast_backtest_keeps_a_fitted_bridges_start():
     np.testing.assert_allclose(again.equation.params.values, direct.equation.params.values, rtol=1e-12)
     assert again.equation.resid.index[0] == pd.Period("2013Q1", freq="Q")
     assert _model(bridge, "g").start is None  # a specification: the data's own sample
+
+
+# -- status and uncertainty in summaries and exports ------------------------------------------------------------------
+
+
+def test_summaries_say_how_the_standard_errors_were_computed(data):
+    clustered = _fit(data, "clustered WLS")
+    groups = data.frame.loc[clustered.resid.index, "g"].nunique()
+    assert f"standard errors clustered by g ({groups} clusters)" in clustered.summary().notes[0]
+    assert clustered.provenance.resolved["clusters"] == {"g": groups}
+    rolling = Equation("y ~ x").fit_rolling(data, 60, method=OLS(cov="hac"), weights="w", step=40)
+    notes = " ".join(rolling.summary().notes)
+    assert "HAC standard errors" in notes and "HAC lags chosen in each window" in notes and "Weights: w" in notes
+    from pymetrix.gets import gets
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        sel = gets(_fit(data, "HAC WLS"), data, diagnostics=None)
+    notes = " ".join(sel.summary().notes)
+    assert "Standard errors of the final model: HAC standard errors" in notes and "on the weighted model" in notes
+
+
+def test_a_summary_says_when_the_fit_did_not_converge(data):
+    from dataclasses import replace
+
+    from pymetrix.bootstrap import bootstrap_equation
+    from pymetrix.metadata import NOT_CONVERGED
+
+    fit = Equation("y ~ x").fit(data)
+    stuck = replace(fit, provenance=replace(fit.provenance, converged=False))
+    assert bootstrap_equation(stuck, draws=9).summary().notes[0] == NOT_CONVERGED
+    from pymetrix.ml_conformal import conformal
+
+    assert conformal(stuck, data, ("2015Q1", "2015Q4")).summary().notes[0] == NOT_CONVERGED
+
+
+def test_the_report_appendix_gives_status_and_uncertainty(data):
+    from pymetrix.report import Report
+
+    report = Report("specification")
+    report.add(_fit(data, "clustered WLS"), caption="clustered")
+    report.add(_fit(data, "HAC WLS"), caption="hac")
+    report.add(Equation("y ~ x").fit(data).bootstrap(draws=9), caption="boot")
+    table = report._appendix()
+    assert table.columns[-2:] == ["converged", "uncertainty"]
+    rows = {r[0]: r for r in table.rows}
+    groups = data.frame.loc[_fit(data, "clustered WLS").resid.index, "g"].nunique()
+    assert rows["clustered"][-1] == f"clustered by g ({groups} clusters)" and rows["clustered"][-2] == "not iterative"
+    report.add(_fit(data, "frequency-weighted logit"), caption="logit")
+    assert {r[0]: r for r in report._appendix().rows}["logit"][-2] == "yes"
+    assert rows["hac"][-1] == "HAC (Newey-West), 3 lags"
+    assert rows["boot"][-1].startswith("pairs bootstrap") and "9 draws" in rows["boot"][-1]

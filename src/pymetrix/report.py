@@ -29,7 +29,7 @@ from __future__ import annotations
 import base64
 import html
 import io
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -292,8 +292,9 @@ class Report:
             method = p.method.get("type", "") if isinstance(p.method, dict) else str(p.method)
             as_of = cutoff_text(getattr(p, "vintage_request", None)) or ""  # data cut to a day (as_of, a historical vintage)
             cut = cut or bool(as_of)
-            rows.append([name, method, sample, p.nobs, vintages, p.package_version, as_of])
-        columns = ["result", "method", "sample", "observations", "data vintages (release dates)", "pymetrix"]
+            rows.append([name, method, sample, p.nobs, vintages, p.package_version, status_text(p), uncertainty_text(p), as_of])
+        columns = ["result", "method", "sample", "observations", "data vintages (release dates)", "pymetrix", "converged",
+                   "uncertainty"]
         if cut:  # the day each result's data were cut to, where any was
             columns.append("data as of")
         return Table(columns, [r[:len(columns)] for r in rows], title="Where the numbers come from")
@@ -562,3 +563,41 @@ class Report:
     def _markdown_table(self, t: Table, caption: str, number: int) -> list[str]:
         out = [f"**Table {number}. {caption or t.title}**", ""] if (caption or t.title) else []
         return out + [t.to_markdown(self.digits), ""]
+
+
+def status_text(provenance: Any) -> str:
+    """Whether the estimation behind a result converged, for a report's appendix: "yes", "no (...)", or "not
+    iterative" when nothing was optimised (or the result does not say)."""
+    converged = getattr(provenance, "converged", None)
+    if converged is None:
+        return "not iterative"
+    return "yes" if converged else "no: the optimiser stopped before converging"
+
+
+def uncertainty_text(provenance: Any) -> str:
+    """How a result's uncertainty was computed, from its provenance: the bootstrap or conformal procedure when one was
+    applied, else the standard errors (classic, robust, HAC with the lags used, clustered with the number of
+    clusters); empty when the method records none."""
+    method = getattr(provenance, "method", None)
+    if not isinstance(method, Mapping):
+        return ""
+    resolved = getattr(provenance, "resolved", None) or {}
+    boot = method.get("bootstrap")
+    if isinstance(boot, Mapping):
+        interval = f", {boot['interval']} intervals" if boot.get("interval") else ""
+        return f"{boot.get('procedure') or boot.get('kind', 'bootstrap')}{interval}, {boot.get('succeeded', boot.get('requested', ''))} draws"
+    intervals = method.get("intervals")
+    if isinstance(intervals, Mapping) and intervals.get("type"):
+        return f"{intervals['type']} intervals"
+    cov = method.get("cov", method.get("covariance"))
+    if isinstance(cov, Mapping) and cov.get("type") == "Cluster":
+        levels = [str(v) for v in cov.get("levels", [])]
+        counts = resolved.get("clusters") or {}
+        known = [f"{counts[v]}" + (f" {v}" if len(levels) > 1 else "") for v in levels if v in counts]
+        return f"clustered by {' and '.join(levels)}" + (f" ({' and '.join(known)} clusters)" if known else "")
+    if cov == "hac":
+        lags = resolved.get("hac_lags", method.get("hac_lags"))
+        return "HAC (Newey-West)" + (f", {lags} lags" if lags is not None else "")
+    if isinstance(cov, str) and cov:
+        return {"classic": "classic standard errors", "white": "robust (White) standard errors"}.get(cov, f"{cov} standard errors")
+    return ""

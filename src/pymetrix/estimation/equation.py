@@ -284,6 +284,9 @@ class Equation:
             if "hac_lags" in stats:  # the HAC truncation lag used (the rule's choice when none was given)
                 resolved["hac_lags"] = int(stats["hac_lags"])
                 resolved["hac_lag_unit"] = "calendar periods"  # pairs of observations j periods apart, gaps included
+            clusters = _cluster_counts(getattr(fit, "method", None), data, getattr(fit, "resid", None))
+            if clusters:  # how many groups the clustered standard errors summed over, for the summary and reports
+                resolved["clusters"] = clusters
             object.__setattr__(fit, "provenance", replace(fit.provenance, sample_source=source, sample_definition=rule,
                                                           resolved=resolved or None))
             object.__setattr__(fit, "provenance", self._effective(fit, data, span, where, weights))
@@ -409,3 +412,21 @@ class Equation:
         errors = f", errors={self.errors!r}" if self.errors is not None else ""
         variance = f", variance={self.variance!r}" if self.variance is not None else ""
         return f"Equation({self.text!r}{params}{errors}{variance})"
+
+
+def _cluster_counts(method: Any, data: Dataset, resid: Any) -> dict[str, int] | None:
+    """The number of groups of each clustering level over the fit's rows (None when the errors are not clustered or
+    the rows are not the data's)."""
+    from .covariance import Cluster
+
+    cov = getattr(method, "cov", None)
+    if not isinstance(cov, Cluster) or resid is None or not len(resid):
+        return None
+    out: dict[str, int] = {}
+    for level in cov.levels:
+        try:
+            values = data.values_of(level).reindex(resid.index)
+        except Exception:  # noqa: BLE001 - a level that is not a series or axis of these rows: the count is not known
+            return None
+        out[str(level)] = int(values.nunique(dropna=True))
+    return out

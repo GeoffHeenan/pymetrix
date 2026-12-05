@@ -117,7 +117,19 @@ class RollingFit:
         notes = [f"{len(self.fits)} windows ending {min(self.fits)} to {max(self.fits)}"]
         if self.failed:
             notes.append(f"{len(self.failed)} windows could not be estimated (e.g. {next(iter(self.failed.values()))})")
-        return Table.from_frame(params, title=f"{self._kind()} estimates: {self.equation.text} (last {len(params)})", notes=notes)
+        from .._capture import with_status
+        from .fitted import _covariance_note
+
+        last = self.fits[max(self.fits)] if self.fits else None
+        if last is not None:  # how each window's standard errors were computed (the method is every window's)
+            cov = _covariance_note(self.method, last.stats.get("nobs"), None,
+                                   (getattr(last.provenance, "resolved", None) or {}).get("clusters")).lstrip("; ")
+            automatic = getattr(self.method, "cov", None) == "hac" and getattr(self.method, "hac_lags", None) is None
+            notes.append(f"Standard errors: {cov or 'classic'}" + ("; HAC lags chosen in each window" if automatic else ""))
+            if last.weights:
+                notes.append(f"Weights: {last.weights} (every window)")
+        return Table.from_frame(params, title=f"{self._kind()} estimates: {self.equation.text} (last {len(params)})",
+                                notes=with_status(notes, self.provenance if self.fits else None))
 
     def __repr__(self) -> str:
         return f"<RollingFit {self._kind().lower()}, {len(self.fits)} windows: {self.equation.text!r}>"
