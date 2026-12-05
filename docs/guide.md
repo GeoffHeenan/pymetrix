@@ -5251,7 +5251,9 @@ Putting the outline together is not recorded; the outline is saved with the proj
 - **Long steps run in the background.** A step started from a dialog runs while the window stays live: other
   windows can be read and moved. After a moment the status bar shows how far it is, what it is doing and
   **Cancel**. MCMC chains, bootstrap bands, backtests, sweeps and rolling windows stop at their next check when
-  cancelled, and nothing is recorded; a computation without checks finishes. While a step runs, another cannot be
+  cancelled, and nothing is recorded: the results the step had already made or replaced are taken back with their
+  versions, so the session, the saved project and the script keep the last step that finished (a step that fails
+  does the same, and stays in the History as failed). A computation without checks finishes. While a step runs, another cannot be
   started and the Immediate window waits, so the session never changes under it. In code, a long computation reports
   with `pymetrix.progress.report(fraction, message)`.
 - **The start page** of an empty session offers example data, a data file, a project, the recent projects and the
@@ -5340,8 +5342,9 @@ spreadsheet or a Code window, Ctrl+Z undoes typing there while there is typing t
 
 **Edit → Redo** (Ctrl+Y or Ctrl+Shift+Z, and the platform's own Redo keys) runs the step undone again, as it was
 recorded, with the recalculation after it; the menu names it ("Redo fig = figure_of(fig).restyle(…)"). Several
-steps undone are redone in order, last undone first. A new step clears what can be redone, and Redo refuses, and
-says why, once objects have changed since the Undo. In code, `session.redo()`. Plugins that observe the session
+steps undone are redone in order, last undone first. A new step clears what can be redone once it is recorded; a
+step that is cancelled, or fails, changes nothing and leaves Redo as it was (a failed step stays in the History,
+greyed, and the redone step follows it). Redo refuses, and says why, once objects have changed since the Undo. In code, `session.redo()`. Plugins that observe the session
 (the lab book) hear of a step redone as of any step run. Edits to a figure, from its Edit… dialogs or made on the
 figure itself (dragging a note, deleting a band), are steps like any other, so Undo and Redo take them back and make
 them again; there is no separate undo inside a figure window.

@@ -781,6 +781,20 @@
 
 ### Fixed
 
+- **A step that is cancelled or fails after making its results takes them all back.** Re-running a fit over an
+  existing one (`fit = y ~ x`, then `y ~ z` under the same name) and cancelling it once the new fit had been assigned
+  (a Cancel raised inside the step), or having it fail there, left the new `y ~ z` live (slope -0.3139541452) with no
+  step that made it: the saved project then reopened with no `fit`, and the script still made `y ~ x`. Only a
+  Cancel caught by the session's last check took the result back, and then only the objects. A step that does not
+  finish now has everything it changed put back together, whichever way it stops: its objects (each it replaced or
+  made, so a step writing two results that fails after the first keeps neither), their versions, the record of what
+  commands made and read, and plugins' attachments. The session, its saved project and its script all keep the last
+  `y ~ x` fit (slope 0.7065327780). A failed step still stays in the History, as failed and writing nothing. Typed
+  code keeps what it assigned before an error, as Python does. From the operation-recovery QA sweep.
+- **Cancelling a step no longer loses Redo.** After undoing a fit, a step cancelled before it changed anything
+  cleared what could be redone (no Redo left; one expected). Redo is now cleared only once a new step is recorded: a
+  dialog step that is cancelled or fails changes nothing and leaves Redo as it was; a failed step stays in the
+  History and the redone step follows it. Typed code still starts afresh. From the operation-recovery QA sweep.
 - **An infinite weight is refused.** OLS, NLS, IV2SLS, LIML, IVGMM, logit, Poisson and the other estimators that
   take `weights=` treated a weight of +inf or -inf as a missing value: the row was dropped silently and the fit went
   ahead (159 of the 160 rows on the QA fixture, with w = inf at 1995Q3). Such a weight is now refused before the
