@@ -195,6 +195,9 @@ class FittedMarkovSwitching(BackendResult):
                  f"Log likelihood: {self.stats['loglike']:.3f}", f"Akaike info criterion: {self.stats['aic']:.3f}",
                  f"Expected durations: {durations}",
                  "Regimes are numbered as estimated: read their means before naming them."]
+        from ._capture import with_status
+
+        notes = with_status(notes, self.provenance)  # did not converge, and statsmodels' warnings, as the result window shows
         return Table(list(self.inference.columns), self.inference.to_numpy().tolist(), index=self.names,
                      title=f"Markov switching: {self.spec.formula}", notes=notes)
 

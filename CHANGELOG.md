@@ -710,6 +710,16 @@
 
 ### Fixed
 
+- **A printed summary says when a fit did not converge.** A Markov-switching fit whose optimiser stopped early
+  (`backend_options={"fit.maxiter": 1}`: log likelihood -282.5907051221, statsmodels' `converged` false) showed the
+  caution and statsmodels' ConvergenceWarning in its result window and Markdown report, but `fit.summary()` had
+  neither. The summary now starts with "Optimizer did not converge. Treat estimates and inference as provisional."
+  when the provenance says so and lists the warnings captured while fitting, for Markov switching and the other fitted
+  models whose summaries left them out (SARIMA, Theta, STL, exponential smoothing, ARFIMA, VARMA, Markov-switching
+  VAR, transfer functions, MIDAS, Cox, GMM, minimum distance, systems, threshold VAR, semiparametric GARCH, VAR,
+  VECM, Bayesian VARs with and without stochastic volatility, TVP-VAR, ARDL, panel VAR, FAVAR, spatial and count
+  series models, Bayesian equations, SVAR by heteroskedasticity); an equation's summary, which listed the warnings
+  already, adds the caution. The window and reports show the caution once. From the fit-reliability QA sweep.
 - **An infinite weight is refused.** OLS, NLS, IV2SLS, LIML, IVGMM, logit, Poisson and the other estimators that
   take `weights=` treated a weight of +inf or -inf as a missing value: the row was dropped silently and the fit went
   ahead (159 of the 160 rows on the QA fixture, with w = inf at 1995Q3). Such a weight is now refused before the

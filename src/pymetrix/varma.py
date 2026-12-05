@@ -119,6 +119,9 @@ class FittedVARMA:
         notes = ("Method: conditional ML", f"Observations: {self.nobs}", f"Log likelihood: {self.loglike:.4f}",
                  f"Largest AR root modulus {ar.max() if len(ar) else 0:.4f} (below 1: stationary); largest MA root modulus "
                  f"{ma.max() if len(ma) else 0:.4f} (below 1: invertible).")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "z", "p-value"], rows, index=self._names(), index_name="parameter",
                      title=f"VARMA({self.p}, {self.q}): {', '.join(self.variables)}", notes=notes)
 

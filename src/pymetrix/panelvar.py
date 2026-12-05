@@ -228,6 +228,9 @@ class FittedPanelVAR:
                  f"{'Stable' if self.is_stable else 'Not stable'}: the largest companion root is {self.roots[0]:.4f}."]
         if self.J is not None:
             notes.append(f"Hansen's J = {self.J:.4f}, chi-squared({self.Jdf}), p = {sps.chi2.sf(self.J, self.Jdf):.4f}.")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(cols, rows, index=self.regressors, index_name="lag", title=f"Panel VAR: {', '.join(self.variables)}", notes=tuple(notes))
 
     def granger(self) -> Table:

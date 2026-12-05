@@ -406,6 +406,9 @@ class FittedGMM:
         rows = [[float(v), float(se), float(t), float(2 * sps.norm.sf(abs(t)))] for v, se, t in zip(p.values, p.se, z)]
         means = self.contributions.mean()
         notes = [*self.notes, "Moments at the estimates (means): " + ", ".join(f"{k} {v:.3g}" for k, v in means.items())]
+        from .._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["coef", "std err", "z", "p>|z|"], rows, index=list(p.names), title="GMM on moment conditions", notes=notes)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
@@ -703,6 +706,9 @@ class MinimumDistance:
         rows = [[float(v), float(s), float(v / s)] for v, s in zip(self.values, self.se)]
         notes = (f"Distance {self.distance:.4f}, chi-squared({self.df}), p = {sps.chi2.sf(self.distance, self.df):.4f}: a small p-value rejects "
                  "the restrictions." if self.df > 0 else "Exactly identified: no restrictions to test.",)
+        from .._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "z"], rows, index=list(self.names), index_name="parameter", title="Minimum distance", notes=notes)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:

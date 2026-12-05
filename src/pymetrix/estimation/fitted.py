@@ -126,8 +126,10 @@ class FittedEquation(BackendResult):
         family = type(self.equation.family).__name__
         notes = [f"Method: {method}" + ("" if family == "Gaussian" else f" ({family})")
                  + _covariance_note(self.method, self.stats.get("nobs"), self.stats.get("hac_lags"))]
-        if self.provenance is not None and self.provenance.warnings:
-            notes.append("Warnings: " + "; ".join(self.provenance.warnings))
+        from .._capture import status_notes
+
+        caution, warned = status_notes(self.provenance)  # did not converge (first, as the window says it); warnings
+        notes = [*caution, *notes, *warned]
         if self.provenance is not None:
             sample = f"{self.provenance.sample[0]} to {self.provenance.sample[1]}, " if self.provenance.sample else ""
             notes.append(f"Sample: {sample}{self.provenance.nobs} observations ({self.provenance.dropped} dropped)")
@@ -141,7 +143,7 @@ class FittedEquation(BackendResult):
         notes += list(self.extra.get("notes", []))  # method-specific results, e.g. GMM specification tests
         backend = (self.provenance.method.get("backend") if self.provenance else None)
         if backend:
-            notes[0] += f" [{backend}]"
+            notes[len(caution)] += f" [{backend}]"  # the method note
         shown = ("r2", "r2_within", "r2_between", "r2_overall", "r2_adj", "pseudo_r2", "se_regression", "kappa", "theta_mean",
                  "hansen_j", "hansen_j_pvalue", "loglike", "ll_null", "lr", "aic", "bic", "hq", "durbin_watson")
         from .ml import NOT_WITH_SAMPLING_WEIGHTS

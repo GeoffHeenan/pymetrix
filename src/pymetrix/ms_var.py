@@ -399,6 +399,9 @@ class FittedMSVAR:
         notes = (f"Switching: {self.spec.switching.replace('_', ' and ')}", f"Observations: {self.nobs}",
                  f"Log likelihood: {self.loglike:.4f}", f"EM iterations: {self.iterations}",
                  "Expected durations: " + ", ".join(f"regime {j} {d:.3g} periods" for j, d in enumerate(self.durations)))
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["", "estimate"], rows, title=f"Markov-switching VAR({p}), {M} regimes: {', '.join(self.variables)}", notes=notes)
 
     def plot(self) -> Figure:

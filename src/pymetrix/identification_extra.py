@@ -219,6 +219,9 @@ class HeteroskedasticitySVAR:
         notes = (f"Regimes split at {', '.join(self.breaks)} ({', '.join(map(str, self.regime_nobs))} observations); the impact "
                  "matrix gives one-standard-deviation shocks of the first regime.",
                  f"Identified if the variance ratios differ: the closest two differ by {gap:.4f}.")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["", *self.shocks], rows, title="SVAR identified through heteroskedasticity", notes=notes)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:

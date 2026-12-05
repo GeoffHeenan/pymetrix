@@ -547,6 +547,9 @@ class FittedBVAR(FittedVAR):
                       "the quantiles'"]
         notes += [f"{len(self.draws_B) if self.draws_B is not None else 0} posterior draws, {self.explosive_share():.1%} explosive; "
                   f"posterior mean {'stable' if self.is_stable else 'NOT stable'} (largest root {self.roots[0]:.4f})"]
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(columns, rows, index=self.regressors, title=f"Bayesian VAR({self.lags}): {', '.join(self.variables)}", notes=notes)
 
     def __repr__(self) -> str:

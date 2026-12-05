@@ -299,6 +299,9 @@ class FittedBVARSV:
         notes = (f"{len(self.B)} posterior draws, {len(self.index)} periods ({self.index[0]} to {self.index[-1]}).",
                  "Shock standard deviations (posterior mean), first and last period: "
                  + ", ".join(f"{v} {vol[0, i]:.4g} -> {vol[-1, i]:.4g}" for i, v in enumerate(self.variables)))
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["", "posterior mean", "posterior sd"], rows, title=f"BVAR with stochastic volatility: {', '.join(self.variables)}", notes=notes)
 
     def plot(self) -> Figure:

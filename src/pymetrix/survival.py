@@ -408,6 +408,9 @@ class FittedCoxPH:
                  + (f"; strata {self.strata}" if self.strata else "") + entry + ".",
                  f"Log partial likelihood: {self.loglike:.4f} (all zero: {self.loglike_null:.4f}); LR test {st['lr']:.4f} on {len(self.values)} df, "
                  f"p = {st['lr_pvalue']:.4g}.", "exp(coefficient) is the hazard ratio.", cov_text]
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return _micro.coefficient_table(self.names, self.values, self.se, f"Cox proportional hazards: {self.duration}", notes)
 
     def plot(self) -> Any:

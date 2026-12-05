@@ -308,6 +308,9 @@ class FittedSARIMA(BackendResult):
                  f"Log likelihood: {s['loglike']:.4f}", f"Akaike info criterion: {s['aic']:.4f}",
                  f"Schwarz criterion: {s['bic']:.4f}",
                  "Exact maximum likelihood (Kalman filter); standard errors from the numerical Hessian."]
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return replace(self.params_table(), notes=tuple(notes))
 
     @renamed_arguments(alpha=("coverage", complement))
@@ -451,6 +454,9 @@ class FittedTheta(BackendResult):
         notes = (f"Sample: {self.data.index[0]} to {self.data.index[-1]}, {len(self.data)} observations",
                  "Forecasts are simple exponential smoothing plus half the slope b0 of a linear trend (theta = 2)"
                  + (", after a seasonal adjustment" if self.deseasonalized else "") + ".")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate"], rows, index=list(p.names), index_name="parameter", title=f"Theta method for {self.dependent}", notes=notes)
 
     @renamed_arguments(alpha=("coverage", complement))
@@ -592,6 +598,9 @@ class FittedSTLForecast(BackendResult):
         rows = [[float(v)] for v in p.values]
         notes = (f"Sample: {self.data.index[0]} to {self.data.index[-1]}, {len(self.data)} observations; season length {self.season}",
                  "The seasonally adjusted series is modelled and forecast; the last year's seasonal component is added back.")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate"], rows, index=list(p.names), index_name="parameter", title=f"{self.spec.describe()} for {self.dependent}",
                      notes=notes)
 
