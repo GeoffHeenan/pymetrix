@@ -872,6 +872,7 @@
   "start": "",
   "variance": "constant",
   "variance_settings": "",
+  "weight_kind": "sampling",
   "weights": "",
   "where": ""
  },
@@ -2587,7 +2588,8 @@
   "max_iter": 100,
   "optimizer": "newton",
   "start": null,
-  "tol": 1e-10
+  "tol": 1e-10,
+  "weight_kind": "sampling"
  },
  "methods multiplicativeheteroskedasticity": {
   "max_iter": 500,

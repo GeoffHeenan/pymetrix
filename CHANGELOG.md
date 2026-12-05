@@ -305,6 +305,29 @@
   its write-back to the high-frequency data still covers only the fitted periods. Reconcile components replaces only
   the periods of the data's sample. Without a sample nothing changes.
 
+### Estimation
+
+- **Likelihood models say what their weights are: `ML(weight_kind="sampling")` or `"frequency"`.** Logit, probit,
+  Poisson, complementary log-log and the limited dependent variable models (negative binomial, zero-inflated
+  Poisson, ordered, multinomial, Tobit) multiplied each row's log likelihood by its weight, which gives the right
+  estimates for either kind, but reported the rest under no stated convention. As Stata's pweight and fweight:
+  - `"sampling"` (the default; inverse probabilities of selection): the estimates and the classic, white and
+    clustered covariances are as before. The weighted log likelihood is a pseudo-likelihood, so AIC, BIC,
+    Hannan-Quinn and the LR statistic and its p-value are now NaN, the summary says why, and
+    `compare(..., test="lr")` refuses (use a Wald test). Use white or clustered standard errors; the classic ones
+    treat the weights as frequencies.
+  - `"frequency"` (each row stands for w identical observations, as statsmodels' `freq_weights`): every number is
+    the replicated data's. BIC and Hannan-Quinn count n = sum of w, given as `stats["nobs_effective"]` beside
+    `nobs` (the rows): on the QA fixture (160 rows, 528 observations) BIC 686.299140 / 686.312018 / 1672.426084 for
+    logit / probit / Poisson becomes 688.686985 / 688.699863 / 1674.813929. The white covariance sums w s s' over
+    the rows (HC0 of the replicated data): logit standard errors 0.223366 / 0.223349 (the sampling-weight sandwich)
+    against 0.128266 / 0.129597. Clustered covariances sum each row's w s by group under either kind (copies of a
+    row share its group), so they are the same for both.
+
+  Least squares, IV and the linearmodels estimators keep their weights' meaning, relative inverse variances
+  (Var(u_t) = s^2 / w_t). The Estimate dialog gains **Weight kind** (Sample group, for ML methods), saved with
+  the step only when it is frequency, so projects saved before replay unchanged. From the weights QA sweep.
+
 ### Forecast evaluation
 
 - **What changed between two forecast rounds.** `ForecastStore.changes(old, new)` lists, item by item, what

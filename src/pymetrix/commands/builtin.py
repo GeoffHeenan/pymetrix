@@ -527,7 +527,12 @@ class FitEquation(Command):
                                            help="multiply HAC by n / (n - k), as EViews and Stata's newey; untick for "
                                                 "statsmodels' default")] = True
     weights: Annotated[str, Widget("series", depends_on="data", advanced=True, group="Sample",
-                                   help="weighted least squares: weights proportional to 1 / error variance; empty = none")] = ""
+                                   help="weighted least squares: weights proportional to 1 / error variance; empty = none "
+                                        "(for logit, probit and the other ML families, see Weight kind)")] = ""
+    weight_kind: Annotated[Literal["sampling", "frequency"], Widget("choice", advanced=True, group="Sample",
+                           show_if=("method", _kind("ml")),
+                           help="ML families with weights: sampling, inverse probabilities of selection (AIC, BIC and "
+                                "the LR test are not reported); frequency, each row stands for w identical observations")] = "sampling"
     missing: Annotated[Literal["drop", "raise"], Widget("choice", advanced=True, group="Sample")] = "drop"
     where: Annotated[str, Widget("text", advanced=True, group="Sample",
                                  help="a condition on the rows, e.g. recession == 0 or year >= 1990; empty = all rows")] = ""
@@ -574,6 +579,8 @@ class FitEquation(Command):
             errors.append("ARMA errors and GARCH variance are estimated by maximum likelihood: choose method ML")
         if ml and self.family == "gaussian" and not error_model:
             errors.append(f"{self.method} needs family logit, probit or poisson, ARMA errors or GARCH variance; use OLS otherwise")
+        if self.weight_kind != "sampling" and not ml:
+            errors.append(f"{self.method}'s weights are relative inverse variances: Weight kind is for ML families")
         if self.dist != "normal" and variance is None:
             errors.append(f"{self.dist} errors are available with a volatility model")
         if variance is not None:
@@ -611,6 +618,8 @@ class FitEquation(Command):
             main["hac_lags"] = int(self.hac_lags)
         if not self.hac_correction:
             main["hac_correction"] = False
+        if self.weight_kind != "sampling":  # the default left out, so a step's recorded method reads as before
+            main["weight_kind"] = self.weight_kind
         names = {f.name for f in fields(entry.obj)}
         return entry.build(**{**{k: v for k, v in main.items() if k in names}, **kw})
 
