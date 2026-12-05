@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 import statsmodels.api as sm
 
-from pymetrix import Bridge, Dataset, DynamicFactor, MIDAS, nowcast_backtest
+from pymetrix import MIDAS, Bridge, Dataset, DynamicFactor, nowcast_backtest
 from pymetrix.nowcast_targeted import TargetedPredictors
 from pymetrix.release_calendar import ReleaseCalendar
 from pymetrix.vintages import VintageTable
@@ -66,7 +66,7 @@ def run(spec, low, high, calendar, table, **kwargs):
 
 
 def manual_known(released, table, day):
-    low, high, _, release_y, release_x = released
+    _, high, _, release_y, release_x = released
     # The independent mask uses release-ledger dates, never PyMetrix as_of.
     vintage = table.values.loc[:, table.values.columns <= day].iloc[:, -1]
     y = vintage.where(release_y <= day).rename("y")

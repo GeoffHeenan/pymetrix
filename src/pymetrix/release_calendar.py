@@ -337,7 +337,7 @@ def uses_of(data: Dataset, name: str) -> tuple[dict[str, list[Use]], bool]:
 def _formula(derived_from: str | None) -> str:
     """The formula of a series made by ``with_series``: its ``derived_from``, less any ``within`` sample."""
     text = str(derived_from or "")
-    m = re.fullmatch(r"(.*\S) within \S.*", text, flags=re.S)
+    m = re.fullmatch(r"(.*\S) within \S.*", text, flags=re.DOTALL)
     return m.group(1) if m else text
 
 
