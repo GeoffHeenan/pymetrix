@@ -1,0 +1,19 @@
+# ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020), Consumer Price Index Manual: Concepts and Methods,
+# Washington, DC: IMF. Copy read: https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf
+# (PDF of 10 December 2020). Chapter 9, Table 9.1 "Calculation of a Chain Index", p. 199, with equations 9.1-9.2:
+# five elementary aggregates A-E under G = A+B+C and H = D+E. The old series has 2008 weights and 2008 = 100 (columns
+# 2008, 2016-11, 2016-12); the new one 2016 weights and December 2016 = 100 (2016-12 to 2017-03); section 3 of the
+# table chains the new higher-level indices onto the old at December 2016. kind = elementary (section 1: the inputs),
+# higher (section 2: G, H and the total of each series), chained (section 3). Empty cells: not printed.
+kind,code,parent,weight_2008,2008,2016-11,2016-12,weight_2016,new_2016-12,new_2017-01,new_2017-02,new_2017-03
+elementary,A,G,0.20,100.00,120.00,121.00,0.25,100.00,100.00,100.00,102.00
+elementary,B,G,0.25,100.00,115.00,117.00,0.20,100.00,102.00,103.00,104.00
+elementary,C,G,0.15,100.00,132.00,133.00,0.10,100.00,98.00,98.00,97.00
+elementary,D,H,0.10,100.00,142.00,143.00,0.18,100.00,101.00,104.00,104.00
+elementary,E,H,0.30,100.00,110.00,124.00,0.27,100.00,103.00,105.00,106.00
+higher,G,all,0.60,100.00,120.92,122.33,0.55,100.00,100.36,100.73,101.82
+higher,H,all,0.40,100.00,118.00,128.75,0.45,100.00,102.20,104.60,105.20
+higher,all,,,100.00,119.75,124.90,,100.00,101.19,102.47,103.34
+chained,G,all,0.60,100.00,120.92,122.33,0.55,122.33,122.78,123.22,124.56
+chained,H,all,0.40,100.00,118.00,128.75,0.45,128.75,131.58,134.67,135.45
+chained,all,,,100.00,119.75,124.90,,124.90,126.39,127.99,129.07

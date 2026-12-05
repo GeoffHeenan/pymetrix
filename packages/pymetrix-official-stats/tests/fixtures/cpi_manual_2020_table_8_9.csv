@@ -1,0 +1,11 @@
+# ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020), Consumer Price Index Manual: Concepts and Methods,
+# Washington, DC: IMF. Copy read: https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf
+# (PDF of 10 December 2020). Chapter 8, Table 8.9 "Calculation of a Weighted Elementary Index", p. 189, with
+# paragraphs 8.80-8.83: three varieties with expenditure shares, prices in December (the base), January and February.
+# The printed Dec.-Feb. price relative of variety B, "0.0500", is a typo for 0.5000 (10/20; the formula row under the
+# table uses 10/20). The indices for February: weighted arithmetic mean of price relatives 112.64, weighted geometric
+# mean 105.95 (also paragraph 8.83).
+variety,weight,Dec,Jan,Feb
+A,0.80,7,7,9
+B,0.17,20,20,10
+C,0.03,28,28,12

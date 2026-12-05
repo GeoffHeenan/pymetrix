@@ -1,0 +1,26 @@
+# ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020), Consumer Price Index Manual: Concepts and Methods,
+# Washington, DC: IMF. Copy read: https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf
+# (PDF of 10 December 2020). Chapter 8, Table 8.10 "Aggregation of Elementary Price Indices", p. 197, with
+# paragraphs 8.137-8.138, p. 196: five elementary aggregates A-E under two higher-level indices G = A+B+C and H = D+E,
+# weight and price reference periods identical (b = 0), January = 100. Rows: kind = mtm (the printed
+# "Month-to-Month Elementary Price Indices"), level (the printed "Direct or Chained Monthly Elementary Price Indices
+# with January = 100", the inputs), arithmetic or geometric (the printed higher-level indices and totals); parent;
+# weight as printed (the EA weights add up to 1; G's and H's are the sums of theirs).
+kind,code,parent,weight,Jan,Feb,Mar,Apr,May,Jun
+mtm,A,G,,100.00,102.50,104.88,101.16,101.15,100.00
+mtm,B,G,,100.00,100.00,91.67,109.09,101.67,108.20
+mtm,C,G,,100.00,104.00,96.15,104.00,101.92,103.78
+mtm,D,H,,100.00,92.86,107.69,107.14,100.00,102.67
+mtm,E,H,,100.00,101.67,100.00,98.36,103.33,106.45
+level,A,G,0.20,100.00,102.50,107.50,108.75,110.00,110.00
+level,B,G,0.25,100.00,100.00,91.67,100.00,101.67,110.00
+level,C,G,0.15,100.00,104.00,100.00,104.00,106.00,110.00
+level,D,H,0.10,100.00,92.86,100.00,107.14,107.14,110.00
+level,E,H,0.30,100.00,101.67,101.67,100.00,103.33,110.00
+level,all,,,100.00,100.89,99.92,103.06,105.03,110.00
+arithmetic,G,all,0.6,100.00,101.83,99.03,103.91,105.52,110.00
+arithmetic,H,all,0.4,100.00,99.47,101.25,101.79,104.28,110.00
+arithmetic,all,,,100.00,100.89,99.92,103.06,105.03,110.00
+geometric,G,all,0.6,100.00,101.82,98.79,103.85,105.47,110.00
+geometric,H,all,0.4,100.00,99.39,101.25,101.74,104.27,110.00
+geometric,all,,,100.00,100.84,99.77,103.00,104.99,110.00

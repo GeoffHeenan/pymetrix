@@ -1,0 +1,37 @@
+# ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020), Consumer Price Index Manual: Concepts and Methods,
+# Washington, DC: IMF. Copy read: https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf
+# (PDF of 10 December 2020). Chapter 8, the elementary indices of the seven varieties in
+# cpi_manual_2020_ch8_prices.csv (Base = 100), as printed to one decimal (footnote 4, p. 178: "rounded to three
+# decimals for aggregate price relatives and one decimal for price indices. The actual calculations are derived in an
+# Excel spreadsheet"). Columns: the table and page; the formula; direct (long-term relatives or averages) or chained
+# (short-term); missing = none (complete prices), excluded (variety 6's March price missing and left out) or imputed
+# (imputed by the short-term change of the other six by the same formula); the printed row's label; Jan to Jul.
+# Table 8.5B's direct Carli row is printed one column to the left (93.3 under Jan, ..., 100.0 under Jun, and 93.3 again
+# under Jul); it is transcribed here under the months it belongs to (Feb to Jul), Jan from Table 8.2, which it must
+# equal since nothing is missing in January. Its chained Carli row (109.2, 94.7, 96.4, 117.5, 106.8) is reproduced
+# by chaining the printed three-decimal aggregate relatives, not the unrounded ones (see the test).
+table,page,formula,method,missing,row,Jan,Feb,Mar,Apr,May,Jun,Jul
+8.1,178,jevons,direct,none,Jevons Index (L-T ratio of geometric mean prices),96.3,92.4,105.6,91.7,91.7,110.0,100.0
+8.1,178,dutot,direct,none,Dutot Index (L-T ratio of arithmetic mean prices),97.0,93.6,104.6,92.0,92.0,110.0,100.0
+8.1,178,jevons,chained,none,Jevons Index (chained S-T ratio of geometric mean prices),96.3,92.4,105.6,91.7,91.7,110.0,100.0
+8.1,178,dutot,chained,none,Dutot Index (chained S-T ratio of arithmetic mean prices),97.0,93.6,104.6,92.0,92.0,110.0,100.0
+8.2,178,jevons,direct,none,Jevons Index (L-T geometric changes),96.3,92.4,105.6,91.7,91.7,110.0,100.0
+8.2,178,carli,direct,none,Carli Index (L-T arithmetic changes),96.5,93.3,105.7,92.5,93.2,110.0,100.0
+8.3,178,jevons,chained,none,Jevons Index (chained S-T geometric changes),96.3,92.4,105.6,91.7,91.7,110.0,100.0
+8.3,178,carli,chained,none,Carli Index (chained S-T arithmetic changes),96.5,93.7,108.1,94.6,96.3,117.4,106.7
+8.4A,184,jevons,direct,excluded,Jevons Index (direct),96.3,92.4,104.9,91.7,91.7,110.0,100.0
+8.4A,184,jevons,chained,excluded,Jevons Index (chained averages),96.3,92.4,106.4,91.4,91.4,109.7,99.7
+8.4A,184,dutot,direct,excluded,Dutot Index (direct),97.0,93.6,104.1,92.0,92.0,110.0,100.0
+8.4A,184,dutot,chained,excluded,Dutot Index (chained averages),97.0,93.6,104.8,91.8,91.8,109.7,99.7
+8.4B,184,jevons,direct,excluded,Jevons Index (mean L-T price relative),96.3,92.4,104.9,91.7,91.7,110.0,100.0
+8.4B,184,carli,direct,excluded,Carli Index (average L-T price relative),96.5,93.3,105.0,92.5,93.2,110.0,100.0
+8.4B,184,jevons,chained,excluded,Jevons Index (chained S-T price relatives),96.3,92.4,106.4,91.4,91.4,109.7,99.7
+8.4B,184,carli,chained,excluded,Carli Index (chained S-T aggregate relatives),96.5,93.7,109.1,94.5,96.2,117.3,106.6
+8.5A,185,jevons,direct,imputed,Jevons Index (direct),96.3,92.4,106.4,91.7,91.7,110.0,100.0
+8.5A,185,jevons,chained,imputed,Jevons Index (chained averages),96.3,92.4,106.4,91.7,91.7,110.0,100.0
+8.5A,185,dutot,direct,imputed,Dutot Index (direct),97.0,93.6,104.8,92.0,92.0,110.0,100.0
+8.5A,185,dutot,chained,imputed,Dutot Index (chained averages),97.0,93.6,104.8,92.0,92.0,110.0,100.0
+8.5B,185,jevons,direct,imputed,Jevons Index (average L-T price relatives),96.3,92.4,106.4,91.7,91.7,110.0,100.0
+8.5B,185,carli,direct,imputed,Carli Index (average L-T price relatives; printed one column to the left),96.5,93.3,106.7,92.5,93.2,110.0,100.0
+8.5B,185,jevons,chained,imputed,Jevons Index (chained S-T price relatives),96.3,92.4,106.4,91.7,91.7,110.0,100.0
+8.5B,185,carli,chained,imputed,Carli Index (chained S-T price relatives),96.5,93.7,109.2,94.7,96.4,117.5,106.8

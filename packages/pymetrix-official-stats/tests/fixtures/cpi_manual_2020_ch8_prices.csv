@@ -1,0 +1,15 @@
+# ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020), Consumer Price Index Manual: Concepts and Methods,
+# Washington, DC: IMF. Copy read: https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf
+# (PDF of 10 December 2020; the ILO copy, wcms_761444.pdf of 19 November 2020, has the same tables).
+# Chapter 8, Table 8.1 "Jevons and Dutot Price Indices Using Averages of Prices", p. 178 (its title prints as
+# "Table 8.14" in the text layer, a footnote marker following the number): the prices of the seven varieties of
+# elementary aggregate (item) A in the base period and January to July. Tables 8.2 and 8.3 are computed from the same
+# prices; Tables 8.4A-8.5B (pp. 184-185) use them with variety 6's March price missing.
+variety,Base,Jan,Feb,Mar,Apr,May,Jun,Jul
+1,2.36,2.09,1.93,2.59,2.05,2.85,2.59,2.36
+2,5.02,5.38,5.12,5.52,4.08,4.08,5.52,5.02
+3,5.34,5.07,5.09,5.88,6.29,5.86,5.88,5.34
+4,6.00,5.73,4.27,6.00,4.75,5.27,6.60,6.00
+5,6.12,6.39,5.50,6.12,5.86,6.29,6.74,6.12
+6,2.80,2.72,2.82,3.08,2.85,2.05,3.08,2.80
+7,6.21,5.45,6.95,6.21,5.27,4.75,6.84,6.21
