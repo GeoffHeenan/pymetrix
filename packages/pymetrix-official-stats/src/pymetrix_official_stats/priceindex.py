@@ -16,9 +16,12 @@ period, all on the same price reference period), to aggregate them.
 Each elementary aggregate's index is computed as its ``ElementaryAggregate`` says (``pymetrix_official_stats.
 elementary``). When an aggregate has no matched prices in a period, its ``fallback`` moves it by the change of the
 nearest level above it with other priced aggregates (``higher-level``, weighted as the aggregation is), keeps it
-(``carry-forward``), or refuses (``error``). The higher-level indices are then the weighted means of the elementary
-indices below them (``PriceIndexSpec``'s ``aggregation``), each computed directly from the elementary aggregates, which
-for these formulas is the same as building it up level by level (CPI Manual 2020, paragraph 8.137, p. 196).
+(``carry-forward``), or refuses (``error``); when it is priced again, a chained aggregate continues from its level
+before the gap by its prices' change since the last period they were priced, as if its prices in the gap had been
+imputed by the filled change, so the filling does not carry on. The higher-level indices are then the weighted means
+of the elementary indices below them (``PriceIndexSpec``'s ``aggregation``), each computed directly from the
+elementary aggregates, which for these formulas is the same as building it up level by level (CPI Manual 2020,
+paragraph 8.137, p. 196).
 
 **Contributions** (CPI Manual 2020, paragraph 9.114 and Table 9.11, p. 218): within one weight set, with w_j the weights
 of the codes at the level asked and I their indices on the price reference period, the change of the all-items index
@@ -264,17 +267,20 @@ class PriceIndex:
         if isinstance(old_raw.index, pd.PeriodIndex) and isinstance(new_raw.index, pd.PeriodIndex) \
                 and old_raw.index.freq == new_raw.index.freq:
             raw = pd.DataFrame({k: splice(old_raw[k], new_raw[k], at=str(at_old), backcast=False) for k in codes})
-            keep = old_raw.index.append(new_raw.index[new_raw.index > at_new])
+            keep = old_raw.index[old_raw.index <= at_old].append(new_raw.index[new_raw.index > at_new])
             raw = raw.reindex(keep)
         else:  # labels that are not periods: the same chaining, in the given order
             after = new_raw.index[new_raw.index.get_loc(at_new) + 1:]
+            upto = old_raw.index[:old_raw.index.get_loc(at_old) + 1]
             scale = old_raw.loc[at_old] / new_raw.loc[at_new]
-            raw = pd.concat([old_raw[codes], new_raw.loc[after, codes] * scale[codes]])
+            raw = pd.concat([old_raw.loc[upto, codes], new_raw.loc[after, codes] * scale[codes]])
         first, *rest = new._segments
         segments = [*self._segments, _Segment(first.levels, first.weights, first.aggregation, at_old), *rest]
         levels = _published(raw, self.spec.index_reference)
-        old_periods = set(self.levels.index.astype(str))
-        counts = pd.concat([self.counts, new.counts[~new.counts["period"].isin(old_periods)]], ignore_index=True)
+        cut = list(raw.index).index(at_old) + 1
+        old_periods, new_periods = set(raw.index[:cut].astype(str)), set(raw.index[cut:].astype(str))
+        counts = pd.concat([self.counts[self.counts["period"].isin(old_periods)],
+                            new.counts[new.counts["period"].isin(new_periods)]], ignore_index=True)
         from pymetrix.metadata import Provenance
 
         prov = Provenance.from_inputs(
@@ -460,8 +466,10 @@ def _node_levels(spec: PriceIndexSpec, leaf_levels: pd.DataFrame, w: pd.Series) 
     return pd.DataFrame(cols, index=leaf_levels.index), pd.Series(weights)
 
 
-def _fill_aggregates(spec: PriceIndexSpec, R: pd.DataFrame, chained: dict[str, bool], w: pd.Series) -> tuple[pd.DataFrame, dict]:
-    """Elementary levels from their relatives, a gap filled by the aggregate's fallback (see the module docstring)."""
+def _fill_aggregates(spec: PriceIndexSpec, R: pd.DataFrame, chained: dict[str, bool], w: pd.Series,
+                     bridges: dict[str, dict] | None = None) -> tuple[pd.DataFrame, dict]:
+    """Elementary levels from their relatives, a gap filled by the aggregate's fallback (see the module docstring);
+    a chained aggregate priced again after a gap continues from its level before it (its ``bridges``)."""
     c = spec.classification
     leaves = list(R.columns)
     geometric = spec.aggregation == "geometric"
@@ -474,6 +482,10 @@ def _fill_aggregates(spec: PriceIndexSpec, R: pd.DataFrame, chained: dict[str, b
     wv = w.reindex(leaves).to_numpy(dtype=float)
     for t in range(1, T):
         prov = np.array([L[t - 1, i] * Rv[t, i] if chained[k] else Rv[t, i] for i, k in enumerate(leaves)])
+        for k, bridge in (bridges or {}).items():
+            if R.index[t] in bridge and not np.isfinite(prov[pos[k]]):
+                last, value = bridge[R.index[t]]
+                prov[pos[k]] = L[R.index.get_loc(last), pos[k]] * value
         gaps = [k for k in leaves if not np.isfinite(prov[pos[k]])]
         for k in gaps:
             ea = spec.elementary(k)
@@ -516,14 +528,15 @@ def price_index(spec: PriceIndexSpec, prices: Any = None, weights: WeightSet | N
     c = spec.classification
     leaves = list(c.leaves)
     resolved: dict[str, Any] = {}
+    bridges: dict[str, dict] = {}
     if elementary is not None:
         R, counts, chained, start = _from_elementary(spec, elementary)
         resolved["input"] = "elementary indices"
     else:
-        R, counts, chained, start, info = _from_quotes(spec, prices)
+        R, counts, chained, start, info, bridges = _from_quotes(spec, prices)
         resolved.update(info)
     w = _leaf_weights(spec, weights, start)
-    leaf_levels, filled = _fill_aggregates(spec, R[leaves], chained, w)
+    leaf_levels, filled = _fill_aggregates(spec, R[leaves], chained, w, bridges)
     counts["aggregate_filled"] = [filled.get((a, p), "") for a, p in zip(counts["aggregate"], counts["_label"])]
     counts = counts.drop(columns="_label")
     scale = 100.0 if elementary is None or spec.price_reference is not None else 1.0
@@ -577,7 +590,7 @@ def _from_elementary(spec: PriceIndexSpec, elementary: pd.DataFrame) -> tuple[pd
     return E, counts, {k: False for k in leaves}, start  # levels on one reference: direct
 
 
-def _from_quotes(spec: PriceIndexSpec, prices: Any) -> tuple[pd.DataFrame, pd.DataFrame, dict, Any, dict]:
+def _from_quotes(spec: PriceIndexSpec, prices: Any) -> tuple[pd.DataFrame, pd.DataFrame, dict, Any, dict, dict]:
     frame = _frame(prices)
     frame = frame[frame["price"].notna()].copy()
     frame["price"] = pd.to_numeric(frame["price"], errors="coerce")
@@ -601,7 +614,7 @@ def _from_quotes(spec: PriceIndexSpec, prices: Any) -> tuple[pd.DataFrame, pd.Da
     if dup.any():
         raise DataError(f"{int(dup.sum())} prices are given twice for the same product and period (aggregates "
                         f"{', '.join(sorted(frame.loc[dup, 'aggregate'].unique())[:5])})")
-    rel, counts, chained = {}, [], {}
+    rel, counts, chained, bridges = {}, [], {}, {}
     for code in leaves:
         rows = frame[frame["aggregate"] == code]
         if rows.empty:
@@ -623,6 +636,7 @@ def _from_quotes(spec: PriceIndexSpec, prices: Any) -> tuple[pd.DataFrame, pd.Da
             strata = firsts["stratum"].reindex(wide.index).astype(str).to_numpy()
         out = compute(wide, ea, weights=weights, strata=strata, max_imputed=spec.max_imputed(ea), label=f"aggregate {code}")
         rel[code] = out.relatives.to_numpy()
+        bridges[code] = out.bridges
         chained[code] = ea.chained
         k = out.counts.reset_index(names="_label")
         k.insert(0, "aggregate", code)
@@ -631,4 +645,4 @@ def _from_quotes(spec: PriceIndexSpec, prices: Any) -> tuple[pd.DataFrame, pd.Da
     R = pd.DataFrame(rel, index=periods)
     info = {"input": "price quotes", "quotes": int(len(frame)), "quotes_before_price_reference": before,
             "products": int(frame.drop_duplicates(["aggregate", "product"]).shape[0]), "data_fingerprint": fingerprint}
-    return R, pd.concat(counts, ignore_index=True), chained, start, info
+    return R, pd.concat(counts, ignore_index=True), chained, start, info, bridges
