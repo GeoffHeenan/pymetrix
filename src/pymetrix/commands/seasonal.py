@@ -7,14 +7,11 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..forms import build
 from ..plugins import registry
+from ..seasonal import PLUGIN_METHODS as _PLUGIN_METHODS  # in pymetrix-seasonal: a project that used one names it when missing
 from .registry import Command, Widget, command
 
 if TYPE_CHECKING:
     from .session import Session
-
-
-# in pymetrix-seasonal: a project that used one says so when it is missing (names, class names and labels)
-_PLUGIN_METHODS = {"x13", "x-13arima-seats", "tramoseats", "tramo-seats"}
 
 
 def _names(text: str) -> list[str]:

@@ -138,3 +138,67 @@ def test_reconcile_is_unchanged_by_the_shared_solver():
     assert np.allclose(rec.series["a"] - data["a"], [0.5, 0.0, 0.5, 0.0])  # each period's gap split equally
     y, miss = _constrained_minimum(np.eye(2), np.ones((1, 2)), np.array([3.0]), np.array([1.0, 1.0]))
     assert np.allclose(y, [1.5, 1.5]) and miss < 1e-12
+
+
+# -- 3. seasonal adjustment as a call ------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def monthly():
+    pytest.importorskip("statsmodels")
+    rng = np.random.default_rng(0)
+    idx = pd.period_range("2010-01", "2021-12", freq="M", name="time")
+    factor = np.tile(1 + 0.1 * np.sin(2 * np.pi * np.arange(12) / 12), len(idx) // 12)
+    frame = pd.DataFrame({"sales": 100 * factor * np.exp(rng.normal(0, 0.01, len(idx))),
+                          "other": 50 * factor * np.exp(rng.normal(0, 0.01, len(idx)))}, index=idx)
+    return Dataset.from_frame(frame)
+
+
+def test_seasonally_adjust_runs_what_dataset_seasonal_adjust_runs(monthly):
+    from pymetrix import STL, Classical
+    from pymetrix import seasonal as module
+    from pymetrix.extension import (seasonal_apply, seasonal_components, seasonal_method, seasonal_methods,
+                                    seasonally_adjust)
+
+    assert seasonal_apply is module.apply and seasonal_components is module.seasonal_components
+    assert {"stl", "classical"} <= set(seasonal_methods())
+    built = seasonal_method("STL", seasonal=13)
+    assert isinstance(built, STL) and built.seasonal == 13 and isinstance(seasonal_method("classical"), Classical)
+    by_dataset = monthly.seasonal_adjust("sales", STL(seasonal=13), derived=False)
+    notes: dict[str, str] = {}
+    sa, factor = seasonally_adjust(monthly["sales"], built, notes)
+    assert np.allclose(sa, by_dataset["sales_sa"]) and np.allclose(factor, by_dataset["sales_seasonal"])
+    assert sa.index.equals(monthly["sales"].index) and sa.name == "sales_sa"
+    assert notes["seasonal_scale"] == "Multiplicative (log)" and "backend" in notes
+    assert np.allclose(seasonally_adjust(monthly["sales"], "classical")[0],
+                       monthly.seasonal_adjust("sales", Classical(), derived=False)["sales_sa"])
+    applied = seasonal_apply(monthly, ["sales", "other"], STL(), derived=False)
+    assert {"sales_sa", "other_seasonal"} <= set(applied.names)
+
+
+def test_a_plugins_method_runs_by_name_and_a_missing_plugin_says_how_to_install(monthly, monkeypatch):
+    from dataclasses import dataclass
+
+    from pymetrix import plugins
+    from pymetrix.errors import NotFoundError, PluginUnavailable
+    from pymetrix.extension import seasonal_method, seasonal_methods, seasonally_adjust
+
+    reg = plugins.registry("seasonal")
+    monkeypatch.setattr(reg, "_entries", dict(reg._entries))
+
+    @dataclass(frozen=True)
+    class Flat:  # a plugin's method: a seasonal component of zero
+        label = "Flat"
+
+        def decompose(self, y, period, label):
+            return np.zeros_like(y), False
+
+    plugins.register("seasonal", Flat)
+    assert "flat" in seasonal_methods()
+    sa, component = seasonally_adjust(monthly["sales"], seasonal_method("Flat"))
+    assert np.allclose(sa, monthly["sales"]) and np.allclose(component, 0)
+    if reg.find("X13") is None:
+        with pytest.raises(PluginUnavailable, match="pip install"):
+            seasonal_method("X13")
+    with pytest.raises(NotFoundError):
+        seasonal_method("no-such-method")

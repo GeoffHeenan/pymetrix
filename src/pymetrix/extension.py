@@ -90,6 +90,14 @@ reconciliation use it) and ``solve_balancing(criterion, constraints, initial, we
 own matrix.
 
     balanced = solve_balancing("least-squares", {"rows": supply, "columns": uses}, table, weights=reliability)
+
+Seasonal adjustment as a call, by the methods ``Dataset.seasonal_adjust`` uses (pymetrix-seasonal's X-13 and
+TRAMO-SEATS included, when installed): ``seasonal_methods()`` names them, ``seasonal_method(name, **settings)``
+builds one, ``seasonally_adjust(series, method)`` adjusts one pandas series, ``seasonal_components(data, name,
+method)`` a dataset's series within each entity, and ``seasonal_apply(data, names, method)`` adds the series as
+``Dataset.seasonal_adjust`` does.
+
+    adjusted, factor = seasonally_adjust(total, seasonal_method("STL"))
 """
 
 from __future__ import annotations
@@ -180,6 +188,11 @@ _PUBLIC = {
     "conversion_matrix": ("pymetrix.disaggregation", "conversion_matrix"),  # C with C @ high = low: (low, high, "sum"/"average"/"first"/"last")
     "solve_balancing": ("pymetrix.reconciliation", "solve_balancing"),  # a table balanced to row, column and linear totals, moved as little as a criterion says
     "BALANCING_CRITERIA": ("pymetrix.reconciliation", "BALANCING_CRITERIA"),  # the named criteria: "least-squares", "weighted"
+    "seasonally_adjust": ("pymetrix.seasonal", "adjust_series"),  # (adjusted, seasonal) of one series, as Dataset.seasonal_adjust computes them
+    "seasonal_components": ("pymetrix.seasonal", "seasonal_components"),  # (adjusted, seasonal) of a dataset's series, within each entity
+    "seasonal_apply": ("pymetrix.seasonal", "apply"),  # what Dataset.seasonal_adjust does: {name}_sa and {name}_seasonal added
+    "seasonal_method": ("pymetrix.seasonal", "method"),  # a registered method by name, with settings: seasonal_method("X13"), plugins' included
+    "seasonal_methods": ("pymetrix.seasonal", "methods"),  # the names of the methods there are
 }
 
 __all__ = ["STABLE", "AppInterface", "AppPanel", "ExampleDataset", "MenuLayout", "ReportNote", "Workspace", *_PUBLIC]
