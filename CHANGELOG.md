@@ -4,6 +4,17 @@
 
 ### Changed results
 
+- **Margins of a weighted likelihood model average with its weights.** `marginal_effects` and `predictive_margins`
+  after a weighted logit, probit, Poisson or limited dependent variable model took plain averages over the rows
+  (and plain means for `at="mean"`), as if every row stood for one observation. They now weight the average, the
+  means and the delta method's derivative by the fit's weights, under sampling and frequency weights alike (Stata's
+  `margins` after a weighted fit); the table says so. On the QA fixture's logit (weights 1 and 5) the average
+  effect moves from 0.179401 (SE 0.018795) to 0.192980 (0.023993), and the effect at the means from 0.208855
+  (0.029132) to 0.213717 (0.031971), the replicated data's statsmodels values. Weighted least squares and IV
+  margins stay unweighted averages (their weights are relative inverse variances), but they now use the data's
+  regressors: they used the sqrt(w)-scaled design the fit keeps, so a weighted `y ~ x + x^2` gave the coefficient
+  of x alone as x's effect, and predictive margins averaged sqrt(w) times the fitted values. From the weights QA
+  sweep.
 - **The linearmodels estimators keep their weights, and a backtest refits with them.** LIML, IV-GMM, random
   effects, between, first-difference and Fama-MacBeth fitted with `weights=` estimated with the weights but returned
   a result with `weights=None`. A backtest or rolling refit, which re-estimates the fit's specification at each
