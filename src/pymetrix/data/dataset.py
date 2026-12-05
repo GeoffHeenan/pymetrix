@@ -1083,10 +1083,12 @@ class Dataset:
                 raise DataError("span= needs a time axis; use where= to select a cross-section")
             periods = self.frame.index.get_level_values(t.name)
             start, end = span
+            from .._calendar import as_period
+
             if start is not None:
-                mask &= np.asarray(periods >= pd.Period(str(start), freq=periods.freq))
+                mask &= np.asarray(periods >= as_period(start, periods.freq))
             if end is not None:
-                mask &= np.asarray(periods <= pd.Period(str(end), freq=periods.freq))
+                mask &= np.asarray(periods <= as_period(end, periods.freq))
         if where is not None:
             from .conditions import condition_mask
 

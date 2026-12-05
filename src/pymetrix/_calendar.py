@@ -25,3 +25,20 @@ def on_calendar(x: Any, fn: Callable[[Any], Any]) -> Any:
 def dated_lag(x: pd.Series, k: int) -> pd.Series:
     """``x`` lagged ``k`` calendar periods (its value ``k`` periods before each row's), on ``x``'s index."""
     return on_calendar(x, lambda s: s.shift(k))
+
+
+def as_period(value: Any, freq: Any = None) -> pd.Period:
+    """``value`` as a Period of ``freq``: a Period as it is (in ``freq``), else read from its text. A year before 1000
+    written short ("1Q1", as pandas before 2.3 writes Dynare's first year) is read as the year it is ("0001Q1"), which
+    those versions cannot parse."""
+    import re
+
+    if isinstance(value, pd.Period):
+        return value.asfreq(freq) if freq is not None else value
+    text = str(value).strip()
+    short = re.fullmatch(r"(\d{1,3})([QqMm])(\d{1,2})", text)
+    if short:
+        year, kind, n = int(short.group(1)), short.group(2).upper(), int(short.group(3))
+        text = f"{year:04d}Q{n}" if kind == "Q" else f"{year:04d}-{n:02d}"
+    return pd.Period(text, freq=freq)
+
