@@ -4,6 +4,13 @@
 
 ### Changed results
 
+- **A dated shock path with a gap is refused** (`pymetrix-ha`). `HAModel.shock_paths` (and so `solve`) turned a
+  path into an array by position, so a dated Series with a period left out moved the later values a period
+  earlier: for shocks of 0.1 in 2020Q1 and 0.2 in 2020Q3 with 2020Q2 omitted, the path was [0.1, 0.2, 0, 0] instead
+  of [0.1, 0, 0.2, 0], and with 2020Q2 blank it was [0.1, NaN, 0.2, 0]. A dated Series (period or date index) is
+  now taken in time order and refused when a period between its first and last is missing ("the path of 'Z' has a
+  gap in its dates: 2020Q2 missing"), and a blank value in any path is refused ("give 0 for no shock"). Complete
+  dated Series, lists and arrays give the same paths as before. From the calendar-gap QA sweep.
 - **The dynamic factor model treats an omitted month as a blank month.** `DynamicFactor` gave statsmodels'
   `DynamicFactorMQ` the monthly rows as they were, and statsmodels counts rows as months, so a month left out of
   the index shifted every later month one month earlier against the quarterly figures. The monthly (and quarterly)
