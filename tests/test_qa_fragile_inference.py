@@ -172,3 +172,60 @@ def test_nonlinear_wald_with_a_dependent_jacobian_is_refused(simple):
     fit, _ = simple
     with pytest.raises(SpecificationError, match="dependent"):
         fit.wald("x^2 = 2.25, x^3 = 3.375")
+
+
+@pytest.fixture(scope="module")
+def weak():
+    rng = np.random.default_rng(290)
+    n = 350
+    z, q, w, u, v = rng.normal(size=(5, n))
+    x = 0.02 * z + 0.015 * q + 0.3 * w + 0.65 * u + v
+    y = 1 + 0.8 * x + 0.4 * w + u
+    return pd.DataFrame({"y": y, "x": x, "z": z, "q": q, "w": w, "duplicate": 2 * z})
+
+
+@pytest.mark.parametrize("instruments, redundant", [(["z", "duplicate"], "duplicate"), (["z", "w"], "w")])
+@pytest.mark.parametrize("cov", ["classic", "white"])
+def test_anderson_rubin_refuses_an_instrument_without_a_direction_of_its_own(weak, instruments, redundant, cov):
+    """Before: F = 0.02260249 with (2, 346) degrees of freedom, counting two directions where there is one."""
+    from pymetrix.estimation.gmm import anderson_rubin, anderson_rubin_set
+
+    with pytest.raises(SpecificationError, match=rf"rank 1 .*\['{redundant}'\].*collinear"):
+        anderson_rubin(Equation("y ~ w + x"), _data(weak), "x", instruments, 0.8, cov=cov)
+    with pytest.raises(SpecificationError, match="rank 1"):
+        anderson_rubin_set(Equation("y ~ w + x"), _data(weak), "x", instruments, [0.0, 0.8], cov=cov)
+
+
+@pytest.mark.parametrize("cov, sm_cov", [("classic", "nonrobust"), ("white", "HC1")])
+def test_anderson_rubin_with_the_one_valid_instrument_matches_statsmodels(weak, cov, sm_cov):
+    from pymetrix.estimation.gmm import anderson_rubin
+
+    ref = sm.OLS(weak.y - 0.8 * weak.x, sm.add_constant(weak[["w", "z"]])).fit(cov_type=sm_cov)
+    out = anderson_rubin(Equation("y ~ w + x"), _data(weak), "x", ["z"], 0.8, cov=cov)
+    if cov == "classic":
+        expected = ref.f_test("z = 0")
+        assert float(expected.fvalue) == pytest.approx(0.04533563, rel=1e-7)
+        assert out.df == (1, 347)
+        assert out.statistic == pytest.approx(float(expected.fvalue), rel=1e-10)
+        assert out.p_value == pytest.approx(0.83151311, abs=1e-8)
+    else:
+        expected = ref.wald_test("z = 0", use_f=False, scalar=True)
+        assert out.df == 1
+        assert out.statistic == pytest.approx(float(expected.statistic), rel=1e-10)
+
+
+@pytest.mark.parametrize("instruments", [["z", "duplicate"], ["z", "w"]])
+def test_iv_and_gmm_refuse_the_same_instruments(weak, instruments):
+    """The estimators already refuse such instrument sets, so their first-stage F and overidentification tests never
+    count a redundant instrument; the Anderson-Rubin test now applies the same rule."""
+    from pymetrix import GMM
+
+    with pytest.raises(SpecificationError, match="collinear"):
+        Equation("y ~ w + x").fit(_data(weak), method=IV(["x"], instruments))
+    if "duplicate" in instruments:
+        with pytest.raises(SpecificationError, match="collinear"):
+            Equation("y ~ w + x").fit(_data(weak), method=GMM(["w", *instruments]))
+    else:  # GMM lists every instrument, included ones too: w named twice is one moment, and J has 0 df
+        fit = Equation("y ~ w + x").fit(_data(weak), method=GMM(["w", *instruments]))
+        assert fit.extra["instruments"].columns.tolist() == ["const", "w", "z"]
+        assert fit.stats["J_df"] == 0

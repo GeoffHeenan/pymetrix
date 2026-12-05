@@ -25,6 +25,16 @@
   equivalent orthonormal set from their singular value decomposition (x = 0, z = 0 here) before the test and the
   restricted estimate: 246.913498 (to 1e-8), and x = 1, z = 0 to the problem's own precision. Well-scaled
   restrictions change only in the last digits. From the fragile-inference QA sweep.
+- **Anderson-Rubin refuses an excluded instrument with no direction of its own.** `anderson_rubin` and
+  `anderson_rubin_set` (and Test > Weak-instrument tests) counted every listed instrument as an excluded direction:
+  with an exact duplicate (z and 2*z), or with an included regressor (w in y ~ w + x) listed as an instrument, the
+  test reported F = 0.02260249 with (2, 346) degrees of freedom, p = 0.97765248, where the one valid direction gives
+  F = 0.04533563 with (1, 347), p = 0.83151311 (statsmodels). The excluded instruments' rank given the included
+  regressors is now checked first, and a set short of full rank is refused, naming the instruments that duplicate
+  another or an included regressor: the rule the IV and GMM estimators already apply to the whole instrument set,
+  so their first-stage F and J statistics never count a redundant instrument either. This holds for the classical
+  F test, the robust (`cov="white"`) test, whose covariance is now computed as least squares' (in the design's
+  orthonormal basis, last digits only), and the confidence set by inversion. From the fragile-inference QA sweep.
 - **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
   lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
   and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty

@@ -632,7 +632,11 @@ def anderson_rubin(equation: Equation, data: Dataset, endog: str, instruments: S
                    span: Any = None) -> Any:
     """The Anderson-Rubin (1949) test that the coefficient on ``endog`` is ``value``: regress y - value * endog on the
     other regressors and the excluded ``instruments``, and test that the instruments' coefficients are zero (an F test,
-    exact with normal errors; ``cov="white"`` for a robust Wald test). Valid however weak the instruments."""
+    exact with normal errors; ``cov="white"`` for a robust Wald test). Valid however weak the instruments.
+
+    Each excluded instrument must add a direction of its own given the included regressors: a duplicate (z and 2*z),
+    or an included regressor listed again as an instrument, is refused (as the IV and GMM estimators refuse collinear
+    instruments), since the test's degrees of freedom are the number of excluded instruments."""
     from ..stats.base import TestResult
     from .design import linear_design
     from .methods import instrument_series
@@ -649,6 +653,9 @@ def anderson_rubin(equation: Equation, data: Dataset, endog: str, instruments: S
     y = d.y - value * d.X[:, j]
     X1 = np.delete(d.X, j, axis=1)
     Z2 = d.Z
+    if cov not in ("classic", "white"):
+        raise SpecificationError("cov is 'classic' (the exact F test) or 'white' (robust)")
+    _check_excluded_rank(X1, Z2, [nm for i, nm in enumerate(names) if i != j], list(d.z_names))
     R = np.column_stack([X1, Z2])
     b, *_ = np.linalg.lstsq(R, y, rcond=None)
     e = y - R @ b
@@ -657,16 +664,39 @@ def anderson_rubin(equation: Equation, data: Dataset, endog: str, instruments: S
         e0 = y - X1 @ np.linalg.lstsq(X1, y, rcond=None)[0]
         F = ((e0 @ e0 - e @ e) / k2) / (e @ e / (n - k1 - k2))
         stat, p, dist, df = float(F), float(sps.f.sf(F, k2, n - k1 - k2)), "F", (k2, n - k1 - k2)
-    elif cov == "white":
-        RRi = np.linalg.inv(R.T @ R)
-        V = RRi @ (R * (e**2)[:, None]).T @ R @ RRi * n / (n - k1 - k2)
+    else:  # HC1, in the orthonormal basis of [X1, Z2] (not by inverting its cross-product)
+        from .covariance import covariance
+
+        V = covariance("white", R, e, n - k1 - k2)
         g = b[k1:]
         stat = float(g @ np.linalg.solve(V[k1:, k1:], g))
         p, dist, df = float(sps.chi2.sf(stat, k2)), "chi2", k2
-    else:
-        raise SpecificationError("cov is 'classic' (the exact F test) or 'white' (robust)")
     return TestResult("Anderson-Rubin test", f"the coefficient on {endog} is {value:g}", stat, df, p, dist,
                       details={"value": float(value), "instruments": k2})
+
+
+def _check_excluded_rank(X1: np.ndarray, Z2: np.ndarray, x_names: Sequence[str], z_names: Sequence[str]) -> None:
+    """Refuse excluded instruments that add fewer independent directions than their number, given the included
+    regressors: a duplicate (z and 2*z), or an included regressor listed again as an instrument. The test's degrees of
+    freedom are the number of excluded instruments, so each must add one direction; this is the rule the IV and GMM
+    estimators apply to the full instrument set (rank by ``matrix_rank``, as least squares uses)."""
+    if X1.shape[1] and np.linalg.matrix_rank(X1) < X1.shape[1]:
+        raise SpecificationError(f"the included regressors are perfectly collinear: {list(x_names)}")
+    base = X1
+    rank = np.linalg.matrix_rank(base) if base.shape[1] else 0
+    redundant = []
+    for i, name in enumerate(z_names):
+        trial = np.column_stack([base, Z2[:, i]])
+        new_rank = np.linalg.matrix_rank(trial)
+        if new_rank > rank:
+            base, rank = trial, new_rank
+        else:
+            redundant.append(name)
+    if redundant:
+        raise SpecificationError(f"the excluded instruments {list(z_names)} have rank {len(z_names) - len(redundant)} given "
+                                 f"the included regressors, not {len(z_names)}: {redundant} duplicate another instrument "
+                                 "or an included regressor (perfectly collinear); drop them, since each excluded "
+                                 "instrument must add a direction of its own")
 
 
 @api("pymetrix:anderson_rubin_set")
