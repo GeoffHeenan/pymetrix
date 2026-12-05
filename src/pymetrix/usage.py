@@ -329,9 +329,9 @@ def _read() -> dict[str, Any]:
         return _empty()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or data.get("schema") != SCHEMA:
-            raise ValueError("not a usage file")
     except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA:  # unreadable, or not a usage file
         _set_aside(path)
         return _empty()
     out = _empty()
