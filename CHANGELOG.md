@@ -120,16 +120,16 @@
   and, for one unit, statsmodels' least squares on the calendar). The trend is the period counted from the unit's
   first observation. An omitted period and a dated blank give the same numbers, for one unit or every unit; panels
   without gaps are unchanged. From the calendar-gap QA sweep.
-- **linearmodels' HAC covariances and first differences refuse a period missing from the sample.** The
+- **linearmodels' HAC covariances refuse a period missing from the sample.** The
   kernel (HAC, Driscoll-Kraay for panels) covariance of `RandomEffects`, `Between`, `FirstDifference` and
   `FamaMacBeth`, Fama-MacBeth's HAC, `LIML` and `IVGMM` with `cov="hac"`, and IV-GMM's kernel weighting matrix count
   lags in the periods linearmodels is given: with 1920 missing for every unit, their standard errors were exactly
-  those of the panel with the gap closed up. `FirstDifference` likewise differenced 1921 against 1919 (slope
-  0.50339638, against 0.51964388 on the calendar). These now refuse a period inside the sample with no rows (for a
+  those of the panel with the gap closed up. These now refuse a period inside the sample with no rows (for a
   panel, none for any unit; an omitted period and a dated blank alike), naming it and suggesting White or clustered
   errors, a narrower span, `d(y) ~ d(x)`, or the native OLS and IV, whose HAC lags count calendar periods. A period
   missing for some units only is still estimated: linearmodels works on the panel's own periods, so its differences
-  and Driscoll-Kraay lags are on the calendar there. From the calendar-gap QA sweep.
+  and Driscoll-Kraay lags are on the calendar there. `FirstDifference`'s own differences are taken on the calendar
+  in both cases (the entry on panel first differences above). From the calendar-gap QA sweep.
 - **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
   lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
   and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty

@@ -309,10 +309,6 @@ def _panel_fit(m: Any, model_name: str, eq: Equation, data: Dataset, span, where
         raise SpecificationError(f"{model_name} handles entity effects itself; remove fe() terms")
     panel = require("linearmodels.panel")
     d = linear_design(eq, data, span, where, weights, missing, cov=m.cov)
-    if model_name == "FirstDifferenceOLS":  # linearmodels differences consecutive periods present in the panel
-        _refuse_row_lags(d.index, True, "The first-difference estimator (linearmodels)",
-                         "Narrow the span to avoid the gap, or write the differences in the equation (d(y) ~ d(x)), "
-                         "which count calendar periods.")
     pindex = _panel_frame(data, d)
     entities = pindex.get_level_values(0)
     if model_name == "FirstDifferenceOLS":

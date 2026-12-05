@@ -157,11 +157,18 @@ def test_panel_hac_with_one_unit_missing_a_period_still_runs():
 
 
 @pytest.mark.parametrize("make", [_omitted, _blank], ids=["omitted", "dated blank"])
-def test_first_difference_refuses_a_period_missing_for_every_unit(make):
-    """linearmodels differenced 1921 against 1919 (slope 0.50339638, the closed-up panel's); on the calendar it is
-    0.51964388."""
-    with pytest.raises(SpecificationError, match=r"first-difference estimator.*1920"):
-        Equation("y ~ x").fit(_data(make(_panel())), method=pm.FirstDifference())
+def test_first_difference_across_a_period_missing_for_every_unit_is_on_the_calendar(make):
+    """linearmodels differenced 1921 against 1919, as on the closed-up panel; each entity is now split at the gap, so
+    no difference crosses it, as differencing on the calendar by hand gives."""
+    frame = make(_panel())
+    fit = Equation("y ~ x").fit(_data(frame), method=pm.FirstDifference())
+    dy, dx = [], []
+    for _, g in frame.groupby("u"):
+        h = g.set_index("t").reindex(range(START, START + T))
+        dy.append(h.y.diff()), dx.append(h.x.diff())
+    dy, dx = pd.concat(dy), pd.concat(dx)
+    ok = dy.notna() & dx.notna()
+    assert fit.params.values[0] == pytest.approx(float(sm.OLS(dy[ok], dx[ok]).fit().params.iloc[0]), rel=1e-10)
 
 
 def test_first_difference_with_one_unit_missing_a_period_is_on_the_calendar():
