@@ -1,0 +1,13 @@
+code,label
+01,Food and non-alcoholic beverages
+01.1,Food
+01.1.1,Bread and cereals
+01.1.2,Meat
+01.1.3,"Fruit (fresh, seasonal)"
+01.2,Non-alcoholic beverages
+01.2.1,Coffee and tea
+01.2.2,Soft drinks
+07,Transport
+07.1,Fuels and transport services
+07.1.1,Fuels and lubricants
+07.1.2,Bus fares (regulated)

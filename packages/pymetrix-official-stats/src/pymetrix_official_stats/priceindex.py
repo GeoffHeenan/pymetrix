@@ -1,0 +1,634 @@
+"""Compiling a price index: ``price_index(spec, prices, weights)`` and its result, ``PriceIndex``.
+
+    cpi = price_index(spec, quotes, weights)        # recorded: officialstats:price_index
+    cpi.table(level=1)                              # indices by division
+    cpi.contributions("2026-11", over=12)           # contributions to 12-month inflation, by division
+    cpi.imputed()                                   # the cells imputed, by aggregate and method (counts, not prices)
+    linked = cpi.link(next_year, at="2026-12")      # a re-weighted series linked on
+
+``prices`` are price quotes in long form, a row per product (variety in an outlet) and period, with columns
+``period``, ``aggregate`` (the elementary aggregate's code, a leaf of the classification), ``product`` and ``price``,
+and optionally ``stratum`` (for aggregates with strata) and ``weight`` (a product's weight, for the weighted
+formulas); a ``Dataset`` with those columns (and axes) will do. Periods before the price reference period are left
+out. Alternatively ``elementary=`` gives the elementary aggregates' indices directly (a column per code, a row per
+period, all on the same price reference period), to aggregate them.
+
+Each elementary aggregate's index is computed as its ``ElementaryAggregate`` says (``pymetrix_official_stats.
+elementary``). When an aggregate has no matched prices in a period, its ``fallback`` moves it by the change of the
+nearest level above it with other priced aggregates (``higher-level``, weighted as the aggregation is), keeps it
+(``carry-forward``), or refuses (``error``). The higher-level indices are then the weighted means of the elementary
+indices below them (``PriceIndexSpec``'s ``aggregation``), each computed directly from the elementary aggregates, which
+for these formulas is the same as building it up level by level (CPI Manual 2020, paragraph 8.137, p. 196).
+
+**Contributions** (CPI Manual 2020, paragraph 9.114 and Table 9.11, p. 218): within one weight set, with w_j the weights
+of the codes at the level asked and I their indices on the price reference period, the change of the all-items index
+I from period s to t splits as
+
+    C_j = 100 w_j (I_j(t) - I_j(s)) / sum_k w_k I_k(s)              (equation 9.26)
+
+which add up to 100 (I(t) / I(s) - 1). For a geometric aggregation, C_j = w_j ln(I_j(t) / I_j(s)) / ln(I(t) / I(s))
+times the total. Across a link (a new weight set at a link month k between s and t), each segment's contributions are
+taken on its own weights and carried forward by the growth after it: C_j = C_j(s, k) I(t) / I(k) + C_j(k, t), which add
+up to the change over the whole span (the same telescoping for several links).
+
+**Linking** (``link``): a new compilation, on new weights with its own price reference period, is chained on at the
+link period ``at`` (by default its price reference period): after ``at`` each index is the old index at ``at`` times
+the new one's change since (CPI Manual 2020, equation 9.2 and Table 9.1, p. 199), done by pymetrix's ``splice``.
+
+**Confidentiality.** The result and its provenance record which aggregates, formulas, weights and periods were used,
+and how many prices were priced, matched and imputed and by which method, never a price or a product or outlet
+identifier; messages name aggregates and counts only (docs/design/official-statistics.md, section 3.6). The data are
+identified by a fingerprint (a hash of the quotes), which reveals no value.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from pymetrix.errors import DataError, SpecificationError
+from pymetrix.extension import api
+
+from .elementary import compute
+from .spec import PriceIndexSpec
+from .weights import WeightSet, _period_index
+
+__all__ = ["PriceIndex", "price_index"]
+
+COLUMNS = ("period", "aggregate", "product", "price")
+LABEL = "PyMetrix's implementation of the CPI Manual's and HICP Manual's methods; not an ILO, IMF or Eurostat product"
+
+
+@dataclass
+class _Segment:
+    """One compilation on one weight set: node levels on its own price reference period (raw, as computed), the
+    normalised weights of every code and the aggregation."""
+
+    levels: pd.DataFrame
+    weights: pd.Series
+    aggregation: str
+    start: Any
+
+
+class PriceIndex:
+    """A compiled price index: the indices of every code by period (``levels``, on the index reference period), the
+    weights used (``weights_used``, after price-updating), what was done to the prices (``counts``; ``imputed()``),
+    the specification and weight set, and ``provenance``. Verbs: ``table``, ``contributions``, ``link``, ``summary``,
+    ``to_frame``."""
+
+    def __init__(self, spec: PriceIndexSpec, weights: WeightSet | None, levels: pd.DataFrame, segments: list[_Segment],
+                 counts: pd.DataFrame, provenance: Any, name: str = "") -> None:
+        self.spec = spec
+        self.weights = weights
+        self.levels = levels
+        self._segments = segments
+        self.counts = counts
+        self.provenance = provenance
+        self.name = name
+
+    # -- reading ------------------------------------------------------------------------------------------------------
+
+    @property
+    def classification(self):
+        return self.spec.classification
+
+    @property
+    def periods(self) -> pd.Index:
+        return self.levels.index
+
+    @property
+    def all_items(self) -> pd.Series:
+        """The all-items index."""
+        return self.levels[self.classification.root].copy()
+
+    def index(self, code: str | None = None) -> pd.Series:
+        """One code's index (the all-items index by default)."""
+        code = self.classification.root if code is None else str(code)
+        if code not in self.levels.columns:
+            raise SpecificationError(f"{code!r} is not a code of this index")
+        return self.levels[code].copy()
+
+    def table(self, level: int | None = None, codes: Any = None) -> pd.DataFrame:
+        """The indices by period of the codes at ``level`` (0: all items; 1: divisions...) or of ``codes``; all codes
+        by default."""
+        if codes is not None:
+            cols = [str(c) for c in codes]
+        elif level is not None:
+            cols = list(self.classification.codes_at(level))
+        else:
+            cols = list(self.levels.columns)
+        return self.levels[cols].copy()
+
+    @property
+    def weights_used(self) -> pd.DataFrame:
+        """The weights actually used (after price-updating for a Lowe index), normalised to 100 for all items, for
+        every code, with its label and level; of the latest weight set when series were linked."""
+        c = self.classification
+        w = self._segments[-1].weights
+        return pd.DataFrame({"label": [c.label(k) for k in w.index], "level": [c.level(k) for k in w.index],
+                             "weight": w.to_numpy() * 100.0}, index=pd.Index(w.index, name="code"))
+
+    def imputed(self, by_period: bool = False) -> pd.DataFrame:
+        """How many prices were imputed, by elementary aggregate and method (and period, with ``by_period``), and how
+        many aggregate-level indices were filled from the level above (``higher-level``) or carried forward: counts,
+        never prices or products."""
+        c = self.counts
+        if "imputed" in c.columns:
+            rows = c[c["imputed"] > 0][["aggregate", "period", "method", "imputed"]].rename(columns={"imputed": "count"})
+        else:  # compiled from elementary indices: no prices to impute
+            rows = pd.DataFrame({"aggregate": [], "period": [], "method": [], "count": []})
+        agg = c[c["aggregate_filled"] != ""][["aggregate", "period", "aggregate_filled"]].assign(count=1)
+        agg = agg.rename(columns={"aggregate_filled": "method"})
+        out = pd.concat([rows, agg], ignore_index=True)
+        if by_period:
+            return out.sort_values(["aggregate", "period", "method"]).reset_index(drop=True)
+        if out.empty:
+            return pd.DataFrame({"aggregate": [], "method": [], "count": []}).astype({"count": int})
+        return out.groupby(["aggregate", "method"], sort=True)["count"].sum().reset_index()
+
+    # -- changes and contributions ------------------------------------------------------------------------------------
+
+    def _position(self, period: Any) -> int:
+        idx = self.levels.index
+        if isinstance(idx, pd.PeriodIndex):
+            try:
+                key = pd.Period(str(period), freq=idx.freq)
+            except (ValueError, TypeError) as exc:
+                raise SpecificationError(f"{period!r} is not a period of this index") from exc
+        else:
+            key = period
+        if key not in idx:
+            raise SpecificationError(f"{period!r} is not a period of this index ({idx[0]} to {idx[-1]})")
+        return int(idx.get_loc(key))
+
+    def change(self, period: Any, over: int = 1, code: str | None = None) -> float:
+        """The percentage change of a code's index (all items by default) to ``period`` from ``over`` periods before."""
+        t = self._position(period)
+        if t - over < 0:
+            raise SpecificationError(f"no period {over} before {period}")
+        s = self.index(code)
+        return float((s.iloc[t] / s.iloc[t - over] - 1.0) * 100.0)
+
+    def contributions(self, period: Any, over: int = 1, level: int = 1) -> pd.DataFrame:
+        """Each code's contribution, in percentage points, to the all-items change to ``period`` from ``over``
+        periods before (1: the monthly change; 12: the 12-month change, for monthly data), by the codes at ``level``
+        (a leaf above that level stands for itself). Columns: the code's ``label``, ``weight`` (per cent, of the
+        latest weight set used), its own ``change`` (per cent), its ``contribution`` and ``share`` of the total
+        change (per cent); they add up to the all-items change, in ``attrs["total"]`` (see the module docstring)."""
+        t = self._position(period)
+        s = t - int(over)
+        if s < 0:
+            raise SpecificationError(f"no period {over} before {period}: the index starts at {self.levels.index[0]}")
+        c = self.classification
+        groups = c.partition(level)
+        codes = list(groups)
+        idx = self.levels.index
+        x, y = idx[s], idx[t]
+        starts = [seg.start for seg in self._segments]
+        cuts = [b for b in starts[1:] if self._position_of(b) > s and self._position_of(b) < t]
+        bounds = [x, *cuts, y]
+        pieces = []
+        for a, b in zip(bounds[:-1], bounds[1:]):
+            seg = self._segment_at(a)
+            pieces.append(self._piece(seg, a, b, codes, groups))
+        total_factor = float(np.prod([p[1] for p in pieces]))
+        contrib = np.zeros(len(codes))
+        for i, (cj, _) in enumerate(pieces):
+            later = float(np.prod([p[1] for p in pieces[i + 1:]])) if i + 1 < len(pieces) else 1.0
+            contrib += cj * later
+        contrib *= 100.0
+        total = (total_factor - 1.0) * 100.0
+        last = self._segment_at(bounds[-2])
+        w = np.array([float(last.weights.reindex(list(groups[k])).sum()) for k in codes])
+        change = [(self.levels[k].iloc[t] / self.levels[k].iloc[s] - 1.0) * 100.0 if k in self.levels.columns else np.nan
+                  for k in codes]
+        out = pd.DataFrame({"label": [c.label(k) for k in codes], "weight": w * 100.0, "change": change,
+                            "contribution": contrib,
+                            "share": contrib / total * 100.0 if abs(total) > 1e-12 else np.nan},
+                           index=pd.Index(codes, name="code"))
+        out.attrs["total"] = total
+        out.attrs["span"] = (str(x), str(y))
+        return out
+
+    def _position_of(self, label: Any) -> int:
+        return int(self.levels.index.get_loc(label))
+
+    def _segment_at(self, label: Any) -> _Segment:
+        """The latest segment that starts at or before ``label``."""
+        pos = self._position_of(label)
+        found = self._segments[0]
+        for seg in self._segments:
+            if self._position_of(seg.start) <= pos:
+                found = seg
+        return found
+
+    @staticmethod
+    def _piece(seg: _Segment, a: Any, b: Any, codes: list[str], groups: dict[str, tuple[str, ...]]) -> tuple[np.ndarray, float]:
+        """Contributions (as fractions) within one segment from ``a`` to ``b``, and the all-items factor."""
+        lv = seg.levels
+        root = lv.columns[0]
+        Ia, Ib = float(lv.at[a, root]), float(lv.at[b, root])
+        factor = Ib / Ia
+        w = np.array([float(seg.weights.reindex(list(groups[k])).sum()) for k in codes])
+        ja = np.array([float(lv.at[a, k]) for k in codes])
+        jb = np.array([float(lv.at[b, k]) for k in codes])
+        if seg.aggregation in ("lowe", "young"):
+            return w * (jb - ja) / float((w * ja).sum()), factor
+        logs = w * np.log(jb / ja)
+        if abs(np.log(factor)) < 1e-14:
+            return logs, factor
+        return logs / np.log(factor) * (factor - 1.0), factor
+
+    # -- linking ------------------------------------------------------------------------------------------------------
+
+    def link(self, new: PriceIndex, at: Any = None) -> PriceIndex:
+        """This index with ``new`` (compiled on new weights, from its own price reference period) chained on at the
+        link period ``at`` (``new``'s first period by default): after ``at``, each code's index is this one's at
+        ``at`` times ``new``'s change since. The result keeps this index's index reference period."""
+        from pymetrix import splice
+
+        if not isinstance(new, PriceIndex):
+            raise SpecificationError("link a PriceIndex (the new series compiled on the new weights)")
+        at = new.levels.index[0] if at is None else at
+        at_old, at_new = self._label(at), new._label(at)
+        codes = [k for k in self.levels.columns]
+        missing = [k for k in codes if k not in new.levels.columns]
+        if missing:
+            raise DataError(f"the new series has no index for {len(missing)} codes of the old one "
+                            f"(first: {', '.join(missing[:5])}); link series on the same classification")
+        old_raw, new_raw = self._raw(), new._raw()
+        if isinstance(old_raw.index, pd.PeriodIndex) and isinstance(new_raw.index, pd.PeriodIndex) \
+                and old_raw.index.freq == new_raw.index.freq:
+            raw = pd.DataFrame({k: splice(old_raw[k], new_raw[k], at=str(at_old), backcast=False) for k in codes})
+            keep = old_raw.index.append(new_raw.index[new_raw.index > at_new])
+            raw = raw.reindex(keep)
+        else:  # labels that are not periods: the same chaining, in the given order
+            after = new_raw.index[new_raw.index.get_loc(at_new) + 1:]
+            scale = old_raw.loc[at_old] / new_raw.loc[at_new]
+            raw = pd.concat([old_raw[codes], new_raw.loc[after, codes] * scale[codes]])
+        first, *rest = new._segments
+        segments = [*self._segments, _Segment(first.levels, first.weights, first.aggregation, at_old), *rest]
+        levels = _published(raw, self.spec.index_reference)
+        old_periods = set(self.levels.index.astype(str))
+        counts = pd.concat([self.counts, new.counts[~new.counts["period"].isin(old_periods)]], ignore_index=True)
+        from pymetrix.metadata import Provenance
+
+        prov = Provenance.from_inputs(
+            {"old": self.spec.describe(), "new": new.spec.describe()},
+            {"type": "price index, linked", "plugin": f"pymetrix-official-stats {_version()}", "label": LABEL,
+             "linking": "each code's new index times its old level at the link period (CPI Manual 2020, equation 9.2)"},
+            resolved={"link_period": str(at_old), "old_weights": self.weights.describe() if self.weights else None,
+                      "new_weights": new.weights.describe() if new.weights else None,
+                      "periods": [str(levels.index[0]), str(levels.index[-1])]},
+            wraps="pymetrix_official_stats.PriceIndex.link")
+        out = PriceIndex(self.spec, new.weights, levels, segments, counts, prov, name=self.name)
+        out._raw_levels = raw
+        return out
+
+    def _label(self, period: Any) -> Any:
+        return self.levels.index[self._position(period)]
+
+    def _raw(self) -> pd.DataFrame:
+        return getattr(self, "_raw_levels", None) if getattr(self, "_raw_levels", None) is not None else self._segments[0].levels
+
+    # -- output -------------------------------------------------------------------------------------------------------
+
+    def to_frame(self, view: str | None = None) -> pd.DataFrame:
+        """The indices: a row per period, a column per code (the all-items code first)."""
+        if view is None:
+            return self.levels.copy()
+        if view == "weights":
+            return self.weights_used
+        if view == "imputed":
+            return self.imputed()
+        if view == "counts":
+            return self.counts.copy()
+        raise SpecificationError(f"view is one of None, 'weights', 'imputed', 'counts', not {view!r}")
+
+    def summary(self) -> Any:
+        from pymetrix.output import Table
+
+        spec, c = self.spec, self.classification
+        idx = self.levels.index
+        last = idx[-1]
+        formulas = pd.Series([spec.elementary(k).formula + (" chained" if spec.elementary(k).chained else " direct")
+                              for k in c.leaves]).value_counts()
+        imputed = self.imputed()
+        rows = [["standard claimed", spec.standard if spec.rules else "none (no rule set)"],
+                ["higher-level aggregation", {"lowe": "Lowe (weights price-updated to the price reference period)",
+                                              "young": "Young (the weight reference period's shares)",
+                                              "geometric": "weighted geometric mean"}[spec.aggregation]],
+                ["elementary aggregates", str(len(c.leaves))],
+                ["elementary formulas", "; ".join(f"{k}: {v}" for k, v in formulas.items())],
+                ["periods", f"{idx[0]} to {last}"],
+                ["price reference period", str(self._segments[0].start)
+                 + (f" (linked at {', '.join(str(s.start) for s in self._segments[1:])})" if len(self._segments) > 1 else "")],
+                ["index reference period", spec.index_reference or f"{self._segments[0].start} (= 100)"]]
+        if self.weights is not None:
+            w = self.weights
+            rows.append(["weights", f"{w.source or 'source not given'}; weight reference period {w.weight_period}"
+                         + (f", price-updated to {w.price_reference_period}" if w.updated else "")])
+        if "priced" in self.counts.columns and len(self.counts):
+            rows.append(["prices used", f"{int(self.counts['priced'].sum()):,}"])
+        if len(imputed):
+            for method, n in imputed.groupby("method")["count"].sum().items():
+                rows.append([f"imputed ({method})", f"{int(n):,}"])
+        else:
+            rows.append(["imputed", "none"])
+        rows.append([f"all items, {last}", f"{self.all_items.iloc[-1]:.2f}"])
+        if len(idx) > 1:
+            rows.append([f"change on the previous period, {last}", f"{self.change(last, 1):+.2f} %"])
+        if isinstance(idx, pd.PeriodIndex) and idx.freqstr.startswith("M") and len(idx) > 12:
+            rows.append([f"change on 12 months before, {last}", f"{self.change(last, 12):+.2f} %"])
+        return Table(["value"], [[r[1]] for r in rows], index=[r[0] for r in rows], index_name="",
+                     title=f"Price index{': ' + self.name if self.name else ''}", notes=[LABEL + "."])
+
+    def __repr__(self) -> str:
+        idx = self.levels.index
+        return (f"PriceIndex({len(self.classification.leaves)} elementary aggregates, {idx[0]} to {idx[-1]}, "
+                f"{self.spec.aggregation}, rules={self.spec.rules or 'none'})")
+
+
+# -- compilation ----------------------------------------------------------------------------------------------------
+
+
+def _version() -> str:
+    from ._version import __version__
+
+    return __version__
+
+
+def _frame(prices: Any) -> pd.DataFrame:
+    if isinstance(prices, pd.DataFrame):
+        frame = prices.reset_index() if any(n is not None for n in prices.index.names) else prices.copy()
+    elif hasattr(prices, "frame") and isinstance(getattr(prices, "frame"), pd.DataFrame):  # a Dataset
+        frame = prices.frame.reset_index()
+        if "period" not in frame.columns:
+            periodic = [col for col in frame.columns if isinstance(frame[col].dtype, pd.PeriodDtype)]
+            if len(periodic) == 1:
+                frame = frame.rename(columns={periodic[0]: "period"})
+    else:
+        raise SpecificationError("prices is a DataFrame (or Dataset) of price quotes: columns period, aggregate, product, price")
+    missing = [c for c in COLUMNS if c not in frame.columns]
+    if missing:
+        raise DataError(f"the price quotes have no column {', '.join(missing)} (they need {', '.join(COLUMNS)})")
+    return frame
+
+
+def _periods(values: pd.Series) -> tuple[pd.Series, pd.Index]:
+    """The quotes' periods as Periods when they read as such (sorted), else as labels in order of appearance."""
+    if isinstance(values.dtype, pd.PeriodDtype):
+        p = values
+    else:
+        try:
+            p = pd.Series(pd.PeriodIndex([pd.Period(str(x)) for x in values]), index=values.index)
+        except (ValueError, TypeError):
+            labels = pd.Index(pd.unique(values.astype(str)))
+            return values.astype(str), labels
+    return p, pd.PeriodIndex(sorted(pd.unique(p)))
+
+
+def _start(spec: PriceIndexSpec, periods: pd.Index) -> Any:
+    if spec.price_reference is not None:
+        found = [p for p in periods if str(p) == spec.price_reference]
+        if not found:
+            raise DataError(f"the price reference period {spec.price_reference} is not among the periods of the data "
+                            f"({periods[0]} to {periods[-1]})")
+        return found[0]
+    if spec.link_month is not None and isinstance(periods, pd.PeriodIndex) and periods.freqstr.startswith("M"):
+        found = [p for p in periods if p.month == spec.link_month]
+        if not found:
+            raise DataError(f"no period in the link month ({spec.link_month}) to use as the price reference period")
+        return found[0]
+    return periods[0]
+
+
+def _fingerprint(frame: pd.DataFrame) -> str:
+    cols = [c for c in ("period", "aggregate", "product", "stratum", "price", "weight") if c in frame.columns]
+    hashed = pd.util.hash_pandas_object(frame[cols].astype(str), index=False).to_numpy()
+    return hashlib.sha256(hashed.tobytes()).hexdigest()
+
+
+def _leaf_weights(spec: PriceIndexSpec, weights: WeightSet | None, start: Any) -> pd.Series:
+    leaves = list(spec.classification.leaves)
+    if weights is None:
+        raise SpecificationError("give the weight set (weights=WeightSet(...))")
+    if not isinstance(weights, WeightSet):
+        raise SpecificationError(f"weights is a WeightSet, not {type(weights).__name__}")
+    if spec.aggregation == "lowe":
+        if weights.updated and weights.price_reference_period != str(start):
+            raise SpecificationError(f"the weights were price-updated to {weights.price_reference_period}, but the price "
+                                     f"reference period is {start}: price-update them to {start}")
+        if not weights.updated and weights.weight_period != str(start):
+            raise SpecificationError(f"a Lowe index weights by the quantities of the weight reference period "
+                                     f"({weights.weight_period}) at the prices of the price reference period ({start}): "
+                                     f"price-update the weights first (weights.price_updated(prices, to='{start}')), "
+                                     "or aggregate by 'young'")
+    elif weights.updated:
+        raise SpecificationError(f"a {spec.aggregation.title()} aggregation uses the weight reference period's shares as "
+                                 f"they are; these were price-updated to {weights.price_reference_period} (use 'lowe')")
+    w = weights.weights
+    missing = [k for k in leaves if k not in w.index]
+    if missing:
+        raise DataError(f"{len(missing)} elementary aggregates have no weight (first: {', '.join(missing[:5])})")
+    w = w.reindex(leaves)
+    if float(w.sum()) <= 0:
+        raise DataError("the elementary aggregates' weights add up to zero")
+    return w / float(w.sum())
+
+
+def _node_levels(spec: PriceIndexSpec, leaf_levels: pd.DataFrame, w: pd.Series) -> tuple[pd.DataFrame, pd.Series]:
+    """Every code's index (the root first) from the elementary indices, and every code's weight (sum of its leaves)."""
+    c = spec.classification
+    geometric = spec.aggregation == "geometric"
+    cols, weights = {}, {}
+    for code in (c.root, *c.codes):
+        leaves = list(c.leaves_under(code))
+        L = leaf_levels[leaves].to_numpy(dtype=float)
+        ww = w.reindex(leaves).to_numpy(dtype=float)
+        weights[code] = float(ww.sum())
+        if ww.sum() <= 0:
+            cols[code] = np.full(len(leaf_levels), np.nan)
+            continue
+        ww = ww / ww.sum()
+        with np.errstate(all="ignore"):
+            cols[code] = np.exp(np.log(L) @ ww) if geometric else L @ ww
+    return pd.DataFrame(cols, index=leaf_levels.index), pd.Series(weights)
+
+
+def _fill_aggregates(spec: PriceIndexSpec, R: pd.DataFrame, chained: dict[str, bool], w: pd.Series) -> tuple[pd.DataFrame, dict]:
+    """Elementary levels from their relatives, a gap filled by the aggregate's fallback (see the module docstring)."""
+    c = spec.classification
+    leaves = list(R.columns)
+    geometric = spec.aggregation == "geometric"
+    T = len(R)
+    L = np.full((T, len(leaves)), np.nan)
+    L[0] = R.iloc[0].to_numpy(dtype=float)
+    filled: dict[tuple[str, Any], str] = {}
+    pos = {k: i for i, k in enumerate(leaves)}
+    Rv = R.to_numpy(dtype=float)
+    wv = w.reindex(leaves).to_numpy(dtype=float)
+    for t in range(1, T):
+        prov = np.array([L[t - 1, i] * Rv[t, i] if chained[k] else Rv[t, i] for i, k in enumerate(leaves)])
+        gaps = [k for k in leaves if not np.isfinite(prov[pos[k]])]
+        for k in gaps:
+            ea = spec.elementary(k)
+            i = pos[k]
+            if ea.fallback == "error":
+                raise DataError(f"elementary aggregate {k} has no matched prices in {R.index[t]} (fallback='error')")
+            if ea.fallback == "carry-forward":
+                prov[i] = L[t - 1, i]
+                filled[(k, R.index[t])] = "carry-forward"
+                continue
+            for anc in c.ancestors(k):
+                others = [pos[j] for j in c.leaves_under(anc) if j != k and np.isfinite(prov[pos[j]]) and j not in gaps
+                          and wv[pos[j]] > 0]
+                if others:
+                    r = prov[others] / L[t - 1, others]
+                    ww = wv[others] / wv[others].sum()
+                    link = float(np.exp((ww * np.log(r)).sum())) if geometric else float((ww * r).sum())
+                    prov[i] = L[t - 1, i] * link
+                    filled[(k, R.index[t])] = "higher-level"
+                    break
+            else:
+                raise DataError(f"no elementary aggregate has matched prices in {R.index[t]}: nothing to impute from")
+        L[t] = prov
+    return pd.DataFrame(L, index=R.index, columns=leaves), filled
+
+
+@api("officialstats:price_index")
+def price_index(spec: PriceIndexSpec, prices: Any = None, weights: WeightSet | None = None, *,
+                elementary: pd.DataFrame | None = None, name: str = "") -> PriceIndex:
+    """Compile the price index ``spec`` describes from price quotes (``prices``: columns period, aggregate, product,
+    price, and optionally stratum and weight) or from elementary indices (``elementary=``: a column per elementary
+    aggregate, a row per period), weighted by ``weights`` (a ``WeightSet``; price-updated to the price reference
+    period for a Lowe index). Returns a ``PriceIndex``; see the module docstring."""
+    from pymetrix.metadata import Provenance
+
+    if not isinstance(spec, PriceIndexSpec):
+        raise SpecificationError(f"spec is a PriceIndexSpec, not {type(spec).__name__}")
+    if (prices is None) == (elementary is None):
+        raise SpecificationError("give the price quotes (prices=) or the elementary indices (elementary=), one of the two")
+    c = spec.classification
+    leaves = list(c.leaves)
+    resolved: dict[str, Any] = {}
+    if elementary is not None:
+        R, counts, chained, start = _from_elementary(spec, elementary)
+        resolved["input"] = "elementary indices"
+    else:
+        R, counts, chained, start, info = _from_quotes(spec, prices)
+        resolved.update(info)
+    w = _leaf_weights(spec, weights, start)
+    leaf_levels, filled = _fill_aggregates(spec, R[leaves], chained, w)
+    counts["aggregate_filled"] = [filled.get((a, p), "") for a, p in zip(counts["aggregate"], counts["_label"])]
+    counts = counts.drop(columns="_label")
+    scale = 100.0 if elementary is None or spec.price_reference is not None else 1.0
+    nodes, node_w = _node_levels(spec, leaf_levels * scale, w)
+    segment = _Segment(nodes, node_w, spec.aggregation, start)
+    levels = _published(nodes, spec.index_reference)
+    resolved.update({"price_reference_period": str(start), "periods": [str(levels.index[0]), str(levels.index[-1])],
+                     "weights": weights.describe(),
+                     "aggregates_filled": {m: sum(1 for v in filled.values() if v == m) for m in set(filled.values())}})
+    if "imputed" in counts.columns:
+        by = counts.groupby("method")["imputed"].sum()
+        resolved["prices_imputed"] = {str(k): int(v) for k, v in by.items() if v}
+    method = {"type": "price index", "plugin": f"pymetrix-official-stats {_version()}", "label": LABEL,
+              "aggregation": spec.aggregation, "rules": spec.rules or "none", "standard": spec.standard}
+    prov = Provenance.from_inputs(spec.describe(), method, resolved=resolved, wraps="pymetrix_official_stats.price_index")
+    return PriceIndex(spec, weights, levels, [segment], counts, prov, name=name)
+
+
+def _published(raw: pd.DataFrame, reference: str | None) -> pd.DataFrame:
+    if reference is None:
+        return raw.copy()
+    from pymetrix import rebase
+
+    if not isinstance(raw.index, pd.PeriodIndex):
+        raise SpecificationError("an index reference period needs periods (2025, 2025-12) as the data's periods")
+    try:
+        return rebase(raw, reference)
+    except Exception as exc:  # noqa: BLE001 - say which reference failed, in the plugin's words
+        raise DataError(f"cannot set the index reference period {reference}: {exc}") from exc
+
+
+def _from_elementary(spec: PriceIndexSpec, elementary: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict, Any]:
+    if not isinstance(elementary, pd.DataFrame):
+        raise SpecificationError("elementary is a DataFrame: a column per elementary aggregate, a row per period")
+    E = elementary.copy()
+    E.columns = E.columns.map(str)
+    E.index = _period_index(E.index)
+    leaves = list(spec.classification.leaves)
+    missing = [k for k in leaves if k not in E.columns]
+    if missing:
+        raise DataError(f"no index for {len(missing)} elementary aggregates (first: {', '.join(missing[:5])})")
+    E = E[leaves].astype(float)
+    start = _start(spec, E.index)
+    E = E.loc[E.index[E.index.get_loc(start):]]
+    if spec.price_reference is not None:
+        E = E / E.iloc[0]
+    if E.iloc[0].isna().any():
+        raise DataError(f"{int(E.iloc[0].isna().sum())} elementary aggregates have no index in {start}")
+    counts = pd.DataFrame({"aggregate": np.repeat(leaves, len(E)), "period": [str(p) for _ in leaves for p in E.index],
+                           "_label": [p for _ in leaves for p in E.index]})
+    return E, counts, {k: False for k in leaves}, start  # levels on one reference: direct
+
+
+def _from_quotes(spec: PriceIndexSpec, prices: Any) -> tuple[pd.DataFrame, pd.DataFrame, dict, Any, dict]:
+    frame = _frame(prices)
+    frame = frame[frame["price"].notna()].copy()
+    frame["price"] = pd.to_numeric(frame["price"], errors="coerce")
+    bad = int(frame["price"].isna().sum() + (frame["price"] <= 0).sum())
+    if bad:
+        raise DataError(f"{bad} prices are not positive numbers")
+    frame["aggregate"] = frame["aggregate"].astype(str)
+    frame["product"] = frame["product"].astype(str)
+    fingerprint = _fingerprint(frame)
+    frame["period"], periods = _periods(frame["period"])
+    start = _start(spec, periods)
+    periods = periods[periods.get_loc(start):]
+    before = int((~frame["period"].isin(periods)).sum())
+    frame = frame[frame["period"].isin(periods)]
+    leaves = list(spec.classification.leaves)
+    unknown = sorted(set(frame["aggregate"]) - set(leaves))
+    if unknown:
+        raise DataError(f"{len(unknown)} aggregates in the prices are not leaves of the classification "
+                        f"(first: {', '.join(unknown[:5])})")
+    dup = frame.duplicated(["aggregate", "product", "period"])
+    if dup.any():
+        raise DataError(f"{int(dup.sum())} prices are given twice for the same product and period (aggregates "
+                        f"{', '.join(sorted(frame.loc[dup, 'aggregate'].unique())[:5])})")
+    rel, counts, chained = {}, [], {}
+    for code in leaves:
+        rows = frame[frame["aggregate"] == code]
+        if rows.empty:
+            raise DataError(f"elementary aggregate {code} has no prices")
+        ea = spec.elementary(code)
+        wide = rows.pivot(index="product", columns="period", values="price").reindex(columns=periods)
+        firsts = rows.drop_duplicates("product").set_index("product")
+        weights = strata = None
+        if ea.weighted:
+            if "weight" not in rows.columns:
+                raise DataError(f"aggregate {code} uses the {ea.formula} formula: give the products' weights (a weight column)")
+            weights = rows.dropna(subset=["weight"]).drop_duplicates("product").set_index("product")["weight"].reindex(wide.index)
+            if weights.isna().any():
+                raise DataError(f"aggregate {code}: {int(weights.isna().sum())} products have no weight")
+            weights = weights.to_numpy(dtype=float)
+        if ea.strata:
+            if "stratum" not in rows.columns:
+                raise DataError(f"aggregate {code} has strata: give the products' strata (a stratum column)")
+            strata = firsts["stratum"].reindex(wide.index).astype(str).to_numpy()
+        out = compute(wide, ea, weights=weights, strata=strata, max_imputed=spec.max_imputed(ea), label=f"aggregate {code}")
+        rel[code] = out.relatives.to_numpy()
+        chained[code] = ea.chained
+        k = out.counts.reset_index(names="_label")
+        k.insert(0, "aggregate", code)
+        k.insert(1, "period", k["_label"].astype(str))
+        counts.append(k)
+    R = pd.DataFrame(rel, index=periods)
+    info = {"input": "price quotes", "quotes": int(len(frame)), "quotes_before_price_reference": before,
+            "products": int(frame.drop_duplicates(["aggregate", "product"]).shape[0]), "data_fingerprint": fingerprint}
+    return R, pd.concat(counts, ignore_index=True), chained, start, info

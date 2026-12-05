@@ -1,0 +1,53 @@
+"""The official-statistics plugin's example data, registered so that ``Dataset.example("cpi_quotes_example")`` finds
+it, with the classification and weights that go with it:
+
+    from pymetrix import Dataset
+    from pymetrix_official_stats.datasets import example_classification, example_weights
+    quotes = Dataset.example("cpi_quotes_example")       # period, aggregate, product, stratum, price
+    coicop = example_classification()                    # two divisions, three groups, seven elementary aggregates
+    weights = example_weights()                          # expenditure weights, weight reference period 2023
+
+Made by ``packages/pymetrix-official-stats/scripts/make_datasets.py``: a fictional country, simulated with a fixed
+seed (no statistics office's data).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pymetrix.extension import ExampleDataset, register
+
+from .. import PLUGIN
+
+HERE = Path(__file__).parent
+DESCRIPTIONS = {
+    "cpi_quotes_example": "simulated: monthly price quotes of a fictional country's small CPI, December 2024 to "
+                          "December 2026, seven elementary aggregates in two strata, with stock-outs and a seasonal "
+                          "item; price index compilation (pymetrix-official-stats)",
+}
+
+for _name, _description in DESCRIPTIONS.items():
+    register("datasets", ExampleDataset(_name, _description, HERE / f"{_name}.parquet"), name=_name, plugin=PLUGIN)
+
+
+def example_classification():
+    """The example's classification (``cpi_classification_example.csv``): COICOP-like codes and labels."""
+    from ..classification import Classification
+
+    return Classification.read(HERE / "cpi_classification_example.csv", name="example CPI classification",
+                               level_names=("division", "group", "class"))
+
+
+def example_weights():
+    """The example's expenditure weights by elementary aggregate, weight reference period 2023 (a simulated
+    household budget survey)."""
+    from ..weights import WeightSet
+
+    return WeightSet.read(HERE / "cpi_weights_example.csv", weight_period="2023", source="simulated HBS 2023")
+
+
+def example_quotes():
+    """The example's price quotes as a DataFrame (period, aggregate, product, stratum, price)."""
+    from pymetrix import Dataset
+
+    return Dataset.example("cpi_quotes_example").frame.reset_index()

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pymetrix-official-stats"
+dynamic = ["version"]
+description = "Official statistics production for pymetrix: consumer price index compilation (classifications, weight sets and price-updating, elementary aggregates, Lowe and Young aggregation, imputation, linking and contributions), with named rule sets and provenance"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Geoffrey Heenan" }]
+dependencies = ["pymetrix>=0.1.0a24"]  # pymetrix.indexnumbers (rebase, splice, price_update_weights); nothing beyond pymetrix's own dependencies
+
+[project.urls]
+Homepage = "https://github.com/GeoffHeenan/pymetrix"
+Source = "https://github.com/GeoffHeenan/pymetrix/tree/main/packages/pymetrix-official-stats"
+Issues = "https://github.com/GeoffHeenan/pymetrix/issues"
+Changelog = "https://github.com/GeoffHeenan/pymetrix/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+test = ["pytest>=9.0.3"]
+
+# importing the package registers everything: its recorded calls and example datasets; one entry point per group it
+# extends (dialogs, views, a workspace, a menu and report templates come in later phases)
+[project.entry-points."pymetrix.plugins"]
+official-stats = "pymetrix_official_stats:register"
+[project.entry-points."pymetrix.datasets"]
+official-stats = "pymetrix_official_stats:register"
+
+[tool.hatch.version]
+path = "src/pymetrix_official_stats/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pymetrix_official_stats"]
