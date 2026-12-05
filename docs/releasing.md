@@ -178,6 +178,7 @@ everyone, so a plugin joins `[all]` only after its first release. Not in `[all]`
 `NOT_IN_ALL`, lists the same):
 - **pymetrix-r**: add to `[all]` once first published;
 - **pymetrix-psets**: add to `[all]` once first published (PSETS itself installs from its repository);
+- **pymetrix-fiscal** and **pymetrix-official-stats**: add to `[all]` once first published;
 - **pymetrix-ha**: not published either, and kept out of `[all]` once it is, as it brings numba (which supports new
   Python versions late), unless that is decided otherwise.
 
@@ -192,9 +193,10 @@ checkout's pymetrix whatever the floor says.
 **A plugin's first release.** A package that has never been published has no publisher yet, so add *pending*
 publishers before its first run: on PyPI and on TestPyPI, Your account → Publishing → Add a pending publisher, with
 the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.yml`, and environment `pypi` on PyPI and
-`testpypi` on TestPyPI. Without them both uploads are refused. **pymetrix-ha** (0.1.0a1) and **pymetrix-fiscal** (0.1.0a1) have never been
-published and need this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-fiscal, check that the plugin-floors job passed for it, that `python -m build packages/pymetrix-fiscal` gives an sdist and a wheel with `LICENSE` and the example data
-(`datasets/dsa_example.parquet` and `.csv`), and add it to `[all]` once it is published. Before tagging pymetrix-ha,
+`testpypi` on TestPyPI. Without them both uploads are refused. **pymetrix-ha** (0.1.0a1), **pymetrix-fiscal** (0.1.0a1) and **pymetrix-official-stats** (0.1.0a1)
+have never been published and need this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-fiscal, check that the plugin-floors job passed for it, that `python -m build packages/pymetrix-fiscal` gives an sdist and a wheel with `LICENSE` and the example data
+(`datasets/dsa_example.parquet` and `.csv`), and add it to `[all]` once it is published; the same for
+pymetrix-official-stats, whose example data are `datasets/cpi_quotes_example.parquet` and the two `.csv` files. Before tagging pymetrix-ha,
 also check that:
 - the plugin-floors job passed for it (see step 1);
 - `python -m build packages/pymetrix-ha` gives an sdist and a wheel with `LICENSE` and `THIRD-PARTY-NOTICES.md`, and

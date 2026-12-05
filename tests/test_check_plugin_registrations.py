@@ -105,3 +105,18 @@ def test_pymetrix_fiscal_conforms():
     entries = check_plugin(fiscal.PLUGIN)
     assert {e.group for e in entries} >= {"commands", "views", "menus", "workspaces", "report_templates", "datasets"}
     assert all(e.plugin.name == "pymetrix-fiscal" for e in entries)
+
+
+def test_pymetrix_official_stats_conforms():
+    """pymetrix-official-stats (phase 1a, a Python API) registers its recorded call and example dataset, which the kit
+    counts and checks."""
+    official = pytest.importorskip("pymetrix_official_stats")
+    from pymetrix.testing import DECLARATIVE_GROUPS
+
+    found = _plugin_registrations(official.PLUGIN)
+    assert not set(found) & set(DECLARATIVE_GROUPS)
+    assert {"datasets", "calls"} <= set(found)
+    assert "officialstats:price_index" in found["calls"]
+    entries = check_plugin(official.PLUGIN)
+    assert {e.group for e in entries} >= {"datasets"}
+    assert all(e.plugin.name == "pymetrix-official-stats" for e in entries)
