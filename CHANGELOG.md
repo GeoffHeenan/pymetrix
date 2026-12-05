@@ -4,6 +4,25 @@
 
 ### Changed results
 
+- **The HAR counts trading days, not rows** (`pymetrix-finance`). `har` built yesterday's realised variance and its
+  5- and 22-day averages from the rows present, so a missing trading day made the lag and every average around it
+  reach one day further back. The features are now built and lagged on the trading-day calendar (business days for
+  a business-day index, and for a daily index with no weekend rows, as `realized_measures` gives), and the rows
+  whose lag or average would include a missing day are left out. A weekend is not a gap; a weekday missing from the
+  data, an exchange holiday included, is. On the QA fixture (business days, 10 March 2000 missing, `lags=(1, 5)`)
+  the coefficient on yesterday's variance moves from 0.717180 on 94 days to 0.711355 on 89, as least squares on
+  features built on the full calendar gives; omitted and blank days give the same fit (complete data: 0.722742 on
+  95 days, unchanged). Newey-West's lags now count trading days too, so a HAR on `realized_measures` output gets
+  slightly different standard errors with the same coefficients (on the test fixture, the day coefficient's 0.0682
+  → 0.0627), and its forecasts after a Friday are dated Monday onward rather than Saturday onward. From the
+  calendar-gap QA sweep.
+- **A HAR forecast refuses a gap in the days it needs** (`pymetrix-finance`). `FittedHAR.forecast` iterated on the
+  last rows of the history, so with a day missing among the last `lags[-1]` trading days the averages took an
+  older day in its place: on the QA fixture (business days, 18 May 2000 omitted or blank) the forecast for 22 May
+  was 0.886106, against 0.893137 with the day present. It now checks those days with the estimator's window rule
+  and refuses, naming the missing day ("... 2000-05-18 is missing (a gap in the calendar)"); `value_at_risk`
+  refuses the same way, and the result's views and plot leave the forecast out. A gap further back does not
+  matter. From the calendar-gap QA sweep.
 - **A rolling window is `window` calendar periods, not `window` rows.** `Equation.fit_rolling` (and the rolling
   estimate command) took each window as the last `window` usable rows, so a period omitted from the data or left
   blank made the window reach one period further back. On the QA fixture (quarterly, 2000Q2 missing, `window=12`)

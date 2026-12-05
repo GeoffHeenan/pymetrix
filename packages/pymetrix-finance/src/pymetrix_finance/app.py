@@ -1581,10 +1581,14 @@ register_view(AbnormalReturns, _event_views, plugin=PLUGIN)
 
 
 def _har_views(obj: FittedHAR) -> list[Any]:
+    from pymetrix.errors import SpecificationError
     from pymetrix.extension import figure_views, frame_table
 
-    return [("Summary", obj.summary()), *figure_views(obj.plot), ("Forecast", frame_table(obj.forecast(22), "Realised variance forecast")),
-            *_provenance_view(obj)]
+    try:
+        forecast = [("Forecast", frame_table(obj.forecast(22), "Realised variance forecast"))]
+    except SpecificationError:  # a gap in the last days the forecast needs
+        forecast = []
+    return [("Summary", obj.summary()), *figure_views(obj.plot), *forecast, *_provenance_view(obj)]
 
 
 register_view(FittedHAR, _har_views, plugin=PLUGIN)
