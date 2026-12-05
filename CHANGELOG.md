@@ -710,6 +710,15 @@
 
 ### Fixed
 
+- **An ARMA-error or GARCH forecast refuses simulation settings instead of ignoring them.** `fit.forecast(...,
+  coefficients=True, uncertainty="simulation", draws=500)` on an equation with ARMA errors ran and returned the
+  analytic shock-only standard errors (0.982714 at horizon 1 to 1.183450 at horizon 6, the same as with
+  `coefficients=False`): the options were dropped. Such a forecast's intervals are analytic and reflect the shocks
+  only, so `uncertainty="simulation"`, `draws`, `seed` and `errors="bootstrap"` are now refused, naming them ("unsupported
+  for an equation with ARMA errors or GARCH variance: ..."), and the metadata records the method (`intervals:
+  "analytic"`, `uncertainty: "shock uncertainty only"`). `coefficients` is documented as not applying (its default
+  is True for every equation). The Forecast dialog hides Draws, Seed, Uncertainty, Errors and Coefficients while
+  such a fit is chosen and says why if one is set. From the fit-reliability QA sweep.
 - **Multi-step GARCH forecast bands say they are an approximation.** A dynamic forecast of an equation with GARCH
   variance sets its bands at the one-step error quantiles times the forecast standard error. One step ahead that is
   exact; beyond, the forecast error is a mixture over the future variances, with fatter tails, and the metadata said

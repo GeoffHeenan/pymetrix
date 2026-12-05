@@ -787,6 +787,19 @@ def _forecast_through_model(fit: FittedEquation, data: Dataset, span: tuple[Any,
 # forecasting
 
 
+def refuse_simulation_options(uncertainty: str = "auto", draws: Any = None, seed: Any = 0, errors: str = "normal") -> None:
+    """An ARMA-error or GARCH forecast's intervals are analytic, for the shocks only: the options of a simulated
+    forecast are refused, not ignored."""
+    given = [name for name, value, default in (("uncertainty='simulation'", uncertainty, "auto"), ("draws", draws, None),
+                                               ("seed", seed, 0), ("errors='bootstrap'", errors, "normal"))
+             if value != default and not (name.startswith("uncertainty") and value == "analytic")]
+    if given:
+        raise SpecificationError(
+            f"unsupported for an equation with ARMA errors or GARCH variance: {', '.join(given)}. Its forecast "
+            "intervals are analytic and reflect shock uncertainty only, not coefficient uncertainty, and are not "
+            "simulated: leave these options out")
+
+
 def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic: bool, alpha: float) -> Dataset:
     """Forecasts of the left-hand side for an equation with ARMA errors or GARCH variance.
 

@@ -149,6 +149,56 @@ def test_a_converged_markov_summary_has_no_status_note():
     assert NOT_CONVERGED not in fit.summary().notes
 
 
+# F1: forecast options an ARMA-error or GARCH fit cannot honour
+
+
+def _arma_fit():
+    rng = np.random.default_rng(5192)
+    x = rng.normal(size=len(INDEX))
+    u = rng.normal(size=len(INDEX))
+    for i in range(1, len(u)):
+        u[i] += 0.55 * u[i - 1]
+    data = Dataset.from_frame(pd.DataFrame({"y": 1 + 0.8 * x + u, "x": x}, index=INDEX))
+    return Equation("y ~ x", errors=ARMA(ar=1)).fit(data, method=ML(), span=(None, str(INDEX[TRAIN - 1]))), data
+
+
+@pytest.mark.parametrize("options", [{"uncertainty": "simulation"}, {"draws": 500}, {"seed": 7}, {"errors": "bootstrap"},
+                                     {"coefficients": True, "uncertainty": "simulation", "draws": 500}])
+def test_simulation_options_are_refused_for_an_arma_error_forecast(options):
+    fit, data = _arma_fit()
+    with pytest.raises(SpecificationError, match="unsupported for an equation with ARMA errors or GARCH variance"):
+        fit.forecast(data, SPAN, dynamic=True, **options)
+
+
+def test_an_arma_error_forecast_records_shock_only_analytic_intervals():
+    fit, data = _arma_fit()
+    default = fit.forecast(data, SPAN, dynamic=True)
+    shocks = fit.forecast(data, SPAN, dynamic=True, coefficients=False, uncertainty="analytic")
+    np.testing.assert_array_equal(default.frame.to_numpy(), shocks.frame.to_numpy())  # coefficients do not apply
+    # closed form: AR(1) errors, h steps from an observed error, variance sigma2 * sum phi^(2j), j < h
+    phi, sigma2 = fit.params["ar[1]"], fit.params["sigma2"]
+    expected = np.sqrt(sigma2 * np.cumsum(phi ** (2 * np.arange(6))))
+    np.testing.assert_allclose(default.frame["se"], expected, rtol=1e-10)
+    assert default.frame["se"].iloc[0] == pytest.approx(0.9827144773469831, rel=1e-10)  # the QA report's numbers
+    assert default.frame["se"].iloc[-1] == pytest.approx(1.183450206900874, rel=1e-10)
+    extra = default.meta.extra
+    assert extra["intervals"] == "analytic" and extra["uncertainty"] == "shock uncertainty only"
+    assert "interval_note" not in extra  # Gaussian ARMA errors: the multi-step bands are exact under the model
+
+
+def test_the_forecast_dialog_hides_and_refuses_simulation_settings_for_an_error_model_fit():
+    from pymetrix.commands.builtin import Forecast
+
+    fit, data = _arma_fit()
+    session = Session()
+    session.objects.update({"data": data, "arma": fit, "ols": Equation("y ~ x").fit(data)})
+    assert Forecast.inactive_fields({"fit": "arma"}, session) == {"draws", "seed", "uncertainty", "errors", "coefficients"}
+    assert not Forecast.inactive_fields({"fit": "ols"}, session)
+    problems = Forecast("arma", SPAN[0], SPAN[1], dynamic=True, draws=500, uncertainty="simulation").validate(session)
+    assert len(problems) == 2 and all("ARMA errors or GARCH variance" in p for p in problems)
+    assert not Forecast("arma", SPAN[0], SPAN[1], dynamic=True, uncertainty="analytic").validate(session)
+
+
 # F2: multi-step GARCH bands are an approximation, and say so
 
 

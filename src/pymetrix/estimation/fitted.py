@@ -302,6 +302,10 @@ class FittedEquation(BackendResult):
         given; ``None`` for fresh draws).
         ``uncertainty`` chooses: ``"auto"`` (analytic where it can be), ``"analytic"`` or ``"simulation"``.
 
+        With ARMA errors or GARCH variance the intervals are analytic and reflect the shocks only (the forecast's
+        ``meta.extra["uncertainty"]`` says so): ``coefficients`` does not apply, and ``uncertainty="simulation"``,
+        ``draws``, ``seed`` and ``errors="bootstrap"`` are refused rather than ignored.
+
         ``C()`` and ``fe()`` terms use the levels the fit saw: an unseen ``C()`` level is an error, an unseen fixed
         effect's level gives a missing forecast (``unseen="nan"``) or an error (``unseen="raise"``); the fixed
         effects are taken as known (their estimation error is not in the standard errors).
@@ -311,8 +315,9 @@ class FittedEquation(BackendResult):
         from .families import Gaussian
 
         if self.equation.has_error_model:
-            from .timeseries import forecast
+            from .timeseries import forecast, refuse_simulation_options
 
+            refuse_simulation_options(uncertainty=uncertainty, draws=draws, seed=seed, errors=errors)
             return forecast(self, data, span, dynamic, alpha)
         if not isinstance(self.equation.family, Gaussian):
             raise SpecificationError("use predict() for Logit, Probit and Poisson equations")
