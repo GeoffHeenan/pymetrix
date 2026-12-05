@@ -42,7 +42,7 @@ def variants(frame: pd.DataFrame, at: int):
 
 @pytest.mark.parametrize("position", [1, 37, 73])
 def test_rolling_window_is_calendar_width_after_a_gap(position):
-    full, absent, blank, gap = variants(ar_frame(), position)
+    full, absent, blank, _gap = variants(ar_frame(), position)
     window = 12
     end = full.index[max(window, position + 1)]
     for f in (full, absent, blank):
@@ -55,7 +55,7 @@ def test_rolling_window_is_calendar_width_after_a_gap(position):
 
 
 def test_rolling_omitted_equals_blank_in_every_window():
-    full, absent, blank, gap = variants(ar_frame(), 37)
+    _full, absent, blank, gap = variants(ar_frame(), 37)
     a = Equation("y ~ x").fit_rolling(Dataset.from_frame(absent), window=12)
     b = Equation("y ~ x").fit_rolling(Dataset.from_frame(blank), window=12)
     assert list(a.fits) == list(b.fits)
@@ -143,3 +143,59 @@ def test_panel_first_difference_across_whole_panel_gaps_with_entity_clusters():
     runs = pd.factorize(pd.Index([f"{e}/{int(t > g.time.iloc[21]) + int(t > g.time.iloc[50])}" for e, t in dx.index]))[0]
     by_run = sm.OLS(dx.y, dx[["x"]]).fit(cov_type="cluster", cov_kwds={"groups": runs})
     assert not np.isclose(got.params.se[0], by_run.bse.x * np.sqrt((runs.max()) / (runs.max() + 1) * n / (n - 1)))
+
+
+# C5: the dynamic factor model's monthly calendar is completed before statsmodels sees it -----------------------------
+
+def _mixed_frame():
+    m = ar_frame("M", n=120)
+    m["z"] = .9 * m.x + m.y
+    q = m.groupby(m.index.asfreq("Q"))[["x", "y"]].sum()
+    q["y"] = .5 * q.x + .25 * q.y
+    return q[["y"]], m[["x", "z"]]
+
+
+def test_dynamic_factor_omitted_month_equals_blank_month_and_statsmodels():
+    from statsmodels.tsa.statespace.dynamic_factor_mq import DynamicFactorMQ
+
+    from pymetrix import DynamicFactor
+
+    q, m = _mixed_frame()
+    low = Dataset.from_frame(q.iloc[:-1])
+    complete, absent, blank, _gap = variants(m, 62)  # 2005-03
+    spec = DynamicFactor(monthly=["x", "z"], quarterly=["y"], factor_order=1, max_iter=20)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        # the reference: statsmodels on the regular monthly grid with the month blank, matched EM and refinement
+        model = DynamicFactorMQ(blank, endog_quarterly=q.iloc[:-1], factors=1, factor_orders=1, idiosyncratic_ar1=True)
+        em = model.fit(disp=False, maxiter=20, em_initialization=False)
+        reference = model.fit(start_params=em.params, method="lbfgs", maxiter=1000, disp=False)
+        fits = [spec.fit(low, Dataset.from_frame(f)) for f in (complete, absent, blank)]
+    close(fits[2].result.llf, reference.llf)
+    close(fits[1].result.llf, reference.llf)
+    close(fits[1].result.params, fits[2].result.params)
+    assert len(fits[1].result.model.endog) == len(fits[0].result.model.endog) == 120
+    pd.testing.assert_series_equal(fits[1].nowcast("y"), fits[2].nowcast("y"))
+
+
+def test_dynamic_factor_update_and_news_with_an_omitted_month():
+    from pymetrix import DynamicFactor
+
+    q, m = _mixed_frame()
+    low = Dataset.from_frame(q.iloc[:-1])
+    spec = DynamicFactor(monthly=["x", "z"], quarterly=["y"], factor_order=1, max_iter=20)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit = spec.fit(low, Dataset.from_frame(m.iloc[:-2]))
+        old = fit.update(low, Dataset.from_frame(m.iloc[:-1]))
+        new_data = m.copy()
+        gap = new_data.index[100]
+        blank = new_data.copy()
+        blank.loc[gap] = np.nan
+        a = fit.update(low, Dataset.from_frame(new_data.drop(index=gap)))
+        b = fit.update(low, Dataset.from_frame(blank))
+        news_a, news_b = a.news(old, "y"), b.news(old, "y")
+    close(a.result.llf, b.result.llf)
+    pd.testing.assert_series_equal(a.nowcast("y"), b.nowcast("y"))
+    close([news_a.before, news_a.after], [news_b.before, news_b.after])
+    pd.testing.assert_frame_equal(news_a.details, news_b.details)

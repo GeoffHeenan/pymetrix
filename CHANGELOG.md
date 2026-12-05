@@ -4,6 +4,15 @@
 
 ### Changed results
 
+- **The dynamic factor model treats an omitted month as a blank month.** `DynamicFactor` gave statsmodels'
+  `DynamicFactorMQ` the monthly rows as they were, and statsmodels counts rows as months, so a month left out of
+  the index shifted every later month one month earlier against the quarterly figures. The monthly (and quarterly)
+  data are now sorted and put on their full calendar first, a missing period becoming a row of blanks, in `fit`,
+  `update` and so in `news`. On the QA fixture (monthly x and z, quarterly y, March 2005 missing) the log
+  likelihood moves from -297.817743 to -293.917538 with the month omitted, the value with it blank and the value
+  statsmodels gives on the regular grid (complete data: -296.472024, unchanged); updating on data with an omitted
+  month, which failed inside statsmodels, now gives the same nowcast and news as with the month blank. From the
+  calendar-gap QA sweep.
 - **Panel first differences do not span a period missing for every entity.** `FirstDifference` (linearmodels'
   `FirstDifferenceOLS`) differences each observation against the entity's in the preceding period that occurs in the
   panel, so a period absent for all entities (omitted, or blank in every row) was not a period at all and the
