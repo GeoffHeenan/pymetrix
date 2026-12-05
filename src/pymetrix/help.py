@@ -1178,6 +1178,41 @@ add_topic("reports", "Reports", """
     series was released), the sample, the method and the version of pymetrix. A reader
     can then tell whether two reports used the same data, and reproduce either.
     """, (), ("forecast-workflow",))
+add_topic("report-a-problem", "Report a problem (alpha reviewers)", """
+    For reviewers of this alpha: **Help → Report a problem (alpha reviewers)…** makes a
+    report file (a zip) for the maintainers, to email to feedback@pymetrix.org. It goes
+    only by an email you send yourself: nothing is sent by pymetrix. The dialog saves
+    the file, opens your email program with the address, subject and description filled
+    in, and asks you to attach the file (an email link cannot attach one); **Save only**
+    just saves it. **Show in folder** finds it.
+
+    **You choose what goes in**, and see every file before it is saved:
+
+    - Screenshots of pymetrix's own windows (never the rest of the screen). They may
+      show numbers from your data: untick them if that matters.
+    - The session's script (`session.py`) and its recent steps, with their status,
+      warnings and errors (`history.json`). The code may hold file paths and formulas.
+    - Versions and system information: pymetrix and its plugins, Python, NumPy,
+      pandas, SciPy, statsmodels, PySide6, the operating system and the screens.
+    - **Off unless you tick them:** the data (the datasets' values, as Parquet) and the
+      project file (.pymx), each with its size shown.
+
+    **What is taken out:** your home folder becomes `~` and your login name `<user>`
+    in every text part (script, history, traceback, versions, description). A project
+    whose assistant setting allows only metadata to leave the computer keeps its code,
+    data, project file and screenshots out: its steps are listed by dialog only.
+    Nothing else is collected: no files outside pymetrix, no other programs' windows.
+
+    **When something goes wrong:** an error pymetrix did not expect offers the dialog
+    with its traceback filled in (also from a failed step's message, **Report a
+    problem…**), and after a hard crash the next start offers a report on it.
+
+    From code: `pymetrix.report_problem(session, "what happened", include={"script",
+    "environment"})` writes the same file and returns its path; it is not a step of
+    the session. The zip holds `README.md`, `report.json`, `session.py`,
+    `history.json`, `screenshots/`, and when chosen `data/`, `project.pymx` and
+    `crash.txt`.
+    """, (), ("programs-and-projects",))
 add_topic("programs-and-projects", "Reading and writing projects from programs", """
     Every step of a session is a call of a public function: its stable ID, its arguments
     (settings written out in full, datasets and results by name) and the name its result

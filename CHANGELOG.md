@@ -584,6 +584,20 @@
 
 ### App and dialogs
 
+- **Help → Report a problem (alpha reviewers)…: a report file to email to the maintainers.** For reviewers of this
+  alpha, a temporary feedback channel. The dialog makes a zip (`pymetrix-report-<date>-<time>.zip`: `README.md`,
+  `report.json`, `session.py`, `history.json`, `screenshots/`, and when chosen `data/`, `project.pymx`,
+  `crash.txt`), lists every file with the text ones readable before it is saved, saves it (atomically) and opens the
+  email program on a message to feedback@pymetrix.org with the subject, description and versions filled in, asking
+  for the file to be attached; **Save only** just saves it. pymetrix sends nothing. Each part has its own box:
+  screenshots of pymetrix's own windows, the session's script and steps, and the versions are ticked to start with;
+  the data's values and the project file only when ticked, with their size shown. The home folder becomes `~` and the
+  login name `<user>` in every text part, and a project that lets only metadata leave the computer
+  (`pymetrix.disclosure`) keeps its code, data, project file and screenshots out. An error nothing caught offers the
+  dialog with its traceback, a failed step's message has **Report a problem…** for errors pymetrix did not expect, and
+  a hard crash (`faulthandler`, to `crashes` in `~/.pymetrix`) is offered once at the next start. From code,
+  `pymetrix.report_problem(session, "what happened", include=...)` writes the same file and returns its path; it is
+  not recorded. Help topic: Report a problem (alpha reviewers).
 - **File → Export: the exports in one submenu.** File had grown to more lines than there are letters, so with every
   plugin installed New dataset…, Open result… and Export report… had no access key. Its five exports are now one
   submenu: **File → Export → Script…**, **Script with its inputs…**, **Data…**, **Chart…** and **Report…** (formerly

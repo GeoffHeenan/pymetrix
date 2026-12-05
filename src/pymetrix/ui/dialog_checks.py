@@ -252,6 +252,9 @@ def error_box(parent: Any, title: str, exc: BaseException, values: Any = None, s
         box.setInformativeText(found.hint)
     box.setDetailedText(found.details)
     box.setStandardButtons(QtWidgets.QMessageBox.StandardButton.Ok)
+    from .feedback_qt import add_report_button
+
+    box.report_button = add_report_button(box, parent, exc)  # an error pymetrix did not expect: offer a report
     box.explained = found
     if show:
         box.setWindowModality(QtCore.Qt.WindowModality.WindowModal)

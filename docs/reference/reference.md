@@ -1,6 +1,6 @@
 # PyMetrix command and function reference
 
-Generated from the code at version 0.1.0a24: 253 dialog commands, 404 API calls, 102 settings classes, 222 other public names and 127 external library functions (`python scripts/make_api_reference.py`).
+Generated from the code at version 0.1.0a24: 253 dialog commands, 404 API calls, 102 settings classes, 223 other public names and 127 external library functions (`python scripts/make_api_reference.py`).
 
 **How to read it.** *UI* means a dialog in the desktop app records it; everything here can also be used headlessly (scripts, notebooks, the MCP server), since every dialog step is recorded as the Python call shown. *Wrapper* means PyMetrix passes the work to one library function, mapping its settings to that function's arguments (the adapter); *PyMetrix* means PyMetrix's own code, with the library functions it calls listed. The library functions are found by scanning the source, following calls up to two steps through PyMetrix's own functions and methods.
 
@@ -984,6 +984,7 @@ Passed to a call (`Equation(...).fit(data, method=GMM(...))`) or chosen in a dia
 | `register_sdmx_provider` | function | `register_sdmx_provider(name, url, structure_url='', agency='all')` | pymetrix | Add an SDMX web service, e.g. an institution's own: ``url`` has ``{flow}`` and ``{key}`` placeholders and returns SDMX-CSV or SDMX-ML structure-specific data. ``structure_url``, the service's REST root (where ``/dataflow/{agency}`` answers), makes its dataf… |
 | `registry` | function | `registry(group)` | pymetrix |  |
 | `Report` | class | `Report(title, author='', date=<factory>, provenance=True, theme=None, span=None, template='', figure_size=(6.0, None), blocks=<factory>, _sources=<factory>)` | pymetrix | A document of headings, text, tables and figures, saved as .xlsx, .docx, .html or .md. |
+| `report_problem` | function | `report_problem(session=None, description='', title='', steps='', include=None, error=None, path=None)` | pymetrix | Write a problem report for the maintainers and return its path; nothing is sent (see the module's help). |
 | `report_templates` | function | `report_templates()` | pymetrix | The names of the report templates, the built-in ones and plugins'. |
 | `ResponseAt` | class | `ResponseAt(shock='', response='', horizon=None, periods=None, cumulative=False, draws=0, seed=0)` | pymetrix | The impulse response of ``response`` to a shock to ``shock``: at ``horizon``, or the whole path to ``periods`` (20 by default) without one. Shocks named differently under different identifications are given as alternatives, ``"r\|monetary"``: the first the f… |
 | `Restricted` | class | `Restricted(zeros=<factory>, block_exogenous=(), iterate=False, max_iter=100)` | pymetrix | Zero restrictions on a VAR's coefficients, estimated by feasible GLS (seemingly unrelated regressions, Lutkepohl 2005, section 5.2): each equation's own regressors; the residual covariance from least squares on them, then GLS (``iterate=True``: until the es… |
