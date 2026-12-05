@@ -598,6 +598,21 @@
   a hard crash (`faulthandler`, to `crashes` in `~/.pymetrix`) is offered once at the next start. From code,
   `pymetrix.report_problem(session, "what happened", include=...)` writes the same file and returns its path; it is
   not recorded. Help topic: Report a problem (alpha reviewers).
+- **Help → Usage summary…: a local count of the commands used, for problem reports.** The app counts, on this
+  computer only, each command and dialog used, by its stable ID (`pymetrix:fit_equation`, a recorded call's
+  `pymetrix:equation.fit`, plugins' too): runs, successes, failures by the error's type only, cancellations, and total
+  and longest seconds; also sessions, versions, plugins, the first and last day used (dates only), the data
+  frequencies and the kinds of window opened. It never records names of series, datasets, objects or files, values,
+  formulas, paths, messages or anything typed, and nothing is sent: the counts are kept in `usage.json` in
+  `~/.pymetrix` (or `$PYMETRIX_HOME`) and leave the computer only in a report whose new **Usage summary** part,
+  unticked to start with, the reviewer ticks (`usage.json` in the zip, shown in the preview; allowed under every
+  disclosure mode, since it holds no data, and `report.json`'s `included_notes` says so). The dialog shows the counts
+  as a table, **Clear** forgets them and **Count usage** switches counting off (kept with the app's settings). It is
+  a session observer, so every command, the plugins' included, is counted without changing them; counts are written
+  at most every 30 seconds and at exit, atomically and merged with other pymetrix windows', and a file that cannot
+  be written stops counting quietly. Off in Python, scripts and tests unless asked for: `pymetrix.count_usage(True)`
+  (or `PYMETRIX_USAGE=1`; `PYMETRIX_USAGE=0` keeps the app from counting too), `pymetrix.usage_summary()` and
+  `pymetrix.clear_usage()`, none of them recorded.
 - **File → Export: the exports in one submenu.** File had grown to more lines than there are letters, so with every
   plugin installed New dataset…, Open result… and Export report… had no access key. Its five exports are now one
   submenu: **File → Export → Script…**, **Script with its inputs…**, **Data…**, **Chart…** and **Report…** (formerly

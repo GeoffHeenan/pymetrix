@@ -71,6 +71,8 @@ def test_each_combination_of_parts_holds_exactly_its_files(prepared_session, par
         expected.add("data/macro.parquet")
     if "project" in parts:
         expected.add("project.pymx")
+    if "usage" in parts:
+        expected.add("usage.json")
     assert names == expected
     report = bundle.report
     assert report["included"] == {p: p in parts for p in feedback.PARTS}
@@ -166,9 +168,10 @@ def test_a_project_that_allows_only_metadata_keeps_code_data_and_pictures_out(se
     session.attachments["pymetrix-assistant"] = {"mode": mode.encode()}
     assert feedback.restricted(session)
     bundle = feedback.gather(session, "x", include=set(feedback.PARTS), screenshots=SHOTS)
-    assert set(bundle.names()) == {"README.md", "report.json", "history.json"}
+    assert set(bundle.names()) == {"README.md", "report.json", "history.json", "usage.json"}  # usage: no data
     assert set(bundle.report["withheld"]) == {"screenshots", "script", "data", "project"}
-    assert bundle.report["included"] == {p: p == "environment" for p in feedback.PARTS}
+    assert bundle.report["included"] == {p: p in ("environment", "usage") for p in feedback.PARTS}
+    assert "any disclosure mode" in bundle.report["included_notes"]["usage"]
     history = json.loads(bundle.file("history.json").data)
     assert history["steps"] and all("code" not in s and "error" not in s for s in history["steps"])
     assert "1 + 1" not in _bundle_texts(bundle) and str(MARK) not in _bundle_texts(bundle)
@@ -267,7 +270,7 @@ def test_the_dialog_previews_then_saves_and_opens_the_email(app, session, tmp_pa
     dialog = ReportDialog(None, session, shots=SHOTS)
     try:
         assert {p: b.isChecked() for p, b in dialog.boxes.items()} == {
-            "screenshots": True, "script": True, "environment": True, "data": False, "project": False}
+            "screenshots": True, "script": True, "environment": True, "data": False, "project": False, "usage": False}
         assert dialog.boxes["data"].isEnabled() and dialog.boxes["project"].isEnabled()
         assert "1 dataset" in dialog.boxes["data"].text()
         assert any(f" {unit}, as saved" in dialog.boxes["project"].text() for unit in ("bytes", "KB", "MB"))
@@ -323,7 +326,8 @@ def test_the_main_window_has_the_menu_line_and_failed_steps_offer_a_report(app, 
     window = main_window(Session())
     try:
         labels = [a.text().replace("&", "") for a in window.help_menu.actions()]
-        assert feedback_qt.MENU_LABEL in labels and labels.index(feedback_qt.MENU_LABEL) + 1 == labels.index("About PyMetrix")
+        assert feedback_qt.MENU_LABEL in labels and labels.index(feedback_qt.MENU_LABEL) + 2 == labels.index("About PyMetrix")
+        assert labels[labels.index(feedback_qt.MENU_LABEL) + 1] == "Usage summary…"  # beside it (tests/test_usage.py)
         dialog = window.report_problem()
         assert dialog.isVisible() and window.report_problem() is dialog  # one at a time
         dialog.close()

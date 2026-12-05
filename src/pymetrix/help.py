@@ -1194,8 +1194,8 @@ add_topic("report-a-problem", "Report a problem (alpha reviewers)", """
       warnings and errors (`history.json`). The code may hold file paths and formulas.
     - Versions and system information: pymetrix and its plugins, Python, NumPy,
       pandas, SciPy, statsmodels, PySide6, the operating system and the screens.
-    - **Off unless you tick them:** the data (the datasets' values, as Parquet) and the
-      project file (.pymx), each with its size shown.
+    - **Off unless you tick them:** the data (the datasets' values, as Parquet), the
+      project file (.pymx), each with its size shown, and the Usage summary (below).
 
     **What is taken out:** your home folder becomes `~` and your login name `<user>`
     in every text part (script, history, traceback, versions, description). A project
@@ -1207,11 +1207,27 @@ add_topic("report-a-problem", "Report a problem (alpha reviewers)", """
     with its traceback filled in (also from a failed step's message, **Report a
     problem…**), and after a hard crash the next start offers a report on it.
 
+    **Usage summary.** The app counts, on this computer only, how often you use each
+    command and dialog (by its ID, such as `pymetrix:fit_equation`, plugins' too): how
+    often it succeeded, failed (by the error's type only, such as `SpecificationError`)
+    or was cancelled, and how long it took; also the sessions, the pymetrix versions and
+    plugins, the first and last day used (dates only), the data frequencies (Q, M) and
+    the kinds of window opened. It never records names of series, datasets, objects or
+    files, values, formulas, paths, messages or anything typed, and pymetrix never sends
+    it: it goes in a report only if you tick **Usage summary** (`usage.json`), and you
+    send that email yourself. It is kept in `usage.json` in the pymetrix folder
+    (`~/.pymetrix`, or `$PYMETRIX_HOME`). **Help → Usage summary…** shows it as a table,
+    **Clear** forgets it, and **Count usage** switches counting off (kept for the next
+    start). Python and scripts count nothing unless asked: `pymetrix.count_usage(True)`
+    starts, `pymetrix.count_usage(False)` stops, `pymetrix.usage_summary()` returns the
+    counts and `pymetrix.clear_usage()` forgets them; none is a step of the session.
+    The environment variable `PYMETRIX_USAGE=0` keeps the app from counting too.
+
     From code: `pymetrix.report_problem(session, "what happened", include={"script",
     "environment"})` writes the same file and returns its path; it is not a step of
     the session. The zip holds `README.md`, `report.json`, `session.py`,
     `history.json`, `screenshots/`, and when chosen `data/`, `project.pymx` and
-    `crash.txt`.
+    `usage.json`; `crash.txt` with an error.
     """, (), ("programs-and-projects",))
 add_topic("programs-and-projects", "Reading and writing projects from programs", """
     Every step of a session is a call of a public function: its stable ID, its arguments

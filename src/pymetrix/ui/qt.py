@@ -3701,6 +3701,9 @@ def main_window(session: Session) -> Any:
             sub.resize(max(680, min(round(0.85 * area.width()), 1100)), max(460, min(round(0.9 * area.height()), 760)))
             open_windows[name] = sub
             sub.destroyed.connect(lambda _=None, n=name: open_windows.pop(n, None))
+            from ..usage import note_view
+
+            note_view(type(obj).__name__)  # the kind of window, for the local usage summary: never its name
             sub.show()
             fit_in_workspace(sub)
         sub.shown = obj
@@ -5386,6 +5389,9 @@ def main_window(session: Session) -> Any:
     from .feedback_qt import install as install_feedback
 
     install_feedback(window, current, help_menu)  # Help → Report a problem (alpha reviewers)…: window.report_problem
+    from .usage_qt import install as install_usage
+
+    install_usage(window, help_menu)  # Help → Usage summary…: the local counts (pymetrix.usage), Clear, Count usage
     help_menu.addAction(f"About {NAME}").triggered.connect(lambda: about_dialog(window).exec())
     window.help_menu, window.open_help, window.walk_through = help_menu, open_help, walk_through
     problems = restore_courses(settings)
@@ -5980,6 +5986,9 @@ def main(argv: list[str] | None = None, app: Any = None, splash: Any = None) -> 
 
     QTimer.singleShot(0, lambda: offer_crash_logs(window))  # a hard crash of the last run: offer to report it
     feedback.enable_crash_log()  # this run's hard crash, if any, is offered at the next start
+    from .usage_qt import start as count_usage
+
+    count_usage(app)  # the local usage summary (pymetrix.usage), unless switched off: never sent
     app.aboutToQuit.connect(install_excepthook(window))  # an error nothing caught: offer a report
     sys.exit(_run(app))
 

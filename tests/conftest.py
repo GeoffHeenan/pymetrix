@@ -344,6 +344,7 @@ def _private_trust_store(tmp_path_factory):
     import os
 
     os.environ["PYMETRIX_HOME"] = str(tmp_path_factory.mktemp("pymetrix_home"))
+    os.environ["PYMETRIX_USAGE"] = "0"  # no usage counting, even where a test starts the app (tests/test_usage.py turns it on)
     yield
 
 

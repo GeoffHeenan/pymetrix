@@ -5298,13 +5298,15 @@ anything is saved:
 | Versions: pymetrix and its build, plugins, Python, NumPy, pandas, SciPy, statsmodels, PySide6, the operating system, Qt and the screens | yes | in `report.json` |
 | The data (the datasets' values), with its size shown | **no** | `data/*.parquet` |
 | The project file, as saved, with its size shown | **no** | `project.pymx` |
+| Usage summary: how often you used each command (below); no data, names or paths | **no** | `usage.json` |
 
 Every report also has `README.md` (what it is and how to reproduce the problem) and `report.json` (your title,
 description and steps, the time, the versions, which parts were included, and the traceback if there was one); the
 steps are always listed in `history.json`, by dialog and what they made, with their code only when the script is
 included. In every text part your home folder becomes `~` and your login name `<user>`. A project whose assistant
 setting (`pymetrix.disclosure`) lets only metadata leave the computer keeps its code, data, project file and
-screenshots out of a report.
+screenshots out of a report; the usage summary holds no data, so it may still go in when ticked, and `report.json`
+(`included_notes`) says so.
 
 When pymetrix hits an error it did not expect, it offers the dialog with the traceback filled in (`crash.txt`); a
 failed step's message has a **Report a problem…** button for such errors. A hard crash (Python itself stopping) is
@@ -5321,6 +5323,38 @@ path = pymetrix.report_problem(session, "The forecast chart is empty after Re-ru
 ```
 
 It is not a step of the session and is not recorded. The address is `pymetrix.feedback.FEEDBACK_ADDRESS`.
+
+### Usage summary
+
+The app keeps a count, on this computer only, of how you use it, so that a reviewer can show the maintainers which
+commands they used and which failed. For each command and dialog, by its stable ID (`pymetrix:fit_equation`, a
+recorded call's `pymetrix:equation.fit`, a plugin's own), it counts the runs, the successes, the failures by the
+error's **type** only (`SpecificationError`, `KeyError`), the cancellations, and the total and longest time in
+seconds. It also counts the sessions and their interface (app or Python), the pymetrix versions and plugins (names
+and versions), the first and last day used (dates only, no times), the data frequencies used (`Q`, `M`), the kinds of
+window opened (`Dataset`, `FittedEquation`), and how often steps were undone and projects opened and saved.
+
+It **never** records names of series, datasets, objects, columns or files, values, formulas or equations, paths,
+error messages, or anything typed. Nothing is sent: the counts stay in `usage.json` in the pymetrix folder
+(`~/.pymetrix`, or the folder `PYMETRIX_HOME` names) and leave the computer only if you tick **Usage summary** in a
+problem report and email that report yourself; the report's preview shows the whole file first.
+
+**Help → Usage summary…** shows the counts as a table, with the totals; **Clear** forgets them, and **Count usage**
+switches counting off or on (kept with the app's settings for the next start). Counting is on in the app unless
+switched off, and off in Python, scripts, notebooks and the MCP server unless asked for:
+
+```python
+import pymetrix
+
+pymetrix.count_usage(True)     # count in this Python process too; count_usage(False) stops
+pymetrix.usage_summary()       # the counts, as a dict
+pymetrix.clear_usage()         # forget them
+```
+
+None of these is a step of the session. The environment variable `PYMETRIX_USAGE=0` keeps the app from counting as
+well (and `PYMETRIX_USAGE=1` counts in Python from the start). Counts are written at most every 30 seconds and when
+pymetrix closes, atomically and merged with what other pymetrix windows wrote; if the file cannot be written,
+counting stops quietly for that run and your work carries on.
 
 ## Help in the dialogs
 
