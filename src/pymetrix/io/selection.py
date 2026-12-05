@@ -28,7 +28,7 @@ from ..data import Dataset
 from ..errors import DataError
 from .parquet import frame_to_dataset, pymetrix_meta
 
-__all__ = ["LARGE", "SELECTION", "ColumnSummary", "ParquetScan", "fingerprint", "is_large_parquet", "read_selected", "scan"]
+__all__ = ["LARGE", "SELECTION", "ColumnSummary", "ParquetScan", "fingerprint", "is_large_parquet", "read_part", "read_selected", "scan"]
 
 LARGE = 100 * 2**20  # bytes: Load data offers columns and a row condition for Parquet data larger than this
 SELECTION = "_selection"  # what read_selected read: moved into the load's provenance by pymetrix.io.read
@@ -163,6 +163,26 @@ def read_selected(path: str, columns: Any = None, where: str | None = None, span
     record = {k: v for k, v in record.items() if v is not None}
     extra = {**dict(data.meta.extra or {}), SELECTION: record}
     return Dataset(data.frame, data.axes, data.variables, data.flags, replace(data.meta, extra=extra))
+
+
+def read_part(path: str | Path, columns: Any = None, where: str | None = None, span: Any = None, **kw: Any) -> Dataset:
+    """``read_selected``, with the read recorded as ``Dataset.read`` records a load: what was read in
+    ``meta.extra["loads"]`` (the columns, condition and span, and the rows, row groups and files read), and the file in
+    ``meta.vintage`` as ``{"policy": "file", "source", "modified", "fingerprint"}`` (the footers' ``fingerprint``, so
+    the file is identified without hashing every byte). For a plugin that reads large Parquet data in its own steps
+    (``pymetrix.extension.read_selected``, extension API 1.14)."""
+    from datetime import datetime
+
+    from .registry import _with_load
+
+    path = str(path)
+    selection = {k: v for k, v in (("columns", columns), ("where", where), ("span", span)) if v is not None}
+    data = _with_load(read_selected(path, columns, where, span, **kw), path, {**selection, **kw})
+    file = Path(path)
+    request = {"policy": "file", "source": path,
+               "modified": datetime.fromtimestamp(file.stat().st_mtime).isoformat(timespec="seconds"),
+               "fingerprint": fingerprint(file)}
+    return Dataset(data.frame, data.axes, data.variables, data.flags, replace(data.meta, vintage=request))
 
 
 @dataclass(frozen=True)
