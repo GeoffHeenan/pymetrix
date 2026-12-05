@@ -82,6 +82,14 @@ file's columns, rows, row groups and ranges from its footer alone; ``parquet_fin
 contents without reading the data.
 
     part = read_selected("quotes.parquet", columns=["price", "outlet"], where="period >= '2025-01'")
+
+Balancing: ``conversion_matrix(low, high, conversion)`` (``C @ high = low``, as temporal disaggregation and
+reconciliation use it) and ``solve_balancing(criterion, constraints, initial, weights=, fixed=)``, the solver behind
+``reconcile`` for any linear constraints: a supply and use table's row and column totals, say, by least squares
+(``"least-squares"``, variances proportional to the values), ``"weighted"`` (reliability weights) or a criterion's
+own matrix.
+
+    balanced = solve_balancing("least-squares", {"rows": supply, "columns": uses}, table, weights=reliability)
 """
 
 from __future__ import annotations
@@ -169,6 +177,9 @@ _PUBLIC = {
     "ParquetScan": ("pymetrix.io.selection", "ParquetScan"),  # what scan_parquet returns (.table(): one row per column)
     "ColumnSummary": ("pymetrix.io.selection", "ColumnSummary"),  # a column as ParquetScan describes it
     "parquet_fingerprint": ("pymetrix.io.selection", "fingerprint"),  # a Parquet file's (folder's) contents identified from its footers
+    "conversion_matrix": ("pymetrix.disaggregation", "conversion_matrix"),  # C with C @ high = low: (low, high, "sum"/"average"/"first"/"last")
+    "solve_balancing": ("pymetrix.reconciliation", "solve_balancing"),  # a table balanced to row, column and linear totals, moved as little as a criterion says
+    "BALANCING_CRITERIA": ("pymetrix.reconciliation", "BALANCING_CRITERIA"),  # the named criteria: "least-squares", "weighted"
 }
 
 __all__ = ["STABLE", "AppInterface", "AppPanel", "ExampleDataset", "MenuLayout", "ReportNote", "Workspace", *_PUBLIC]

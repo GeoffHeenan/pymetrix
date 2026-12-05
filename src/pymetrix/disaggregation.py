@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from .data import Dataset
     from .matrix import Matrix
 
-__all__ = ["FittedDisaggregation", "TemporalDisaggregation", "aggregation_matrix"]
+__all__ = ["FittedDisaggregation", "TemporalDisaggregation", "aggregation_matrix", "conversion_matrix"]
 
 Method = Literal["chow-lin", "chow-lin-minrss", "fernandez", "litterman", "litterman-minrss", "denton", "denton-additive"]
 Conversion = Literal["sum", "average", "first", "last"]
@@ -51,7 +51,12 @@ _AT_BOUND = 1e-4  # an estimated rho this close to an end of its search range is
 
 
 def conversion_matrix(low: pd.PeriodIndex, high: pd.PeriodIndex, conversion: str) -> np.ndarray:
-    """C with C @ y_high = y_low: each low-frequency period from its high-frequency periods (all must be present)."""
+    """C with C @ y_high = y_low: each low-frequency period from its high-frequency periods (all must be present).
+
+    ``low`` and ``high`` are the two PeriodIndexes (years and quarters, say); ``conversion`` is how a low-frequency
+    value is made of its high-frequency ones: ``"sum"``, ``"average"``, ``"first"`` or ``"last"``. A low period not
+    fully covered by ``high`` raises ``SpecificationError``. In ``pymetrix.extension`` (API 1.14), for a plugin's own
+    benchmarking or balancing constraints."""
     owner = pd.PeriodIndex([p.asfreq(low.freq, how="end") for p in high])  # the low-frequency period each belongs to
     C = np.zeros((len(low), len(high)))
     for i, period in enumerate(low):
