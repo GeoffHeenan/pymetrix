@@ -1266,22 +1266,15 @@ def _on_calendar(s: pd.Series, gaps: str = "break", step: bool = False) -> pd.Se
     first to its last, so a period left out of its dates is missing in its place, as a blank value is; then with
     ``gaps="connect"`` each run of missing values inside it filled on a straight line between its neighbours (a step
     line holds its last value), so the line is drawn across; with ``"break"`` they stay missing, a gap in the line."""
+    from ._calendar import calendar_grid
+
     index = s.index
     if not index.is_unique or not index.is_monotonic_increasing or len(index) < 2:
         return s
-    full = None
-    if isinstance(index, pd.PeriodIndex):
-        full = pd.period_range(index[0], index[-1], freq=index.freq)
-    elif isinstance(index, pd.DatetimeIndex) and (index.freq or pd.infer_freq(index[:3]) if len(index) >= 3 else index.freq):
-        try:
-            full = pd.date_range(index[0], index[-1], freq=index.freq or pd.infer_freq(index[:3]))
-        except (TypeError, ValueError):
-            full = None
-        if full is not None and not index.isin(full).all():  # not a regular calendar after all: as it is
-            full = None
-    else:
+    if not isinstance(index, (pd.PeriodIndex, pd.DatetimeIndex)):
         return s
-    if full is not None and len(full) != len(index):
+    full = calendar_grid(index, dates=True, named=False)
+    if full is not None and len(full) != len(index) and index.isin(full).all():  # dates off the calendar: as they are
         s = s.reindex(full)
     if gaps == "connect" and s.isna().any():
         s = s.ffill().where(s.bfill().notna()) if step else s.interpolate(limit_area="inside")  # inside only: never before or after

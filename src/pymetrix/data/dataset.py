@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from .._api import api, renamed_arguments
+from .._calendar import calendar_grid
 from ..errors import DataError, NotFoundError
 from ..expr import ExpressionError, evaluate, parse_expression
 
@@ -1426,7 +1427,7 @@ class Dataset:
         for a in self.axes:
             values = self.frame.index.get_level_values(a.name)
             if isinstance(a, TimeAxis):
-                levels.append(pd.period_range(values.min(), values.max(), freq=values.freq, name=a.name))
+                levels.append(calendar_grid(values).rename(a.name))
             else:
                 levels.append(pd.Index(values.unique(), name=a.name).sort_values())
         full = pd.MultiIndex.from_product(levels) if len(levels) > 1 else levels[0]

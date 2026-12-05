@@ -57,6 +57,7 @@ import numpy as np
 import pandas as pd
 
 from ._api import api
+from ._calendar import calendar_in
 from .errors import NotFoundError, SpecificationError
 from .output import Table
 
@@ -270,17 +271,12 @@ def _aligned(data: Any, series: Sequence[str], frequency: str | None, fill: str,
                 cal = by_data.setdefault(id(d), releases.for_data(d))
                 if name in set(cal.series):
                     published = cal.published(name, pd.PeriodIndex(s.index), fallback=int(lag))
-            raw[name], normalised[name] = (_onto(x.rename(name), _calendar(x, target), fill, int(lag), published) for x in (s, z))
+            raw[name], normalised[name] = (_onto(x.rename(name), calendar_in(x.index, target), fill, int(lag), published) for x in (s, z))
     start = min(v.index[0] for v in raw.values() if len(v))
     end = max(v.index[-1] for v in raw.values() if len(v))
     index = pd.period_range(start, end, freq=target)
     return (pd.DataFrame({k: v.reindex(index) for k, v in raw.items()}, index=index),
             pd.DataFrame({k: v.reindex(index) for k, v in normalised.items()}, index=index))
-
-
-def _calendar(s: pd.Series, target: Any) -> pd.PeriodIndex:
-    own = pd.PeriodIndex(s.index)
-    return pd.period_range(own[0].asfreq(target, how="start"), own[-1].asfreq(target, how="end"), freq=target)
 
 
 # -- the settings and the result ---------------------------------------------------------------------------------------

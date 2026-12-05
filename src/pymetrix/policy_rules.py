@@ -53,6 +53,7 @@ import numpy as np
 import pandas as pd
 
 from ._api import api
+from ._calendar import calendar_grid
 from .errors import SpecificationError
 
 if TYPE_CHECKING:
@@ -414,7 +415,7 @@ def policy_rules(data: Any, rate: str, inflation: str, gap: str | None = None, u
     if isinstance(given, pd.PeriodIndex) and len(given) and not given.has_duplicates:
         # on a complete calendar: last period's rate and the year-ago slack are those of the period before and the
         # same period a year before, so a missing period gives no prescription that needs it (not the row before's)
-        frame = frame.reindex(pd.period_range(given.min(), given.max(), freq=given.freq))
+        frame = frame.reindex(calendar_grid(given, named=False))
     src = _Inputs(frame, tables, vintage_lag)
 
     actual = src.get(rate).rename(rate)

@@ -33,6 +33,7 @@ from scipy import optimize
 from pymetrix._lazy import stats as sps
 
 from ._api import api, renamed_arguments, renamed_call
+from ._calendar import calendar_trend, put_on_calendar
 from .errors import SpecificationError
 from .output import Table
 
@@ -57,26 +58,6 @@ def _panel_provenance(data: Dataset, names: Sequence[str], spec: dict[str, Any],
     pos = complete.groupby(level=data.entity_axes[0].name, sort=False).cumcount().to_numpy()
     return fit_provenance(spec, data, names, complete.index[pos >= presample], method, presample=complete.index[pos < presample],
                           converged=converged, wraps=wraps)
-
-
-def _on_calendar(g: pd.DataFrame) -> pd.DataFrame:
-    """A unit's rows put on every period of its calendar from its first to its last, a period with no row being blank:
-    lags and differences then count calendar periods, and an omitted period is the same gap as a dated blank. Rows
-    without a unique ``PeriodIndex`` (undated) are returned as they are (lags count rows)."""
-    index = g.index
-    if not isinstance(index, pd.PeriodIndex) or not len(index) or not index.is_unique:
-        return g
-    grid = pd.period_range(index.min(), index.max(), freq=index.freq, name=index.name)
-    return g if len(grid) == len(index) and grid.equals(index) else g.reindex(grid)
-
-
-def _calendar_trend(index: pd.Index) -> np.ndarray:
-    """Each row's period counted from the first row's (a linear trend in calendar periods, so a gap is a step of more
-    than one), or the row number for rows without a ``PeriodIndex``."""
-    if isinstance(index, pd.PeriodIndex) and len(index):
-        ordinals = np.asarray(index.asi8, dtype=np.int64)
-        return (ordinals - ordinals[0]).astype(float)
-    return np.arange(len(index), dtype=float)
 
 
 def _units(data: Dataset, names: Sequence[str]) -> list[tuple[Any, pd.DataFrame]]:
@@ -148,7 +129,7 @@ def mean_group(data: Dataset, outcome: str, regressors: Sequence[str], trend: bo
     rows, index, n = [], [], 0
     for u, g in _units(data, [outcome, *regressors]):
         g = g.dropna()
-        X = np.column_stack([np.ones(len(g))] + ([_calendar_trend(g.index)] if trend else []) + [g[regressors].to_numpy()])
+        X = np.column_stack([np.ones(len(g))] + ([calendar_trend(g.index)] if trend else []) + [g[regressors].to_numpy()])
         if len(g) <= X.shape[1]:
             raise SpecificationError(f"unit {u} has too few observations")
         rows.append(np.linalg.lstsq(X, g[outcome].to_numpy(), rcond=None)[0])
@@ -238,12 +219,12 @@ class _Unit:
 
 def _pmg_units(data: Dataset, y: str, x: list[str], lags: int) -> list[_Unit]:
     """Each unit's error-correction regression, its lags and differences in calendar periods: on the unit's calendar
-    (``_on_calendar``), Delta y_t = y_t - y_t-1 and the lags are the values 1, 2, ... periods before, so a difference or
+    (``put_on_calendar``), Delta y_t = y_t - y_t-1 and the lags are the values 1, 2, ... periods before, so a difference or
     lag that reaches across a gap (an omitted period or a dated blank) is missing and its row is left out. The first
     ``lags + 1`` periods from the unit's first complete row are presample, as without gaps."""
     out = []
     for u, g in _units(data, [y, *x]):
-        g = _on_calendar(g.loc[g.notna().all(axis=1).cummax()])  # from the unit's first complete row
+        g = put_on_calendar(g.loc[g.notna().all(axis=1).cummax()])  # from the unit's first complete row
         Y, X = g[y].to_numpy(), g[x].to_numpy()
         lag = lambda a, j: np.concatenate([np.full((j, *a.shape[1:]), np.nan), a[:len(a) - j]]) if j else a  # noqa: E731
         dY, dX = Y - lag(Y, 1), X - lag(X, 1)

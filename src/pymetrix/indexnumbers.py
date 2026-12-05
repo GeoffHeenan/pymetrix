@@ -124,6 +124,7 @@ import numpy as np
 import pandas as pd
 
 from ._api import api
+from ._calendar import calendar_grid
 from .errors import DataError, SpecificationError
 
 if TYPE_CHECKING:
@@ -804,7 +805,7 @@ def _calendar(inputs: Any) -> tuple[pd.PeriodIndex | None, pd.Index | None]:
     rows = indexes[0]
     for i in indexes[1:]:
         rows = rows.union(i)
-    return pd.period_range(rows.min(), rows.max(), freq=rows.freq), rows
+    return calendar_grid(rows, named=False), rows
 
 
 def _contributions(values: Any, prices: Any, quantities: Any, previous_year_prices: Any, method: str, year_start: Any,

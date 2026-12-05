@@ -29,6 +29,7 @@ from scipy import optimize
 from scipy.special import gammaln, stdtr
 
 from ._api import api, renamed_arguments, renamed_call
+from ._calendar import calendar_grid
 from .errors import SpecificationError
 from .output import Table
 from .results import deprecated_alias
@@ -225,8 +226,7 @@ def growth_at_risk(data: Dataset, growth: str, regressors: Sequence[str], horizo
     X = pd.DataFrame({f"x{i}": data.eval(p) for i, p in enumerate(regressors)})
     fits, predicted, skew = {}, {}, {}
     periods = pd.PeriodIndex(y.index)  # the future average counts calendar periods: on the full calendar, a period
-    calendar = pd.period_range(periods.min(), periods.max(), freq=periods.freq, name=periods.name)  # absent is a gap,
-    y_cal = y.reindex(calendar)  # as a blank one is, and an average spanning it is missing
+    y_cal = y.reindex(calendar_grid(periods))  # absent is a gap, as a blank one is, and an average spanning it is missing
     for h in horizons:
         future = (sum(y_cal.shift(-k) for k in range(1, h + 1)) / h).reindex(y.index)
         frame = pd.concat([future.rename("future"), X], axis=1)

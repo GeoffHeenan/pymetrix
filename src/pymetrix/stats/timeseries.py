@@ -48,11 +48,11 @@ def unbroken_values(series: pd.Series, what: str) -> np.ndarray:
     if first is None:
         raise DataError(f"{what}: no observations")
     y = y.loc[first:last]
-    index = y.index
-    if isinstance(index, pd.PeriodIndex) and len(index):
-        y = y.reindex(pd.period_range(index.min(), index.max(), freq=index.freq))
-    elif isinstance(index, pd.DatetimeIndex) and len(index) > 2 and (freq := index.freq or pd.infer_freq(index[:3])):
-        y = y.reindex(pd.date_range(index.min(), index.max(), freq=freq))
+    from .._calendar import calendar_grid
+
+    grid = calendar_grid(y.index, dates=True, named=False)  # periods, or dates with a step
+    if grid is not None:
+        y = y.reindex(grid)
     gaps = y.index[y.isna().to_numpy()]
     if len(gaps):
         listed = ", ".join(str(g.date() if isinstance(g, pd.Timestamp) else g) for g in gaps[:5]) + (" ..." if len(gaps) > 5 else "")
