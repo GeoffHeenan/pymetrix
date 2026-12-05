@@ -600,6 +600,13 @@
 
 ### Fixed
 
+- **An infinite weight is refused.** OLS, NLS, IV2SLS, LIML, IVGMM, logit, Poisson and the other estimators that
+  take `weights=` treated a weight of +inf or -inf as a missing value: the row was dropped silently and the fit went
+  ahead (159 of the 160 rows on the QA fixture, with w = inf at 1995Q3). Such a weight is now refused before the
+  missing-value rule, naming the weight variable, the count and the first date ("weight 'w' must be finite: 1
+  selected observation(s) are infinite (the first, +inf, in 1995Q3)"). A zero weight still leaves its row out
+  ("zero weight") and a missing weight is still dropped and counted; rows outside the sample are not looked at.
+  From the weights QA sweep.
 - **A report on data read from the project's copy says so.** Reopened after its source file changed, a project
   computes from its saved copy and the load step says "Using the saved copy: the source file has changed since import
   ...", but the report the project wrote again on opening did not, so it looked as if it used the new file. The
