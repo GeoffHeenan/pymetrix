@@ -558,6 +558,8 @@ class FitEquation(Command):
                 errors.append("Bayes takes ARMA errors on gaussian equations only")
             if self.cov != "classic":
                 errors.append("Bayes gives the posterior's uncertainty: leave Standard errors conventional")
+            if self.weight_kind != "sampling":
+                errors.append("Weight kind is for ML methods: Bayes multiplies each row's likelihood by its weight")
             try:
                 self._method()
             except (ValueError, SpecificationError) as exc:
