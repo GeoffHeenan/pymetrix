@@ -251,3 +251,47 @@ def test_one_step_garch_bands_are_not_labelled_approximate():
         assert forecast.meta.extra["intervals"] == "analytic" and "approximation" not in forecast.meta.description
 
 
+# U1: a back-transformed level forecast is the zero-shock path (the median), with the mean beside it
+
+
+def test_a_log_level_forecast_is_labelled_the_median_and_carries_the_simulated_mean():
+    from pymetrix.figures import forecast_figure
+
+    index = pd.period_range("1980Q1", periods=112, freq="Q")
+    n = 100
+    rng = np.random.default_rng(516)
+    y = np.exp(0.4 + rng.normal(0, 0.65, len(index)))
+    data = Dataset.from_frame(pd.DataFrame({"y": y}, index=index))
+    fit = Equation("log(y) ~ 1").fit(data, span=(None, str(index[n - 1])))
+    forecast = fit.forecast(data, (str(index[n]), str(index[-1])), dynamic=True, draws=15000, coefficients=False, seed=11)
+    mu, sigma = np.mean(np.log(y[:n])), np.std(np.log(y[:n]), ddof=1)
+    median, mean = np.exp(mu), np.exp(mu + sigma**2 / 2)  # lognormal closed forms
+    row = forecast.frame.iloc[0]
+    assert row["forecast"] == pytest.approx(median, rel=1e-8)  # unchanged: the deterministic path
+    assert row["forecast"] == pytest.approx(1.514438536, rel=1e-8) and mean == pytest.approx(1.970018583, rel=1e-8)
+    np.testing.assert_allclose([row["lower"], row["upper"]], np.exp(mu + norm.ppf([0.025, 0.975]) * sigma), rtol=0.045)
+    # an independent simulation of the same model with its own seed
+    independent = np.exp(mu + sigma * np.random.default_rng(99).standard_normal(15000)).mean()
+    np.testing.assert_allclose(forecast.frame["mean"], mean, rtol=0.03)
+    assert row["mean"] == pytest.approx(independent, rel=0.03)
+    extra = forecast.meta.extra
+    assert extra["point"] == "deterministic (zero-shock) path" and extra["intervals"] == "simulation quantiles"
+    assert (extra["draws"], extra["seed"], extra["errors"]) == (15000, 11, "normal")
+    assert extra["uncertainty"] == "shock uncertainty only"
+    assert "median" in forecast.meta.description and "median" in forecast_figure(forecast).footnote
+    data_table = dict(view_sections(forecast))["Data"]
+    assert any("median" in note for note in data_table.notes) and data_table.title.startswith("95% prediction intervals")
+
+
+def test_an_analytic_dynamic_forecast_is_the_mean_and_has_no_mean_column():
+    rng = np.random.default_rng(172)
+    y = np.zeros(len(INDEX))
+    for k in range(1, len(y)):
+        y[k] = 0.2 + 0.58 * y[k - 1] + rng.normal(scale=0.9)
+    data = Dataset.from_frame(pd.DataFrame({"y": y}, index=INDEX))
+    fit = Equation("y ~ y[-1]").fit(data, span=(None, str(INDEX[TRAIN - 1])))
+    forecast = fit.forecast(data, SPAN, dynamic=True)
+    assert list(forecast.frame.columns) == ["forecast", "se", "lower", "upper", "actual"]
+    assert forecast.meta.extra == {"coverage": 0.95, "uncertainty": "shock and parameter uncertainty", "point": "mean",
+                                   "intervals": "analytic"}
+    assert forecast.meta.description == ""

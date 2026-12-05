@@ -2856,6 +2856,8 @@ class Forecast(Command):
     results: ClassVar[tuple[tuple[str, str], ...]] = (
         ("forecast, se, lower, upper", ("a single equation's forecast, its standard error and the interval at the "
                                         "coverage chosen (a simulated dynamic forecast's: the draws' quantiles)")),
+        ("mean", ("a simulated dynamic forecast's: the draws' mean, where its forecast is the path with every future "
+                  "shock zero (for log(y), about the median of y)")),
         ("actual", ("the data, where they exist: compare to judge the forecast; a static forecast in the sample is a "
                     "fit check")),
         ("{var}, {var}_se, {var}_lower, {var}_upper", ("VAR and VECM forecasts: these columns for each variable, always "

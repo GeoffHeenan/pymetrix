@@ -710,6 +710,16 @@
 
 ### Fixed
 
+- **A simulated dynamic forecast says its point is the zero-shock path, and gives the mean beside it.** A dynamic
+  forecast of `log(y) ~ 1` (simulated, as for any transformed left-hand side) showed 1.514438536 as `forecast`, the
+  deterministic path with every future shock zero: under the fitted lognormal that is the median of y, while its
+  mean is 1.970018583, and nothing said which. The point forecast is unchanged; the forecast now has a `mean`
+  column, the simulated paths' mean (1.97 on that fixture, within simulation error), and says what the point is in
+  its description, its Data table's notes and its chart's footnote. `meta.extra` records the point
+  (`"deterministic (zero-shock) path"`, or `"mean"` for analytic forecasts), the interval method (`"simulation
+  quantiles"` with `draws`, `seed` and `errors`, or `"analytic"`), the coverage and what the intervals reflect;
+  so an equation forecast's table title gives its coverage ("95% prediction intervals · shock and parameter
+  uncertainty"), as VAR forecasts' do. From the fit-reliability QA sweep.
 - **An ARMA-error or GARCH forecast refuses simulation settings instead of ignoring them.** `fit.forecast(...,
   coefficients=True, uncertainty="simulation", draws=500)` on an equation with ARMA errors ran and returned the
   analytic shock-only standard errors (0.982714 at horizon 1 to 1.183450 at horizon 6, the same as with

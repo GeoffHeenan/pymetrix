@@ -299,7 +299,9 @@ class FittedEquation(BackendResult):
         drawn ``"normal"`` or ``"bootstrap"`` (the residuals resampled: ``pymetrix.bootstrap``'s residual kind, for the
         shocks only), and with ``coefficients`` the coefficients drawn from their normal approximation once a path (not
         re-estimated: ``bootstrap(...)`` bootstraps the coefficients); the interval is then the draws' quantiles, the same each time for a ``seed`` (0 unless
-        given; ``None`` for fresh draws).
+        given; ``None`` for fresh draws). The forecast is then still the deterministic path, every future shock zero:
+        with a transformed left-hand side such as ``log(y)`` that is about the median of the level, not its mean,
+        which the ``mean`` column gives (the draws' mean); ``meta.extra`` records which.
         ``uncertainty`` chooses: ``"auto"`` (analytic where it can be), ``"analytic"`` or ``"simulation"``.
 
         With ARMA errors or GARCH variance the intervals are analytic and reflect the shocks only (the forecast's
@@ -329,9 +331,13 @@ class FittedEquation(BackendResult):
         if dynamic:
             from .forecast_paths import dynamic_forecast
 
-            frame = dynamic_forecast(self, data, span, alpha, z, uncertainty, draws, seed, errors, coefficients, unseen)
+            frame, about = dynamic_forecast(self, data, span, alpha, z, uncertainty, draws, seed, errors, coefficients, unseen)
             frame["actual"] = data[self.equation.require_dependent()].reindex(frame.index)
-            return Dataset(frame, data.axes)
+            from .._lineage import intervals
+            from ..metadata import DatasetMeta
+
+            return Dataset(frame, data.axes, meta=DatasetMeta(description=about.get("point_note", ""),
+                                                              extra={**intervals(alpha, about.pop("uncertainty")), **about}))
         rhs = self._rhs()
         values = self.params.as_dict()
         point = self._point(data, values, mask, unseen)[mask]
@@ -349,7 +355,12 @@ class FittedEquation(BackendResult):
         se = pd.Series(np.sqrt(shock + np.einsum("ij,jk,ik->i", G, cov, G)), index=point.index)
         frame = pd.DataFrame({"forecast": point, "se": se, "lower": point - z * se, "upper": point + z * se})
         frame["actual"] = self._over(data, evaluate(self.equation.lhs, data.lagged)).reindex(frame.index)
-        return Dataset(frame, data.axes)
+        from .._lineage import SHOCKS_AND_PARAMETERS, SHOCKS_ONLY, intervals
+        from ..metadata import DatasetMeta
+
+        uses_cov = coefficients and self.params.cov is not None
+        about = {**intervals(alpha, SHOCKS_AND_PARAMETERS if uses_cov else SHOCKS_ONLY), "point": "mean", "intervals": "analytic"}
+        return Dataset(frame, data.axes, meta=DatasetMeta(extra=about))
 
     @api()
     def bootstrap(self, kind: Any = "pairs", draws: int = 999, seed: int | None = 0, alpha: float = 0.05) -> Any:

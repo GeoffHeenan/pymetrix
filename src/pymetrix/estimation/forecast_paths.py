@@ -252,10 +252,22 @@ def linear_path(fit: FittedEquation, data: Dataset, span: Any, unseen: str = "na
     return pd.Series(y[pos], index=periods, name="forecast"), pd.Series(np.sqrt(var), index=periods, name="se")
 
 
+SIMULATED_POINT_NOTE = ("The forecast is the deterministic path, every future shock zero, not the mean of the simulated "
+                        "paths: with a transformed left-hand side such as log(y) it is about the median of the level "
+                        "(exactly so without lags of the target), below its mean. The mean column is the simulated "
+                        "paths' mean; se and the interval are from the same paths.")
+
+
 def dynamic_forecast(fit: FittedEquation, data: Dataset, span: Any, alpha: float, z: float, uncertainty: str,
-                     draws: int | None, seed: int | None, errors: str, coefficients: bool, unseen: str) -> pd.DataFrame:
-    """A dynamic forecast's frame (forecast, se, lower, upper): analytic where the equation is linear in the target's
-    lags, else from a stochastic simulation (``FittedEquation.forecast`` documents the options)."""
+                     draws: int | None, seed: int | None, errors: str, coefficients: bool,
+                     unseen: str) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """A dynamic forecast's frame (forecast, se, lower, upper; simulated: and mean) and what it is (for the forecast's
+    ``meta.extra``): analytic where the equation is linear in the target's lags, else from a stochastic simulation
+    (``FittedEquation.forecast`` documents the options). A simulated forecast's point is the deterministic
+    (zero-shock) path, unchanged; the simulated paths' mean is its own column."""
+    from .._lineage import SHOCKS_AND_PARAMETERS, SHOCKS_ONLY
+
+    uses_cov = bool(coefficients) and fit.params.cov is not None
     eq = fit.equation
     effects_in = bool(eq.categoricals or eq.fixed_effects)
     covered = _covering(data, span)
@@ -266,7 +278,9 @@ def dynamic_forecast(fit: FittedEquation, data: Dataset, span: Any, alpha: float
         point, se = linear_path(fit, data, span, unseen, coefficients)
         if not effects_in:  # the model solver's path, as before (the same numbers)
             point = fit.predict(data, span, dynamic=True).reindex(point.index)
-        return pd.DataFrame({"forecast": point, "se": se, "lower": point - z * se, "upper": point + z * se})
+        about = {"point": "mean", "intervals": "analytic",
+                 "uncertainty": SHOCKS_AND_PARAMETERS if uses_cov else SHOCKS_ONLY}
+        return pd.DataFrame({"forecast": point, "se": se, "lower": point - z * se, "upper": point + z * se}), about
     if effects_in:
         raise SpecificationError("a dynamic forecast of an equation with C() or fe() terms needs it linear in the "
                                  "target's lags (its standard errors are then analytic): " + (problem or "simulation "
@@ -276,11 +290,16 @@ def dynamic_forecast(fit: FittedEquation, data: Dataset, span: Any, alpha: float
     from ..models import Model
 
     target = eq.require_dependent()
-    solution = Model([fit]).solve(data, span=span, draws=int(draws or 1000), seed=seed, errors=errors, coefficients=coefficients)
+    n = int(draws or 1000)
+    solution = Model([fit]).solve(data, span=span, draws=n, seed=seed, errors=errors, coefficients=coefficients)
     point = solution[target][solution.sample_mask(span)]
     paths = solution.simulation[target]
     paths.index = point.index if len(paths.index) == len(point.index) else paths.index
     paths = paths.reindex(point.index).to_numpy(float)
+    about = {"point": "deterministic (zero-shock) path", "intervals": "simulation quantiles", "draws": n, "seed": seed,
+             "errors": errors, "uncertainty": SHOCKS_AND_PARAMETERS if uses_cov else SHOCKS_ONLY,
+             "mean": "mean of the simulated paths", "point_note": SIMULATED_POINT_NOTE}
     return pd.DataFrame({"forecast": point, "se": np.nanstd(paths, axis=1, ddof=1),
                          "lower": np.nanquantile(paths, alpha / 2, axis=1),
-                         "upper": np.nanquantile(paths, 1 - alpha / 2, axis=1)}, index=point.index)
+                         "upper": np.nanquantile(paths, 1 - alpha / 2, axis=1),
+                         "mean": np.nanmean(paths, axis=1)}, index=point.index), about
