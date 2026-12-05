@@ -5369,6 +5369,14 @@ data as read, so a selection is saved, not the file; untick **Keep a copy in the
 only the file's path and fingerprint: opening the project reads the file again and refuses if it has changed
 (`load_project(path, changed_data="read")` reads it as it is). Help topic: **Large Parquet data**.
 
+**Confidential rows.** Microdata whose rows name outlets, households or enterprises can be marked:
+`quotes = quotes.mark_confidential()` (`quotes.confidential` is then true; the mark is kept in Parquet files and
+projects). A result made from such data still records how many rows it used and dropped, and why
+(`provenance.dropped_rows["by_reason"]`), its sample and the data's fingerprint, but never which rows: no row list, no
+runs of rows, no presample, and the units' labels written as `[withheld]` in its warnings and messages. Its Provenance
+tab says "rows counted, not named", and an AI assistant is told the object is confidential and sent no row, nor the
+code of a step that used it. Aggregates made for publication are not confidential: `mark_confidential(False)`.
+
 ## Large datasets: working sets and searchable lists
 
 A dataset with hundreds or thousands of series makes every list of series long. Two things keep the app manageable:
@@ -5862,6 +5870,17 @@ names that stay put as pymetrix changes:
     - `eviews_functions`
     - `view_sections` (a result's views)
     - `json_schema` and `menu_label`
+- (API 1.14), for a plugin that compiles official statistics:
+    - `read_selected` (part of a large Parquet file or folder: `columns=`, `where=`, `span=`, the read recorded),
+      `scan_parquet` (a `ParquetScan` of its columns, rows and row groups, from its footer) and
+      `parquet_fingerprint`; `pymetrix.io` itself is still not a stable module
+    - `conversion_matrix` and `solve_balancing(criterion, constraints, initial, weights=, fixed=)`: a table balanced
+      to row, column and other linear totals (supply and use), by least squares, reliability weights or a
+      criterion's own matrix, as `reconcile` balances
+    - `seasonally_adjust(series, method)`, `seasonal_method(name, **settings)`, `seasonal_methods()`,
+      `seasonal_components` and `seasonal_apply`: the methods `Dataset.seasonal_adjust` uses, plugins' included
+    - `is_confidential` and `withhold_row_labels`, beside `Dataset.mark_confidential()`: a result made from
+      confidential data records how many rows were used and dropped and why, never which
 
 Its other imports come from the stable modules,
 `pymetrix.extension.STABLE`: `pymetrix` itself, `errors`, `data`, `output`, `figures`, `estimation`, `statespace`,

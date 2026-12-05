@@ -35,7 +35,7 @@ from typing import Any
 from .errors import NotFoundError, PluginUnavailable
 from ._version import __version__
 
-API = "1.13"  # 1.1 (additive): the app's workspaces, menus and panels; results' stage and next steps; 1.2: report templates, example datasets;
+API = "1.14"  # 1.1 (additive): the app's workspaces, menus and panels; results' stage and next steps; 1.2: report templates, example datasets;
 # 1.3: session observers (pymetrix.commands.events) and project attachments; 1.4: migration, call_migration and
 # renamed_arguments, for renaming a call's arguments or a dialog's fields; 1.5: who acted (SessionEvent.actor, Actor); 1.6: report notes
 # (ReportNote: a line per reported result, under the plugin's heading); 1.7 (additive): AppInterface.open_demo(name), a panel
@@ -50,7 +50,13 @@ API = "1.13"  # 1.1 (additive): the app's workspaces, menus and panels; results'
 # renamed_call and renamed_fields write a call's or a dialog's migration from the same renames; complement (1 - x)
 # 1.13 (additive): what the first-party plugins used from pymetrix's inside, public: capture, blas_threads, require,
 # register_reader, sniff_data_file, eviews_functions, view_sections, json_schema, menu_label; pymetrix.disclosure a
-# stable module. A plugin that needs a newer minor version than this pymetrix's says so in PluginInfo.api, and is
+# stable module
+# 1.14 (additive): what the official-statistics plugin needs from core: read_selected, scan_parquet and
+# parquet_fingerprint (large Parquet data, pymetrix.io still not stable); conversion_matrix and solve_balancing
+# (balancing to row, column and linear totals); seasonally_adjust, seasonal_method(s), seasonal_components and
+# seasonal_apply (seasonal adjustment as a call); is_confidential and withhold_row_labels, with
+# Dataset.mark_confidential and Provenance.confidential (confidential data counted, not named, in provenance).
+# A plugin that needs a newer minor version than this pymetrix's says so in PluginInfo.api, and is
 # shown as unavailable (with the upgrade to make) and not loaded, when its module imports
 SUPPORTED_APIS = ("1",)  # the current major version and, once there is one, the previous
 GROUPS = ("methods", "systems", "models", "variances", "tests", "filters", "seasonal", "solvers", "io", "views", "commands", "courses",

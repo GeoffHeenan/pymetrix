@@ -1,4 +1,4 @@
-"""The extension API (1.13): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
+"""The extension API (1.14): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
 
 A plugin registers its calls, dialogs, results' views, help, report templates, example datasets, workspace, menu and
 panels through this module alone, so pymetrix can change its internals without breaking plugins:

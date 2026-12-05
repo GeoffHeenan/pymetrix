@@ -1,6 +1,7 @@
 # Official statistics production: the `pymetrix-official-stats` plugin
 
-> **Status (3 December 2026).** A scoping note for the owner to approve or change. Nothing is built. It depends on
+> **Status (3 December 2026).** A scoping note for the owner to approve or change. Phase 0, the core exposures
+> (extension API 1.14), was built on 5 December 2026; the plugin is not built. It depends on
 > the core series operations being added on `feature/index-ops` (rebasing, splicing, chain-linking, the Laspeyres,
 > Paasche, Fisher and Törnqvist formulas, contributions to growth, deflating), which were not on `origin` when this
 > note was written; section 3 says what the plugin needs from that work. The facts in sections 1 and 2 were re-checked
@@ -445,7 +446,8 @@ core):
 4. Rebasing (index reference period) and splicing, with `Variable.base_period` updated.
 5. Deflating, with `Prices` metadata updated.
 
-Through `pymetrix.extension`, under public names (API 1.13, additive):
+Through `pymetrix.extension`, under public names (API 1.14, additive; built 5 December 2026, see
+[plugins.md](plugins.md), "1.14"):
 
 6. `pymetrix.io` is not a stable module. The plugin needs `read_selected` (columns, `where=` pushed down to
    pyarrow, `span=`), `scan` and `fingerprint` from `pymetrix.io.selection`: expose them, or add `pymetrix.io` to
@@ -518,7 +520,7 @@ Rough figures for one developer who knows the codebase; tests add about as much 
 
 | Phase | What | Lines | Days |
 | --- | --- | --- | --- |
-| 0 | Core exposures (section 3.5, items 6 to 10), API 1.13; the confidentiality marker in provenance | 300 | 4–6 |
+| 0 | Core exposures (section 3.5, items 6 to 10), API 1.14; the confidentiality marker in provenance (built) | 300 | 4–6 |
 | 1 | CPI: classifications, weight sets and price-updating, elementary aggregates (five formulas, direct and chained), strata, imputation (class-mean, higher-level), replacements with overlap and link-to-show-no-change, Lowe and Young aggregation, linking, contributions; the index tree and contributions views; the Price index dialog; the CPI release template; validation on the CPI Manual's chapter 8 examples, the 2004 Manual's Table 9.1, the axiomatic properties, and piar's and IndexNumR's recorded output | 3,000 | 30–45 |
 | 1b | Quality adjustment (hedonic, option cost), seasonal items (two methods), the HICP rule set; the CPI lab | 1,200 | 12–18 |
 | 2 | QNA: the round spec and `run_round`, direct against indirect seasonal adjustment with residual seasonality checks, flash estimates as a round step on the nowcasting tools, revision triangles and the revision policy's report; validation on the QNA Manual's chapter 6 and 8 examples and tempdisagg's recorded output | 2,000 | 20–30 |
