@@ -1,6 +1,6 @@
 # Effective state in every result
 
-> **Status (30 November 2026).** Built: effective state in every result (`pymetrix._capture`, `Provenance`). Left:
+> **Status (5 December 2026).** Built: effective state in every result (`pymetrix._capture`, `Provenance`), and confidential data (decision 8). Left:
 > nothing planned here.
 
 Plan item 3 · built 24 October 2026 · modules `pymetrix._capture`, `pymetrix.metadata.Provenance`, the estimators
@@ -79,6 +79,23 @@ fingerprint. But:
      fits record the same over their windows' ends.
 
    A combination names each member's backend and options, and keeps their warnings and messages.
+
+8. **Confidential data (extension API 1.14).** Price quotes name outlets, survey microdata households
+   ([official-statistics.md](official-statistics.md), section 3.6). `Dataset.mark_confidential()` sets
+   `DatasetMeta.confidential` (kept in Parquet files and projects; a step that marks a dataset replays). A result
+   made from such data has `provenance.confidential` set, and:
+   - `dropped_rows` gives counts by reason only (`"rows": []`, `"confidential": true`);
+   - `rows` (runs of rows, by entity in a panel) and `presample` are not recorded; `nobs`, `dropped` and `sample`
+     (first and last period) are;
+   - warnings and messages have the units' labels (the entity axes' values) written as `[withheld]`, in
+     `with_effective_sample`, `fit_provenance` and `records_warnings`; periods stay, as they name no one;
+   - the data fingerprint is kept: it identifies the data without revealing a value.
+
+   `Provenance.from_data` follows the data; `Provenance.from_inputs(..., inputs=[data])` (or `confidential=True`)
+   marks a result made from numbers taken from such data. The Provenance view says "rows counted, not named", and
+   `pymetrix.disclosure` marks the object confidential, gives a confidential dataset's span only from a time axis,
+   and sends no code of a step that read or made a confidential object, even in `full_context`. Nothing changes for
+   data not marked.
 
 ## Not yet
 

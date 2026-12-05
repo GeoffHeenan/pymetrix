@@ -98,6 +98,13 @@ method)`` a dataset's series within each entity, and ``seasonal_apply(data, name
 ``Dataset.seasonal_adjust`` does.
 
     adjusted, factor = seasonally_adjust(total, seasonal_method("STL"))
+
+Confidential data (price quotes by outlet, survey microdata): ``Dataset.mark_confidential()`` marks a dataset
+(``DatasetMeta.confidential``, kept in Parquet files and projects). ``Provenance.from_data`` then records how many
+rows were used and dropped and why, never which (``dropped_rows`` counts by reason; no ``rows`` or ``presample``), with
+the rows' labels withheld from warnings and messages, and the fingerprint kept; ``Provenance.from_inputs(...,
+inputs=[data])`` marks a result made from such data. ``is_confidential(obj)`` tells a dataset or result so marked, and
+``withhold_row_labels(texts, data)`` withholds the data's unit labels from the plugin's own messages.
 """
 
 from __future__ import annotations
@@ -193,6 +200,8 @@ _PUBLIC = {
     "seasonal_apply": ("pymetrix.seasonal", "apply"),  # what Dataset.seasonal_adjust does: {name}_sa and {name}_seasonal added
     "seasonal_method": ("pymetrix.seasonal", "method"),  # a registered method by name, with settings: seasonal_method("X13"), plugins' included
     "seasonal_methods": ("pymetrix.seasonal", "methods"),  # the names of the methods there are
+    "is_confidential": ("pymetrix._capture", "is_confidential"),  # a dataset marked confidential, or a result (provenance) made from one
+    "withhold_row_labels": ("pymetrix._capture", "withhold_labels"),  # (texts, data): texts with the data's unit labels as "[withheld]"
 }
 
 __all__ = ["STABLE", "AppInterface", "AppPanel", "ExampleDataset", "MenuLayout", "ReportNote", "Workspace", *_PUBLIC]

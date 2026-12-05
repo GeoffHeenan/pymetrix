@@ -202,3 +202,133 @@ def test_a_plugins_method_runs_by_name_and_a_missing_plugin_says_how_to_install(
             seasonal_method("X13")
     with pytest.raises(NotFoundError):
         seasonal_method("no-such-method")
+
+
+# -- 4. the confidentiality marker ---------------------------------------------------------------------------------------
+
+OUTLETS = [f"Shop_{c}{i}" for c in "ABC" for i in (7, 12)]
+
+
+@pytest.fixture
+def outlets():
+    """Price quotes by outlet and month, some missing: the outlets' names must never reach a result's record."""
+    rng = np.random.default_rng(4)
+    idx = pd.MultiIndex.from_product([OUTLETS, pd.period_range("2024-01", periods=12, freq="M")], names=["outlet", "time"])
+    frame = pd.DataFrame({"price": rng.uniform(1, 2, len(idx)), "cost": rng.uniform(0, 1, len(idx))}, index=idx)
+    frame.iloc[[3, 15, 40], 0] = np.nan
+    return Dataset.from_frame(frame.reset_index(), time="time", entity="outlet")
+
+
+def _leaks(obj):
+    text = repr(obj)
+    return [o for o in OUTLETS if o in text]
+
+
+def test_the_mark_is_off_by_default_and_kept_by_operations_and_files(outlets, tmp_path):
+    from pymetrix.metadata import DatasetMeta
+
+    assert DatasetMeta().confidential is False and not outlets.confidential
+    secret = outlets.mark_confidential()
+    assert secret.confidential and not outlets.confidential and not secret.mark_confidential(False).confidential
+    assert secret.with_series(margin="price - cost").confidential and secret.select(where="price > 1.5").confidential
+    secret.write(str(tmp_path / "q.parquet"))
+    assert Dataset.read(str(tmp_path / "q.parquet")).confidential
+    outlets.write(str(tmp_path / "plain.parquet"))
+    assert not Dataset.read(str(tmp_path / "plain.parquet")).confidential
+
+
+def test_provenance_counts_rows_by_reason_and_names_none(outlets):
+    from pymetrix import Equation
+
+    plain = Equation("price ~ cost").fit(outlets).provenance
+    secret = Equation("price ~ cost").fit(outlets.mark_confidential()).provenance
+    assert not plain.confidential and secret.confidential
+    assert (secret.nobs, secret.dropped, secret.sample) == (plain.nobs, plain.dropped, plain.sample) and secret.dropped == 3
+    assert secret.dropped_rows["by_reason"] == plain.dropped_rows["by_reason"] == {"missing": 3}
+    assert secret.dropped_rows["rows"] == [] and secret.dropped_rows["confidential"] is True
+    assert secret.rows is None and secret.presample == ()
+    assert secret.data_fingerprint == plain.data_fingerprint and secret.data_fingerprint  # the fingerprint is kept
+    assert _leaks(plain) and not _leaks(secret)  # the outlets are in the ordinary record, and not in this one
+    from pymetrix.views import provenance_table
+
+    shown = provenance_table(secret)
+    assert "rows counted, not named" in repr(shown.rows) and not _leaks(shown.rows)
+
+
+def test_from_data_and_from_inputs_for_a_plugins_result(outlets):
+    from pymetrix.metadata import Provenance
+
+    secret = outlets.mark_confidential()
+    used = secret.frame.index[secret.frame["price"].notna().to_numpy()]
+    prov = Provenance.from_data({"index": "elementary"}, secret, ["price"], used, {"formula": "jevons"})
+    assert prov.confidential and prov.dropped == 3 and prov.dropped_rows["by_reason"] == {"missing": 3}
+    assert not _leaks(prov) and prov.data_fingerprint
+    ordinary = Provenance.from_data({"index": "elementary"}, outlets, ["price"], used, {"formula": "jevons"})
+    assert not ordinary.confidential and ordinary.dropped_rows["rows"] and ordinary.rows
+    assert Provenance.from_inputs({"aggregate": "food"}, {"formula": "lowe"}, inputs=[secret]).confidential
+    assert Provenance.from_inputs({"aggregate": "food"}, {"formula": "lowe"}, inputs=secret).confidential
+    assert Provenance.from_inputs({"aggregate": "food"}, {"formula": "lowe"}, confidential=True).confidential
+    assert not Provenance.from_inputs({"aggregate": "food"}, {"formula": "lowe"}, inputs=[outlets]).confidential
+
+
+def test_warnings_and_messages_do_not_name_confidential_rows(outlets):
+    import warnings
+    from dataclasses import replace
+
+    from pymetrix._capture import WITHHELD, records_warnings, with_effective_sample
+    from pymetrix.metadata import Provenance
+
+    secret = outlets.mark_confidential()
+    used = secret.frame.index[secret.frame["price"].notna().to_numpy()]
+    base = Provenance.from_inputs({}, {})
+    noisy = replace(base, warnings=("UserWarning: Shop_A12 has an outlier in 2024-03",),
+                    messages=("Shop_B7 and Shop_B12 imputed",))
+    out = with_effective_sample(noisy, secret, used, variables=["price"])
+    assert out.warnings == (f"UserWarning: {WITHHELD} has an outlier in 2024-03",)  # the period stays: it names no one
+    assert out.messages == (f"{WITHHELD} and {WITHHELD} imputed",)
+    assert with_effective_sample(noisy, outlets, used).warnings == noisy.warnings  # nothing changes for other data
+
+    class Result:
+        def __init__(self, provenance):
+            self.provenance = provenance
+
+    @records_warnings
+    def fit(data):
+        warnings.warn("Shop_C7 left out", UserWarning, stacklevel=1)
+        return Result(Provenance.from_data({}, data, ["price"], used, {}))
+
+    with pytest.warns(UserWarning):
+        assert fit(secret).provenance.warnings == (f"UserWarning: {WITHHELD} left out",)
+    with pytest.warns(UserWarning):
+        assert fit(outlets).provenance.warnings == ("UserWarning: Shop_C7 left out",)
+    from pymetrix.extension import is_confidential, withhold_row_labels  # for a plugin's own messages
+
+    assert is_confidential(secret) and is_confidential(out) and not is_confidential(outlets)
+    assert withhold_row_labels(["Shop_A12 and Shop_A1 imputed"], secret) == (f"{WITHHELD} and Shop_A1 imputed",)
+
+
+def test_the_mark_survives_a_project_and_the_assistant_is_told_no_row(outlets, tmp_path):
+    from pymetrix.commands import FitEquation, Session, load_project, save_project
+    from pymetrix.disclosure import describe_object, describe_session, to_text
+
+    s = Session()
+    s.objects["quotes"] = outlets
+    s.run_code("quotes = quotes.mark_confidential()")
+    s.run(FitEquation("price ~ cost", data="quotes", name="fit"))
+    s.run_code("cheap = quotes.select(where=\"outlet == 'Shop_A7'\")")
+    assert s["quotes"].confidential and s["fit"].provenance.confidential
+    path = save_project(s, tmp_path / "cpi.pymx")
+    s2 = load_project(path)
+    assert s2["quotes"].confidential and s2["fit"].provenance.confidential and not _leaks(s2["fit"].provenance)
+    assert not s2.initial["quotes"].confidential  # marked by a step, which the project replays
+
+    facts = describe_object("quotes", s2["quotes"])
+    assert facts["confidential"] is True and "span" not in facts and not _leaks(to_text(facts))
+    assert describe_object("fit", s2["fit"])["confidential"] is True
+    full = describe_session(s2, "full_context")
+    assert not _leaks(to_text(full))  # not even the code of the step that selected one outlet
+    assert any(step.get("confidential") for step in full["steps"])
+    plain = Session()
+    plain.objects["quotes"] = outlets
+    plain.run_code("cheap = quotes.select(where=\"outlet == 'Shop_A7'\")")
+    assert _leaks(to_text(describe_session(plain, "full_context")))  # ordinary data: the code is sent as before

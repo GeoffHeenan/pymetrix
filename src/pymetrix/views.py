@@ -372,6 +372,7 @@ def provenance_table(prov: Any) -> Table:
     runs = getattr(prov, "rows", None)
     rows = {"sample": sample_text(prov) or None, "observations": prov.nobs, "dropped": prov.dropped,
             "dropped by reason": ", ".join(f"{k} {v}" for k, v in dropped["by_reason"].items()) if dropped else None,
+            "confidential data": "yes: rows counted, not named" if getattr(prov, "confidential", False) is True else None,
             "gaps": f"{len(runs)} runs of periods: " + ", ".join(f"{a} to {b}" for a, b in runs[:6]) + (" ..." if len(runs) > 6 else "")
             if isinstance(runs, list) and len(runs) > 1 else None,
             "presample": ", ".join(getattr(prov, "presample", ()) or ()) or None, "method": prov.method,
