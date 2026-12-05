@@ -327,6 +327,9 @@ class FittedMIDAS:
             from .nowcast_masks import describe_mask
 
             notes.append(f"Masked (left out of the sample): {describe_mask(s.mask)}")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["coef", "std err", "t", "p>|t|"], rows, index=list(p.names), title=f"MIDAS: {s.formula}", notes=notes)
 
     def plot(self) -> Any:

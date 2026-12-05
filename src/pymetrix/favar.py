@@ -242,6 +242,9 @@ class FittedFAVAR:
             notes.append(f"Factors purged of the observed variables with {len(self.slow)} slow-moving series.")
         if self.factor_selection is not None:
             notes += [n for n in self.factor_selection.notes if n.startswith("Chosen")]
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["series", "R^2"], rows, title="Factor-augmented VAR", notes=tuple(notes))
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:

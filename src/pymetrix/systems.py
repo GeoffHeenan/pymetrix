@@ -677,6 +677,9 @@ class FittedSystem:
             notes.append(f"Hansen-Sargan test of the overidentifying restrictions: {s['j']:.3f} (df {s['j_df']:.0f}, p = {s['j_pvalue']:.4f})")
         notes += [f"Log likelihood: {s['loglike']:.3f}", f"Log det residual covariance: {s['log_det_sigma']:.4f}"]
         title = f"System: {', '.join(self.names)}"
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["coef", "std err", "z", "p>|z|"], rows, index=list(p.names), title=title, notes=notes)
 
     def equation_stats(self) -> Table:

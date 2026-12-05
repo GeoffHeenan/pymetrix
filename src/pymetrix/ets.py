@@ -197,6 +197,9 @@ class FittedExponentialSmoothing(BackendResult):
                  f"Log likelihood: {s['loglike']:.4f}", f"Akaike info criterion: {s['aic']:.4f}",
                  f"Schwarz criterion: {s['bic']:.4f}",
                  "Smoothing parameters share each forecast error between the level, trend and seasonal states; initial states are estimated."]
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return replace(table, notes=tuple(notes))
 
     @renamed_arguments(alpha=("coverage", complement))

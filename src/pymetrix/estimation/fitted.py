@@ -126,8 +126,10 @@ class FittedEquation(BackendResult):
         family = type(self.equation.family).__name__
         notes = [f"Method: {method}" + ("" if family == "Gaussian" else f" ({family})")
                  + _covariance_note(self.method, self.stats.get("nobs"), self.stats.get("hac_lags"))]
-        if self.provenance is not None and self.provenance.warnings:
-            notes.append("Warnings: " + "; ".join(self.provenance.warnings))
+        from .._capture import status_notes
+
+        caution, warned = status_notes(self.provenance)  # did not converge (first, as the window says it); warnings
+        notes = [*caution, *notes, *warned]
         if self.provenance is not None:
             sample = f"{self.provenance.sample[0]} to {self.provenance.sample[1]}, " if self.provenance.sample else ""
             notes.append(f"Sample: {sample}{self.provenance.nobs} observations ({self.provenance.dropped} dropped)")
@@ -141,7 +143,7 @@ class FittedEquation(BackendResult):
         notes += list(self.extra.get("notes", []))  # method-specific results, e.g. GMM specification tests
         backend = (self.provenance.method.get("backend") if self.provenance else None)
         if backend:
-            notes[0] += f" [{backend}]"
+            notes[len(caution)] += f" [{backend}]"  # the method note
         shown = ("r2", "r2_within", "r2_between", "r2_overall", "r2_adj", "pseudo_r2", "se_regression", "kappa", "theta_mean",
                  "hansen_j", "hansen_j_pvalue", "loglike", "ll_null", "lr", "aic", "bic", "hq", "durbin_watson")
         from .ml import NOT_WITH_SAMPLING_WEIGHTS
@@ -297,8 +299,14 @@ class FittedEquation(BackendResult):
         drawn ``"normal"`` or ``"bootstrap"`` (the residuals resampled: ``pymetrix.bootstrap``'s residual kind, for the
         shocks only), and with ``coefficients`` the coefficients drawn from their normal approximation once a path (not
         re-estimated: ``bootstrap(...)`` bootstraps the coefficients); the interval is then the draws' quantiles, the same each time for a ``seed`` (0 unless
-        given; ``None`` for fresh draws).
+        given; ``None`` for fresh draws). The forecast is then still the deterministic path, every future shock zero:
+        with a transformed left-hand side such as ``log(y)`` that is about the median of the level, not its mean,
+        which the ``mean`` column gives (the draws' mean); ``meta.extra`` records which.
         ``uncertainty`` chooses: ``"auto"`` (analytic where it can be), ``"analytic"`` or ``"simulation"``.
+
+        With ARMA errors or GARCH variance the intervals are analytic and reflect the shocks only (the forecast's
+        ``meta.extra["uncertainty"]`` says so): ``coefficients`` does not apply, and ``uncertainty="simulation"``,
+        ``draws``, ``seed`` and ``errors="bootstrap"`` are refused rather than ignored.
 
         ``C()`` and ``fe()`` terms use the levels the fit saw: an unseen ``C()`` level is an error, an unseen fixed
         effect's level gives a missing forecast (``unseen="nan"``) or an error (``unseen="raise"``); the fixed
@@ -309,8 +317,9 @@ class FittedEquation(BackendResult):
         from .families import Gaussian
 
         if self.equation.has_error_model:
-            from .timeseries import forecast
+            from .timeseries import forecast, refuse_simulation_options
 
+            refuse_simulation_options(uncertainty=uncertainty, draws=draws, seed=seed, errors=errors)
             return forecast(self, data, span, dynamic, alpha)
         if not isinstance(self.equation.family, Gaussian):
             raise SpecificationError("use predict() for Logit, Probit and Poisson equations")
@@ -322,9 +331,13 @@ class FittedEquation(BackendResult):
         if dynamic:
             from .forecast_paths import dynamic_forecast
 
-            frame = dynamic_forecast(self, data, span, alpha, z, uncertainty, draws, seed, errors, coefficients, unseen)
+            frame, about = dynamic_forecast(self, data, span, alpha, z, uncertainty, draws, seed, errors, coefficients, unseen)
             frame["actual"] = data[self.equation.require_dependent()].reindex(frame.index)
-            return Dataset(frame, data.axes)
+            from .._lineage import intervals
+            from ..metadata import DatasetMeta
+
+            return Dataset(frame, data.axes, meta=DatasetMeta(description=about.get("point_note", ""),
+                                                              extra={**intervals(alpha, about.pop("uncertainty")), **about}))
         rhs = self._rhs()
         values = self.params.as_dict()
         point = self._point(data, values, mask, unseen)[mask]
@@ -342,7 +355,12 @@ class FittedEquation(BackendResult):
         se = pd.Series(np.sqrt(shock + np.einsum("ij,jk,ik->i", G, cov, G)), index=point.index)
         frame = pd.DataFrame({"forecast": point, "se": se, "lower": point - z * se, "upper": point + z * se})
         frame["actual"] = self._over(data, evaluate(self.equation.lhs, data.lagged)).reindex(frame.index)
-        return Dataset(frame, data.axes)
+        from .._lineage import SHOCKS_AND_PARAMETERS, SHOCKS_ONLY, intervals
+        from ..metadata import DatasetMeta
+
+        uses_cov = coefficients and self.params.cov is not None
+        about = {**intervals(alpha, SHOCKS_AND_PARAMETERS if uses_cov else SHOCKS_ONLY), "point": "mean", "intervals": "analytic"}
+        return Dataset(frame, data.axes, meta=DatasetMeta(extra=about))
 
     @api()
     def bootstrap(self, kind: Any = "pairs", draws: int = 999, seed: int | None = 0, alpha: float = 0.05) -> Any:

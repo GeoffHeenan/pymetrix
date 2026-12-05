@@ -138,7 +138,9 @@ def _(obj: Dataset) -> list[Section]:
     intervals = intervals_text(obj)  # a forecast's: "80% prediction intervals · shock uncertainty only", above table and graph
     status = dataset_status(obj) if intervals is None else f"{intervals} · {dataset_status(obj)}"
     plot = (lambda: obj.plot(layout="each")) if not _forecast(obj) else (lambda: obj.plot(subtitle=intervals) if intervals else obj.plot())
-    return [("Data", _frame_table(obj.in_sample(), status)), *_figure(plot),
+    about = dict(getattr(obj.meta, "extra", None) or {}) if _forecast(obj) else {}  # the point is the median; the bands approximate
+    notes = [about[k] for k in ("point_note", "interval_note") if isinstance(about.get(k), str)]
+    return [("Data", _frame_table(obj.in_sample(), status, notes)), *_figure(plot),
             ("Variables", _frame_table(meta, "Data dictionary: metadata, sample and gaps of each series"))]
 
 

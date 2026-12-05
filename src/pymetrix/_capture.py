@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 __all__ = ["capture", "data_fingerprint", "effective_sample", "fingerprint", "input_provenance", "provenance_for", "records_warnings",
-           "with_effective_sample"]
+           "status_notes", "with_effective_sample", "with_status"]
 
 NO_DATA = "none (no data)"  # a provenance's sample_source when the result was made without a dataset (input_provenance)
 _ABOUT_LIBRARIES = (DeprecationWarning, PendingDeprecationWarning, FutureWarning)
@@ -309,3 +309,22 @@ def _sample_fields(data: Any, span: Any) -> dict[str, Any]:
         return {}
     source, rule = data.sample_record(span)
     return {"sample_source": source, "sample_definition": rule}
+
+
+def status_notes(provenance: Any) -> tuple[list[str], list[str]]:
+    """How a fit ended, for its printed summary: ``metadata.NOT_CONVERGED`` when its provenance says the optimiser
+    did not converge (the first note, as the result window and reports put it), and the warnings raised while making
+    it ("Warnings: ..."), so ``summary()`` says what the window and a report say."""
+    from .metadata import NOT_CONVERGED
+
+    if provenance is None:
+        return [], []
+    caution = [NOT_CONVERGED] if getattr(provenance, "converged", None) is False else []
+    warned = tuple(getattr(provenance, "warnings", ()) or ())
+    return caution, (["Warnings: " + "; ".join(warned)] if warned else [])
+
+
+def with_status(notes: Any, provenance: Any) -> list[str]:
+    """A summary's ``notes`` with the fit's status (``status_notes``): the caution first, the warnings last."""
+    caution, warned = status_notes(provenance)
+    return [*caution, *notes, *warned]

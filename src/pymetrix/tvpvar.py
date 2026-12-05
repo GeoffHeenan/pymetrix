@@ -334,13 +334,16 @@ class FittedTVPVAR:
         for i, v in enumerate(self.variables):
             med = np.median(vol[:, :, i], axis=0)
             rows.append([float(med[0]), float(med.min()), float(med.max()), float(med[-1])])
+        from ._capture import with_status
+
+        notes = (f"Posterior medians of each shock's standard deviation over {self.index[0]} to {self.index[-1]}; "
+                 f"{len(self.beta)} kept Gibbs draws after {self.settings.get('burn', 0)}; priors from {self.training} "
+                 f"training periods (kq {self.settings.get('kq')}, ks {self.settings.get('ks')}, kw {self.settings.get('kw')}).",
+                 "Responses at a date: irf(period); over time: irf_over_time(response, shock), irf_surface(); "
+                 "paths: volatilities(), coefficient_paths().")
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["first", "lowest", "highest", "last"], rows, index=list(self.variables), index_name="shock s.d.",
-                     title=f"TVP-VAR with stochastic volatility: {', '.join(self.variables)}",
-                     notes=(f"Posterior medians of each shock's standard deviation over {self.index[0]} to {self.index[-1]}; "
-                            f"{len(self.beta)} kept Gibbs draws after {self.settings.get('burn', 0)}; priors from {self.training} "
-                            f"training periods (kq {self.settings.get('kq')}, ks {self.settings.get('ks')}, kw {self.settings.get('kw')}).",
-                            "Responses at a date: irf(period); over time: irf_over_time(response, shock), irf_surface(); "
-                            "paths: volatilities(), coefficient_paths()."))
+                     title=f"TVP-VAR with stochastic volatility: {', '.join(self.variables)}", notes=notes)
 
     def plot(self) -> Figure:
         from .figures import Band, Figure, Line, Panel

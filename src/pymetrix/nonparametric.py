@@ -536,6 +536,9 @@ class SemiparametricGARCH:
                  f"(bandwidth {self.density.bandwidth:.4g}; interpolated on a fine grid), {self.rounds} round(s) from Gaussian QML; "
                  + (f"standard errors from {self.draws} bootstrap draws (resampled standardised shocks). " if self.draws else
                     "no standard errors: give draws= for a bootstrap. ") + "QML standard errors are robust (sandwich).",)
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "QML", "QML std err"], rows, index=list(self.names), index_name="parameter",
                      title=f"Semiparametric GARCH: {self.variable}", notes=notes)
 

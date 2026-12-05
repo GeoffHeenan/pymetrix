@@ -87,6 +87,9 @@ class FittedBayesEquation(FittedEquation):
         if disagree:
             notes.append(f"R-hat above 1.1 for {', '.join(disagree)}: the chains disagree; draw more, or check the priors")
         post["ESS"] = pd.Series([int(v) if np.isfinite(v) else v for v in post["ESS"]], index=post.index, dtype=object)
+        from .._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table.from_frame(post, title=f"Bayesian estimation: {self.equation}", notes=notes)
 
 

@@ -1104,7 +1104,7 @@ Every function or class of statsmodels, SciPy, linearmodels, arch and scikit-lea
 | `scipy.io.loadmat` | DynareModel (mode_file); and 1 internal helper |
 | `scipy.optimize.brentq` | and 2 internal helpers |
 | `scipy.optimize.least_squares` | MIDAS (_fit); arfima; bilinear; minimum_distance; and 5 internal helpers |
-| `scipy.optimize.linprog` | and 1 internal helper |
+| `scipy.optimize.linprog` | and 2 internal helpers |
 | `scipy.optimize.minimize` | FactorModel.fit; SmoothTransitionAR.fit; StateSpace.fit; StochasticFrontier (estimation methods) (estimate); TransferFunction.fit; diffusion; duration_model; garch_in_mean; mixed_logit; osr; pooled_mean_group; varma; and 26 internal helpers |
 | `scipy.optimize.minimize_scalar` | TemporalDisaggregation (_regression); local_whittle; spatial_regression; and 2 internal helpers |
 | `scipy.optimize.newton` | FittedLearner (_dynamic) |

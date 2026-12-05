@@ -843,6 +843,9 @@ class FittedVAR:
             held = int((~e.free).sum())
             notes.append(f"{held} coefficient{'s' * (held != 1)} restricted to zero; feasible GLS"
                          + (" iterated to maximum likelihood" if self.restriction is not None and self.restriction.iterate else ""))
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(columns, rows, index=self.regressors, title=f"VAR({self.lags}): {', '.join(self.variables)}", notes=notes)
 
     def __repr__(self) -> str:

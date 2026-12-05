@@ -3490,7 +3490,9 @@ def forecast_figure(forecast: Dataset, data: Dataset | None = None, history: int
     if last is not None and isinstance(frame.index, pd.PeriodIndex):  # after the history: where the forecast starts
         start, footnote = _forecast_start(frame.index[0], last)
         panels = [replace(p, layers=(*p.layers, start)) for p in panels]
-    return Figure(tuple(panels), columns=2 if len(panels) > 3 else 1, footnote=footnote)
+    about = getattr(forecast.meta, "extra", None) or {}  # what the line and band are, where that needs saying
+    notes = [str(about[k]) for k in ("point_note", "interval_note") if isinstance(about.get(k), str)]
+    return Figure(tuple(panels), columns=2 if len(panels) > 3 else 1, footnote=_notes(footnote, *notes))
 
 
 def responses_figure(irf: Any, responses: Sequence[str] | None = None, shocks: Sequence[str] | None = None) -> Figure:

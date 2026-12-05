@@ -2856,6 +2856,8 @@ class Forecast(Command):
     results: ClassVar[tuple[tuple[str, str], ...]] = (
         ("forecast, se, lower, upper", ("a single equation's forecast, its standard error and the interval at the "
                                         "coverage chosen (a simulated dynamic forecast's: the draws' quantiles)")),
+        ("mean", ("a simulated dynamic forecast's: the draws' mean, where its forecast is the path with every future "
+                  "shock zero (for log(y), about the median of y)")),
         ("actual", ("the data, where they exist: compare to judge the forecast; a static forecast in the sample is a "
                     "fit check")),
         ("{var}, {var}_se, {var}_lower, {var}_upper", ("VAR and VECM forecasts: these columns for each variable, always "
@@ -2888,12 +2890,15 @@ class Forecast(Command):
     @classmethod
     def inactive_fields(cls, values: dict[str, Any], session: Session) -> set[str]:
         """The Advanced settings the chosen model's forecast does not take (a VAR's: Coefficients, Uncertainty, Errors,
-        Draws and Seed; a Bayesian VAR's: the three single-equation ones), hidden while it is chosen."""
+        Draws and Seed; a Bayesian VAR's: the three single-equation ones; an equation with ARMA errors or GARCH
+        variance, whose intervals are analytic and for the shocks only: all five), hidden while it is chosen."""
         import inspect
 
         fit = session.objects.get(values.get("fit") or "")
         if fit is None or not hasattr(fit, "forecast"):
             return set()
+        if _error_model(fit):
+            return set(cls._MODEL_OPTIONS)
         taken = inspect.signature(fit.forecast).parameters
         return {k for k in cls._MODEL_OPTIONS if k not in taken}
 
@@ -2916,6 +2921,10 @@ class Forecast(Command):
             taken = inspect.signature(fit.forecast).parameters
             problems += [f"{type(fit).__name__} forecasts take no {k} (only single equations' do)"
                          for k in ("uncertainty", "errors", "coefficients") if k in self._options() and k not in taken]
+            if _error_model(fit):  # analytic intervals for the shocks only: a simulation setting would be refused
+                problems += [f"an equation with ARMA errors or GARCH variance takes no {k}: its forecast intervals are "
+                             "analytic, for the shocks only" for k in ("draws", "seed", "uncertainty", "errors")
+                             if k in self._options() and not (k == "uncertainty" and self.uncertainty == "analytic")]
         return problems
 
     def to_call(self, session: Session) -> Any:
@@ -3160,6 +3169,11 @@ def _merge(old: Any, new: Any, where: str) -> Any:
             raise SpecificationError(f"{where}: the lower bound is above the upper one")
         return {"lower": merged["lower"], "upper": merged["upper"]}
     raise SpecificationError(f"{where} has two conditions that do not make one range")
+
+
+def _error_model(fit: Any) -> bool:
+    """Whether ``fit`` is an equation with ARMA errors or GARCH variance (its forecasts are not simulated)."""
+    return bool(getattr(getattr(fit, "equation", None), "has_error_model", False)) and type(fit).__name__ == "FittedEquation"
 
 
 def _simulation(cmd: Any) -> dict[str, Any]:

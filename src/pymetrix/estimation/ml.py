@@ -46,7 +46,9 @@ class ML:
     white (sandwich) standard errors are right. The statistics give the log likelihood, McFadden's pseudo
     R-squared (one minus its ratio to the intercept-only model's) and the LR test that every slope is zero.
     Estimates that grow without bound or a singular information matrix usually mean perfect prediction
-    (separation) by a regressor. Fixed effects are not supported, since in short panels they bias the other
+    (separation) by a regressor: a Logit, Probit or CLogLog fit whose outcome a linear index separates completely or
+    quasi-completely (formula or explicit form) is refused, as is an explicit-form fit that predicts every
+    observation exactly; one that predicts only some exactly is marked as not converged, with a warning. Fixed effects are not supported, since in short panels they bias the other
     coefficients (the incidental-parameters problem). ARMA errors and GARCH variance have their own optimiser, so
     the optimiser settings below do not apply to them, and their standard errors are classic or white. An
     explicit-form equation (``y ~ a + b*exp(c*x)`` as the index) is fitted by quasi-Newton from ``start``; the
@@ -145,7 +147,12 @@ class ML:
         _check_outcome(family, y)
         w = d.w if d.w is not None else np.ones(len(y))
         frequency = d.w if d.w is not None and self.weight_kind == "frequency" else None
-        beta, ll, iterations = _newton(family, y, X, w, self.max_iter, self.tol, bhhh=self.optimizer == "bhhh", frequency=frequency)
+        try:
+            beta, ll, iterations = _newton(family, y, X, w, self.max_iter, self.tol, bhhh=self.optimizer == "bhhh",
+                                           frequency=frequency)
+        except (SpecificationError, RuntimeError):
+            _refuse_separation(family, y, X, w, list(d.names))  # say so when the outcome is perfectly predicted
+            raise
         eta = X @ beta
         s, h = _score_hessian(family, y, eta)
         H = (X * (w * h)[:, None]).T @ X
@@ -217,6 +224,11 @@ def _ml_explicit(m: ML, eq: Equation, data: Dataset, span: Any, where: Any, weig
     theta0 = _start(eq, m.start)
     if not np.isfinite(negloglike(theta0)) or negloglike(theta0) >= 1e300:
         raise SpecificationError("the likelihood cannot be evaluated at the starting values; set start={...} or Param(start=...)")
+    # a right-hand side linear in its parameters is a linear index on the design d eta / d theta: perfect
+    # prediction there means the likelihood has no finite maximum, whatever the optimiser reports
+    probe = theta0 + np.linspace(0.37, 1.13, len(names))
+    if all(not np.any(column(second[i][j], t)) for t in (theta0, probe) for i in range(len(names)) for j in range(len(names))):
+        _refuse_separation(family, y, np.column_stack([column(g, theta0) for g in grads]), w, names)
     bounds = [p.bounds for p in eq.param_specs]
     bounded = any(np.isfinite(b).any() for b in bounds)
     result = minimize(negloglike, theta0, jac=negscore, method="L-BFGS-B" if bounded else "BFGS",
@@ -240,6 +252,17 @@ def _ml_explicit(m: ML, eq: Equation, data: Dataset, span: Any, where: Any, weig
              "aic": criteria.aic(ll, k), "bic": criteria.bic(ll, k, n), "hq": criteria.hq(ll, k, n), "iterations": float(result.nit)}
     weighted_criteria(stats, m, d.w)
     gradient = float(np.max(np.abs(negscore(theta)))) / max(1.0, abs(ll))
+    converged = bool(result.success or gradient < 1e-6)
+    saturated = _saturated(family, y, mu, w)
+    if saturated and saturated == int(np.sum(w > 0)):
+        raise SpecificationError(_separation_message(family, "complete", names))
+    if saturated:  # some probabilities at 0 or 1: the likelihood still rises as parameters run off, not a finite maximum
+        import warnings
+
+        warnings.warn(f"{saturated} of {len(y)} observations are perfectly predicted (fitted probabilities of 0 or 1): "
+                      "the likelihood has no finite maximum in some direction (quasi-separation), so the estimates "
+                      "did not converge to one and their standard errors are not valid", RuntimeWarning, stacklevel=3)
+        converged = False
     return FittedEquation(
         equation=eq,
         params=point(names, theta, cov),
@@ -250,8 +273,66 @@ def _ml_explicit(m: ML, eq: Equation, data: Dataset, span: Any, where: Any, weig
         provenance=provenance(eq, m, data, d.index, d.dropped),
         design=pd.DataFrame(G, index=d.index, columns=names),
         weights=weights,
-        extra={"converged": bool(result.success or gradient < 1e-6)},
+        extra={"converged": converged},
     )
+
+
+BINARY = (Logit, Probit, CLogLog)
+
+
+def _separation_message(family: Any, kind: str, names: list[str]) -> str:
+    if kind == "complete":
+        what = "complete separation: every 0 and every 1 can be fitted exactly"
+    else:
+        what = "quasi-complete separation: every 0 and every 1 but those tied at the boundary can be fitted exactly"
+    return (f"the outcome is perfectly predicted ({what}). The {type(family).__name__} likelihood keeps rising as the "
+            f"coefficients ({', '.join(names)}) grow, so there is no finite maximum and no valid estimates or standard "
+            "errors. Drop or combine the terms that separate the outcome, or use more data")
+
+
+def separation(family: Any, y: np.ndarray, X: np.ndarray, w: np.ndarray | None = None) -> str | None:
+    """Whether a binary outcome is perfectly predicted by a linear index on ``X``: ``"complete"`` (some b with
+    (2y - 1) x'b > 0 for every row), ``"quasi"`` (some b with (2y - 1) x'b >= 0 for every row, > 0 for some, as
+    Albert and Anderson 1984), or None. A linear programme on the rows with positive weight; X of full column rank."""
+    from scipy.optimize import linprog
+
+    if not isinstance(family, BINARY):
+        return None
+    keep = np.ones(len(y), bool) if w is None else np.asarray(w) > 0
+    X = np.asarray(X, float)[keep]
+    if not len(X) or not np.all(np.isfinite(X)):
+        return None
+    scale = np.max(np.abs(X), axis=0)
+    scale[scale == 0] = 1.0
+    A = (2 * y[keep] - 1)[:, None] * (X / scale)  # rescaled columns: the tolerance does not depend on units
+    n, k = A.shape
+    if np.linalg.matrix_rank(A) < k:
+        return None
+    tol = 1e-7
+    # complete: max t subject to A b >= t, |b| <= 1, t <= 1
+    res = linprog(np.r_[np.zeros(k), -1.0], A_ub=np.column_stack([-A, np.ones(n)]), b_ub=np.zeros(n),
+                  bounds=[(-1, 1)] * k + [(None, 1)], method="highs")
+    if res.status == 0 and -res.fun > tol:
+        return "complete"
+    # quasi: max sum(A b) subject to A b >= 0, |b| <= 1
+    res = linprog(-A.sum(axis=0), A_ub=-A, b_ub=np.zeros(n), bounds=[(-1, 1)] * k, method="highs")
+    if res.status == 0 and -res.fun > tol * n:
+        return "quasi"
+    return None
+
+
+def _refuse_separation(family: Any, y: np.ndarray, X: np.ndarray, w: np.ndarray | None, names: list[str]) -> None:
+    kind = separation(family, y, X, w)
+    if kind is not None:
+        raise SpecificationError(_separation_message(family, kind, names))
+
+
+def _saturated(family: Any, y: np.ndarray, mu: np.ndarray, w: np.ndarray) -> int:
+    """How many observations (with positive weight) a binary model predicts perfectly: fitted probability within
+    1e-8 of the outcome, a likelihood contribution of essentially zero."""
+    if not isinstance(family, BINARY):
+        return 0
+    return int(np.sum((np.abs(y - mu) < 1e-8) & (w > 0)))
 
 
 def _check_outcome(family: Any, y: np.ndarray) -> None:

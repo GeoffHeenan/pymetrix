@@ -809,6 +809,60 @@
   cleared what could be redone (no Redo left; one expected). Redo is now cleared only once a new step is recorded: a
   dialog step that is cancelled or fails changes nothing and leaves Redo as it was; a failed step stays in the
   History and the redone step follows it. Typed code still starts afresh. From the operation-recovery QA sweep.
+- **A simulated dynamic forecast says its point is the zero-shock path, and gives the mean beside it.** A dynamic
+  forecast of `log(y) ~ 1` (simulated, as for any transformed left-hand side) showed 1.514438536 as `forecast`, the
+  deterministic path with every future shock zero: under the fitted lognormal that is the median of y, while its
+  mean is 1.970018583, and nothing said which. The point forecast is unchanged; the forecast now has a `mean`
+  column, the simulated paths' mean (1.97 on that fixture, within simulation error), and says what the point is in
+  its description, its Data table's notes and its chart's footnote. `meta.extra` records the point
+  (`"deterministic (zero-shock) path"`, or `"mean"` for analytic forecasts), the interval method (`"simulation
+  quantiles"` with `draws`, `seed` and `errors`, or `"analytic"`), the coverage and what the intervals reflect;
+  so an equation forecast's table title gives its coverage ("95% prediction intervals · shock and parameter
+  uncertainty"), as VAR forecasts' do. From the fit-reliability QA sweep.
+- **An ARMA-error or GARCH forecast refuses simulation settings instead of ignoring them.** `fit.forecast(...,
+  coefficients=True, uncertainty="simulation", draws=500)` on an equation with ARMA errors ran and returned the
+  analytic shock-only standard errors (0.982714 at horizon 1 to 1.183450 at horizon 6, the same as with
+  `coefficients=False`): the options were dropped. Such a forecast's intervals are analytic and reflect the shocks
+  only, so `uncertainty="simulation"`, `draws`, `seed` and `errors="bootstrap"` are now refused, naming them ("unsupported
+  for an equation with ARMA errors or GARCH variance: ..."), and the metadata records the method (`intervals:
+  "analytic"`, `uncertainty: "shock uncertainty only"`). `coefficients` is documented as not applying (its default
+  is True for every equation). The Forecast dialog hides Draws, Seed, Uncertainty, Errors and Coefficients while
+  such a fit is chosen and says why if one is set. From the fit-reliability QA sweep.
+- **Multi-step GARCH forecast bands say they are an approximation.** A dynamic forecast of an equation with GARCH
+  variance sets its bands at the one-step error quantiles times the forecast standard error. One step ahead that is
+  exact; beyond, the forecast error is a mixture over the future variances, with fatter tails, and the metadata said
+  only "shock uncertainty". On the QA sweep's high-ARCH fixture the nominal 80% bands covered 79.96%, 82.28%,
+  83.63%, 84.84%, 85.80% and 86.65% of a 100,000-path simulation of the fitted model at horizons 1 to 6. The
+  numbers are unchanged; such a forecast now says so in its description, in `meta.extra` (`intervals: "analytic,
+  approximate beyond one step"` and an `interval_note`), in the notes of its Data table (window and reports) and
+  in its chart's footnote. ARMA-error and GARCH forecasts also record their coverage, what the intervals reflect
+  and how they were made in `meta.extra`, and their table's title gives the coverage ("95% prediction intervals ·
+  shock uncertainty only"), as VAR forecasts' do. GARCH-family fits estimated with the arch backend (EGARCH,
+  TARCH, `backend="arch"`) say the same. Static and one-step forecasts are not labelled approximate. From the
+  fit-reliability QA sweep.
+- **An explicit-form logit or probit with perfectly predicted outcomes is refused.** `Equation("y ~ a + b*x",
+  params=["a", "b"], family=Logit())` on completely separated data (every 1 at x > 0) reported a converged fit with
+  slope 249.152396 (24.478870 with x in tenths), a log likelihood of -6.74e-11 and standard errors near 2e5, with
+  no warning: the quasi-Newton optimiser stopped where the gradient was small, though the likelihood keeps rising
+  towards 0 as the slope grows and there is no finite maximum. The formula path refused the same data ("the
+  information matrix is singular"). Where the explicit index is linear in its parameters, ML now checks the design
+  for complete and quasi-complete separation (a linear programme, before optimising) and refuses with the same
+  message as the formula path, which now names separation instead of a singular matrix or nonconvergence ("the
+  outcome is perfectly predicted (complete separation: every 0 and every 1 can be fitted exactly) ..."). For a
+  nonlinear index, a fit whose fitted probabilities are all 0 or 1 is refused, and one where some are is marked
+  not converged in `extra["converged"]`, the provenance and the summary, with a warning naming quasi-separation.
+  Logit, probit and complementary log-log; estimates on data without separation are unchanged. From the
+  fit-reliability QA sweep.
+- **A printed summary says when a fit did not converge.** A Markov-switching fit whose optimiser stopped early
+  (`backend_options={"fit.maxiter": 1}`: log likelihood -282.5907051221, statsmodels' `converged` false) showed the
+  caution and statsmodels' ConvergenceWarning in its result window and Markdown report, but `fit.summary()` had
+  neither. The summary now starts with "Optimizer did not converge. Treat estimates and inference as provisional."
+  when the provenance says so and lists the warnings captured while fitting, for Markov switching and the other fitted
+  models whose summaries left them out (SARIMA, Theta, STL, exponential smoothing, ARFIMA, VARMA, Markov-switching
+  VAR, transfer functions, MIDAS, Cox, GMM, minimum distance, systems, threshold VAR, semiparametric GARCH, VAR,
+  VECM, Bayesian VARs with and without stochastic volatility, TVP-VAR, ARDL, panel VAR, FAVAR, spatial and count
+  series models, Bayesian equations, SVAR by heteroskedasticity); an equation's summary, which listed the warnings
+  already, adds the caution. The window and reports show the caution once. From the fit-reliability QA sweep.
 - **An infinite weight is refused.** OLS, NLS, IV2SLS, LIML, IVGMM, logit, Poisson and the other estimators that
   take `weights=` treated a weight of +inf or -inf as a missing value: the row was dropped silently and the fit went
   ahead (159 of the 160 rows on the QA fixture, with w = inf at 1995Q3). Such a weight is now refused before the

@@ -81,6 +81,9 @@ class SeriesModel:
         rows = [[float(v), float(s), float(t), float(2 * sps.norm.sf(abs(t)))] for v, s, t in zip(self.values, self.se, z)]
         notes = (f"Observations: {self.nobs}", f"Log likelihood: {self.loglike:.4f}", f"Akaike info criterion: {self.aic:.4f}",
                  *self.notes)
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "z", "p-value"], rows, index=list(self.names), index_name="parameter",
                      title=f"{self.model}: {self.variable}", notes=notes)
 

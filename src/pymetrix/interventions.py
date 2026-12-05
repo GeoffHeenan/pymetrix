@@ -457,6 +457,9 @@ class FittedTransferFunction(BackendResult):
                  f"Log likelihood: {s['loglike']:.4f}", f"Akaike info criterion: {s['aic']:.4f}", f"Schwarz criterion: {s['bic']:.4f}",
                  "Exact maximum likelihood (Kalman filter); the decays by the profile likelihood, standard errors from the "
                  "numerical Hessian of the full likelihood.")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "z", "p-value"], rows, index=list(p.names), index_name="parameter",
                      title=f"{self.spec.describe()} for {self.dependent}", notes=notes)
 

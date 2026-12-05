@@ -570,6 +570,9 @@ class FittedVECM(BackendResult):
                   f"Deterministic terms: case {CASES[self.spec.deterministic]} ({self.spec.deterministic})",
                   f"Log likelihood: {float(np.real(r.llf)):.3f}"]
         notes.append("beta: cointegrating vectors, normalised (first rank rows fixed); alpha: adjustment speeds. Short-run terms: short_run().")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["block", "relation", "coef", "std err"], rows, index=index, title=f"VECM: {', '.join(self.variables)}", notes=notes)
 
     @property

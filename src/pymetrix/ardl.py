@@ -226,6 +226,9 @@ class FittedARDL(BackendResult):
                  f"R-squared: {s['r2']:.4f}", f"S.E. of regression: {s['se_regression']:.4f}",
                  f"Akaike info criterion: {s['aic']:.3f}", f"Schwarz criterion: {s['bic']:.3f}",
                  "Long-run multipliers: long_run(); level relationship: bounds_test(); error-correction form: ecm()"]
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(list(self.inference.columns), self.inference.to_numpy().tolist(), index=list(self.inference.index),
                      title=f"ARDL: {self.dependent}", notes=notes)
 

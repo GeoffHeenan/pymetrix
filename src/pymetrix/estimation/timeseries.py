@@ -787,6 +787,19 @@ def _forecast_through_model(fit: FittedEquation, data: Dataset, span: tuple[Any,
 # forecasting
 
 
+def refuse_simulation_options(uncertainty: str = "auto", draws: Any = None, seed: Any = 0, errors: str = "normal") -> None:
+    """An ARMA-error or GARCH forecast's intervals are analytic, for the shocks only: the options of a simulated
+    forecast are refused, not ignored."""
+    given = [name for name, value, default in (("uncertainty='simulation'", uncertainty, "auto"), ("draws", draws, None),
+                                               ("seed", seed, 0), ("errors='bootstrap'", errors, "normal"))
+             if value != default and not (name.startswith("uncertainty") and value == "analytic")]
+    if given:
+        raise SpecificationError(
+            f"unsupported for an equation with ARMA errors or GARCH variance: {', '.join(given)}. Its forecast "
+            "intervals are analytic and reflect shock uncertainty only, not coefficient uncertainty, and are not "
+            "simulated: leave these options out")
+
+
 def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic: bool, alpha: float) -> Dataset:
     """Forecasts of the left-hand side for an equation with ARMA errors or GARCH variance.
 
@@ -819,7 +832,7 @@ def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic:
     if own_lags is None:
         frame = _forecast_through_model(fit, data, span, periods)
         note = " Other regressors depend on the dependent variable than lags of the left-hand side: no standard errors."
-        return _forecast_dataset(frame[np.asarray(periods >= start)], data, eq, dynamic, note)
+        return _forecast_dataset(frame[np.asarray(periods >= start)], data, eq, dynamic, alpha, note, intervals="none")
     # evaluated with the data's earlier periods, so lags at the first estimation period are known
     lo = min(data.frame.index[0], first)
     ds = Dataset(data.frame.reindex(pd.period_range(lo, end, freq=freq, name=data.time_axis.name)), data.axes, data.variables)
@@ -913,7 +926,9 @@ def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic:
     )
     if eq.variance is not None:
         frame.insert(2, "variance", var)
-    return _forecast_dataset(frame[in_span], data, eq, dynamic)
+    # beyond one step ahead a GARCH forecast error is a mixture over the future variances: the bands approximate
+    multi_step = eq.variance is not None and dynamic and int(in_span.sum()) > 1
+    return _forecast_dataset(frame[in_span], data, eq, dynamic, alpha, approximate=multi_step)
 
 
 def _error_quantiles(spec: GARCH, values: dict[str, float], alpha: float) -> tuple[float, float]:
@@ -924,13 +939,30 @@ def _error_quantiles(spec: GARCH, values: dict[str, float], alpha: float) -> tup
     return float(lo), float(hi)
 
 
-def _forecast_dataset(frame: pd.DataFrame, data: Dataset, eq: Any, dynamic: bool, note: str = "") -> Dataset:
+GARCH_BANDS_NOTE = ("Beyond one step ahead the GARCH bands are an approximation: the one-step error quantiles times the "
+                    "forecast standard error, whereas the multi-step forecast error is a mixture over the future variances, "
+                    "with fatter tails, so the bands' coverage under the fitted model differs from the nominal level.")
+
+
+def _forecast_dataset(frame: pd.DataFrame, data: Dataset, eq: Any, dynamic: bool, alpha: float, note: str = "", *,
+                      intervals: str = "analytic", approximate: bool = False) -> Dataset:
+    """The forecast with what its intervals are in its metadata: ``meta.extra`` records the point (the forecast
+    mean), the interval method (``"analytic"``; ``"analytic, approximate beyond one step"`` for multi-step GARCH
+    bands, with ``interval_note`` saying why; ``"none"``), their coverage and the uncertainty they reflect (the
+    shocks only)."""
+    from .._lineage import SHOCKS_ONLY
+    from .._lineage import intervals as coverage_of
     from ..data import Dataset
     from ..metadata import DatasetMeta
 
     kind = "Dynamic" if dynamic else "Static (one-step-ahead)"
+    extra: dict[str, Any] = {**coverage_of(alpha, SHOCKS_ONLY), "point": "mean",
+                             "intervals": "analytic, approximate beyond one step" if approximate else intervals}
+    if approximate:
+        extra["interval_note"] = GARCH_BANDS_NOTE
     meta = DatasetMeta(title=f"{kind} forecast: {eq.text}",
-                       description="Intervals reflect shock uncertainty only, not parameter uncertainty." + note)
+                       description="Intervals reflect shock uncertainty only, not parameter uncertainty." + note
+                       + (" " + GARCH_BANDS_NOTE if approximate else ""), extra=extra)
     return Dataset(frame, data.axes, meta=meta)
 
 
