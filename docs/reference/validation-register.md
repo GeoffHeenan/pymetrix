@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-351 checks of 224 estimators and functions; 12 public estimators have no outside reference yet (rows with reference "none").
+351 checks of 224 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -50,6 +50,7 @@ Each row is one test that checks an estimator or function against something outs
 | `ChristianoFitzgerald` | statsmodels hpfilter, bkfilter, cffilter | trends and cycles | default | `tests/test_filters.py::test_match_statsmodels` |  |
 | `Classical` | statsmodels STL, seasonal_decompose | components under every setting | 1e-12 | `tests/test_seasonal.py::test_every_stl_and_classical_setting_reaches_statsmodels` |  |
 | `classification_table` | hand calculation; statsmodels proportion_confint (wilson) | rates, Wilson intervals, noise-to-signal, odds ratio and usefulness | 1e-12 | `tests/test_signals.py::test_classification_table_by_hand` |  |
+| `clear_usage` | none | forgets the local usage counts, not an estimator: nothing to compare |  |  |  |
 | `clogit_effects` | closed-form effects and finite differences | marginal effects and elasticities | 1e-10 | `tests/test_clogit_effects.py::test_effects_at_the_means_by_the_formulas_and_finite_differences` |  |
 | `CLogLog` | statsmodels GLM (binomial, cloglog link) | coefficients, standard errors, log likelihood | 1e-8 | `tests/test_cloglog.py::test_binary_matches_statsmodels_glm` |  |
 | `Cluster` | statsmodels OLS (two-way cluster) | coefficients and two-way clustered standard errors | 1e-8 | `tests/test_crosschecks.py::test_two_way_cluster_covariance` |  |
@@ -68,6 +69,7 @@ Each row is one test that checks an estimator or function against something outs
 | `contributions_to_growth` | hand calculation from the IMF QNA Manual 2017, Example 8.9 (p. 197): equation (31) applied to its printed chain volumes and annual chain deflators | contributions to the change on a year before, 2013Q1 and 2012Q3 | 0.01 (the example's figures are printed to two decimals) | `tests/test_indexnumbers.py::test_year_on_year_contributions_against_the_qna_manuals_example` |  |
 | `contributions_to_growth` | hand calculation of the IMF QNA Manual 2017 (ch. 8, paragraph 8.88, equation 31) year-on-year contributions, and of chained Fisher period contributions cumulated over a year | contributions to the change on the same quarter a year before | 1e-12 | `tests/test_indexnumbers.py::test_year_on_year_contributions_by_hand` |  |
 | `contributions_to_growth` | published (IMF QNA Manual 2017, Example 8.9: contributions to percent change of the annual-overlap chain-linked volume, equations 29 and 30) | contributions of A and B and the total's percent change, quarterly and annual | half the last printed digit (0.005); B, printed as the sum less A, a whole digit (0.01) | `tests/test_qna_manual_examples.py::test_contributions_reproduce_example_8_9` |  |
+| `count_usage` | none | switches local usage counting on or off, not an estimator: nothing to compare |  |  |  |
 | `cox_ph` | published and statsmodels PHReg | coefficients and standard errors | 5e-4 (published), 1e-12 (statsmodels) | `tests/test_survival.py::test_cox_published_and_statsmodels` |  |
 | `cox_ph` | statsmodels PHReg, SurvfuncRight | estimates with entry times, strata and clusters | 1e-12 | `tests/test_survival.py::test_entry_strata_and_clusters_against_statsmodels` |  |
 | `cox_survival_curves` | statsmodels PHReg baseline cumulative hazard (Breslow) | baseline hazard and survival curves | 1e-12 | `tests/test_survival_completion.py::test_cox_curves_baseline_is_statsmodels_breslow_hazard` |  |
@@ -290,6 +292,7 @@ Each row is one test that checks an estimator or function against something outs
 | `rebase` | hand calculation (x / its average over the base x 100) | rebased values | 1e-12 | `tests/test_indexnumbers.py::test_rebase_by_hand` |  |
 | `reconcile` | hand calculation (pro rata) | balanced values | 1e-12 | `tests/test_disaggregation_extensions.py::test_least_squares_balancing_without_totals_is_pro_rata` |  |
 | `regime_filter` | statsmodels KalmanFilter (time-varying matrices) | filtered states and log likelihood | 1e-8 | `tests/test_regimes.py::test_the_regime_filter_is_statsmodels_kalman_filter_with_the_time_varying_matrices` |  |
+| `report_problem` | none | writes a problem report for the maintainers, not an estimator: nothing to compare |  |  |  |
 | `revision_analysis` | hand calculation and statsmodels OLS | revision statistics and tests | 1e-12 | `tests/test_nowcast_realtime.py::test_revision_statistics_match_a_hand_computation` |  |
 | `Ridge` | closed form | coefficients | 1e-8 | `tests/test_sklearn_plugin.py::test_ridge_is_its_closed_form` | ml |
 | `RobustLS` | statsmodels RLM | coefficients, scale and standard errors | 1e-8 | `tests/test_robust_regression.py::test_against_statsmodels_rlm` |  |
@@ -364,6 +367,7 @@ Each row is one test that checks an estimator or function against something outs
 | `TwoSLS` | closed form (exactly identified FIML is 2SLS) | coefficients | 1e-6 | `tests/test_fiml.py::test_exactly_identified_equations_give_2sls` |  |
 | `TwoSLS` | pymetrix OLS and IV equation by equation (closed-form relations) | coefficients | default | `tests/test_systems.py::test_simpler_methods_and_their_relations` |  |
 | `UnobservedComponents` | statsmodels UnobservedComponents | log likelihood and parameters | 1e-8 | `tests/test_diffuse_loglike_convention.py::test_matches_statsmodels_unobserved_components` |  |
+| `usage_summary` | none | a read-out of the local usage counts, not an estimator: nothing to compare |  |  |  |
 | `VAR` | JMulTi (recorded) | every coefficient and standard error | three printed decimals | `tests/reference/test_reference.py::test_var_against_jmulti` |  |
 | `VAR` | statsmodels VAR | coefficients, standard errors, residual covariance, criteria | default | `tests/test_var.py::test_estimates_match_statsmodels` |  |
 | `varma` | the residual recursion by hand; statsmodels VARMAX | residuals and log likelihood; estimates against VARMAX's exact likelihood | 1e-10 (VARMAX 0.04) | `tests/test_varma.py::test_the_residuals_and_statsmodels` |  |

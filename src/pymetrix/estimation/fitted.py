@@ -491,13 +491,23 @@ STAT_LABELS = {
 }
 
 
+def _on_rows(values: pd.Series, index: pd.Index) -> pd.Series | None:
+    """``values`` over ``index``, or None when the residuals are not on the data's rows (a between fit's are one per
+    entity: no row weight belongs to them, and older pandas cannot reindex across the levels)."""
+    if values.index.nlevels != index.nlevels:
+        return None
+    return values.reindex(index)
+
+
 def store_weight_values(fit: Any, values: Any) -> None:
     """Keep a weighted fit's weights over its residuals' rows (``extra["weight_values"]``), so that what is in the
     target's units can be computed from the fit alone: the residual sd of a row is s / sqrt(w_t)."""
     if (not getattr(fit, "weights", None) or getattr(fit, "resid", None) is None or values is None
             or not isinstance(getattr(fit, "extra", None), dict)):
         return
-    w = values.reindex(fit.resid.index) if isinstance(values, pd.Series) else pd.Series(np.asarray(values, float), index=fit.resid.index)
+    w = _on_rows(values, fit.resid.index) if isinstance(values, pd.Series) else pd.Series(np.asarray(values, float), index=fit.resid.index)
+    if w is None:
+        return
     fit.extra["weight_values"] = w.astype(float).rename(fit.weights)
 
 
@@ -509,7 +519,7 @@ def weight_values(fit: Any, data: Dataset | None = None) -> pd.Series | None:
         return None
     w = (getattr(fit, "extra", None) or {}).get("weight_values")
     if w is None and data is not None and name in data.frame.columns:
-        w = data.frame[name].reindex(fit.resid.index)
+        w = _on_rows(data.frame[name], fit.resid.index)
     if w is None:
         return None
     w = pd.Series(np.asarray(w, dtype=float), index=fit.resid.index, name=name)

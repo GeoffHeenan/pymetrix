@@ -73,6 +73,10 @@ NOT_ESTIMATORS = {
 
 # Public estimators with no check against anything outside pymetrix in the test suite, and why. Shrink this list.
 NO_REFERENCE: dict[str, str] = {
+    "report_problem": "writes a problem report for the maintainers, not an estimator: nothing to compare",
+    "usage_summary": "a read-out of the local usage counts, not an estimator: nothing to compare",
+    "clear_usage": "forgets the local usage counts, not an estimator: nothing to compare",
+    "count_usage": "switches local usage counting on or off, not an estimator: nothing to compare",
     "figure_defaults": "a settings read-out (the app-wide chart defaults), not an estimator: nothing to compare",
     "set_figure_defaults": "sets the app-wide chart defaults, not an estimator: nothing to compare",
     "ols": "the array interface to Equation's OLS: checked only against the formula path "

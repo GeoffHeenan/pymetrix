@@ -82,7 +82,7 @@ HELP_GROUPS: list[tuple[str, tuple[str, ...]]] = [
     ("Data and workflow", ("data-connectors", "large-data", "derived-series", "samples", "selections-and-loops",
                            "generate-for-each", "frequency-conversion", "temporal-disaggregation", "index-numbers", "matrices",
                            "distributions-and-moments", "seasonal-adjustment", "trend-cycle-filters",
-                           "programs-and-projects", "reports", "custom-estimators", "translation-framework")),
+                           "programs-and-projects", "reports", "report-a-problem", "custom-estimators", "translation-framework")),
     ("Regression and estimation", ("least-squares", "regression-arrays", "instrumental-variables", "systems",
                                    "maximum-likelihood", "quantile-regression", "robust-regression", "nonparametric",
                                    "bayesian-equations", "simulation-estimation", "ardl", "count-series",

@@ -152,7 +152,10 @@ def test_panel_hac_refuses_a_period_missing_for_every_unit(method, make):
 
 
 def test_panel_hac_with_one_unit_missing_a_period_still_runs():
-    fit = Equation("y ~ x").fit(_data(_omitted(_panel(), [2])), method=pm.FamaMacBeth(cov="hac", hac_lags=3))
+    panel = _panel()
+    first = panel.t == START  # every unit starts at y = 0: a cross-section older linearmodels cannot fit (R2 = 0/0)
+    panel.loc[first, "y"] = np.random.default_rng(9).normal(size=int(first.sum()))
+    fit = Equation("y ~ x").fit(_data(_omitted(panel, [2])), method=pm.FamaMacBeth(cov="hac", hac_lags=3))
     assert np.all(np.isfinite(fit.params.se))
 
 

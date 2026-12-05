@@ -85,7 +85,10 @@ def test_each_combination_of_parts_holds_exactly_its_files(prepared_session, par
         assert str(MARK) not in _bundle_texts(bundle)  # values only with the data (or the project) chosen
 
 
-def test_defaults_leave_out_the_data_and_the_project(session, tmp_path):
+def test_defaults_leave_out_the_data_and_the_project(session, tmp_path, monkeypatch):
+    if "PySide6.QtWidgets" in sys.modules:  # windows other tests left open would be photographed
+        from pymetrix.ui import feedback_qt
+        monkeypatch.setattr(feedback_qt, "screenshots", lambda *a, **k: [])
     assert feedback.DEFAULT_PARTS == {"screenshots", "script", "environment"}
     bundle = feedback.gather(session, "x", screenshots=SHOTS)
     assert not any(n.startswith("data/") for n in bundle.names()) and "project.pymx" not in bundle.names()

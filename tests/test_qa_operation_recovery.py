@@ -29,7 +29,7 @@ from pymetrix.commands import (
     load_project,
     save_project,
 )
-from pymetrix.commands.registry import COMMAND_IDS, Command, command
+from pymetrix.commands.registry import COMMAND_IDS, COMMANDS, Command, command
 from pymetrix.progress import Cancelled, current, report, task
 
 sm = pytest.importorskip("statsmodels.api")
@@ -234,6 +234,7 @@ def two_outputs():
     command(None, id="testing:two_outputs")(TwoOutputs)
     yield TwoOutputs
     COMMAND_IDS.pop("testing:two_outputs")
+    COMMANDS.pop("TwoOutputs", None)  # or the dialog checks find a step with no help
 
 
 @pytest.mark.parametrize("stop", ["error", "cancel", "late"])
