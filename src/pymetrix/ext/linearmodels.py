@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 import numpy as np
 import pandas as pd
 
+from .._calendar import missing_periods
 from ..errors import SpecificationError
 from .._version import __version__
 from ..adapters import require
@@ -70,21 +71,13 @@ def _check(eq: Equation, method: str) -> None:
         raise SpecificationError(f"{method} needs a Gaussian equation without ARMA or GARCH terms")
 
 
-def _missing_periods(index: pd.Index, panel: bool) -> list[str]:
-    """The periods inside the sample's span with no row at all (for a panel: missing for every unit), from the dates
-    of ``index`` (its time level for a panel); none for undated rows."""
-    times = index.get_level_values(-1) if isinstance(index, pd.MultiIndex) and (panel or index.nlevels == 1) else index
-    if not isinstance(times, pd.PeriodIndex) or times.hasnans or len(times) < 2:
-        return []
-    present = times.unique().sort_values()
-    grid = pd.period_range(present[0], present[-1], freq=present.freq)
-    return [str(p) for p in grid.difference(present)]
-
-
 def _refuse_row_lags(index: pd.Index, panel: bool, what: str, instead: str) -> None:
     """linearmodels counts lags and differences in the periods it is given, not on the calendar: refuse ``what`` when a
-    period inside the sample is missing (an omitted period would be taken as adjacent to the ones either side)."""
-    missing = _missing_periods(index, panel)
+    period inside the sample is missing (an omitted period would be taken as adjacent to the ones either side): from the
+    dates of ``index`` (its time level for a panel, where a period is missing when no unit has it); none for undated
+    rows."""
+    times = index.get_level_values(-1) if isinstance(index, pd.MultiIndex) and (panel or index.nlevels == 1) else index
+    missing = [] if times.hasnans else [str(p) for p in missing_periods(times)]
     if missing:
         shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
         scope = " for every unit" if panel else ""
@@ -278,25 +271,15 @@ def _panel_frame(data: Dataset, d: LinearDesign) -> pd.MultiIndex:
     return pd.MultiIndex.from_arrays([d.index.get_level_values(entity), stamps], names=[entity, time])
 
 
-def _calendar_gaps(d: LinearDesign) -> pd.PeriodIndex | None:
-    """The periods between the design's first and last with no usable row for any entity (omitted or blank), or None
-    when the time axis has no calendar."""
-    times = d.index.get_level_values(d.index.names[1])
-    if not isinstance(times, pd.PeriodIndex) or not len(times):
-        return None
-    grid = pd.period_range(times.min(), times.max(), freq=times.freq)
-    return grid.difference(times.unique())
-
-
 def _split_at_gaps(pindex: pd.MultiIndex, d: LinearDesign) -> pd.MultiIndex:
     """First differences count calendar periods: linearmodels differences each observation against the entity's in
     the preceding time label that occurs in the panel, so a period missing for every entity is not a label and a
     difference would span it. Each entity is split into the runs of periods between such gaps (one panel entity a
     run), so no difference crosses one; entities stay as they were when there is no whole-panel gap."""
-    gaps = _calendar_gaps(d)
-    if gaps is None or not len(gaps):
-        return pindex
     times = d.index.get_level_values(d.index.names[1])
+    gaps = missing_periods(times)  # the periods between the design's first and last with no usable row for any entity
+    if not len(gaps):
+        return pindex
     run = np.searchsorted(gaps.asi8, times.asi8)  # the number of whole-panel gaps before each row
     entity = pindex.get_level_values(0)
     labels = [f"{e} (from {gaps[r - 1] + 1})" if r else str(e) for e, r in zip(entity, run)]
