@@ -22,6 +22,7 @@ from pymetrix import feedback, usage
 from pymetrix.commands import FitEquation, Session
 from pymetrix.commands.registry import COMMAND_IDS, COMMANDS, Command, command
 from pymetrix.data import Dataset
+from pymetrix.errors import PyMetrixError
 from pymetrix.plugins import PluginInfo, plugin_context, registry
 from pymetrix.progress import Cancelled
 
@@ -60,7 +61,6 @@ def probe():
                     raise KeyError(f"{SECRET_SERIES} in {SECRET_DATA}")
                 if self.what == "cancel":
                     raise Cancelled("stopped")
-                return None
 
             def to_code(self):
                 return f"usage_probe({self.what!r})"
@@ -86,7 +86,7 @@ def _file(home: Path) -> dict:
 def test_core_steps_are_counted_with_failures_by_type_only(counted):
     s = _session()
     s.run(FitEquation("c ~ y", name="fit"))
-    with pytest.raises(Exception) as raised:
+    with pytest.raises(PyMetrixError) as raised:
         s.run(FitEquation("c ~ nothing_here", name="bad"))
     data = _file(counted)
     fit = data["commands"]["pymetrix:fit_equation"]
@@ -158,9 +158,9 @@ def test_nothing_of_the_data_names_values_formulas_or_paths_is_recorded(counted,
     s.objects[SECRET_DATA] = Dataset.from_frame(frame)
     s.run_code(f"zqloaded = Dataset.read({str(path)!r}, time='time', freq='Q')", "immediate")
     s.run(FitEquation(f"{SECRET_SERIES} ~ zqother", data=SECRET_DATA, name="zqresult"))
-    with pytest.raises(Exception):
+    with pytest.raises(PyMetrixError):
         s.run(FitEquation(f"{SECRET_SERIES} ~ zqmissing", data=SECRET_DATA, name="zqbad"))
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         s.run_code(f"raise ValueError('zqmessage {path}')", "immediate")
     usage.flush()
     stored = (counted / "usage.json").read_text(encoding="utf-8")
@@ -267,7 +267,7 @@ def test_a_fresh_python_does_not_count(home):
     env.update(PYMETRIX_HOME=str(home), PYTHONPATH=os.pathsep.join([str(ROOT / "src"), os.environ.get("PYTHONPATH", "")]))
     code = ("import pymetrix\nfrom pymetrix.commands import Session\ns = Session()\ns.run_code('a = 1', 'immediate')\n"
             "print(pymetrix.usage.counting())")
-    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=240)
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=240, check=False)
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip().endswith("False") and not (home / "usage.json").exists()
 
@@ -320,13 +320,12 @@ def test_nothing_goes_over_the_network(counted, monkeypatch, tmp_path):
 
 # --- the app ----------------------------------------------------------------------------------------------------
 
-QtWidgets = pytest.importorskip("PySide6.QtWidgets")
-
-
 @pytest.fixture
 def app():
+    """The Qt application (these tests are skipped without PySide6; the others above run without it)."""
+    widgets = pytest.importorskip("PySide6.QtWidgets")
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    return widgets.QApplication.instance() or widgets.QApplication([])
 
 
 def test_the_report_dialog_offers_the_part_unticked_and_previews_it(app, counted):
@@ -354,7 +353,7 @@ def test_the_usage_dialog_shows_clears_and_switches_counting(app, counted):
 
     s = _session()
     s.run(FitEquation("c ~ y", name="fit"))
-    with pytest.raises(Exception):
+    with pytest.raises(PyMetrixError):
         s.run(FitEquation("c ~ nothing_here", name="bad"))
     usage.note_view("Dataset")
     dialog = usage_qt.UsageDialog(None)
@@ -363,7 +362,9 @@ def test_the_usage_dialog_shows_clears_and_switches_counting(app, counted):
         assert [dialog.table.item(0, c).data(0) for c in (1, 2, 3)] == [2, 1, 1]
         assert "Dataset 1" in dialog.totals.text() and "Q 2" in dialog.totals.text()
         assert dialog.count_box.isChecked() and "Counting is on" in dialog.where.text()
-        assert "nothing is sent" in " ".join(w.text() for w in dialog.findChildren(QtWidgets.QLabel))
+        from PySide6.QtWidgets import QLabel
+
+        assert "nothing is sent" in " ".join(w.text() for w in dialog.findChildren(QLabel))
         dialog.clear_button.click()
         assert dialog.table.rowCount() == 0 and not (counted / "usage.json").exists()
         dialog.count_box.setChecked(False)
