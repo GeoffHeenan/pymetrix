@@ -78,12 +78,17 @@ def as_of(data: Dataset, when: Any, lags: Mapping[str, int] | None = None, calen
     calendar says it was published. Series and periods the calendar does not list keep the lag rule.
 
     A series made from others (``with_series`` or ``derive``) is out, in each period, on the latest release day of
-    the series it is made from (their days resolved first, calendar dates and lag fallbacks alike), unless it has its
+    the figures it is made from, each term with the period it names (``x[+1]`` in November waits for December's x,
+    ``x[-1]`` in February only for January's; their days resolved first, calendar dates and lag fallbacks alike),
+    unless it has its
     own: a later own lag or calendar date then counts. An earlier one counts only for a series with fixed values
     (``with_series``): it is taken as released separately, as an aggregate published before its components, and
     shown from its own day. A ``derive`` series is recomputed from what was known, so it can never be known before
     its inputs; to model a separately released figure, keep it as data (or ``freeze`` it) and give it its own lag
-    or calendar dates. ``pymetrix.release_calendar.release_days`` gives every series' days.
+    or calendar dates. A fixed series whose recipe is not a formula (a frozen filter or adjustment, user code) cannot
+    say which periods it read: without its own lag or calendar dates it is withheld until every figure of the series
+    it names is out, with the reason in its variable's ``extra["as_of"]``.
+    ``pymetrix.release_calendar.release_days`` gives every series' days.
 
     Series kept up to date (``derive``, a seasonal adjustment or filter with Keep updated) are recomputed from the
     masked inputs in dependency order, each masked by its own release day before the series made from it are
@@ -101,13 +106,17 @@ def as_of(data: Dataset, when: Any, lags: Mapping[str, int] | None = None, calen
     lag_of = _lags(data, lags)
     hidden: dict[str, np.ndarray] = {}
     dated: dict[str, tuple[pd.DatetimeIndex, np.ndarray, int]] = {}  # each series' release days, which the calendar gave, its lag
-    for name, (published, from_calendar, _) in release_days(data, lags, calendar).items():
+    undated: dict[str, str] = {}  # fixed series that do not say which periods they read: withheld, and why
+    variables = dict(data.variables)
+    for name, (published, from_calendar, _) in release_days(data, lags, calendar, undated).items():
         dated[name] = (published, from_calendar, lag_of[name])
         hidden[name] = np.asarray(published > day)
+        if name in undated and (hidden[name] & frame[name].notna().to_numpy()).any():
+            variables[name] = replace(variables[name], extra={**variables[name].extra, "as_of": undated[name]})
         frame.loc[hidden[name], name] = np.nan
     from .data import Dataset
 
-    out = Dataset(frame, data.axes, data.variables, data.flags, data.meta)
+    out = Dataset(frame, data.axes, variables, data.flags, data.meta)
     if data.derived:
         out = _recompute_known(out, hidden, day)
     return _with_cutoff(out, data, day, dated, calendar, lags)
