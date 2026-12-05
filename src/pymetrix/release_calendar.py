@@ -369,7 +369,7 @@ def _walk(node: Any, ctx: str | None, found: dict[str, list[Use]], data: Dataset
         series, constants = node.args[:k], node.args[k:]
         try:
             if not all(isinstance(c, (Text, Num)) for c in constants):
-                raise ValueError("a constant computed from the data")
+                raise SpecificationError("a constant computed from the data")
             fixed = _fixed_periods(node.fn, series, [c.id if isinstance(c, Text) else c.value for c in constants], data)
         except (PyMetrixError, ValueError, KeyError, TypeError, IndexError):  # which periods it reads cannot be told
             for a in node.args:

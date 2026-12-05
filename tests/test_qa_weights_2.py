@@ -51,13 +51,13 @@ def _methods():
            "2sls": (Equation("y ~ x + end"), IV(["end"], ["z", "q"])),
            "logit": (Equation("bin ~ x", family=Logit()), ML()),
            "poisson": (Equation("count ~ x", family=Poisson()), ML())}
-    try:
+    import importlib.util
+
+    if importlib.util.find_spec("linearmodels") is not None:  # optional (pymetrix[panel]); the adapters import it on use
         from pymetrix.ext.linearmodels import IVGMM, LIML
 
         out["liml"] = (Equation("y ~ x + end"), LIML(["end"], ["z", "q"]))
         out["gmm"] = (Equation("y ~ x + end"), IVGMM(["end"], ["z", "q"]))
-    except ImportError:  # pragma: no cover - linearmodels is optional
-        pass
     return out
 
 
@@ -384,7 +384,9 @@ def test_weighted_replay_and_report_identify_the_weight(frame, tmp_path):
         assert got.weights == "w"
         assert got.provenance.weights == {"name": "w", "kind": "relative inverse variance", "rows": 160, "total": 528.0}
     assert "Weights: w (relative inverse variance)" in direct.summary().notes
-    for suffix in ("md", "html", "xlsx"):
+    import importlib.util
+
+    for suffix in ("md", "html") + (("xlsx",) if importlib.util.find_spec("openpyxl") else ()):  # Excel: pymetrix[report]
         report = tmp_path / f"r.{suffix}"
         s.run(ExportReport("fit", path=str(report)))
         if suffix == "xlsx":
