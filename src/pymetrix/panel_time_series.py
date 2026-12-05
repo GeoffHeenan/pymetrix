@@ -43,15 +43,40 @@ __all__ = ["PanelMeanGroup", "PooledMeanGroup", "cce", "mean_group", "pooled_mea
 
 
 def _panel_provenance(data: Dataset, names: Sequence[str], spec: dict[str, Any], method: dict[str, Any], wraps: str, presample: int = 0,
-                      converged: bool | None = None) -> Any:
+                      converged: bool | None = None, used: set[tuple[Any, Any]] | None = None) -> Any:
     """The provenance of a panel estimate from the rows where every one of ``names`` is observed (the first ``presample``
-    of each unit used only for lags and differences)."""
+    of each unit used only for lags and differences; or, with ``used``, the (unit, period) rows estimated on, the
+    other complete rows being presample)."""
     from ._capture import fit_provenance
 
     complete = data.frame[list(names)].dropna()
+    if used is not None:
+        keep = np.array([key in used for key in complete.index], dtype=bool)
+        return fit_provenance(spec, data, names, complete.index[keep], method, presample=complete.index[~keep],
+                              converged=converged, wraps=wraps)
     pos = complete.groupby(level=data.entity_axes[0].name, sort=False).cumcount().to_numpy()
     return fit_provenance(spec, data, names, complete.index[pos >= presample], method, presample=complete.index[pos < presample],
                           converged=converged, wraps=wraps)
+
+
+def _on_calendar(g: pd.DataFrame) -> pd.DataFrame:
+    """A unit's rows put on every period of its calendar from its first to its last, a period with no row being blank:
+    lags and differences then count calendar periods, and an omitted period is the same gap as a dated blank. Rows
+    without a unique ``PeriodIndex`` (undated) are returned as they are (lags count rows)."""
+    index = g.index
+    if not isinstance(index, pd.PeriodIndex) or not len(index) or not index.is_unique:
+        return g
+    grid = pd.period_range(index.min(), index.max(), freq=index.freq, name=index.name)
+    return g if len(grid) == len(index) and grid.equals(index) else g.reindex(grid)
+
+
+def _calendar_trend(index: pd.Index) -> np.ndarray:
+    """Each row's period counted from the first row's (a linear trend in calendar periods, so a gap is a step of more
+    than one), or the row number for rows without a ``PeriodIndex``."""
+    if isinstance(index, pd.PeriodIndex) and len(index):
+        ordinals = np.asarray(index.asi8, dtype=np.int64)
+        return (ordinals - ordinals[0]).astype(float)
+    return np.arange(len(index), dtype=float)
 
 
 def _units(data: Dataset, names: Sequence[str]) -> list[tuple[Any, pd.DataFrame]]:
@@ -117,12 +142,13 @@ def _mg_summary(B: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 @api("pymetrix:mean_group", version=2)
 def mean_group(data: Dataset, outcome: str, regressors: Sequence[str], trend: bool = False) -> PanelMeanGroup:
     """Pesaran and Smith's mean group: least squares of ``outcome`` on ``regressors`` (a constant, and a trend with ``trend``) unit by
-    unit, the coefficients averaged."""
+    unit, the coefficients averaged. The trend counts calendar periods from each unit's first observation, so a gap
+    (an omitted period or a dated blank) is a step of two, not one."""
     regressors = [regressors] if isinstance(regressors, str) else list(regressors)
     rows, index, n = [], [], 0
     for u, g in _units(data, [outcome, *regressors]):
         g = g.dropna()
-        X = np.column_stack([np.ones(len(g))] + ([np.arange(len(g), dtype=float)] if trend else []) + [g[regressors].to_numpy()])
+        X = np.column_stack([np.ones(len(g))] + ([_calendar_trend(g.index)] if trend else []) + [g[regressors].to_numpy()])
         if len(g) <= X.shape[1]:
             raise SpecificationError(f"unit {u} has too few observations")
         rows.append(np.linalg.lstsq(X, g[outcome].to_numpy(), rcond=None)[0])
@@ -207,22 +233,30 @@ class _Unit:
     ylag: np.ndarray
     xlag: np.ndarray
     W: np.ndarray  # constant and the short-run terms
+    periods: pd.Index = field(default_factory=lambda: pd.Index([]))  # the rows estimated on
 
 
 def _pmg_units(data: Dataset, y: str, x: list[str], lags: int) -> list[_Unit]:
+    """Each unit's error-correction regression, its lags and differences in calendar periods: on the unit's calendar
+    (``_on_calendar``), Delta y_t = y_t - y_t-1 and the lags are the values 1, 2, ... periods before, so a difference or
+    lag that reaches across a gap (an omitted period or a dated blank) is missing and its row is left out. The first
+    ``lags + 1`` periods from the unit's first complete row are presample, as without gaps."""
     out = []
     for u, g in _units(data, [y, *x]):
-        g = g.dropna()
+        g = _on_calendar(g.loc[g.notna().all(axis=1).cummax()])  # from the unit's first complete row
         Y, X = g[y].to_numpy(), g[x].to_numpy()
-        dY, dX = np.diff(Y), np.diff(X, axis=0)
-        T = len(dY)
-        start = lags  # Delta y_t for t = lags, ..., T - 1 (in the differenced index), so that lagged differences exist
-        if T - start <= 3 + len(x) * (lags + 1) + lags:
+        lag = lambda a, j: np.concatenate([np.full((j, *a.shape[1:]), np.nan), a[:len(a) - j]]) if j else a  # noqa: E731
+        dY, dX = Y - lag(Y, 1), X - lag(X, 1)
+        W = [np.ones(len(Y))]
+        W += [lag(dY, j) for j in range(1, lags)]  # lagged differences of y, 1..lags-1
+        W += [lag(dX, j) for j in range(0, lags)]  # current and lagged differences of x, 0..lags-1
+        W = np.column_stack(W)
+        ylag, xlag = lag(Y, 1), lag(X, 1)
+        keep = np.isfinite(dY) & np.isfinite(ylag) & np.isfinite(xlag).all(axis=1) & np.isfinite(W).all(axis=1)
+        keep[:lags + 1] = False  # presample: Delta y_t from t = lags + 1, as the ARDL's own sample
+        if keep.sum() <= 3 + len(x) * (lags + 1) + lags:
             raise SpecificationError(f"unit {u} has too few observations for {lags} lags")
-        W = [np.ones(T - start)]
-        W += [dY[start - j:T - j] for j in range(1, lags)]  # lagged differences of y, 1..lags-1
-        W += [dX[start - j:T - j] for j in range(0, lags)]  # current and lagged differences of x, 0..lags-1
-        out.append(_Unit(u, dY[start:], Y[start:T], X[start:T], np.column_stack(W)))
+        out.append(_Unit(u, dY[keep], ylag[keep], xlag[keep], W[keep], g.index[keep]))
     return out
 
 
@@ -303,7 +337,10 @@ class PooledMeanGroup:
 @renamed_arguments(y="outcome", x="regressors")
 @api("pymetrix:pooled_mean_group", version=2)
 def pooled_mean_group(data: Dataset, outcome: str, regressors: Sequence[str], lags: int = 1) -> PooledMeanGroup:
-    """The pooled mean group estimator of an ARDL(lags, lags) in error-correction form, by concentrated maximum likelihood."""
+    """The pooled mean group estimator of an ARDL(lags, lags) in error-correction form, by concentrated maximum likelihood.
+
+    Differences and lags count calendar periods: a difference or lag across a gap (a period omitted from a unit's rows,
+    or present but blank) is missing, and the rows that need it are left out."""
     regressors = [regressors] if isinstance(regressors, str) else list(regressors)
     if lags < 1:
         raise SpecificationError("lags must be at least 1")
@@ -336,7 +373,8 @@ def pooled_mean_group(data: Dataset, outcome: str, regressors: Sequence[str], la
     prov = _panel_provenance(data, [outcome, *regressors], {"type": "pooled mean group", "outcome": outcome, "regressors": regressors,
                              "lags": lags}, {"type": "pooled mean group (Pesaran, Shin and Smith 1999)", "form": f"ARDL({lags}, {lags}) in error-correction form",
                                              "estimation": "concentrated maximum likelihood (BFGS, then Nelder-Mead)"},
-                             "pymetrix.pooled_mean_group", presample=lags + 1, converged=bool(polished.success))
+                             "pymetrix.pooled_mean_group", converged=bool(polished.success),
+                             used={(d.u, t) for d in units for t in d.periods})
     return PooledMeanGroup(outcome, tuple(regressors), theta, cov, pd.Series(C[:, 0], index=index, name="phi"),
                            pd.DataFrame(C[:, 1:], index=index, columns=names), mg, mg_cov, float(ll), lags,
                            int(sum(len(d.dy) for d in units)), prov)

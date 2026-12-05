@@ -80,6 +80,56 @@
   → 0.498485; 2018Q2 missing: 1.598655 → 1.639175). Omitted and blank periods give the same windows. Windows that
   contain a gap now report fewer observations; a window with no more usable periods than parameters is not estimated
   and is listed in `failed`. Data without gaps give the same windows and numbers. From the calendar-gap QA sweep.
+- **Least-squares covariances are computed without inverting X'X.** OLS, WLS, NLS and IV standard errors (classical,
+  HC0 to HC5, clustered, two-way clustered and HAC) were sandwiches around (X'X)^-1, X'X formed and inverted, which
+  squares the design's condition number. On a full-rank near-collinear design (z = x + 2e-7 v, 170 rows) the
+  standard error of x was 559,247.89 (classical), 525,587.62 (HC1) and 507,982.42 (HC3), against 562,491.79,
+  517,705.46 and 531,028.90 from statsmodels on the well-scaled basis (1, x, (z - x) / 2e-7) mapped back (up to
+  4.3% off). Every covariance is
+  now computed in the orthonormal basis of the design's singular value decomposition, X = U S V': the bread is
+  V S^-2 V', the meat is built from the scores of U, and the leverages are the squared row norms of U; the restricted
+  least-squares bread is the same. The rank policy is the one the coefficients use: the singular values are cut off
+  at max(n, k) eps s_max, as `lstsq` and the collinearity check do, so a design that passes the check gets a
+  covariance and one that fails is refused. The fixture now gives the reference numbers (to 1e-6).
+  Well-conditioned fits change only in the last digits (1e-12 relative or less). From the fragile-inference QA sweep.
+- **Wald tests and restricted least squares work in a well-scaled basis of the restrictions.** `fit.wald(...)`,
+  `System.wald`, the test of `OLS(restrictions=...)` / `IV(restrictions=...)` and the restricted estimate itself
+  solved with R V R' (or R (X'X)^-1 R') as written, which is nearly singular when two restrictions are nearly the
+  same. With x = 0, x + 2e-8 z = 0 (equivalent to x = 0, z = 0) the Wald statistic was 247.027519 against
+  statsmodels' 246.913498 for x = 0, z = 0; with x = 1, x + 1e-8 z = 1 the restricted fit had x = 1.0270 and
+  z = 0.0156, meeting neither restriction. The restrictions are now rescaled row by row and replaced by the
+  equivalent orthonormal set from their singular value decomposition (x = 0, z = 0 here) before the test and the
+  restricted estimate: 246.913498 (to 1e-8), and x = 1, z = 0 to the problem's own precision. Well-scaled
+  restrictions change only in the last digits. From the fragile-inference QA sweep.
+- **Anderson-Rubin refuses an excluded instrument with no direction of its own.** `anderson_rubin` and
+  `anderson_rubin_set` (and Test > Weak-instrument tests) counted every listed instrument as an excluded direction:
+  with an exact duplicate (z and 2*z), or with an included regressor (w in y ~ w + x) listed as an instrument, the
+  test reported F = 0.02260249 with (2, 346) degrees of freedom, p = 0.97765248, where the one valid direction gives
+  F = 0.04533563 with (1, 347), p = 0.83151311 (statsmodels). The excluded instruments' rank given the included
+  regressors is now checked first, and a set short of full rank is refused, naming the instruments that duplicate
+  another or an included regressor: the rule the IV and GMM estimators already apply to the whole instrument set,
+  so their first-stage F and J statistics never count a redundant instrument either. This holds for the classical
+  F test, the robust (`cov="white"`) test, whose covariance is now computed as least squares' (in the design's
+  orthonormal basis, last digits only), and the confidence set by inversion. From the fragile-inference QA sweep.
+- **The pooled mean group and the mean group's trend count calendar periods.** `pooled_mean_group` differenced each
+  unit's rows after dropping blanks, so with a period omitted (or blank) Delta y and the lagged levels joined the
+  periods either side of it; `mean_group(trend=True)` used the row number as the trend, one step across a gap. On a
+  six-unit annual panel with 1920 missing for every unit the long run was 1.95914754, exactly the panel's with the
+  gap closed up, from 222 rows. Each unit is now put on its calendar first: a difference or lag across a gap is
+  missing and the rows that need it are left out (216 rows, long run 1.96720492, the concentrated likelihood by hand
+  and, for one unit, statsmodels' least squares on the calendar). The trend is the period counted from the unit's
+  first observation. An omitted period and a dated blank give the same numbers, for one unit or every unit; panels
+  without gaps are unchanged. From the calendar-gap QA sweep.
+- **linearmodels' HAC covariances and first differences refuse a period missing from the sample.** The
+  kernel (HAC, Driscoll-Kraay for panels) covariance of `RandomEffects`, `Between`, `FirstDifference` and
+  `FamaMacBeth`, Fama-MacBeth's HAC, `LIML` and `IVGMM` with `cov="hac"`, and IV-GMM's kernel weighting matrix count
+  lags in the periods linearmodels is given: with 1920 missing for every unit, their standard errors were exactly
+  those of the panel with the gap closed up. `FirstDifference` likewise differenced 1921 against 1919 (slope
+  0.50339638, against 0.51964388 on the calendar). These now refuse a period inside the sample with no rows (for a
+  panel, none for any unit; an omitted period and a dated blank alike), naming it and suggesting White or clustered
+  errors, a narrower span, `d(y) ~ d(x)`, or the native OLS and IV, whose HAC lags count calendar periods. A period
+  missing for some units only is still estimated: linearmodels works on the panel's own periods, so its differences
+  and Driscoll-Kraay lags are on the calendar there. From the calendar-gap QA sweep.
 - **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
   lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
   and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty
@@ -718,6 +768,15 @@
   ("zero weight") and a missing weight is still dropped and counted; rows outside the sample are not looked at.
   `pymetrix.ols(y, X, weights=w)` on arrays, which dropped such rows the same way, refuses them too. From the
   weights QA sweep.
+- **Repeated and contradictory restrictions in a Wald test give a result or a clear refusal, not a NumPy error.**
+  `fit.wald("x = 0, 2*x = 0")` and `fit.wald("x = 0, x = 1")` raised `LinAlgError: Singular matrix`. Linear
+  restrictions that repeat one another are now reduced to their independent directions, and the test has as many
+  degrees of freedom as those: x = 0, 2*x = 0 gives the one-restriction test of x = 0 (chi-squared with 1 degree of
+  freedom, matching statsmodels' t squared). Restrictions that contradict one another (x = 0, x = 1) are refused as
+  inconsistent, and nonlinear restrictions whose Jacobian is rank deficient at the estimates are refused as
+  dependent. Restricted least squares still refuses dependent restrictions, now saying whether they repeat one
+  another ("linearly dependent") or contradict one another ("inconsistent") instead of "repeat or contradict". From
+  the fragile-inference QA sweep.
 - **A report on data read from the project's copy says so.** Reopened after its source file changed, a project
   computes from its saved copy and the load step says "Using the saved copy: the source file has changed since import
   ...", but the report the project wrote again on opening did not, so it looked as if it used the new file. The

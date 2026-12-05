@@ -70,12 +70,37 @@ def _check(eq: Equation, method: str) -> None:
         raise SpecificationError(f"{method} needs a Gaussian equation without ARMA or GARCH terms")
 
 
+def _missing_periods(index: pd.Index, panel: bool) -> list[str]:
+    """The periods inside the sample's span with no row at all (for a panel: missing for every unit), from the dates
+    of ``index`` (its time level for a panel); none for undated rows."""
+    times = index.get_level_values(-1) if isinstance(index, pd.MultiIndex) and (panel or index.nlevels == 1) else index
+    if not isinstance(times, pd.PeriodIndex) or times.hasnans or len(times) < 2:
+        return []
+    present = times.unique().sort_values()
+    grid = pd.period_range(present[0], present[-1], freq=present.freq)
+    return [str(p) for p in grid.difference(present)]
+
+
+def _refuse_row_lags(index: pd.Index, panel: bool, what: str, instead: str) -> None:
+    """linearmodels counts lags and differences in the periods it is given, not on the calendar: refuse ``what`` when a
+    period inside the sample is missing (an omitted period would be taken as adjacent to the ones either side)."""
+    missing = _missing_periods(index, panel)
+    if missing:
+        shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
+        scope = " for every unit" if panel else ""
+        raise SpecificationError(f"{what} counts lags in observed periods, and the sample has no rows{scope} for {shown}: "
+                                 f"the periods either side would be taken as adjacent. {instead}")
+
+
 def _cov(cov: Any, hac_lags: int | None, data: Dataset, index: pd.Index, panel: bool) -> tuple[str, dict[str, Any]]:
     if cov == "classic":
         return "unadjusted", {}
     if cov == "white":
         return "robust", {}
     if cov == "hac":
+        _refuse_row_lags(index, panel, "linearmodels' kernel (HAC, Driscoll-Kraay for panels) covariance",
+                         "Use cov='white' or Cluster(...), narrow the span to avoid the gap, or for a single series the "
+                         "native OLS or IV with cov='hac', whose lags count calendar periods.")
         config: dict[str, Any] = {"kernel": "bartlett"}
         if hac_lags is not None:  # None: linearmodels' automatic bandwidth; 0 is a choice (no autocovariances)
             config["bandwidth"] = int(hac_lags)
@@ -219,6 +244,9 @@ class IVGMM(_Wrapped):
         iv = require("linearmodels.iv")
         d, y, exog, endog, inst, w = _iv_data(self, eq, data, span, where, weights, missing)
         cov_type, config = _cov(self.cov, self.hac_lags, data, d.index, panel=False)
+        if self.weight_type == "kernel":
+            _refuse_row_lags(d.index, False, "IV-GMM's kernel weighting matrix",
+                             "Use weight_type='robust', or narrow the span to avoid the gap.")
         weight_config = {k: v for k, v in config.items() if self.weight_type in ("kernel", "clustered")}
         with specs.ADAPTER.run(self.adapter_spec, self) as run:
             model = run.call("model", iv.IVGMM, y, exog, endog, inst, weights=w, weight_type=self.weight_type, **weight_config)
@@ -281,6 +309,10 @@ def _panel_fit(m: Any, model_name: str, eq: Equation, data: Dataset, span, where
         raise SpecificationError(f"{model_name} handles entity effects itself; remove fe() terms")
     panel = require("linearmodels.panel")
     d = linear_design(eq, data, span, where, weights, missing, cov=m.cov)
+    if model_name == "FirstDifferenceOLS":  # linearmodels differences consecutive periods present in the panel
+        _refuse_row_lags(d.index, True, "The first-difference estimator (linearmodels)",
+                         "Narrow the span to avoid the gap, or write the differences in the equation (d(y) ~ d(x)), "
+                         "which count calendar periods.")
     pindex = _panel_frame(data, d)
     entities = pindex.get_level_values(0)
     if model_name == "FirstDifferenceOLS":
