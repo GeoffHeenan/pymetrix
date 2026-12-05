@@ -625,6 +625,9 @@ with plugin_context(PLUGIN):
         to normal and keep forecasts positive, but the forecast of the log is not the log of the forecast. The
         coefficients' sum near one means volatility is highly persistent; the Newey-West standard errors allow
         for heteroskedastic, autocorrelated errors.
+
+        Days are trading days: weekends are not gaps, and neither are the exchange holidays listed. A weekday
+        missing from the data that is not listed is a gap: the averages do not reach across it.
         """
 
         topics: ClassVar[tuple[str, ...]] = ("realized-volatility",)
@@ -632,14 +635,17 @@ with plugin_context(PLUGIN):
         series: Annotated[str, Widget("series", depends_on="data", help="daily realised variance, e.g. rv from Realised volatility; one value per trading day")] = "rv"
         data: Annotated[str, Widget("object", source="Dataset", help="the daily dataset Realised volatility makes, or any holding a daily realised variance")] = "daily"
         log: Annotated[bool, Widget("checkbox", help="model the log of realised variance")] = False
+        holidays: Annotated[str, Widget("text", help="exchange holidays, not trading days and so not gaps: dates separated "
+                                                     "by commas (e.g. 2024-12-25, 2025-01-01); empty: every weekday trades")] = ""
         name: str = "har_fit"
 
         def to_call(self) -> Any:
             from pymetrix.extension import make_call
             from pymetrix.extension import Ref
 
+            more = {"holidays": self.holidays.strip()} if self.holidays.strip() else {}
             return make_call("finance:har", output=self.name, recorded_by=self.command_id, data=Ref(self.data), series=self.series,
-                             log=self.log)
+                             log=self.log, **more)
 
         def run(self, session: Session) -> Any:
             return self.to_call().run(session)

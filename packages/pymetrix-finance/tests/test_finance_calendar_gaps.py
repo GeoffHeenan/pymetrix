@@ -107,3 +107,109 @@ def test_har_fitted_with_a_gap_in_its_last_days_refuses_to_forecast():
         from pymetrix.views import sections
 
         assert "Forecast" not in [t for t, _ in sections(fit)] and "Summary" in [t for t, _ in sections(fit)]
+
+
+# exchange holidays: listed non-trading days are not gaps ----------------------------------------------------------
+
+HOLIDAYS = ["2000-02-21", "2000-04-21", "2000-05-29"]  # a Monday, a Friday and a Monday
+
+
+def holiday_frame(n=100):
+    """rv on the trading days of a pandas CustomBusinessDay with the holidays (the grid built by pandas, not the plugin),
+    and those days."""
+    from pandas.tseries.offsets import CustomBusinessDay
+
+    days = pd.date_range("2000-01-03", periods=n, freq=CustomBusinessDay(holidays=HOLIDAYS))
+    rng = np.random.default_rng(7)
+    x, e = rng.normal(size=(2, n))
+    y = np.zeros(n)
+    for t in range(1, n):
+        y[t] = .7 * y[t - 1] + .45 * x[t] + .6 * e[t]
+    return pd.DataFrame({"rv": np.exp(.5 * y)}, index=pd.PeriodIndex(days, freq="B", name="time")), days
+
+
+def hac_reference(rv, lags):
+    """Least squares on features built and lagged on the holiday-adjusted grid ``rv`` is on (blanks for gaps), with
+    statsmodels' Newey-West, whose lags count rows of that grid."""
+    d = pd.DataFrame({"y": rv, "d": rv.shift(1), "week": rv.shift(1).rolling(5).mean()}).dropna()
+    return sm.OLS(d.y, sm.add_constant(d[["d", "week"]])).fit(cov_type="HAC", cov_kwds={"maxlags": lags}), d
+
+
+def test_listed_holidays_are_not_gaps():
+    from pandas.tseries.holiday import AbstractHolidayCalendar, Holiday
+    from pandas.tseries.offsets import CustomBusinessDay
+
+    frame, days = holiday_frame()
+    rv = pd.Series(frame.rv.to_numpy(), index=days)  # on the CustomBusinessDay grid: the holidays are not rows
+
+    class Exchange(AbstractHolidayCalendar):
+        rules = [Holiday(f"h{i}", year=int(h[:4]), month=int(h[5:7]), day=int(h[8:])) for i, h in enumerate(HOLIDAYS)]
+
+    for holidays in (HOLIDAYS, ", ".join(HOLIDAYS), Exchange(), CustomBusinessDay(holidays=HOLIDAYS)):
+        got = har(Dataset.from_frame(frame), "rv", lags=(1, 5), holidays=holidays)
+        wanted, d = hac_reference(rv, int(got.fit.stats["hac_lags"]))
+        close(np.r_[got.params, got.provenance.nobs], np.r_[wanted.params, len(d)])
+        n, k = len(d), 3  # statsmodels' HAC has no n / (n - k) factor; the plugin's (as its OLS) has
+        close(got.fit.params.se, wanted.bse * np.sqrt(n / (n - k)))
+        assert got.fit.stats["hac_lags"] == np.floor(4 * (n / 100) ** (2 / 9))  # Newey and West's rule on trading days
+        assert got.provenance.spec["holidays"] == HOLIDAYS and got.holidays == tuple(HOLIDAYS)
+    plain = har(Dataset.from_frame(frame), "rv", lags=(1, 5))  # without them, the holidays are gaps
+    assert plain.provenance.nobs == got.provenance.nobs - 2 * 5  # two holidays in the data, five averages each
+
+
+def test_an_unlisted_missing_weekday_is_still_a_gap():
+    frame, days = holiday_frame()
+    gap = frame.index[60]
+    assert str(gap) not in HOLIDAYS
+    on_grid = pd.Series(frame.rv.to_numpy(), index=days)
+    for f in (frame.drop(index=gap), frame.assign(rv=frame.rv.mask(frame.index == gap))):
+        got = har(Dataset.from_frame(f), "rv", lags=(1, 5), holidays=HOLIDAYS)
+        wanted, d = hac_reference(on_grid.mask(on_grid.index == days[60]), int(got.fit.stats["hac_lags"]))
+        close(np.r_[got.params, got.provenance.nobs], np.r_[wanted.params, len(d)])
+    assert len(d) == len(days) - 5 - 6  # the first five days, the gap's own row and the five whose averages hold it
+
+
+def test_the_forecast_skips_holidays():
+    frame, _ = holiday_frame(n=103)  # the data end on Friday 2000-05-26; Monday 29 May is a holiday
+    assert str(frame.index[-1]) == "2000-05-26"
+    got = har(Dataset.from_frame(frame), "rv", lags=(1, 5), holidays=HOLIDAYS)
+    assert [str(p) for p in got.forecast(3).index] == ["2000-05-30", "2000-05-31", "2000-06-01"]
+    daily = frame.set_axis(frame.index.asfreq("D"))  # weekday data on a daily index, as realized_measures gives
+    got_d = har(Dataset.from_frame(daily), "rv", lags=(1, 5), holidays=HOLIDAYS)
+    assert [str(p) for p in got_d.forecast(3).index] == ["2000-05-30", "2000-05-31", "2000-06-01"]
+    close(got_d.forecast(3), got.forecast(3))
+    close(got_d.fit.params.se, got.fit.params.se)
+    # a holiday among the last five days is not a gap for the forecast: the window is the five trading days
+    cut = frame.loc[:"2000-04-25"]  # Good Friday 21 April is in the last five days
+    fit = har(Dataset.from_frame(cut), "rv", lags=(1, 5), holidays=HOLIDAYS)
+    close(fit.forecast(1).iloc[0], fit.params.to_numpy() @ [1, cut.rv.iloc[-1], cut.rv.iloc[-5:].mean()])
+    with pytest.raises(SpecificationError, match="2000-04-21 is missing"):  # without the holiday listed, a gap
+        har(Dataset.from_frame(cut), "rv", lags=(1, 5)).forecast(1)
+
+
+def test_a_listed_day_with_data_trades():
+    frame, _ = holiday_frame()
+    got = har(Dataset.from_frame(frame), "rv", lags=(1, 5), holidays=[*HOLIDAYS, str(frame.index[30])])
+    close(got.params, har(Dataset.from_frame(frame), "rv", lags=(1, 5), holidays=HOLIDAYS).params)
+
+
+def test_the_dialog_records_holidays_and_replays(tmp_path):
+    from pymetrix.commands import Session, load_project, save_project
+    from pymetrix.commands.registry import COMMANDS
+
+    frame, _ = holiday_frame()
+    s = Session()
+    s.objects["daily"] = Dataset.from_frame(frame)
+    s.run(COMMANDS["FitHAR"].cls(holidays=", ".join(HOLIDAYS)))
+    record = s.history[-1]
+    assert record.ok, record.error
+    assert "holidays='2000-02-21, 2000-04-21, 2000-05-29'" in record.code
+    direct = har(Dataset.from_frame(frame), "rv", holidays=HOLIDAYS)
+    close(s.objects["har_fit"].params, direct.params)
+    ns = {"daily": s.objects["daily"]}
+    exec("from pymetrix_finance import *\n" + s.script(), ns)  # the generated script
+    close(ns["har_fit"].params, direct.params)
+    reopened = load_project(save_project(s, tmp_path / "har.pymx"), trust=False)  # the project replayed
+    close(reopened["har_fit"].params, direct.params)
+    assert reopened["har_fit"].holidays == tuple(HOLIDAYS)
+    assert "holidays" not in COMMANDS["FitHAR"].cls().to_call().to_code()  # no holidays: the script as before

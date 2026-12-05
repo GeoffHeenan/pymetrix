@@ -35,7 +35,11 @@
   reach one day further back. The features are now built and lagged on the trading-day calendar (business days for
   a business-day index, and for a daily index with no weekend rows, as `realized_measures` gives), and the rows
   whose lag or average would include a missing day are left out. A weekend is not a gap; a weekday missing from the
-  data, an exchange holiday included, is. On the QA fixture (business days, 10 March 2000 missing, `lags=(1, 5)`)
+  data is, unless it is listed in the new `holidays=` setting (also in the HAR dialog): a list of dates, a string of
+  them, a pandas `AbstractHolidayCalendar` or a `CustomBusinessDay`. Listed exchange holidays are not trading days,
+  so the day before a holiday is the next trading day's yesterday, the averages and Newey-West's lags count trading
+  days, the forecast's dates skip holidays, and the provenance lists them; without the setting every weekday
+  trades, so each holiday in the data drops the rows whose averages hold it. On the QA fixture (business days, 10 March 2000 missing, `lags=(1, 5)`)
   the coefficient on yesterday's variance moves from 0.717180 on 94 days to 0.711355 on 89, as least squares on
   features built on the full calendar gives; omitted and blank days give the same fit (complete data: 0.722742 on
   95 days, unchanged). Newey-West's lags now count trading days too, so a HAR on `realized_measures` output gets
@@ -48,7 +52,7 @@
   was 0.886106, against 0.893137 with the day present. It now checks those days with the estimator's window rule
   and refuses, naming the missing day ("... 2000-05-18 is missing (a gap in the calendar)"); `value_at_risk`
   refuses the same way, and the result's views and plot leave the forecast out. A gap further back does not
-  matter. From the calendar-gap QA sweep.
+  matter, nor does a holiday listed in `holidays=`. From the calendar-gap QA sweep.
 - **A rolling window is `window` calendar periods, not `window` rows.** `Equation.fit_rolling` (and the rolling
   estimate command) took each window as the last `window` usable rows, so a period omitted from the data or left
   blank made the window reach one period further back. On the QA fixture (quarterly, 2000Q2 missing, `window=12`)
