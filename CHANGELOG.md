@@ -710,6 +710,19 @@
 
 ### Fixed
 
+- **An explicit-form logit or probit with perfectly predicted outcomes is refused.** `Equation("y ~ a + b*x",
+  params=["a", "b"], family=Logit())` on completely separated data (every 1 at x > 0) reported a converged fit with
+  slope 249.152396 (24.478870 with x in tenths), a log likelihood of -6.74e-11 and standard errors near 2e5, with
+  no warning: the quasi-Newton optimiser stopped where the gradient was small, though the likelihood keeps rising
+  towards 0 as the slope grows and there is no finite maximum. The formula path refused the same data ("the
+  information matrix is singular"). Where the explicit index is linear in its parameters, ML now checks the design
+  for complete and quasi-complete separation (a linear programme, before optimising) and refuses with the same
+  message as the formula path, which now names separation instead of a singular matrix or nonconvergence ("the
+  outcome is perfectly predicted (complete separation: every 0 and every 1 can be fitted exactly) ..."). For a
+  nonlinear index, a fit whose fitted probabilities are all 0 or 1 is refused, and one where some are is marked
+  not converged in `extra["converged"]`, the provenance and the summary, with a warning naming quasi-separation.
+  Logit, probit and complementary log-log; estimates on data without separation are unchanged. From the
+  fit-reliability QA sweep.
 - **A printed summary says when a fit did not converge.** A Markov-switching fit whose optimiser stopped early
   (`backend_options={"fit.maxiter": 1}`: log likelihood -282.5907051221, statsmodels' `converged` false) showed the
   caution and statsmodels' ConvergenceWarning in its result window and Markdown report, but `fit.summary()` had
