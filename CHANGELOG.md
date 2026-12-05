@@ -400,6 +400,25 @@
 - **A CI job tests each plugin against its floor** (scope `release`): `scripts/check_plugin_floors.py` installs the
   plugin's wheel with the oldest pymetrix on PyPI that its floor allows and runs its tests outside the checkout. The
   everyday jobs cannot catch a floor that is too low: pytest puts this checkout's `src` first on the path.
+- **pymetrix-official-stats, a new first-party plugin (0.1.0a1, not yet on PyPI): compiling a consumer price
+  index.** Phase 1a of docs/design/official-statistics.md, as a Python API (dialogs, views and a release template come
+  later). A `Classification` (a tree of codes with labels and levels, read from a table), a `WeightSet` (weights by
+  code with their weight reference period and source; `price_updated(prices, to=...)` for a Lowe index, by core's
+  `price_update_weights`), `ElementaryAggregate` settings (Jevons, Dutot, Carli, Laspeyres and geometric Laspeyres,
+  direct or chained month to month; strata with weights; missing prices imputed by the class or aggregate mean,
+  carried forward or left out, with a limit on how long; an unpriced aggregate moved by the level above), and a
+  `PriceIndexSpec` (the classification, the aggregates, Lowe, Young or geometric aggregation, the link month, the
+  price and index reference periods). `price_index(spec, quotes, weights)` (recorded as `officialstats:price_index`)
+  returns a `PriceIndex`: every code's index by period, the weights used after price-updating, the imputations counted
+  by aggregate and method, `contributions(period, over=12)` that add up to the all-items change (across a link too),
+  `link(new, at=...)` (by core's `splice`), `summary` and provenance. Two **rule sets** refuse what a standard excludes
+  and record the standard claimed: `rules="cpi-manual-2020"` (no chained Carli; no carrying prices forward except for
+  regulated prices) and `rules="hicp-2024"` (no Carli or weighted arithmetic form, estimated prices for two months at
+  most except for seasonal items, no carry-forward for seasonal items, linked in December, Laspeyres-type), each
+  refusal citing its page. Checked against the CPI Manual 2020's Tables 8.1–8.5B, 8.9, 8.10, 8.11, 9.1, 9.2, 9.4,
+  9.5 and 9.11 to the figures printed, and by property tests. No price or product identifier reaches a result's
+  provenance or a message: counts and aggregate codes only. A simulated example, `Dataset.example("cpi_quotes_example")`.
+  In a clone: `pip install -e packages/pymetrix-official-stats`; `pymetrix[official-stats]` once it is published.
 
 ### App and dialogs
 

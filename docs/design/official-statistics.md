@@ -9,6 +9,16 @@
 > seasonal-adjustment guidelines 2024 and the Eurostat SUT manual 2008 (ec.europa.eu), and the UN SUT handbook and
 > the price-statistics working group's report to the UN Statistical Commission (unstats.un.org); what still could
 > not be is listed at the end of section 2.1.
+>
+> **Phase 1a built (5 December 2026), on branch `feat/officialstats-cpi`:** `packages/pymetrix-official-stats`
+> (0.1.0a1, not yet on PyPI), the CPI compilation engine as a Python API: `Classification`, `WeightSet` (with
+> price-updating), `ElementaryAggregate`, `PriceIndexSpec` with the `cpi-manual-2020` and `hicp-2024` rule sets, and
+> `price_index` returning a `PriceIndex` (indices, weights used, imputation counts, contributions, linking,
+> provenance). It uses core's `rebase`, `splice` and `price_update_weights`, and the existing `Provenance.from_inputs`
+> rather than the confidentiality marker, recording counts and aggregate codes only. Checked against the CPI Manual
+> 2020's Tables 8.1–8.5B, 8.9, 8.10, 8.11, 9.1, 9.2, 9.4, 9.5 and 9.11 (transcribed in the package's
+> `tests/fixtures`). Not yet built: replacements and quality adjustment (Tables 8.6–8.8, chapter 6), seasonal-item
+> methods, dialogs, views and the release template, and the recorded-output checks against piar and IndexNumR.
 
 Design note, 3 December 2026 · pymetrix 0.1.0a23 at `main` e5d38d7 · extension API 1.12 · a proposal · builds on
 the owner's decision that new domain toolkits start as plugins ([plugin-split.md](plugin-split.md)), the extension
