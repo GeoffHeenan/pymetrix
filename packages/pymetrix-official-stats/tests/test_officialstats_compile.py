@@ -186,9 +186,15 @@ def test_the_example_data_compile_under_the_cpi_manual_rules():
 
 def test_price_index_is_a_recorded_call_of_the_plugin():
     from pymetrix.calls import API_CALLS
+    from pymetrix.codec import allow_module, decode, encode
 
     call = API_CALLS["officialstats:price_index"]
     assert call.plugin == PLUGIN.name == "pymetrix-official-stats"
+    # the specification is a setting: the recorded call saves it by value, and it reads back equal
+    allow_module("pymetrix_official_stats")  # as an installed plugin's entry points do
+    spec = PriceIndexSpec(example_classification(), aggregates=[ElementaryAggregate("01.1.3", strata={"u": 2, "r": 1})],
+                          link_month=12, index_reference="2025", rules="hicp-2024")
+    assert decode(json.loads(json.dumps(encode(spec)))) == spec
 
 
 def test_refuses_what_it_cannot_compile():
