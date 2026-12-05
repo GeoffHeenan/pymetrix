@@ -25,8 +25,8 @@
 - **The specification grid keeps a fitted base's specification.** A fitted equation as the base lost its row
   condition and weights in every specification (on the fixture, x's coefficient on 1990Q1 onwards moves from
   0.663406 to 0.646097); a fitted Bayesian VAR lost its prior, so every specification was estimated by least
-  squares (the coefficient of x's lag in z's equation, two lags, moves from 0.046757 to 0.729081 under the
-  Minnesota prior with tightness 0.05); a fitted VECM lost its sample; and a base whose sample was given with
+  squares (the coefficient of x's first lag in its own equation, two lags, moves from 0.046757 to 0.729081 under
+  the Minnesota prior with tightness 0.05, which pulls an own first lag toward 1); a fitted VECM lost its sample; and a base whose sample was given with
   `Sample(start=...)` lost its start.
 - **The nowcast backtest keeps a fitted model's requested start.** Given a bridge equation (or MIDAS, or a quantile
   bridge) fitted with `span=`, each day's refit started at the first quarter the data allowed. It now starts at the
