@@ -11,6 +11,7 @@ import pandas as pd
 
 from .._lineage import records_forecast
 from .._api import api
+from .._calendar import periods_spanned, window_bounds, window_ends
 from ..errors import SpecificationError
 from ..output import Figure, Table
 
@@ -149,10 +150,10 @@ def fit_windows(
         # A rolling window is ``window`` calendar periods ending at its end period, not ``window`` usable rows: a
         # period missing from the data (omitted or blank) leaves the window with fewer observations, and the window
         # does not reach further back to make up the count.
-        span_periods = (periods[-1] - periods[0]).n + 1 if len(periods) else 0
+        span_periods = periods_spanned(periods)
         if size > span_periods:
             raise SpecificationError(f"the sample spans only {span_periods} periods")
-        candidates = periods[periods >= periods[0] + (size - 1)]
+        candidates = window_ends(periods, size)
     else:
         if size > len(periods):
             raise SpecificationError(f"the sample has only {len(periods)} periods")
@@ -163,7 +164,7 @@ def fit_windows(
     ends = candidates[::step]
     for j, end in enumerate(ends):
         report(j / max(len(ends), 1), f"window ending {end} ({j + 1} of {len(ends)})")  # outside the try: Cancel stops
-        first = end - (window - 1) if window is not None else periods[0]
+        first = window_bounds(end, window)[0] if window is not None else periods[0]
         if window is not None:
             nobs = int(((periods >= first) & (periods <= end)).sum())
             if nobs <= k:  # minimum: more usable periods than parameters
