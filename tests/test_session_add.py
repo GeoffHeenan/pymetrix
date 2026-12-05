@@ -130,6 +130,23 @@ def test_saved_and_reopened_like_manual_modes_own_deferral(session, tmp_path, mo
     assert np.array_equal(reopened["slow"].params.values, plain["slow"].params.values)
 
 
+def test_saved_results_are_reused_only_by_the_same_build(tmp_path, monkeypatch):
+    """A build between releases keeps the last release's version: its saved results are those of other code, so a
+    project saved by the release reopens with them recomputed, not restored beside steps it recomputes."""
+    plain = Session()
+    plain.objects["data"] = _data()
+    plain.run(FitEquation("y ~ x", name="slow"))
+    plain.history[0] = __import__("dataclasses").replace(plain.history[0], seconds=project_module.EXPENSIVE + 1)
+    object.__setattr__(plain["slow"], "marker", "saved")  # only a restored result has it
+    saved = save_project(plain, tmp_path / "p.pymx")
+    with zipfile.ZipFile(saved) as z:
+        assert json.loads(z.read("manifest.json"))["cache"]["build"] == project_module._build()
+    assert getattr(load_project(saved, trust=True)["slow"], "marker", None) == "saved"  # the same build: restored
+    monkeypatch.setattr(project_module, "_BUILD", "other code, same version")
+    reopened = load_project(saved, trust=True)
+    assert reopened.history[0].deferred or getattr(reopened.objects.get("slow"), "marker", None) is None
+
+
 def test_automatic_mode_runs_a_deferred_step_on_opening(session, tmp_path):
     session.add(FitEquation("y ~ x", name="slow"), deferred=True)
     session.set_mode("automatic")

@@ -19,9 +19,9 @@
   the same likelihood is then maximised from them by L-BFGS (the model's own `fit(method="lbfgs")`); `refine=False`
   keeps EM's estimates. The Windows fix stays: EM still starts each step from the stationary state
   (`em_initialization=False`), and the quasi-Newton step uses the model's stationary initial state. On the guide's
-  example (gr, gip, gemp, pmi and gy, data as known on 15 February 2025) the log likelihood rises from -1547.262 to
+  example (gr, gip, gemp, pmi and gy, data as known on 15 February 2025) the log likelihood rises from -1541.008 to
   -1534.894, the loadings (gr, gip, gemp, pmi, gy) move from -0.4274, -0.4787, -0.5165, -0.5703, -0.0696 to -0.3532,
-  -0.3975, -0.5079, -0.6911, -0.0692, and the 2025Q1 nowcast from 7.5356 to 7.1303. Every `DynamicFactor` fit,
+  -0.3975, -0.5079, -0.6911, -0.0692, and the 2025Q1 nowcast from 7.5358 to 7.1303. Every `DynamicFactor` fit,
   nowcast, density, backtest and tracking result changes accordingly; a fit takes about a second longer.
 - **The dynamic factor model and the mixed-frequency BVAR keep the months before the indicators' sample start as lag
   history**, as the bridge equation does; they trimmed them away. `MixedFrequencyBVAR`'s first equation is now for
@@ -33,8 +33,9 @@
   is not used. Months after the sample's end and months left out inside it are still unused, and a sample that starts
   with the data changes nothing. With the example data's indicators from January 2010 (`with_sample(start="2010-01")`):
   the MF-BVAR (gr, pmi; gy; 3 lags, seed 0) now starts its panel in October 2009, and its 2025Q1 nowcast moves from
-  0.0904 to 0.0439; the dynamic factor model (gr, gemp, pmi; gy) moves from 5.1297 (EM on the trimmed data) to 4.7633
-  (4.7718 of that from the estimated loadings above, the rest from the lag history).
+  0.3477 (0.1.0a24 ignored the sample setting for this model; 0.0904 on the data trimmed by hand) to 0.0439; the
+  dynamic factor model (gr, gemp, pmi; gy) moves from 5.4646 (5.1519 on the data trimmed by hand) to 4.7633 (4.7718
+  of that from the estimated loadings above, the rest from the lag history).
 - **`hac_lags=0` means zero lags everywhere; empty means automatic.** `GMM`, `MomentGMM` and the Estimate and
   Rolling dialogs read `hac_lags=0` as "choose the lags", 4(n/100)^(2/9), while OLS, IV, systems and the linearmodels
   estimators read only an empty setting that way. One rule now holds: empty (`None`) is automatic, and 0 is a
@@ -162,7 +163,9 @@
   to the calendar periods the sample spans. Samples without gaps are unchanged and still match statsmodels; gapped
   samples no longer match statsmodels' row-order convention. The provenance records `hac_lag_unit: "calendar
   periods"` beside `hac_lags`, and the note reads "lags in calendar periods". `hac_lags=0` now reports 0 lags in
-  the statistics, as it computed.
+  the statistics, as it computed. GMM weighted by a HAC matrix (two-step and iterated) changes its estimates on a
+  gapped sample too, not only their standard errors: in the upgrade check's example the constant moves from 0.718771
+  to 0.731682 and Hansen's J from 0.1298 to 0.0904.
 - **Stochastic simulation of weighted equations draws errors in the target's units.** `Model.solve(draws=...)` drew a
   weighted least-squares equation's errors with its weighted `se_regression`, constant over the span: in
   `tests/test_numerical_leftovers.py`'s example the simulated sd in 2018Q1 was 1.0235 (s = 1.0181), and 10.2354 with
@@ -200,8 +203,8 @@
   OLS of sqrt(w) y on sqrt(w) X), keeping the calendar pairing above; rows with a zero weight are left out, as gaps.
   In `tests/test_numerical_leftovers.py`'s weighted example (100 quarters): Durbin-Watson 1.172573 is now 1.032882
   (statsmodels WLS `durbin_watson(wresid)`), Ljung-Box Q (lags 3) 21.5530 is 31.6614, ARCH LM (lags 2) 4.5176 is
-  13.8506, and Breusch-Godfrey (lags 2), refused before, is 23.1653; with three quarters missing, 1.221939 is
-  1.110043, 13.6434 is 16.2845, 3.0100 is 5.2285, and Breusch-Godfrey is 14.5646. Unweighted fits are unchanged.
+  13.8506, and Breusch-Godfrey (lags 2), refused before, is 23.1653; with three quarters missing, 1.233258 is
+  1.110043, 16.5520 is 16.2845, 3.4719 is 5.2285, and Breusch-Godfrey is 14.5646. Unweighted fits are unchanged.
 - **A row with weight 0 is left out of the sample.** A zero weight gave the row a residual of 0 / 0: the residual
   was missing there and `ssr`, `se_regression`, the likelihood, AIC, BIC, R-squared and Durbin-Watson were all
   missing, while the standard errors counted the row in n and the degrees of freedom. A zero-weight row carries no
@@ -309,8 +312,8 @@
 - **Forecast lineage.** A fit's forecast (`forecast`, and a VAR's or Bayesian VAR's `conditional_forecast`) is now a
   `Forecast`: VARs, Bayesian VARs, VECMs, DSGE-VARs, equations and rolling fits, ARIMA, Theta, STL, exponential
   smoothing, state-space, transfer-function, smooth-transition and threshold models, Bayesian ARMA, BMA and
-  machine-learning learners. A `Forecast` has the same paths as a `Dataset`, carrying the fit's provenance
-  with a `forecast` record. That record has what forecast, the periods, the input data's cutoff (the last period
+  machine-learning learners. A `Forecast` is a `Dataset` (a subclass: `isinstance(fc, Dataset)` holds, `type(fc) is Dataset`
+  no longer does) with the same paths, carrying the fit's provenance with a `forecast` record. That record has what forecast, the periods, the input data's cutoff (the last period
   observed before the forecast; the fit's own series when no data is given), the settings, and the input data's
   vintage request and fingerprint. A model's `Solution` keeps the provenance it already had.
   `ForecastRound.from_forecast` keeps it under the round, and `ForecastStore` saves it with the round and reads it
