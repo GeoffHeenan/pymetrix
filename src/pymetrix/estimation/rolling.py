@@ -145,16 +145,31 @@ def fit_windows(
     size = window if window is not None else (min_obs or k + 1)
     if size <= k:
         raise SpecificationError(f"windows need more than {k} periods (the number of parameters)")
-    if size > len(periods):
-        raise SpecificationError(f"the sample has only {len(periods)} periods")
+    if window is not None:
+        # A rolling window is ``window`` calendar periods ending at its end period, not ``window`` usable rows: a
+        # period missing from the data (omitted or blank) leaves the window with fewer observations, and the window
+        # does not reach further back to make up the count.
+        span_periods = (periods[-1] - periods[0]).n + 1 if len(periods) else 0
+        if size > span_periods:
+            raise SpecificationError(f"the sample spans only {span_periods} periods")
+        candidates = periods[periods >= periods[0] + (size - 1)]
+    else:
+        if size > len(periods):
+            raise SpecificationError(f"the sample has only {len(periods)} periods")
+        candidates = periods[size - 1:]
     fits, failed = {}, {}
     from ..progress import report
 
-    ends = range(size - 1, len(periods), step)
-    for k, i in enumerate(ends):
-        report(k / max(len(ends), 1), f"window ending {periods[i]} ({k + 1} of {len(ends)})")  # outside the try: Cancel stops
-        first = periods[i - size + 1] if window is not None else periods[0]
-        end = periods[i]
+    ends = candidates[::step]
+    for j, end in enumerate(ends):
+        report(j / max(len(ends), 1), f"window ending {end} ({j + 1} of {len(ends)})")  # outside the try: Cancel stops
+        first = end - (window - 1) if window is not None else periods[0]
+        if window is not None:
+            nobs = int(((periods >= first) & (periods <= end)).sum())
+            if nobs <= k:  # minimum: more usable periods than parameters
+                failed[end] = (f"the window {first} to {end} has {nobs} usable period{'s' if nobs != 1 else ''} "
+                               f"(gaps in the calendar); it needs more than {k}")
+                continue
         try:
             fits[end] = eq.fit(data, span=(str(first), str(end)), method=method)
         except Exception as exc:  # a window that cannot be estimated is recorded, not fatal

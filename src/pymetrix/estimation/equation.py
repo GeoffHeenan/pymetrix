@@ -321,7 +321,10 @@ class Equation:
 
     @api("pymetrix:equation.fit_rolling")
     def fit_rolling(self, data: Dataset, window: int, span: tuple[Any, Any] | None = None, method: Any = None, step: int = 1) -> Any:
-        """Estimate over a moving window of ``window`` periods; returns a ``RollingFit``."""
+        """Estimate over a moving window of ``window`` calendar periods; returns a ``RollingFit``. Each window is the
+        ``window`` periods ending at its end period; the usable rows inside it are then selected, so a window with a
+        missing period (omitted from the index or blank) holds fewer observations rather than reaching further back.
+        A window with no more usable periods than parameters is not estimated and is listed in ``failed``."""
         from .rolling import fit_windows
 
         return fit_windows(self, data, window, None, span, method, step)

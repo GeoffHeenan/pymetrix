@@ -4,6 +4,14 @@
 
 ### Changed results
 
+- **A rolling window is `window` calendar periods, not `window` rows.** `Equation.fit_rolling` (and the rolling
+  estimate command) took each window as the last `window` usable rows, so a period omitted from the data or left
+  blank made the window reach one period further back. On the QA fixture (quarterly, 2000Q2 missing, `window=12`)
+  the window ending 2003Q1 used 12 rows back to 2000Q1 and gave a slope of 0.355837; it now covers 2000Q2 to 2003Q1,
+  uses the 11 quarters observed there and gives 0.340245, as a dated 12-quarter slice does (2009Q2 missing: 0.500294
+  → 0.498485; 2018Q2 missing: 1.598655 → 1.639175). Omitted and blank periods give the same windows. Windows that
+  contain a gap now report fewer observations; a window with no more usable periods than parameters is not estimated
+  and is listed in `failed`. Data without gaps give the same windows and numbers. From the calendar-gap QA sweep.
 - **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
   lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
   and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty
