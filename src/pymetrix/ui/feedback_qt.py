@@ -127,6 +127,8 @@ class ReportDialog(QtWidgets.QDialog):
             "data": f" ({len(self.prepared['data'])} dataset{'s' if len(self.prepared['data']) != 1 else ''}, {_size(data_size)})",
             "project": f" ({_size(len(project))}, as saved: it holds your data, notes and file paths)" if project is not None
                        else f" (unavailable: {self.prepared['project_error']})",
+            "usage": " (how often you used each command, kept on this computer: no data, names or paths; "
+                     "Help → Usage summary… shows it)",
         }
         for part in feedback.PARTS:
             box = QtWidgets.QCheckBox(feedback.PART_LABELS[part] + extra[part])

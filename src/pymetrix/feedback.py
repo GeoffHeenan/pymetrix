@@ -19,13 +19,16 @@ What may go in, each part chosen (``PARTS``; ``DEFAULT_PARTS`` are those ticked 
 - ``environment``: the versions of pymetrix, its plugins, Python and the libraries, the operating system and the
   screens;
 - ``data``: the datasets' values, as Parquet: **off unless chosen**;
-- ``project``: the project file (.pymx), as saved: **off unless chosen**.
+- ``project``: the project file (.pymx), as saved: **off unless chosen**;
+- ``usage``: the usage summary kept on this computer (``pymetrix.usage``: how often each command was used, succeeded,
+  failed by error type, was cancelled, and how long it took; no data, names or paths): **off unless chosen**.
 
 A traceback (an error the app caught, or one nothing caught) or the log of a hard crash goes in as ``crash.txt``
 when given. Every text part is redacted (``redact``): the home folder becomes ``~`` and the user's login name
 ``<user>``. A project whose assistant setting (``pymetrix.disclosure``) allows only metadata to leave the computer
 (``metadata_only`` or ``local_model``) keeps its code, data, project file and screenshots out: its steps are listed
-by dialog and what they made, as ``pymetrix.disclosure`` describes them.
+by dialog and what they made, as ``pymetrix.disclosure`` describes them. The usage summary holds no data, so it may go
+in under any mode, when chosen (report.json's ``included_notes`` says so).
 """
 
 from __future__ import annotations
@@ -56,15 +59,19 @@ __all__ = ["DEFAULT_PARTS", "FEEDBACK_ADDRESS", "PARTS", "Bundle", "BundleFile",
 FEEDBACK_ADDRESS = "feedback@pymetrix.org"
 SCHEMA = "pymetrix-report"
 SCHEMA_VERSION = 1
-PARTS = ("screenshots", "script", "environment", "data", "project")
-DEFAULT_PARTS = frozenset({"screenshots", "script", "environment"})  # data and the project file: only when chosen
+PARTS = ("screenshots", "script", "environment", "data", "project", "usage")
+DEFAULT_PARTS = frozenset({"screenshots", "script", "environment"})  # data, the project file, usage: only when chosen
 PART_LABELS = {
     "screenshots": "Screenshots of pymetrix's windows",
     "script": "The session's script and recent steps",
     "environment": "Versions and system information",
     "data": "The data (the datasets' values)",
     "project": "The project file (.pymx)",
+    "usage": "Usage summary",
 }
+USAGE_NOTE = ("counts of the commands and dialogs used on this computer, by ID (runs, failures by error type, "
+              "cancellations, seconds), with versions, plugins, data frequencies and dates: no data, names, paths or text, "
+              "so it may be included under any disclosure mode")
 MAX_STEPS = 200  # the latest steps in history.json
 MAX_BODY = 1500  # characters of the description in the email: links longer than about 2000 fail on Windows
 RESTRICTED_MODES = ("metadata_only", "local_model")  # pymetrix.disclosure modes that let only metadata leave
@@ -361,7 +368,8 @@ def _readme(report: dict[str, Any], names: list[str]) -> str:
     lines += ["## Contents", ""]
     about = {"README.md": "this file", "report.json": "the description, versions, what was included, the traceback",
              "session.py": "the session as Python (Session.script)", "history.json": "the recent steps, their status, warnings and errors",
-             "project.pymx": "the project file as saved", "crash.txt": "the traceback or the log of a hard crash"}
+             "project.pymx": "the project file as saved", "crash.txt": "the traceback or the log of a hard crash",
+             "usage.json": "the usage summary kept on the reviewer's computer (pymetrix.usage): counts of commands by ID, no data"}
     for name in names:
         what = about.get(name) or ("a screenshot of a pymetrix window" if name.startswith("screenshots/")
                                    else "a dataset's values" if name.startswith("data/") else "")
@@ -434,6 +442,11 @@ def gather(session: Any = None, description: str = "", *, title: str = "", steps
             withheld["project"] = f"the project could not be saved ({prepared['project_error']})"
         else:
             files.append(BundleFile("project.pymx", made if made is not None else project_bytes(session)))
+    if "usage" in chosen:
+        from .usage import usage_summary
+
+        summary = _redacted(usage_summary())
+        files.append(BundleFile("usage.json", json.dumps(summary, indent=2, ensure_ascii=False, sort_keys=True).encode("utf-8")))
     if error_text or crash_text:
         files.append(BundleFile("crash.txt", "\n\n".join(t for t in (crash_text, error_text) if t).encode("utf-8")))
 
@@ -446,6 +459,7 @@ def gather(session: Any = None, description: str = "", *, title: str = "", steps
         "pymetrix": __version__, "address": FEEDBACK_ADDRESS,
         "included": {part: part in chosen for part in PARTS},
         "withheld": withheld,
+        "included_notes": {"usage": USAGE_NOTE} if "usage" in chosen else {},
         "disclosure_mode": disclosure_mode(session) if session is not None else None,
         "traceback": error_text or None,
         "crash": bool(crash_text),
@@ -492,8 +506,9 @@ def report_problem(session: Any = None, description: str = "", *, title: str = "
                    include: Iterable[str] | None = None, error: Any = None, path: str | Path | None = None) -> Path:
     """Write a problem report for the maintainers and return its path; nothing is sent (see the module's help).
 
-    ``include`` lists the parts (``"screenshots"``, ``"script"``, ``"environment"``, ``"data"``, ``"project"``):
-    by default the first three; the data's values and the project file only when listed. ``error`` an exception or
+    ``include`` lists the parts (``"screenshots"``, ``"script"``, ``"environment"``, ``"data"``, ``"project"``,
+    ``"usage"``): by default the first three; the data's values, the project file and the usage summary
+    (``pymetrix.usage_summary``) only when listed. ``error`` an exception or
     a traceback to include. ``path`` a folder or a ``.zip`` path (default: Downloads, else the home folder). Email
     the file to ``feedback@pymetrix.org``. Not a step of the session: it is not recorded."""
     include = None if include is None else set(include)
