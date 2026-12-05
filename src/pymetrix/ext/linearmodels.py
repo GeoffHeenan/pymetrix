@@ -94,7 +94,8 @@ def _cov(cov: Any, hac_lags: int | None, data: Dataset, index: pd.Index, panel: 
 
 
 def _result(eq: Equation, method: Any, data: Dataset, d: LinearDesign, res: Any, index: pd.Index, extra: dict[str, Any],
-            stats: dict[str, float], names: list[str], X: np.ndarray, record: BackendCall, variables: Sequence[str] = ()) -> FittedEquation:
+            stats: dict[str, float], names: list[str], X: np.ndarray, record: BackendCall, variables: Sequence[str] = (),
+            weights: str | None = None) -> FittedEquation:
     params = res.params.reindex(names)
     cov = res.cov.reindex(index=names, columns=names).to_numpy()
     resid = pd.Series(np.asarray(res.resids, dtype=float), index=index, name="resid")
@@ -107,7 +108,7 @@ def _result(eq: Equation, method: Any, data: Dataset, d: LinearDesign, res: Any,
     prov = provenance(eq, method, data, d.index, d.dropped, extra_variables=variables)
     prov = with_backend(prov, record, plugin=f"{PLUGIN.name} {PLUGIN.version}")
     return FittedEquation(eq, point(names, params.to_numpy(float), cov), method, resid, fitted, stats, prov,
-                          pd.DataFrame(X, index=index, columns=names), extra=extra, backend_result=res)
+                          pd.DataFrame(X, index=index, columns=names), weights=weights or None, extra=extra, backend_result=res)
 
 
 # instrumental variables
@@ -182,7 +183,8 @@ class LIML(_Wrapped):
             res = run.call("fit", model.fit, cov_type=cov_type, debiased=self.debiased, **config)
         stats = {**_iv_stats(res, len(d.y), len(d.names)), "kappa": float(res.kappa)}
         extra = {"first_stage_F": _first_stage(res), "instrument_names": d.z_names}
-        return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments))
+        return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments),
+                       weights=weights)
 
 
 @dataclass(frozen=True)
@@ -226,7 +228,8 @@ class IVGMM(_Wrapped):
         j = res.j_stat
         stats = {**_iv_stats(res, len(d.y), len(d.names)), "hansen_j": float(j.stat), "hansen_j_pvalue": float(j.pval)}
         extra = {"first_stage_F": _first_stage(res), "instrument_names": d.z_names, "j_df": int(j.df)}
-        return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments))
+        return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments),
+                       weights=weights)
 
 
 def _instrument_vars(texts: Sequence[str]) -> list[str]:
@@ -287,7 +290,7 @@ def _panel_fit(m: Any, model_name: str, eq: Equation, data: Dataset, span, where
     extra: dict[str, Any] = {}
     if hasattr(res, "variance_decomposition"):
         extra["variance_decomposition"] = {str(k): float(v) for k, v in res.variance_decomposition.items()}
-    return _result(eq, m, data, d, res, index, extra, stats, names, Xu, run.record)
+    return _result(eq, m, data, d, res, index, extra, stats, names, Xu, run.record, weights=weights)
 
 
 @dataclass(frozen=True)

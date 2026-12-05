@@ -4,6 +4,14 @@
 
 ### Changed results
 
+- **The linearmodels estimators keep their weights, and a backtest refits with them.** LIML, IV-GMM, random
+  effects, between, first-difference and Fama-MacBeth fitted with `weights=` estimated with the weights but returned
+  a result with `weights=None`. A backtest or rolling refit, which re-estimates the fit's specification at each
+  origin from that field, was then unweighted: on the QA fixture the first one-step forecast was 1.816330 (LIML) and
+  1.816246 (IV-GMM) instead of 1.783685 and 1.789172, the weighted linearmodels references. The results now carry
+  the weight variable, so refits, forecasts (which need the weight in the forecast periods, as for OLS and IV),
+  saved projects and the summary see it. Weighted backtests of these estimators give different numbers. From the
+  weights QA sweep.
 - **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
   lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
   and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty
