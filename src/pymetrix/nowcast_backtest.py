@@ -86,6 +86,7 @@ class _Model:
     spec: Any = None
     function: Any = None
     variable: str = ""
+    start: str | None = None  # a fitted model's requested first quarter (FitSpecification), kept on every day's refit
 
     @property
     def refits(self) -> bool:
@@ -104,7 +105,12 @@ class _Model:
         return isinstance(self.spec, MIDAS)
 
     def fit(self, low: Dataset, high: Dataset) -> Any:
-        return self.spec.fit(low, high) if self.spec is not None else None
+        if self.spec is None:
+            return None
+        if self.start is not None:  # the fit's start; the end is the last quarter of the target known on the day
+            known = low.frame[self.variable].last_valid_index() if self.variable in low.names else None
+            return self.spec.fit(low, high, span=(self.start, None if known is None else str(known)))
+        return self.spec.fit(low, high)
 
     def predict(self, fitted: Any, low: Dataset, high: Dataset, through: pd.Period, fresh: bool) -> pd.Series:
         """The target by quarter, through ``through``, from ``fitted`` (fresh: just estimated on these data)."""
@@ -143,10 +149,26 @@ def _with_selection(values: pd.Series | pd.DataFrame, fitted: Any) -> pd.Series 
     return frame
 
 
+def _requested_start(fitted: Any, spec: Any) -> str | None:
+    """The first quarter a fitted model's sample requested (its ``FitSpecification``), when its specification's
+    ``fit`` takes a span: a refit on each day's data starts there too, rather than at the first quarter the data allow."""
+    import inspect
+
+    from .estimation.specification import FitSpecification
+
+    try:
+        takes_span = "span" in inspect.signature(spec.fit).parameters
+    except (TypeError, ValueError):
+        return None
+    if not takes_span or getattr(fitted, "provenance", None) is None:
+        return None
+    return FitSpecification.from_fit(fitted).start
+
+
 def _model(model: Any, variable: str) -> _Model:
     spec = model if callable(getattr(model, "fit", None)) else getattr(model, "spec", None)
     if spec is not None and callable(getattr(spec, "fit", None)):
-        return _Model(spec=spec, variable=variable)
+        return _Model(spec=spec, variable=variable, start=None if spec is model else _requested_start(model, spec))
     if callable(model):
         return _Model(function=model, variable=variable)
     raise SpecificationError("the model is a specification with fit(low, high) (Bridge, MIDAS, DynamicFactor), a fitted model, "

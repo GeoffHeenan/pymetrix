@@ -118,7 +118,19 @@ class RollingFit:
         notes = [f"{len(self.fits)} windows ending {min(self.fits)} to {max(self.fits)}"]
         if self.failed:
             notes.append(f"{len(self.failed)} windows could not be estimated (e.g. {next(iter(self.failed.values()))})")
-        return Table.from_frame(params, title=f"{self._kind()} estimates: {self.equation.text} (last {len(params)})", notes=notes)
+        from .._capture import with_status
+        from .fitted import _covariance_note
+
+        last = self.fits[max(self.fits)] if self.fits else None
+        if last is not None:  # how each window's standard errors were computed (the method is every window's)
+            cov = _covariance_note(self.method, last.stats.get("nobs"), None,
+                                   (getattr(last.provenance, "resolved", None) or {}).get("clusters")).lstrip("; ")
+            automatic = getattr(self.method, "cov", None) == "hac" and getattr(self.method, "hac_lags", None) is None
+            notes.append(f"Standard errors: {cov or 'classic'}" + ("; HAC lags chosen in each window" if automatic else ""))
+            if last.weights:
+                notes.append(f"Weights: {last.weights} (every window)")
+        return Table.from_frame(params, title=f"{self._kind()} estimates: {self.equation.text} (last {len(params)})",
+                                notes=with_status(notes, self.provenance if self.fits else None))
 
     def __repr__(self) -> str:
         return f"<RollingFit {self._kind().lower()}, {len(self.fits)} windows: {self.equation.text!r}>"
@@ -135,12 +147,21 @@ def fit_windows(
     span: tuple[Any, Any] | None,
     method: Any,
     step: int,
+    where: str | None = None,
+    weights: str | None = None,
 ) -> RollingFit:
+    from dataclasses import replace as _replace
+
+    from .specification import FitSpecification
+
     t = data.time_axis
     if t is None:
         raise SpecificationError("rolling and recursive estimation need a time axis")
-    full = eq.fit(data, span=span, method=method)
+    spec = FitSpecification.of(eq, method, span=span, where=where, weights=weights)
+    full = spec.refit(data)
     method = full.method
+    spec = _replace(spec, method=method).movable("rolling and recursive estimation",
+                                                    "give the sample as a span and the condition as where=")  # each window: the same specification
     periods = pd.PeriodIndex(sorted(set(full.resid.index.get_level_values(t.name))))  # type: ignore[union-attr]
     k = len(full.params)
     size = window if window is not None else (min_obs or k + 1)
@@ -172,7 +193,7 @@ def fit_windows(
                                f"(gaps in the calendar); it needs more than {k}")
                 continue
         try:
-            fits[end] = eq.fit(data, span=(str(first), str(end)), method=method)
+            fits[end] = spec.refit(data, span=(str(first), str(end)))
         except Exception as exc:  # a window that cannot be estimated is recorded, not fatal
             failed[end] = str(exc)
     return RollingFit(eq, method, window, fits, failed)

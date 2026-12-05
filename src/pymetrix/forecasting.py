@@ -38,6 +38,8 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from .estimation.specification import FitSpecification
+
 from ._api import api, call_migration, renamed_arguments, renamed_call
 from ._lineage import Forecast
 from .errors import DataError, NotFoundError, SpecificationError
@@ -695,133 +697,27 @@ _store_codec()
 # backtests
 
 
-@dataclass(frozen=True)
-class FitSpecification:
-    """How a fit chose its estimation rows, kept so that a backtest re-estimates the same specification at each
-    origin: the requested ``start`` (not the first row the fit happened to use), the row condition ``where``,
-    entity ``levels`` and ``windows``, and the ``weights`` series with what they are (``weight_kind``: "relative
-    inverse variance", or for a likelihood model "sampling" or "frequency", which the refit's method carries). Only the time window changes from origin to origin:
-    ``start`` (or, with a rolling window, the window's first period) to the origin; the rest is carried forward.
-
-        FitSpecification.from_fit(fitted).sample(origin)   # the rows a refit at ``origin`` uses
-
-    A fit whose sample combines samples (``a & b``, ``~a``) has no single start to keep and end to move, so it is
-    refused: give ``backtest`` a function ``(data, origin) -> fit`` instead."""
-
-    start: str | None = None
-    where: str | None = None
-    weights: str | None = None
-    weight_kind: str | None = None
-    levels: Mapping[str, Any] = field(default_factory=dict)
-    windows: Mapping[str, Any] = field(default_factory=dict)
-
-    @classmethod
-    def from_fit(cls, fitted: Any) -> FitSpecification:
-        """The rule ``fitted`` was estimated with (from its provenance's sample definition and its weights)."""
-        prov = getattr(fitted, "provenance", None)
-        rule = getattr(prov, "sample_definition", None) or {}
-        weights = getattr(fitted, "weights", None)
-        weights = weights if isinstance(weights, str) else None
-        kind = None
-        if weights is not None:
-            from .estimation.fitted import weight_record
-
-            record = getattr(prov, "weights", None) or weight_record(fitted)
-            kind = record.get("kind") if isinstance(record, Mapping) else None
-        if not isinstance(rule, Mapping):
-            rule = {}
-        if "op" in rule:
-            raise SpecificationError("the fit's sample combines samples, so a backtest cannot move its end to each origin: "
-                                     "give backtest a function (data, origin) -> fit that sets the sample")
-        span = rule.get("span")
-        start = span[0] if span else rule.get("start")
-        return cls(start=None if start is None else str(start), where=rule.get("where"), weights=weights, weight_kind=kind,
-                   levels=dict(rule.get("levels") or {}), windows=dict(rule.get("windows") or {}))
-
-    def first(self, origin: Any, window: int | None = None) -> str | None:
-        """The first period of the estimation window at ``origin``: a rolling window's (it overrides the start), else
-        the requested start (None: from the first period the data allow)."""
-        return str(origin - int(window) + 1) if window else self.start
-
-    def sample(self, origin: Any, window: int | None = None) -> Any:
-        """The sample of a refit at ``origin``: a ``(start, end)`` span, or a ``Sample`` when there are entity
-        levels or windows to carry."""
-        from .data import Sample
-
-        if self.levels or self.windows:
-            return Sample(start=self.first(origin, window), end=str(origin), where=self.where,
-                          windows={k: tuple(v) for k, v in self.windows.items()} or None,
-                          **{k: list(v) for k, v in self.levels.items()})
-        return (self.first(origin, window), str(origin))
-
-    def check(self, data: Dataset, origin: Any) -> None:
-        """Refuse, naming the origin, data that lack the weight series or that the row condition cannot be read on
-        (a vintage without the filter's series): the refit would otherwise be another specification."""
-        if self.weights is not None and self.weights not in data.names:
-            raise SpecificationError(f"origin {origin}: the data for this origin have no series {self.weights!r}, the fit's "
-                                     "weights; the backtest re-estimates with the same weights at every origin")
-        if self.where is not None:
-            try:
-                data.sample_mask(where=self.where)
-            except Exception as exc:
-                raise SpecificationError(f"origin {origin}: the fit's row condition where={self.where!r} cannot be applied to "
-                                         f"the data for this origin ({exc}); the backtest re-estimates with the same "
-                                         "condition at every origin") from exc
-
-    def to_dict(self) -> dict[str, Any]:
-        out: dict[str, Any] = {"start": self.start}
-        for k in ("where", "weights", "weight_kind"):
-            if getattr(self, k) is not None:
-                out[k] = getattr(self, k)
-        if self.levels:
-            out["levels"] = {k: list(v) for k, v in self.levels.items()}
-        if self.windows:
-            out["windows"] = {k: list(v) for k, v in self.windows.items()}
-        return out
-
-
 def _refit(fitted: Any, window: int | None = None) -> tuple[Callable[[Any, Any], Any], FitSpecification | None]:
     """How to re-estimate a fitted object's specification on data up to an origin, and the fit specification carried
-    from origin to origin (None for a function, which chooses its own sample): from the fit's requested start (an
-    expanding window), or on the last ``window`` periods (a rolling window), with its row condition and weights."""
-    from .estimation import FittedEquation
-    from .var import FittedVAR
-
-    if isinstance(fitted, FittedEquation) or (hasattr(fitted, "equation") and hasattr(fitted, "method")):  # and machine-learning fits
+    from origin to origin (None for a function, which chooses its own sample): the fit's effective specification
+    (``FitSpecification``: its model, method with its covariance settings, weights and sample rule), of which only the
+    time window changes, from the fit's requested start (an expanding window) or over the last ``window`` periods (a
+    rolling window)."""
+    if hasattr(fitted, "equation") and hasattr(fitted, "method") or hasattr(getattr(fitted, "spec", None), "fit"):
         spec = FitSpecification.from_fit(fitted)
-        sample_only = not (spec.levels or spec.windows)
+        if spec.kind:
+            spec.movable()
+            prov = getattr(fitted, "provenance", None)
+            if spec.kind == "spec" and spec.start is None and prov is not None and prov.sample:
+                spec = replace(spec, start=str(prov.sample[0]))  # no start requested: the first period it used, as before
 
-        def equation(d: Any, origin: Any) -> Any:
-            spec.check(d, origin)
-            options: dict[str, Any] = {"method": fitted.method}
-            if spec.weights is not None:
-                options["weights"] = spec.weights
-            if spec.where is not None and sample_only:
-                options["where"] = spec.where
-            return fitted.equation.fit(d, span=spec.sample(origin, window), **options)
-        return equation, spec
-    if isinstance(fitted, FittedVAR):
-        method = getattr(fitted, "method", None)  # a Bayesian VAR keeps its prior
-        spec = FitSpecification.from_fit(fitted)
-        if spec.where is not None or spec.levels or spec.windows:
-            from .data import Sample
-
-            def var(d: Any, origin: Any) -> Any:
+            def again(d: Any, origin: Any) -> Any:
                 spec.check(d, origin)
-                return fitted.spec.fit(d, span=Sample(start=spec.first(origin, window), end=str(origin), where=spec.where,
-                                                      windows={k: tuple(v) for k, v in spec.windows.items()} or None,
-                                                      **{k: list(v) for k, v in spec.levels.items()}), method=method)
-            return var, spec
-        return (lambda d, origin: fitted.spec.fit(d, span=spec.sample(origin, window), method=method)), spec
-    if hasattr(getattr(fitted, "spec", None), "fit"):  # a fitted model that keeps its specification (exponential smoothing...)
-        spec = FitSpecification.from_fit(fitted)
-        prov = getattr(fitted, "provenance", None)
-        if spec.start is None and prov is not None and prov.sample:  # no start requested: the first period it used, as before
-            spec = replace(spec, start=str(prov.sample[0]))
-        return (lambda d, origin: fitted.spec.fit(d, span=spec.sample(origin, window))), spec
-    if hasattr(fitted, "fit"):
-        spec = FitSpecification()
-        return (lambda d, origin: fitted.fit(d, span=spec.sample(origin, window))), spec
+                return spec.refit(d, span=(spec.first(origin, window), str(origin)))
+            return again, spec
+    if hasattr(fitted, "fit"):  # a specification given unfitted
+        spec = FitSpecification(model=fitted, kind="spec")
+        return (lambda d, origin: spec.refit(d, span=(spec.first(origin, window), str(origin)))), spec
     if callable(fitted):
         if window:
             raise SpecificationError("a rolling window needs a fitted equation or VAR, or a specification: a function chooses its own sample")
@@ -1091,7 +987,8 @@ class Backtest:
         frame = self.scores(variables)
         rows = [[int(r["n"]), r["RMSE"], r["MAE"], r["mean error"]] for _, r in frame.iterrows()]
         index = [f"{v}, h={h}" for v, h in frame.index]
-        return Table(["n", "RMSE", "MAE", "mean error"], rows, index=index, title=f"Backtest accuracy{': ' + self.label if self.label else ''}")
+        return Table(["n", "RMSE", "MAE", "mean error"], rows, index=index, title=f"Backtest accuracy{': ' + self.label if self.label else ''}",
+                     notes=tuple(self._status_notes(())))
 
     def losses(self, variable: str, horizon: int, loss: str = "squared", tau: float = 0.5, a: float = 1.0) -> pd.Series:
         """The loss of each forecast of ``variable`` at ``horizon``, by target period: the ``"squared"`` or
@@ -1406,7 +1303,24 @@ class Backtest:
         notes = ["p-values: small values reject efficiency, calibrated densities, or correct interval coverage. Blank: too few forecasts."]
         if dens:
             notes.append("The Berkowitz and Christoffersen tests assume independent PITs and misses: read them with care beyond one step ahead.")
-        return Table(columns, rows, index=index, title=f"Forecast evaluation tests{': ' + self.label if self.label else ''}", notes=notes)
+        return Table(columns, rows, index=index, title=f"Forecast evaluation tests{': ' + self.label if self.label else ''}",
+                     notes=self._status_notes(notes, densities=dens))
+
+    def _status_notes(self, notes: Sequence[str], densities: bool = False) -> list[str]:
+        """A table's ``notes`` with how the refits ended (a caution first when an origin's did not converge) and, for
+        density scores, what the densities are (normal from standard errors, or simulated draws)."""
+        from .metadata import NOT_CONVERGED
+
+        prov = getattr(self, "provenance", None)
+        out = list(notes)
+        if prov is not None and prov.converged is False:
+            which = [w for w in (prov.warnings or ()) if "converge" in w.lower()]
+            out[:0] = [NOT_CONVERGED, "At least one origin's refit did not converge" + (f": {'; '.join(which[:3])}" if which else "")]
+        if densities and "density" in self.errors.columns:
+            kinds = [k for k in dict.fromkeys(self.errors["density"].dropna()) if k]
+            if kinds:
+                out.append("Densities: " + "; ".join(_DENSITY_BASIS.get(k, k) for k in kinds) + ".")
+        return out
 
     def weights_table(self) -> Table:
         """A combination's average weight on each member, by variable and horizon."""

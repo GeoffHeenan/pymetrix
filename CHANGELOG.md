@@ -14,6 +14,53 @@
   present and blank gave a missing moment. The frame now comes on every period of its calendar, and the moments of the
   added rows are left out: the estimates equal those with the period present and blank. Data without a gap is
   unchanged.
+- **A backtest of a VAR with zero restrictions refits under them.** A VAR estimated with `method=Restricted(...)`
+  keeps its restrictions in `restriction`, not `method`, and the backtest's refit read only `method`: every origin
+  was estimated by unrestricted least squares. On a three-variable VAR(2) with `oil` block-exogenous and `a[-2]`
+  out of `b`'s equation (backtest over 2016Q1 to 2016Q4, one step ahead), the first forecasts of oil, a and b move
+  from 0.640187, 1.663139 and 2.259296 to 0.597549, 1.645841 and 2.233627, and the RMSE of oil from 0.836488 to
+  0.860985.
+- **Conformal intervals refit the training periods with the fit's row condition and weights.** The model was
+  estimated again on the span from the first to the last training period, without `where=` or `weights=`: rows the
+  condition had left out came back in, and a weighted fit became unweighted. On 160 quarters with `where="flag ==
+  1"`, weights `w` and HAC errors, the split-conformal forecast for 2018Q1 moves from 0.747076 to 0.722841 and the
+  interval's half-width from 1.014944 to 1.015783.
+- **GETS and indicator saturation keep a fitted GUM's specification.** Given a fitted equation, the GUM was
+  re-estimated by plain least squares from its first to its last row: the row condition, the weights and the
+  covariance were dropped (rows the condition had excluded came back). The GUM is now that fit, the search runs on
+  the weighted model, and the final model is refitted with the same weights, condition and covariance on the GUM's
+  rows. A fit that is not least squares is refused (it was silently replaced by OLS). On the same fixture (`y ~ x +
+  z + noise`, HAC with 3 lags) the final model keeps const, x and z as before, but on 136 observations instead of
+  158, with x's coefficient 0.653076 (HAC standard error 0.044145) instead of 0.676587 (classic 0.062152).
+- **The specification grid keeps a fitted base's specification.** A fitted equation as the base lost its row
+  condition and weights in every specification (on the fixture, x's coefficient on 1990Q1 onwards moves from
+  0.663406 to 0.646097); a fitted Bayesian VAR lost its prior, so every specification was estimated by least
+  squares (the coefficient of x's first lag in its own equation, two lags, moves from 0.046757 to 0.729081 under
+  the Minnesota prior with tightness 0.05, which pulls an own first lag toward 1); a fitted VECM lost its sample; and a base whose sample was given with
+  `Sample(start=...)` lost its start.
+- **The nowcast backtest keeps a fitted model's requested start.** Given a bridge equation (or MIDAS, or a quantile
+  bridge) fitted with `span=`, each day's refit started at the first quarter the data allowed. It now starts at the
+  fit's first quarter; the end is still the last quarter known on the day. On a bridge fitted from 2013Q1 with
+  earlier years 1.5 higher, the nowcasts of 2019Q1 to 2019Q4 move from 2.060520, 1.654449, 0.912002 and 1.595583
+  to 1.552608, 1.141730, 0.334869 and 1.114289.
+- **Forecast options that cannot be applied are refused.** Exponential smoothing, SARIMA, Theta and STL forecasts
+  refuse `dynamic=False` (their forecasts after the sample are multi-step only; the option was ignored); BMA refuses
+  `dynamic=True` over several periods when a regressor is a lag of the outcome (its forecasts are static, from the
+  actual lags: a backtest at horizons beyond one read outcomes after the origin); an equation with Bayesian ARMA
+  errors refuses `errors="bootstrap"` and `unseen="raise"`, and `draws`, `seed` or `uncertainty="simulation"` for
+  static or analytic forecasts, which are not simulated.
+
+### Estimation
+
+- **Rolling and recursive estimation take `where=` and `weights=`**, carried to every window with the method's
+  settings; only the window moves.
+- **Summaries and reports say the convergence status and the uncertainty method.** Clustered standard errors give
+  the number of clusters (in the summary and in the provenance's `resolved["clusters"]`). The report appendix
+  ("Where the numbers come from") gains two columns, `converged` and `uncertainty` (the bootstrap procedure, the
+  conformal method, HAC with the lags used, the clusters and their number). Rolling and recursive fits, GETS
+  selections, conformal intervals, the coefficient bootstrap, the pooled mean group and the backtest's accuracy and
+  evaluation tables say when a fit did not converge; the rolling fit and GETS say how the standard errors were
+  computed and with what weights, and the backtest's evaluation what its densities are.
 
 ### Development
 
@@ -22,6 +69,15 @@
   missing periods, rolling windows' calendar bounds, and the trading-day calendar with holidays (which
   `pymetrix-finance` now imports from it, keeping its own names). The copies each 0.1.0a25 fix had grown are gone. No
   user-visible change: every result is the same.
+- **One fitted specification that every refit consumes.** `FitSpecification` moved to
+  `pymetrix.estimation.specification` (still importable from `pymetrix.forecasting`) and became the fit's effective
+  specification: the model and method estimated (with the method's covariance settings and weight kind), the
+  weights and what they are, and the sample rule (requested start and end, row condition, levels, windows, an
+  active sample kept as its rule, a combined sample kept whole). `spec.refit(data, span=..., rows=..., model=...,
+  method=...)` re-estimates it changing only what is given. The backtest, conformal training, GETS and indicator
+  saturation, rolling and recursive windows, the specification grid and the nowcast backtest use it instead of
+  re-assembling options by hand; `tests/test_fit_specification.py` checks each against a direct fit with the same
+  covariance (clustered, HAC with `hac_lags`), weights (WLS, a frequency-weighted logit) and row condition.
 
 ## 0.1.0a25: correctness on calendars and weights, real-time data, and problem reports (5 December 2026)
 

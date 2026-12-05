@@ -226,6 +226,10 @@ class FittedBMA:
         index, Z, X = self._parts(data, span)
         if not len(index):
             raise SpecificationError("no period of the span has all the regressors")
+        if dynamic and len(index) > 1 and self._own_lags():  # an option that cannot be applied is refused, not ignored
+            raise SpecificationError("BMA forecasts are static: each period's from the actual values of its regressors. With "
+                                     f"lags of {self.spec.outcome} among them, dynamic multi-step forecasts would need each "
+                                     "model's own earlier forecasts; forecast one period at a time, or leave dynamic out")
         means = np.zeros((len(self.models), len(index)))
         variances = np.zeros_like(means)
         ZtZinv = np.linalg.inv(Zf.T @ Zf)
@@ -247,6 +251,13 @@ class FittedBMA:
         actual = data.eval(self.dependent).reindex(index)
         frame["actual"] = actual.to_numpy(float)
         return _Dataset(frame, data.axes)
+
+    def _own_lags(self) -> bool:
+        """Whether a regressor uses a series of the outcome (its lags, as in dlog(c)[-1])."""
+        from .expr import parse_expression
+
+        own = parse_expression(self.spec.outcome).variables()
+        return any(own & parse_expression(t).variables() for t in (*self.spec.candidates, *self.spec.always))
 
     def plot(self) -> Any:
         """Posterior inclusion probabilities."""

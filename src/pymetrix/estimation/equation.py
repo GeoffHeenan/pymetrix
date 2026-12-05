@@ -284,6 +284,9 @@ class Equation:
             if "hac_lags" in stats:  # the HAC truncation lag used (the rule's choice when none was given)
                 resolved["hac_lags"] = int(stats["hac_lags"])
                 resolved["hac_lag_unit"] = "calendar periods"  # pairs of observations j periods apart, gaps included
+            clusters = _cluster_counts(getattr(fit, "method", None), data, getattr(fit, "resid", None))
+            if clusters:  # how many groups the clustered standard errors summed over, for the summary and reports
+                resolved["clusters"] = clusters
             object.__setattr__(fit, "provenance", replace(fit.provenance, sample_source=source, sample_definition=rule,
                                                           resolved=resolved or None))
             object.__setattr__(fit, "provenance", self._effective(fit, data, span, where, weights))
@@ -324,21 +327,26 @@ class Equation:
         return select_lags(self, data, max_lags, of, span, method)
 
     @api("pymetrix:equation.fit_rolling")
-    def fit_rolling(self, data: Dataset, window: int, span: tuple[Any, Any] | None = None, method: Any = None, step: int = 1) -> Any:
+    def fit_rolling(self, data: Dataset, window: int, span: tuple[Any, Any] | None = None, method: Any = None, step: int = 1,
+                    where: str | None = None, weights: str | None = None) -> Any:
         """Estimate over a moving window of ``window`` calendar periods; returns a ``RollingFit``. Each window is the
         ``window`` periods ending at its end period; the usable rows inside it are then selected, so a window with a
         missing period (omitted from the index or blank) holds fewer observations rather than reaching further back.
-        A window with no more usable periods than parameters is not estimated and is listed in ``failed``."""
+        A window with no more usable periods than parameters is not estimated and is listed in ``failed``.
+        ``where`` and ``weights`` are as for ``fit``: every window is estimated with them and with ``method``'s
+        settings (``FitSpecification``); only the window moves."""
         from .rolling import fit_windows
 
-        return fit_windows(self, data, window, None, span, method, step)
+        return fit_windows(self, data, window, None, span, method, step, where=where, weights=weights)
 
     @api("pymetrix:equation.fit_recursive")
-    def fit_recursive(self, data: Dataset, min_obs: int | None = None, span: tuple[Any, Any] | None = None, method: Any = None, step: int = 1) -> Any:
-        """Estimate over an expanding window starting with ``min_obs`` periods; returns a ``RollingFit``."""
+    def fit_recursive(self, data: Dataset, min_obs: int | None = None, span: tuple[Any, Any] | None = None, method: Any = None,
+                      step: int = 1, where: str | None = None, weights: str | None = None) -> Any:
+        """Estimate over an expanding window starting with ``min_obs`` periods; returns a ``RollingFit``. ``where``
+        and ``weights`` are as for ``fit``, carried to every window."""
         from .rolling import fit_windows
 
-        return fit_windows(self, data, None, min_obs, span, method, step)
+        return fit_windows(self, data, None, min_obs, span, method, step, where=where, weights=weights)
 
     def coefficient_names(self) -> tuple[str, ...]:
         """Names of the coefficients a linear-form fit will produce (without C() dummies)."""
@@ -404,3 +412,21 @@ class Equation:
         errors = f", errors={self.errors!r}" if self.errors is not None else ""
         variance = f", variance={self.variance!r}" if self.variance is not None else ""
         return f"Equation({self.text!r}{params}{errors}{variance})"
+
+
+def _cluster_counts(method: Any, data: Dataset, resid: Any) -> dict[str, int] | None:
+    """The number of groups of each clustering level over the fit's rows (None when the errors are not clustered or
+    the rows are not the data's)."""
+    from .covariance import Cluster
+
+    cov = getattr(method, "cov", None)
+    if not isinstance(cov, Cluster) or resid is None or not len(resid):
+        return None
+    out: dict[str, int] = {}
+    for level in cov.levels:
+        try:
+            values = data.values_of(level).reindex(resid.index)
+        except Exception:  # noqa: BLE001 - a level that is not a series or axis of these rows: the count is not known
+            return None
+        out[str(level)] = int(values.nunique(dropna=True))
+    return out

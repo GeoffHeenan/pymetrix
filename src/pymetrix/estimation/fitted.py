@@ -125,7 +125,8 @@ class FittedEquation(BackendResult):
         method = type(self.method).__name__
         family = type(self.equation.family).__name__
         notes = [f"Method: {method}" + ("" if family == "Gaussian" else f" ({family})")
-                 + _covariance_note(self.method, self.stats.get("nobs"), self.stats.get("hac_lags"))]
+                 + _covariance_note(self.method, self.stats.get("nobs"), self.stats.get("hac_lags"),
+                                    ((getattr(self.provenance, "resolved", None) or {}).get("clusters")))]
         from .._capture import status_notes
 
         caution, warned = status_notes(self.provenance)  # did not converge (first, as the window says it); warnings
@@ -549,13 +550,19 @@ def forecast_weights(fit: Any, data: Dataset, rows: Any) -> np.ndarray | None:
     return w
 
 
-def _covariance_note(method: Any, nobs: Any, used: Any = None) -> str:
-    """How the standard errors were computed, when not the conventional ones: '; HAC standard errors (...)'."""
+def _covariance_note(method: Any, nobs: Any, used: Any = None, clusters: Mapping[str, int] | None = None) -> str:
+    """How the standard errors were computed, when not the conventional ones: '; HAC standard errors (...)', or
+    '; standard errors clustered by firm (52 clusters)' with the number of groups when known."""
     from .covariance import Cluster, default_hac_lags
 
     cov = getattr(method, "cov", "classic")
     if isinstance(cov, Cluster):
-        return f"; standard errors clustered by {' and '.join(map(str, cov.levels))}"
+        known = [lv for lv in map(str, cov.levels) if clusters and lv in clusters]
+        if len(known) == 1 and len(cov.levels) == 1:
+            count = f" ({clusters[known[0]]} clusters)"  # type: ignore[index]
+        else:
+            count = f" ({' and '.join(f'{clusters[lv]} {lv}' for lv in known)} clusters)" if known else ""  # type: ignore[index]
+        return f"; standard errors clustered by {' and '.join(map(str, cov.levels))}{count}"
     if cov == "white":  # least squares: HC1; maximum likelihood: the sandwich, with no small-sample factor
         return "; quasi-ML (sandwich) standard errors" if getattr(method, "kind", "") == "ml" else "; White (HC1) standard errors"
     if cov in ("hc0", "hc2", "hc3", "hc4", "hc5"):

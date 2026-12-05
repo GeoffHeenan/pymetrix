@@ -286,7 +286,10 @@ class PooledMeanGroup:
         notes = (f"Method: pooled mean group (Pesaran, Shin and Smith 1999), ARDL with {self.lags} lag(s)",
                  f"Units: {len(self.phi)}", f"Observations: {self.nobs}", f"Log likelihood: {self.loglike:.4f}",
                  "Long-run errors from the concentrated likelihood's Hessian; the means' errors are the spread across units.")
-        return Table(["", "estimate", "std err", "z"], rows, title=f"Pooled mean group: {self.y_name}", notes=notes)
+        from ._capture import with_status
+
+        return Table(["", "estimate", "std err", "z"], rows, title=f"Pooled mean group: {self.y_name}",
+                     notes=tuple(with_status(notes, self.provenance)))
 
     def hausman(self) -> Any:
         """Hausman's test of a common long run: the PMG theta (efficient under it) against the mean group of the units'
