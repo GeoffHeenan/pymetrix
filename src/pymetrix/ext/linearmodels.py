@@ -250,6 +250,31 @@ def _panel_frame(data: Dataset, d: LinearDesign) -> pd.MultiIndex:
     return pd.MultiIndex.from_arrays([d.index.get_level_values(entity), stamps], names=[entity, time])
 
 
+def _calendar_gaps(d: LinearDesign) -> pd.PeriodIndex | None:
+    """The periods between the design's first and last with no usable row for any entity (omitted or blank), or None
+    when the time axis has no calendar."""
+    times = d.index.get_level_values(d.index.names[1])
+    if not isinstance(times, pd.PeriodIndex) or not len(times):
+        return None
+    grid = pd.period_range(times.min(), times.max(), freq=times.freq)
+    return grid.difference(times.unique())
+
+
+def _split_at_gaps(pindex: pd.MultiIndex, d: LinearDesign) -> pd.MultiIndex:
+    """First differences count calendar periods: linearmodels differences each observation against the entity's in
+    the preceding time label that occurs in the panel, so a period missing for every entity is not a label and a
+    difference would span it. Each entity is split into the runs of periods between such gaps (one panel entity a
+    run), so no difference crosses one; entities stay as they were when there is no whole-panel gap."""
+    gaps = _calendar_gaps(d)
+    if gaps is None or not len(gaps):
+        return pindex
+    times = d.index.get_level_values(d.index.names[1])
+    run = np.searchsorted(gaps.asi8, times.asi8)  # the number of whole-panel gaps before each row
+    entity = pindex.get_level_values(0)
+    labels = [f"{e} (from {gaps[r - 1] + 1})" if r else str(e) for e, r in zip(entity, run)]
+    return pd.MultiIndex.from_arrays([pd.Index(labels, dtype=object), pindex.get_level_values(1)], names=pindex.names)
+
+
 def _panel_fit(m: Any, model_name: str, eq: Equation, data: Dataset, span, where, weights, missing, drop_const: bool, **fit_kw: Any) -> FittedEquation:
     _check(eq, model_name)
     if eq.fixed_effects:
@@ -257,6 +282,9 @@ def _panel_fit(m: Any, model_name: str, eq: Equation, data: Dataset, span, where
     panel = require("linearmodels.panel")
     d = linear_design(eq, data, span, where, weights, missing, cov=m.cov)
     pindex = _panel_frame(data, d)
+    entities = pindex.get_level_values(0)
+    if model_name == "FirstDifferenceOLS":
+        pindex = _split_at_gaps(pindex, d)
     names = [n for n in d.names if not (drop_const and n == "const")]
     X = pd.DataFrame(d.X, index=pindex, columns=d.names)[names]
     y = pd.Series(d.y, index=pindex, name="y")
@@ -264,6 +292,12 @@ def _panel_fit(m: Any, model_name: str, eq: Equation, data: Dataset, span, where
     cov_type, config = _cov(m.cov, getattr(m, "hac_lags", None), data, d.index, panel=True)
     if "clusters" in config:
         config["clusters"].index = pindex
+    if model_name == "FirstDifferenceOLS" and config.get("cluster_time") is False:
+        config.pop("cluster_time")  # first differences take no cluster_time keyword at all
+    if config.get("cluster_entity") and not pindex.get_level_values(0).equals(entities):  # split at gaps: cluster by the entity
+        config.pop("cluster_entity")
+        by_entity = pd.DataFrame({"entity": pd.factorize(entities)[0]}, index=pindex)
+        config["clusters"] = pd.concat([config["clusters"], by_entity], axis=1) if "clusters" in config else by_entity
     cls = {"RandomEffects": panel.RandomEffects, "BetweenOLS": panel.BetweenOLS, "FirstDifferenceOLS": panel.FirstDifferenceOLS,
            "FamaMacBeth": panel.FamaMacBeth}[model_name]
     with specs.ADAPTER.run(m.adapter_spec, m) as run:  # refuses settings the estimator cannot honour (FamaMacBeth clusters)

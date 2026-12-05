@@ -63,6 +63,17 @@ def _lags(data: Dataset, lags: Mapping[str, int] | None) -> dict[str, int]:
     return out
 
 
+def on_calendar(frame: pd.DataFrame) -> pd.DataFrame:
+    """``frame`` sorted and on its full calendar, from its first period to its last: a period omitted from the index
+    becomes a row of blanks, so a model that counts rows as periods (statsmodels' mixed-frequency state space) sees
+    an omitted period exactly as a blank one. A frame without a period index is returned as it is."""
+    index = frame.index
+    if not isinstance(index, pd.PeriodIndex) or not len(index) or index.has_duplicates:
+        return frame
+    full = pd.period_range(index.min(), index.max(), freq=index.freq, name=index.name)
+    return frame if index.equals(full) else frame.sort_index().reindex(full)
+
+
 def _time_index(data: Dataset) -> pd.PeriodIndex:
     index = data.frame.index
     if not isinstance(index, pd.PeriodIndex):
@@ -912,7 +923,7 @@ class DynamicFactor:
             raise NotFoundError(f"no series {', '.join(missing)} in the data")
         low, high, _ = historical(low, high, self.quarterly)  # a historical sample: the months through the quarter after it
         month, begins = history_frame(high, self.monthly)  # through the sample's end; earlier months kept as lag history
-        month = month.astype(float)
+        month = on_calendar(month.astype(float))  # a month omitted from the data is a blank month, not a skipped one
         starts = [month[c].first_valid_index() for c in month.columns]
         if any(s is None for s in starts):
             raise SpecificationError(f"no data for {', '.join(c for c, s in zip(month.columns, starts) if s is None)}")
@@ -923,7 +934,7 @@ class DynamicFactor:
         burn = 0 if begins is None else int((pd.PeriodIndex(month.index) < begins).sum())
         quarter = None
         if self.quarterly:
-            quarter = active_frame(low, self.quarterly).astype(float)
+            quarter = on_calendar(active_frame(low, self.quarterly).astype(float))
             quarter = quarter.loc[quarter.index >= month.index[0].asfreq("Q")]
             if burn and begins.asfreq("Q").asfreq("M", "s") < begins:  # a quarter that starts before the sample: not used
                 quarter = quarter.copy()

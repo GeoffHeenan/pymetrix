@@ -23,6 +23,63 @@
   the weight variable, so refits, forecasts (which need the weight in the forecast periods, as for OLS and IV),
   saved projects and the summary see it. Weighted backtests of these estimators give different numbers. From the
   weights QA sweep.
+- **A dated shock path with a gap is refused** (`pymetrix-ha`). `HAModel.shock_paths` (and so `solve`) turned a
+  path into an array by position, so a dated Series with a period left out moved the later values a period
+  earlier: for shocks of 0.1 in 2020Q1 and 0.2 in 2020Q3 with 2020Q2 omitted, the path was [0.1, 0.2, 0, 0] instead
+  of [0.1, 0, 0.2, 0], and with 2020Q2 blank it was [0.1, NaN, 0.2, 0]. A dated Series (period or date index) is
+  now taken in time order and refused when a period between its first and last is missing ("the path of 'Z' has a
+  gap in its dates: 2020Q2 missing"), and a blank value in any path is refused ("give 0 for no shock"). Complete
+  dated Series, lists and arrays give the same paths as before. From the calendar-gap QA sweep.
+- **The dynamic factor model treats an omitted month as a blank month.** `DynamicFactor` gave statsmodels'
+  `DynamicFactorMQ` the monthly rows as they were, and statsmodels counts rows as months, so a month left out of
+  the index shifted every later month one month earlier against the quarterly figures. The monthly (and quarterly)
+  data are now sorted and put on their full calendar first, a missing period becoming a row of blanks, in `fit`,
+  `update` and so in `news`. On the QA fixture (monthly x and z, quarterly y, March 2005 missing) the log
+  likelihood moves from -297.817743 to -293.917538 with the month omitted, the value with it blank and the value
+  statsmodels gives on the regular grid (complete data: -296.472024, unchanged); updating on data with an omitted
+  month, which failed inside statsmodels, now gives the same nowcast and news as with the month blank. From the
+  calendar-gap QA sweep.
+- **Panel first differences do not span a period missing for every entity.** `FirstDifference` (linearmodels'
+  `FirstDifferenceOLS`) differences each observation against the entity's in the preceding period that occurs in the
+  panel, so a period absent for all entities (omitted, or blank in every row) was not a period at all and the
+  differences reached across it. On the QA fixture (six entities, quarterly, 2009Q2 missing for all) the slope was
+  1.273327 (standard error 0.039243) on 438 differences; it is now 1.261514 (0.038814) on 432, as differencing each
+  entity on the full calendar with pandas gives, for the period omitted or blank (complete data: 1.265076 on 444,
+  unchanged). A period missing for only some entities already broke those entities' differences and still does.
+  The panel is split at such periods before linearmodels differences it, and clustering by entity still clusters
+  by the entity; `FirstDifference(cov=Cluster(<entity>))`, which linearmodels refused ("cluster_time is not
+  accepted"), now runs. From the calendar-gap QA sweep.
+- **The HAR counts trading days, not rows** (`pymetrix-finance`). `har` built yesterday's realised variance and its
+  5- and 22-day averages from the rows present, so a missing trading day made the lag and every average around it
+  reach one day further back. The features are now built and lagged on the trading-day calendar (business days for
+  a business-day index, and for a daily index with no weekend rows, as `realized_measures` gives), and the rows
+  whose lag or average would include a missing day are left out. A weekend is not a gap; a weekday missing from the
+  data is, unless it is listed in the new `holidays=` setting (also in the HAR dialog): a list of dates, a string of
+  them, a pandas `AbstractHolidayCalendar` or a `CustomBusinessDay`. Listed exchange holidays are not trading days,
+  so the day before a holiday is the next trading day's yesterday, the averages and Newey-West's lags count trading
+  days, the forecast's dates skip holidays, and the provenance lists them; without the setting every weekday
+  trades, so each holiday in the data drops the rows whose averages hold it. On the QA fixture (business days, 10 March 2000 missing, `lags=(1, 5)`)
+  the coefficient on yesterday's variance moves from 0.717180 on 94 days to 0.711355 on 89, as least squares on
+  features built on the full calendar gives; omitted and blank days give the same fit (complete data: 0.722742 on
+  95 days, unchanged). Newey-West's lags now count trading days too, so a HAR on `realized_measures` output gets
+  slightly different standard errors with the same coefficients (on the test fixture, the day coefficient's 0.0682
+  → 0.0627), and its forecasts after a Friday are dated Monday onward rather than Saturday onward. From the
+  calendar-gap QA sweep.
+- **A HAR forecast refuses a gap in the days it needs** (`pymetrix-finance`). `FittedHAR.forecast` iterated on the
+  last rows of the history, so with a day missing among the last `lags[-1]` trading days the averages took an
+  older day in its place: on the QA fixture (business days, 18 May 2000 omitted or blank) the forecast for 22 May
+  was 0.886106, against 0.893137 with the day present. It now checks those days with the estimator's window rule
+  and refuses, naming the missing day ("... 2000-05-18 is missing (a gap in the calendar)"); `value_at_risk`
+  refuses the same way, and the result's views and plot leave the forecast out. A gap further back does not
+  matter, nor does a holiday listed in `holidays=`. From the calendar-gap QA sweep.
+- **A rolling window is `window` calendar periods, not `window` rows.** `Equation.fit_rolling` (and the rolling
+  estimate command) took each window as the last `window` usable rows, so a period omitted from the data or left
+  blank made the window reach one period further back. On the QA fixture (quarterly, 2000Q2 missing, `window=12`)
+  the window ending 2003Q1 used 12 rows back to 2000Q1 and gave a slope of 0.355837; it now covers 2000Q2 to 2003Q1,
+  uses the 11 quarters observed there and gives 0.340245, as a dated 12-quarter slice does (2009Q2 missing: 0.500294
+  → 0.498485; 2018Q2 missing: 1.598655 → 1.639175). Omitted and blank periods give the same windows. Windows that
+  contain a gap now report fewer observations; a window with no more usable periods than parameters is not estimated
+  and is listed in `failed`. Data without gaps give the same windows and numbers. From the calendar-gap QA sweep.
 - **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
   lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
   and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty
