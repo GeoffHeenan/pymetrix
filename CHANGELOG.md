@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Development
+
+- The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,
+  `pymetrix._calendar`: the full calendar of an index, data put on it, lags and HAC positions in calendar periods,
+  missing periods, rolling windows' calendar bounds, and the trading-day calendar with holidays (which
+  `pymetrix-finance` now imports from it, keeping its own names). The copies each 0.1.0a25 fix had grown are gone. No
+  user-visible change: every result is the same.
+
 ## 0.1.0a25: correctness on calendars and weights, real-time data, and problem reports (5 December 2026)
 
 The main additions, each detailed in its section below:
