@@ -40,7 +40,8 @@ Opening does only the work needed. Dead ends (steps whose results were later rep
 deleted, and nothing current uses) stay in the history and the script but are not run.
 Results of slow steps (``EXPENSIVE`` seconds or more) are saved with the project and taken
 from there, without running their steps again, when the project is trusted
-(saved by you, or opened with ``trust=True``) and opened by the same version of pymetrix.
+(saved by you, or opened with ``trust=True``) and opened by the same build of pymetrix: the same version and the same
+source code of pymetrix and its first-party plugins (a build between releases keeps the last release's version).
 Otherwise, in Manual calculation mode, slow steps (and the steps that use their results) are
 deferred, unless a later step changes their inputs (they then run in their place): listed as not computed until ``session.compute()`` (the app's Compute); in Automatic
 mode they run on opening. A step that uses results not computed yet waits with them, and steps saved deferred
@@ -211,7 +212,7 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
     if cache:
         from ..trust import code_fingerprint
 
-        manifest["cache"] = {"package_version": __version__, "steps": {str(i): f"results/{i}.pkl" for i in cache},
+        manifest["cache"] = {"package_version": __version__, "build": _build(), "steps": {str(i): f"results/{i}.pkl" for i in cache},
                              "fingerprint": code_fingerprint([hashlib.sha256(b).hexdigest() for _, b in sorted(cache.items())])}
     from .._atomic import replacing
 
@@ -500,13 +501,35 @@ def _read_source_texts(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path)
     return out
 
 
+def _build() -> str:
+    """The source code that computed saved results: a hash of pymetrix's own modules and those of the first-party
+    plugins loaded (``pymetrix_*``). Saved results are reused only by the same build, so a build between releases,
+    which keeps the last release's version, does not restore a release's results beside steps it recomputes."""
+    global _BUILD
+    if _BUILD is None:
+        import sys
+
+        roots = sorted({Path(m.__file__).parent for name, m in list(sys.modules.items())
+                        if (name == "pymetrix" or (name.startswith("pymetrix_") and "." not in name)) and getattr(m, "__file__", None)})
+        h = hashlib.sha256()
+        for root in roots:
+            for f in sorted(root.rglob("*.py")):
+                h.update(f"{root.name}/{f.relative_to(root).as_posix()}".encode())
+                h.update(hashlib.sha256(f.read_bytes()).digest())
+        _BUILD = h.hexdigest()
+    return _BUILD
+
+
+_BUILD: str | None = None
+
+
 def _usable_cache(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, trust: bool | None) -> dict[str, bytes]:
     """The saved results, if they may be used: saved by this version of pymetrix, and trusted (unpickling runs code)."""
     from ..trust import code_fingerprint, is_trusted, remember
 
     info = manifest.get("cache")
-    if not info or trust is False or info.get("package_version") != __version__:
-        return {}
+    if not info or trust is False or info.get("package_version") != __version__ or info.get("build") != _build():
+        return {}  # results saved by other code: a build between releases keeps the last release's version
     blobs = {step: z.read(name) for step, name in info.get("steps", {}).items()}
     fingerprint = code_fingerprint([hashlib.sha256(b).hexdigest() for _, b in sorted(blobs.items(), key=lambda kv: int(kv[0]))])
     if fingerprint != info.get("fingerprint"):
