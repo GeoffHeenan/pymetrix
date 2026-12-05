@@ -460,6 +460,6 @@ def test_the_help_topic_says_what_is_collected():
 def test_a_windows_home_folder_is_taken_out_as_a_script_writes_it(monkeypatch):
     monkeypatch.setattr(feedback, "_homes", lambda: ["C:\\Users\\zq"])
     monkeypatch.setattr(feedback, "_user_names", lambda: [])
-    code = "where = " + repr("C:\\Users\\zq\\data\\gdp.csv")  # 'C:\\Users\\zq\\data\\gdp.csv' in the script
-    assert feedback.redact(code) == "where = '~\\\\data\\\\gdp.csv'"
+    code = "place = " + repr("C:\\Users\\zq\\data\\gdp.csv")  # 'C:\\Users\\zq\\data\\gdp.csv' in the script
+    assert feedback.redact(code) == "place = '~\\\\data\\\\gdp.csv'"
     assert feedback.redact("open C:\\Users\\zq\\data") == "open ~\\data"
