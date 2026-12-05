@@ -391,6 +391,14 @@
   heterogeneous-agent, lab book, PSETS, R) and for the guide, whose How do I walkthroughs need it. New versions to
   release: pymetrix-assistant 0.1.0a2, pymetrix-eviews 0.1.0a3, pymetrix-labbook 0.1.0a2 and pymetrix-guide 0.1.0a2
   (with the walkthroughs).
+- **pymetrix-fiscal needs pymetrix 0.1.0a24**, not 0.1.0a23 as it said: it builds its provenance with
+  `Provenance.from_data`, which 0.1.0a23 lacks. Installed beside 0.1.0a23, reading a debt profile failed with an
+  `AttributeError` (28 of its 95 tests failed and 16 errored); with 0.1.0a24 all pass. Its floor is now
+  `pymetrix>=0.1.0a24`. It has not been published, so no released version is affected.
+- **pymetrix-finance's next release needs pymetrix 0.1.0a25.** Since its 0.1.0a2 it uses `Provenance.from_data` and
+  `from_inputs` (0.1.0a24) and the dialogs' ordered series lists (`Widget(..., ordered=True)`, 0.1.0a25), but it
+  still said `pymetrix>=0.1.0a8`; against 0.1.0a24 its yield-curve dialogs fail with a `TypeError`. Its floor goes to
+  `pymetrix>=0.1.0a25` and its version to 0.1.0a3 once 0.1.0a25 is on PyPI (the published 0.1.0a2 is unaffected).
 
 ### App and dialogs
 
