@@ -262,7 +262,11 @@ def prepare(session: Any) -> dict[str, Any]:
     saying why it could not be saved), so their size can be shown before they are chosen."""
     if session is None:
         return {"data": {}, "project": None, "project_error": "no session"}
-    out: dict[str, Any] = {"data": data_files(session), "project": None, "project_error": ""}
+    out: dict[str, Any] = {"data": {}, "project": None, "project_error": ""}
+    try:
+        out["data"] = data_files(session)
+    except Exception:  # noqa: BLE001 - data that cannot be written as Parquet: offered as none
+        out["data"] = {}
     try:
         out["project"] = project_bytes(session)
     except Exception as exc:  # noqa: BLE001 - a project that cannot be saved: offered as unavailable, with why

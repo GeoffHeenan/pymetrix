@@ -254,7 +254,7 @@ class ReportDialog(QtWidgets.QDialog):
 
     # saving ---------------------------------------------------------------------------------------------------
     def _update_folder(self) -> None:
-        self.folder_label.setText(f"Saved in: {self.folder}")
+        self.folder_label.setText(f"Folder: {self.folder}")
 
     def _choose_folder(self) -> None:
         chosen = QtWidgets.QFileDialog.getExistingDirectory(self, "Save the report in", str(self.folder))
@@ -309,11 +309,19 @@ def install_excepthook(window: Any, offer: Callable[[str], Any] | None = None) -
     relay = _Relay(window)
     shown: set[str] = set()
 
+    busy: list[bool] = []
+
     def deliver(text: str) -> None:
-        if text in shown:  # the same error again (a timer, say): offered once
+        if text in shown or busy:  # the same error again (a timer, say), or one raised while offering: offered once
             return
         shown.add(text)
-        (offer or (lambda t: window.report_problem(error=t)))(text)
+        busy.append(True)
+        try:
+            (offer or (lambda t: window.report_problem(error=t)))(text)
+        except Exception:  # noqa: BLE001 - the report itself failed: printed, never offered again in a loop
+            traceback.print_exc()
+        finally:
+            busy.clear()
 
     relay.raised.connect(deliver, Qt.ConnectionType.QueuedConnection)
 

@@ -379,6 +379,31 @@ def test_the_excepthooks_offer_a_report_and_are_put_back(app, monkeypatch):
     assert sys.excepthook is before_sys and threading.excepthook is before_thread
 
 
+def test_a_report_that_fails_is_not_offered_again_in_a_loop(app, monkeypatch):
+    from pymetrix.ui.feedback_qt import install_excepthook
+
+    monkeypatch.setattr(sys, "excepthook", lambda *a: None)
+    owner = QtWidgets.QWidget()
+    calls = []
+
+    def broken(text):
+        calls.append(text)
+        raise RuntimeError("the report dialog failed")
+
+    restore = install_excepthook(owner, offer=broken)
+    try:
+        try:
+            raise ValueError("first")
+        except ValueError:
+            sys.excepthook(*sys.exc_info())
+        app.processEvents()
+        app.processEvents()
+        assert len(calls) == 1
+    finally:
+        restore()
+        owner.deleteLater()
+
+
 def test_a_hard_crash_is_offered_at_the_next_start_then_moved_aside(app, tmp_path, monkeypatch):
     from pymetrix.ui.feedback_qt import offer_crash_logs
 
