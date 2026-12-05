@@ -15,11 +15,16 @@ from scipy.special import expit
 from scipy.stats import norm
 from statsmodels.tsa.regime_switching.markov_regression import MarkovRegression
 
-from pymetrix import Dataset, Equation, Logit, MarkovSwitching, ML, Probit
+from pymetrix import ARMA, Dataset, Equation, Logit, MarkovSwitching, ML, Probit
 from pymetrix.commands import ExportReport, Session
 from pymetrix.errors import SpecificationError
 from pymetrix.metadata import NOT_CONVERGED
 from pymetrix.ui.render import view_sections
+
+
+INDEX = pd.period_range("1960Q1", periods=126, freq="Q")
+TRAIN = 120
+SPAN = (str(INDEX[TRAIN]), str(INDEX[-1]))
 
 
 def _quarterly(**columns):
@@ -142,3 +147,57 @@ def test_a_converged_markov_summary_has_no_status_note():
     fit = MarkovSwitching("y ~ 1", seed=1, search=2).fit(_quarterly(y=y))
     assert fit.provenance.converged is True
     assert NOT_CONVERGED not in fit.summary().notes
+
+
+# F2: multi-step GARCH bands are an approximation, and say so
+
+
+def _garch_case():
+    from pymetrix import GARCH
+
+    rng = np.random.default_rng(996)
+    index = pd.period_range("1940Q1", periods=706, freq="Q")
+    y = np.zeros(len(index))
+    var = 0.5
+    for i in range(len(y)):
+        y[i] = np.sqrt(var) * rng.normal()
+        var = 0.04 + 0.46 * y[i] ** 2 + 0.48 * var
+    data = Dataset.from_frame(pd.DataFrame({"y": y}, index=index))
+    fit = Equation("y ~ 0", variance=GARCH()).fit(data, method=ML(), span=(None, str(index[-7])))
+    return fit, data, y, (str(index[-6]), str(index[-1]))
+
+
+def test_multi_step_garch_bands_are_labelled_approximate_against_a_conditional_simulation():
+    from pymetrix.figures import forecast_figure
+
+    fit, data, y, span = _garch_case()
+    got = fit.forecast(data, span, dynamic=True, coverage=0.8)
+    p = fit.params.as_dict()
+    omega, alpha, beta = p["omega"], p["alpha[1]"], p["beta[1]"]
+    var = omega + (alpha + beta) * fit.extra["backcast"]  # the documented backcast, then the recursion by hand
+    for residual in y[:-6]:
+        var = omega + alpha * residual**2 + beta * var
+    shocks = np.random.default_rng(2024).normal(size=(100_000, 6))
+    paths = np.empty_like(shocks)
+    for h in range(6):
+        paths[:, h] = np.sqrt(var) * shocks[:, h]
+        var = omega + alpha * paths[:, h] ** 2 + beta * var
+    hit = ((paths >= got.frame["lower"].to_numpy()) & (paths <= got.frame["upper"].to_numpy())).mean(axis=0)
+    assert hit[0] == pytest.approx(0.8, abs=0.008)  # one step ahead: exact
+    assert hit[-1] > 0.84  # later: the normal bands over-cover the fat-tailed mixture (QA sweep: 86.65% at h = 6)
+    extra = got.meta.extra
+    assert extra["intervals"] == "analytic, approximate beyond one step"
+    assert "approximation" in got.meta.description and "approximation" in extra["interval_note"]
+    assert "approximation" in forecast_figure(got).footnote  # the chart says it too
+    overview = "\n".join(str(tuple(item)) for item in view_sections(got))
+    assert "approximation" in overview  # and the forecast's window (and so its report)
+
+
+def test_one_step_garch_bands_are_not_labelled_approximate():
+    fit, data, _, span = _garch_case()
+    static = fit.forecast(data, span, coverage=0.8)
+    one = fit.forecast(data, (span[0], span[0]), dynamic=True, coverage=0.8)
+    for forecast in (static, one):
+        assert forecast.meta.extra["intervals"] == "analytic" and "approximation" not in forecast.meta.description
+
+

@@ -710,6 +710,17 @@
 
 ### Fixed
 
+- **Multi-step GARCH forecast bands say they are an approximation.** A dynamic forecast of an equation with GARCH
+  variance sets its bands at the one-step error quantiles times the forecast standard error. One step ahead that is
+  exact; beyond, the forecast error is a mixture over the future variances, with fatter tails, and the metadata said
+  only "shock uncertainty". On the QA sweep's high-ARCH fixture the nominal 80% bands covered 79.96%, 82.28%,
+  83.63%, 84.84%, 85.80% and 86.65% of a 100,000-path simulation of the fitted model at horizons 1 to 6. The
+  numbers are unchanged; such a forecast now says so in its description, in `meta.extra` (`intervals: "analytic,
+  approximate beyond one step"` and an `interval_note`), in the notes of its Data table (window and reports) and
+  in its chart's footnote. ARMA-error and GARCH forecasts also record their coverage, what the intervals reflect
+  and how they were made in `meta.extra`, and their table's title gives the coverage ("95% prediction intervals ·
+  shock uncertainty only"), as VAR forecasts' do. Static and one-step forecasts are not labelled approximate. From
+  the fit-reliability QA sweep.
 - **An explicit-form logit or probit with perfectly predicted outcomes is refused.** `Equation("y ~ a + b*x",
   params=["a", "b"], family=Logit())` on completely separated data (every 1 at x > 0) reported a converged fit with
   slope 249.152396 (24.478870 with x in tenths), a log likelihood of -6.74e-11 and standard errors near 2e5, with

@@ -41,7 +41,7 @@ def intervals_text(obj: Any) -> str | None:
     """What a forecast's intervals are, for above its table and graph: "80% prediction intervals · shock uncertainty
     only". None for data that are not a forecast with intervals, or a forecast that does not say."""
     frame = getattr(obj, "frame", None)
-    if frame is None or not any(str(c).endswith("_lower") for c in frame.columns):
+    if frame is None or not any(str(c).endswith("_lower") or c == "lower" for c in frame.columns):
         return None
     extra = dict(getattr(getattr(obj, "meta", None), "extra", None) or {})
     record = obj.record if isinstance(obj, Forecast) else {}
