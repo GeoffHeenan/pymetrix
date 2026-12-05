@@ -268,7 +268,7 @@ class FittedEquation:
 | Dynamic panels | `ArellanoBond(instruments=GMMLags(2, 4))`, `SystemGMM(...)` |
 | Quantile, selection | `Quantile(q=0.5)`, `Heckman(selection=Equation(...))` |
 | Bayesian | `Bayes(draws=5000, sampler="nuts")`, priors on the equation |
-| Survey weights | `fit(..., weights="w")` with any method |
+| Weights | `fit(..., weights="w")`: relative inverse variances for least squares, IV and the linearmodels estimators; for `ML` families, `ML(weight_kind="sampling" \| "frequency")` (see design/definitions.md) |
 
 Each method is a frozen dataclass implementing `Method.estimate(eq, data, sample) -> FittedEquation`. Where statsmodels, linearmodels or arch already implement an estimator well, the method wraps it.
 
