@@ -35,6 +35,15 @@
   so their first-stage F and J statistics never count a redundant instrument either. This holds for the classical
   F test, the robust (`cov="white"`) test, whose covariance is now computed as least squares' (in the design's
   orthonormal basis, last digits only), and the confidence set by inversion. From the fragile-inference QA sweep.
+- **The pooled mean group and the mean group's trend count calendar periods.** `pooled_mean_group` differenced each
+  unit's rows after dropping blanks, so with a period omitted (or blank) Delta y and the lagged levels joined the
+  periods either side of it; `mean_group(trend=True)` used the row number as the trend, one step across a gap. On a
+  six-unit annual panel with 1920 missing for every unit the long run was 1.95914754, exactly the panel's with the
+  gap closed up, from 222 rows. Each unit is now put on its calendar first: a difference or lag across a gap is
+  missing and the rows that need it are left out (216 rows, long run 1.96720492, the concentrated likelihood by hand
+  and, for one unit, statsmodels' least squares on the calendar). The trend is the period counted from the unit's
+  first observation. An omitted period and a dated blank give the same numbers, for one unit or every unit; panels
+  without gaps are unchanged. From the calendar-gap QA sweep.
 - **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
   lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
   and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty
