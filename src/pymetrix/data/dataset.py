@@ -1427,7 +1427,8 @@ class Dataset:
         for a in self.axes:
             values = self.frame.index.get_level_values(a.name)
             if isinstance(a, TimeAxis):
-                levels.append(calendar_grid(values).rename(a.name))
+                grid = calendar_grid(values)  # None when there are no rows: no periods
+                levels.append(pd.PeriodIndex([], freq=values.freq, name=a.name) if grid is None else grid.rename(a.name))
             else:
                 levels.append(pd.Index(values.unique(), name=a.name).sort_values())
         full = pd.MultiIndex.from_product(levels) if len(levels) > 1 else levels[0]

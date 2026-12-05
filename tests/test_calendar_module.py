@@ -253,3 +253,10 @@ def test_the_next_trading_days_skip_weekends_and_holidays():
     every = pd.period_range("2024-12-01", "2024-12-24", freq="D")  # weekends observed: every day trades
     assert list(map(str, next_trading_days(every[-1], 2, every))) == ["2024-12-25", "2024-12-26"]
     assert list(next_trading_days(10, 3, pd.RangeIndex(10))) == [1, 2, 3]
+
+
+def test_an_empty_dataset_completes_to_an_empty_dataset():
+    from pymetrix import Dataset
+
+    full = Dataset.from_frame(pd.DataFrame({"y": [1.0, 2.0]}, index=pd.period_range("2000Q1", periods=2, freq="Q", name="time")))
+    assert len(Dataset.from_frame(full.frame.iloc[:0]).complete().frame) == 0
