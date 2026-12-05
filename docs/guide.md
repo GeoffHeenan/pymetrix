@@ -5277,6 +5277,49 @@ closing (a crash, a power cut), the next start offers the copy back: it opens wi
 unsaved, until you save it. Saving, closing normally or opening another project deletes the copy. **File →
 Autosave for recovery** turns it off and on.
 
+## Report a problem (alpha reviewers)
+
+For reviewers of the alpha, **Help → Report a problem (alpha reviewers)…** makes a report file for the maintainers,
+to email to **feedback@pymetrix.org**. pymetrix sends nothing: the dialog saves a zip
+(`pymetrix-report-YYYYMMDD-HHMMSS.zip`, in Downloads unless you choose another folder), opens your email program on a
+message to that address with the subject (`[pymetrix report] <version> <title>`), your description and the versions
+filled in, and asks you to attach the file, since an email link cannot attach one. **Save only** just saves it, and
+**Show in folder** finds it.
+
+What goes in is your choice, part by part, and the dialog lists every file, with the text ones readable, before
+anything is saved:
+
+| Part | Ticked to start with | Files |
+|---|---|---|
+| Screenshots of pymetrix's own windows (never the rest of the screen; they may show numbers from your data) | yes | `screenshots/*.png` |
+| The session's script and its recent steps, with their status, warnings and errors | yes | `session.py`, `history.json` |
+| Versions: pymetrix and its build, plugins, Python, NumPy, pandas, SciPy, statsmodels, PySide6, the operating system, Qt and the screens | yes | in `report.json` |
+| The data (the datasets' values), with its size shown | **no** | `data/*.parquet` |
+| The project file, as saved, with its size shown | **no** | `project.pymx` |
+
+Every report also has `README.md` (what it is and how to reproduce the problem) and `report.json` (your title,
+description and steps, the time, the versions, which parts were included, and the traceback if there was one); the
+steps are always listed in `history.json`, by dialog and what they made, with their code only when the script is
+included. In every text part your home folder becomes `~` and your login name `<user>`. A project whose assistant
+setting (`pymetrix.disclosure`) lets only metadata leave the computer keeps its code, data, project file and
+screenshots out of a report.
+
+When pymetrix hits an error it did not expect, it offers the dialog with the traceback filled in (`crash.txt`); a
+failed step's message has a **Report a problem…** button for such errors. A hard crash (Python itself stopping) is
+written to `crashes` in `~/.pymetrix` and offered at the next start, once.
+
+From code, the same file:
+
+```python
+import pymetrix
+
+path = pymetrix.report_problem(session, "The forecast chart is empty after Re-run",
+                               title="Empty forecast chart", include={"script", "environment"})
+# include adds "data" or "project" only when named; error=exc adds a traceback; path= a folder or a .zip
+```
+
+It is not a step of the session and is not recorded. The address is `pymetrix.feedback.FEEDBACK_ADDRESS`.
+
 ## Help in the dialogs
 
 **Load data** shows the file's first rows and what they suggest: the column of periods and their frequency (years,
