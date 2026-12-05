@@ -125,7 +125,9 @@ the gate in the same commit and say why in the CHANGELOG.
    (`python -m pytest -m release_gate`; see Release gates above).
 3. **Version and notes.** Bump `src/pymetrix/_version.py` (the single source; `pyproject.toml` reads it), move the
    CHANGELOG's "Unreleased" entries under a heading for the new version with the date, and regenerate the API
-   reference (`python scripts/make_api_reference.py`) and the defaults snapshot (`python tests/test_defaults_guard.py`).
+   reference (`python scripts/make_api_reference.py`) and the defaults snapshot (`python tests/test_defaults_guard.py`); raise
+   every plugin's floor to the new version (`pymetrix>=<version>` in `packages/*/pyproject.toml`; see Releasing a
+   plugin) and remove the plugins it covers from `PENDING` in `scripts/check_plugin_floors.py`.
 4. **Green again, with Windows.** Push that commit and run the `tests` workflow on it with scope `release`; wait for
    every job, Windows included. This is the release's one full run. Fast-forward `main` to it.
 5. **Tag** that exact commit from a fresh clone, naming the full hash:
@@ -150,14 +152,13 @@ the gate in the same commit and say why in the CHANGELOG.
 Each plugin in `packages/` (pymetrix-assistant, -eviews, -finance, -guide, -ha, -labbook, -psets, -r, -seasonal) is its own package on
 PyPI, released when it changes, by the same `release` workflow:
 
-1. Set its version in `packages/<plugin>/src/<module>/_version.py`. If it needs a newer pymetrix, raise the floor in
-   its `pyproject.toml`; that pymetrix must be on PyPI first. **Since extension API 1.13** (pymetrix 0.1.0a24), the
-   assistant, EViews, heterogeneous-agent, lab-book, PSETS and R plugins import names that only 1.13 has
-   (`PluginInfo.api="1.13"`), so their floors are `pymetrix>=0.1.0a24` (raised once 0.1.0a24 was on PyPI), as is the
-   guide's, for the How do I walkthroughs.
-   **After 0.1.0a25** is on PyPI, pymetrix-finance's floor goes to `pymetrix>=0.1.0a25` and its version to 0.1.0a3:
-   its dialogs use `Widget(..., ordered=True)`, new in 0.1.0a25. Until then its floor stays where it is, because CI
-   installs it beside this checkout's pymetrix, which says 0.1.0a24 until the release commit.
+1. Set its version in `packages/<plugin>/src/<module>/_version.py`. **Floors follow the latest release.** While
+   pymetrix is an alpha, every plugin needs the latest pymetrix release (`pymetrix>=<this checkout's version>`):
+   the release commit raises every plugin's floor along with `src/pymetrix/_version.py`
+   (`tests/test_packaging.py` checks they agree), so a plugin is released after the pymetrix it was tested with is on
+   PyPI. The plugin-floors job (scope `release`, `scripts/check_plugin_floors.py`) installs each plugin's wheel with
+   that release from PyPI and runs its tests outside the checkout. Its `PENDING` names a plugin that already needs the
+   next pymetrix (pymetrix-finance, for `Widget(..., ordered=True)`, new in 0.1.0a25), which waits for that release.
 2. Commit, wait for CI, and tag the commit `<plugin>-v<version>` (`pymetrix-seasonal-v0.1.0`, say), as in step 5.
 3. Actions → release → Run workflow, on that tag, with the plugin chosen as the package. It checks that the tag and
    the version agree, builds the plugin, publishes it to TestPyPI, installs it from there with pymetrix from PyPI and
@@ -184,21 +185,18 @@ To add one: `"pymetrix-<name>>=<its first version>"` in `[all]` in `pyproject.to
 installed-wheel job's list of plugin wheels in `.github/workflows/tests.yml`, which builds the `[all]` plugins from
 this checkout so that the job tests them rather than their releases on PyPI.
 
-**Checking a floor.** Install the built wheel and the floor's pymetrix from PyPI in a fresh environment, copy the
-plugin's `tests` folder outside the checkout and run pytest there. Run from the checkout, pytest puts `src` on the path
-(`pythonpath` in `pyproject.toml`), so the tests use this checkout's pymetrix rather than the floor's and pass whatever
-the floor is.
+**Checking a floor by hand.** `python scripts/check_plugin_floors.py <plugin>` does what the job does. Run from the
+checkout, pytest puts `src` on the path (`pythonpath` in `pyproject.toml`), so a plugin's tests there use this
+checkout's pymetrix whatever the floor says.
 
 **A plugin's first release.** A package that has never been published has no publisher yet, so add *pending*
 publishers before its first run: on PyPI and on TestPyPI, Your account → Publishing → Add a pending publisher, with
 the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.yml`, and environment `pypi` on PyPI and
 `testpypi` on TestPyPI. Without them both uploads are refused. **pymetrix-ha** (0.1.0a1) and **pymetrix-fiscal** (0.1.0a1) have never been
-published and need this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-fiscal, check that its floor, `pymetrix>=0.1.0a24` (it uses `Provenance.from_data`), is on PyPI and the
-plugin works with it, that `python -m build packages/pymetrix-fiscal` gives an sdist and a wheel with `LICENSE` and the example data
+published and need this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-fiscal, check that the plugin-floors job passed for it, that `python -m build packages/pymetrix-fiscal` gives an sdist and a wheel with `LICENSE` and the example data
 (`datasets/dsa_example.parquet` and `.csv`), and add it to `[all]` once it is published. Before tagging pymetrix-ha,
 also check that:
-- its floor is `pymetrix>=0.1.0a24` (it uses extension API 1.13; see step 1), that release is on PyPI, and the
-  plugin works with it;
+- the plugin-floors job passed for it (see step 1);
 - `python -m build packages/pymetrix-ha` gives an sdist and a wheel with `LICENSE` and `THIRD-PARTY-NOTICES.md`, and
   `twine check` passes on both (the README is plain Markdown, with no relative links PyPI cannot follow);
 - the TestPyPI install brings sequence-jacobian 1.0.0 and numba (it declares them itself, as sequence-jacobian's

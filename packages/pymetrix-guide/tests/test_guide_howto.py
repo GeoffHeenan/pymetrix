@@ -60,7 +60,7 @@ def test_every_task_page_is_a_walkthrough_or_a_listed_skip():
     pages = howto.pages()
     assert set(studies) | {p.id for p in pages if p.title in skipped()} == {p.id for p in pages}
     assert sorted(skipped()) == sorted(p.title for p in pages if p.path.stem in steps.SKIPPED)
-    assert len(studies) == len(pages) - len(steps.SKIPPED) == 19
+    assert len(studies) == len(pages) - len(steps.SKIPPED) >= 18  # 18 in pymetrix 0.1.0a24, 19 since
     for p in pages:
         if p.id not in studies:
             continue
