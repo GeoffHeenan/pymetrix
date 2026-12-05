@@ -38,6 +38,8 @@ import re
 import sys
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -330,14 +332,18 @@ def _read() -> dict[str, Any]:
         if not isinstance(data, dict) or data.get("schema") != SCHEMA:
             raise ValueError("not a usage file")
     except (OSError, ValueError):
-        try:
-            os.replace(path, path.with_name(FILE_NAME + ".bad"))
-        except OSError:
-            pass
+        _set_aside(path)
         return _empty()
     out = _empty()
     out.update({k: v for k, v in data.items() if k in out})
     return out
+
+
+def _set_aside(path: Path) -> None:
+    try:
+        os.replace(path, path.with_name(FILE_NAME + ".bad"))
+    except OSError:
+        pass
 
 
 def _merge(into: dict[str, Any], delta: dict[str, Any]) -> dict[str, Any]:
@@ -377,14 +383,58 @@ def flush() -> bool:
             pass
         delta, _pending = _pending, {}
         try:
-            data = _merge(_read(), delta)
             path = usage_file()
-            with replacing(path) as tmp:
-                tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with _file_lock(path):  # another pymetrix writing now: its counts are merged, not lost
+                try:
+                    data = _merge(_read(), delta)
+                except (TypeError, ValueError, AttributeError):  # a file of the right kind holding the wrong things
+                    _set_aside(path)
+                    data = _merge(_empty(), delta)
+                with replacing(path) as tmp:
+                    tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
             return True
         except Exception:  # noqa: BLE001 - a folder that cannot be written: counting stops, the work goes on
             _disable()
             return False
+
+
+LOCK_SECONDS = 2.0  # how long a write waits for another pymetrix's; a lock older than STALE_LOCK was left by a crash
+STALE_LOCK = 30.0
+
+
+@contextmanager
+def _file_lock(path: Path) -> Iterator[None]:
+    """Hold ``usage.json.lock`` while reading, merging and replacing the file; after ``LOCK_SECONDS`` without it,
+    write anyway (the last writer wins: the file is replaced whole, never left half-written)."""
+    lock = path.with_name(FILE_NAME + ".lock")
+    held = False
+    deadline = time.monotonic() + LOCK_SECONDS
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            held = True
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > STALE_LOCK:
+                    lock.unlink(missing_ok=True)
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() > deadline:
+                break
+            time.sleep(0.01)
+        except OSError:
+            break
+    try:
+        yield
+    finally:
+        if held:
+            try:
+                lock.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def _flush_at_exit() -> None:
@@ -401,11 +451,11 @@ def usage_summary() -> dict[str, Any]:
     ``counting``: whether this process counts. A dict of numbers, dates, versions and command IDs: never names of
     data, files or objects. Not a step of the session."""
     with _lock:
+        pending = json.loads(json.dumps(_pending))
         try:
-            data = _read()
-        except Exception:  # noqa: BLE001
-            data = _empty()
-        data = _merge(data, json.loads(json.dumps(_pending)))
+            data = _merge(_read(), pending)
+        except Exception:  # noqa: BLE001 - a file that cannot be read: what this process counted
+            data = _merge(_empty(), json.loads(json.dumps(_pending)))
     data["counting"] = counting()
     return data
 
