@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Changed results
+
+- **A calculated series is dated across an omitted period as across a blank one.** `as_of` (and so nowcasts, their
+  backtests and the ragged edge) found the period a lag or lead names by counting rows: with a month left out of the
+  index, a series fixed by `with_series(s="x[-2]")` in the month after the gap took the release day of the row two
+  back, three months before, so it was shown before the figure it uses was published. Release days are now worked out
+  on the data's full calendar, so an omitted period gives the same snapshot as the period present and blank.
+- **`MomentGMM` gives the moment function an omitted period as a blank row.** The function received the frame as it
+  is, so `d.x.shift(1)` after a period left out of the index took the value before the gap, while the same period
+  present and blank gave a missing moment. The frame now comes on every period of its calendar, and the moments of the
+  added rows are left out: the estimates equal those with the period present and blank. Data without a gap is
+  unchanged.
+
 ### Development
 
 - The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,

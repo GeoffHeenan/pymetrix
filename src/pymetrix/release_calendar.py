@@ -453,9 +453,15 @@ def release_days(data: Dataset, lags: Mapping[str, int] | None = None, calendar:
       it read, so without its own day it waits for every figure of the series it names; ``undated``, a dict, is given
       the reason for each such series.
     """
+    from ._calendar import full_calendar
     from .nowcast import _published, _time_index
 
     index = _time_index(data)
+    full = full_calendar(index)
+    if full is not None and len(full) != len(index):  # a period omitted from the index: as the same period left blank
+        keep = full.get_indexer(index)
+        whole = release_days(data.complete(), lags, calendar, undated)
+        return {name: (days[keep], flags[keep], [release[i] for i in keep]) for name, (days, flags, release) in whole.items()}
     end = _published(index, 0).as_unit("ns")
     out: dict[str, tuple[pd.DatetimeIndex, np.ndarray, list[str]]] = {}
     visiting: set[str] = set()

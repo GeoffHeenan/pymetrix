@@ -336,7 +336,8 @@ class MomentGMM:
 
         MomentGMM(euler, start={"beta": 0.99, "gamma": 2.0}).fit(data)
 
-    The function gets the whole frame (so lags reach before the span); the rows used are those in ``span`` whose
+    The function gets the whole frame (so lags reach before the span), on every period of its calendar: a period
+    omitted from the index comes as a blank row, so ``shift`` counts periods, and its moments are left out; the rows used are those in ``span`` whose
     moments are all finite at the starting values. The first step weights the moments equally (W = I, as statsmodels'
     GMM); ``steps="two"`` re-weights once by the inverse of their covariance S, ``"iterated"`` until the estimates
     settle, ``"cue"`` continuously updates S. S is robust (``cov="white"``) or Newey-West (``"hac"``, ``hac_lags`` lags:
@@ -414,6 +415,7 @@ class FittedGMM:
 def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
     from scipy.optimize import minimize
 
+    from .._calendar import put_on_calendar
     from .._capture import data_fingerprint
     from .._version import __version__
     from ..data import Dataset
@@ -426,17 +428,25 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
     names = list(m.start)
     theta0 = np.array([float(m.start[k]) for k in names])
 
+    # a period omitted from the index is given to the function as a blank row, so that its shifts count periods (an
+    # omitted period is then the same gap as a blank one); its rows are taken back from what it returns
+    given = put_on_calendar(frame)
+    keep = None if given is frame else given.index.get_indexer(frame.index)
+
     def contributions(theta: np.ndarray) -> Any:
-        out = m.moments(dict(zip(names, map(float, theta))), frame)
-        return out
+        out = m.moments(dict(zip(names, map(float, theta))), given)
+        n = len(out)
+        if n != len(given):
+            raise SpecificationError(f"the moment function returned {n} rows for a frame of {len(given)}: one row per row")
+        if keep is None:
+            return out
+        return out.iloc[keep] if isinstance(out, (pd.DataFrame, pd.Series)) else np.asarray(out)[keep]
 
     first = contributions(theta0)
     columns = list(first.columns) if isinstance(first, pd.DataFrame) else None
     g0 = np.asarray(first, dtype=float)
     if g0.ndim == 1:
         g0 = g0[:, None]
-    if g0.shape[0] != len(frame):
-        raise SpecificationError(f"the moment function returned {g0.shape[0]} rows for a frame of {len(frame)}: one row per row")
     rows = np.all(np.isfinite(g0), axis=1)
     if span is not None:
         if dataset is not None:

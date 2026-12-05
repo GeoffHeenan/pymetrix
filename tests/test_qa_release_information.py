@@ -293,3 +293,27 @@ def test_a_fixed_series_that_does_not_say_which_periods_it_read_is_withheld(rele
     assert given.frame["smooth"].notna().any() and "as_of" not in given.variables["smooth"].extra
     after = data.as_of("2014-06-30", calendar=calendar)  # every figure of x out
     assert after.frame["smooth"].equals(data.frame["smooth"])
+
+
+# -- a period omitted from the index is the same period left blank -------------------------------------------------
+
+
+@pytest.mark.parametrize("formula", ["x[-1]", "x[-2]", "x[+1]", "cumavg(x)"])
+@pytest.mark.parametrize("recipe", ["fixed", "live"])
+def test_an_omitted_month_dates_a_calculated_series_as_a_blank_month_does(released, formula, recipe):
+    _, high, calendar, _, release_x = released
+    gone = pd.Period("2012-06", freq="M")
+    blank = high.copy()
+    blank.loc[gone] = np.nan
+    omitted = high.drop(index=gone)
+
+    def make(frame):
+        data = Dataset.from_frame(frame)
+        return data.with_series(s=formula) if recipe == "fixed" else data.derive(s=formula)
+
+    by_blank, by_omission = make(blank), make(omitted)
+    for day in release_x[(high.index >= gone - 2) & (high.index <= gone + 3)]:
+        for shift in (pd.Timedelta(0), pd.Timedelta(days=-1)):
+            a = by_blank.as_of(day + shift, calendar=calendar).frame.drop(index=gone)
+            b = by_omission.as_of(day + shift, calendar=calendar).frame
+            pd.testing.assert_frame_equal(a, b, check_freq=False)
