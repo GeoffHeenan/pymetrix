@@ -1756,7 +1756,7 @@ track.plot_waterfall(); track.contributions_table()                    # first n
 
 `nowcast_backtest` rebuilds the data as known on each day of a grid around each target
 quarter's end (`as_of`; a growth rate made with `with_series` is published with its
-level), re-estimates the model (each day, or once a quarter, a year or on the first day
+level, a lead such as `x[+1]` with the next period's figure), re-estimates the model (each day, or once a quarter, a year or on the first day
 only, keeping the parameters in between), and records the forecast, nowcast or backcast
 it gives; `workers=` runs the re-estimations in other processes. Any function
 `(low, high) -> nowcasts by quarter` can stand in for the model. The data are not

@@ -1438,8 +1438,8 @@ add_topic("nowcasting", "Nowcasting and the ragged edge", """
 add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     A nowcasting model is judged by how it would have done in real time, and its nowcast is followed through the
     quarter as the figures come out. Both rebuild the data as they were known on each day from each series'
-    publication lag (as in Data as known on a day…): a series made from others (400*dlog(y)) is published when they
-    are.
+    publication lag (as in Data as known on a day…): a series made from others (400*dlog(y)) is published when the
+    figures it uses are, a lead (x[+1]) with the next period's.
 
     Estimate → Mixed frequency → Nowcast backtest by release day… nowcasts each quarter in a range on days around its
     end (from Days before to Days after, every so many days), re-estimating the model on each day's data or keeping
