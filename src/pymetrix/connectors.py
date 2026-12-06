@@ -233,9 +233,44 @@ def redact(url: str, secrets: Iterable[str] = ()) -> str:
     return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
 
 
+_CREDENTIAL_ENV = re.compile(r"(API_?KEY|TOKEN|SECRET|PASSWORD)$", re.IGNORECASE)
+
+
+def _known_secrets(values: Iterable[str] = ()) -> list[str]:
+    """Credential values to hide wherever they turn up: those given, the API keys given this session, and the values of
+    environment variables named like a credential (``FRED_API_KEY``, ``..._TOKEN``); longest first."""
+    found = {str(v).strip() for v in (*values, *_KEYS.values()) if v and len(str(v).strip()) > 3}
+    found |= {v.strip() for k, v in os.environ.items() if _CREDENTIAL_ENV.search(k) and len(v.strip()) >= 8}
+    return sorted(found, key=len, reverse=True)
+
+
+def _redact_secrets(text: str, secrets: Iterable[str] = (), values: Iterable[str] = ()) -> str:
+    """``text`` (an error message, a warning, a log or a report) with every credential replaced by ``***``: query
+    parameters and keyword arguments named like one (``api_key=...``, ``"token": "..."``), Authorization header values
+    and bearer tokens, and the values themselves wherever they stand (see ``_known_secrets``). The one redaction used
+    by the connectors' errors, their cache and problem reports."""
+    if not text:
+        return text
+    names = "|".join(re.escape(n) for n in sorted({*SECRETS, *secrets}, key=len, reverse=True))
+    text = re.sub(rf"(?i)((?<![A-Za-z0-9_])(?:{names})\s*=\s*)(['\"]?)(?!None\b|\*\*\*)[^&\s)'\",;]+\2", r"\1\2***\2", text)
+    text = re.sub(rf"(?i)(['\"](?:{names})['\"]\s*:\s*)(['\"])(?!\*\*\*)[^'\"]+\2", r"\1\2***\2", text)
+    text = re.sub(r"(?i)(authorization['\"]?\s*[:=]\s*['\"]?)(?:(bearer|token|basic|key)\s+)?(?!\*\*\*)[^\s'\",;]+",
+                  lambda m: m.group(1) + (f"{m.group(2)} " if m.group(2) else "") + "***", text)
+    text = re.sub(r"(?i)\b(bearer)\s+(?!\*\*\*)[A-Za-z0-9._~+/=-]{8,}", r"\1 ***", text)
+    for value in _known_secrets(values):
+        text = text.replace(value, "***")
+    return text
+
+
 def _entry_path(provider: str, request: str) -> Path:
     digest = hashlib.sha256(request.encode("utf-8")).hexdigest()[:40]
     return cache_dir() / f"{re.sub(r'[^a-z0-9]+', '_', provider.lower())}-{digest}.json"
+
+
+def _url_secrets(url: str, secrets: Iterable[str] = ()) -> list[str]:
+    """The values of the URL's credential parameters."""
+    names = {n.lower() for n in (*SECRETS, *secrets)}
+    return [v for k, v in urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query) if k.lower() in names]
 
 
 def _cached_fetch(provider: str, url: str, kind: str, *, refresh: bool, transport: Callable[[str], bytes],
@@ -254,15 +289,10 @@ def _cached_fetch(provider: str, url: str, kind: str, *, refresh: bool, transpor
     try:
         body = transport(url)
     except ConnectionError as exc:  # its message may hold the URL: never with the key
-        message = str(exc)
-        for name in (*SECRETS, *secrets):
-            message = re.sub(rf"({re.escape(name)}=)[^&\s)]+", r"\1***", message, flags=re.I)
-        raise ConnectionError(message) from None
+        raise ConnectionError(_redact_secrets(str(exc), secrets, _url_secrets(url, secrets))) from None
     if _ENABLED["on"]:
         text = body.decode("utf-8", "replace")
-        names = {n.lower() for n in (*SECRETS, *secrets)}
-        hidden = [v for k, v in urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query) if k.lower() in names and len(v) > 3]
-        for value in [*hidden, *(v for v in _KEYS.values() if len(v) > 3)]:  # an answer that echoes the key
+        for value in _known_secrets(_url_secrets(url, secrets)):  # an answer that echoes the key
             text = text.replace(value, "***")
         entry = {"provider": provider, "kind": kind, "request": request, "stored": time.time(),
                  "stored_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "ttl": ttl, "body": text}

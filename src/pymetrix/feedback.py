@@ -24,8 +24,9 @@ What may go in, each part chosen (``PARTS``; ``DEFAULT_PARTS`` are those ticked 
   failed by error type, was cancelled, and how long it took; no data, names or paths): **off unless chosen**.
 
 A traceback (an error the app caught, or one nothing caught) or the log of a hard crash goes in as ``crash.txt``
-when given. Every text part is redacted (``redact``): the home folder becomes ``~`` and the user's login name
-``<user>``. A project whose assistant setting (``pymetrix.disclosure``) allows only metadata to leave the computer
+when given. Every text part is redacted (``redact``): the home folder becomes ``~``, the user's login name
+``<user>``, and any credential (an API key given this session or set in the environment, an ``api_key=`` value, an
+Authorization header) ``***``. A project whose assistant setting (``pymetrix.disclosure``) allows only metadata to leave the computer
 (``metadata_only`` or ``local_model``) keeps its code, data, project file and screenshots out: its steps are listed
 by dialog and what they made, as ``pymetrix.disclosure`` describes them. The usage summary holds no data, so it may go
 in under any mode, when chosen (report.json's ``included_notes`` says so).
@@ -101,9 +102,14 @@ def _user_names() -> list[str]:
 
 def redact(text: str) -> str:
     """``text`` without the personal details a path or a traceback carries: the home folder becomes ``~`` and the
-    login name, wherever else it stands as a word, ``<user>``."""
+    login name, wherever else it stands as a word, ``<user>``; and without credentials: API keys given this session
+    or set in the environment, ``api_key=``/``token=`` values and Authorization headers become ``***`` (the
+    connectors' own redaction)."""
     if not text:
         return text
+    from .connectors import _redact_secrets
+
+    text = _redact_secrets(text)
     flags = re.IGNORECASE if os.name == "nt" else 0
     for home in _homes():
         # also as Python writes it in a string literal (a script's repr of a Windows path doubles the backslashes)

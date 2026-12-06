@@ -1399,7 +1399,10 @@ be loaded says why in its box and takes codes typed with `+` between them.
 
 FRED's search uses its web service, which needs a free API key: set `FRED_API_KEY`, or type it
 in the browser (kept for the session only, never saved). Reading FRED series by ID needs
-none. Searches are kept for a day and lists of categories, indicators, dataflows and
+none. A key is used, never kept: `read_vintages(..., api_key=...)` uses it for that call, but the step, its Python,
+the project and a result's provenance leave it out, so replaying the step (or opening the project elsewhere) uses
+`FRED_API_KEY` or `connectors.set_api_key` there. Typed code that holds a key as text is recorded with `None` in its
+place, and errors and problem reports show `***` for any key, `api_key=`/`token=` value or Authorization header. Searches are kept for a day and lists of categories, indicators, dataflows and
 structures for a week, in `~/.pymetrix/cache/connectors` (under `$PYMETRIX_HOME` if set);
 `refresh=True` (the browser's "Ask again") asks the provider afresh, `connectors.clear_cache()`
 empties it and `connectors.configure_cache(search_ttl=..., metadata_ttl=..., enabled=...)`
@@ -5937,7 +5940,8 @@ and the session carries on.
 names that stay put as pymetrix changes:
 
 - `PluginInfo`, `plugin_context`, `register` (registration)
-- `api` (a recorded, replayable call: `@api("myplugin:fit")`), `make_call` and `Ref` (a dialog's call)
+- `api` (a recorded, replayable call: `@api("myplugin:fit")`; `secrets=("api_key",)` names credential arguments,
+  used by the call and never recorded), `make_call` and `Ref` (a dialog's call)
 - `Command`, `Widget`, `command` (dialogs)
 - `register_view`, `figure_views`, `frame_table`, `views_frame` (a result's window and `to_frame`)
 - `report_progress`, `check_cancelled`
@@ -6001,8 +6005,14 @@ dialogs and their menus, data readers and their address schemes) and its licence
 copy the command that installs it; **Check plugin** runs the conformance kit on it. A plugin's dialogs and History
 steps say which plugin they come from, and Problems lists any plugin that could not load. The app asks before a
 newly installed plugin first runs, from its package's
-metadata alone; scripts load a new plugin with a warning. A disabled plugin stays disabled in the app and in
-scripts (`pymetrix.plugins.enable(name)` and `disable(name)` do the same from code): a bundled one's methods
+metadata alone, and asks again when a third-party plugin's installed version is not the one enabled. Scripts, which
+cannot stop to ask, load such a plugin with a warning that it was loaded without your approval; in strict mode
+(`PYMETRIX_PLUGINS=strict` in the environment, or `pymetrix.plugins.strict(True)` before anything is loaded) they
+load only approved plugins, pymetrix's own and those enabled at their installed version, and leave the others out
+with a warning saying how to enable them. Opening a shared project from a script is safest in strict mode. A
+disabled plugin stays disabled in the app and in
+scripts (`pymetrix.plugins.enable(name)`, which records the installed version, and `disable(name)` do the same from
+code): a bundled one's methods
 leave the menus and lookups by name at once, an installed one is not loaded from the next start. A class imported
 directly in a script (`from pymetrix import LIML`) still works. A project that needs a plugin that is missing or
 disabled still opens: those steps, and the ones using what they made, stay in the History marked as not run,

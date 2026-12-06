@@ -50,6 +50,28 @@
   errors refuses `errors="bootstrap"` and `unseen="raise"`, and `draws`, `seed` or `uncertainty="simulation"` for
   static or analytic forecasts, which are not simulated.
 
+### Security
+
+- **An API key given to a call is used, never kept.** `read_vintages("GDPC1", api_key="...")` recorded its key with
+  the step, so it went into the session's history, its script, a saved project, a saved result's provenance and a
+  problem report. A recorded call now leaves out its credential arguments (`@api(secrets=("api_key",))`), and so do
+  its Python, the project and the provenance; replayed, the step uses the key kept on the computer (`FRED_API_KEY` or
+  `connectors.set_api_key`), and says how to set one when there is none. A project saved with a key loses it when
+  read. Typed code kept as code (`k = "..."; read_vintages(..., api_key=k)`, `set_api_key("fred", "...")`) is
+  recorded with the key's text replaced by `None`, and its error message without it. A test checks that every public
+  function taking an argument named like a credential lists it.
+- **Provider errors never show the key.** An error FRED sends back (`error_message`) was passed on as it came, key and
+  all when the message echoed the request; ALFRED's and FRED search's errors, connection errors and the connector
+  cache now go through one redaction, which also hides `token=` and similar parameters, Authorization headers and the
+  values of keys given this session or set in the environment. Problem reports use it on every text part.
+- **Scripts say when a plugin loaded without approval, and can refuse it.** A new third-party plugin loaded in a
+  script with a warning that it was "not yet enabled"; the warning now says it was loaded without your approval and
+  how to turn on strict mode: with `PYMETRIX_PLUGINS=strict` in the environment or `pymetrix.plugins.strict(True)`,
+  scripts load only approved plugins (pymetrix's own, and those enabled in Help → Plugins or with
+  `plugins.enable`), as the app does. An approval now holds for the version approved: a third-party plugin installed
+  at another version is asked about again in the app (which says which version was enabled), left out in a strict
+  script, and loaded with a warning otherwise. `plugins.enable(name)` records the installed version.
+
 ### Estimation
 
 - **Rolling and recursive estimation take `where=` and `weights=`**, carried to every window with the method's

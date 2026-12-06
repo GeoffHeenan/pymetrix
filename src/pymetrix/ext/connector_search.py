@@ -58,8 +58,10 @@ class FredSearch:
             raise SpecificationError(NO_FRED_KEY)
         query = urllib.parse.urlencode({**params, "file_type": "json", "api_key": key})
         payload = json.loads(fetch(f"{FRED_API}/{endpoint}?{query}", kind))
-        if "error_message" in payload:
-            raise SpecificationError(f"FRED: {payload['error_message']}")
+        if "error_message" in payload:  # the provider's message may echo the request, key and all
+            from ..connectors import _redact_secrets
+
+            raise SpecificationError(_redact_secrets(f"FRED: {payload['error_message']}", self.secrets, (key,)))
         return payload
 
     def search(self, text: str, *, fetch: Fetch, limit: int, source: str = "") -> list[SeriesInfo]:

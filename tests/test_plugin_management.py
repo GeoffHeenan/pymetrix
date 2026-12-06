@@ -17,6 +17,9 @@ def fresh_state(monkeypatch, tmp_path):
     monkeypatch.setenv("PYMETRIX_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(plugins, "_STATE", None)
     monkeypatch.setattr(plugins, "_SKIPPED", set())
+    monkeypatch.setattr(plugins, "_WARNED", set())
+    monkeypatch.setattr(plugins, "_STRICT", {"on": None})
+    monkeypatch.delenv("PYMETRIX_PLUGINS", raising=False)
     yield
     plugins._STATE = None
 
@@ -144,6 +147,57 @@ def test_scripts_load_a_new_plugin_with_a_warning(monkeypatch):
     ep = _EP("x", "pymetrix_brand_new:X", dist)
     with pytest.warns(UserWarning, match="new: loaded, but not yet enabled"):
         assert plugins._admit(ep)
+
+
+def test_the_warning_says_the_plugin_was_not_approved_and_how_to_be_strict():
+    ep = _EP("x", "pymetrix_unasked:X", _Dist("pymetrix-unasked", "2.0", {}))
+    with pytest.warns(UserWarning, match="without your approval") as caught:
+        assert plugins._admit(ep)
+    text = str(caught[0].message)
+    assert "PYMETRIX_PLUGINS=strict" in text and "pymetrix.plugins.strict(True)" in text and "enable('pymetrix-unasked')" in text
+
+
+@pytest.mark.parametrize("how", ["call", "environment"])
+def test_strict_scripts_load_only_approved_plugins(monkeypatch, how):
+    if how == "call":
+        assert plugins.strict(True)
+    else:
+        monkeypatch.setenv("PYMETRIX_PLUGINS", "strict")
+    assert plugins.strict()
+    ep = _EP("x", "pymetrix_strictly:X", _Dist("pymetrix-strictly", "1.0", {}))
+    with pytest.warns(UserWarning, match="not loaded, since strict mode loads only approved plugins"):
+        assert not plugins._admit(ep)
+    plugins.enable("pymetrix-strictly", "1.0")
+    assert plugins._admit(ep)
+    first_party = _EP("x", "pymetrix_sklearn:X", _Dist("pymetrix-sklearn", "99.0", {}))
+    assert plugins._admit(first_party)  # pymetrix's own plugins are always approved
+    plugins.strict(False)
+    assert not plugins.strict()
+
+
+def test_a_changed_version_is_asked_about_again(monkeypatch):
+    dist = _Dist("pymetrix-shiny", "0.4", {"Summary": "shiny things"})
+    ep = _EP("glow", "pymetrix_shiny:Glow", dist)
+    monkeypatch.setattr(plugins, "_entry_points", lambda group: [ep] if group == "pymetrix.methods" else [])
+    plugins.enable("pymetrix-shiny", "0.3")
+    found = plugins.pending()
+    assert [(p.name, p.version, p.approved_version) for p in found] == [("pymetrix-shiny", "0.4", "0.3")]
+    plugins.set_mode("app")
+    try:
+        assert not plugins._admit(ep)  # the app asks again before it runs
+    finally:
+        plugins.set_mode("script")
+    with pytest.warns(UserWarning, match="was enabled at version 0.3, not this one: loaded"):
+        assert plugins._admit(ep)
+    plugins._WARNED.clear()
+    plugins.strict(True)
+    with pytest.warns(UserWarning, match="was enabled at version 0.3, not this one: not loaded"):
+        assert not plugins._admit(ep)
+    plugins.enable("pymetrix-shiny", "0.4")
+    assert plugins._admit(ep) and plugins.pending() == []
+    plugins.enable("pymetrix-shiny", "")  # enabled with no version known: at any version, as before
+    assert plugins._admit(ep)
+    assert not ep.loaded
 
 
 @pytest.fixture
