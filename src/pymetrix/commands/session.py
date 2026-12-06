@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from ..errors import NotFoundError, PyMetrixError, SpecificationError
@@ -236,6 +237,9 @@ class CommandRecord:
     # a load step (Load data, Load from connector, ``Dataset.read``): the dataset as this step read it. Projects keep it
     # by step, so a result computed before the same name was loaded again replays on the data it used
     loaded: Any = field(default=None, compare=False, repr=False)
+    # a deferred step that writes files outside the session (an export), kept unrun when its project was opened:
+    # Compute leaves it; ``Session.run_held`` runs it, to the file it names or to one chosen then
+    held: bool = False
 
     @property
     def typed(self) -> bool:
@@ -366,6 +370,20 @@ def is_workspace_value(name: str, value: Any) -> bool:
 UNDO_STEPS = 20  # how many dialog steps Undo can take back
 
 
+def written_files(cmd: Any) -> tuple[str, ...]:
+    """The files (or folders) a step writes outside the session, as it stands (``Command.writes_files``): () for the
+    steps that only compute. A step that may write but cannot say where counts as writing (its kind, as the name)."""
+    if not getattr(cmd, "writes_files", False):
+        return ()
+    try:
+        return tuple(cmd.written_files())
+    except Exception:  # noqa: BLE001 - unknown: treated as writing
+        return (type(cmd).__name__,)
+
+
+HELD_NOTE = "not run on opening: it writes {files}; run it to export"  # a held step's note (CommandRecord.held)
+
+
 def load_target(cmd: Any) -> str | None:
     """The dataset a step reads from a file or a data service (Load data, Load from connector, a recorded
     ``Dataset.read``), or None for any other step."""
@@ -455,6 +473,9 @@ class Session:
         self.attachments: dict[str, dict[str, bytes]] = {}  # plugins' own files, saved in the project: key -> name -> bytes
         self.save_log: list[dict[str, Any]] = []  # each save of its project: when, by which pymetrix, with which recorders
         self._opening = False  # while a project's steps are replayed (see commands.events: "opening")
+        # whether this user saved the project with its exports' files as they are (False: the desktop asks where to
+        # write before it runs a held export, ``run_held``); a new session's are its own
+        self.trusted_destinations = True
         self.actor: Any = None  # who is acting, when not the person at the machine (commands.events.acting)
         self._proposal: tuple[type, str] | None = None  # the dialog step being proposed, and by whom (``proposing``)
         import pymetrix
@@ -803,6 +824,9 @@ class Session:
     def run(self, cmd: Command) -> Any:
         """Run a command and record it as a step (with the automatic recalculation after it, in Automatic mode). A
         dialog step can be undone (``undo``); typed code cannot, since it may change objects in place."""
+        if self._opening and written_files(cmd):  # opening a project never writes files outside it (run_held does)
+            raise SpecificationError(f"not run while a project opens: {type(cmd).__name__} writes "
+                                     f"{', '.join(Path(p).name for p in written_files(cmd))}")
         if self._recomputing:
             return self._run(cmd)
         if type(cmd).__name__ == "RunCode":  # typed code may change objects in place: always a new start
@@ -1383,7 +1407,9 @@ class Session:
         from ..output import quiet_show
 
         done: list[CommandRecord] = []
-        steps = [i for i, r in enumerate(self.history) if r.deferred]
+        # steps held when the project opened (they write files: run_held runs them), and those that use what they make
+        held = sorted({n for r in self.history if r.held for n in r.outputs})
+        steps = [i for i, r in enumerate(self.history) if r.deferred and not r.held and not (held and _mentioned(r, held))]
         if names is not None:  # the deferred steps the named results need, back through their inputs
             need, chosen = set(names), set()
             produced = [n for j in steps for n in self.history[j].outputs]
@@ -1405,6 +1431,43 @@ class Session:
                     self._step_sources = None
                 done.append(self.history.pop())
                 self.history[i] = done[-1]
+        self.push()
+        self._after_change()
+        return done
+
+    def held(self) -> list[CommandRecord]:
+        """The steps that write files (exports) kept unrun when the project was opened: ``run_held`` runs one."""
+        return [r for r in self.history if r.held]
+
+    def run_held(self, step: CommandRecord | int, path: str | None = None) -> CommandRecord:
+        """Run a step held when the project was opened because it writes files outside it (``held``): to the file
+        (or folder) it names, or to ``path`` instead. It runs in its place, as ``compute`` runs a deferred step;
+        returns its record. Opening a project never writes files: only this, called by you, does."""
+        from ..output import quiet_show
+
+        i = step if isinstance(step, int) else next((j for j, r in enumerate(self.history) if r is step), -1)
+        if not 0 <= i < len(self.history) or not self.history[i].held:
+            raise SpecificationError("that step is not one held when the project was opened")
+        record = self.history[i]
+        cmd = record.command if path is None else record.command.with_destination(str(path))
+        waiting = sorted(n for n in self.pending() if n not in record.outputs)
+        if waiting and (missing := sorted(_mentioned(record, waiting))):
+            raise SpecificationError(f"compute {', '.join(missing)} first: the step uses them")
+        before = len(self.history)
+        with quiet_show():
+            self._recomputing = True
+            try:
+                self._step_sources = record.sources or None
+                with _generator_of(record), self._inputs_at(record):
+                    self.run(cmd)
+            finally:
+                self._recomputing = False
+                self._step_sources = None
+        if len(self.history) <= before:
+            raise SpecificationError("the step did not run")
+        done = self.history.pop()
+        self.history[i] = done
+        self.dirty = True
         self.push()
         self._after_change()
         return done

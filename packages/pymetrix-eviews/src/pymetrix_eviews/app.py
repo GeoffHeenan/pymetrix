@@ -39,6 +39,9 @@ with plugin_context(PLUGIN):
         """
 
         topics: ClassVar[tuple[str, ...]] = ("eviews-import",)
+        # the export program's copy, or the pages' Parquet copies: never written while a project opens
+        writes_files: ClassVar[bool] = True
+        destination_field: ClassVar[str] = "save_to"
 
         what: Annotated[Literal["workfile bundle", "get the export program (experimental)"],
                         Widget("choice", label="Import",
@@ -58,6 +61,25 @@ with plugin_context(PLUGIN):
         save_to: Annotated[str, Widget("savefile", source="EViews programs (*.prg);;All files (*)", show_if=("what", (PROGRAM,)),
                                        label="Save the program as",
                                        help="where to save pymetrix_export.prg (experimental: untested in EViews)")] = ""
+
+        def written_files(self) -> tuple[str, ...]:
+            """The export program's copy (Get the export program), or each page's Parquet copy next to the bundle
+            (Save the data as Parquet, while the bundle is there); () when it only reads."""
+            if self.what == PROGRAM:
+                return (self.save_to.strip(),) if self.save_to.strip() else ()
+            if self.parquet and self.path.strip() and Path(self.path).is_file():
+                try:
+                    return tuple(copy for _, _, copy in self._plan())
+                except Exception:  # noqa: BLE001 - an unreadable bundle: the step reports it when run
+                    return (str(Path(self.path).parent),)
+            return ()
+
+        def with_destination(self, path: str) -> Command:
+            if self.what != PROGRAM:
+                from pymetrix.errors import SpecificationError
+
+                raise SpecificationError("the Parquet copies are written next to the bundle: their place cannot be chosen")
+            return super().with_destination(path)
 
         def _pages(self) -> list[str]:
             chosen = [p.strip() for p in self.pages.split(",") if p.strip()]

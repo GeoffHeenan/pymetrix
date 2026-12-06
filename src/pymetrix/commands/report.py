@@ -66,6 +66,7 @@ class ExportReport(Command):
     """
 
     topics: ClassVar[tuple[str, ...]] = ("reports",)
+    writes_files: ClassVar[bool] = True  # the report's file: never written while a project opens
 
     objects: Annotated[str, Widget("object", source="Reportable", multiple=True, ordered=True, show_if=("use_outline", (False,)), help="results to include, in order")]
     path: Annotated[str, Widget("savefile", source="Excel (*.xlsx);;Word (*.docx);;Web page (*.html);;Markdown (*.md)",

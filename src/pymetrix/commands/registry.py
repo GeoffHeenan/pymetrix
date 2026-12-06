@@ -36,6 +36,25 @@ class Command:
 
     command_id: ClassVar[str] = ""  # stable identifier in projects; set by @command unless given
     schema_version: ClassVar[int] = 1  # raise when old projects need a migration to load
+    # the step may write files outside the session (an export: a report, a figure, a forecast store): such a step is
+    # never run while a project is being opened. ``written_files`` says what it writes as it stands
+    writes_files: ClassVar[bool] = False
+    destination_field: ClassVar[str] = "path"  # the field naming what it writes ("" when it cannot be chosen)
+
+    def written_files(self) -> tuple[str, ...]:
+        """The files (or folders) the step writes outside the session when run as it stands; () for none."""
+        if not self.writes_files or not self.destination_field:
+            return ()
+        value = str(getattr(self, self.destination_field, "") or "").strip()
+        return (value,) if value else ()
+
+    def with_destination(self, path: str) -> Command:
+        """The step writing to ``path`` instead (an export run from a project someone else saved)."""
+        from dataclasses import replace
+
+        if not self.writes_files or not self.destination_field:
+            raise SpecificationError(f"{type(self).__name__} has no destination to choose")
+        return replace(self, **{self.destination_field: str(path)})  # type: ignore[type-var]
 
     def validate(self, session: Session) -> list[str]:
         return []
