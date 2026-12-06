@@ -102,7 +102,8 @@ def test_the_dialog_records_template_and_theme(fit, data, tmp_path):
     assert code in s.script()
     first = (tmp_path / "dialog.md").read_text(encoding="utf-8")
     reopened = load_project(save_project(s, tmp_path / "p.pymx"))
-    assert reopened.script() == s.script()
+    held = "# not run when the project was opened in the session (it writes files)\n"
+    assert reopened.held() and reopened.script().replace(held, "") == s.script()  # opening does not write the report
     namespace = {"data": data}
     exec(s.script(), namespace)  # the generated code writes the same report
     assert (tmp_path / "dialog.md").read_text(encoding="utf-8") == first
