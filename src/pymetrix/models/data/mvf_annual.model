@@ -1,0 +1,64 @@
+// A multivariate filter for potential output, annual: the model of Blagrave, Garcia-Saltos, Laxton and Zhang (2015),
+// "A Simple Multivariate Filter for Estimating Potential Output", IMF Working Paper 15/79, section III, equations 1-9.
+// Written for pymetrix from the paper's equations; the shock names are those of the paper's Table B2. The values are
+// its priors (Table B1) and its calibration for advanced economies (Table B2, the middle of its ranges); the size of
+// the Phillips curve's shock, which the tables do not give, and the steady states SS_G and SS_UNR are placeholders to
+// set for each country. Levels are 100*log; growth, inflation and unemployment are in percent. Read it with
+// read_iris(path, growth=True): potential output and GDP grow on a balanced growth path. pymetrix's templates.mvf()
+// builds the same model, with priors on the parameters.
+!modelname
+"Multivariate filter for potential output, annual (Blagrave et al. 2015)"
+
+!variables:transition
+"Real GDP, 100*log" L_GDP, "Potential output, 100*log" L_GDP_BAR, "Output gap, % of potential" L_GDP_GAP
+"Potential growth, % a year" G
+"CPI inflation, % a year" PIE
+"Unemployment rate, %" UNR, "NAIRU, %" UNR_BAR, "Unemployment gap (NAIRU less unemployment)" UNR_GAP
+"Trend in the NAIRU, % points a year" G_UNR_BAR
+
+!shocks:transition
+RES_Y, RES_LGDP_BAR, RES_G, RES_PIE, RES_UNR_GAP, RES_UNR_BAR, RES_G_UNR_BAR
+
+!parameters
+// Table B1, estimated (the priors)
+THETA, PHI, LAMBDA, BETA, TAU1, TAU2
+// Table B2, calibrated
+TAU3, TAU4
+// steady states: set for the country
+SS_G, SS_UNR
+std_RES_Y, std_RES_LGDP_BAR, std_RES_G, std_RES_PIE, std_RES_UNR_GAP, std_RES_UNR_BAR, std_RES_G_UNR_BAR
+
+!parameter-values
+THETA = 0.1; PHI = 0.6; LAMBDA = 0.25; BETA = 0.25; TAU1 = 0.2; TAU2 = 0.2;
+TAU3 = 0.1; TAU4 = 0.1;
+SS_G = 2; SS_UNR = 5;
+std_RES_Y = 0.9; std_RES_LGDP_BAR = 0.25; std_RES_G = 0.3; std_RES_PIE = 1;
+std_RES_UNR_GAP = 0.4; std_RES_UNR_BAR = 0.2; std_RES_G_UNR_BAR = 0.15;
+
+!variables:measurement
+OBS_L_GDP, OBS_PIE, OBS_UNR
+
+!dynamic-equations
+// (1) the output gap
+gap: L_GDP_GAP = L_GDP - L_GDP_BAR;
+// (2) potential output, with level shocks
+potential: L_GDP_BAR = L_GDP_BAR{-1} + G + RES_LGDP_BAR;
+// (3) potential growth, back to its steady state at the speed THETA
+growth: G = THETA*SS_G + (1 - THETA)*G{-1} + RES_G;
+// (4) the output gap's dynamics: demand shocks
+demand: L_GDP_GAP = PHI*L_GDP_GAP{-1} + RES_Y;
+// (5) the Phillips curve
+phillips: PIE = LAMBDA*PIE{+1} + (1 - LAMBDA)*PIE{-1} + BETA*L_GDP_GAP + RES_PIE;
+// (6) the NAIRU, with a trend of its own
+nairu: UNR_BAR = (TAU4*SS_UNR + (1 - TAU4)*UNR_BAR{-1}) + G_UNR_BAR + RES_UNR_BAR;
+// (7) the NAIRU's trend
+nairu_trend: G_UNR_BAR = (1 - TAU3)*G_UNR_BAR{-1} + RES_G_UNR_BAR;
+// (8) Okun's law
+okun: UNR_GAP = TAU2*UNR_GAP{-1} + TAU1*L_GDP_GAP + RES_UNR_GAP;
+// (9) the unemployment gap
+unr_gap: UNR_GAP = UNR_BAR - UNR;
+
+!measurement-equations
+OBS_L_GDP = L_GDP;
+OBS_PIE = PIE;
+OBS_UNR = UNR;
