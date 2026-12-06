@@ -18,8 +18,10 @@
 > provenance). It uses core's `rebase`, `splice` and `price_update_weights`, and the existing `Provenance.from_inputs`
 > rather than the confidentiality marker, recording counts and aggregate codes only. Checked against the CPI Manual
 > 2020's Tables 8.1–8.5B, 8.9, 8.10, 8.11, 9.1, 9.2, 9.4, 9.5 and 9.11 (transcribed in the package's
-> `tests/fixtures`). Not yet built: replacements and quality adjustment (Tables 8.6–8.8, chapter 6), seasonal-item
-> methods, dialogs, views and the release template, and the recorded-output checks against piar and IndexNumR.
+> `tests/fixtures`). **Phase 1b (6 December 2026):** the Compile menu's Classification, Weights, Price index and Link
+> price indices dialogs, the index tree, contributions and elementary-aggregate views, the Official statistics
+> workspace and the CPI release report template. Not yet built: replacements and quality adjustment (Tables 8.6–8.8,
+> chapter 6, and its dialog), seasonal-item methods, and the recorded-output checks against piar and IndexNumR.
 
 Design note, 3 December 2026 · pymetrix 0.1.0a23 at `main` e5d38d7 · extension API 1.12 · a proposal · builds on
 the owner's decision that new domain toolkits start as plugins ([plugin-split.md](plugin-split.md)), the extension

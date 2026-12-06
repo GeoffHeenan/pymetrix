@@ -26,6 +26,11 @@ LICENSE = "simulated by pymetrix (BSD-3-Clause); a fictional country, no real da
 DESCRIPTION = ("simulated: monthly price quotes of a fictional country's small CPI, December 2024 to December 2026, "
                "seven elementary aggregates in two strata, with stock-outs and a seasonal item; price index "
                "compilation (pymetrix-official-stats)")  # as the plugin's datasets/__init__.py describes it
+CLASSIFICATION_DESCRIPTION = ("simulated: the classification of the CPI quotes example, two divisions, three groups and "
+                              "seven elementary aggregates (code, label); price index compilation "
+                              "(pymetrix-official-stats)")
+WEIGHTS_DESCRIPTION = ("simulated: expenditure weights of the CPI quotes example's seven elementary aggregates, weight "
+                       "reference period 2023; price index compilation (pymetrix-official-stats)")
 
 CLASSIFICATION = [  # code, label
     ("01", "Food and non-alcoholic beverages"),
@@ -84,9 +89,18 @@ def main() -> None:
                               meta=DatasetMeta(title="Simulated CPI price quotes (fictional country)", license=LICENSE,
                                                description=DESCRIPTION))
     data.write(str(OUT / "cpi_quotes_example.parquet"))
-    pd.DataFrame(CLASSIFICATION, columns=["code", "label"]).to_csv(OUT / "cpi_classification_example.csv", index=False)
-    pd.DataFrame({"code": list(WEIGHTS), "weight": list(WEIGHTS.values())}).to_csv(OUT / "cpi_weights_example.csv",
-                                                                                 index=False)
+    table = pd.DataFrame(CLASSIFICATION, columns=["code", "label"])
+    table.to_csv(OUT / "cpi_classification_example.csv", index=False)
+    weights = pd.DataFrame({"code": list(WEIGHTS), "weight": list(WEIGHTS.values())})
+    weights.to_csv(OUT / "cpi_weights_example.csv", index=False)
+    # the same two tables as example datasets, for File -> Load example data... and the Compile dialogs
+    Dataset.from_frame(table, entity="code", variables={"label": Variable(name="label", label="Label")},
+                       meta=DatasetMeta(title="Example CPI classification (fictional country)", license=LICENSE,
+                                        description=CLASSIFICATION_DESCRIPTION)).write(str(OUT / "cpi_classification_example.parquet"))
+    Dataset.from_frame(weights, entity="code", variables={"weight": Variable(name="weight", label="Expenditure weight, 2023",
+                                                                             source="simulated household budget survey 2023")},
+                       meta=DatasetMeta(title="Example CPI weights (fictional country, 2023)", license=LICENSE,
+                                        description=WEIGHTS_DESCRIPTION)).write(str(OUT / "cpi_weights_example.parquet"))
     print(f"{len(frame)} quotes, {frame['product'].nunique()} products -> {OUT}")
 
 

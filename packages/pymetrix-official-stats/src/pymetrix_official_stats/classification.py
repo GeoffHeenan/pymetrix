@@ -189,12 +189,28 @@ class Classification:
             out.setdefault(at, []).append(leaf)
         return {k: tuple(v) for k, v in out.items()}
 
-    def to_frame(self) -> pd.DataFrame:
-        """A row per code: its label, parent, level and whether it is a leaf (an elementary aggregate)."""
+    def to_frame(self, view: str | None = None) -> pd.DataFrame:
+        """A row per code: its label, parent, level and whether it is a leaf (an elementary aggregate); ``view``: one
+        of its views by title."""
+        if view is not None:
+            from pymetrix.extension import views_frame
+
+            return views_frame(self, view)
         return pd.DataFrame({"label": self.labels, "parent": [self._up[c] for c in self.codes],
                              "level": [self.level(c) for c in self.codes],
                              "leaf": [not self._kids[c] for c in self.codes]},
                             index=pd.Index(self.codes, name="code"))
+
+    @property
+    def provenance(self) -> Any:
+        """What the classification is: its name, the numbers of codes, leaves and levels, and the level names (a
+        specification read from a table: no data sample)."""
+        from pymetrix.metadata import Provenance
+
+        spec = {"name": self.name, "codes": len(self.codes), "leaves": len(self.leaves), "levels": self.depth,
+                "level_names": list(self.level_names), "root": self.root}
+        return Provenance.from_inputs(spec, {"type": "classification", "plugin": "pymetrix-official-stats"},
+                                      wraps="pymetrix_official_stats.Classification")
 
     def summary(self) -> Any:
         from pymetrix.output import Table

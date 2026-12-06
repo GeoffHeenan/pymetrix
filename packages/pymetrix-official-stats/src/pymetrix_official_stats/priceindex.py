@@ -63,6 +63,13 @@ from .weights import WeightSet, _period_index
 __all__ = ["PriceIndex", "price_index"]
 
 COLUMNS = ("period", "aggregate", "product", "price")
+def _span_words(index: pd.Index, over: int) -> str:
+    """ "12-month" for 12 periods of a monthly index, "4-quarter" for a quarterly one, else "<over>-period"."""
+    freq = index.freqstr if isinstance(index, pd.PeriodIndex) else ""
+    unit = "month" if freq.startswith("M") else "quarter" if freq.startswith("Q") else "year" if freq.startswith(("A", "Y")) else "period"
+    return f"{over}-{unit}"
+
+
 LABEL = "PyMetrix's implementation of the CPI Manual's and HICP Manual's methods; not an ILO, IMF or Eurostat product"
 
 
@@ -82,6 +89,8 @@ class PriceIndex:
     weights used (``weights_used``, after price-updating), what was done to the prices (``counts``; ``imputed()``),
     the specification and weight set, and ``provenance``. Verbs: ``table``, ``contributions``, ``link``, ``summary``,
     ``to_frame``."""
+
+    provenance: Any  # the specification, method, weights and counts (pymetrix.metadata.Provenance)
 
     def __init__(self, spec: PriceIndexSpec, weights: WeightSet | None, levels: pd.DataFrame, segments: list[_Segment],
                  counts: pd.DataFrame, provenance: Any, name: str = "") -> None:
@@ -313,7 +322,132 @@ class PriceIndex:
             return self.imputed()
         if view == "counts":
             return self.counts.copy()
-        raise SpecificationError(f"view is one of None, 'weights', 'imputed', 'counts', not {view!r}")
+        if view == "tree":
+            return self.tree()
+        if view == "contributions":
+            return self.contributions_path()
+        if view == "aggregates":
+            return self.aggregates()
+        from pymetrix.extension import views_frame
+
+        return views_frame(self, view)  # a view by its title ("Index tree", "Elementary aggregates", ...)
+
+    # -- for the views ---------------------------------------------------------------------------------------------
+
+    def _over(self) -> int:
+        """12 for a monthly index (the 12-month change), 4 for a quarterly one, else 1."""
+        idx = self.levels.index
+        freq = idx.freqstr if isinstance(idx, pd.PeriodIndex) else ""
+        return 12 if freq.startswith("M") else 4 if freq.startswith("Q") else 1
+
+    def contributions_path(self, over: int | None = None, level: int = 1) -> pd.DataFrame:
+        """``contributions`` for every period that has one: a row per period, a column per code at ``level`` (its
+        contribution, percentage points) and ``total`` (the all-items change, per cent). ``over``: 12 for a monthly
+        index, 4 for a quarterly one, by default."""
+        over = self._over() if over is None else int(over)
+        idx = self.levels.index
+        rows, periods = [], []
+        for p in idx[over:]:
+            frame = self.contributions(p, over=over, level=level)
+            rows.append({**frame["contribution"].to_dict(), "total": frame.attrs["total"]})
+            periods.append(p)
+        out = pd.DataFrame(rows, index=pd.Index(periods, name=idx.name or "period"))
+        out.attrs["over"] = over
+        return out
+
+    def tree(self, period: Any = None, over: int | None = None) -> pd.DataFrame:
+        """The index tree at ``period`` (the last by default): a row per code, the all-items code first and each code
+        under its parent, with its ``label`` (indented by level), ``level``, ``weight`` (per cent of all items, of the
+        latest weight set used), ``index``, the change on the previous period and on ``over`` periods before (12 for a
+        monthly index), its ``contribution`` to the all-items change over ``over`` periods (percentage points, among
+        the codes at its level) and, for codes compiled from prices, the share of that period's prices that were
+        imputed (per cent, over the elementary aggregates below it)."""
+        c = self.classification
+        over = self._over() if over is None else int(over)
+        idx = self.levels.index
+        t = len(idx) - 1 if period is None else self._position(period)
+        p = idx[t]
+        weights = self.weights_used["weight"]
+        contribution: dict[str, float] = {}
+        if t - over >= 0:
+            for level in range(1, c.depth + 1):
+                part = self.contributions(p, over=over, level=level)
+                for code, value in part["contribution"].items():
+                    contribution.setdefault(str(code), float(value))
+            contribution[c.root] = self.change(p, over)
+        share: dict[str, float] = {}
+        if "priced" in self.counts.columns and len(self.counts):
+            now = self.counts[self.counts["period"].astype(str) == str(p)]
+            by = now.groupby("aggregate")[["priced", "imputed"]].sum()
+            for code in [c.root, *c.codes]:
+                leaves = [k for k in (c.leaves if code == c.root else c.leaves_under(code)) if k in by.index]
+                total = float(by.loc[leaves, "priced"].sum() + by.loc[leaves, "imputed"].sum()) if leaves else 0.0
+                if total:
+                    share[code] = float(by.loc[leaves, "imputed"].sum()) / total * 100.0
+        rows = []
+
+        def walk(code: str) -> None:
+            level = 0 if code == c.root else c.level(code)
+            s = self.levels[code] if code in self.levels.columns else None
+            rows.append({"code": code, "label": "  " * level + (c.root_label if code == c.root else c.label(code)),
+                         "level": level, "weight": 100.0 if code == c.root else float(weights.get(code, np.nan)),
+                         "index": float(s.iloc[t]) if s is not None else np.nan,
+                         "change": float((s.iloc[t] / s.iloc[t - 1] - 1) * 100) if s is not None and t >= 1 else np.nan,
+                         f"change over {over}": (float((s.iloc[t] / s.iloc[t - over] - 1) * 100)
+                                                 if s is not None and t - over >= 0 else np.nan),
+                         "contribution": contribution.get(code, np.nan), "imputed share": share.get(code, np.nan)})
+            for child in c.children(None if code == c.root else code):
+                walk(child)
+
+        walk(c.root)
+        out = pd.DataFrame(rows).set_index("code")
+        out.attrs.update({"period": str(p), "over": over})
+        return out
+
+    def aggregates(self) -> pd.DataFrame:
+        """Each elementary aggregate's settings and what was done to its prices over the whole span: the formula
+        (direct or chained), imputation, whether seasonal or regulated, the strata, and the numbers of prices used,
+        matched, imputed and left out, of strata filled and of periods its index was filled from above or carried
+        forward. Counts only: never prices or products."""
+        c = self.classification
+        rows = []
+        for code in c.leaves:
+            ea = self.spec.elementary(code)
+            here = self.counts[self.counts["aggregate"] == code]
+            row = {"code": code, "label": c.label(code), "formula": ea.formula + (" chained" if ea.chained else " direct"),
+                   "imputation": ea.imputation, "seasonal": ea.seasonal, "regulated": ea.regulated,
+                   "strata": ", ".join(f"{k} {v:g}" for k, v in ea.strata.items()) or "none"}
+            for col in ("priced", "matched", "imputed", "left_out", "strata_filled"):
+                if col in here.columns:
+                    row[col.replace("_", " ")] = int(here[col].sum())
+            row["periods filled"] = int((here["aggregate_filled"] != "").sum()) if "aggregate_filled" in here.columns else 0
+            rows.append(row)
+        return pd.DataFrame(rows).set_index("code")
+
+    def plot(self, level: int = 1, title: str = "") -> Any:
+        """The all-items index and the codes at ``level`` (1: divisions) as lines."""
+        from pymetrix import Dataset
+
+        c = self.classification
+        codes = [c.root, *[k for k in c.codes_at(level) if k in self.levels.columns]]
+        frame = self.levels[codes].copy()
+        frame.columns = [c.root_label if k == c.root else f"{k} {c.label(k)}" for k in codes]
+        return Dataset.from_frame(frame).plot(title=title or f"Price index{': ' + self.name if self.name else ''}")
+
+    def plot_contributions(self, over: int | None = None, level: int = 1, title: str = "") -> Any:
+        """Contributions of the codes at ``level`` to the all-items change over ``over`` periods (12 for a monthly
+        index), as stacked bars, with the all-items change as a line."""
+        from pymetrix import Dataset
+
+        c = self.classification
+        path = self.contributions_path(over, level)
+        frame = path.rename(columns={k: f"{k} {c.label(k)}" for k in path.columns if k != "total"})
+        frame = frame.rename(columns={"total": f"{c.root_label} (per cent)"})
+        over = path.attrs["over"]
+        parts = [k for k in frame.columns if k != f"{c.root_label} (per cent)"]
+        return Dataset.from_frame(frame).plot(parts, kind="contributions", total=f"{c.root_label} (per cent)",
+                                              title=title or f"Contributions to the {_span_words(self.levels.index, over)} "
+                                                             "change, percentage points")
 
     def summary(self) -> Any:
         from pymetrix.output import Table
@@ -551,7 +685,9 @@ def price_index(spec: PriceIndexSpec, prices: Any = None, weights: WeightSet | N
         resolved["prices_imputed"] = {str(k): int(v) for k, v in by.items() if v}
     method = {"type": "price index", "plugin": f"pymetrix-official-stats {_version()}", "label": LABEL,
               "aggregation": spec.aggregation, "rules": spec.rules or "none", "standard": spec.standard}
-    prov = Provenance.from_inputs(spec.describe(), method, resolved=resolved, wraps="pymetrix_official_stats.price_index")
+    given = [x for x in (prices, elementary) if x is not None and hasattr(x, "frame")]  # confidential quotes mark it so
+    prov = Provenance.from_inputs(spec.describe(), method, resolved=resolved, wraps="pymetrix_official_stats.price_index",
+                                  inputs=given)
     return PriceIndex(spec, weights, levels, [segment], counts, prov, name=name)
 
 

@@ -43,7 +43,8 @@ _ACCENT = {"dataset": "link", "series": "link", "equation": "success", "system":
 
 _GROUPS = {
     "dataset": ("Dataset", "Vintage", "VintageTable", "VintageArchive", "DebtProfile"),
-    "series": ("Series", "Variable", "Selection", "SeasonallyAdjusted", "Filtered"),
+    "series": ("Series", "Variable", "Selection", "SeasonallyAdjusted", "Filtered",
+               "PriceIndex"),  # the official-statistics plugin's (pymetrix-official-stats)
     "equation": ("Equation", "FittedEquation", "FittedBayesEquation", "FittedBayesARMA", "RollingFit", "Results", "OrderSelection"),
     "system": ("System", "FittedSystem", "VAR", "FittedVAR", "FittedBVAR", "FittedBVARSV", "FittedVECM", "FittedVARMA",
                "FittedPanelVAR", "FittedQuantileVAR", "FittedTVPVAR", "FittedThresholdVAR", "FittedMSVAR", "FittedFAVAR",
@@ -62,7 +63,8 @@ _GROUPS = {
     "report": ("Report", "ReportTemplate"),
     "test": ("TestResult", "JohansenResult", "RevisionAnalysis", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "ClassificationTable"),
     "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice",
-              "CycleDating"),
+              "CycleDating",
+              "Classification", "WeightSet"),  # the official-statistics plugin's (pymetrix-official-stats)
 }
 CLASS_KINDS: dict[str, str] = {name: kind for kind, names in _GROUPS.items() for name in names}
 """Class name -> kind, for the classes named outright; a class takes the kind of the first of its classes (its own,

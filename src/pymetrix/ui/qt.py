@@ -1808,6 +1808,9 @@ _KINDS = {
     "DebtPath": "Debt path",
     "StressTestResult": "Debt stress tests",
     "CyclicalAdjustment": "Cyclically adjusted balance",
+    "PriceIndex": "Price index",  # pymetrix-official-stats's results
+    "Classification": "Classification",
+    "WeightSet": "Weight set",
     "Table": "Table",
 }
 

@@ -785,6 +785,25 @@ def _fiscal_cab() -> Any:
                                        interest="interest", one_offs="one_offs", real_gdp="real_gdp")
 
 
+# the official-statistics plugin's results, where it is installed: the example CPI, its classification and weights
+@functools.cache
+def _example_cpi() -> Any:
+    from pymetrix import Dataset
+    from pymetrix_official_stats import PriceIndexSpec, price_index
+    from pymetrix_official_stats.datasets import example_classification, example_weights
+
+    return price_index(PriceIndexSpec(example_classification(), aggregation="young"), Dataset.example("cpi_quotes_example"),
+                       example_weights(), name="example")
+
+
+if __import__("importlib.util").util.find_spec("pymetrix_official_stats") is not None:
+    BUILDERS.update({
+        "PriceIndex": _example_cpi,
+        "Classification": lambda: _example_cpi().classification,
+        "WeightSet": lambda: _example_cpi().weights,
+    })
+
+
 def build(name: str) -> Any:
     return BUILDERS[name]()
 

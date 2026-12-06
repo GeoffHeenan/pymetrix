@@ -7,7 +7,8 @@ reference period and source, price-updated for a Lowe index), ``ElementaryAggreg
 Laspeyres and geometric Laspeyres, direct or chained, strata, imputation of missing prices), a ``PriceIndexSpec`` (the
 classification, the aggregates, Lowe, Young or geometric aggregation, the reference periods and a rule set) and
 ``price_index``, which returns a ``PriceIndex`` (indices by code and period, the weights used, the imputations counted,
-contributions that add up, linking, provenance):
+contributions that add up, linking, provenance). In the app: the Compile menu (Classification, Weights, Price index,
+Link price indices) and the Official statistics workspace.
 
     from pymetrix_official_stats import Classification, ElementaryAggregate, PriceIndexSpec, WeightSet, price_index
     coicop = Classification.read("coicop.csv")
@@ -52,13 +53,14 @@ _registered = False
 
 
 def register() -> None:
-    """The entry point: the recorded calls and the example datasets. Importing the package registers them too; a
-    second call does nothing."""
+    """The entry point: the help topic, recorded calls, dialogs, views, menu, workspace, report template and example
+    datasets. Importing the package registers them too; a second call does nothing."""
     global _registered
     if _registered:
         return
     _registered = True
     with plugin_context(PLUGIN):
+        from . import app  # noqa: F401
         from . import datasets  # noqa: F401
 
 

@@ -115,7 +115,13 @@ class WeightSet:
         return WeightSet(new, self.weight_period, self.source, price_reference_period=to, factors=out["factor"],
                          original=self.weights, kind=self.kind)
 
-    def to_frame(self) -> pd.DataFrame:
+    def to_frame(self, view: str | None = None) -> pd.DataFrame:
+        """A row per code: its weight and, once price-updated, its original weight and factor; ``view``: one of its
+        views by title."""
+        if view is not None:
+            from pymetrix.extension import views_frame
+
+            return views_frame(self, view)
         return self.frame.copy()
 
     def summary(self) -> Any:
@@ -126,6 +132,15 @@ class WeightSet:
                 ["price-updated to", self.price_reference_period or "(not price-updated)"],
                 ["total", f"{float(self.frame['weight'].sum()):.4g}"]]
         return Table(["value"], [[r[1]] for r in rows], index=[r[0] for r in rows], index_name="", title="Weight set")
+
+    @property
+    def provenance(self) -> Any:
+        """What the weights are (``describe``: the periods, the source and the number of codes, not the weights)."""
+        from pymetrix.metadata import Provenance
+
+        return Provenance.from_inputs(self.describe(), {"type": "weight set", "plugin": "pymetrix-official-stats",
+                                                        "price_updated": self.updated},
+                                      wraps="pymetrix_official_stats.WeightSet")
 
     def describe(self) -> dict[str, Any]:
         """What a result records of the weights: the periods and the source, and how many codes (not the weights)."""

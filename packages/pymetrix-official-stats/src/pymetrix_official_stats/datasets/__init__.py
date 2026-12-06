@@ -24,6 +24,11 @@ DESCRIPTIONS = {
     "cpi_quotes_example": "simulated: monthly price quotes of a fictional country's small CPI, December 2024 to "
                           "December 2026, seven elementary aggregates in two strata, with stock-outs and a seasonal "
                           "item; price index compilation (pymetrix-official-stats)",
+    "cpi_classification_example": "simulated: the classification of the CPI quotes example, two divisions, three "
+                                  "groups and seven elementary aggregates (code, label); price index compilation "
+                                  "(pymetrix-official-stats)",
+    "cpi_weights_example": "simulated: expenditure weights of the CPI quotes example's seven elementary aggregates, "
+                           "weight reference period 2023; price index compilation (pymetrix-official-stats)",
 }
 
 for _name, _description in DESCRIPTIONS.items():

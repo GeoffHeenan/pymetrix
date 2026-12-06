@@ -26,6 +26,16 @@ test = ["pytest>=9.0.3"]
 # extends (dialogs, views, a workspace, a menu and report templates come in later phases)
 [project.entry-points."pymetrix.plugins"]
 official-stats = "pymetrix_official_stats:register"
+[project.entry-points."pymetrix.commands"]
+official-stats = "pymetrix_official_stats:register"
+[project.entry-points."pymetrix.views"]
+official-stats = "pymetrix_official_stats:register"
+[project.entry-points."pymetrix.workspaces"]
+official-stats = "pymetrix_official_stats:register"
+[project.entry-points."pymetrix.menus"]
+official-stats = "pymetrix_official_stats:register"
+[project.entry-points."pymetrix.report_templates"]
+official-stats = "pymetrix_official_stats:register"
 [project.entry-points."pymetrix.datasets"]
 official-stats = "pymetrix_official_stats:register"
 

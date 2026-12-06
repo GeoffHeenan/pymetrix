@@ -64,6 +64,20 @@
 
 ### Plugins
 
+- **pymetrix-official-stats in the app: the Compile menu and the Official statistics workspace.** Compile →
+  Classification… and Compile → Weights… read a classification and a weight set from loaded tables (Weights…
+  price-updates them for a Lowe index, by an earlier index or a dataset of prices); Compile → Price index… compiles the
+  index (the elementary formula, chained or direct, missing prices, seasonal items, regulated prices, strata weights,
+  settings by aggregate written as text, Lowe or Young aggregation, the reference periods, the link month and the rule
+  set); Compile → Link price indices… links an index on new weights. Each is a recorded step whose script replays to
+  the same numbers. A price index's views: Summary, Index tree (each code's index, weight, monthly and 12-month change,
+  contribution and share of prices imputed), Contributions (to the 12-month change, period by period, stacked with the
+  all-items change), the latest contributions, the indices, Elementary aggregates (settings and counts of prices
+  priced, matched, imputed and left out: never prices or products), Weights, Imputed and Provenance; a CPI release
+  report template. `PriceIndex` gains `tree()`, `aggregates()`, `contributions_path()`, `plot()` and
+  `plot_contributions()`; `Classification` and `WeightSet` gain provenance. The example's classification and weights
+  are example datasets too (`cpi_classification_example`, `cpi_weights_example`). A price index made from quotes
+  marked confidential is confidential itself.
 - **pymetrix-official-stats, a new first-party plugin (0.1.0a1, not yet on PyPI): compiling a consumer price
   index.** Phase 1a of docs/design/official-statistics.md, as a Python API (dialogs, views and a release template come
   later). A `Classification` (a tree of codes with labels and levels, read from a table), a `WeightSet` (weights by
