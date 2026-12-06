@@ -147,7 +147,9 @@ the gate in the same commit and say why in the CHANGELOG.
 6. **Publish** the GitHub release from the tag, with the CHANGELOG section as its notes.
 7. **To PyPI** (when the package is to be installable with `pip`): Actions → release → Run workflow, on the tag, with
    package `pymetrix`. It publishes to TestPyPI, installs from there and runs a demo, then waits for a reviewer before
-   PyPI.
+   PyPI. Once the files are on PyPI, its last job attaches the same sdist and wheel to the GitHub release of step 6,
+   which `docs/install.md` offers as a download. If that release does not exist yet, the job fails: publish it, then
+   re-run the failed job (Actions → the run → Re-run failed jobs).
 8. **Unfreeze.** Open a new "Unreleased" section in the CHANGELOG.
 
 ## Releasing a plugin
@@ -165,7 +167,8 @@ PyPI, released when it changes, by the same `release` workflow:
 2. Commit, wait for CI, and tag the commit `<plugin>-v<version>` (`pymetrix-seasonal-v0.1.0`, say), as in step 5.
 3. Actions → release → Run workflow, on that tag, with the plugin chosen as the package. It checks that the tag and
    the version agree, builds the plugin, publishes it to TestPyPI, installs it from there with pymetrix from PyPI and
-   loads each of its entry points, then waits for a reviewer before PyPI.
+   loads each of its entry points, then waits for a reviewer before PyPI. If the tag has a GitHub release, the same
+   files are attached to it; a plugin's tag usually has none, and then they are on PyPI only.
 
 Each package needs its own trusted publisher, once, on PyPI and on TestPyPI (Your account → Publishing → Add a
 pending publisher: the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.yml`, environment
