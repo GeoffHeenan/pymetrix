@@ -351,7 +351,9 @@ the annual variant first (phase 1); 6. no production-function template. The ques
 
 ## 13. Phase 1 as built (6 December 2026)
 
-What phase 1 decided that the note left open, or did differently:
+What phase 1 decided that the note left open, or did differently. The owner accepted all of it (6 December 2026):
+the new start stays the default for every linearised model with unit roots, not an option for the multivariate
+filter only, and the priors' dispersions and the Phillips curve's shock size below stand.
 
 1. **Values from the paper's appendix.** Blagrave's Table B1 (p. 24) gives the priors' centres only, the same for
    every country: beta 0.25, lambda 0.25, phi 0.6, theta 0.1, tau1 and tau2 "0.1-0.3" (0.2 taken); Table B2 (p. 25)
