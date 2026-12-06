@@ -113,6 +113,8 @@ def _reopen(project: Path) -> tuple[Session, list[str]]:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         opened = load_project(project, trust=True)
+        for step in opened.held():  # exports are not run on opening: run them, as History's Run export... does
+            opened.run_held(step)
     return opened, [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
 
 

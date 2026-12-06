@@ -1441,8 +1441,9 @@ class Session:
 
     def run_held(self, step: CommandRecord | int, path: str | None = None) -> CommandRecord:
         """Run a step held when the project was opened because it writes files outside it (``held``): to the file
-        (or folder) it names, or to ``path`` instead. It runs in its place, as ``compute`` runs a deferred step;
-        returns its record. Opening a project never writes files: only this, called by you, does."""
+        (or folder) it names, or to ``path`` instead. It runs now, on the results as they are, and its record takes
+        the held step's place in the history; returns it. Opening a project never writes files: only this, called by
+        you, does."""
         from ..output import quiet_show
 
         i = step if isinstance(step, int) else next((j for j, r in enumerate(self.history) if r is step), -1)
@@ -1454,14 +1455,12 @@ class Session:
         if waiting and (missing := sorted(_mentioned(record, waiting))):
             raise SpecificationError(f"compute {', '.join(missing)} first: the step uses them")
         before = len(self.history)
-        with quiet_show():
-            self._recomputing = True
+        with quiet_show():  # run now, as the dialog would (an export says the cautions of the results as they are)
             try:
                 self._step_sources = record.sources or None
-                with _generator_of(record), self._inputs_at(record):
+                with _generator_of(record):
                     self.run(cmd)
             finally:
-                self._recomputing = False
                 self._step_sources = None
         if len(self.history) <= before:
             raise SpecificationError("the step did not run")
