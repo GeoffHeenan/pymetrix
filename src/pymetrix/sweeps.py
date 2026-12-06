@@ -23,12 +23,14 @@ stable solution) is kept with its error rather than stopping the others.
 a second), so this pays for runs that each take a while (estimation, long simulations); templates, models,
 solutions and scenarios can all be sent to other processes, but a function given as ``what`` must be defined at
 the top level of a module (not a lambda) to run in parallel.
+
+Scenario lists (``ScenarioSet``, ``scenarios``, ``compare_solutions``) are the core's, in ``pymetrix.scenario_sets``;
+this module still exports them.
 """
 
 from __future__ import annotations
 
 import itertools
-import pickle
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -39,51 +41,11 @@ import pandas as pd
 from ._api import api
 from .errors import NotFoundError, SpecificationError
 from .output import Table
+from .scenario_sets import ScenarioSet, _guarded, _run_all, compare_solutions, scenarios  # noqa: F401 - the core's
 
 __all__ = ["ScenarioSet", "SweepResult", "compare_solutions", "scenarios", "sweep"]
 
 _WHAT = ("irf", "moments", "fevd", "steady_state", "solution")
-
-
-# --- running jobs, in this process or several -----------------------------------------------------------
-
-def _run_all(job: Callable[..., Any], args: list[tuple], workers: int | None) -> list[tuple[Any, str | None]]:
-    """(result, error) for each job's arguments; in ``workers`` processes when more than one (``pymetrix._processes``:
-    Cancel starts no further run and stops those running)."""
-    from .progress import report
-
-    if workers and workers > 1 and len(args) > 1:
-        try:
-            pickle.dumps((job, args[0]))
-        except Exception as exc:  # noqa: BLE001 - say what cannot go to another process
-            raise SpecificationError(f"these runs cannot be sent to other processes ({exc}); use workers=1, or define the function "
-                                     "at the top level of a module rather than as a lambda") from None
-        from ._processes import run_in_processes
-
-        finished = [0]
-
-        def progress(k: int, result: Any) -> None:
-            finished[0] += 1
-            report(finished[0] / len(args), f"run {finished[0]} of {len(args)} done")
-
-        out = run_in_processes([(_guarded, (job, *a)) for a in args], int(workers), progress, what="run")
-        if out is not None:
-            return out
-    from .threads import blas_threads
-
-    out = []
-    with blas_threads():
-        for k, a in enumerate(args):
-            report(k / len(args), f"run {k + 1} of {len(args)}")  # outside the guard: Cancel stops the sweep
-            out.append(_guarded(job, *a))
-    return out
-
-
-def _guarded(job: Callable[..., Any], *args: Any) -> tuple[Any, str | None]:
-    try:
-        return job(*args), None
-    except Exception as exc:  # noqa: BLE001 - one failed run must not stop the others
-        return None, f"{type(exc).__name__}: {exc}"
 
 
 # --- parameter sweeps -----------------------------------------------------------------------------------
@@ -278,238 +240,3 @@ def sweep(obj: Any, values: Mapping[str, Sequence[float]], what: Any = "irf", gr
                             {"type": "parameter sweep", "what": label, "grid": grid, "runs": len(points),
                              "failed": sum(e is not None for _, e in runs)}, wraps="pymetrix.sweep")
     return SweepResult(names, tuple(points), tuple(r for r, _ in runs), tuple(e for _, e in runs), label, grid, dict(options), prov)
-
-
-# --- scenario lists -------------------------------------------------------------------------------------
-
-def _scenario_job(source: Any, scenario: Any, span: Any, data: Any) -> Any:
-    from .models.estimation import FittedModel
-
-    if isinstance(source, FittedModel):
-        return source.forecast(span, scenario, data=data)
-    return source.solve(data, span, scenario)
-
-
-@dataclass(frozen=True, eq=False)
-class ScenarioSet:
-    """Model paths under several named scenarios, compared with one of them, the baseline: see the module docstring.
-
-    ``baseline`` is the scenario the others are measured against: the one given, else one named "baseline", else the
-    first. ``deviations``, ``impact`` and ``plot(deviations=True)`` show each scenario less the baseline, which is
-    what a policy brief reports (``Report.from_template("policy_brief", {...: set})``). ``with_loss`` sets a
-    quadratic loss to rank the scenarios by (``losses``): as optimal control's, the sum over the periods solved and the
-    variables weighted of discount^t * weight * (value - desired)^2."""
-
-    solutions: Mapping[str, Any]  # name -> Solution (None where it failed)
-    errors: Mapping[str, str | None] = field(default_factory=dict)
-    baseline: str = ""  # the scenario the others are compared with ("": one named "baseline", else the first)
-    loss: Mapping[str, float] = field(default_factory=dict)  # variable -> weight of its squared gap (with_loss)
-    desired: Mapping[str, float] = field(default_factory=dict)  # variable -> the value its gap is measured from (0)
-    discount: float = 1.0  # the loss's discount factor per period; 1: none
-    provenance: Any = field(default=None, repr=False)  # the baseline's (model, data, span), with the scenarios under its method (pymetrix.metadata.Provenance)
-
-    def __post_init__(self) -> None:
-        if self.baseline and self.baseline not in self.solutions:
-            raise NotFoundError(f"no scenario {self.baseline!r} to use as the baseline; the scenarios are {', '.join(self.solutions)}")
-        if not self.baseline and self.solutions:
-            object.__setattr__(self, "baseline", "baseline" if "baseline" in self.solutions else next(iter(self.solutions)))
-
-    def __getitem__(self, name: str) -> Any:
-        if self.errors.get(name):
-            raise SpecificationError(f"the scenario {name!r} failed: {self.errors[name]}")
-        return self.solutions[name]
-
-    @property
-    def names(self) -> list[str]:
-        return list(self.solutions)
-
-    @property
-    def alternatives(self) -> list[str]:
-        """The scenarios other than the baseline that solved."""
-        return [n for n, sol in self.solutions.items() if n != self.baseline and sol is not None]
-
-    def with_baseline(self, name: str) -> ScenarioSet:
-        """The same scenarios, compared with ``name``."""
-        return replace(self, baseline=name)
-
-    @api()
-    def with_loss(self, loss: Mapping[str, float], desired: Mapping[str, float] | None = None, discount: float = 1.0) -> ScenarioSet:
-        """The same scenarios with a loss to rank them by (``losses``, the window's Loss tab, the policy brief):
-        ``loss`` the weight on each variable's squared gap (``{"pi": 1, "ygap": 0.5}``), ``desired`` the value each gap
-        is measured from (``{"pi": 2}``; 0 otherwise), ``discount`` per period (1: none), as optimal control's."""
-        weights = {str(k): float(v) for k, v in dict(loss).items()}
-        goals = {str(k): float(v) for k, v in dict(desired or {}).items()}
-        if not weights:
-            raise SpecificationError("give the loss's weights, e.g. {'pi': 1, 'ygap': 0.5}")
-        if any(w < 0 or not np.isfinite(w) for w in weights.values()):
-            raise SpecificationError("the loss's weights are numbers of zero or more")
-        if not 0 < float(discount) <= 1:
-            raise SpecificationError(f"the discount factor is above 0 and at most 1; got {discount!r}")
-        extra = sorted(set(goals) - set(weights))
-        if extra:
-            raise SpecificationError(f"desired values for {', '.join(extra)}, which are not in the loss")
-        missing = sorted(set(weights) - set(self.variables))
-        if missing:
-            raise NotFoundError(f"no variable {', '.join(missing)} in the scenarios; they have {', '.join(self.variables[:12])}")
-        return replace(self, loss=weights, desired=goals, discount=float(discount))
-
-    def losses(self) -> Table:
-        """Each scenario's loss (``with_loss``): a row per scenario that solved, a column per variable's part, the
-        total, and the total less the baseline's (negative: better than the baseline)."""
-        if not self.loss:
-            raise SpecificationError("set the loss first: with_loss({'pi': 1, 'ygap': 0.5}, desired={'pi': 2})")
-        rows = {}
-        for name, sol in self.solutions.items():
-            if sol is None:
-                continue
-            paths = self._paths(sol)
-            weights = self.discount ** np.arange(len(paths))
-            parts = {v: float(w * np.nansum(weights * (paths[v].to_numpy(float) - self.desired.get(v, 0.0)) ** 2))
-                     for v, w in self.loss.items()}
-            rows[name] = {**parts, "loss": sum(parts.values())}
-        frame = pd.DataFrame.from_dict(rows, orient="index")
-        frame.index.name = "scenario"
-        if self.baseline in frame.index:
-            frame["less baseline"] = frame["loss"] - frame.loc[self.baseline, "loss"]
-        terms = " + ".join(f"{w:g}·({v}{f' − {self.desired[v]:g}' if self.desired.get(v) else ''})²" for v, w in self.loss.items())
-        when = f", discounted by {self.discount:g} a period" if self.discount != 1 else ""
-        return Table.from_frame(frame, title=f"Loss: the sum over the periods of {terms}{when}")
-
-    @staticmethod
-    def _paths(sol: Any) -> pd.DataFrame:
-        return sol.solved().frame if hasattr(sol, "solved") else sol.frame
-
-    @property
-    def variables(self) -> list[str]:
-        """The variables every scenario that solved has, in the first's order."""
-        frames = [self._paths(s) for s in self.solutions.values() if s is not None]
-        return [] if not frames else [c for c in frames[0].columns if all(c in f.columns for f in frames[1:])]
-
-    def frame(self, variable: str) -> pd.DataFrame:
-        """``variable`` in each scenario, side by side (the periods the scenarios solved)."""
-        cols = {}
-        for name, sol in self.solutions.items():
-            if sol is None:
-                continue
-            if variable not in sol.frame.columns:
-                raise NotFoundError(f"no variable {variable!r} in scenario {name!r}")
-            cols[name] = self._paths(sol)[variable]
-        return pd.DataFrame(cols)
-
-    def table(self, variable: str) -> Table:
-        return Table.from_frame(self.frame(variable), title=f"{variable} by scenario")
-
-    def difference(self, scenario: str, baseline: str | None = None, variables: Sequence[str] | None = None) -> Table:
-        """Each variable in ``scenario`` less ``baseline`` (the set's baseline if not given), period by period."""
-        baseline = baseline or self.baseline
-        a, b = self[scenario], self[baseline]
-        part_a, part_b = self._paths(a), self._paths(b)
-        names = list(variables) if variables else [c for c in part_a.columns if c in part_b.columns]
-        diff = part_a[names] - part_b[names]
-        return Table.from_frame(diff, title=f"{scenario} less {baseline}")
-
-    def deviations(self, variable: str, percent: bool = False) -> pd.DataFrame:
-        """``variable`` in each scenario less the baseline, side by side; ``percent``: as a percentage of the
-        baseline (for levels, not rates)."""
-        both = self.frame(variable)
-        if self.baseline not in both.columns:
-            raise SpecificationError(f"the baseline {self.baseline!r} failed: {self.errors.get(self.baseline)}")
-        base = both[self.baseline]
-        others = both[[n for n in both.columns if n != self.baseline]]
-        return others.sub(base, axis=0).div(base, axis=0) * 100 if percent else others.sub(base, axis=0)
-
-    def impact(self, variables: Sequence[str] | str | None = None, at: Any = "average", percent: bool = False) -> Table:
-        """A scenario per row and a variable per column: how far each scenario is from the baseline. ``at``:
-        ``"average"`` over the periods solved, ``"end"`` (the last period), ``"peak"`` (the largest departure, with
-        its sign) or a period."""
-        names = [variables] if isinstance(variables, str) else list(variables or self.variables[:8])
-        if not self.alternatives:
-            raise SpecificationError("no scenario besides the baseline solved: nothing to compare")
-        cols = {}
-        for v in names:
-            dev = self.deviations(v, percent)
-            if at == "average":
-                cols[v] = dev.mean()
-            elif at == "end":
-                cols[v] = dev.iloc[-1]
-            elif at == "peak":
-                cols[v] = dev.apply(lambda c: c.loc[c.abs().idxmax()] if c.notna().any() else np.nan)
-            else:
-                key = pd.Period(str(at), freq=dev.index.freq) if isinstance(dev.index, pd.PeriodIndex) else at
-                if key not in dev.index:
-                    raise NotFoundError(f"no period {at!r} among those solved ({dev.index[0]} to {dev.index[-1]})")
-                cols[v] = dev.loc[key]
-        frame = pd.DataFrame(cols)
-        frame.index.name = "scenario"
-        when = {"average": "on average", "end": "at the end", "peak": "at the largest departure"}.get(str(at), f"in {at}")
-        unit = "per cent of the baseline" if percent else "difference"
-        return Table.from_frame(frame, title=f"Each scenario less {self.baseline}, {when} ({unit})")
-
-    def plot(self, variables: Sequence[str] | str | None = None, deviations: bool = False) -> Any:
-        """Each variable in a panel, a line per scenario (the baseline first); ``deviations``: each scenario less the
-        baseline, with a zero line."""
-        from .figures import Figure, Line, Panel
-
-        names = [variables] if isinstance(variables, str) else list(variables or self.variables[:6])
-        panels = []
-        for v in names:
-            frame = self.deviations(v) if deviations else self.frame(v)
-            order = [n for n in frame.columns if n == self.baseline] + [n for n in frame.columns if n != self.baseline]
-            panels.append(Panel(tuple(Line(frame[n], n) for n in order), title=f"{v} less {self.baseline}" if deviations else v))
-        title = f"Scenarios less {self.baseline}" if deviations else "Scenarios"
-        return Figure(tuple(panels), title=title, columns=min(2, len(panels)))
-
-    def summary(self) -> Table:
-        rows = [[name, "baseline" if name == self.baseline else "", "ok" if not self.errors.get(name) else self.errors[name]]
-                for name in self.solutions]
-        if self.loss:
-            ranked = self.losses().to_frame()["loss"]
-            return Table(["scenario", "role", "status", "loss"],
-                         [[*r, float(ranked[r[0]]) if r[0] in ranked.index else float("nan")] for r in rows],
-                         title=f"{len(self.solutions)} scenarios, compared with {self.baseline}")
-        return Table(["scenario", "role", "status"], rows, title=f"{len(self.solutions)} scenarios, compared with {self.baseline}")
-
-    def __repr__(self) -> str:
-        return f"<ScenarioSet: {', '.join(self.solutions)}; baseline {self.baseline}>"
-
-    def _repr_html_(self) -> str:
-        return self.summary()._repr_html_()
-
-
-@api("pymetrix:scenarios")
-def scenarios(source: Any, scenarios: Mapping[str, Any] | Sequence[Any], span: tuple[Any, Any], data: Any = None,
-              workers: int | None = None, baseline: str | None = None) -> ScenarioSet:
-    """Solve ``source`` (an estimated model, forecast from the end of its data, or a rational-expectations solution
-    with ``data``) under each scenario over ``span``: see the module docstring. ``baseline``: the scenario the others
-    are compared with (default: one named "baseline", else the first)."""
-    items = list(scenarios.items()) if isinstance(scenarios, Mapping) else [(getattr(s, "name", f"scenario {i + 1}"), s)
-                                                                             for i, s in enumerate(scenarios)]
-    if not items:
-        raise SpecificationError("give the scenarios to compare")
-    if len({n for n, _ in items}) != len(items):
-        raise SpecificationError("give each scenario its own name")
-    runs = _run_all(_scenario_job, [(source, s, span, data) for _, s in items], workers)
-    out = ScenarioSet({n: r for (n, _), (r, _) in zip(items, runs)}, {n: e for (n, _), (_, e) in zip(items, runs)},
-                      baseline=baseline or "")
-    return replace(out, provenance=_scenarios_provenance(out, getattr(source, "provenance", None)))
-
-
-def _scenarios_provenance(out: ScenarioSet, base: Any = None) -> Any:
-    """The provenance of a set of scenarios: the baseline solution's (else the first solved one's, else ``base``),
-    with the scenarios, the baseline and any failures under its method."""
-    from ._capture import derived_provenance
-
-    solved = [out.solutions.get(out.baseline)] + [s for s in out.solutions.values()]
-    first = next((getattr(s, "provenance", None) for s in solved if getattr(s, "provenance", None) is not None), base)
-    return derived_provenance(first, scenarios={"type": "scenarios compared with a baseline", "scenarios": list(out.solutions),
-                              "baseline": out.baseline, "failed": [n for n, e in out.errors.items() if e] or None})
-
-
-@api("pymetrix:compare_solutions")
-def compare_solutions(**solutions: Any) -> ScenarioSet:
-    """Solutions already computed (e.g. by Model > Solve model, one per scenario), side by side; the baseline is the
-    one named "baseline", else the first (``.with_baseline(name)`` for another)."""
-    if len(solutions) < 2:
-        raise SpecificationError("give at least two solutions to compare")
-    out = ScenarioSet(dict(solutions), {n: None for n in solutions})
-    return replace(out, provenance=_scenarios_provenance(out))

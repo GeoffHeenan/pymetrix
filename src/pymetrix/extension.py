@@ -179,8 +179,8 @@ _PUBLIC = {
     "EViewsNegative": ("pymetrix.models.eviews", "_Neg"),  # .x
     "EViewsBinary": ("pymetrix.models.eviews", "_Bin"),  # .op, .left, .right
     "EViewsBrackets": ("pymetrix.models.eviews", "_Par"),  # .x
-    "Diagnostic": ("pymetrix.models.source", "Diagnostic"),  # a problem at a line and column (from 1), as check() reports
-    "line_and_column": ("pymetrix.models.source", "_place"),  # (text, offset) -> (line, column), both from 1
+    "Diagnostic": ("pymetrix.models.source_check", "Diagnostic"),  # a problem at a line and column (from 1), as check() reports
+    "line_and_column": ("pymetrix.models.source_check", "line_and_column"),  # (text, offset) -> (line, column), both from 1
     # 1.11: the translation framework (the stable module pymetrix.translation has the rest), for a plugin that
     # translates programs written for other software
     "Translation": ("pymetrix.translation", "Translation"),  # a translation: script, report, run(session); subclassed per language

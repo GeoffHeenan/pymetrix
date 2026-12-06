@@ -81,6 +81,11 @@ class Fields:
 
 TYPE_ALIASES: dict[str, str] = {  # old type name -> current, for classes that moved or were renamed
     "pymetrix.simulation:Bootstrap": "pymetrix:Bootstrap",  # the old settings class, its reps now draws
+    # moved into the core from modules that are to move to pymetrix-macro (docs/design/plugin-split.md, stage 1)
+    "pymetrix.models.source:Diagnostic": "pymetrix.models.source_check:Diagnostic",
+    "pymetrix.models.source:Symbol": "pymetrix.models.source_check:Symbol",
+    "pymetrix.models.source:SourceCheck": "pymetrix.models.source_check:SourceCheck",
+    "pymetrix.models.templates:Template": "pymetrix.models.template_base:Template",
 }
 FIELD_ALIASES: dict[str, dict[str, Any]] = {  # type name -> {old field name: current, or (current, convert)}, for renamed fields
     "pymetrix:Scenario": {"target": "hold"},

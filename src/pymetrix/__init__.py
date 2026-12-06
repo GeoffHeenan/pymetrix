@@ -63,7 +63,8 @@ from .models.eviews import eviews_series, read_eviews, read_eviews_sspace, read_
 from .models.bayes import Identification, Posterior
 from .models.sensitivity import StabilityMapping, stability_mapping
 from .models.dsge_var import FittedDSGEVAR
-from .sweeps import ScenarioSet, SweepResult, compare_solutions, scenarios, sweep
+from .scenario_sets import ScenarioSet, compare_solutions, scenarios
+from .sweeps import SweepResult, sweep
 from .models.occbin import OccBinPath, occbin
 from .models.occbin_filter import OccBinFilter, occbin_filter
 from .models.regimes import Regime, RegimeFilter, parse_regimes, regime_filter

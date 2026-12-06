@@ -35,6 +35,7 @@ from typing import Any
 import numpy as np
 
 from ..errors import SpecificationError
+from ..mcmc import METRICS, start_metric  # noqa: F401 - the core's (pymetrix.mcmc), shared with Bayesian equations
 from .solvers import ModelError
 
 
@@ -77,34 +78,6 @@ class _Target:
 
     def __getstate__(self) -> dict[str, Any]:
         return {k: v for k, v in self.__dict__.items() if k != "_fn"}
-
-
-METRICS = ("diag", "dense", "mode")
-
-
-def start_metric(metric: str, cov: Any, dx_dz: np.ndarray, var_z: np.ndarray) -> np.ndarray:
-    """The starting inverse metric in the unconstrained parameters: the mode's variances (``"diag"``), or its whole
-    covariance, the inverse Hessian, carried through the transform (``"dense"``, ``"mode"``: ``D^-1 cov D^-1`` with
-    ``D`` the transform's derivatives), its eigenvalues kept above a millionth of the largest so that it is positive
-    definite; the variances alone where the estimate has no covariance."""
-    if metric not in METRICS:
-        raise SpecificationError(f"metric is 'diag', 'dense' or 'mode', not {metric!r}")
-    if metric == "diag":
-        return var_z
-    C = np.asarray(cov, dtype=float) if cov is not None else None
-    if C is None or C.shape != (len(var_z), len(var_z)) or not np.all(np.isfinite(C)):
-        if metric == "mode":
-            raise ModelError("metric='mode' needs the inverse Hessian at the mode: estimate with a covariance (cov='hessian')")
-        return np.diag(var_z)
-    C = C / np.outer(dx_dz, dx_dz)
-    vals, vecs = np.linalg.eigh(0.5 * (C + C.T))
-    top = float(vals.max()) if vals.size else 1.0
-    if not top > 0:
-        if metric == "mode":
-            raise ModelError("metric='mode' needs a positive definite inverse Hessian at the mode")
-        return np.diag(var_z)
-    vals = np.maximum(vals, 1e-6 * top)
-    return (vecs * vals) @ vecs.T
 
 
 def nuts(fit: Any, draws: int = 1000, chains: int = 2, burn: int | None = None, seed: int | None = 0,

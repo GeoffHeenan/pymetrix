@@ -4,7 +4,8 @@
 > (`packages/pymetrix-seasonal`); with the EViews, R, heterogeneous-agent and other plugins there are nine packages
 > in `packages/`. Decided: new domain toolkits start as plugins (`pymetrix-fiscal`, a text-as-data
 > plugin), and the macro-modelling stack becomes `pymetrix-macro` after 0.1.0a24 (staged plan below). Left: one eager
-> `scipy.stats` import that undid most of the lazy-import gain, and the macro split (stage 1 items 3 to 5 done, 6 December).
+> `scipy.stats` import that undid most of the lazy-import gain, and the macro split. Macro split, 6 December: stage 0
+> (the fence, `tests/test_macro_fence.py`) and stage 1 (items 1 to 6) are done.
 
 Design note, 29 October 2026, refreshed 3 December 2026 · pymetrix 0.1.0a23 at `main` e5d38d7 (first version:
 0.1.0a8 at 3266e7e) · a proposal. Measurements are reproducible with `scripts/dependency_map.py` and
@@ -217,7 +218,8 @@ What is in it now, beyond October's list:
 
 **The two preparatory steps October named have not been done:**
 - `models.solvers` is still imported eagerly by `toolkit`, and the MCMC sampler and its diagnostics are still in
-  `models.bayes`, imported (lazily) by `estimation.bayes_equation` and `bvar`. `nuts` is already core.
+  `models.bayes`, imported (lazily) by `estimation.bayes_equation` and `bvar`. `nuts` is already core. (Done since:
+  they are in `pymetrix.mcmc`; `models.solvers` stays with the engine. See the staged plan.)
 - The Model-menu dialogs are still in `commands.builtin`: 15 of them, 1,243 lines (Solve, Forecast from estimated
   model, Calibrate, Check, Import Dynare, Import IRIS, Rational expectations, Template, State-space form, Kalman
   filter, Estimate model, Estimate DSGE-VAR, Metropolis-Hastings, Sequential Monte Carlo, Identification). New model
@@ -627,6 +629,12 @@ model editor; about 17,000 lines and most of the 105 test files. Distribution `p
 **Stage 0: fence it (0.5 day, before 0.1.0a24).**
 - A test that lists the core modules allowed to import the moving modules (today's 18, less those stage 1 removes)
   and fails on a new one, so the entanglement stops growing while the plan waits.
+- **Done** (6 December): `tests/test_macro_fence.py`. It counts importers of the moving part only (the engine stays),
+  eager, lazy or by name in a string: 16 core modules on 6 December, 13 after items 1 and 6 (`pymetrix`, `models`,
+  `commands`, `commands.builtin`, `views`, `exercises`, `ui.qt`, `models.model`, `stochastic`, `perfect_foresight`,
+  `plans`, `decompose`, and the new `models.template_base`, whose `Template` methods solve and estimate through the
+  stack). An allowed module that stops importing the stack must leave the list, and every `models` module must be
+  classified as moving or engine.
 
 **Stage 1: preparatory refactors in the core (6 to 8 days; no user-visible change; can land before 0.1.0a24).**
 Each its own pull request, tests unchanged. *Status (6 December 2026): items 3, 4 and 5 done on branch
@@ -636,9 +644,13 @@ Each its own pull request, tests unchanged. *Status (6 December 2026): items 3, 
    Metropolis-Hastings chain (`_chain`, `_adapted`, `_proposal_factor`) into a core `pymetrix.mcmc`, beside the
    existing `pymetrix.nuts`; the generic bounded-parameter transform in `models/bayes_nuts.py` likewise. Changes
    `bvar.py`, `estimation/bayes_equation.py` and `models/bayes.py` (which then imports from the core).
+   **Done** (6 December): `pymetrix.mcmc` holds them, with `METRICS` and `start_metric` (NUTS's starting metric for
+   parameters mapped off their bounds; the transform itself, `nuts.Transform`, was already core). `models.bayes` and
+   `models.bayes_nuts` import and still export them.
 2. **`models.solvers` stays core, and `toolkit` keeps importing it** (no work: under this plan `solvers`,
    `solution` and the rest of the engine stay). October's step "move `models.solvers` into the core" becomes
-   "keep the engine in the core"; `pymetrix-ha` needs nothing from the plugin.
+   "keep the engine in the core"; `pymetrix-ha` needs nothing from the plugin. **Confirmed** (6 December): the fence
+   classifies `solvers`, `solution` and the rest of the engine as core.
 3. **Model-menu dialogs out of `commands.builtin`** (1 day). The twelve DSGE dialogs (Calibrate, Import Dynare,
    Import IRIS, Rational expectations, Template, State-space form, Kalman filter, Estimate model, Estimate DSGE-VAR,
    Metropolis-Hastings, Sequential Monte Carlo, Identification) into `commands/model_dsge.py`; Solve, Forecast from
@@ -672,7 +684,16 @@ Each its own pull request, tests unchanged. *Status (6 December 2026): items 3, 
    (`line_and_column`) out of `models/source.py`, and the `Template` base class out of `models/templates.py`, into
    core modules, so `models.eviews` and `pymetrix.extension` no longer reach into moving modules. `ScenarioSet`,
    `scenarios` and `compare_solutions` stay in a core module (split from `sweeps.py`; `pymetrix-fiscal` needs them);
-   `sweep` and `SweepResult` move.
+   `sweep` and `SweepResult` move. **Done** (6 December): `pymetrix.models.source_check` (`Diagnostic`, `Symbol`,
+   `SourceCheck`, `line_and_column`, still `_place` in `models.source`), `pymetrix.models.template_base` (`Template`,
+   with `_within`) and `pymetrix.scenario_sets` (`ScenarioSet`, `scenarios`, `compare_solutions` and the job runner
+   `_run_all` that `sweep` uses). `scenarios()` tells an estimated model by a class attribute
+   (`FittedModel._scenarios_forecast`) rather than importing `models.estimation`. The old modules re-export the names;
+   call IDs and `pymetrix:` type names are unchanged; `codec.TYPE_ALIASES` maps the old type names of `Diagnostic`,
+   `Symbol`, `SourceCheck` and `Template`, which are not exported by `pymetrix` and so are saved under their module.
+   `Template` keeps its methods, so `models.template_base` still imports `measurement` (eagerly: its methods'
+   annotations, which the call catalogue reads), `perturbation`, `third_order` and `regimes` (lazily): item 4's hook or
+   stage 2 settles those.
 
 **Stage 2: the package (5 to 7 days, after 0.1.0a24).**
 - `packages/pymetrix-macro` on the pattern of `pymetrix-seasonal` and `pymetrix-ha`: `pyproject.toml`, `_version.py`,
