@@ -13,11 +13,9 @@ def _provides(name: str) -> dict[str, list[str]]:
     from ..commands.registry import COMMAND_IDS
 
     out: dict[str, list[str]] = {}
-    for group, reg in plugins._REGISTRIES.items():
-        for entry in reg._entries.values():
-            if entry.plugin.name == name:
-                label = f"{entry.name}:// (reader)" if group == "io" and not entry.name.startswith(("write", "read")) else entry.label
-                out.setdefault(group, []).append(label)
+    for group, entry in plugins._extensions_of(name):
+        label = f"{entry.name}:// (reader)" if group == "io" and not entry.name.startswith(("write", "read")) else entry.label
+        out.setdefault(group, []).append(label)
     for cid, info in COMMAND_IDS.items():
         if info.plugin == name:
             from ..wording import menu_label  # only the first "/" separates the menu: "Model/Import FRB/US XML file..."
@@ -35,7 +33,7 @@ GROUP_WORDS = {"methods": ("estimation method", "estimation methods"), "systems"
                "courses": ("course", "courses"), "workspaces": ("workspace", "workspaces"), "menus": ("menu", "menus"),
                "panels": ("panel", "panels"), "report_templates": ("report template", "report templates"),
                "datasets": ("example dataset", "example datasets"), "observers": ("step observer", "step observers"),
-               "report_notes": ("report note", "report notes")}
+               "report_notes": ("report note", "report notes"), "model_layer": ("model layer", "model layers")}
 
 
 def group_words(group: str, count: int | None = None) -> str:

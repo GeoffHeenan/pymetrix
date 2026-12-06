@@ -56,6 +56,7 @@ import pandas as pd
 from ..errors import SpecificationError
 from ..expr import Name, Num, evaluate
 from ..expr.diff import diff
+from ._layer import layer
 from .solvers import ModelError
 from .._random import generator as make_rng
 
@@ -721,8 +722,8 @@ def _occbin_draw(fit: Any, model: Any, solution: Any, system: Any, span: Any, sc
     ``regimes``: the model's known-date regimes at the draw's values (filtered through); ``extra``: those after the
     sample, for the forecast."""
     from ..data import Dataset
-    from .estimation import occbin_solution
-    from .occbin_filter import occbin_filter
+    occbin_solution = layer("estimation", "occbin_solution")
+    occbin_filter = layer("occbin_filter", "occbin_filter")
 
     method = fit.provenance.method if fit.provenance else {}
     history = fit.data if data is None else data
@@ -775,7 +776,7 @@ def posterior(post: Any, span: Any, scenario: Any, data: Any, tunes: Any, draws:
     from ..progress import report
     from .model import with_simulation
     from .plans import _solve_plan
-    from .regimes import as_regimes, with_values
+    as_regimes, with_values = layer("regimes", "as_regimes", "with_values")
 
     fit = post.fit
     if occbin is None:
@@ -813,7 +814,7 @@ def posterior(post: Any, span: Any, scenario: Any, data: Any, tunes: Any, draws:
                 paths.append(sims.values[0][:, [sims.names.index(n) for n in names]])
                 continue
             if drawn:
-                from .regimes import smooth
+                smooth = layer("regimes", "smooth")
 
                 history = fit.data if data is None else data
                 smoothed = smooth(solution, system, drawn, history, fit.span if data is None else None, shocks=False).smoothed

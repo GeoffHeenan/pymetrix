@@ -24,6 +24,7 @@ from scipy import sparse
 from scipy.sparse.linalg import splu
 
 from ..expr import Name, diff, evaluate
+from ._layer import layer
 from .solvers import ModelError
 
 if TYPE_CHECKING:
@@ -41,7 +42,7 @@ def simulate_stacked(model: Model, data: Dataset, span: tuple[Any, Any], sc: Sce
     import pandas as pd
 
     from ..data.sample import as_span
-    from .regimes import regime_schedules
+    regime_schedules = layer("regimes", "regime_schedules")
 
     freq = data.frame.index.freq
     first_period, last_period = (pd.Period(str(p), freq=freq) for p in as_span(span))
@@ -64,7 +65,7 @@ def _surprise_regimes(model: Model, reference: Any, views: list[tuple[int, Any]]
 
     import pandas as pd
 
-    from .regimes import Schedule
+    Schedule = layer("regimes", "Schedule")
 
     periods = pd.period_range(first, last, freq=first.freq)
     working, solution, iterations, names, kept = data, None, 0, [], []
@@ -88,7 +89,7 @@ def _surprise_regimes(model: Model, reference: Any, views: list[tuple[int, Any]]
     assert solution is not None
     provenance = solution.provenance
     if provenance is not None:
-        from .regimes import as_regimes, regimes_text
+        as_regimes, regimes_text = layer("regimes", "as_regimes", "regimes_text")
 
         method = dict(provenance.method) if isinstance(provenance.method, dict) else {"solver": provenance.method}
         spells: list[dict[str, str]] = []
@@ -359,7 +360,7 @@ def _with_spells(solution: Any, schedule: Any, first: Any, regimes: Any) -> Any:
     provenance = solution.provenance
     if provenance is None:
         return solution
-    from .regimes import as_regimes, regimes_text
+    as_regimes, regimes_text = layer("regimes", "as_regimes", "regimes_text")
 
     method = dict(provenance.method) if isinstance(provenance.method, dict) else {"solver": provenance.method}
     if schedule is not None:

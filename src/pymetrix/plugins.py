@@ -60,7 +60,9 @@ API = "1.14"  # 1.1 (additive): the app's workspaces, menus and panels; results'
 # shown as unavailable (with the upgrade to make) and not loaded, when its module imports
 SUPPORTED_APIS = ("1",)  # the current major version and, once there is one, the previous
 GROUPS = ("methods", "systems", "models", "variances", "tests", "filters", "seasonal", "solvers", "io", "views", "commands", "courses",
-          "workspaces", "menus", "panels", "report_templates", "datasets", "observers", "report_notes")
+          "workspaces", "menus", "panels", "report_templates", "datasets", "observers", "report_notes", "model_layer")
+# model_layer: where the engine finds the DSGE layer (pymetrix.models._layer); the core fills it with its own package
+# until the layer moves to pymetrix-macro, and that registration of its own is not counted as one of its extensions
 
 __all__ = ["API", "GROUPS", "CORE", "Entry", "PluginInfo", "Registry", "disable", "enable", "is_disabled", "load", "pending",
            "load_problems", "plugin_of_command", "plugin_table", "plugins", "register", "registry", "set_mode",
@@ -832,13 +834,21 @@ def plugins() -> list[PluginInfo]:
     return list(_PLUGINS.values())
 
 
+def _extensions_of(name: str) -> Iterator[tuple[str, Entry]]:
+    """The extensions plugin ``name`` registered, with their groups (not the core's own model layer, an internal hook)."""
+    for group, reg in _REGISTRIES.items():
+        for entry in reg._entries.values():
+            if entry.plugin.name == name and not (group == "model_layer" and name == CORE.name):
+                yield group, entry
+
+
 def plugin_table() -> Any:
     """Installed plugins, their status and what they provide, as a ``Table``."""
     from .output import Table
 
     rows = []
     for info in plugins():
-        provided = sum(e.plugin.name == info.name for reg in _REGISTRIES.values() for e in reg._entries.values())
+        provided = sum(1 for _ in _extensions_of(info.name))
         if is_disabled(info.name):
             status = "disabled"
         elif _PROBLEMS.get(info.name):

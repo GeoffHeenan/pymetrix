@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
+from ._layer import layer
 from .solvers import ModelError
 
 if TYPE_CHECKING:
@@ -131,7 +132,7 @@ def _solve_plan(sol: LinearSolution, data: Dataset | None, span: tuple[Any, Any]
                          "hold= and a free= shock")
     plan = None
     if regimes:
-        from .regimes import regime_plan
+        regime_plan = layer("regimes", "regime_plan")
 
         freq = data.frame.index.freq if data is not None and isinstance(data.frame.index, pd.PeriodIndex) else None
         sol, plan = regime_plan(sol, regimes, _periods(span, freq))
