@@ -56,13 +56,13 @@ ALLOWED = {
     "pymetrix.commands": "imports the DSGE dialog modules to register them (stage 2: the plugin's entry point)",
     "pymetrix.commands.builtin": "the DSGE dialogs (stage 1 item 3)",
     "pymetrix.exercises": "exercise packs' Dynare, IRIS and model-text models (stage 2)",
-    "pymetrix.extension": "serves Diagnostic and line_and_column by name (stage 1 item 6)",
     "pymetrix.models": "re-exports the stack's names (stage 2: a _MACRO table in __getattr__)",
     "pymetrix.models.decompose": "regimes= (stage 1 item 4)",
-    "pymetrix.models.eviews": "source's diagnostics and the Template class (stage 1 item 6)",
     "pymetrix.models.model": "the DSGE methods: linearize, calibrate, estimate, dsge_var, links, ... (stage 1 item 4)",
     "pymetrix.models.perfect_foresight": "regimes= (stage 1 item 4)",
     "pymetrix.models.plans": "regimes= (stage 1 item 4)",
+    "pymetrix.models.template_base": ("the Template class's DSGE methods (second and third order, regimes; stage 1 item 4) "
+                                      "and MeasurementMap, its methods' annotations (stage 2)"),
     "pymetrix.models.stochastic": "regimes= and the OccBin filter (stage 1 item 4)",
     "pymetrix.ui.qt": "opens the model editor (stage 2)",
     "pymetrix.views": "the model results' views (stage 1 item 5)",
@@ -80,10 +80,13 @@ _NAMED = re.compile(r"pymetrix(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 
 
 def _named(path: Path, known: dict[str, Path]) -> set[str]:
-    """The modules a file names in a string of its own ("pymetrix.models.source", "pymetrix.models.source:Diagnostic")."""
+    """The modules a file names in a string of its own ("pymetrix.models.source", "pymetrix.models.source:Diagnostic"),
+    except the old type names that ``codec.TYPE_ALIASES`` maps to where a class is now (kept so old saves read)."""
+    from pymetrix.codec import TYPE_ALIASES
+
     out = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value not in TYPE_ALIASES:
             m = _NAMED.fullmatch(node.value.split(":", 1)[0])
             if m:
                 target = m.group(0)
