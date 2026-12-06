@@ -3395,6 +3395,59 @@ add_topic("policy-rules", "Monetary policy rule benchmarks", """
           "Board of Governors of the Federal Reserve System (2026). Monetary Policy Report, July 2026, Box 4, \"Monetary policy rules in the current environment\".",
           "Board of Governors of the Federal Reserve System (2018). Policy rules and how policymakers use them. Monetary Policy: Principles and Practice."),
           ("qpm", "real-time-data", "forward-looking-models"))
+add_topic("multivariate-filter", "Potential output with a multivariate filter", """
+    A multivariate filter (MVF) estimates potential output and the output gap with a small
+    model in which the gap must also explain inflation and unemployment, so the data on
+    prices and the labour market pull the gap towards values consistent with them. pymetrix
+    has the annual MVF of Blagrave, Garcia-Saltos, Laxton and Zhang (2015) as a template:
+    templates.mvf(), or Model > Template model with Template: mvf. Annual data on real GDP
+    (100 times its log), CPI inflation and the unemployment rate are observed; in percent:
+
+    - Potential output grows at a rate that returns to its steady state g_ss at the speed
+      theta, with shocks to its level and to its growth (equations 2-3).
+    - The output gap, GDP less potential, is autoregressive (phi): demand shocks (1, 4).
+    - A Phillips curve: inflation on next year's (weight lambda_) and last year's, and the
+      gap (beta) (5).
+    - Okun's law: the unemployment gap, the NAIRU less unemployment, on its lag (tau2) and the
+      output gap (tau1), with a NAIRU that drifts back to u_ss and has a trend of its own
+      (6-9).
+
+    The defaults are the paper's: its priors (Table B1: beta 0.25, lambda 0.25, phi 0.6, theta
+    0.1, tau1 and tau2 between 0.1 and 0.3) and its calibration (Table B2: tau3 and tau4 0.1,
+    and the shock sizes, for advanced economies the middle of its ranges; emerging=1 in
+    Parameters for its emerging-market values). Set g_ss and u_ss for the country, for
+    instance to the averages of GDP growth and of unemployment. Estimating the template
+    (Model > Estimation > Estimate model, or template.estimate(data)) frees what the paper
+    estimates: theta, phi, lambda_, beta, tau1, tau2 and the size of the Phillips curve's
+    shock. With the priors, the estimate is the posterior mode, which is the regularised
+    maximum likelihood the paper uses; the other shock sizes stay calibrated, as the
+    paper's are.
+
+    The smoothed gap, potential output and growth and the NAIRU come from the Kalman
+    smoother (Model > Analysis > Kalman filter, or system.filter(data)); se=True adds the
+    standard error of each, <variable>_se, from the smoother's variances at the parameter
+    values (filter uncertainty, not parameter uncertainty). The unit roots (potential
+    output, its growth with theta at 0, inflation) start diffuse in the year before the data,
+    and the stationary parts (the gap, the unemployment gap, the NAIRU) from their
+    distribution, so the first year is used in full.
+
+    The Hodrick-Prescott filter is a special case: with inflation=0, unemployment=0, theta=0,
+    phi=0 and no level shock to potential, the model is the HP filter's state-space form,
+    with lambda the ratio of the gap's shock variance to the growth shock's; the smoothed
+    potential output is then HP's trend, to rounding.
+
+    Where pymetrix departs from the paper: GDP is observed as its level (100*log), not its
+    growth rate, which is the same information plus the first year's level; the priors'
+    dispersions are pymetrix's, since the paper gives only their centres; lambda_ is kept
+    below 1/2, where the Phillips curve has a unique solution; and the paper's equations 10
+    and 11, consensus forecasts of growth and inflation as observations of the model's
+    future values, are not in the template yet. Consensus forecasts are proprietary: pymetrix
+    neither ships nor downloads them. The same model, written in IRIS's syntax, ships with
+    pymetrix: read_iris(templates.model_file("mvf_annual"), growth=True).
+    """, ("Blagrave, P., Garcia-Saltos, R., Laxton, D. and Zhang, F. (2015). A simple multivariate filter for estimating potential output. IMF Working Paper 15/79. International Monetary Fund.",
+          "Benes, J., Clinton, K., Garcia-Saltos, R., Johnson, M., Laxton, D., Manchev, P. and Matheson, T. (2010). Estimating potential output with a multivariate filter. IMF Working Paper 10/285. International Monetary Fund.",
+          "Hodrick, R. J. and Prescott, E. C. (1997). Postwar U.S. business cycles: an empirical investigation. Journal of Money, Credit and Banking 29(1), 1-16."),
+          ("qpm", "state-space", "trend-cycle-filters"))
 add_topic("dynare-files", "Dynare files: measurement errors, generalised priors and macros", """
     A Dynare file read with read_mod (Model > Import > Dynare file...) keeps Dynare's
     meaning in three places that are easy to miss.

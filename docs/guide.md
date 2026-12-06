@@ -4738,7 +4738,7 @@ Parameters can be given as a `ParameterSet` with `Param` metadata (bounds, prior
 ```python
 from pymetrix import MeasurementMap, templates
 
-nk = templates.new_keynesian()            # also rbc(), gap_model(), qpm(); nk.model is an ordinary Model
+nk = templates.new_keynesian()            # also rbc(), gap_model(), qpm(), mvf(); nk.model is an ordinary Model
 nk.check(); solution = nk.solve()
 m = MeasurementMap(["infl = pi_ss + 4*pi", "rate = r_ss + pi_ss + 4*i", "growth = g + 4*(y - y[-1])"],
                    params={"pi_ss": 2, "r_ss": 1, "g": 2}, errors={"growth": 0.5})
@@ -4824,6 +4824,35 @@ own. The equations, and the two terms added so that a trending real exchange rat
 (*The quarterly projection model*) and the template's docstring. An IRIS file of the model reads back with
 `read_iris(path, growth=True)`. **Model → Template model…**, Template: qpm, in the app; the How do I page *Build a
 QPM forecast for a small open economy* goes from the data to a policy scenario.
+
+#### Potential output with a multivariate filter (MVF)
+
+```python
+from pymetrix import read_iris, templates
+
+mvf = templates.mvf(g_ss=1.8, u_ss=6.5)       # Blagrave et al. (2015), annual: GDP, CPI inflation, unemployment
+fit = mvf.estimate(data)                      # obs_l_gdp (100*log real GDP), obs_pi, obs_u; the posterior mode
+smoothed = fit.system.filter(data, se=True)   # y_gap and y_gap_se, l_gdp_bar, g_bar, u_bar (the NAIRU) ...
+band = (smoothed["y_gap"] - 1.645 * smoothed["y_gap_se"], smoothed["y_gap"] + 1.645 * smoothed["y_gap_se"])
+fit.contributions()                           # what GDP, inflation and unemployment each did to the gap
+hp = templates.mvf(inflation=False, unemployment=False, theta=0, phi=0,
+                   shock_sd={"e_l_gdp_bar": 0, "e_g_bar": 1, "e_y_gap": 10})   # the HP filter, lambda = 10^2 = 100
+read_iris(templates.model_file("mvf_annual"), growth=True)                     # the same model as an IRIS file
+```
+
+The multivariate filter of Blagrave, Garcia-Saltos, Laxton and Zhang (2015; IMF Working Paper 15/79) estimates
+potential output and the output gap from annual real GDP, CPI inflation and the unemployment rate: potential output
+with level shocks and a growth rate that returns to `g_ss`, an autoregressive gap, a Phillips curve with next year's
+and last year's inflation, and Okun's law around a NAIRU that drifts back to `u_ss`. The gap must explain inflation
+and unemployment as well as GDP, which is what moves it away from a univariate filter's. The defaults are the
+paper's priors (its Table B1) and calibration (Table B2, advanced economies; `emerging=True` for its emerging-market
+shock sizes); `estimate` frees what the paper estimates (`template.estimated`) and keeps the other shock sizes, as
+the paper does. `inflation=False` and `unemployment=False` leave blocks out; with both out, `theta=0`, `phi=0` and
+no level shock the model is the Hodrick-Prescott filter, its lambda the gap's shock variance over the growth shock's.
+`filter(data, se=True)` gives each smoothed variable's standard error at the parameters (`<variable>_se`). The
+consensus forecasts the paper adds at the end of the sample are not in the template yet; they are proprietary and
+pymetrix neither ships nor downloads them. **Model → Template model…**, Template: mvf, in the app; the help topic
+*Potential output with a multivariate filter* has the equations and where pymetrix departs from the paper.
 
 #### Monetary policy rule benchmarks
 
