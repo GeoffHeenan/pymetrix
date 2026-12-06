@@ -62,7 +62,9 @@ SKIP = {"y >", "sample", "span", ", ", "Rows where",  # not conditions: one a te
         "time < '1995Q3' or time > '1995Q3'", "year >= '2005' and country == 'DEU' and x > 0", "year >= '2015'", "period >= '2025-01'",
         "x.__class__ == 1", "x.y > 1",
         # on columns this frame does not have the range of (ids, trade partners): selecting all or none here
-        "id >= 1000 and id < 1300", "reporter in ['DEU', 'FRA'] and exports > 0"}
+        "id >= 1000 and id < 1300", "reporter in ['DEU', 'FRA'] and exports > 0",
+    # outlets of confidential price data (tests/test_extension_official_stats.py, pymetrix._capture)
+    "outlet < 20 and price > 5", "outlet == 'Shop 12'"}
 
 
 def _panel() -> Dataset:
