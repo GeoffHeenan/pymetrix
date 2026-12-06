@@ -16,6 +16,16 @@
   2026Q4, reaching back 1 period before the forecast for its lag)". Rounds that do not record their forecast inputs (saved by 0.1.0a25 or before, or made without a fit)
   still load; their comparison gives a "cannot tell" row for the forecast inputs, not "unchanged". The provenance
   table shows the inputs as "forecast inputs".
+- **A round comparison names an input read through ARMA errors' residual history.** An equation with ARMA errors (or
+  a GARCH variance) forecasts from its errors' recursion, which runs from the fit's first period, so its past
+  residuals, and the inputs' values behind them, move the forecast; the record covered an input only over the forecast
+  periods and its lags. With `gdp ~ cost` and MA(1) errors fitted from 2000Q1 and forecast from 2026Q1, revising
+  only the 2025Q4 cost by 0.5 moved the 2026Q1 forecast by half the cost coefficient times the MA coefficient (through
+  2025Q4's residual), while the comparison said "Nothing recorded changed between the rounds but the paths." The
+  window recorded now starts at the fit's first period, less the lag (`error_history_from`), and the comparison says
+  "forecast inputs: the forecast-span values of cost changed (2000Q1 to 2026Q4, reaching back to 2000Q1, the fit's
+  first period, for the error model's residual history)". A revision before the fit's first period, which the
+  forecast does not read, is still "unchanged". The provenance table adds "residual history from 2000Q1".
 - **A round comparison compares every judgement entry on a period, in order.** The comparison kept one adjustment per
   variable and period, the last: with two entries on 2026Q1 GDP (+0.1 each) and only the first one's reason revised,
   the final paths were identical and `changes` read "unchanged". The entries of each variable and period are now

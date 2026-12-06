@@ -417,7 +417,9 @@ def _span_inputs_text(inputs: Any) -> str | None:
         periods = entry.get("periods")
         lag = entry.get("lag") or 0
         read = f"{periods[0]} to {periods[1]}" if periods else "no values"
-        parts.append(f"{name} {read}{f', lag {lag}' if lag else ''} (fingerprint {entry.get('fingerprint')})")
+        history = entry.get("error_history_from")
+        parts.append(f"{name} {read}{f', lag {lag}' if lag else ''}"
+                     f"{f', residual history from {history}' if history else ''} (fingerprint {entry.get('fingerprint')})")
     return "; ".join(parts)
 
 

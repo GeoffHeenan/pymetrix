@@ -11,7 +11,10 @@ Three things are told apart, as a forecast's record and a stored round's show th
 Apart from the data up to that cutoff (``record["data"]``), ``record["inputs"]`` keeps the other series the model read
 for the forecast periods, such as an assumed path of an exogenous variable: for each, the largest lag it is read at, the
 periods with values in the window read (from as far before the forecast as that lag reaches) and a fingerprint of its
-values there, so two rounds that differ only in an assumption can say so.
+values there, so two rounds that differ only in an assumption can say so. An equation with ARMA errors (or a GARCH
+variance) forecasts from its errors' recursion, which runs from the first estimation period, so its past residuals,
+and through them every input's values since then, move the forecast: the window read then starts at the fit's first
+estimation period (less the lag), recorded as ``error_history_from``.
 """
 
 from __future__ import annotations
@@ -170,12 +173,23 @@ def _model_series(fit: Any) -> dict[str, int]:
     return lags
 
 
+def _error_history_from(fit: Any) -> str | None:
+    """Where the residual history an error model's forecast reads starts: the fit's first estimation period, for an
+    equation with ARMA errors or a GARCH variance (``timeseries.forecast`` runs the errors' recursion from there, so the
+    MA terms' innovations, the AR terms' residuals and the variance all depend on the data since then); None otherwise."""
+    if not getattr(getattr(fit, "equation", None), "has_error_model", False):
+        return None
+    sample = getattr(getattr(fit, "provenance", None), "sample", None)
+    return str(sample[0]) if sample else None
+
+
 def _span_inputs(fit: Any, data: Any, targets: set[str], periods: pd.Index) -> dict[str, Any] | None:
     """The input series the forecast read for its periods (the exogenous assumptions, not the forecast variables):
     for each, the largest lag it is read at, the periods with values in the window read (the forecast periods and,
     for a lag, the periods before them that it reaches back to: ``cost[-1]`` reads 2025Q4 for 2026Q1) and a
-    fingerprint of its values there. ``{}``: the model reads no other series; None: it does but the forecast was
-    given no dataset to read them from."""
+    fingerprint of its values there. With an error model the window starts at the fit's first estimation period, less
+    the lag (``error_history_from``): its residuals there feed the forecast. ``{}``: the model reads no other series;
+    None: it does but the forecast was given no dataset to read them from."""
     inputs = {n: lag for n, lag in sorted(_model_series(fit).items()) if n not in targets}
     if not isinstance(data, Dataset) or data.time_axis is None:
         return {} if not inputs else None
@@ -188,12 +202,21 @@ def _span_inputs(fit: Any, data: Any, targets: set[str], periods: pd.Index) -> d
         span = (index >= periods[0]) & (index <= periods[-1])
     except (TypeError, ValueError):  # an index of another kind than the forecast's
         return None
+    history = _error_history_from(fit)
+    start = periods[0]
+    if history is not None and isinstance(index, pd.PeriodIndex) and isinstance(start, pd.Period):
+        try:
+            start = min(start, pd.Period(history, freq=start.freq))
+        except (TypeError, ValueError):  # a sample not read as the forecast's periods: the forecast span alone
+            history = None
+    else:
+        history = None
     out: dict[str, Any] = {}
     for name, lag in inputs.items():
         if name not in data.names:
             continue
-        if lag and isinstance(index, pd.PeriodIndex) and isinstance(periods[0], pd.Period):  # by the calendar, across gaps
-            rows = index[(index >= periods[0] - lag) & (index <= periods[-1])]
+        if (lag or history) and isinstance(index, pd.PeriodIndex) and isinstance(start, pd.Period):  # by the calendar, across gaps
+            rows = index[(index >= start - lag) & (index <= periods[-1])]
         elif lag and span.any():  # another index: by rows
             first = int(np.flatnonzero(span)[0])
             rows = index[max(0, first - lag):int(np.flatnonzero(span)[-1]) + 1]
@@ -202,6 +225,8 @@ def _span_inputs(fit: Any, data: Any, targets: set[str], periods: pd.Index) -> d
         observed = data.frame.loc[rows, name].dropna()
         out[name] = {"lag": lag, "periods": [str(observed.index[0]), str(observed.index[-1])] if len(observed) else None,
                      "fingerprint": data_fingerprint(data, [name], rows) if len(rows) else None}
+        if history is not None:
+            out[name]["error_history_from"] = history
     return out
 
 

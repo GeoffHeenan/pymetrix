@@ -654,10 +654,16 @@ def _span_inputs(rnd: ForecastRound) -> dict[str, Any] | None:
 
 
 def _span_text(entry: Mapping[str, Any]) -> str:
-    """The periods of an input read ("2025Q4 to 2026Q4, reaching back 1 period before the forecast for its lag")."""
+    """The periods of an input read ("2025Q4 to 2026Q4, reaching back 1 period before the forecast for its lag"; with
+    an error model, "2000Q1 to 2026Q4, reaching back to 2000Q1, the fit's first period, for the error model's residual
+    history")."""
     periods = entry.get("periods")
     lag = entry.get("lag") or 0  # rounds recorded before lags were: the forecast periods alone
     back = f", reaching back {lag} period{'s' if lag != 1 else ''} before the forecast for its lag" if lag else ""
+    history = entry.get("error_history_from")
+    if history:  # an equation with ARMA errors or a GARCH variance: its residuals since the fit's first period
+        before = f" and {lag} period{'s' if lag != 1 else ''} before it for its lag" if lag else ""
+        back = f", reaching back to {history}, the fit's first period, for the error model's residual history{before}"
     return (f"{periods[0]} to {periods[1]}" if periods else "no values") + back
 
 
