@@ -136,8 +136,12 @@ class FittedPCA:
     def summary(self) -> Table:
         share = self.explained
         notes = [f"{'Correlation' if self.spec.standardize else 'Covariance'} matrix; {len(self._index)} complete periods",
-                 "Variance explained: " + ", ".join(f"{c} {share[c]:.1%}" for c in self._columns)]
-        return Table.from_frame(self.loadings, title="Principal components: loadings", notes=notes)
+                 "Variance explained: " + ", ".join(f"{c} {share[c]:.1%}" for c in self._columns),
+                 "Loadings are point estimates (an eigendecomposition: no iteration, no standard errors)"]
+        from ._capture import with_status
+
+        return Table.from_frame(self.loadings, title="Principal components: loadings",
+                                notes=with_status(notes, self.provenance))
 
     def __repr__(self) -> str:
         return f"<FittedPCA: {len(self._columns)} of {len(self.loadings)} components, {self.explained.iloc[:len(self._columns)].sum():.1%} of the variance>"

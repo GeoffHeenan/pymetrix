@@ -1249,6 +1249,12 @@ class FitRolling(Command):
     hac_lags: Annotated[int | None, Widget("number", min=0, max=100, advanced=True, show_if=("cov", ("hac",)),
                                            help="Newey-West truncation lag; empty = automatic, 4(n/100)^(2/9); 0 = none "
                                                 "(White's errors)")] = None
+    weights: Annotated[str, Widget("series", depends_on="data", advanced=True, group="Sample",
+                                   help="weighted least squares in every window: weights proportional to 1 / error "
+                                        "variance; empty = none")] = ""
+    where: Annotated[str, Widget("text", advanced=True, group="Sample",
+                                 help="a condition on the rows, kept in every window, e.g. recession == 0; empty = "
+                                      "all rows")] = ""
 
     def validate(self, session: Session) -> list[str]:
         return [] if self.data in session.objects else [f"no dataset named {self.data!r}"]
@@ -1262,6 +1268,10 @@ class FitRolling(Command):
 
         eq = Equation(self.formula, params=_names(self.params))
         options = {"span": _span(self.start, self.end), "method": self._method(), "step": self.step}
+        if self.where.strip():
+            options["where"] = self.where.strip()
+        if self.weights:
+            options["weights"] = self.weights
         if self.window:
             return make_call("pymetrix:equation.fit_rolling", eq, output=self.name, recorded_by=self.command_id,
                              data=Ref(self.data), window=self.window, **options)

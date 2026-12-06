@@ -1161,6 +1161,8 @@
   "params": "",
   "start": "",
   "step": 1,
+  "weights": "",
+  "where": "",
   "window": 0
  },
  "command pymetrix:fit_sarima (schema 1)": {

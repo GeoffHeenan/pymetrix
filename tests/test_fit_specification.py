@@ -228,6 +228,20 @@ def test_the_specification_grid_keeps_the_fitted_bases_specification(data, case)
         _same(match, _direct(data, case, span))
 
 
+def test_the_specification_grid_chooses_lags_with_the_fitted_bases_rows_and_weights(data):
+    from pymetrix import specification_grid
+
+    fit = Equation("y ~ x + z").fit(data, span=("1982Q1", None), where=WHERE, method=OLS(), weights="w")
+    grid = specification_grid(fit, data, vary={"lags": ["aic"]}, quantity="x", keep_fits=True, max_lags=4)
+    chosen = [f for f in grid.fits if f is not None][0]
+    search = Equation("y ~ x + z").select_lags(data, max_lags=4, span=("1982Q1", None), where=WHERE, weights="w")
+    unweighted = Equation("y ~ x + z").select_lags(data, max_lags=4, span=("1982Q1", None))
+    assert not search.table.to_frame().equals(unweighted.table.to_frame())  # the row condition and weights change the criteria
+    assert chosen.equation.text == search.equation("aic").text
+    assert "where flag == 1, weighted by w" in " ".join(search.table.notes)
+    _same(chosen, Equation(chosen.equation.text).fit(data, span=("1982Q1", None), where=WHERE, method=OLS(), weights="w"))
+
+
 def test_the_specification_grid_keeps_a_bayesian_vars_prior(data):
     from pymetrix import specification_grid
     from pymetrix.estimation import Bayes
@@ -353,3 +367,22 @@ def test_bma_refuses_dynamic_forecasts_it_cannot_make():
     one = own.forecast(macro, ("2016Q1", "2016Q1"), dynamic=True).frame  # one period: static and dynamic agree
     assert float(one["forecast"].iloc[0]) == pytest.approx(float(own.forecast(macro, ("2016Q1", "2016Q1")).frame["forecast"].iloc[0]))
     assert len(other.forecast(macro, ("2016Q1", "2016Q4"), dynamic=True).frame) == 4  # no lag of the outcome: the same
+
+
+def test_mean_group_cce_and_principal_components_say_how_they_were_made():
+    from pymetrix import PCA, cce, mean_group
+
+    rng = np.random.default_rng(3)
+    rows = [{"unit": u, "time": t} for u in "ABCDEF" for t in range(1990, 2020)]
+    frame = pd.DataFrame(rows)
+    frame["x"] = rng.normal(size=len(frame))
+    frame["y"] = 1 + 0.5 * frame["x"] + rng.normal(size=len(frame))
+    panel = Dataset.from_frame(frame, entity="unit", time="time", freq="Y")
+    for fit, says in [(mean_group(panel, "y", ["x"]), "nonparametric standard errors"),
+                      (cce(panel, "y", ["x"]), "nonparametric standard errors"),
+                      (cce(panel, "y", ["x"], pooled=True), "Pesaran's (2006) nonparametric variance")]:
+        notes = " ".join(fit.summary().notes)
+        assert "closed form (no iteration)" in notes and f"Uncertainty: {says}" in notes
+    one = frame[frame.unit == "A"].assign(time=lambda f: pd.PeriodIndex(f.time, freq="Y")).set_index("time")[["x", "y"]]
+    components = PCA(["x", "y"], n=1).fit(Dataset.from_frame(one))
+    assert "no standard errors" in " ".join(components.summary().notes)

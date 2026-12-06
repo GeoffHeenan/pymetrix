@@ -49,6 +49,10 @@
   actual lags: a backtest at horizons beyond one read outcomes after the origin); an equation with Bayesian ARMA
   errors refuses `errors="bootstrap"` and `unseen="raise"`, and `draws`, `seed` or `uncertainty="simulation"` for
   static or analytic forecasts, which are not simulated.
+- **The specification grid chooses lags with a fitted base's row condition and weights.** Varying `lags` by a
+  criterion (`"aic"`, `"bic"`) searched over every row, unweighted, though each variant was then fitted with the base's
+  `where=` and weights; the search now uses them too. On a test weighted fit with about 15% of the rows excluded, AIC
+  chose no lags of the left-hand side where it had chosen four.
 
 ### Security
 
@@ -104,6 +108,13 @@
 
 ### Estimation
 
+- **`Equation.select_lags` takes `where=` and `weights=`**, fitting every candidate with them, as `fit` does; the
+  table's note says so. The Rolling or recursive dialog has Weights and Where (under Sample), passed to every
+  window.
+- **Mean group, CCE and principal components say how they were made**: closed-form least squares or an
+  eigendecomposition (nothing to converge), the uncertainty (the spread of the units' coefficients for the mean
+  group and CCEMG, Pesaran's (2006) variance for pooled CCE, which the summary had described as the mean group's; none
+  for principal components' loadings) and any warnings raised.
 - **Rolling and recursive estimation take `where=` and `weights=`**, carried to every window with the method's
   settings; only the window moves.
 - **Summaries and reports say the convergence status and the uncertainty method.** Clustered standard errors give
