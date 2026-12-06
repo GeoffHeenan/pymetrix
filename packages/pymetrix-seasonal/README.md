@@ -13,7 +13,13 @@ STL and classical decomposition are in pymetrix itself.
 
 ## Install
 
-From the repository:
+From PyPI (0.1.0a1; also in `pymetrix[all]`, without `[jdemetra]`):
+
+```bash
+pip install --pre "pymetrix-seasonal[jdemetra]"     # [jdemetra] adds JPype, for TRAMO-SEATS
+```
+
+Or from a clone of the pymetrix repository:
 
 ```bash
 pip install -e "packages/pymetrix-seasonal[jdemetra]"     # [jdemetra] adds JPype, for TRAMO-SEATS

@@ -4,8 +4,9 @@
 them, solve models, run scenarios, manage forecast rounds and export reports, from Python scripts, Jupyter
 notebooks or a desktop app with guided forms. Every action becomes Python you can read and rerun.
 
-> **Status: early pre-release.** The source is at github.com/GeoffHeenan/pymetrix (BSD-3-Clause); hosted
-> documentation will be published with the first 0.1 release. Interfaces may still change.
+> **Status: early pre-release.** Interfaces may still change. The documentation is at
+> [docs.pymetrix.org](https://docs.pymetrix.org) and the source at
+> [github.com/GeoffHeenan/pymetrix](https://github.com/GeoffHeenan/pymetrix) (BSD-3-Clause).
 
 ## Install
 
@@ -16,7 +17,9 @@ pip install --pre pymetrix            # the core: estimation, tests, models, for
 pip install --pre "pymetrix[all]"     # with the desktop app, panel and volatility models, report writers and the plugins
 ```
 
-Then `pymetrix-gui` opens the desktop app.
+Then `pymetrix-gui` opens the desktop app. [Installing pymetrix](https://docs.pymetrix.org/install/) has the
+details, and [How do I…](https://docs.pymetrix.org/how-do-i/) task pages take one task at a time, in the app and in
+code.
 
 ## What it does
 

@@ -30,8 +30,8 @@ time), where mkdocs.yml's ``docs_dir`` points:
 The order of the How do I pages and the help topics' groups are not written in mkdocs.yml: this script writes them to
 build/docs-nav.json, and ``on_config`` below (mkdocs.yml loads this file as a hook) puts them into the navigation.
 
-Pages left out on purpose (``EXCLUDED``): the release procedure, internal notes, the pitch and the internal design
-notes. Links to them go to GitHub. tests/test_docs_site.py checks that every link in the assembled folder resolves.
+Pages left out on purpose (``EXCLUDED``): the release procedure, internal notes, the pitch, the promotional lines and
+the internal design notes. Links to them go to GitHub. tests/test_docs_site.py checks that every link in the assembled folder resolves.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ ROOT_PAGES = {
 }
 
 # docs/ pages left out of the site (their links go to GitHub): fnmatch-style patterns on the path under docs/
-EXCLUDED = ("releasing.md", "pitch.md", "notes/*", "design/*")
+EXCLUDED = ("releasing.md", "pitch.md", "principles-promo.md", "notes/*", "design/*")
 # ... except these design notes, which read as public design documents
 INCLUDED_DESIGN = ("design/plugins.md", "design/provenance.md")
 

@@ -11,8 +11,8 @@ summary: PyMetrix is free, open-source software for applied macroeconometrics, m
 PyMetrix is free, open-source software for applied macroeconometrics. It is meant as a public good: anyone may use
 it, study it, change it and pass it on, at no cost, under the BSD-3-Clause licence.
 
-This page says who it is for and why it is built the way it is. [How PyMetrix works](how-it-works.md) explains the
-design behind it.
+This page says who it is for and why it is built the way it is. [Design principles](principles.md) sets out the
+principles behind it, and [How PyMetrix works](how-it-works.md) explains the design.
 
 <figure class="pmx-diagram pmx-hub pmx-audiences" role="group" aria-label="Who PyMetrix is for. In the middle: PyMetrix, free and open source under BSD-3-Clause, with no licence fees. Around it, four audiences and what each gets. Policy institutions (ministries of finance, central banks, statistics offices): forecast rounds, models and reports with no licence to buy for any seat. Teachers and students: a course with labs and solutions, exercise packs and case studies, and every dialog shows its Python. Practitioners: a shared place for models, plugins, exercise packs and case studies, being built. Reviewers, and whoever does the work, a person or an AI agent: every step recorded and replayable, and every result saying where it came from." markdown>
 

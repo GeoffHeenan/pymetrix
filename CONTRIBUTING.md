@@ -93,6 +93,35 @@ release (see the [roadmap](docs/roadmap.md)), broad code contributions wait unti
 the contribution terms are settled; reviews, validation cases and course material are welcome
 now.
 
+## Where the documentation lives
+
+The documentation site, https://docs.pymetrix.org, is assembled from several places, so a page is edited where its
+source is:
+
+- **Pages:** `docs/` (the site's home page is `docs/index.md`; the navigation is `nav` in `mkdocs.yml`). The
+  internal design notes (`docs/design/`, `docs/notes/`), the pitch and the release procedure stay in the repository
+  and are not published (`EXCLUDED` in `scripts/build_docs_site.py`).
+- **How do I pages:** `src/pymetrix/howto/`, one Markdown file per task, so that the app's help has them too.
+  `docs/how-do-i/README.md` is their index and the template they follow.
+- **Help topics:** `add_topic` in `src/pymetrix/help.py` and the modules it loads; published under Help topics.
+- **The root's files:** README.md (the site's Overview), CHANGELOG, GOVERNANCE, CONTRIBUTING, SECURITY and
+  TRADEMARKS. PYPI.md is the PyPI page, and each plugin's README is its own PyPI page: links in them are full URLs.
+- **Generated:** the API reference and Analytical tools (`python scripts/make_api_reference.py`,
+  `python scripts/make_capabilities.py`), the validation register (`python scripts/make_validation_register.py`)
+  and the API pages (written by `scripts/make_api_pages.py` each time the site is built). Rerun the first three when
+  the API changes; do not edit their output by hand.
+
+To build the site, with what [docs/requirements.txt](docs/requirements.txt) lists installed:
+
+```bash
+python scripts/build_docs_site.py --build      # assembles build/docs-src/, then mkdocs build --strict into build/site/
+python scripts/build_docs_site.py --serve      # a preview at http://127.0.0.1:8000
+```
+
+`tests/test_docs_site.py`, `tests/test_readme.py` (the quick start runs, links resolve), `tests/test_how_do_i.py`,
+`tests/test_docs_menu_paths.py` and `tests/test_api_pages.py` check the documentation; "The documentation site" in
+[docs/releasing.md](docs/releasing.md#the-documentation-site) says more.
+
 ## Citations
 
 A help page cites the work that introduced or defines what it computes: the paper a user should cite

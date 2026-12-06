@@ -6,7 +6,8 @@ cancelled, failed or removed, as well as the steps kept. A reviewer can then see
 one reported. The design is in pymetrix's `docs/design/research-audit.md`; this is its first stage.
 
 ```bash
-pip install -e packages/pymetrix-labbook        # from the repository (not on PyPI yet)
+pip install --pre "pymetrix[labbook]"           # from PyPI (0.1.0a1; also in pymetrix[all])
+pip install -e packages/pymetrix-labbook        # or from a clone of the pymetrix repository
 ```
 
 Once installed, it records every session (scripts, notebooks, the desktop app and the MCP server) with no set-up.

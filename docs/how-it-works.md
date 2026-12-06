@@ -94,6 +94,7 @@ That is what makes a number traceable. Start from any figure in a report and fol
 ## Further reading
 
 - [Why PyMetrix](why.md): who it is for, and why it is open.
+- [Design principles](principles.md): the six principles behind PyMetrix, in one page.
 - [Concepts](concepts.md): every object and verb, with its name in the code. This page is a plain-terms tour of it.
 - [Provenance](design/provenance.md): what a result records, field by field.
 - [The guide](guide.md): the whole of pymetrix, from data to reports.

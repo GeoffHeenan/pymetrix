@@ -10,69 +10,63 @@ openness without assembling their work from notebooks, spreadsheets, GUI package
 scripts. It covers much of what EViews and MATLAB/IRIS are used for, and it is open source
 (BSD-3-Clause).
 
-> **Status: development build (0.1.0a23, on PyPI as a pre-release).** One developer so far; public and open source (BSD-3-Clause), and
+> **Status: development build (0.1.0a25, on PyPI as a pre-release).** One developer so far; public and open source (BSD-3-Clause), and
 > reviews, bug reports and contributions are welcome ahead of 0.1 ([CONTRIBUTING.md](CONTRIBUTING.md)). The core
 > works and is tested on Windows and Linux; see [known gaps](docs/known-gaps.md) for what is missing or rough, and
 > the [changelog](CHANGELOG.md).
 
-**What's new since 0.1.0a8:**
+**New in 0.1.0a25:**
 
-- DSGE estimation with the No-U-Turn sampler, the particle filter, DSGE-VAR and OccBin with regimes
-- zero and sign restrictions and historical decompositions with bands for VARs
-- conditional forecasts with ranges and structural scenarios
-- applied microeconometrics (double machine learning, shift-share IV, interactive fixed effects, conditional logits)
-- copulas and more in the finance plugin
-- the FRB/US example
-- in the app, Redo, a series browser and figures annotated by dragging
+- calendar periods, not rows: about thirty tools that counted rows now count periods, or refuse a period missing from
+  the index (HAC lags, serial-correlation tests, rolling windows, staggered DiD, filters and more)
+- weights handled throughout: weighted forecasts, likelihoods and margins, with every weighted result saying so
+- numerical reliability: least-squares covariances without inverting X'X, better-scaled Wald tests, and perfect
+  prediction in logit and probit refused
+- real-time data: results record the day their data were known, your own vintage archive, and the Philadelphia Fed's
+  real-time files without a FRED key
+- forecast lineage, a comparison of two forecast rounds, and safer data reading and project replay
+- for alpha reviewers: **Help → Report a problem (alpha reviewers)…** makes a report file to email to the maintainers
 
 The [changelog](CHANGELOG.md) has every detail.
 
 ## Why pymetrix
 
-- **One workflow.** Data and transformations, estimation and diagnostics, model solving and
-  scenarios, forecast rounds with judgement, backtests and reports live together and pass
-  results to each other.
-- **Reproducible by design.** Every dialog records the Python it runs. A project saves the data
-  and the steps and rebuilds the results when opened, and results know their sample, method and
-  data vintage. Typed code in a project runs only once you trust it.
-- **Numbers you can check.** Wherever a mature library exists (statsmodels, linearmodels, arch,
-  SciPy), pymetrix uses it; its own code is checked against libraries, published tables, other
-  packages and hand formulas. [Validation](docs/validation.md) lists the checks, and
-  [defaults](docs/defaults.md) (also a help page in the app) says where pymetrix's defaults differ from EViews' and Stata's.
-- **Python first, guided when you want it.** Write scripts and notebooks for control; use forms
-  for guidance and teaching. Plugins add estimators, tests, data sources and course material,
-  and they appear in the forms, the help and the scripts automatically.
-- **Coming from EViews.** The `pymetrix-eviews` plugin (experimental, `packages/pymetrix-eviews`) reads workfiles
-  through a bundle its export program writes, and translates EViews programs into readable pymetrix scripts with a
-  report on every line: data work, estimation, tests, models and control flow (loops, ifs, subroutines), in code or
-  with File → Translate EViews program… and its panel.
-- **R scripts.** The `pymetrix-r` plugin (experimental, `packages/pymetrix-r`, `pip install -e packages/pymetrix-r`
-  in a clone) translates R scripts into readable pymetrix scripts with a report on every line, without R: data work
-  with dplyr, `lm` and `glm`, sandwich's covariances, `feols`, `plm`, unit-root tests and `vars`, in code or from the
-  command line.
-- **Debt sustainability analysis.** The `pymetrix-fiscal` plugin (experimental, `packages/pymetrix-fiscal`,
-  `pip install -e packages/pymetrix-fiscal` in a clone) does the deterministic DSA, PyMetrix's implementation of the
-  published guidance. It has the debt-dynamics identity with local- and foreign-currency debt, the SRDSF and 2013 MAC
-  DSA decompositions, gross financing needs, the debt-stabilising primary balance and the Debt Dynamics Tool's stress
-  tests, in code or from the Fiscal menu.
-- **Heterogeneous-agent models.** The `pymetrix-ha` plugin (experimental, `packages/pymetrix-ha`,
-  `pip install -e packages/pymetrix-ha` in a clone) solves models with households that differ in income and wealth, such as
-  Krusell-Smith, by wrapping sequence-jacobian. It gives steady states, Jacobians, impulse responses and nonlinear
-  transitions as pymetrix results, in code.
+Six principles shape pymetrix; [design principles](docs/principles.md) explains each, for users and for programmers.
+
+1. **One workflow, from data to report.** Load data, estimate, solve models, forecast and write the report in one
+   place, with no hand-offs between tools.
+2. **Every click is code.** Work in menus, notebooks, scripts or with an AI assistant; every step is recorded as
+   Python you can read and rerun.
+3. **Every number can be traced.** Results record the data, sample, method and version that produced them, so anyone
+   with the project can check them and produce them again.
+4. **One consistent grammar.** Learn it once and it works the same everywhere: the same verbs, the same names and the
+   same kind of result, from a single equation to a full model.
+5. **Checked against independent references.** Methods are tested against other libraries, other packages' output and
+   published results on every change.
+6. **Open and standalone.** Free and open source under BSD-3, tied to no institution, and built to work alongside the
+   tools economists already use.
+
+Plugins add EViews and R translation, financial econometrics, debt sustainability analysis, heterogeneous-agent
+models and more: see [Plugins](#plugins).
 
 ## Install
 
-On PyPI as a pre-release: `pip install --pre "pymetrix[all]"` (0.1.0a23; the plugins too: pymetrix-eviews and
-pymetrix-finance 0.1.0a2, -seasonal, -guide, -labbook and -assistant 0.1.0a1). Reviewers: [installing pymetrix](docs/install.md) covers PyPI, the
-wheel attached to each release, installing from this repository, and Codespaces. From a clone, with Python 3.11 or
-later:
+On PyPI as a pre-release, for Python 3.11 or later:
+
+```bash
+pip install --pre "pymetrix[all]"
+```
+
+[Installing pymetrix](docs/install.md) covers PyPI, the wheel attached to each release, installing from this
+repository, Codespaces and what to do when something goes wrong. From a clone:
 
 ```bash
 pip install -e ".[all]"
 ```
 
 `[all]` adds linearmodels, arch, scikit-learn, the desktop app (PySide6), Jupyter forms and report writers, and the
-plugins published on PyPI (finance, EViews, seasonal adjustment, lab book, guide and assistant); the core needs NumPy,
+plugins published on PyPI (finance, EViews, seasonal adjustment, lab book, guide and assistant: see
+[plugins](#plugins)); the core needs NumPy,
 pandas, SciPy, statsmodels, matplotlib and pyarrow. In a clone, `[all]` takes the plugins from PyPI: add
 `-e packages/pymetrix-finance` (and so on) to the same command to work on the clone's own.
 
@@ -105,7 +99,7 @@ a demo (also **File → Open demo project…**); `--maximized` fills the screen.
 
 ## Try the demos
 
-Three demos, on one simulated economy installed with pymetrix:
+Demos and labs, most of them on one simulated economy installed with pymetrix:
 
 - **Teaching:** [Lecture 1](examples/course/01_consumption.md), a consumption function linked
   into the help (OLS against IV: simultaneity bias, and the true parameters recovered), and the
@@ -137,26 +131,53 @@ Three demos, on one simulated economy installed with pymetrix:
 The teaching and policy demos also run from the desktop app's menus. Every notebook runs in the
 test suite, so the demos are tested on every change, and none of them uses AI.
 
+## Plugins
+
+Some of pymetrix comes as separate packages, kept in this repository under `packages/`. Once installed, a plugin's
+methods appear in the app's menus, the help and scripts like pymetrix's own; **Help → Plugins** lists them. All are
+experimental.
+
+| Plugin | What it adds | Install |
+| --- | --- | --- |
+| [pymetrix-finance](packages/pymetrix-finance/README.md) | Financial econometrics: value at risk, multivariate GARCH, copulas, portfolios, options, yield curves, credit risk | PyPI 0.1.0a2, in `[all]` |
+| [pymetrix-eviews](packages/pymetrix-eviews/README.md) | EViews workfiles (through a bundle) and EViews programs translated into pymetrix scripts | PyPI 0.1.0a2, in `[all]` |
+| [pymetrix-seasonal](packages/pymetrix-seasonal/README.md) | X-13ARIMA-SEATS and TRAMO-SEATS (needs `x13as`, or Java for TRAMO-SEATS) | PyPI 0.1.0a1, in `[all]`; `[jdemetra]` for TRAMO-SEATS |
+| [pymetrix-guide](packages/pymetrix-guide/README.md) | Guided case studies and How do I walkthroughs in the app's Guide panel | PyPI 0.1.0a1, in `[all]` |
+| [pymetrix-labbook](packages/pymetrix-labbook/README.md) | A research lab book: an append-only record of the work, kept in the project | PyPI 0.1.0a1, in `[all]` |
+| [pymetrix-assistant](packages/pymetrix-assistant/README.md) | An AI assistant panel in the app, or the open session served to your own assistant | PyPI 0.1.0a1, in `[all]` |
+| [pymetrix-r](packages/pymetrix-r/README.md) | R scripts translated into pymetrix scripts, without R | from a clone |
+| [pymetrix-fiscal](packages/pymetrix-fiscal/README.md) | Debt sustainability analysis and cyclically adjusted balances | from a clone |
+| [pymetrix-ha](packages/pymetrix-ha/README.md) | Heterogeneous-agent models (Krusell-Smith, HANK) by sequence-jacobian | from a clone; not in `[all]` (numba) |
+| [pymetrix-psets](packages/pymetrix-psets/README.md) | Series read from a PSETS database, with their vintages | from a clone, with PSETS |
+
+From a clone, `pip install -e packages/pymetrix-<name>` installs one. Each plugin's README says more, and the
+[API pages](https://docs.pymetrix.org/api/) have a page for each. `pymetrix-new-plugin` starts a plugin of your own
+([the user guide on plugins](docs/guide.md#plugins-extension-api-v1)).
+
 ## Documentation
 
-- [Start here: building and estimating models](docs/modelling-quickstart.md): for Dynare and IRIS
-  users, equations to an estimated, forecasting model in one runnable script
-- [User guide](docs/guide.md): every area by topic, with short examples
-- [How do I…](docs/how-do-i/README.md): task pages, each one task start to finish, in the app and in code (also
-  Help → How do I… in the app)
-- [Features](docs/features.md): what works and what is planned
-- [Validation](docs/validation.md): what the numbers are checked against
-- [Known gaps](docs/known-gaps.md): what is missing or rough
-- [Concepts](docs/concepts.md): the objects and verbs pymetrix is built from, and what is planned
-- [Design](docs/design.md): architecture, decisions and the build log
-- [Adding features](docs/adding-features.md): how a method, test or command is added so it works
-  in scripts, forms, notebooks, projects and reports alike
-- [Wrapping another library](docs/wrappers.md): the general form of a wrapper, with a worked example
-- [Writing a case study](docs/case-studies.md): for lecturers, a lab the app's Guide panel takes trainees through
-- [An MCP server](docs/notes/mcp-server.md): pymetrix for AI assistants (`pip install pymetrix[mcp]`), every step
-  recorded and replayable
-- In the app, **Help** (F1) has a page for every dialog, method and test, and links to the
-  wrapped libraries' documentation
+The documentation site, [docs.pymetrix.org](https://docs.pymetrix.org), publishes these pages with the in-app help
+topics and the API pages. A way through it:
+
+- **Get started:** [installing pymetrix](docs/install.md), the quick start above, then
+  [building and estimating models](docs/modelling-quickstart.md) (for Dynare and IRIS users: equations to an
+  estimated, forecasting model in one runnable script) or the course labs under [Try the demos](#try-the-demos).
+- **Do a task:** [How do I…](docs/how-do-i/README.md): task pages, each one task start to finish, in the app and in
+  code (also Help → How do I… in the app).
+- **Learn an area:** the [user guide](docs/guide.md) (every area by topic, with short examples),
+  [concepts](docs/concepts.md) (the objects and verbs pymetrix is built from), the
+  [FRB/US tutorial](docs/tutorials/frbus.md), [exercise packs](docs/exercise-packs.md) and
+  [case studies](docs/case-studies.md) (for lecturers: a lab the app's Guide panel takes trainees through).
+- **Look something up:** [features](docs/features.md) (what works, how mature it is, and what is planned), the
+  [analytical tools](docs/reference/capabilities.md) by area, the [API reference](docs/reference/reference.md),
+  [defaults](docs/defaults.md), [validation](docs/validation.md) (what the numbers are checked against) and
+  [known gaps](docs/known-gaps.md) (what is missing or rough). In the app, **Help** (F1) has a page for every dialog,
+  method and test, and links to the wrapped libraries' documentation.
+- **Extend or contribute:** [contributing](CONTRIBUTING.md), [adding features](docs/adding-features.md) (a method,
+  test or command that works in scripts, forms, notebooks, projects and reports alike),
+  [wrapping another library](docs/wrappers.md), the [design document](docs/design.md) (architecture, decisions and
+  the build log) and [an MCP server](docs/notes/mcp-server.md) (pymetrix for AI assistants, `pip install
+  pymetrix[mcp]`, every step recorded and replayable).
 
 ## The project
 

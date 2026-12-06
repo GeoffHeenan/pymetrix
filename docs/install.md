@@ -1,7 +1,7 @@
 # Installing pymetrix
 
 pymetrix needs Python 3.11 or later (3.13 is the main test platform) on Windows, macOS or Linux. It
-is on PyPI as a pre-release (0.1.0a23: `pip install --pre pymetrix`, or `"pymetrix[all]"`), and the same builds are
+is on PyPI as a pre-release (0.1.0a25: `pip install --pre pymetrix`, or `"pymetrix[all]"`), and the same builds are
 attached to releases of the GitHub repository. The plugins pymetrix-eviews, pymetrix-seasonal, pymetrix-finance,
 pymetrix-guide, pymetrix-labbook and pymetrix-assistant are on PyPI too (0.1.0a2 for pymetrix-eviews and pymetrix-finance,
 0.1.0a1 for the others: `pip install --pre pymetrix-finance`, say).
@@ -49,17 +49,17 @@ source pymetrix-env/bin/activate
 python -m pip install --pre "pymetrix[all]"
 ```
 
-**Or from the release's wheel.** Download `pymetrix-0.1.0a23-py3-none-any.whl` from the release page,
+**Or from the release's wheel.** Download `pymetrix-0.1.0a25-py3-none-any.whl` from the release page,
 then, in the folder where it is:
 
 ```bash
-python -m pip install "pymetrix-0.1.0a23-py3-none-any.whl[all]"
+python -m pip install "pymetrix-0.1.0a25-py3-none-any.whl[all]"
 ```
 
 **Or straight from the repository**, if you have access to it (git must be installed):
 
 ```bash
-python -m pip install "pymetrix[all] @ git+https://github.com/GeoffHeenan/pymetrix@v0.1.0a23"
+python -m pip install "pymetrix[all] @ git+https://github.com/GeoffHeenan/pymetrix@v0.1.0a25"
 ```
 
 `[all]` adds the desktop app (PySide6), linearmodels, arch, scikit-learn, Jupyter forms and the report
@@ -111,6 +111,12 @@ installs it once it is published. It is not in `[all]`: it brings numba, which h
 Linux, macOS and Windows but supports new Python versions late, and sequence-jacobian 1.0.0, whose release declares
 no dependencies (the plugin declares NumPy, SciPy and numba for it).
 
+**PSETS databases** are read by the plugin `pymetrix-psets`, from the repository only. In a clone:
+`python -m pip install -e packages/pymetrix-psets`, then PSETS itself, which is not on PyPI
+([its README](../packages/pymetrix-psets/README.md) says how).
+
+The README's [plugins table](../README.md#plugins) lists every plugin with what it adds and how it installs.
+
 **Or nothing to install:** open the repository in GitHub Codespaces (see the README), which runs the
 desktop app in your browser.
 
@@ -138,8 +144,10 @@ at install time: run the same `pip install -e` again after a pull that changes t
 
 ## Where to start
 
+- The [README](../README.md#quick-start) quick start and [course labs](../README.md#try-the-demos), for data,
+  estimation and forecasting.
 - [Start here: building and estimating models](modelling-quickstart.md), for Dynare and IRIS users.
-- The [README](../README.md) quick start and course labs, for data, estimation and forecasting.
+- [How do I…](how-do-i/README.md): one task at a time, in the app and in code.
 - [Validation](validation.md): what the numbers are checked against.
 - [Known gaps](known-gaps.md): what is missing or rough. Please say when something blocks you.
 

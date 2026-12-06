@@ -170,5 +170,9 @@ rebuilds its results when it opens.
 
 </div>
 
-New here? [The overview](../README.md) says what pymetrix is for and who makes it; [known gaps](known-gaps.md) says
-what is missing or rough.
+New here? [The overview](../README.md) says what pymetrix is for and who makes it, and lists
+[the plugins](../README.md#plugins) that add finance, EViews and R translation, seasonal adjustment, fiscal analysis and
+more; [known gaps](known-gaps.md) says what is missing or rough. A way through these pages: [install](install.md), a
+[How do I…](how-do-i/README.md) page or the [modelling quickstart](modelling-quickstart.md), the
+[user guide](guide.md) and the help topics for an area, the [API reference](reference/reference.md)
+to look a name up, and [contributing](../CONTRIBUTING.md) to take part.

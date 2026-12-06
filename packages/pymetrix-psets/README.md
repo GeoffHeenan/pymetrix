@@ -44,7 +44,7 @@ by the end of each origin's period, so a backtest uses only what was known at ea
 ## Installing
 
 ```bash
-pip install -e packages/pymetrix-psets                       # from the pymetrix repository (or: pip install "pymetrix[psets]")
+pip install -e packages/pymetrix-psets                       # from a clone of the pymetrix repository (not on PyPI yet)
 pip install "PSETS @ git+https://github.com/GeoffHeenan/Econ_timeseries_DB#subdirectory=python"
 ```
 
