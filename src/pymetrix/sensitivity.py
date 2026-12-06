@@ -468,7 +468,9 @@ def _fit(v: _Variant, data: Any) -> Any:
         if v.lag_rule:
             parts = _Parts.of(spec)
             stripped = replace(spec, text=replace(parts, terms=tuple(t for t in parts.terms if t not in parts.lag_terms())).text())
-            spec = stripped.select_lags(data, max_lags=v.max_lags, span=v.span, method=v.method).equation(v.lag_rule)
+            keep = v.fit_spec  # a fitted base's row condition and weights choose the lags too, as they fit the variant
+            spec = stripped.select_lags(data, max_lags=v.max_lags, span=v.span, method=v.method,
+                                        where=getattr(keep, "where", None), weights=getattr(keep, "weights", None)).equation(v.lag_rule)
         if v.fit_spec is not None:  # the fitted base's row condition and weights, with this variant's changes
             return v.fit_spec.refit(data, span=v.span or (None, None), model=spec, method=v.method)
         return spec.fit(data, span=v.span, method=v.method)

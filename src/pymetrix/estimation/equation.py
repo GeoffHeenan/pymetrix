@@ -318,13 +318,14 @@ class Equation:
 
     @api("pymetrix:equation.select_lags")
     def select_lags(self, data: Dataset, max_lags: int = 8, of: Sequence[str] | None = None, span: tuple[Any, Any] | None = None,
-                    method: Any = None) -> Any:
+                    method: Any = None, where: str | None = None, weights: str | None = None) -> Any:
         """Choose how many lags to add, by AIC, BIC and Hannan-Quinn on the sample the largest model allows: lags 1 to
-        p of each variable in ``of`` (by default the left-hand side as written) for p = 0 ... ``max_lags``. Returns
+        p of each variable in ``of`` (by default the left-hand side as written) for p = 0 ... ``max_lags``, each fitted
+        with the row condition ``where`` and the weight series ``weights`` when given, as ``fit`` takes them. Returns
         an ``EquationLagSelection``: its ``table``, ``best`` and ``equation("bic")``."""
         from .lag_search import select_lags
 
-        return select_lags(self, data, max_lags, of, span, method)
+        return select_lags(self, data, max_lags, of, span, method, where=where, weights=weights)
 
     @api("pymetrix:equation.fit_rolling")
     def fit_rolling(self, data: Dataset, window: int, span: tuple[Any, Any] | None = None, method: Any = None, step: int = 1,

@@ -103,3 +103,24 @@ def test_rolling_command(stable):
     ns = {"data": stable}
     exec(script, ns)
     assert len(ns["rec"].fits) == 91
+
+
+def test_the_rolling_dialog_keeps_a_row_condition_and_weights(stable):
+    frame = stable.frame.assign(w=np.tile([1.0, 2.0, 3.0], 40), flag=np.tile([1.0, 1.0, 1.0, 0.0], 30))
+    data = Dataset.from_frame(frame)
+    session = Session()
+    session.objects["data"] = data
+    session.run(FitRolling("y ~ x", window=40, step=20, where="flag == 1", weights="w", name="roll"))
+    session.run(FitRolling("y ~ x", min_obs=30, step=30, where="flag == 1", weights="w", name="rec"))
+    script = session.script()
+    assert "fit_rolling(data, 40, method=OLS(), step=20, where='flag == 1', weights='w')" in script
+    assert "fit_recursive(data, min_obs=30, method=OLS(), step=30, where='flag == 1', weights='w')" in script
+    direct = Equation("y ~ x").fit_rolling(data, 40, step=20, where="flag == 1", weights="w")
+    for end, fit in direct.fits.items():
+        got = session.objects["roll"].fits[end]
+        np.testing.assert_allclose(got.params.values, fit.params.values, rtol=1e-12)
+        assert got.provenance.weights["name"] == "w" and got.stats["nobs"] == 30  # 40 periods, a quarter flagged out
+    ns = {"data": data}
+    exec(script, ns)
+    np.testing.assert_allclose(ns["rec"].fits[max(ns["rec"].fits)].params.values,
+                               Equation("y ~ x").fit(data, where="flag == 1", weights="w").params.values, rtol=1e-12)
