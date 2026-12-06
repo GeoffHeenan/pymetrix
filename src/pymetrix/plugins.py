@@ -60,7 +60,9 @@ API = "1.14"  # 1.1 (additive): the app's workspaces, menus and panels; results'
 # shown as unavailable (with the upgrade to make) and not loaded, when its module imports
 SUPPORTED_APIS = ("1",)  # the current major version and, once there is one, the previous
 GROUPS = ("methods", "systems", "models", "variances", "tests", "filters", "seasonal", "solvers", "io", "views", "commands", "courses",
-          "workspaces", "menus", "panels", "report_templates", "datasets", "observers", "report_notes")
+          "workspaces", "menus", "panels", "report_templates", "datasets", "observers", "report_notes", "real_time")
+# real_time: how real_time (pymetrix.real_time_study) runs each kind of trend-cycle method on other data; the core
+# registers its filters and unobserved-components models, the model layer its templates and fitted models
 
 __all__ = ["API", "GROUPS", "CORE", "Entry", "PluginInfo", "Registry", "disable", "enable", "is_disabled", "load", "pending",
            "load_problems", "plugin_of_command", "plugin_table", "plugins", "register", "registry", "set_mode",

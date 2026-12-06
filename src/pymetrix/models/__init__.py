@@ -22,6 +22,7 @@ from .control import OptimalControl, optimal_control
 from .calibrate import Calibration
 from .sensitivity import StabilityMapping, stability_mapping
 from . import templates
+from . import _real_time  # noqa: F401 - the model layer's methods in the real-time study (pymetrix.real_time)
 
 __all__ = [
     "Block", "Fallback", "GaussSeidel", "LinearModel", "LinearSolution", "Model", "ModelEquation",
