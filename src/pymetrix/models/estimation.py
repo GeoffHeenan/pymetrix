@@ -94,6 +94,7 @@ def occbin_solution(model: Any, solution: Any, measurement: Any, shock_sd: Mappi
 class FittedModel:
     """A linearised model estimated from data: see the module docstring."""
 
+    _scenarios_forecast = True  # scenarios() forecasts it from its data rather than solving it (pymetrix.scenario_sets)
     model: Any  # the Model, rebuilt at the estimates
     params: Any  # PointEstimate of the estimated parameters (values and covariance)
     parameters: Any  # ParameterSet: every structural parameter with its status
