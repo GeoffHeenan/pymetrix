@@ -8,9 +8,12 @@
   to the cutoff, so two rounds from the same fitted `gdp ~ cost` and the same GDP history, with the cost assumption
   raised by 0.5 in 2026Q1, differed by +0.796475 in 2026Q1 GDP while `ForecastStore.compare` said "Nothing recorded
   changed between the rounds but the paths." A forecast now records, under `inputs` and apart from the data up to the
-  cutoff, each other series the model read over the forecast periods (its periods with values and a fingerprint of
-  its values), and the comparison says "forecast inputs: the forecast-span values of cost changed (2026Q1 to
-  2026Q4)". Rounds that do not record their forecast inputs (saved by 0.1.0a25 or before, or made without a fit)
+  cutoff, each other series the model read for the forecast periods: the largest lag it is read at, the periods with
+  values in the window read and a fingerprint of its values there. The window reaches back by that lag, so
+  `gdp ~ cost[-1]` forecast from 2026Q1 records cost from 2025Q4. The comparison says "forecast inputs: the
+  forecast-span values of cost changed (2026Q1 to 2026Q4)". With `gdp ~ cost[-1]` and only the 2025Q4 cost
+  revised by 0.5, the 2026Q1 forecast moves by half the coefficient, and the comparison says "... changed (2025Q4 to
+  2026Q4, reaching back 1 period before the forecast for its lag)". Rounds that do not record their forecast inputs (saved by 0.1.0a25 or before, or made without a fit)
   still load; their comparison gives a "cannot tell" row for the forecast inputs, not "unchanged". The provenance
   table shows the inputs as "forecast inputs".
 - **A round comparison compares every judgement entry on a period, in order.** The comparison kept one adjustment per

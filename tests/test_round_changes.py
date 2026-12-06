@@ -136,6 +136,40 @@ def test_the_same_forecast_inputs_are_unchanged(cost_rounds):
     assert s.compare("cost baseline", "cost again").notes[0] == "Nothing recorded changed between the rounds but the paths."
 
 
+def test_a_lagged_input_before_the_cutoff_is_named(tmp_path):
+    """``cost[-1]`` reads 2025Q4 for a forecast from 2026Q1: a revision to that value alone moves the path, and the
+    window recorded reaches back to it (the history fingerprint covers the target's data only)."""
+    import numpy as np
+    import pandas as pd
+
+    from pymetrix import Equation
+
+    history, ahead = pd.period_range(*_HIST, freq="Q"), pd.period_range(*_AHEAD, freq="Q")
+    rng = np.random.default_rng(772)
+    x = rng.standard_normal(len(history) + len(ahead))
+    y = np.r_[np.nan, 0.4 + 1.6 * x[:len(history) - 1] + rng.normal(scale=0.1, size=len(history) - 1), [np.nan] * len(ahead)]
+    frame = pd.DataFrame({"gdp": y, "cost": x}, index=history.append(ahead))
+    revised = frame.copy()
+    revised.loc[history[-1], "cost"] += 0.5  # before the cutoff: only the forecast's lag reads it
+    baseline, alternate = Dataset.from_frame(frame), Dataset.from_frame(revised)
+    fit = Equation("gdp ~ cost[-1]").fit(baseline)
+    s = ForecastStore(tmp_path)
+    for name, data in (("lag baseline", baseline), ("lag revised", alternate)):
+        rnd = ForecastRound.from_forecast(name, fit.forecast(data, _AHEAD), data=data, as_name="gdp", made="2026-01-30")
+        assert rnd.provenance.method["forecast"]["inputs"]["cost"]["lag"] == 1
+        assert rnd.provenance.method["forecast"]["inputs"]["cost"]["periods"] == ["2025Q4", "2026Q4"]
+        s.save(rnd)
+    slope = fit.params.as_dict()["cost[-1]"]
+    assert s.revisions("lag baseline", "lag revised")["gdp revision"].to_numpy() == pytest.approx([0.5 * slope, 0, 0, 0], abs=1e-10)
+    rows = _rows(s.changes("lag baseline", "lag revised"))
+    assert list(rows) == [("forecast inputs", "forecast-span values of cost")]
+    before, after = rows[("forecast inputs", "forecast-span values of cost")]
+    reach = "2025Q4 to 2026Q4, reaching back 1 period before the forecast for its lag, fingerprint "
+    assert before.startswith(reach) and after.startswith(reach) and before != after
+    assert ("forecast inputs: the forecast-span values of cost changed (2025Q4 to 2026Q4, reaching back 1 period before "
+            "the forecast for its lag)") in s.compare("lag baseline", "lag revised").notes
+
+
 def test_rounds_saved_before_forecast_inputs_were_recorded_cannot_tell(cost_rounds, tmp_path):
     _, rounds, _ = cost_rounds
     s = ForecastStore(tmp_path)

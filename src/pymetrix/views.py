@@ -414,7 +414,9 @@ def _span_inputs_text(inputs: Any) -> str | None:
     for name, entry in inputs.items():
         entry = entry if isinstance(entry, Mapping) else {}
         periods = entry.get("periods")
-        parts.append(f"{name} {f'{periods[0]} to {periods[1]}' if periods else 'no values'} (fingerprint {entry.get('fingerprint')})")
+        lag = entry.get("lag") or 0
+        read = f"{periods[0]} to {periods[1]}" if periods else "no values"
+        parts.append(f"{name} {read}{f', lag {lag}' if lag else ''} (fingerprint {entry.get('fingerprint')})")
     return "; ".join(parts)
 
 
