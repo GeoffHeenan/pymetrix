@@ -213,3 +213,45 @@ def test_a_cancelled_load_step_is_not_recorded(panel_file):
         finally:
             parquet.frame_to_dataset = build
     assert "data" not in s.objects and not s.history
+
+
+# --- dates made periods at once ------------------------------------------------------------------------------------------
+
+def _written_out(values, freq):
+    """The periods as the dates written out and read back one by one (the path date objects took before)."""
+    return pd.PeriodIndex(pd.Index(values).astype(str), freq=freq)
+
+
+@pytest.mark.filterwarnings("ignore:.*(BDay|PeriodDtype\\[B\\]).*:FutureWarning")
+@pytest.mark.parametrize("freq", ["D", "B", "W", "W-WED", "M", "Q", "Q-JUN", "Y", "Y-JUN", "Y-MAR", "h"])
+def test_date_objects_give_the_periods_their_text_gives(freq):
+    import datetime as dt
+
+    from pymetrix.data.dataset import to_periods
+
+    rng = np.random.default_rng(3)
+    days = [dt.date(1990, 1, 1) + dt.timedelta(days=int(k)) for k in rng.integers(0, 15_000, 500)]
+    days += [dt.date(1600, 2, 29), dt.date(1, 1, 1), dt.date(9999, 12, 31), dt.date(2000, 1, 1), dt.date(2000, 1, 2)]  # weekends too
+    column = pd.Series(days, dtype=object, name="date")
+    expected = _written_out(column, freq)
+    for values in (column, column.astype(pd.ArrowDtype(pa.date32()))):  # objects, and an Arrow date column
+        got = to_periods(values, freq)
+        assert got.dtype == expected.dtype and got.equals(expected)
+
+
+def test_date_objects_with_gaps_or_other_values_are_handled_as_before():
+    import datetime as dt
+
+    from pymetrix.data.dataset import TimeKeyError, to_periods
+
+    days = [dt.date(2000, 1, 31), dt.date(2000, 2, 29)]
+    for missing in (None, np.nan, pd.NaT):
+        with pytest.raises(TimeKeyError) as caught:
+            to_periods(pd.Series([*days, missing], dtype=object, name="date"), "M")
+        assert caught.value.position == 2 and caught.value.reason == "missing"
+    with pytest.raises(TimeKeyError, match="row 2"):
+        to_periods(pd.Series([days[0], pd.NA, days[1]], dtype=pd.ArrowDtype(pa.date32()), name="date"), "M")
+    mixed = pd.Series([days[0], "2000-02", dt.datetime(2000, 3, 5, 12)], dtype=object)  # not all dates: read as text
+    assert to_periods(mixed, "M").equals(_written_out(mixed, "M"))
+    with pytest.raises(TimeKeyError, match="row 2"):
+        to_periods(pd.Series([days[0], "not a date"], dtype=object), "M")

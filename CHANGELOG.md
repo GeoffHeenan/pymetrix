@@ -80,9 +80,15 @@
   in the desktop, Cancel took 16.1 to 16.7 s; it now reports and checks on each day and stops in 0.07 s. Loading a
   whole Parquet file reported nothing and could not be cancelled (it finished 2.2 s after Cancel and was recorded); it
   now reads a large file a few row groups at a time and computes its fingerprint in pieces, reporting progress and
-  checking Cancel between them, and a cancelled load leaves nothing in History. Building the dataset from the rows (the
-  dates made periods) cannot stop part way; its progress line says Cancel takes effect once that part is done (0.09 s
-  after Cancel while reading, 1.3 s at worst on the 140 MiB panel).
+  checking Cancel between them, and a cancelled load leaves nothing in History. Building the dataset from the rows
+  cannot stop part way; its progress line says Cancel takes effect once that part is done. On the 140 MiB panel the
+  load now stops 0.09 to 0.18 s after Cancel, the latter when Cancel comes while the dataset is built (1.3 s before
+  the change below).
+- **A date column read from Parquet or Arrow becomes periods at once.** Its `datetime.date` values were written out
+  as text and read back one by one; they are now converted together, to the same periods (every frequency, weekends
+  at `B`, years 1 to 9999; a missing date is refused at the same row, and a column mixing dates with text is read as
+  before). Building the 240,000-row, 64-series panel's dataset went from 1.2 s to 0.12 s, and Load data of the
+  140 MiB file from 2.2 to 2.4 s to 1.1 to 1.3 s.
 
 ### Development
 
