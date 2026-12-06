@@ -50,6 +50,24 @@
   errors refuses `errors="bootstrap"` and `unseen="raise"`, and `draws`, `seed` or `uncertainty="simulation"` for
   static or analytic forecasts, which are not simulated.
 
+### Security
+
+- **Opening a project never writes files.** Steps that write files outside the project (Export report, Save figure,
+  Save round, the EViews export program, and recorded calls such as `figure_of(fit).save(...)`) are kept as not run
+  when a project is opened, whoever saved it, with a note saying which file they write; steps that use what they make
+  wait with them. Right-click one in History and choose Run export… to write it (`Session.run_held`; `Session.held()`
+  lists them). For a project you did not save, the app asks where to write first, offering only the file's name.
+  Commands that write files say so (`Command.writes_files`; calls in `pymetrix.calls.WRITING_CALLS`), and the
+  session refuses to run one while a project is opening.
+- **Saved results are used only when you saved them.** Trusting a project's typed code no longer admits the results
+  saved in it: those of a project someone else saved are computed again. `load_project(path, trust=False)` still
+  never uses them.
+- **The code approved is the code run.** `load_project(path, trust=True, approved=project_code(path).fingerprint)`
+  refuses a project whose code changed after it was read; the app's Open does this.
+- **Project archives are checked before they are read.** A project (or a saved result in it) with more than 20,000
+  files, a file over 2 GiB unpacked, more than 4 GiB in all, or a file packed far more tightly than real data, is
+  refused with a message. Course material is unpacked through a staging folder of its own.
+
 ### Estimation
 
 - **Rolling and recursive estimation take `where=` and `weights=`**, carried to every window with the method's

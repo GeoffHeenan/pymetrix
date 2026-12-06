@@ -5671,8 +5671,9 @@ file has changed and the copy was used (a warning, and a caution in History), an
 Opening does only the work needed. Dead ends stay in the history and the script but
 are not run. Results of slow steps (two seconds or more, such as Metropolis-Hastings
 or a long backtest) are saved in the project and taken from it, without running the
-step again, when the project is yours (or trusted) and opened by the same version of
-pymetrix. Otherwise, in Manual mode, slow steps and the steps that use their results
+step again, when you saved them and the project is opened by the same version of
+pymetrix. Trusting a project's code does not admit results someone else saved: reading
+them back runs code that nobody could read first, so they are computed again. Otherwise, in Manual mode, slow steps and the steps that use their results
 are listed as **not computed** until you compute them (Calculate → Compute results
 not computed, or double-click one); a slow step whose inputs a later step changes
 runs in its place, so it gives the result it had. The calculation mode and frozen
@@ -5720,7 +5721,23 @@ their code. Otherwise the app shows the code and asks. **Open without running th
 code** restores the data and dialog steps, and keeps the code, marked *not run*.
 Trust is remembered by a fingerprint of the code (in `~/.pymetrix`, or
 `PYMETRIX_HOME`), so any change to the code asks again. In code:
-`project_code(path).steps` to read it, `load_project(path, trust=True)` to run it.
+`project_code(path).steps` to read it, `load_project(path, trust=True)` to run it. Pass
+the fingerprint you read, `load_project(path, trust=True,
+approved=project_code(path).fingerprint)`, and opening is refused if the file's code is
+no longer the code you read (the app does this).
+
+**Exports.** Steps that write files outside the project (Export report, Save figure,
+Save round, a recorded `figure_of(fit).save(...)`) never run when a project is opened,
+whoever saved it. They stay in History as **not run**, with a note saying which file
+they write, and nothing that uses them is lost. To write the file, right-click the step
+and choose **Run export…** (in code, `session.run_held(step)`, or
+`session.run_held(step, "elsewhere.docx")` to write somewhere else; `session.held()`
+lists them). For a project you did not save, the app first asks where to write,
+offering the file's name but not the folder it was saved with.
+
+Opening checks the file before reading anything from it: a project with more than
+20,000 files in it, a file that would unpack to more than 2 GiB, more than 4 GiB in
+all, or a file packed far more tightly than real data is, is refused.
 
 A project can also carry course material: in **Help → Course material…**
 choose a folder and **Include in project** (in code,
