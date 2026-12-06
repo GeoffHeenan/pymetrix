@@ -11,7 +11,7 @@ blocking you, say so: that is how priorities get set.
   are the plugins pymetrix-eviews (0.1.0a2), pymetrix-seasonal, pymetrix-finance, pymetrix-guide, pymetrix-labbook and
   pymetrix-assistant (0.1.0a1, `pip install --pre pymetrix-seasonal`, say); pymetrix-psets, pymetrix-ha,
   pymetrix-r and pymetrix-fiscal are installed from the repository. Alpha versions: APIs may still change. No installer yet; see [installing pymetrix](install.md). A one-step installer for
-  locked-down Windows machines is not started; `pymetrix-gui --shortcut` makes a desktop shortcut once installed.
+  locked-down Windows machines is not started (proposed in a [design note](design/windows-installer.md)); `pymetrix-gui --shortcut` makes a desktop shortcut once installed.
 - **One developer so far.** Most code was written quickly, with AI assistance, and checked
   against other implementations (see [validation](validation.md)). It has not yet been reviewed
   by anyone else, and some internals will change.
