@@ -81,7 +81,11 @@
   service the project keeps no copy of is listed as not computed, with a note naming what it reads, and
   `session.compute()` (Calculate → Compute) reads it. A project opened untrusted stays untrusted when saved again,
   autosaves included. Projects you save yourself open as before, with the notice when a source file has changed;
-  one saved by an earlier version without typed code opens untrusted until opened once with `trust=True`.
+  one saved by an earlier version without typed code opens untrusted until trusted. **File → Trust this project…**
+  lists the steps waiting and what each reads (and any typed code), then opens the project again, trusted; the
+  status bar says when steps wait. In code: `project_code(path).confined`, `outside_reads(session)`, and
+  `load_project(path, trust=True, approved=..., approved_reads=project_code(path).reads_fingerprint)`, which refuses a
+  project whose steps or kept files changed after they were listed.
 - **A Dynare model file includes only files in its own folder.** `@#include` and `@#includepath` naming an absolute
   path, or going up out of the model file's folder with `..`, are refused with a message saying so, rather than read
   (and kept in the project) from elsewhere on the disk. Includes in the model's folder and the folders under it work

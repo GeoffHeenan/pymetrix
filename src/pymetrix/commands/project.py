@@ -93,7 +93,7 @@ from .session import HELD_NOTE, CommandRecord, Session, _deferred, _mentioned, l
 
 EXPENSIVE = 2.0  # seconds: slower steps have their results saved with the project, and are deferred on opening in Manual mode
 
-__all__ = ["SUFFIX", "ProjectCode", "ProjectTrustWarning", "load_project", "project_code", "save_project"]
+__all__ = ["SUFFIX", "ProjectCode", "ProjectTrustWarning", "load_project", "outside_reads", "project_code", "save_project"]
 
 
 class ProjectTrustWarning(UserWarning):
@@ -107,10 +107,21 @@ class ProjectCode:
     steps: tuple[str, ...]
     fingerprint: str
     trusted: bool
+    # what it reads outside itself (files, model files, data services): their fingerprint, and whether opening may
+    # read them (it is trusted: saved by this user, opened with trust=True, or its typed code trusted)
+    reads_fingerprint: str = ""
+    reads_trusted: bool = True
 
     @property
     def needs_trust(self) -> bool:
         return bool(self.steps) and not self.trusted
+
+    @property
+    def confined(self) -> bool:
+        """Opening it reads nothing outside it: steps that would read a file or data service it keeps no copy of wait
+        (``outside_reads``) until the project is trusted (``load_project(path, trust=True, approved=...,
+        approved_reads=...)``) or the step is run."""
+        return not self.reads_trusted
 
 
 def _code_steps(commands: list[dict[str, Any]]) -> list[str]:
@@ -143,9 +154,28 @@ def project_code(path: str | Path) -> ProjectCode:
     from ..trust import code_fingerprint, is_trusted
 
     with open_archive(Path(path)) as z:
-        steps = _code_steps(json.loads(z.read("commands.json")))
+        commands = json.loads(z.read("commands.json"))
+        manifest = json.loads(z.read("manifest.json"))
+    steps = _code_steps(commands)
     fp = code_fingerprint(steps)
-    return ProjectCode(tuple(steps), fp, not steps or is_trusted(fp))
+    trusted = not steps or is_trusted(fp)
+    reads = _outside_fingerprint(commands, manifest)
+    reads_trusted = (not _reads_outside(commands, manifest) or is_trusted(reads)
+                     or (bool(steps) and is_trusted(fp)))  # as _outside_allowed decides on opening
+    return ProjectCode(tuple(steps), fp, trusted, reads, reads_trusted)
+
+
+def outside_reads(session: Session) -> list[tuple[int, str]]:
+    """The steps opening left waiting because they read outside a project that is not trusted: (step number, what it
+    reads) for each, as the History shows them. Trusting the project (opening it again with ``trust=True``) reads
+    them; ``session.compute()`` runs them one by one."""
+    out = []
+    for i, record in enumerate(session.history, 1):
+        note = record.note or ""
+        if record.deferred and "outside the project" in note:
+            what = note.removeprefix("not run on opening: ").removeprefix("reads ")
+            out.append((i, what.split(" outside the project")[0]))
+    return out
 
 _NOT_RUN = "not run: the project's typed code is not trusted"
 
@@ -482,14 +512,16 @@ def _trust_own_destinations(records: list[CommandRecord], path: Path) -> None:
 
 
 def load_project(path: str | Path, trust: bool | None = None, changed_data: str = "refuse",
-                 approved: str | None = None) -> Session:
+                 approved: str | None = None, approved_reads: str | None = None) -> Session:
     """Open a project: restore its data and replay its steps.
 
     ``trust``: None (default) runs the typed code only if it is trusted; True runs it and
     trusts it from now on; False never runs it. Code that is not run is kept in the
     history, marked as not run, and saved again with the project. ``approved``: the fingerprint of the code that was
     read and approved (``project_code(path).fingerprint``); if the file's code is no longer that code, opening is
-    refused (``SpecificationError``) rather than running code nobody read.
+    refused (``SpecificationError``) rather than running code nobody read. ``approved_reads`` does the same for what
+    it reads outside itself (``project_code(path).reads_fingerprint``): with ``trust=True``, a project whose steps,
+    references or kept copies changed since is refused rather than trusted to read files nobody saw listed.
 
     Results saved with the project are used only when this user saved them (their fingerprint is remembered when
     saving): trusting a project's code never admits its saved results, so those of a project someone else saved are
@@ -521,6 +553,9 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
         if approved is not None and fingerprint != approved:
             raise SpecificationError(f"{path.name}: its typed code is not the code that was read before opening it (the "
                                      "file changed since): read its code again before trusting it")
+        if trust is True and approved_reads is not None and _outside_fingerprint(commands, manifest) != approved_reads:
+            raise SpecificationError(f"{path.name}: what it reads outside itself is not what was listed before trusting "
+                                     "it (the file changed since): look again before trusting it")
         outside = _outside_allowed(path, manifest, commands, trust)  # read files and data services outside it?
         _check_references(path, manifest, changed_data, outside)
         datasets = {name: read_parquet(io.BytesIO(z.read(f"data/{name}.parquet"))) for name in manifest.get("datasets", [])}
