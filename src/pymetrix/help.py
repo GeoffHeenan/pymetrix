@@ -3448,6 +3448,62 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
           "Benes, J., Clinton, K., Garcia-Saltos, R., Johnson, M., Laxton, D., Manchev, P. and Matheson, T. (2010). Estimating potential output with a multivariate filter. IMF Working Paper 10/285. International Monetary Fund.",
           "Hodrick, R. J. and Prescott, E. C. (1997). Postwar U.S. business cycles: an empirical investigation. Journal of Money, Credit and Banking 29(1), 1-16."),
           ("qpm", "state-space", "trend-cycle-filters"))
+add_topic("real-time-gaps", "Real-time output gaps and their revisions", """
+    The output gap policy uses is the one at the end of the sample, and that is where
+    two-sided filters are least reliable: as data arrive the estimate is revised.
+    real_time(method, data, ends) measures how much, for any trend-cycle method
+    (Data → Statistics → Real-time output gaps… in the app). For each end period the
+    method is run on the data as they were then, and its gap at that period is kept:
+    the real-time estimate. The final estimate is the method on the full latest data;
+    the revision is final less real time.
+
+    Real time and quasi-real time. Without vintages, the latest data are cut at each
+    end period (quasi-real time): only the method's own end-point problem shows. With
+    vintages=, VintageTables from read_vintages or an imported archive, each vintaged
+    series is as it was published on the day that end period's figures first came out
+    (VintageTable.as_of), then cut at the end: real time, which adds the revisions of
+    the data themselves. Series derived from the vintaged ones are recomputed from each
+    vintage, and every derived series is recomputed from the cut data, so nothing
+    published later, and no later period, enters a real-time estimate.
+
+        from pymetrix import HP, Dataset, Hamilton, real_time
+
+        data = Dataset.example("sample_macro").derive(ly="100*log(y)")
+        hp = real_time(HP(), data, ("2010Q1", "2024Q4"), variable="ly")
+        hp.statistics()          # the revision statistics
+        hp.plot()                # real-time against final estimates
+        hp.compare(real_time(Hamilton(), data, ("2010Q1", "2024Q4"), variable="ly"))
+
+    The methods. The filters (HP, Hamilton, Christiano-Fitzgerald, a trailing moving
+    average) are run in full on each end's data; a two-sided Baxter-King filter or a
+    centred average loses its last periods and so gives no real-time estimate. An
+    UnobservedComponents specification is estimated once, on the full latest data, and
+    its parameters held while the Kalman smoother runs at each end; a fitted state-space
+    model keeps its own values. A model template, the multivariate filter
+    (templates.mvf()) among them, runs at its own values; a model estimated from it
+    keeps its estimates, and the gap is its y_gap (gap= names another). reestimate=True
+    estimates the parameters again at each end instead (a template, or an unobserved-
+    components specification). workers= runs the end periods in that many processes.
+
+    The statistics are those Orphanides and van Norden (2002) report for each method,
+    over the end periods with both estimates: the mean, standard deviation, root mean
+    square, smallest and largest revision; the correlation of the real-time and final
+    estimates; the noise-to-signal ratio, the standard deviation of the revisions over
+    that of the final estimates (and, as a second form, their root mean square over
+    it); and the share of periods in which the two have opposite signs. Standard
+    deviations divide by n - 1. They found the end-of-sample problem, more than data
+    revisions, to be the main source of unreliability, and multivariate methods using
+    inflation no more reliable in their data; which method does better is an empirical
+    question for each country and period.
+
+    Other methods. A plugin's method joins the study through the real_time registry:
+    register_real_time(cls, refilter, hold=None) from pymetrix.real_time_study, where
+    refilter(method, data, run) gives the gap by period on other data and hold(method,
+    data, run), if given, fixes the parameters on the full latest data first.
+    """, ("Orphanides, A. and van Norden, S. (2002). The unreliability of output-gap estimates in real time. Review of Economics and Statistics 84(4), 569-583.",
+          "Hamilton, J. D. (2018). Why you should never use the Hodrick-Prescott filter. Review of Economics and Statistics 100(5), 831-843. doi:10.1162/rest_a_00706",
+          "Benes, J., Clinton, K., Garcia-Saltos, R., Johnson, M., Laxton, D., Manchev, P. and Matheson, T. (2010). Estimating potential output with a multivariate filter. IMF Working Paper 10/285. International Monetary Fund."),
+          ("trend-cycle-filters", "multivariate-filter", "state-space"))
 add_topic("dynare-files", "Dynare files: measurement errors, generalised priors and macros", """
     A Dynare file read with read_mod (Model > Import > Dynare file...) keeps Dynare's
     meaning in three places that are easy to miss.

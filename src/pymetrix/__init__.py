@@ -84,6 +84,7 @@ from .midas import MIDAS, FittedMIDAS
 from .nowcast import Bridge, DynamicFactor, FittedBridge, FittedDynamicFactor, News, NowcastDensity
 from . import nowcast  # nowcast.combine and the ragged-edge tools, as scripts name them
 from .nowcast_backtest import NowcastBacktest, nowcast_backtest
+from .real_time_study import RealTimeEstimates, real_time
 from .nowcast_tracking import NowcastTracking, nowcast_tracking
 from .nowcast_quantile import FittedQuantileBridge, QuantileBridge, QuantileNowcast
 from .nowcast_targeted import FittedTargetedPredictors, TargetedPredictors, select_predictors
@@ -207,7 +208,7 @@ __all__ = [
     "FittedDoubleML", "double_ml", "FittedCausalForest", "causal_forest", "FittedShiftShare", "shift_share", "FittedInteractiveFE", "interactive_fe", "FittedConditionalLogit", "DoubleMLSensitivity", "dml_sensitivity",
     "choice_logit", "conditional_logit", "ConditionalLogitEffects", "clogit_effects",
     "FittedNestedLogit", "nested_logit", "FittedMixedLogit", "mixed_logit", "choice_margins", "hausman_mcfadden", "FittedKaplanMeier", "kaplan_meier", "FittedCoxPH", "cox_ph",
-    "NowcastBacktest", "nowcast_backtest", "NowcastTracking", "nowcast_tracking",
+    "NowcastBacktest", "nowcast_backtest", "NowcastTracking", "nowcast_tracking", "RealTimeEstimates", "real_time",
     "QuantileBridge", "FittedQuantileBridge", "QuantileNowcast", "TargetedPredictors", "FittedTargetedPredictors", "select_predictors",
     "weekly_to_monthly", "MixedFrequencyBVAR", "FittedMixedFrequencyBVAR", "ComponentBridge", "FittedComponentBridge", "ComponentNowcast",
     "ReleaseCalendar", "VintageTable", "read_vintages", "VintageArchive", "VintageFileError", "read_vintage_file", "RevisionAnalysis", "revision_analysis", "SurveillanceHeatmap", "SurveillanceSpec", "surveillance_heatmap",

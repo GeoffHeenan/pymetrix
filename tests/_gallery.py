@@ -559,6 +559,8 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "VintageArchive": _vintage_archive,
     "NowcastRefresh": _refresh,
     "RevisionAnalysis": lambda: __import__("pymetrix").revision_analysis(_vintages(), releases=3),
+    "RealTimeEstimates": lambda: __import__("pymetrix").real_time(__import__("pymetrix").HP(), _macro().derive(ly="100*log(y)"),
+                                                                   ("2020Q1", "2024Q4"), variable="ly"),
     "NowcastDensity": lambda: (lambda mq: __import__("pymetrix").Bridge("gy ~ gr + pmi").fit(mq[1], mq[0]).nowcast_density(
         mq[1].select(span=("2010Q1", "2018Q4")), mq[0].select(span=("2010-01", "2019-01"))))(_monthly_quarterly()),
     "NowcastBacktest": lambda: (lambda mq: __import__("pymetrix").nowcast_backtest(

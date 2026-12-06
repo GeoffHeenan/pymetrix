@@ -33,7 +33,8 @@ GROUP_WORDS = {"methods": ("estimation method", "estimation methods"), "systems"
                "courses": ("course", "courses"), "workspaces": ("workspace", "workspaces"), "menus": ("menu", "menus"),
                "panels": ("panel", "panels"), "report_templates": ("report template", "report templates"),
                "datasets": ("example dataset", "example datasets"), "observers": ("step observer", "step observers"),
-               "report_notes": ("report note", "report notes"), "model_layer": ("model layer", "model layers")}
+               "report_notes": ("report note", "report notes"), "model_layer": ("model layer", "model layers"),
+               "real_time": ("real-time method", "real-time methods")}
 
 
 def group_words(group: str, count: int | None = None) -> str:
