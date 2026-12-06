@@ -213,6 +213,11 @@
   `plot_contributions()`; `Classification` and `WeightSet` gain provenance. The example's classification and weights
   are example datasets too (`cpi_classification_example`, `cpi_weights_example`). A price index made from quotes
   marked confidential is confidential itself.
+- **pymetrix-official-stats refuses periods given as dates.** A `period` column of dates (2025-03-01, as a CSV read
+  with `parse_dates` gives) was read as periods of a second: with `link_month=12` the price reference period fell
+  silently on the quotes' first period (2025-03-01) instead of 2025-12, `price_reference="2025-12"` was "not among the
+  periods", and the summary and views found no 12-month change. `price_index` now refuses dates, in the quotes or as
+  the elementary indices' index, and asks for periods (`.dt.to_period("M")`).
 - **pymetrix-official-stats, a new first-party plugin (0.1.0a1, not yet on PyPI): compiling a consumer price
   index.** Phase 1a of docs/design/official-statistics.md, as a Python API (dialogs, views and a release template come
   later). A `Classification` (a tree of codes with labels and levels, read from a table), a `WeightSet` (weights by

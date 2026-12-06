@@ -524,12 +524,25 @@ def _periods(values: pd.Series) -> tuple[pd.Series, pd.Index]:
     if isinstance(values.dtype, pd.PeriodDtype):
         p = values
     else:
+        _refuse_dates(values, "the price quotes' periods")
         try:
             p = pd.Series(pd.PeriodIndex([pd.Period(str(x)) for x in values]), index=values.index)
         except (ValueError, TypeError):
             labels = pd.Index(pd.unique(values.astype(str)))
             return values.astype(str), labels
     return p, pd.PeriodIndex(sorted(pd.unique(p)))
+
+
+def _refuse_dates(values: Any, what: str) -> None:
+    """Dates (a datetime column or index) say the day, not the period: read as periods they would be periods of a second,
+    so a 12-month change, a link month or a price reference period such as 2025-12 would not be found. Refused, asking
+    for periods."""
+    kind = pd.api.types.infer_dtype(values, skipna=True) if len(values) else ""
+    if pd.api.types.is_datetime64_any_dtype(getattr(values, "dtype", None)) or kind in ("datetime", "datetime64", "date"):
+        first = pd.Series(values).dropna()
+        shown = f" ({first.iloc[0]})" if len(first) else ""
+        raise DataError(f"{what} are dates{shown}: give them as periods (2025-01 for a month, 2025Q1 for a quarter; "
+                        "for a pandas date column, .dt.to_period('M')), so that the index knows its frequency")
 
 
 def _start(spec: PriceIndexSpec, periods: pd.Index) -> Any:
@@ -712,6 +725,7 @@ def _from_elementary(spec: PriceIndexSpec, elementary: pd.DataFrame) -> tuple[pd
         raise SpecificationError("elementary is a DataFrame: a column per elementary aggregate, a row per period")
     E = elementary.copy()
     E.columns = E.columns.map(str)
+    _refuse_dates(E.index, "the elementary indices' periods")
     E.index = _period_index(E.index)
     leaves = list(spec.classification.leaves)
     missing = [k for k in leaves if k not in E.columns]
