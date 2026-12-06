@@ -244,6 +244,10 @@ def sniff(source: str, rows: int = 500) -> Sniff:
 def read(source: str | Path, **kw: Any) -> Dataset:
     """A dataset from a file (by its extension) or a connector (``fred://GDPC1``); a path may be a string or a Path."""
     source = str(source)
+    from ..models.source_files import refuse_outside_read
+
+    # opening a project that is not trusted: neither the file nor the data service is read
+    refuse_outside_read(source.partition("://")[0] if "://" in source else Path(source))
     data = _lookup(_READERS, source, "reader")(source, **kw)
     return _with_load(data, source, kw)
 

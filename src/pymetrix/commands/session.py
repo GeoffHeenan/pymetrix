@@ -476,6 +476,7 @@ class Session:
         # whether this user saved the project with its exports' files as they are (False: the desktop asks where to
         # write before it runs a held export, ``run_held``); a new session's are its own
         self.trusted_destinations = True
+        self._untrusted_open = False  # opened from a project that is not trusted: its saves do not make it trusted
         self.actor: Any = None  # who is acting, when not the person at the machine (commands.events.acting)
         self._proposal: tuple[type, str] | None = None  # the dialog step being proposed, and by whom (``proposing``)
         import pymetrix
@@ -769,6 +770,12 @@ class Session:
         by the project (``models.source_files``)."""
         from pathlib import Path
 
+        from ..models.source_files import outside_reads_refused, refuse_outside_read
+
+        if self._opening and outside_reads_refused():  # a project that is not trusted: its own copies, not the disk
+            if str(Path(path)) in self._pinned_sources():
+                return True
+            refuse_outside_read(Path(path))
         if Path(path).is_file():
             return True
         return (self._opening or self._recomputing) and str(Path(path)) in self._pinned_sources()
@@ -1738,11 +1745,12 @@ def _deferred_outputs(cmd: Any, session: Session, given: Any) -> tuple[str, ...]
     return tuple(dict.fromkeys(names))
 
 
-def _deferred(session: Session, record: CommandRecord) -> CommandRecord:
+def _deferred(session: Session, record: CommandRecord, note: str | None = None) -> CommandRecord:
     """A step recorded without running, deferred: what it reads, told from the command since it has not run (the
     objects it says it reads, those its fields name and its call's refs), as they are now, at its place, so the steps
     that make them are not dead ends and ``compute`` runs it against them; and a note when an object it names is
-    missing (other than results of pending steps), so it may not compute."""
+    missing (other than results of pending steps), so it may not compute; or ``note`` when given (the step is then not
+    checked: a step kept pending because it would read outside a project being opened)."""
     cmd = record.command
     call = record.call if record.call is not None else cmd if type(cmd).__name__ == "Call" else _dialog_call(cmd, session)
     versions = session._snapshot()
@@ -1750,7 +1758,8 @@ def _deferred(session: Session, record: CommandRecord) -> CommandRecord:
     if call is not None and call is not cmd:
         used |= call.refs()
     waiting = sorted(session.pending())
-    note = "" if waiting and _mentioned(record, waiting) else _missing_inputs(cmd, call, session)
+    if note is None:
+        note = "" if waiting and _mentioned(record, waiting) else _missing_inputs(cmd, call, session)
     return replace(record, ok=False, deferred=True, call=call, note=note, reads={n: versions[n] for n in used if n in versions},
                    inputs={n: session.objects[n] for n in used if n in session.objects})
 

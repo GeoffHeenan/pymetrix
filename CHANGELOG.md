@@ -67,6 +67,21 @@
 - **Project archives are checked before they are read.** A project (or a saved result in it) with more than 20,000
   files, a file over 2 GiB unpacked, more than 4 GiB in all, or a file packed far more tightly than real data, is
   refused with a message. Course material is unpacked through a staging folder of its own.
+- **Opening a project that is not trusted reads nothing outside it.** A project's steps replayed from its own copies,
+  but opening still looked at the files those copies came from (their size, date and SHA-256, to say whether they had
+  changed), checked files kept as references, read a model's `@#include` files from disk when the project kept no copy
+  of them, and ran load steps with no copy against their files or data services. A project is now opened confined to
+  itself unless it is trusted: its typed code trusted, opened with `load_project(path, trust=True)`, or saved by you
+  (saving remembers what a project reads). Otherwise no file outside the project is looked at, an `@#include` is
+  found only among the model files the project keeps, and no data service is asked; a step that would read a file or
+  service the project keeps no copy of is listed as not computed, with a note naming what it reads, and
+  `session.compute()` (Calculate → Compute) reads it. A project opened untrusted stays untrusted when saved again,
+  autosaves included. Projects you save yourself open as before, with the notice when a source file has changed;
+  one saved by an earlier version without typed code opens untrusted until opened once with `trust=True`.
+- **A Dynare model file includes only files in its own folder.** `@#include` and `@#includepath` naming an absolute
+  path, or going up out of the model file's folder with `..`, are refused with a message saying so, rather than read
+  (and kept in the project) from elsewhere on the disk. Includes in the model's folder and the folders under it work
+  as before.
 
 ### Estimation
 

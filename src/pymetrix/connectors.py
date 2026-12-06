@@ -317,6 +317,9 @@ def _fetcher(provider: str, searcher: Any, refresh: bool) -> Fetch:
     secrets = tuple(getattr(searcher, "secrets", ()))
 
     def fetch(url: str, kind: str = "metadata") -> bytes:
+        from .models.source_files import refuse_outside_read
+
+        refuse_outside_read(provider)  # opening a project that is not trusted: the provider is not asked
         return _cached_fetch(provider, url, kind, refresh=refresh, transport=transport, secrets=secrets)
 
     return fetch
