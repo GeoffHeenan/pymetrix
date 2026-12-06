@@ -309,6 +309,16 @@
 
 ### Development
 
+- **Preparing the `pymetrix-macro` split (stage 1, items 3 to 5 of docs/design/plugin-split.md).** The DSGE dialogs
+  (Calibrate, Import Dynare and IRIS, Rational expectations, Template, State-space form, Kalman filter, Estimate model,
+  Estimate DSGE-VAR, Metropolis-Hastings, Sequential Monte Carlo, Identification, Export model, Optimal control) moved
+  from `commands.builtin` and `commands.model_tools` to `commands.model_dsge`, with their migrations; the old import
+  paths still work. The engine's DSGE methods (`Model.steady_state`, `linearize`, `calibrate`, `estimate`, `dsge_var`,
+  `identification`, `in_logs`, linked entities) and the `regimes=` and posterior paths of stochastic simulation,
+  perfect foresight, plans and decompositions find the DSGE layer through a `model_layer` registry
+  (`pymetrix.models._layer`), which the core fills with its own modules; with it empty they raise `PluginUnavailable`.
+  The DSGE results' views are registered by `models._views.register_model_views()`, through `register_view`. No
+  user-visible change: command IDs, menus, dialogs, migrations, results, views and saved projects are as before.
 - The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,
   `pymetrix._calendar`: the full calendar of an index, data put on it, lags and HAC positions in calendar periods,
   missing periods, rolling windows' calendar bounds, and the trading-day calendar with holidays. The copies each

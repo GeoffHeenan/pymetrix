@@ -4,7 +4,7 @@
 > (`packages/pymetrix-seasonal`); with the EViews, R, heterogeneous-agent and other plugins there are nine packages
 > in `packages/`. Decided: new domain toolkits start as plugins (`pymetrix-fiscal`, a text-as-data
 > plugin), and the macro-modelling stack becomes `pymetrix-macro` after 0.1.0a24 (staged plan below). Left: one eager
-> `scipy.stats` import that undid most of the lazy-import gain, and the macro split.
+> `scipy.stats` import that undid most of the lazy-import gain, and the macro split (stage 1 items 3 to 5 done, 6 December).
 
 Design note, 29 October 2026, refreshed 3 December 2026 · pymetrix 0.1.0a23 at `main` e5d38d7 (first version:
 0.1.0a8 at 3266e7e) · a proposal. Measurements are reproducible with `scripts/dependency_map.py` and
@@ -629,7 +629,8 @@ model editor; about 17,000 lines and most of the 105 test files. Distribution `p
   and fails on a new one, so the entanglement stops growing while the plan waits.
 
 **Stage 1: preparatory refactors in the core (6 to 8 days; no user-visible change; can land before 0.1.0a24).**
-Each its own pull request, tests unchanged:
+Each its own pull request, tests unchanged. *Status (6 December 2026): items 3, 4 and 5 done on branch
+`refactor/macro-stage1b`; items 1, 2 and 6 in progress on `refactor/macro-stage1a`.*
 1. **The shared samplers into core proper** (1 to 2 days). From `models/bayes.py`: the diagnostics (`ess`, `mcse`,
    `mcse_batch`, `mcse_quantile`, `ess_quantile`, `rhat`, `hpd`, `monte_carlo_errors`) and the adaptive random-walk
    Metropolis-Hastings chain (`_chain`, `_adapted`, `_proposal_factor`) into a core `pymetrix.mcmc`, beside the
@@ -643,15 +644,30 @@ Each its own pull request, tests unchanged:
    Metropolis-Hastings, Sequential Monte Carlo, Identification) into `commands/model_dsge.py`; Solve, Forecast from
    estimated model, Check and Define equation stay (they serve the engine). `commands.model_tools` splits the same
    way: Export model and Optimal control go, Shock decomposition, FRB/US and EViews imports and Add factors stay.
-   Keeps command IDs and migrations.
+   Keeps command IDs and migrations. *Done:* the fourteen dialogs and their migrations are in `commands/model_dsge.py`;
+   `commands.builtin` and `commands.model_tools` forward the old names (a module `__getattr__`). The moved dialogs
+   still use `builtin`'s private parsing helpers (`_calibration`, `_model_fields`, `_names`, `_priors`, `_bounds`,
+   `_regime_problems`...), which stay with the engine's dialogs; stage 2 has to expose them or copy them into the
+   plugin.
 4. **A hook for the engine's DSGE methods** (2 to 3 days). `Model.linearize`, `steady_state`, `calibrate`,
    `estimate`, `dsge_var`, `identification`, `in_logs` and multi-entity links, and the `regimes=` paths in
    `stochastic`, `perfect_foresight`, `plans` and `decompose` (14 lazy imports), go through one registry
    (`register("model_layer", ...)`, read by a small `models/_layer.py`) that the plugin fills. Until the move the core
    registers its own modules there, so behaviour is unchanged; afterwards an empty registry raises
-   `PluginUnavailable("pymetrix-macro: ...")`.
+   `PluginUnavailable("pymetrix-macro: ...")`. *Done:* a `model_layer` group in `plugins.GROUPS`; an entry is a
+   `ModelLayer(package)` naming the package that holds the layer's modules (`linear`, `regimes`, `estimation`,
+   `calibrate`, `dsge_var`, `dynare`, `links`, `occbin_filter`), imported when first asked for;
+   `models._layer.layer("regimes", "as_regimes", ...)` takes the latest available registration. The core registers
+   `ModelLayer("pymetrix.models")` (not counted among its extensions in `plugin_table` or Help → Plugins); the plugin
+   will register `ModelLayer("pymetrix_macro")`. Twenty-one imports in `model`, `stochastic`, `perfect_foresight`,
+   `plans` and `decompose` go through it; `tests/test_model_layer.py` empties the registry. `eviews`'s two (item 6)
+   are left to that item.
 5. **Views registered by the group** (0.5 day). The 22 lazy imports in `views._attach_all` for model results move into
-   one `register_model_views()` in the group, called the way plugins call `register_view`.
+   one `register_model_views()` in the group, called the way plugins call `register_view`. *Done:* the views of the 22
+   DSGE result types (in `views._register_late` and `_register_model_dialogs`) are in
+   `models._views.register_model_views()`, which `pymetrix.views` calls once at import; the engine's own
+   (`ModelSystem`, `ModelCheck`, `ParameterSet`, `Decomposition`, `EViewsXmlModel`, `StateSpaceSystem`) and
+   `ScenarioSet` (item 6 keeps it in the core) stay. The set of registered views is unchanged.
 6. **What the extension serves stays in the core** (1 day). `Diagnostic`, `SourceCheck`, `Symbol` and `_place`
    (`line_and_column`) out of `models/source.py`, and the `Template` base class out of `models/templates.py`, into
    core modules, so `models.eviews` and `pymetrix.extension` no longer reach into moving modules. `ScenarioSet`,
