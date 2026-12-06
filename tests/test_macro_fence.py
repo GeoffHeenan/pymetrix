@@ -30,7 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MOVING_MODELS = ("linear", "perturbation", "third_order", "occbin", "occbin_filter", "regimes", "estimation", "kalman_score",
                  "particle", "bayes", "bayes_nuts", "dsge_var", "measurement", "moments", "calibrate", "growth", "links",
                  "policy", "control", "sensitivity", "dynare", "dynare_macros", "iris", "source", "writers", "templates",
-                 "_views")  # register_model_views(): the DSGE results' views (stage 1 item 5)
+                 "_views",  # register_model_views(): the DSGE results' views (stage 1 item 5)
+                 "_real_time")  # how real_time runs templates and fitted models (the plugin registers it)
 MOVING_OTHER = ("sweeps",  # sweep and SweepResult (ScenarioSet, scenarios and compare_solutions are in scenario_sets)
                 "ui.model_editor_qt",
                 # the DSGE dialog modules (commands.model_tools splits: what stays serves the engine)
