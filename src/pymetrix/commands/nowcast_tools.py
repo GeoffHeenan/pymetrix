@@ -625,6 +625,10 @@ class ImportVintages(Command):
         kept = session.opened.get(path) if session is not None else None
         if kept is not None:
             return kept
+        from ..models.source_files import refuse_outside_read
+
+        if path:
+            refuse_outside_read(Path(path))  # opening a project that is not trusted: the file is not read
         return Path(path).read_bytes() if path and Path(path).is_file() else None
 
     def checked(self, session: Session | None = None) -> tuple[Any, list[str], list[str], dict[str, Any]]:
@@ -728,6 +732,9 @@ class ImportVintages(Command):
         path = self.path.strip()
         blob = session.opened.get(path)  # a project's copy, when it was opened from one
         if blob is None:
+            from ..models.source_files import refuse_outside_read
+
+            refuse_outside_read(Path(path))  # opening a project that is not trusted: the file is not read
             blob = Path(path).read_bytes()
         archive = from_bytes(blob, path, **self._kw())
         session.opened[path] = blob  # projects keep a copy of the file read, as they keep a loaded dataset

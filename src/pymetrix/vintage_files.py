@@ -749,7 +749,10 @@ def read_vintage_file(path: str, series: str | None = None, period: str | None =
     Returns a ``VintageArchive``: a
     ``VintageTable`` per series, ``as_of(day)`` for the data as they stood that day. Every problem is named with its
     row; errors raise ``VintageFileError``, warnings are kept in ``warnings``."""
+    from .models.source_files import refuse_outside_read
+
     file = Path(str(path))
+    refuse_outside_read(file)  # opening a project that is not trusted: the file is not read
     if not file.is_file():
         raise VintageFileError(f"no file {str(path)!r}")
     return from_bytes(file.read_bytes(), str(path), series=series, period=period, released=released, value=value, sheet=sheet,

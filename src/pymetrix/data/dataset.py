@@ -426,8 +426,11 @@ class Dataset:
         from pathlib import Path
 
         from ..io import read
+        from ..models.source_files import refuse_outside_read
 
         remote = "://" in str(source)
+        # opening a project that is not trusted: neither the file nor the data service is read
+        refuse_outside_read(str(source).partition("://")[0] if remote else Path(str(source)))
         if vintage not in (None, "latest"):
             if not remote:
                 raise DataError(f"vintage= is for connectors (fred://, sdmx://...); {source} is a file")

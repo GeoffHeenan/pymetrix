@@ -160,7 +160,13 @@ class LoadData(Command):
     def _parquet(self) -> bool:
         from pathlib import Path
 
-        return self.path.lower().endswith(".parquet") or ("://" not in self.path and Path(self.path).is_dir())
+        from ..models.source_files import outside_reads_refused
+
+        if self.path.lower().endswith(".parquet") or "://" in self.path:
+            return self.path.lower().endswith(".parquet")
+        if outside_reads_refused():  # opening a project that is not trusted: told from the name (a folder has no suffix)
+            return not Path(self.path).suffix
+        return Path(self.path).is_dir()
 
     def _kw(self) -> dict[str, Any]:
         kw: dict[str, Any] = {k: v for k, v in (("time", self.time), ("entity", self.entity), ("freq", self.freq)) if v}
@@ -310,8 +316,11 @@ class OpenResult(Command):
 
         from ..saved import result_from_bytes
 
+        from ..models.source_files import refuse_outside_read
+
         blob = session.opened.get(self.path)  # a project's copy, when it was opened from one
         if blob is None:
+            refuse_outside_read(Path(self.path))  # opening a project that is not trusted: the file is not read
             blob = Path(self.path).read_bytes()
         result = result_from_bytes(blob, source=self.path, name=Path(self.path).stem)
         session.opened[self.path] = blob

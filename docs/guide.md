@@ -3711,7 +3711,8 @@ Dynare's macro processor runs first, as Dynare's preprocessor does:
 - `@{...}` substitutions
 - `@#if`, `@#ifdef`
 - `@#for` loops over arrays (`@#for c in ["us", "ea"]`, `@#for (a, b) in ...`)
-- `@#include` (next to the model file, so read the file by its path)
+- `@#include` (next to the model file, so read the file by its path; the file, and any `@#includepath` folder,
+  must be in the model file's folder or under it: an absolute path, or one going up with `..`, is refused)
 - `@#echo` and `@#error`
 
 A directive the reader does not know, an unclosed
@@ -5721,6 +5722,19 @@ code** restores the data and dialog steps, and keeps the code, marked *not run*.
 Trust is remembered by a fingerprint of the code (in `~/.pymetrix`, or
 `PYMETRIX_HOME`), so any change to the code asks again. In code:
 `project_code(path).steps` to read it, `load_project(path, trust=True)` to run it.
+
+Opening a project that is not trusted also reads nothing outside it. Its steps
+replay from the copies it keeps: the original data files are not looked at (so
+there is no notice that one has changed since), and a model's `@#include` is
+found only among the model files the project keeps. A step whose file or data
+service the project keeps no copy of (data kept as a reference, a load or an
+included file the project did not keep) is not run on opening: it is listed as
+**not computed**, with a note naming the file or service it reads, until you
+compute it (Calculate → Compute results not computed; `session.compute()` in
+code), which reads it. Projects you save yourself are trusted for this: they
+remember what they read, and open as before. A project opened untrusted stays
+untrusted when you save it again; open it with `load_project(path, trust=True)`
+to trust it.
 
 A project can also carry course material: in **Help → Course material…**
 choose a folder and **Include in project** (in code,

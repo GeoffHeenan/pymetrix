@@ -16,6 +16,11 @@ A step can instead be linked to its file (Release calendar from a table, Keep li
 then checks the file is there and has the SHA-256 recorded, and refuses to open otherwise (``LinkedFileChanged``)
 rather than read the project's copy; ``load_project(path, changed_data="read")`` reads it as it is now, and
 ``Session.refresh(name)`` reads it again in a session.
+
+A project that is not trusted (see ``pymetrix.commands.project``) is opened confined to itself
+(``confined_to_project``): its steps read only the copies it keeps, the files on disk are neither read nor compared, and
+a step that would read a file (or ask a data service) the project keeps no copy of raises ``ReadOutsideProject``, so
+it stays pending, not run, until the user runs it.
 """
 
 from __future__ import annotations
@@ -31,8 +36,9 @@ from typing import Any
 
 from ..errors import DataError
 
-__all__ = ["LinkedFileChanged", "ModelFileChanged", "SourceReads", "digest", "linked_files", "model_file_exists", "read_model_file",
-           "read_source_bytes", "read_source_file", "reading_changed_files", "reading_model_files", "source_file_exists"]
+__all__ = ["LinkedFileChanged", "ModelFileChanged", "ReadOutsideProject", "SourceReads", "confined_to_project", "digest",
+           "linked_files", "model_file_exists", "outside_reads_refused", "read_model_file", "read_source_bytes",
+           "read_source_file", "reading_changed_files", "reading_model_files", "refuse_outside_read", "source_file_exists"]
 
 
 class ModelFileChanged(UserWarning):
@@ -41,6 +47,11 @@ class ModelFileChanged(UserWarning):
 
 class LinkedFileChanged(DataError):
     """A file a step is linked to (rather than kept a copy of) is missing, or has changed since the project was saved."""
+
+
+class ReadOutsideProject(DataError):
+    """Opening a project that is not trusted: a step would read a file, or ask a data service, outside the project
+    (the project keeps no copy of it). The step is kept, not run, until the user runs it."""
 
 
 def digest(text: str) -> str:
@@ -62,6 +73,7 @@ class SourceReads:
 _READS: ContextVar[SourceReads | None] = ContextVar("pymetrix_model_file_reads", default=None)
 _LINKED: ContextVar[bool] = ContextVar("pymetrix_linked_source_files", default=False)
 _READ_CHANGED: ContextVar[bool] = ContextVar("pymetrix_read_changed_source_files", default=False)
+_CONFINED: ContextVar[bool] = ContextVar("pymetrix_confined_to_project", default=False)
 _BINARY = "pymetrix-base64:"  # a binary file (an Excel or Parquet table) kept as text: this prefix, then its bytes in base64
 
 
@@ -87,6 +99,34 @@ def reading_changed_files(read: bool = True) -> Iterator[None]:
 
 
 @contextmanager
+def confined_to_project(confined: bool = True) -> Iterator[None]:
+    """While a project that is not trusted is opened: nothing outside the project is read (see the module's notes)."""
+    token = _CONFINED.set(confined)
+    try:
+        yield
+    finally:
+        _CONFINED.reset(token)
+
+
+def outside_reads_refused() -> bool:
+    """Whether a project that is not trusted is being opened, so that nothing outside it may be read."""
+    return _CONFINED.get()
+
+
+def refuse_outside_read(what: str | Path) -> None:
+    """Raise ``ReadOutsideProject`` if a project that is not trusted is being opened: ``what`` (a file, by its name, or
+    a data service) is outside the project."""
+    if _CONFINED.get():
+        raise ReadOutsideProject(outside_reason(what))
+
+
+def outside_reason(what: str | Path) -> str:
+    """Why a step is not run while a project that is not trusted is opened: it reads ``what`` outside the project."""
+    name = (Path(what).name or str(what)) if isinstance(what, Path) else str(what)
+    return f"reads {name} outside the project, which is not trusted; run it to read it"
+
+
+@contextmanager
 def reading_model_files(pinned: Mapping[str, str] | None = None) -> Iterator[SourceReads]:
     """Record the model files read inside the block; with ``pinned`` (path -> text), read those paths from it, not
     from the disk."""
@@ -107,6 +147,8 @@ def model_file_exists(path: str | Path) -> bool:
     reads = _READS.get()
     if reads is not None and reads.pinned is not None and _key(path) in reads.pinned:
         return True
+    if _CONFINED.get():  # a project that is not trusted: only its own copies (the disk is not looked at)
+        return False
     return Path(path).is_file()
 
 
@@ -129,6 +171,11 @@ def _read(path: str | Path, reader: Any) -> str:
     reads = _READS.get()
     if reads is not None and reads.pinned is not None and key in reads.pinned:
         text = reads.pinned[key]
+        if _CONFINED.get():  # a project that is not trusted: its copy, not compared with the disk
+            if _LINKED.get():  # linked: the file itself, never the copy, so it is not read on opening
+                refuse_outside_read(Path(key))
+            reads.files.setdefault(key, text)
+            return text
         file = Path(path)
         now = None
         if file.is_file():
@@ -149,6 +196,7 @@ def _read(path: str | Path, reader: Any) -> str:
         elif differs:
             (reads.missing if not file.is_file() else reads.changed).append(key)
     else:
+        refuse_outside_read(Path(key))  # no copy in the project: not read while one that is not trusted is opened
         text = reader(Path(path))
     if reads is not None:
         reads.files.setdefault(key, text)

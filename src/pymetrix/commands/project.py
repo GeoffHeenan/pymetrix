@@ -55,6 +55,14 @@ only when the project is trusted (see ``pymetrix.trust``): projects you saved
 yourself, or ones you chose to trust after reading their code
 (``project_code(path)``; ``load_project(path, trust=True)``). Otherwise the data
 and dialog steps are restored, and the typed code is kept but not run.
+
+Nothing outside the project is read when it is opened unless it is trusted in the same way (its typed code trusted,
+opened with ``trust=True``, or saved by you: projects remember the files and data services they read when you save
+them). A project that is not trusted replays from the copies it keeps: the original data files are not looked at (so
+there is no notice that one has changed), a model file's ``@#include`` is found only among the copies, and a step whose
+file or data service the project keeps no copy of (data kept as a reference with ``embed=False``, a load the project
+did not keep) is not run on opening: it is kept pending (``CommandRecord.deferred``, with a ``note`` naming what it
+reads) until you run it (``session.compute()``, the app's Compute), which reads it.
 """
 
 from __future__ import annotations
@@ -245,6 +253,7 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
         session.dirty = False
         session.save_log = save_log
     _trust_own_code(session, records, path)
+    _trust_own_references(session, commands, manifest, path)
     if cache:
         from ..trust import remember
 
@@ -263,15 +272,58 @@ def _references(roots: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _check_references(path: Path, manifest: dict[str, Any], changed_data: str) -> None:
+def _outside_fingerprint(commands: list[Any], manifest: dict[str, Any]) -> str:
+    """A fingerprint of what a project reads outside itself: its steps (their files and data services), the files it
+    keeps as references, and the copies it keeps in their place."""
+    from ..trust import code_fingerprint
+
+    keep = ("references", "loads", "sources", "opened")
+    return code_fingerprint(["outside reads", json.dumps(json.loads(json.dumps(commands)), sort_keys=True),
+                             json.dumps(json.loads(json.dumps({k: manifest.get(k) for k in keep})), sort_keys=True)])
+
+
+def _reads_outside(commands: list[Any], manifest: dict[str, Any]) -> bool:
+    """Whether a project may have anything outside itself to read when opened: any step may (a load, a model file, a
+    file a step reads), or files it refers to."""
+    return bool(commands or manifest.get("references"))
+
+
+def _trust_own_references(session: Session, commands: list[Any], manifest: dict[str, Any], path: Path) -> None:
+    """A project saved by this user reads its files when opened again: remember what it reads outside itself. Not when
+    the session was opened from a project that was not trusted (its saves, autosaves too, stay untrusted)."""
+    from ..trust import remember
+
+    if not session._untrusted_open and _reads_outside(commands, manifest):
+        remember(_outside_fingerprint(commands, manifest), f"{path.name} (files it reads)")
+
+
+def _outside_allowed(path: Path, manifest: dict[str, Any], commands: list[Any], trust: bool | None) -> bool:
+    """Whether opening may read files and data services outside the project (the files its copies were read from, to
+    say whether they changed; files kept as references; model files not kept; data a load step kept no copy of): only
+    when trusted, as typed code is (``trust=True``, its typed code trusted, or saved by this user). ``trust=False``
+    (its typed code is not run) still reads them for a project this user saved."""
+    from ..trust import code_fingerprint, is_trusted, remember
+
+    if trust is True:
+        if _reads_outside(commands, manifest):
+            remember(_outside_fingerprint(commands, manifest), f"{path.name} (files it reads)")
+        return True
+    if is_trusted(_outside_fingerprint(commands, manifest)):
+        return True
+    steps = _code_steps(commands)
+    return trust is None and bool(steps) and is_trusted(code_fingerprint(steps))
+
+
+def _check_references(path: Path, manifest: dict[str, Any], changed_data: str, outside: bool = True) -> None:
     """Files a project refers to (rather than embeds) must be there, unchanged: otherwise opening would compute other
-    numbers without saying so. ``changed_data="read"`` reads them as they are now."""
+    numbers without saying so. ``changed_data="read"`` reads them as they are now. A project that is not trusted
+    (``outside=False``) does not look at them: the steps that read them are kept pending."""
     from ..errors import DataError
     from ..io.selection import fingerprint
 
     if changed_data not in ("refuse", "read"):
         raise SpecificationError(f"changed_data is 'refuse' or 'read', not {changed_data!r}")
-    for name, ref in manifest.get("references", {}).items():
+    for name, ref in (manifest.get("references", {}) if outside else {}).items():
         file = Path(ref["path"])
         if not file.exists():
             raise DataError(f"{path.name}: dataset {name} is kept as a reference to {file}, which does not exist; put the "
@@ -427,7 +479,8 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
             raise SpecificationError(f"{path.name} was saved by a newer version of pymetrix ({manifest.get('package_version', '?')}); "
                              f"upgrade pymetrix to open it")
         commands = json.loads(z.read("commands.json"))
-        _check_references(path, manifest, changed_data)
+        outside = _outside_allowed(path, manifest, commands, trust)  # read files and data services outside it?
+        _check_references(path, manifest, changed_data, outside)
         datasets = {name: read_parquet(io.BytesIO(z.read(f"data/{name}.parquet"))) for name in manifest.get("datasets", [])}
         loads = _read_loads(z, manifest, path, datasets)  # each load step's data as read (projects saved before: none)
         course_dirs = _unpack_courses(z, manifest.get("courses", []))
@@ -449,9 +502,10 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
     from ..plugins import load
 
     load("commands")
-    from ..models.source_files import reading_changed_files
+    from ..models.source_files import confined_to_project, reading_changed_files
 
-    with quiet_show(), reading_changed_files(changed_data == "read"):  # linked files that changed: refused, or read as now
+    # linked files that changed: refused, or read as now; not trusted: nothing outside the project is read
+    with quiet_show(), reading_changed_files(changed_data == "read"), confined_to_project(not outside):
         return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources, source_texts,
                        loads)
 
@@ -552,6 +606,9 @@ def _replay(path: Path, manifest: dict[str, Any], commands: list[Any], datasets:
     session.attachments = {k: dict(v) for k, v in (attachments or {}).items()}  # before the steps: observers may read them
     session.save_log = list(manifest.get("save_log", []))
     session._opening = True
+    from ..models.source_files import outside_reads_refused
+
+    session._untrusted_open = outside_reads_refused()  # opened confined to the project: its saves stay untrusted
     session._step_loads = dict(loads or {})  # load steps replay the data each read (CommandRecord.loaded)
     try:
         _replay_steps(session, path, manifest, commands, datasets, course_dirs, run_code, cache)
@@ -647,7 +704,12 @@ class SourceFileChanged(UserWarning):
 
 def _source_changed(data: Any) -> str:
     """A notice when the file ``data`` was read from (its ``meta.vintage``) has changed since: a cheap check of its
-    modification time first, then its SHA-256 when one was recorded; "" when unchanged, gone, or not a file."""
+    modification time first, then its SHA-256 when one was recorded; "" when unchanged, gone, or not a file, and when
+    the project being opened is not trusted (the file is not looked at)."""
+    from ..models.source_files import outside_reads_refused
+
+    if outside_reads_refused():
+        return ""
     vintage = dict(getattr(getattr(data, "meta", None), "vintage", None) or {})
     if vintage.get("policy") != "file" or vintage.get("embed") is False or not vintage.get("source"):
         return ""
@@ -670,7 +732,12 @@ def _source_changed(data: Any) -> str:
 
 def _kept_file_changed(session: Session, command: Any) -> str:
     """A notice when the file a replayed step read from the project's copy (Import vintages, Open result:
-    ``Session.opened``) differs on disk from that copy; "" when it is the same, gone, or not such a step."""
+    ``Session.opened``) differs on disk from that copy; "" when it is the same, gone, or not such a step, and when the
+    project being opened is not trusted (the file is not looked at)."""
+    from ..models.source_files import outside_reads_refused
+
+    if outside_reads_refused():
+        return ""
     file = str(getattr(command, "path", "") or "").strip()
     kept = session.opened.get(file) if file else None
     if kept is None:
@@ -683,6 +750,30 @@ def _kept_file_changed(session: Session, command: Any) -> str:
         return ""
     return (f"Using the saved copy: the source file has changed since import ({source.name}); import it again to use "
             "the new data")
+
+
+def _outside_source(command: Any) -> str:
+    """What a load step reads: its data service, or its file's name."""
+    provider = str(getattr(command, "provider", "") or "").strip()
+    if provider:
+        return provider
+    source = str(getattr(command, "path", "") or (getattr(command, "arguments", None) or {}).get("source", "") or "")
+    if "://" in source:
+        return source.partition("://")[0]
+    return Path(source).name or "a file"
+
+
+def _keep_unread(session: Session, stub: CommandRecord, what: str, deferred: set[str], reason: bool = False) -> bool:
+    """Opening a project that is not trusted: keep a step that would read ``what`` outside the project pending (not
+    run; ``session.compute()`` runs it, reading it), and say why. False, doing nothing, when the project is trusted.
+    ``reason``: ``what`` is already the reason (``ReadOutsideProject``)."""
+    from ..models.source_files import outside_reads_refused, outside_reason
+
+    if not outside_reads_refused():
+        return False
+    session.history.append(_deferred(session, stub, note=f"not run on opening: {what if reason else outside_reason(what)}"))
+    deferred |= set(stub.outputs)
+    return True
 
 
 def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], commands: list[Any], datasets: dict[str, Any],
@@ -757,6 +848,8 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
                                              call=command if type(command).__name__ == "Call" else None, loaded=read,
                                              cautions=(changed,) if changed else ()))
         return
+    if read_into and _keep_unread(session, stub, _outside_source(command), deferred):  # no copy: not read when untrusted
+        return
     if not run_code and isinstance(command, RunCode) and command.replayable:
         session.history.append(CommandRecord(command, command.to_code(), ok=False, error=_NOT_RUN, skipped=True))
         return
@@ -773,7 +866,13 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
             session.history[-1] = replace(session.history[-1], cautions=(*session.history[-1].cautions, changed))
     except Exception as exc:
         from ..errors import PluginUnavailable
+        from ..models.source_files import ReadOutsideProject
 
+        if isinstance(exc, ReadOutsideProject):  # not trusted: it reads outside the project, which keeps no copy
+            if session.history and session.history[-1].command is command:
+                session.history.pop()
+            _keep_unread(session, stub, str(exc), deferred, reason=True)
+            return
         if isinstance(exc, (PluginUnavailable, ImportError)):  # a method or library it needs is missing or disabled
             if session.history and session.history[-1].command is command:
                 session.history.pop()

@@ -118,7 +118,10 @@ def save_result(obj: Any, path: str | Path, name: str = "", call: Any = None) ->
 
 def load_result(path: str | Path) -> SavedResult:
     """Read a result saved by ``save_result``."""
+    from .models.source_files import refuse_outside_read
+
     path = Path(path)
+    refuse_outside_read(path)  # opening a project that is not trusted: the file is not read
     return result_from_bytes(path.read_bytes(), source=str(path), name=path.stem)
 
 
