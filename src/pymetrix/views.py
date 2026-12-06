@@ -415,10 +415,10 @@ def _span_inputs_text(inputs: Any) -> str | None:
     for name, entry in inputs.items():
         entry = entry if isinstance(entry, Mapping) else {}
         periods = entry.get("periods")
-        lag = entry.get("lag") or 0
+        lag, lead = entry.get("lag") or 0, entry.get("lead") or 0
         read = f"{periods[0]} to {periods[1]}" if periods else "no values"
         history = entry.get("error_history_from")
-        parts.append(f"{name} {read}{f', lag {lag}' if lag else ''}"
+        parts.append(f"{name} {read}{f', lag {lag}' if lag else ''}{f', lead {lead}' if lead else ''}"
                      f"{f', residual history from {history}' if history else ''} (fingerprint {entry.get('fingerprint')})")
     return "; ".join(parts)
 

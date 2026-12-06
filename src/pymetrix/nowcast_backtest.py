@@ -873,7 +873,8 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
 
     what = type(spec.spec).__name__ if spec.refits else getattr(spec.function, "__name__", type(spec.function).__name__)
     prov = Provenance(
-        data_vintages={n: d.variables[n].vintage for d in (low, high) for n in d.names if n in d.variables},
+        # a series read from its vintages (tables) was used as published by each day, not as the dataset holds it now
+        data_vintages={n: None if n in tables else d.variables[n].vintage for d in (low, high) for n in d.names if n in d.variables},
         spec={"what": what, "target": variable, "quarters": [str(first), str(last)], "days": [int(days[0]), int(days[1])], "step": int(step),
               "reestimate": _reestimate_text(spec, reestimate), "benchmark": bench_label or "none",
               "publication lags": dict(lags) if lags else "each series' release_lag",

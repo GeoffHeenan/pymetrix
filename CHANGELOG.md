@@ -26,6 +26,12 @@
   "forecast inputs: the forecast-span values of cost changed (2000Q1 to 2026Q4, reaching back to 2000Q1, the fit's
   first period, for the error model's residual history)". A revision before the fit's first period, which the
   forecast does not read, is still "unchanged". The provenance table adds "residual history from 2000Q1".
+- **A round comparison names a changed input read at a lead.** The forecast inputs' window reached back for a lag
+  but stopped at the forecast's last period, so `gdp ~ cost[+1]` forecast for 2026Q1 to 2026Q4, which reads cost in
+  2027Q1 for 2026Q4, did not cover that value: with only the 2027Q1 cost revised by 0.5, the 2026Q4 forecast moved by
+  half the coefficient while the comparison said "Nothing recorded changed between the rounds but the paths". The
+  window now reaches as far past the forecast as the largest lead (recorded as `lead`, only when there is one), and
+  the comparison says "... changed (2026Q1 to 2027Q1, reaching 1 period past the forecast for its lead)".
 - **A round comparison compares every judgement entry on a period, in order.** The comparison kept one adjustment per
   variable and period, the last: with two entries on 2026Q1 GDP (+0.1 each) and only the first one's reason revised,
   the final paths were identical and `changes` read "unchanged". The entries of each variable and period are now
@@ -167,6 +173,11 @@
   origin's; a backtest records them (`provenance.spec["vintages used"]`). A "scored against" column says each
   backtest's outturn (first release, a later release, or the latest data), so two scorings of the same nowcasts can
   be told apart.
+- **A real-time backtest no longer claims its dataset's latest vintage.** A series given its vintages
+  (`vintages=`) kept, in the backtest's provenance, the vintage of the dataset it was loaded as, and the appendix then
+  showed that alone: with `y` loaded as the 2025-06-30 vintage, a backtest over 2023 that used y's 2023-01-01 and
+  2023-08-15 vintages said "y: 2025-06-30". Such a series now records no single vintage, and the appendix gives its
+  vintages used beside the other series' own ("c: 2025-05-31; y: 2 vintages, 2023-01-01 to 2023-08-15; ...").
 
 ### Estimation
 
@@ -238,6 +249,11 @@
   `plot_contributions()`; `Classification` and `WeightSet` gain provenance. The example's classification and weights
   are example datasets too (`cpi_classification_example`, `cpi_weights_example`). A price index made from quotes
   marked confidential is confidential itself.
+- **pymetrix-official-stats refuses periods given as dates.** A `period` column of dates (2025-03-01, as a CSV read
+  with `parse_dates` gives) was read as periods of a second: with `link_month=12` the price reference period fell
+  silently on the quotes' first period (2025-03-01) instead of 2025-12, `price_reference="2025-12"` was "not among the
+  periods", and the summary and views found no 12-month change. `price_index` now refuses dates, in the quotes or as
+  the elementary indices' index, and asks for periods (`.dt.to_period("M")`).
 - **pymetrix-official-stats, a new first-party plugin (0.1.0a1, not yet on PyPI): compiling a consumer price
   index.** Phase 1a of docs/design/official-statistics.md, as a Python API (dialogs, views and a release template come
   later). A `Classification` (a tree of codes with labels and levels, read from a table), a `WeightSet` (weights by
@@ -341,6 +357,9 @@
   own order; their texts are made when asked for, not with the window.
 - **A result window's graphs are drawn when their view is first picked**, not all of them before the window opens;
   a window that opens on its graph draws it at once.
+- **Copy selected cells names a sorted row by its own number.** In a table without row labels (numbered 1, 2, 3),
+  sorting the view kept each row's number on screen, but Copy selected cells named a row by its place: the first row
+  of `x` = 1, 3, 2 sorted largest first showed as row 2 and was copied as row 1. It is now copied as shown.
 
 ### Documentation
 

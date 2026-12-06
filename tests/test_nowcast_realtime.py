@@ -293,6 +293,32 @@ def test_a_reports_appendix_says_a_real_time_backtests_vintages_and_its_scoring(
     assert "first release" in scored[0] and scored[0] != scored[1]
 
 
+def test_a_real_time_backtest_does_not_claim_its_datasets_latest_vintage(data):
+    """A series read from its vintages was used as each day had it, not as the dataset holds it now: with ``y`` loaded
+    as the 2025-06-30 vintage, the backtest's provenance recorded that vintage for y and the appendix said "y:
+    2025-06-30", a release after every day of a backtest over 2023, hiding the two vintages the nowcasts used."""
+    from dataclasses import replace
+
+    from pymetrix import Report
+    from pymetrix.metadata import Vintage
+
+    q, m = data
+    variables = dict(q.variables)
+    variables["y"] = replace(variables["y"], vintage=Vintage(pd.Timestamp("2025-06-30").date()))
+    variables["c"] = replace(variables["c"], vintage=Vintage(pd.Timestamp("2025-05-31").date()))  # not from vintages: kept
+    q = Dataset(q.frame, q.axes, variables, q.flags, q.meta)
+    early = q.frame["y"].copy()
+    early[early.index > pd.Period("2022Q4")] = np.nan
+    table = VintageTable("y", pd.DataFrame({"2023-01-01": early * 0.99, "2023-08-15": q.frame["y"] * 1.0}))
+    bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q2", "2023Q3"), days=(-40, 0), step=20,
+                          benchmark=None, vintages={"y": table})
+    assert bt.provenance.data_vintages["y"] is None and str(bt.provenance.data_vintages["c"].released) == "2025-05-31"
+    rep = Report("Briefing")
+    rep.add(bt)
+    said = rep._appendix().to_frame()["data vintages (release dates)"].tolist()[0]
+    assert "2025-06-30" not in said and said.startswith("c: 2025-05-31; y: 2 vintages, 2023-01-01 to 2023-08-15")
+
+
 def _zero(low, high):
     """A model that nowcasts 0 for the quarters after the last known: its error is the outturn itself."""
     last = low.frame["gy"].last_valid_index()

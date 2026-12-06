@@ -659,12 +659,14 @@ def _span_text(entry: Mapping[str, Any]) -> str:
     history")."""
     periods = entry.get("periods")
     lag = entry.get("lag") or 0  # rounds recorded before lags were: the forecast periods alone
+    lead = entry.get("lead") or 0  # recorded only for a series read at a lead
     back = f", reaching back {lag} period{'s' if lag != 1 else ''} before the forecast for its lag" if lag else ""
     history = entry.get("error_history_from")
     if history:  # an equation with ARMA errors or a GARCH variance: its residuals since the fit's first period
         before = f" and {lag} period{'s' if lag != 1 else ''} before it for its lag" if lag else ""
         back = f", reaching back to {history}, the fit's first period, for the error model's residual history{before}"
-    return (f"{periods[0]} to {periods[1]}" if periods else "no values") + back
+    ahead = f", reaching {lead} period{'s' if lead != 1 else ''} past the forecast for its lead" if lead else ""
+    return (f"{periods[0]} to {periods[1]}" if periods else "no values") + back + ahead
 
 
 def _input_changes(a: ForecastRound, b: ForecastRound) -> list[tuple[str, str, str, str]]:

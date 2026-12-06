@@ -2664,9 +2664,21 @@ def _selected_text(grid: Any, sep: str = "\t") -> str:
     header = [""] + [grid.horizontalHeaderItem(c).text() if grid.horizontalHeaderItem(c) else "" for c in cols]
     lines = [sep.join(header)]
     for r in rows:
-        name = grid.verticalHeaderItem(r).text() if grid.verticalHeaderItem(r) else str(r + 1)
-        lines.append(sep.join([name] + [_copy_text(grid.item(r, c)) if (r, c) in chosen else "" for c in cols]))
+        lines.append(sep.join([_row_heading(grid, r)] + [_copy_text(grid.item(r, c)) if (r, c) in chosen else "" for c in cols]))
     return "\n".join(lines)
+
+
+def _row_heading(grid: Any, row: int) -> str:
+    """A row's heading as shown: its label, or, in a table numbered 1, 2, 3, its number (each row's own once the view
+    is sorted, not its place on screen)."""
+    item = grid.verticalHeaderItem(row)
+    if item is not None:
+        return item.text()
+    from PySide6.QtCore import Qt as QtNS
+
+    model = grid.model() if callable(getattr(grid, "model", None)) else None
+    shown = model.headerData(row, QtNS.Orientation.Vertical, QtNS.ItemDataRole.DisplayRole) if model is not None else None
+    return str(shown) if shown is not None else str(row + 1)
 
 
 def _copy_text(item: Any) -> str:

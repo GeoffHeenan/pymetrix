@@ -186,6 +186,19 @@ def test_sorting_the_view_keeps_each_rows_heading_and_the_table(app):
     assert [grid.verticalHeaderItem(r).text() for r in range(4)] == ["a", "b", "c", "d"] and grid.sorted_by is None
 
 
+def test_a_numbered_table_sorted_copies_each_rows_own_number(app):
+    """A table without row labels is numbered 1, 2, 3; sorted, each row keeps its number, and Copy selected cells gives
+    that number, as shown, not the row's place on screen."""
+    from pymetrix.ui.qt import _selected_text, object_view
+
+    grid = object_view(Table(["x", "y"], [[1.0, 10.0], [3.0, 30.0], [2.0, 20.0]]), name="u").grids["Table"]
+    grid.sort_by(0, False)
+    shown = [grid.model().headerData(r, Qt.Orientation.Vertical) for r in range(3)]
+    assert shown == ["2", "3", "1"]
+    grid.setRangeSelected(QtWidgets.QTableWidgetSelectionRange(0, 0, 0, 1), True)
+    assert _selected_text(grid) == "\tx\ty\n2\t3.0\t30.0"
+
+
 def test_the_data_view_shows_and_exports_every_row_of_the_dataset(app, tmp_path, monkeypatch):
     from pymetrix.ui.qt import _copy_text, object_view
 
