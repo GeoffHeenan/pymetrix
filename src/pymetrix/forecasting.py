@@ -542,8 +542,8 @@ class ForecastStore:
         if changed:
             notes = [f"What changed: {', '.join(changed)} (see changes())."]
         elif unknown:
-            notes = [f"Nothing else recorded changed between the rounds but the paths; cannot tell whether the {', '.join(unknown)} "
-                     "changed, as a round does not record them (saved by pymetrix 0.1.0a25 or before, or made without a fit)."]
+            notes = [(f"Nothing else recorded changed between the rounds but the paths; cannot tell whether the {', '.join(unknown)} "
+                      "changed, as a round does not record them (saved by pymetrix 0.1.0a25 or before, or made without a fit).")]
         else:
             notes = ["Nothing recorded changed between the rounds but the paths."]
         notes += [_change_note(*r) for r in rows if r[0] not in ("unchanged", "cannot tell")][:12]
