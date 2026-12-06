@@ -18,7 +18,7 @@ This roadmap is founder-led until the project has active maintainers beyond the 
 >   balances) and pymetrix-r (R scripts translated). An independent QA review found estimators that gave wrong
 >   numbers; they are fixed.
 > - **0.1.0a25** is mainly about correctness: calendar periods instead of rows in about thirty tools, weights handled
->   throughout, numerical reliability, real-time data, and Help → Report a problem for alpha reviewers.
+>   throughout, numerical reliability, real-time data, and **Help → Report a problem (alpha reviewers)…** for reviewers.
 >
 > The [changelog](../CHANGELOG.md) has the detail. Decisions already taken are recorded in
 > [GOVERNANCE.md](../GOVERNANCE.md#decided); this page marks them below.

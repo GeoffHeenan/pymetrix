@@ -25,7 +25,7 @@ scripts. It covers much of what EViews and MATLAB/IRIS are used for, and it is o
 - real-time data: results record the day their data were known, your own vintage archive, and the Philadelphia Fed's
   real-time files without a FRED key
 - forecast lineage, a comparison of two forecast rounds, and safer data reading and project replay
-- for alpha reviewers: Help → Report a problem
+- for alpha reviewers: **Help → Report a problem (alpha reviewers)…** makes a report file to email to the maintainers
 
 The [changelog](CHANGELOG.md) has every detail.
 
