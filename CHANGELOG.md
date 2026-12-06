@@ -4,6 +4,21 @@
 
 ### Changed results
 
+- **A round comparison names a changed forecast input.** A forecast's record fingerprinted only the target's data up
+  to the cutoff, so two rounds from the same fitted `gdp ~ cost` and the same GDP history, with the cost assumption
+  raised by 0.5 in 2026Q1, differed by +0.796475 in 2026Q1 GDP while `ForecastStore.compare` said "Nothing recorded
+  changed between the rounds but the paths." A forecast now records, under `inputs` and apart from the data up to the
+  cutoff, each other series the model read over the forecast periods (its periods with values and a fingerprint of
+  its values), and the comparison says "forecast inputs: the forecast-span values of cost changed (2026Q1 to
+  2026Q4)". Rounds that do not record their forecast inputs (saved by 0.1.0a25 or before, or made without a fit)
+  still load; their comparison gives a "cannot tell" row for the forecast inputs, not "unchanged". The provenance
+  table shows the inputs as "forecast inputs".
+- **A round comparison compares every judgement entry on a period, in order.** The comparison kept one adjustment per
+  variable and period, the last: with two entries on 2026Q1 GDP (+0.1 each) and only the first one's reason revised,
+  the final paths were identical and `changes` read "unchanged". The entries of each variable and period are now
+  aligned in the order made and each is reported added, removed or changed field by field, a reason alone included
+  ("gdp 2026Q1 entry 1 reason: Original port estimate → Revised port estimate"). A period with one entry on each side
+  is named as before ("ly 2023Q1 value").
 - **A calculated series is dated across an omitted period as across a blank one.** `as_of` (and so nowcasts, their
   backtests and the ragged edge) found the period a lag or lead names by counting rows: with a month left out of the
   index, a series fixed by `with_series(s="x[-2]")` in the month after the gap took the release day of the row two

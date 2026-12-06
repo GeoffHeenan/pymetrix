@@ -81,3 +81,100 @@ def test_rounds_saved_before_lineage_say_not_recorded(store, tmp_path):
     rows = _rows(s.changes("Q1", "Q2"))
     assert rows[("data", "data to")] == ("2022Q4", "2023Q1")
     assert ("model", "estimated on") not in rows  # not recorded on either side: nothing to compare
+
+
+# QA review, December 2026, R1: the same fitted equation and GDP history, with the cost assumption raised by 0.5 in the
+# first forecast quarter, moved the GDP path but the comparison said "Nothing recorded changed between the rounds but
+# the paths": the forecast's record fingerprinted the data only up to the cutoff, not the inputs it read over the
+# forecast span. R2: two judgement entries on one quarter, only the first one's reason revised, read "unchanged".
+
+_HIST = ("2005Q1", "2025Q4")
+_AHEAD = ("2026Q1", "2026Q4")
+
+
+@pytest.fixture(scope="module")
+def cost_rounds(tmp_path_factory):
+    import numpy as np
+    import pandas as pd
+
+    from pymetrix import Equation
+
+    history, ahead = pd.period_range(*_HIST, freq="Q"), pd.period_range(*_AHEAD, freq="Q")
+    rng = np.random.default_rng(771)
+    x = rng.standard_normal(len(history) + len(ahead))
+    y = np.r_[0.4 + 1.6 * x[:len(history)] + rng.normal(scale=0.1, size=len(history)), [np.nan] * len(ahead)]
+    frame = pd.DataFrame({"gdp": y, "cost": x}, index=history.append(ahead))
+    shocked = frame.copy()
+    shocked.loc[ahead[0], "cost"] += 0.5
+    baseline, alternate = Dataset.from_frame(frame), Dataset.from_frame(shocked)
+    fit = Equation("gdp ~ cost").fit(baseline)
+    s = ForecastStore(tmp_path_factory.mktemp("cost_rounds"))
+    rounds = {}
+    for name, data in (("cost baseline", baseline), ("cost revised", alternate), ("cost again", baseline)):
+        rounds[name] = ForecastRound.from_forecast(name, fit.forecast(data, _AHEAD), data=data, as_name="gdp", made="2026-01-30")
+        s.save(rounds[name])
+    return s, rounds, fit.params.as_dict()["cost"]
+
+
+def test_a_changed_forecast_input_is_named(cost_rounds):
+    s, rounds, slope = cost_rounds
+    revision = s.revisions("cost baseline", "cost revised")["gdp revision"].to_numpy()
+    assert revision == pytest.approx([0.5 * slope, 0, 0, 0], abs=1e-10)
+    assert rounds["cost revised"].provenance.method["forecast"]["inputs"]["cost"]["periods"] == list(_AHEAD)
+    rows = _rows(s.changes("cost baseline", "cost revised"))
+    before, after = rows[("forecast inputs", "forecast-span values of cost")]
+    assert before.startswith("2026Q1 to 2026Q4") and after.startswith("2026Q1 to 2026Q4") and before != after
+    assert ("data", "data used (fingerprint)") not in rows  # the history up to the cutoff is the same
+    notes = s.compare("cost baseline", "cost revised").notes
+    assert notes[0] == "What changed: forecast inputs (see changes())."
+    assert "forecast inputs: the forecast-span values of cost changed (2026Q1 to 2026Q4)" in notes
+
+
+def test_the_same_forecast_inputs_are_unchanged(cost_rounds):
+    s, _, _ = cost_rounds
+    assert s.changes("cost baseline", "cost again").rows == [["unchanged", "", "", ""]]
+    assert s.compare("cost baseline", "cost again").notes[0] == "Nothing recorded changed between the rounds but the paths."
+
+
+def test_rounds_saved_before_forecast_inputs_were_recorded_cannot_tell(cost_rounds, tmp_path):
+    _, rounds, _ = cost_rounds
+    s = ForecastStore(tmp_path)
+    for name in ("cost baseline", "cost revised"):
+        prov = rounds[name].provenance
+        forecast = {k: v for k, v in prov.method["forecast"].items() if k != "inputs"}  # as pymetrix 0.1.0a25 saved it
+        s.save(replace(rounds[name], provenance=replace(prov, method={**prov.method, "forecast": forecast})))
+    rows = s.changes("cost baseline", "cost revised").rows
+    assert rows == [["cannot tell", "forecast inputs", "not recorded", "not recorded"]]
+    note = s.compare("cost baseline", "cost revised").notes[0]
+    assert "Nothing recorded changed" not in note and "cannot tell" in note
+    s.save(replace(rounds["cost revised"], name="cost revised now"))  # one side recorded, the other not
+    assert _rows(s.changes("cost baseline", "cost revised now"))[("cannot tell", "forecast inputs")][0] == "not recorded"
+
+
+@pytest.fixture(scope="module")
+def reviews(cost_rounds):
+    s, rounds, _ = cost_rounds
+    base, cell = rounds["cost baseline"], {"2026Q1": 0.1}
+    one = base.adjust("gdp", cell, "Original port estimate").adjust("gdp", cell, "Common second action")
+    two = base.adjust("gdp", cell, "Revised port estimate").adjust("gdp", cell, "Common second action")
+    three = two.adjust("gdp", cell, "A third look")
+    out = ForecastStore(s.folder / "reviews")
+    for name, r in (("review one", one), ("review two", two), ("review three", three)):
+        out.save(replace(r, name=name))
+    return out
+
+
+def test_a_reason_changed_on_one_of_two_entries_for_a_quarter(reviews):
+    assert reviews.load("review one").paths.equals(reviews.load("review two").paths)
+    rows = _rows(reviews.changes("review one", "review two"))
+    assert rows == {("judgement", "gdp 2026Q1 entry 1 reason"): ("Original port estimate", "Revised port estimate")}
+    assert reviews.compare("review one", "review two").notes[0] == "What changed: judgement (see changes())."
+
+
+def test_an_entry_added_and_removed_for_a_quarter(reviews):
+    rows = _rows(reviews.changes("review two", "review three"))
+    assert list(rows) == [("judgement", "gdp 2026Q1 entry 3 added")]
+    assert "A third look" in rows[("judgement", "gdp 2026Q1 entry 3 added")][1]
+    rows = _rows(reviews.changes("review three", "review one"))
+    assert rows[("judgement", "gdp 2026Q1 entry 1 reason")] == ("Revised port estimate", "Original port estimate")
+    assert "A third look" in rows[("judgement", "gdp 2026Q1 entry 3 removed")][0]

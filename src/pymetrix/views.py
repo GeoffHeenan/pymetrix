@@ -394,7 +394,8 @@ def provenance_table(prov: Any) -> Table:
         rows = {"fit sample": f"{sample[0]} to {sample[1]}" if sample else None, **{k: v for k, v in rows.items() if k != "sample"},
                 "forecast by": forecast.get("by"), "forecast periods": f"{periods[0]} to {periods[1]}" if periods else None,
                 "forecast data to": forecast.get("data_end"), "forecast data asked for": _vintage_text(given.get("vintage_request")),
-                "forecast data fingerprint": given.get("fingerprint")}
+                "forecast data fingerprint": given.get("fingerprint"),
+                "forecast inputs": _span_inputs_text(forecast.get("inputs"))}
     from ._capture import NO_DATA
 
     if getattr(prov, "sample_source", "") == NO_DATA:  # made from given numbers or a model alone: what they were
@@ -402,6 +403,19 @@ def provenance_table(prov: Any) -> Table:
                 **{f"input {k}": v for k, v in (prov.spec.items() if isinstance(prov.spec, Mapping) else ())}}
     blank = [k for k, v in rows.items() if v is None or (isinstance(v, float) and v != v)]  # unknown: left out
     return _pairs({k: _readable(k, v) for k, v in rows.items() if k not in blank}, "Provenance")
+
+
+def _span_inputs_text(inputs: Any) -> str | None:
+    """The series a forecast read over its periods, in words ("cost 2026Q1 to 2026Q4 (fingerprint 1a2b...)"); None
+    when not recorded or none."""
+    if not isinstance(inputs, Mapping) or not inputs:
+        return None
+    parts = []
+    for name, entry in inputs.items():
+        entry = entry if isinstance(entry, Mapping) else {}
+        periods = entry.get("periods")
+        parts.append(f"{name} {f'{periods[0]} to {periods[1]}' if periods else 'no values'} (fingerprint {entry.get('fingerprint')})")
+    return "; ".join(parts)
 
 
 def _weights_text(record: Any) -> str | None:

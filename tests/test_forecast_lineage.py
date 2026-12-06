@@ -114,3 +114,17 @@ def test_a_univariate_models_forecast_without_data(data, make):
     assert isinstance(fc, Forecast) and fc.fit_sample == fit.provenance.sample
     assert fc.record["periods"] == ["2020Q1", "2020Q4"] and fc.record["data_end"] == "2019Q4"
     assert "data" not in fc.record  # no data was given to the forecast
+    assert fc.record["inputs"] == {}  # and the model reads no other series
+
+
+def test_the_inputs_read_over_the_forecast_periods_are_recorded_apart(data, var):
+    """An equation's exogenous series over the forecast periods (QA review, December 2026, R1), apart from the data
+    up to the cutoff; a VAR's variables are all forecast, so it reads none."""
+    eq = Equation("ly ~ ly[-1] + lc").fit(data, span=("2000Q1", "2018Q4"))
+    fc = eq.forecast(data, ("2019Q1", "2019Q4"))
+    assert list(fc.record["inputs"]) == ["lc"]
+    assert fc.record["inputs"]["lc"]["periods"] == ["2019Q1", "2019Q4"] and fc.record["inputs"]["lc"]["fingerprint"]
+    assert fc.record["data"]["fingerprint"] != fc.record["inputs"]["lc"]["fingerprint"]
+    rows = {str(r[0]): str(r[1]) for r in ForecastRound.from_forecast("r", fc, data=data, as_name="ly").provenance.table().rows}
+    assert rows["forecast inputs"].startswith("lc 2019Q1 to 2019Q4 (fingerprint ")
+    assert var.forecast(data, AHEAD).record["inputs"] == {}
