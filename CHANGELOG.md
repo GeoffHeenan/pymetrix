@@ -156,6 +156,11 @@
   origin's; a backtest records them (`provenance.spec["vintages used"]`). A "scored against" column says each
   backtest's outturn (first release, a later release, or the latest data), so two scorings of the same nowcasts can
   be told apart.
+- **A real-time backtest no longer claims its dataset's latest vintage.** A series given its vintages
+  (`vintages=`) kept, in the backtest's provenance, the vintage of the dataset it was loaded as, and the appendix then
+  showed that alone: with `y` loaded as the 2025-06-30 vintage, a backtest over 2023 that used y's 2023-01-01 and
+  2023-08-15 vintages said "y: 2025-06-30". Such a series now records no single vintage, and the appendix gives its
+  vintages used beside the other series' own ("c: 2025-05-31; y: 2 vintages, 2023-01-01 to 2023-08-15; ...").
 
 ### Estimation
 
