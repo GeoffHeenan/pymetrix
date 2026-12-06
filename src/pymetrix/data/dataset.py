@@ -221,7 +221,12 @@ def to_periods(values: pd.Series | pd.Index, freq: str | None, *, dayfirst: bool
         return idx if freq is None else idx.asfreq(freq)
     if freq is None:
         raise DataError("freq= is required to convert the time column to periods")
-    if pd.api.types.is_datetime64_any_dtype(values.dtype):
+    if dates:  # converted at once rather than written out and read back one by one: the same periods (an Arrow date
+        # column counts as datetime64 to older pandas, which holds it in nanoseconds: dates before 1677 overflowed)
+        fast = _dates_to_periods(raw, freq)
+        if fast is not None:
+            return fast
+    elif pd.api.types.is_datetime64_any_dtype(values.dtype):
         return pd.DatetimeIndex(values).to_period(freq)
     if date_format:
         parsed = pd.to_datetime(raw, format=date_format, errors="coerce")
@@ -230,10 +235,6 @@ def to_periods(values: pd.Series | pd.Index, freq: str | None, *, dayfirst: bool
             pos = int(np.flatnonzero(bad)[0])
             raise TimeKeyError(column, pos, raw.iloc[pos], f" written as {date_format}")
         return pd.DatetimeIndex(parsed).to_period(freq)
-    if dates:  # converted at once rather than written out and read back one by one: the same periods
-        fast = _dates_to_periods(raw, freq)
-        if fast is not None:
-            return fast
     rule, how = date_order(raw, dayfirst, column)
     if how:  # day/month/year or month/day/year: read by the rule given or settled by the dates
         parsed = pd.to_datetime(raw, dayfirst=rule, format="mixed", errors="coerce")

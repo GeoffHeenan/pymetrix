@@ -117,6 +117,8 @@ class FitScrollArea(QtWidgets.QScrollArea):
         if content is None:
             return super().sizeHint()
         hint = content.sizeHint().expandedTo(content.minimumSizeHint()).expandedTo(content.minimumSize())
+        if content.hasHeightForWidth():  # wrapped text: the height it needs at that width, which can be more (another font)
+            hint.setHeight(max(hint.height(), content.heightForWidth(hint.width())))
         frame = 2 * self.frameWidth()
         size = QtCore.QSize(hint.width() + frame, hint.height() + frame)
         limit = self._limit()

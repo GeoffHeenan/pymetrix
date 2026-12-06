@@ -90,8 +90,12 @@ def test_workers_give_the_values_run_here(growth, monkeypatch):
 
 
 def test_a_small_backtest_runs_here_and_says_so(growth, monkeypatch):
+    import sys
+
     children = _counting_spawns(monkeypatch)
-    small = _backtest(growth, 2)  # under two seconds in all: starting processes would cost more than it saves
+    # starting processes would cost more than sharing saves (set so: the timing itself varies with the machine)
+    monkeypatch.setattr(sys.modules["pymetrix.nowcast_backtest"], "_PROCESS_START", 1e6)
+    small = _backtest(growth, 2)
     assert small.provenance.method["workers"] == "run serially: too small to gain from workers"
     assert "Workers: run serially: too small to gain from workers" in small.summary().notes
     assert all(c.poll() is not None for c in children)  # the processes started meanwhile were stopped
