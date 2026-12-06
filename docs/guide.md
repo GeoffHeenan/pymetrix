@@ -6055,6 +6055,9 @@ names that stay put as pymetrix changes:
       `seasonal_components` and `seasonal_apply`: the methods `Dataset.seasonal_adjust` uses, plugins' included
     - `is_confidential` and `withhold_row_labels`, beside `Dataset.mark_confidential()`: a result made from
       confidential data records how many rows were used and dropped and why, never which
+- (API 1.15) `open_archive(path)`: a zip archive (a project, say) opened as pymetrix opens its own, refused with a
+  `SpecificationError` before anything in it is read if it holds too many files, unpacks to too much, is packed far
+  more tightly than real data, or names a path outside itself (absolute, or through `..`)
 
 Its other imports come from the stable modules,
 `pymetrix.extension.STABLE`: `pymetrix` itself, `errors`, `data`, `output`, `figures`, `estimation`, `statespace`,

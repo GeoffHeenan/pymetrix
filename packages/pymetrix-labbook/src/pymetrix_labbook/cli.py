@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import zipfile
 
 __all__ = ["main"]
 
@@ -21,7 +20,16 @@ def main(argv: list[str] | None = None) -> int:
     audit = sub.add_parser("audit", help="serve read-only audit tools over MCP (stdio), for an auditor's assistant")
     audit.add_argument("project")
     args = parser.parse_args(argv)
+    from pymetrix.errors import SpecificationError
 
+    try:
+        return _run(args)
+    except SpecificationError as exc:  # a project file refused (damaged, hostile, not a project): say why, no traceback
+        print(f"{args.project}: {exc}", file=sys.stderr)
+        return 1
+
+
+def _run(args: argparse.Namespace) -> int:
     if args.action == "audit":
         from .audit import build_audit_server
 
@@ -35,11 +43,12 @@ def main(argv: list[str] | None = None) -> int:
         print(result)
         return 0 if result.ok else 1
 
+    from ._archive import open_project
     from .chain import Chain
     from .recorder import FILE, KEY
     from .verify import describe_actor
 
-    with zipfile.ZipFile(args.project) as z:
+    with open_project(args.project) as z:
         try:
             blob = z.read(f"attachments/{KEY}/{FILE}")
         except KeyError:

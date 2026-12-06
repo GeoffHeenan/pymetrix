@@ -1,4 +1,4 @@
-"""The extension API (1.14): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
+"""The extension API (1.15): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
 
 A plugin registers its calls, dialogs, results' views, help, report templates, example datasets, workspace, menu and
 panels through this module alone, so pymetrix can change its internals without breaking plugins:
@@ -105,6 +105,14 @@ rows were used and dropped and why, never which (``dropped_rows`` counts by reas
 the rows' labels withheld from warnings and messages, and the fingerprint kept; ``Provenance.from_inputs(...,
 inputs=[data])`` marks a result made from such data. ``is_confidential(obj)`` tells a dataset or result so marked, and
 ``withhold_row_labels(texts, data)`` withholds the data's unit labels from the plugin's own messages.
+
+1.15 adds ``open_archive(path, label="")``: a zip archive (a project, say) opened as pymetrix opens its own, checked
+before anything in it is read, so a damaged or hostile file cannot fill the memory or name a file outside itself: too
+many files, a file or the whole too large unpacked, a file packed far more tightly than real data, or a path that is
+absolute or goes through ``..``, are refused with a ``SpecificationError``, as is a file that is not a zip archive.
+
+    with open_archive(path) as z:
+        manifest = json.loads(z.read("manifest.json"))
 """
 
 from __future__ import annotations
@@ -202,6 +210,8 @@ _PUBLIC = {
     "seasonal_methods": ("pymetrix.seasonal", "methods"),  # the names of the methods there are
     "is_confidential": ("pymetrix._capture", "is_confidential"),  # a dataset marked confidential, or a result (provenance) made from one
     "withhold_row_labels": ("pymetrix._capture", "withhold_labels"),  # (texts, data): texts with the data's unit labels as "[withheld]"
+    # 1.15: archives opened with pymetrix's own checks (pymetrix._archive)
+    "open_archive": ("pymetrix._archive", "open_archive"),  # a zipfile.ZipFile, refused (SpecificationError) if too many files, too large unpacked or naming paths outside itself
 }
 
 __all__ = ["STABLE", "AppInterface", "AppPanel", "ExampleDataset", "MenuLayout", "ReportNote", "Workspace", *_PUBLIC]

@@ -973,7 +973,7 @@ Passed to a call (`Equation(...).fit(data, method=GMM(...))`) or chosen in a dia
 | `ParticleFilter` | class | `ParticleFilter(loglike, loglike_path, filtered, quantiles, ess, resampled, particles, order, proposal='bootstrap', observables=(), seed=None, provenance=None, smoothed=None, smoothed_quantiles=None, smoothed_shocks=None, smooth_paths=0)` | pymetrix | A particle filter's result: see the module docstring. |
 | `PlannedError` | class | `PlannedError()` | pymetrix | A feature that is planned but not built yet. |
 | `plugin_table` | function | `plugin_table()` | pymetrix | Installed plugins, their status and what they provide, as a ``Table``. |
-| `PluginInfo` | class | `PluginInfo(name, version, api='1.14', requires=<factory>, license='', maintainer='', description='', install='')` | pymetrix | Who provides a set of extensions, what they need, and under which licence. |
+| `PluginInfo` | class | `PluginInfo(name, version, api='1.15', requires=<factory>, license='', maintainer='', description='', install='')` | pymetrix | Who provides a set of extensions, what they need, and under which licence. |
 | `PointEstimate` | class | `PointEstimate(names, values, cov=None, aliases=None)` | PyMetrix; uses `scipy.stats.norm.ppf` | PointEstimate(names: 'tuple[str, ...]', values: 'np.ndarray', cov: 'np.ndarray \| None' = None, aliases: 'Mapping[str, str] \| None' = None) |
 | `Poisson` | class | `Poisson()` | pymetrix | Poisson() |
 | `PolicyRules` | class | `PolicyRules(prescriptions, actual, inputs, rules, rate, inflation, slack, real_time='', provenance=None)` | pymetrix | The policy rate simple rules prescribe, period by period: ``prescriptions`` (a column per rule, labelled), ``actual`` (the policy rate), ``inputs`` (inflation, the objective, the neutral rate, the gap and, for the adjusted rule, the make-up term Z), ``rules… |
@@ -1238,7 +1238,7 @@ Every function or class of statsmodels, SciPy, linearmodels, arch and scikit-lea
 |---|---|
 | `xgboost.XGBRegressor` | XGBoost (estimation methods) |
 
-## 6. Extension API 1.14 (`pymetrix.extension`)
+## 6. Extension API 1.15 (`pymetrix.extension`)
 
 What a plugin imports from pymetrix besides the stable modules (`pymetrix.extension.STABLE`), under names that stay put as pymetrix changes (docs/design/plugins.md). *Defined in* is where each name lives now; a plugin never imports it from there.
 
@@ -1284,11 +1284,12 @@ What a plugin imports from pymetrix besides the stable modules (`pymetrix.extens
 | `MenuLayout` | class | `MenuLayout(top, entries=(), label='')` | `pymetrix.extension.MenuLayout` | The order of a plugin's own top menu: command class names, None for a separator, and (title, [entries]) for a submenu, as ``pymetrix.commands.menus.MENU_LAYOUT``. A plugin's dialogs in the core menus go at their end. |
 | `migration` | function | `migration(command_id, from_version)` | `pymetrix.commands.registry.migration` | Register a function that turns a step's fields saved at ``from_version`` into those of ``from_version + 1``: |
 | `numerical_hessian` | function | `numerical_hessian(f, x)` | `pymetrix.estimation.numdiff.hessian` | Central-difference Hessian of a scalar function. |
+| `open_archive` | function | `open_archive(file, label='')` | `pymetrix._archive.open_archive` | ``zipfile.ZipFile(file)``, checked before anything in it is read (``check_archive``: the number of files, their unpacked sizes, how tightly they are packed and that no path leads outside it); a file that is not a zip archive is refused too, each with a ``Sp… |
 | `parquet_fingerprint` | function | `parquet_fingerprint(path)` | `pymetrix.io.selection.fingerprint` | A fingerprint of a Parquet file's (or folder's) contents from each file's name, size and footer, which records the schema and every row group's position, size and statistics: a file rewritten with other data gets another one. Only the footers are read, so i… |
 | `ParquetScan` | class | `ParquetScan(path, bytes, rows, row_groups, files, columns=(), axes=(), partitioning=(), notes=())` | `pymetrix.io.selection.ParquetScan` | What ``scan`` found: a Parquet file's (or folder's) size, rows, row groups and columns, from metadata only. |
 | `parse_eviews_expression` | function | `parse_eviews_expression(text, base, vectors, comparison=False)` | `pymetrix.models.eviews._parse` | One EViews expression as a tree of nodes whose offsets are ``base`` plus the text's own; ``vectors`` are the coefficient vectors (``{"c"}`` at least); ``comparison`` lets the whole be a comparison. ``_Refused`` where it does not read. |
 | `plugin_context` | function | `plugin_context(info)` | `pymetrix.plugins.plugin_context` | Registrations inside the block belong to ``info`` (not those of pymetrix's own modules first imported in it). |
-| `PluginInfo` | class | `PluginInfo(name, version, api='1.14', requires=<factory>, license='', maintainer='', description='', install='')` | `pymetrix.plugins.PluginInfo` | Who provides a set of extensions, what they need, and under which licence. |
+| `PluginInfo` | class | `PluginInfo(name, version, api='1.15', requires=<factory>, license='', maintainer='', description='', install='')` | `pymetrix.plugins.PluginInfo` | Who provides a set of extensions, what they need, and under which licence. |
 | `point_estimate` | function | `point_estimate(names, values, cov=None, aliases=None)` | `pymetrix.estimation.params.point` |  |
 | `random_number_generator` | function | `random_number_generator(seed=None, name=None)` | `pymetrix._random.generator` | A NumPy ``Generator`` from ``seed`` (an integer, a sequence of them, a ``SeedSequence`` or None), with the bit generator chosen by ``set_random_generator`` (or ``name``). A Generator is returned as it is. With the default ``"pcg64"`` this is exactly ``np.ra… |
 | `read_selected` | function | `read_selected(path, columns=None, where=None, span=None, **kw)` | `pymetrix.io.selection.read_part` | ``read_selected``, with the read recorded as ``Dataset.read`` records a load: what was read in ``meta.extra["loads"]`` (the columns, condition and span, and the rows, row groups and files read), and the file in ``meta.vintage`` as ``{"policy": "file", "sour… |

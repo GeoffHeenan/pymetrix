@@ -35,7 +35,7 @@ from typing import Any
 from .errors import NotFoundError, PluginUnavailable
 from ._version import __version__
 
-API = "1.14"  # 1.1 (additive): the app's workspaces, menus and panels; results' stage and next steps; 1.2: report templates, example datasets;
+API = "1.15"  # 1.1 (additive): the app's workspaces, menus and panels; results' stage and next steps; 1.2: report templates, example datasets;
 # 1.3: session observers (pymetrix.commands.events) and project attachments; 1.4: migration, call_migration and
 # renamed_arguments, for renaming a call's arguments or a dialog's fields; 1.5: who acted (SessionEvent.actor, Actor); 1.6: report notes
 # (ReportNote: a line per reported result, under the plugin's heading); 1.7 (additive): AppInterface.open_demo(name), a panel
@@ -56,6 +56,7 @@ API = "1.14"  # 1.1 (additive): the app's workspaces, menus and panels; results'
 # (balancing to row, column and linear totals); seasonally_adjust, seasonal_method(s), seasonal_components and
 # seasonal_apply (seasonal adjustment as a call); is_confidential and withhold_row_labels, with
 # Dataset.mark_confidential and Provenance.confidential (confidential data counted, not named, in provenance).
+# 1.15 (additive): open_archive, a zip archive opened with pymetrix's own checks (sizes, number of files, paths).
 # A plugin that needs a newer minor version than this pymetrix's says so in PluginInfo.api, and is
 # shown as unavailable (with the upgrade to make) and not loaded, when its module imports
 SUPPORTED_APIS = ("1",)  # the current major version and, once there is one, the previous

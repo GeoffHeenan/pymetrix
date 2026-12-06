@@ -22,11 +22,11 @@ from __future__ import annotations
 
 import json
 import warnings
-import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ._archive import open_project
 from .chain import Chain
 from .recorder import FILE, KEY, fingerprint, saved_history_fingerprint
 
@@ -186,7 +186,7 @@ def verify(path: str | Path, replay: bool = True, trust: bool | None = None) -> 
     None runs typed code only if it is trusted."""
     path = Path(path)
     result = Verification(str(path))
-    with zipfile.ZipFile(path) as z:
+    with open_project(path) as z:
         manifest = json.loads(z.read("manifest.json"))
         names = manifest.get("attachments", {}).get(KEY, [])
         blob = z.read(f"attachments/{KEY}/{FILE}") if FILE in names else None

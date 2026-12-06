@@ -56,7 +56,7 @@ Steps that write files outside the project (Export report, Save figure, Save rou
 to another; the desktop asks where to write for a project you did not save.
 
 Every archive is checked before anything in it is read: limits on its number of files and on their unpacked
-sizes (``pymetrix._archive``).
+sizes, and no file named by a path outside it (``pymetrix._archive``).
 
 Steps typed in the Code or Immediate windows are Python, so they run on opening
 only when the project is trusted (see ``pymetrix.trust``): projects you saved

@@ -106,8 +106,9 @@
 - **The code approved is the code run.** `load_project(path, trust=True, approved=project_code(path).fingerprint)`
   refuses a project whose code changed after it was read; the app's Open does this.
 - **Project archives are checked before they are read.** A project (or a saved result in it) with more than 20,000
-  files, a file over 2 GiB unpacked, more than 4 GiB in all, or a file packed far more tightly than real data, is
-  refused with a message. Course material is unpacked through a staging folder of its own.
+  files, a file over 2 GiB unpacked, more than 4 GiB in all, a file packed far more tightly than real data, or a file
+  named by a path outside the archive (absolute, on a drive, or through `..`), is refused with a message. Course
+  material is unpacked through a staging folder of its own.
 - **Opening a project that is not trusted reads nothing outside it.** A project's steps replayed from its own copies,
   but opening still looked at the files those copies came from (their size, date and SHA-256, to say whether they had
   changed), checked files kept as references, read a model's `@#include` files from disk when the project kept no copy
@@ -252,6 +253,16 @@
   such numbers. The Provenance tab says "rows counted, not named", and `pymetrix.disclosure` marks the object
   confidential and sends neither its rows nor the code of a step that used it, even in full context. In the extension:
   `is_confidential` and `withhold_row_labels`. Nothing changes for data not marked.
+- **Extension API 1.15 (additive): `open_archive`.** A plugin opens a zip archive (a project, say) as pymetrix opens
+  its own, checked before anything in it is read: more than 20,000 files, a file over 2 GiB or more than 4 GiB in all
+  unpacked, a file packed far more tightly than real data, a member named by a path outside the archive (absolute, on
+  a drive, or through `..`), or a file that is not a zip archive, is refused with a `SpecificationError`.
+- **pymetrix-labbook checks a project file before reading its lab book.** `verify`, `pymetrix-labbook show` and
+  `audit` opened the `.pymx` with `zipfile` directly, so a damaged or hostile file (a member claiming to unpack to
+  gigabytes, 20,001 members, a member packed far more tightly than real data, or a `../` path) was read as
+  it came. They now open it through `open_archive` where pymetrix has it, and with the same checks of the plugin's
+  own on pymetrix 0.1.0a25, and refuse such a file with a message (the command line prints it and exits with 1,
+  without a traceback).
 
 ### Speed
 
