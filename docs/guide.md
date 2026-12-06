@@ -5753,8 +5753,13 @@ included file the project did not keep) is not run on opening: it is listed as
 compute it (Calculate → Compute results not computed; `session.compute()` in
 code), which reads it. Projects you save yourself are trusted for this: they
 remember what they read, and open as before. A project opened untrusted stays
-untrusted when you save it again; open it with `load_project(path, trust=True)`
-to trust it.
+untrusted when you save it again. To trust it, choose **File → Trust this
+project…**: it lists the steps waiting and what each reads (and any typed code),
+then opens the project again, trusted, reading them. In code,
+`info = project_code(path)` says whether it is confined (`info.confined`) and
+`load_project(path, trust=True, approved=info.fingerprint,
+approved_reads=info.reads_fingerprint)` trusts it, refusing a project that
+changed after you looked; `outside_reads(session)` lists the steps waiting.
 
 A project can also carry course material: in **Help → Course material…**
 choose a folder and **Include in project** (in code,

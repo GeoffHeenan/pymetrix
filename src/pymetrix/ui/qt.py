@@ -2572,6 +2572,54 @@ def trust_dialog(parent: Any, name: str, info: Any) -> Any:
     return dialog
 
 
+def trust_project_dialog(parent: Any, name: str, info: Any, reads: list[tuple[int, str]]) -> Any:
+    """Ask before trusting a project that was opened confined to itself (File → Trust this project…): list what it
+    reads outside itself (the steps left waiting, ``outside_reads``) and the typed code it would run, then reopen it
+    trusted. ``dialog.choice`` is True (trust and reopen) or None (cancel)."""
+    Qt = _qt()
+    dialog = Qt.QDialog(parent)
+    dialog.setWindowTitle(f"Trust {name}")
+    dialog.choice = None
+    layout = Qt.QVBoxLayout(dialog)
+    metrics.set_margins(layout, "dialog_margin")
+    parts = [f"Trusting <b>{name}</b> opens it again, and then:"]
+    if reads:
+        parts.append(f"&bull; it reads the files and data services its steps name outside the project "
+                     f"({len(reads)} step{'s' * (len(reads) != 1)} below are waiting for that);")
+    else:
+        parts.append("&bull; it reads the files and data services its steps name outside the project, and says when "
+                     "a file it was read from has changed;")
+    if info.steps:
+        parts.append(f"&bull; it runs its {len(info.steps)} step{'s' * (len(info.steps) != 1)} of typed Python code, "
+                     "which can do anything a program on this computer can: read it below.")
+    parts.append("Trust only a project from someone you trust. Its exports still wait until you run them, and results "
+                 "saved in it by someone else are computed again. Unsaved changes are lost.")
+    text = Qt.QLabel("<br>".join(parts))
+    text.setWordWrap(True)
+    layout.addWidget(text)
+    listing = Qt.QPlainTextEdit()
+    listing.setReadOnly(True)
+    lines = [f"# step {i}: reads {what}" for i, what in reads]
+    lines += [f"# typed code, step {i}\n{step}" for i, step in enumerate(info.steps, 1)]
+    listing.setPlainText("\n\n".join(lines) or "(nothing is waiting: it refers to files outside itself)")
+    listing.setMinimumSize(560, 200)
+    layout.addWidget(listing, 1)
+    buttons = Qt.QDialogButtonBox()
+    trust = buttons.addButton("Trust and reopen", Qt.QDialogButtonBox.ButtonRole.AcceptRole)
+    cancel = buttons.addButton(Qt.QDialogButtonBox.StandardButton.Cancel)
+    cancel.setDefault(True)
+
+    def choose(value: Any) -> None:
+        dialog.choice = value
+        dialog.accept() if value is not None else dialog.reject()
+
+    trust.clicked.connect(lambda: choose(True))
+    cancel.clicked.connect(lambda: choose(None))
+    layout.addWidget(buttons)
+    dialog.listing, dialog.buttons = listing, {"trust": trust, "cancel": cancel}
+    return dialog
+
+
 def ask_trust(parent: Any, name: str, info: Any) -> bool | None:
     dialog = trust_dialog(parent, name, info)
     dialog.exec()
@@ -4717,12 +4765,55 @@ def main_window(session: Session) -> Any:
                     # the code shown is the code run: a file changed since it was read is refused
                     switch(load_project(path, trust=trust, approved=info.fingerprint))
                 remember(path)
+                say_confined()
                 if current().missing_plugins:  # its steps are kept, not run: say which plugins they need
                     from .plugins_qt import missing_plugins_note
 
                     Qt.QMessageBox.information(window, "Plugins needed", missing_plugins_note(current().missing_plugins))
             except Exception as exc:
                 Qt.QMessageBox.critical(window, *titled("Could not open the project", str(exc)))
+
+    def say_confined() -> None:
+        """After opening: say when steps wait because the project is not trusted, and how to trust it."""
+        from ..commands.project import outside_reads
+
+        waiting = outside_reads(current()) if current()._untrusted_open else []
+        if waiting:
+            window.statusBar().showMessage(
+                f"{len(waiting)} step{'s' * (len(waiting) != 1)} wait{'s' * (len(waiting) == 1)}: they read outside this "
+                "project, which is not trusted. File → Trust this project… reads them (or Compute runs each).", 15000)
+
+    def can_trust() -> bool:
+        """Whether File → Trust this project… has something to do: the project was opened confined, or with its
+        typed code not run."""
+        s = current()
+        return bool(s.path) and (s._untrusted_open or any(r.skipped and "typed code is not trusted" in (r.error or "")
+                                                          for r in s.history))
+
+    def trust_project() -> None:
+        """File → Trust this project…: list what trusting reads and runs, then open the project again, trusted."""
+        from ..commands.project import outside_reads, project_code
+
+        s = current()
+        if not can_trust():
+            window.statusBar().showMessage("This project is trusted already: it reads what it needs when opened", 6000)
+            return
+        path = str(s.path)
+        try:
+            info = project_code(path)
+            dialog = trust_project_dialog(window, Path(path).name, info, outside_reads(s))
+            dialog.exec()
+            if not dialog.choice or not confirm_discard():
+                return
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                # what was listed is what is trusted: a file changed since is refused
+                switch(load_project(path, trust=True, approved=info.fingerprint, approved_reads=info.reads_fingerprint))
+            window.statusBar().showMessage(f"{Path(path).name} is trusted: opened again, reading what it needs", 8000)
+        except Exception as exc:
+            Qt.QMessageBox.critical(window, *titled("Could not trust the project", str(exc)))
+
+    window.trust_project, window.can_trust = trust_project, can_trust
 
     def save(as_new: bool) -> bool:
         s = current()
@@ -4877,6 +4968,7 @@ def main_window(session: Session) -> Any:
                                  ("Open project…", open_project, QKeySequence.StandardKey.Open),
                                  ("Open demo project…", open_demo, None),
                                  ("Reload demo project", reload_demo, None),
+                                 ("Trust this project…", trust_project, None),
                                  ("Save project", lambda: save_focused(as_new=False), QKeySequence.StandardKey.Save),
                                  ("Save project as…", lambda: save_focused(as_new=True), QKeySequence.StandardKey.SaveAs),
                                  ("Save result…", save_result_file, None),
@@ -4891,6 +4983,9 @@ def main_window(session: Session) -> Any:
         action.triggered.connect(lambda _=False, h=handler: h())
         if keys is not None:
             action.setShortcut(QKeySequence(keys))
+        if label == "Trust this project…":  # only for a project opened confined, or with its code not run
+            window.trust_action = action
+            file_menu.aboutToShow.connect(lambda a=action: a.setEnabled(can_trust()))
         if label == "Open project…":  # the projects opened or saved here, newest first
             recent_menu = owned_menu(file_menu, "Open recent")
 
