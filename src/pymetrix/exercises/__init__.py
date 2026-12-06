@@ -708,7 +708,7 @@ def model_command(pack: Pack, name: str) -> Any:
     under its session name (``Pack.model_name``: ``[models.<stem>] name``, else the stem), filled in with its file:
     Model → Import Dynare file…, Import IRIS file…, or the Model editor with the file's text. The app opens it for the
     user to run."""
-    from ..commands.builtin import ImportDynare, ImportIris
+    from ..commands.model_dsge import ImportDynare, ImportIris
     from ..commands.model_source import DefineModel
 
     stem = pack._model_stem(name)

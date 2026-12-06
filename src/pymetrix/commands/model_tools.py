@@ -1,5 +1,5 @@
-"""Dialogs for models: Model > Shock decomposition, Model > Export model, Model > Import > FRB/US XML file and
-EViews state-space object, Model > Add factors and Model > Policy > Optimal control."""
+"""Dialogs for models: Model > Shock decomposition, Model > Import > FRB/US XML file and EViews state-space object and
+Model > Add factors. (Export model and Optimal control are in ``commands.model_dsge``.)"""
 
 from __future__ import annotations
 
@@ -86,45 +86,6 @@ class ShockDecomposition(Command):
         args = ([repr(self.start)] if self.start != "first" else []) + ([f"occbin={self.occbin!r}"] if self.occbin is not None else [])
         return f"{self.name} = {self.source}.decompose({', '.join(args)})"
 
-
-@command(menu="Model/Export model...")
-@dataclass(frozen=True)
-class ExportModel(Command):
-    """Write a model in another syntax: pymetrix's, Dynare's (.mod), IRIS's (.model) or EViews's (a program, or the
-    model's text). The result has the text, notes on what did not carry across (priors IRIS keeps elsewhere, regimes
-    Dynare has no place for, names EViews would read differently) and a check: the text is read back in and solved,
-    and its responses to each shock and its steady state compared with the original's.
-
-    The text is generated from the model, not from any text it was read from: it means the same, but comments,
-    layout, loops and model-local variables are not reproduced. Copy it from the Text tab, or open it in
-    Model > Model editor to change it. The editor's Write as button does the same from the text being edited.
-    """
-
-    topics: ClassVar[tuple[str, ...]] = ("forward-looking-models",)
-
-    source: Annotated[str, Widget("object", source="Template,DynareModel,Model", help="a template, a Dynare model or a Model")]
-    syntax: Annotated[Literal["pymetrix", "dynare", "iris", "eviews"], Widget("choice", help="the language to write it in")] = "dynare"
-    form: Annotated[Literal["program", "text"], Widget("choice", show_if=("syntax", ("eviews",)),
-                                                       help="program: a .prg (model m, m.append lines and the values); "
-                                                            "text: the model's text alone, its values in a comment")] = "program"
-    name: str = "translation"
-    origin: Annotated[str, Widget("text", advanced=True, help="where the model came from, said in the first comment line")] = ""
-
-    def validate(self, session: Session) -> list[str]:
-        return [] if self.source in session.objects else [f"no model named {self.source!r}"]
-
-    def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
-
-        return make_call("pymetrix:export_model", output=self.name, recorded_by=self.command_id, obj=Ref(self.source),
-                         syntax=self.syntax, origin=self.origin.strip(), form=self.form if self.syntax == "eviews" else "program")
-
-    def run(self, session: Session) -> Any:
-        return self.to_call().run(session)
-
-    def to_code(self) -> str:
-        return self.to_call().to_code()
 
 
 @command(menu="Model/Import FRB/US XML file...")
@@ -256,90 +217,9 @@ class AddFactors(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Model/Optimal control...", id="pymetrix:optimal_control")
-@dataclass(frozen=True)
-class OptimalControlCommand(Command):
-    """The paths of some exogenous instruments that minimise a discounted quadratic loss over a span, with a
-    backward-looking model solved as the constraint: the optimal-control simulation of the Federal Reserve's
-    ocpolicy.prg on FRB/US, where the instrument is an add factor on the policy rule (rfftay_aerr).
+def __getattr__(name: str) -> Any:  # Export model and Optimal control moved to commands.model_dsge: the old path still works
+    if name in ("ExportModel", "OptimalControlCommand"):
+        from . import model_dsge
 
-    The loss is the sum, over the span's periods t (counted from 0) and the variables v named, of
-    discount^t * weight_v * (v(t) - desired_v)^2; desired values are zero unless given. The instruments move in each
-    period of the control span (the whole span by default), and the policymaker commits to the whole path at the
-    start. Penalise the instrument's changes (e.g. delrff=1) or the path may be implausibly aggressive. The model is
-    solved period by period (Newton or Gauss-Seidel); a model with leads (model-consistent expectations) is not
-    controlled here. Add factors (Model > Add factors) make the baseline track the data first. The result shows the
-    loss with and without the moves, the moves, and the paths of the loss's variables.
-    """
-
-    topics: ClassVar[tuple[str, ...]] = ("model-solution",)
-
-    equations: Annotated[str, Widget("object", source=MODEL_PARTS, multiple=True,
-                                     help="the model: fitted equations and identities, or a model read (FRB/US XML)")]
-    start: Annotated[str, Widget("period", help="the first period of the loss and of the solution")]
-    end: Annotated[str, Widget("period", help="the last period of the loss and of the solution")]
-    instruments: Annotated[str, Widget("text", help="exogenous series moved optimally, e.g. rfftay_aerr")]
-    loss: Annotated[str, Widget("text", help="weights of the loss, e.g. ugap=1, pic4=1, delrff=1 (penalise the instrument's moves too)")]
-    data: Annotated[str, Widget("object", source="Dataset")] = "data"
-    desired: Annotated[str, Widget("text", help="desired values, e.g. pic4=2; the others zero")] = ""
-    discount: Annotated[float, Widget("number", advanced=True, min=0.0001, max=1.0, step=0.01, help="discount factor of the loss; 1 = none")] = 1.0
-    name: str = "control"
-    control_start: Annotated[str, Widget("period", advanced=True, group="Control",
-                                         help="the first period the instruments move; empty = the span's")] = ""
-    control_end: Annotated[str, Widget("period", advanced=True, group="Control",
-                                       help="the last period the instruments move; empty = the span's")] = ""
-    adjust: Annotated[str, Widget("object", source="dict", advanced=True, empty="empty: none",
-                                  help="add factors (Model > Add factors) added to the equations, so the baseline tracks the data")] = ""
-    solver: Annotated[Literal["Newton", "GaussSeidel"], Widget("choice", advanced=True,
-                                                              help="how the model is solved each period")] = "Newton"
-    params: Annotated[str, Widget("text", advanced=True, help="values for the parameters of equations not estimated, e.g. b=0.99")] = ""
-    tol: Annotated[float, Widget("number", min=1e-12, max=0.1, advanced=True,
-                                 help="stop when the gradient falls below this share of its size at the start")] = 1e-6
-    max_iter: Annotated[int, Widget("number", min=1, max=1000, advanced=True, help="Gauss-Newton iterations at most")] = 20
-
-    def _weights(self, text: str) -> dict[str, float]:
-        from .builtin import _calibration
-
-        return _calibration(text)
-
-    def validate(self, session: Session) -> list[str]:
-        if not _names(self.equations):
-            return ["choose the model's equations"]
-        problems = _missing(session, *_names(self.equations), self.data, self.adjust)
-        if problems:
-            return problems
-        if not _names(self.instruments):
-            return ["name at least one instrument: an exogenous series to move"]
-        try:
-            weights, desired = self._weights(self.loss), self._weights(self.desired)
-        except ValueError as exc:
-            return [str(exc)]
-        if not weights:
-            return ["give the loss weights, e.g. ugap=1, pic4=1"]
-        extra = [v for v in desired if v not in weights]
-        return [f"desired values for {', '.join(extra)}, which are not in the loss"] if extra else []
-
-    def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Fields, Ref
-        from ..models import Scenario
-        from ..models.solvers import GaussSeidel
-
-        control = (self.control_start or self.start, self.control_end or self.end) if self.control_start or self.control_end else None
-        extra: dict[str, Any] = {}
-        if self.adjust:
-            extra["scenario"] = Fields(Scenario, {"adjust": Ref(self.adjust)})
-        if self.solver == "GaussSeidel":
-            extra["solver"] = GaussSeidel()
-        return make_call("pymetrix:optimal_control", output=self.name, recorded_by=self.command_id,
-                         model=_model(self.equations, self.params), data=Ref(self.data), span=(self.start, self.end),
-                         instruments=_names(self.instruments), loss=self._weights(self.loss),
-                         desired=self._weights(self.desired) or None, control=control, discount=self.discount,
-                         tol=self.tol, max_iter=self.max_iter,
-                         **extra)
-
-    def run(self, session: Session) -> Any:
-        return self.to_call().run(session)
-
-    def to_code(self) -> str:
-        return self.to_call().to_code()
+        return getattr(model_dsge, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

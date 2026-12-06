@@ -1,4 +1,4 @@
-from .builtin import AddToDataset, ConditionalForecast, Correlogram, DefineEquation, DeriveSeries, Filter, FitEquation, FitRolling, FitVAR, FitVECM, Forecast, Hausman, Johansen, VECMLagOrder, ImpulseResponse, VARLagOrder, EquationLagSearch, FitFAVAR, VarianceDecomposition, HistoricalDecomposition, LoadData, LoadExample, OpenResult, RunTest, SelectOrder, SolveModel, CheckModel, LoadTemplate, StateSpaceForm, KalmanFilter, EstimateModel, Calibrate
+from .builtin import AddToDataset, ConditionalForecast, Correlogram, DefineEquation, DeriveSeries, Filter, FitEquation, FitRolling, FitVAR, FitVECM, Forecast, Hausman, Johansen, VECMLagOrder, ImpulseResponse, VARLagOrder, EquationLagSearch, FitFAVAR, VarianceDecomposition, HistoricalDecomposition, LoadData, LoadExample, OpenResult, RunTest, SelectOrder, SolveModel, CheckModel
 from .code import RunCode
 from .. import calls as _calls  # noqa: F401 - registers Call, the command that replays API calls
 from .selection import DeriveEach, FitEach, SelectSeries, TestEach
@@ -38,7 +38,8 @@ from .samples import CheckData, NewSample, SetSample
 from .sweeps import CompareScenarios, ParameterSweep
 from .occbin import OccasionallyBinding, OccBinFilterCommand
 from .model_source import DefineModel
-from .model_tools import AddFactors, ExportModel, ImportEViewsStateSpace, ImportFRBUS, OptimalControlCommand, ShockDecomposition  # model dialogs (Model menu)
+from .model_tools import AddFactors, ImportEViewsStateSpace, ImportFRBUS, ShockDecomposition  # model dialogs (Model menu)
+from .model_dsge import Calibrate, EstimateModel, ExportModel, KalmanFilter, LoadTemplate, OptimalControlCommand, StateSpaceForm  # the DSGE dialogs
 from .matrices import DefineMatrix, EnterMatrix, MatrixFrom
 from .perturbation import SolveSecondOrder
 from .sensitivity import MapStability  # noqa: F401 - Model > Analysis > Stability mapping
