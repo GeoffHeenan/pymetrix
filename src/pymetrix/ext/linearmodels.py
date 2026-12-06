@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 import numpy as np
 import pandas as pd
 
+from .._calendar import missing_periods
 from ..errors import SpecificationError
 from .._version import __version__
 from ..adapters import require
@@ -70,15 +71,32 @@ def _check(eq: Equation, method: str) -> None:
         raise SpecificationError(f"{method} needs a Gaussian equation without ARMA or GARCH terms")
 
 
+def _refuse_row_lags(index: pd.Index, panel: bool, what: str, instead: str) -> None:
+    """linearmodels counts lags and differences in the periods it is given, not on the calendar: refuse ``what`` when a
+    period inside the sample is missing (an omitted period would be taken as adjacent to the ones either side): from the
+    dates of ``index`` (its time level for a panel, where a period is missing when no unit has it); none for undated
+    rows."""
+    times = index.get_level_values(-1) if isinstance(index, pd.MultiIndex) and (panel or index.nlevels == 1) else index
+    missing = [] if times.hasnans else [str(p) for p in missing_periods(times)]
+    if missing:
+        shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
+        scope = " for every unit" if panel else ""
+        raise SpecificationError(f"{what} counts lags in observed periods, and the sample has no rows{scope} for {shown}: "
+                                 f"the periods either side would be taken as adjacent. {instead}")
+
+
 def _cov(cov: Any, hac_lags: int | None, data: Dataset, index: pd.Index, panel: bool) -> tuple[str, dict[str, Any]]:
     if cov == "classic":
         return "unadjusted", {}
     if cov == "white":
         return "robust", {}
     if cov == "hac":
+        _refuse_row_lags(index, panel, "linearmodels' kernel (HAC, Driscoll-Kraay for panels) covariance",
+                         "Use cov='white' or Cluster(...), narrow the span to avoid the gap, or for a single series the "
+                         "native OLS or IV with cov='hac', whose lags count calendar periods.")
         config: dict[str, Any] = {"kernel": "bartlett"}
-        if hac_lags:
-            config["bandwidth"] = hac_lags
+        if hac_lags is not None:  # None: linearmodels' automatic bandwidth; 0 is a choice (no autocovariances)
+            config["bandwidth"] = int(hac_lags)
         return "kernel", config
     if isinstance(cov, Cluster):
         if panel:
@@ -86,13 +104,16 @@ def _cov(cov: Any, hac_lags: int | None, data: Dataset, index: pd.Index, panel: 
             if set(cov.levels) <= {entity, time}:
                 return "clustered", {"cluster_entity": entity in cov.levels, "cluster_time": time in cov.levels}
         codes = pd.DataFrame({lvl: pd.factorize(data.values_of(lvl).reindex(index))[0] for lvl in cov.levels})
+        if (codes.to_numpy() < 0).any():  # pandas codes a missing label -1; the design drops those rows first
+            raise SpecificationError("a cluster label is missing for some rows used; a row with no group cannot be clustered")
         codes.index = index if panel else pd.RangeIndex(len(index))
         return "clustered", {"clusters": codes}
     raise SpecificationError(f"unknown covariance {cov!r}")
 
 
 def _result(eq: Equation, method: Any, data: Dataset, d: LinearDesign, res: Any, index: pd.Index, extra: dict[str, Any],
-            stats: dict[str, float], names: list[str], X: np.ndarray, record: BackendCall, variables: Sequence[str] = ()) -> FittedEquation:
+            stats: dict[str, float], names: list[str], X: np.ndarray, record: BackendCall, variables: Sequence[str] = (),
+            weights: str | None = None) -> FittedEquation:
     params = res.params.reindex(names)
     cov = res.cov.reindex(index=names, columns=names).to_numpy()
     resid = pd.Series(np.asarray(res.resids, dtype=float), index=index, name="resid")
@@ -105,7 +126,7 @@ def _result(eq: Equation, method: Any, data: Dataset, d: LinearDesign, res: Any,
     prov = provenance(eq, method, data, d.index, d.dropped, extra_variables=variables)
     prov = with_backend(prov, record, plugin=f"{PLUGIN.name} {PLUGIN.version}")
     return FittedEquation(eq, point(names, params.to_numpy(float), cov), method, resid, fitted, stats, prov,
-                          pd.DataFrame(X, index=index, columns=names), extra=extra, backend_result=res)
+                          pd.DataFrame(X, index=index, columns=names), weights=weights or None, extra=extra, backend_result=res)
 
 
 # instrumental variables
@@ -118,7 +139,7 @@ def _iv_data(m: Any, eq: Equation, data: Dataset, span, where, weights, missing)
         raise SpecificationError(f"endog {unknown} must name regressors of the equation: {labels}")
     if eq.fixed_effects:
         raise SpecificationError("fe() terms are not supported with linearmodels IV estimators; use IV()")
-    d = linear_design(eq, data, span, where, weights, missing, instruments=instrument_series(m.instruments, data))
+    d = linear_design(eq, data, span, where, weights, missing, instruments=instrument_series(m.instruments, data), cov=m.cov)
     rows = pd.RangeIndex(len(d.y))
     X = pd.DataFrame(d.X, index=rows, columns=d.names)
     exog = X[[n for n in d.names if n not in m.endog]]
@@ -180,7 +201,8 @@ class LIML(_Wrapped):
             res = run.call("fit", model.fit, cov_type=cov_type, debiased=self.debiased, **config)
         stats = {**_iv_stats(res, len(d.y), len(d.names)), "kappa": float(res.kappa)}
         extra = {"first_stage_F": _first_stage(res), "instrument_names": d.z_names}
-        return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments))
+        return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments),
+                       weights=weights)
 
 
 @dataclass(frozen=True)
@@ -215,6 +237,9 @@ class IVGMM(_Wrapped):
         iv = require("linearmodels.iv")
         d, y, exog, endog, inst, w = _iv_data(self, eq, data, span, where, weights, missing)
         cov_type, config = _cov(self.cov, self.hac_lags, data, d.index, panel=False)
+        if self.weight_type == "kernel":
+            _refuse_row_lags(d.index, False, "IV-GMM's kernel weighting matrix",
+                             "Use weight_type='robust', or narrow the span to avoid the gap.")
         weight_config = {k: v for k, v in config.items() if self.weight_type in ("kernel", "clustered")}
         with specs.ADAPTER.run(self.adapter_spec, self) as run:
             model = run.call("model", iv.IVGMM, y, exog, endog, inst, weights=w, weight_type=self.weight_type, **weight_config)
@@ -224,7 +249,8 @@ class IVGMM(_Wrapped):
         j = res.j_stat
         stats = {**_iv_stats(res, len(d.y), len(d.names)), "hansen_j": float(j.stat), "hansen_j_pvalue": float(j.pval)}
         extra = {"first_stage_F": _first_stage(res), "instrument_names": d.z_names, "j_df": int(j.df)}
-        return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments))
+        return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments),
+                       weights=weights)
 
 
 def _instrument_vars(texts: Sequence[str]) -> list[str]:
@@ -245,13 +271,31 @@ def _panel_frame(data: Dataset, d: LinearDesign) -> pd.MultiIndex:
     return pd.MultiIndex.from_arrays([d.index.get_level_values(entity), stamps], names=[entity, time])
 
 
+def _split_at_gaps(pindex: pd.MultiIndex, d: LinearDesign) -> pd.MultiIndex:
+    """First differences count calendar periods: linearmodels differences each observation against the entity's in
+    the preceding time label that occurs in the panel, so a period missing for every entity is not a label and a
+    difference would span it. Each entity is split into the runs of periods between such gaps (one panel entity a
+    run), so no difference crosses one; entities stay as they were when there is no whole-panel gap."""
+    times = d.index.get_level_values(d.index.names[1])
+    gaps = missing_periods(times)  # the periods between the design's first and last with no usable row for any entity
+    if not len(gaps):
+        return pindex
+    run = np.searchsorted(gaps.asi8, times.asi8)  # the number of whole-panel gaps before each row
+    entity = pindex.get_level_values(0)
+    labels = [f"{e} (from {gaps[r - 1] + 1})" if r else str(e) for e, r in zip(entity, run)]
+    return pd.MultiIndex.from_arrays([pd.Index(labels, dtype=object), pindex.get_level_values(1)], names=pindex.names)
+
+
 def _panel_fit(m: Any, model_name: str, eq: Equation, data: Dataset, span, where, weights, missing, drop_const: bool, **fit_kw: Any) -> FittedEquation:
     _check(eq, model_name)
     if eq.fixed_effects:
         raise SpecificationError(f"{model_name} handles entity effects itself; remove fe() terms")
     panel = require("linearmodels.panel")
-    d = linear_design(eq, data, span, where, weights, missing)
+    d = linear_design(eq, data, span, where, weights, missing, cov=m.cov)
     pindex = _panel_frame(data, d)
+    entities = pindex.get_level_values(0)
+    if model_name == "FirstDifferenceOLS":
+        pindex = _split_at_gaps(pindex, d)
     names = [n for n in d.names if not (drop_const and n == "const")]
     X = pd.DataFrame(d.X, index=pindex, columns=d.names)[names]
     y = pd.Series(d.y, index=pindex, name="y")
@@ -259,6 +303,12 @@ def _panel_fit(m: Any, model_name: str, eq: Equation, data: Dataset, span, where
     cov_type, config = _cov(m.cov, getattr(m, "hac_lags", None), data, d.index, panel=True)
     if "clusters" in config:
         config["clusters"].index = pindex
+    if model_name == "FirstDifferenceOLS" and config.get("cluster_time") is False:
+        config.pop("cluster_time")  # first differences take no cluster_time keyword at all
+    if config.get("cluster_entity") and not pindex.get_level_values(0).equals(entities):  # split at gaps: cluster by the entity
+        config.pop("cluster_entity")
+        by_entity = pd.DataFrame({"entity": pd.factorize(entities)[0]}, index=pindex)
+        config["clusters"] = pd.concat([config["clusters"], by_entity], axis=1) if "clusters" in config else by_entity
     cls = {"RandomEffects": panel.RandomEffects, "BetweenOLS": panel.BetweenOLS, "FirstDifferenceOLS": panel.FirstDifferenceOLS,
            "FamaMacBeth": panel.FamaMacBeth}[model_name]
     with specs.ADAPTER.run(m.adapter_spec, m) as run:  # refuses settings the estimator cannot honour (FamaMacBeth clusters)
@@ -285,7 +335,7 @@ def _panel_fit(m: Any, model_name: str, eq: Equation, data: Dataset, span, where
     extra: dict[str, Any] = {}
     if hasattr(res, "variance_decomposition"):
         extra["variance_decomposition"] = {str(k): float(v) for k, v in res.variance_decomposition.items()}
-    return _result(eq, m, data, d, res, index, extra, stats, names, Xu, run.record)
+    return _result(eq, m, data, d, res, index, extra, stats, names, Xu, run.record, weights=weights)
 
 
 @dataclass(frozen=True)

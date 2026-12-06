@@ -215,14 +215,8 @@ def arma_predict(u: np.ndarray, known: np.ndarray, phi: np.ndarray, theta: np.nd
     Where ``known`` is False the observation is skipped, so predictions run on
     as multi-step forecasts from the last known value.
     """
-    p, q = len(phi), len(theta)
-    r = max(p, q + 1)
-    T = np.zeros((r, r))
-    T[:p, 0] = phi
-    T[:-1, 1:] += np.eye(r - 1)
-    R = np.zeros(r)
-    R[0] = 1.0
-    R[1 : q + 1] = theta
+    T, R = _arma_state(phi, theta)
+    r = len(R)
     Q = np.outer(R, R)
     P = solve_discrete_lyapunov(T, Q)
     a = np.zeros(r)
@@ -237,6 +231,62 @@ def arma_predict(u: np.ndarray, known: np.ndarray, phi: np.ndarray, theta: np.nd
         else:
             a = T @ a
             P = T @ P @ T.T + Q
+    return pred, F
+
+
+def _arma_state(phi: np.ndarray, theta: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``T`` and ``R`` of the ARMA errors' state (Harvey's form, as ``arma_predict``): u_t is the state's first entry."""
+    p, q = len(phi), len(theta)
+    r = max(p, q + 1)
+    T = np.zeros((r, r))
+    T[:p, 0] = phi
+    T[:-1, 1:] += np.eye(r - 1)
+    R = np.zeros(r)
+    R[0] = 1.0
+    R[1 : q + 1] = theta
+    return T, R
+
+
+def joint_predict(y: np.ndarray, mu: np.ndarray, before: np.ndarray, own: np.ndarray, phi: np.ndarray, theta: np.ndarray,
+                  observed: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Kalman predictions of y_t = mu_t + own_1 y_{t-1} + ... + own_m y_{t-m} + u_t with ARMA errors u_t, and their
+    variances (in units of sigma2), from a state that holds both the error process and the equation's own lags.
+
+    ``before`` are y_{-1}, ..., y_{-m} (known: the values before the first period); ``observed`` says which y_t are
+    seen. Where y_t is not seen (a gap in the past, or the forecast span) its prediction is carried forward, and when
+    observations return the state, the mean and its variance, is updated by them: a gap followed by complete data
+    affects a forecast only as far as the data leave the state unknown (for AR errors, not at all once enough
+    observations have returned)."""
+    m = len(own)
+    T, R = _arma_state(phi, theta)
+    r = len(R)
+    D = r + m
+    A = np.zeros((D, D))
+    A[:r, :r] = T
+    A[r, :r] = T[0]  # y_t = mu_t + own . (y_{t-1}, ...) + u_t, u_t = T[0] alpha_{t-1} + e_t
+    A[r, r:] = own
+    for i in range(1, m):
+        A[r + i, r + i - 1] = 1.0
+    Rx = np.zeros(D)
+    Rx[:r] = R
+    Rx[r] = 1.0
+    Q = np.outer(Rx, Rx)
+    a = np.zeros(D)
+    a[r:] = before
+    P = np.zeros((D, D))
+    P[:r, :r] = solve_discrete_lyapunov(T, np.outer(R, R))
+    n = len(y)
+    pred, F = np.empty(n), np.empty(n)
+    for t in range(n):
+        a = A @ a
+        a[r] += mu[t]
+        P = A @ P @ A.T + Q
+        pred[t], F[t] = a[r], P[r, r]
+        if observed[t]:
+            K = P[:, r] / F[t]
+            a = a + K * (y[t] - a[r])
+            P = P - np.outer(K, P[r])
+            P = (P + P.T) / 2
     return pred, F
 
 
@@ -737,6 +787,19 @@ def _forecast_through_model(fit: FittedEquation, data: Dataset, span: tuple[Any,
 # forecasting
 
 
+def refuse_simulation_options(uncertainty: str = "auto", draws: Any = None, seed: Any = 0, errors: str = "normal") -> None:
+    """An ARMA-error or GARCH forecast's intervals are analytic, for the shocks only: the options of a simulated
+    forecast are refused, not ignored."""
+    given = [name for name, value, default in (("uncertainty='simulation'", uncertainty, "auto"), ("draws", draws, None),
+                                               ("seed", seed, 0), ("errors='bootstrap'", errors, "normal"))
+             if value != default and not (name.startswith("uncertainty") and value == "analytic")]
+    if given:
+        raise SpecificationError(
+            f"unsupported for an equation with ARMA errors or GARCH variance: {', '.join(given)}. Its forecast "
+            "intervals are analytic and reflect shock uncertainty only, not coefficient uncertainty, and are not "
+            "simulated: leave these options out")
+
+
 def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic: bool, alpha: float) -> Dataset:
     """Forecasts of the left-hand side for an equation with ARMA errors or GARCH variance.
 
@@ -769,7 +832,7 @@ def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic:
     if own_lags is None:
         frame = _forecast_through_model(fit, data, span, periods)
         note = " Other regressors depend on the dependent variable than lags of the left-hand side: no standard errors."
-        return _forecast_dataset(frame[np.asarray(periods >= start)], data, eq, dynamic, note)
+        return _forecast_dataset(frame[np.asarray(periods >= start)], data, eq, dynamic, alpha, note, intervals="none")
     # evaluated with the data's earlier periods, so lags at the first estimation period are known
     lo = min(data.frame.index[0], first)
     ds = Dataset(data.frame.reindex(pd.period_range(lo, end, freq=freq, name=data.time_axis.name)), data.axes, data.variables)
@@ -786,17 +849,32 @@ def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic:
     own = np.zeros(max(own_lags.values(), default=0))
     for label, k in own_lags.items():
         own[k - 1] += values[label]
-    mu = path(eq.linear_rhs(), {**coefs, **{label: 0.0 for label in own_lags}})
+    # the terms other than the left-hand side's own lags (left out, not multiplied by zero: a missing lag is not a
+    # missing regressor)
+    mu = (np.full(len(periods), coefs["const"]) if eq.intercept else np.zeros(len(periods))) + sum(
+        (coefs[t.label] * path(t.expr) for t in eq.terms if t.label not in own_lags), np.zeros(len(periods)))
     if not np.all(np.isfinite(mu[in_span])):
         raise SpecificationError("regressors are missing for some forecast periods")
     lagged = sum((own[k - 1] * path(eq.lhs.shift(-k)) for k in range(1, len(own) + 1)), np.zeros(len(periods)))
-    known = np.isfinite(y) & (~in_span if dynamic else True)
-    u = np.where(known, y - mu - lagged, 0.0)
+    # an error is known where its structural residual is: the left-hand side, its lags and the regressors all there
+    resid = y - mu - lagged
+    known = np.isfinite(resid) & (~in_span if dynamic else True)
+    u = np.where(known, resid, 0.0)
+    gap = ~known & ~in_span  # errors unknown before the forecast span (missing data after the estimation start)
+    joint = dynamic and bool(own_lags) and eq.errors is not None and eq.variance is None
+
+    def refuse_gaps(what: str) -> None:
+        if gap.any():
+            shown = ", ".join(str(periods[i]) for i in np.flatnonzero(gap)[:5])
+            raise SpecificationError(f"a dynamic forecast {what} needs complete data from the first estimation period to "
+                                     f"the start of the forecast span: the equation's error is unknown in {shown}")
 
     if eq.errors is not None and eq.variance is not None:
         conditioning = int(fit.extra.get("conditioning", 0))
         if start < first + conditioning:
             raise SpecificationError(f"the forecast span must start after the first {conditioning} estimation periods, which are conditioned on")
+        if dynamic:
+            refuse_gaps("with ARMA errors and GARCH variance")
         pred, var = _forecast_arma_garch(fit, u, known, values, dynamic, own)
         lo, hi = _error_quantiles(eq.variance, values, alpha)
     elif eq.errors is not None:
@@ -807,20 +885,33 @@ def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic:
             phi[lag - 1] = values[f"ar[{lag}]"]
         for lag in spec.ma_lags:
             theta[lag - 1] = values[f"ma[{lag}]"]
-        pred, F = arma_predict(u, known, phi, theta)
-        var = values["sigma2"] * F
-        if own_lags:  # the forecast errors of the left-hand side, through its own lags too
-            var = _variance_ahead(_psi_weights(_ar_product(phi, own), theta, len(u)), np.full(len(u), values["sigma2"]), known)
+        if joint:  # the equation's own lags and the errors in one state: exact with gaps before the span
+            z = path(eq.lhs, whole=True)
+            offset = len(z) - len(periods)
+            before = np.array([z[offset - k] if offset - k >= 0 else np.nan for k in range(1, len(own) + 1)])
+            if not np.all(np.isfinite(before)):
+                raise SpecificationError("the left-hand side's lags at the first estimation period are missing")
+            if not np.all(np.isfinite(mu[~in_span])):
+                shown = ", ".join(str(periods[i]) for i in np.flatnonzero(~np.isfinite(mu) & ~in_span)[:5])
+                raise SpecificationError(f"a dynamic forecast with ARMA errors needs the regressors from the first estimation "
+                                         f"period to the start of the forecast span: they are missing in {shown}")
+            observed = np.isfinite(y) & ~in_span
+            pred, F = joint_predict(np.where(observed, y, 0.0), mu, before, own, phi, theta, observed)
+            var = values["sigma2"] * F
+        else:
+            pred, F = arma_predict(u, known, phi, theta)
+            var = values["sigma2"] * F
         hi = sps.norm.ppf(1 - alpha / 2)
         lo = -hi
     else:
         var = _garch_path(fit, u, known, values)
         pred = np.zeros(len(u))
         if own_lags:
+            refuse_gaps("of an equation with its own lags and GARCH variance")
             var = _variance_ahead(_psi_weights(own, np.zeros(0), len(u)), var, known)
         lo, hi = _error_quantiles(eq.variance, values, alpha)
-    mean = mu + lagged + pred
-    if own_lags and dynamic:  # each forecast of the left-hand side feeds the next period's lags
+    mean = pred if joint else mu + lagged + pred
+    if own_lags and dynamic and not joint:  # each forecast of the left-hand side feeds the next period's lags
         z = path(eq.lhs, whole=True)
         offset = len(z) - len(periods)
         for t in np.flatnonzero(in_span):
@@ -835,7 +926,9 @@ def forecast(fit: FittedEquation, data: Dataset, span: tuple[Any, Any], dynamic:
     )
     if eq.variance is not None:
         frame.insert(2, "variance", var)
-    return _forecast_dataset(frame[in_span], data, eq, dynamic)
+    # beyond one step ahead a GARCH forecast error is a mixture over the future variances: the bands approximate
+    multi_step = eq.variance is not None and dynamic and int(in_span.sum()) > 1
+    return _forecast_dataset(frame[in_span], data, eq, dynamic, alpha, approximate=multi_step)
 
 
 def _error_quantiles(spec: GARCH, values: dict[str, float], alpha: float) -> tuple[float, float]:
@@ -846,13 +939,30 @@ def _error_quantiles(spec: GARCH, values: dict[str, float], alpha: float) -> tup
     return float(lo), float(hi)
 
 
-def _forecast_dataset(frame: pd.DataFrame, data: Dataset, eq: Any, dynamic: bool, note: str = "") -> Dataset:
+GARCH_BANDS_NOTE = ("Beyond one step ahead the GARCH bands are an approximation: the one-step error quantiles times the "
+                    "forecast standard error, whereas the multi-step forecast error is a mixture over the future variances, "
+                    "with fatter tails, so the bands' coverage under the fitted model differs from the nominal level.")
+
+
+def _forecast_dataset(frame: pd.DataFrame, data: Dataset, eq: Any, dynamic: bool, alpha: float, note: str = "", *,
+                      intervals: str = "analytic", approximate: bool = False) -> Dataset:
+    """The forecast with what its intervals are in its metadata: ``meta.extra`` records the point (the forecast
+    mean), the interval method (``"analytic"``; ``"analytic, approximate beyond one step"`` for multi-step GARCH
+    bands, with ``interval_note`` saying why; ``"none"``), their coverage and the uncertainty they reflect (the
+    shocks only)."""
+    from .._lineage import SHOCKS_ONLY
+    from .._lineage import intervals as coverage_of
     from ..data import Dataset
     from ..metadata import DatasetMeta
 
     kind = "Dynamic" if dynamic else "Static (one-step-ahead)"
+    extra: dict[str, Any] = {**coverage_of(alpha, SHOCKS_ONLY), "point": "mean",
+                             "intervals": "analytic, approximate beyond one step" if approximate else intervals}
+    if approximate:
+        extra["interval_note"] = GARCH_BANDS_NOTE
     meta = DatasetMeta(title=f"{kind} forecast: {eq.text}",
-                       description="Intervals reflect shock uncertainty only, not parameter uncertainty." + note)
+                       description="Intervals reflect shock uncertainty only, not parameter uncertainty." + note
+                       + (" " + GARCH_BANDS_NOTE if approximate else ""), extra=extra)
     return Dataset(frame, data.axes, meta=meta)
 
 

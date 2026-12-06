@@ -421,14 +421,14 @@ With one argument, `max(y)` and `min(y)` are the statistic over the series; grou
 In a model, rounding is flat where it does not jump, as conditions and `step` are, so a model using it linearises;
 `iif` takes the derivative of the branch it takes.
 
-**The calendar and random draws** come from the data's rows, so they work on data (Generate series, derived series,
+**The calendar and random draws** come from the data's rows, so they work on data (Calculate series, derived series,
 `data.eval`, regressors written in an equation) and models refuse them:
 - `year()`, `quarter()`, `month()` and `day()` are those of each period's first day (`month()` of a quarter is 1, 4, 7
   or 10); `obsnum()` numbers the observations from 1, within each entity of a panel, in time order.
 - `normrnd(mu, sigma, seed=s)` and `unifrnd(a, b, seed=s)` draw one number a row (the parameters default to 0 and 1).
   `seed=` is required: a formula gives the same draws each time it is computed and when a project is replayed. The
   draws come from the generator `set_random_generator` chose. Being values rather than a recipe, they are made with
-  Generate series (`with_series`), not `derive`.
+  Calculate series (`with_series`), not `derive`.
 
 ```python
 data = data.with_series(q4="quarter() == 4", trend="obsnum()", noise="normrnd(0, 0.5, seed=1)")
@@ -515,7 +515,7 @@ data = data.derive(stress="movpctrank(spread, 60)", surprise="movrzscore(dlog(ip
 silently turns a gap into a "no".
 
 **Uses:**
-- **dummies:** made with **Data → Generate series**;
+- **dummies:** made with **Data → Calculate series (fixed values)**;
 - **regressors** written in the equation, such as `c ~ y + (gy < 0)`;
 - **switches in models**, such as `i ~ (infl > 2) * rule + (infl <= 2) * floor`;
 - **shading in charts:** `shade="recession"`.
@@ -642,8 +642,8 @@ used. A condition (`where=`, here and in estimation) is pandas' row-condition sy
   `arctan2`
 
 Anything else, such as `@` references to Python variables, `.` attribute access or other functions, is
-refused with an error saying what was found, so a project from someone else cannot run code through a condition. `&`, `|` and `~` combine samples. In the app: **Data → Sample → New sample…** names one,
-**Data → Sample → Set sample…** makes it a dataset's active sample; the data window, its graphs
+refused with an error saying what was found, so a project from someone else cannot run code through a condition. `&`, `|` and `~` combine samples. In the app: **Data → Sample → Create named sample…** names one,
+**Data → Sample → Set active sample…** makes it a dataset's active sample; the data window, its graphs
 and the start and end fields of every dialog then show that sample. Results estimated
 on the old sample are then out of date: **Recalculate** estimates them again on the new one.
 
@@ -663,7 +663,7 @@ data = data.with_series(d="1", within=Sample(where="u > 8", country=["FRA"]))  #
 Lags reach outside the sample. A formula that uses the series it assigns is computed one period at a time, each
 period seeing the values assigned before it, as in EViews: the third line compounds from the last value before
 2025Q1. A lead, or the series at the same period, sees the values before the call. Without `within` a formula is
-computed once over every row from the values before the call, as before. In the app, **Data → Generate series…**
+computed once over every row from the values before the call, as before. In the app, **Data → Calculate series (fixed values)…**
 has **Within** under Advanced: a named sample, or a first and last period. **Keep updated** (a derived series) and
 **Within** do not go together: a derived series follows its formula in every period. `with_each(..., within=...)` does
 the same for each of several series.
@@ -682,8 +682,7 @@ the frequency (`1990`, `1990Q1` or `1990-01` for quarters; not `1990-03`), and i
 
 `with_series` stays static (like EViews' `genr`); `derive` is dynamic. In code both add or
 replace; a replaced series keeps its label and units but not its source or vintage, which
-described the old values. The dialogs that add series (**Generate series**, **Derived
-series**, **Add to dataset**, **Derive for each series**) refuse a name the dataset already
+described the old values. The dialogs that add series (**Calculate series (fixed values)**, **Create derived series (keeps formula)**, **Add to dataset**, **Derive for each series**) refuse a name the dataset already
 has unless **Replace existing series** is ticked. A series of another frequency is refused rather than
 turned into missing values: a dataset has one frequency, so convert it first (`to_freq`;
 **Data → Transform → Convert frequency…**) or keep it in a dataset of its own. A panel's entities
@@ -691,8 +690,7 @@ add up to totals with `aggregate` (**Data → Panel → Aggregate over entities�
 are saved in Parquet files and projects. Taking a subset or converting the
 frequency keeps the values but drops the recipes. Two-sided filters revise
 their history when the series changes, as with a new release. A derived
-series' vintage is that of its most recent input. In the app: **Data → Derived
-series…**, and **Keep up to date** in **Data → Transform → Filter (trend and cycle)…** (on by default; the
+series' vintage is that of its most recent input. In the app: **Data → Create derived series (keeps formula)…**, and **Keep up to date** in **Data → Transform → Filter (trend and cycle)…** (on by default; the
 trend and cycle are added to the dataset itself).
 
 **One formula for several series.** `with_each` makes a series for each of several, from a name
@@ -712,7 +710,7 @@ first); `{{` and `}}` are literal braces. Names the dataset has already are refu
 is recorded, and written in scripts, as the one `with_series` (or, with `derived=True`, `derive`) call it
 makes, every new series written out:
 `data = data.with_series(us_growth='100*dlog(ip_us)', de_growth='100*dlog(ip_de)')`, so the script replays
-the same whatever series are added later. In the app: **Data → Generate series…** with **For each** filled
+the same whatever series are added later. In the app: **Data → Calculate series (fixed values)…** with **For each** filled
 in (or pick series in a dataset's series list and press **Generate for each…**); Series and Formula are then
 the templates, and a preview lists every new series, its formula and any problem (a name that is not valid,
 a formula that does not parse or uses a missing series, a name made twice, a series that exists: tick
@@ -1570,7 +1568,7 @@ rep.save("forecast.docx")                     # or .xlsx, .html, .md
 An appendix lists where each number came from: data vintages, sample, method and
 pymetrix version. Word needs python-docx (`pip install pymetrix[report]`). Markdown writes its
 figures as PNG files in a folder beside it.
-**File → Export report…** in the app.
+**File → Export → Report…** in the app.
 
 ### Templates, themes and chart options
 
@@ -1719,7 +1717,12 @@ available: leave the gaps for the factor model (its Kalman filter handles them),
 fill them by autoregressions (bridge equations), or realign the series (MIDAS works
 on realigned data). The dynamic factor model is statsmodels' `DynamicFactorMQ`
 (Bańbura and Modugno; quarterly series as in Mariano and Murasawa); series must be
-stationary, so transform them first. Its news adds up exactly to the change in the
+stationary, so transform them first. EM gives the starting values and the likelihood
+is then maximised from them by L-BFGS (EM alone cannot move the loadings when the
+series carry no measurement error; `refine=False` keeps EM's estimates). With an
+active sample on the indicators, the months before its start are lag history: the
+Kalman filter runs through them and the likelihood counts from the start (the
+mixed-frequency BVAR likewise takes its first lags from before the start). Its news adds up exactly to the change in the
 nowcast between two data sets. `factors` is a number of common factors or a dict of
 each series' blocks (statsmodels' convention); every series needs at least one. The
 sample starts when every monthly series has data; `full_sample=True` keeps each
@@ -1753,7 +1756,7 @@ track.plot_waterfall(); track.contributions_table()                    # first n
 
 `nowcast_backtest` rebuilds the data as known on each day of a grid around each target
 quarter's end (`as_of`; a growth rate made with `with_series` is published with its
-level), re-estimates the model (each day, or once a quarter, a year or on the first day
+level, a lead such as `x[+1]` with the next period's figure), re-estimates the model (each day, or once a quarter, a year or on the first day
 only, keeping the parameters in between), and records the forecast, nowcast or backcast
 it gives; `workers=` runs the re-estimations in other processes. Any function
 `(low, high) -> nowcasts by quarter` can stand in for the model. The data are not
@@ -1989,6 +1992,10 @@ Known gaps: [Nowcasting](known-gaps.md#nowcasting).
 and in the same menu the data tools: **Ragged edge…**, **Data as known on a day…**, **Fill the ragged edge…**
 (`known.fill_edge(lags=2)`), **Realign the ragged edge…** (`known.realign()`), **Combine nowcasts…**
 (`nowcast.combine(...)` of bridge and dynamic factor models' nowcasts), **Nowcast backtest by release day…** and **Track a nowcast…**.
+**Forecast → Nowcasting** has the three places a nowcast starts from, each opening the same dialog as
+Estimate → Mixed frequency: **Prepare as-of data…** (Data as known on a day…), **Estimate a nowcast…** (the dynamic
+factor model) and **Update and evaluate** (Track a nowcast, with the news by indicator; Backtest nowcasts by release
+day; Combine nowcasts). Find anything finds them by "nowcast", "as of" or "snapshot".
 
 ## Surveillance heatmaps and clusters
 
@@ -3039,6 +3046,31 @@ restricted or with `fe(...)` terms (whose leverage is the dummy regression's: th
 for one term), not explicit-form equations or IV; HC0 is also offered for IV. In the app: **Estimate → Equation…**,
 Standard errors HC0, HC2 to HC5. The help page **Least squares** gives the formulas.
 
+**Weights.** `fit(data, weights="w")` means different things by estimator, and the summary says which
+("Weights: w (relative inverse variance)").
+
+```python
+Equation("y ~ x").fit(data, weights="w")                                           # WLS: Var(u_t) = s^2 / w_t
+Equation("d ~ x", family=Logit()).fit(data, method=ML(cov="white"), weights="w")   # sampling weights (pweight)
+Equation("d ~ x", family=Logit()).fit(data, method=ML(weight_kind="frequency"), weights="n")  # n copies of each row
+```
+
+- Least squares, NLS, IV, LIML, IV-GMM and the linearmodels panel estimators: relative inverse variances, so only
+  the weights' ratios matter. Forecasts need the weight in the forecast periods (the shock variance there is
+  s^2 / w_t), and margins of these fits are plain averages.
+- `ML` families (logit, probit, Poisson, complementary log-log, negative binomial, zero-inflated Poisson, ordered,
+  multinomial, Tobit): each row's log likelihood times its weight, with `weight_kind` saying what the weights are.
+  `"sampling"` (the default, Stata's pweight): inverse probabilities of selection; the log likelihood is a
+  pseudo-likelihood, so AIC, BIC, Hannan-Quinn and the LR test are NaN and `compare(..., test="lr")` refuses; use
+  white or clustered standard errors. `"frequency"` (Stata's fweight, statsmodels' `freq_weights`): every number is
+  that of the data with each row repeated w times; `stats["nobs_effective"]` is the sum of the weights, and BIC
+  counts it. Clustered standard errors are the same under both kinds. Marginal effects and predictive margins
+  average with the weights under both.
+- A weight of zero leaves its row out ("zero weight" in the provenance's dropped rows), a missing one drops it as a
+  missing value does, and a negative or infinite weight is refused.
+
+In the app: **Estimate → Equation…**, Advanced, **Weights** and, for ML methods, **Weight kind**.
+
 ## AR(1) errors, multiplicative heteroskedasticity, frontiers and non-nested tests
 
 ```python
@@ -3348,7 +3380,12 @@ bacon_decomposition(panel, "y", "d").summary()                        # what two
 have no pre-treatment period and are left out (the summary counts them). With `controls=["x"]` (each unit's
 value in the first period), parallel trends need hold only among units alike in them: `estimator="dr"` (doubly
 robust, the default), `"or"` (outcome regression) or `"ipw"`. **Estimate → Treatment effects →
-Staggered DiD…, Bacon decomposition…** in the app.
+Staggered DiD…, Bacon decomposition…** in the app. Callaway and Sant'Anna's estimator compares with the never treated
+or the not yet treated (`control`); Sun and Abraham's with the never treated, or, with none, the last cohort to adopt,
+and refuses `control="notyet"`. The task page [Estimate a policy effect with treated and comparison
+groups](../src/pymetrix/howto/estimate-a-policy-effect-with-treated-and-comparison-groups.md) goes through a panel
+from start to finish: entity and time columns, cohorts, the comparison group, parallel trends, errors clustered by
+unit, and the sample in the report.
 
 ## Panel VARs
 
@@ -3442,7 +3479,8 @@ notes. The RD estimate is local linear with a triangular kernel and a convention
 at other bandwidths too. Propensity weighting assumes nothing unobserved drives both treatment and outcome; the
 window shows the overlap of the propensity scores. Synthetic control's p-value ranks the treated unit's post- to
 pre-treatment fit among placebos in which each donor is treated in turn. In the app: **Estimate → Treatment
-effects**.
+effects**. [Estimate a policy effect with treated and comparison
+groups](../src/pymetrix/howto/estimate-a-policy-effect-with-treated-and-comparison-groups.md) is the task page.
 
 ## Double machine learning, shift-share IV, interactive fixed effects and conditional logit
 
@@ -5133,8 +5171,8 @@ Redo, Save, Open, Find anything...) work in every workspace, whichever menus it 
 | Explore | Test | Objects, History | Load data, Spreadsheet, Plot series, Check data, Select series, Run test, Correlogram, Seasonal adjustment, Filter |
 | Estimate | Estimate, Test | Objects, History, Problems | Equation, VAR, Local projections, Run test, Coefficient plot, Forecast |
 | Model | Model | Objects, History, Problems | Define equation, Template model, Check, Solve, Estimate model, Parameter sweep, Compare scenarios |
-| Forecast | Forecast, Estimate | Objects, History | Make round, Adjust round, Save round, Compare rounds, Conditional forecast, Combine forecasts, Backtest |
-| Report | none more | Objects, Report, History | Export report, Plot series, Save result, Export script |
+| Forecast | Forecast, Estimate | Objects, History | Make forecast, Make round, Adjust round, Save round, Compare rounds, Conditional forecast, Combine forecasts, Backtest |
+| Report | none more | Objects, Report, History | Export report, Plot series, Save result, Export data, Save chart, Export script |
 
 - **A lens, not a gate.** Work rarely runs in a line (a data revision sends you back, forecasting draws on
   estimation, reporting goes on throughout), so switching is instant, the session stays as it is, everything is
@@ -5213,7 +5251,9 @@ Putting the outline together is not recorded; the outline is saved with the proj
 - **Long steps run in the background.** A step started from a dialog runs while the window stays live: other
   windows can be read and moved. After a moment the status bar shows how far it is, what it is doing and
   **Cancel**. MCMC chains, bootstrap bands, backtests, sweeps and rolling windows stop at their next check when
-  cancelled, and nothing is recorded; a computation without checks finishes. While a step runs, another cannot be
+  cancelled, and nothing is recorded: the results the step had already made or replaced are taken back with their
+  versions, so the session, the saved project and the script keep the last step that finished (a step that fails
+  does the same, and stays in the History as failed). A computation without checks finishes. While a step runs, another cannot be
   started and the Immediate window waits, so the session never changes under it. In code, a long computation reports
   with `pymetrix.progress.report(fraction, message)`.
 - **The start page** of an empty session offers example data, a data file, a project, the recent projects and the
@@ -5238,6 +5278,83 @@ an ordinary project file; the session itself is not saved, renamed or marked as 
 closing (a crash, a power cut), the next start offers the copy back: it opens with its original file name, marked
 unsaved, until you save it. Saving, closing normally or opening another project deletes the copy. **File →
 Autosave for recovery** turns it off and on.
+
+## Report a problem (alpha reviewers)
+
+For reviewers of the alpha, **Help → Report a problem (alpha reviewers)…** makes a report file for the maintainers,
+to email to **feedback@pymetrix.org**. pymetrix sends nothing: the dialog saves a zip
+(`pymetrix-report-YYYYMMDD-HHMMSS.zip`, in Downloads unless you choose another folder), opens your email program on a
+message to that address with the subject (`[pymetrix report] <version> <title>`), your description and the versions
+filled in, and asks you to attach the file, since an email link cannot attach one. **Save only** just saves it, and
+**Show in folder** finds it.
+
+What goes in is your choice, part by part, and the dialog lists every file, with the text ones readable, before
+anything is saved:
+
+| Part | Ticked to start with | Files |
+|---|---|---|
+| Screenshots of pymetrix's own windows (never the rest of the screen; they may show numbers from your data) | yes | `screenshots/*.png` |
+| The session's script and its recent steps, with their status, warnings and errors | yes | `session.py`, `history.json` |
+| Versions: pymetrix and its build, plugins, Python, NumPy, pandas, SciPy, statsmodels, PySide6, the operating system, Qt and the screens | yes | in `report.json` |
+| The data (the datasets' values), with its size shown | **no** | `data/*.parquet` |
+| The project file, as saved, with its size shown | **no** | `project.pymx` |
+| Usage summary: how often you used each command (below); no data, names or paths | **no** | `usage.json` |
+
+Every report also has `README.md` (what it is and how to reproduce the problem) and `report.json` (your title,
+description and steps, the time, the versions, which parts were included, and the traceback if there was one); the
+steps are always listed in `history.json`, by dialog and what they made, with their code only when the script is
+included. In every text part your home folder becomes `~` and your login name `<user>`. A project whose assistant
+setting (`pymetrix.disclosure`) lets only metadata leave the computer keeps its code, data, project file and
+screenshots out of a report; the usage summary holds no data, so it may still go in when ticked, and `report.json`
+(`included_notes`) says so.
+
+When pymetrix hits an error it did not expect, it offers the dialog with the traceback filled in (`crash.txt`); a
+failed step's message has a **Report a problem…** button for such errors. A hard crash (Python itself stopping) is
+written to `crashes` in `~/.pymetrix` and offered at the next start, once.
+
+From code, the same file:
+
+```python
+import pymetrix
+
+path = pymetrix.report_problem(session, "The forecast chart is empty after Re-run",
+                               title="Empty forecast chart", include={"script", "environment"})
+# include adds "data" or "project" only when named; error=exc adds a traceback; path= a folder or a .zip
+```
+
+It is not a step of the session and is not recorded. The address is `pymetrix.feedback.FEEDBACK_ADDRESS`.
+
+### Usage summary
+
+The app keeps a count, on this computer only, of how you use it, so that a reviewer can show the maintainers which
+commands they used and which failed. For each command and dialog, by its stable ID (`pymetrix:fit_equation`, a
+recorded call's `pymetrix:equation.fit`, a plugin's own), it counts the runs, the successes, the failures by the
+error's **type** only (`SpecificationError`, `KeyError`), the cancellations, and the total and longest time in
+seconds. It also counts the sessions and their interface (app or Python), the pymetrix versions and plugins (names
+and versions), the first and last day used (dates only, no times), the data frequencies used (`Q`, `M`), the kinds of
+window opened (`Dataset`, `FittedEquation`), and how often steps were undone and projects opened and saved.
+
+It **never** records names of series, datasets, objects, columns or files, values, formulas or equations, paths,
+error messages, or anything typed. Nothing is sent: the counts stay in `usage.json` in the pymetrix folder
+(`~/.pymetrix`, or the folder `PYMETRIX_HOME` names) and leave the computer only if you tick **Usage summary** in a
+problem report and email that report yourself; the report's preview shows the whole file first.
+
+**Help → Usage summary…** shows the counts as a table, with the totals; **Clear** forgets them, and **Count usage**
+switches counting off or on (kept with the app's settings for the next start). Counting is on in the app unless
+switched off, and off in Python, scripts, notebooks and the MCP server unless asked for:
+
+```python
+import pymetrix
+
+pymetrix.count_usage(True)     # count in this Python process too; count_usage(False) stops
+pymetrix.usage_summary()       # the counts, as a dict
+pymetrix.clear_usage()         # forget them
+```
+
+None of these is a step of the session. The environment variable `PYMETRIX_USAGE=0` keeps the app from counting as
+well (and `PYMETRIX_USAGE=1` counts in Python from the start). Counts are written at most every 30 seconds and when
+pymetrix closes, atomically and merged with what other pymetrix windows wrote; if the file cannot be written,
+counting stops quietly for that run and your work carries on.
 
 ## Help in the dialogs
 
@@ -5272,7 +5389,7 @@ Python API (`fit`, `span=`, `exog=`): each field's tooltip gives its argument, e
 | **series** | A column of data: one variable observed over periods (and, in a panel, over entities). Dialogs say Series for the columns they use. | variable (for a column of data) |
 | **variable** | A model's variable: endogenous (explained by the model's equations) or exogenous (given to it). A model's variables are usually filled from series of the same name. | series (for a model's variables) |
 | **dataset** | A table of series with its time (and entity) axes, metadata and active sample. Fields that pick one are labelled Data. | data table, frame |
-| **sample** | The active window of a dataset: the periods (and entities, or a condition on the rows) that estimation, tests and graphs use unless a step says otherwise. Data → Sample → Set sample… sets it. | span, range |
+| **sample** | The active window of a dataset: the periods (and entities, or a condition on the rows) that estimation, tests and graphs use unless a step says otherwise. Data → Sample → Set active sample… sets it. | span, range |
 | **Start and End** | The first and last period a step uses; left empty, the sample's first and last. | first and last, from and to |
 | **period** | One date of a time series: 2020Q1, 2024-03. Time series have periods; cross-sections have rows. | row (for a time series), observation date |
 | **estimate** | Fit a model to data: the Estimate menu, Model → Estimation → Estimate model…. Code calls it fit. | fit (in the app) |
@@ -5302,8 +5419,9 @@ spreadsheet or a Code window, Ctrl+Z undoes typing there while there is typing t
 
 **Edit → Redo** (Ctrl+Y or Ctrl+Shift+Z, and the platform's own Redo keys) runs the step undone again, as it was
 recorded, with the recalculation after it; the menu names it ("Redo fig = figure_of(fig).restyle(…)"). Several
-steps undone are redone in order, last undone first. A new step clears what can be redone, and Redo refuses, and
-says why, once objects have changed since the Undo. In code, `session.redo()`. Plugins that observe the session
+steps undone are redone in order, last undone first. A new step clears what can be redone once it is recorded; a
+step that is cancelled, or fails, changes nothing and leaves Redo as it was (a failed step stays in the History,
+greyed, and the redone step follows it). Redo refuses, and says why, once objects have changed since the Undo. In code, `session.redo()`. Plugins that observe the session
 (the lab book) hear of a step redone as of any step run. Edits to a figure, from its Edit… dialogs or made on the
 figure itself (dragging a note, deleting a band), are steps like any other, so Undo and Redo take them back and make
 them again; there is no separate undo inside a figure window.
@@ -5325,8 +5443,7 @@ place, "Data → Transform → Seasonal adjustment…"), the workspace's objects
 of any words ("seas adj", "var lag", "gdp") and press Enter, or choose another with the arrows. It opens what the
 menu would; nothing more is recorded.
 
-It knows EViews', IRIS's and Dynare's names too: `genr` offers **Generate series… (EViews: genr)**, `smpl` **Set
-sample…**, `ls` **Equation…**, `sstate` **Check model…**, `stoch_simul` **Rational expectations…** and
+It knows EViews', IRIS's and Dynare's names too: `genr` offers **Calculate series (fixed values)… (EViews: genr)**, `smpl` **Set active sample…**, `ls` **Equation…**, `sstate` **Check model…**, `stoch_simul` **Rational expectations…** and
 `estimated_params` **Estimate model…**. They come after whatever pymetrix's own names match, so they never push
 those down. The names come from the tables of the help pages **Coming from EViews** and **Coming from MATLAB/IRIS
 and Dynare** (`pymetrix.coming_from`), so the palette and the pages agree.
@@ -5385,12 +5502,18 @@ of more than 300 series without one suggests it in its window's header.
 spreadsheet**. Periods are rows and series columns; for panels, choose an
 entity or show all rows. Type values or paste blocks from Excel (thousands
 separators and NA are understood), with Undo/Redo. The **edit line** above the
-table shows the selected cell (its series and period) and its value in full: type
+table names the selected cell (entity, period and series: "Entity B · 2024Q1 · x")
+and shows its value in full: type
 a new value there, then **✓** (or Enter, which also moves down a row) to accept
-it or **✗** (or Esc) to put the old one back; empty means missing. A derived
-series' cell is shown but not editable. Edits stay pending, with
-derived series already showing their effect, until **Apply** (Ctrl+Enter, which
-also takes a value still in the edit line) records them as one step:
+it or **✗** (or Esc) to put the old one back; empty means missing. A value too
+large or infinite (`1e309`, `inf`) is refused. A derived
+series' cell is shown but not editable. Enter only stages an edit: edits stay
+pending, with derived series already showing their effect, until **Apply 3 edits**
+(at the end of the edit line, beside **Discard pending edits**; Ctrl+Enter, which
+also takes a value still in the edit line) records them as one step. A paste that
+does not all fit (past the last row or column, into a derived series) lists what
+it would skip first, with **Cancel** to change nothing; a copy of separate blocks
+of cells (series that are not next to each other) is refused, as in Excel:
 
 ```python
 data = data.edit({'c': {'2020Q1': 1.2, '2020Q2': None}})   # panels: {('FRA', '2020Q1'): ...}
@@ -5403,14 +5526,14 @@ data = data.freeze('share')                                 # derived -> plain, 
 Shading shows pending edits, cells edited earlier (flagged `edited`, saved with
 the data), derived series (read-only) and other flagged observations. An edit
 keeps the series' vintage, because a vintage is a release date. New series
-come from a formula, fixed or kept updated (**Data → Generate series…** in
+come from a formula, fixed or kept updated (**Data → Calculate series (fixed values)…** in
 the menus). If the dataset changes elsewhere while edits are pending, the
 editor says so and Apply puts the edits on the new version.
 
 **Right-click in the spreadsheet.** On the cells: **Copy**, **Paste**, **Fill down** (each column's first selected
 value into the cells selected below it) and **Clear (make missing)**, each one change for Undo and pending until
 Apply. Then, for the selected series (or the cell's, when the right-click is outside the selection): **Plot…**,
-**Describe…** (descriptive statistics), **New series from it…** (Generate series, a formula for each), **Keep … as a
+**Describe…** (descriptive statistics), **New series from it…** (Calculate series, a formula for each), **Keep … as a
 new dataset…**, **Rename…**, **Remove**, **Freeze** for a derived series, and **Series info**. A right-click on a
 series' heading offers the same for that series (or the columns selected with it), and **Copy the column**.
 
@@ -5490,7 +5613,7 @@ Task page: [Run a script in the app](../src/pymetrix/howto/run-a-script-in-the-a
   the posterior, the zero-lower-bound episode), as the status bar says. In code:
   `pymetrix.demo("forecast_round")`. The window title names the demo; **File →
   Reload demo project** opens it again as it first was, after trying things in
-  it; its steps are in Script, and **File → Export script…** saves them as a
+  it; its steps are in Script, and **File → Export → Script…** saves them as a
   Python file. Each demo's script is tested in a fresh Python process with no
   display: it reproduces the session's results and loads no Qt or plotting
   library.
@@ -5505,8 +5628,15 @@ Objects panel, with the reason (for example "c in data has changed"), and
 **Recompute** re-runs the steps that made them. For datasets the check is per
 series: dialog steps record the series they use, so a fit of `c ~ y` goes out
 of date when `c` or `y` changes, but not when another series changes or one is
-added. (Typed code is checked against every series of the dataset.) In code:
-`session.stale()` and `session.recompute()`.
+added. (Typed code is checked against every series of the dataset.) A series
+changes when any value moves, two values swapped between dates included, or its
+metadata changes in a way that can change results (its release lag, flow or
+stock...), but not its label or description. The series a row condition reads
+count as used, and an active sample changes when the rows it selects change.
+Steps that use a whole dataset (Check data, Data as of, Convert frequency) also
+go out of date when a series is added. In code: `session.stale()` and
+`session.recompute()`; `session.recompute(["forecast"])` brings one result up to
+date together with the out-of-date results it depends on.
 
 **Calculation, as in a spreadsheet.** The **Calculate** menu sets the mode:
 **Manual** (the default) marks results out of date when their inputs change, and
@@ -5611,6 +5741,14 @@ save_result(fit, "consumption.pymxr")
 theirs = load_result("consumption.pymxr")
 theirs.summary(); theirs.to_frame("Coefficients"); theirs.provenance
 ```
+
+A dataset is kept with the project; to hand it on as a spreadsheet, **File → Export → Data…** (or **Export data…**
+on its right-click menu in Objects) writes it to an Excel, CSV or Parquet file, by the extension chosen
+(`data.write("data.xlsx")` in code). In an Excel file, text such as `=3+4` or `-2` is written as text, never as a
+formula; a CSV file holds values exactly as they are, so a spreadsheet that opens it may read such a cell as a
+formula. **File → Export → Chart…** saves the chart of the active window as PNG, SVG or PDF,
+as the chart's own **Save…** button and its right-click **Save chart…** do. Find anything finds both by "export
+data", "excel", "export chart" or "png".
 
 A saved result is a record of the result as it was, not the live object: its tables and figures
 can be read, copied and redrawn (in any theme), but it cannot be forecast from or estimated again.

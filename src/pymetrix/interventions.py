@@ -41,6 +41,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from ._lineage import records_forecast
 from ._api import api, complement, renamed_arguments, renamed_call
 from .adapters import require
 from .errors import SpecificationError
@@ -208,7 +209,7 @@ class TransferFunction:
     inputs: Annotated[tuple[Any, ...], Widget("text", help='interventions or input series, e.g. step("2011Q1"); Transfer(..., den=1) for a decay')] = ()
     order: Annotated[tuple[int, int, int], Widget("text", help="(p, d, q) of the disturbance")] = (1, 0, 0)
     seasonal_order: Annotated[tuple[int, int, int], Widget("text", help="(P, D, Q) of the disturbance")] = (0, 0, 0)
-    period: Annotated[int, Widget("spin", help="the season length s; 0 = from the frequency (4 or 12)")] = 0
+    period: Annotated[int, Widget("number", help="the season length s; 0 = from the frequency (4 or 12)")] = 0
     trend: Annotated[Literal["auto", "n", "c", "t", "ct"], Widget("choice", help="auto: a constant without differencing, none with it")] = "auto"
 
     def __post_init__(self) -> None:
@@ -456,6 +457,9 @@ class FittedTransferFunction(BackendResult):
                  f"Log likelihood: {s['loglike']:.4f}", f"Akaike info criterion: {s['aic']:.4f}", f"Schwarz criterion: {s['bic']:.4f}",
                  "Exact maximum likelihood (Kalman filter); the decays by the profile likelihood, standard errors from the "
                  "numerical Hessian of the full likelihood.")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "z", "p-value"], rows, index=list(p.names), index_name="parameter",
                      title=f"{self.spec.describe()} for {self.dependent}", notes=notes)
 
@@ -522,6 +526,7 @@ class FittedTransferFunction(BackendResult):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, horizon: int | None = None) -> Any:
         """Forecasts after the sample with standard errors and a (``coverage``) interval; the interventions' effects
         carry on as they unwind (``effect`` column), and ``counterfactual`` is the forecast without them."""

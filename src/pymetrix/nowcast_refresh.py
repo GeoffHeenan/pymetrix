@@ -273,7 +273,7 @@ def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None) 
     Parquet); ``report``: a Markdown file to write. See the module's documentation for the specification."""
     from ._version import __version__
     from .metadata import Provenance
-    from .nowcast_backtest import _inherited_lags, _Known
+    from .nowcast_backtest import _Known
     from .release_calendar import ReleaseCalendar
 
     settings, where = _load_spec(spec)
@@ -287,8 +287,7 @@ def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None) 
     if variable not in low.names:
         raise NowcastRefreshError(f"no series {variable!r} in the quarterly data ({', '.join(low.names)})")
     calendar = ReleaseCalendar.from_table(_resolve(where, str(settings["calendar"]))) if settings.get("calendar") else None
-    lags = {**_inherited_lags(high, None), **_inherited_lags(low, None)} or None
-    at = _Known(lags, calendar)
+    at = _Known(None, calendar)  # series made from others are dated by the figures they use (release_days)
     known = lambda data, d: at(data, data, d)[0]  # noqa: E731 - one dataset as known on a day
     lo, hi = known(low, when), known(high, when)
     models = settings.get("models") or ([settings["model"]] if settings.get("model") else [])

@@ -206,6 +206,76 @@ class Param:
         return Param(**out)
 
 
+NOT_CONVERGED = "Optimizer did not converge. Treat estimates and inference as provisional."
+_RESULT_CAUTIONS = (NOT_CONVERGED, "Not imported: ")
+
+
+def result_cautions(obj: Any) -> tuple[str, ...]:
+    """What a result says about itself that whoever uses it should know: ``NOT_CONVERGED`` when its provenance says
+    the optimiser did not converge (``Provenance.converged`` is False), and, for an imported model, what the import
+    could not carry over (``import_notes``, each as "Not imported: ..."). One mechanism for every result: the
+    session records them on the step that made the result (``CommandRecord.cautions``, as "name: ..."), the
+    desktop's Problems lists them by result, the result's views add them to the notes of its first table, and
+    reports say them at the top."""
+    out: list[str] = []
+    try:
+        prov = getattr(obj, "provenance", None)
+    except Exception:  # noqa: BLE001 - a provenance worked out on demand that cannot be: nothing to say
+        prov = None
+    if isinstance(prov, Provenance) and prov.converged is False:
+        out.append(NOT_CONVERGED)
+    notes = getattr(obj, "import_notes", None) if type(obj).__name__ == "DynareModel" else None
+    if isinstance(notes, tuple):
+        out += [f"Not imported: {n}" for n in notes]
+    return tuple(out)
+
+
+def is_result_caution(text: str) -> bool:
+    """Whether a step's caution ("name: ...") is one of ``result_cautions`` (what a result it made says about itself),
+    not one about the results it used (out of date, frozen, not computed)."""
+    _, sep, rest = str(text).partition(": ")
+    return bool(sep) and rest.startswith(_RESULT_CAUTIONS)
+
+
+def series_labels(data: Any, names: Any) -> dict[str, dict[str, str]]:
+    """What ``data`` (a ``Dataset``, or a mapping of name to ``Variable``) says each of ``names`` is, for charts:
+    ``{name: {"label", "units"}}`` for those with a label or units, so a chart can name them ("Log of GDP (ly)");
+    series it does not describe are left out (never a label made up)."""
+    variables = getattr(data, "variables", data)
+    out: dict[str, dict[str, str]] = {}
+    if not isinstance(variables, Mapping):
+        return out
+    for name in dict.fromkeys(names or ()):
+        found = variables.get(name) if isinstance(name, str) else None
+        label, units = str(getattr(found, "label", "") or ""), str(getattr(found, "units", "") or "")
+        if label or units:
+            out[name] = {"label": label, "units": units}
+    return out
+
+
+def normalised_labels(labels: Any) -> dict[str, dict[str, str]]:
+    """``{name: {"label", "units"}}`` from labels given as descriptions (``{"y": "Output gap"}``, as models, templates
+    and imported Dynare and IRIS files keep them) or already so; names with neither label nor units left out."""
+    out: dict[str, dict[str, str]] = {}
+    for name, value in dict(labels or {}).items():
+        if isinstance(value, Mapping):
+            label, units = str(value.get("label", "") or "").strip(), str(value.get("units", "") or "").strip()
+        else:
+            label, units = str(value or "").strip(), ""
+        if label or units:
+            out[str(name)] = {"label": label, "units": units}
+    return out
+
+
+def labels_of(obj: Any) -> dict[str, dict[str, str]]:
+    """The series labels a result keeps (``series_labels``): its own ``labels``, else its provenance's; {} if none."""
+    own = getattr(obj, "labels", None)
+    if isinstance(own, Mapping) and own and all(isinstance(v, Mapping) for v in own.values()):
+        return {k: dict(v) for k, v in own.items()}
+    kept = getattr(getattr(obj, "provenance", None), "labels", None)
+    return {k: dict(v) for k, v in kept.items()} if isinstance(kept, Mapping) else {}
+
+
 @dataclass(frozen=True)
 class Provenance:
     """Where a result came from: data vintages, specification, method and sample."""
@@ -221,7 +291,11 @@ class Provenance:
     created: datetime = field(default_factory=datetime.now)
     data_fingerprint: str = ""  # a hash of the data used: the same inputs give the same fingerprint
     warnings: tuple[str, ...] = ()  # warnings raised while making the result ("Category: message")
-    converged: bool | None = None  # for iterative estimators: whether the optimiser converged (None: not iterative, or not known)
+    # whether the optimiser converged: True or False whenever one was run (an iterative estimator: maximum likelihood,
+    # EM, nonlinear least squares, iterated GMM...); None when nothing was optimised (a fixed calibration, a closed form)
+    # or the library did not say. False puts NOT_CONVERGED on the result (result_cautions): its summary, the step's
+    # History record, Problems and reports
+    converged: bool | None = None
     # what was used, where it was chosen automatically or inherited (plain defaults, so results saved before load):
     resolved: Mapping[str, Any] | None = None  # automatic choices as made, e.g. {"hac_lags": 4}
     sample_source: str = ""  # which rule chose the rows: "explicit", "active sample of the dataset" or "all observations"
@@ -240,6 +314,12 @@ class Provenance:
     # the pymetrix that made it, beside package_version (pymetrix.build): {"commit": sha, "dirty": bool} from a git
     # checkout, {"commit": None, "note": ...} from an installed package; None: not recorded (made before it was)
     build: Mapping[str, Any] | None = None
+    # what the data said each series used is, for charts: {name: {"label": "Log of GDP", "units": "log of currency units"}},
+    # for those the data describe (series_labels); None: none described, or made before labels were kept
+    labels: Mapping[str, Mapping[str, str]] | None = None
+    # the observation weights of a weighted fit (pymetrix.estimation.fitted.weight_record): {"name": "w", "kind":
+    # "relative inverse variance" | "sampling" | "frequency" | "likelihood", "rows": 160, "total": 528.0}; None unweighted
+    weights: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if self.seed is not None and self.random_generator is None:  # the draws were made with the generator in use now

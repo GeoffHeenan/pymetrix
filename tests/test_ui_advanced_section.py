@@ -144,7 +144,7 @@ def test_a_changed_advanced_setting_opens_the_section_and_the_header_counts_it(a
     assert reopened.advanced_toggle.isChecked()
     assert reopened.advanced_changed() == (2, 0)
     assert reopened.advanced_toggle.text().replace("&", "") == "Advanced settings (2 changed)"
-    reopened.editors["hac_lags"].set(0)  # back to its default: one left
+    reopened.editors["hac_lags"].set(None)  # back to its default (empty, automatic): one left
     assert reopened.advanced_toggle.text().replace("&", "") == "Advanced settings (1 changed)"
     reopened.editors["cov"].set("classic")  # HAC lags no longer applies, and is no longer counted
     reopened.editors["missing"].set("drop")

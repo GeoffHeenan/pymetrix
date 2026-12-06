@@ -215,7 +215,7 @@ def test_the_dialog_records_and_replays_the_call():
     direct = policy_rules(s["data"], rate="rate", inflation="infl", gap="gap", neutral_rate="rstar")
     pd.testing.assert_frame_equal(s["rules"].prescriptions, direct.prescriptions)
     s.run(PolicyRuleBenchmarks("rate", "infl", slack="unemployment", unemployment="gap", long_run_unemployment="0.5", inertial=False,
-                               custom_name="hawk", custom_inflation=1.0, elb=0.0, name="other"))
+                               custom_rules="hawk: level, 1.0, 0.5, 0", elb=0.0, name="other"))
     code = s.history[-1].code
     assert "unemployment='gap'" in code and "long_run_unemployment=0.5" in code and "elb=0.0" in code and "'hawk'" in code
     assert "Inertial" not in s["other"].prescriptions.columns and "hawk" in s["other"].prescriptions.columns

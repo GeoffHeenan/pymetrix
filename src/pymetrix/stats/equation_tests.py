@@ -10,6 +10,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from .._calendar import calendar_lags
 from .._random import generator as make_rng
 from ..errors import SpecificationError
 from ..estimation import FittedEquation
@@ -47,6 +48,11 @@ class Wald(Test):
     residual degrees of freedom the F form (the statistic over the number of restrictions, against the residual degrees of freedom) is in the
     details and is more conservative in small samples. With nonlinear restrictions the result depends on how they
     are written (b1 / b2 = 1 and b1 = b2 can give different answers), so prefer the linear form when there is one.
+
+    Linear restrictions that repeat one another (x = 0, 2*x = 0) count once: the degrees of freedom are the number of
+    independent restrictions. Restrictions that contradict one another (x = 0, x = 1), and nonlinear restrictions
+    that are dependent at the estimates, are refused. The statistic is computed in a well-scaled basis of the
+    restrictions, so nearly repeated ones (x = 0, x + 1e-8 z = 0, which is x = 0, z = 0) lose no accuracy.
     """
 
     maturity: ClassVar[str] = "beta"
@@ -59,7 +65,7 @@ class Wald(Test):
         fit.test("wald", "educ = 2 * exper")                     # coefficients are named by their terms
     """
     results: ClassVar[tuple[tuple[str, str], ...]] = (
-        ("statistic", ("chi-squared with as many df as restrictions, from the fit's own covariance (robust or HAC if "
+        ("statistic", ("chi-squared with as many df as independent restrictions, from the fit's own covariance (robust or HAC if "
                        "it used one)")),
         ("p-value", "a small one rejects that all the restrictions hold jointly"),
         ("F, F p-value", ("the statistic over the restrictions against the residual df; more conservative in small "
@@ -85,18 +91,26 @@ class Wald(Test):
             raise SpecificationError("the fit has no covariance matrix")
         names = list(p.names)
         values = p.as_dict()
-        g, R = [], []
-        from ..estimation.restrictions import parse_restrictions
+        g, R, texts = [], [], []
+        linear = True
+        from ..estimation.restrictions import parse_restrictions, wald_form
 
         for part in _split_top_level(self.restriction):
             if "=" not in part:
                 raise ExpressionError(f"restriction {part!r} needs '='")
+        nowhere = lambda *_: np.nan  # noqa: E731 - restrictions involve no data
         for part, expr in parse_restrictions(self.restriction, names):  # the parser restricted least squares uses
-            g.append(float(evaluate(expr, lambda *_: np.nan, values)))
-            R.append([float(evaluate(diff(expr, Coef(n)), lambda *_: np.nan, values)) for n in names])
+            texts.append(part)
+            g.append(float(evaluate(expr, nowhere, values)))
+            derivs = [diff(expr, Coef(n)) for n in names]
+            linear = linear and not any(d.params() for d in derivs)
+            R.append([float(evaluate(d, nowhere, values)) for d in derivs])
         g_arr, R_arr = np.array(g), np.array(R)
-        stat = float(g_arr @ np.linalg.solve(R_arr @ p.cov @ R_arr.T, g_arr))
-        q = len(g)
+        if linear:  # R b = r: repeated restrictions reduced to their rank, contradictory ones refused
+            r = np.array([-float(evaluate(e, nowhere, {n: 0.0 for n in names})) for _, e in parse_restrictions(self.restriction, names)])
+            stat, q = wald_form(R_arr, g_arr, np.asarray(p.cov, float), texts, r=r, beta=np.array([values[n] for n in names]))
+        else:
+            stat, q = wald_form(R_arr, g_arr, np.asarray(p.cov, float), texts)
         details = {}
         df_resid = fit.stats.get("df_resid")
         if df_resid:
@@ -111,6 +125,26 @@ def _time_series_residuals(fit: FittedEquation, test: str) -> np.ndarray:
     if isinstance(fit.resid.index, pd.MultiIndex):
         raise SpecificationError(f"{test} needs a single time series")
     return fit.resid.to_numpy(float)
+
+
+def _serial_residuals(fit: FittedEquation, test: str) -> tuple[pd.Index, np.ndarray, np.ndarray | None]:
+    """The residuals a serial-correlation test is on (their rows, values and, where the fit has one, the design's
+    rows to match): the residuals (standardised after ARMA or GARCH), or for a weighted least-squares fit those of
+    the transformed model, sqrt(w_t) u_t, the rows with a zero weight left out (as gaps), with the transformed
+    regressors (``fit.design`` is sqrt(w) X): the convention of Durbin-Watson and of statsmodels' WLS ``wresid``."""
+    _time_series_residuals(fit, test)
+    from ..estimation.fitted import weight_values
+
+    index, u = fit.resid.index, _innovations(fit)
+    design = fit.design.to_numpy(float) if getattr(fit, "design", None) is not None else None
+    if not fit.weights:
+        return index, u, design
+    w = weight_values(fit)
+    if w is None:
+        raise SpecificationError(f"{test} on a weighted fit needs its weights ({fit.weights!r}), which this fit did not keep: "
+                                 "fit it again")
+    keep = w.notna().to_numpy()
+    return index[keep], u[keep] * np.sqrt(w.to_numpy()[keep]), None if design is None else design[keep]
 
 
 def _innovations(fit: FittedEquation) -> np.ndarray:
@@ -130,7 +164,13 @@ class LjungBox(Test):
     in the residuals: add lags or ARMA terms. The number of lags trades off: many dilute the power against
     correlation at short lags, few miss seasonal correlation. For least-squares residuals with a lagged dependent
     variable among the regressors, prefer Breusch-Godfrey. The squared version detects volatility clustering; a
-    rejection there points to an ARCH or GARCH model of the variance."""
+    rejection there points to an ARCH or GARCH model of the variance.
+
+    Autocorrelations pair residuals k calendar periods apart: across a gap in the sample (an omitted or blank
+    period, rows left out by ``where``) the pairs that straddle it are left out of the numerator (the denominator,
+    the sum of squares, is over every residual). Without a gap this is statsmodels' ``acorr_ljungbox``. On a weighted
+    least-squares fit the residuals are the transformed model's, sqrt(w_t) u_t (statsmodels WLS ``wresid``), rows with
+    a zero weight left out as gaps."""
 
     maturity: ClassVar[str] = "stable"
     example: ClassVar[str] = """
@@ -163,14 +203,14 @@ class LjungBox(Test):
     applies_to = (FittedEquation,)
 
     def run(self, fit: FittedEquation) -> TestResult:
-        _time_series_residuals(fit, self.name)
-        x = _innovations(fit)
+        index, x, _ = _serial_residuals(fit, self.name)  # weighted: sqrt(w) u, the transformed model's
         if self.squared:
             x = x**2
         x = x - x.mean()
         n = len(x)
         denom = x @ x
-        rho = np.array([x[k:] @ x[:-k] / denom for k in range(1, self.lags + 1)])
+        lagged = calendar_lags(x, index, self.lags)  # pairs k calendar periods apart (rows k apart without a gap)
+        rho = np.array([np.nansum(x * lagged[:, k - 1]) / denom for k in range(1, self.lags + 1)])
         stat = float(n * (n + 2) * np.sum(rho**2 / (n - np.arange(1, self.lags + 1))))
         df = self.lags - (0 if self.squared else int(fit.extra.get("model_df", 0)))
         if df < 1:
@@ -189,7 +229,9 @@ class BreuschGodfrey(Test):
     zero), and n R-squared is chi-squared with as many degrees of freedom as lags. Unlike Durbin-Watson it stays
     valid with a lagged dependent variable among the regressors. A rejection means the usual standard errors are
     wrong and, with a lagged dependent variable, the estimates are inconsistent too: add dynamics to the equation, or,
-    if it is otherwise right, use HAC standard errors. It applies to unweighted least-squares fits.
+    if it is otherwise right, use HAC standard errors. It applies to least-squares fits; on a weighted one, to the
+    transformed model (sqrt(w) u on sqrt(w) X and the lags of sqrt(w) u, rows with a zero weight left out as gaps),
+    as Durbin-Watson: statsmodels' ``acorr_breusch_godfrey`` on OLS of sqrt(w) y on sqrt(w) X.
 
     Convention: the auxiliary regression has exactly the equation's regressors (Breusch 1978, Godfrey 1978; Greene,
     Econometric Analysis, 8th ed., chapter 20), all n observations with the missing initial lags of the residuals set to zero,
@@ -202,7 +244,12 @@ class BreuschGodfrey(Test):
     coefficients in the auxiliary regression are zero, on ``lags`` and n - (regressors + lags) degrees of freedom; it
     is more conservative in small samples. ``presample="drop"`` drops the first ``lags`` observations from the
     auxiliary regression instead of setting their missing lagged residuals to zero (Davidson and MacKinnon; Stata's
-    ``estat bgodfrey, nomiss0``): n is then the observations kept."""
+    ``estat bgodfrey, nomiss0``): n is then the observations kept.
+
+    Lags are calendar periods: a residual's lag k is the residual k periods before, unknown (set to zero, or the row
+    dropped with ``presample="drop"``) when that period is not in the sample, as before the start; a sample with a
+    gap (an omitted or blank period, rows left out by ``where``) does not pair the rows either side of it. Without a
+    gap this is the rows before, statsmodels' number."""
 
     maturity: ClassVar[str] = "stable"
     example: ClassVar[str] = """
@@ -243,14 +290,16 @@ class BreuschGodfrey(Test):
     def run(self, fit: FittedEquation) -> TestResult:
         if self.presample not in ("zero", "drop"):
             raise SpecificationError(f"presample must be 'zero' or 'drop', not {self.presample!r}")
-        u = _time_series_residuals(fit, self.name)
-        _, X, _ = _ols_parts(fit, self.name)
+        _ols_parts(fit, self.name, weighted=True)
+        index, u, X = _serial_residuals(fit, self.name)  # weighted: sqrt(w) u on sqrt(w) X, the transformed model
         p = self.lags
-        lagged = np.column_stack([np.concatenate([np.zeros(k), u[:-k]]) for k in range(1, p + 1)])
+        lagged = calendar_lags(u, index, p)  # the residual k calendar periods before: unknown before the start or across a gap
+        known = np.isfinite(lagged).all(axis=1)
+        lagged = np.nan_to_num(lagged, nan=0.0)
         if self.auxiliary_constant and not _has_constant(X):
             X = np.column_stack([np.ones(len(u)), X])
-        if self.presample == "drop":
-            u, X, lagged = u[p:], X[p:], lagged[p:]
+        if self.presample == "drop":  # the rows whose lags are all known (without a gap: all but the first p)
+            u, X, lagged = u[known], X[known], lagged[known]
         n = len(u)
         Z = np.column_stack([X, lagged])
         e = u - Z @ np.linalg.lstsq(Z, u, rcond=None)[0]
@@ -297,13 +346,15 @@ class JarqueBera(Test):
 # helpers for least-squares diagnostics
 
 
-def _ols_parts(fit: FittedEquation, test: str, linear: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(y, X, u) of an unweighted least-squares fit."""
+def _ols_parts(fit: FittedEquation, test: str, linear: bool = False,
+               weighted: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(y, X, u) of an unweighted least-squares fit (``weighted``: a weighted one allowed, the caller taking the
+    transformed model's residuals and regressors from ``_serial_residuals``)."""
     from ..estimation import OLS
 
     if not isinstance(fit.method, OLS):
         raise SpecificationError(f"{test} applies to least-squares (OLS) fits")
-    if fit.weights:
+    if fit.weights and not weighted:
         raise NotImplementedError(f"{test} for weighted fits")
     if linear and (fit.equation.form != "linear" or fit.equation.fixed_effects):
         raise SpecificationError(f"{test} needs a linear-form equation without fixed effects")
@@ -399,7 +450,11 @@ class ARCH(Test):
     of that regression, chi-squared with as many degrees of freedom as lags. A rejection suggests modelling the
     variance with an ARCH or GARCH model, or at least heteroskedasticity-robust standard errors; on a GARCH fit it
     checks whether the model has captured the volatility clustering. A misspecified mean equation can also produce a
-    rejection, so check the residuals' autocorrelation first."""
+    rejection, so check the residuals' autocorrelation first.
+
+    The lags are calendar periods: the regression uses the rows whose p previous periods are all in the sample, so
+    with a gap the rows just after it are left out, as the first p are (without a gap, statsmodels' ``het_arch``). On
+    a weighted least-squares fit the residuals are the transformed model's, sqrt(w_t) u_t, zero weights left out."""
 
     maturity: ClassVar[str] = "stable"
     example: ClassVar[str] = """
@@ -436,12 +491,14 @@ class ARCH(Test):
     applies_to = (FittedEquation,)
 
     def run(self, fit: FittedEquation) -> TestResult:
-        _time_series_residuals(fit, self.name)
-        e2 = _innovations(fit) ** 2
+        index, e, _ = _serial_residuals(fit, self.name)  # weighted: sqrt(w) u, the transformed model's
+        e2 = e**2
         p = self.lags
-        Z = np.column_stack([np.ones(len(e2) - p)] + [e2[p - k : len(e2) - k] for k in range(1, p + 1)])
-        r2, _ = _aux_r2(e2[p:], Z)
-        stat = (len(e2) - p) * r2
+        lagged = calendar_lags(e2, index, p)  # lags in calendar periods: rows with every lag known (all but p without a gap)
+        known = np.isfinite(lagged).all(axis=1)
+        Z = np.column_stack([np.ones(int(known.sum())), lagged[known]])
+        r2, _ = _aux_r2(e2[known], Z)
+        stat = int(known.sum()) * r2
         return TestResult("ARCH LM", self.null, stat, p, float(sps.chi2.sf(stat, p)), "chi2")
 
 

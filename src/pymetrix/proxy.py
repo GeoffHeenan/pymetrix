@@ -29,6 +29,7 @@ from pymetrix._lazy import stats as sps
 from ._api import api, complement, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 from .results import deprecated_alias
 
@@ -159,7 +160,7 @@ def proxy_svar(var: FittedVAR, data: Dataset, instrument: str, normalise_on: str
         if sims:
             lower, upper = np.quantile(np.stack(sims), [alpha / 2, 1 - alpha / 2], axis=0)
     shock = f"{target} shock ({instrument})"
-    irf = IRF(values, tuple(variables), (shock,), lower, upper, False, f"proxy SVAR ({instrument})", 1 - alpha)
+    irf = IRF(values, tuple(variables), (shock,), lower, upper, False, f"proxy SVAR ({instrument})", 1 - alpha, labels=labels_of(var))
     prov = _proxy_provenance(var, data, instrument, target, scale, draws, block, 1 - alpha, seed)
     return ProxySVAR(var, instrument, target, scale, pd.Series(b, index=variables, name="impact"), irf, first_stage(U[ok, i], z_all[ok]),
                      int(ok.sum()), z_all, block, prov)

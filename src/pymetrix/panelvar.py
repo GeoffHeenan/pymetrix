@@ -32,6 +32,7 @@ from pymetrix._lazy import stats as sps
 from ._api import api, complement, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 
 if TYPE_CHECKING:
@@ -227,6 +228,9 @@ class FittedPanelVAR:
                  f"{'Stable' if self.is_stable else 'Not stable'}: the largest companion root is {self.roots[0]:.4f}."]
         if self.J is not None:
             notes.append(f"Hansen's J = {self.J:.4f}, chi-squared({self.Jdf}), p = {sps.chi2.sf(self.J, self.Jdf):.4f}.")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(cols, rows, index=self.regressors, index_name="lag", title=f"Panel VAR: {', '.join(self.variables)}", notes=tuple(notes))
 
     def granger(self) -> Table:
@@ -297,14 +301,14 @@ class FittedPanelVAR:
             lower, upper = interval(values, sims, alpha, setting.interval)
             report = replace(report, coverage=1 - alpha)
             return IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha, report,
-                       provenance_with(self.provenance, report))
+                       provenance_with(self.provenance, report), labels=labels_of(self))
         if draws:
             rng = make_rng(seed)
             chol = np.linalg.cholesky(self.cov + 1e-14 * np.eye(len(self.cov)))
             b = self.B.T.reshape(-1)
             sims = np.stack([responses((b + chol @ rng.standard_normal(len(b))).reshape(K, -1).T) for _ in range(draws)])
             lower, upper = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
-        return IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha)
+        return IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha, labels=labels_of(self))
 
     def _entity_bootstrap(self, bootstrap: Any, draws: int, seed: int) -> tuple[list[tuple[np.ndarray, np.ndarray]], Any, Any]:
         """The pairs (entity) bootstrap's re-estimates [(B, sigma), ...], its report and settings."""
@@ -360,7 +364,7 @@ class FittedPanelVAR:
         theta = _ma(self.coefs, periods - 1) @ self.impact()
         contributions = np.cumsum(theta**2, axis=0)
         return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, list(self.variables),
-                    _scheme_label(self.identification or Cholesky()))
+                    _scheme_label(self.identification or Cholesky()), labels=labels_of(self))
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)

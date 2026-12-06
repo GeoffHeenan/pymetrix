@@ -40,7 +40,13 @@ class Widget:
           "variances"; the field's default is always offered too),
           "options" (a sub-form for the settings of the extension named by field ``depends_on``;
           ``source`` is its registry group: "tests" (the default), "methods", "variances", "filters"...;
-          fields named in ``exclude`` are set by the main form and left out).
+          fields named in ``exclude`` are set by the main form and left out),
+          "table" (rows of cells, one column per entry of ``columns``: ``(label, kind)`` or ``(label, kind, default)``,
+          the kind "series" (the dataset named by ``depends_on``), "number", "text" or a tuple of fixed choices (values, or (value, words shown) pairs); the
+          value is text, ``first: second, third; first: second, third``, read with ``table_rows``).
+    ``ordered`` (with ``multiple``): the order of the picks means something (a Cholesky ordering, weights or
+    maturities given in the same order), so the form keeps it as saved and lets it be changed, rather than listing
+    the picks in the dataset's order.
     ``advanced`` fields go in the dialog's collapsed Advanced settings section (with a sub-form's own advanced settings).
     """
 
@@ -51,14 +57,19 @@ class Widget:
     depends_on: str | None = None
     multiple: bool = False  # "series"/"object": pick several (the value is comma-separated)
     show_if: tuple[str, Any] | None = None  # (field, values): shown only when field has one of values;
-    # values may be a function returning them, e.g. the labels of the IV methods registered now
+    # values may be a function returning them, e.g. the labels of the IV methods registered now; several such pairs,
+    # ((field, values), (field, values)), when all must hold
     group: str = ""  # section heading in the form
     min: float | None = None  # "number" bounds and step
     max: float | None = None
     step: float | None = None
     advanced: bool = False
     exclude: tuple[str, ...] = ()  # "options": settings the main form sets itself, left out of the sub-form
-    empty: str = ""  # "object": what leaving it empty means (offered as a blank choice), e.g. "the file's own data"
+    empty: str = ""  # "object": what leaving it empty means (offered as a blank choice), e.g. "the file's own data";
+    # "number": how its automatic value reads in the spin box (None for ``int | None``, else 0), e.g. "Automatic"
+    ordered: bool = False  # with multiple: the picks' order matters, and is kept (see the class's docstring)
+    columns: tuple[tuple[Any, ...], ...] = ()  # "table": (label, kind[, default]) per column
+    required: bool = False  # needed while shown, although it has a default (an empty one): OK waits for it
 
 
 def advanced(**kw: Any) -> Widget:
@@ -88,6 +99,8 @@ class FieldSpec:
     exclude: tuple[str, ...] = ()
     empty: str = ""
     owner: str = ""  # the command (or settings class) whose field it is: its own labels for the field and choices
+    ordered: bool = False
+    columns: tuple[tuple[Any, ...], ...] = ()
 
     @property
     def dynamic(self) -> bool:
@@ -112,10 +125,7 @@ class FieldSpec:
         return self.kind == "choice" and self.choices is not None and len(self.choices) <= 3
 
     def visible(self, values: dict[str, Any]) -> bool:
-        if self.show_if is None:
-            return True
-        name, allowed = self.show_if
-        return values.get(name) in (allowed() if callable(allowed) else allowed)
+        return all(values.get(name) in (allowed() if callable(allowed) else allowed) for name, allowed in show_conditions(self.show_if))
 
     def bounds(self) -> tuple[float, float, float]:
         is_int = self.type is int
@@ -128,7 +138,7 @@ from .wording import CHOICE_LABELS, FIELD_LABELS as LABELS  # noqa: E402, F401  
 
 VOCABULARY = {
     "cov": "coefficient covariance: classic, white (robust), hac (Newey-West) or Cluster(...)",
-    "hac_lags": "HAC truncation lag; empty or 0 = automatic",
+    "hac_lags": "HAC truncation lag; empty = automatic, 4(n/100)^(2/9); 0 = none (White's errors)",
     "endog": "regressors correlated with the error, to be instrumented; list them in the formula too",
     "instruments": "excluded instruments, e.g. g, y[-1]",
     "lags": "lag length: too few leaves dynamics in the errors, too many costs degrees of freedom",
@@ -142,7 +152,7 @@ VOCABULARY = {
     "end": "last period; empty = latest available",
     "name": "name of the result in the workspace",
     "data": "the dataset holding the series; its active sample and frequency apply",
-    "variable": "the series to examine, by name: make a transformation such as log(y) a series first (Data → Generate series…)",
+    "variable": "the series to examine, by name: make a transformation such as log(y) a series first (Data → Calculate series (fixed values)…)",
     "variables": "the series included, comma-separated, from the dataset",
     "tol": "convergence tolerance of the optimiser: smaller is more precise and slower",
     "max_iter": "maximum iterations of the optimiser before it stops",
@@ -240,9 +250,12 @@ def build(entry: Any, options: str = "", **main: Any) -> Any:
     return entry.build(**kw)
 
 
+KIND_ALIASES = {"spin": "number"}  # kinds once written that no frontend builds: a "spin" field became a text box returning '0'
+
+
 def _kind(widget: Widget | None, base: Any, choices: tuple | None) -> str:
     if widget is not None and widget.kind:
-        return widget.kind
+        return KIND_ALIASES.get(widget.kind, widget.kind)
     if choices:
         return "choice"
     if base is bool:
@@ -277,6 +290,7 @@ def form_spec(cls: type) -> list[FieldSpec]:
         else:
             default, required = None, True
         w = widget or Widget(kind="")
+        required = required or bool(getattr(w, "required", False))
         specs.append(
             FieldSpec(
                 name=f.name,
@@ -299,9 +313,61 @@ def form_spec(cls: type) -> list[FieldSpec]:
                 exclude=w.exclude,
                 empty=w.empty,
                 owner=cls.__name__,
+                ordered=w.ordered,
+                columns=w.columns,
             )
         )
     return specs
+
+
+def whole_number(value: Any, automatic: Any = 0, field: str = "") -> Any:
+    """A whole-number setting as forms and saved steps may hold it: ``12`` or ``"12"`` -> 12, an empty or None value ->
+    ``automatic`` (what leaving the field automatic means). Older forms built some whole-number fields as text boxes,
+    so projects saved by them hold ``'0'`` or ``'12'``; those are read as the numbers. Anything else raises
+    ``SpecificationError`` naming ``field``."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return automatic
+    if isinstance(value, bool):
+        raise SpecificationError(f"{field or 'the value'} is a whole number, not {value!r}")
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            number = float(text)
+        except ValueError:
+            raise SpecificationError(f"{field or 'the value'} is a whole number, not {value!r}") from None
+    else:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise SpecificationError(f"{field or 'the value'} is a whole number, not {value!r}") from None
+    if not number.is_integer():
+        raise SpecificationError(f"{field or 'the value'} is a whole number, not {value!r}")
+    return int(number)
+
+
+def table_rows(text: Any, width: int) -> list[list[str]]:
+    """The rows of a "table" field's text, each ``width`` cells: ``"a: 0.25; b: 1"`` -> ``[["a", "0.25"], ["b", "1"]]``.
+    Rows are separated by semicolons, the first cell from the others by a colon and the others by commas; missing
+    cells are empty, empty rows are dropped, and the rows keep their order."""
+    rows = []
+    for part in str(text or "").split(";"):
+        if not part.strip():
+            continue
+        first, colon, rest = part.partition(":") if width > 1 else (part, "", "")
+        cells = [first.strip(), *(c.strip() for c in rest.split(","))] if colon else [first.strip()]
+        rows.append((cells + [""] * width)[:width])
+    return rows
+
+
+def table_text(rows: Any) -> str:
+    """A "table" field's text for ``rows`` (``table_rows`` reads it back): ``[["a", 0.25], ["b", 1]]`` -> ``"a: 0.25; b: 1"``."""
+    out = []
+    for row in rows:
+        cells = ["" if c is None else str(c).strip() for c in row]
+        if not any(cells):
+            continue
+        out.append(cells[0] + (": " + ", ".join(cells[1:]) if len(cells) > 1 else ""))
+    return "; ".join(out)
 
 
 # --- what a form needs before it can run (validation only: kept apart from labels and choices) -----------------------
@@ -327,6 +393,32 @@ def is_blank(value: Any) -> bool:
     if isinstance(value, (tuple, list, set, dict)):
         return not value
     return False
+
+
+def show_conditions(show_if: Any) -> tuple[tuple[str, Any], ...]:
+    """A ``show_if`` as its (field, values) pairs: none, one, or several that must all hold."""
+    if show_if is None:
+        return ()
+    return tuple(show_if) if isinstance(show_if[0], tuple) else (show_if,)
+
+
+def active_values(specs: list[FieldSpec], values: dict[str, Any], inactive: Any = ()) -> dict[str, Any]:
+    """The form's values as the step takes them: a field the form hides (its ``show_if`` does not hold) or that does
+    not apply (``inactive``: e.g. a setting the chosen model does not take) at its default, so a value typed before
+    it was hidden is neither validated nor emitted; the editor keeps it, should the field show again. Hiding one field
+    can hide others that depend on it, so this repeats until nothing changes. Fields without a default are kept."""
+    out = dict(values)
+    for _ in range(len(specs) + 1):
+        changed = False
+        for spec in specs:
+            if spec.required or spec.name not in out:
+                continue
+            if (spec.name in inactive or not spec.visible(out)) and out[spec.name] != spec.default:
+                out[spec.name] = spec.default
+                changed = True
+        if not changed:
+            break
+    return out
 
 
 def missing_fields(specs: list[FieldSpec], values: dict[str, Any]) -> list[FieldSpec]:

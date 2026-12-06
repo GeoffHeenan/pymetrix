@@ -102,7 +102,7 @@ def test_the_dialog():
     data, _ = _simulate(T=80)
     s = Session()
     s.objects["data"] = data
-    s.run(COMMANDS["FitDynamicNelsonSiegel"].cls(", ".join(NAMES), ", ".join(f"{m:g}" for m in YEARS)))
+    s.run(COMMANDS["FitDynamicNelsonSiegel"].cls("; ".join(f"{n}: {m:g}" for n, m in zip(NAMES, YEARS))))
     assert s.history[-1].code.startswith("dns = dynamic_nelson_siegel(data, ['m3'")
 
 

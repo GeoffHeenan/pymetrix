@@ -82,10 +82,21 @@ def ols(
     Xall = np.column_stack([np.ones(len(raw.y)), raw.X]) if constant else raw.X
     keep = np.isfinite(raw.y) & np.isfinite(Xall).all(axis=1)
     if raw.w is not None:
+        if np.isinf(raw.w).any():  # invalid, not missing: refused, as fit(weights=...) does (design.finite_weights)
+            from .design import finite_weights
+
+            finite_weights(pd.Series(raw.w, index=raw.index), np.ones(len(raw.w), dtype=bool), raw.w_name or "weights")
         keep &= np.isfinite(raw.w)
+        if np.any(raw.w[keep] < 0):
+            raise SpecificationError(f"weights must be 0 or more: {int(np.sum(raw.w[keep] < 0))} are negative")
+    for labels in raw.groups(cov, np.ones(len(keep), dtype=bool)):  # a row with no cluster label is dropped (or refused)
+        keep &= ~pd.isna(labels)
     dropped = int(len(keep) - keep.sum())
     if dropped and missing == "raise":
         raise SpecificationError(f"{dropped} observations in the sample have missing values; use missing='drop'")
+    if raw.w is not None:  # a zero weight carries no information: the row is left out (reason "zero weight")
+        keep &= raw.w != 0
+        dropped = int(len(keep) - keep.sum())
     if not keep.any():
         raise SpecificationError("no observations left in the sample")
     full = bool(keep.all())
@@ -96,6 +107,10 @@ def ols(
     groups = lambda: raw.groups(cov, keep)  # noqa: E731
     with capture() as caught:
         fit = _ols_on_design(method, eq, design, groups, raw.kind == "time_series", lambda: None, raw.w_name)
+    if raw.w is not None:  # the weights over the rows used: the residuals' sd in y's units is s / sqrt(w_t)
+        from .fitted import store_weight_values
+
+        store_weight_values(fit, pd.Series(raw.w, index=raw.index))
     object.__setattr__(fit, "provenance", _provenance(eq, method, raw, keep, dropped, fit, caught))
     return fit
 
@@ -338,6 +353,7 @@ def _provenance(eq: Any, method: Any, raw: _Inputs, keep: np.ndarray, dropped: i
     from .._version import __version__
     from ..adapters import native
     from ..metadata import Provenance
+    from .fitted import weight_record
 
     used = fit.resid.index
     variables = sorted({raw.y_name, *raw.x_names})
@@ -348,16 +364,25 @@ def _provenance(eq: Any, method: Any, raw: _Inputs, keep: np.ndarray, dropped: i
         periods = used.get_level_values(raw.time) if isinstance(used, pd.MultiIndex) else used
         span = (str(periods.min()), str(periods.max()))
         rows = _runs(used) if isinstance(used, pd.PeriodIndex) else _row_runs(_Data(raw.time), used)
-    resolved = {"hac_lags": int(fit.stats["hac_lags"])} if "hac_lags" in fit.stats else None
+    resolved: dict[str, Any] = ({"hac_lags": int(fit.stats["hac_lags"]), "hac_lag_unit": "calendar periods"}
+                                if "hac_lags" in fit.stats else {})
+    if isinstance(method.cov, Cluster):  # how many groups the clustered errors summed over, as a formula fit records
+        levels = raw.groups(method.cov, keep)
+        resolved["clusters"] = {str(level): int(pd.Series(labels).nunique(dropna=True))
+                                for level, labels in zip(method.cov.levels, levels)}
+    resolved = resolved or None
     dropped_rows = None
     if dropped:
         observed = np.ones(len(keep), dtype=bool)
         for column in [*(values[v] for v in variables), *([raw.w] if raw.w is not None else [])]:
             observed &= ~np.isnan(column)
+        for labels in raw.groups(method.cov, np.ones(len(keep), dtype=bool)):  # a missing cluster label
+            observed &= ~pd.isna(labels)
         reasons: dict[str, int] = {}
         listed = []
         for pos in np.flatnonzero(~keep):
-            reason = "lag" if observed[pos] else "missing"  # (a row whose values are all there but infinite, as a dataset says)
+            reason = ("zero weight" if raw.w is not None and raw.w[pos] == 0 and observed[pos] else
+                      "lag" if observed[pos] else "missing")  # (a row whose values are all there but infinite, as a dataset says)
             reasons[reason] = reasons.get(reason, 0) + 1
             if len(listed) < _LISTED:
                 listed.append([_label(raw.index[pos]), reason])
@@ -382,4 +407,5 @@ def _provenance(eq: Any, method: Any, raw: _Inputs, keep: np.ndarray, dropped: i
         presample=(),
         dropped_rows=dropped_rows,
         vintage_request={"policy": "direct"},
+        weights=weight_record(fit) if raw.w is not None else None,
     )

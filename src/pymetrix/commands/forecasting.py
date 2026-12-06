@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import contextlib
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
@@ -36,6 +38,16 @@ def _cells(text: str) -> dict[str, float]:
     return out
 
 
+def _is_forecast(obj: Any) -> bool:
+    """A forecast a round or a fan chart can be made from: a ``Forecast``, a model ``Solution``, or data with forecast
+    intervals."""
+    kinds = {c.__name__ for c in type(obj).__mro__}
+    if kinds & {"Forecast", "Solution", "ForecastRound"}:
+        return True
+    cols = [str(c) for c in getattr(getattr(obj, "frame", None), "columns", [])]
+    return any(c.endswith("_lower") for c in cols) and any(c.endswith("_upper") for c in cols)
+
+
 @command(menu="Forecast/Make round...")
 @dataclass(frozen=True)
 class MakeRound(Command):
@@ -54,10 +66,77 @@ class MakeRound(Command):
     as_name: Annotated[str, Widget("text", help="for an equation's forecast: the variable it forecasts")] = ""
     notes: Annotated[str, Widget("multiline", help="assumptions, story, sign-off")] = ""
     name: str = "forecast_round"
+    made: Annotated[str, Widget("hidden", help="when the round was made (set when the step first runs, so opening a project "
+                                                "or running its script keeps it)")] = ""
+
+    def as_recorded(self) -> MakeRound:
+        """The step as recorded: with the time the round is made, fixed when it first runs."""
+        from dataclasses import replace
+
+        from ..forecasting import _now
+
+        return self if self.made else replace(self, made=_now())
+
+    @staticmethod
+    def preferred(session: Session, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Start on the newest forecast (not the data it was made from): a ``Forecast``, a model solution, or data with
+        forecast intervals (``<v>_lower`` and ``<v>_upper``)."""
+        names = [n for n, o in session.objects.items() if _is_forecast(o)]
+        return {"forecast": names[-1]} if names else {}
+
+    def _periods(self, session: Session) -> tuple[Any, Any] | None:
+        """The forecast's periods with values, and the data's last period before them (as the round records it)."""
+        fc, data = session.objects.get(self.forecast), session.objects.get(self.data)
+        frame = getattr(fc, "frame", None)
+        if frame is None or not len(frame.index):
+            return None
+        keep = _names(self.variables) or [c for c in frame.columns if not str(c).endswith(("_se", "_lower", "_upper", "_sd", "_median"))]
+        have = frame[[c for c in keep if c in frame.columns]].dropna(how="all").index if keep else frame.index
+        last = None
+        if data is not None and getattr(data, "time_axis", None) is not None and len(have):
+            present = [v for v in keep if v in data.names] or ([self.as_name] if self.as_name in data.names else [])
+            if present:
+                observed = data.frame[present].dropna(how="all").index
+                with contextlib.suppress(TypeError):
+                    before = observed[observed < have[0]]
+                    last = before[-1] if len(before) else None
+        return have, last
+
+    def _is_the_data(self, session: Session) -> bool:
+        fc = session.objects.get(self.forecast)
+        return fc is not None and (self.forecast == self.data or fc is session.objects.get(self.data))
+
+    def preview_rows(self, session: Session) -> dict[str, Any] | None:
+        """The round the dialog would make: its periods and the data's last period before them; it cannot be made from
+        the data the forecast used (its history is not a forecast)."""
+        if self.forecast not in session.objects:
+            return None
+        found = self._periods(session)
+        if found is None or not len(found[0]):
+            return {"headings": ["", ""], "rows": [], "marks": [], "summary": f"{self.forecast} has no periods", "ok": False}
+        have, last = found
+        rows = [["periods in the round", f"{have[0]} to {have[-1]} ({len(have)})"],
+                ["data to", str(last) if last is not None else "not known (choose the data the forecast used)"]]
+        if self._is_the_data(session):
+            return {"headings": ["", ""], "rows": rows, "marks": ["error", ""], "ok": False,
+                    "summary": f"{self.forecast} is the data, not a forecast of it: choose the forecast (Estimate > Forecast)."}
+        looks = _is_forecast(session.objects[self.forecast]) or "forecast" in getattr(session.objects[self.forecast], "names", ())
+        summary = f"The round will hold {len(have)} period{'s' if len(have) != 1 else ''}, {have[0]} to {have[-1]}."
+        if not looks:
+            summary += f" {self.forecast} has no forecast record or intervals: check it is a forecast, not data."
+        return {"headings": ["", ""], "rows": rows, "marks": ["" if looks else "warning", ""], "summary": summary, "ok": True}
 
     def validate(self, session: Session) -> list[str]:
         missing = [n for n in (self.forecast, self.data) if n and n not in session.objects]
-        return [f"no object named {n!r}" for n in missing] + ([] if self.round_name.strip() else ["give the round a name"])
+        problems = [f"no object named {n!r}" for n in missing] + ([] if self.round_name.strip() else ["give the round a name"])
+        if not missing and self._is_the_data(session):
+            problems.append(f"{self.forecast} is the data the forecast used, not a forecast: choose the forecast itself")
+        elif not missing and getattr(session.objects[self.forecast], "frame", None) is not None \
+                and ((found := self._periods(session)) is None or not len(found[0])):
+            problems.append(f"{self.forecast} has no forecast values: every period is missing. An equation's forecast is missing "
+                            "where its regressors are: check that the exogenous variables reach the forecast periods, or "
+                            "forecast only the periods they cover")
+        return problems
 
     def to_call(self, session: Session) -> Any:
         from ..calls import make_call
@@ -66,7 +145,7 @@ class MakeRound(Command):
         data = Ref(self.data) if self.data in session.objects else None  # sets the last data period, when there is one
         return make_call("pymetrix:forecast_round.from_forecast", output=self.name, recorded_by=self.command_id, name=self.round_name,
                          forecast=Ref(self.forecast), variables=_names(self.variables) or None, data=data, notes=self.notes,
-                         as_name=self.as_name or None)
+                         as_name=self.as_name or None, made=self.made or None)
 
     def run(self, session: Session) -> Any:
         return self.to_call(session).run(session)
@@ -81,6 +160,8 @@ class MakeRound(Command):
             args.append(f"notes={self.notes!r}")
         if self.as_name:
             args.append(f"as_name={self.as_name!r}")
+        if self.made:
+            args.append(f"made={self.made!r}")
         return f"{self.name} = ForecastRound.from_forecast({', '.join(args)})"
 
 
@@ -90,7 +171,8 @@ class AdjustRound(Command):
     """Judgement: change a round's path of one variable in some periods, with the reason.
 
     Write the changes as period=value, separated by commas (2026Q4=-0.3, 2027Q1=-0.1). Add adds them to the path;
-    Set replaces it. Every change is logged with the path before it.
+    Set replaces it. Every change is logged with the path before it. Judgement recentres the fan chart on the
+    adjusted path. Its width still comes from the model's forecast standard errors.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
@@ -160,7 +242,7 @@ class MakeFanChart(Command):
     uncertainty_from: Annotated[Literal["backtest", "given", "forecast"],
                                 Widget("choice", help="backtest: its RMSE at each horizon; given: the numbers below; "
                                                       "forecast: the forecast's own standard errors")] = "backtest"
-    backtest: Annotated[str, Widget("object", source="Backtest", show_if=("uncertainty_from", ("backtest",)),
+    backtest: Annotated[str, Widget("object", source="Backtest", show_if=("uncertainty_from", ("backtest",)), required=True,
                                     help="a backtest of the model, run far enough ahead to cover every period of the fan")] = ""
     uncertainty: Annotated[str, Widget("text", show_if=("uncertainty_from", ("given",)),
                                        help="one number for every period, or one per period separated by commas, or period=value, ...")] = ""
@@ -175,6 +257,19 @@ class MakeFanChart(Command):
                      Widget("choice", advanced=True, help="highest-density: the narrowest bands, around the mode (the Bank's); "
                                                           "equal-tailed: between quantiles, the same probability in each tail")] = "highest-density"
     name: str = "fan"
+
+    @staticmethod
+    def preferred(session: Session, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Start on the newest forecast or round, and on its own standard errors when it has them (a backtest only when
+        it has none and there is one to choose)."""
+        names = [n for n, o in session.objects.items() if _is_forecast(o)]
+        out: dict[str, Any] = {"forecast": names[-1]} if names else {}  # (a field the Next menu filled in is kept)
+        chosen = session.objects.get(values.get("forecast") if values.get("forecast") in names else out.get("forecast", ""))
+        paths = getattr(chosen, "paths", None)
+        frame = paths if paths is not None else getattr(chosen, "frame", None)
+        if frame is not None and any(str(c).endswith("_se") for c in frame.columns):
+            out["uncertainty_from"] = "forecast"
+        return out
 
     def validate(self, session: Session) -> list[str]:
         problems = [f"no object named {n!r}" for n in (self.forecast,) if n not in session.objects]
@@ -267,6 +362,11 @@ class CompareRounds(Command):
     are the record of how the forecast changed: separate those that come from new data (the later round's last data
     period is later) from those that come from judgement or a changed model, which the rounds' notes and adjustment
     logs explain. Persistent revisions in one direction can be a sign that a model or assumption is biased.
+
+    The table's notes say what changed between the rounds besides the numbers: the data they started from (the last
+    period, the data asked for, a fingerprint of the data used), the model (its specification and estimation sample),
+    the forecast's periods and settings, the conditions, and each judgement added, removed or changed with its reason.
+    In code, ``store.changes(old, new)`` lists them item by item.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
@@ -374,6 +474,16 @@ def _backtests(session: Session, text: str, least: int = 2) -> list[str]:
     return problems + ([f"name at least {least} backtests, separated by commas"] if len(names) < least else [])
 
 
+def _outturn_problems(session: Session, name: str) -> list[str]:
+    from ..data import Dataset
+
+    if not name:
+        return []
+    if name not in session.objects:
+        return [f"outturn: no object named {name!r}"]
+    return [] if isinstance(session.objects[name], Dataset) else [f"outturn: {name} is not a dataset"]
+
+
 @command(menu="Forecast/Combine forecasts...")
 @dataclass(frozen=True)
 class CombineForecasts(Command):
@@ -381,6 +491,9 @@ class CombineForecasts(Command):
 
     Equal weights (the simple average, hard to beat), weights in proportion to 1 / MSE, or regression weights that
     sum to one. Weights are estimated in real time: at each origin only from the outcomes known by then.
+
+    The backtests must score each target against the same outturn; if they were scored against different releases,
+    choose an Outturn dataset to rescore every member against it before combining.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
@@ -389,16 +502,19 @@ class CombineForecasts(Command):
     method: Annotated[Literal["equal", "inverse_mse", "regression"], Widget("choice", help="equal (robust, hard to beat), inverse MSE, or regression weights (can be negative; noisy if few outcomes)")] = "equal"
     min_history: Annotated[int, Widget("number", min=1, max=200, advanced=True, help="equal weights until this many outcomes are known")] = 4
     name: str = "combination"
+    outturn: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="each backtest's own outturns (they must agree)",
+                                   help="a dataset of the outturns to score every member against, when the backtests were scored against different releases")] = ""
 
     def validate(self, session: Session) -> list[str]:
-        return _backtests(session, self.backtests)
+        return _backtests(session, self.backtests) + _outturn_problems(session, self.outturn)
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
         return make_call("pymetrix:combine_forecasts", output=self.name, recorded_by=self.command_id,
-                         backtests={n: Ref(n) for n in _names(self.backtests)}, method=self.method, min_history=self.min_history)
+                         backtests={n: Ref(n) for n in _names(self.backtests)}, method=self.method, min_history=self.min_history,
+                         **({"outturn": Ref(self.outturn)} if self.outturn else {}))
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
@@ -422,7 +538,12 @@ class CompareBacktests(Command):
     favours the first. It treats the forecasts as given, which suits comparing forecasts, not population models; for
     nested models it is undersized, which is what Clark-West corrects. Long-horizon forecasts overlap, so their
     losses are serially correlated; the tests allow for this, but with few origins they have little power, and failing
-    to reject is not evidence that the forecasts are equally good.
+    to reject is not evidence that the forecasts are equally good. Lags count calendar periods, so a gap in the common
+    targets is not taken as adjacency.
+
+    Both backtests must score each target against the same outturn. If one was scored against the first release and
+    the other against the latest data, the comparison is refused, naming the first period that differs; choose an
+    Outturn dataset to score both against it.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
@@ -437,15 +558,18 @@ class CompareBacktests(Command):
     tau: Annotated[float, _TAU] = 0.5
     linex_a: Annotated[float, _LINEX] = 1.0
     name: str = "comparison"
+    outturn: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="each backtest's own outturns (they must agree)",
+                                   help="a dataset of the outturns to score both backtests against, when they were scored against different releases")] = ""
 
     def validate(self, session: Session) -> list[str]:
-        return _backtests(session, f"{self.first}, {self.second}") + ([] if self.variable else ["name the variable to compare"])
+        return (_backtests(session, f"{self.first}, {self.second}") + ([] if self.variable else ["name the variable to compare"])
+                + _outturn_problems(session, self.outturn))
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
-        record = {"output": self.name, "recorded_by": self.command_id}
+        record = {"output": self.name, "recorded_by": self.command_id, **({"outturn": Ref(self.outturn)} if self.outturn else {})}
         if self.test == "encompassing":
             return make_call("pymetrix:backtest.encompasses", Ref(self.first), other=Ref(self.second), variable=self.variable,
                              horizon=self.horizon, **record)

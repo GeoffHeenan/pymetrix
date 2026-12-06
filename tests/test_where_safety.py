@@ -29,7 +29,7 @@ from pymetrix.data.conditions import FUNCTIONS, ConditionError, check_condition,
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# the documented syntax: the guide, the New sample dialog's help, the module docstring, the "Rows where" field
+# the documented syntax: the guide, the Create named sample dialog's help, the module docstring, the "Rows where" field
 DOCUMENTED = [
     "pop > 1e6", "pop > 1e6 and year != 2020", "year > 2000", "recession == 0", "strike == 0", "urban == 1", "x > 0",
     "keep == 1", "country in ['DEU', 'FRA']", "country not in ('MLT',)", "country == 'DEU' or pop < 10",

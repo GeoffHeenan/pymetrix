@@ -320,6 +320,37 @@ def _trend_cycle(method: Filter, y: np.ndarray, f: int) -> tuple[np.ndarray, np.
     return y - cycle, cycle
 
 
+def _periods(index: pd.Index) -> pd.PeriodIndex | None:
+    """The periods of a series' rows (the last level of a panel's index), or None when they are not dated."""
+    times = index.get_level_values(-1) if isinstance(index, pd.MultiIndex) else index
+    return times if isinstance(times, pd.PeriodIndex) else None
+
+
+def _check_unbroken(values: np.ndarray, periods: pd.PeriodIndex | None, first: int, last: int, name: str) -> None:
+    """Refuse a gap between the first and last observation: a blank, or a period with no row at all, which the filter
+    would otherwise treat as adjacent to its neighbours. The message names the first missing period."""
+    blanks = np.flatnonzero(~np.isfinite(values[first : last + 1]))
+    if periods is None:
+        if len(blanks):
+            raise SpecificationError(f"{name} has missing values inside its sample; filters need an unbroken series")
+        return
+    stretch = periods[first : last + 1]
+    ordinals = stretch.asi8
+    steps = np.diff(ordinals)
+    if len(steps) and np.any(steps <= 0):
+        raise SpecificationError(f"{name} has dates out of order or repeated; filters need one observation per period")
+    jumps = np.flatnonzero(steps > 1)
+    candidates = []
+    if len(blanks):
+        candidates.append(stretch[blanks[0]])
+    if len(jumps):
+        candidates.append(stretch[jumps[0]] + 1)
+    if candidates:
+        missing = min(candidates)
+        raise SpecificationError(f"{name} is missing {missing} inside its sample (a blank or a period with no row); "
+                                 "filters need an unbroken series")
+
+
 def _one_series(method: Filter, s: pd.Series, f: int, name: str) -> tuple[np.ndarray, np.ndarray]:
     values = s.to_numpy(dtype=float)
     ok = np.flatnonzero(np.isfinite(values))
@@ -327,8 +358,7 @@ def _one_series(method: Filter, s: pd.Series, f: int, name: str) -> tuple[np.nda
     if not len(ok):
         return trend, cycle
     first, last = ok[0], ok[-1]
-    if len(ok) != last - first + 1:
-        raise SpecificationError(f"{name} has missing values inside its sample; filters need an unbroken series")
+    _check_unbroken(values, _periods(s.index), first, last, name)
     t, c = _trend_cycle(method, values[first : last + 1], f)
     trend[first : last + 1], cycle[first : last + 1] = t, c
     return trend, cycle

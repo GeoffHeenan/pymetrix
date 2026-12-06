@@ -389,9 +389,13 @@ class ActionRow(QtWidgets.QWidget):
 
 class WrapButton(QtWidgets.QPushButton):
     """A push button whose text wraps onto more lines where it is given less width than the text takes on one line
-    (a large font in a narrow workspace), instead of holding its parent at that width: its minimum width is its
-    longest word's, and it takes the height its wrapped text needs. Where it has the room it is a plain push button
-    (the same size hint and drawing)."""
+    (a large font in a narrow workspace), instead of holding its parent at that width: it takes the height its
+    wrapped text needs, and, as ``WrapLabel``, it breaks a word only where that word alone is wider than it, so its
+    least width is a few characters (``LEAST_CHARS``), not its longest word. Where it has the room it is a plain push
+    button (the same size hint and drawing). With its longest word as its least width, "Open the walkthrough" held the
+    Start window wider than a narrow workspace on Windows CI, where every character is a box a third bigger."""
+
+    LEAST_CHARS = 6  # its least width, in average characters (less where its longest word is narrower)
 
     def __init__(self, text: str = "", parent: Any = None) -> None:
         super().__init__(text, parent)
@@ -402,6 +406,15 @@ class WrapButton(QtWidgets.QPushButton):
         self.setSizePolicy(policy)
 
     _FLAGS = QtCore.Qt.TextFlag.TextShowMnemonic.value | QtCore.Qt.TextFlag.TextWordWrap.value
+    _ANYWHERE = QtCore.Qt.TextFlag.TextShowMnemonic.value | QtCore.Qt.TextFlag.TextWrapAnywhere.value
+
+    def _longest_word(self) -> int:
+        metrics = self.fontMetrics()
+        return max((metrics.horizontalAdvance(w) for w in self.text().replace("&", "").split()), default=0)
+
+    def _flags(self, width: int) -> int:
+        """Wrapped at spaces where every word fits in ``width`` pixels of text, else anywhere."""
+        return self._FLAGS if width >= self._longest_word() else self._ANYWHERE
 
     def _around(self, text: QtCore.QSize) -> QtCore.QSize:
         """The button's size around a block of text of size ``text``, as its style draws it."""
@@ -418,12 +431,12 @@ class WrapButton(QtWidgets.QPushButton):
     def _text_block(self, width: int) -> QtCore.QSize:
         """The text's size wrapped to ``width`` pixels."""
         metrics = self.fontMetrics()
-        return metrics.boundingRect(QtCore.QRect(0, 0, max(width, 1), 100000), self._FLAGS, self.text()).size()
+        return metrics.boundingRect(QtCore.QRect(0, 0, max(width, 1), 100000), self._flags(width), self.text()).size()
 
     def minimumSizeHint(self) -> QtCore.QSize:
         metrics = self.fontMetrics()
-        word = max((metrics.horizontalAdvance(w) for w in self.text().replace("&", "").split()), default=0)
-        width = min(self._around(QtCore.QSize(word, metrics.height())).width(), self.sizeHint().width())
+        least = min(self._longest_word(), self.LEAST_CHARS * metrics.averageCharWidth())
+        width = min(self._around(QtCore.QSize(least, metrics.height())).width(), self.sizeHint().width())
         return QtCore.QSize(width, self.heightForWidth(width))
 
     def hasHeightForWidth(self) -> bool:
@@ -445,7 +458,7 @@ class WrapButton(QtWidgets.QPushButton):
         text, option.text = option.text, ""
         painter.drawControl(QtWidgets.QStyle.ControlElement.CE_PushButton, option)  # its frame, without the text
         room = self.style().subElementRect(QtWidgets.QStyle.SubElement.SE_PushButtonContents, option, self)
-        flags = self._FLAGS | QtCore.Qt.AlignmentFlag.AlignCenter.value
+        flags = self._flags(room.width()) | QtCore.Qt.AlignmentFlag.AlignCenter.value
         painter.drawItemText(room, flags, option.palette, self.isEnabled(), text, QtGui.QPalette.ColorRole.ButtonText)
         painter.end()
 

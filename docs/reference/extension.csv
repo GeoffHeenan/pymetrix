@@ -63,5 +63,5 @@ TranslationReport,class,"TranslationReport(rows, program='', language='')",pymet
 view_sections,function,view_sections(obj),pymetrix.views.view_sections,``sections`` after loading plugins' views.
 views_frame,function,views_frame(view=None),pymetrix.views._views_to_frame,"One of the object's views as a DataFrame: the first table by default, or a view by name (the tabs of its window; case does not matter). ``views.titles(obj)`` lists them."
 walk_eviews_expression,function,walk_eviews_expression(node),pymetrix.models.eviews._walk,"A tree's nodes, the root first, then each child's in order."
-Widget,class,"Widget(kind, source=None, help='', label='', depends_on=None, multiple=False, show_if=None, group='', min=None, max=None, step=None, advanced=False, exclude=(), empty='')",pymetrix.commands.registry.Widget,How a field appears in a form.
+Widget,class,"Widget(kind, source=None, help='', label='', depends_on=None, multiple=False, show_if=None, group='', min=None, max=None, step=None, advanced=False, exclude=(), empty='', ordered=False, columns=(), required=False)",pymetrix.commands.registry.Widget,How a field appears in a form.
 Workspace,class,"Workspace(key, title, menus, docks, tools, tip)",pymetrix.extension.Workspace,"A stage of the work on the app's stage bar: its menus, panels and tool shortcuts."

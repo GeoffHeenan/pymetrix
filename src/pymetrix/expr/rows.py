@@ -10,7 +10,7 @@ session is replayed (each step is replayed with the generator it ran with). They
 ``mu + sigma * standard_normal(n)`` and ``a + (b - a) * random(n)`` (NumPy's ``Generator.normal`` and ``uniform``
 compute the same numbers).
 
-They need the dataset (``data.eval``, Generate series, regressors written in an equation): a model has no rows, so
+They need the dataset (``data.eval``, Calculate series, regressors written in an equation): a model has no rows, so
 models refuse them, as they refuse expanding windows.
 """
 
@@ -35,7 +35,7 @@ def dataset_of(resolve: Any) -> Any:
 
 def _need_data(fn: str) -> ExpressionError:
     what = "draws one number for each row" if fn in RANDOM else "comes from the data's time axis"
-    return ExpressionError(f"{fn}() {what}: it works on a dataset (data.eval, Generate series, regressors), not inside "
+    return ExpressionError(f"{fn}() {what}: it works on a dataset (data.eval, Calculate series, regressors), not inside "
                            "estimation or model solvers; make it a series first")
 
 

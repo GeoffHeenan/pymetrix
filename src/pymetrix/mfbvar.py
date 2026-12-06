@@ -32,7 +32,7 @@ drawn the same way, so the nowcast's draws are posterior predictive draws.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -78,7 +78,13 @@ def _panel(spec: MixedFrequencyBVAR, low: Dataset | None, high: Dataset, through
     missing = [n for n in monthly if n not in high.names] + [n for n in quarterly if low is None or n not in low.names]
     if missing:
         raise MixedFrequencyBVARError(f"{', '.join(missing)} not in the data (monthly series in the monthly data, quarterly in the quarterly)")
-    m = high.frame[monthly].astype(float)
+    from .data.sample import active_frame, history_frame
+    from .nowcast import historical
+
+    low, high, _ = historical(low, high, quarterly, through)  # a historical sample: the months through the quarter after it
+
+    m = active_frame(high, monthly).astype(float)  # each dataset's active sample, as if trimmed to it
+    history, begins = history_frame(high, monthly)  # the same, with the months before the sample's start kept
     mindex = pd.PeriodIndex(m.index)
     if mindex.freqstr != "M":
         raise MixedFrequencyBVARError(f"the monthly data are by {mindex.freqstr}, not by month")
@@ -89,7 +95,7 @@ def _panel(spec: MixedFrequencyBVAR, low: Dataset | None, high: Dataset, through
     last = max(m[c].last_valid_index() for c in monthly)
     q = None
     if quarterly:
-        q = low.frame[quarterly].astype(float)
+        q = active_frame(low, quarterly).astype(float)
         qindex = pd.PeriodIndex(q.index)
         if qindex.freqstr[0] != "Q":
             raise MixedFrequencyBVARError(f"the quarterly data are by {qindex.freqstr}, not by quarter")
@@ -107,9 +113,17 @@ def _panel(spec: MixedFrequencyBVAR, low: Dataset | None, high: Dataset, through
     index = pd.period_range(start, end, freq="M")
     if len(index) < spec.lags + 12:
         raise MixedFrequencyBVARError(f"only {len(index)} months in the common sample")
+    if begins is not None:
+        # lag history: the VAR's first equation is for the sample's first month (``start``), its lags the p months
+        # before it, from the data before the sample where there are any (as Bridge keeps them); without such months
+        # the first p months of the sample are the initial conditions, as before
+        earliest = pd.PeriodIndex(history.index)[0]
+        lead = max(start - int(spec.lags), earliest)
+        if lead < begins:
+            index = pd.period_range(lead, end, freq="M")
     K = len(monthly) + len(quarterly)
     values = np.full((len(index), K), np.nan)
-    values[:, : len(monthly)] = m.reindex(index).to_numpy()
+    values[:, : len(monthly)] = (history.astype(float) if begins is not None else m).reindex(index).to_numpy()
     w = _WEIGHTS[spec.aggregation]
     positions, weights, targets, quarters = [], [], [], {}
     month_of = {p: i for i, p in enumerate(index)}
@@ -226,9 +240,11 @@ def _draw_states(panel: _Panel, B: np.ndarray, Sigma: np.ndarray, p: int, m0: np
 def _initial(panel: _Panel, quarterly: Sequence[str], low: Dataset | None, monthly_count: int) -> np.ndarray:
     """A first completed panel: each monthly series' missing months carried forward (back), each quarterly variable's
     months its quarter's figure (the last one after it)."""
+    from .data.sample import active_frame
+
     Z = pd.DataFrame(panel.values).ffill().bfill().to_numpy(copy=True)
     for j, name in enumerate(quarterly):
-        series = low.frame[name].astype(float).ffill().bfill()
+        series = active_frame(low, [name])[name].astype(float).ffill().bfill()  # the figures the sampler is given, no later ones
         quarter = panel.index.asfreq("Q")
         Z[:, monthly_count + j] = series.reindex(quarter).ffill().bfill().to_numpy()
     return Z
@@ -271,7 +287,12 @@ class MixedFrequencyBVAR:
     @api("pymetrix:mixed_frequency_bvar.fit")
     def fit(self, low: Dataset | None, high: Dataset, through: Any = None) -> FittedMixedFrequencyBVAR:
         """Gibbs sampling on the quarterly data ``low`` and the monthly data ``high``, the months through the quarter of
-        the latest month (or ``through``, a quarter)."""
+        the latest month (or ``through``, a quarter); each dataset over its active sample, the same as trimming it,
+        except that the p months before the monthly sample's start, where the data have them, are the first equation's
+        lags (lag history, as ``Bridge`` keeps it; without them the sample's first p months are the lags). When
+        the quarterly sample ends before the quarterly figures do, the months run through the quarter after its end (or
+        ``through``) only, so that quarter is the one nowcast (the provenance's ``method["nowcast"]`` says so); for a
+        strict real-time exercise use data as of a day (``as_of``)."""
         from .bvar import _choose
         from .progress import report
 
@@ -300,7 +321,13 @@ class MixedFrequencyBVAR:
                 Bs[i - self.burn], Ss[i - self.burn], Zs[i - self.burn] = B, Sigma, Z
             elif self.prior.optimize and i >= self.burn // 2:
                 burned.append(Z)
-        return FittedMixedFrequencyBVAR(self, panel, Bs, Ss, Zs, hyper, (m0, v0), _provenance(self, low, high, panel, hyper))
+        prov = _provenance(self, low, high, panel, hyper)
+        from .nowcast import historical
+
+        note = historical(low, high, list(self.quarterly), through)[2]
+        if note:
+            prov = replace(prov, method={**prov.method, "nowcast": note})
+        return FittedMixedFrequencyBVAR(self, panel, Bs, Ss, Zs, hyper, (m0, v0), prov)
 
 
 def _provenance(spec: MixedFrequencyBVAR, low: Dataset | None, high: Dataset, panel: _Panel, hyper: dict[str, float]) -> Any:

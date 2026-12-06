@@ -36,7 +36,7 @@ account for it. Most rounds pass through the same stages, and this case study ta
 
 The forecast is only part of a round. The rest is the record: what was done, with which data, and why.
 
-- **Each step** you run is in the session's history. **File → Export script** gives the steps as Python, and a
+- **Each step** you run is in the session's history. **File → Export → Script** gives the steps as Python, and a
   saved project runs them again when it is opened.
 - **A forecast round** (**Forecast → Make round**) holds the forecast paths and their uncertainty, when the round
   was made, the last period of data it used, its source and notes. Each adjustment is kept with the value before
@@ -45,7 +45,7 @@ The forecast is only part of a round. The rest is the record: what was done, wit
   can be compared with it (**Forecast → Compare rounds**) and its forecasts judged against what happened.
 - **A backtest** (**Forecast → Backtest**) gives a model's track record, and **Forecast → Compare backtests** tests
   whether one model's forecasts are better than another's by more than chance.
-- **A report** (**File → Export report**) puts the round, its judgement and the track record in one document, with
+- **A report** (**File → Export → Report**) puts the round, its judgement and the track record in one document, with
   an appendix of the data, sample and method behind the numbers.
 
 ## This scenario
@@ -79,7 +79,7 @@ the report came from.
 Start from an empty project (**File → New session**). Each step opens its dialog filled in (**Open…**): look at
 the settings, change them if you like, and press OK. **Show me** runs the step as written. A step ticks itself
 when its result is there; **Undo** takes the tick back and **Redo** gives it again. Everything you run is an
-ordinary step: the History, **File → Export script** and the saved project keep it.
+ordinary step: the History, **File → Export → Script** and the saved project keep it.
 
 Each step says why it is done and what to look for in its result. The strip above the step shows where it is in
 the workflow. The `forecast_round` demo project (**File → Open demo project…**) is the December round as step 8
@@ -99,7 +99,7 @@ why: Every forecast starts from the data as they are now; their last period sets
 look: The four series c, i, g and y, quarterly from 2000Q1 to 2024Q4: 2024Q4 is the last period of data, so the forecast will start in 2025Q1.
 ```
 
-The VAR is in logs. Add log output, `ly = log(y)`, with **Data → Generate series**.
+The VAR is in logs. Add log output, `ly = log(y)`, with **Data → Calculate series (fixed values)**.
 
 ```pymetrix-step
 title: Log output
@@ -312,7 +312,7 @@ look: The statistic and its p-value: a negative statistic favours the first back
 ```
 
 Export the round and the VAR's track record with the `forecast_round` template in the `policy` theme
-(**File → Export report**; Markdown, HTML, Word or Excel).
+(**File → Export → Report**; Markdown, HTML, Word or Excel).
 
 ```pymetrix-step
 title: Export the report
@@ -328,7 +328,7 @@ You have made a forecast round from start to finish: the data in logs, a VAR che
 uncertainty, judgement recorded with its reason, the revisions since June explained, the model's track record
 against an alternative, and a report that says where each number came from.
 
-**File → Export script** gives every step you ran as Python: compare it with the notebook. Save the project, close
+**File → Export → Script** gives every step you ran as Python: compare it with the notebook. Save the project, close
 it and open it again: the steps run again and the round is unchanged.
 
 **Where to go next**

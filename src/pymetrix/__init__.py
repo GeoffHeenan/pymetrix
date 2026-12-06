@@ -91,6 +91,7 @@ from .nowcast_weekly import weekly_to_monthly
 from .mfbvar import FittedMixedFrequencyBVAR, MixedFrequencyBVAR
 from .release_calendar import ReleaseCalendar
 from .vintages import RevisionAnalysis, VintageTable, read_vintages, revision_analysis
+from .vintage_files import VintageArchive, VintageFileError, read_vintage_file
 from .heatmap import SurveillanceHeatmap, SurveillanceSpec, surveillance_heatmap
 from .clusters import KMeansChoice, KMeansClusters, kmeans, kmeans_k
 from .tcodes import apply_tcodes, read_tcodes, tcode_transform
@@ -167,7 +168,7 @@ from .vecm import VECM, FittedVECM, JohansenResult, johansen
 from .output import Figure, Table, show
 from .data.coerce import as_dataset
 from .selection import as_selection, fit_each, test_each
-from .figures import coefficient_figure, heatmap_figure, house_style, set_house_style, surface_figure
+from .figures import coefficient_figure, figure_defaults, heatmap_figure, house_style, set_figure_defaults, set_house_style, surface_figure
 from .saved import SavedResult, load_result, save_result
 from .stats import TestResult, binary_scores, compare, forecast_accuracy, model_confidence_set, spa
 from .stats.signals import (ClassificationTable, EarlyWarning, ROCAnalysis, ThresholdChoice, choose_threshold, classification_table, early_warning,
@@ -188,11 +189,18 @@ from .ext.connectors import register_sdmx_provider  # and the fred://, worldbank
 from .views import _attach_all, figure_of
 from .recessions import recession_series, recessions
 from .cycles import CycleDating, concordance, date_cycles
+from .feedback import report_problem
+from .usage import clear_usage, count_usage, usage_summary
 
 dataset = as_dataset  # pymetrix.dataset(df): a plain DataFrame as a Dataset
 
 _attach_all()  # every result type with views: to_frame(view) and a notebook display (pymetrix.views)
 del _attach_all
+
+from .usage import start_from_environment as _count_if_asked
+
+_count_if_asked()  # PYMETRIX_USAGE=1: count usage in Python too (pymetrix.usage; off by default outside the app)
+del _count_if_asked
 
 __all__ = [
     "FittedDoubleML", "double_ml", "FittedCausalForest", "causal_forest", "FittedShiftShare", "shift_share", "FittedInteractiveFE", "interactive_fe", "FittedConditionalLogit", "DoubleMLSensitivity", "dml_sensitivity",
@@ -201,7 +209,7 @@ __all__ = [
     "NowcastBacktest", "nowcast_backtest", "NowcastTracking", "nowcast_tracking",
     "QuantileBridge", "FittedQuantileBridge", "QuantileNowcast", "TargetedPredictors", "FittedTargetedPredictors", "select_predictors",
     "weekly_to_monthly", "MixedFrequencyBVAR", "FittedMixedFrequencyBVAR", "ComponentBridge", "FittedComponentBridge", "ComponentNowcast",
-    "ReleaseCalendar", "VintageTable", "read_vintages", "RevisionAnalysis", "revision_analysis", "SurveillanceHeatmap", "SurveillanceSpec", "surveillance_heatmap",
+    "ReleaseCalendar", "VintageTable", "read_vintages", "VintageArchive", "VintageFileError", "read_vintage_file", "RevisionAnalysis", "revision_analysis", "SurveillanceHeatmap", "SurveillanceSpec", "surveillance_heatmap",
     "KMeansChoice", "KMeansClusters", "kmeans", "kmeans_k", "apply_tcodes", "read_tcodes", "tcode_transform",
     "NowcastRefresh", "nowcast_refresh",
     "ClassificationTable", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "choose_threshold", "classification_table", "early_warning", "event_windows",
@@ -210,10 +218,10 @@ __all__ = [
     "CoxSurvivalCurves", "cox_survival_curves", "FittedCumulativeIncidence", "cumulative_incidence", "DurationCurves", "FittedDurationModel", "duration_model",
     "VECM", "FittedVECM", "JohansenResult", "johansen", "FEVD", "IRF", "Cholesky", "FittedVAR", "LongRun", "Restricted", "SignRestrictions", "HP", "ARDL", "FittedARDL", "Matrix", "SARIMA", "FittedSARIMA", "Theta", "FittedTheta", "STLForecast", "FittedSTLForecast", "MarkovSwitching", "FittedMarkovSwitching", "MIDAS", "FittedMIDAS", "Bridge", "FittedBridge", "DynamicFactor", "FittedDynamicFactor", "News", "NowcastDensity", "nowcast", "PCA", "FittedPCA", "FactorModel", "FittedFactorModel", "read_mod", "DynareModel", "read_iris", "read_eviews", "read_eviews_xml", "read_eviews_sspace", "eviews_series", "Posterior", "Identification", "priors", "sweep", "scenarios", "compare_solutions", "SweepResult", "ScenarioSet", "occbin", "OccBinPath", "occbin_filter", "OccBinFilter", "Regime", "RegimeFilter", "parse_regimes", "regime_filter", "Link", "ModelSource", "export_model", "second_order", "SecondOrderSolution", "particle_filter", "ParticleFilter", "optimal_policy", "osr", "OptimalPolicy", "OSRResult", "optimal_control", "OptimalControl", "PyMetrixError", "DataError", "NotFoundError", "SpecificationError", "PlannedError", "Quantile", "quantile_process", "RobustLS", "Report", "report_templates", "demo", "demos", "Theme", "get_theme", "set_theme", "themes", "get_blas_threads", "set_blas_threads", "get_random_generator", "set_random_generator", "random_generator", "TemporalDisaggregation", "FittedDisaggregation", "aggregation_matrix", "reconcile", "Reconciliation", "rebase", "splice", "link_factor", "deflate", "implicit_deflator", "price_index", "price_update_weights", "quantity_index", "chain_link", "contributions_to_growth", "with_index", "with_chain_linked", "with_contributions", "register_sdmx_provider", "Backtest", "ForecastRound", "ForecastStore", "backtest", "combine_forecasts", "diebold_mariano", "FanChart", "TwoPieceNormal", "fan_chart", "ExponentialSmoothing", "FittedExponentialSmoothing", "BMA", "FittedBMA", "ThresholdAR", "FittedThresholdAR", "terasvirta", "Bagging", "ElasticNet", "FittedLearner", "GradientBoosting", "Lasso", "NearestNeighbours", "NeuralNetwork", "RandomForest", "Ridge", "LightGBM", "XGBoost", "shap_values", "ShapValues", "conformal", "ConformalIntervals", "STL", "Classical", "BaxterKing", "ChristianoFitzgerald", "Hamilton", "MovingAverage", "third_order", "ThirdOrderSolution", "StabilityMapping", "stability_mapping",
     "APARCH", "ARMA", "EGARCH", "FIGARCH", "TARCH", "GARCH", "IVGMM", "LIML", "RandomEffects", "Between", "FirstDifference", "FamaMacBeth", "IV", "GMM", "MomentGMM", "FittedGMM", "ML", "OLS", "ols", "bai_perron", "StructuralBreaks", "did", "DiD", "event_study", "EventStudy", "rdd", "RDD", "treatment_effect", "TreatmentEffect", "synthetic_control", "SyntheticControl", "Heckman", "Multinomial", "NegativeBinomial", "OrderedLogit", "OrderedProbit", "CLogLog", "OrderedCLogLog", "Tobit", "ZeroInflatedPoisson", "marginal_effects", "predictive_margins", "VAR", "Bounds", "Adjustment", "Bayes", "Cluster",
-    "as_dataset", "dataset", "as_selection", "fit_each", "test_each", "CodeList", "Dataset", "DatasetMeta", "Sample", "Draws", "EntityAxis", "Equation", "Figure", "figure_of", "coefficient_figure", "heatmap_figure", "surface_figure", "house_style", "set_house_style", "recessions", "recession_series", "FittedEquation", "SavedResult", "load_result", "save_result", "Fallback", "GaussSeidel", "LinearModel", "Logit", "Measure", "Model", "ModelCheck", "ModelError", "ModelSystem", "Parameter", "ParameterSet", "MeasurementMap", "StateSpaceSystem", "FittedModel", "FittedDSGEVAR", "templates",
+    "as_dataset", "dataset", "as_selection", "fit_each", "test_each", "CodeList", "Dataset", "DatasetMeta", "Sample", "Draws", "EntityAxis", "Equation", "Figure", "figure_of", "coefficient_figure", "heatmap_figure", "surface_figure", "house_style", "set_house_style", "figure_defaults", "set_figure_defaults", "recessions", "recession_series", "FittedEquation", "SavedResult", "load_result", "save_result", "Fallback", "GaussSeidel", "LinearModel", "Logit", "Measure", "Model", "ModelCheck", "ModelError", "ModelSystem", "Parameter", "ParameterSet", "MeasurementMap", "StateSpaceSystem", "FittedModel", "FittedDSGEVAR", "templates",
     "Newton", "Param", "PerfectForesight", "FirstOrder", "PointEstimate", "Poisson", "Prices", "Probit",
     "Provenance", "Role", "RollingFit", "Scenario", "Solution", "StateSpace", "FittedStateSpace", "UnobservedComponents", "LocalProjection", "FittedLocalProjection", "FittedSmoothLocalProjection", "SmoothTransitionAR", "FittedSmoothTransitionAR", "ProxySVAR", "TVPVAR", "FittedTVPVAR", "BVARSV", "FittedBVARSV", "FittedFAVAR", "favar", "MSVAR", "FittedMSVAR", "FittedQuantileVAR", "QuantileVAR", "SpatialModel", "knn_weights", "spatial_diagnostics", "spatial_regression", "CrossSpectrum", "FittedARFIMA", "Spectrum", "arfima", "cross_spectrum", "gph", "local_whittle", "periodogram", "spectrum", "AB", "StructuralEstimate", "MaxShare", "HeteroskedasticitySVAR", "CochraneOrcutt", "PraisWinsten", "MultiplicativeHeteroskedasticity", "StochasticFrontier", "j_test", "cox_test", "omitted_variables", "GetsSelection", "IndicatorSaturation", "gets", "isat", "specification_grid", "SpecificationResults", "Windows", "EstimateOf", "ResponseAt", "LongRunEffect", "ForecastAt", "FittedTransferFunction", "Transfer", "TransferFunction", "intervention", "KernelDensity", "KernelRegression", "PartiallyLinear", "SemiparametricGARCH", "kde", "kernel_regression", "nonparametric_autoregression", "partially_linear", "semiparametric_garch", "SeriesModel", "acd", "ach", "inar", "poisson_autoregression", "garch_in_mean", "FittedThresholdVAR", "bilinear", "threshold_var", "FittedVARMA", "varma", "SyntheticDiD", "synthetic_did", "CointegratingRegression", "cointegrating_regression", "gregory_hansen", "PanelMeanGroup", "PooledMeanGroup", "cce", "mean_group", "pooled_mean_group", "diffusion", "MonteCarlo", "MonteCarloResult", "Bootstrap", "BootstrapReport", "SimulationEstimate", "MinimumDistance", "minimum_distance", "c_test", "anderson_rubin", "anderson_rubin_set", "stock_wright", "indirect_inference", "simulated_moments", "efficient_method_of_moments", "staggered_did", "StaggeredDiD", "bacon_decomposition", "BaconDecomposition", "growth_at_risk", "GrowthAtRisk", "Status", "System", "FittedSystem", "SUR", "ThreeSLS", "FIML", "TwoSLS", "SystemOLS", "Minnesota", "NormalWishart", "GLP", "FittedBVAR", "Table", "GeneralisedIRF",
-    "Selection", "PluginInfo", "toolkit", "show", "Results", "TestResult", "TimeAxis", "plugin_table", "registry", "Variable", "Vintage", "compare", "forecast_accuracy", "model_confidence_set", "spa", "binary_scores", "__version__",
+    "Selection", "PluginInfo", "toolkit", "show", "Results", "TestResult", "TimeAxis", "plugin_table", "registry", "Variable", "Vintage", "compare", "forecast_accuracy", "model_confidence_set", "spa", "binary_scores", "report_problem", "usage_summary", "clear_usage", "count_usage", "__version__",
 ]
 
 

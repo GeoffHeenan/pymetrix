@@ -23,7 +23,7 @@ from .midas import FitMIDAS
 from .nowcast import CombineNowcasts, DataAsOf, FillEdge, FitBridge, FitDynamicFactor, RaggedEdge, RealignEdge
 from .nowcast_evaluation import BacktestNowcasts, TrackNowcast  # Estimate > Mixed frequency: nowcast backtests and tracking
 from .nowcast_tools import (AnalyseRevisions, ApplyTransformCodes, FitMixedFrequencyBVAR, FitQuantileBridge,  # noqa: F401 - the newer
-                            FitTargetedPredictors, NowcastQuantiles, ReadVintages, ReleaseCalendarFromTable,  # nowcasting tools
+                            FitTargetedPredictors, ImportVintages, NowcastQuantiles, ReadVintages, ReleaseCalendarFromTable,  # nowcasting tools
                             WeeklyToMonthly)
 from .component_bridges import FitComponentBridge, NowcastComponents  # noqa: F401 - Estimate > Mixed frequency: component bridges
 # data and nowcasting dialogs: frequency conversion, aggregation, connectors, factors (with the ragged-edge tools above)
@@ -33,7 +33,7 @@ from .surveillance import ChooseKMeansClusters, FitKMeans, MakeSurveillanceHeatm
 from .ardl import FitARDL
 from .markov import FitMarkovSwitching
 from .figures import (AnnotateFigure, MarkChange, ArrangeStyles, CallAxesMethod, ChangeStyle, CoefficientPlot, CopyStyle, FigureOptions,
-                      PlotSeries, SaveFigure, SetProperties, StyleFigure, TableHeatmap, UseHouseStyle)
+                      PlotSeries, SaveFigure, SetProperties, StyleFigure, TableHeatmap, UseHouseStyle, FigureDefaults)
 from .samples import CheckData, NewSample, SetSample
 from .sweeps import CompareScenarios, ParameterSweep
 from .occbin import OccasionallyBinding, OccBinFilterCommand
@@ -55,14 +55,15 @@ from .forecast_evaluation import BinaryForecastScores, EvaluateEarlyWarning, Sup
 from .cycles import DateBusinessCycles  # business-cycle dating (Data → Statistics)
 from .registry import COMMANDS, Command, CommandInfo, FieldSpec, Widget, command, form_spec, option_string
 from .project import load_project, save_project
+from .script_export import export_script
 from .session import CommandError, CommandRecord, Session
 
 __all__ = [
-    "COMMANDS", "AddToDataset", "ConditionalForecast", "load_project", "save_project", "Command", "Correlogram", "FitLocalProjection", "FitStateSpace", "FitSystem", "FitARDL", "FitMarkovSwitching", "FitMIDAS", "FitBridge", "FitDynamicFactor", "RaggedEdge", "DataAsOf", "FillEdge", "RealignEdge", "CombineNowcasts", "ConvertFrequency", "AggregateEntities", "LoadFromConnector", "FitPCA", "FitFactorModel", "MakeSurveillanceHeatmap", "FitKMeans", "ChooseKMeansClusters", "Disaggregate", "Reconcile", "ExportReport", "AdjustRound", "CombineForecasts", "CompareBacktests", "CompareManyForecasts", "CompareRounds", "MakeRound", "RunBacktest", "SaveRound", "CalendarRegressors", "SeasonalAdjust", "BalancePanel", "PanelStatistics", "PivotTable", "Slice", "ToLong", "ToWide", "FitUnobservedComponents", "FitExponentialSmoothing", "FitBMA", "FitThresholdAR", "DeriveEach", "DeriveSeries", "FitEach", "AnnotateFigure", "MarkChange", "ArrangeStyles", "CallAxesMethod", "ChangeStyle", "CoefficientPlot", "CopyStyle", "FigureOptions", "PlotSeries", "SaveFigure", "SetProperties", "StyleFigure", "TableHeatmap", "UseHouseStyle", "SelectSeries", "TestEach", "DropSeries", "EditData", "FreezeSeries", "GenerateSeries", "RenameSeries", "SeriesInfo", "Filter", "FitRolling", "FitVAR", "FitVECM", "Hausman", "Johansen", "VECMLagOrder", "ImpulseResponse", "VARLagOrder", "EquationLagSearch", "FitFAVAR", "VarianceDecomposition", "HistoricalDecomposition", "SelectOrder", "CommandError", "CommandInfo", "CommandRecord", "DefineEquation", "DefineMatrix", "EnterMatrix", "MatrixFrom",
+    "COMMANDS", "AddToDataset", "ConditionalForecast", "load_project", "save_project", "Command", "Correlogram", "FitLocalProjection", "FitStateSpace", "FitSystem", "FitARDL", "FitMarkovSwitching", "FitMIDAS", "FitBridge", "FitDynamicFactor", "RaggedEdge", "DataAsOf", "FillEdge", "RealignEdge", "CombineNowcasts", "ConvertFrequency", "AggregateEntities", "LoadFromConnector", "FitPCA", "FitFactorModel", "MakeSurveillanceHeatmap", "FitKMeans", "ChooseKMeansClusters", "Disaggregate", "Reconcile", "ExportReport", "AdjustRound", "CombineForecasts", "CompareBacktests", "CompareManyForecasts", "CompareRounds", "MakeRound", "RunBacktest", "SaveRound", "CalendarRegressors", "SeasonalAdjust", "BalancePanel", "PanelStatistics", "PivotTable", "Slice", "ToLong", "ToWide", "FitUnobservedComponents", "FitExponentialSmoothing", "FitBMA", "FitThresholdAR", "DeriveEach", "DeriveSeries", "FitEach", "AnnotateFigure", "MarkChange", "ArrangeStyles", "CallAxesMethod", "ChangeStyle", "CoefficientPlot", "CopyStyle", "FigureOptions", "PlotSeries", "SaveFigure", "SetProperties", "StyleFigure", "TableHeatmap", "UseHouseStyle", "FigureDefaults", "SelectSeries", "TestEach", "DropSeries", "EditData", "FreezeSeries", "GenerateSeries", "RenameSeries", "SeriesInfo", "Filter", "FitRolling", "FitVAR", "FitVECM", "Hausman", "Johansen", "VECMLagOrder", "ImpulseResponse", "VARLagOrder", "EquationLagSearch", "FitFAVAR", "VarianceDecomposition", "HistoricalDecomposition", "SelectOrder", "CommandError", "CommandInfo", "CommandRecord", "DefineEquation", "DefineMatrix", "EnterMatrix", "MatrixFrom",
     "FieldSpec", "FitEquation", "LoadData", "LoadExample", "OpenResult", "RunCode", "RunTest", "Session", "SolveModel", "CheckModel", "LoadTemplate", "StateSpaceForm", "KalmanFilter", "EstimateModel", "Calibrate", "Widget",
     "command", "form_spec", "option_string",
     "AddFactors", "ExportModel", "ImportEViewsStateSpace", "ImportFRBUS", "OptimalControlCommand", "ShockDecomposition",
     "FitPanelMeanGroup", "GregoryHansenTest", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", "QuantileProcessPlot", "BinaryForecastScores", "EvaluateEarlyWarning", "DateBusinessCycles",
     "SuperiorPredictiveAbility", "FitTransferFunction", "GeneralToSpecific", "SaturateIndicators",
-    "SpecificationSensitivity",
+    "SpecificationSensitivity", "export_script",
 ]

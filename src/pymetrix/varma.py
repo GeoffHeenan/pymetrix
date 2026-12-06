@@ -25,6 +25,7 @@ from pymetrix._lazy import stats as sps
 
 from ._api import api
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 
 if TYPE_CHECKING:
@@ -118,6 +119,9 @@ class FittedVARMA:
         notes = ("Method: conditional ML", f"Observations: {self.nobs}", f"Log likelihood: {self.loglike:.4f}",
                  f"Largest AR root modulus {ar.max() if len(ar) else 0:.4f} (below 1: stationary); largest MA root modulus "
                  f"{ma.max() if len(ma) else 0:.4f} (below 1: invertible).")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "z", "p-value"], rows, index=self._names(), index_name="parameter",
                      title=f"VARMA({self.p}, {self.q}): {', '.join(self.variables)}", notes=notes)
 
@@ -138,7 +142,7 @@ class FittedVARMA:
         Psi = self.ma_representation(periods)
         values = Psi @ np.linalg.cholesky(self.sigma) if orthogonal else Psi
         return IRF(values, self.variables, self.variables, None, None, False,
-                   "Cholesky (VARMA order)" if orthogonal else "reduced-form (unit) shocks")
+                   "Cholesky (VARMA order)" if orthogonal else "reduced-form (unit) shocks", labels=labels_of(self))
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         if view is not None:

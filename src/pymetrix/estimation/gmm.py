@@ -15,7 +15,8 @@ Tests and estimators beside the fit: ``c_test`` (difference-in-Sargan: are some 
 the confidence sets they give), and ``minimum_distance`` (classical minimum distance from estimates and their
 covariance). S is heteroskedasticity-robust
 (``cov="white"``, the default), assumes homoskedastic errors (``"classic"``) or allows autocorrelation as well
-(``"hac"``, Newey-West with the Bartlett kernel). Hansen's J statistic tests the over-identifying restrictions.
+(``"hac"``, Newey-West with the Bartlett kernel: ``hac_lags`` lags, or none given for 4(n/100)^(2/9); 0 lags is
+White's). Hansen's J statistic tests the over-identifying restrictions.
 
 ``MomentGMM`` takes moment conditions written as a Python function of the parameters and the data instead of an
 equation and instruments (several equations at once, moments of a distribution): see its docstring.
@@ -37,6 +38,7 @@ from .._api import api
 from ..errors import SpecificationError
 from ..forms import Widget
 from ..plugins import register
+from .covariance import hac_positions
 
 if TYPE_CHECKING:
     from ..data import Dataset
@@ -92,7 +94,8 @@ class GMM:
     steps: Annotated[Literal["two", "iterated", "cue"], Widget("choice", help="two-step, iterated until the estimates settle, or continuously updated (CUE)")] = "two"
     cov: Annotated[str, Widget("", help="covariance S of the moments, which weights them and gives the standard errors: "
                                         "white, classic or hac")] = "white"  # "white" (robust), "classic" (homoskedastic) or "hac"
-    hac_lags: Annotated[int, Widget("number", min=0, max=100, advanced=True, help="Newey-West lags; 0 = automatic")] = 0
+    hac_lags: Annotated[int | None, Widget("number", min=0, max=100, advanced=True,
+                                           help="Newey-West lags; empty = automatic, 4(n/100)^(2/9); 0 = none (White)")] = None
     constant: Annotated[bool, Widget("checkbox", advanced=True, help="a constant among the instruments")] = True
     start: Annotated[Mapping[str, float] | None, Widget("", help="starting values for explicit-form equations, e.g. beta=0.99, "
                                                                 "gamma=2; empty = 0.1 or the Param's")] = None
@@ -166,9 +169,10 @@ def _moments(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights
     return _Moments(u, G, Z, z_names, names, index, np.broadcast_to(lhs, (n,)), np.asarray(start, float), bounds, dropped)
 
 
-def _S(kind: str, Z: np.ndarray, u: np.ndarray, lags: int) -> np.ndarray:
-    """The covariance of the moments sqrt(n) mean(z u): robust, homoskedastic or Newey-West."""
-    from .covariance import default_hac_lags
+def _S(kind: str, Z: np.ndarray, u: np.ndarray, lags: int | None, positions: np.ndarray | None = None) -> np.ndarray:
+    """The covariance of the moments sqrt(n) mean(z u): robust, homoskedastic or Newey-West (lags in calendar
+    periods: ``positions``, each row's period)."""
+    from .covariance import bartlett_meat, hac_lag_choice
 
     n = len(u)
     g = Z * u[:, None]
@@ -176,10 +180,7 @@ def _S(kind: str, Z: np.ndarray, u: np.ndarray, lags: int) -> np.ndarray:
         return (u @ u / n) * (Z.T @ Z) / n
     S = g.T @ g / n
     if kind == "hac":
-        L = lags or default_hac_lags(n)
-        for j in range(1, L + 1):
-            Gamma = g[j:].T @ g[:-j] / n
-            S = S + (1 - j / (L + 1)) * (Gamma + Gamma.T)
+        S = bartlett_meat(g, hac_lag_choice(lags, n, positions), positions) / n
     elif kind != "white":
         raise SpecificationError(f"GMM's cov is 'white', 'classic' or 'hac', not {kind!r}")
     return S
@@ -192,7 +193,7 @@ def _cue_objective(m: GMM, mo: _Moments, theta: np.ndarray) -> float:
         return 1e300
     gbar = mo.Z.T @ u / len(u)
     try:
-        return float(len(u) * gbar @ np.linalg.solve(_S(m.cov, mo.Z, u, m.hac_lags), gbar))
+        return float(len(u) * gbar @ np.linalg.solve(_S(m.cov, mo.Z, u, m.hac_lags, hac_positions(m, mo.index)), gbar))
     except np.linalg.LinAlgError:
         return 1e300
 
@@ -208,8 +209,9 @@ def _cue(m: GMM, mo: _Moments, theta0: np.ndarray) -> np.ndarray:
     return polish.x if polish.fun <= best.fun else best.x
 
 
-def _minimise(mo: _Moments, W: np.ndarray, theta0: np.ndarray, linear: bool) -> np.ndarray:
-    """The theta minimising n gbar' W gbar, gbar = Z'u / n: closed form when linear, else least squares on W^1/2 gbar."""
+def _minimise(mo: _Moments, W: np.ndarray, theta0: np.ndarray, linear: bool, solved: list[bool] | None = None) -> np.ndarray:
+    """The theta minimising n gbar' W gbar, gbar = Z'u / n: closed form when linear, else least squares on W^1/2 gbar
+    (whether it converged appended to ``solved``)."""
     n = len(mo.index)
     if linear:
         X = -mo.G(theta0)
@@ -230,6 +232,8 @@ def _minimise(mo: _Moments, W: np.ndarray, theta0: np.ndarray, linear: bool) -> 
         raise SpecificationError("the equation cannot be evaluated at the starting values; set start={...}")
     found = least_squares(r, theta0, jac=jac, bounds=(lo, hi) if bounded else (-np.inf, np.inf), method="trf",
                           xtol=1e-12, ftol=1e-12, gtol=1e-12, max_nfev=5000)
+    if solved is not None:
+        solved.append(bool(found.success))
     return found.x
 
 
@@ -244,26 +248,30 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
     linear = eq.form == "linear"
     n, L, p = len(mo.index), mo.Z.shape[1], len(mo.names)
     W = np.eye(L) if m.weights == "identity" else np.linalg.inv(mo.Z.T @ mo.Z / n)
-    theta = _minimise(mo, W, mo.start, linear)
+    solved: list[bool] = []  # whether each nonlinear minimisation converged
+    theta = _minimise(mo, W, mo.start, linear, solved)
     steps = 1
+    settled = True  # the iterated estimator: whether the estimates settled within max_iter
     if m.steps == "cue" and m.weights != "optimal":
         raise SpecificationError("the continuously updated estimator weights optimally: weights='optimal'")
     if m.weights == "optimal":
         rounds = 1 if m.steps in ("two", "cue") else m.max_iter
+        settled = m.steps != "iterated"
         for _ in range(rounds):
-            S = _S(m.cov, mo.Z, mo.u(theta), m.hac_lags)
+            S = _S(m.cov, mo.Z, mo.u(theta), m.hac_lags, hac_positions(m, mo.index))
             W = np.linalg.inv(S)
-            new = _minimise(mo, W, theta, linear)
+            new = _minimise(mo, W, theta, linear, solved)
             change = np.max(np.abs(new - theta)) / (1 + np.max(np.abs(theta)))
             theta, steps = new, steps + 1
             if change < m.tol:
+                settled = True
                 break
     if m.steps == "cue":
         theta = _cue(m, mo, theta)
         steps += 1
-        W = np.linalg.inv(_S(m.cov, mo.Z, mo.u(theta), m.hac_lags))
+        W = np.linalg.inv(_S(m.cov, mo.Z, mo.u(theta), m.hac_lags, hac_positions(m, mo.index)))
     u = mo.u(theta)
-    S = _S(m.cov, mo.Z, u, m.hac_lags)
+    S = _S(m.cov, mo.Z, u, m.hac_lags, hac_positions(m, mo.index))
     D = mo.Z.T @ mo.G(theta) / n  # derivative of the mean moments
     bread = np.linalg.inv(D.T @ W @ D)
     cov = bread @ D.T @ W @ S @ W @ D @ bread / n
@@ -275,9 +283,9 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
     stats = {"nobs": float(n), "k": float(p), "moments": float(L), "J": J, "J_pvalue": float(sps.chi2.sf(J, df)) if df > 0 else float("nan"),
              "J_df": float(df), "steps": float(steps), "ssr": float(u @ u)}
     if m.cov == "hac":
-        from .covariance import default_hac_lags
+        from .covariance import hac_lag_choice
 
-        stats["hac_lags"] = float(m.hac_lags or default_hac_lags(n))
+        stats["hac_lags"] = float(hac_lag_choice(m.hac_lags, n, hac_positions(m, mo.index)))
     weighting = ("W = I, one step" if m.weights == "identity" else "continuously updated (CUE), S " + m.cov if m.steps == "cue" else
                  f"{'two-step' if m.steps == 'two' else f'iterated ({steps} steps)'} efficient weighting, S {m.cov}")
     notes = [f"GMM: {L} moments for {p} parameters; {weighting}.",
@@ -288,7 +296,8 @@ def _gmm(m: GMM, eq: Equation, data: Dataset, span: Any, where: Any, weights: An
         resid=pd.Series(u, index=mo.index, name="resid"), fitted=pd.Series(mo.lhs - u, index=mo.index, name="fitted"),
         stats=stats, provenance=provenance(eq, m, data, mo.index, mo.dropped, extra_variables=list(m.instruments)),
         design=pd.DataFrame(-mo.G(theta), index=mo.index, columns=mo.names),
-        extra={"instruments": pd.DataFrame(mo.Z, index=mo.index, columns=mo.z_names), "notes": notes, "converged": True})
+        extra={"instruments": pd.DataFrame(mo.Z, index=mo.index, columns=mo.z_names), "notes": notes,
+               "converged": settled and all(solved)})
 
 
 register("methods", GMM)
@@ -298,19 +307,17 @@ register("methods", GMM)
 # GMM on moment functions written in Python
 
 
-def _S_moments(kind: str, g: np.ndarray, lags: int, center: bool) -> np.ndarray:
-    """The covariance of sqrt(n) times the mean of the moment contributions ``g`` (n x L): robust or Newey-West."""
-    from .covariance import default_hac_lags
+def _S_moments(kind: str, g: np.ndarray, lags: int | None, center: bool, positions: np.ndarray | None = None) -> np.ndarray:
+    """The covariance of sqrt(n) times the mean of the moment contributions ``g`` (n x L): robust or Newey-West (lags
+    in calendar periods: ``positions``, each row's period)."""
+    from .covariance import bartlett_meat, hac_lag_choice
 
     n = len(g)
     if center:
         g = g - g.mean(axis=0)
     S = g.T @ g / n
     if kind == "hac":
-        L = lags or default_hac_lags(n)
-        for j in range(1, L + 1):
-            Gamma = g[j:].T @ g[:-j] / n
-            S = S + (1 - j / (L + 1)) * (Gamma + Gamma.T)
+        S = bartlett_meat(g, hac_lag_choice(lags, n, positions), positions) / n
     elif kind != "white":
         raise SpecificationError(f"GMM on moment functions takes cov='white' or 'hac', not {kind!r} (there is no residual "
                                  "to be homoskedastic)")
@@ -329,11 +336,12 @@ class MomentGMM:
 
         MomentGMM(euler, start={"beta": 0.99, "gamma": 2.0}).fit(data)
 
-    The function gets the whole frame (so lags reach before the span); the rows used are those in ``span`` whose
+    The function gets the whole frame (so lags reach before the span), on every period of its calendar: a period
+    omitted from the index comes as a blank row, so ``shift`` counts periods, and its moments are left out; the rows used are those in ``span`` whose
     moments are all finite at the starting values. The first step weights the moments equally (W = I, as statsmodels'
     GMM); ``steps="two"`` re-weights once by the inverse of their covariance S, ``"iterated"`` until the estimates
-    settle, ``"cue"`` continuously updates S. S is robust (``cov="white"``) or Newey-West (``"hac"``), from the
-    contributions as they are or ``center``-ed. Derivatives are numerical. Hansen's J tests the over-identifying
+    settle, ``"cue"`` continuously updates S. S is robust (``cov="white"``) or Newey-West (``"hac"``, ``hac_lags`` lags:
+    None for 4(n/100)^(2/9), 0 for none), from the contributions as they are or ``center``-ed. Derivatives are numerical. Hansen's J tests the over-identifying
     restrictions. Written in code only: a function cannot be recorded as a dialog step."""
 
     moments: Any
@@ -341,7 +349,7 @@ class MomentGMM:
     weights: Literal["optimal", "identity"] = "optimal"
     steps: Literal["two", "iterated", "cue"] = "two"
     cov: Literal["white", "hac"] = "white"
-    hac_lags: int = 0
+    hac_lags: int | None = None  # empty: automatic, 4(n/100)^(2/9); 0: no autocovariances (White)
     center: bool = False
     bounds: Mapping[str, tuple[float, float]] = field(default_factory=dict)
     max_iter: int = 100
@@ -389,6 +397,9 @@ class FittedGMM:
         rows = [[float(v), float(se), float(t), float(2 * sps.norm.sf(abs(t)))] for v, se, t in zip(p.values, p.se, z)]
         means = self.contributions.mean()
         notes = [*self.notes, "Moments at the estimates (means): " + ", ".join(f"{k} {v:.3g}" for k, v in means.items())]
+        from .._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["coef", "std err", "z", "p>|z|"], rows, index=list(p.names), title="GMM on moment conditions", notes=notes)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
@@ -404,6 +415,7 @@ class FittedGMM:
 def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
     from scipy.optimize import minimize
 
+    from .._calendar import put_on_calendar
     from .._capture import data_fingerprint
     from .._version import __version__
     from ..data import Dataset
@@ -416,17 +428,25 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
     names = list(m.start)
     theta0 = np.array([float(m.start[k]) for k in names])
 
+    # a period omitted from the index is given to the function as a blank row, so that its shifts count periods (an
+    # omitted period is then the same gap as a blank one); its rows are taken back from what it returns
+    given = put_on_calendar(frame)
+    keep = None if given is frame else given.index.get_indexer(frame.index)
+
     def contributions(theta: np.ndarray) -> Any:
-        out = m.moments(dict(zip(names, map(float, theta))), frame)
-        return out
+        out = m.moments(dict(zip(names, map(float, theta))), given)
+        n = len(out)
+        if n != len(given):
+            raise SpecificationError(f"the moment function returned {n} rows for a frame of {len(given)}: one row per row")
+        if keep is None:
+            return out
+        return out.iloc[keep] if isinstance(out, (pd.DataFrame, pd.Series)) else np.asarray(out)[keep]
 
     first = contributions(theta0)
     columns = list(first.columns) if isinstance(first, pd.DataFrame) else None
     g0 = np.asarray(first, dtype=float)
     if g0.ndim == 1:
         g0 = g0[:, None]
-    if g0.shape[0] != len(frame):
-        raise SpecificationError(f"the moment function returned {g0.shape[0]} rows for a frame of {len(frame)}: one row per row")
     rows = np.all(np.isfinite(g0), axis=1)
     if span is not None:
         if dataset is not None:
@@ -446,6 +466,7 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
     if m.cov == "hac" and not timed:
         raise SpecificationError("HAC weighting needs a time series")
     moment_names = columns or [f"m{i + 1}" for i in range(L)]
+    positions = hac_positions(m, frame.index[rows]) if timed else None
 
     def g(theta: np.ndarray) -> np.ndarray:
         out = np.asarray(contributions(theta), dtype=float)
@@ -478,21 +499,26 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
         found = least_squares(r, start, jac=lambda th: C @ jacobian(th) * np.sqrt(n),
                               bounds=(lo, hi) if bounded else (-np.inf, np.inf), method="trf", xtol=1e-12, ftol=1e-12,
                               gtol=1e-12, max_nfev=5000)
+        solved.append(bool(found.success))
         return found.x
 
     def S_at(theta: np.ndarray) -> np.ndarray:
-        return _S_moments(m.cov, g(theta), m.hac_lags, m.center)
+        return _S_moments(m.cov, g(theta), m.hac_lags, m.center, positions)
 
     W = np.eye(L)
+    solved: list[bool] = []  # whether each minimisation converged
     theta = minimise(W, theta0)
     steps = 1
+    settled = True  # the iterated estimator: whether the estimates settled within max_iter
     if m.weights == "optimal":
+        settled = m.steps != "iterated"
         for _ in range(1 if m.steps in ("two", "cue") else m.max_iter):
             W = np.linalg.inv(S_at(theta))
             new = minimise(W, theta)
             change = np.max(np.abs(new - theta)) / (1 + np.max(np.abs(theta)))
             theta, steps = new, steps + 1
             if change < m.tol:
+                settled = True
                 break
     if m.steps == "cue":
         def objective(th: np.ndarray) -> float:
@@ -520,9 +546,9 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
     stats = {"nobs": float(n), "k": float(k), "moments": float(L), "J": J, "J_df": float(df),
              "J_pvalue": float(sps.chi2.sf(J, df)) if df > 0 else float("nan"), "steps": float(steps)}
     if m.cov == "hac":
-        from .covariance import default_hac_lags
+        from .covariance import hac_lag_choice
 
-        stats["hac_lags"] = float(m.hac_lags or default_hac_lags(n))
+        stats["hac_lags"] = float(hac_lag_choice(m.hac_lags, n, positions))
     weighting = ("W = I, one step" if m.weights == "identity" else f"continuously updated (CUE), S {m.cov}" if m.steps == "cue" else
                  f"{'two-step' if m.steps == 'two' else f'iterated ({steps} steps)'} efficient weighting, S {m.cov}"
                  + (" (centred)" if m.center else ""))
@@ -535,7 +561,8 @@ def _moment_gmm(m: MomentGMM, data: Any, span: Any) -> FittedGMM:
                             method={"estimator": "GMM on moment functions", "weights": m.weights, "steps": m.steps, "cov": m.cov,
                                     "center": m.center, "steps taken": steps},
                             sample=(str(index[0]), str(index[-1])), nobs=n, dropped=int(len(frame) - n), package_version=__version__,
-                            data_fingerprint=data_fingerprint(dataset) if dataset is not None else None)
+                            data_fingerprint=data_fingerprint(dataset) if dataset is not None else None,
+                            converged=settled and all(solved))
     return FittedGMM(point(names, theta, cov), stats, pd.DataFrame(g(theta), index=index, columns=moment_names), m, notes, provenance)
 
 
@@ -560,7 +587,7 @@ def c_test(equation: Equation, data: Dataset, method: GMM, suspect: Sequence[str
     W = np.linalg.inv(full.Z.T @ full.Z / n)
     theta = _minimise(full, W, full.start, linear)
     for _ in range(2):  # S from the two-step residuals; both J statistics are minima with that same S
-        S = _S(method.cov, full.Z, full.u(theta), method.hac_lags)
+        S = _S(method.cov, full.Z, full.u(theta), method.hac_lags, hac_positions(method, full.index))
         Sinv = np.linalg.inv(S)
         theta = _minimise(full, Sinv, theta, linear)
 
@@ -608,7 +635,11 @@ def anderson_rubin(equation: Equation, data: Dataset, endog: str, instruments: S
                    span: Any = None) -> Any:
     """The Anderson-Rubin (1949) test that the coefficient on ``endog`` is ``value``: regress y - value * endog on the
     other regressors and the excluded ``instruments``, and test that the instruments' coefficients are zero (an F test,
-    exact with normal errors; ``cov="white"`` for a robust Wald test). Valid however weak the instruments."""
+    exact with normal errors; ``cov="white"`` for a robust Wald test). Valid however weak the instruments.
+
+    Each excluded instrument must add a direction of its own given the included regressors: a duplicate (z and 2*z),
+    or an included regressor listed again as an instrument, is refused (as the IV and GMM estimators refuse collinear
+    instruments), since the test's degrees of freedom are the number of excluded instruments."""
     from ..stats.base import TestResult
     from .design import linear_design
     from .methods import instrument_series
@@ -625,6 +656,9 @@ def anderson_rubin(equation: Equation, data: Dataset, endog: str, instruments: S
     y = d.y - value * d.X[:, j]
     X1 = np.delete(d.X, j, axis=1)
     Z2 = d.Z
+    if cov not in ("classic", "white"):
+        raise SpecificationError("cov is 'classic' (the exact F test) or 'white' (robust)")
+    _check_excluded_rank(X1, Z2, [nm for i, nm in enumerate(names) if i != j], list(d.z_names))
     R = np.column_stack([X1, Z2])
     b, *_ = np.linalg.lstsq(R, y, rcond=None)
     e = y - R @ b
@@ -633,16 +667,39 @@ def anderson_rubin(equation: Equation, data: Dataset, endog: str, instruments: S
         e0 = y - X1 @ np.linalg.lstsq(X1, y, rcond=None)[0]
         F = ((e0 @ e0 - e @ e) / k2) / (e @ e / (n - k1 - k2))
         stat, p, dist, df = float(F), float(sps.f.sf(F, k2, n - k1 - k2)), "F", (k2, n - k1 - k2)
-    elif cov == "white":
-        RRi = np.linalg.inv(R.T @ R)
-        V = RRi @ (R * (e**2)[:, None]).T @ R @ RRi * n / (n - k1 - k2)
+    else:  # HC1, in the orthonormal basis of [X1, Z2] (not by inverting its cross-product)
+        from .covariance import covariance
+
+        V = covariance("white", R, e, n - k1 - k2)
         g = b[k1:]
         stat = float(g @ np.linalg.solve(V[k1:, k1:], g))
         p, dist, df = float(sps.chi2.sf(stat, k2)), "chi2", k2
-    else:
-        raise SpecificationError("cov is 'classic' (the exact F test) or 'white' (robust)")
     return TestResult("Anderson-Rubin test", f"the coefficient on {endog} is {value:g}", stat, df, p, dist,
                       details={"value": float(value), "instruments": k2})
+
+
+def _check_excluded_rank(X1: np.ndarray, Z2: np.ndarray, x_names: Sequence[str], z_names: Sequence[str]) -> None:
+    """Refuse excluded instruments that add fewer independent directions than their number, given the included
+    regressors: a duplicate (z and 2*z), or an included regressor listed again as an instrument. The test's degrees of
+    freedom are the number of excluded instruments, so each must add one direction; this is the rule the IV and GMM
+    estimators apply to the full instrument set (rank by ``matrix_rank``, as least squares uses)."""
+    if X1.shape[1] and np.linalg.matrix_rank(X1) < X1.shape[1]:
+        raise SpecificationError(f"the included regressors are perfectly collinear: {list(x_names)}")
+    base = X1
+    rank = np.linalg.matrix_rank(base) if base.shape[1] else 0
+    redundant = []
+    for i, name in enumerate(z_names):
+        trial = np.column_stack([base, Z2[:, i]])
+        new_rank = np.linalg.matrix_rank(trial)
+        if new_rank > rank:
+            base, rank = trial, new_rank
+        else:
+            redundant.append(name)
+    if redundant:
+        raise SpecificationError(f"the excluded instruments {list(z_names)} have rank {len(z_names) - len(redundant)} given "
+                                 f"the included regressors, not {len(z_names)}: {redundant} duplicate another instrument "
+                                 "or an included regressor (perfectly collinear); drop them, since each excluded "
+                                 "instrument must add a direction of its own")
 
 
 @api("pymetrix:anderson_rubin_set")
@@ -679,6 +736,9 @@ class MinimumDistance:
         rows = [[float(v), float(s), float(v / s)] for v, s in zip(self.values, self.se)]
         notes = (f"Distance {self.distance:.4f}, chi-squared({self.df}), p = {sps.chi2.sf(self.distance, self.df):.4f}: a small p-value rejects "
                  "the restrictions." if self.df > 0 else "Exactly identified: no restrictions to test.",)
+        from .._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "z"], rows, index=list(self.names), index_name="parameter", title="Minimum distance", notes=notes)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:

@@ -231,6 +231,7 @@ class KPSS(Test):
         ("statistic", "the KPSS statistic; large values are evidence against stationarity"),
         ("p-value", "interpolated in KPSS's table, so it lies between 0.01 and 0.10; a note says when it is at an edge"),
         ("critical values", "10%, 5%, 2.5% and 1%: reject stationarity when the statistic exceeds one"),
+        ("lags requested", "the setting: a number of lags (0 included), auto or legacy"),
         ("lags used", "the Bartlett lags of the long-run variance; the result is sensitive to them in short samples"),
     )
 
@@ -255,12 +256,13 @@ class KPSS(Test):
     def run(self, data: Dataset) -> TestResult:
         stattools = require("statsmodels.tsa.stattools")
         x = _series(data, self.variable, "KPSS")
+        requested = _int_or(self.lags, ("auto", "legacy"))
+        nlags = "auto" if requested is None else requested  # only an empty setting means auto: 0 lags is a choice
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             with statsmodels_adapter.ADAPTER.run(self.adapter_spec, self) as run:
-                stat, p, lags, crit = run.call("test", stattools.kpss, x, regression=self.trend,
-                                               nlags=_int_or(self.lags, ("auto", "legacy")) or "auto")
-        details: dict[str, Any] = {"lags used": lags}
+                stat, p, lags, crit = run.call("test", stattools.kpss, x, regression=self.trend, nlags=nlags)
+        details: dict[str, Any] = {"lags requested": nlags, "lags used": int(lags)}
         if any("outside of the range" in str(w.message) for w in caught):
             details["note"] = "p-value is at the edge of the tabulated range (0.01 to 0.10)"
         return TestResult(f"KPSS ({self.variable})", self.null, float(stat), None, float(p), "KPSS (interpolated)",

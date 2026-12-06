@@ -519,6 +519,7 @@ def _provenance(spec: ComponentBridge, low: Dataset, high: Dataset, fits: Mappin
     from ._capture import data_fingerprint
     from ._version import __version__
     from .metadata import Provenance
+    from .data.sample import active_frame
 
     samples = [p.sample for p in (getattr(f, "provenance", None) for f in fits.values()) if p is not None and p.sample]
     converged = [p.converged for p in (getattr(f, "provenance", None) for f in fits.values()) if p is not None and p.converged is not None]
@@ -531,7 +532,7 @@ def _provenance(spec: ComponentBridge, low: Dataset, high: Dataset, fits: Mappin
         method={"type": "component bridge: each component's model, aggregated by "
                 + ("nominal shares" if spec.aggregation == "shares" else "chained (Fisher) contributions")},
         sample=(min(s[0] for s in samples), max(s[1] for s in samples)) if samples else None,
-        nobs=int(low.frame[list(spec.components)].notna().all(axis=1).sum()), dropped=0, package_version=__version__,
+        nobs=int(active_frame(low, list(spec.components)).notna().all(axis=1).sum()), dropped=0, package_version=__version__,
         data_fingerprint=data_fingerprint(low, used) or "", converged=all(converged) if converged else None)
 
 
@@ -566,9 +567,19 @@ class FittedComponentBridge:
             raise ComponentBridgeError("the monthly data are empty")
         return pd.Period(str(max(ends)), freq="M").asfreq("Q")
 
+    def _historical(self, low: Dataset, high: Dataset, through: Any) -> tuple[Dataset, Dataset, str | None]:
+        """The data a historical nowcast reads: when the quarterly data's active sample ends before the components'
+        figures do, the quarterly data through its end and the months through the quarter after it (or ``through``),
+        as if trimmed there (see ``pymetrix.nowcast.historical``); for a strict real-time exercise use ``as_of`` data."""
+        from .nowcast import historical
+
+        return historical(low, high, self.names, through)
+
     def component_nowcasts(self, low: Dataset, high: Dataset, through: Any = None) -> pd.DataFrame:
         """Each component's nowcast by quarter, from its own model exactly as alone: quarters after its last figure,
-        through the quarter of the indicators' latest month (or ``through``)."""
+        through the quarter of the indicators' latest month (or ``through``). With quarterly data whose active sample
+        ends before the figures do: the quarter after the sample's end, from the months known by its end."""
+        low, high, _ = self._historical(low, high, through)
         end = self._through(high, through)
         frame = pd.DataFrame({c: _component_nowcast(c, f, low, high, end) for c, f in self.fits.items()})
         return frame.reindex(columns=self.names).sort_index()
@@ -601,7 +612,9 @@ class FittedComponentBridge:
     @api("pymetrix:fitted_component_bridge.nowcast")
     def nowcast(self, low: Dataset, high: Dataset, through: Any = None) -> pd.Series:
         """The aggregate for each quarter after the first quarter a component's figure is missing, through the quarter
-        of the indicators' latest month (or ``through``): components' figures where published, else their nowcasts."""
+        of the indicators' latest month (or ``through``): components' figures where published, else their nowcasts.
+        With quarterly data whose active sample ends before the figures do, the quarter after the sample's end."""
+        low, high, _ = self._historical(low, high, through)
         values, _ = self._values(low, self.component_nowcasts(low, high, through))
         if values.empty:
             return pd.Series(dtype=float, name=self.spec.name)
@@ -610,6 +623,7 @@ class FittedComponentBridge:
     def nowcast_frame(self, low: Dataset, high: Dataset, through: Any = None) -> pd.DataFrame:
         """The aggregate (column ``nowcast``) and each component's growth used ("component: gc"...), by quarter: what
         ``nowcast_backtest`` records for a component bridge."""
+        low, high, _ = self._historical(low, high, through)
         values, _ = self._values(low, self.component_nowcasts(low, high, through))
         if values.empty:
             return pd.DataFrame(columns=["nowcast", *[COMPONENT_COLUMN + c for c in self.names]], dtype=float)
@@ -621,6 +635,7 @@ class FittedComponentBridge:
     def nowcast_components(self, low: Dataset, high: Dataset, through: Any = None, coverage: float = 0.9) -> ComponentNowcast:
         """Each component's nowcast with its standard error, share and contribution, and the aggregate with its
         standard error and a ``coverage`` interval (see the module's docstring for how they are combined)."""
+        low, high, note = self._historical(low, high, through)
         end = self._through(high, through)
         points, ses = {}, {}
         for c, f in self.fits.items():
@@ -641,7 +656,7 @@ class FittedComponentBridge:
         rolled = sorted({c for s in states.values() for c in s.rolled})
         prov = self.provenance
         if prov is not None:
-            prov = replace(prov, spec={**prov.spec, "through": str(end), "coverage": float(coverage)})
+            prov = replace(prov, spec={**prov.spec, "through": str(end), "coverage": float(coverage), **({"nowcast": note} if note else {})})
         return ComponentNowcast(self.spec.name, aggregate, pd.Series(total_se, name="se", dtype=float).reindex(aggregate.index), values,
                                 se, weights, contributions, self.correlation, self.spec.aggregation, float(coverage), published,
                                 tuple(rolled), self.correlation_source, prov)
@@ -857,7 +872,7 @@ def track_components(spec: ComponentBridge, low: Dataset, high: Dataset, variabl
     from ._capture import data_fingerprint
     from ._version import __version__
     from .metadata import Provenance
-    from .nowcast_backtest import NowcastBacktestError, _calendar_text, _estimation_days, _information, _inherited_lags, _Known, _reestimate_text, _stage
+    from .nowcast_backtest import NowcastBacktestError, _calendar_text, _estimation_days, _information, _Known, _reestimate_text, _stage
     from .nowcast_tracking import NowcastTracking, _group_of
 
     if variable not in low.names:
@@ -865,7 +880,7 @@ def track_components(spec: ComponentBridge, low: Dataset, high: Dataset, variabl
     spec._check(low)
     names = spec.names
     release_of = _group_of(groups)
-    lags = {**_inherited_lags(high, None), **_inherited_lags(low, None), **dict(lags or {})} or None
+    lags = dict(lags or {}) or None  # series made from others are dated by the figures they use (release_days)
     if calendar is not None:
         resolved = calendar.for_data(high).for_data(low)
         release_of = {**{s: resolved.release_of(s) for s in [*high.names, *low.names] if s in set(resolved.series)}, **release_of}

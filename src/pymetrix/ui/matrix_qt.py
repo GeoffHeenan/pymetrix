@@ -71,7 +71,9 @@ def export_excel(parent: Any, matrix: Matrix, name: str) -> str:
         if not path.lower().endswith(".xlsx"):
             path += ".xlsx"
         frame = matrix.to_frame()
-        (frame.astype(str) if matrix.is_complex else frame).to_excel(path, sheet_name=name[:31] or "matrix")
+        from .._excel import write_frame
+
+        write_frame(frame.astype(str) if matrix.is_complex else frame, path, sheet_name=name[:31] or "matrix")
     return path
 
 

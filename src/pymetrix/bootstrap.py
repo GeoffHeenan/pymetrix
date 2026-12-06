@@ -717,10 +717,12 @@ class CoefficientBootstrap:
     def table(self) -> Any:
         from .output import Table
 
+        from ._capture import with_status
+
         notes = [self.bootstrap.line] if self.bootstrap is not None else []
         notes.append("std err: the fit's own (analytic) standard errors; bootstrap se: the standard deviation of the draws. "
                      "Hall: 2 x estimate less the draws' quantiles; bootstrap-t: from the draws' t statistics.")
-        return Table.from_frame(self.to_frame(), title="Bootstrap intervals for the coefficients", notes=notes)
+        return Table.from_frame(self.to_frame(), title="Bootstrap intervals for the coefficients", notes=with_status(notes, self.provenance))
 
     def summary(self) -> Any:
         return self.table()

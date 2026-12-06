@@ -86,7 +86,17 @@ class MarkovSwitching:
         eq = Equation(self.formula)
         y = pd.Series(np.asarray(evaluate(eq.lhs, data.lagged), float), index=data.frame.index, name=eq.require_dependent())
         X = pd.DataFrame({t.label: np.asarray(evaluate(t.expr, data.lagged), float) for t in eq.terms}, index=data.frame.index)
-        frame = pd.concat([y, X], axis=1)[np.asarray(data.sample_mask(span))].dropna()
+        frame = pd.concat([y, X], axis=1)[np.asarray(data.sample_mask(span))]
+        complete = frame.notna().all(axis=1).to_numpy()
+        if complete.any():  # rows incomplete only before or after the sample's complete rows (lags at the start) are left out;
+            from .arima import unbroken_periods
+
+            # a gap inside it, blank or absent, is refused: the regimes follow one another period by period
+            first, last = np.flatnonzero(complete)[[0, -1]]
+            frame = frame.iloc[first:last + 1]
+            unbroken_periods(frame.isna().any(axis=1).map({True: np.nan, False: 0.0}), eq.require_dependent(), "a Markov-switching model")
+        else:
+            frame = frame.iloc[:0]
         if len(frame) < 20:
             raise SpecificationError("fewer than twenty complete observations")
         endog = frame.iloc[:, 0].set_axis(frame.index.to_timestamp())
@@ -185,6 +195,9 @@ class FittedMarkovSwitching(BackendResult):
                  f"Log likelihood: {self.stats['loglike']:.3f}", f"Akaike info criterion: {self.stats['aic']:.3f}",
                  f"Expected durations: {durations}",
                  "Regimes are numbered as estimated: read their means before naming them."]
+        from ._capture import with_status
+
+        notes = with_status(notes, self.provenance)  # did not converge, and statsmodels' warnings, as the result window shows
         return Table(list(self.inference.columns), self.inference.to_numpy().tolist(), index=self.names,
                      title=f"Markov switching: {self.spec.formula}", notes=notes)
 

@@ -78,8 +78,13 @@ def _log(x: pd.Series, name: str) -> pd.Series:
 def tcode_transform(values: pd.Series, code: int, scale: float = 1.0) -> pd.Series:
     """One series transformed by FRED-MD code ``code`` (1 to 7), times ``scale``."""
     code = _code(code, str(values.name or ""))
-    x = values.astype(float)
-    name = str(values.name or "the series")
+    from ._calendar import on_calendar
+
+    return on_calendar(values.astype(float), lambda x: _tcode(x, code, scale, values.name))  # an absent period is a gap
+
+
+def _tcode(x: pd.Series, code: int, scale: float, label: Any) -> pd.Series:
+    name = str(label or "the series")
     if code == 1:
         out = x
     elif code == 2:
@@ -94,7 +99,7 @@ def tcode_transform(values: pd.Series, code: int, scale: float = 1.0) -> pd.Seri
         out = _log(x, name).diff().diff()
     else:
         out = (x / x.shift(1) - 1.0).diff()
-    return (out * float(scale)).rename(values.name)
+    return (out * float(scale)).rename(label)
 
 
 @api("pymetrix:apply_tcodes")
@@ -142,6 +147,12 @@ def apply_tcodes(data: Dataset, codes: Any, scale: Mapping[str, float] | float |
 @api("pymetrix:read_tcodes")
 def read_tcodes(path: Any) -> dict[str, int]:
     """The transformation codes of a FRED-MD or FRED-QD file: the row whose first cell is "Transform:", by column."""
+    if isinstance(path, (str, Path)):  # read as a project keeps it: opening one reads its copy (models.source_files)
+        import io
+
+        from .models.source_files import read_source_file
+
+        path = io.StringIO(read_source_file(path))
     table = pd.read_csv(path, dtype=str, nrows=3, header=0)
     first = table.columns[0]
     rows = table[table[first].astype(str).str.strip().str.lower().str.startswith("transform")]

@@ -8,6 +8,7 @@ multi-dimensional data are all Datasets; ``kind`` says which.
 from __future__ import annotations
 
 import itertools
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
@@ -16,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from .._api import api, renamed_arguments
+from .._calendar import calendar_grid
 from ..errors import DataError, NotFoundError
 from ..expr import ExpressionError, evaluate, parse_expression
 
@@ -55,9 +57,23 @@ def _formula_described(variable: Variable, expr: str, variables: Mapping[str, Va
 
     fields = formula_metadata(expr, variables)
     if not fields:
-        return variable
+        return _log_described(variable, expr, variables)
     extra = {**variable.extra, **fields.pop("extra", {})}
     return replace(variable, **fields, extra=extra)
+
+
+_LOG_OF = re.compile(r"\s*log\(\s*([A-Za-z_]\w*)\s*\)\s*")
+
+
+def _log_described(variable: Variable, expr: str, variables: Mapping[str, Variable]) -> Variable:
+    """``variable`` labelled from the series it is the log of, when its formula is ``log(x)`` and x has a label: "Log
+    of GDP", in "log of" x's units (a chart then names it, as "Log of GDP (ly)"); unchanged for any other formula, or
+    where it has a label of its own."""
+    found = _LOG_OF.fullmatch(expr)
+    source = variables.get(found.group(1)) if found else None
+    if source is None or not source.label or variable.label:
+        return variable
+    return replace(variable, label=f"Log of {source.label}", units=f"log of {source.units}" if source.units else "")
 
 
 def _latest_vintage(variables: Mapping[str, Variable], inputs: Any) -> Any:
@@ -101,8 +117,88 @@ def _consecutive(idx: pd.PeriodIndex) -> bool:
     return len(ordinals) > 0 and ordinals[-1] - ordinals[0] == len(ordinals) - 1 and idx.is_monotonic_increasing and idx.is_unique
 
 
-def to_periods(values: pd.Series | pd.Index, freq: str | None) -> pd.PeriodIndex:
-    """Convert a column of dates, years or period strings to a PeriodIndex."""
+class TimeKeyError(DataError):
+    """A row whose time key is missing or is not a date or period: ``position`` is its place in the column (from 0),
+    ``column`` the column's name, so a file reader can name the row of the file."""
+
+    def __init__(self, column: Any, position: int, value: Any, reason: str) -> None:
+        self.column, self.position, self.value, self.reason = column, position, value, reason
+        super().__init__(self.describe(f"row {position + 1} of the data"))
+
+    def describe(self, where: str) -> str:
+        name = f"the time column {self.column!r}" if self.column is not None else "the time column"
+        if self.reason == "missing":
+            return (f"{name} is empty in {where}: every row needs a date or period (a row without one cannot be placed "
+                    "on the calendar); fill it in or remove the row")
+        return f"{name} holds {self.value!r} in {where}, which is not a date or period{self.reason}"
+
+
+_DMY = re.compile(r"^\s*(\d{1,2})([/.\-])(\d{1,2})\2(\d{2}|\d{4})\s*$")
+
+
+def _missing_keys(values: pd.Series) -> np.ndarray:
+    """Which values of a time column are missing: empty, blank text, NaN or NaT."""
+    missing = values.isna().to_numpy(bool, copy=True)
+    if values.dtype == object or pd.api.types.is_string_dtype(values.dtype):
+        text = values[~missing]
+        blank = text.map(lambda v: isinstance(v, str) and not v.strip()).to_numpy(bool)
+        missing[np.flatnonzero(~missing)[blank]] = True
+    return missing
+
+
+def date_order(values: Any, dayfirst: bool | None = None, column: Any = None) -> tuple[bool | None, str]:
+    """For a column of dates written ``03/04/2024`` (day and month in either order, then the year): whether they are
+    read day first, and how that was decided. ``dayfirst`` is the rule given (None: none); without one, a column in
+    which some first number is above 12 is day-first and one in which some second number is above 12 is month-first,
+    and a column where every date reads both ways is refused (03/04/2024 is 3 April or March 4). Other columns give
+    ``(dayfirst, "")``: the rule does not apply to them."""
+    unique = pd.Series(pd.Series(values, dtype=object).dropna().unique(), dtype=object)
+    if unique.empty or not unique.map(lambda v: isinstance(v, str)).all():
+        return dayfirst, ""
+    unique = unique.astype(str)
+    parts = unique.str.extract(_DMY.pattern)
+    if parts[0].isna().any():
+        return dayfirst, ""  # not all written day/month/year (or month/day/year)
+    first, second = parts[0].astype(int), parts[2].astype(int)
+    can_day = bool((second.between(1, 12) & first.between(1, 31)).all())
+    can_month = bool((first.between(1, 12) & second.between(1, 31)).all())
+    name = f" in {column!r}" if column is not None else ""
+    if dayfirst is not None:
+        if dayfirst and not can_day:
+            bad = unique[~(second.between(1, 12) & first.between(1, 31))].iloc[0]
+            raise DataError(f"{bad!r}{name} is not a day/month/year date: its month would be above 12 (give dayfirst=False)")
+        if not dayfirst and not can_month:
+            bad = unique[~(first.between(1, 12) & second.between(1, 31))].iloc[0]
+            raise DataError(f"{bad!r}{name} is not a month/day/year date: its month would be above 12 (give dayfirst=True)")
+        return dayfirst, f"dates{name} read {'day/month/year' if dayfirst else 'month/day/year'}, as asked"
+    if can_day and can_month:
+        example = unique.iloc[0]
+        a, b = int(parts[0].iloc[0]), int(parts[2].iloc[0])
+        raise DataError(f"the dates{name} are ambiguous: {example!r} could be day/month/year (day {a}, month {b}) or "
+                        f"month/day/year (month {a}, day {b}), and no date in the column settles it; say which with "
+                        "dayfirst=True or dayfirst=False, or give date_format= (Load data: Date order)")
+    if can_day:
+        clue = unique[first > 12].iloc[0]
+        return True, f"dates{name} read day/month/year: {clue!r} has a day above 12 in first place"
+    if can_month:
+        clue = unique[second > 12].iloc[0]
+        return False, f"dates{name} read month/day/year: {clue!r} has a day above 12 in second place"
+    raise DataError(f"the dates{name} mix day/month/year and month/day/year (or are not dates): no single rule reads them all")
+
+
+def to_periods(values: pd.Series | pd.Index, freq: str | None, *, dayfirst: bool | None = None,
+               date_format: str | None = None) -> pd.PeriodIndex:
+    """Convert a column of dates, years or period strings to a PeriodIndex.
+
+    A missing or unreadable value is refused (``TimeKeyError``, naming its row), never kept as a row at no date.
+    Dates written ``03/04/2024`` need ``dayfirst`` (True for day/month/year) or ``date_format`` (``"%d/%m/%Y"``)
+    when every date in the column could be read either way; see ``date_order``."""
+    column = getattr(values, "name", None)
+    raw = pd.Series(values).reset_index(drop=True)
+    missing = _missing_keys(raw)
+    if missing.any():
+        pos = int(np.flatnonzero(missing)[0])
+        raise TimeKeyError(column, pos, raw.iloc[pos], "missing")
     if isinstance(values.dtype, pd.PeriodDtype):
         idx = pd.PeriodIndex(values)
         return idx if freq is None else idx.asfreq(freq)
@@ -110,7 +206,36 @@ def to_periods(values: pd.Series | pd.Index, freq: str | None) -> pd.PeriodIndex
         raise DataError("freq= is required to convert the time column to periods")
     if pd.api.types.is_datetime64_any_dtype(values.dtype):
         return pd.DatetimeIndex(values).to_period(freq)
-    return pd.PeriodIndex(pd.Index(values).astype(str), freq=freq)
+    if date_format:
+        parsed = pd.to_datetime(raw, format=date_format, errors="coerce")
+        bad = parsed.isna().to_numpy(bool)
+        if bad.any():
+            pos = int(np.flatnonzero(bad)[0])
+            raise TimeKeyError(column, pos, raw.iloc[pos], f" written as {date_format}")
+        return pd.DatetimeIndex(parsed).to_period(freq)
+    rule, how = date_order(raw, dayfirst, column)
+    if how:  # day/month/year or month/day/year: read by the rule given or settled by the dates
+        parsed = pd.to_datetime(raw, dayfirst=rule, format="mixed", errors="coerce")
+        bad = parsed.isna().to_numpy(bool)
+        if bad.any():
+            pos = int(np.flatnonzero(bad)[0])
+            raise TimeKeyError(column, pos, raw.iloc[pos], "")
+        return pd.DatetimeIndex(parsed).to_period(freq)
+    text = pd.Index(values).astype(str)
+    try:
+        idx = pd.PeriodIndex(text, freq=freq)
+    except (ValueError, TypeError) as exc:
+        for pos, value in enumerate(text):
+            try:
+                pd.Period(value, freq=freq)
+            except (ValueError, TypeError):
+                raise TimeKeyError(column, pos, raw.iloc[pos], f" at frequency {freq}") from exc
+        raise
+    bad = np.asarray(idx.isna(), bool)
+    if bad.any():  # text pandas reads as no date ("NaT", "nan")
+        pos = int(np.flatnonzero(bad)[0])
+        raise TimeKeyError(column, pos, raw.iloc[pos], "")
+    return idx
 
 
 def _freq_code(freq: Any) -> str:
@@ -185,6 +310,8 @@ class Dataset:
         meta: DatasetMeta | None = None,
         source: str | None = None,
         start: str | None = None,
+        dayfirst: bool | None = None,
+        date_format: str | None = None,
     ) -> Dataset:
         """Build a Dataset from a DataFrame, naming its time and entity columns.
 
@@ -194,11 +321,17 @@ class Dataset:
         ``ts(x, start = c(1990, 1), frequency = 4)``. For a NumPy array, make the frame first:
         ``pd.DataFrame(array, columns=["y", "x"])``. ``source`` (e.g. ``"user:pandas"``) is recorded on every series
         that does not already say where it came from.
+
+        A row with no time value, or one that is not a date or period, is refused (naming the row). Dates written
+        ``03/04/2024`` need ``dayfirst=True`` (day/month/year) or ``False`` (month/day/year), or a ``date_format``
+        such as ``"%d/%m/%Y"``, when every date in the column reads both ways; a column with a day above 12 in one
+        place settles the order itself.
         """
         if start is not None:
             return cls._from_start(df, start, freq, time=time, entity=entity, variables=variables, meta=meta, source=source)
         if source is not None:
-            built = cls.from_frame(df, time=time, entity=entity, freq=freq, variables=variables, meta=meta)
+            built = cls.from_frame(df, time=time, entity=entity, freq=freq, variables=variables, meta=meta, dayfirst=dayfirst,
+                                   date_format=date_format)
             stamped = {n: v if v.source else replace(v, source=source) for n, v in built.variables.items()}
             return cls(built.frame, built.axes, stamped, built.flags, built.meta)
         entities = [entity] if isinstance(entity, str) else list(entity or [])
@@ -216,7 +349,7 @@ class Dataset:
         axes: list[Axis] = [EntityAxis(e) for e in entities]
         keys = list(entities)
         if time is not None:
-            periods = to_periods(out[time], freq)
+            periods = to_periods(out[time], freq, dayfirst=dayfirst, date_format=date_format)
             out[time] = periods
             axes.append(TimeAxis(time, periods.freqstr))
             keys.append(time)
@@ -307,13 +440,19 @@ class Dataset:
         if not embed and not parquet:
             raise DataError(f"embed=False keeps a reference to a Parquet file or folder in projects; {source} is not one")
         data = read(source, **selection, **kw)
-        if remote:
-            request = {"policy": "as_of", "date": str(vintage)} if vintage not in (None, "latest") else \
+        if remote:  # a connector that resolved a vintage (e.g. one in the address, fred://GDP?vintage=...) states it
+            stated = data.meta.vintage if isinstance(data.meta.vintage, Mapping) and data.meta.vintage.get("policy") == "as_of" else None
+            request = dict(stated) if stated else {"policy": "as_of", "date": str(vintage)} if vintage not in (None, "latest") else \
                 {"policy": "latest", "retrieved": datetime.now().isoformat(timespec="seconds")}
         else:
             path = Path(str(source))
             modified = datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds") if path.exists() else None
             request = {"policy": "file", "source": str(source), "modified": modified}
+            if path.is_file():  # the file's SHA-256 as read: a script made from the session checks it before computing
+                import hashlib
+
+                with path.open("rb") as handle:
+                    request["sha256"] = hashlib.file_digest(handle, "sha256").hexdigest()
             if not embed:
                 from ..io.selection import fingerprint
 
@@ -574,7 +713,7 @@ class Dataset:
                 drawn = sorted({n.fn for n in parse_expression(recipe).walk() if isinstance(n, Call) and n.fn in RANDOM})
                 if drawn:
                     raise DataError(f"{name}: {', '.join(f + '()' for f in drawn)} draws random numbers, which are values, not "
-                                    "a recipe to follow: make the series with with_series (Generate series), not derive")
+                                    "a recipe to follow: make the series with with_series (Calculate series), not derive")
             recipe = Formula(recipe) if isinstance(recipe, str) else recipe
             missing = sorted(set(recipe.inputs(self)) - set(self.names) - set(recipes))
             if missing:
@@ -945,10 +1084,12 @@ class Dataset:
                 raise DataError("span= needs a time axis; use where= to select a cross-section")
             periods = self.frame.index.get_level_values(t.name)
             start, end = span
+            from .._calendar import as_period
+
             if start is not None:
-                mask &= np.asarray(periods >= pd.Period(str(start), freq=periods.freq))
+                mask &= np.asarray(periods >= as_period(start, periods.freq))
             if end is not None:
-                mask &= np.asarray(periods <= pd.Period(str(end), freq=periods.freq))
+                mask &= np.asarray(periods <= as_period(end, periods.freq))
         if where is not None:
             from .conditions import condition_mask
 
@@ -1195,17 +1336,20 @@ class Dataset:
     @api("pymetrix:dataset.as_of")
     def as_of(self, when: Any, lags: Mapping[str, int] | None = None, calendar: Any = None) -> Dataset:
         """The data as known on ``when``: values not yet published (period end plus each series' ``release_lag``
-        days, or the release dates of a ``ReleaseCalendar``) removed. See ``pymetrix.nowcast``."""
+        days, or the release dates of a ``ReleaseCalendar``) removed: unpublished observations masked, later
+        revisions kept (a historical vintage restores those). The day and the release dates used are kept in
+        ``meta.vintage`` and in the provenance of results from the data. See ``pymetrix.nowcast``."""
         from ..nowcast import as_of
 
         return as_of(self, when, lags, calendar)
 
     @api("pymetrix:dataset.ragged_edge")
-    def ragged_edge(self, when: Any = None, lags: Mapping[str, int] | None = None) -> Table:
-        """Each series' last observation, publication lag and publication day. See ``pymetrix.nowcast``."""
+    def ragged_edge(self, when: Any = None, lags: Mapping[str, int] | None = None, calendar: Any = None) -> Table:
+        """Each series' last observation, publication lag and publication day: the day a ``ReleaseCalendar`` gives
+        (``calendar``, or the one ``as_of`` masked the data with), else estimated from the lag. See ``pymetrix.nowcast``."""
         from ..nowcast import ragged_edge
 
-        return ragged_edge(self, when, lags)
+        return ragged_edge(self, when, lags, calendar)
 
     @api("pymetrix:dataset.fill_edge")
     def fill_edge(self, lags: int = 2, through: Any = None, names: Sequence[str] | None = None) -> Dataset:
@@ -1283,7 +1427,8 @@ class Dataset:
         for a in self.axes:
             values = self.frame.index.get_level_values(a.name)
             if isinstance(a, TimeAxis):
-                levels.append(pd.period_range(values.min(), values.max(), freq=values.freq, name=a.name))
+                grid = calendar_grid(values)  # None when there are no rows: no periods
+                levels.append(pd.PeriodIndex([], freq=values.freq, name=a.name) if grid is None else grid.rename(a.name))
             else:
                 levels.append(pd.Index(values.unique(), name=a.name).sort_values())
         full = pd.MultiIndex.from_product(levels) if len(levels) > 1 else levels[0]
@@ -1590,11 +1735,11 @@ class Dataset:
     @api()
     def correlogram(self, name: str, lags: int = 20) -> Table:
         """Autocorrelations, partial autocorrelations and Ljung-Box Q statistics of one series."""
-        from ..stats.timeseries import correlogram_table
+        from ..stats.timeseries import correlogram_table, unbroken_values
 
         if self.kind != "time_series":
             raise DataError("a correlogram needs a single time series; select one entity first")
-        return correlogram_table(self.in_sample()[name].dropna().to_numpy(float), lags, f"Correlogram of {name}")
+        return correlogram_table(unbroken_values(self.in_sample()[name], name), lags, f"Correlogram of {name}")
 
     @api()
     def select_order(self, name: str, max_ar: int = 4, max_ma: int = 2, exog: Sequence[str] = (), intercept: bool = True, span: Span | None = None) -> Any:

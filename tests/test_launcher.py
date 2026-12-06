@@ -64,11 +64,11 @@ def test_the_opening_screen_gives_way_to_the_window(app, monkeypatch):
 
 
 def test_menus_end_dialogs_with_an_ellipsis():
-    """Commands and plugins write "Data/Set sample..."; every menu shows "Set sample…", the same as the app's own."""
+    """Commands and plugins write "Data/Set active sample..."; every menu shows "Set active sample…", the same as the app's own."""
     from pymetrix.commands import COMMANDS
     from pymetrix.commands.menus import MENU_TOPS, menu_entries, shown
 
-    assert shown("Set sample...") == "Set sample…" and shown("Plot") == "Plot"
+    assert shown("Set active sample...") == "Set active sample…" and shown("Plot") == "Plot"
     labels = []
 
     def walk(entries):

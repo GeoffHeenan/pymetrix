@@ -62,7 +62,7 @@ NOT_ESTIMATORS = {
     "random_generator": "session settings", "read_mod": "I/O (reads a Dynare file)", "read_iris": "I/O (reads an IRIS file)",
     "read_eviews": "I/O", "read_eviews_xml": "I/O", "read_eviews_sspace": "I/O", "eviews_series": "I/O",
     "export_model": "I/O (writes a model file)", "parse_regimes": "parses a model's regimes", "read_tcodes": "I/O",
-    "read_vintages": "I/O", "register_sdmx_provider": "I/O settings", "report_templates": "report templates",
+    "read_vintages": "I/O", "read_vintage_file": "I/O", "register_sdmx_provider": "I/O settings", "report_templates": "report templates",
     "knn_weights": "builds a spatial weight matrix", "aggregation_matrix": "builds an aggregation matrix",
     "intervention": "builds an intervention regressor", "weekly_to_monthly": "data transformation",
     "apply_tcodes": "data transformation", "tcode_transform": "data transformation",
@@ -73,6 +73,12 @@ NOT_ESTIMATORS = {
 
 # Public estimators with no check against anything outside pymetrix in the test suite, and why. Shrink this list.
 NO_REFERENCE: dict[str, str] = {
+    "report_problem": "writes a problem report for the maintainers, not an estimator: nothing to compare",
+    "usage_summary": "a read-out of the local usage counts, not an estimator: nothing to compare",
+    "clear_usage": "forgets the local usage counts, not an estimator: nothing to compare",
+    "count_usage": "switches local usage counting on or off, not an estimator: nothing to compare",
+    "figure_defaults": "a settings read-out (the app-wide chart defaults), not an estimator: nothing to compare",
+    "set_figure_defaults": "sets the app-wide chart defaults, not an estimator: nothing to compare",
     "ols": "the array interface to Equation's OLS: checked only against the formula path "
            "(tests/test_ols_arrays.py::test_time_series_matches_the_formula_path)",
     "quantile_process": "Quantile at a grid of quantiles: checked only against Quantile fitted at each "

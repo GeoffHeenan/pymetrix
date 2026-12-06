@@ -11,7 +11,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-__all__ = ["MENU_LAYOUT", "MENU_TOPS", "MenuEntry", "access_key", "menu_entries", "menu_order", "with_access_keys"]
+__all__ = ["ACTION_LABELS", "MENU_LAYOUT", "MENU_TOPS", "SEARCH_TERMS", "Also", "MenuEntry", "access_key", "menu_entries", "menu_order",
+           "search_terms", "with_access_keys"]
 
 MENU_TOPS = ("File", "Data", "Estimate", "Test", "Model", "Forecast")  # the menu bar, left to right; plugins' menus follow
 
@@ -19,18 +20,45 @@ SEPARATOR = None
 SPREADSHEET = "@spreadsheet"  # the app's spreadsheet editor: an action of the window, not a command
 SERIES_BROWSER = "@series-browser"  # File → Browse series…: finds codes; what it loads is a Load from connector step
 REFRESH_DATA = "@refresh-data"  # File → Refresh data…: reads loaded datasets again (Session.refresh), not a command
+# File → Export: the app's ways of writing work out to files, beside the Export report step; not steps themselves
+# (replaying them would write files)
+EXPORT_SCRIPT = "@export-script"  # the session as a Python script
+EXPORT_SCRIPT_INPUTS = "@export-script-inputs"  # the script in a folder with the files it reads
+EXPORT_DATA = "@export-data"  # a dataset as Excel, CSV or Parquet
+SAVE_CHART = "@save-chart"  # the active window's chart as PNG, SVG or PDF
 
-# An entry is a command's class name, SEPARATOR, an app action ("@..."), or (submenu title, [entries]). A command's
-# label is its own (the part of its menu path after the "/"), unless given as (class name, label).
+# the lines of the app actions a layout places (the spreadsheet, the series browser and Refresh data label their own)
+ACTION_LABELS = {EXPORT_SCRIPT: "Script...", EXPORT_SCRIPT_INPUTS: "Script with its inputs...", EXPORT_DATA: "Data...",
+                 SAVE_CHART: "Chart..."}
+
+
+
+@dataclass(frozen=True)
+class Also:
+    """A command whose place is in another menu, offered here too under its own ``label`` (Forecast → Nowcasting →
+    Estimate a nowcast… opens Estimate → Mixed frequency → Dynamic factor model (nowcasting)…). It opens the same
+    dialog and records the same step; lists of the commands (``menu_order``) give only its own place. ``terms``:
+    words Find anything finds it by besides its label (as ``SEARCH_TERMS``)."""
+
+    name: str  # the command's class name
+    label: str
+    terms: tuple[str, ...] = ()
+
+
+# An entry is a command's class name, SEPARATOR, an app action ("@..."), (submenu title, [entries]), or ``Also``. A
+# command's label is its own (the part of its menu path after the "/"), unless given as (class name, label).
 MENU_LAYOUT: dict[str, list[Any]] = {
-    "File": ["LoadData", "LoadFromConnector", SERIES_BROWSER, REFRESH_DATA, "LoadExample", "NewDataset", "OpenResult", SEPARATOR, "ExportReport"],
+    "File": ["LoadData", "LoadFromConnector", SERIES_BROWSER, REFRESH_DATA, "LoadExample", "NewDataset", "OpenResult", SEPARATOR,
+             # every export in one submenu: as five lines of File (until 0.1.0a25) they left File more lines than letters
+             ("Export", [EXPORT_SCRIPT, EXPORT_SCRIPT_INPUTS, SEPARATOR, EXPORT_DATA, SAVE_CHART, ("ExportReport", "Report...")])],
     "Data": [
         "PlotSeries", SPREADSHEET, SEPARATOR,
         "SelectSeries", "GenerateSeries", "DeriveSeries", "DeriveEach", "AddToDataset", SEPARATOR,
         "CheckData", ("Sample", ["SetSample", "NewSample"]), ("Statistics", ["DescriptiveStatistics", "Correlations", "DateBusinessCycles", "MakeSurveillanceHeatmap"]), SEPARATOR,
         ("Transform", [("Filter", "Filter (trend and cycle)..."), "SeasonalAdjust", "CalendarRegressors", "ConvertFrequency", "Disaggregate", "Reconcile", "IndexNumbers",
                        "ApplyTransformCodes"]),
-        ("Panel", ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities"]),
+        ("Panel", ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities"]), SEPARATOR,
+        "ImportVintages",  # real-time data: your own archive of vintages (the ALFRED reader is in Estimate → Mixed frequency)
     ],
     "Estimate": [
         "FitEquation", "FitEach", "FitSystem", "FitRolling", "FitBMA", SEPARATOR,
@@ -92,9 +120,41 @@ MENU_LAYOUT: dict[str, list[Any]] = {
         "Forecast", "ConditionalForecast", SEPARATOR,
         "MakeRound", "AdjustRound", "MakeFanChart", "SaveRound", "CompareRounds", SEPARATOR,
         "RunBacktest", "CombineForecasts", "CompareBacktests", "CompareManyForecasts", "SuperiorPredictiveAbility", "BinaryForecastScores",
-        "EvaluateEarlyWarning",
+        "EvaluateEarlyWarning", SEPARATOR,
+        # where a nowcast starts: three dialogs of Estimate → Mixed frequency (which keeps all of them, in its order)
+        ("Nowcasting", [Also("DataAsOf", "Prepare as-of data...", ("as of", "as-of", "snapshot", "vintage", "data as known")),
+                        Also("FitDynamicFactor", "Estimate a nowcast...", ("nowcast", "nowcasting", "dynamic factor")),
+                        ("Update and evaluate", [Also("TrackNowcast", "Track a nowcast (news by indicator)...",
+                                                      ("news", "update a nowcast", "news flow")),
+                                                 Also("BacktestNowcasts", "Backtest nowcasts by release day...",
+                                                      ("nowcast backtest", "evaluate nowcasts")),
+                                                 Also("CombineNowcasts", "Combine nowcasts...")])]),
     ],
 }
+
+
+# Words Find anything (Ctrl+K) finds a menu item by besides its label, by command class name or app action ("@..."):
+# another name for it, a former label (so a renamed item is still found by the name people know), or what it is
+# for. An item found by one of its terms ranks as if it were named so (``pymetrix.ui.palette.rank``).
+SEARCH_TERMS: dict[str, tuple[str, ...]] = {
+    "GenerateSeries": ("generate series", "new series", "compute a series"),  # its label until 0.1.0a25
+    "DeriveSeries": ("derived series", "derive", "keep updated"),
+    "SetSample": ("set sample", "smpl"),
+    "NewSample": ("new sample", "name a sample"),
+    "DataAsOf": ("as of", "as-of", "snapshot", "vintage", "real time"),
+    # File → Export: each line's name until 0.1.0a25 ("Export script…", "Save chart…") finds it first
+    "@export-script": ("export script", "save script", "python script", "session script"),
+    "@export-script-inputs": ("export script with its inputs", "script with inputs", "replication package"),
+    "ExportReport": ("export report", "write report"),
+    "@export-data": ("export data", "export dataset", "excel", "xlsx", "csv", "parquet", "write data", "save data"),
+    "@save-chart": ("export chart", "save chart", "export figure", "save figure", "save graph", "png", "svg", "pdf",
+                    "image"),
+}
+
+
+def search_terms(key: str) -> tuple[str, ...]:
+    """The words Find anything finds the item ``key`` (a command's class name, or "@" and an app action) by."""
+    return SEARCH_TERMS.get(key, ())
 
 
 @dataclass
@@ -107,6 +167,8 @@ class MenuEntry:
     info: Any = None
     action: str = ""
     entries: list[MenuEntry] = field(default_factory=list)
+    terms: tuple[str, ...] = ()  # what Find anything finds it by besides its label (SEARCH_TERMS)
+    also: bool = False  # a command offered here as well as at its own place (``Also``)
 
     def __post_init__(self) -> None:
         self.label = shown(self.label)
@@ -127,6 +189,7 @@ def menu_entries(top: str, infos: list[Any]) -> list[MenuEntry]:
     then any the layout does not list, after a separator. Separators never start, end or double up."""
     mine = [i for i in infos if i.menu and i.menu.partition("/")[0] == top]
     by_name = {i.cls.__name__: i for i in mine}
+    anywhere = {i.cls.__name__: i for i in infos if i.menu}
     placed: set[str] = set()
 
     def build(entries: list[Any]) -> list[MenuEntry]:
@@ -135,7 +198,11 @@ def menu_entries(top: str, infos: list[Any]) -> list[MenuEntry]:
             if entry is SEPARATOR:
                 out.append(MenuEntry("separator"))
             elif isinstance(entry, str) and entry.startswith("@"):
-                out.append(MenuEntry("action", action=entry[1:]))
+                out.append(MenuEntry("action", ACTION_LABELS.get(entry, ""), action=entry[1:], terms=search_terms(entry)))
+            elif isinstance(entry, Also):
+                info = anywhere.get(entry.name)
+                if info is not None:
+                    out.append(MenuEntry("command", entry.label, info, terms=entry.terms, also=True))
             elif isinstance(entry, tuple) and isinstance(entry[1], list):
                 inner = build(entry[1])
                 if any(e.kind == "command" for e in inner):
@@ -145,11 +212,11 @@ def menu_entries(top: str, infos: list[Any]) -> list[MenuEntry]:
                 info = by_name.get(name)
                 if info is not None:
                     placed.add(name)
-                    out.append(MenuEntry("command", label or _label(info), info))
+                    out.append(MenuEntry("command", label or _label(info), info, terms=search_terms(name)))
         return out
 
     laid_out = build(MENU_LAYOUT.get(top) or _plugin_layout(top))
-    rest = [MenuEntry("command", _label(i), i) for i in mine if i.cls.__name__ not in placed]
+    rest = [MenuEntry("command", _label(i), i, terms=search_terms(i.cls.__name__)) for i in mine if i.cls.__name__ not in placed]
     return _tidy(laid_out + ([MenuEntry("separator")] + rest if rest else []))
 
 
@@ -183,7 +250,7 @@ def menu_order(infos: list[Any]) -> list[tuple[Any, str]]:
 
     def walk(entries: list[MenuEntry], path: str) -> None:
         for e in entries:
-            if e.kind == "command":
+            if e.kind == "command" and not e.also:  # each command at its own place only
                 out.append((e.info, f"{path} → {e.label}"))
             elif e.kind == "submenu":
                 walk(e.entries, f"{path} → {e.label}")

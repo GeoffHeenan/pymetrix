@@ -1112,7 +1112,10 @@ add_topic("forecast-workflow", "The forecast workflow", """
     effect of judgement can be measured. A forecast store keeps every round, so rounds
     can be compared (the revisions between them) and evaluated: the errors of past
     rounds by horizon are a real-time track record. A fan chart shows the central path
-    with bands that widen with uncertainty (here 30, 60 and 90 per cent).
+    with bands that widen with uncertainty (here 30, 60 and 90 per cent). Judgement
+    recentres the fan chart on the adjusted path. Its width still comes from the model's
+    forecast standard errors: an adjustment moves both edges of each band by the same
+    amount, and adds no uncertainty of its own.
 
     A dynamic forecast from an equation with a lag of its own target feeds on its earlier
     forecasts, so its uncertainty compounds. Where the equation is linear in those lags
@@ -1165,7 +1168,8 @@ add_topic("fan-charts", "Fan charts and the balance of risks", """
 add_topic("reports", "Reports", """
     A report collects results for others to read: headings and text, tables and
     figures, in Excel, Word or HTML. Each result adds the tables and graph its window
-    shows: by default its summary and graph, or chosen tabs, or all of them. Excel puts
+    shows: by default its summary and graph (a forecast round's paths and graph with
+    its judgement, reasons and all, and its conditions), or chosen tabs, or all of them. Excel puts
     each table on its own sheet, with a contents sheet linking to them, and keeps the
     numbers as numbers, so they can be reused. Word and HTML follow the report's order,
     with numbered tables and figures.
@@ -1174,6 +1178,57 @@ add_topic("reports", "Reports", """
     series was released), the sample, the method and the version of pymetrix. A reader
     can then tell whether two reports used the same data, and reproduce either.
     """, (), ("forecast-workflow",))
+add_topic("report-a-problem", "Report a problem (alpha reviewers)", """
+    For reviewers of this alpha: **Help → Report a problem (alpha reviewers)…** makes a
+    report file (a zip) for the maintainers, to email to feedback@pymetrix.org. It goes
+    only by an email you send yourself: nothing is sent by pymetrix. The dialog saves
+    the file, opens your email program with the address, subject and description filled
+    in, and asks you to attach the file (an email link cannot attach one); **Save only**
+    just saves it. **Show in folder** finds it.
+
+    **You choose what goes in**, and see every file before it is saved:
+
+    - Screenshots of pymetrix's own windows (never the rest of the screen). They may
+      show numbers from your data: untick them if that matters.
+    - The session's script (`session.py`) and its recent steps, with their status,
+      warnings and errors (`history.json`). The code may hold file paths and formulas.
+    - Versions and system information: pymetrix and its plugins, Python, NumPy,
+      pandas, SciPy, statsmodels, PySide6, the operating system and the screens.
+    - **Off unless you tick them:** the data (the datasets' values, as Parquet), the
+      project file (.pymx), each with its size shown, and the Usage summary (below).
+
+    **What is taken out:** your home folder becomes `~` and your login name `<user>`
+    in every text part (script, history, traceback, versions, description). A project
+    whose assistant setting allows only metadata to leave the computer keeps its code,
+    data, project file and screenshots out: its steps are listed by dialog only.
+    Nothing else is collected: no files outside pymetrix, no other programs' windows.
+
+    **When something goes wrong:** an error pymetrix did not expect offers the dialog
+    with its traceback filled in (also from a failed step's message, **Report a
+    problem…**), and after a hard crash the next start offers a report on it.
+
+    **Usage summary.** The app counts, on this computer only, how often you use each
+    command and dialog (by its ID, such as `pymetrix:fit_equation`, plugins' too): how
+    often it succeeded, failed (by the error's type only, such as `SpecificationError`)
+    or was cancelled, and how long it took; also the sessions, the pymetrix versions and
+    plugins, the first and last day used (dates only), the data frequencies (Q, M) and
+    the kinds of window opened. It never records names of series, datasets, objects or
+    files, values, formulas, paths, messages or anything typed, and pymetrix never sends
+    it: it goes in a report only if you tick **Usage summary** (`usage.json`), and you
+    send that email yourself. It is kept in `usage.json` in the pymetrix folder
+    (`~/.pymetrix`, or `$PYMETRIX_HOME`). **Help → Usage summary…** shows it as a table,
+    **Clear** forgets it, and **Count usage** switches counting off (kept for the next
+    start). Python and scripts count nothing unless asked: `pymetrix.count_usage(True)`
+    starts, `pymetrix.count_usage(False)` stops, `pymetrix.usage_summary()` returns the
+    counts and `pymetrix.clear_usage()` forgets them; none is a step of the session.
+    The environment variable `PYMETRIX_USAGE=0` keeps the app from counting too.
+
+    From code: `pymetrix.report_problem(session, "what happened", include={"script",
+    "environment"})` writes the same file and returns its path; it is not a step of
+    the session. The zip holds `README.md`, `report.json`, `session.py`,
+    `history.json`, `screenshots/`, and when chosen `data/`, `project.pymx` and
+    `usage.json`; `crash.txt` with an error.
+    """, (), ("programs-and-projects",))
 add_topic("programs-and-projects", "Reading and writing projects from programs", """
     Every step of a session is a call of a public function: its stable ID, its arguments
     (settings written out in full, datasets and results by name) and the name its result
@@ -1383,9 +1438,22 @@ add_topic("nowcasting", "Nowcasting and the ragged edge", """
     figure, from monthly indicators that come out sooner. Each indicator is published
     with its own delay, so on any day they end in different months: the ragged edge.
     Estimate → Mixed frequency → Ragged edge… shows it; Data as known on a day… rebuilds
-    it for any past day from each series' publication lag (Variable.release_lag), so a
-    model can be evaluated with only the data that were known when its nowcast would
-    have been made.
+    it for any past day from each series' publication lag (Variable.release_lag) or a
+    release calendar, so a model can be evaluated with only the data that were known
+    when its nowcast would have been made.
+
+    Forecast → Nowcasting has the three places a nowcast starts from, opening the same
+    dialogs: Prepare as-of data… (Data as known on a day…), Estimate a nowcast… (the
+    dynamic factor model) and Update and evaluate (tracking with the news, backtests,
+    combinations). Estimate → Mixed frequency has every nowcasting dialog.
+
+    That is "Mask unpublished observations": the data as they are now, each value not
+    yet released on the day removed, so later revisions of the rest stay in. "Use
+    historical vintage" (File → Load from connector…, Vintage; read_vintages) gives the
+    values as they were published. The masked data record the day, the release dates
+    used and that they are masked; the dataset's Overview, the nowcasts and news made
+    from them and their reports show it. The ragged edge takes each value's release day
+    from the calendar and labels a day worked out from a lag as an estimate.
 
     There are three ways of handling the edge. A model that handles missing values (the
     dynamic factor model, by the Kalman filter) takes the data as they are. Bridge
@@ -1421,8 +1489,8 @@ add_topic("nowcasting", "Nowcasting and the ragged edge", """
 add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     A nowcasting model is judged by how it would have done in real time, and its nowcast is followed through the
     quarter as the figures come out. Both rebuild the data as they were known on each day from each series'
-    publication lag (as in Data as known on a day…): a series made from others (400*dlog(y)) is published when they
-    are.
+    publication lag (as in Data as known on a day…): a series made from others (400*dlog(y)) is published when the
+    figures it uses are, a lead (x[+1]) with the next period's.
 
     Estimate → Mixed frequency → Nowcast backtest by release day… nowcasts each quarter in a range on days around its
     end (from Days before to Days after, every so many days), re-estimating the model on each day's data or keeping
@@ -1489,7 +1557,9 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
     Mankiw and Shapiro's two views of them: news (the first release is an efficient forecast, so the revision is
     unrelated to it) and noise (the first release is the truth measured with error, so the revision is unrelated to
     the final value). nowcast_backtest(..., vintages=) uses on each day the vintage then in force: a real-time
-    evaluation, whose errors are usually larger than a pseudo-real-time one's.
+    evaluation, whose errors are usually larger than a pseudo-real-time one's. Vintages kept in your own archive (a
+    central bank's or statistics office's) are read from a CSV or Excel file by read_vintage_file, or Data → Import
+    vintages (real-time archive)…, into the same tables: see Import vintages.
 
     Scoring. A real-time backtest is scored against the latest data by default; outturn="first" (or a release number)
     scores it against each quarter's first (or k-th) release instead, from the vintages: the earlier figures are what
@@ -1513,7 +1583,60 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
           "doi:10.1016/S0304-4076(01)00072-0",
           "McCracken, M. W. and Ng, S. (2016). FRED-MD: a monthly database for macroeconomic research. Journal of Business and Economic "
           "Statistics 34(4), 574-589. doi:10.1080/07350015.2015.1086655"),
-          ("nowcasting", "nowcast-evaluation", "data-connectors"))
+          ("nowcasting", "nowcast-evaluation", "data-connectors", "vintage-archives"))
+add_topic("vintage-archives", "Import vintages: your own real-time archive of releases", """
+    ALFRED keeps the vintages of FRED's series, but central banks, ministries and statistics offices keep their own
+    real-time archives: each figure as it was published on each release date. Data → Import vintages (real-time
+    archive)… reads such an archive from a CSV or Excel file, with no API key, into the same vintage tables ALFRED
+    gives, so everything that takes vintages takes it.
+
+    The file. Long layout (the one to prefer): a row per series, observation period, release date and value, with a
+    header row. The columns are found from the headers (series, id or code; period, date or observation; release,
+    vintage, released or as of; value) or chosen under Columns; a file without a series column holds one series,
+    named after the file. Periods are quarters (2024Q1, 2024-Q1, Q1 2024), months (2024-01, 2024M01), years (2024) or
+    dates (2024-03-31: the period that holds it); the frequency is told from them, or chosen. Release dates are dates
+    (2024-04-30). A release may list every period as it then stood or only the periods it published or revised:
+    either way each period's value on a day is its latest release on or before that day. Wide layout: a real-time
+    triangle, a row per period and a column per release date (the headings), one series per file or sheet (Sheet:
+    all reads every sheet, each a series named after it). A triangle's column is the whole series as it then stood,
+    so a cell left empty there stays missing in that vintage.
+
+    Philadelphia Fed files. The Real-Time Data Set for Macroeconomists (RTDSM) is read as the Philadelphia Fed ships
+    it (Layout: Philadelphia Fed real-time triangle, or told from the headings; layout="rtdsm" in code): the
+    observation date first (1947:Q1, 1965:M01) and a column per vintage named <MNEMONIC><YY><Q|M><n>, such as
+    ROUTPUT65Q4 or CPI98M11, one mnemonic per sheet; Sheet: all reads a whole workbook, each series named by its
+    mnemonic in lower case (routput, cpi). Two-digit years 65-99 are 1965-1999 and 00-64 are 2000-2064 (the data
+    set's first vintage is 1965Q4). #N/A and blank cells are missing. The headings give a vintage's quarter or month
+    but no day, and the day decides what Preview as of shows: a quarterly vintage is dated the 15th of the quarter's
+    middle month and a monthly one the 15th of its month, the middle of the period, when the Philadelphia Fed
+    describes its vintages as taken. Vintage day and Month of the quarter, under Advanced (vintage_day=,
+    vintage_month=), change the convention, and the archive's report and provenance record it.
+
+    The checks. The preview checks the file as the dialog is filled in, and names each problem with its row (the
+    spreadsheet's row number; the header is row 1). Errors hold OK: two different values for the same series, period
+    and release date; a period or release date that cannot be read; a value that is not a number; a column named that
+    is not there. Warnings are listed and the import goes ahead: a release dated before its period ends (a flash
+    estimate, or a wrong date), and an empty value (the row is left out). Repeated rows with the same value are read
+    once.
+
+    As of a day. Preview as of shows the data as they stood on a day: each period's latest release on or before it,
+    and missing for a period not yet released. Save the as-of data as keeps that dataset. It is a historical vintage
+    (the values as published then, revisions undone), not masked data (Data as known on a day… removes what was not
+    yet out but keeps later revisions); its Overview says "as published on ... (historical vintage from the file)",
+    and so does every result made from it, in its window and in reports.
+
+    Using them. The archive is a vintage table per series: the nowcast backtest's Vintages (a real-time evaluation,
+    scored against the first or a later release if wished), Revision analysis… (for a file of one series) and the
+    policy-rule benchmarks' Vintages take it. In code, read_vintage_file(path) returns it: archive["gdp"] is a
+    VintageTable, archive.as_of("2024-05-15") the dataset as of that day, archive.at_origins(("2015Q1", "2019Q4"),
+    days=45) the datasets backtest(..., vintages=) takes, and archive.report() what was read: the file, its SHA-256,
+    the columns used, the counts and the warnings.
+
+    Projects keep a copy of the file, as they keep the data a Load data step read: opening the project reads the copy,
+    so it opens where the file has moved and gives the same vintages when the file has changed since.
+    """, ("Croushore, D. and Stark, T. (2001). A real-time data set for macroeconomists. Journal of Econometrics 105(1), 111-130. "
+          "doi:10.1016/S0304-4076(01)00072-0",),
+          ("real-time-data", "nowcasting", "nowcast-evaluation", "data-connectors"))
 add_topic("nowcasting-models", "Quantile nowcasts, targeted predictors, weekly data and the mixed-frequency BVAR", """
     Growth at risk now. QuantileBridge("gy ~ gr + pmi") estimates several quantiles of quarterly growth by quantile
     regression on the monthly indicators, averaged within each quarter (or each month apart: form="umidas"), the
@@ -1915,6 +2038,27 @@ add_topic("chart-look", "How charts look", """
     turn light; anything copied, saved or put in a report is light. Charts are drawn at
     the screen's full resolution, and a chart's size in inches never changes with the
     screen or the theme.
+
+    Series are named as the data describe them: a panel of its own is titled by label,
+    name and units ("Log of GDP (ly), log of currency units"), a legend gives label and
+    name, and impulse responses, variance decompositions and historical decompositions
+    name the variables and shocks the same way, from the data the model was fitted on. A
+    DSGE model's responses use the descriptions of its variables and shocks: Dynare's
+    long_name, an IRIS file's descriptions, a template's. A series without a label keeps
+    its name. A label too long for its panel is shortened and given in full in the
+    footnote.
+
+    Missing periods of a dated line or band, a blank value or a period left out of the
+    dates, keep their place on the date axis. The figure option gaps (Edit… → Titles,
+    shading and marks → Missing periods, or with_options(gaps=...)) says how they are drawn:
+    "break" (the default) leaves a gap, so no observation is implied; "connect" draws a
+    straight line across, for drawing only. New charts take the session's default,
+    set_figure_defaults(gaps="connect") (figure_defaults() reads it; reset=True restores
+    "break") or Edit → Preferences… (its Charts section), which the app keeps
+    for the next start and records in the session's script, so the script draws the same
+    charts elsewhere; a chart keeps the value it was made with. A forecast's interval
+    starts at the first forecast period either way; its central path joins the last actual
+    value.
     """, ("Okabe, M. and Ito, K. (2008). Color Universal Design (CUD): how to make figures and presentations that are friendly to colorblind people. J*Fly, jfly.uni-koeln.de/color.",), ())
 add_topic("defaults", "Defaults, and other packages' defaults", """
     Results that differ from another package's usually differ in a default, not in the
@@ -2787,9 +2931,9 @@ add_topic("derived-series", "Derived series", """
       observation's number within each entity; normrnd(mu, sigma, seed=s) and unifrnd(a, b, seed=s) draw one number
       a row, seeded so the draws are the same each time and when the project is replayed.
 
-    These work on data (Generate series, data.eval, regressors
+    These work on data (Calculate series, data.eval, regressors
     written in an equation), not in models; random draws are values, so make them
-    with Generate series rather than as a derived series.
+    with Calculate series rather than as a derived series.
     """, (), ("trend-cycle-filters", "distributions-and-moments"))
 add_topic("distributions-and-moments", "Distribution functions and moments", """
     Formulas (derived series, equations, measurement maps and model text) can use
@@ -2872,8 +3016,8 @@ add_topic("selections-and-loops", "Selections and loops", """
     as for any list, f-strings replace %s substitution, and ordinary variables replace !i
     scalars. Everything run in the Immediate or Code window is recorded, loops included.
     """, (), ("derived-series",))
-add_topic("generate-for-each", "Generate series for each", """
-    Data > Generate series makes one series from a formula; fill in For each and it
+add_topic("generate-for-each", "Calculate series for each", """
+    Data > Calculate series (fixed values) makes one series from a formula; fill in For each and it
     makes one for each of several series. For each takes names (gdp cons inv),
     wildcards (*_sa, ip_*: * any run of characters, ? one character) or both; in a
     dataset's window, pick series in the series list and press Generate for each.
@@ -2896,8 +3040,8 @@ add_topic("generate-for-each", "Generate series for each", """
 add_topic("samples", "Samples", """
     A sample chooses the rows a command uses: a span of periods, entities of a panel
     (country: DEU, FRA), a span per entity, and a condition on the data, in any
-    combination. Name one with Data > Sample > New sample (Sample(...) in code) and make it a
-    dataset's active sample with Data > Sample > Set sample (data.with_sample(...)), the
+    combination. Name one with Data > Sample > Create named sample (Sample(...) in code) and make it a
+    dataset's active sample with Data > Sample > Set active sample (data.with_sample(...)), the
     equivalent of EViews' smpl: estimation, tests, tables and graphs on that dataset
     then use it unless they are given another span. It belongs to the dataset, and the
     line that sets it is recorded, so scripts and projects replay it. A sample only
@@ -2907,7 +3051,7 @@ add_topic("samples", "Samples", """
     code, samples combine with & (and), | (or) and ~ (not).
 
     To assign a series only within a sample, as EViews' smpl followed by y = ... does,
-    give the sample under Within in Data > Generate series (with_series(y="...",
+    give the sample under Within in Data > Calculate series (fixed values) (with_series(y="...",
     within=Sample(...)) in code): the sample's rows are assigned and the others keep
     their values, missing in a new series. A formula that uses the series it assigns,
     such as y[-1]*1.02, is then computed one period at a time, each period seeing the
@@ -2956,7 +3100,8 @@ add_topic("custom-estimators", "Writing your own estimator or solver", """
     - toolkit.design(equation, data) turns a formula and a sample into arrays (y, X, names, rows used; lags, fixed
       effects and missing values handled)
     - toolkit.least_squares, toolkit.covariance (classic, white, hac, Cluster), toolkit.sandwich, toolkit.hessian and
-      toolkit.gradient do the inference
+      toolkit.gradient do the inference; give covariance and sandwich time=d.index for HAC lags in calendar periods,
+      as PyMetrix's estimators count them (without it, lags are rows, which a gap in the sample makes wrong)
     - toolkit.result builds the fitted equation, with statistics and provenance
 
     An estimator is a frozen dataclass of settings with

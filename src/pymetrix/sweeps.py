@@ -48,27 +48,35 @@ _WHAT = ("irf", "moments", "fevd", "steady_state", "solution")
 # --- running jobs, in this process or several -----------------------------------------------------------
 
 def _run_all(job: Callable[..., Any], args: list[tuple], workers: int | None) -> list[tuple[Any, str | None]]:
-    """(result, error) for each job's arguments; in ``workers`` processes when more than one."""
-    if not workers or workers <= 1 or len(args) <= 1:
-        from .threads import blas_threads
+    """(result, error) for each job's arguments; in ``workers`` processes when more than one (``pymetrix._processes``:
+    Cancel starts no further run and stops those running)."""
+    from .progress import report
 
-        from .progress import report
+    if workers and workers > 1 and len(args) > 1:
+        try:
+            pickle.dumps((job, args[0]))
+        except Exception as exc:  # noqa: BLE001 - say what cannot go to another process
+            raise SpecificationError(f"these runs cannot be sent to other processes ({exc}); use workers=1, or define the function "
+                                     "at the top level of a module rather than as a lambda") from None
+        from ._processes import run_in_processes
 
-        out = []
-        with blas_threads():
-            for k, a in enumerate(args):
-                report(k / len(args), f"run {k + 1} of {len(args)}")  # outside the guard: Cancel stops the sweep
-                out.append(_guarded(job, *a))
-        return out
-    try:
-        pickle.dumps((job, args[0]))
-    except Exception as exc:  # noqa: BLE001 - say what cannot go to another process
-        raise SpecificationError(f"these runs cannot be sent to other processes ({exc}); use workers=1, or define the function "
-                         "at the top level of a module rather than as a lambda") from None
-    from concurrent.futures import ProcessPoolExecutor
+        finished = [0]
 
-    with ProcessPoolExecutor(max_workers=min(workers, len(args))) as pool:
-        return list(pool.map(_guarded, [job] * len(args), *zip(*args)))
+        def progress(k: int, result: Any) -> None:
+            finished[0] += 1
+            report(finished[0] / len(args), f"run {finished[0]} of {len(args)} done")
+
+        out = run_in_processes([(_guarded, (job, *a)) for a in args], int(workers), progress, what="run")
+        if out is not None:
+            return out
+    from .threads import blas_threads
+
+    out = []
+    with blas_threads():
+        for k, a in enumerate(args):
+            report(k / len(args), f"run {k + 1} of {len(args)}")  # outside the guard: Cancel stops the sweep
+            out.append(_guarded(job, *a))
+    return out
 
 
 def _guarded(job: Callable[..., Any], *args: Any) -> tuple[Any, str | None]:

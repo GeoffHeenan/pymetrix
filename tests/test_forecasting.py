@@ -77,8 +77,11 @@ def test_fan_chart(data, round_2022):
     assert [b.label for b in bands] == ["90%", "60%", "30%"]
     se = round_2022.paths["ly_se"]
     assert np.allclose(bands[0].upper.iloc[1:] - round_2022.paths["ly"], stats.norm.ppf(0.95) * se)
-    last = data["ly"][data["ly"].index < round_2022.paths.index[0]].dropna()  # the fan starts at the last actual
-    assert bands[0].upper.index[0] == last.index[-1] and bands[0].upper.iloc[0] == bands[0].lower.iloc[0] == last.iloc[-1]
+    last = data["ly"][data["ly"].index < round_2022.paths.index[0]].dropna()  # the central path starts at the last actual
+    central = next(layer for layer in fig.panels[0].drawn() if type(layer).__name__ == "Line" and layer.label == "forecast")
+    assert central.y.index[0] == last.index[-1] and central.y.iloc[0] == last.iloc[-1]
+    assert bands[0].upper.index[0] == last.index[-1] and np.isnan(bands[0].upper.iloc[0])  # the bands start with the forecast
+    assert bands[0].upper.first_valid_index() == round_2022.paths.index[0]
 
 
 @pytest.mark.reference("diebold_mariano", ref="scipy.stats t-test of the loss differential; the small-sample factor by its formula",
@@ -93,7 +96,7 @@ def test_diebold_mariano():
     assert dm.statistic < 0 and dm.p_value < 0.05  # the first forecast is more accurate
     assert diebold_mariano(e2, e1, 1).statistic == pytest.approx(-dm.statistic)
     same = diebold_mariano(e1, e1, 4)
-    assert same.statistic == 0 and same.p_value == 1
+    assert np.isnan(same.statistic) and same.p_value == 1 and "identical" in same.details["note"]
     # horizon h: the long-run variance includes h-1 autocovariances, by the formula
     d = np.abs(e1) - np.abs(e2)
     n, h = len(d), 3
@@ -151,7 +154,8 @@ def test_dialogs_record_and_replay(data, tmp_path):
     s.run(CompareRounds("2022Q4 round", "copy", folder=folder, variables="ly"))
     s.run(RunBacktest("var", "2021Q1", "2022Q4", horizon=2))
     script = s.script()
-    for line in ("forecast_round = ForecastRound.from_forecast('2022Q4 round', fc, data=data, notes='baseline')",
+    made = s["forecast_round"].made  # the time the round was made, recorded with the step (replay and scripts keep it)
+    for line in (f"forecast_round = ForecastRound.from_forecast('2022Q4 round', fc, data=data, notes='baseline', made={made!r})",
                  "forecast_round = forecast_round.adjust('ly', {'2023Q1': -0.5, '2023Q2': -0.25}, 'port strike')",
                  "backtest_result = backtest(var, data, ('2021Q1', '2022Q4'), horizon=2, label='var')"):
         assert line in script
@@ -224,3 +228,28 @@ def test_a_backtest_gathers_its_refits_warnings_by_origin():
                             "2020Q3": fit(("ConvergenceWarning: did not converge",), {"name": "statsmodels"})})
     assert record["warnings"] == ("ConvergenceWarning: did not converge (origins 2020Q1, 2020Q3)",)
     assert record["backend"] == {"name": "statsmodels"} and record["converged"] is False
+
+
+def test_a_round_from_a_forecast_with_no_values_is_refused_naming_it():
+    """An equation forecast beyond its regressors' data is missing everywhere: Make round failed with an IndexError;
+    it now says which forecast and why, in the dialog's check and in ForecastRound.from_forecast."""
+    from pymetrix.commands import FitEquation, MakeRound, Session
+    from pymetrix.commands.builtin import Forecast
+    from pymetrix.commands.session import CommandError
+    from pymetrix.errors import SpecificationError
+
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=40)
+    frame = pd.DataFrame({"x": x, "y": 1 + 0.5 * x + rng.normal(scale=0.1, size=40)},
+                         index=pd.period_range("2010Q1", periods=40, freq="Q"))
+    s = Session()
+    s.objects["data"] = Dataset.from_frame(frame)
+    s.run(FitEquation("y ~ x", name="fit"))
+    s.run(Forecast("fit", "2020Q1", "2021Q4", name="fc"))  # x ends in 2019Q4: every period is missing
+    problems = MakeRound("fc", "base", as_name="y").validate(s)
+    assert any(p.startswith("fc has no forecast values") and "exogenous variables" in p for p in problems), problems
+    with pytest.raises(CommandError, match="fc has no forecast values"):  # refused before it runs: nothing recorded
+        s.run(MakeRound("fc", "base", as_name="y"))
+    assert "forecast_round" not in s.objects
+    with pytest.raises(SpecificationError, match="has no forecast values: every period is missing"):
+        ForecastRound.from_forecast("base", s["fc"], as_name="y", data=s["data"])

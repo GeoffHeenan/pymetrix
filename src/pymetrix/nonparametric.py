@@ -374,7 +374,9 @@ def nonparametric_autoregression(data: Dataset, variable: str, lags: int = 1, ki
     if lags < 1:
         raise SpecificationError("lags must be at least 1")
     s = _column(data, variable)
-    frame = pd.DataFrame({variable: s, **{f"{variable}[-{j}]": s.shift(j) for j in range(1, lags + 1)}})
+    from ._calendar import dated_lag
+
+    frame = pd.DataFrame({variable: s, **{f"{variable}[-{j}]": dated_lag(s, j) for j in range(1, lags + 1)}})
     if span is not None:
         frame = frame[data.sample_mask(span)]
     out = _regression(frame, variable, [f"{variable}[-{j}]" for j in range(1, lags + 1)], kind, bandwidth)
@@ -534,6 +536,9 @@ class SemiparametricGARCH:
                  f"(bandwidth {self.density.bandwidth:.4g}; interpolated on a fine grid), {self.rounds} round(s) from Gaussian QML; "
                  + (f"standard errors from {self.draws} bootstrap draws (resampled standardised shocks). " if self.draws else
                     "no standard errors: give draws= for a bootstrap. ") + "QML standard errors are robust (sandwich).",)
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "QML", "QML std err"], rows, index=list(self.names), index_name="parameter",
                      title=f"Semiparametric GARCH: {self.variable}", notes=notes)
 

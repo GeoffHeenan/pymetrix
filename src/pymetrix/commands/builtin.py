@@ -60,6 +60,11 @@ def series_used(cmd: Any) -> frozenset[str] | None:
         for field_name in ("exog", "exog_coint", "instruments"):
             for expr in _names(str(getattr(cmd, field_name, "") or "")):
                 used |= set(parse_expression(expr).variables())
+        where = getattr(cmd, "where", "")
+        if isinstance(where, str) and where.strip():  # a row condition: the series it reads choose the rows used
+            from ..data.conditions import condition_names
+
+            used |= condition_names(where.strip())
     except (ExpressionError, ValueError):
         return None
     return frozenset(used)
@@ -112,6 +117,11 @@ class LoadData(Command):
     dated in. Check the dataset's overview after loading: a frequency read wrongly, or a fiscal year
     taken for a calendar year, shifts every date without raising an error.
 
+    Dates written like 03/04/2024 are read day first or month first as a date in the column with a day above 12
+    shows; when every date reads both ways, choose Date order, or the load is refused. A row with no date, a CSV row
+    with more fields than the header, and a header naming a column twice are refused, naming the row. Codes written
+    with leading zeros (001, 01) are kept as text, as written.
+
     For a Parquet file larger than 100 MB, the dialog also offers Part of a large file: the columns to read, a row
     condition and a span of periods. pyarrow then reads only those columns, and skips the row groups the condition
     and span rule out; the dataset holds only the rows and columns selected, and projects keep that selection, not the
@@ -125,6 +135,10 @@ class LoadData(Command):
     time: Annotated[str, Widget("column", depends_on="path", help="column of dates or periods (not needed for our Parquet files)")] = ""
     entity: Annotated[str, Widget("column", depends_on="path", help="column identifying countries, firms, households... (panels, cross-sections)")] = ""
     freq: Annotated[Literal["", "Y", "Y-JUN", "Q", "M", "W", "D"], Widget("choice", help="period frequency of the time column; Y-JUN = July-June fiscal year")] = ""
+    date_order: Annotated[Literal["", "day/month/year", "month/day/year"],
+                          Widget("choice", label="Date order",
+                                 help="for dates written like 03/04/2024 (3 April or March 4): needed when every date in "
+                                      "the column reads both ways; empty = settled by a day above 12, or refused")] = ""
     name: str = "data"
     columns: Annotated[str, Widget("column", depends_on="path", multiple=True, show_if=("path", _LargeParquet()),
                                    group="Part of a large file", label="Columns",
@@ -150,6 +164,8 @@ class LoadData(Command):
 
     def _kw(self) -> dict[str, Any]:
         kw: dict[str, Any] = {k: v for k, v in (("time", self.time), ("entity", self.entity), ("freq", self.freq)) if v}
+        if self.date_order and not self._parquet():  # the rule goes in the recorded call: dayfirst=True or False
+            kw["dayfirst"] = self.date_order == "day/month/year"
         if self._parquet():  # the selection fields are offered for Parquet only; for other files they stay unused
             if _names(self.columns):
                 kw["columns"] = _names(self.columns)
@@ -233,9 +249,9 @@ class LoadExample(Command):
 @dataclass(frozen=True)
 class NewDataset(Command):
     """Make an empty time series dataset: every period of a frequency from a first to a last period, with no series
-    yet (EViews' wfcreate). Add series to it with Data > Generate series, or type them in with the spreadsheet.
+    yet (EViews' wfcreate). Add series to it with Data > Calculate series (fixed values), or type them in with the spreadsheet.
 
-    Use it for a scenario, a calendar of future periods, or data built from formulas. Generate series fills a series
+    Use it for a scenario, a calendar of future periods, or data built from formulas. Calculate series fills a series
     over every period, or only over a sample (its Within fields), as EViews' smpl does before y = ...; the other
     periods are missing in a new series.
     """
@@ -468,6 +484,7 @@ class FitEquation(Command):
     )
 
     topics: ClassVar[tuple[str, ...]] = ('least-squares', 'instrumental-variables', 'maximum-likelihood', 'garch')
+    schema_version: ClassVar[int] = 2  # 2: hac_lags empty = automatic, 0 = no lags (0 was automatic)
 
     formula: Annotated[str, Widget("formula")]
     params: Annotated[str, Widget("text")] = ""
@@ -503,13 +520,19 @@ class FitEquation(Command):
     method_settings: Annotated[str, Widget("options", depends_on="method", source="methods", exclude=_MAIN_METHOD_FIELDS,
                                            group="Method settings")] = ""
     # advanced
-    hac_lags: Annotated[int, Widget("number", min=0, max=100, advanced=True, group="Covariance", show_if=("cov", ("hac",)),
-                                    help="Newey-West truncation lag; 0 = automatic, 4(n/100)^(2/9); more for persistent errors")] = 0
+    hac_lags: Annotated[int | None, Widget("number", min=0, max=100, advanced=True, group="Covariance", show_if=("cov", ("hac",)),
+                                           help="Newey-West truncation lag; empty = automatic, 4(n/100)^(2/9); 0 = none "
+                                                "(White's errors); more for persistent errors")] = None
     hac_correction: Annotated[bool, Widget("checkbox", advanced=True, group="Covariance", show_if=("cov", ("hac",)),
                                            help="multiply HAC by n / (n - k), as EViews and Stata's newey; untick for "
                                                 "statsmodels' default")] = True
     weights: Annotated[str, Widget("series", depends_on="data", advanced=True, group="Sample",
-                                   help="weighted least squares: weights proportional to 1 / error variance; empty = none")] = ""
+                                   help="weighted least squares: weights proportional to 1 / error variance; empty = none "
+                                        "(for logit, probit and the other ML families, see Weight kind)")] = ""
+    weight_kind: Annotated[Literal["sampling", "frequency"], Widget("choice", advanced=True, group="Sample",
+                           show_if=("method", _kind("ml")),
+                           help="ML families with weights: sampling, inverse probabilities of selection (AIC, BIC and "
+                                "the LR test are not reported); frequency, each row stands for w identical observations")] = "sampling"
     missing: Annotated[Literal["drop", "raise"], Widget("choice", advanced=True, group="Sample")] = "drop"
     where: Annotated[str, Widget("text", advanced=True, group="Sample",
                                  help="a condition on the rows, e.g. recession == 0 or year >= 1990; empty = all rows")] = ""
@@ -535,6 +558,8 @@ class FitEquation(Command):
                 errors.append("Bayes takes ARMA errors on gaussian equations only")
             if self.cov != "classic":
                 errors.append("Bayes gives the posterior's uncertainty: leave Standard errors conventional")
+            if self.weight_kind != "sampling":
+                errors.append("Weight kind is for ML methods: Bayes multiplies each row's likelihood by its weight")
             try:
                 self._method()
             except (ValueError, SpecificationError) as exc:
@@ -556,6 +581,8 @@ class FitEquation(Command):
             errors.append("ARMA errors and GARCH variance are estimated by maximum likelihood: choose method ML")
         if ml and self.family == "gaussian" and not error_model:
             errors.append(f"{self.method} needs family logit, probit or poisson, ARMA errors or GARCH variance; use OLS otherwise")
+        if self.weight_kind != "sampling" and not ml:
+            errors.append(f"{self.method}'s weights are relative inverse variances: Weight kind is for ML families")
         if self.dist != "normal" and variance is None:
             errors.append(f"{self.dist} errors are available with a volatility model")
         if variance is not None:
@@ -589,10 +616,12 @@ class FitEquation(Command):
             kw["start"] = {k: float(v) for k, v in parse_options(kw["start"])[1].items()} or None
         main: dict[str, Any] = {"endog": _names(self.endog), "instruments": _names(self.instruments),
                                 "cov": Cluster(*_names(self.cluster)) if self.cov == "cluster" else self.cov}
-        if self.hac_lags:
-            main["hac_lags"] = self.hac_lags
+        if self.hac_lags is not None:  # empty: the method's automatic lag; 0 is a choice (no autocovariances)
+            main["hac_lags"] = int(self.hac_lags)
         if not self.hac_correction:
             main["hac_correction"] = False
+        if self.weight_kind != "sampling":  # the default left out, so a step's recorded method reads as before
+            main["weight_kind"] = self.weight_kind
         names = {f.name for f in fields(entry.obj)}
         return entry.build(**{**{k: v for k, v in main.items() if k in names}, **kw})
 
@@ -1096,7 +1125,7 @@ class Filter(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Data/Derived series...")
+@command(menu="Data/Create derived series (keeps formula)...")
 @dataclass(frozen=True)
 class DeriveSeries(Command):
     """Add a series defined by a formula that stays up to date, such as `dlog(y)` or `c / y * 100`.
@@ -1195,6 +1224,7 @@ class FitRolling(Command):
     """
 
     topics: ClassVar[tuple[str, ...]] = ('least-squares', 'diagnostic-tests')
+    schema_version: ClassVar[int] = 2  # 2: hac_lags empty = automatic, 0 = no lags (0 was automatic)
 
     formula: Annotated[str, Widget("formula", help="the equation re-estimated in every window, e.g. c ~ y + c[-1]")]
     params: Annotated[str, Widget("text", help="comma-separated parameter names; empty for the linear form")] = ""
@@ -1207,14 +1237,15 @@ class FitRolling(Command):
     end: Annotated[str, Widget("period")] = ""
     name: str = "rolling"
     step: Annotated[int, Widget("number", min=1, max=1000, advanced=True, help="estimate every step-th window")] = 1
-    hac_lags: Annotated[int, Widget("number", min=0, max=100, advanced=True, show_if=("cov", ("hac",)),
-                                    help="Newey-West truncation lag; 0 = automatic, 4(n/100)^(2/9)")] = 0
+    hac_lags: Annotated[int | None, Widget("number", min=0, max=100, advanced=True, show_if=("cov", ("hac",)),
+                                           help="Newey-West truncation lag; empty = automatic, 4(n/100)^(2/9); 0 = none "
+                                                "(White's errors)")] = None
 
     def validate(self, session: Session) -> list[str]:
         return [] if self.data in session.objects else [f"no dataset named {self.data!r}"]
 
     def _method(self) -> OLS:
-        return OLS(cov=self.cov, hac_lags=self.hac_lags or None)
+        return OLS(cov=self.cov, hac_lags=None if self.hac_lags is None else int(self.hac_lags))
 
     def to_call(self) -> Any:
         from ..calls import make_call
@@ -1251,7 +1282,9 @@ class FitVAR(Command):
     fpe) to choose it up to Max lags. Tick Bayesian to shrink the coefficients towards random walks (own mean 1; 0 for
     growth rates): smaller tightness shrinks more, and the sum-of-coefficients and initial-observation priors pull
     towards unit roots. Choose hyperparameters lets the marginal likelihood pick them. Independent prior samples the
-    independent normal-Wishart form by Gibbs, which can shrink other variables' lags harder (cross tightness).
+    independent normal-Wishart form by Gibbs, which can shrink other variables' lags harder (cross tightness). Lag
+    decay (Advanced; the Minnesota and independent priors) shrinks longer lags harder, as 1/lag**decay: 2 by default,
+    0 for every lag alike. The hierarchical (GLP) prior has its own: fixed at 1, or estimated (Estimate lag decay).
     """
 
     maturity: ClassVar[str] = "stable"
@@ -1281,7 +1314,7 @@ class FitVAR(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'bayesian-var')
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True,
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
                                      help="the VAR's series, in the list's order: the default Cholesky ordering")]
     lags: Annotated[str, Widget("text", help="a number, or aic / bic / hq / fpe to choose")] = "2"
     max_lags: Annotated[int, Widget("number", advanced=True, help="searched when lags is a criterion", min=1, max=24)] = 8
@@ -1322,6 +1355,10 @@ class FitVAR(Command):
                                        help="integrate over the hyperparameters by MCMC, rather than fix them at their posterior mode")] = False
     hyper_decay: Annotated[bool, Widget("checkbox", advanced=True, show_if=("hierarchical", (True,)), group="Bayesian",
                                         help="estimate the lag decay too, with a gamma hyperprior (else: fixed, GLP's 1)")] = False
+    decay: Annotated[float, Widget("number", min=0, max=4, step=0.5, advanced=True, group="Bayesian",
+                                   show_if=(("bayesian", (True,)), ("hierarchical", (False,))),
+                                   help="Minnesota and independent priors: longer lags shrink as 1/lag**decay; 2 = the usual, "
+                                        "0 = every lag alike")] = 2.0
 
     def _restricted(self) -> Any:
         if not (self.zeros.strip() or self.block_exogenous.strip()):
@@ -1357,10 +1394,10 @@ class FitVAR(Command):
             glp = GLP(mcmc=self.hyper_mcmc, own_mean=self.own_mean, decay_hyperprior=self.hyper_decay)
             return Bayes(prior=glp, draws=self.draws, seed=self.seed)
         if self.independent:
-            prior: Any = NormalWishart(tightness=self.tightness, cross_tightness=self.cross_tightness, own_mean=self.own_mean,
-                                       sum_of_coefficients=soc, initial_observation=dio, optimize=self.optimize)
+            prior: Any = NormalWishart(tightness=self.tightness, cross_tightness=self.cross_tightness, decay=self.decay,
+                                       own_mean=self.own_mean, sum_of_coefficients=soc, initial_observation=dio, optimize=self.optimize)
         else:
-            prior = Minnesota(tightness=self.tightness, own_mean=self.own_mean, sum_of_coefficients=soc,
+            prior = Minnesota(tightness=self.tightness, decay=self.decay, own_mean=self.own_mean, sum_of_coefficients=soc,
                               initial_observation=dio, optimize=self.optimize)
         return Bayes(prior=prior, draws=self.draws, seed=self.seed)
 
@@ -1410,7 +1447,7 @@ class FitPanelVAR(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'panel-var')
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True,
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
                                      help="the VAR's series, in the list's order: the default Cholesky ordering")]
     by: Annotated[str, Widget("text", help="the dataset's entity axis (firm, country...)")]
     lags: Annotated[int, Widget("number", min=1, max=12,
@@ -1598,7 +1635,7 @@ class FitTVPVAR(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('var', 'tvp-var')
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True,
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
                                      help="in the list's order: the recursive ordering of the shocks (A_t lower triangular)")]
     data: Annotated[str, Widget("object", source="Dataset",
                                 help="a single time series (not a panel); its first Training periods set the priors")] = "data"
@@ -1648,7 +1685,7 @@ class FitFAVAR(Command):
     topics: ClassVar[tuple[str, ...]] = ('large-and-switching-vars',)
 
     panel: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the panel the factors come from")]
-    observed: Annotated[str, Widget("series", depends_on="data", multiple=True, help="observed variables in the VAR, e.g. the policy rate")]
+    observed: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="observed variables in the VAR, e.g. the policy rate")]
     factors: Annotated[str, Widget("text", help="a number, or icp1, icp2, icp3 (Bai and Ng)")] = "3"
     lags: Annotated[str, Widget("text", help="a number, or aic, bic, hq, fpe")] = "2"
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
@@ -2539,7 +2576,7 @@ class FitVECM(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('cointegration',)
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, help="levels of the (cointegrated) series")]
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="levels of the (cointegrated) series")]
     lags: Annotated[int, Widget("number", min=0, max=24, help="lags in first differences")] = 1
     rank: Annotated[str, Widget("text", help="a number, or trace / maxeig to choose by Johansen tests")] = "trace"
     deterministic: Case = "unrestricted constant (case 3)"
@@ -2752,7 +2789,7 @@ class Johansen(Command):
 
     topics: ClassVar[tuple[str, ...]] = ('cointegration',)
 
-    variables: Annotated[str, Widget("series", depends_on="data", multiple=True)]
+    variables: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True)]
     lags: Annotated[int, Widget("number", min=0, max=24, help="lags in first differences")] = 1
     trend: Annotated[Literal["none", "constant", "linear trend"],
                      Widget("", help="deterministic terms: none, a constant, or a linear trend; match how the series trend")] = "constant"
@@ -2797,8 +2834,13 @@ class Forecast(Command):
     equation is linear in the target's lags (c ~ c[-1] + y); otherwise (dlog(c) ~ dlog(c)[-1] + ..., or Uncertainty:
     simulation) they are the quantiles of simulated paths (Draws, 1,000 unless given; Seed; Errors drawn normal or
     bootstrapped from the residuals). Equations with C() and fe() terms forecast from the categories and fixed effects
-    they were estimated with. A least-squares VAR's intervals reflect shock uncertainty only, so they are too narrow in
-    small samples.
+    they were estimated with. A least-squares VAR's or a VECM's intervals reflect shock uncertainty only, so they are
+    too narrow in small samples; a Bayesian VAR's include parameter uncertainty. The forecast's table and graph say
+    which, with the coverage ("80% prediction intervals · shock uncertainty only").
+
+    The Advanced settings shown are those the chosen model takes: a single equation's Uncertainty, Errors and
+    Coefficients; Draws and Seed for the models that simulate (a Bayesian VAR, a threshold or smooth-transition model,
+    a simulated equation); Coverage for all. They change as the model chosen changes.
     """
 
     maturity: ClassVar[str] = "stable"
@@ -2814,6 +2856,8 @@ class Forecast(Command):
     results: ClassVar[tuple[tuple[str, str], ...]] = (
         ("forecast, se, lower, upper", ("a single equation's forecast, its standard error and the interval at the "
                                         "coverage chosen (a simulated dynamic forecast's: the draws' quantiles)")),
+        ("mean", ("a simulated dynamic forecast's: the draws' mean, where its forecast is the path with every future "
+                  "shock zero (for log(y), about the median of y)")),
         ("actual", ("the data, where they exist: compare to judge the forecast; a static forecast in the sample is a "
                     "fit check")),
         ("{var}, {var}_se, {var}_lower, {var}_upper", ("VAR and VECM forecasts: these columns for each variable, always "
@@ -2841,6 +2885,23 @@ class Forecast(Command):
     coefficients: Annotated[bool, Widget("checkbox", advanced=True,
                                          help="single equations: include the coefficients' uncertainty in the intervals")] = True
 
+    _MODEL_OPTIONS: ClassVar[tuple[str, ...]] = ("draws", "seed", "uncertainty", "errors", "coefficients")
+
+    @classmethod
+    def inactive_fields(cls, values: dict[str, Any], session: Session) -> set[str]:
+        """The Advanced settings the chosen model's forecast does not take (a VAR's: Coefficients, Uncertainty, Errors,
+        Draws and Seed; a Bayesian VAR's: the three single-equation ones; an equation with ARMA errors or GARCH
+        variance, whose intervals are analytic and for the shocks only: all five), hidden while it is chosen."""
+        import inspect
+
+        fit = session.objects.get(values.get("fit") or "")
+        if fit is None or not hasattr(fit, "forecast"):
+            return set()
+        if _error_model(fit):
+            return set(cls._MODEL_OPTIONS)
+        taken = inspect.signature(fit.forecast).parameters
+        return {k for k in cls._MODEL_OPTIONS if k not in taken}
+
     def _options(self) -> dict[str, Any]:
         options: dict[str, Any] = {"dynamic": True} if self.dynamic else {}
         if self.coverage != 0.95:
@@ -2860,6 +2921,10 @@ class Forecast(Command):
             taken = inspect.signature(fit.forecast).parameters
             problems += [f"{type(fit).__name__} forecasts take no {k} (only single equations' do)"
                          for k in ("uncertainty", "errors", "coefficients") if k in self._options() and k not in taken]
+            if _error_model(fit):  # analytic intervals for the shocks only: a simulation setting would be refused
+                problems += [f"an equation with ARMA errors or GARCH variance takes no {k}: its forecast intervals are "
+                             "analytic, for the shocks only" for k in ("draws", "seed", "uncertainty", "errors")
+                             if k in self._options() and not (k == "uncertainty" and self.uncertainty == "analytic")]
         return problems
 
     def to_call(self, session: Session) -> Any:
@@ -2875,6 +2940,9 @@ class Forecast(Command):
     def to_code(self) -> str:
         opts = "".join(f", {k}={v!r}" for k, v in self._options().items())
         return f"{self.name} = {self.fit}.forecast({self.data}, span=({self.start!r}, {self.end!r}){opts})"
+
+
+_BOOTSTRAPPED = ("residual", "wild", "block", "parametric", "pairs")  # the kinds that bootstrap: their settings show
 
 
 @command(menu="Forecast/Conditional forecast...")
@@ -2895,7 +2963,12 @@ class ConditionalForecast(Command):
     A VAR's intervals reflect the shocks only, unless the Bootstrap group (Advanced) names a kind: the VAR is then
     estimated again on each of Bootstrap draws bootstrap samples (residual, wild, block, parametric or pairs, with
     Kilian's bias correction or the fixed design as options) and one path meeting the conditions is drawn under each,
-    so the intervals (percentile) include parameter uncertainty too; Seed seeds both.
+    so the intervals (percentile) include parameter uncertainty too; Seed seeds both. A block bootstrap resamples
+    moving blocks of a fixed length or stationary blocks of random length (Block type).
+
+    Conditions on the variables, on the shocks (Structural scenario, under Advanced), or both: at least one. Only the
+    settings of the bootstrap kind chosen apply, and those of the model chosen (a Bayesian VAR has no Bootstrap group,
+    a least-squares VAR no Update posterior): the others are hidden and not used.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("forecast-workflow",)
@@ -2904,7 +2977,8 @@ class ConditionalForecast(Command):
     start: Annotated[str, Widget("period", help="the first forecast period")]
     end: Annotated[str, Widget("period", help="the last forecast period; conditions may cover all of the horizon or part")]
     conditions: Annotated[str, Widget("text", help="r=2.0 holds r every period; r[2025Q1:2025Q4]=2.0 some periods; pi=3..4 a range; "
-                                                   "pi>=3 or pi<=4 one side; several, separated by commas")]
+                                                   "pi>=3 or pi<=4 one side; several, separated by commas; empty with "
+                                                   "conditions on the shocks only (Advanced)")] = ""
     data: Annotated[str, Widget("object", source="Dataset", help="the data the forecast starts from")] = "data"
     coverage: Annotated[float, Widget("number", min=0.5, max=0.999, step=0.05, advanced=True, help="interval coverage, e.g. 0.95")] = 0.95
     name: str = "conditional"
@@ -2925,55 +2999,73 @@ class ConditionalForecast(Command):
                                           "bootstrap draw, one path meeting the conditions under each: residual, wild "
                                           "(heteroskedastic errors), block (dependent errors), parametric (Gaussian) or pairs")] = "none"
     bootstrap_draws: Annotated[int, Widget("number", min=1, max=100_000, step=100, advanced=True, group="Bootstrap",
-                                           show_if=("bootstrap_kind", ("residual", "wild", "block", "parametric", "pairs")),
+                                           show_if=("bootstrap_kind", _BOOTSTRAPPED),
                                            help="bootstrap draws: the VAR estimated again this many times, one path under each")] = 500
     block_length: Annotated[int, Widget("number", min=0, max=400, advanced=True, group="Bootstrap", show_if=("bootstrap_kind", ("block",)),
                                         help="block bootstrap: periods in a block; 0 = automatic (5.03 T^(1/4))")] = 0
     wild_dist: Annotated[Literal["rademacher", "mammen", "normal"], Widget("choice", advanced=True, group="Bootstrap",
                                                                            show_if=("bootstrap_kind", ("wild",)),
                                                                            help="wild bootstrap: the multipliers, Rademacher (plus or minus one), Mammen's or normal")] = "rademacher"
-    bias_correct: Annotated[bool, Widget("checkbox", advanced=True, group="Bootstrap",
+    bias_correct: Annotated[bool, Widget("checkbox", advanced=True, group="Bootstrap", show_if=("bootstrap_kind", _BOOTSTRAPPED),
                                          help="Kilian's bias correction of the VAR's coefficients before and in the bootstrap (VARs)")] = False
     bootstrap_design: Annotated[Literal["recursive", "fixed"], Widget("choice", advanced=True, group="Bootstrap",
+                                                                      show_if=("bootstrap_kind", _BOOTSTRAPPED),
                                                                       help="recursive rebuilds each series from its first values; fixed keeps the lagged data (VARs)")] = "recursive"
+    block_type: Annotated[Literal["moving", "stationary"], Widget("choice", advanced=True, group="Bootstrap", show_if=("bootstrap_kind", ("block",)),
+                                                                  help="block bootstrap: moving blocks of a fixed length, or stationary blocks of random length")] = "moving"
+
+    _BOOTSTRAP_FIELDS: ClassVar[tuple[str, ...]] = ("bootstrap_kind", "bootstrap_draws", "block_length", "block_type", "wild_dist",
+                                                    "bias_correct", "bootstrap_design")
+
+    @classmethod
+    def inactive_fields(cls, values: dict[str, Any], session: Session) -> set[str]:
+        """The settings the chosen VAR does not take: the Bootstrap group for a Bayesian VAR (its intervals come from its
+        posterior draws), Update posterior for a least-squares VAR."""
+        import inspect
+
+        fit = session.objects.get(values.get("fit") or "")
+        if fit is None or not hasattr(fit, "conditional_forecast"):
+            return set()
+        taken = inspect.signature(fit.conditional_forecast).parameters
+        return ((set() if "bootstrap" in taken else set(cls._BOOTSTRAP_FIELDS))
+                | (set() if "update_posterior" in taken else {"update_posterior"}))
 
     def validate(self, session: Session) -> list[str]:
         try:
             paths = _conditions(self.conditions)
-            _conditions(self.shock_conditions)
+            shock_paths = _conditions(self.shock_conditions)
         except (ValueError, SpecificationError) as exc:
             return [f"conditions: {exc}"]
-        if not paths:
-            return ["give at least one condition, e.g. r[2025Q1:2025Q4]=2.0 or pi=3..4"]
+        if not paths and not shock_paths:
+            return ["give at least one condition, on the variables (e.g. r[2025Q1:2025Q4]=2.0 or pi=3..4) or on the "
+                    "shocks (Structural scenario, e.g. y=0)"]
         fit = session.objects.get(self.fit)
         if self.update_posterior and fit is not None and not hasattr(fit, "draws_B"):
             return ["Update posterior is for Bayesian VARs"]
         return _simulation_problems(self, session, "conditional_forecast") + self._bootstrap_problems(fit)
 
-    def _bootstrap_changed(self) -> bool:
-        return (self.bootstrap_kind != "none" or self.bootstrap_draws != 500 or bool(self.block_length)
-                or self.wild_dist != "rademacher" or self.bias_correct or self.bootstrap_design != "recursive")
-
     def _bootstrap(self) -> Any:
-        """The Bootstrap group as a ``Bootstrap(...)``; None when its kind is none (the shocks only, as before). Its
-        seed is the dialog's Seed (the method's)."""
+        """The Bootstrap group as a ``Bootstrap(...)``; None when its kind is none (the shocks only, as before): the
+        group's other settings then do not apply and are not used. Only the chosen kind's own settings are given
+        (block length and type for blocks, the multipliers for wild). Its seed is the dialog's Seed (the method's)."""
         if self.bootstrap_kind == "none":
             return None
         from ..bootstrap import Bootstrap
 
+        block = self.bootstrap_kind == "block"
         return Bootstrap(self.bootstrap_kind, draws=self.bootstrap_draws if self.bootstrap_draws != 500 else None,
-                         block_length=self.block_length or None, wild_dist=self.wild_dist, bias_correct=self.bias_correct,
-                         design=self.bootstrap_design)
+                         block_length=(self.block_length or None) if block else None,
+                         wild_dist=self.wild_dist if self.bootstrap_kind == "wild" else "rademacher",
+                         bias_correct=self.bias_correct, design=self.bootstrap_design,
+                         block_type=self.block_type if block else "moving")
 
     def _bootstrap_problems(self, fit: Any) -> list[str]:
         """What a VAR's conditional forecast refuses in the Bootstrap group (FittedVAR.conditional_forecast and
-        pymetrix.bootstrap's checks of a VAR's settings)."""
+        pymetrix.bootstrap's checks of a VAR's settings). With kind none the group does not apply: nothing to check."""
         import inspect
 
-        if not self._bootstrap_changed():
-            return []
         if self.bootstrap_kind == "none":
-            return ["choose a Bootstrap kind, or leave the Bootstrap group at its defaults"]
+            return []
         if fit is None or not hasattr(fit, "conditional_forecast"):
             return []
         if "bootstrap" not in inspect.signature(fit.conditional_forecast).parameters:
@@ -3077,6 +3169,11 @@ def _merge(old: Any, new: Any, where: str) -> Any:
             raise SpecificationError(f"{where}: the lower bound is above the upper one")
         return {"lower": merged["lower"], "upper": merged["upper"]}
     raise SpecificationError(f"{where} has two conditions that do not make one range")
+
+
+def _error_model(fit: Any) -> bool:
+    """Whether ``fit`` is an equation with ARMA errors or GARCH variance (its forecasts are not simulated)."""
+    return bool(getattr(getattr(fit, "equation", None), "has_error_model", False)) and type(fit).__name__ == "FittedEquation"
 
 
 def _simulation(cmd: Any) -> dict[str, Any]:
@@ -3707,7 +3804,11 @@ class ImportDynare(Command):
     and shock standard deviations, as a PyMetrix model ready to solve.
 
     Commands in the file (steady, stoch_simul...) are listed, not run. Use Rational expectations to solve the model,
-    or the imported object's solve() in code.
+    or the imported object's solve() in code. Variables declared predetermined_variables have their timing shifted as
+    Dynare does (k read as k(-1), k(+1) as k). Deterministic shocks (periods and values in the shocks block) are kept as
+    the model's shock schedule: its scenario() in code, solved by its perfect_foresight(). What the import cannot carry
+    over (mshocks, endval, learnt_in, a clause it cannot read) is listed with the commands as not imported, and in
+    Problems.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("forward-looking-models",)
@@ -4595,5 +4696,14 @@ def _sampler_seed_and_workers(fields: dict[str, Any]) -> dict[str, Any]:
     return fields
 
 
+def _hac_lags_zero_was_automatic(fields: dict[str, Any]) -> dict[str, Any]:
+    """Steps saved before: hac_lags 0 meant automatic, which is now empty (0 is now no lags, White's errors)."""
+    if fields.get("hac_lags") in (0, "0"):
+        fields["hac_lags"] = None
+    return fields
+
+
+migration("pymetrix:fit_equation", 1)(_hac_lags_zero_was_automatic)
+migration("pymetrix:fit_rolling", 1)(_hac_lags_zero_was_automatic)
 migration("pymetrix:run_mcmc", 1)(_sampler_seed_and_workers)
 migration("pymetrix:run_smc", 2)(_sampler_seed_and_workers)

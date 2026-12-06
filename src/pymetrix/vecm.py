@@ -22,6 +22,8 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 import numpy as np
 import pandas as pd
 
+from ._lineage import SHOCKS_ONLY, records_forecast
+from ._lineage import intervals as _intervals
 from .results import BackendResult
 from ._api import api, complement, renamed_arguments, renamed_call
 from .errors import SpecificationError
@@ -33,7 +35,7 @@ from .adapters import statsmodels as statsmodels_adapter
 from .adapters.base import AdapterSpec, BackendOptions, check_backend_options, with_backend
 from .forms import Widget
 from .plugins import register
-from .metadata import Provenance
+from .metadata import Provenance, labels_of
 from .output import Table
 from .var import FEVD, IRF, Cholesky, LagSelection, _impact, _ma, _scheme_label
 from ._random import generator as make_rng
@@ -568,6 +570,9 @@ class FittedVECM(BackendResult):
                   f"Deterministic terms: case {CASES[self.spec.deterministic]} ({self.spec.deterministic})",
                   f"Log likelihood: {float(np.real(r.llf)):.3f}"]
         notes.append("beta: cointegrating vectors, normalised (first rank rows fixed); alpha: adjustment speeds. Short-run terms: short_run().")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["block", "relation", "coef", "std err"], rows, index=index, title=f"VECM: {', '.join(self.variables)}", notes=notes)
 
     @property
@@ -677,7 +682,7 @@ class FittedVECM(BackendResult):
         label = _scheme_label(self.identification) if orthogonal else "reduced-form (unit) shocks"
         if report is not None:
             label += f"; residual bootstrap, {draws} draws" if bootstrap is None else f"; {report.kind} bootstrap, {report.succeeded} draws"
-        result = IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha)
+        result = IRF(values, self.variables, self.variables, lower, upper, cumulative, label, 1 - alpha, labels=labels_of(self))
         if report is None:
             return result
         report = replace(report, coverage=1 - alpha)
@@ -794,13 +799,19 @@ class FittedVECM(BackendResult):
     def fevd(self, periods: int = 20) -> FEVD:
         theta = _ma(self.coefs, periods - 1) @ self.impact()
         contributions = np.cumsum(theta**2, axis=0)
-        return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, self.variables, _scheme_label(self.identification))
+        return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, self.variables, _scheme_label(self.identification),
+                    labels=labels_of(self))
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True) -> Dataset:
-        """Forecasts of the levels from the end of the estimation sample (statsmodels ``predict``)."""
+        """Forecasts of the levels from the end of the estimation sample (statsmodels ``predict``): for each variable
+        the mean, its standard error and the ``coverage`` interval (mean +/- z se). Intervals reflect shock uncertainty
+        only, not parameter uncertainty."""
         alpha = complement(coverage)
+        import scipy.stats as sps
+
         from .data import Dataset
         from .estimation.design import instrument_series
         from .metadata import DatasetMeta
@@ -827,10 +838,13 @@ class FittedVECM(BackendResult):
             return out
 
         mean, lower, upper = self.results.predict(steps=len(periods), alpha=alpha, exog_fc=future(self.spec.exog), exog_coint_fc=future(self.spec.exog_coint))
+        z = float(sps.norm.ppf(1 - alpha / 2))  # statsmodels' intervals are mean +/- z se: the se back from their width
         cols = {}
         for j, v in enumerate(self.variables):
-            cols[v], cols[f"{v}_lower"], cols[f"{v}_upper"] = mean[:, j], lower[:, j], upper[:, j]
-        meta = DatasetMeta(title="VECM forecast", description="Intervals reflect shock uncertainty only, not parameter uncertainty.")
+            cols[v], cols[f"{v}_se"] = mean[:, j], (upper[:, j] - lower[:, j]) / (2 * z)
+            cols[f"{v}_lower"], cols[f"{v}_upper"] = lower[:, j], upper[:, j]
+        meta = DatasetMeta(title="VECM forecast", description="Intervals reflect shock uncertainty only, not parameter uncertainty.",
+                           extra=_intervals(alpha, SHOCKS_ONLY))
         return Dataset(pd.DataFrame(cols, index=periods), data.axes, meta=meta)
 
     @api()

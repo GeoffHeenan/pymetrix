@@ -130,6 +130,38 @@ with plugin_context(PLUGIN):
         return [v.strip() for v in text.split(",") if v.strip()]
 
 
+    _YIELDS_HELP = "one row per yield: its series and its maturity in years (as text: y3m: 0.25; y1: 1; y10: 10)"
+    _YIELD_COLUMNS = (("Series", "series"), ("Maturity in years", "number"))
+
+
+    def _yield_pairs(text: str) -> tuple[list[str], list[float]]:
+        """The series and maturities of a table of yields, ``series: maturity; ...``, in the rows' order."""
+        from pymetrix.errors import SpecificationError
+
+        series, maturities = [], []
+        for k, row in enumerate((r for r in str(text or "").split(";") if r.strip()), 1):
+            name, _, maturity = row.partition(":")
+            if not name.strip():
+                raise SpecificationError(f"row {k} of the yields has no series")
+            try:
+                maturities.append(float(maturity.strip()))
+            except ValueError:
+                raise SpecificationError(f"the maturity of {name.strip()} must be a number of years, not {maturity.strip()!r}") from None
+            series.append(name.strip())
+        return series, maturities
+
+
+    def _pair_yields(fields: dict[str, Any]) -> dict[str, Any]:
+        """A step saved with separate lists of series and maturities: paired row by row, in the order saved (never
+        re-sorted), so it replays as it ran. A list longer than the other leaves cells empty, which the step reports."""
+        from itertools import zip_longest
+
+        series = [v.strip() for v in str(fields.pop("series", "") or "").split(",") if v.strip()]
+        maturities = [v.strip() for v in str(fields.pop("maturities", "") or "").replace(";", ",").split(",") if v.strip()]
+        fields["yields"] = "; ".join(f"{s}: {m}" for s, m in zip_longest(series, maturities, fillvalue=""))
+        return fields
+
+
     @command(menu="Finance/Returns...")
     @dataclass(frozen=True)
     class Returns(Command):
@@ -394,8 +426,8 @@ with plugin_context(PLUGIN):
     class FitYieldCurve(Command):
         """Yield curve: Nelson-Siegel or Svensson level, slope and curvature, period by period (Diebold-Li).
 
-        Give the yield series and their maturities in years, in the same order. The decay is estimated over the whole
-        sample unless given. The window shows the fit at each maturity, the factors over time with the latest curve,
+        Give each yield series with its maturity in years, a row each. The decay is estimated over the whole sample
+        unless given; Svensson's second decay can be estimated or fixed on its own. The window shows the fit at each maturity, the factors over time with the latest curve,
         and the factors as a table.
 
         Level, slope and curvature summarise the curve: the level moves all yields, the slope short against long
@@ -406,33 +438,41 @@ with plugin_context(PLUGIN):
         """
 
         topics: ClassVar[tuple[str, ...]] = ("yield-curves",)
+        schema_version: ClassVar[int] = 2  # 2: the series and maturities became rows of pairs (yields)
 
-        series: Annotated[str, Widget("series", depends_on="data", multiple=True, help="yields, shortest maturity first")]
-        maturities: Annotated[str, Widget("text", help="each series' maturity in years, in order: 0.25, 1, 2, 5, 10")]
+        yields: Annotated[str, Widget("table", depends_on="data", label="Series / Maturity in years", columns=_YIELD_COLUMNS,
+                                      help=_YIELDS_HELP)]
         data: Annotated[str, Widget("object", source="Dataset", help="the dataset of yields, one row per period; the factors are in the yields' units")] = "data"
         model: Annotated[Literal["nelson_siegel", "svensson"], Widget("choice", help="Nelson-Siegel, or Svensson's second curvature")] = "nelson_siegel"
         lam: Annotated[float, Widget("number", min=0.0, max=100.0, step=0.01, advanced=True,
                                      help="the decay per year (0: estimate it); Diebold-Li's is 0.7308")] = 0.0
+        second_decay: Annotated[Literal["estimate", "fix"], Widget("choice", advanced=True, show_if=("model", ("svensson",)),
+                                                                  label="Second decay (Svensson)",
+                                                                  help="estimate Svensson's second decay, or fix it at a value")] = "estimate"
+        lam2: Annotated[float, Widget("number", min=0.001, max=100.0, step=0.01, advanced=True, show_if=("second_decay", ("fix",)),
+                                      label="Second decay per year",
+                                      help="Svensson's second decay, fixed; it must differ from the first")] = 0.3
         name: str = "curve"
 
         def to_call(self) -> Any:
             from pymetrix.extension import make_call
             from pymetrix.extension import Ref
-            from pymetrix.errors import SpecificationError
 
-            try:
-                maturities = [float(v) for v in self.maturities.replace(";", ",").split(",") if v.strip()]
-            except ValueError:
-                raise SpecificationError(f"the maturities must be numbers separated by commas, not {self.maturities!r}") from None
+            series, maturities = _yield_pairs(self.yields)
             extra: dict[str, Any] = {"lam": self.lam} if self.lam else {}
+            if self.model == "svensson" and self.second_decay == "fix":
+                extra["lam2"] = self.lam2
             return make_call("finance:yield_curve", output=self.name, recorded_by=self.command_id, data=Ref(self.data),
-                             series=_names(self.series), maturities=maturities, model=self.model, **extra)
+                             series=series, maturities=maturities, model=self.model, **extra)
 
         def run(self, session: Session) -> Any:
             return self.to_call().run(session)
 
         def to_code(self) -> str:
             return self.to_call().to_code()
+
+
+    migration("finance:fit_yield_curve", 1)(_pair_yields)
 
 
     @command(menu="Finance/Risk contributions...")
@@ -452,7 +492,8 @@ with plugin_context(PLUGIN):
 
         topics: ClassVar[tuple[str, ...]] = ("risk-contributions",)
 
-        assets: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the returns of the portfolio's assets, in the order of the weights")]
+        assets: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
+                                      help="the returns of the portfolio's assets, in the order of the weights")]
         weights: Annotated[str, Widget("text", help="the portfolio's weights, in the assets' order: 0.5, 0.3, 0.2")]
         data: Annotated[str, Widget("object", source="Dataset", help="the time-series dataset of returns; periods missing any asset are dropped")] = "data"
         level: Annotated[float, Widget("number", min=0.5, max=0.9999, step=0.005, help="the confidence: 0.99 for 99% VaR")] = 0.99
@@ -584,6 +625,9 @@ with plugin_context(PLUGIN):
         to normal and keep forecasts positive, but the forecast of the log is not the log of the forecast. The
         coefficients' sum near one means volatility is highly persistent; the Newey-West standard errors allow
         for heteroskedastic, autocorrelated errors.
+
+        Days are trading days: weekends are not gaps, and neither are the exchange holidays listed. A weekday
+        missing from the data that is not listed is a gap: the averages do not reach across it.
         """
 
         topics: ClassVar[tuple[str, ...]] = ("realized-volatility",)
@@ -591,14 +635,17 @@ with plugin_context(PLUGIN):
         series: Annotated[str, Widget("series", depends_on="data", help="daily realised variance, e.g. rv from Realised volatility; one value per trading day")] = "rv"
         data: Annotated[str, Widget("object", source="Dataset", help="the daily dataset Realised volatility makes, or any holding a daily realised variance")] = "daily"
         log: Annotated[bool, Widget("checkbox", help="model the log of realised variance")] = False
+        holidays: Annotated[str, Widget("text", help="exchange holidays, not trading days and so not gaps: dates separated "
+                                                     "by commas (e.g. 2024-12-25, 2025-01-01); empty: every weekday trades")] = ""
         name: str = "har_fit"
 
         def to_call(self) -> Any:
             from pymetrix.extension import make_call
             from pymetrix.extension import Ref
 
+            more = {"holidays": self.holidays.strip()} if self.holidays.strip() else {}
             return make_call("finance:har", output=self.name, recorded_by=self.command_id, data=Ref(self.data), series=self.series,
-                             log=self.log)
+                             log=self.log, **more)
 
         def run(self, session: Session) -> Any:
             return self.to_call().run(session)
@@ -667,8 +714,10 @@ with plugin_context(PLUGIN):
 
         topics: ClassVar[tuple[str, ...]] = ("yield-curves",)
 
-        series: Annotated[str, Widget("series", depends_on="data", multiple=True, help="yields, shortest maturity first")]
-        maturities: Annotated[str, Widget("text", help="each series' maturity in years, in order: 0.25, 1, 2, 5, 10")]
+        schema_version: ClassVar[int] = 2  # 2: the series and maturities became rows of pairs (yields)
+
+        yields: Annotated[str, Widget("table", depends_on="data", label="Series / Maturity in years", columns=_YIELD_COLUMNS,
+                                      help=_YIELDS_HELP)]
         data: Annotated[str, Widget("object", source="Dataset", help="the dataset of yields, one row per period; the factors are in the yields' units")] = "data"
         var: Annotated[Literal["diagonal", "full"], Widget("choice", help="each factor on its own lag, or on all three")] = "diagonal"
         name: str = "dns"
@@ -676,20 +725,18 @@ with plugin_context(PLUGIN):
         def to_call(self) -> Any:
             from pymetrix.extension import make_call
             from pymetrix.extension import Ref
-            from pymetrix.errors import SpecificationError
 
-            try:
-                maturities = [float(v) for v in self.maturities.replace(";", ",").split(",") if v.strip()]
-            except ValueError:
-                raise SpecificationError(f"the maturities must be numbers separated by commas, not {self.maturities!r}") from None
+            series, maturities = _yield_pairs(self.yields)
             return make_call("finance:dynamic_nelson_siegel", output=self.name, recorded_by=self.command_id, data=Ref(self.data),
-                             series=_names(self.series), maturities=maturities, var=self.var)
+                             series=series, maturities=maturities, var=self.var)
 
         def run(self, session: Session) -> Any:
             return self.to_call().run(session)
 
         def to_code(self) -> str:
             return self.to_call().to_code()
+
+    migration("finance:fit_dynamic_nelson_siegel", 1)(_pair_yields)
 
 
     @command(menu="Finance/Copula...")
@@ -1171,7 +1218,8 @@ with plugin_context(PLUGIN):
             ("Posterior covariance", "the posterior covariance of returns, by asset"),
         )
 
-        assets: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the assets' returns per period; their covariance is used")]
+        assets: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True,
+                                      help="the assets' returns per period, in the order of the market weights; their covariance is used")]
         views: Annotated[str, Widget("text", help="views on the returns per period, separated by commas, e.g. a - b = 0.002, c = 0.005")]
         data: Annotated[str, Widget("object", source="Dataset", help="the time-series dataset of returns")] = "data"
         market_weights: Annotated[str, Widget("text", help="the market (or benchmark) weights in the assets' order; empty = equal")] = ""
@@ -1539,10 +1587,14 @@ register_view(AbnormalReturns, _event_views, plugin=PLUGIN)
 
 
 def _har_views(obj: FittedHAR) -> list[Any]:
+    from pymetrix.errors import SpecificationError
     from pymetrix.extension import figure_views, frame_table
 
-    return [("Summary", obj.summary()), *figure_views(obj.plot), ("Forecast", frame_table(obj.forecast(22), "Realised variance forecast")),
-            *_provenance_view(obj)]
+    try:
+        forecast = [("Forecast", frame_table(obj.forecast(22), "Realised variance forecast"))]
+    except SpecificationError:  # a gap in the last days the forecast needs
+        forecast = []
+    return [("Summary", obj.summary()), *figure_views(obj.plot), *forecast, *_provenance_view(obj)]
 
 
 register_view(FittedHAR, _har_views, plugin=PLUGIN)

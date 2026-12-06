@@ -9,7 +9,12 @@ Contents::
                           (Dataset.read(..., columns=, where=, span=)) is kept as selected, not the whole file;
                           one read with embed=False is not copied: the manifest's "references" keep its path and
                           fingerprint, and opening reads the file again, refusing if it has changed
-    opened/<n>.pymxr  every saved result an Open result step read (pymetrix.saved), as it was read
+    data/loads/<sha>.parquet  the data an earlier load step read, when the same name was loaded again later (a file
+                          refreshed after a revision): each step's data is kept once by content, the manifest's
+                          "loads" maps its SHA-256 to the file (the last load of a name is data/<name>.parquet) and
+                          the step's "loaded" names it, so each step replays on the data it read
+    opened/<n>.pymxr  every saved result an Open result step read (pymetrix.saved), and every vintage file an Import
+                      vintages step read (pymetrix.vintage_files), as it was read
     sources/<n>.txt   every model file an import step read (a Dynare .mod and the files it @#includes, an IRIS
                       .model), as it was read; the manifest's "sources" maps each file's original path to its copy
                       and its SHA-256 (pymetrix.models.source_files)
@@ -35,7 +40,8 @@ Opening does only the work needed. Dead ends (steps whose results were later rep
 deleted, and nothing current uses) stay in the history and the script but are not run.
 Results of slow steps (``EXPENSIVE`` seconds or more) are saved with the project and taken
 from there, without running their steps again, when the project is trusted
-(saved by you, or opened with ``trust=True``) and opened by the same version of pymetrix.
+(saved by you, or opened with ``trust=True``) and opened by the same build of pymetrix: the same version and the same
+source code of pymetrix and its first-party plugins (a build between releases keeps the last release's version).
 Otherwise, in Manual calculation mode, slow steps (and the steps that use their results) are
 deferred, unless a later step changes their inputs (they then run in their place): listed as not computed until ``session.compute()`` (the app's Compute); in Automatic
 mode they run on opening. A step that uses results not computed yet waits with them, and steps saved deferred
@@ -148,8 +154,6 @@ def _starting_points(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
 def save_project(session: Session, path: str | Path, as_copy: bool = False) -> Path:
     """Save the session as a project. ``as_copy=True`` writes a copy (an autosave) and leaves the session's own path
     and unsaved-changes flag as they were."""
-    from ..io.parquet import write_parquet
-
     path = Path(path)
     if path.suffix != SUFFIX:
         path = path.with_suffix(SUFFIX)
@@ -166,6 +170,8 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
     roots, info = _starting_points(session)
     references = _references(roots)
     roots = {n: ds for n, ds in roots.items() if n not in references}
+    root_files = {name: _parquet_bytes(ds) for name, ds in roots.items()}
+    loads, step_loads = _step_loads(records, needed, roots, root_files)
     cache = _cache(session, records, needed)
     manifest = {
         "format_version": FORMAT_VERSION,
@@ -190,37 +196,50 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
     opened = _opened(session, records)
     if opened:
         manifest["opened"] = {p: f"opened/{i}.pymxr" for i, p in enumerate(opened)}  # copies of the saved results opened
+    from ..models.source_files import digest
+
     sources = dict(session.sources)
     if sources:  # copies of the model files read, with their original paths and hashes: opening reads these
-        from ..models.source_files import digest
-
         manifest["sources"] = {p: {"file": f"sources/{i}.txt", "sha256": digest(text)} for i, (p, text) in enumerate(sources.items())}
-    commands = [_saved_entry(r, needed.get(id(r), False)) for r in records]
+    texts = {sha: text for sha, text in session.source_texts.items()
+             if any(sha in r.sources.values() for r in records) and sha not in {digest(t) for t in sources.values()}}
+    if sources or texts:  # every version a step read, once each: those not already kept as a path's last version
+        last = {info["sha256"]: info["file"] for info in manifest.get("sources", {}).values()}
+        manifest["source_texts"] = {**last, **{sha: f"sources/v{i}.txt" for i, sha in enumerate(texts)}}
+    if loads:  # each load step's data as it read it, once each by content (the last of each name is data/<name>.parquet)
+        manifest["loads"] = {sha: file for sha, (file, _) in loads.items()}
+    commands = [_saved_entry(r, needed.get(id(r), False), step_loads.get(id(r))) for r in records]
     if cache:
         from ..trust import code_fingerprint
 
-        manifest["cache"] = {"package_version": __version__, "steps": {str(i): f"results/{i}.pkl" for i in cache},
+        manifest["cache"] = {"package_version": __version__, "build": _build(), "steps": {str(i): f"results/{i}.pkl" for i in cache},
                              "fingerprint": code_fingerprint([hashlib.sha256(b).hexdigest() for _, b in sorted(cache.items())])}
-    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        z.writestr("manifest.json", json.dumps(manifest, indent=2))
-        z.writestr("commands.json", json.dumps(commands, indent=2))
-        z.writestr("session.py", session.script())
-        for name, ds in roots.items():
-            buffer = io.BytesIO()
-            write_parquet(ds, buffer)
-            z.writestr(f"data/{name}.parquet", buffer.getvalue())
-        for i, blob in cache.items():
-            z.writestr(f"results/{i}.pkl", blob)
-        for p, blob in opened.items():
-            z.writestr(manifest["opened"][p], blob)
-        for p, text in sources.items():
-            z.writestr(manifest["sources"][p]["file"], text.encode("utf-8"))
-        for i, folder in enumerate(session.courses):
-            for file in _course_files(Path(folder)):
-                z.write(file, f"course/{i}/{file.relative_to(folder).as_posix()}")
-        for key, files in attachments.items():
-            for name, blob in files.items():
-                z.writestr(f"attachments/{key}/{name}", blob)
+    from .._atomic import replacing
+
+    with replacing(path) as written:  # the whole archive first: a failed save leaves the previous copy as it was
+        with zipfile.ZipFile(written, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("manifest.json", json.dumps(manifest, indent=2))
+            z.writestr("commands.json", json.dumps(commands, indent=2))
+            z.writestr("session.py", session.script())
+            for name, blob in root_files.items():
+                z.writestr(f"data/{name}.parquet", blob)
+            for file, blob in loads.values():
+                if blob is not None:  # not already written as a dataset's own file
+                    z.writestr(file, blob)
+            for i, blob in cache.items():
+                z.writestr(f"results/{i}.pkl", blob)
+            for p, blob in opened.items():
+                z.writestr(manifest["opened"][p], blob)
+            for p, text in sources.items():
+                z.writestr(manifest["sources"][p]["file"], text.encode("utf-8"))
+            for sha, text in texts.items():
+                z.writestr(manifest["source_texts"][sha], text.encode("utf-8"))
+            for i, folder in enumerate(session.courses):
+                for file in _course_files(Path(folder)):
+                    z.write(file, f"course/{i}/{file.relative_to(folder).as_posix()}")
+            for key, files in attachments.items():
+                for name, blob in files.items():
+                    z.writestr(f"attachments/{key}/{name}", blob)
     if not as_copy:
         session.path = path
         session.dirty = False
@@ -290,15 +309,52 @@ def _read_attachments(z: zipfile.ZipFile, manifest: dict[str, Any]) -> dict[str,
 
 
 def _opened(session: Session, records: list[CommandRecord]) -> dict[str, bytes]:
-    """The saved results the project's Open result steps read, as read: the project opens without the files."""
+    """The files the project's Open result and Import vintages steps read (saved results; vintage archives), as
+    read: the project opens without the files."""
     from .builtin import OpenResult
+    from .nowcast_tools import ImportVintages
 
-    paths = dict.fromkeys(r.command.path for r in records if isinstance(r.command, OpenResult))
+    paths = dict.fromkeys(r.command.path.strip() if isinstance(r.command, ImportVintages) else r.command.path
+                          for r in records if isinstance(r.command, (OpenResult, ImportVintages)))
     return {p: session.opened[p] for p in paths if p in session.opened}
 
 
-def _saved_entry(record: CommandRecord, needed: bool) -> dict[str, Any]:
+def _parquet_bytes(ds: Any) -> bytes:
+    from ..io.parquet import write_parquet
+
+    buffer = io.BytesIO()
+    write_parquet(ds, buffer)
+    return buffer.getvalue()
+
+
+def _step_loads(records: list[CommandRecord], needed: dict[int, bool], roots: dict[str, Any],
+                root_files: dict[str, bytes]) -> tuple[dict[str, tuple[str, bytes | None]], dict[int, str]]:
+    """The data each load step read (``CommandRecord.loaded``), so a step replays against the data it used even when
+    the same name was loaded again later (a file reloaded after a revision): ``(sha -> (archive file, bytes to write,
+    None when the file is a dataset's own data/<name>.parquet), id(record) -> sha)``. Each content is kept once, by the
+    SHA-256 of its Parquet bytes. Steps not replayed (dead ends) and data kept as a reference to its file are left out."""
+    by_object = {id(ds): name for name, ds in roots.items()}
+    out: dict[str, tuple[str, bytes | None]] = {}
+    keys: dict[int, str] = {}
+    for r in records:
+        if r.loaded is None or not r.ok or r.pruned or not needed.get(id(r), False) or load_target(r.command) is None:
+            continue
+        if _references({"_": r.loaded}):
+            continue  # read with embed=False: the step reads its file again, checked by its fingerprint
+        root = by_object.get(id(r.loaded))
+        blob = root_files[root] if root is not None else _parquet_bytes(r.loaded)
+        sha = hashlib.sha256(blob).hexdigest()
+        if sha not in out:
+            same = next((n for n, b in root_files.items() if b == blob), None)
+            out[sha] = (f"data/{same}.parquet", None) if same is not None else (f"data/loads/{sha[:16]}.parquet", blob)
+        keys[id(r)] = sha
+    return out, keys
+
+
+def _saved_entry(record: CommandRecord, needed: bool, loaded: str | None = None) -> dict[str, Any]:
     entry = _entry(record.command, record.call)
+    if loaded:  # a load step: the SHA-256 of the data it read (the manifest's "loads" names the file)
+        entry["loaded"] = loaded
     entry["seconds"] = round(record.seconds, 3)
     entry["outputs"] = list(record.outputs)
     if record.pruned or not needed:
@@ -309,6 +365,8 @@ def _saved_entry(record: CommandRecord, needed: bool) -> dict[str, Any]:
         entry["random_generator"] = record.random_generator
     if record.proposed_by:
         entry["proposed_by"] = record.proposed_by
+    if record.sources:  # the model files the step read: path -> SHA-256 of the version (manifest "source_texts")
+        entry["sources"] = dict(record.sources)
     return entry
 
 
@@ -352,10 +410,12 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
 
     ``changed_data``: a dataset kept as a reference to its file (``Dataset.read(..., embed=False)``) is read from the
     file again; "refuse" (the default) raises ``DataError`` if the file's fingerprint differs from the one saved,
-    "read" reads it as it is now."""
-    from ..figures import set_house_style
+    "read" reads it as it is now. The same goes for a file a step is linked to (a release calendar kept linked to its
+    table): "refuse" raises ``LinkedFileChanged`` if it is missing or its SHA-256 differs, "read" reads it as it is."""
+    from ..figures import set_figure_defaults, set_house_style
 
     set_house_style(None)  # a project's house style is the one its own steps set
+    set_figure_defaults(reset=True)  # and so are its figure defaults (gaps): its steps record any it set
     from ..trust import code_fingerprint, is_trusted, remember
 
     from ..io.parquet import read_parquet
@@ -369,9 +429,11 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
         commands = json.loads(z.read("commands.json"))
         _check_references(path, manifest, changed_data)
         datasets = {name: read_parquet(io.BytesIO(z.read(f"data/{name}.parquet"))) for name in manifest.get("datasets", [])}
+        loads = _read_loads(z, manifest, path, datasets)  # each load step's data as read (projects saved before: none)
         course_dirs = _unpack_courses(z, manifest.get("courses", []))
         opened = {p: z.read(name) for p, name in manifest.get("opened", {}).items()}  # plain files: no trust needed
         sources = _read_sources(z, manifest, path)  # model files as read (projects saved before kept only their paths)
+        source_texts = _read_source_texts(z, manifest, path)  # and every version a step read
         attachments = _read_attachments(z, manifest)
         cache = _usable_cache(z, manifest, path, trust)
     steps = _code_steps(commands)
@@ -387,8 +449,27 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
     from ..plugins import load
 
     load("commands")
-    with quiet_show():
-        return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources)
+    from ..models.source_files import reading_changed_files
+
+    with quiet_show(), reading_changed_files(changed_data == "read"):  # linked files that changed: refused, or read as now
+        return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources, source_texts,
+                       loads)
+
+
+def _read_loads(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, datasets: dict[str, Any]) -> dict[str, Any]:
+    """The data each load step read, by the SHA-256 of its Parquet bytes (the manifest's "loads"), checked; one that is
+    also a dataset's own file is that dataset."""
+    from ..io.parquet import read_parquet
+
+    out = {}
+    for sha, name in manifest.get("loads", {}).items():
+        blob = z.read(name)
+        if hashlib.sha256(blob).hexdigest() != sha:
+            raise SpecificationError(f"{path.name}: the project's copy {name} of the data a load step read is damaged (its "
+                                     "SHA-256 does not match the one saved)")
+        own = name[len("data/"):-len(".parquet")] if name.startswith("data/") and name.count("/") == 1 else None
+        out[sha] = datasets[own] if own in datasets else read_parquet(io.BytesIO(blob))
+    return out
 
 
 def _read_sources(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path) -> dict[str, str]:
@@ -405,13 +486,50 @@ def _read_sources(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path) -> d
     return out
 
 
+def _read_source_texts(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path) -> dict[str, str]:
+    """Every version of the model files the project's steps read, by SHA-256 (projects saved before 0.1.0a25 keep
+    only each path's last version, in "sources")."""
+    from ..models.source_files import digest
+
+    out = {}
+    for sha, name in manifest.get("source_texts", {}).items():
+        text = z.read(name).decode("utf-8")
+        if digest(text) != sha:
+            raise SpecificationError(f"{path.name}: the project's copy {name} of a model file is damaged (its SHA-256 does not "
+                                     "match the one saved)")
+        out[sha] = text
+    return out
+
+
+def _build() -> str:
+    """The source code that computed saved results: a hash of pymetrix's own modules and those of the first-party
+    plugins loaded (``pymetrix_*``). Saved results are reused only by the same build, so a build between releases,
+    which keeps the last release's version, does not restore a release's results beside steps it recomputes."""
+    global _BUILD
+    if _BUILD is None:
+        import sys
+
+        roots = sorted({Path(m.__file__).parent for name, m in list(sys.modules.items())
+                        if (name == "pymetrix" or (name.startswith("pymetrix_") and "." not in name)) and getattr(m, "__file__", None)})
+        h = hashlib.sha256()
+        for root in roots:
+            for f in sorted(root.rglob("*.py")):
+                h.update(f"{root.name}/{f.relative_to(root).as_posix()}".encode())
+                h.update(hashlib.sha256(f.read_bytes()).digest())
+        _BUILD = h.hexdigest()
+    return _BUILD
+
+
+_BUILD: str | None = None
+
+
 def _usable_cache(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, trust: bool | None) -> dict[str, bytes]:
     """The saved results, if they may be used: saved by this version of pymetrix, and trusted (unpickling runs code)."""
     from ..trust import code_fingerprint, is_trusted, remember
 
     info = manifest.get("cache")
-    if not info or trust is False or info.get("package_version") != __version__:
-        return {}
+    if not info or trust is False or info.get("package_version") != __version__ or info.get("build") != _build():
+        return {}  # results saved by other code: a build between releases keeps the last release's version
     blobs = {step: z.read(name) for step, name in info.get("steps", {}).items()}
     fingerprint = code_fingerprint([hashlib.sha256(b).hexdigest() for _, b in sorted(blobs.items(), key=lambda kv: int(kv[0]))])
     if fingerprint != info.get("fingerprint"):
@@ -425,17 +543,21 @@ def _usable_cache(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, trus
 
 def _replay(path: Path, manifest: dict[str, Any], commands: list[Any], datasets: dict[str, Any], course_dirs: list[Path],
             run_code: bool = True, cache: dict[str, bytes] | None = None, opened: dict[str, bytes] | None = None,
-            attachments: dict[str, dict[str, bytes]] | None = None, sources: dict[str, str] | None = None) -> Session:
+            attachments: dict[str, dict[str, bytes]] | None = None, sources: dict[str, str] | None = None,
+            source_texts: dict[str, str] | None = None, loads: dict[str, Any] | None = None) -> Session:
     session = Session()
     session.opened.update(opened or {})  # Open result steps read these copies, not the files
     session.sources.update(sources or {})  # and model imports these copies of the model files
+    session.source_texts.update(source_texts or {})  # each step the version it read
     session.attachments = {k: dict(v) for k, v in (attachments or {}).items()}  # before the steps: observers may read them
     session.save_log = list(manifest.get("save_log", []))
     session._opening = True
+    session._step_loads = dict(loads or {})  # load steps replay the data each read (CommandRecord.loaded)
     try:
         _replay_steps(session, path, manifest, commands, datasets, course_dirs, run_code, cache)
     finally:
         session._opening = False
+        session._step_loads = {}
     session._emit("opened", path=str(path), records=tuple(session.history))
     return session
 
@@ -487,7 +609,11 @@ def _replay_entries(session: Session, path: Path, manifest: dict[str, Any], comm
     commands = _revive_used(commands)
     for i, entry in enumerate(commands):
         first = len(session.history)
-        _replay_entry(session, path, manifest, commands, datasets, run_code, cache, mode, deferred, unavailable, i, entry)
+        session._step_sources = dict(entry.get("sources") or {}) or None  # the model files as this step read them
+        try:
+            _replay_entry(session, path, manifest, commands, datasets, run_code, cache, mode, deferred, unavailable, i, entry)
+        finally:
+            session._step_sources = None
         by = entry.get("proposed_by")
         if by and len(session.history) > first:  # the step an assistant proposed: marked again, as saved
             session.history[first] = replace(session.history[first], proposed_by=" ".join(str(by).split())[:60])
@@ -512,6 +638,51 @@ def _revive_used(commands: list[Any]) -> list[Any]:
                 del out[k]["dead"]
                 queue.append(k)
     return out
+
+
+class SourceFileChanged(UserWarning):
+    """Opening a project: a load step used the copy of the data saved in the project, and the file it was read from has
+    changed since (its modification time, then its SHA-256, differ from those recorded when it was read)."""
+
+
+def _source_changed(data: Any) -> str:
+    """A notice when the file ``data`` was read from (its ``meta.vintage``) has changed since: a cheap check of its
+    modification time first, then its SHA-256 when one was recorded; "" when unchanged, gone, or not a file."""
+    vintage = dict(getattr(getattr(data, "meta", None), "vintage", None) or {})
+    if vintage.get("policy") != "file" or vintage.get("embed") is False or not vintage.get("source"):
+        return ""
+    source = Path(str(vintage["source"]))
+    try:
+        if not source.is_file():
+            return ""
+        modified = datetime.fromtimestamp(source.stat().st_mtime).isoformat(timespec="seconds")  # noqa: DTZ006 - as Dataset.read records it
+        if modified == vintage.get("modified"):
+            return ""
+        if vintage.get("sha256"):
+            with source.open("rb") as handle:
+                if hashlib.file_digest(handle, "sha256").hexdigest() == vintage["sha256"]:
+                    return ""  # touched, not changed
+    except OSError:
+        return ""
+    return (f"Using the saved copy: the source file has changed since import ({source.name}, read "
+            f"{vintage.get('modified') or 'earlier'}, now modified {modified}); load it again to use the new data")
+
+
+def _kept_file_changed(session: Session, command: Any) -> str:
+    """A notice when the file a replayed step read from the project's copy (Import vintages, Open result:
+    ``Session.opened``) differs on disk from that copy; "" when it is the same, gone, or not such a step."""
+    file = str(getattr(command, "path", "") or "").strip()
+    kept = session.opened.get(file) if file else None
+    if kept is None:
+        return ""
+    source = Path(file)
+    try:
+        if not source.is_file() or (source.stat().st_size == len(kept) and source.read_bytes() == kept):
+            return ""
+    except OSError:
+        return ""
+    return (f"Using the saved copy: the source file has changed since import ({source.name}); import it again to use "
+            "the new data")
 
 
 def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], commands: list[Any], datasets: dict[str, Any],
@@ -570,12 +741,21 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
         deferred |= set(outputs)
         return
     read_into = load_target(command)
-    if read_into and read_into in datasets:
+    # the data this step read (projects saved before 0.1.0a25 keep only the last load of each name: that one)
+    read = session._step_loads.get(entry.get("loaded") or "", datasets.get(read_into)) if read_into else None
+    if read is not None:
         # the embedded copy stands in for the original file or connector: the data as it was read
-        session.objects[read_into] = session.loaded[read_into] = datasets[read_into]
+        session._remember_initial()
+        session.objects[read_into] = session.loaded[read_into] = read
         session.made.add(read_into)
-        session.history.append(CommandRecord(command, command.to_code(), ok=True, writes={read_into: 0}, outputs=(read_into,),
-                                             call=command if type(command).__name__ == "Call" else None))
+        # the version it wrote, so the step counts as needed when the project is saved again (not a dead end)
+        version = session._snapshot()[read_into]
+        changed = _source_changed(read)
+        if changed:
+            warnings.warn(SourceFileChanged(f"{path.name}: {read_into}: {changed}"), stacklevel=4)
+        session.history.append(CommandRecord(command, command.to_code(), ok=True, writes={read_into: version}, outputs=(read_into,),
+                                             call=command if type(command).__name__ == "Call" else None, loaded=read,
+                                             cautions=(changed,) if changed else ()))
         return
     if not run_code and isinstance(command, RunCode) and command.replayable:
         session.history.append(CommandRecord(command, command.to_code(), ok=False, error=_NOT_RUN, skipped=True))
@@ -587,6 +767,10 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
         if isinstance(where, str) and where.strip():
             check_condition(where.strip())
         session.run(command)
+        changed = _kept_file_changed(session, command)
+        if changed and session.history and session.history[-1].command is command:  # it used the copy: say so, as a load does
+            warnings.warn(SourceFileChanged(f"{path.name}: {', '.join(outputs) or type(command).__name__}: {changed}"), stacklevel=4)
+            session.history[-1] = replace(session.history[-1], cautions=(*session.history[-1].cautions, changed))
     except Exception as exc:
         from ..errors import PluginUnavailable
 

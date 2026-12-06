@@ -263,6 +263,10 @@ class Equation:
 
         with capture() as caught:
             fit = method.estimate(self, data, span=span, where=where, weights=weights, missing=missing)
+        if weights and weights in data.frame.columns:  # kept with the fit: a residual's sd in the target's units is s / sqrt(w_t)
+            from .fitted import store_weight_values
+
+            store_weight_values(fit, data.frame[weights])
         if self.categoricals or self.fixed_effects:  # their levels and effects, to predict from (estimation.forecast_paths)
             from .forecast_paths import store_levels
 
@@ -279,9 +283,17 @@ class Equation:
             stats = getattr(fit, "stats", None) or {}
             if "hac_lags" in stats:  # the HAC truncation lag used (the rule's choice when none was given)
                 resolved["hac_lags"] = int(stats["hac_lags"])
+                resolved["hac_lag_unit"] = "calendar periods"  # pairs of observations j periods apart, gaps included
+            clusters = _cluster_counts(getattr(fit, "method", None), data, getattr(fit, "resid", None))
+            if clusters:  # how many groups the clustered standard errors summed over, for the summary and reports
+                resolved["clusters"] = clusters
             object.__setattr__(fit, "provenance", replace(fit.provenance, sample_source=source, sample_definition=rule,
                                                           resolved=resolved or None))
             object.__setattr__(fit, "provenance", self._effective(fit, data, span, where, weights))
+            if getattr(fit, "weights", None):  # what the weights are (estimation.fitted.weight_record), for the summary and reports
+                from .fitted import weight_record
+
+                object.__setattr__(fit, "provenance", replace(fit.provenance, weights=weight_record(fit)))
         return fit
 
     def _effective(self, fit: Any, data: Dataset, span: Any, where: Any, weights: Any) -> Any:
@@ -296,8 +308,13 @@ class Equation:
         if used is None:
             return fit.provenance
         presample = rows.difference(used, sort=False) if rows is not None and len(used) < len(rows) else ()
-        variables = [*self.variables(), *([weights] if weights else [])]
-        return with_effective_sample(fit.provenance, data, used, span=span, where=where, variables=variables, presample=presample)
+        cov = getattr(getattr(fit, "method", None), "cov", None)
+        clusters = list(cov.levels) if type(cov).__name__ == "Cluster" else []  # a missing group label drops the row too
+        variables = [*self.variables(), *([weights] if weights else []), *clusters]
+        zero = (data.frame.index[(data.frame[weights] == 0).to_numpy()] if weights and weights in data.frame.columns
+                else ())  # rows left out for a zero weight
+        return with_effective_sample(fit.provenance, data, used, span=span, where=where, variables=variables, presample=presample,
+                                     zero_weight=zero)
 
     @api("pymetrix:equation.select_lags")
     def select_lags(self, data: Dataset, max_lags: int = 8, of: Sequence[str] | None = None, span: tuple[Any, Any] | None = None,
@@ -310,18 +327,26 @@ class Equation:
         return select_lags(self, data, max_lags, of, span, method)
 
     @api("pymetrix:equation.fit_rolling")
-    def fit_rolling(self, data: Dataset, window: int, span: tuple[Any, Any] | None = None, method: Any = None, step: int = 1) -> Any:
-        """Estimate over a moving window of ``window`` periods; returns a ``RollingFit``."""
+    def fit_rolling(self, data: Dataset, window: int, span: tuple[Any, Any] | None = None, method: Any = None, step: int = 1,
+                    where: str | None = None, weights: str | None = None) -> Any:
+        """Estimate over a moving window of ``window`` calendar periods; returns a ``RollingFit``. Each window is the
+        ``window`` periods ending at its end period; the usable rows inside it are then selected, so a window with a
+        missing period (omitted from the index or blank) holds fewer observations rather than reaching further back.
+        A window with no more usable periods than parameters is not estimated and is listed in ``failed``.
+        ``where`` and ``weights`` are as for ``fit``: every window is estimated with them and with ``method``'s
+        settings (``FitSpecification``); only the window moves."""
         from .rolling import fit_windows
 
-        return fit_windows(self, data, window, None, span, method, step)
+        return fit_windows(self, data, window, None, span, method, step, where=where, weights=weights)
 
     @api("pymetrix:equation.fit_recursive")
-    def fit_recursive(self, data: Dataset, min_obs: int | None = None, span: tuple[Any, Any] | None = None, method: Any = None, step: int = 1) -> Any:
-        """Estimate over an expanding window starting with ``min_obs`` periods; returns a ``RollingFit``."""
+    def fit_recursive(self, data: Dataset, min_obs: int | None = None, span: tuple[Any, Any] | None = None, method: Any = None,
+                      step: int = 1, where: str | None = None, weights: str | None = None) -> Any:
+        """Estimate over an expanding window starting with ``min_obs`` periods; returns a ``RollingFit``. ``where``
+        and ``weights`` are as for ``fit``, carried to every window."""
         from .rolling import fit_windows
 
-        return fit_windows(self, data, None, min_obs, span, method, step)
+        return fit_windows(self, data, None, min_obs, span, method, step, where=where, weights=weights)
 
     def coefficient_names(self) -> tuple[str, ...]:
         """Names of the coefficients a linear-form fit will produce (without C() dummies)."""
@@ -387,3 +412,21 @@ class Equation:
         errors = f", errors={self.errors!r}" if self.errors is not None else ""
         variance = f", variance={self.variance!r}" if self.variance is not None else ""
         return f"Equation({self.text!r}{params}{errors}{variance})"
+
+
+def _cluster_counts(method: Any, data: Dataset, resid: Any) -> dict[str, int] | None:
+    """The number of groups of each clustering level over the fit's rows (None when the errors are not clustered or
+    the rows are not the data's)."""
+    from .covariance import Cluster
+
+    cov = getattr(method, "cov", None)
+    if not isinstance(cov, Cluster) or resid is None or not len(resid):
+        return None
+    out: dict[str, int] = {}
+    for level in cov.levels:
+        try:
+            values = data.values_of(level).reindex(resid.index)
+        except Exception:  # noqa: BLE001 - a level that is not a series or axis of these rows: the count is not known
+            return None
+        out[str(level)] = int(values.nunique(dropna=True))
+    return out

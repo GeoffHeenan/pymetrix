@@ -32,6 +32,7 @@ from pymetrix._lazy import stats as sps
 from ._api import api
 from ._random import generator as make_rng
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 
 if TYPE_CHECKING:
@@ -98,7 +99,8 @@ class TVPVAR:
     def fit(self, data: Dataset, draws: int = 2000, burn: int = 1000, training: int = 40, kq: float = 0.01, ks: float = 0.1,
             kw: float = 0.01, thin: int = 1, seed: int = 0) -> FittedTVPVAR:
         """Gibbs sampling: ``burn`` draws discarded, then ``draws`` kept (every ``thin``-th); priors from least squares on
-        the first ``training`` periods (see the module notes)."""
+        the first ``training`` periods (see the module notes). The data's active sample (``with_sample``) is used as if the
+        data had been trimmed to it: the lags and the training periods are its first periods."""
         from .progress import report
 
         if data.kind != "time_series":
@@ -106,7 +108,7 @@ class TVPVAR:
         missing = [v for v in self.variables if v not in data.names]
         if missing:
             raise SpecificationError(f"no series {', '.join(map(repr, missing))} in the dataset")
-        frame = data.frame[list(self.variables)].dropna()
+        frame = data.frame.loc[data.sample_mask(), list(self.variables)].dropna()  # the active sample's rows: as trimming
         K, p = len(self.variables), self.lags
         Yall = frame.to_numpy(float)
         rows = np.arange(p, len(Yall))
@@ -269,7 +271,7 @@ class FittedTVPVAR:
             sims.append(_ma(A, periods) @ impact)
         sims = np.stack(sims)
         lo, med, hi = np.quantile(sims, [(1 - coverage) / 2, 0.5, (1 + coverage) / 2], axis=0)
-        return IRF(med, self.variables, self.variables, lo, hi, False, f"recursive, at {self.index[t]}", coverage)
+        return IRF(med, self.variables, self.variables, lo, hi, False, f"recursive, at {self.index[t]}", coverage, labels=labels_of(self))
 
     def irf_paths(self, periods: int = 20, draws: int = 200) -> np.ndarray:
         """The posterior median responses at every date: (dates, horizons 0 to ``periods``, responses, shocks), as
@@ -332,13 +334,16 @@ class FittedTVPVAR:
         for i, v in enumerate(self.variables):
             med = np.median(vol[:, :, i], axis=0)
             rows.append([float(med[0]), float(med.min()), float(med.max()), float(med[-1])])
+        from ._capture import with_status
+
+        notes = (f"Posterior medians of each shock's standard deviation over {self.index[0]} to {self.index[-1]}; "
+                 f"{len(self.beta)} kept Gibbs draws after {self.settings.get('burn', 0)}; priors from {self.training} "
+                 f"training periods (kq {self.settings.get('kq')}, ks {self.settings.get('ks')}, kw {self.settings.get('kw')}).",
+                 "Responses at a date: irf(period); over time: irf_over_time(response, shock), irf_surface(); "
+                 "paths: volatilities(), coefficient_paths().")
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["first", "lowest", "highest", "last"], rows, index=list(self.variables), index_name="shock s.d.",
-                     title=f"TVP-VAR with stochastic volatility: {', '.join(self.variables)}",
-                     notes=(f"Posterior medians of each shock's standard deviation over {self.index[0]} to {self.index[-1]}; "
-                            f"{len(self.beta)} kept Gibbs draws after {self.settings.get('burn', 0)}; priors from {self.training} "
-                            f"training periods (kq {self.settings.get('kq')}, ks {self.settings.get('ks')}, kw {self.settings.get('kw')}).",
-                            "Responses at a date: irf(period); over time: irf_over_time(response, shock), irf_surface(); "
-                            "paths: volatilities(), coefficient_paths()."))
+                     title=f"TVP-VAR with stochastic volatility: {', '.join(self.variables)}", notes=notes)
 
     def plot(self) -> Figure:
         from .figures import Band, Figure, Line, Panel

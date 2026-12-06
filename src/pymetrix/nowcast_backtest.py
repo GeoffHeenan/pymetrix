@@ -86,6 +86,7 @@ class _Model:
     spec: Any = None
     function: Any = None
     variable: str = ""
+    start: str | None = None  # a fitted model's requested first quarter (FitSpecification), kept on every day's refit
 
     @property
     def refits(self) -> bool:
@@ -104,7 +105,12 @@ class _Model:
         return isinstance(self.spec, MIDAS)
 
     def fit(self, low: Dataset, high: Dataset) -> Any:
-        return self.spec.fit(low, high) if self.spec is not None else None
+        if self.spec is None:
+            return None
+        if self.start is not None:  # the fit's start; the end is the last quarter of the target known on the day
+            known = low.frame[self.variable].last_valid_index() if self.variable in low.names else None
+            return self.spec.fit(low, high, span=(self.start, None if known is None else str(known)))
+        return self.spec.fit(low, high)
 
     def predict(self, fitted: Any, low: Dataset, high: Dataset, through: pd.Period, fresh: bool) -> pd.Series:
         """The target by quarter, through ``through``, from ``fitted`` (fresh: just estimated on these data)."""
@@ -143,10 +149,26 @@ def _with_selection(values: pd.Series | pd.DataFrame, fitted: Any) -> pd.Series 
     return frame
 
 
+def _requested_start(fitted: Any, spec: Any) -> str | None:
+    """The first quarter a fitted model's sample requested (its ``FitSpecification``), when its specification's
+    ``fit`` takes a span: a refit on each day's data starts there too, rather than at the first quarter the data allow."""
+    import inspect
+
+    from .estimation.specification import FitSpecification
+
+    try:
+        takes_span = "span" in inspect.signature(spec.fit).parameters
+    except (TypeError, ValueError):
+        return None
+    if not takes_span or getattr(fitted, "provenance", None) is None:
+        return None
+    return FitSpecification.from_fit(fitted).start
+
+
 def _model(model: Any, variable: str) -> _Model:
     spec = model if callable(getattr(model, "fit", None)) else getattr(model, "spec", None)
     if spec is not None and callable(getattr(spec, "fit", None)):
-        return _Model(spec=spec, variable=variable)
+        return _Model(spec=spec, variable=variable, start=None if spec is model else _requested_start(model, spec))
     if callable(model):
         return _Model(function=model, variable=variable)
     raise SpecificationError("the model is a specification with fit(low, high) (Bridge, MIDAS, DynamicFactor), a fitted model, "
@@ -155,19 +177,31 @@ def _model(model: Any, variable: str) -> _Model:
 
 @dataclass(frozen=True)
 class _ARBenchmark:
-    """An autoregression of the target with a constant, on its history as known that day, run forward."""
+    """An autoregression of the target with a constant, on its history as known that day, run forward. The lags are
+    dated: the history is put on the full calendar from its first known period to its last, so a quarter left blank
+    or absent is a gap, and only periods whose value and lags are all known enter the estimation (a gap never makes
+    two quarters on either side of it look adjacent)."""
 
     variable: str
     lags: int = 1
 
     def __call__(self, low: Dataset, high: Dataset) -> pd.Series:
-        y = low.frame[self.variable].dropna().astype(float)
-        if len(y) <= self.lags + 2:
-            raise NowcastBacktestError(f"too few known values of {self.variable} for an AR({self.lags}) benchmark")
-        v = y.to_numpy()
+        known = low.frame[self.variable].astype(float).dropna()
         p = self.lags
-        X = np.column_stack([np.ones(len(v) - p)] + [v[p - k - 1:len(v) - k - 1] for k in range(p)])
-        beta = np.linalg.lstsq(X, v[p:], rcond=None)[0]
+        if known.empty:
+            raise NowcastBacktestError(f"too few known values of {self.variable} for an AR({p}) benchmark")
+        index = pd.PeriodIndex(known.index)
+        y = known.reindex(pd.period_range(index[0], index[-1], freq=index.freq))
+        v = y.to_numpy()
+        X = np.column_stack([np.ones(len(v) - p)] + [v[p - k - 1:len(v) - k - 1] for k in range(p)]) if len(v) > p else np.empty((0, p + 1))
+        target = v[p:]
+        ok = np.isfinite(target) & np.isfinite(X).all(axis=1)
+        if ok.sum() <= p + 1:
+            raise NowcastBacktestError(f"too few pairs of known values of {self.variable} in adjacent periods for an AR({p}) benchmark")
+        beta = np.linalg.lstsq(X[ok], target[ok], rcond=None)[0]
+        if not np.isfinite(v[-p:]).all():
+            raise NowcastBacktestError(f"the AR({p}) benchmark needs {self.variable}'s last {p} periods known; "
+                                       f"{', '.join(str(q) for q, x in zip(y.index[-p:], v[-p:]) if not np.isfinite(x))} missing")
         history, out, period = list(v[-p:]), {}, y.index[-1]
         for _ in range(8):
             period = period + 1
@@ -337,23 +371,6 @@ def _run_segment(model: _Model, low: Dataset, high: Dataset, at: _Known, days: l
     return out
 
 
-def _inherited_lags(data: Dataset, lags: Mapping[str, int] | None) -> dict[str, int]:
-    """Publication lags for series made from others (``with_series``) that have none: the longest of the series their
-    formula names. Lags given in ``lags`` win."""
-    import re
-
-    out = dict(lags or {})
-    for name in data.names:
-        var = data.variables.get(name)
-        if name in out or var is None or var.release_lag is not None or not var.derived_from:
-            continue
-        found = [data.variables[w].release_lag for w in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", var.derived_from)
-                 if w in data.variables and w != name and data.variables[w].release_lag is not None]
-        if found:
-            out[name] = int(max(found))
-    return out
-
-
 def _run(model: _Model, low: Dataset, high: Dataset, known: _Known, dates: list[pd.Timestamp],
          through: Mapping[pd.Timestamp, pd.Period], reestimate: Any, workers: int, what: str) -> dict[pd.Timestamp, tuple[pd.Series, str, str]]:
     from .progress import report
@@ -365,12 +382,21 @@ def _run(model: _Model, low: Dataset, high: Dataset, known: _Known, dates: list[
     if workers > 1 and len(jobs) > 1:
         from ._processes import run_in_processes
 
-        results = run_in_processes(jobs, workers, what=what)
+        finished = [0]
+
+        def progress(k: int, part: Any) -> None:  # each segment as its process ends; Cancel stops the rest
+            finished[0] += 1
+            report(finished[0] / len(jobs), f"{what}: {finished[0]} of {len(jobs)} segments done")
+
+        results = run_in_processes(jobs, workers, progress, what=what)
     if results is None:
         results = []
         for k, (fn, args) in enumerate(jobs):
             report(k / max(len(jobs), 1), f"{what}: {args[4][0].date()} ({k + 1} of {len(jobs)})")
             results.append(fn(*args))
+    from .progress import check
+
+    check()  # Cancel pressed during the last segment: stop before the result is made
     return {day: (values, estimated, used) for part in results for day, values, estimated, used in part}
 
 
@@ -538,6 +564,8 @@ class NowcastBacktest:
         if self.benchmark_label:
             notes.append(f"Benchmark: {self.benchmark_label}; relative RMSE below 1 favours the model; Diebold-Mariano on squared "
                          "errors (HLN), negative favours the model")
+        if self.provenance is not None and self.provenance.spec.get("outturn"):
+            notes.append(f"Scored against: {self.provenance.spec['outturn']}")
         return Table.from_frame(frame, title=f"Nowcast accuracy by horizon{': ' + self.label if self.label else ''}", notes=notes)
 
     def compare(self) -> Table:
@@ -580,6 +608,8 @@ class NowcastBacktest:
                  f"{self.nowcasts['date'].nunique()} days on which the model nowcast, {len(self.nowcasts)} nowcasts"]
         if self.provenance is not None:
             notes.append(f"Parameters: {self.provenance.spec.get('reestimate', '')}")
+            if self.provenance.spec.get("outturn"):  # first release, a later one or the latest data: say which
+                notes.append(f"Scored against: {self.provenance.spec['outturn']}")
         if self.benchmark_label:
             notes.append(f"Benchmark: {self.benchmark_label}")
         if self.provenance is not None and self.provenance.spec.get("vintages"):
@@ -625,7 +655,7 @@ def _reestimate_text(model: _Model, reestimate: Any) -> str:
 
 
 def _outturns(low: Dataset, variable: str, tables: Mapping[str, Any], outturn: Any) -> tuple[pd.Series, str]:
-    """The values the nowcasts are scored against, by quarter, and how they were chosen ("" for the latest data)."""
+    """The values the nowcasts are scored against, by quarter, and how they were chosen (recorded and reported)."""
     if isinstance(outturn, str) and outturn.strip().isdigit():
         outturn = int(outturn)
     if isinstance(outturn, str) and outturn in ("latest", "first"):
@@ -635,7 +665,7 @@ def _outturns(low: Dataset, variable: str, tables: Mapping[str, Any], outturn: A
     else:
         raise SpecificationError(f"outturn is 'latest', 'first' or a release number (1 or more); not {outturn!r}")
     if k is None:
-        return low.frame[variable].astype(float), ""
+        return low.frame[variable].astype(float), f"the latest data ({variable} in the quarterly data)"
     values = _target_vintages(low, variable, tables).release(k)
     values = values[~values.index.duplicated(keep="last")]
     freq = pd.PeriodIndex(low.frame.index).freqstr
@@ -723,7 +753,7 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     for q, _, day in grid:
         through[day] = max(through.get(day, q), q)
     spec = _model(model, variable)
-    lags = {**_inherited_lags(high, None), **_inherited_lags(low, None), **dict(lags or {})} or None
+    lags = dict(lags or {}) or None  # series made from others are dated by the figures they use (release_days)
     bench, bench_label = _benchmark(benchmark, variable)
     tables = as_tables(vintages)
     unknown = [n for n in tables if n not in low.names and n not in high.names]
@@ -780,7 +810,7 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
               "reestimate": _reestimate_text(spec, reestimate), "benchmark": bench_label or "none",
               "publication lags": dict(lags) if lags else "each series' release_lag",
               **({"release calendar": _calendar_text(calendar)} if calendar is not None else {}),
-              **({"outturn": outturn_text} if outturn_text else {}),
+              "outturn": outturn_text,
               **({"weekly": f"{', '.join(weekly.names)} by {weekly.frame.index.freqstr}, made monthly on each day (month to date)"}
                  if weekly is not None else {}),
               **({"vintages": {n: [str(t.vintage_dates[0].date()), str(t.vintage_dates[-1].date()), len(t.vintage_dates)]

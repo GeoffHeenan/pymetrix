@@ -94,14 +94,14 @@ class Group:
 GROUPS: dict[str, Group] = {
     "data": Group(
         "Data & connectors",
-        modules=("pymetrix.data", "pymetrix.selection", "pymetrix.vintages", "pymetrix.release_calendar",
+        modules=("pymetrix.data", "pymetrix.selection", "pymetrix.vintages", "pymetrix.vintage_files", "pymetrix.release_calendar",
                  "pymetrix.recessions", "pymetrix.ext.connectors", "pymetrix.matrix", "pymetrix.models.eviews",
                  "pymetrix_psets", "pymetrix_eviews.bundle"),
         names=("read_tcodes", "pymetrix_r.read_dta"),
         commands=("AddToDataset", "AggregateEntities", "BalancePanel", "CheckData", "Correlations",
                   "DescriptiveStatistics", "NewSample", "Slice", "PanelStatistics", "ToWide", "PivotTable",
                   "PlotSeries", "SelectSeries", "SetSample", "ToLong", "LoadData", "LoadExample", "LoadFromConnector",
-                  "NewDataset", "ImportEViews", "DataAsOf", "ReadVintages", "AnalyseRevisions",
+                  "NewDataset", "ImportEViews", "DataAsOf", "ReadVintages", "ImportVintages", "AnalyseRevisions",
                   "ReleaseCalendarFromTable", "EnterMatrix", "DefineMatrix", "MatrixFrom"),
         examples=(Example("Load CSV, Excel, Parquet, FRED, World Bank or SDMX data", "Dataset", "topic:data-connectors"),
                   Example("Real-time vintages from ALFRED", "read_vintages", "topic:real-time-data"),
@@ -280,7 +280,8 @@ GROUPS: dict[str, Group] = {
                   Example("Vine copulas", "pymetrix_finance.vine_copula", "../features.md#finance-plugin"))),
     "report": Group(
         "Reporting, reproducibility & translation",
-        modules=("pymetrix.report", "pymetrix.figures", "pymetrix.views", "pymetrix.saved", "pymetrix.output", "pymetrix_labbook",
+        modules=("pymetrix.report", "pymetrix.figures", "pymetrix.views", "pymetrix.saved", "pymetrix.output",
+                 "pymetrix.feedback", "pymetrix.usage", "pymetrix_labbook",
                  "pymetrix_eviews", "pymetrix_r"),
         names=("pymetrix_eviews.compare_estimates", "pymetrix_eviews.export_program",
                "pymetrix_eviews.save_export_program"),

@@ -46,13 +46,14 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | Distribution functions (MATLAB/Dynare names, exact derivatives) and moving-window statistics | `normcdf`, `poissinv`, `movavg`, `cmovavg`, `cumavg`... | beta | *Distribution functions and moments* |
 | Seasonal dummies in formulas | `seasonal()`, `C(quarter)`, `C(month)` | beta | *Least squares* |
 | The reference level of a categorical term (R's `relevel`, patsy's `Treatment(reference=)`) | `C(g, base="b")` | beta | [guide](guide.md#seasonal-adjustment) |
-| Generate series for each, from name and formula templates | `Dataset.with_each`; Data → Generate series… (For each) | beta | *Generate series for each* |
+| Calculate series for each, from name and formula templates | `Dataset.with_each`; Data → Calculate series (fixed values)… (For each) | beta | *Calculate series for each* |
 | Moments: descriptive statistics, correlations, co-skewness and co-kurtosis | `describe`, `corr`, `partial_corr`, `coskewness`; Data → Statistics → Descriptive statistics… | beta | [guide](guide.md#descriptive-statistics-and-correlations) |
 | Example cross sections and panels (Mroz, Card, Grunfeld, ...) and simulated panels with known effects | `Dataset.example(...)` | stable | [guide](guide.md#example-cross-sections-and-panels) |
 | Data connectors: FRED (and ALFRED vintages), World Bank, SDMX (ECB, Eurostat, OECD, IMF, BIS, your own) | `Dataset.read("fred://...")`, `register_sdmx_provider`; File → Load from connector… | beta | *Data connectors* |
 | Series browser for FRED, the World Bank and SDMX providers | `pymetrix.connectors.search`, `browse`, `structure`; File → Browse series… | beta | [guide](guide.md#finding-series) |
 | Large Parquet data: footers scanned, columns and rows read with conditions pushed down | `pymetrix.io.scan`, `Dataset.read(path, columns=, where=, span=)` | beta | *Large Parquet data* |
 | Release calendars, ALFRED vintages and revision analysis | `ReleaseCalendar`, `read_vintages`, `revision_analysis`; Estimate → Mixed frequency → Vintages from ALFRED… | beta | *Real-time data: masks, release calendars and vintages* |
+| Your own vintage archive from CSV or Excel (long or a real-time triangle), checked row by row, with the data as of a day | `read_vintage_file`, `VintageArchive.as_of`; Data → Import vintages (real-time archive)… | beta | *Import vintages: your own real-time archive of releases* |
 | FRED-MD transformation codes | `apply_tcodes`, `read_tcodes`; Data → Transform → Apply transformation codes… | beta | *Real-time data: masks, release calendars and vintages* |
 | Matrices with names: products that check names, decompositions, matrix equations | `Matrix`, `design`, `from_dataset`; Model > Matrix | beta | [guide](guide.md#matrices-with-names) |
 

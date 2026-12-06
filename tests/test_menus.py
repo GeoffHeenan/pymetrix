@@ -5,14 +5,14 @@ import os
 import pytest
 
 from pymetrix.commands import COMMANDS
-from pymetrix.commands.menus import MENU_LAYOUT, menu_entries, menu_order
+from pymetrix.commands.menus import MENU_LAYOUT, Also, menu_entries, menu_order
 
 
 def _names(entries):
     out = []
     for entry in entries:
-        if entry is None or (isinstance(entry, str) and entry.startswith("@")):
-            continue
+        if entry is None or (isinstance(entry, str) and entry.startswith("@")) or isinstance(entry, Also):
+            continue  # an Also is a second way to a command placed in its own menu
         if isinstance(entry, tuple) and isinstance(entry[1], list):
             out += _names(entry[1])
         else:
@@ -45,7 +45,7 @@ def test_menus_group_by_task_and_tidy_their_separators():
     submenus = {e.label: [c.info.cls.__name__ for c in _flat(e.entries)] for e in data if e.kind == "submenu"}
     assert submenus == {"Sample": ["SetSample", "NewSample"], "Statistics": ["DescriptiveStatistics", "Correlations", "DateBusinessCycles", "MakeSurveillanceHeatmap"], "Transform": ["Filter", "SeasonalAdjust", "CalendarRegressors", "ConvertFrequency", "Disaggregate", "Reconcile", "IndexNumbers", "ApplyTransformCodes"],
                         "Panel": ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities"]}
-    assert sum(e.kind != "separator" for e in data) == 12  # 21 lines before
+    assert sum(e.kind != "separator" for e in data) == 13  # 21 lines before; Import vintages added after the Panel submenu
     for top in ("Data", "Estimate", "Test", "Model", "File", "Forecast"):
         entries = menu_entries(top, infos)
         assert entries[0].kind != "separator" and entries[-1].kind != "separator"

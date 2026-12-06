@@ -111,7 +111,7 @@ class Quantile:
         beta = np.asarray(res.params, float)
         u = d.y - d.X @ beta
         n, k = d.X.shape
-        stats = ls_stats(d.y, u, None, k, n - k, eq.intercept, data.kind == "time_series", False)
+        stats = ls_stats(d.y, u, None, k, n - k, eq.intercept, data.kind == "time_series", False, d.index)
         stats.pop("r2", None), stats.pop("r2_adj", None)
         stats.update({"q": self.q, "pseudo_r2": float(res.prsquared), "df_resid": float(n - k)})
         prov = with_backend(provenance(eq, self, data, d.index, d.dropped), run.record)

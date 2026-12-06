@@ -15,6 +15,12 @@ def _names(text: str) -> list[str]:
     return [s.strip() for s in text.split(",") if s.strip()]
 
 
+def _span(start: str, end: str) -> tuple[str | None, str | None] | None:
+    """An explicit estimation span from the Estimation start and end fields; None (the data's active sample) when both are empty."""
+    start, end = (start or "").strip(), (end or "").strip()
+    return (start or None, end or None) if start or end else None
+
+
 def _datasets(session: Session, *names: str) -> list[str]:
     return [f"no dataset named {n!r}" for n in names if n and n not in session.objects]
 
@@ -52,6 +58,36 @@ def _mask_errors(text: str) -> list[str]:
     return []
 
 
+def _series_mask(text: str) -> dict[str, Any]:
+    """Masked periods by series as typed, "gip: 2020-03 to 2020-12, 2021-01; pmi: 2020-04", as {series: mask}."""
+    out: dict[str, Any] = {}
+    for part in (p.strip() for p in (text or "").split(";") if p.strip()):
+        series, _, periods = (p.strip() for p in part.partition(":"))
+        mask = _mask(periods.replace(",", ";"))
+        if series and mask:
+            out[series] = mask
+    return out
+
+
+def _series_mask_errors(text: str, names: list[str]) -> list[str]:
+    from ..errors import SpecificationError
+    from ..nowcast_masks import normalise_mask
+
+    errors = []
+    for part in (p.strip() for p in (text or "").split(";") if p.strip()):
+        series, colon, periods = (p.strip() for p in part.partition(":"))
+        if not colon or not series or not periods:
+            errors.append(f"masked periods by series: write series: periods, e.g. gip: 2020-03 to 2020-12; not {part!r}")
+        elif names and series not in names:
+            errors.append(f"masked periods by series: {series} is not one of the model's series")
+        else:
+            try:
+                normalise_mask(_mask(periods.replace(",", ";")))
+            except SpecificationError as exc:
+                errors.append(f"masked periods by series: {series}: {exc}")
+    return errors
+
+
 def _block_errors(text: str, names: list[str]) -> list[str]:
     errors = []
     for part in (p.strip() for p in text.split(";")):
@@ -87,6 +123,9 @@ class FitBridge(Command):
     Masked periods (under Advanced) leave those quarters out of the estimation sample, e.g. 2020-03 to 2021-06 for
     the pandemic (a quarter is masked when any of its months is): ranges and single periods separated by semicolons.
     Their values are still used as lags.
+
+    The estimation sample is the quarterly data's active sample, the same as trimming the data to it, as for other
+    estimators; Estimation start and Estimation end replace it. The result's provenance records the periods used.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("midas",)
@@ -96,6 +135,10 @@ class FitBridge(Command):
     high: Annotated[str, Widget("object", source="Dataset", help="the dataset with the monthly indicators; they may end in different months (a ragged edge)")] = "data"
     how: Annotated[Literal["mean", "sum", "last"], Widget("choice", help="how three months make a quarter: mean for rates and indices, sum for flows, last for stocks")] = "mean"
     fill_lags: Annotated[int, Widget("number", min=1, max=12, advanced=True, help="lags of the autoregressions that forecast each indicator's missing months to complete the quarter")] = 2
+    start: Annotated[str, Widget("period", group="Sample",
+                                 help="first quarter of the estimation sample (empty = from the quarterly data's active sample)")] = ""
+    end: Annotated[str, Widget("period", group="Sample",
+                               help="last quarter of the estimation sample (empty = to the end of the quarterly data's active sample)")] = ""
     name: str = "bridge"
     mask: Annotated[str, Widget("text", advanced=True, help="periods left out of the estimation sample, e.g. 2020-03 to 2021-06; "
                                                             "ranges and periods separated by semicolons; empty = none")] = ""
@@ -114,8 +157,9 @@ class FitBridge(Command):
         from ..calls import make_call
         from ..codec import Ref
 
+        span = _span(self.start, self.end)  # written only when set: older steps replay unchanged
         return make_call("pymetrix:bridge.fit", self._spec(), output=self.name, recorded_by=self.command_id,
-                         low=Ref(self.low), high=Ref(self.high))
+                         low=Ref(self.low), high=Ref(self.high), **({"span": span} if span else {}))
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
@@ -130,7 +174,7 @@ class FitDynamicFactor(Command):
     """A dynamic factor model of monthly indicators and quarterly series, estimated by EM with the Kalman filter, so
     series that end in different months (the ragged edge) are used as they are.
 
-    Series must be stationary: growth rates or surveys (make them with Data > Generate series). The result's
+    Series must be stationary: growth rates or surveys (make them with Data > Calculate series (fixed values)). The result's
     nowcast("gy") gives the quarters after the last quarterly figure, and nowcast_density("gy") the same with its
     standard error and a 90% interval; update() puts newer data through the same model, and news() shows how each
     new figure moved the nowcast.
@@ -146,8 +190,14 @@ class FitDynamicFactor(Command):
 
     Masked periods (under Advanced) are set to missing for estimation, for every series: ranges and single periods
     separated by semicolons, e.g. 2020-03 to 2021-06 for the pandemic (a quarter is masked when any of its months is).
-    Outliers sets values more than that many interquartile ranges from each series' median to missing too (0: none);
-    the model's window lists what was masked.
+    Masked periods by series masks periods of the series named only, e.g. gip: 2020-03 to 2020-12; pmi: 2020-04
+    (each series' ranges separated by commas). Outliers sets values more than that many interquartile ranges (or,
+    with Outlier measure, scaled median absolute deviations) from each series' median to missing too (0: none); the
+    model's window lists what was masked.
+
+    Idiosyncratic dynamics: each series' own error (the part the factors do not explain) follows an AR(1), as Banbura
+    and Modugno, or is white noise. EM stops at Maximum EM iterations if it has not converged by then (the model's
+    window says whether it converged).
     """
 
     topics: ClassVar[tuple[str, ...]] = ("midas", "state-space")
@@ -167,6 +217,29 @@ class FitDynamicFactor(Command):
                                                             "ranges and periods separated by semicolons; empty = none")] = ""
     outliers: Annotated[float, Widget("number", advanced=True, min=0, help="values more than this many interquartile ranges from "
                                                                           "each series' median set to missing (e.g. 10); 0 = none")] = 0.0
+    idiosyncratic: Annotated[Literal["ar1", "white_noise"], Widget("choice", advanced=True,
+                                                                   help="each series' own error: an AR(1) (the usual) or white noise")] = "ar1"
+    max_iter: Annotated[int, Widget("number", advanced=True, min=1, max=100_000, step=100,
+                                    help="EM stops after this many iterations if it has not converged")] = 500
+    outlier_method: Annotated[Literal["iqr", "mad"], Widget("choice", advanced=True,
+                                                            help="with Outliers above 0: the distance from the median in "
+                                                                 "interquartile ranges or in scaled median absolute deviations")] = "iqr"
+    series_mask: Annotated[str, Widget("text", advanced=True, help="periods set to missing for some series only, e.g. "
+                                                                   "gip: 2020-03 to 2020-12, 2021-01; pmi: 2020-04; empty = none")] = ""
+
+    @classmethod
+    def inactive_fields(cls, values: dict[str, Any], session: Session) -> set[str]:
+        """Outlier measure applies only with Outliers above 0."""
+        return set() if values.get("outliers") else {"outlier_method"}
+
+    def _full_mask(self) -> Any:
+        """Masked periods for every series, and those by series: {"*": ranges, series: ranges} with any by series."""
+        from ..nowcast_masks import ALL
+
+        common, per = _mask(self.mask), _series_mask(self.series_mask)
+        if not per:
+            return common
+        return ({ALL: common} if common else {}) | per
 
     def _spec(self) -> Any:
         from ..nowcast import DynamicFactor
@@ -178,10 +251,16 @@ class FitDynamicFactor(Command):
         more: dict[str, Any] = {}
         if self.full_sample:
             more["full_sample"] = True
-        if _mask(self.mask):
-            more["mask"] = _mask(self.mask)
+        if self._full_mask():
+            more["mask"] = self._full_mask()
         if self.outliers:
             more["outliers"] = float(self.outliers)
+            if self.outlier_method != "iqr":
+                more["outlier_method"] = self.outlier_method
+        if self.idiosyncratic != "ar1":
+            more["idiosyncratic_ar1"] = False
+        if self.max_iter != 500:
+            more["max_iter"] = int(self.max_iter)
         return DynamicFactor(tuple(_names(self.monthly)), tuple(_names(self.quarterly)), factors, self.factor_order, **more)
 
     def validate(self, session: Session) -> list[str]:
@@ -189,9 +268,11 @@ class FitDynamicFactor(Command):
         if _names(self.quarterly) and not self.low:
             errors.append("choose the quarterly data for the quarterly series")
         errors += [] if _names(self.monthly) else ["give the monthly series"]
-        errors += _mask_errors(self.mask)
+        errors += _mask_errors(self.mask) + _series_mask_errors(self.series_mask, [*_names(self.monthly), *_names(self.quarterly)])
         if self.outliers < 0:
             errors.append("outliers is 0 (none) or a number of interquartile ranges, e.g. 10")
+        if self.max_iter < 1:
+            errors.append("Maximum EM iterations is 1 or more")
         return errors + _block_errors(self.blocks, [*_names(self.monthly), *_names(self.quarterly)])
 
     def to_call(self) -> Any:
@@ -264,6 +345,19 @@ def _day_errors(text: str, required: bool) -> list[str]:
 
 _RELEASE_LAGS_HELP = ("publication lags in days after the period ends, for series whose metadata has none or to try "
                       "others: ip=45, pmi=1; empty = each series' own (Variable.release_lag)")
+_CALENDAR_HELP = ("the actual release day of each figure (Release calendar from a table…); empty = estimated from each series' "
+                  "fixed publication lag, as are figures the calendar does not list")
+
+
+def _calendar_errors(session: Session, name: str) -> list[str]:
+    from ..release_calendar import ReleaseCalendar
+
+    name = name.strip()
+    if not name:
+        return []
+    if name not in session.objects:
+        return [f"no object named {name!r}"]
+    return [] if isinstance(session.objects[name], ReleaseCalendar) else [f"{name} is not a release calendar"]
 
 
 @command(menu="Estimate/Ragged edge...")
@@ -273,8 +367,12 @@ class RaggedEdge(Command):
 
     Indicators are published with different delays (a survey days after the month, industrial production six weeks
     later), so on any day they end in different months: the ragged edge. With a day, the table also says how many
-    periods each series is behind the most recent one, as it stood that day. Publication lags come from each
-    series' metadata (Variable.release_lag); give others to check what difference they make.
+    periods each series is behind the most recent one, as it stood that day.
+
+    The day each value came out is the release calendar's (chosen here, or the one the data were masked with on
+    Data as known on a day…) where it lists the figure. Otherwise it is an estimate, the period's end plus the
+    series' publication lag (Variable.release_lag, or as given under Advanced), and the table says so in its
+    "release date from" column.
     """
 
     topics: ClassVar[tuple[str, ...]] = _EDGE_TOPICS
@@ -283,17 +381,21 @@ class RaggedEdge(Command):
     when: Annotated[str, Widget("text", label="On the day", help="a date, e.g. 2025-02-15: the edge as it stood then; empty = the data as they are")] = ""
     name: str = "edge"
     release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
+    calendar: Annotated[str, Widget("object", source="ReleaseCalendar", label="Release calendar", empty="fixed publication lags",
+                                    help=_CALENDAR_HELP)] = ""
 
     def validate(self, session: Session) -> list[str]:
         data, errors = _time_series(session, self.data)
-        return errors or _day_errors(self.when, False) + _release_lag_errors(self.release_lags, list(data.names))
+        return errors or (_day_errors(self.when, False) + _calendar_errors(session, self.calendar)
+                          + _release_lag_errors(self.release_lags, list(data.names)))
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
+        extra = {"calendar": Ref(self.calendar.strip())} if self.calendar.strip() else {}  # written only when set: older steps replay unchanged
         return make_call("pymetrix:dataset.ragged_edge", Ref(self.data), output=self.name, recorded_by=self.command_id,
-                         when=self.when.strip() or None, lags=_release_lags(self.release_lags))
+                         when=self.when.strip() or None, lags=_release_lags(self.release_lags), **extra)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
@@ -308,10 +410,17 @@ class DataAsOf(Command):
     """The data as they were known on a day: every value published later removed, so a nowcast can be made (or
     checked) with only what was known then.
 
-    A value counts as published on the last day of its period plus the series' publication lag (from its metadata,
-    or given under Advanced). Run a nowcast on data as of a sequence of days to see how it would have moved as the
-    figures came out, a pseudo-real-time evaluation. Values are only removed, not revised: earlier vintages of
-    revised data come from the provider (File → Load from connector…, Vintage).
+    This is "Mask unpublished observations": the data as they are now, with each value not yet released on the
+    day masked. Values are only removed, not revised, so later revisions of the figures that were out stay in. For
+    the values as they were published then, "Use historical vintage": load the vintage from the provider (File →
+    Load from connector…, Vintage) or give the vintages to the backtest.
+
+    A value counts as released on the day the Release calendar gives (Release calendar from a table…); without
+    one, or for a figure it does not list, on the last day of its period plus the series' publication lag (from
+    its metadata, or given under Advanced), an estimate. The result records the day, the release dates used and
+    that it is masked rather than a vintage: its Overview, the results made from it and their reports say so. Run
+    a nowcast on data as of a sequence of days to see how it would have moved as the figures came out, a
+    pseudo-real-time evaluation.
 
     Apply the as-of date to the raw data before adjusting. Series kept up to date (a seasonal adjustment or filter
     with Keep updated, a derived series) are recomputed here from the values known on the day, so later data cannot
@@ -321,21 +430,27 @@ class DataAsOf(Command):
 
     topics: ClassVar[tuple[str, ...]] = _EDGE_TOPICS
 
-    when: Annotated[str, Widget("text", label="On the day", help="a date, e.g. 2025-02-15")]
+    when: Annotated[str, Widget("text", label="On the day", help="a date, e.g. 2025-02-15. Mask unpublished observations: values "
+                                "released after it are removed, later revisions of the rest are kept. Use historical vintage "
+                                "(File → Load from connector…, Vintage) for the values as published then")]
     data: Annotated[str, Widget("object", source="Dataset", help="the data with publication lags (Variable.release_lag)")] = "data"
     name: str = "known"
     release_lags: Annotated[str, Widget("text", advanced=True, help=_RELEASE_LAGS_HELP)] = ""
+    calendar: Annotated[str, Widget("object", source="ReleaseCalendar", label="Release calendar", empty="fixed publication lags",
+                                    help=_CALENDAR_HELP)] = ""
 
     def validate(self, session: Session) -> list[str]:
         data, errors = _time_series(session, self.data)
-        return errors or _day_errors(self.when, True) + _release_lag_errors(self.release_lags, list(data.names))
+        return errors or (_day_errors(self.when, True) + _calendar_errors(session, self.calendar)
+                          + _release_lag_errors(self.release_lags, list(data.names)))
 
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
 
+        extra = {"calendar": Ref(self.calendar.strip())} if self.calendar.strip() else {}  # written only when set: older steps replay unchanged
         return make_call("pymetrix:dataset.as_of", Ref(self.data), output=self.name, recorded_by=self.command_id,
-                         when=self.when.strip(), lags=_release_lags(self.release_lags))
+                         when=self.when.strip(), lags=_release_lags(self.release_lags), **extra)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)

@@ -1,5 +1,5 @@
 """An empty dated dataset (Dataset.empty, File → New dataset; EViews' wfcreate) and assignment within a sample
-(with_series(within=...), Generate series → Within; EViews' smpl then y = ...), and a series of missing values
+(with_series(within=...), Calculate series → Within; EViews' smpl then y = ...), and a series of missing values
 (with_series(y=None); EViews' series y).
 
 Checks are against values written out by hand or computed with numpy (a closed form for the recursive assignment,
@@ -185,7 +185,7 @@ def test_recorded_code_replays(quarterly, tmp_path):
     assert len(opened["w"]) == 164
 
 
-# -- Generate series → Within ---------------------------------------------------------------------------------------
+# -- Calculate series → Within ---------------------------------------------------------------------------------------
 
 
 def test_generate_series_within_is_the_call(quarterly, tmp_path):

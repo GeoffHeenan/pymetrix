@@ -31,6 +31,7 @@ from pymetrix._lazy import stats as sps
 from ._api import api
 from ._random import generator as make_rng
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 from .tvpvar import KSC_MEANS, KSC_VARIANCES, KSC_WEIGHTS, ffbs
 
@@ -225,7 +226,8 @@ class FittedBVARSV:
             out.append(_ma(lagm, periods) @ impact)
         out = np.array(out)
         lo, med, hi = np.quantile(out, [(1 - coverage) / 2, 0.5, (1 + coverage) / 2], axis=0)
-        return IRF(med, self.variables, self.variables, lo, hi, False, f"recursive (BVAR-SV, volatilities of {self.index[t]})", coverage)
+        return IRF(med, self.variables, self.variables, lo, hi, False, f"recursive (BVAR-SV, volatilities of {self.index[t]})", coverage,
+                   labels=labels_of(self))
 
     def _period(self, period: Any) -> int:
         if period is None:
@@ -257,7 +259,7 @@ class FittedBVARSV:
                            for d in range(len(self.B))])
         lo, hi = np.quantile(shares, [(1 - coverage) / 2, (1 + coverage) / 2], axis=0)
         return FEVD(shares.mean(axis=0), self.variables, self.variables, f"recursive (BVAR-SV, volatilities of {self.index[t]}), posterior mean",
-                    lo, hi, coverage, f"{len(shares)} posterior draws")
+                    lo, hi, coverage, f"{len(shares)} posterior draws", labels=labels_of(self))
 
     @api()
     def historical_decomposition(self, coverage: float = 0.68, draws: int | None = None) -> Any:
@@ -297,6 +299,9 @@ class FittedBVARSV:
         notes = (f"{len(self.B)} posterior draws, {len(self.index)} periods ({self.index[0]} to {self.index[-1]}).",
                  "Shock standard deviations (posterior mean), first and last period: "
                  + ", ".join(f"{v} {vol[0, i]:.4g} -> {vol[-1, i]:.4g}" for i, v in enumerate(self.variables)))
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["", "posterior mean", "posterior sd"], rows, title=f"BVAR with stochastic volatility: {', '.join(self.variables)}", notes=notes)
 
     def plot(self) -> Figure:

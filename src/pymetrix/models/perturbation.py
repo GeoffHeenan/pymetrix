@@ -143,7 +143,7 @@ class SecondOrderSolution:
                                                         **({} if shock_sd else {"shock scale": "one-standard-deviation shocks (the solution's sizes)"}),
                                                         "start": "the stochastic steady state"})
         return IRF(out, list(self.endogenous), list(self.shocks), identification="model, second order (from the stochastic steady state)",
-                   provenance=prov)
+                   provenance=prov, labels=dict(getattr(self.first, "labels", {}) or {}))
 
     def rules(self) -> Table:
         """The decision rules, Dynare style: the constant (half ghs2), then each term, for the model's variables."""

@@ -30,6 +30,9 @@ class FitMIDAS(Command):
     Masked periods (under Advanced) leave those quarters out of the estimation sample, e.g. 2020-03 to 2021-06 for
     the pandemic (a quarter is masked when any of its months is): ranges and single periods separated by semicolons.
     Their values are still used as lags.
+
+    The estimation sample is the low-frequency data's active sample, the same as trimming the data to it, as for other
+    estimators; Estimation start and Estimation end replace it. The result's provenance records the periods used.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("midas", "temporal-disaggregation")
@@ -41,6 +44,10 @@ class FitMIDAS(Command):
     weights: Annotated[Literal["exp_almon", "beta", "unrestricted"], Widget("choice", help="lag weights: exp_almon or beta (two parameters each, smooth) or unrestricted (one per lag)")] = "exp_almon"
     ar: Annotated[int, Widget("number", min=0, max=8, help="lags of the low-frequency dependent variable, for persistence; 0 = none")] = 0
     high_lag: Annotated[int, Widget("number", min=0, max=24, advanced=True, help="high-frequency periods missing at the end (nowcasting)")] = 0
+    start: Annotated[str, Widget("period", group="Sample",
+                                 help="first period of the estimation sample (empty = from the low-frequency data's active sample)")] = ""
+    end: Annotated[str, Widget("period", group="Sample",
+                               help="last period of the estimation sample (empty = to the end of the low-frequency data's active sample)")] = ""
     name: str = "midas"
     mask: Annotated[str, Widget("text", advanced=True, help="periods left out of the estimation sample, e.g. 2020-03 to 2021-06; "
                                                             "ranges and periods separated by semicolons; empty = none")] = ""
@@ -62,9 +69,11 @@ class FitMIDAS(Command):
     def to_call(self) -> Any:
         from ..calls import make_call
         from ..codec import Ref
+        from .nowcast import _span
 
+        span = _span(self.start, self.end)  # written only when set: older steps replay unchanged
         return make_call("pymetrix:midas.fit", self._spec(), output=self.name, recorded_by=self.command_id,
-                         low=Ref(self.low), high=Ref(self.high))
+                         low=Ref(self.low), high=Ref(self.high), **({"span": span} if span else {}))
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)

@@ -141,6 +141,9 @@ class SpatialModel:
         aic = -2 * self.loglike + 2 * (k + 2)
         notes = (f"Method: {label} by maximum likelihood", f"Observations: {self.nobs}", f"Error variance (sigma^2): {self.sigma2:.6g}",
                  f"Log likelihood: {self.loglike:.4f}", f"Akaike info criterion: {aic:.4f}")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "z", "p-value"], rows, index=list(self.names), index_name="parameter",
                      title=f"{label}: {self.y_name}", notes=notes)
 

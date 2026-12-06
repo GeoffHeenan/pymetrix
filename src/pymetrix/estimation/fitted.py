@@ -11,6 +11,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from .._lineage import records_forecast
 from .._api import api, complement, renamed_arguments, renamed_call
 from ..errors import SpecificationError
 from ..expr import Coef, Expr, diff, evaluate
@@ -124,12 +125,17 @@ class FittedEquation(BackendResult):
         method = type(self.method).__name__
         family = type(self.equation.family).__name__
         notes = [f"Method: {method}" + ("" if family == "Gaussian" else f" ({family})")
-                 + _covariance_note(self.method, self.stats.get("nobs"), self.stats.get("hac_lags"))]
-        if self.provenance is not None and self.provenance.warnings:
-            notes.append("Warnings: " + "; ".join(self.provenance.warnings))
+                 + _covariance_note(self.method, self.stats.get("nobs"), self.stats.get("hac_lags"),
+                                    ((getattr(self.provenance, "resolved", None) or {}).get("clusters")))]
+        from .._capture import status_notes
+
+        caution, warned = status_notes(self.provenance)  # did not converge (first, as the window says it); warnings
+        notes = [*caution, *notes, *warned]
         if self.provenance is not None:
             sample = f"{self.provenance.sample[0]} to {self.provenance.sample[1]}, " if self.provenance.sample else ""
             notes.append(f"Sample: {sample}{self.provenance.nobs} observations ({self.provenance.dropped} dropped)")
+        weighting = weight_notes(self)
+        notes += weighting[:1]  # "Weights: w (relative inverse variance)"; a caution on sampling weights goes with the statistics
         if "instruments" in self.extra:
             notes.append("Instruments: " + ", ".join(self.extra["instruments"].columns))
         elif "instrument_names" in self.extra:
@@ -138,10 +144,15 @@ class FittedEquation(BackendResult):
         notes += list(self.extra.get("notes", []))  # method-specific results, e.g. GMM specification tests
         backend = (self.provenance.method.get("backend") if self.provenance else None)
         if backend:
-            notes[0] += f" [{backend}]"
+            notes[len(caution)] += f" [{backend}]"  # the method note
         shown = ("r2", "r2_within", "r2_between", "r2_overall", "r2_adj", "pseudo_r2", "se_regression", "kappa", "theta_mean",
                  "hansen_j", "hansen_j_pvalue", "loglike", "ll_null", "lr", "aic", "bic", "hq", "durbin_watson")
-        notes += [f"{STAT_LABELS.get(k, k)}: {self.stats[k]:.4f}" for k in shown if k in self.stats]
+        from .ml import NOT_WITH_SAMPLING_WEIGHTS
+
+        invalid = NOT_WITH_SAMPLING_WEIGHTS if len(weighting) > 1 else ()  # NaN with sampling weights: said in the caution
+        notes += [f"{STAT_LABELS.get(k, k)}: {self.stats[k]:.4f}" for k in shown if k in self.stats
+                  and not (k in invalid and self.stats[k] != self.stats[k])]
+        notes += weighting[1:]
         stat = "t" if df else "z"
         from ..notation import get_notation, labelled
 
@@ -262,6 +273,7 @@ class FittedEquation(BackendResult):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(
         self,
         data: Dataset,
@@ -288,8 +300,14 @@ class FittedEquation(BackendResult):
         drawn ``"normal"`` or ``"bootstrap"`` (the residuals resampled: ``pymetrix.bootstrap``'s residual kind, for the
         shocks only), and with ``coefficients`` the coefficients drawn from their normal approximation once a path (not
         re-estimated: ``bootstrap(...)`` bootstraps the coefficients); the interval is then the draws' quantiles, the same each time for a ``seed`` (0 unless
-        given; ``None`` for fresh draws).
+        given; ``None`` for fresh draws). The forecast is then still the deterministic path, every future shock zero:
+        with a transformed left-hand side such as ``log(y)`` that is about the median of the level, not its mean,
+        which the ``mean`` column gives (the draws' mean); ``meta.extra`` records which.
         ``uncertainty`` chooses: ``"auto"`` (analytic where it can be), ``"analytic"`` or ``"simulation"``.
+
+        With ARMA errors or GARCH variance the intervals are analytic and reflect the shocks only (the forecast's
+        ``meta.extra["uncertainty"]`` says so): ``coefficients`` does not apply, and ``uncertainty="simulation"``,
+        ``draws``, ``seed`` and ``errors="bootstrap"`` are refused rather than ignored.
 
         ``C()`` and ``fe()`` terms use the levels the fit saw: an unseen ``C()`` level is an error, an unseen fixed
         effect's level gives a missing forecast (``unseen="nan"``) or an error (``unseen="raise"``); the fixed
@@ -300,8 +318,9 @@ class FittedEquation(BackendResult):
         from .families import Gaussian
 
         if self.equation.has_error_model:
-            from .timeseries import forecast
+            from .timeseries import forecast, refuse_simulation_options
 
+            refuse_simulation_options(uncertainty=uncertainty, draws=draws, seed=seed, errors=errors)
             return forecast(self, data, span, dynamic, alpha)
         if not isinstance(self.equation.family, Gaussian):
             raise SpecificationError("use predict() for Logit, Probit and Poisson equations")
@@ -313,9 +332,13 @@ class FittedEquation(BackendResult):
         if dynamic:
             from .forecast_paths import dynamic_forecast
 
-            frame = dynamic_forecast(self, data, span, alpha, z, uncertainty, draws, seed, errors, coefficients, unseen)
+            frame, about = dynamic_forecast(self, data, span, alpha, z, uncertainty, draws, seed, errors, coefficients, unseen)
             frame["actual"] = data[self.equation.require_dependent()].reindex(frame.index)
-            return Dataset(frame, data.axes)
+            from .._lineage import intervals
+            from ..metadata import DatasetMeta
+
+            return Dataset(frame, data.axes, meta=DatasetMeta(description=about.get("point_note", ""),
+                                                              extra={**intervals(alpha, about.pop("uncertainty")), **about}))
         rhs = self._rhs()
         values = self.params.as_dict()
         point = self._point(data, values, mask, unseen)[mask]
@@ -328,10 +351,17 @@ class FittedEquation(BackendResult):
         ])
         cov = self.params.cov if self.params.cov is not None and coefficients else np.zeros((len(self.params), len(self.params)))
         s2 = self.stats.get("se_regression", 0.0) ** 2
-        se = pd.Series(np.sqrt(s2 + np.einsum("ij,jk,ik->i", G, cov, G)), index=point.index)
+        w = forecast_weights(self, data, mask)
+        shock = s2 if w is None else s2 / w  # weighted: Var(u_t) = s^2 / w_t, in the target's units
+        se = pd.Series(np.sqrt(shock + np.einsum("ij,jk,ik->i", G, cov, G)), index=point.index)
         frame = pd.DataFrame({"forecast": point, "se": se, "lower": point - z * se, "upper": point + z * se})
         frame["actual"] = self._over(data, evaluate(self.equation.lhs, data.lagged)).reindex(frame.index)
-        return Dataset(frame, data.axes)
+        from .._lineage import SHOCKS_AND_PARAMETERS, SHOCKS_ONLY, intervals
+        from ..metadata import DatasetMeta
+
+        uses_cov = coefficients and self.params.cov is not None
+        about = {**intervals(alpha, SHOCKS_AND_PARAMETERS if uses_cov else SHOCKS_ONLY), "point": "mean", "intervals": "analytic"}
+        return Dataset(frame, data.axes, meta=DatasetMeta(extra=about))
 
     @api()
     def bootstrap(self, kind: Any = "pairs", draws: int = 999, seed: int | None = 0, alpha: float = 0.05) -> Any:
@@ -381,13 +411,14 @@ class FittedEquation(BackendResult):
     @api()
     def correlogram(self, lags: int = 20, squared: bool = False) -> Table:
         """Correlogram of the residuals (standardised after ARMA or GARCH), or of their squares."""
-        from ..stats.timeseries import correlogram_table
+        from ..stats.timeseries import correlogram_table, unbroken_values
 
         if self.resid is None or isinstance(self.resid.index, pd.MultiIndex):
             raise SpecificationError("a residual correlogram needs residuals from a single time series")
         std = self.extra.get("std_resid")
-        x = (std if std is not None else self.resid).to_numpy(float)
         what = ("standardised " if std is not None else "") + ("squared residuals" if squared else "residuals")
+        resid = std if std is not None else self.resid
+        x = unbroken_values(resid, f"The {what}") if isinstance(resid, pd.Series) else np.asarray(resid, float)
         model_df = 0 if squared else int(self.extra.get("model_df", 0))
         return correlogram_table(x**2 if squared else x, lags, f"Correlogram of {what}: {self.equation.text}", model_df)
 
@@ -395,6 +426,57 @@ class FittedEquation(BackendResult):
         from ..stats import diagnostics
 
         return diagnostics(self)
+
+
+WEIGHT_KINDS = {  # what a fit's observation weights mean, in its summary and reports
+    "relative inverse variance": "relative inverse variance",  # least squares, IV, the linearmodels estimators
+    "sampling": "sampling weights",  # likelihood models, ML(weight_kind="sampling"): Stata's pweight
+    "frequency": "frequency weights",  # likelihood models, ML(weight_kind="frequency"): Stata's fweight
+    "likelihood": "likelihood weights",  # other likelihood estimators: each row's log likelihood multiplied by its weight
+}
+
+
+def weight_record(fit: Any) -> dict[str, Any] | None:
+    """What a weighted fit's weights are (None unweighted), the one source its summary, reports and provenance use:
+    ``{"name": "w", "kind": ..., "rows": 160, "total": 528.0}``. ``kind`` is "relative inverse variance" for a
+    Gaussian equation (least squares, IV and the linearmodels estimators: Var(u_t) = s^2 / w_t, so only the weights'
+    ratios matter), "sampling" or "frequency" for a likelihood model estimated by ``ML`` (its ``weight_kind``), and
+    "likelihood" for another likelihood estimator. ``rows`` are the rows estimated on, ``total`` the sum of their
+    weights: with frequency weights, the number of observations the rows stand for."""
+    name = getattr(fit, "weights", None)
+    if not name:
+        return None
+    from .families import Gaussian
+    from .ml import weight_kind_of
+
+    family = getattr(getattr(fit, "equation", None), "family", None)
+    kind = weight_kind_of(fit) or ("relative inverse variance" if family is None or isinstance(family, Gaussian) else "likelihood")
+    stats = getattr(fit, "stats", None) or {}
+    rows = stats.get("nobs")
+    w = weight_values(fit)
+    total = float(w.sum()) if w is not None and w.notna().any() else stats.get("nobs_effective")
+    return {"name": str(name), "kind": kind, "rows": None if rows is None else int(rows),
+            "total": None if total is None else float(total)}
+
+
+def weight_notes(fit: Any) -> list[str]:
+    """The summary's lines on a weighted fit's weights (none unweighted): "Weights: w (relative inverse variance)", and
+    with sampling weights why the likelihood's criteria and LR test are not reported."""
+    prov = getattr(fit, "provenance", None)
+    record = getattr(prov, "weights", None) or weight_record(fit)
+    if not record:
+        return []
+    name, kind = record["name"], record.get("kind", "relative inverse variance")
+    if kind == "frequency" and record.get("rows") is not None and record.get("total") is not None:
+        out = [f"Weights: {name} (frequency weights: {record['rows']} rows stand for {record['total']:g} observations)"]
+    else:
+        out = [f"Weights: {name} ({WEIGHT_KINDS.get(kind, kind)})"]
+    if kind == "sampling":
+        cov = getattr(getattr(fit, "method", None), "cov", "classic")
+        out.append("With sampling weights the log likelihood is a pseudo-likelihood: AIC, BIC, Hannan-Quinn and the LR test "
+                   "are not reported (they are not valid)" + ("; the classic standard errors treat the weights as "
+                   "frequencies, white or clustered ones allow for sampling weights." if cov == "classic" else "."))
+    return out
 
 
 STAT_LABELS = {
@@ -410,13 +492,77 @@ STAT_LABELS = {
 }
 
 
-def _covariance_note(method: Any, nobs: Any, used: Any = None) -> str:
-    """How the standard errors were computed, when not the conventional ones: '; HAC standard errors (...)'."""
+def _on_rows(values: pd.Series, index: pd.Index) -> pd.Series | None:
+    """``values`` over ``index``, or None when the residuals are not on the data's rows (a between fit's are one per
+    entity: no row weight belongs to them, and older pandas cannot reindex across the levels)."""
+    if values.index.nlevels != index.nlevels:
+        return None
+    return values.reindex(index)
+
+
+def store_weight_values(fit: Any, values: Any) -> None:
+    """Keep a weighted fit's weights over its residuals' rows (``extra["weight_values"]``), so that what is in the
+    target's units can be computed from the fit alone: the residual sd of a row is s / sqrt(w_t)."""
+    if (not getattr(fit, "weights", None) or getattr(fit, "resid", None) is None or values is None
+            or not isinstance(getattr(fit, "extra", None), dict)):
+        return
+    w = _on_rows(values, fit.resid.index) if isinstance(values, pd.Series) else pd.Series(np.asarray(values, float), index=fit.resid.index)
+    if w is None:
+        return
+    fit.extra["weight_values"] = w.astype(float).rename(fit.weights)
+
+
+def weight_values(fit: Any, data: Dataset | None = None) -> pd.Series | None:
+    """A weighted fit's weights over its residuals' rows (None unweighted): those kept at estimation, else read from
+    ``data``. A row with a missing or non-positive weight is NaN (its residual sd is not defined)."""
+    name = getattr(fit, "weights", None)
+    if not name or getattr(fit, "resid", None) is None:
+        return None
+    w = (getattr(fit, "extra", None) or {}).get("weight_values")
+    if w is None and data is not None and name in data.frame.columns:
+        w = _on_rows(data.frame[name], fit.resid.index)
+    if w is None:
+        return None
+    w = pd.Series(np.asarray(w, dtype=float), index=fit.resid.index, name=name)
+    return w.where(np.isfinite(w) & (w > 0))
+
+
+def forecast_weights(fit: Any, data: Dataset, rows: Any) -> np.ndarray | None:
+    """A weighted fit's weights over the forecast ``rows`` (a boolean mask of ``data``'s rows), or None unweighted.
+
+    Least-squares weights are relative inverse variances (Var(u_t) = s^2 / w_t, s^2 the weighted equation's residual
+    variance), so a forecast period's shock variance needs that period's own weight: without it the forecast's
+    uncertainty is not defined, and it is refused rather than given in arbitrary units."""
+    name = getattr(fit, "weights", None)
+    if not name:
+        return None
+    if name not in data.frame.columns:
+        raise SpecificationError(f"the fit is weighted by {name!r}, which is not in the data: its forecast standard errors "
+                                 f"need {name} for the forecast periods (the shock variance there is s^2 / {name})")
+    w = data.frame[name].to_numpy(float)[np.asarray(rows, dtype=bool)]
+    bad = ~np.isfinite(w) | (w <= 0)
+    if bad.any():
+        periods = data.frame.index[np.asarray(rows, dtype=bool)][bad]
+        shown = ", ".join(map(str, periods[:5])) + (", ..." if len(periods) > 5 else "")
+        raise SpecificationError(f"the fit is weighted by {name!r}: its forecast standard errors need a positive {name} in "
+                                 f"every forecast period (the shock variance there is s^2 / {name}); it is missing or not "
+                                 f"positive in {shown}")
+    return w
+
+
+def _covariance_note(method: Any, nobs: Any, used: Any = None, clusters: Mapping[str, int] | None = None) -> str:
+    """How the standard errors were computed, when not the conventional ones: '; HAC standard errors (...)', or
+    '; standard errors clustered by firm (52 clusters)' with the number of groups when known."""
     from .covariance import Cluster, default_hac_lags
 
     cov = getattr(method, "cov", "classic")
     if isinstance(cov, Cluster):
-        return f"; standard errors clustered by {' and '.join(map(str, cov.levels))}"
+        known = [lv for lv in map(str, cov.levels) if clusters and lv in clusters]
+        if len(known) == 1 and len(cov.levels) == 1:
+            count = f" ({clusters[known[0]]} clusters)"  # type: ignore[index]
+        else:
+            count = f" ({' and '.join(f'{clusters[lv]} {lv}' for lv in known)} clusters)" if known else ""  # type: ignore[index]
+        return f"; standard errors clustered by {' and '.join(map(str, cov.levels))}{count}"
     if cov == "white":  # least squares: HC1; maximum likelihood: the sandwich, with no small-sample factor
         return "; quasi-ML (sandwich) standard errors" if getattr(method, "kind", "") == "ml" else "; White (HC1) standard errors"
     if cov in ("hc0", "hc2", "hc3", "hc4", "hc5"):
@@ -426,7 +572,7 @@ def _covariance_note(method: Any, nobs: Any, used: Any = None) -> str:
         if lags is None and nobs:
             lags = default_hac_lags(int(nobs))
         plain = "" if getattr(method, "hac_correction", True) else ", without the n / (n - k) correction"
-        return (f"; HAC standard errors (Newey-West, Bartlett kernel, {lags} lags{plain})" if lags is not None
+        return (f"; HAC standard errors (Newey-West, Bartlett kernel, {lags} lags in calendar periods{plain})" if lags is not None
                 else f"; HAC standard errors (Newey-West{plain})")
     if cov in ("robust", "sandwich"):
         return "; robust (sandwich) standard errors"

@@ -38,6 +38,7 @@ import pandas as pd
 
 from ._api import api, renamed_arguments
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 from ._random import generator as make_rng
 
@@ -199,7 +200,7 @@ class HeteroskedasticitySVAR:
         values = _ma(self.coefs, periods) @ self.impact
         if cumulative:
             values = np.cumsum(values, axis=0)
-        return IRF(values, self.variables, self.shocks, None, None, cumulative, "heteroskedasticity (Rigobon)")
+        return IRF(values, self.variables, self.shocks, None, None, cumulative, "heteroskedasticity (Rigobon)", labels=labels_of(self))
 
     @api()
     def fevd(self, periods: int = 20) -> Any:
@@ -209,7 +210,7 @@ class HeteroskedasticitySVAR:
         theta = _ma(self.coefs, periods - 1) @ self.impact
         contributions = np.cumsum(theta**2, axis=0)
         return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.variables, self.shocks,
-                    "heteroskedasticity (Rigobon), first variance regime")
+                    "heteroskedasticity (Rigobon), first variance regime", labels=labels_of(self))
 
     def summary(self) -> Table:
         rows = [[v, *map(float, self.impact[i])] for i, v in enumerate(self.variables)]
@@ -218,6 +219,9 @@ class HeteroskedasticitySVAR:
         notes = (f"Regimes split at {', '.join(self.breaks)} ({', '.join(map(str, self.regime_nobs))} observations); the impact "
                  "matrix gives one-standard-deviation shocks of the first regime.",
                  f"Identified if the variance ratios differ: the closest two differ by {gap:.4f}.")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["", *self.shocks], rows, title="SVAR identified through heteroskedasticity", notes=notes)
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:

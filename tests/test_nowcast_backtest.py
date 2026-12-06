@@ -24,12 +24,15 @@ LAGS = {"gy": 30, "gr": 15, "gip": 45, "gemp": 5}
 
 
 def test_growth_rates_are_published_with_their_levels(growth):
-    from pymetrix.nowcast_backtest import _inherited_lags
+    from pymetrix.nowcast import _published
+    from pymetrix.release_calendar import release_days
 
     quarterly, monthly = growth
-    assert _inherited_lags(monthly, None) == {k: v for k, v in LAGS.items() if k != "gy"}
-    assert _inherited_lags(quarterly, None)["gy"] == 30
-    # so a backtest with the lags given is the same as one that inherits them
+    for data, names in ((monthly, ("gr", "gip", "gemp")), (quarterly, ("gy",))):
+        days = release_days(data)
+        for name in names:  # dated by the levels they are made from (this period's and the last), not given a lag
+            assert days[name][0].equals(_published(data.frame.index, LAGS[name]).as_unit("ns"))
+    # so a backtest with the lags given is the same as one that dates them by their levels
     a = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), days=(-30, 20), step=25)
     b = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2024Q4", "2024Q4"), days=(-30, 20), step=25, lags=LAGS)
     pd.testing.assert_frame_equal(a.nowcasts, b.nowcasts)

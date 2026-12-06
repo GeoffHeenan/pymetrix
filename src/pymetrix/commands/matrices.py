@@ -131,7 +131,7 @@ class MatrixFrom(Command):
     lag: Annotated[int, Widget("number", min=1, max=48, help="which lag's coefficients: 1 for the first",
                                show_if=("source", ("lag matrix",)))] = 1
     data: Annotated[str, Widget("object", source="Dataset", show_if=("source", ("series", "design")))] = "data"
-    series: Annotated[str, Widget("series", depends_on="data", multiple=True, help="the columns, in this order; none: every series",
+    series: Annotated[str, Widget("series", depends_on="data", multiple=True, ordered=True, help="the columns, in this order; none: every series",
                                   show_if=("source", ("series",)))] = ""
     formula: Annotated[str, Widget("formula", help="e.g. c ~ y + c[-1]: the regressors X and the dependent variable y",
                                    show_if=("source", ("design",)))] = ""

@@ -6,7 +6,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 from ..errors import SpecificationError
+from ..forms import whole_number
 from .registry import Command, Widget, command
+
+AUTOMATIC_SEASON = "Automatic (from the data's frequency)"
 
 if TYPE_CHECKING:
     from .session import Session
@@ -45,12 +48,32 @@ def _backend_options(text: str) -> dict[str, Any]:
 
 
 _OTHER = Widget("text", advanced=True, help="other statsmodels arguments, e.g. model.enforce_stationarity=False, fit.maxiter=200")
+_SEASON = Widget("number", min=0, max=366, advanced=True, empty=AUTOMATIC_SEASON,
+                 help="periods in a seasonal cycle, e.g. 4 or 12; Automatic: from the data's frequency, as the Python default "
+                      "(period=0) does")
+
+
+def _season(value: Any) -> int:
+    """The season length as given: Automatic (0, the API's default), or 2 or more periods; numbers saved as text by
+    older forms ('0', '12') are read as the numbers."""
+    period = whole_number(value, 0, "the season length")
+    if period == 1 or period < 0:
+        raise SpecificationError(f"the season length is Automatic (0) or 2 or more periods, not {period}")
+    return period
 
 
 class _Fit(Command):
     """A model fitted to one series of a dataset, recorded as the API call ``call_id``."""
 
     call_id: ClassVar[str] = ""
+
+    def __post_init__(self) -> None:
+        period = getattr(self, "period", 0)
+        if isinstance(period, str):  # saved as text by older forms ('0', '12'): the number; other text is left for validate
+            try:
+                object.__setattr__(self, "period", whole_number(period, 0))
+            except SpecificationError:
+                pass
 
     def _spec(self) -> Any:
         raise NotImplementedError
@@ -122,7 +145,7 @@ class FitSARIMA(_Fit):
     seasonal_order: Annotated[str, Widget("text", help="P, D, Q: seasonal AR order, seasonal differences, seasonal MA order")] = "0, 0, 0"
     exog: Annotated[str, Widget("series", depends_on="data", multiple=True, help="regressors (their future values are needed to forecast)")] = ""
     trend: Annotated[Literal["auto", "n", "c", "t", "ct"], Widget("choice", help="auto: a constant without differencing, none with it; c constant, t trend, ct both")] = "auto"
-    period: Annotated[int, Widget("spin", min=0, max=366, advanced=True, help="the season length; 0 = from the frequency (4 or 12)")] = 0
+    period: Annotated[int, _SEASON] = 0
     start: Annotated[str, Widget("period", group="Sample", help="first period of the sample (empty = the first available)")] = ""
     end: Annotated[str, Widget("period", group="Sample", help="last period of the sample (empty = the last available)")] = ""
     name: str = "sarima"
@@ -134,7 +157,7 @@ class FitSARIMA(_Fit):
         from ..arima import SARIMA
         from ..stats.equation_tests import _split_top_level
 
-        return SARIMA(self.series, _triple(self.order, "order"), _triple(self.seasonal_order, "seasonal order"), self.period,
+        return SARIMA(self.series, _triple(self.order, "order"), _triple(self.seasonal_order, "seasonal order"), _season(self.period),
                       _names(self.exog), self.trend, _backend_options(self.backend_options), _split_top_level(self.interventions))
 
 
@@ -158,7 +181,7 @@ class FitTheta(_Fit):
     series: Annotated[str, Widget("series", depends_on="data", help="the series to forecast, in levels; a steady drift suits the method")]
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
     deseasonalize: Annotated[Literal["auto", "yes", "no"], Widget("choice", help="auto: adjust when a test finds seasonality")] = "auto"
-    period: Annotated[int, Widget("spin", min=0, max=366, advanced=True, help="the season length; 0 = from the frequency")] = 0
+    period: Annotated[int, _SEASON] = 0
     method: Annotated[Literal["auto", "additive", "multiplicative"], Widget("choice", advanced=True, help="seasonal adjustment: multiplicative when the seasonal swings grow with the level; auto picks by the data")] = "auto"
     start: Annotated[str, Widget("period", group="Sample", help="first period of the sample (empty = the first available)")] = ""
     end: Annotated[str, Widget("period", group="Sample", help="last period of the sample (empty = the last available)")] = ""
@@ -168,7 +191,7 @@ class FitTheta(_Fit):
     def _spec(self) -> Any:
         from ..arima import Theta
 
-        return Theta(self.series, self.deseasonalize, self.period, self.method, _backend_options(self.backend_options))
+        return Theta(self.series, self.deseasonalize, _season(self.period), self.method, _backend_options(self.backend_options))
 
 
 @command(menu="Estimate/STL forecasting...")
@@ -195,7 +218,7 @@ class FitSTLForecast(_Fit):
     order: Annotated[str, Widget("text", show_if=("model", ("arima",)), help="p, d, q of the ARIMA for the adjusted series; d = 1 for a trending series")] = "1, 1, 0"
     trend: Annotated[Literal["none", "add"], Widget("choice", show_if=("model", ("ets",)), help="trend of the exponential smoothing for the adjusted series: none, or additive (Holt)")] = "add"
     damped: Annotated[bool, Widget("checkbox", show_if=("model", ("ets",)), help="damp the trend towards flat, which usually forecasts better beyond a few periods")] = True
-    period: Annotated[int, Widget("spin", min=0, max=366, advanced=True, help="the season length; 0 = from the frequency (4 or 12)")] = 0
+    period: Annotated[int, _SEASON] = 0
     start: Annotated[str, Widget("period", group="Sample", help="first period of the sample (empty = the first available)")] = ""
     end: Annotated[str, Widget("period", group="Sample", help="last period of the sample (empty = the last available)")] = ""
     name: str = "stl"
@@ -204,5 +227,5 @@ class FitSTLForecast(_Fit):
     def _spec(self) -> Any:
         from ..arima import STLForecast
 
-        return STLForecast(self.series, self.model, _triple(self.order, "order"), self.trend, self.damped, self.period,
+        return STLForecast(self.series, self.model, _triple(self.order, "order"), self.trend, self.damped, _season(self.period),
                            _backend_options(self.backend_options))

@@ -30,6 +30,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from .._lineage import records_forecast
 from .._api import api, complement, renamed_arguments, renamed_call
 from .._random import generator as make_rng
 from .._version import __version__
@@ -177,7 +178,7 @@ def _shrinkage_fit(method: Any, kind: str, eq: Equation, data: Dataset, span: An
     u = d.y - d.X @ coefs
     n = len(d.y)
     active = int(np.sum(coefs[regressors] != 0)) + int(eq.intercept)
-    stats = ls_stats(d.y, u, None, active, n - active, eq.intercept, True, False)
+    stats = ls_stats(d.y, u, None, active, n - active, eq.intercept, True, False, d.index)
     stats.update({"penalty": alpha, "cv_rmse": cv_rmse, "nonzero": float(int(np.sum(beta != 0))), "df_resid": float(n - active)})
     prov = with_backend(provenance(eq, method, data, d.index, d.dropped), run.record, plugin=f"{PLUGIN.name} {PLUGIN.version}")
     prov = replace(prov, resolved={"penalty": alpha} if not method.alpha else None)
@@ -356,7 +357,7 @@ class Bagging:
         beta = coefs.mean(axis=0)
         full, full_keep = _pretest(d.X, d.y, always, self.critical)
         u = d.y - d.X @ beta
-        stats = ls_stats(d.y, u, None, k, n - k, eq.intercept, True, False)
+        stats = ls_stats(d.y, u, None, k, n - k, eq.intercept, True, False, d.index)
         stats.update({"df_resid": float(n - k), "reps": float(self.reps)})
         prov = provenance(eq, self, data, d.index, d.dropped)
         prov = replace(prov, seed=self.seed)
@@ -537,6 +538,7 @@ class FittedLearner(BackendResult):
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], dynamic: bool = False, coverage: float = 0.95) -> Any:
         """Forecasts over ``span`` with a (``coverage``) interval from the cross-validated RMSE. Static forecasts are of the
         left-hand side; dynamic ones of the target series (as for equations). Dynamic forecasts that feed on themselves

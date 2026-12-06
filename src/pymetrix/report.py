@@ -29,7 +29,7 @@ from __future__ import annotations
 import base64
 import html
 import io
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -197,7 +197,8 @@ class Report:
         return self
 
     def add(self, obj: Any, caption: str = "", sections: Sequence[str] | str | None = None) -> Report:
-        """Add a table, a figure, or a result. A result adds its summary and its graph; ``sections`` picks
+        """Add a table, a figure, or a result. A result adds its summary and its graph (a forecast round its paths,
+        graph, judgement and conditions: ``views.report_defaults``); ``sections`` picks
         others by the titles of its window's tabs, in that order (e.g. ``["Summary", "Diagnostics"]``), or ``"all"``."""
         from .figures import Figure
 
@@ -210,9 +211,11 @@ class Report:
         else:
             from .views import view_sections
 
+            from .views import default_parts
+
             parts = view_sections(obj)
-            if sections is None:  # the summary and the graph (one figure: a result whose first view is its graph adds no other)
-                parts = parts[:1] + ([] if isinstance(parts[0][1], Figure) else [p for p in parts[1:] if isinstance(p[1], Figure)][:1])
+            if sections is None:  # the summary and the graph; a forecast round's judgement and conditions too
+                parts = default_parts(obj, parts)
             elif sections != "all":
                 wanted = [sections] if isinstance(sections, str) else list(sections)
                 missing = [x for x in wanted if x not in [t for t, _ in parts]]
@@ -235,22 +238,66 @@ class Report:
         writer = {".xlsx": self._excel, ".docx": self._word, ".html": self._html, ".htm": self._html, ".md": self._markdown}.get(path.suffix.lower())
         if writer is None:
             raise SpecificationError("save a report as .xlsx, .docx, .html or .md")
-        writer(path)
+        from ._atomic import replacing
+
+        if path.suffix.lower() == ".md":
+            self._save_markdown(path)
+        else:
+            with replacing(path) as written:  # written in full first: a failed save leaves an earlier report as it was
+                writer(written)
         return path
+
+    def _save_markdown(self, path: Path) -> None:
+        """The Markdown and its figures' folder, each written in full beside the old ones first, then put in place
+        together: a failed save leaves an earlier report and its figures as they were."""
+        import os
+        import shutil
+
+        from ._atomic import replace, replacing
+
+        final = path.with_name(f"{path.stem}_files")
+        fresh = path.with_name(f".{path.stem}_files.{os.getpid()}.tmp")
+        old = path.with_name(f".{path.stem}_files.{os.getpid()}.old")
+        installed = False  # whether this save put a figures' folder at ``final`` (new, or in place of the old)
+        try:
+            with replacing(path) as written:
+                self._markdown(written, folder=fresh, link=final.name)
+                if fresh.exists():  # the new figures in place of the old (kept aside until the text is in place too)
+                    if final.exists():
+                        replace(final, old)
+                    replace(fresh, final)
+                    installed = True
+        except BaseException:
+            if installed:  # this save's figures go: a first save leaves no folder behind, an overwrite the old one
+                shutil.rmtree(final, ignore_errors=True)
+            if old.exists():  # put the earlier figures back
+                if final.exists():
+                    shutil.rmtree(final, ignore_errors=True)
+                replace(old, final)
+            raise
+        finally:
+            shutil.rmtree(fresh, ignore_errors=True)
+            shutil.rmtree(old, ignore_errors=True)
 
     def _appendix(self) -> Table | None:
         if not self.provenance or not self._sources:
             return None
+        from .nowcast import cutoff_text
         from .views import sample_text
 
-        rows = []
+        rows, cut = [], False
         for name, p in self._sources:
             vintages = ", ".join(f"{k}: {v.released}" for k, v in (p.data_vintages or {}).items() if v is not None) or "not recorded"
             sample = sample_text(p)  # a backtest's or rolling fit's: what its re-estimates ran over, and on what
             method = p.method.get("type", "") if isinstance(p.method, dict) else str(p.method)
-            rows.append([name, method, sample, p.nobs, vintages, p.package_version])
-        return Table(["result", "method", "sample", "observations", "data vintages (release dates)", "pymetrix"], rows,
-                     title="Where the numbers come from")
+            as_of = cutoff_text(getattr(p, "vintage_request", None)) or ""  # data cut to a day (as_of, a historical vintage)
+            cut = cut or bool(as_of)
+            rows.append([name, method, sample, p.nobs, vintages, p.package_version, status_text(p), uncertainty_text(p), as_of])
+        columns = ["result", "method", "sample", "observations", "data vintages (release dates)", "pymetrix", "converged",
+                   "uncertainty"]
+        if cut:  # the day each result's data were cut to, where any was
+            columns.append("data as of")
+        return Table(columns, [r[:len(columns)] for r in rows], title="Where the numbers come from")
 
     @staticmethod
     def _frame(t: Table) -> pd.DataFrame:
@@ -324,6 +371,9 @@ class Report:
                     img.anchor = "A3"
                     ws.add_image(img)
         contents.column_dimensions["A"].width = 110
+        from ._excel import keep_text
+
+        keep_text(wb)  # held text (labels, headings, notes) stays text: "=3+4" is never written as a formula
         wb.save(path)
 
     @staticmethod
@@ -480,9 +530,10 @@ class Report:
         notes = f"<div class='note'>{notes_html(t.notes)}</div>" if t.notes else ""  # statistics grouped, as in a notebook
         return f"<p><b>{title}</b></p><table><thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table>{notes}"
 
-    def _markdown(self, path: Path) -> None:
-        """Markdown, with figures as PNG files in ``<name>_files`` beside it."""
-        folder = path.with_name(f"{path.stem}_files")
+    def _markdown(self, path: Path, folder: Path | None = None, link: str | None = None) -> None:
+        """Markdown, with figures as PNG files in ``<name>_files`` beside it (written to ``folder``, linked as ``link``)."""
+        folder = folder or path.with_name(f"{path.stem}_files")
+        link = link or folder.name
         lines = [f"# {self.title}", ""]
         if self.author or self.date:
             lines += [f"*{' · '.join(x for x in (self.author, self.date) if x)}*", ""]
@@ -506,9 +557,47 @@ class Report:
                 (folder / name).write_bytes(self._png(block.value))
                 caption = block.caption or block.value.title
                 alt = self._alt(block.value, caption).replace("[", "(").replace("]", ")")
-                lines += [f"![{alt}]({folder.name}/{name})", "", f"*Figure {figures}. {caption}*", ""]
+                lines += [f"![{alt}]({link}/{name})", "", f"*Figure {figures}. {caption}*", ""]
         path.write_text("\n".join(lines), encoding="utf-8")
 
     def _markdown_table(self, t: Table, caption: str, number: int) -> list[str]:
         out = [f"**Table {number}. {caption or t.title}**", ""] if (caption or t.title) else []
         return out + [t.to_markdown(self.digits), ""]
+
+
+def status_text(provenance: Any) -> str:
+    """Whether the estimation behind a result converged, for a report's appendix: "yes", "no (...)", or "not
+    iterative" when nothing was optimised (or the result does not say)."""
+    converged = getattr(provenance, "converged", None)
+    if converged is None:
+        return "not iterative"
+    return "yes" if converged else "no: the optimiser stopped before converging"
+
+
+def uncertainty_text(provenance: Any) -> str:
+    """How a result's uncertainty was computed, from its provenance: the bootstrap or conformal procedure when one was
+    applied, else the standard errors (classic, robust, HAC with the lags used, clustered with the number of
+    clusters); empty when the method records none."""
+    method = getattr(provenance, "method", None)
+    if not isinstance(method, Mapping):
+        return ""
+    resolved = getattr(provenance, "resolved", None) or {}
+    boot = method.get("bootstrap")
+    if isinstance(boot, Mapping):
+        interval = f", {boot['interval']} intervals" if boot.get("interval") else ""
+        return f"{boot.get('procedure') or boot.get('kind', 'bootstrap')}{interval}, {boot.get('succeeded', boot.get('requested', ''))} draws"
+    intervals = method.get("intervals")
+    if isinstance(intervals, Mapping) and intervals.get("type"):
+        return f"{intervals['type']} intervals"
+    cov = method.get("cov", method.get("covariance"))
+    if isinstance(cov, Mapping) and cov.get("type") == "Cluster":
+        levels = [str(v) for v in cov.get("levels", [])]
+        counts = resolved.get("clusters") or {}
+        known = [f"{counts[v]}" + (f" {v}" if len(levels) > 1 else "") for v in levels if v in counts]
+        return f"clustered by {' and '.join(levels)}" + (f" ({' and '.join(known)} clusters)" if known else "")
+    if cov == "hac":
+        lags = resolved.get("hac_lags", method.get("hac_lags"))
+        return "HAC (Newey-West)" + (f", {lags} lags" if lags is not None else "")
+    if isinstance(cov, str) and cov:
+        return {"classic": "classic standard errors", "white": "robust (White) standard errors"}.get(cov, f"{cov} standard errors")
+    return ""

@@ -344,6 +344,7 @@ def _private_trust_store(tmp_path_factory):
     import os
 
     os.environ["PYMETRIX_HOME"] = str(tmp_path_factory.mktemp("pymetrix_home"))
+    os.environ["PYMETRIX_USAGE"] = "0"  # no usage counting, even where a test starts the app (tests/test_usage.py turns it on)
     yield
 
 
@@ -382,6 +383,19 @@ def _consoles_shut_down_here():
     console_qt = sys.modules.get("pymetrix.ui.console_qt")
     if console_qt is not None:
         console_qt.shutdown_all()
+
+
+@pytest.fixture(autouse=True)
+def _working_folder_kept():
+    """Every test ends in the folder it started in. A generated script moves to its own folder (to read the inputs
+    kept beside it): run in-process by a test, it would leave the worker there, and a later test's relative paths
+    (examples/sample_macro.parquet) would not be found."""
+    import os
+
+    here = os.getcwd()
+    yield
+    if os.getcwd() != here:
+        os.chdir(here)
 
 
 @pytest.fixture(autouse=True)

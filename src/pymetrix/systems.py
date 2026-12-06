@@ -51,7 +51,6 @@ from ._serial import to_jsonable
 from ._version import __version__
 from .adapters import native
 from .errors import NotFoundError, SpecificationError
-from .estimation.covariance import default_hac_lags
 from .estimation.design import as_series, sample
 from .estimation.fitted import FittedEquation
 from .estimation.params import PointEstimate, point
@@ -442,7 +441,10 @@ def _estimate(system: System, data: Dataset, method: Any, span: Any, where: str 
     U = residuals(theta)
     G = jacobian(theta)
     sigma_final = _sigma(U, system, method, n)
-    cov = _covariance(G, U, S, sigma_final if not method.weighted else sigma, method, constraints(theta)[1] if restr else None)
+    from .estimation.covariance import hac_positions
+
+    cov = _covariance(G, U, S, sigma_final if not method.weighted else sigma, method, constraints(theta)[1] if restr else None,
+                      hac_positions(method, a.index))
     return _result(system, data, method, a, theta, cov, U, sigma_final, iterations, rounds, S, project, len(restr))
 
 
@@ -541,7 +543,8 @@ def _sigma(U: np.ndarray, system: System, method: Any, n: int) -> np.ndarray:
     return cross / np.sqrt(np.outer(n - k, n - k))
 
 
-def _covariance(G: np.ndarray, U: np.ndarray, S: np.ndarray, sigma: np.ndarray, method: Any, R: np.ndarray | None) -> np.ndarray:
+def _covariance(G: np.ndarray, U: np.ndarray, S: np.ndarray, sigma: np.ndarray, method: Any, R: np.ndarray | None,
+                positions: np.ndarray | None = None) -> np.ndarray:
     """Sandwich ``B^-1 M B^-1`` with ``B = sum G_t' S G_t``; restrictions through the null space of R."""
     n, m, k = G.shape
     B = np.einsum("tim,ij,tjn->mn", G, S, G)
@@ -550,11 +553,10 @@ def _covariance(G: np.ndarray, U: np.ndarray, S: np.ndarray, sigma: np.ndarray, 
     else:
         h = np.einsum("tim,ij,tj->tm", G, S, U)  # score contributions
         M = h.T @ h
-        if method.cov == "hac":
-            lags = default_hac_lags(n) if method.hac_lags is None else method.hac_lags
-            for lag in range(1, lags + 1):
-                gamma = h[lag:].T @ h[:-lag]
-                M += (1 - lag / (lags + 1)) * (gamma + gamma.T)
+        if method.cov == "hac":  # lags in calendar periods (pairs of periods j apart, a gap not taken as adjacency)
+            from .estimation.covariance import bartlett_meat, hac_lag_choice
+
+            M = bartlett_meat(h, hac_lag_choice(method.hac_lags, n, positions), positions)
     N = np.eye(k) if R is None or not len(R) else _null_space(R)
     inner = np.linalg.pinv(N.T @ B @ N)
     return N @ inner @ N.T @ M @ N @ inner @ N.T
@@ -584,7 +586,7 @@ def _result(system: System, data: Dataset, method: Any, a: _Arrays, theta: np.nd
         p = point([o for _, o in own], theta[idx], cov[np.ix_(idx, idx)])
         y = np.broadcast_to(np.asarray(evaluate(eq.lhs, a.resolve), float), (n,))
         u = U[:, i]
-        stats = ls_stats(y, u, None, len(idx), n - len(idx), centered=True, time_series=data.kind == "time_series", within=False)
+        stats = ls_stats(y, u, None, len(idx), n - len(idx), centered=True, time_series=data.kind == "time_series", within=False, index=a.index)
         fits.append(FittedEquation(eq, p, method, resid=pd.Series(u, index=a.index, name=system.names[i]),
                                    fitted=pd.Series(y - u, index=a.index, name=system.names[i]), stats=stats,
                                    provenance=provenance(eq, method, data, a.index, a.dropped),
@@ -675,6 +677,9 @@ class FittedSystem:
             notes.append(f"Hansen-Sargan test of the overidentifying restrictions: {s['j']:.3f} (df {s['j_df']:.0f}, p = {s['j_pvalue']:.4f})")
         notes += [f"Log likelihood: {s['loglike']:.3f}", f"Log det residual covariance: {s['log_det_sigma']:.4f}"]
         title = f"System: {', '.join(self.names)}"
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["coef", "std err", "z", "p>|z|"], rows, index=list(p.names), title=title, notes=notes)
 
     def equation_stats(self) -> Table:

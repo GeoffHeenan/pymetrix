@@ -1,5 +1,1338 @@
 # Changelog
 
+## Unreleased
+
+### Changed results
+
+- **A calculated series is dated across an omitted period as across a blank one.** `as_of` (and so nowcasts, their
+  backtests and the ragged edge) found the period a lag or lead names by counting rows: with a month left out of the
+  index, a series fixed by `with_series(s="x[-2]")` in the month after the gap took the release day of the row two
+  back, three months before, so it was shown before the figure it uses was published. Release days are now worked out
+  on the data's full calendar, so an omitted period gives the same snapshot as the period present and blank.
+- **`MomentGMM` gives the moment function an omitted period as a blank row.** The function received the frame as it
+  is, so `d.x.shift(1)` after a period left out of the index took the value before the gap, while the same period
+  present and blank gave a missing moment. The frame now comes on every period of its calendar, and the moments of the
+  added rows are left out: the estimates equal those with the period present and blank. Data without a gap is
+  unchanged.
+- **A backtest of a VAR with zero restrictions refits under them.** A VAR estimated with `method=Restricted(...)`
+  keeps its restrictions in `restriction`, not `method`, and the backtest's refit read only `method`: every origin
+  was estimated by unrestricted least squares. On a three-variable VAR(2) with `oil` block-exogenous and `a[-2]`
+  out of `b`'s equation (backtest over 2016Q1 to 2016Q4, one step ahead), the first forecasts of oil, a and b move
+  from 0.640187, 1.663139 and 2.259296 to 0.597549, 1.645841 and 2.233627, and the RMSE of oil from 0.836488 to
+  0.860985.
+- **Conformal intervals refit the training periods with the fit's row condition and weights.** The model was
+  estimated again on the span from the first to the last training period, without `where=` or `weights=`: rows the
+  condition had left out came back in, and a weighted fit became unweighted. On 160 quarters with `where="flag ==
+  1"`, weights `w` and HAC errors, the split-conformal forecast for 2018Q1 moves from 0.747076 to 0.722841 and the
+  interval's half-width from 1.014944 to 1.015783.
+- **GETS and indicator saturation keep a fitted GUM's specification.** Given a fitted equation, the GUM was
+  re-estimated by plain least squares from its first to its last row: the row condition, the weights and the
+  covariance were dropped (rows the condition had excluded came back). The GUM is now that fit, the search runs on
+  the weighted model, and the final model is refitted with the same weights, condition and covariance on the GUM's
+  rows. A fit that is not least squares is refused (it was silently replaced by OLS). On the same fixture (`y ~ x +
+  z + noise`, HAC with 3 lags) the final model keeps const, x and z as before, but on 136 observations instead of
+  158, with x's coefficient 0.653076 (HAC standard error 0.044145) instead of 0.676587 (classic 0.062152).
+- **The specification grid keeps a fitted base's specification.** A fitted equation as the base lost its row
+  condition and weights in every specification (on the fixture, x's coefficient on 1990Q1 onwards moves from
+  0.663406 to 0.646097); a fitted Bayesian VAR lost its prior, so every specification was estimated by least
+  squares (the coefficient of x's first lag in its own equation, two lags, moves from 0.046757 to 0.729081 under
+  the Minnesota prior with tightness 0.05, which pulls an own first lag toward 1); a fitted VECM lost its sample; and a base whose sample was given with
+  `Sample(start=...)` lost its start.
+- **The nowcast backtest keeps a fitted model's requested start.** Given a bridge equation (or MIDAS, or a quantile
+  bridge) fitted with `span=`, each day's refit started at the first quarter the data allowed. It now starts at the
+  fit's first quarter; the end is still the last quarter known on the day. On a bridge fitted from 2013Q1 with
+  earlier years 1.5 higher, the nowcasts of 2019Q1 to 2019Q4 move from 2.060520, 1.654449, 0.912002 and 1.595583
+  to 1.552608, 1.141730, 0.334869 and 1.114289.
+- **Forecast options that cannot be applied are refused.** Exponential smoothing, SARIMA, Theta and STL forecasts
+  refuse `dynamic=False` (their forecasts after the sample are multi-step only; the option was ignored); BMA refuses
+  `dynamic=True` over several periods when a regressor is a lag of the outcome (its forecasts are static, from the
+  actual lags: a backtest at horizons beyond one read outcomes after the origin); an equation with Bayesian ARMA
+  errors refuses `errors="bootstrap"` and `unseen="raise"`, and `draws`, `seed` or `uncertainty="simulation"` for
+  static or analytic forecasts, which are not simulated.
+
+### Estimation
+
+- **Rolling and recursive estimation take `where=` and `weights=`**, carried to every window with the method's
+  settings; only the window moves.
+- **Summaries and reports say the convergence status and the uncertainty method.** Clustered standard errors give
+  the number of clusters (in the summary and in the provenance's `resolved["clusters"]`). The report appendix
+  ("Where the numbers come from") gains two columns, `converged` and `uncertainty` (the bootstrap procedure, the
+  conformal method, HAC with the lags used, the clusters and their number). Rolling and recursive fits, GETS
+  selections, conformal intervals, the coefficient bootstrap, the pooled mean group and the backtest's accuracy and
+  evaluation tables say when a fit did not converge; the rolling fit and GETS say how the standard errors were
+  computed and with what weights, and the backtest's evaluation what its densities are.
+
+### Development
+
+- The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,
+  `pymetrix._calendar`: the full calendar of an index, data put on it, lags and HAC positions in calendar periods,
+  missing periods, rolling windows' calendar bounds, and the trading-day calendar with holidays. The copies each
+  0.1.0a25 fix had grown are gone from pymetrix. `pymetrix-finance` keeps its own trading-day calendar, since a plugin
+  imports only pymetrix's public surface and must run on the published 0.1.0a25. No user-visible change: every result
+  is the same.
+- **One fitted specification that every refit consumes.** `FitSpecification` moved to
+  `pymetrix.estimation.specification` (still importable from `pymetrix.forecasting`) and became the fit's effective
+  specification: the model and method estimated (with the method's covariance settings and weight kind), the
+  weights and what they are, and the sample rule (requested start and end, row condition, levels, windows, an
+  active sample kept as its rule, a combined sample kept whole). `spec.refit(data, span=..., rows=..., model=...,
+  method=...)` re-estimates it changing only what is given. The backtest, conformal training, GETS and indicator
+  saturation, rolling and recursive windows, the specification grid and the nowcast backtest use it instead of
+  re-assembling options by hand; `tests/test_fit_specification.py` checks each against a direct fit with the same
+  covariance (clustered, HAC with `hac_lags`), weights (WLS, a frequency-weighted logit) and row condition.
+
+## 0.1.0a25: correctness on calendars and weights, real-time data, and problem reports (5 December 2026)
+
+The main additions, each detailed in its section below:
+
+- **Calendar periods, not rows.** About thirty places that counted rows where they should count periods now count
+  periods, or refuse a period omitted from the index as they refuse a blank one: HAC lags, Durbin-Watson and the
+  serial-correlation tests, forecast-evaluation tests, rolling windows, policy rules, growth at risk, contributions to
+  growth, staggered DiD, the pooled mean group, panel first differences, the dynamic factor model, the HAR (now on a
+  trading calendar, with `holidays=`), trend-cycle filters and the univariate time-series models.
+- **Weights.** Weighted least squares gives its forecast uncertainty, likelihood, simulation draws and fit band in
+  the target's units; likelihood models state their weight kind, `ML(weight_kind="sampling")` (the default, as
+  Stata's pweight) or `"frequency"`; margins average with the weights; a zero weight leaves the row out and an
+  infinite one is refused; every weighted result says it is weighted, and by what.
+- **Numerical reliability.** Least-squares covariances without inverting X'X; Wald tests in a well-scaled basis of
+  the restrictions; perfect prediction in logit and probit detected and refused; a fit that did not converge says so
+  in its summary.
+- **Real-time data and nowcasting.** Results made from data as known on a day record the day; the ragged edge
+  follows the release calendar; no derived series leaks into a snapshot; your own vintage archive and the
+  Philadelphia Fed's real-time files, without a FRED key.
+- **Forecasting.** Forecast lineage (a forecast carries its fit's provenance into rounds and stores), what changed
+  between two forecast rounds, and forecast charts that name each series and mark the forecast start.
+- **Safer data input and reproducibility.** Stricter CSV, Excel, SDMX and World Bank reading; a step that fails or
+  is cancelled takes back everything it made; projects keep every file their steps read, and scripts stop if one has
+  changed.
+- **For alpha reviewers:** Help → Report a problem makes a report file to email to feedback@pymetrix.org, and Help →
+  Usage summary shows the local, never-sent count of the commands used.
+- **Plugins:** each plugin's floor is the latest pymetrix release, checked by a new CI job.
+
+**Results that change:** with an omitted period in the sample, or with weights, many numbers change; a weighted
+logit, probit or Poisson now reports AIC, BIC and LR as not defined under sampling weights; least-squares standard
+errors on near-collinear designs move (up to a few per cent where X'X was ill-conditioned); the dynamic factor
+model's loadings are now estimated. See Changed results.
+
+### Changed results
+
+- **Margins of a weighted likelihood model average with its weights.** `marginal_effects` and `predictive_margins`
+  after a weighted logit, probit, Poisson or limited dependent variable model took plain averages over the rows
+  (and plain means for `at="mean"`), as if every row stood for one observation. They now weight the average, the
+  means and the delta method's derivative by the fit's weights, under sampling and frequency weights alike (Stata's
+  `margins` after a weighted fit); the table says so. On the QA fixture's logit (weights 1 and 5) the average
+  effect moves from 0.179401 (SE 0.018795) to 0.192980 (0.023993), and the effect at the means from 0.208855
+  (0.029132) to 0.213717 (0.031971), the replicated data's statsmodels values. Weighted least squares and IV
+  margins stay unweighted averages (their weights are relative inverse variances), but they now use the data's
+  regressors: they used the sqrt(w)-scaled design the fit keeps, so a weighted `y ~ x + x^2` gave the coefficient
+  of x alone as x's effect, and predictive margins averaged sqrt(w) times the fitted values. From the weights QA
+  sweep.
+- **The linearmodels estimators keep their weights, and a backtest refits with them.** LIML, IV-GMM, random
+  effects, between, first-difference and Fama-MacBeth fitted with `weights=` estimated with the weights but returned
+  a result with `weights=None`. A backtest or rolling refit, which re-estimates the fit's specification at each
+  origin from that field, was then unweighted: on the QA fixture the first one-step forecast was 1.816330 (LIML) and
+  1.816246 (IV-GMM) instead of 1.783685 and 1.789172, the weighted linearmodels references. The results now carry
+  the weight variable, so refits, forecasts (which need the weight in the forecast periods, as for OLS and IV),
+  saved projects and the summary see it. Weighted backtests of these estimators give different numbers. From the
+  weights QA sweep.
+- **A dated shock path with a gap is refused** (`pymetrix-ha`). `HAModel.shock_paths` (and so `solve`) turned a
+  path into an array by position, so a dated Series with a period left out moved the later values a period
+  earlier: for shocks of 0.1 in 2020Q1 and 0.2 in 2020Q3 with 2020Q2 omitted, the path was [0.1, 0.2, 0, 0] instead
+  of [0.1, 0, 0.2, 0], and with 2020Q2 blank it was [0.1, NaN, 0.2, 0]. A dated Series (period or date index) is
+  now taken in time order and refused when a period between its first and last is missing ("the path of 'Z' has a
+  gap in its dates: 2020Q2 missing"), and a blank value in any path is refused ("give 0 for no shock"). Complete
+  dated Series, lists and arrays give the same paths as before. From the calendar-gap QA sweep.
+- **The dynamic factor model treats an omitted month as a blank month.** `DynamicFactor` gave statsmodels'
+  `DynamicFactorMQ` the monthly rows as they were, and statsmodels counts rows as months, so a month left out of
+  the index shifted every later month one month earlier against the quarterly figures. The monthly (and quarterly)
+  data are now sorted and put on their full calendar first, a missing period becoming a row of blanks, in `fit`,
+  `update` and so in `news`. On the QA fixture (monthly x and z, quarterly y, March 2005 missing) the log
+  likelihood moves from -297.817743 to -293.917538 with the month omitted, the value with it blank and the value
+  statsmodels gives on the regular grid (complete data: -296.472024, unchanged); updating on data with an omitted
+  month, which failed inside statsmodels, now gives the same nowcast and news as with the month blank. From the
+  calendar-gap QA sweep.
+- **Panel first differences do not span a period missing for every entity.** `FirstDifference` (linearmodels'
+  `FirstDifferenceOLS`) differences each observation against the entity's in the preceding period that occurs in the
+  panel, so a period absent for all entities (omitted, or blank in every row) was not a period at all and the
+  differences reached across it. On the QA fixture (six entities, quarterly, 2009Q2 missing for all) the slope was
+  1.273327 (standard error 0.039243) on 438 differences; it is now 1.261514 (0.038814) on 432, as differencing each
+  entity on the full calendar with pandas gives, for the period omitted or blank (complete data: 1.265076 on 444,
+  unchanged). A period missing for only some entities already broke those entities' differences and still does.
+  The panel is split at such periods before linearmodels differences it, and clustering by entity still clusters
+  by the entity; `FirstDifference(cov=Cluster(<entity>))`, which linearmodels refused ("cluster_time is not
+  accepted"), now runs. From the calendar-gap QA sweep.
+- **The HAR counts trading days, not rows** (`pymetrix-finance`). `har` built yesterday's realised variance and its
+  5- and 22-day averages from the rows present, so a missing trading day made the lag and every average around it
+  reach one day further back. The features are now built and lagged on the trading-day calendar (business days for
+  a business-day index, and for a daily index with no weekend rows, as `realized_measures` gives), and the rows
+  whose lag or average would include a missing day are left out. A weekend is not a gap; a weekday missing from the
+  data is, unless it is listed in the new `holidays=` setting (also in the HAR dialog): a list of dates, a string of
+  them, a pandas `AbstractHolidayCalendar` or a `CustomBusinessDay`. Listed exchange holidays are not trading days,
+  so the day before a holiday is the next trading day's yesterday, the averages and Newey-West's lags count trading
+  days, the forecast's dates skip holidays, and the provenance lists them; without the setting every weekday
+  trades, so each holiday in the data drops the rows whose averages hold it. On the QA fixture (business days, 10 March 2000 missing, `lags=(1, 5)`)
+  the coefficient on yesterday's variance moves from 0.717180 on 94 days to 0.711355 on 89, as least squares on
+  features built on the full calendar gives; omitted and blank days give the same fit (complete data: 0.722742 on
+  95 days, unchanged). Newey-West's lags now count trading days too, so a HAR on `realized_measures` output gets
+  slightly different standard errors with the same coefficients (on the test fixture, the day coefficient's 0.0682
+  → 0.0627), and its forecasts after a Friday are dated Monday onward rather than Saturday onward. From the
+  calendar-gap QA sweep.
+- **A HAR forecast refuses a gap in the days it needs** (`pymetrix-finance`). `FittedHAR.forecast` iterated on the
+  last rows of the history, so with a day missing among the last `lags[-1]` trading days the averages took an
+  older day in its place: on the QA fixture (business days, 18 May 2000 omitted or blank) the forecast for 22 May
+  was 0.886106, against 0.893137 with the day present. It now checks those days with the estimator's window rule
+  and refuses, naming the missing day ("... 2000-05-18 is missing (a gap in the calendar)"); `value_at_risk`
+  refuses the same way, and the result's views and plot leave the forecast out. A gap further back does not
+  matter, nor does a holiday listed in `holidays=`. From the calendar-gap QA sweep.
+- **A rolling window is `window` calendar periods, not `window` rows.** `Equation.fit_rolling` (and the rolling
+  estimate command) took each window as the last `window` usable rows, so a period omitted from the data or left
+  blank made the window reach one period further back. On the QA fixture (quarterly, 2000Q2 missing, `window=12`)
+  the window ending 2003Q1 used 12 rows back to 2000Q1 and gave a slope of 0.355837; it now covers 2000Q2 to 2003Q1,
+  uses the 11 quarters observed there and gives 0.340245, as a dated 12-quarter slice does (2009Q2 missing: 0.500294
+  → 0.498485; 2018Q2 missing: 1.598655 → 1.639175). Omitted and blank periods give the same windows. Windows that
+  contain a gap now report fewer observations; a window with no more usable periods than parameters is not estimated
+  and is listed in `failed`. Data without gaps give the same windows and numbers. From the calendar-gap QA sweep.
+- **Least-squares covariances are computed without inverting X'X.** OLS, WLS, NLS and IV standard errors (classical,
+  HC0 to HC5, clustered, two-way clustered and HAC) were sandwiches around (X'X)^-1, X'X formed and inverted, which
+  squares the design's condition number. On a full-rank near-collinear design (z = x + 2e-7 v, 170 rows) the
+  standard error of x was 559,247.89 (classical), 525,587.62 (HC1) and 507,982.42 (HC3), against 562,491.79,
+  517,705.46 and 531,028.90 from statsmodels on the well-scaled basis (1, x, (z - x) / 2e-7) mapped back (up to
+  4.3% off). Every covariance is
+  now computed in the orthonormal basis of the design's singular value decomposition, X = U S V': the bread is
+  V S^-2 V', the meat is built from the scores of U, and the leverages are the squared row norms of U; the restricted
+  least-squares bread is the same. The rank policy is the one the coefficients use: the singular values are cut off
+  at max(n, k) eps s_max, as `lstsq` and the collinearity check do, so a design that passes the check gets a
+  covariance and one that fails is refused. The fixture now gives the reference numbers (to 1e-6).
+  Well-conditioned fits change only in the last digits (1e-12 relative or less). From the fragile-inference QA sweep.
+- **Wald tests and restricted least squares work in a well-scaled basis of the restrictions.** `fit.wald(...)`,
+  `System.wald`, the test of `OLS(restrictions=...)` / `IV(restrictions=...)` and the restricted estimate itself
+  solved with R V R' (or R (X'X)^-1 R') as written, which is nearly singular when two restrictions are nearly the
+  same. With x = 0, x + 2e-8 z = 0 (equivalent to x = 0, z = 0) the Wald statistic was 247.027519 against
+  statsmodels' 246.913498 for x = 0, z = 0; with x = 1, x + 1e-8 z = 1 the restricted fit had x = 1.0270 and
+  z = 0.0156, meeting neither restriction. The restrictions are now rescaled row by row and replaced by the
+  equivalent orthonormal set from their singular value decomposition (x = 0, z = 0 here) before the test and the
+  restricted estimate: 246.913498 (to 1e-8), and x = 1, z = 0 to the problem's own precision. Well-scaled
+  restrictions change only in the last digits. From the fragile-inference QA sweep.
+- **Anderson-Rubin refuses an excluded instrument with no direction of its own.** `anderson_rubin` and
+  `anderson_rubin_set` (and Test > Weak-instrument tests) counted every listed instrument as an excluded direction:
+  with an exact duplicate (z and 2*z), or with an included regressor (w in y ~ w + x) listed as an instrument, the
+  test reported F = 0.02260249 with (2, 346) degrees of freedom, p = 0.97765248, where the one valid direction gives
+  F = 0.04533563 with (1, 347), p = 0.83151311 (statsmodels). The excluded instruments' rank given the included
+  regressors is now checked first, and a set short of full rank is refused, naming the instruments that duplicate
+  another or an included regressor: the rule the IV and GMM estimators already apply to the whole instrument set,
+  so their first-stage F and J statistics never count a redundant instrument either. This holds for the classical
+  F test, the robust (`cov="white"`) test, whose covariance is now computed as least squares' (in the design's
+  orthonormal basis, last digits only), and the confidence set by inversion. From the fragile-inference QA sweep.
+- **The pooled mean group and the mean group's trend count calendar periods.** `pooled_mean_group` differenced each
+  unit's rows after dropping blanks, so with a period omitted (or blank) Delta y and the lagged levels joined the
+  periods either side of it; `mean_group(trend=True)` used the row number as the trend, one step across a gap. On a
+  six-unit annual panel with 1920 missing for every unit the long run was 1.95914754, exactly the panel's with the
+  gap closed up, from 222 rows. Each unit is now put on its calendar first: a difference or lag across a gap is
+  missing and the rows that need it are left out (216 rows, long run 1.96720492, the concentrated likelihood by hand
+  and, for one unit, statsmodels' least squares on the calendar). The trend is the period counted from the unit's
+  first observation. An omitted period and a dated blank give the same numbers, for one unit or every unit; panels
+  without gaps are unchanged. From the calendar-gap QA sweep.
+- **linearmodels' HAC covariances refuse a period missing from the sample.** The
+  kernel (HAC, Driscoll-Kraay for panels) covariance of `RandomEffects`, `Between`, `FirstDifference` and
+  `FamaMacBeth`, Fama-MacBeth's HAC, `LIML` and `IVGMM` with `cov="hac"`, and IV-GMM's kernel weighting matrix count
+  lags in the periods linearmodels is given: with 1920 missing for every unit, their standard errors were exactly
+  those of the panel with the gap closed up. These now refuse a period inside the sample with no rows (for a
+  panel, none for any unit; an omitted period and a dated blank alike), naming it and suggesting White or clustered
+  errors, a narrower span, `d(y) ~ d(x)`, or the native OLS and IV, whose HAC lags count calendar periods. A period
+  missing for some units only is still estimated: linearmodels works on the panel's own periods, so its differences
+  and Driscoll-Kraay lags are on the calendar there. `FirstDifference`'s own differences are taken on the calendar
+  in both cases (the entry on panel first differences above). From the calendar-gap QA sweep.
+- **KPSS takes `lags=0` as zero lags.** An explicit `lags=0` was read as "not given" and the long-run variance's
+  lags were chosen from the data instead: on the QA fixture 6 lags with a constant (statistic 1.560 instead of 10.112)
+  and 5 with a trend (0.0791, p 0.10, instead of 0.3077, p 0.01), which changed the 5% conclusion. Only an empty
+  setting now means automatic; the result records `lags requested` beside `lags used`. KPSS run with `lags=0` gives
+  different numbers. The linearmodels IV and panel estimators' `hac_lags=0` likewise asked for an automatic
+  bandwidth; it now gives a Bartlett kernel with no autocovariances (White's errors). From the time-series QA sweep.
+- **The dynamic factor model's loadings are estimated.** `DynamicFactor` ran statsmodels' EM, and with the series
+  observed without measurement error (`idiosyncratic_ar1=True`, the default) the loadings are a fixed point of EM's
+  M-step: each smoothed state satisfies y = loadings x factor + idiosyncratic exactly, so the regression that updates
+  them returns the loadings it was given. They stayed at statsmodels' principal-components start to the last digit,
+  however many iterations ran (statsmodels' `DynamicFactorMQ` called directly does the same, with or without
+  `em_initialization`), while the factor VAR and idiosyncratic parameters moved. EM now gives the starting values and
+  the same likelihood is then maximised from them by L-BFGS (the model's own `fit(method="lbfgs")`); `refine=False`
+  keeps EM's estimates. The Windows fix stays: EM still starts each step from the stationary state
+  (`em_initialization=False`), and the quasi-Newton step uses the model's stationary initial state. On the guide's
+  example (gr, gip, gemp, pmi and gy, data as known on 15 February 2025) the log likelihood rises from -1541.008 to
+  -1534.894, the loadings (gr, gip, gemp, pmi, gy) move from -0.4274, -0.4787, -0.5165, -0.5703, -0.0696 to -0.3532,
+  -0.3975, -0.5079, -0.6911, -0.0692, and the 2025Q1 nowcast from 7.5358 to 7.1303. Every `DynamicFactor` fit,
+  nowcast, density, backtest and tracking result changes accordingly; a fit takes about a second longer.
+- **The dynamic factor model and the mixed-frequency BVAR keep the months before the indicators' sample start as lag
+  history**, as the bridge equation does; they trimmed them away. `MixedFrequencyBVAR`'s first equation is now for
+  the sample's first month, its p lags taken from the p months before it where the data have them (and a quarterly
+  figure whose months all lie there constrains them); before, the sample's first p months were the initial
+  conditions. `DynamicFactor` runs the Kalman filter from the data's start, so the earlier months condition the state,
+  and counts the likelihood from the sample's start (statsmodels' `loglikelihood_burn`); EM's starting values and the
+  standardisation use the sample's months only, and a quarterly figure for a quarter that starts before the sample
+  is not used. Months after the sample's end and months left out inside it are still unused, and a sample that starts
+  with the data changes nothing. With the example data's indicators from January 2010 (`with_sample(start="2010-01")`):
+  the MF-BVAR (gr, pmi; gy; 3 lags, seed 0) now starts its panel in October 2009, and its 2025Q1 nowcast moves from
+  0.3477 (0.1.0a24 ignored the sample setting for this model; 0.0904 on the data trimmed by hand) to 0.0439; the
+  dynamic factor model (gr, gemp, pmi; gy) moves from 5.4646 (5.1519 on the data trimmed by hand) to 4.7633 (4.7718
+  of that from the estimated loadings above, the rest from the lag history).
+- **`hac_lags=0` means zero lags everywhere; empty means automatic.** `GMM`, `MomentGMM` and the Estimate and
+  Rolling dialogs read `hac_lags=0` as "choose the lags", 4(n/100)^(2/9), while OLS, IV, systems and the linearmodels
+  estimators read only an empty setting that way. One rule now holds: empty (`None`) is automatic, and 0 is a
+  Newey-West covariance with no autocovariances, the same as White's. `GMM` and `MomentGMM` default to `None` (was 0),
+  so a script that leaves `hac_lags` out computes what it did; a script that wrote `hac_lags=0` for GMM now gets White
+  errors and weighting, and should leave it out for the automatic lag. The dialogs' HAC lags field is empty by default
+  (empty = automatic) and accepts 0; their schema rises to 2 (`fit_equation`, `fit_rolling`), and steps saved before
+  with 0 open as empty, so old projects compute the same.
+- **Diebold-Mariano and the other forecast-evaluation tests count lags in calendar periods.** With a gap in the
+  targets two backtests share, `Backtest.compare` took the forecasts either side of it as adjacent: at horizon 3,
+  with 15 common quarterly targets out of 21, the HLN statistic was 8.758536. The loss differential's
+  autocovariances now use only the pairs of targets 1 to h - 1 calendar periods apart, as the HAC covariances of
+  the estimators already do, and n (in the mean and the Harvey-Leybourne-Newbold correction) is the 15 forecasts
+  there are: 6.708254 (df 14), the QA hand reference. `diebold_mariano` does the same for errors given as series
+  indexed by period (arrays are still taken as consecutive). Mincer-Zarnowitz (`efficiency`), Clark-West,
+  encompassing and Giacomini-White follow the same rule; Giacomini-White's conditional instrument is the
+  differential h calendar periods before each target, and a target without one is left out. A note ("lags in
+  calendar periods") says when a gap was bridged. Consecutive targets give the same numbers as before.
+- **A loss differential with no variance is no longer reported as equal accuracy.** Squared errors of 4 against 1
+  at all 12 origins gave a Diebold-Mariano statistic of 0 and p-value 1. A differential that is the same non-zero
+  value at every target now gives +-infinity (the sign of the mean difference) with p-value 0 and a note that the
+  estimated variance is zero and no reference distribution applies; the mean loss differential is in `details`.
+  Identical losses give NaN with p-value 1 and the note "the forecasts' losses are identical". Clark-West and
+  Giacomini-White (whose variance matrix was then singular) do the same; Clark-West returned 0 before.
+- **World Bank years published without a value are kept, as missing values.** `worldbank://` dropped every year the
+  World Bank lists with a null value, so a country with 2022 = 55 and 2023 = null came back with one year, not two,
+  and nothing said a period was gone. The published years are now all kept, the null ones missing: panels from the
+  World Bank can have more rows than before (an unavailable observation is no longer an absent period). From the
+  connector QA sweep.
+- **SDMX series carry their units and multipliers.** UNIT_MEASURE (or the ECB's UNIT) and UNIT_MULT were read as
+  nothing: 2.4 with USD and multiplier 6 came back with no units and scale 0. They are now the variable's `units` and
+  `scale`, the most specific statement winning (an observation's own, then its series', then the dataset's in
+  SDMX-ML; each row's in SDMX-CSV). The values are kept as published, as pymetrix keeps every series' scale (2.4 with
+  scale 6 is 2.4 million), and a series with mixed units or multipliers is refused. From the connector QA sweep.
+- **A row with a missing cluster label is dropped like a row with a missing variable.** With `cov=Cluster("group")`
+  and three of 280 rows without a group, the fit kept all 280 rows, and pandas' code -1 for the missing label made
+  the clustered covariance add their scores to the last group: slope 1.3612780953, clustered SE 0.1154371359. The
+  cluster labels are now under the missing-data rule like the equation's variables: those rows are dropped and
+  counted (`provenance.dropped`, reason "missing") under `missing="drop"`, and refused under `missing="raise"`, so
+  the fit uses 277 rows, slope 1.3622177671, SE 0.1184593664, as linearmodels `PooledOLS` clustered on the complete
+  rows. This holds for one- and two-way clusters, OLS, IV, ML (binary, count and limited-dependent families),
+  explicit-form equations, the linearmodels panel and IV wrappers and `pymetrix.ols(..., clusters=)`; the clustered
+  covariance itself now refuses a missing label (or a negative group code) instead of indexing with it. Two-way
+  intersections were already pairs of labels (so `("A|B", "C")` and `("A", "B|C")` stay distinct); independent QA
+  of 0.1.0a25 confirmed that reference now passes.
+- **Two-step Arellano-Bond and Blundell-Bond report Hansen's J as the minimised two-step criterion.** The statistic
+  recomputed the moment covariance at the two-step residuals; it is now g'A2g with the second step's own weight
+  matrix A2 (the inverse moment covariance at the one-step residuals), as xtabond2 (Roodman 2009) defines it.
+  Collapsed difference GMM on 95 entities by 8 periods, lags 2-3: 0.615227 (p 0.432826) is now 0.621526
+  (p 0.430481), matching an independently built two-step objective; a collapsed system GMM on 90 by 8, lags 2-3:
+  0.946248 (p 0.623053) is now 0.911159 (p 0.634080). Coefficients, Windmeijer standard errors, the AR tests and
+  one-step results are unchanged.
+- **Bridge equations follow the indicators' active sample as well as the quarterly one.** `Bridge`, `QuantileBridge`,
+  targeted predictors in bridge mode and `ComponentBridge`'s bridges used the quarterly data's active sample but read
+  every month of the indicators: with the monthly data's sample ending in June 2019, the fit still ran to 2024Q4 on
+  later months. Each frequency's sample now applies independently: months after the indicators' sample ends, or left
+  out of it, are blanked before they are averaged, and only quarters whose months lie in it are estimated on (so the
+  earlier end binds); months before its start remain as lag history, and an explicit `span` is narrowed the same way.
+  The dynamic factor model and the mixed-frequency BVAR already masked each sample on their monthly grid; an
+  independent check that changing excluded quarterly targets (or excluded months) leaves their parameters and
+  seeded draws unchanged now passes for all six estimators.
+- **Forecast backtests re-estimate the fit's own specification.** At each origin `backtest` refitted an equation on
+  its start and the origin but dropped its row condition (`where`) and weight series, and refitted a VAR from the
+  first period of the data whatever start it was fitted from: a one-origin backtest of a fit with `where="stable ==
+  1"` forecast 2.4857 where refitting directly gave -0.1733 (with weights: 2.5617 against -0.1231; a VAR from 2006Q1:
+  2.3603 against -1.0078). The requested start, the condition (also one in an active sample), entity levels and the
+  weights are now kept in a `FitSpecification` and carried to every origin; only the end moves, and a rolling
+  `window` overrides the start. An origin whose data (a vintage) lack the weight series or a series the condition
+  reads is refused, naming the origin. The provenance records the specification carried, and `Backtest.samples`
+  gives each origin's effective estimation sample (first and last period, observations).
+- **Univariate time-series models refuse an omitted period like a blank one.** ETS, SARIMA, Theta, STL forecasting and
+  transfer-function models refused a month left blank inside the sample but fitted straight across a month whose row
+  was deleted (71 observations spanning 72 months). The sample is now checked against the calendar before the
+  library is called, and both forms give the same message naming the missing period; data missing only before or
+  after the sample still do not matter. State-space models (`UnobservedComponents`, `StateSpace`,
+  `StateSpaceSystem`) treat an absent period as unobserved, the same as a blank one, instead of joining its
+  neighbours; Markov-switching models, which dropped blank rows and joined the periods around them, refuse a gap in
+  either form (rows incomplete only at the start, such as for lags, are left out as before).
+- **Weekly and daily data: a month with a value held back is not complete.** `weekly_to_monthly` (and the nowcast
+  backtest and tracking with `weekly=`) treated a month as complete once a later value was known, so with an early
+  January figure published on 10 February the January total on 5 February was 8 for a weekly series and 494 for a
+  daily one, becoming 1,008 and 1,494 when it arrived. A month is now complete only when every observation it expects
+  is published by the day: each value the data hold for it and, for weekly data, every calendar week. Partial values
+  stay in the month-to-date series, or in the monthly one with `partial="fill"`.
+- **The nowcast backtest's AR benchmark pairs dated lags.** The AR(1) benchmark took the known values in order, so a
+  quarter missing (blank, or absent) made the quarters on either side of it a pair: 5.3851 against 0.7465 fitted on
+  adjacent quarters. It now puts the history on the calendar and estimates on the pairs of adjacent quarters only.
+- **Growth at risk and other period-on-period operations count calendar periods.** `growth_at_risk` averaged growth
+  over the next h rows, so with a quarter absent from the data the four-quarter average of 1999Q1 to 1999Q4 ran to
+  2000Q2 (with the quarter present but blank, those averages were missing): a blank and an absent quarter gave 111
+  and 115 observations and different coefficients. The series is now put on its full calendar first, so an average
+  that spans a missing period is missing either way. The same row-for-period error is fixed in the FRED-MD
+  transformation codes (`tcode_transform`, `apply_tcodes`), `VintageTable.transform`, chart transformations
+  (change, growth, year-on-year), the lags of `nonparametric_autoregression`, MIDAS's autoregressive lags, the
+  target's lags in targeted-predictor selection, and vertical realignment (`realign`), which now moves a series on
+  by calendar periods.
+- **Weighted least-squares forecast uncertainty is in the target's units.** A weighted fit's forecast standard
+  errors used the weighted equation's residual variance as if it were the target's: multiplying every weight by 100
+  left the coefficients and point forecasts unchanged but multiplied the shock standard error by 10 (1.1573853 to
+  11.5738534 in the sweep's example). The shock variance of a forecast period is now s^2 / w_t, with that period's
+  own weight (statsmodels WLS `get_prediction` with future weights: 0.5440320), static and dynamic; a dynamic
+  forecast linear in the target's lags adds psi_{h-j}^2 s^2 / w_j over its steps. The weight series must be in the
+  data, positive, for every forecast period, or the forecast is refused saying so; a weighted dynamic forecast that
+  would need stochastic simulation draws each period's errors with s / sqrt(w_t) too (see below).
+- **The weighted Gaussian likelihood is in observation units.** For OLS, NLS, IV and `pymetrix.ols` with weights
+  (relative inverse variances), `loglike` now adds ½ Σ ln w (zero weights left out), as statsmodels' WLS `llf`, and
+  `aic`, `bic` and `hq` follow: -155.8882481 became -140.3722305 in the sweep's example, and rescaling the weights no
+  longer moves the criteria (AIC 317.7765 against 778.2935 with weights times 100 before). The definition is
+  `loglike.gaussian_weighted` (`criteria.definitions`); `se_regression` and `ssr` stay in weighted units. Unweighted
+  fits are unchanged. (Weighted ML families, Logit to Tobit, take weights as frequency weights and are unchanged.)
+- **Dynamic forecasts with ARMA errors after an old gap.** In an equation with lags of its left-hand side and ARMA
+  errors, a missing observation after estimation made every forecast missing and the standard errors wrong (first
+  s.e. 1.56088973 instead of 0.94563585), though the latest observations were there. The error's observed mask now
+  comes from the finite structural residuals, and the equation's own lags and the ARMA errors are one Kalman state:
+  observations after a gap update the mean and the variance, and a missing last lag is forecast through (the
+  forecast then equals the one from a period earlier). Results with complete data and AR errors are unchanged; with
+  MA errors the dynamic standard errors now include what the data leave unknown of the error state (they agree with
+  statsmodels SARIMAX on the equivalent ARMA for y), a difference that vanishes with the sample's length. Dynamic
+  forecasts with GARCH variance and own lags (or ARMA errors) refuse an error unknown between the estimation start
+  and the forecast span, instead of returning missing values.
+- **HAC lags in calendar periods.** Newey-West (Bartlett) covariances for OLS, NLS, IV, `pymetrix.ols`, equation
+  GMM, GMM on moment functions and systems now pair observations by their dates: with a gap in the sample, rows
+  either side are not taken as adjacent. Omitted rows, dated blanks and rows filtered out by `where` all give the
+  same answer (the sweep's slope s.e. 0.1475746, against 0.1447297 before). The automatic lag is the rule applied
+  to the calendar periods the sample spans. Samples without gaps are unchanged and still match statsmodels; gapped
+  samples no longer match statsmodels' row-order convention. The provenance records `hac_lag_unit: "calendar
+  periods"` beside `hac_lags`, and the note reads "lags in calendar periods". `hac_lags=0` now reports 0 lags in
+  the statistics, as it computed. GMM weighted by a HAC matrix (two-step and iterated) changes its estimates on a
+  gapped sample too, not only their standard errors: in the upgrade check's example the constant moves from 0.718771
+  to 0.731682 and Hansen's J from 0.1298 to 0.0904.
+- **Stochastic simulation of weighted equations draws errors in the target's units.** `Model.solve(draws=...)` drew a
+  weighted least-squares equation's errors with its weighted `se_regression`, constant over the span: in
+  `tests/test_numerical_leftovers.py`'s example the simulated sd in 2018Q1 was 1.0235 (s = 1.0181), and 10.2354 with
+  the weights multiplied by 100, against the forecast's s / sqrt(w_t) = 1.2024 either way. Each simulated period's
+  error sd is now s / sqrt(w_t) with that period's weight (1.2088 from 4,000 draws, and the same with the weights
+  rescaled), the residuals are standardised as sqrt(w_t) u_t / s for the equations' correlations and for
+  `errors="bootstrap"`, so the covariance of two weighted equations in a period is rho s_1 s_2 / sqrt(w_1t w_2t)
+  (0.6879 in 2018Q1, against 0.4884 before and 4.8840 with the first equation's weights rescaled). As for the
+  forecast, the weight series must be in the data and positive in every simulated period, or the simulation is
+  refused, naming the periods (a `shock_sd` for the equation replaces its sd with a constant one and needs no
+  weights). `info["sd"]` reports a weighted equation's root mean square sd over the span, and `info["weighted"]`
+  each period's. A weighted dynamic forecast that needs simulation (`uncertainty="simulation"`, or an equation not
+  linear in its lags) is no longer refused. Weighted fits keep their weights over the estimation rows
+  (`extra["weight_values"]`).
+- **The fit chart's ±2 s.e. band of a weighted fit is in the target's units.** `fit.plot()` drew the residuals
+  (in the target's units) against a constant band of ±2 times the weighted `se_regression`: ±2.0362 in every
+  period of the example, whatever the period's weight. The band is now ±2 s / sqrt(w_t) with each period's weight
+  (±1.8502 in 1990Q1, w = 1.2112), labelled with the weight series; unweighted fits are unchanged.
+- **Durbin-Watson and the serial-correlation tests count calendar periods.** With a gap in the sample (an omitted
+  or blank period, or rows left out by `where`), `durbin_watson` differenced the residuals in row order, so the
+  rows either side of a gap were taken as consecutive: in the example (100 quarters, three missing) 1.054113 is now
+  1.033909, the differences over consecutive calendar periods only, the sum of squares over every residual (the
+  same rule as HAC lags). Every least-squares path that reports it follows (OLS, NLS, IV, robust and quantile
+  regression, the regression extras, systems, the scikit-learn plugin, `toolkit.result` and `toolkit.fit_stats`
+  with `time=`). On dated residuals `fit.test("breusch_godfrey")` takes each lag k periods back, unknown (zero, or
+  the row dropped with `presample="drop"`) across a gap as before the start: 22.7263 is now 19.5750 (lags 2;
+  22.2366 to 19.3082 with `presample="drop"`); `ljung_box` pairs residuals k periods apart: 24.8639 to 20.2409
+  (lags 3); `arch` regresses on the rows whose lags are all known: 10.1219 to 5.7750 (lags 2). Samples without gaps
+  are unchanged and match statsmodels (`durbin_watson`, `acorr_breusch_godfrey`, `acorr_ljungbox`, `het_arch`).
+  The residual correlogram already refused a gapped sample and still does; ARMA and GARCH fits and VARs refuse gaps.
+- **Serial-correlation statistics of a weighted fit are the transformed model's.** For a weighted least-squares fit
+  `durbin_watson` used the unweighted residuals u_t, and `ljung_box` and `arch` did too, while `breusch_godfrey`
+  refused weighted fits. All four now use the transformed model's residuals sqrt(w_t) u_t (statsmodels WLS
+  `wresid`), Breusch-Godfrey with the transformed regressors sqrt(w_t) x_t (statsmodels `acorr_breusch_godfrey` on
+  OLS of sqrt(w) y on sqrt(w) X), keeping the calendar pairing above; rows with a zero weight are left out, as gaps.
+  In `tests/test_numerical_leftovers.py`'s weighted example (100 quarters): Durbin-Watson 1.172573 is now 1.032882
+  (statsmodels WLS `durbin_watson(wresid)`), Ljung-Box Q (lags 3) 21.5530 is 31.6614, ARCH LM (lags 2) 4.5176 is
+  13.8506, and Breusch-Godfrey (lags 2), refused before, is 23.1653; with three quarters missing, 1.233258 is
+  1.110043, 16.5520 is 16.2845, 3.4719 is 5.2285, and Breusch-Godfrey is 14.5646. Unweighted fits are unchanged.
+- **A row with weight 0 is left out of the sample.** A zero weight gave the row a residual of 0 / 0: the residual
+  was missing there and `ssr`, `se_regression`, the likelihood, AIC, BIC, R-squared and Durbin-Watson were all
+  missing, while the standard errors counted the row in n and the degrees of freedom. A zero-weight row carries no
+  information, so it is now left out of the estimation sample, as if absent (statsmodels WLS on the rows with a
+  positive weight; statsmodels on all rows gives a log likelihood of minus infinity): in
+  `tests/test_numerical_leftovers.py`'s example (80 quarters, 4 with weight 0) the slope's s.e. 0.0754212 (n 80, 78
+  degrees of freedom) is now 0.0774327 (n 76, 74), HC1 0.0753424 is 0.0753933, `se_regression` (missing) is
+  0.9489817 and the log likelihood (missing) -100.399968. This holds for OLS, NLS, IV, the maximum-likelihood
+  families, the Bayesian equation, `pymetrix.ols` and `toolkit.design` (all through the shared design), and
+  `toolkit.fit_stats` leaves zero-weight rows out of n and the default degrees of freedom. The rows left out are
+  gaps for HAC lags and Durbin-Watson, and are listed in `provenance.dropped_rows` with the reason "zero weight". A
+  negative weight is refused. (A forecast or simulation period with weight 0 was, and is, refused.)
+- **`toolkit.covariance` and `toolkit.sandwich` take `time=` for HAC lags in calendar periods.** Without it, HAC
+  lags are counted in rows, as before (documented); with `time=d.index` (or integer period positions) they pair rows
+  by their periods and the automatic lag follows the calendar span, as `OLS(cov="hac")`: on the gapped example with 3
+  lags the slope s.e. is 0.1083251, the estimator's, against 0.1095642 counted in rows. `toolkit.fit_stats` takes
+  `time=` for Durbin-Watson, and `toolkit.result` passes the design's periods.
+- **Two-way cluster covariance no longer depends on the labels.** The intersection groups were built by joining the
+  two labels with "|", so ("A|B", "C") and ("A", "B|C") were one group: the slope variance was 0.00318651 instead of
+  statsmodels' 0.00364748. The intersections are now pairs of codes, and relabelling either variable one to one
+  gives the same covariance.
+- **Dynare models with `predetermined_variables` now solve as Dynare solves them.** The declaration was ignored, so a
+  capital stock written at the start of the period (`k(+1) = 0.7*k + e; y = k;`) was read in end-of-period timing:
+  the model was declared indeterminate (one stable root, no predetermined variable) or solved with the wrong timing.
+  `read_mod` now shifts each predetermined variable's timing back one period in every equation and model-local
+  variable (`k` read as `k(-1)`, `k(+1)` as `k`), as Dynare does, so the model holds the end-of-period variable and
+  its impulse responses, simulations and the variable matched to `varobs` data are Dynare's: output's response is
+  0, 1, 0.7, 0.49, the same as the model written in end-of-period timing. A name not declared with `var` is refused,
+  naming the declaration and the timing convention.
+- **Iterated GMM that stops at `max_iter` says it did not converge.** `GMM(steps="iterated")` (and GMM on moment
+  functions) recorded `converged` as true whatever happened; it is now false when the estimates had not settled
+  within `max_iter`, or a nonlinear minimisation stopped at its evaluation limit, with the caution below.
+- **Contributions to growth across a calendar gap.** `contributions_to_growth` with the chained Fisher or Laspeyres
+  method took the period before as the row before, so with a quarter missing from the data a change was measured
+  from the wrong period (a year-on-year 56.25% where the change from a year before was 25%). A period missing, or
+  present but blank, now blanks the changes that need a link across it, period on period and year on year; the
+  annual-overlap method, linked through the year before's prices, gives the same values as before.
+- **Staggered DiD and the Bacon decomposition refuse a period missing for every unit.** Event time was counted by
+  position among the periods present: with April missing for every unit, May was event month +1 instead of +2.
+  Such a panel is now refused, naming the period, as an unbalanced one is.
+- **The fiscal stance after a missing year** (`pymetrix-fiscal`). The change in the structural primary balance was
+  taken on the row before: with a year missing, the next year's stance was a two-year change; it is now blank. A
+  debt history with a year missing is refused (the debt identity runs year to year), a profile's growth, inflation
+  and effective interest rate are on the year before, and an exchange-rate projection must be for consecutive years.
+- **Policy rules across a calendar gap.** The inertial, first-difference and custom rules took last period's rate,
+  and the year-ago slack, from the rows before: with a quarter missing, 2024Q3's inertial prescription used
+  2024Q1's rate (1.45% instead of none; 3.15% with 2024Q2's 3%). A prescription that needs a missing period is now
+  blank; the rules with no lag are unchanged.
+- **Dynamic factor models no longer depend on the processor.** statsmodels' EM re-estimated the Kalman filter's
+  initial state at each step from the previous step's smoothed first month, whose variance is singular when the
+  series are observed without measurement error (`idiosyncratic_ar1`, the default). The first month's forecast
+  variance was then zero up to rounding, and the rounding decided the fit: on the component-bridge test's data
+  (`gr`, `gemp` and `gc`, 2010 to 2025) EM ran 157 steps with one BLAS kernel and stopped after 2 or 3 with
+  others, at a log likelihood inflated by +36 from that one month (2025Q1's nowcast 4.59, 4.87 or 5.05), and
+  stopped with "Singular matrix" on some Windows runners. `DynamicFactor` now starts each EM step from the model's
+  stationary initial state (statsmodels' `em_initialization=False`), the same on every processor and the one
+  `update` uses: there 4.48 on all of them. Other estimates move slightly (the example four-indicator models'
+  nowcasts by 0.005 to 0.02 points). `backend_options={"fit.em_initialization": True}` restores the old start.
+- **Bridge equations use the quarterly data's active sample.** `Bridge.fit` put the quarterly data and the monthly
+  indicators' quarterly averages in a new dataset, which lost the quarterly data's sample: with the sample ending in
+  2022Q4 the fit (and the Bridge equation dialog's) used the quarters through 2024Q4, figures after the cut-off in
+  what was meant as a historical analysis, while `span=(None, "2022Q4")` stopped at 2022Q4. It now uses the sample's
+  quarters, the same as trimming the quarterly data (with masked periods too), unless `span` is given, and the
+  provenance records the quarters and the rule (`sample_source`, `sample_definition`). `QuantileBridge`, component
+  bridges and targeted predictors with a bridge, which fit through it, follow. The Bridge equation and MIDAS dialogs
+  gain **Estimation start** and **Estimation end** (empty: the active sample); MIDAS already used the sample. From
+  the desktop-dialog audit of 0.1.0a24.
+- **The other mixed-frequency estimators use the active samples too.** `DynamicFactor.fit` (and `update`),
+  `MixedFrequencyBVAR.fit` and the targeted-predictor selection (`select_predictors`, `TargetedPredictors`) took
+  every row of the quarterly and monthly data; each dataset is now cut to its active sample, as if trimmed to it
+  (periods left out inside the sample are blank), so a quarterly sample ending in 2022Q4 no longer lets the later
+  quarterly figures into the estimates. Without a sample nothing changes.
+- **A historical nowcast is of the quarter after the estimation sample.** A bridge equation fitted on quarterly
+  data whose active sample (or `span`) ends in 2022Q4 nowcast the quarter after the target's last figure in the data,
+  2025Q1, from every month there is. It now nowcasts 2023Q1 from the monthly data through March 2023 only (the
+  ragged edge as at that quarter's end), the same numbers as fitting and nowcasting on data trimmed there; `through`
+  still sets the last quarter. The same holds for `QuantileBridge`, component bridges, targeted predictors (bridge
+  or factor model), `DynamicFactor` (`fit` and `update` are given the months through the quarter after the sample,
+  so its smoothed nowcast cannot draw on later months) and `MixedFrequencyBVAR`. The quarter and why are recorded:
+  `"2023Q1, after the estimation sample's end, 2022Q4"` in the nowcast's `attrs["nowcast"]` and the density's
+  provenance (a bridge), the provenance's `spec["nowcast"]` (a factor model, a component bridge) or `method["nowcast"]`
+  (the BVAR), and the summaries' notes. For a strict real-time exercise use data as of a day (`as_of`) or vintages.
+  Without a sample, or with one that reaches the last figure, nothing changes.
+- **Temporal disaggregation and reconciliation use the active samples.** `TemporalDisaggregation.fit` (every method:
+  Chow-Lin and its minimum-RSS variant, Fernández, Litterman and its minimum-RSS variant, proportional and additive
+  Denton-Cholette, with an aggregation matrix too) and `reconcile` read every row of both datasets, so a sample set
+  with `with_sample` was ignored: annual totals after the low-frequency sample's end, and indicators after the
+  high-frequency sample's end, entered the estimates. Each dataset is now read as if trimmed to its active sample
+  (values outside it blank, so the calendar and an aggregation matrix's columns stay in place; a lag reaching before
+  the sample is blank, as in the trimmed data), and the provenance records the rule (`sample_source`,
+  `sample_definition`). `TemporalDisaggregation.fit` takes `span=(first, last)` in low-frequency periods, which
+  replaces both samples; the Temporal disaggregation dialog gains **Estimation start** and **Estimation end**, and
+  its write-back to the high-frequency data still covers only the fitted periods. Reconcile components replaces only
+  the periods of the data's sample. Without a sample nothing changes.
+
+### Estimation
+
+- **A weighted fit says so, and what its weights are.** `FittedEquation.summary()` and the reports made from it
+  (Markdown, HTML, Word, Excel) did not name the weight variable, so a weighted fit read as an unweighted one. The
+  summary now has a line such as "Weights: w (relative inverse variance)" for least squares, IV and the
+  linearmodels estimators, "Weights: w (sampling weights)" with a caution on the criteria not reported, or
+  "Weights: w (frequency weights: 160 rows stand for 528 observations)" for a likelihood model. The record behind
+  it (`fit.provenance.weights`: the name, the kind, the rows and the sum of the weights) is saved with the result
+  and shown on its Provenance tab, and a backtest's fit specification records the kind beside the weight
+  variable. CSV copies of a table carry its numbers only, as before. From the weights QA sweep.
+- **Likelihood models say what their weights are: `ML(weight_kind="sampling")` or `"frequency"`.** Logit, probit,
+  Poisson, complementary log-log and the limited dependent variable models (negative binomial, zero-inflated
+  Poisson, ordered, multinomial, Tobit) multiplied each row's log likelihood by its weight, which gives the right
+  estimates for either kind, but reported the rest under no stated convention. As Stata's pweight and fweight:
+  - `"sampling"` (the default; inverse probabilities of selection): the estimates and the classic, white and
+    clustered covariances are as before. The weighted log likelihood is a pseudo-likelihood, so AIC, BIC,
+    Hannan-Quinn and the LR statistic and its p-value are now NaN, the summary says why, and
+    `compare(..., test="lr")` refuses (use a Wald test). Use white or clustered standard errors; the classic ones
+    treat the weights as frequencies.
+  - `"frequency"` (each row stands for w identical observations, as statsmodels' `freq_weights`): every number is
+    the replicated data's. BIC and Hannan-Quinn count n = sum of w, given as `stats["nobs_effective"]` beside
+    `nobs` (the rows): on the QA fixture (160 rows, 528 observations) BIC 686.299140 / 686.312018 / 1672.426084 for
+    logit / probit / Poisson becomes 688.686985 / 688.699863 / 1674.813929. The white covariance sums w s s' over
+    the rows (HC0 of the replicated data): logit standard errors 0.223366 / 0.223349 (the sampling-weight sandwich)
+    against 0.128266 / 0.129597. Clustered covariances sum each row's w s by group under either kind (copies of a
+    row share its group), so they are the same for both.
+
+  Least squares, IV and the linearmodels estimators keep their weights' meaning, relative inverse variances
+  (Var(u_t) = s^2 / w_t). The Estimate dialog gains **Weight kind** (Sample group, for ML methods), saved with
+  the step only when it is frequency, so projects saved before replay unchanged. From the weights QA sweep.
+
+### Forecast evaluation
+
+- **What changed between two forecast rounds.** `ForecastStore.changes(old, new)` lists, item by item, what
+  changed besides the numbers: the data the rounds started from (the last period of data, the data asked for and a
+  fingerprint of the data used), the model (its kind, specification, method, estimation sample and observations), the
+  forecast's periods and settings (coverage, draws...), each condition and each judgement added, removed or changed
+  with its reason, and the notes. `compare` (and Compare rounds in the app) keeps its table of revisions and now says
+  what changed in its notes. Rounds saved before forecast lineage was recorded say "not recorded" for the data and
+  model.
+- **Forecast lineage.** A fit's forecast (`forecast`, and a VAR's or Bayesian VAR's `conditional_forecast`) is now a
+  `Forecast`: VARs, Bayesian VARs, VECMs, DSGE-VARs, equations and rolling fits, ARIMA, Theta, STL, exponential
+  smoothing, state-space, transfer-function, smooth-transition and threshold models, Bayesian ARMA, BMA and
+  machine-learning learners. A `Forecast` is a `Dataset` (a subclass: `isinstance(fc, Dataset)` holds, `type(fc) is Dataset`
+  no longer does) with the same paths, carrying the fit's provenance with a `forecast` record. That record has what forecast, the periods, the input data's cutoff (the last period
+  observed before the forecast; the fit's own series when no data is given), the settings, and the input data's
+  vintage request and fingerprint. A model's `Solution` keeps the provenance it already had.
+  `ForecastRound.from_forecast` keeps it under the round, and `ForecastStore` saves it with the round and reads it
+  back. Three things are labelled apart, in the Provenance tab and a report's appendix: the fit's sample, the
+  forecast periods and the data the forecast started from ("estimated on 2000Q3 to 2019Q4; forecast 2023Q1 to 2024Q4
+  from data to 2022Q4"). Before, a round recorded the data's rows as its sample and "forecast round" as its method,
+  and one read from a store had only the store's record. Rounds saved before load as they did.
+
+### Nowcasting
+
+- **Results made from data as known on a day say which day.** `as_of` masked the data but kept nothing of the cut-off:
+  `m.as_of("2025-02-15")` gave a dataset whose Overview showed the index through March 2025 with no mention of
+  February, and an HTML report of the how-to's two nowcasts and their news held neither 15 February nor 15 April.
+  `as_of` now records in the dataset's `meta.vintage` the day, where the release dates came from (a release calendar,
+  or publication lags) and that the inputs are masked: "Mask unpublished observations" keeps later revisions of
+  what was out, unlike a historical vintage. Results fitted or updated on the data carry it in their provenance
+  (`vintage_request`; data asked for). The dataset's Overview has a "data as of" row. The nowcast's band, the
+  dynamic factor model and bridge summaries note the cut-off beside the target quarter. News gives both days, before
+  and after. A report's provenance appendix gains a "data as of" column when any result was cut to a day, in HTML,
+  Excel, Word and Markdown. Data as known on a day… takes a Release calendar, and its help and the Nowcast GDP page
+  set "Mask unpublished observations" against "Use historical vintage".
+- **The ragged edge takes its release dates from the calendar.** With a release calendar publishing February's figure
+  on 17 March, `as_of(..., calendar=)` masked correctly, but `ragged_edge()` on the result reported 28 February, the
+  period's end under the fallback lag rule. The data now keep the day the calendar gave each series' last value, and
+  `ragged_edge` (Ragged edge…) also takes `calendar=`. A day worked out from a lag is labelled an estimate in a new
+  "release date from" column; a series made from others (`gip = 1200*dlog(ip)`) is dated with its sources rather than
+  at its period's end. `tests/test_qa_nowcast_dates.py` checks both on the review's fixtures.
+- **A delayed intermediate series no longer leaks into a snapshot.** With `a = 2*x`, `b = a + 1` (both `derive`) and
+  a 17-day release lag on `a`, `as_of("2025-03-15")` blanked February's `a` but showed February's `b = 23`: the
+  recomputation masked `a` only after `b` had been computed from the unmasked value. Derived series are now
+  recomputed in dependency order and each is masked by its own release date before the series made from it are
+  computed, so February's `b` is missing too. Changes results: a snapshot (and every nowcast, backtest and tracking
+  run on one) no longer holds values of a series built on an input that was not yet out. Each series' release day
+  is resolved the same way everywhere (`pymetrix.release_calendar.release_days`): a series made from others is out
+  on the latest day of its sources; a `derive` series' own lag or calendar date counts only where it is later than
+  its sources'. One exception, documented in `as_of` and the Nowcast GDP page: a series with fixed values
+  (`with_series`) that has its own lag or calendar date is taken as released separately (an aggregate published
+  before its components) and keeps its own, earlier day. A `with_series` series without one was dated at its
+  period's end by `as_of` without a calendar; it now waits for its sources, as it already did with a calendar.
+- **A sparse release calendar no longer aborts a snapshot with derived data.** A calendar giving only February's
+  date for `x`, with a derived `a = 2*x`, raised pandas' "Encountered all NA values" in `as_of` (`idxmax` over the
+  months the calendar does not list). Sources' fallback dates (period end plus lag) are now resolved before a
+  derived series' day is taken as the latest of them, and the latest is picked without `idxmax`: `a` is dated with
+  `x`'s calendar date in February and its fallback elsewhere, and a mix of calendar and fallback dates takes the
+  later of the two. `ReleaseCalendar.for_data` takes `lags=` and dates chains of derived series (`b` from `a` from
+  `x`). `tests/test_qa_snapshot_derived.py` checks both findings on the review's fixtures.
+- **A lead or lag in a calculated series is dated with the period it names.** A series made from others was out,
+  in each period, with the same period of its sources, whatever its terms referred to. With a fixed
+  `with_series(next_x="x[+1]")`, November's value showed December's `x` (0.5274567936) in the snapshot of 16
+  December 2012, though December's figure came out on 12 January 2013, and raising only that unpublished figure by
+  50 moved the 21 December backtest forecast from 0.5274567936 to 50.5274567936; it is now missing until 12
+  January, and both runs give the model's fallback, 0. A live `derive(previous="x[-1]")` erred the other way:
+  February's lag was missing on 16 February, when January's `x`, all it uses, came out, and appeared only with
+  February's `x` on 12 March; it now shows 0.5109724483 from 16 February. Each term now counts with its own period
+  (`release_calendar.uses_of`): `x[+1]` waits for next period's figure, `x[-1]` only for last period's, an expanding
+  window (`cumavg`) for every period to its own, a statistic of the whole series (`mean(x)`) for all of them, and
+  `rebase`, `deflate` and `splice` also for their base or overlap. A fixed series whose recipe is not a formula (a
+  frozen filter or adjustment, user code) cannot say which periods it read: without its own release lag or
+  calendar dates it is withheld until every figure of the series it names is out, with the reason in its
+  variable's `extra["as_of"]`. Backtests, tracking, component and refresh runs no longer give such series the
+  longest lag of their sources as a lag of their own, which outranked these dates: with `x` 12 days late,
+  `x[+1]` showed December's figure from 12 December. Changes results: snapshots, nowcasts and backtests on series
+  with leads, expanding windows, whole-series statistics or index-number bases no longer use figures not yet
+  published, and those with lags show them as soon as the figures they use are out; series of the same period's
+  figures (`1200*dlog(ip)`) are dated as before. `tests/test_qa_release_information.py` checks the findings against
+  an independent release ledger and changes only unpublished figures in two runs, which must agree. From the
+  forecast-information QA sweep.
+- **Your own vintage archive.** Real-time vintages could be read only from ALFRED, which needs a FRED API key, while
+  central banks, ministries and statistics offices keep their own archives. `read_vintage_file(path)` (Data → Import
+  vintages (real-time archive)…) reads one from a CSV or Excel file: a row per series, observation period, release
+  date and value, or a real-time triangle (a row per period, a column per release date; a sheet per series with
+  `sheet="all"`). The columns are found from the headers (series/id/code, period/date/observation,
+  release/vintage/as_of, value) or named; periods are quarters, months, years or dates (the frequency told from
+  them, or `freq=`). Every problem is named with its row: two values for the same series, period and release, a
+  period, date or value that cannot be read (errors, raising `VintageFileError`), a release dated before its period
+  ends or an empty value (warnings, kept in `archive.warnings`). It returns a `VintageArchive`, a `VintageTable` per
+  series with the file, its SHA-256, the columns used and the counts in `provenance`; it goes wherever vintages are
+  taken (`nowcast_backtest(vintages=)`, `revision_analysis`, `ReleaseCalendar.from_vintages`, policy-rule
+  benchmarks, and `backtest(vintages=archive.at_origins(...))`). `archive.as_of(day)` gives the data as they stood
+  that day, each period's latest release on or before it, recorded as a historical vintage from the file
+  (`meta.vintage`), which the Overview and the cut-off shown with results now name ("historical vintage from
+  gdp_vintages.csv"); `VintageTable.to_dataset(day)` records its historical vintage too. The dialog fills the four
+  columns from the headers and previews the problems, or the data as of a day, before importing; it can keep the
+  as-of data as a dataset. Projects keep a copy of the file, as they keep loaded data, and read it on opening. A help
+  topic, Import vintages, and a section of the Nowcast GDP page, Use your own vintage archive, with a small
+  simulated archive, cover it.
+- **Philadelphia Fed real-time files.** `read_vintage_file` (and Import vintages…) reads the Real-Time Data Set for
+  Macroeconomists as downloaded: told from its headings (ROUTPUT65Q4, CPI98M11) or `layout="rtdsm"` (also
+  `"philadelphia"`), observation dates such as 1947:Q1 and 1965:M01, #N/A as missing, one mnemonic per sheet
+  (`sheet="all"` for a workbook), each series named by its mnemonic in lower case. Two-digit years 65-99 are
+  1965-1999 and 00-64 2000-2064. The headings carry no day: a quarterly vintage is dated the 15th of its quarter's
+  middle month and a monthly one the 15th of its month (`vintage_day=`, `vintage_month=`), recorded in the archive's
+  provenance and report. A triangle's column is now read as the whole series of that vintage, so a cell left empty
+  stays missing rather than carrying the previous vintage's value.
+
+### Plugins
+
+- **Floors raised to pymetrix 0.1.0a24** for the plugins that use extension API 1.13 (assistant, EViews,
+  heterogeneous-agent, lab book, PSETS, R) and for the guide, whose How do I walkthroughs need it. New versions to
+  release: pymetrix-assistant 0.1.0a2, pymetrix-eviews 0.1.0a3, pymetrix-labbook 0.1.0a2 and pymetrix-guide 0.1.0a2
+  (with the walkthroughs).
+- **Every plugin needs the latest pymetrix release.** While pymetrix is an alpha, each plugin's floor is the latest
+  release, raised by each release commit (`tests/test_packaging.py` checks it): `pymetrix>=0.1.0a24` for all of them
+  now. pymetrix-fiscal said 0.1.0a23 but uses `Provenance.from_data`, new in 0.1.0a24 (with 0.1.0a23, 28 of its 95
+  tests failed and 16 errored); pymetrix-finance said 0.1.0a8 and pymetrix-seasonal 0.1.0a14. pymetrix-finance as it
+  is now needs 0.1.0a25 (`Widget(..., ordered=True)`), so its next release waits for that one; its published 0.1.0a2
+  is unaffected.
+- **Floors raised to pymetrix 0.1.0a25** for every plugin (this release commit), so the next pymetrix-finance,
+  0.1.0a3, can be released with its dialogs' ordered tables.
+- **A CI job tests each plugin against its floor** (scope `release`): `scripts/check_plugin_floors.py` installs the
+  plugin's wheel with the oldest pymetrix on PyPI that its floor allows and runs its tests outside the checkout. The
+  everyday jobs cannot catch a floor that is too low: pytest puts this checkout's `src` first on the path.
+
+### App and dialogs
+
+- **Help → Report a problem (alpha reviewers)…: a report file to email to the maintainers.** For reviewers of this
+  alpha, a temporary feedback channel. The dialog makes a zip (`pymetrix-report-<date>-<time>.zip`: `README.md`,
+  `report.json`, `session.py`, `history.json`, `screenshots/`, and when chosen `data/`, `project.pymx`,
+  `crash.txt`), lists every file with the text ones readable before it is saved, saves it (atomically) and opens the
+  email program on a message to feedback@pymetrix.org with the subject, description and versions filled in, asking
+  for the file to be attached; **Save only** just saves it. pymetrix sends nothing. Each part has its own box:
+  screenshots of pymetrix's own windows, the session's script and steps, and the versions are ticked to start with;
+  the data's values and the project file only when ticked, with their size shown. The home folder becomes `~` and the
+  login name `<user>` in every text part, and a project that lets only metadata leave the computer
+  (`pymetrix.disclosure`) keeps its code, data, project file and screenshots out. An error nothing caught offers the
+  dialog with its traceback, a failed step's message has **Report a problem…** for errors pymetrix did not expect, and
+  a hard crash (`faulthandler`, to `crashes` in `~/.pymetrix`) is offered once at the next start. From code,
+  `pymetrix.report_problem(session, "what happened", include=...)` writes the same file and returns its path; it is
+  not recorded. Help topic: Report a problem (alpha reviewers).
+- **Help → Usage summary…: a local count of the commands used, for problem reports.** The app counts, on this
+  computer only, each command and dialog used, by its stable ID (`pymetrix:fit_equation`, a recorded call's
+  `pymetrix:equation.fit`, plugins' too): runs, successes, failures by the error's type only, cancellations, and total
+  and longest seconds; also sessions, versions, plugins, the first and last day used (dates only), the data
+  frequencies and the kinds of window opened. It never records names of series, datasets, objects or files, values,
+  formulas, paths, messages or anything typed, and nothing is sent: the counts are kept in `usage.json` in
+  `~/.pymetrix` (or `$PYMETRIX_HOME`) and leave the computer only in a report whose new **Usage summary** part,
+  unticked to start with, the reviewer ticks (`usage.json` in the zip, shown in the preview; allowed under every
+  disclosure mode, since it holds no data, and `report.json`'s `included_notes` says so). The dialog shows the counts
+  as a table, **Clear** forgets them and **Count usage** switches counting off (kept with the app's settings). It is
+  a session observer, so every command, the plugins' included, is counted without changing them; counts are written
+  at most every 30 seconds and at exit, atomically and merged with other pymetrix windows', and a file that cannot
+  be written stops counting quietly. Off in Python, scripts and tests unless asked for: `pymetrix.count_usage(True)`
+  (or `PYMETRIX_USAGE=1`; `PYMETRIX_USAGE=0` keeps the app from counting too), `pymetrix.usage_summary()` and
+  `pymetrix.clear_usage()`, none of them recorded.
+- **File → Export: the exports in one submenu.** File had grown to more lines than there are letters, so with every
+  plugin installed New dataset…, Open result… and Export report… had no access key. Its five exports are now one
+  submenu: **File → Export → Script…**, **Script with its inputs…**, **Data…**, **Chart…** and **Report…** (formerly
+  File → Export script…, Export script with its inputs…, Export data…, Save chart… and Export report…). Find anything
+  still finds each by its former name ("export script", "save chart", "export report"), and the help, the how-to
+  pages and the courses give the new paths. Save result… stays in File, beside Save project; the Report workspace's
+  toolbar is unchanged.
+- **Policy rule benchmarks: a table of your own rules.** The dialog took one rule of your own, in levels; `custom=`
+  takes any number, in levels or first differences. **Your own rules** (in Advanced settings) is now a table, a row
+  per rule: its name, its form (level or first difference), the inflation and output-gap responses and the smoothing,
+  passed as `custom=` in the rules' order, so a rule from the dialog gives the same prescriptions as the call. A step
+  saved with one rule opens with it as the table's first row and replays as it ran.
+- **Yield curve: Svensson's second decay can be fixed** (`pymetrix-finance`). **Second decay (Svensson)** in Advanced
+  settings estimates it, or fixes it at a value (`lam2=`), whether the first decay is estimated or fixed; the
+  controls show for the Svensson model only.
+- **Tables in dialogs.** A field can be a table of rows (`Widget("table", columns=...)`), and a field shown only for
+  a choice of another hides when that other field is hidden too.
+- **From a forecast to a round and a fan chart, without wrong turns.** Make round started on the first dataset (the
+  workbook) and made a "round" of its 100 historical quarters: it now starts on the newest forecast, shows the periods
+  the round will hold and the data's last period before them, and refuses the data itself (any other dataset with no
+  forecast record or intervals gets a warning). Fan chart opened on Backtest with OK enabled and no backtest to choose:
+  it now starts on the forecast's own standard errors when it has them, and with Backtest chosen OK waits for one.
+  Dialogs opened from a result's Next menu get the same suggestions; a saved step reopened is never changed.
+- **A data check leads back to its data.** The result of Check data offers "Open source dataset" and "Run checks
+  again" in its Next menu, so a problem found (a missing quarter) can be fixed and checked again.
+- **One obvious first path on the Start window.** **Open forecast demo** (the forecast round demo, `forecast_round`)
+  comes first, set apart, with **Open the walkthrough** beside it (the How do I page Run a forecast round, which can
+  be followed step by step); Load example data…, Load a data file…, Open a project… and Help contents follow as the
+  other ways in, and the demo list stays below. While the session is empty the Immediate panel starts lower (at most
+  100 pixels) and the empty History panel takes a third of the left column, so the Start window has the room; with
+  the first step both go back to their usual sizes (unless you have arranged the panels yourself). In a narrow
+  workspace the Start window's buttons wrap, breaking a long word ("walkthrough") where it alone is wider than the
+  button, as its labels do, so the window never scrolls sideways. From the desktop QA review.
+- **Forecast charts name each series and mark the forecast start.** A forecast round's fan chart, a stochastic
+  simulation's fan chart and a forecast's chart with its history title each panel by the series' label, with its name
+  in brackets and its units, where the data describe the series ("Log of GDP (ly), log of currency units"); a dashed
+  line marks the first forecast period in each panel, and the footnote says so, with the last period of data ("Dashed
+  line: the forecast starts in 2025Q1, after data to 2024Q4."). Copy plotting code draws the same. A series made by
+  `log(x)` (Generate series, `with_series`, `derive`) is now labelled from x, "Log of GDP" in "log of currency
+  units", so the demo's `ly`, `lc` and `li` are described; a round keeps its variables' labels
+  (`ForecastRound.labels`, saved by a `ForecastStore`). From the desktop QA review.
+- **An imported Dynare model's Commands view says its commands were read, not run.** Its title is "Commands in the
+  file: read, not run", with a note that PyMetrix reads Dynare's commands (steady, stoch_simul...) without running
+  them and how to solve the model, as the import dialog says. From the desktop QA review.
+- **The History panel's Code column shows the recorded Python.** Code is now the last column, after From and Made,
+  and as wide as its longest line (the panel scrolls sideways to it) or the rest of the panel; From and Made take at
+  most 30% and 20% of the panel. In a 270-pixel panel it showed eight characters ("data = D…"). From the
+  desktop QA review.
+- **The spreadsheet refuses to copy separate blocks of cells.** Two series Ctrl-clicked apart (or cells that are not
+  one block) were copied side by side, losing the gap, so a paste put them in the wrong columns. Such a copy now
+  leaves the clipboard alone and says why in the status line ("Not copied: x and dx are not next to each other.
+  Copy one block of cells at a time, as in Excel."), as Excel does. One block copies as before. From the QA
+  review of the spreadsheet editor.
+- **A paste that does not all fit says what it would skip, before it changes anything.** Values past the last row
+  or column were dropped without a word. Now a preview lists what will be skipped ("3 of 4 values fit; 1 will be
+  skipped", "1 value below the last row (2025Q4)", a derived series, a value that is not a number) with
+  **Paste 3 values** or **Cancel** (the default, which changes nothing). A paste that fits goes in as before. From
+  the QA review of the spreadsheet editor.
+- **The spreadsheet refuses values that overflow or are infinite.** `1e309`, `inf` and `-Infinity` were taken as
+  infinity and saved. Typed or pasted, they are now refused with a message naming the cell ("Entity B · 2024Q1 ·
+  x: '1e309' is too large or infinite"); an empty cell, `NA` or `NaN` stays a missing value. From the QA review of
+  the spreadsheet editor.
+- **The spreadsheet keeps the cell being edited, and Apply, in view.** Beside the edit line the cell is named by
+  entity, period and series ("Entity B · 2024Q1 · x"; the row headings of one entity's rows show only the
+  period), and it keeps its width in a narrow window (in a 760-pixel window the entity selector had gone into the
+  toolbar's overflow menu). **Apply 3 edits** (counting the pending edits) now sits beside **Discard pending
+  edits** (Revert before) at the end of the edit line rather than in the toolbar, so Enter, which only stages an
+  edit, is set apart from recording the edits as a step; Ctrl+Return still applies. From the QA review of the
+  spreadsheet editor.
+- **From a forecast to its round.** A forecast's Next menu (a `Forecast` from a fitted model, or data holding a
+  forecast's intervals) now leads with **Make forecast round…** and **Fan chart…**, filled in with the forecast, then
+  the steps any data offers; it had offered seasonal adjustment and an equation but no round. The Forecast workspace's
+  toolbar starts with **Make forecast** (Forecast → Forecast…), before Make round. From the menu review of 0.1.0a24.
+- **Forecast → Nowcasting.** Three entry points to the nowcasting dialogs of Estimate → Mixed frequency, which keeps
+  all of them as they were: **Prepare as-of data…** (Data as known on a day…), **Estimate a nowcast…** (the dynamic
+  factor model, as the Nowcast GDP page uses) and **Update and evaluate** (Track a nowcast with its news by
+  indicator, Backtest nowcasts by release day, Combine nowcasts). Find anything now ranks Estimate a nowcast… first
+  for "nowcast" (a backtest came first) and finds the snapshot command by "as of", "as-of", "snapshot" or "vintage"
+  ("as of" found nothing). From the menu review of 0.1.0a24.
+- **Export data and Save chart.** **File → Export data…**, and **Export data…** on a dataset's right-click menu in
+  Objects, write a dataset to an Excel, CSV or Parquet file (Save result… keeps results, not data). **File → Save
+  chart…** saves the active window's chart as PNG, SVG or PDF, as the chart's own Save… does; a chart's right-click
+  menu calls it **Save chart…**. Both are on the Report workspace's toolbar, and Find anything finds them by "export
+  data", "excel", "csv", "export chart", "save chart" or "png" ("export chart" found nothing). From the menu review
+  of 0.1.0a24.
+- **Four menu items say how they differ from their neighbours.** Data → **Generate series…** is now **Calculate
+  series (fixed values)…**, Data → **Derived series…** is **Create derived series (keeps formula)…**, Data → Sample →
+  **Set sample…** is **Set active sample…** and Data → Sample → **New sample…** is **Create named sample…**. Find
+  anything still finds each by its old name, first; the help, the How do I pages, the guide, the course and the
+  guide plugin's case study use the new names. Projects record commands, not labels, so projects saved before
+  replay unchanged. Find anything now searches a menu item's other names (`pymetrix.commands.menus.SEARCH_TERMS`)
+  as if they were its label. From the menu review of 0.1.0a24.
+- **Advanced settings the API had and five dialogs lacked.** From the dialog options audit of 0.1.0a24; each
+  dialog's code is the API call that gives the same numbers, and steps saved before replay unchanged (the new
+  settings' defaults are the previous behaviour).
+  - **Conditional forecast**: **Block type** (moving or stationary blocks) for the block bootstrap; stationary
+    blocks of random length change the intervals. Conditions on the shocks alone (Structural scenario) are enough:
+    Conditions may be left empty.
+  - **Forecast from an estimated equation or VAR**: the Advanced settings shown follow the model chosen and change
+    as it changes: a least-squares VAR shows Coverage only, a Bayesian VAR Draws and Seed too, a single equation
+    also Uncertainty, Errors and Coefficients. A setting left for another model is kept in its box but not used.
+  - **VAR**: **Lag decay** (longer lags shrink as 1/lag^decay; 2 as before) for the Minnesota and independent
+    normal-Wishart priors, shown only for those; the hierarchical prior's own setting is now labelled **Estimate the
+    lag decay (hierarchical)**.
+  - **Dynamic factor model (nowcasting)**: **Idiosyncratic dynamics** (AR(1), as before, or white noise),
+    **Maximum EM iterations** (500 as before), **Outlier measure** (interquartile ranges or scaled median absolute
+    deviations, shown when Outliers is above 0) and **Masked periods by series** (e.g. `gip: 2020-03 to 2020-12;
+    pmi: 2020-04`, with the common masked periods). The stationary initial state of each EM step is kept.
+  - **Impulse responses of a solved model**: **Shock correlations** (`ey, ei = 0.4`) and **Other shocks' standard
+    deviations**, orthogonalised by Cholesky in the model's shock order as `LinearSolution.irf` does (the help says
+    so); **Sizes and correlations from** an estimated model (its estimated standard deviations and correlations);
+    and **Also trace**, more shocks in the same run.
+- **Settings that are hidden are not used.** A dialog builds its step from the settings it shows: one hidden by
+  another's choice (Block length once Bootstrap is none), or not taken by the model chosen, counts as its default,
+  in the code, the check before running and the step recorded, while its box keeps what was typed should it show
+  again (`pymetrix.forms.active_values`; a command may name the settings that do not apply to the objects chosen,
+  `inactive_fields`). A setting can now be shown only when several others hold (`show_if` with several pairs).
+  Python code of a call whose argument is a dict keyed by pairs writes the keys as tuples.
+- **Data graphs and impulse responses name series as the data describe them.** A dataset's Graph view and
+  `Dataset.plot(..., layout="each")` title each panel "Consumption (c), currency units"; series sharing a panel are
+  named "Consumption (c)" in the legend (and at the lines' ends), with their units on the axis where all share them;
+  a transformed series (growth, change...) is titled without its levels' units. Impulse responses (VAR, SVAR, BVAR,
+  VECM, panel, proxy, FAVAR, Markov-switching, TVP and the others made from a fitted model, and DSGE-VARs) name the
+  response and the shock: "Log of Consumption (lc)" over "to Log of GDP (ly)" in a grid, with the responses' units
+  and a line saying how to read the panels in the footnote, and "Response of Log of Consumption (lc) to a shock to
+  Log of GDP (ly)" for one response, its units on the axis; a local projection's title is "Response of Log of GDP
+  (ly) to Log of Investment (li)". A label too long for its panel at the app's size is shortened at a word with an
+  ellipsis, the name kept whole ("Real gross domestic… (ly)"), and given in full in the footnote. Series without a
+  label keep their names as before ("lc, shock to ly"); none is made up. The labels come from the data a model was
+  fitted on: fits keep them in their provenance (`Provenance.labels`, from `series_labels`), impulse responses in
+  `IRF.labels`; both default to none and are kept when pickled, saved or encoded. Layers keep their names, so styles
+  (`fig.line("c")`), changes and a figure's data still use them; the figure's `names` say how legends, line ends and
+  alt text show them. Copy plotting code and saved figures draw the same titles and legends.
+- **Variance and historical decompositions and model responses are named too.** A variance decomposition has a
+  Graph (`FEVD.plot()`): a panel per variable titled "Log of GDP (ly)", the shocks' shares of its variance at each
+  horizon as stacked bars, the shocks named "Log of Consumption (lc)" in a legend beside the panels; its table for one
+  variable is titled and headed the same way (the table of every variable keeps "ly: lc"). A historical (shock)
+  decomposition titles each variable's panel "Log of GDP (ly), log of currency units" and names the shocks in its
+  legend, beside the bars; initial conditions, other parts and the total keep their names. `FEVD.labels` and
+  `Decomposition.labels` come from the fit, as `IRF.labels` do, and are kept when pickled or saved; frames
+  (`contributions`, `values`) keep the codes. A DSGE model's responses (first, second and third order, Bayesian
+  posterior bands, OccBin paths) use the descriptions of its variables and shocks: `Model.labels` (new, from
+  `long_name` in a Dynare file, the descriptions of an IRIS file, a template's labels, or the data its fitted
+  equations were estimated on; kept by the codec and projects), so "Response of Output gap (y) to a shock to Monetary
+  policy shock (ei)". Long labels follow the same rules. IRF heatmaps and the IRF tables' columns ("lc <- ly") keep
+  the codes.
+- **Missing periods keep their place on a chart's date axis; a figure option says whether lines break or join
+  there.** A dated line bridged a quarter left out of its dates but broke at the same quarter left blank. Lines and
+  bands (intervals, fans) are now drawn on their complete calendar, so an omitted period and a blank one look the
+  same, and the new figure option `gaps` decides how: `"break"` (the default) leaves a gap, so no observation is
+  implied; `"connect"` draws a straight line across, for drawing only (the figure's data are unchanged). It is set in
+  code (`with_options(gaps="connect")`, `Dataset.plot(..., gaps=...)`) or in Edit… → Titles, shading and marks
+  (Missing periods), written into Copy plotting code and kept by saved figures and reports. A session default sets it
+  for new charts: `set_figure_defaults(gaps="connect")` (`figure_defaults()` reads it, `reset=True` restores
+  "break"), or **Edit → Preferences… → Charts** (the application menu's Preferences on macOS), which the app keeps for
+  the next start and records in each new session as a step (`FigureDefaults`), so the session's script and projects
+  draw the same charts on a machine without the preference; a chart keeps the value it was made with, and its own
+  setting overrides the default. A project sets its own defaults from its steps. From an independent QA pass on
+  0.1.0a24.
+- **A forecast's interval starts at the first forecast period.** Fan charts (a round's and a simulation's) and a
+  forecast's chart with its history joined the bands to the last actual value, so an interval showed a period before
+  the forecast began (from 2024Q2 for a forecast from 2024Q3). The central path still joins the last actual value;
+  the bands start with the forecast, whatever `gaps` says. PNG and SVG files and report figures keep the labels, the
+  intervals' subtitle, the dashed start line and its footnote. From an independent QA pass on 0.1.0a24.
+
+### Documentation
+
+- **Release gates.** Two end-to-end tests (`tests/test_release_gates.py`, marker `release_gate`, run with
+  `pytest -m release_gate`) must pass before any release: a workbook to a forecast round, fan chart and report, and a
+  vintage archive to an as-of nowcast scored against the first release and the revised figure. Each runs the workflow
+  through the desktop's commands (and the key dialog), as the session's script (in a fresh namespace and, exported
+  with its inputs, in a fresh process) and as a reopened project (as saved, with its file deleted and with it changed),
+  and requires them to agree on the values, periods, units, sample, vintage and outturn conventions and cautions, with
+  values checked by hand on tiny data. They found the three fixes marked "From the release gates" below. The release
+  checklist (docs/releasing.md, "Release gates") runs them.
+- **How do I… Estimate a policy effect with treated and comparison groups.** A new task page and walkthrough for
+  policy evaluation on a panel, where the only policy page modelled one series with an intervention model: the
+  entity and time columns, the adoption date and cohorts, difference-in-differences, the event study, and Callaway
+  and Sant'Anna's and Sun and Abraham's estimators, with the comparison group each supports (Sun and Abraham's is the
+  never treated, or the last cohort to adopt), parallel trends, standard errors clustered by unit, and the sample
+  each estimate used, checked in the report's appendix. On the example `policy_panel` (true effect 2.0):
+  difference-in-differences 2.12, Callaway and Sant'Anna 1.86, and why they differ. Its staggered example, made on
+  the page, shows two-way fixed effects at 2.81 against a true 3.33 and the staggered estimators at 3.16. The user
+  guide's Staggered difference-in-differences and Treatment effects sections link to it, and the Next ▸ menu of a
+  DiD, event study or staggered DiD result offers it.
+- **Run a forecast round: the scenario is compared like for like.** The page compared the weak-investment scenario,
+  made from the model, with the baseline after judgement: its -1.12 points in 2025Q1 mixed the scenario's effect
+  (-1.42) with the strike's +0.3. It now compares the scenario with the model's baseline it was solved from first
+  (-1.42), then applies the strike to the published baseline and to the scenario, so the store's revisions show
+  -1.42 too (the scenario's 2025Q1 is -1.09 after the strike); a pitfall explains the -1.12.
+- **Judgement and the fan chart.** The forecast-round page said judgement moves the central path, not the bands. A
+  -0.3 adjustment moves both edges of the 90% band by -0.3: judgement recentres the fan chart on the adjusted path,
+  and its width still comes from the model's forecast standard errors. The page, the help on the forecast workflow
+  and the Adjust round dialog's help say so, and the page's test checks the bands.
+
+### Fixed
+
+- **A step that is cancelled or fails after making its results takes them all back.** Re-running a fit over an
+  existing one (`fit = y ~ x`, then `y ~ z` under the same name) and cancelling it once the new fit had been assigned
+  (a Cancel raised inside the step), or having it fail there, left the new `y ~ z` live (slope -0.3139541452) with no
+  step that made it: the saved project then reopened with no `fit`, and the script still made `y ~ x`. Only a
+  Cancel caught by the session's last check took the result back, and then only the objects. A step that does not
+  finish now has everything it changed put back together, whichever way it stops: its objects (each it replaced or
+  made, so a step writing two results that fails after the first keeps neither), their versions, the record of what
+  commands made and read, and plugins' attachments. The session, its saved project and its script all keep the last
+  `y ~ x` fit (slope 0.7065327780). A failed step still stays in the History, as failed and writing nothing. Typed
+  code keeps what it assigned before an error, as Python does. From the operation-recovery QA sweep.
+- **Cancelling a step no longer loses Redo.** After undoing a fit, a step cancelled before it changed anything
+  cleared what could be redone (no Redo left; one expected). Redo is now cleared only once a new step is recorded: a
+  dialog step that is cancelled or fails changes nothing and leaves Redo as it was; a failed step stays in the
+  History and the redone step follows it. Typed code still starts afresh. From the operation-recovery QA sweep.
+- **A simulated dynamic forecast says its point is the zero-shock path, and gives the mean beside it.** A dynamic
+  forecast of `log(y) ~ 1` (simulated, as for any transformed left-hand side) showed 1.514438536 as `forecast`, the
+  deterministic path with every future shock zero: under the fitted lognormal that is the median of y, while its
+  mean is 1.970018583, and nothing said which. The point forecast is unchanged; the forecast now has a `mean`
+  column, the simulated paths' mean (1.97 on that fixture, within simulation error), and says what the point is in
+  its description, its Data table's notes and its chart's footnote. `meta.extra` records the point
+  (`"deterministic (zero-shock) path"`, or `"mean"` for analytic forecasts), the interval method (`"simulation
+  quantiles"` with `draws`, `seed` and `errors`, or `"analytic"`), the coverage and what the intervals reflect;
+  so an equation forecast's table title gives its coverage ("95% prediction intervals · shock and parameter
+  uncertainty"), as VAR forecasts' do. From the fit-reliability QA sweep.
+- **An ARMA-error or GARCH forecast refuses simulation settings instead of ignoring them.** `fit.forecast(...,
+  coefficients=True, uncertainty="simulation", draws=500)` on an equation with ARMA errors ran and returned the
+  analytic shock-only standard errors (0.982714 at horizon 1 to 1.183450 at horizon 6, the same as with
+  `coefficients=False`): the options were dropped. Such a forecast's intervals are analytic and reflect the shocks
+  only, so `uncertainty="simulation"`, `draws`, `seed` and `errors="bootstrap"` are now refused, naming them ("unsupported
+  for an equation with ARMA errors or GARCH variance: ..."), and the metadata records the method (`intervals:
+  "analytic"`, `uncertainty: "shock uncertainty only"`). `coefficients` is documented as not applying (its default
+  is True for every equation). The Forecast dialog hides Draws, Seed, Uncertainty, Errors and Coefficients while
+  such a fit is chosen and says why if one is set. From the fit-reliability QA sweep.
+- **Multi-step GARCH forecast bands say they are an approximation.** A dynamic forecast of an equation with GARCH
+  variance sets its bands at the one-step error quantiles times the forecast standard error. One step ahead that is
+  exact; beyond, the forecast error is a mixture over the future variances, with fatter tails, and the metadata said
+  only "shock uncertainty". On the QA sweep's high-ARCH fixture the nominal 80% bands covered 79.96%, 82.28%,
+  83.63%, 84.84%, 85.80% and 86.65% of a 100,000-path simulation of the fitted model at horizons 1 to 6. The
+  numbers are unchanged; such a forecast now says so in its description, in `meta.extra` (`intervals: "analytic,
+  approximate beyond one step"` and an `interval_note`), in the notes of its Data table (window and reports) and
+  in its chart's footnote. ARMA-error and GARCH forecasts also record their coverage, what the intervals reflect
+  and how they were made in `meta.extra`, and their table's title gives the coverage ("95% prediction intervals ·
+  shock uncertainty only"), as VAR forecasts' do. GARCH-family fits estimated with the arch backend (EGARCH,
+  TARCH, `backend="arch"`) say the same. Static and one-step forecasts are not labelled approximate. From the
+  fit-reliability QA sweep.
+- **An explicit-form logit or probit with perfectly predicted outcomes is refused.** `Equation("y ~ a + b*x",
+  params=["a", "b"], family=Logit())` on completely separated data (every 1 at x > 0) reported a converged fit with
+  slope 249.152396 (24.478870 with x in tenths), a log likelihood of -6.74e-11 and standard errors near 2e5, with
+  no warning: the quasi-Newton optimiser stopped where the gradient was small, though the likelihood keeps rising
+  towards 0 as the slope grows and there is no finite maximum. The formula path refused the same data ("the
+  information matrix is singular"). Where the explicit index is linear in its parameters, ML now checks the design
+  for complete and quasi-complete separation (a linear programme, before optimising) and refuses with the same
+  message as the formula path, which now names separation instead of a singular matrix or nonconvergence ("the
+  outcome is perfectly predicted (complete separation: every 0 and every 1 can be fitted exactly) ..."). For a
+  nonlinear index, a fit whose fitted probabilities are all 0 or 1 is refused, and one where some are is marked
+  not converged in `extra["converged"]`, the provenance and the summary, with a warning naming quasi-separation.
+  Logit, probit and complementary log-log; estimates on data without separation are unchanged. From the
+  fit-reliability QA sweep.
+- **A printed summary says when a fit did not converge.** A Markov-switching fit whose optimiser stopped early
+  (`backend_options={"fit.maxiter": 1}`: log likelihood -282.5907051221, statsmodels' `converged` false) showed the
+  caution and statsmodels' ConvergenceWarning in its result window and Markdown report, but `fit.summary()` had
+  neither. The summary now starts with "Optimizer did not converge. Treat estimates and inference as provisional."
+  when the provenance says so and lists the warnings captured while fitting, for Markov switching and the other fitted
+  models whose summaries left them out (SARIMA, Theta, STL, exponential smoothing, ARFIMA, VARMA, Markov-switching
+  VAR, transfer functions, MIDAS, Cox, GMM, minimum distance, systems, threshold VAR, semiparametric GARCH, VAR,
+  VECM, Bayesian VARs with and without stochastic volatility, TVP-VAR, ARDL, panel VAR, FAVAR, spatial and count
+  series models, Bayesian equations, SVAR by heteroskedasticity); an equation's summary, which listed the warnings
+  already, adds the caution. The window and reports show the caution once. From the fit-reliability QA sweep.
+- **An infinite weight is refused.** OLS, NLS, IV2SLS, LIML, IVGMM, logit, Poisson and the other estimators that
+  take `weights=` treated a weight of +inf or -inf as a missing value: the row was dropped silently and the fit went
+  ahead (159 of the 160 rows on the QA fixture, with w = inf at 1995Q3). Such a weight is now refused before the
+  missing-value rule, naming the weight variable, the count and the first date ("weight 'w' must be finite: 1
+  selected observation(s) are infinite (the first, +inf, in 1995Q3)"). A zero weight still leaves its row out
+  ("zero weight") and a missing weight is still dropped and counted; rows outside the sample are not looked at.
+  `pymetrix.ols(y, X, weights=w)` on arrays, which dropped such rows the same way, refuses them too. From the
+  weights QA sweep.
+- **Repeated and contradictory restrictions in a Wald test give a result or a clear refusal, not a NumPy error.**
+  `fit.wald("x = 0, 2*x = 0")` and `fit.wald("x = 0, x = 1")` raised `LinAlgError: Singular matrix`. Linear
+  restrictions that repeat one another are now reduced to their independent directions, and the test has as many
+  degrees of freedom as those: x = 0, 2*x = 0 gives the one-restriction test of x = 0 (chi-squared with 1 degree of
+  freedom, matching statsmodels' t squared). Restrictions that contradict one another (x = 0, x = 1) are refused as
+  inconsistent, and nonlinear restrictions whose Jacobian is rank deficient at the estimates are refused as
+  dependent. Restricted least squares still refuses dependent restrictions, now saying whether they repeat one
+  another ("linearly dependent") or contradict one another ("inconsistent") instead of "repeat or contradict". From
+  the fragile-inference QA sweep.
+- **A report on data read from the project's copy says so.** Reopened after its source file changed, a project
+  computes from its saved copy and the load step says "Using the saved copy: the source file has changed since import
+  ...", but the report the project wrote again on opening did not, so it looked as if it used the new file. The
+  report now carries the same caution, first in its cautions block, whether written again on opening, exported in the
+  reopened project or written by that project's script (its recorded `report.caution(...)`), for every result made
+  from that data (a data load, or vintages imported from a file). From the release gates.
+- **A result named like a pymetrix function no longer breaks the script.** Combine nowcasts with the result named
+  `nowcast` wrote `nowcast = nowcast.combine(...)`: it ran in the session, but in the script the name was the result
+  from then on, so a later `nowcast.combine(...)` failed. A step whose Python uses one of pymetrix's names that a
+  result (made by the step, or already in the session) would hide now writes it in full, `pymetrix.nowcast.combine(...)`,
+  and the script imports `pymetrix`. A result that would hide Python's own or NumPy's (`len`, `np`) is refused, naming
+  the clash. From the release gates.
+- **Make round refuses a forecast with no values, saying why.** An equation's forecast past the end of its regressors
+  (`y ~ x` forecast where x has no data) is missing in every period, and Make round on it failed with an IndexError.
+  The dialog's check and `ForecastRound.from_forecast` now refuse it, naming the forecast: every period is missing,
+  because an equation's forecast is missing where its exogenous variables are. From the release gates.
+- **A script that records a day from typed code runs.** `q = vintages.latest()` typed in the Code window is recorded
+  as the call it makes, `vintages.as_of(datetime.datetime(2024, 11, 15, 0, 0))`, but the session's script (and File >
+  Export > Script) did not import `datetime`, so it stopped there with a NameError. The script now imports `datetime`
+  when a step uses it. From the release gates.
+- **A nowcast backtest says what it was scored against.** Scored against each quarter's first release, a later release
+  or the latest data, a real-time nowcast backtest gave the same summary, accuracy table and report: only a first or
+  later release was recorded (`provenance.spec["outturn"]`), and nothing said it. The latest data are now recorded too
+  ("the latest data (gdp in the quarterly data)"), and the summary and accuracy tables, so the report, say "Scored
+  against: ...". Comparing or combining backtests scored against different outturns was and is refused. From the
+  release gates.
+- **Reopening a project says when a vintage file has changed.** An Import vintages (or Open result) step replays from
+  the project's copy of the file, as Load data does; when the file on disk had changed since, Load data said "Using
+  the saved copy: the source file has changed since import ..." but these steps said nothing, so a reopened nowcast
+  looked as if it used the new releases. They now warn the same way and the step carries the caution; an unchanged
+  or deleted file gives no notice. From the release gates.
+- **Trend-cycle filters refuse an omitted period, as they refuse a blank one.** HP, Baxter-King,
+  Christiano-Fitzgerald, Hamilton and the moving average refused a quarter left blank inside the sample but accepted
+  the same quarter when its row was absent, filtering 2003Q2 and 2003Q4 as if adjacent. The periods are now checked on
+  the calendar, entity by entity in a panel, and the message names the first missing period (blank or absent). The
+  growth-cycle gap of the surveillance heatmap, which uses the same filters, is checked the same way. From the
+  time-series QA sweep.
+- **Text written to Excel stays text, never a formula.** A report table holding the label `=3+4` was stored as a
+  formula (cell type `f`), so a recalculating workbook showed 7 in its place. Every Excel file pymetrix writes (report
+  titles, headings, paragraphs, table labels, captions and notes; `Dataset.write("....xlsx")` and File > Export >
+  Data; a result window's table export; a matrix's Export to Excel) now stores its strings as text, quote-prefixed
+  where they start with `=`, `+`, `-` or `@` so editing the cell in Excel keeps it text. Numbers stay numeric cells
+  and the held strings are unchanged. CSV exports write values exactly as held: a spreadsheet that opens a CSV may
+  still read such a cell as a formula. From the outputs QA sweep.
+- **A report's recorded script says the report's cautions.** Exporting a report on an out-of-date fit put "Caution:
+  fit is out of date..." at its top, but the step's generated Python rebuilt the report without it. The step now
+  records the cautions it says (`ExportReport.cautions`, worked out from the session each time it runs: results out
+  of date, frozen or not computed, then what the results say about themselves, such as an optimiser that did not
+  converge), and its code repeats them as `report.caution(...)`, so the script, a reopened project and the direct
+  export write the same cautions, each once. From the outputs QA sweep.
+- **A failed first Markdown save leaves no figures' folder behind.** When the final rename of a new report failed,
+  `report_files/` with its figures was left beside no report. The save now removes the figures' folder it put in
+  place when the report itself cannot be, and puts back an earlier report's figures on an overwrite. From the
+  outputs QA sweep.
+- **Backtests scored against different outturns are no longer mixed.** `Backtest.compare`, `encompasses`, `spa` and
+  `combine_forecasts` paired the losses of backtests whose actuals differed (one against the first release, one
+  against the latest data): with first-target actuals of 1 and 7 the comparison returned -14.5449517, and the
+  combination took the first member's actual. They now check that the members' actuals agree on every common target
+  (and that recorded outturn conventions match) and refuse otherwise, naming the first period and both values. A new
+  `outturn=` argument (a dataset, a series by period, or a mapping of variable to series) gives the common outturn:
+  every member's actuals, errors, losses and (for normal densities and probabilities) density scores are recomputed
+  on it with the new `Backtest.with_outturn`, and the result records it (`details["outturn"]`, or the combination's
+  provenance). Compare backtests... and Combine forecasts... have an Outturn dataset field.
+- **Forecast-evaluation horizons are validated.** With five forecasts, `diebold_mariano` at horizon 0 or 7 returned
+  finite statistics (t 1.262284, p 0.275427; t 0.325920, p 0.760823). The horizon must now be a whole number from 1
+  to n - 1 (n the forecasts matched), and the error names both; the same check applies to Mincer-Zarnowitz,
+  Clark-West, Giacomini-White and encompassing.
+- **An ALFRED vintage in the address is the dataset's vintage.** `Dataset.read("fred://GDP?vintage=2024-08-15")`
+  asked FRED for that vintage and stamped it on the series, but the dataset recorded the latest data; with the
+  address's 2024-08-15 and `vintage="2024-09-15"`, the series used one date and the dataset advertised the other. The
+  vintage is now resolved once, for the request, the series and the dataset's `meta.vintage`; two different dates are
+  refused, naming both. The address, with its date, is what a replay reads again. From the connector QA sweep.
+- **Conflicting SDMX observations are refused, not overwritten.** The same series and period given twice (M.US for
+  2024-01 as 18 and as 97) kept the last silently. It is now refused, naming the series, the period, both values and
+  their rows (or observations, in SDMX-ML); an equal repeat is kept once and noted in the variable's
+  `extra["notes"]`. From the connector QA sweep.
+- **An SDMX `name=` no longer merges several series into one column.** With a key for US and CA, `name="flow"` gave
+  both series the one name and kept CA's values. `name=` now needs a single series (one per entity with `entity=`)
+  and is refused otherwise; two series whose names would be the same after normalising (U-S and U_S both as `u_s`)
+  are refused as well. From the connector QA sweep.
+- **Ordered logit and probit predict with the default formula.** `Equation("r ~ x", family=OrderedLogit())` (and
+  `OrderedProbit`, `OrderedCLogLog`) fitted, but `fit.predict(data)` multiplied a design with the implicit constant
+  by the slopes alone and raised `ValueError`. The fit now keeps the design the model was estimated on (the cut
+  points take the constant's place), so prediction on the estimation or new data, and margins, work with `r ~ x` as
+  with `r ~ x - 1`; every category's probability matches statsmodels `OrderedModel` within 5e-5.
+- **Panel codes written with leading zeros stay distinct.** A CSV or Excel column of codes such as `001`, `01` and
+  `002` was read as the numbers 1, 1 and 2, in Load data's preview and in the load, which then refused the panel
+  for a duplicate entity-period. A column of whole numbers in which any is written with leading zeros is now kept as
+  text, as written (Excel cells stored as text included), the same way in the preview and the load, and the load's
+  notes say so. Plain numeric codes, and numbers stored as numbers in Excel, stay numbers. From the data-input
+  review of integrate/a25.
+- **A CSV row with more fields than its header is refused.** pandas took the first field of such rows as row labels
+  and shifted every column (`ignored,2024Q1,9,40` under `time,y,z` became time 2024Q1, y 9, z 40), and a trailing
+  delimiter did the same. The file is now checked first, quote-aware, and refused naming the first such row, in the
+  preview and the load.
+- **A header that names a column twice is refused.** `t,gdp,gdp` loaded as `gdp` and `gdp.1`. It is now refused,
+  naming the header and the columns, with how to fix it (rename one in the file, or read with `names=`).
+- **A row with no date is refused.** A blank or unreadable value in the time column became an observation at no
+  date (NaT), after the dated ones. `Dataset.from_frame`, and so every file read, now refuses it, naming the column
+  and, for a CSV or Excel file, the row of the file.
+- **Dates such as 03/04/2024 are no longer read month first without asking.** When every date in the time column
+  reads both ways, the load is refused until the order is given: `dayfirst=True` or `False`, or a `date_format`
+  (Load data: Date order, recorded as `dayfirst=` in the generated Python and the load's options). A column with a
+  day above 12 settles the order, and the load's notes, and the preview, say which order was used and why, with the
+  first dates so read.
+- **An Excel formula with no saved result is reported.** A formula cell whose result the file does not store (a
+  workbook written by a program rather than saved by a spreadsheet) was read as missing with no notice. It is still
+  read as missing, since refusing would block such files, but a warning (`UncachedFormula`) names the sheet, cell and
+  formula, the load's notes keep it, and the preview shows it.
+- **Reopening a project says when a load used the saved copy of a changed file.** A load step replays the copy of
+  the data saved in the project; when the file it was read from has since changed (its modification time, then its
+  SHA-256), opening now warns "Using the saved copy: the source file has changed since import", also kept with the
+  step in History. A file only touched gives no notice.
+- **Swapping two dated values makes what used them out of date.** A dataset's fingerprint summed a hash of each
+  value without its row, so swapping x's 2014Q1 and 2017Q2 values (or two entities' values for one year) left a fit
+  and its forecast current, and a report exported the old coefficients without a caution. Each series' hash now
+  binds every value to its date or entity key, in row order. Changing a series a result does not use, or adding
+  one, still leaves it current. From the dependency sweep of 0.1.0a24.
+- **Row conditions and active samples depend on the series they read.** A fit with Rows where `flag == 1`, or on a
+  named active sample with that condition, stayed current when only `flag` changed, though its sample went from 68
+  to 67 rows. The series a dialog's row condition reads are now among those the step uses, and an active sample
+  counts as changed when the rows it selects change (not when a series in its condition changes without changing
+  them). Setting a named sample as the active sample also no longer marks the sample, the dataset and every result
+  computed after it out of date (Manual mode), or runs the two steps twice (Automatic mode): a named sample is a
+  definition and does not depend on the dataset it was checked against. From the dependency sweep of 0.1.0a24.
+- **A dialog step reads every object its call refers to.** Forecast backtest's real-time vintages
+  (`2021Q4=vintage`) and Component bridge's component models were in the step's recorded call but not among what it
+  read: editing the vintage, or fitting a component model again under its name, left the result current, and Clean
+  up could drop the step that made an earlier version of the vintage. A step now reads what its fields name and what
+  its call refers to, for every dialog. From the dependency sweep of 0.1.0a24.
+- **Metadata that changes results makes them out of date; a label does not.** Changing a series' release lag (0 to
+  40 days) left a Data as of result showing January's value, and turning a flow into a stock left a frequency
+  conversion at the old sum. A series now counts as changed when its values, its observation flags or the metadata
+  that can change a result (release lag, flow or stock, scale, prices, adjustment, base period, units, recipe) change;
+  its label, description, source and retrieval time do not. From the dependency sweep of 0.1.0a24.
+- **Check data and other whole-dataset results see a series added.** Check data kept reporting four series after a
+  fifth was added. Steps that use a dataset whole (Check data, Data as of, Convert frequency, Ragged edge, and the
+  `validate`, `describe`, `corr`, `cov`, `coverage`, `balance`, `freeze`, `fill_edge`, `realign`, `as_of` and
+  `to_freq` calls given no series by name) are now out of date when a series is added; a fit of named series is not.
+  From the dependency sweep of 0.1.0a24.
+- **Recalculating one result recalculates what it depends on first.** Recalculate on a forecast whose fit was out of
+  date ran the forecast again and again (four times) and left both out of date; it now recalculates the out-of-date
+  results the forecast depends on, upstream first, then the forecast, each once. A frozen fit is the boundary: a
+  forecast from it is recalculated with the frozen fit as it is, and no longer stays out of date because of the
+  frozen fit's own warning. From the dependency sweep of 0.1.0a24.
+- **Refreshing data in Automatic mode restores generated series before recalculating.** File > Refresh data
+  recalculated what depended on the dataset as soon as the file was read again, before the series generated in it
+  were made again, so a fit of `y ~ z` failed and the raw data were left without `z`. The reload and the steps that
+  change the dataset in place are now one refresh, recalculated once at the end; if one of them fails, the dataset
+  and what was computed from it stay as they were before the refresh, with the failed step in the history. From the
+  dependency sweep of 0.1.0a24.
+- **A project keeps the data each load step read.** A project kept one copy of each dataset by name, so after a file
+  was loaded again under the same name (refreshed after a revision), reopening replayed a fit made before the second
+  load on the revised data: its slope went from 0.590 to 0.925, frozen or not, without being marked out of date.
+  Each load step's data is now saved with the project (once for each content, by SHA-256; the last load of each
+  name is the dataset's own file, as before), and opening replays every step on the data it read, so the fit keeps
+  its value and is out of date (or frozen with changed inputs), as it was when saved, even with the file gone.
+  Projects saved before open as they did; earlier pymetrix versions open the new projects, using the last load of
+  each name as before. Reopening a project and saving it again also no longer marks its load steps as dead ends,
+  which made the copy saved that way fail to open ("no dataset named 'data'"). From the dependency sweep of 0.1.0a24.
+- **A project keeps every file its steps read, not only data and model files.** Release calendar from a table read
+  its CSV file again each time a project was opened, so changing the file after saving changed the project's
+  historical information set: a figure withheld at a February 1 cutoff appeared once the file gave an earlier
+  release date. The calendar's table is now kept with the step as read (as model files are, by version), and so are
+  the other files a step reads: a FRED-MD file's transformation codes (Apply transformation codes), an aggregation
+  matrix's table (Temporal disaggregation, CSV, Excel or Parquet), FRB/US XML files and EViews programs and
+  state-space objects read by path. Opening the project uses the copy when the file has changed, been deleted or
+  moved (a changed file is named); File > Refresh data... (`session.refresh(name)`) reads it again. A calendar can
+  instead be **kept linked to the file** (Advanced): the project then records the file's SHA-256 and refuses to open
+  (`LinkedFileChanged`) if the file is missing or differs, until it is restored or read as it is now
+  (`load_project(path, changed_data="read")`).
+- **Scripts import every function they call.** A step made by a function `from pymetrix import *` does not give
+  wrote a script that stopped with a `NameError`: all 27 Finance functions (`risk_contributions`, `yield_curve`,
+  `value_at_risk`...), found lazily through `pymetrix` but not star-imported, and the core `normalise`
+  (`pymetrix.heatmap`). The script now imports each from where the call was registered (`from pymetrix_finance
+  import risk_contributions`); a function whose name is already pymetrix's, or another registered function's, is
+  written with its module (`import pymetrix_finance`; `pymetrix_finance.returns(...)`), so equal names never shadow
+  each other.
+- **Nested tuple keys in generated Python.** A key holding a tuple inside a tuple (`{(('a', 'b'), 1): 2}`) or a
+  frozenset was written with a list or set inside, which Python cannot hash; keys are now written hashable all the
+  way down.
+- **A script names the files it reads and stops if one has changed.** A project's `session.py` and File > Export
+  script read the current data and model files while the project uses the copies it keeps, so the two disagreed
+  after a file changed (an edited CSV read 101 where the project kept 1; a Dynare parameter 0.85 where it kept
+  0.70). The script now lists its input files at its top with their SHA-256 as read and checks them before its first
+  step (`check_inputs`), stopping with a message naming each file that is missing or has changed;
+  `check_inputs(..., check=False)` or `PYMETRIX_SKIP_INPUT_CHECK=1` runs it on the files as they are. **File →
+  Export → Script with its inputs…** (`pymetrix.commands.export_script(session, folder)`) writes the script into a
+  folder with the inputs as the project keeps them (each dataset as read, as Parquet; each model file and table as
+  its step read it, keeping a Dynare file's `@#include` layout; saved results), and the script reads those copies.
+  Data loads record the file's SHA-256 in the dataset's vintage request.
+- **A forecast round keeps the time it was made.** Opening a project, or running its script, made the round again
+  with the time of the replay. Make forecast round now records the time with the step (`made=`, a new argument of
+  `ForecastRound.from_forecast`), so the reopened round, the script's and a store's copy all carry the original time.
+- **Dynare deterministic shocks are kept.** A shocks block's `periods` and `values` (`var e; periods 1:2; values 1;`)
+  were dropped without a word, while the perfect-foresight commands were listed. They are now kept as
+  `shock_schedule` (`{"e": {1: 1.0, 2: 1.0}}`, periods numbered as Dynare's from 1; ranges, lists, parameters,
+  `(expressions)` and vectors `[...]`). `scenario(start)` gives them as a `Scenario` setting each shock's path, and
+  `perfect_foresight()` runs `perfect_foresight_setup` and `perfect_foresight_solver` on them from the file's initial
+  values: x = 0.7 x(-1) + e gives 1, 1.7, 1.19, 0.833, and the zero-lower-bound example file matches Dynare 6.0's
+  recorded perfect-foresight paths, with and without the floor, to 1e-9. `varexo_det` variables are read as
+  exogenous. What cannot be carried over (`mshocks`, `endval`, `learnt_in`, a clause that cannot be read) is listed in
+  `import_notes`, clause by clause and naming the shock: the model's Commands tab says "Not imported: ...", the import
+  step's History record keeps it and Problems lists it. The model's window gains a **Shock schedule** tab.
+- **An optimiser that did not converge is said so everywhere.** A state-space fit stopped by its iteration limit
+  recorded `stats["converged"] = 0` and a provenance message, but `provenance.converged` was None, its step was a
+  plain success, Problems said "No problems" and the report showed "converged: 0.0000". `Provenance.converged` is
+  now True or False whenever an optimiser ran, and None when nothing was optimised (every parameter fixed, values
+  given to `filter`, a closed form). One mechanism (`metadata.result_cautions`) puts "Optimizer did not converge.
+  Treat estimates and inference as provisional." on any result whose provenance says False: in the notes of its
+  summary, on its step's History record (`cautions`, as "name: ..."), in Problems (by result), and at the top of an
+  exported report; the "Used results that are not up to date" message after a dialog step is not shown for it. The
+  state-space fit, maximum-likelihood factor analysis and the Markov-switching VAR (EM settled, or its polish
+  converged) now record it; ARIMA, ETS, Markov switching, GARCH, arch, ML, robust regression, DSGE estimation and the
+  dynamic factor model already did and now show it the same way.
+- **Cancel stops parallel work.** With more than one worker, Cancel was not checked while processes were started or
+  awaited: a parallel nowcast backtest started all its segments, recorded a successful step and replaced the previous
+  result. The process scheduler (`pymetrix._processes`) now checks Cancel before starting each process and while
+  waiting, starts nothing more once it is pressed, and stops and reaps the processes still running and closes their
+  logs however the wait ends (Cancel, a failed job, an exception from the progress callback). Every parallel path
+  uses it: nowcast backtests (now reporting progress per segment), bootstrap draws, Metropolis-Hastings and NUTS
+  chains, SMC, estimation starts, stochastic simulation, Monte Carlo replications, specification grids and parameter
+  sweeps and scenario lists (which ran in a `ProcessPoolExecutor` that ignored Cancel and now run through the same
+  scheduler, falling back to one process when the job cannot be sent). The previous result and History are kept,
+  and a retry with two workers gives the serial result.
+- **A late Cancel no longer commits the result.** Cancel pressed during a backtest's last forecast origin let the
+  step finish, record a success and replace the result. The session now checks once more after a step that reports
+  progress has run and before its results are published (put in place, versions raised, History recorded): if Cancel
+  was pressed after its last report, the objects are put back as they were and the step stops. A step that never
+  reports finishes and is recorded as before ("Finished before stopping"). Forecast and nowcast backtests also check
+  after their last origin or segment.
+- **Whole-number dialog fields return numbers.** Five fields were declared with a widget kind no form builds
+  ("spin"), so they showed as text boxes and returned text. **Season length** in Theta method, Seasonal ARIMA and
+  STL forecasting returned `'0'`: Theta's backend refused it and SARIMA and STL read it as an explicit zero period.
+  It is now a spin box whose lowest value reads **Automatic (from the data's frequency)** and gives `period=0`, the
+  Python default (4 for quarterly data, 12 for monthly); 1 and other values that are not a season are refused.
+  **Most search paths** in General to specific (GETS) returned `'0'`, which the API refuses (`max_paths` is at least
+  1); its **Automatic (one per insignificant term)** now gives `max_paths=None`, the API's default, and an explicit
+  limit is passed as it is. **Blocks** in Indicator saturation is a spin box too (it was converted before the call,
+  so its results do not change). The kind is fixed at its source (`pymetrix.forms` reads "spin" as "number") and a
+  test builds every registered dialog and checks that no whole-number field returns text. Steps saved with the text
+  replay as the numbers (`'12'` as 12, `'0'` as automatic); a saved GETS step with 0 paths, which could only have
+  meant automatic, replays as automatic (the step's schema is now 2). From the desktop-dialog audit of 0.1.0a24.
+- **Reports are written safely too.** `Report.save` (HTML, Excel, Word and Markdown, and Export report in the app)
+  wrote the file in place, so a save that failed part way (a figure that could not be drawn, a full disk) left a
+  broken report where an earlier one had been. The report is now written in full beside it first, and a Markdown
+  report's figures folder is replaced together with it, so a failed save leaves the earlier report as it was.
+- **Code completion with a read-only cache folder.** Where Jedi's cache folder (`~/.cache/jedi`) could not be
+  written (a locked-down home folder, a sandbox), every completion, signature and Help-on-name request failed, which
+  the Code and Immediate windows showed as no completions at all. The editor now checks the folder once and uses a
+  temporary one for the session when it cannot be written.
+- **A failed save leaves the last good copy.** A project resave that failed part way (writing an embedded dataset,
+  say) had already replaced the `.pymx`, which then no longer opened; the archive is now written to a temporary file
+  beside it, which replaces the project only when complete. Saved results (`.pymxr`) are written the same way.
+- **A failed forecast-round update leaves the round as it was.** `ForecastStore.save` wrote a round's paths before its
+  record: when the record failed, the round reopened with the new numbers under the old notes. Both are now written
+  in full before either replaces the round's files, and the record names the paths file it goes with (its SHA-256), so
+  a round left half-replaced is reported when read. Rounds saved before load as they did.
+- **Round names that share a file.** "Forecast March" and "Forecast_March" are saved under the same file name: saving
+  one reported success without saving it, and with `overwrite=True` replaced the other. A name whose file holds
+  another round is now refused, overwrite or not, and loading checks the name.
+- **A forecast store tells a round for other periods apart.** Saving a round under a name already in the store,
+  with the same values but its periods moved on (a year later, say), was taken for the same round: the save
+  succeeded and kept the old dates. The periods, the paths before judgement and the round's source are now compared
+  too, so such a round needs `overwrite=True`; saving the same round again is still accepted.
+- **A forecast round added to a report keeps the reasons for its judgement.** Add result to report, and
+  `Report.add(round)` without `sections`, gave a round's paths and graph only: an HTML export mentioned two
+  adjustments but not the reason shown in its Judgement tab ("port strike"). A round now adds its paths and graph
+  with its judgement and conditions, when it has them (`views.report_defaults` names what a result adds). Its
+  window's corner button reads Add forecast round with judgement, and the Report panel names the sections
+  ("forecast_round (paths, graph and judgement)") rather than "summary and graph".
+- **A VAR's or VECM's forecast says what its intervals are.** A VECM forecast's table and graph showed lower and
+  upper bounds without their coverage or that they reflect the shocks only, and it had no `{var}_se` columns,
+  which the Forecast command's help promised. It has them now (the width of statsmodels' interval over 2z), and a
+  forecast's Data table and graph start "80% prediction intervals · shock uncertainty only" (a Bayesian VAR's:
+  "shock and parameter uncertainty"). The coverage is recorded in a forecast's provenance also when left at its
+  default.
+- **A Bayesian VAR's conditional forecast from one draw.** With every variable fixed by exact conditions and
+  `draws=1`, it gave the paths with NaN standard errors and a degrees-of-freedom warning. Values fixed by exact
+  conditions now have a standard error of zero from any number of draws; where one draw leaves values free, it
+  cannot measure their uncertainty, so it stops and asks for at least 2 draws, as a posterior forecast already did
+  (a Bayesian VAR's `forecast(draws=1)` and a classical VAR's simulated or bootstrapped conditional forecast too).
+- **Correlograms refuse a gap inside the series.** A series' correlogram (`Dataset.correlogram`, the Correlogram
+  view) dropped blanks and paired each value with the one k rows before, and a residual correlogram did the same
+  with the rows of the fit: a blank or a missing period inside the series put values side by side that were not k
+  periods apart, at any frequency. A gap inside the series is now refused, naming the periods; missing values before
+  the first observation and after the last are fine.
+- **Two imports of one model file replay as each was read.** A project kept one copy of each model file by path, so
+  importing the same Dynare or IRIS file twice, edited in between (phi from 1.5 to 1.8), saved only the second
+  version, and reopening gave both models phi = 1.8. Each step now records the versions it read (by SHA-256, each
+  kept once), and opening or recomputing a step reads those; projects saved before open as they did.
+- **A command whose write-back fails publishes nothing.** Reconcile with "replace the components", and temporal
+  disaggregation adding its series to the data, published their result before writing to the data: when the data
+  refused the new values (a log seasonal adjustment built on a component made negative), the command failed and kept
+  the data but left a new result in the workspace, or replaced an earlier one. The result and the data are now
+  published together, or neither is.
+- **Yield curves keep each series with its maturity** (`pymetrix-finance`). The Yield curve and Dynamic
+  Nelson-Siegel dialogs took the yields as a tick list and the maturities as text, paired by position. Reopening a
+  saved step listed the ticked series in the dataset's order and left the maturities as typed, so with the yields
+  saved longest first, accepting the form unchanged paired each series with another's maturity: in the audit's
+  six-maturity Svensson fixture the second decay went from 0.1800 to 0.1430. **Series / Maturity in years** is now a
+  table with a row per yield (Add row, Remove row, Move up, Move down), and moving a row moves its maturity with it.
+  A step saved with the two lists is paired in the order it was saved, never re-sorted, and replays as it ran; opening
+  and accepting it without edits gives the same call and fit.
+- **Dialogs keep the order of picks whose order matters.** A tick list gave its picks in the dataset's order, so
+  reopening a step re-sorted an order chosen on purpose, and a new step could only take the dataset's: a VAR's
+  recursive (Cholesky) ordering "y, i, c" came back "c, i, y", changing the responses, and Risk contributions'
+  assets drifted from their weights. These lists now keep the order saved, or the order ticked, with the ticked
+  entries first and **Move up** and **Move down** to change it: the series of VAR, panel VAR, TVP-VAR, VAR with
+  stochastic volatility, Markov-switching, quantile, threshold VAR and VARMA, FAVAR's observed variables, VECM and
+  Johansen (the normalisation of the cointegrating vectors), Plot's series (x first for a scatter plot), Export
+  report's results, Matrix from series' columns, the surveillance heatmap's rows, Index numbers' values, prices and
+  quantities (paired by position), Shift-share IV's shares (paired with the shocks), Pivot table's rows and columns,
+  Aggregate's grouping, and in `pymetrix-finance` Risk contributions' and Black-Litterman's assets (paired with the
+  weights). Opening and accepting any of them without edits gives the same order. Fields that declare it use
+  `Widget(..., ordered=True)`. The impulse-response, variance
+  decomposition and historical decomposition dialogs' Cholesky orderings were already typed, in order.
+- **Conditional forecast: switching the bootstrap off, or conditions on the shocks only.** With Bootstrap set back
+  to none after a block length had been typed, the hidden length still failed the check ("choose a Bootstrap kind,
+  or leave the Bootstrap group at its defaults") though the call had no bootstrap; settings of a kind not chosen are
+  now ignored, in the dialog and in the command. A forecast with conditions on the shocks alone, which the API runs,
+  was refused ("give at least one condition"); a condition on the variables, on the shocks, or both, is accepted.
+- **Forecast: Coefficients with a VAR.** The Coefficients box stayed enabled when a VAR was chosen, and changing it
+  failed the check ("FittedVAR forecasts take no coefficients"). It is now hidden for a VAR (see App and dialogs).
+
 ## 0.1.0a24: forecasting and policy tools, fiscal and price statistics, and a documentation site (5 December 2026)
 
 The main additions, each detailed in its section below:
@@ -28,7 +1361,9 @@ numbers, now fixed: staggered and single-date DiD, the other treatment estimator
 curves and the finance plugin's other estimators ignored the active sample; Sun and Abraham's window changed the
 estimates; dynamic Nelson-Siegel closed up months without quotes; seasonal adjustment accepted an omitted month;
 historical snapshots leaked later releases into kept-up-to-date series (the nowcasting how-to's 2025Q1 nowcast moves
-from 8.19 to 8.52); and reconciliation accepted a contradictory locked benchmark and blanked quarters it skipped.
+from 8.19 to 8.52); reconciliation accepted a contradictory locked benchmark and blanked quarters it skipped, and temporal
+disaggregation blanked periods it did not fit; unit-root and cointegration tests on a dataset, and the TVP-VAR,
+ignored its active sample; and a forecast store kept a round's old note when a revised one was saved.
 Projects now also keep the Dynare and IRIS files they import. See Changed results.
 
 ### Changed results
@@ -70,6 +1405,14 @@ Projects now also keep the Dynare and IRIS files they import. See Changed result
   `performance`, `factor_model`, `backtest_strategy`, `mgarch`, `copula` (and `compare_copulas`, `tv_copula`,
   `dcc_copula` and `vine_copula`, which share its data preparation) and `merton` took every row of the dataset, ignoring a sample set with
   `with_sample`; they now use the sample's rows, the same as trimming the data.
+- **Tests on a dataset use its active sample.** The 20 unit-root and cointegration tests run on a dataset (`data.test(...)`,
+  `run_test(data, ...)`, the Run test dialog: ADF, KPSS, DF-GLS, ERS, Ng-Perron, Phillips-Perron, Perron's and
+  Zivot-Andrews' break tests, the variance ratio, Engle-Granger, Phillips-Ouliaris and the nine panel tests) took
+  every row, while the result's provenance recorded the sample: on a series stationary to 2009 and trending after it,
+  with the sample 2000Q1-2009Q4, ADF gave 3.13 (p = 1.00, a unit root) from all 80 quarters, labelled 2000Q1-2009Q4,
+  against -3.51 (p = 0.008) from the sample's 40. They now use the sample's rows, the same as trimming the data (lags
+  within them). `TVPVAR.fit` took every row too and now does the same (the training periods are the sample's first).
+  Without a sample nothing changes. `tests/test_dataset_tests_sample.py` checks each against the trimmed data.
 - **`provenance` on 32 more result types, with a Provenance tab.** The eleven core `Fitted*` types that lacked it
   (`FittedBVARSV`, `FittedMSVAR`, `FittedTVPVAR`, `FittedFAVAR`, `FittedPanelVAR`, `FittedQuantileVAR`,
   `FittedVARMA`, `FittedThresholdVAR`, `FittedSmoothTransitionAR`, `FittedSmoothLocalProjection`, `FittedARFIMA`),
@@ -184,6 +1527,16 @@ Projects now also keep the Dynare and IRIS files they import. See Changed result
   its script line (`….combine_first(data['cons'])`) and saved projects now replace the reconciled quarters only, and
   the summary (and provenance warnings) say what was left out: "2023Q4 skipped because gdp is missing. The 2023
   annual benchmarks were not applied."
+- **Temporal disaggregation writes back only the periods it fitted.** With "add the series to the high-frequency data"
+  (the dialog's default) the whole column was replaced, so periods the fit did not cover lost their values: with the
+  indicator missing in the first and last quarter (the fit covering 2020Q1-2022Q4), an existing `y` of 123 in 2019Q4
+  and 2023Q1 became missing. The command, its script line (`data.with_series(within=(first, last), y=...)`) and saved
+  projects now assign the fitted periods only; a new series is missing outside them, as before.
+- **A forecast store no longer keeps a stale round.** `ForecastStore.save` accepted a round under a name already
+  stored if its paths, judgement and data end matched, and then kept the stored record: a round whose note (or
+  conditions) had been revised returned success, and reloading gave the old note. Notes and conditions are now
+  compared too, so a revised round needs `overwrite=True`; saving the same round again (a project's replay) is still
+  accepted, whenever it was made.
 
 ### Nowcasting
 
@@ -756,7 +2109,6 @@ Projects now also keep the Dynare and IRIS files they import. See Changed result
 - **Docs readability.** Paragraphs that ran long lists of functions, options or features through prose (the guide,
   other docs pages, the README, a How do I page and the help topics) give them as bulleted lists or tables instead.
 
-
 ## 0.1.0a23: nowcasting workflow, bootstrap, model selection and one name per concept (30 November 2026)
 
 ### Changed results
@@ -787,7 +2139,6 @@ bands, the unscrambled Halton draws of the mixed logit, the factor model's sampl
 models without masks, and `nowcast_backtest`'s outturn (`"latest"`).
 
 ### Renamed (old names still work)
-
 
 One name per concept (docs/notes/api-conventions.md): `coverage` for bands and prediction intervals, `alpha` for tests
 and parameter intervals, `periods` for a path's length, `horizon` for steps ahead, `draws` for simulation counts,

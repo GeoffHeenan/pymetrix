@@ -216,7 +216,7 @@ def _raised(fn):
     (lambda: open(".", encoding="utf-8"), "Choose a file, not a folder", "Browse"),
     (lambda: np.max(np.array([])), "No data left after removing missing values in the chosen sample (2020Q1–2019Q4)", "widen"),
     (lambda: np.concatenate([]), "No data left after removing missing values", "widen"),
-    (lambda: pd.Series(range(100))[np.zeros(0, bool)], "The series don't cover the sample (2020Q1–2019Q4)", "Set sample"),
+    (lambda: pd.Series(range(100))[np.zeros(0, bool)], "The series don't cover the sample (2020Q1–2019Q4)", "Set active sample"),
     (lambda: 1 / 0, "divided by zero", "Check the series"),
 ])
 def test_low_level_errors_become_plain_messages(make, says, hint):

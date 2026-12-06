@@ -54,6 +54,7 @@ import pandas as pd
 from pymetrix._lazy import stats as sps
 
 from ._api import api, renamed_arguments, renamed_call
+from ._calendar import missing_periods
 from ._random import generator as make_rng
 from .errors import SpecificationError
 from .output import Table
@@ -92,6 +93,11 @@ def _wide(data: Dataset, outcome: str, treatment: str, drop_treated_at_start: bo
     if (np.diff(Dv, axis=1) < 0).any():
         raise SpecificationError(f"{treatment} must stay 1 once a unit is treated (staggered adoption)")
     periods = list(Y.columns)
+    missing = list(missing_periods(pd.Index(Y.columns), dates=True))  # periods, or dates with a step; none for labels
+    if missing:  # event times are counted in periods: a period missing for every unit would close the gap up
+        listed = ", ".join(map(str, missing[:5])) + (" ..." if len(missing) > 5 else "")
+        raise SpecificationError(f"the panel must be balanced over consecutive periods: {listed} "
+                                 f"{'is' if len(missing) == 1 else 'are'} missing for every unit")
     first = np.where(Dv.any(axis=1), Dv.argmax(axis=1), np.inf)
     at_start = first == 0
     left_out = 0

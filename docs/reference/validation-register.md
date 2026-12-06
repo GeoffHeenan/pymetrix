@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-308 checks of 223 estimators and functions; 10 public estimators have no outside reference yet (rows with reference "none").
+351 checks of 224 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -17,6 +17,9 @@ Each row is one test that checks an estimator or function against something outs
 | `arfima` | the residual variance by hand and recovery | sigma^2; d and AR within 3 s.e. | 1e-12 | `tests/test_spectral.py::test_arfima` |  |
 | `ARMA` | gretl exact ML (recorded) | coefficients, log likelihood, standard errors | 1e-5 (s.e. 1e-3) | `tests/reference/test_reference.py::test_arma_against_gretl` |  |
 | `ARMA` | arch ARX with GARCH | parameters and log likelihood | 1e-4 | `tests/test_arma_garch.py::test_ar_errors_with_garch_match_arch` | arch |
+| `ARMA` | hand recursion | dynamic forecast with an unknown last lag | 1e-10 | `tests/test_sweep_numerical.py::test_a_truly_unknown_last_lag_is_forecast_through` |  |
+| `ARMA` | hand recursion | dynamic forecast after a past gap | 1e-10 | `tests/test_sweep_numerical.py::test_an_old_gap_followed_by_complete_data_does_not_change_the_forecast` |  |
+| `ARMA` | statsmodels SARIMAX (equivalent ARMA(2,1) for y, missing data) | dynamic forecast mean and s.e. with ARMA(1,1) errors after gaps | 1e-8 | `tests/test_sweep_numerical.py::test_own_lag_with_arma_errors_and_gaps_matches_sarimax` |  |
 | `backtest` | none | refits an estimator over windows: checked only against the estimator fitted on each window (tests/test_forecast_evaluation.py::test_rolling_windows_estimate_on_the_last_periods) |  |  |  |
 | `bacon_decomposition` | linearmodels PanelOLS (two-way fixed effects) | weights and estimates that add to the TWFE estimate | 1e-10 | `tests/test_staggered.py::test_the_bacon_decomposition` | panel |
 | `Bagging` | hand bootstrap aggregation with statsmodels OLS | predictions | 1e-8 | `tests/test_sklearn_plugin.py::test_bagging_by_hand` | ml |
@@ -47,6 +50,7 @@ Each row is one test that checks an estimator or function against something outs
 | `ChristianoFitzgerald` | statsmodels hpfilter, bkfilter, cffilter | trends and cycles | default | `tests/test_filters.py::test_match_statsmodels` |  |
 | `Classical` | statsmodels STL, seasonal_decompose | components under every setting | 1e-12 | `tests/test_seasonal.py::test_every_stl_and_classical_setting_reaches_statsmodels` |  |
 | `classification_table` | hand calculation; statsmodels proportion_confint (wilson) | rates, Wilson intervals, noise-to-signal, odds ratio and usefulness | 1e-12 | `tests/test_signals.py::test_classification_table_by_hand` |  |
+| `clear_usage` | none | forgets the local usage counts, not an estimator: nothing to compare |  |  |  |
 | `clogit_effects` | closed-form effects and finite differences | marginal effects and elasticities | 1e-10 | `tests/test_clogit_effects.py::test_effects_at_the_means_by_the_formulas_and_finite_differences` |  |
 | `CLogLog` | statsmodels GLM (binomial, cloglog link) | coefficients, standard errors, log likelihood | 1e-8 | `tests/test_cloglog.py::test_binary_matches_statsmodels_glm` |  |
 | `Cluster` | statsmodels OLS (two-way cluster) | coefficients and two-way clustered standard errors | 1e-8 | `tests/test_crosschecks.py::test_two_way_cluster_covariance` |  |
@@ -65,6 +69,7 @@ Each row is one test that checks an estimator or function against something outs
 | `contributions_to_growth` | hand calculation from the IMF QNA Manual 2017, Example 8.9 (p. 197): equation (31) applied to its printed chain volumes and annual chain deflators | contributions to the change on a year before, 2013Q1 and 2012Q3 | 0.01 (the example's figures are printed to two decimals) | `tests/test_indexnumbers.py::test_year_on_year_contributions_against_the_qna_manuals_example` |  |
 | `contributions_to_growth` | hand calculation of the IMF QNA Manual 2017 (ch. 8, paragraph 8.88, equation 31) year-on-year contributions, and of chained Fisher period contributions cumulated over a year | contributions to the change on the same quarter a year before | 1e-12 | `tests/test_indexnumbers.py::test_year_on_year_contributions_by_hand` |  |
 | `contributions_to_growth` | published (IMF QNA Manual 2017, Example 8.9: contributions to percent change of the annual-overlap chain-linked volume, equations 29 and 30) | contributions of A and B and the total's percent change, quarterly and annual | half the last printed digit (0.005); B, printed as the sum less A, a whole digit (0.01) | `tests/test_qna_manual_examples.py::test_contributions_reproduce_example_8_9` |  |
+| `count_usage` | none | switches local usage counting on or off, not an estimator: nothing to compare |  |  |  |
 | `cox_ph` | published and statsmodels PHReg | coefficients and standard errors | 5e-4 (published), 1e-12 (statsmodels) | `tests/test_survival.py::test_cox_published_and_statsmodels` |  |
 | `cox_ph` | statsmodels PHReg, SurvfuncRight | estimates with entry times, strata and clusters | 1e-12 | `tests/test_survival.py::test_entry_strata_and_clusters_against_statsmodels` |  |
 | `cox_survival_curves` | statsmodels PHReg baseline cumulative hazard (Breslow) | baseline hazard and survival curves | 1e-12 | `tests/test_survival_completion.py::test_cox_curves_baseline_is_statsmodels_breslow_hazard` |  |
@@ -88,7 +93,7 @@ Each row is one test that checks an estimator or function against something outs
 | `double_ml` | DoubleML (IV type, two-way clusters) | estimate and standard error | 1e-10 | `tests/test_double_ml.py::test_iv_type_and_two_way_against_the_doubleml_package` | ml; test only: doubleml |
 | `duration_model` | statsmodels Poisson with a log-time offset | coefficients and standard errors | 1e-8 | `tests/test_survival_completion.py::test_exponential_is_poisson_with_an_offset` |  |
 | `duration_model` | scipy.stats fit and closed forms | Weibull, log-normal, log-logistic parameters | 1e-9 | `tests/test_survival_completion.py::test_uncensored_fits_against_scipy_stats` |  |
-| `DynamicFactor` | statsmodels DynamicFactorMQ | log likelihood, parameters and nowcasts | 1e-8 | `tests/test_nowcast.py::test_the_dynamic_factor_model_is_statsmodels` |  |
+| `DynamicFactor` | statsmodels DynamicFactorMQ (EM, then its L-BFGS fit) | log likelihood, parameters and nowcasts | 1e-8 | `tests/test_nowcast.py::test_the_dynamic_factor_model_is_statsmodels` |  |
 | `early_warning` | the pieces it is made of (roc_analysis, choose_threshold, roc_test) and lead times counted by hand on the simulated crisis panel | ranking, thresholds, lead times | 1e-12 | `tests/test_signals.py::test_early_warning_on_the_crisis_panel` |  |
 | `early_warning` | brute-force search with numpy.quantile per country (KLR 1998 percentile thresholds) | entity percentile, levels, hit and false-alarm rates | exact; 1e-12 | `tests/test_signals_oos.py::test_entity_thresholds_on_the_crisis_panel_by_brute_force` |  |
 | `early_warning` | the in-sample functions (event_windows, choose_threshold) run at each date on the crisis panel truncated there (Alessi and Detken 2011; Holopainen and Sarlin 2017) | out-of-sample thresholds and signals, recursive and rolling, pooled and by country | exact | `tests/test_signals_oos.py::test_out_of_sample_is_the_in_sample_on_the_data_known_at_each_date` |  |
@@ -100,6 +105,25 @@ Each row is one test that checks an estimator or function against something outs
 | `ElasticNet` | the optimality (KKT) conditions | coefficients | 1e-7 | `tests/test_sklearn_plugin.py::test_lasso_and_elastic_net_meet_their_optimality_conditions` | ml |
 | `Equation` | scipy.optimize.curve_fit | nonlinear least-squares coefficients and standard errors | 1e-6 (s.e. 1e-4) | `tests/test_crosschecks.py::test_nonlinear_least_squares_against_scipy` |  |
 | `Equation` | statsmodels OLS | coefficients, standard errors, R-squared, AIC | default | `tests/test_estimation.py::test_ols_matches_statsmodels` |  |
+| `Equation` | hand calculation | Breusch-Godfrey LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_breusch_godfrey_lags_are_calendar_periods` |  |
+| `Equation` | hand calculation | Durbin-Watson on a gapped sample | 1e-12 | `tests/test_numerical_leftovers.py::test_durbin_watson_counts_consecutive_calendar_periods` |  |
+| `Equation` | statsmodels durbin_watson | Durbin-Watson without gaps | 1e-12 | `tests/test_numerical_leftovers.py::test_durbin_watson_without_gaps_matches_statsmodels` |  |
+| `Equation` | hand calculation | Ljung-Box Q and ARCH LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_ljung_box_and_arch_pair_calendar_periods` |  |
+| `Equation` | statsmodels acorr_breusch_godfrey, acorr_ljungbox, het_arch | serial-correlation tests without gaps | 1e-10 | `tests/test_numerical_leftovers.py::test_serial_correlation_tests_without_gaps_match_statsmodels` |  |
+| `Equation` | statsmodels WLS wresid, pairs of consecutive periods by hand | weighted Durbin-Watson, Ljung-Box and ARCH LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_fit_on_a_gapped_sample_pairs_calendar_periods` |  |
+| `Equation` | statsmodels WLS durbin_watson(wresid), acorr_ljungbox, het_arch; acorr_breusch_godfrey on OLS of sqrt(w) y on sqrt(w) X | serial-correlation statistics of a weighted fit | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_fit_serial_correlation_of_the_transformed_model_matches_statsmodels` |  |
+| `Equation` | statsmodels WLS on the rows with a positive weight | zero weights: coefficients, standard errors (classic, HC1), statistics | 1e-10 | `tests/test_numerical_leftovers.py::test_zero_weight_rows_are_left_out_as_statsmodels_wls_on_the_positive_rows` |  |
+| `Equation` | hand recursion | dynamic forecast with an unknown last lag | 1e-10 | `tests/test_sweep_numerical.py::test_a_truly_unknown_last_lag_is_forecast_through` |  |
+| `Equation` | hand recursion | dynamic forecast after a past gap | 1e-10 | `tests/test_sweep_numerical.py::test_an_old_gap_followed_by_complete_data_does_not_change_the_forecast` |  |
+| `Equation` | Bartlett sandwich on dated pairs (by hand) | exactly identified GMM with HAC weighting and calendar holes | 1e-8 | `tests/test_sweep_numerical.py::test_gmm_hac_uses_calendar_lags` |  |
+| `Equation` | Bartlett sandwich on dated pairs (by hand) | HAC covariance with calendar holes | 1e-10 | `tests/test_sweep_numerical.py::test_hac_lags_count_calendar_periods` |  |
+| `Equation` | statsmodels HAC | HAC without holes unchanged | 1e-10 | `tests/test_sweep_numerical.py::test_hac_without_holes_still_matches_statsmodels` |  |
+| `Equation` | Bartlett sandwich on dated pairs (by hand) | IV HAC with holes | 1e-10 | `tests/test_sweep_numerical.py::test_iv_hac_uses_calendar_lags` |  |
+| `Equation` | statsmodels SARIMAX (equivalent ARMA(2,1) for y, missing data) | dynamic forecast mean and s.e. with ARMA(1,1) errors after gaps | 1e-8 | `tests/test_sweep_numerical.py::test_own_lag_with_arma_errors_and_gaps_matches_sarimax` |  |
+| `Equation` | statsmodels cov_cluster_2groups | two-way clusters with labels containing the separator | 1e-12 | `tests/test_sweep_numerical.py::test_two_way_clusters_keep_distinct_intersections_and_survive_relabelling` |  |
+| `Equation` | hand recursion | weighted AR dynamic forecast variance | 1e-10 | `tests/test_sweep_numerical.py::test_weighted_autoregression_propagates_each_period_variance_with_its_own_weight` |  |
+| `Equation` | statsmodels WLS | log likelihood, AIC, BIC under rescaled weights | 1e-10 | `tests/test_sweep_numerical.py::test_weighted_likelihood_is_in_observation_units` |  |
+| `Equation` | statsmodels WLS get_prediction with future weights | weighted forecast standard errors, static and dynamic | 1e-10 | `tests/test_sweep_numerical.py::test_wls_forecast_se_uses_future_weights_in_target_units` |  |
 | `event_study` | recovery from simulation (the policy_panel example, true effect 2) | leads near zero, lags near the true effect | 3 s.e. | `tests/test_treatment.py::test_the_policy_panel_and_its_event_study` |  |
 | `event_windows` | hand-built cases (Bussiere and Fratzscher 2006) | target, sample and status | exact | `tests/test_signals.py::test_event_windows_by_hand` |  |
 | `ExponentialSmoothing` | hand recursion | damped-trend forecasts | 1e-8 | `tests/test_ets.py::test_damped_trend_forecasts_by_hand` |  |
@@ -109,6 +133,7 @@ Each row is one test that checks an estimator or function against something outs
 | `fan_chart` | hand computation | uncertainty as the backtest's RMSE by horizon, mode as the path, skew as mean less mode, probabilities and highest-density bands from the closed forms | 1e-12 | `tests/test_fan_charts.py::test_a_fan_from_a_round_and_a_backtest` |  |
 | `favar` | hand calculation (principal components and a VAR by least squares) | factors, loadings and responses | 1e-10 | `tests/test_favar.py::test_factors_loadings_and_responses` |  |
 | `FIGARCH` | arch arch_model (wrapped) | parameters and standard errors | default | `tests/test_arch.py::test_arch_backed_models_match_arch` | arch |
+| `figure_defaults` | none | a settings read-out (the app-wide chart defaults), not an estimator: nothing to compare |  |  |  |
 | `FIML` | closed form (exactly identified FIML is 2SLS) | coefficients | 1e-6 | `tests/test_fiml.py::test_exactly_identified_equations_give_2sls` |  |
 | `FIML` | linearmodels IVLIML (FIML of one structural equation is LIML) | coefficients | 1e-6 | `tests/test_fiml.py::test_one_structural_equation_and_the_reduced_form_give_liml` | panel |
 | `FirstDifference` | linearmodels RandomEffects, BetweenOLS, FirstDifferenceOLS, FamaMacBeth (wrapped) | coefficients and standard errors | default | `tests/test_linearmodels.py::test_panel_estimators_match_linearmodels` | panel |
@@ -122,6 +147,7 @@ Each row is one test that checks an estimator or function against something outs
 | `gets` | simulation (known data-generating processes) | potency and gauge | Monte Carlo error | `tests/test_gets_interventions.py::test_potency_and_gauge_on_simulated_dgps` |  |
 | `GLP` | numerical integration on a grid | posterior of the hyperparameters | Monte Carlo error | `tests/test_bvar_hierarchical.py::test_mcmc_over_the_hyperparameters_matches_their_posterior_on_a_grid` |  |
 | `GMM` | linearmodels IVGMM | two-step coefficients, standard errors, J statistic | 1e-8 (s.e. 1e-6) | `tests/test_gmm.py::test_two_step_gmm_matches_linearmodels` | panel |
+| `GMM` | Bartlett sandwich on dated pairs (by hand) | exactly identified GMM with HAC weighting and calendar holes | 1e-8 | `tests/test_sweep_numerical.py::test_gmm_hac_uses_calendar_lags` |  |
 | `gph` | hand regression on the log periodogram, and recovery | d estimates | 1e-10 | `tests/test_spectral.py::test_gph_and_local_whittle` |  |
 | `GradientBoosting` | scikit-learn (wrapped), fitted directly | predictions under every setting | 1e-9 | `tests/test_sklearn_plugin.py::test_every_learner_setting_reaches_scikit_learn` | ml |
 | `gregory_hansen` | statsmodels adfuller on the residuals at the break chosen; recovery of the break date | ADF statistic and break date | 1e-10 | `tests/test_cointegrating_regression.py::test_gregory_hansen` | arch |
@@ -142,6 +168,7 @@ Each row is one test that checks an estimator or function against something outs
 | `isat` | simulation (a planted outlier and break) | dates found | exact | `tests/test_gets_interventions.py::test_iis_and_sis_find_a_planted_outlier_and_break` |  |
 | `IV` | linearmodels IV2SLS (robust, not debiased) | HC0 standard errors | 1e-10 | `tests/test_hc_covariances.py::test_iv_hc0_matches_linearmodels` | panel |
 | `IV` | statsmodels IV2SLS | 2SLS coefficients and standard errors | default | `tests/test_single_equation.py::test_iv_matches_statsmodels` |  |
+| `IV` | Bartlett sandwich on dated pairs (by hand) | IV HAC with holes | 1e-10 | `tests/test_sweep_numerical.py::test_iv_hac_uses_calendar_lags` |  |
 | `IVGMM` | linearmodels IVGMM | two-step coefficients, standard errors, J statistic | 1e-8 (s.e. 1e-6) | `tests/test_gmm.py::test_two_step_gmm_matches_linearmodels` | panel |
 | `j_test` | statsmodels compare_j_test, compare_cox | statistics and p-values | 1e-10 (p 1e-8) | `tests/test_regression_extras.py::test_non_nested_against_statsmodels` |  |
 | `johansen` | statsmodels coint_johansen | trace and maximum eigenvalue statistics, eigenvalues | default | `tests/test_vecm.py::test_johansen_matches_statsmodels` |  |
@@ -175,6 +202,10 @@ Each row is one test that checks an estimator or function against something outs
 | `MixedFrequencyBVAR` | closed form (the conditional normal) | mean and covariance of the draws | 0.15 | `tests/test_mfbvar.py::test_the_simulation_smoother_draws_the_conditional_normal` |  |
 | `ML` | statsmodels GenericLikelihoodModel | coefficients and standard errors of explicit-form likelihoods | 1e-6 (s.e. 1e-5) | `tests/test_ml_explicit.py::test_nonlinear_indexes_against_statsmodels` |  |
 | `ML` | statsmodels Logit, Probit, Poisson | coefficients, standard errors, log likelihood | 1e-6 | `tests/test_single_equation.py::test_ml_matches_statsmodels` |  |
+| `Model` | hand calculation with the same seed | correlated weighted errors, rho s1 s2 / sqrt(w1 w2) | 1e-10 | `tests/test_numerical_leftovers.py::test_correlated_weighted_equations_covariance_in_target_units` |  |
+| `Model` | hand calculation with the same seed | weighted bootstrap errors | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_bootstrap_resamples_standardised_residuals` |  |
+| `Model` | hand calculation with the same seed | a weighted equation's simulated errors, s / sqrt(w_t) | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_equation_draws_errors_with_each_periods_own_sd` |  |
+| `Model` | recovery from simulation | weighted simulation sd against s / sqrt(w_t) | 5% | `tests/test_numerical_leftovers.py::test_weighted_simulation_matches_the_analytic_forecast_se` |  |
 | `model_confidence_set` | arch.bootstrap SPA and MCS (wrapped), simulation | the best forecast found; provenance names arch | exact | `tests/test_forecast_evaluation.py::test_spa_and_the_model_confidence_set_find_the_best_forecast` | arch |
 | `MomentGMM` | statsmodels GMM | one-step, two-step and iterated estimates and standard errors | 1e-6 (s.e. 1e-5) | `tests/test_moment_gmm.py::test_one_and_two_step_and_iterated_match_statsmodels` |  |
 | `MovingAverage` | pandas rolling mean | filtered series | default | `tests/test_crosschecks.py::test_moving_average_is_pandas_rolling` |  |
@@ -203,6 +234,20 @@ Each row is one test that checks an estimator or function against something outs
 | `OLS` | statsmodels OLS (two-way cluster) | coefficients and two-way clustered standard errors | 1e-8 | `tests/test_crosschecks.py::test_two_way_cluster_covariance` |  |
 | `OLS` | statsmodels OLS (cluster covariance) | clustered standard errors | default | `tests/test_estimation.py::test_cluster_matches_statsmodels` |  |
 | `OLS` | statsmodels OLS | coefficients, standard errors, R-squared, AIC | default | `tests/test_estimation.py::test_ols_matches_statsmodels` |  |
+| `OLS` | hand calculation | Breusch-Godfrey LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_breusch_godfrey_lags_are_calendar_periods` |  |
+| `OLS` | hand calculation | Durbin-Watson on a gapped sample | 1e-12 | `tests/test_numerical_leftovers.py::test_durbin_watson_counts_consecutive_calendar_periods` |  |
+| `OLS` | statsmodels durbin_watson | Durbin-Watson without gaps | 1e-12 | `tests/test_numerical_leftovers.py::test_durbin_watson_without_gaps_matches_statsmodels` |  |
+| `OLS` | hand calculation | Ljung-Box Q and ARCH LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_ljung_box_and_arch_pair_calendar_periods` |  |
+| `OLS` | statsmodels acorr_breusch_godfrey, acorr_ljungbox, het_arch | serial-correlation tests without gaps | 1e-10 | `tests/test_numerical_leftovers.py::test_serial_correlation_tests_without_gaps_match_statsmodels` |  |
+| `OLS` | statsmodels WLS wresid, pairs of consecutive periods by hand | weighted Durbin-Watson, Ljung-Box and ARCH LM on a gapped sample | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_fit_on_a_gapped_sample_pairs_calendar_periods` |  |
+| `OLS` | statsmodels WLS durbin_watson(wresid), acorr_ljungbox, het_arch; acorr_breusch_godfrey on OLS of sqrt(w) y on sqrt(w) X | serial-correlation statistics of a weighted fit | 1e-10 | `tests/test_numerical_leftovers.py::test_weighted_fit_serial_correlation_of_the_transformed_model_matches_statsmodels` |  |
+| `OLS` | statsmodels WLS on the rows with a positive weight | zero weights: coefficients, standard errors (classic, HC1), statistics | 1e-10 | `tests/test_numerical_leftovers.py::test_zero_weight_rows_are_left_out_as_statsmodels_wls_on_the_positive_rows` |  |
+| `OLS` | Bartlett sandwich on dated pairs (by hand) | HAC covariance with calendar holes | 1e-10 | `tests/test_sweep_numerical.py::test_hac_lags_count_calendar_periods` |  |
+| `OLS` | statsmodels HAC | HAC without holes unchanged | 1e-10 | `tests/test_sweep_numerical.py::test_hac_without_holes_still_matches_statsmodels` |  |
+| `OLS` | statsmodels cov_cluster_2groups | two-way clusters with labels containing the separator | 1e-12 | `tests/test_sweep_numerical.py::test_two_way_clusters_keep_distinct_intersections_and_survive_relabelling` |  |
+| `OLS` | hand recursion | weighted AR dynamic forecast variance | 1e-10 | `tests/test_sweep_numerical.py::test_weighted_autoregression_propagates_each_period_variance_with_its_own_weight` |  |
+| `OLS` | statsmodels WLS | log likelihood, AIC, BIC under rescaled weights | 1e-10 | `tests/test_sweep_numerical.py::test_weighted_likelihood_is_in_observation_units` |  |
+| `OLS` | statsmodels WLS get_prediction with future weights | weighted forecast standard errors, static and dynamic | 1e-10 | `tests/test_sweep_numerical.py::test_wls_forecast_se_uses_future_weights_in_target_units` |  |
 | `ols` | none | the array interface to Equation's OLS: checked only against the formula path (tests/test_ols_arrays.py::test_time_series_matches_the_formula_path) |  |  |  |
 | `omitted_variables` | statsmodels compare_f_test, compare_lr_test | statistics and p-values | 1e-10 (p 1e-8) | `tests/test_omitted_variables.py::test_matches_statsmodels_compare_tests` |  |
 | `optimal_control` | optimal policy under commitment (closed form on a linear-quadratic model) | paths | 1e-6 | `tests/test_frbus_example.py::test_optimal_control_equals_commitment_on_a_linear_quadratic_model` |  |
@@ -243,9 +288,11 @@ Each row is one test that checks an estimator or function against something outs
 | `rdd` | hand weighted least squares and cross-validation | estimate and bandwidth | 1e-10 | `tests/test_treatment.py::test_rd_is_weighted_least_squares_and_the_bandwidth_minimises_cv` |  |
 | `read_iris` | the model written from BKL's equations (2006b, Appendix II) in the QPM toolkit's IRIS dialect, independently | impulse responses of every variable to every shock, shock sizes, the growth path | 1e-10 | `tests/test_qpm.py::test_the_model_written_in_the_qpm_toolkits_dialect` |  |
 | `read_mod` | Dynare 6.0 (recorded), Smets-Wouters 2007 | decision rules and steady state | 1e-10 (steady state 1e-12) | `tests/test_dynare_sw2007.py::test_the_decision_rules_at_the_published_mode` |  |
+| `read_mod` | Dynare perfect_foresight (recorded) | simulated paths | 1e-9 | `tests/test_sweep_dynare_cancel.py::test_schedule_of_the_zero_lower_bound_file_equals_dynare` |  |
 | `rebase` | hand calculation (x / its average over the base x 100) | rebased values | 1e-12 | `tests/test_indexnumbers.py::test_rebase_by_hand` |  |
 | `reconcile` | hand calculation (pro rata) | balanced values | 1e-12 | `tests/test_disaggregation_extensions.py::test_least_squares_balancing_without_totals_is_pro_rata` |  |
 | `regime_filter` | statsmodels KalmanFilter (time-varying matrices) | filtered states and log likelihood | 1e-8 | `tests/test_regimes.py::test_the_regime_filter_is_statsmodels_kalman_filter_with_the_time_varying_matrices` |  |
+| `report_problem` | none | writes a problem report for the maintainers, not an estimator: nothing to compare |  |  |  |
 | `revision_analysis` | hand calculation and statsmodels OLS | revision statistics and tests | 1e-12 | `tests/test_nowcast_realtime.py::test_revision_statistics_match_a_hand_computation` |  |
 | `Ridge` | closed form | coefficients | 1e-8 | `tests/test_sklearn_plugin.py::test_ridge_is_its_closed_form` | ml |
 | `RobustLS` | statsmodels RLM | coefficients, scale and standard errors | 1e-8 | `tests/test_robust_regression.py::test_against_statsmodels_rlm` |  |
@@ -261,6 +308,7 @@ Each row is one test that checks an estimator or function against something outs
 | `select_predictors` | statsmodels OLS t-tests in a loop | kept series and t statistics | 1e-10 | `tests/test_nowcast_targeted.py::test_hard_thresholding_is_a_loop_of_t_tests` |  |
 | `select_predictors` | scikit-learn enet_path | selection order and coefficients | 1e-8 | `tests/test_nowcast_targeted.py::test_the_elastic_net_is_scikit_learns_path` | ml |
 | `semiparametric_garch` | arch GARCH and recovery | parameters | 2e-3 | `tests/test_nonparametric.py::test_semiparametric_garch` | arch |
+| `set_figure_defaults` | none | sets the app-wide chart defaults, not an estimator: nothing to compare |  |  |  |
 | `shap_values` | shap TreeExplainer; additivity | SHAP values | 1e-12 | `tests/test_shap_values.py::test_tree_shap_for_scikit_learn_trees` | ml, shap |
 | `shift_share` | hand loops | AKM and AKM0 standard errors and intervals | 1e-10 | `tests/test_shift_share.py::test_akm_and_akm0_against_loops_on_a_tiny_example` |  |
 | `shift_share` | closed form (the shock-level IV equals the regional IV) | estimate and standard error | 1e-10 | `tests/test_shift_share.py::test_bhj_shock_level_iv_equals_the_regional_iv_exactly` |  |
@@ -319,6 +367,7 @@ Each row is one test that checks an estimator or function against something outs
 | `TwoSLS` | closed form (exactly identified FIML is 2SLS) | coefficients | 1e-6 | `tests/test_fiml.py::test_exactly_identified_equations_give_2sls` |  |
 | `TwoSLS` | pymetrix OLS and IV equation by equation (closed-form relations) | coefficients | default | `tests/test_systems.py::test_simpler_methods_and_their_relations` |  |
 | `UnobservedComponents` | statsmodels UnobservedComponents | log likelihood and parameters | 1e-8 | `tests/test_diffuse_loglike_convention.py::test_matches_statsmodels_unobserved_components` |  |
+| `usage_summary` | none | a read-out of the local usage counts, not an estimator: nothing to compare |  |  |  |
 | `VAR` | JMulTi (recorded) | every coefficient and standard error | three printed decimals | `tests/reference/test_reference.py::test_var_against_jmulti` |  |
 | `VAR` | statsmodels VAR | coefficients, standard errors, residual covariance, criteria | default | `tests/test_var.py::test_estimates_match_statsmodels` |  |
 | `varma` | the residual recursion by hand; statsmodels VARMAX | residuals and log likelihood; estimates against VARMAX's exact likelihood | 1e-10 (VARMAX 0.04) | `tests/test_varma.py::test_the_residuals_and_statsmodels` |  |

@@ -185,3 +185,14 @@ def test_plugins_ship_notices_for_third_party_data():
             assert "> Copyright (c) 2017 Kevin Sheppard. All rights reserved." in notice, plugin.name
         checked += len(outside)
     assert checked >= 1  # the finance plugin's treasury_yields (its french data are downloaded on first use, not shipped)
+
+
+def test_every_plugin_needs_the_current_pymetrix():
+    """While pymetrix is an alpha, each first-party plugin's floor is the latest pymetrix release: this checkout's
+    version, which the release commit raises along with every plugin's floor (docs/releasing.md). The plugin-floors
+    job (scripts/check_plugin_floors.py) runs each plugin against that release from PyPI."""
+    version = re.search(r'__version__ = "(.+)"', (ROOT / "src" / "pymetrix" / "_version.py").read_text()).group(1)
+    for pyproject in sorted((ROOT / "packages").glob("*/pyproject.toml")):
+        deps = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["dependencies"]
+        floors = [m.group(1) for d in deps if (m := re.fullmatch(r"pymetrix>=([0-9][^,;\s]*)", d.split(";")[0].strip()))]
+        assert floors == [version], f"{pyproject.parent.name}: pymetrix>={version}, not {deps}"

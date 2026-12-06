@@ -32,6 +32,7 @@ from scipy import optimize
 
 from ._api import api
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 
 if TYPE_CHECKING:
@@ -162,7 +163,7 @@ class FittedQuantileVAR:
         reduced = np.stack([A0inv @ self.A[l] for l in range(self.spec.lags)])
         values = _ma(reduced, periods) @ A0inv
         return IRF(values, self.variables, self.variables, None, None, False,
-                   f"recursive quantile VAR at the {self.spec.quantile:g} quantile (unit shocks)")
+                   f"recursive quantile VAR at the {self.spec.quantile:g} quantile (unit shocks)", labels=labels_of(self))
 
     def residuals(self) -> pd.DataFrame:
         """The reduced-form quantile residuals u_t = y_t - A_0^-1 (c + sum_l A_l y_t-l): each variable less the
@@ -201,10 +202,10 @@ class FittedQuantileVAR:
         reduced = np.stack([A0inv @ self.A[l] for l in range(self.spec.lags)])
         if generalised:
             return FEVD(generalised_fevd_shares(_ma(reduced, periods - 1), sigma), self.variables, self.variables,
-                        f"generalised (Pesaran-Shin, rows normalised), quantile VAR at {self.spec.quantile:g}")
+                        f"generalised (Pesaran-Shin, rows normalised), quantile VAR at {self.spec.quantile:g}", labels=labels_of(self))
         theta = _ma(reduced, periods - 1) @ np.linalg.cholesky(sigma)
         return FEVD(fevd_shares(theta), self.variables, self.variables,
-                    f"Cholesky of the quantile residuals' covariance, quantile VAR at {self.spec.quantile:g}")
+                    f"Cholesky of the quantile residuals' covariance, quantile VAR at {self.spec.quantile:g}", labels=labels_of(self))
 
     def summary(self) -> Table:
         K, p = len(self.variables), self.spec.lags

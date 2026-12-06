@@ -25,6 +25,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from ._lineage import records_forecast
 from ._api import api, complement, renamed_arguments, renamed_call
 from .adapters import require
 from .adapters import statsmodels as statsmodels_adapter
@@ -57,6 +58,20 @@ def _season_length(index: pd.PeriodIndex, period: int) -> int:
     return s
 
 
+def unbroken_periods(y: pd.Series, name: str, what: str) -> pd.Series:
+    """``y`` (the sample's periods, from its first to its last observation) on every period of the calendar between
+    them, refused if any is missing: a period left blank and a period whose row is absent are the same gap, named the
+    same way. Periods missing only before or after the sample are not checked (they are not given)."""
+    index = y.index
+    if isinstance(index, pd.PeriodIndex) and len(index):
+        y = y.reindex(pd.period_range(index[0], index[-1], freq=index.freq, name=index.name))
+    gaps = y.index[y.isna().to_numpy()]
+    if len(gaps):
+        shown = ", ".join(map(str, gaps[:3])) + (f" and {len(gaps) - 3} more" if len(gaps) > 3 else "")
+        raise SpecificationError(f"{name} has missing values inside the sample ({shown}): {what} needs an unbroken series")
+    return y
+
+
 def _unbroken(data: Dataset, name: str, span: Any, what: str, needed: int) -> pd.Series:
     """The series on the sample's periods, from its first to its last observation, which must be unbroken."""
     if data.kind != "time_series":
@@ -67,12 +82,18 @@ def _unbroken(data: Dataset, name: str, span: Any, what: str, needed: int) -> pd
     first, last = y.first_valid_index(), y.last_valid_index()
     if first is None:
         raise SpecificationError(f"{name} has no observations in the sample")
-    y = y.loc[first:last]
-    if y.isna().any():
-        raise SpecificationError(f"{name} has missing values inside the sample: {what} needs an unbroken series")
+    y = unbroken_periods(y.loc[first:last], name, what)
     if len(y) < needed:
         raise SpecificationError(f"fewer than {needed} observations for this model")
     return y
+
+
+def dynamic_only(dynamic: bool, what: str) -> None:
+    """Refuse ``dynamic=False`` for a model whose forecasts after the sample are multi-step only: the option would
+    otherwise be accepted and ignored."""
+    if not dynamic:
+        raise SpecificationError(f"{what} forecasts after the end of the sample are dynamic (each step from the ones "
+                                 "before): there are no static one-step forecasts to give; leave dynamic=True")
 
 
 def _forecast_periods(last: pd.Period, span: Any, horizon: int | None, what: str) -> tuple[pd.Period, pd.Period]:
@@ -152,7 +173,7 @@ class SARIMA:
     series: Annotated[str, Widget("text", help="the series, unbroken in the sample; let d difference it, so forecasts are in its levels")]
     order: Annotated[tuple[int, int, int], Widget("text", help="(p, d, q): AR order, differences, MA order")] = (1, 0, 0)
     seasonal_order: Annotated[tuple[int, int, int], Widget("text", help="(P, D, Q): seasonal AR order, seasonal differences, seasonal MA order")] = (0, 0, 0)
-    period: Annotated[int, Widget("spin", help="the season length s; 0 = from the frequency (4 or 12)")] = 0
+    period: Annotated[int, Widget("number", help="the season length s; 0 = from the frequency (4 or 12)")] = 0
     exog: Annotated[tuple[str, ...], Widget("text", help="regressors (their future values are needed to forecast)")] = ()
     trend: Annotated[Literal["auto", "n", "c", "t", "ct"], Widget("choice", help="auto: a constant without differencing, none with it; c constant, t trend, ct both")] = "auto"
     backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other statsmodels arguments; model.x for the constructor")] = field(default_factory=dict)
@@ -295,10 +316,14 @@ class FittedSARIMA(BackendResult):
                  f"Log likelihood: {s['loglike']:.4f}", f"Akaike info criterion: {s['aic']:.4f}",
                  f"Schwarz criterion: {s['bic']:.4f}",
                  "Exact maximum likelihood (Kalman filter); standard errors from the numerical Hessian."]
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return replace(self.params_table(), notes=tuple(notes))
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample, for the periods of ``span`` (or the next ``horizon`` periods), with
@@ -306,6 +331,7 @@ class FittedSARIMA(BackendResult):
         ``data``."""
         alpha = complement(coverage)
         last = self.data.index[-1]
+        dynamic_only(dynamic, "ARIMA")
         start, end = _forecast_periods(last, span, horizon, "ARIMA")
         steps = (end - last).n
         exog = None
@@ -358,7 +384,7 @@ class Theta:
 
     series: Annotated[str, Widget("text", help="the series to forecast, unbroken in the sample; positive for multiplicative adjustment")]
     deseasonalize: Annotated[Literal["auto", "yes", "no"], Widget("choice", help="auto: adjust when a test finds seasonality")] = "auto"
-    period: Annotated[int, Widget("spin", help="the season length; 0 = from the frequency")] = 0
+    period: Annotated[int, Widget("number", help="the season length; 0 = from the frequency")] = 0
     method: Annotated[Literal["auto", "additive", "multiplicative"], Widget("choice", advanced=True, help="the seasonal adjustment: multiplicative for positive series")] = "auto"
     backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other statsmodels arguments; model.x for the constructor")] = field(default_factory=dict)
 
@@ -437,15 +463,20 @@ class FittedTheta(BackendResult):
         notes = (f"Sample: {self.data.index[0]} to {self.data.index[-1]}, {len(self.data)} observations",
                  "Forecasts are simple exponential smoothing plus half the slope b0 of a linear trend (theta = 2)"
                  + (", after a seasonal adjustment" if self.deseasonalized else "") + ".")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate"], rows, index=list(p.names), index_name="parameter", title=f"Theta method for {self.dependent}", notes=notes)
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample, with intervals from the exponential smoothing's variance."""
         alpha = complement(coverage)
         last = self.data.index[-1]
+        dynamic_only(dynamic, "Theta")
         start, end = _forecast_periods(last, span, horizon, "theta")
         steps = (end - last).n
         mean = np.asarray(self.result.forecast(steps), float)
@@ -488,7 +519,7 @@ class STLForecast:
     order: Annotated[tuple[int, int, int], Widget("text", help="the ARIMA's (p, d, q) for the adjusted series; with d > 0 it has no constant, so no drift")] = (1, 1, 0)
     trend: Annotated[Literal["none", "add"], Widget("choice", help="ETS: an additive trend in the adjusted series, or none (a level only, flat forecasts)")] = "add"
     damped: Annotated[bool, Widget("checkbox", help="ETS: damp the trend, so long-horizon forecasts level off instead of extending the latest slope")] = True
-    period: Annotated[int, Widget("spin", help="the season length; 0 = from the frequency (4 or 12)")] = 0
+    period: Annotated[int, Widget("number", help="the season length; 0 = from the frequency (4 or 12)")] = 0
     backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other statsmodels arguments; model.x for the constructor")] = field(default_factory=dict)
 
     adapter_spec: ClassVar[AdapterSpec] = statsmodels_adapter.STL_FORECAST
@@ -577,17 +608,22 @@ class FittedSTLForecast(BackendResult):
         rows = [[float(v)] for v in p.values]
         notes = (f"Sample: {self.data.index[0]} to {self.data.index[-1]}, {len(self.data)} observations; season length {self.season}",
                  "The seasonally adjusted series is modelled and forecast; the last year's seasonal component is added back.")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate"], rows, index=list(p.names), index_name="parameter", title=f"{self.spec.describe()} for {self.dependent}",
                      notes=notes)
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample; the interval is the adjusted series' model's (the seasonal part is
         taken as known)."""
         alpha = complement(coverage)
         last = self.data.index[-1]
+        dynamic_only(dynamic, "STL")
         start, end = _forecast_periods(last, span, horizon, "STL")
         steps = (end - last).n
         prediction = self.result.get_prediction(start=len(self.data), end=len(self.data) + steps - 1)

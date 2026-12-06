@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .._calendar import missing_periods
 from ..errors import DataError
 from ..output import Table
 
@@ -76,8 +77,7 @@ class Validation:
 def _periods_missing(periods: pd.PeriodIndex) -> list[str]:
     if len(periods) < 2:
         return []
-    full = pd.period_range(periods.min(), periods.max(), freq=periods.freq)
-    return [str(p) for p in full.difference(periods)]
+    return [str(p) for p in missing_periods(periods)]
 
 
 def _list(items: list[str], most: int = 5) -> str:

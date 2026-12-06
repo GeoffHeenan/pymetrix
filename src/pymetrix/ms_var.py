@@ -33,6 +33,7 @@ import pandas as pd
 
 from ._api import api, renamed_arguments, renamed_call
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 from ._random import generator as make_rng
 from .ms_var_bands import band_source, check_coverage, quantile_bands
@@ -143,7 +144,8 @@ class MSVAR:
         prov = fit_provenance(self, data, self.variables, frame.index[self.lags:], {
             "type": "Markov-switching VAR", "estimation": "maximum likelihood (EM, then the exact likelihood)",
             "regimes": M, "switching": self.switching, "starts": starts, "max_iter": max_iter, "tol": tol,
-            "iterations": int(best["iterations"])}, span=span, before=self.lags, presample=frame.index[:self.lags], seed=seed)
+            "iterations": int(best["iterations"])}, span=span, before=self.lags, presample=frame.index[:self.lags], seed=seed,
+            converged=best.get("converged"))
         return FittedMSVAR(self, best["C"], best["B"], best["S"], best["P"], best["ll"], best["iterations"],
                            pd.DataFrame(best["filt"], index=frame.index[self.lags:], columns=[f"regime {j}" for j in range(M)]),
                            pd.DataFrame(best["smooth"], index=frame.index[self.lags:], columns=[f"regime {j}" for j in range(M)]),
@@ -235,10 +237,11 @@ class FittedMSVAR:
         values = _ma(self._lag_matrices(regime), periods) @ np.linalg.cholesky(self.sigmas[regime])
         label = f"Cholesky, regime {regime}"
         if not draws:
-            return IRF(values, self.variables, self.variables, None, None, False, label)
+            return IRF(values, self.variables, self.variables, None, None, False, label, labels=labels_of(self))
         sims = np.stack([_ma(A, periods) @ np.linalg.cholesky(S) for A, S in self._regime_draws(regime, draws, coverage, seed)])
         lo, hi = quantile_bands(sims, coverage)
-        return IRF(values, self.variables, self.variables, lo, hi, False, f"{label}; bands from {band_source(self, draws)}", coverage)
+        return IRF(values, self.variables, self.variables, lo, hi, False, f"{label}; bands from {band_source(self, draws)}", coverage,
+                   labels=labels_of(self))
 
     @renamed_arguments(horizons="periods")
     @api(version=2)
@@ -301,10 +304,10 @@ class FittedMSVAR:
         theta = _ma(self._lag_matrices(regime), periods - 1) @ np.linalg.cholesky(self.sigmas[regime])
         label = f"Cholesky, regime {regime} held fixed"
         if not draws:
-            return FEVD(fevd_shares(theta), self.variables, self.variables, label)
+            return FEVD(fevd_shares(theta), self.variables, self.variables, label, labels=labels_of(self))
         shares = np.stack([fevd_shares(_ma(A, periods - 1) @ np.linalg.cholesky(S)) for A, S in self._regime_draws(regime, draws, coverage, seed)])
         lo, hi = quantile_bands(shares, coverage)
-        return FEVD(fevd_shares(theta), self.variables, self.variables, label, lo, hi, coverage, band_source(self, draws))
+        return FEVD(fevd_shares(theta), self.variables, self.variables, label, lo, hi, coverage, band_source(self, draws), labels=labels_of(self))
 
     def regime_path(self) -> pd.Series:
         """The most likely regime each period, by the smoothed probabilities."""
@@ -396,6 +399,9 @@ class FittedMSVAR:
         notes = (f"Switching: {self.spec.switching.replace('_', ' and ')}", f"Observations: {self.nobs}",
                  f"Log likelihood: {self.loglike:.4f}", f"EM iterations: {self.iterations}",
                  "Expected durations: " + ", ".join(f"regime {j} {d:.3g} periods" for j, d in enumerate(self.durations)))
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["", "estimate"], rows, title=f"Markov-switching VAR({p}), {M} regimes: {', '.join(self.variables)}", notes=notes)
 
     def plot(self) -> Figure:

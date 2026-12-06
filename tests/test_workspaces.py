@@ -67,9 +67,10 @@ def test_switching_workspaces_shows_their_menus_panels_and_tools(window):
     assert tools[:3] == ["Define equation", "Template model", "Check model"]
     window.switch_workspace("forecast")
     assert "Forecast" in _shown_menus(window) and "Model" not in _shown_menus(window)
-    assert [a.text() for a in window.workspace_tools.actions()][0] == "Make round"
+    assert [a.text() for a in window.workspace_tools.actions()][:2] == ["Make forecast", "Make round"]
     window.switch_workspace("report")
-    assert [a.text() for a in window.workspace_tools.actions()] == ["Export report", "Plot series", "Save result", "Export script"]
+    assert [a.text() for a in window.workspace_tools.actions()] == ["Export report", "Plot series", "Save result", "Export data",
+                                                                  "Save chart", "Export script"]
     window.switch_workspace("explore")
     assert "Spreadsheet" in [a.text() for a in window.workspace_tools.actions()] and "Test" in _shown_menus(window)
     entries = {e.title for e in window.palette_entries()}

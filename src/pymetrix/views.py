@@ -133,7 +133,14 @@ def _(obj: Dataset) -> list[Section]:
         rows.append(row)
     meta = pd.DataFrame(rows)
     meta = meta.set_index("name").dropna(axis=1, how="all")
-    return [("Data", _frame_table(obj.in_sample(), dataset_status(obj))), *_figure(lambda: obj.plot(layout="each") if not _forecast(obj) else obj.plot()),
+    from ._lineage import intervals_text
+
+    intervals = intervals_text(obj)  # a forecast's: "80% prediction intervals · shock uncertainty only", above table and graph
+    status = dataset_status(obj) if intervals is None else f"{intervals} · {dataset_status(obj)}"
+    plot = (lambda: obj.plot(layout="each")) if not _forecast(obj) else (lambda: obj.plot(subtitle=intervals) if intervals else obj.plot())
+    about = dict(getattr(obj.meta, "extra", None) or {}) if _forecast(obj) else {}  # the point is the median; the bands approximate
+    notes = [about[k] for k in ("point_note", "interval_note") if isinstance(about.get(k), str)]
+    return [("Data", _frame_table(obj.in_sample(), status, notes)), *_figure(plot),
             ("Variables", _frame_table(meta, "Data dictionary: metadata, sample and gaps of each series"))]
 
 
@@ -178,6 +185,9 @@ def dataset_overview(data: Any, name: str = "") -> Table:
         rows.append(["active sample", f"{data.sample} ({data.sample.describe(data)})"])
     else:  # a time series' rows are its periods
         rows.append(["active sample", "all periods" if t is not None and not data.entity_axes else "all rows"])
+    request = getattr(data.meta, "vintage", None)
+    if isinstance(request, Mapping) and request.get("policy") in ("masked", "as_of"):  # cut to a day: the index still runs on
+        rows.append(["data as of", _vintage_text(request)])
     title = data.meta.title or name
     kind = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", type(data).__name__).capitalize()  # a Solution's overview: "Solution g_solution"
     return Table(["value"], [[v] for _, v in rows], index=[k for k, _ in rows], title=f"{kind} {title}".strip(),
@@ -209,6 +219,15 @@ def dataset_status(data: Any) -> str:
     missing = int(frame.isna().to_numpy().sum()) if len(frame.columns) else 0
     parts.append(f"{missing} missing values" if missing else "no missing values")
     return " · ".join(parts)
+
+
+# an imported Dynare model's Commands view: as the import dialog says, the file's commands are read, not run
+DYNARE_COMMANDS_TITLE = "Commands in the file: read, not run"
+DYNARE_COMMANDS_NOTE = ("Imported from the .mod file. PyMetrix reads Dynare's commands (steady, stoch_simul...) without "
+                        "running them: solve the model with Model → Rational expectations, or with its solve() in code.")
+DYNARE_SCHEDULE_NOTE = ("Periods are numbered as in Dynare, from 1, the first simulated period. In code, scenario(start) gives "
+                        "them as a Scenario that sets each shock's path, and perfect_foresight() runs the deterministic "
+                        "simulation (perfect_foresight_setup and perfect_foresight_solver).")
 
 
 def _forecast(obj: Dataset) -> bool:
@@ -357,7 +376,8 @@ def provenance_table(prov: Any) -> Table:
             "dropped by reason": ", ".join(f"{k} {v}" for k, v in dropped["by_reason"].items()) if dropped else None,
             "gaps": f"{len(runs)} runs of periods: " + ", ".join(f"{a} to {b}" for a, b in runs[:6]) + (" ..." if len(runs) > 6 else "")
             if isinstance(runs, list) and len(runs) > 1 else None,
-            "presample": ", ".join(getattr(prov, "presample", ()) or ()) or None, "method": prov.method,
+            "presample": ", ".join(getattr(prov, "presample", ()) or ()) or None,
+            "weights": _weights_text(getattr(prov, "weights", None)), "method": prov.method,
             "backend": f"{backend['name']} {backend.get('version', '')} ({backend.get('wraps', '')})".strip() if backend else None,
             "backend options": dict((getattr(prov, "options", None) or {}).get("backend_options") or {}) or None,
             "data asked for": _vintage_text(getattr(prov, "vintage_request", None)),
@@ -366,6 +386,15 @@ def provenance_table(prov: Any) -> Table:
             "warnings": "; ".join(prov.warnings) or "none", "messages": "; ".join(getattr(prov, "messages", ()) or ()) or None,
             "package": prov.package_version, "commit": _commit_text(getattr(prov, "build", None)), "created": prov.created,
             **{f"vintage {k}": v for k, v in prov.data_vintages.items()}}
+    forecast = _forecast_record(prov)
+    if forecast is not None:  # the fit's sample, the forecast periods and the forecast's input data, each labelled
+        sample = getattr(prov, "sample", None)
+        periods = forecast.get("periods")
+        given = forecast.get("data") if isinstance(forecast.get("data"), Mapping) else {}
+        rows = {"fit sample": f"{sample[0]} to {sample[1]}" if sample else None, **{k: v for k, v in rows.items() if k != "sample"},
+                "forecast by": forecast.get("by"), "forecast periods": f"{periods[0]} to {periods[1]}" if periods else None,
+                "forecast data to": forecast.get("data_end"), "forecast data asked for": _vintage_text(given.get("vintage_request")),
+                "forecast data fingerprint": given.get("fingerprint")}
     from ._capture import NO_DATA
 
     if getattr(prov, "sample_source", "") == NO_DATA:  # made from given numbers or a model alone: what they were
@@ -373,6 +402,19 @@ def provenance_table(prov: Any) -> Table:
                 **{f"input {k}": v for k, v in (prov.spec.items() if isinstance(prov.spec, Mapping) else ())}}
     blank = [k for k, v in rows.items() if v is None or (isinstance(v, float) and v != v)]  # unknown: left out
     return _pairs({k: _readable(k, v) for k, v in rows.items() if k not in blank}, "Provenance")
+
+
+def _weights_text(record: Any) -> str | None:
+    """A weighted fit's weights in words ("w, relative inverse variance; total 528 over 160 rows"); None unweighted."""
+    if not isinstance(record, Mapping) or not record.get("name"):
+        return None
+    from .estimation.fitted import WEIGHT_KINDS
+
+    kind = record.get("kind")
+    text = f"{record['name']}, {WEIGHT_KINDS.get(kind, kind)}"
+    if record.get("total") is not None and record.get("rows") is not None:
+        text += f"; total {record['total']:g} over {record['rows']} rows"
+    return text
 
 
 def _commit_text(build: Any) -> str | None:
@@ -398,6 +440,9 @@ def sample_text(prov: Any) -> str:
     if not isinstance(record, Mapping) and isinstance(origins, (list, tuple)) and origins:  # a backtest saved before
         record, sample = {"over": "origins", "count": len(origins)}, (origins[0], origins[-1])  # the record (its sample was wrong)
     span = f"{sample[0]} to {sample[1]}" if sample else ""
+    forecast = _forecast_record(prov)
+    if forecast is not None:  # a forecast (or a round made from one): the fit's sample, the periods and the data's cutoff
+        return "; ".join(t for t in (f"estimated on {span}" if span else "", _forecast_text(forecast)) if t)
     if not isinstance(record, Mapping):
         return span
     text = f"{record.get('over', '')} {span}".strip()
@@ -414,6 +459,19 @@ def sample_text(prov: Any) -> str:
     return text
 
 
+def _forecast_record(prov: Any) -> Mapping[str, Any] | None:
+    """A forecast's record (pymetrix._lineage): what forecast, which periods, and the input data's cutoff."""
+    method = getattr(prov, "method", None)
+    record = method.get("forecast") if isinstance(method, Mapping) else None
+    return record if isinstance(record, Mapping) else None
+
+
+def _forecast_text(record: Mapping[str, Any]) -> str:
+    periods = record.get("periods")
+    text = f"forecast {periods[0]} to {periods[1]}" if periods else "forecast"
+    return text + (f" from data to {record['data_end']}" if record.get("data_end") else "")
+
+
 def _vintage_text(request: Any) -> str | None:
     """The vintage request in words: "latest, retrieved 2026-10-24T09:12", "as of 2020-01-30", "file data.csv"."""
     if not request:
@@ -422,7 +480,15 @@ def _vintage_text(request: Any) -> str | None:
     if policy == "latest":
         return f"latest release, retrieved {request.get('retrieved', '?')}"
     if policy == "as_of":
-        return f"as published on {request.get('date', '?')}"
+        from pathlib import Path
+
+        of = f" from {Path(str(request['file'])).name}" if request.get("file") else ""
+        return f"as published on {request.get('date', '?')} (historical vintage{of})"
+    if policy == "masked":  # as_of: the data cut to a day by masking what was released later
+        from .nowcast import cutoff_text
+
+        base = _vintage_text(request.get("from"))
+        return (cutoff_text(request) or "") + (f"; from {base}" if base else "")
     if policy == "file":
         return f"file {request.get('source', '')}" + (f", modified {request['modified']}" if request.get("modified") else "")
     if policy == "example":
@@ -536,6 +602,28 @@ def fields(obj: Any, name: str = "result", code: str = "") -> Table:
 def titles(obj: Any) -> list[str]:
     """The names of an object's views (its window's tabs): ``["Summary", "Graph", "Coefficients", ...]``."""
     return [t for t, _ in view_sections(obj)]
+
+
+def default_parts(obj: Any, parts: list[Section] | None = None) -> list[Section]:
+    """The views a report adds for ``obj`` when none are chosen (``Report.add`` without ``sections``, a result added
+    to the report outline): its summary and its graph (a result whose first view is its graph adds no other). A
+    forecast round adds its paths and graph with its judgement and conditions, when it has them, so the reasons for
+    an adjustment travel with the numbers they changed."""
+    from .figures import Figure
+    from .forecasting import ForecastRound
+
+    parts = view_sections(obj) if parts is None else parts
+    if isinstance(obj, ForecastRound):
+        return [p for p in parts if p[0] in ("Paths", "Graph", "Judgement", "Conditions")]
+    if not parts:
+        return []
+    return parts[:1] + ([] if isinstance(parts[0][1], Figure) else [p for p in parts[1:] if isinstance(p[1], Figure)][:1])
+
+
+def report_defaults(obj: Any) -> list[str]:
+    """The names of the views a report adds for ``obj`` when none are chosen (``default_parts``): ``["Summary",
+    "Graph"]`` for most results; ``["Paths", "Graph", "Judgement"]`` for a forecast round with judgement."""
+    return [t for t, _ in default_parts(obj)]
 
 
 def view(obj: Any, title: str) -> Any:
@@ -671,7 +759,25 @@ def view_sections(obj: Any) -> list[Section]:
         if type(value).__name__ in ("DataFrame", "Series"):
             value = _frame_table(value, title)
         out.append((title, value))
-    return out
+    return _with_result_cautions(obj, out)
+
+
+def _with_result_cautions(obj: Any, parts: list[Section]) -> list[Section]:
+    """An optimiser that did not converge (``metadata.result_cautions``) said in the notes of the result's first table
+    (its summary, in its window and in reports), whichever estimator made it."""
+    from dataclasses import replace
+
+    from .metadata import NOT_CONVERGED, result_cautions
+
+    if NOT_CONVERGED not in result_cautions(obj):
+        return parts
+    for i, (title, value) in enumerate(parts):
+        if isinstance(value, Table):
+            notes = tuple(value.notes or ())
+            if NOT_CONVERGED not in notes:
+                parts[i] = (title, replace(value, notes=(NOT_CONVERGED, *notes)))
+            break
+    return parts
 
 
 def _matrix_sections(obj: Any) -> list[Section]:
@@ -779,8 +885,15 @@ def _register_late() -> None:
         out: list[Section] = [("Equations", equations), ("Parameters", params)]
         if obj.shock_sd:
             out.append(("Shocks", Table(["standard deviation"], [[v] for v in obj.shock_sd.values()], index=list(obj.shock_sd), title="Shocks")))
-        if obj.commands:
-            out.append(("Commands", Table(["not run"], [[c] for c in obj.commands], title="Commands in the file")))
+        schedule = getattr(obj, "shock_schedule", None) or {}
+        if schedule:  # deterministic shocks (periods and values): a Scenario with obj.scenario(), solved by obj.perfect_foresight()
+            rows = [[shock, t, v] for shock, by_period in schedule.items() for t, v in sorted(by_period.items())]
+            out.append(("Shock schedule", Table(["shock", "period", "value"], rows, title="Deterministic shocks (periods and values)",
+                                                notes=(DYNARE_SCHEDULE_NOTE,))))
+        notes = tuple(getattr(obj, "import_notes", ()) or ())
+        if obj.commands or notes:
+            out.append(("Commands", Table(["command (read, not run)"], [[c] for c in obj.commands], title=DYNARE_COMMANDS_TITLE,
+                                          notes=(DYNARE_COMMANDS_NOTE, *(f"Not imported: {n}" for n in notes)))))
         return out
 
     @register_view(QuantileProcess)
@@ -1281,7 +1394,7 @@ def _register_late() -> None:
     @register_view(Sample)
     def _(obj: Sample) -> list[Section]:
         return [("Sample", Table(["value"], [[str(obj)], [repr(obj)]], index=["selects", "code"], title="Sample",
-                                 notes=["Set it as a dataset's active sample with Data > Sample > Set sample (data.with_sample(...))."]))]
+                                 notes=["Set it as a dataset's active sample with Data > Sample > Set active sample (data.with_sample(...))."]))]
 
     @register_view(Template)
     def _(obj: Template) -> list[Section]:
@@ -1530,7 +1643,7 @@ def _register_late() -> None:
 
     @register_view(FEVD)
     def _(obj: FEVD) -> list[Section]:
-        return ([("Decomposition", obj.table()), *[("Heatmap", f) for _, f in _figure(obj.heatmap)]]
+        return ([("Decomposition", obj.table()), *_figure(obj.plot), *[("Heatmap", f) for _, f in _figure(obj.heatmap)]]
                 + [(v, obj.table(v)) for v in obj.variables]
                 + ([(f"Bands: {v}", obj.bands_table(v)) for v in obj.variables] if obj.has_bands else []) + _bootstrap_view(obj))
 
@@ -1894,6 +2007,19 @@ def _register_realtime() -> None:
         releases.columns = [f"release {c}" if not isinstance(c, str) else c for c in releases.columns]
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Vintages", _frame_table(obj.to_frame(), "Each vintage (columns: vintage dates)")),
                 ("Releases", _frame_table(releases, "Each period's first, second... release and latest value"))]
+
+    from .vintage_files import VintageArchive
+
+    @register_view(VintageArchive)
+    def _(obj: VintageArchive) -> list[Section]:
+        out: list[Section] = [("Summary", obj.summary()), ("Report", obj.report())]
+        try:
+            latest = obj.latest()
+            out.append(("Latest", _frame_table(latest.frame, f"As of {latest.meta.vintage['date']}, the latest release")))
+        except Exception:  # noqa: BLE001 - series of several frequencies: each table apart below
+            pass
+        out += [(f"Vintages: {n}", _frame_table(t.to_frame(), f"{n}: each vintage (columns: release dates)")) for n, t in obj.items()]
+        return out
 
     @register_view(RevisionAnalysis)
     def _(obj: RevisionAnalysis) -> list[Section]:

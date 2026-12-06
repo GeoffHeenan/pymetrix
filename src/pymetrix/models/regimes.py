@@ -348,7 +348,7 @@ def _linear(model: Any, ss: Any, shocks: tuple[str, ...], variables: tuple[str, 
     for j, s in enumerate(present):
         B[:, shocks.index(s)] = lin.B[:, j]
     c = lin.c if lin.c is not None else np.zeros(len(lin.variables))
-    return LinearModel(lin.A0, lin.A1, lin.A2, B, lin.variables, shocks, ss, lin.observed, c)
+    return LinearModel(lin.A0, lin.A1, lin.A2, B, lin.variables, shocks, ss, lin.observed, c, labels=dict(getattr(lin, "labels", {}) or {}))
 
 
 # ---------------------------------------------------------------------------------------------

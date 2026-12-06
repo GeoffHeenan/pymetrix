@@ -194,7 +194,7 @@ def test_the_edit_line_shows_and_changes_the_selected_cell(app, data):
     assert not line.line.isEnabled() and line.where.text() == ""  # no cell yet
     c, share = m.columns.index("c"), m.columns.index("share")
     sheet.table.setCurrentIndex(m.index(2, c))
-    assert line.line.text() == repr(float(data["c"].iloc[2])) and line.where.text() == f"c · {m.label(2)}"  # in full
+    assert line.line.text() == repr(float(data["c"].iloc[2])) and line.where.text() == f"{m.label(2)} · c"  # in full
     assert not line.accept_button.isEnabled() and not line.cancel_button.isEnabled()
     QTest.keyClicks(line.line, "x")  # typing: ✓ and ✗ come on
     assert line.editing() and line.accept_button.isEnabled() and line.cancel_button.isEnabled()

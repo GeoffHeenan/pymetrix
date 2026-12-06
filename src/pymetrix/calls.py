@@ -55,7 +55,7 @@ MATRIX_EXPRESSION = "pymetrix:matrix.expression"  # pymetrix.matrix_expr: a matr
 @api(VALUE)
 def _value(value: Any) -> Any:
     """A setting kept under a name (``ce = Equation('c ~ y')``): the step that typed code defining a setting, and the
-    Define equation and New sample dialogs, record. Its code is the setting itself."""
+    Define equation and Create named sample dialogs, record. Its code is the setting itself."""
     return value
 
 
@@ -363,18 +363,68 @@ def _class_name(cls: type) -> str:
 
 def _function_name(spec: CallSpec) -> str:
     """How scripts (``from pymetrix import *``) name a function: ``sweep``, or ``templates.rbc`` for one that pymetrix
-    exports only through a module."""
+    exports only through a module. A function the star import does not give is imported by name
+    (``function_import``), unless that name is already one of pymetrix's or another recorded function's: then it is
+    written with its module (``pymetrix_finance.returns``) so the two cannot be confused."""
     import types
 
     import pymetrix
 
-    if getattr(pymetrix, spec.name, None) is not None and getattr(getattr(pymetrix, spec.name), "__api__", None) is spec:
+    if getattr(pymetrix, spec.name, None) is not None and getattr(getattr(pymetrix, spec.name), "__api__", None) is spec \
+            and spec.name in pymetrix.__all__:
         return spec.name
     for name in pymetrix.__all__:  # what `from pymetrix import *` gives a script
         module = getattr(pymetrix, name, None)
         if isinstance(module, types.ModuleType) and getattr(getattr(module, spec.name, None), "__api__", None) is spec:
             return f"{name}.{spec.name}"
+    if _name_taken(spec):
+        return f"{_function_module(spec)}.{spec.name}"
     return spec.name
+
+
+def _function_module(spec: CallSpec) -> str:
+    """The public module a recorded function is imported from: its package when the package exports it
+    (``pymetrix_finance``), otherwise the module that defines it (``pymetrix.heatmap``)."""
+    import importlib
+
+    module = spec.function.__module__
+    package = module.split(".")[0]
+    if package != "pymetrix":
+        try:
+            if getattr(getattr(importlib.import_module(package), spec.name, None), "__api__", None) is spec:
+                return package
+        except ImportError:
+            pass
+    return module
+
+
+def _name_taken(spec: CallSpec) -> bool:
+    """Whether a bare ``from module import name`` for this function would clash: the name is one ``from pymetrix
+    import *`` gives (bound to something else), or another recorded function has it."""
+    import pymetrix
+
+    if spec.name in pymetrix.__all__:
+        return True
+    return any(other is not spec and other.kind == "function" and other.name == spec.name for other in API_CALLS.values())
+
+
+def function_import(spec: CallSpec) -> str:
+    """The import line a script needs for a recorded free function ``from pymetrix import *`` does not give (an
+    empty string when it does): ``from pymetrix_finance import risk_contributions``, or ``import pymetrix_finance``
+    for one written with its module."""
+    import pymetrix
+
+    if spec.kind != "function" or "." in spec.function.__qualname__:
+        return ""
+    callee = _function_name(spec)
+    if callee == spec.name and spec.name in pymetrix.__all__:
+        return ""
+    module = _function_module(spec)
+    if callee == spec.name:
+        return f"from {module} import {spec.name}"
+    if callee == f"{module}.{spec.name}":
+        return f"import {module}"
+    return ""  # through a module the star import gives (templates.rbc)
 
 
 def _receiver_code(value: Any) -> str:
@@ -455,10 +505,21 @@ def python_code(obj: Any, top: bool = False) -> str:
     if isinstance(obj, (set, frozenset)):
         return f"{{{', '.join(python_code(v) for v in sorted(obj, key=repr))}}}" if obj else "set()"
     if isinstance(obj, Mapping):
-        return f"{{{', '.join(f'{python_code(k)}: {python_code(v, top)}' for k, v in obj.items())}}}"  # an argument's dict holds arguments
+        return f"{{{', '.join(f'{_key_code(k)}: {python_code(v, top)}' for k, v in obj.items())}}}"  # an argument's dict holds arguments; a key is never a list
     if isinstance(obj, float) and not math.isfinite(obj):
         return f"float({str(obj)!r})"
     return repr(obj)
+
+
+def _key_code(key: Any) -> str:
+    """Python for a mapping's key: hashable all the way down (a tuple inside a tuple key stays a tuple, a frozenset is
+    a frozenset), so ``{(('a', 'b'), 1): 2}`` and ``{('x',): 1}`` are written as they are."""
+    if type(key) is tuple:
+        inner = [_key_code(v) for v in key]
+        return f"({inner[0]},)" if len(inner) == 1 else f"({', '.join(inner)})"
+    if isinstance(key, frozenset):
+        return f"frozenset({{{', '.join(_key_code(v) for v in sorted(key, key=repr))}}})" if key else "frozenset()"
+    return python_code(key, True)
 
 
 # -- typed code as calls ----------------------------------------------------------------------------------------------

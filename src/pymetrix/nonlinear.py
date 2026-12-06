@@ -24,6 +24,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from ._lineage import records_forecast
 from ._api import api, complement, renamed_arguments, renamed_call
 from ._random import generator as make_rng
 from .errors import SpecificationError
@@ -261,6 +262,7 @@ class FittedThresholdAR:
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], coverage: float = 0.95, dynamic: bool = True, draws: int = 2000, seed: int = 0) -> Any:
         """Forecasts by simulation (``draws`` paths): mean, sd and the ``coverage`` interval from the simulated quantiles.
         The one-step forecast is the regime's prediction, exactly."""

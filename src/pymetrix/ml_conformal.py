@@ -105,7 +105,7 @@ class ConformalIntervals:
             rows.insert(2, ["score window", self.window])
             rows.append(["last level alpha_t", float(self.frame["alpha_t"].iloc[-1])])
         notes = [f"{label}: {self.dependent}, {self.title}." if self.title else f"{label}: {self.dependent}.",
-                 "The model is estimated again on the training periods with the same method and settings; its errors on the "
+                 "The model is estimated again on the training periods with the same method and settings (row condition and weights too); its errors on the "
                  "calibration periods (the last part of the sample) set the width."]
         if self.method == "aci":
             notes.append("The level moves after each period with an outcome: alpha_t+1 = alpha_t + gamma (alpha - miss). Over T periods the "
@@ -118,7 +118,9 @@ class ConformalIntervals:
                          "Use a larger alpha or a larger calibration share.")
         if self.overlap:
             notes.append(f"{self.overlap} periods of the span are inside the estimation sample: no guarantee holds there.")
-        return Table(["", "value"], rows, title=f"Conformal intervals ({1 - self.alpha:.0%})", notes=tuple(notes))
+        from ._capture import with_status
+
+        return Table(["", "value"], rows, title=f"Conformal intervals ({1 - self.alpha:.0%})", notes=tuple(with_status(notes, self.provenance)))
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         if view is not None:
@@ -148,7 +150,8 @@ def _sample(fit: Any) -> pd.Index:
 
 
 def _refit(fit: Any, data: Dataset, train: pd.Index, method: Any = None) -> Any:
-    """The fit again on the training periods, with ``method`` (default: the fit's own)."""
+    """The fit again on the training periods, with ``method`` (default: the fit's own): its effective specification
+    (``FitSpecification``: the row condition, weights and the method's covariance settings) on those rows only."""
     from .ext import sklearn as sk
 
     method = fit.method if method is None else method
@@ -159,7 +162,9 @@ def _refit(fit: Any, data: Dataset, train: pd.Index, method: Any = None) -> Any:
             model.fit(fit.X.loc[train].to_numpy(float), fit.y.loc[train].to_numpy(float))
         return replace(fit, method=method, model=model, y=fit.y.loc[train], X=fit.X.loc[train], cv_rmse=float("nan"),
                        cv_resid=pd.Series(dtype=float, name="cv error"))
-    return fit.equation.fit(data, span=(str(train[0]), str(train[-1])), method=method)
+    from .estimation.specification import FitSpecification
+
+    return FitSpecification.from_fit(fit).refit(data, span=(str(train[0]), str(train[-1])), rows=train, method=method)
 
 
 def _predict(fit: Any, data: Dataset, periods: pd.Index) -> np.ndarray:

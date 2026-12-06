@@ -5,6 +5,7 @@ Run with ``pymetrix-gui`` after ``pip install pymetrix[qt]``.
 
 from __future__ import annotations
 
+import contextlib
 import sys
 import warnings
 from pathlib import Path
@@ -28,6 +29,9 @@ def _qt():
     except ImportError as exc:
         raise ImportError("the desktop UI needs PySide6: pip install pymetrix[qt]") from exc
     return QtWidgets
+
+
+EMPTY_BOTTOM = 100  # pixels: the bottom panels (Immediate) at most, at first, while the session is empty
 
 
 def default_dock_size(area: str, height: int, width: int) -> int:
@@ -347,10 +351,14 @@ class _Editor:
             self.advanced_part = Qt.QWidget()  # the chosen extension's advanced settings: in the dialog's Advanced section
             self.advanced_form = _form(Qt, self.advanced_part)
             metrics.set_margins(self.advanced_form, "indent", "none", "none", "none")
+        elif spec.kind == "table":  # rows of paired cells (pymetrix.ui.ordered_fields)
+            from . import ordered_fields
+
+            ordered_fields.build_table(self, Qt)
         elif spec.multiple:
             self.widget = Qt.QListWidget()
             self.widget.setMaximumHeight(120)
-            self.picked = set(s.strip() for s in str(default or "").split(",") if s.strip())
+            self.picked = dict.fromkeys(s.strip() for s in str(default or "").split(",") if s.strip())  # in order
         elif spec.dynamic or (spec.kind == "choice" and not spec.radio):
             self.widget = Qt.QComboBox()
             if not spec.dynamic:
@@ -406,13 +414,13 @@ class _Editor:
                 self.widget.setDecimals(4)
             if self.optional:  # one step below the range reads as what leaving it empty means, and gives None
                 low = low - step
-                self.widget.setSpecialValueText(_empty_means(spec.help) or "automatic")
+                self.widget.setSpecialValueText(spec.empty or _empty_means(spec.help) or "automatic")
             self.widget.setRange(low, high)
             self.widget.setSingleStep(step)
-            zero = _zero_means(spec.help)
-            if zero and low <= 0 <= high and not self.optional:
+            zero = spec.empty or _zero_means(spec.help)
+            if zero and low == 0 and not self.optional:  # the special text reads at the minimum, which must be 0
                 self.widget.setSpecialValueText(zero)  # "automatic", not a bare 0
-            self.widget.setValue(low if self.optional and default is None else (default or 0))
+            self.widget.setValue(low if self.optional and default is None else _spin_number(default, number))
         elif spec.kind == "period":
             role = "start" if spec.name.endswith("start") else "end" if spec.name.endswith("end") else None
             self.widget = _period_spin(Qt)("" if default is None else str(default), role)
@@ -434,6 +442,12 @@ class _Editor:
         self.on_scope: Any = None
         if spec.kind == "series":
             self._series_tools(Qt)
+        if spec.kind == "table":
+            self.outer = self.table_outer
+        if spec.multiple and spec.ordered:  # its picks' order matters: Move up and Move down
+            from . import ordered_fields
+
+            ordered_fields.order_tools(self, Qt)
         if spec.kind == "formula" or (spec.kind == "text" and spec.name in ("formula", "where")):
             self._message_line(Qt)
 
@@ -558,6 +572,10 @@ class _Editor:
             from ..commands import option_string
 
             return option_string(self.sub_specs, {k: e.get() for k, e in self.sub.items()})
+        if spec.kind == "table":
+            from . import ordered_fields
+
+            return ordered_fields.get_table(self)
         if spec.multiple:
             items = [w.item(i) for i in range(w.count())]
             return ", ".join(i.text() for i in items if i.checkState() == self.Qt_checked())
@@ -612,10 +630,18 @@ class _Editor:
         if spec.kind == "options":
             self.pending = str(value or "")
             self.for_value = object()  # rebuild, and apply the settings
+        elif spec.kind == "table":
+            from . import ordered_fields
+
+            ordered_fields.set_table(self, value)
         elif spec.multiple:
             from PySide6.QtCore import Qt as QtNS
 
-            self.picked = {s.strip() for s in str(value or "").split(",") if s.strip()}
+            self.picked = dict.fromkeys(s.strip() for s in str(value or "").split(",") if s.strip())
+            if spec.ordered and w.count():  # the picks first, in the order given
+                from . import ordered_fields
+
+                ordered_fields.fill(self, ordered_fields.arranged(self.picked, [w.item(i).text() for i in range(w.count())], True))
             w.blockSignals(True)  # one change for the whole set, not a refresh after each tick
             for i in range(w.count()):
                 item = w.item(i)
@@ -638,7 +664,8 @@ class _Editor:
         elif spec.kind == "number" and spec.scientific:
             w.setText(repr(value) if value is not None else "")
         elif spec.kind == "number":
-            w.setValue(w.minimum() if getattr(self, "optional", False) and value is None else (value or 0))
+            number = int if isinstance(w, self.Qt.QSpinBox) else float
+            w.setValue(w.minimum() if getattr(self, "optional", False) and value is None else _spin_number(value, number))
         elif spec.kind == "period":
             w.lineEdit().setText("" if value is None else str(value))
         else:
@@ -646,13 +673,23 @@ class _Editor:
 
     def set_options(self, options: list[str]) -> None:
         w = self.widget
+        if self.spec.kind == "table":  # the series its series cells offer
+            from . import ordered_fields
+
+            ordered_fields.table_series(self, options)
+            return
         w.blockSignals(True)
         if self.spec.multiple:
             from PySide6.QtCore import Qt as QtNS
 
             if w.count():
-                self.picked = set(s.strip() for s in self.get().split(",") if s.strip())
-            names = [*options, *sorted(p for p in self.picked if p not in options and self.spec.kind == "series")]
+                self.picked = dict.fromkeys(s.strip() for s in self.get().split(",") if s.strip())
+            if self.spec.ordered:  # the picks first, in their order (a saved step's, or as ticked and moved)
+                from . import ordered_fields
+
+                names = ordered_fields.arranged(self.picked, options, self.spec.kind == "series")
+            else:
+                names = [*options, *sorted(p for p in self.picked if p not in options and self.spec.kind == "series")]
             if [w.item(i).text() for i in range(w.count())] == names:  # the same list: its items kept, ticks as picked
                 for i in range(w.count()):
                     item = w.item(i)
@@ -725,6 +762,9 @@ class _Editor:
             return
         if spec.kind in ("file", "savefile"):
             self.path.textChanged.connect(lambda *_: callback())
+            return
+        if spec.kind == "table":
+            self.table_handlers.append(callback)
             return
         if spec.multiple:
             self.on_tick(callback)
@@ -941,17 +981,7 @@ def _code_panel(dialog: Any, root: Any, Qt: Any, command_cls: Any, values: Any, 
     def make_room(on: bool) -> None:
         """Open, the code takes its height from the form's share of the screen, so the dialog still opens within the
         screen (a long form scrolls a little sooner); folded, the form has its share back."""
-        form = getattr(dialog, "form_scroll", None)
-        if form is None:
-            return
-        from .fit import _available
-
-        area = _available(form)
-        taken = (row.sizeHint().height() + max(root.spacing(), 0)) / area.height() if on and area is not None else 0.0
-        form.share = max(FORM_SCREEN_SHARE - taken, 0.3)
-        form.updateGeometry()
-        for layout in (root, *root.findChildren(Qt.QLayout)):  # the dialog's size hints read the new share at once
-            layout.invalidate()
+        _room_below_form(dialog, root, Qt, "code", row.sizeHint().height() + max(root.spacing(), 0) if on else 0)
 
     def show(on: bool) -> None:
         toggle.setArrowType(QtNS.ArrowType.DownArrow if on else QtNS.ArrowType.RightArrow)
@@ -1114,6 +1144,23 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     def values() -> dict[str, Any]:
         return {**carried, **{k: e.get() for k, e in editors.items()}}
 
+    def inactive(current: dict[str, Any]) -> set[str]:
+        """Fields that do not apply to the objects chosen (``Command.inactive_fields``): hidden, as show_if hides."""
+        hook = getattr(command_cls, "inactive_fields", None)
+        if hook is None:
+            return set()
+        try:
+            return set(hook(current, session))
+        except Exception:  # noqa: BLE001 - a field not filled in yet: every field applies
+            return set()
+
+    def step_values() -> dict[str, Any]:
+        """The values the step is built from: hidden and inactive fields at their defaults (``forms.active_values``)."""
+        from ..forms import active_values
+
+        current = values()
+        return active_values(specs, current, inactive(current))
+
     def refresh() -> None:
         nonlocal busy
         if busy:
@@ -1129,6 +1176,8 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                         editor.set_scope(_scope_note(session, current.get(spec.depends_on or "", "")))
                     elif spec.dynamic:
                         editor.set_options(session.choices(spec, values()))
+                    elif spec.kind == "table" and spec.depends_on:  # its series cells: the dataset's series
+                        editor.set_options(session.choices(_dc.replace(spec, kind="series", multiple=True), values()))
                     if spec.kind == "options":
                         current = values()
                         editor.rebuild(session.options_form(spec, current), current.get(spec.depends_on))
@@ -1140,7 +1189,11 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
             for spec in specs:
                 if spec.kind == "period":
                     editors[spec.name].widget.set_periods(periods, bounds)
-            shown.update({spec.name: spec.visible(current) for spec in specs})
+            off = inactive(current)  # hidden by a condition, by its parent being hidden, or inactive for the command
+            for spec in specs:
+                parent = spec.show_if[0] if spec.show_if is not None else None
+                shown[spec.name] = (spec.visible(current) and spec.name not in off
+                                    and (parent not in editors or shown.get(parent, True)))
             for spec in specs:
                 if not spec.advanced:
                     form, row = rows[spec.name]
@@ -1266,6 +1319,16 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
                 if newest:
                     editors[spec.name].set(newest)
         refresh()
+    given = getattr(initial, "_prefilled", None)  # a step from a result's Next menu: the fields it filled in
+    preferred = getattr(command_cls, "preferred", None)  # what a new step should start on, by what the session holds
+    if callable(preferred) and (initial is None or given is not None):  # never a saved step reopened
+        import contextlib
+
+        with contextlib.suppress(Exception):  # a suggestion: never a reason not to open the dialog
+            for field, value in (preferred(session, values()) or {}).items():
+                if field in editors and field not in (given or ()) and value not in (None, ""):
+                    editors[field].set(value)
+        refresh()
 
     from ..plugins import plugin_of_command
 
@@ -1277,6 +1340,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
         root.insertWidget(0, mark)
         dialog.plugin_mark = mark
     _data_preview(dialog, editors, root, Qt)  # Load data: the file's first rows, and its time and units guessed
+    _guessed_fields(dialog, editors, command_cls, values)  # Import vintages: the columns its headers suggest
     _family_hint(dialog, editors, root, Qt, session)  # Estimate: what the dependent variable looks like
     std = Qt.QDialogButtonBox.StandardButton
     buttons = Qt.QDialogButtonBox(std.Ok | std.Cancel | std.Help)
@@ -1285,7 +1349,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
     needed.setStyleSheet(theme.muted_css())
     needed.setVisible(False)
     root.addWidget(needed)
-    _code_panel(dialog, root, Qt, command_cls, values, after_refresh, session)  # the Python the step records: for experts, folded
+    _code_panel(dialog, root, Qt, command_cls, step_values, after_refresh, session)  # the Python the step records: for experts, folded
     root.addWidget(buttons)
     ok_button.append(buttons.button(std.Ok))
     gate = OkGate(ok_button[0], needed)
@@ -1304,7 +1368,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
 
     after_refresh.append(keys)
     keys()
-    _rows_preview(dialog, editors, root, Qt, session, command_cls, gate.proxy("preview"), values)  # Generate series for each: the rows
+    _rows_preview(dialog, editors, root, Qt, session, command_cls, gate.proxy("preview"), values)  # Calculate series for each: the rows
     buttons.helpRequested.connect(toggle_help)
     from PySide6.QtGui import QKeySequence, QShortcut
 
@@ -1322,7 +1386,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
 
         if dialog.running or _BUSY["running"]:  # OK pressed again, or another step is still running
             return
-        current = values()
+        current = step_values()
         missing, fields = missing_now(current)
         bad = advanced.update_header()[1] if advanced is not None else 0  # an advanced setting that is not valid
         if missing or gate.held() or bad:  # never run (or record) a step whose call cannot be built: say why, here
@@ -1409,9 +1473,28 @@ def _live_expression(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, s
     update()
 
 
+def _room_below_form(dialog: Any, root: Any, Qt: Any, part: str, height: int) -> None:
+    """``part`` (the code, a preview table) takes ``height`` pixels below the form: the form's share of the screen is
+    what the parts shown leave, so the dialog still opens within the screen (a long form scrolls a little sooner)."""
+    form = getattr(dialog, "form_scroll", None)
+    if form is None:
+        return
+    from .fit import _available
+
+    taken = getattr(dialog, "room_below_form", {})
+    taken[part] = height
+    dialog.room_below_form = taken
+    area = _available(form)
+    share = sum(taken.values()) / area.height() if area is not None and area.height() else 0.0
+    form.share = max(FORM_SCREEN_SHARE - share, 0.3)
+    form.updateGeometry()
+    for layout in (root, *root.findChildren(Qt.QLayout)):  # the dialog's size hints read the new share at once
+        layout.invalidate()
+
+
 def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, session: Any, command_cls: Any, ok: Any,
                   values: Any) -> None:
-    """Under a dialog whose command previews what it will make (``preview_rows``: Generate series with For each): a
+    """Under a dialog whose command previews what it will make (``preview_rows``: Calculate series with For each): a
     table of the rows, problems in red, replacements in amber, and a summary; OK is held while there are problems. It
     follows the fields a moment (300 ms) after typing stops."""
     if not hasattr(command_cls, "preview_rows"):
@@ -1422,7 +1505,6 @@ def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, sess
     note = Qt.QLabel()
     note.setWordWrap(True)
     table = Qt.QTableWidget(0, 0)
-    table.setMaximumHeight(220)
     table.setEditTriggers(Qt.QAbstractItemView.EditTrigger.NoEditTriggers)
     table.verticalHeader().setVisible(False)
     root.insertWidget(root.count() - 1, note)
@@ -1440,6 +1522,7 @@ def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, sess
         if not shown:
             ok.setEnabled(True)
             ok.setToolTip("")
+            _room_below_form(dialog, root, Qt, "preview", 0)
             return
         table.setColumnCount(len(found["headings"]))
         table.setHorizontalHeaderLabels(found["headings"])
@@ -1451,10 +1534,16 @@ def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, sess
                     item.setForeground(colours[mark])
                 table.setItem(r, c, item)
         table.resizeColumnsToContents()
+        # as tall as its rows (up to 220 pixels, then it scrolls): two rows do not hold a dialog a table's height taller
+        rows_height = sum(table.rowHeight(r) for r in range(table.rowCount()))
+        table.setFixedHeight(min(220, table.horizontalHeader().sizeHint().height() + rows_height + 2 * table.frameWidth() + 2))
         note.setText(("Preview: " if found["ok"] else "") + found["summary"])
         note.setStyleSheet("" if found["ok"] else theme.css("error"))
         ok.setEnabled(found["ok"])
         ok.setToolTip("" if found["ok"] else found["summary"])
+        spacing = max(root.spacing(), 0)
+        _room_below_form(dialog, root, Qt, "preview", note.sizeHint().height() + spacing
+                         + (table.height() + spacing if table.isVisibleTo(dialog) else 0))
 
     timer = QTimer(dialog)
     timer.setSingleShot(True)
@@ -1469,6 +1558,34 @@ def _rows_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any, sess
 def _short_names(names: Any, most: int = 6) -> str:
     names = list(names)
     return ", ".join(names[:most]) + (f", … ({len(names)})" if len(names) > most else "")
+
+
+def _guessed_fields(dialog: Any, editors: dict[str, Any], command_cls: Any, values: Any) -> None:
+    """Under a dialog whose command suggests some fields from others (``guess_fields``: Import vintages, the columns
+    its file's headers name): those suggestions, in the fields still empty or still holding an earlier suggestion,
+    whenever the file (or sheet) changes."""
+    if not hasattr(command_cls, "guess_fields") or "path" not in editors:
+        return
+    guessed: dict[str, Any] = {}
+
+    def update() -> None:
+        try:
+            found = command_cls.guess_fields(values())
+        except Exception:  # noqa: BLE001 - a suggestion is never an error
+            found = {}
+        for field, value in found.items():
+            if field not in editors:
+                continue
+            current = editors[field].get() or ""
+            if not current or current == guessed.get(field):
+                editors[field].set(value)
+                guessed[field] = value
+
+    for name in ("path", "sheet"):
+        if name in editors:
+            editors[name].connect(update)
+    update()
+    dialog.refresh_guesses = update  # for tests
 
 
 def _data_preview(dialog: Any, editors: dict[str, Any], root: Any, Qt: Any) -> None:
@@ -1671,6 +1788,7 @@ _KINDS = {
     "FittedComponentBridge": "Component bridge",
     "ComponentNowcast": "Component nowcast",
     "VintageTable": "Vintages",
+    "VintageArchive": "Vintage archive",
     "RevisionAnalysis": "Revision analysis",
     "SurveillanceHeatmap": "Surveillance heatmap",
     "KMeansClusters": "K-means clusters",
@@ -1759,6 +1877,20 @@ def short_placeholder(help_text: str, most: int = 40) -> str:
     if len(first) <= most:
         return first
     return first[:most].rsplit(" ", 1)[0].rstrip(",:;") + "…"
+
+
+def _spin_number(value: Any, number: type) -> Any:
+    """What a spin box shows for a saved value: the number, also from the text ('12') older forms saved for some
+    whole-number fields; 0 for nothing or for text that is not a number (the step's validation names the problem)."""
+    if isinstance(value, str):
+        try:
+            value = float(value.strip())
+        except ValueError:
+            return number(0)
+    try:
+        return number(value or 0)
+    except (TypeError, ValueError, OverflowError):
+        return number(0)
 
 
 def _empty_means(help_text: str) -> str:
@@ -1973,6 +2105,21 @@ def style_steps_dialog(figure: Any, parent: Any = None) -> Any:
 ARROW_SAY = "press where the arrow starts and drag to where it points"
 
 
+SEARCH_PROPERTY = "pymetrix_search_terms"  # a menu action's words for Find anything (pymetrix.commands.menus.SEARCH_TERMS)
+
+
+def set_search_terms(action: Any, terms: Any) -> None:
+    """Give a menu action the words Find anything finds it by besides its label."""
+    if terms:
+        action.setProperty(SEARCH_PROPERTY, "|".join(terms))
+
+
+def search_terms_of(action: Any) -> tuple[str, ...]:
+    """The words ``set_search_terms`` gave the action (none: ())."""
+    value = action.property(SEARCH_PROPERTY)
+    return tuple(t for t in str(value).split("|") if t) if value else ()
+
+
 def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: Any = None, on_place: Any = None,
                 on_report: Any = None, on_pick: Any = None, on_restyle: Any = None, on_remove: Any = None,
                 on_format: Any = None, on_style: Any = None) -> Any:
@@ -2100,6 +2247,7 @@ def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: 
         if path:
             figure.save(path)
 
+    page.save_chart = save  # File → Export → Chart… saves the active window's chart through this
     if on_edit is not None:
         edit = Qt.QPushButton("Edit…")
         edit.setToolTip("change the figure: titles, shading and marks, or its matplotlib style (each recorded as a step)")
@@ -2364,7 +2512,7 @@ def figure_view(figure: Any, name: str = "figure", parent: Any = None, on_edit: 
         if on_edit is not None:
             menu.addAction("Titles, shading and marks…", lambda: on_edit("options"))
         menu.addAction("Copy image", copy_image)
-        menu.addAction("Save…", save)
+        menu.addAction("Save chart…", save).setToolTip("save as PNG, SVG or PDF (File → Export → Chart… too)")
         return menu
 
     def context_requested(pos: Any) -> None:
@@ -2753,9 +2901,14 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
         if matrix_menu is not None:
             row.addWidget(_matrix_button(tabs, matrix_menu))
         if add_to_report is not None:
+            from .report_qt import _sections_text
+            from ..forecasting import ForecastRound
+
             whole = Qt.QToolButton()
-            whole.setText("Add result to report")  # the whole result; under each table or figure: that view
-            whole.setToolTip("put this result in the report being put together: its summary and graph")
+            judged = isinstance(obj, ForecastRound) and bool(obj.adjustments)
+            # the whole result; under each table or figure: that view. A round's judgement goes with it, reasons and all
+            whole.setText("Add forecast round with judgement" if judged else "Add result to report")
+            whole.setToolTip(f"put this result in the report being put together: its {_sections_text(obj)}")
             whole.clicked.connect(lambda: add_to_report(None))
             row.addWidget(whole)
             tabs.add_result_to_report = whole
@@ -2839,7 +2992,12 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
         def save(_: bool = False, f: Any = frame, name: str = title) -> None:
             path, _ = Qt.QFileDialog.getSaveFileName(tabs, "Export table", f"{name}.csv", "CSV (*.csv);;Excel (*.xlsx)")
             if path:
-                f.to_excel(path) if path.lower().endswith(".xlsx") else f.to_csv(path)
+                if path.lower().endswith(".xlsx"):
+                    from .._excel import write_frame
+
+                    write_frame(f, path)  # its labels written as text, never as formulas
+                else:
+                    f.to_csv(path)
 
         export.clicked.connect(save)
         bar.addWidget(copy)
@@ -2916,6 +3074,11 @@ def main_window(session: Session) -> Any:
 
     collector.install(Qt.QApplication.instance())  # Python's cyclic collector on this (the GUI) thread only
     text_size.apply(text_size.saved())  # View → Text size, as last chosen: before any widget is made
+    if not session.history:  # a new session: Edit → Preferences' chart defaults, as a recorded step (none for the built-in)
+        from . import preferences
+
+        with contextlib.suppress(Exception):
+            preferences.apply_at_start(session)
     state = {"session": session}
 
     from PySide6.QtCore import QEvent, QTimer
@@ -3250,6 +3413,7 @@ def main_window(session: Session) -> Any:
         Done again as the window resizes, until the user drags a panel's edge or moves a panel; a saved arrangement
         is never touched."""
         layout_fit["pending"] = True
+        layout_fit["empty"] = empty = not (current().history or current().objects)
         shown = [d for d in window.findChildren(Qt.QDockWidget) if d.isVisible() and not d.isFloating()]
         bottom = [d for d in shown if window.dockWidgetArea(d) == QtNS.DockWidgetArea.BottomDockWidgetArea]
         left = [d for d in shown if window.dockWidgetArea(d) == QtNS.DockWidgetArea.LeftDockWidgetArea]
@@ -3263,11 +3427,21 @@ def main_window(session: Session) -> Any:
             chrome = sum(max(bar.height(), bar.sizeHint().height()) for bar in bars if bar.isVisible())
             room = round(0.4 * window.height()) - chrome - 2 * window.style().pixelMetric(Qt.QStyle.PixelMetric.PM_DockWidgetSeparatorExtent)
             size = max(90, min(default_dock_size("bottom", window.height(), window.width()), room))
+            if empty:  # nothing typed or run yet: the Start window, not the empty Immediate panel, has the room
+                size = min(size, EMPTY_BOTTOM)
             window.resizeDocks(bottom, [size] * len(bottom), QtNS.Orientation.Vertical)
         if left:
             size = default_dock_size("left", window.height(), window.width())
             size = max(size, min(objects_panel_width(), round(0.4 * window.width())))  # Type in full, with this font
             window.resizeDocks(left[:1], [size], QtNS.Orientation.Horizontal)
+            stacked = [d for d in (objects_dock, history_dock) if d in left]
+            if len(stacked) == 2 and window.dockWidgetArea(history_dock) == window.dockWidgetArea(objects_dock):
+                # Objects over History: an empty History a third of the column at first, half once there are steps
+                share = 1 / 3 if empty else 1 / 2
+                column = objects_dock.height() + history_dock.height()
+                if column > 0 and not window.tabifiedDockWidgets(history_dock):
+                    window.resizeDocks(stacked, [round(column * (1 - share)), round(column * share)],
+                                       QtNS.Orientation.Vertical)
 
     def user_layout(*_: Any) -> None:
         layout_fit["pending"] = False
@@ -3340,6 +3514,7 @@ def main_window(session: Session) -> Any:
         found += [(n, "not computed yet (deferred: a slow step when the project was opened, or a step added deferred)"
                    + (f"; it may not compute: {r.note}" if r.note else "")) for n, r in s.pending().items()]
         refers = [("stale", n) for n in s.stale()] + [("stale", n) for n in s.pending()]  # what each line is about
+        from ..metadata import is_result_caution, result_cautions
         from ..plugins import load_problems
 
         found += [(f"plugin {name}", f"could not load: {why} (Help → Plugins)") for name, why in load_problems().items()]
@@ -3356,9 +3531,14 @@ def main_window(session: Session) -> Any:
                 found.append((step, f"failed: {record.error}"))
                 refers.append(("step", i))
             for caution in getattr(record, "cautions", ()) or ():
+                if is_result_caution(caution):  # what a result says about itself: listed by result, below
+                    continue
                 found.append((step, f"used {caution}"))
                 refers.append(("step", i))
         for n, obj in s.objects.items():
+            for caution in result_cautions(obj):  # an optimiser that did not converge, what an import left out
+                found.append((n, caution))
+                refers.append(("object", n))
             for warning in getattr(getattr(obj, "provenance", None), "warnings", ()) or ():
                 found.append((n, f"warning: {warning}"))
                 refers.append(("object", n))
@@ -3521,6 +3701,9 @@ def main_window(session: Session) -> Any:
             sub.resize(max(680, min(round(0.85 * area.width()), 1100)), max(460, min(round(0.9 * area.height()), 760)))
             open_windows[name] = sub
             sub.destroyed.connect(lambda _=None, n=name: open_windows.pop(n, None))
+            from ..usage import note_view
+
+            note_view(type(obj).__name__)  # the kind of window, for the local usage summary: never its name
             sub.show()
             fit_in_workspace(sub)
         sub.shown = obj
@@ -3577,6 +3760,8 @@ def main_window(session: Session) -> Any:
         calc_mode.update(s)
         script.setPlainText(s.script() if s.history else "")
         history.show_session(s)
+        if layout_fit["pending"] and layout_fit.get("empty") != (not (s.history or s.objects)):
+            fit_default_layout()  # the first steps (or a new, empty session): History and Immediate at their usual sizes
         update_problems()
         update_status()
         for name in list(open_windows):  # windows of objects that changed or disappeared
@@ -3619,9 +3804,12 @@ def main_window(session: Session) -> Any:
         if accepted:
             refresh()
             last = current().history[-1] if current().history else None
-            if last is not None and last.ok and last.cautions:  # it used results that were not up to date
+            from ..metadata import is_result_caution
+
+            used = [c for c in (last.cautions if last is not None and last.ok else ()) if not is_result_caution(c)]
+            if used:  # it used results that were not up to date (what its own results say is in Problems)
                 Qt.QMessageBox.warning(window, "Used results that are not up to date",
-                                       "This step used:\n\n" + "\n".join(f"• {c}" for c in last.cautions)
+                                       "This step used:\n\n" + "\n".join(f"• {c}" for c in used)
                                        + "\n\nRecalculate (F9) and run it again for up-to-date results.")
             name = getattr(dialog, "command", None) and getattr(dialog.command, "name", None)
             if name in current().objects:
@@ -3911,7 +4099,7 @@ def main_window(session: Session) -> Any:
     def next_steps_for(name: str) -> list[tuple[str, Any]]:
         """A result's Next menu: each step opens its dialog with the result filled in, in that stage's workspace;
         below a separator, the task pages ("How do I…") that carry on from that kind of result open in the help."""
-        from .next_steps import pages_for, prefilled, steps_for
+        from .next_steps import pages_for, prefilled, source_steps, steps_for
 
         def go(cls: type, field: str, stage: str) -> None:
             if getattr(window, "workspace", "all") != "all":  # in All, stay there
@@ -3920,7 +4108,9 @@ def main_window(session: Session) -> Any:
             run_dialog(cls, initial=initial) if initial is not None else run_dialog(cls)
 
         obj = current()[name]
-        steps: list[tuple[Any, Any]] = [(label, lambda c=cls, f=field, w=ws: go(c, f, w)) for label, cls, field, ws in steps_for(obj)]
+        steps: list[tuple[Any, Any]] = [(label, (lambda v=value: show_object(v)) if what == "open" else (lambda c=value: run_step(c)))
+                                        for label, what, value in source_steps(current(), name)]  # back to its source
+        steps += [(label, lambda c=cls, f=field, w=ws: go(c, f, w)) for label, cls, field, ws in steps_for(obj)]
         pages = [(f"How do I… {title}", lambda u=url: window.open_help(u)) for title, url in pages_for(obj)]
         return steps + ([(None, None)] if steps and pages else []) + pages
 
@@ -3994,6 +4184,7 @@ def main_window(session: Session) -> Any:
         menu.addAction("Open", lambda: show_object(item.text(0)))
         if isinstance(current().objects.get(item.text(0)), Dataset):
             menu.addAction("Edit as spreadsheet", lambda: open_sheet(item.text(0)))
+            menu.addAction("Export data…", lambda: export_data(item.text(0))).setToolTip("write it to an Excel, CSV or Parquet file")
             menu.addAction("Working set…", lambda: choose_working_set(item.text(0)))
             if item.text(0) in current().working_sets:
                 menu.addAction("Clear working set", lambda: apply_working_set(item.text(0), None))
@@ -4362,7 +4553,12 @@ def main_window(session: Session) -> Any:
 
     def new_session() -> None:
         if confirm_discard():
-            switch(Session())
+            from . import preferences
+
+            fresh = Session()
+            with contextlib.suppress(Exception):
+                preferences.apply_at_start(fresh)  # Edit → Preferences' chart defaults, recorded in the new session
+            switch(fresh)
             window.start_page = start_page(window, run_dialog, open_project, open_help, recent_projects(), open_demo)  # where to begin, again
 
     def built_demo(name: str) -> Session:
@@ -4530,8 +4726,9 @@ def main_window(session: Session) -> Any:
             return
         obj = current().objects[name]
         if isinstance(obj, Dataset):
-            Qt.QMessageBox.information(window, "Save result", f"{name} is a dataset: it is saved with the project, or as a data file "
-                                       f"in code ({name}.write(\"{name}.parquet\")).")
+            Qt.QMessageBox.information(window, "Save result", f"{name} is a dataset: it is saved with the project, or as an "
+                                       "Excel, CSV or Parquet file with File → Export → Data… (or a right-click on it in "
+                                       f"the Objects panel; {name}.write(\"{name}.xlsx\") in code).")
             return
         if path is None:
             path, _ = Qt.QFileDialog.getSaveFileName(window, "Save result", f"{name}.pymxr", "PyMetrix results (*.pymxr)")
@@ -4545,11 +4742,74 @@ def main_window(session: Session) -> Any:
 
     window.save_result = save_result_file
 
+    def export_data(name: str | None = None, path: str | None = None) -> None:
+        """Write a dataset to an Excel, CSV or Parquet file (``Dataset.write``, by the file's extension): the one
+        named, else the one open or selected, else the only one. Nothing is recorded: the project keeps the data."""
+        from ..data import Dataset
+
+        datasets = [n for n, o in current().objects.items() if isinstance(o, Dataset)]
+        if name is None:
+            chosen = chosen_object()
+            name = chosen if chosen in datasets else (datasets[0] if len(datasets) == 1 else None)
+        if name is None and datasets:
+            name, ok = Qt.QInputDialog.getItem(window, "Export data", "Dataset:", datasets, 0, False)
+            if not ok:
+                return
+        if name is None:
+            Qt.QMessageBox.information(window, "Export data", "There is no dataset to export: load or make one first.")
+            return
+        if path is None:
+            path, _ = Qt.QFileDialog.getSaveFileName(window, "Export data", f"{name}.xlsx",
+                                                     "Excel (*.xlsx);;CSV (*.csv);;Parquet, with pymetrix's axes and metadata (*.parquet)")
+        if not path:
+            return
+        try:
+            current().objects[name].write(path)
+        except Exception as exc:  # noqa: BLE001 - say why the file was not written
+            Qt.QMessageBox.critical(window, *titled("Could not export the data", str(exc)))
+            return
+        window.statusBar().showMessage(f"{name} written to {Path(path).name}", 8000)
+
+    def active_chart() -> Any:
+        """The chart shown in the active window (its page: figure_view), or None."""
+        sub = mdi.activeSubWindow()
+        widget = sub.widget() if sub is not None else None
+        if widget is None:
+            return None
+        pages = [w for w in [widget, *widget.findChildren(Qt.QWidget)] if callable(getattr(w, "save_chart", None))]
+        return next((p for p in pages if p.isVisible()), pages[0] if pages else None)
+
+    def save_chart() -> None:
+        """Save the active window's chart (PNG, SVG or PDF), as its own Save… does."""
+        page = active_chart()
+        if page is None:
+            Qt.QMessageBox.information(window, "Save chart", "No chart is shown: open a graph (a figure, or a result's "
+                                       "Graph tab) and choose File → Export → Chart… again, or right-click the chart.")
+            return
+        page.save_chart()
+
+    window.export_data, window.save_chart, window.active_chart = export_data, save_chart, active_chart
+
     def export_script() -> None:
         path, _ = Qt.QFileDialog.getSaveFileName(window, "Export script", "session.py", "Python (*.py)")
         if path:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(current().script())
+
+    def export_script_with_inputs() -> None:
+        """The script in a folder with the files it reads, as the session (or its project) keeps them: it then computes
+        what the project does, whatever the original files hold by now."""
+        folder = Qt.QFileDialog.getExistingDirectory(window, "Export script with its inputs: choose an empty folder")
+        if not folder:
+            return
+        from ..commands.script_export import export_script as export_with_inputs
+
+        try:
+            written = export_with_inputs(current(), folder)
+        except Exception as exc:  # noqa: BLE001 - a folder that cannot be written: say so
+            Qt.QMessageBox.warning(window, "Export script with its inputs", f"Could not export the script: {exc}")
+            return
+        window.statusBar().showMessage(f"Exported {written} with its inputs", 5000)
 
     from ..plugins import load, set_mode
     from .plugins_qt import ask_new_plugins
@@ -4577,13 +4837,13 @@ def main_window(session: Session) -> Any:
             save(as_new=as_new)
 
     file_menu = menus["File"]
-    for label, handler, keys in (("New session", new_session, QKeySequence.StandardKey.New),
+    # File → Export (script, script with its inputs, data, chart, report) is laid out with the commands, below
+    for label, handler, keys in(("New session", new_session, QKeySequence.StandardKey.New),
                                  ("Open project…", open_project, QKeySequence.StandardKey.Open),
                                  ("Open demo project…", open_demo, None),
                                  ("Reload demo project", reload_demo, None),
                                  ("Save project", lambda: save_focused(as_new=False), QKeySequence.StandardKey.Save),
                                  ("Save project as…", lambda: save_focused(as_new=True), QKeySequence.StandardKey.SaveAs),
-                                 ("Export script…", export_script, None),
                                  ("Save result…", save_result_file, None),
                                  (None, None, None),
                                  ("New script", lambda: open_editor(), "Ctrl+Shift+N"),
@@ -4729,6 +4989,20 @@ def main_window(session: Session) -> Any:
     edit_menu.aboutToShow.connect(update_undo)
     window.edit_menu, window.undo_action, window.update_undo, window.undo_step = edit_menu, undo_action, update_undo, undo_step
     window.redo_action, window.redo_step = redo_action, redo_step
+    edit_menu.addSeparator()
+    preferences_action = edit_menu.addAction("Preferences…")
+    preferences_action.setMenuRole(preferences_action.MenuRole.PreferencesRole)  # the application menu's, on macOS
+    preferences_action.setToolTip("app-wide choices kept for the next start: how new charts draw missing periods")
+
+    def open_preferences() -> Any:
+        from .preferences import preferences_dialog
+
+        dialog = preferences_dialog(window, run_step)
+        dialog.open()
+        return dialog
+
+    preferences_action.triggered.connect(open_preferences)
+    window.open_preferences = open_preferences
     window.follow_focus = follow_focus
 
     def fill(menu: Any, entries: list[Any]) -> None:
@@ -4749,9 +5023,18 @@ def main_window(session: Session) -> Any:
                 menu.addAction("Browse series…").triggered.connect(lambda: open_series_browser())
             elif entry.kind == "action" and entry.action == "refresh-data":
                 menu.addAction("Refresh data…").triggered.connect(lambda: open_refresh_data())
+            elif entry.kind == "action" and entry.action in exports:  # File → Export's lines that are not steps
+                action = menu.addAction(entry.label)
+                action.triggered.connect(lambda _=False, h=exports[entry.action]: h())
+                set_search_terms(action, entry.terms)
             elif entry.kind == "command":
-                menu.addAction(entry.label).triggered.connect(lambda _=False, c=entry.info.cls: run_dialog(c))
+                action = menu.addAction(entry.label)
+                action.triggered.connect(lambda _=False, c=entry.info.cls: run_dialog(c))
+                set_search_terms(action, entry.terms)
 
+    exports = {"export-script": export_script, "export-script-inputs": export_script_with_inputs,
+               "export-data": export_data,  # a dataset as Excel, CSV or Parquet
+               "save-chart": save_chart}  # the active window's chart as PNG, SVG or PDF
     infos = [i for i in COMMANDS.values() if i.menu]
     submenus: list[Any] = []
     for top, menu in menus.items():
@@ -4809,7 +5092,7 @@ def main_window(session: Session) -> Any:
                 if action.menu() is not None:
                     walk(action.menu(), f"{path} → {text}")
                 elif text and action.isEnabled() and action is not palette_action:
-                    out.append(PaletteEntry(f"{path} → {text}", "Menu", action.trigger))
+                    out.append(PaletteEntry(f"{path} → {text}", "Menu", action.trigger, terms=search_terms_of(action)))
 
         for top in window.menuBar().actions():
             if top.menu() is not None:
@@ -5103,6 +5386,12 @@ def main_window(session: Session) -> Any:
     help_menu.addSeparator()
     help_menu.addAction("Plugins…").triggered.connect(show_plugins)
     help_menu.addSeparator()
+    from .feedback_qt import install as install_feedback
+
+    install_feedback(window, current, help_menu)  # Help → Report a problem (alpha reviewers)…: window.report_problem
+    from .usage_qt import install as install_usage
+
+    install_usage(window, help_menu)  # Help → Usage summary…: the local counts (pymetrix.usage), Clear, Count usage
     help_menu.addAction(f"About {NAME}").triggered.connect(lambda: about_dialog(window).exec())
     window.help_menu, window.open_help, window.walk_through = help_menu, open_help, walk_through
     problems = restore_courses(settings)
@@ -5120,6 +5409,7 @@ def main_window(session: Session) -> Any:
                         "Problems": problems_dock, "Report": report_dock, **plugin_docks},  # by name: Problems' title carries a count
                        view, settings, run_dialog,
                        {"spreadsheet": ("Spreadsheet", lambda: open_sheet()), "save_result": ("Save result", save_result_file),
+                        "export_data": ("Export data", export_data), "save_chart": ("Save chart", save_chart),
                         "export_script": ("Export script", export_script)})
     refresh()  # the badges, now the stage bar is there
     window.show_object = show_object  # for scripting and tests
@@ -5366,6 +5656,9 @@ def shortcuts_dialog(window: Any) -> Any:
 DATA_FILES = (".csv", ".xlsx", ".xls", ".parquet", ".dta", ".sav", ".json", ".txt")  # dropped on the window: Load data
 START_SIZE = (620, 640)  # the Start window's natural size, at most: where the workspace has room for it
 START_LEAST = (360, 260)  # and its least, unless the workspace is smaller still (its content then scrolls)
+FIRST_DEMO = "forecast_round"  # the Start window's first path: this demo, and its how-to beside it
+FIRST_WALKTHROUGH = "howto-run-a-forecast-round"
+OPEN_FIRST_DEMO, OPEN_WALKTHROUGH = "Open forecast demo", "Open the walkthrough"
 FOLDED, UNFOLDED = "\u25b8", "\u25be"  # ▸ and ▾ before a folded and an unfolded section's toggle
 
 
@@ -5424,8 +5717,9 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
     # narrow workspace the room that kept the page from scrolling sideways)
     text = WrapLabel(  # short: on a small or scaled screen the demos and the ways to start come first
         f"<h2>{NAME}</h2>"
-        "<p>Open a demo project to see finished work, step by step, or start with data: the example economy used in "
-        "the course labs, a file of your own, or a saved project.</p>")
+        "<p>New here? <b>Open the forecast demo</b> to see a finished forecast round, step by step, and follow the "
+        "walkthrough beside it. Or start with data: the example economy used in the course labs, a file of your own, "
+        "or a saved project.</p>")
     text.setWordWrap(True)
     text.setTextFormat(QtNS.TextFormat.RichText)
     layout.addWidget(text)
@@ -5435,35 +5729,69 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
     sub = window.mdi.addSubWindow(scroll_area(page, sideways=False))
     sub.setAttribute(QtNS.WidgetAttribute.WA_DeleteOnClose)
     sub.setWindowTitle("Start")
-    buttons = {}
-    row = Qt.QWidget()  # the ways to start, two by two (half the height of a column), one under another when narrow,
-    # their text wrapped where even one column is narrower than it (a large font in a narrow workspace): the window
-    # never held wider than the workspace by a button
-    grid = Qt.QGridLayout(row)
-    grid.setContentsMargins(0, 0, 0, 0)
-    for label, action in (("Load example data…", lambda: run_dialog(LoadExample)), ("Load a data file…", lambda: run_dialog(LoadData)),
-                          ("Open a project…", open_project), ("Help contents", lambda: open_help())):
-        button = WrapButton(label)
-        button.clicked.connect(lambda _=False, a=action: (sub.close(), a()))
-        buttons[label] = button
-    layout.addWidget(row)
+    buttons: dict[str, Any] = {}
+    groups: list[tuple[Any, Any, list[Any]]] = []  # (row, its grid, its buttons): the first path, then the other ways in
+
+    def button_row(entries: list[tuple[str, Any, str]]) -> Any:
+        """Buttons two by two (half the height of a column), one under another when narrow, their text wrapped where
+        even one column is narrower than it (a large font in a narrow workspace): the window never held wider than the
+        workspace by a button."""
+        row = Qt.QWidget()
+        grid = Qt.QGridLayout(row)
+        grid.setContentsMargins(0, 0, 0, 0)
+        made = []
+        for label, action, tip in entries:
+            button = WrapButton(label)
+            if tip:
+                button.setToolTip(tip)
+            if label == OPEN_WALKTHROUGH:  # the how-to beside the Start window: it stays, its demo a click away
+                button.clicked.connect(lambda _=False, a=action: a())
+            else:
+                button.clicked.connect(lambda _=False, a=action: (sub.close(), a()))
+            buttons[label] = button
+            made.append(button)
+        groups.append((row, grid, made))
+        layout.addWidget(row)
+        return made
+
+    primary: dict[str, Any] = {}
+    from ..demos import demos as _demos
+
+    if open_demo is not None and FIRST_DEMO in _demos():  # one obvious first path: the forecast demo and its how-to
+        first, walk = button_row([
+            (OPEN_FIRST_DEMO, lambda: open_demo(FIRST_DEMO),
+             "a finished quarterly VAR forecast round with judgement: its fan chart opens, and History shows each step"),
+            (OPEN_WALKTHROUGH, lambda: open_help(f"pymetrix:topic/{FIRST_WALKTHROUGH}"),
+             "the forecast round's how-to: each step in the app and in Python, what to expect, and what goes wrong")])
+        bold = first.font()
+        bold.setBold(True)
+        first.setFont(bold)  # the first thing to do, set apart from the other ways in
+        first.setDefault(True)
+        primary = {OPEN_FIRST_DEMO: first, OPEN_WALKTHROUGH: walk}
+        more = WrapLabel("Or start another way:")
+        more.setWordWrap(True)
+        metrics.space_above(more)
+        layout.addWidget(more)
+    button_row([("Load example data…", lambda: run_dialog(LoadExample), ""), ("Load a data file…", lambda: run_dialog(LoadData), ""),
+                ("Open a project…", open_project, ""), ("Help contents", lambda: open_help(), "")])
 
     def arrange(width: int) -> None:
         # two columns where they fit beside each other in ``width`` (the scroll area's viewport): each column as wide as
         # its widest button with its text on one line (its size hint, not its least size: that wraps the text), the
         # grid's spacing across between them and the page's margins around. Not spacing(), which is -1 where a
         # style's spacing across and down differ or it spaces by the kind of widget
-        least = [b.sizeHint().expandedTo(b.minimumSize()).width() for b in buttons.values()]
-        margins = layout.contentsMargins()
-        both = (max(least[0::2]) + max(least[1::2]) + _spacing_across(grid, row)
-                + margins.left() + margins.right())
-        columns = 2 if width >= both else 1
-        if getattr(row, "columns", None) == columns:
-            return
-        row.columns = columns
-        for k, button in enumerate(buttons.values()):
-            grid.removeWidget(button)
-            grid.addWidget(button, k // columns, k % columns)
+        for row, grid, made in groups:
+            least = [b.sizeHint().expandedTo(b.minimumSize()).width() for b in made]
+            margins = layout.contentsMargins()
+            both = (max(least[0::2]) + max(least[1::2], default=0) + _spacing_across(grid, row)
+                    + margins.left() + margins.right())
+            columns = 2 if width >= both else 1
+            if getattr(row, "columns", None) == columns:
+                continue
+            row.columns = columns
+            for k, button in enumerate(made):
+                grid.removeWidget(button)
+                grid.addWidget(button, k // columns, k % columns)
 
     from PySide6.QtCore import QObject
 
@@ -5518,7 +5846,7 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
         "<p>The bar above picks a <b>workspace</b> for each stage: <b>Explore</b> the data, <b>Estimate</b>, "
         "<b>Model</b>, <b>Forecast</b>, <b>Report</b>, or <b>All</b>; <b>Next ▸</b> on a result leads on. "
         f"<b>{key_text('Ctrl+K')}</b> finds any command. Every step is recorded as Python in the <b>History</b> and "
-        "<b>Script</b> windows, and <b>File → Export script</b> saves it. Files can be dropped on the window to open them.</p>")
+        "<b>Script</b> windows, and <b>File → Export → Script</b> saves it. Files can be dropped on the window to open them.</p>")
     tour.setWordWrap(True)
     tour.setTextFormat(QtNS.TextFormat.RichText)
     tour.setVisible(False)
@@ -5555,6 +5883,7 @@ def start_page(window: Any, run_dialog: Any, open_project: Any, open_help: Any, 
     sub.widget().viewport().installEventFilter(follow)  # two columns of buttons, or one, as the window's width allows
     arrange(sub.widget().viewport().width())
     sub.buttons, sub.lists, sub.gallery, sub.about, sub.tour, sub.follow_width = buttons, lists, gallery, about, tour, follow
+    sub.primary = primary
     return sub
 
 
@@ -5652,6 +5981,15 @@ def main(argv: list[str] | None = None, app: Any = None, splash: Any = None) -> 
     from PySide6.QtCore import QTimer
 
     QTimer.singleShot(0, window.offer_recovery)  # work left by a crash, once the window is up
+    from .. import feedback
+    from .feedback_qt import install_excepthook, offer_crash_logs
+
+    QTimer.singleShot(0, lambda: offer_crash_logs(window))  # a hard crash of the last run: offer to report it
+    feedback.enable_crash_log()  # this run's hard crash, if any, is offered at the next start
+    from .usage_qt import start as count_usage
+
+    count_usage(app)  # the local usage summary (pymetrix.usage), unless switched off: never sent
+    app.aboutToQuit.connect(install_excepthook(window))  # an error nothing caught: offer a report
     sys.exit(_run(app))
 
 

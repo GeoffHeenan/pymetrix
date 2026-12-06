@@ -1329,8 +1329,9 @@ def _regular(e: pd.Series) -> tuple[pd.Series, pd.Index]:
     e = e.sort_index()
     idx = e.index
     if isinstance(idx, pd.PeriodIndex) and len(idx):
-        full = pd.period_range(idx.min(), idx.max(), freq=idx.freq)
-        return e.reindex(full), idx
+        from .._calendar import calendar_grid
+
+        return e.reindex(calendar_grid(idx, named=False)), idx
     return e, idx
 
 

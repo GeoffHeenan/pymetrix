@@ -44,42 +44,137 @@ __all__ = ["binary_log_score", "binary_scores", "brier_score", "christoffersen",
 
 def _aligned(*series: Any) -> list[np.ndarray]:
     """Arrays of the same length: pandas objects aligned on their index, then rows with any missing value dropped."""
+    return _dated(*series)[0]
+
+
+def _dated(*series: Any) -> tuple[list[np.ndarray], np.ndarray | None]:
+    """``_aligned``'s arrays, with each row's calendar period counted from the first (``calendar_positions``) when the
+    series are indexed by periods: the HAC lags of the tests then count calendar periods, as everywhere in pymetrix, so
+    the forecasts either side of a missing target are not taken as adjacent. Dated rows come in calendar order; arrays
+    and other indexes give None (rows are then taken as consecutive)."""
+    from .._calendar import calendar_positions
+
     if all(isinstance(s, pd.Series) for s in series):
         frame = pd.concat(list(series), axis=1, join="inner").dropna()
-        return [frame.iloc[:, i].to_numpy(float) for i in range(len(series))]
+        positions = calendar_positions(frame.index)
+        if positions is not None:
+            order = np.argsort(positions, kind="stable")
+            frame, positions = frame.iloc[order], positions[order]
+        return [frame.iloc[:, i].to_numpy(float) for i in range(len(series))], positions
     arrays = [np.asarray(s, float).ravel() for s in series]
     if len({len(a) for a in arrays}) != 1:
         raise SpecificationError("give series of the same length")
     keep = np.all(np.isfinite(np.column_stack(arrays)), axis=1)
-    return [a[keep] for a in arrays]
+    return [a[keep] for a in arrays], None
 
 
-def newey_west(u: np.ndarray, lags: int) -> np.ndarray:
+def check_horizon(horizon: Any, n: int | None = None, what: str = "the test") -> int:
+    """The forecast horizon h as a whole number of periods, 1 or more and (given the forecasts ``n``) fewer than them:
+    h-step errors are correlated to lag h - 1, which n forecasts cannot estimate when h >= n (and the Harvey,
+    Leybourne and Newbold correction is undefined)."""
+    if isinstance(horizon, (bool, np.bool_)) or not isinstance(horizon, (int, float, np.integer, np.floating)):
+        raise SpecificationError(f"the horizon must be a whole number of periods, 1 or more; not {horizon!r}")
+    try:
+        h = int(horizon)
+        whole = float(horizon) == h
+    except (TypeError, ValueError, OverflowError):
+        whole = False
+    if not whole:
+        raise SpecificationError(f"the horizon must be a whole number of periods, 1 or more; not {horizon!r}")
+    if h < 1:
+        raise SpecificationError(f"the horizon must be 1 or more: got horizon {h}" + (f", with {n} forecasts" if n is not None else ""))
+    if n is not None and h >= n:
+        raise SpecificationError(f"horizon {h} needs more forecasts than that: {what} has {n} forecast{'s' if n != 1 else ''} "
+                                 f"(it needs 1 <= horizon < forecasts, so at least {h + 1})")
+    return h
+
+
+def newey_west(u: np.ndarray, lags: int, positions: np.ndarray | None = None) -> np.ndarray:
     """Newey-West (Bartlett) long-run covariance of the rows of ``u`` (n x k, or a vector), with ``lags`` lags.
-    ``u`` is used as given: centre it first when estimating the variance of a mean."""
+    ``u`` is used as given: centre it first when estimating the variance of a mean. ``positions`` (each row's calendar
+    period) pair rows by calendar distance, so a gap is not taken as adjacency (``bartlett_meat``); without them,
+    rows are consecutive."""
+    from ..estimation.covariance import bartlett_meat
+
     u = np.asarray(u, float)
     u = u[:, None] if u.ndim == 1 else u
+    return bartlett_meat(u.copy(), int(lags), positions) / len(u)
+
+
+def _truncated_lrv(u: np.ndarray, h: int, positions: np.ndarray | None) -> float:
+    """sum_{|k| < h} gamma_k (equal weights, Diebold and Mariano), gamma_k over the pairs of rows k calendar periods apart
+    (``positions``, in calendar order; rows k apart without them), each divided by the n rows."""
     n = len(u)
-    s = u.T @ u / n
-    for lag in range(1, int(lags) + 1):
-        g = u[lag:].T @ u[:-lag] / n
-        s += (1 - lag / (lags + 1)) * (g + g.T)
-    return s
+    lrv = float(u @ u)
+    if positions is None:
+        lrv += 2 * sum(float(u[k:] @ u[:-k]) for k in range(1, h))
+    else:
+        pos = np.asarray(positions)
+        for k in range(1, h):
+            at = np.searchsorted(pos, pos + k)
+            hit = at < n
+            hit[hit] = pos[at[hit]] == pos[hit] + k
+            lrv += 2 * float(u[at[hit]] @ u[hit])
+    return lrv / n
 
 
-def mean_differential_test(d: np.ndarray, horizon: int = 1, small_sample: bool = True) -> tuple[float, float | None, float]:
+IDENTICAL_LOSSES = "the forecasts' losses are identical: there is nothing to test, so the statistic is undefined (NaN) and the p-value 1"
+
+
+def constant_differential_note(mean: float) -> str:
+    """The note of a loss differential that is the same non-zero value at every target."""
+    return (f"the loss differential is {mean:.6g} at every target, so its estimated variance is zero: the statistic is "
+            f"{'+' if mean > 0 else '-'}infinite (the sign of the mean difference) and the p-value 0, as one forecast's loss "
+            "is lower by the same amount every time. No reference distribution applies to so degenerate a sample: read the "
+            "mean difference")
+
+
+def _degenerate(d: np.ndarray) -> str | None:
+    """"identical" when the loss differential is zero throughout, "constant" when it is the same non-zero value at every
+    target (up to rounding), else None."""
+    if not len(d) or np.all(d == 0):
+        return "identical"
+    scale = float(np.max(np.abs(d)))
+    return "constant" if float(np.max(np.abs(d - d.mean()))) <= 1e-12 * scale else None
+
+
+def differential_notes(d: np.ndarray) -> dict[str, str]:
+    """The note a degenerate loss differential's result carries (empty otherwise)."""
+    kind = _degenerate(np.asarray(d, float))
+    if kind == "identical":
+        return {"note": IDENTICAL_LOSSES}
+    if kind == "constant":
+        return {"note": constant_differential_note(float(np.mean(d)))}
+    return {}
+
+
+def mean_differential_test(d: np.ndarray, horizon: int = 1, small_sample: bool = True, positions: np.ndarray | None = None
+                           ) -> tuple[float, float | None, float]:
     """The Diebold-Mariano statistic for E[d] = 0, with its degrees of freedom (None: normal) and two-sided p-value.
 
     The variance of the mean allows for MA(h - 1) correlation (equal weights to lag h - 1, as Diebold and Mariano);
-    ``small_sample`` applies the Harvey, Leybourne and Newbold (1997) correction and Student-t p-values."""
+    ``small_sample`` applies the Harvey, Leybourne and Newbold (1997) correction and Student-t p-values. ``positions``
+    (each forecast's target period counted from the first, in calendar order): the autocovariances use only the pairs
+    of targets 1 to h - 1 calendar periods apart, so forecasts either side of a missing target are not taken as
+    adjacent; n, in the mean and in the correction, is the number of forecasts there are. The horizon must be a whole
+    number from 1 to n - 1.
+
+    A differential that is zero throughout gives the statistic NaN and p-value 1 (``IDENTICAL_LOSSES``); one that is
+    the same non-zero value at every target has zero estimated variance and gives +-infinity (the sign of its mean)
+    with p-value 0 (``constant_differential_note``)."""
     d = np.asarray(d, float)
-    n, h = len(d), int(horizon)
+    n = len(d)
+    h = check_horizon(horizon, n, "the comparison")
+    df = n - 1 if small_sample else None
+    kind = _degenerate(d)
+    if kind == "identical":
+        return float("nan"), df, 1.0
+    if kind == "constant":
+        return float(np.sign(d.mean()) * np.inf), df, 0.0
     u = d - d.mean()
-    lrv = u @ u / n + 2 * sum(u[k:] @ u[:-k] / n for k in range(1, h))
+    lrv = _truncated_lrv(u, h, positions)
     if lrv <= 0:
         lrv = u @ u / n  # the truncated estimate can be negative in small samples
-    if lrv == 0:
-        return 0.0, (n - 1 if small_sample else None), 1.0
     stat = float(d.mean() / np.sqrt(lrv / n))
     if small_sample:
         stat *= float(np.sqrt((n + 1 - 2 * h + h * (h - 1) / n) / n))
@@ -87,28 +182,37 @@ def mean_differential_test(d: np.ndarray, horizon: int = 1, small_sample: bool =
     return stat, None, float(2 * sps.norm.sf(abs(stat)))
 
 
+def calendar_note(positions: np.ndarray | None) -> dict[str, str]:
+    """A test's note that its lags count calendar periods across a gap in the targets (empty without a gap)."""
+    from .._calendar import has_calendar_gap
+
+    return {"lags": "in calendar periods: forecasts either side of a missing target are not paired"} if has_calendar_gap(positions) else {}
+
+
 def mincer_zarnowitz(actual: Any, forecast: Any, horizon: int = 1) -> TestResult:
     """Mincer-Zarnowitz efficiency test: regress the outcome on a constant and the forecast, and test a = 0, b = 1
-    (Wald, chi-squared with 2 degrees of freedom; Newey-West standard errors with h - 1 lags).
+    (Wald, chi-squared with 2 degrees of freedom; Newey-West standard errors with h - 1 lags, in calendar periods
+    for series indexed by periods).
 
     An efficient forecast under squared loss is unbiased (a = 0) and moves one for one with the outcome (b = 1):
     b < 1 means the forecasts vary too much."""
-    y, f = _aligned(actual, forecast)
+    (y, f), positions = _dated(actual, forecast)
     n = len(y)
     if n < 5:
         raise SpecificationError("the Mincer-Zarnowitz test needs at least five forecasts")
+    h = check_horizon(horizon, n, "the Mincer-Zarnowitz test")
     X = np.column_stack([np.ones(n), f])
     xtx = X.T @ X / n
     b = np.linalg.solve(xtx, X.T @ y / n)
     e = y - X @ b
     bread = np.linalg.inv(xtx)
-    V = bread @ newey_west(X * e[:, None], max(int(horizon) - 1, 0)) @ bread / n
+    V = bread @ newey_west(X * e[:, None], h - 1, positions) @ bread / n
     diff = b - np.array([0.0, 1.0])
     stat = float(diff @ np.linalg.solve(V, diff))
     se = np.sqrt(np.diag(V))
     return TestResult("Mincer-Zarnowitz", "the forecasts are efficient (intercept 0, slope 1)", stat, 2, float(sps.chi2.sf(stat, 2)), "chi2",
                       details={"intercept": float(b[0]), "intercept se": float(se[0]), "slope": float(b[1]), "slope se": float(se[1]),
-                               "observations": n, "horizon": int(horizon)})
+                               "observations": n, "horizon": h, **calendar_note(positions)})
 
 
 def encompassing(actual: Any, forecast1: Any, forecast2: Any, horizon: int = 1, small_sample: bool = True) -> TestResult:
@@ -116,16 +220,18 @@ def encompassing(actual: Any, forecast1: Any, forecast2: Any, horizon: int = 1, 
     combining them would not improve on forecast 1?
 
     The statistic is the Diebold-Mariano test of E[(e1 - e2) e1] = 0, one-sided: a large positive value means
-    forecast 2 holds information forecast 1 lacks."""
-    y, f1, f2 = _aligned(actual, forecast1, forecast2)
+    forecast 2 holds information forecast 1 lacks. Lags count calendar periods for series indexed by periods."""
+    (y, f1, f2), positions = _dated(actual, forecast1, forecast2)
     if len(y) < 5:
         raise SpecificationError("the encompassing test needs at least five forecasts")
     e1, e2 = y - f1, y - f2
-    stat, df, _ = mean_differential_test((e1 - e2) * e1, horizon, small_sample)
-    p = float(sps.t.sf(stat, df) if df is not None else sps.norm.sf(stat))
+    moment = (e1 - e2) * e1
+    stat, df, p2 = mean_differential_test(moment, horizon, small_sample, positions)
+    p = p2 if np.isnan(stat) else float(sps.t.sf(stat, df) if df is not None else sps.norm.sf(stat))
     return TestResult("Encompassing (HLN)", "forecast 1 encompasses forecast 2", stat, df, p, "t" if df is not None else "normal",
                       details={"observations": len(y), "horizon": int(horizon), "one-sided": "yes",
-                               "combination weight on forecast 2": float(np.sum((e1 - e2) * e1) / np.sum((e1 - e2) ** 2)) if np.any(e1 != e2) else 0.0})
+                               "combination weight on forecast 2": float(np.sum(moment) / np.sum((e1 - e2) ** 2)) if np.any(e1 != e2) else 0.0,
+                               **calendar_note(positions), **differential_notes(moment)})
 
 
 def giacomini_white(loss1: Any, loss2: Any, horizon: int = 1, conditional: bool = True) -> TestResult:
@@ -135,46 +241,77 @@ def giacomini_white(loss1: Any, loss2: Any, horizon: int = 1, conditional: bool 
     (h periods before), so the test asks whether past relative performance predicts future relative performance;
     otherwise only the constant (an unconditional test, like Diebold-Mariano). The statistic is
     n Zbar' Omega^-1 Zbar, chi-squared with as many degrees of freedom as instruments; Omega is the outer product
-    of Z for one-step forecasts and Newey-West with h - 1 lags beyond. The sign says which forecast loses less:
-    see ``details``."""
-    l1, l2 = _aligned(loss1, loss2)
+    of Z for one-step forecasts and Newey-West with h - 1 lags beyond. For losses indexed by periods, "h periods
+    before" and the lags count calendar periods: a target whose differential h periods earlier is missing has no
+    instrument and is left out. The sign says which forecast loses less: see ``details``."""
+    (l1, l2), positions = _dated(loss1, loss2)
     d = l1 - l2
-    h = int(horizon)
+    h = check_horizon(horizon, len(d), "the Giacomini-White test")
+    kept = positions
     if conditional:
         if len(d) <= h + 4:
             raise SpecificationError("the Giacomini-White test needs more forecasts than the horizon plus four")
-        Z = np.column_stack([np.ones(len(d) - h), d[:-h]])
-        target = d[h:]
+        if positions is None:
+            Z = np.column_stack([np.ones(len(d) - h), d[:-h]])
+            target = d[h:]
+        else:  # the differential h calendar periods before each target
+            at = np.searchsorted(positions, positions - h)
+            hit = at < len(positions)
+            hit[hit] = positions[at[hit]] == positions[hit] - h
+            Z = np.column_stack([np.ones(int(hit.sum())), d[at[hit]]])
+            target, kept = d[hit], positions[hit]
+            if len(target) < 5:
+                raise SpecificationError(f"the Giacomini-White test needs at least five targets whose loss differential {h} "
+                                         f"period{'s' if h > 1 else ''} before is known; these losses have {len(target)}")
     else:
         Z, target = np.ones((len(d), 1)), d
     zd = Z * target[:, None]
     n, q = zd.shape
     zbar = zd.mean(axis=0)
-    omega = zd.T @ zd / n if h == 1 else newey_west(zd, h - 1)
-    stat = float(n * zbar @ np.linalg.solve(omega, zbar))
+    notes = differential_notes(d)
+    kind = _degenerate(d)
+    if kind == "identical":
+        stat, p = float("nan"), 1.0
+    elif kind == "constant":
+        stat, p = float("inf"), 0.0  # Omega is singular (Z d is collinear): the same degenerate answer as Diebold-Mariano
+    else:
+        omega = zd.T @ zd / n if h == 1 else newey_west(zd, h - 1, kept)
+        stat = float(n * zbar @ np.linalg.solve(omega, zbar))
+        p = float(sps.chi2.sf(stat, q))
     return TestResult("Giacomini-White" + (" (conditional)" if conditional else " (unconditional)"),
                       "the two forecasts have equal predictive ability" + (" given the information when they were made" if conditional else ""),
-                      stat, q, float(sps.chi2.sf(stat, q)), "chi2",
+                      stat, q, p, "chi2",
                       details={"mean loss differential (1 - 2)": float(d.mean()), "better forecast": "1" if d.mean() < 0 else "2" if d.mean() > 0 else "neither",
-                               "observations": n, "horizon": h})
+                               "observations": n, "horizon": h, **calendar_note(positions), **notes})
 
 
 def clark_west(actual: Any, small: Any, large: Any, horizon: int = 1) -> TestResult:
     """Clark-West (2007) test for nested models: does the larger model forecast better than the smaller one it nests?
 
     The MSPE difference is adjusted for the noise the larger model's extra parameters add under the null:
-    f = e_small^2 - (e_large^2 - (small - large)^2); t = mean(f) / se (Newey-West, h - 1 lags), one-sided against
-    the larger model forecasting better, with normal p-values. Diebold-Mariano is undersized for nested models."""
-    y, fs, fl = _aligned(actual, small, large)
+    f = e_small^2 - (e_large^2 - (small - large)^2); t = mean(f) / se (Newey-West, h - 1 lags, in calendar periods for
+    series indexed by periods), one-sided against the larger model forecasting better, with normal p-values.
+    Diebold-Mariano is undersized for nested models. An adjusted difference that is the same non-zero value at every
+    target has no variance: the statistic is then +-infinity; zero throughout gives NaN and p-value 1. A note says so."""
+    (y, fs, fl), positions = _dated(actual, small, large)
     n = len(y)
     if n < 5:
         raise SpecificationError("the Clark-West test needs at least five forecasts")
+    h = check_horizon(horizon, n, "the Clark-West test")
     adj = (y - fs) ** 2 - ((y - fl) ** 2 - (fs - fl) ** 2)
-    var = float(newey_west(adj - adj.mean(), max(int(horizon) - 1, 0))[0, 0])
-    stat = float(adj.mean() / np.sqrt(var / n)) if var > 0 else 0.0
-    return TestResult("Clark-West", "the larger model forecasts no better than the smaller model it nests", stat, None, float(sps.norm.sf(stat)), "normal",
+    kind = _degenerate(adj)
+    if kind == "identical":
+        stat = float("nan")
+    elif kind == "constant":
+        stat = float(np.sign(adj.mean()) * np.inf)
+    else:
+        var = float(newey_west(adj - adj.mean(), h - 1, positions)[0, 0])
+        stat = float(adj.mean() / np.sqrt(var / n)) if var > 0 else float(np.sign(adj.mean()) * np.inf)
+    p = 1.0 if np.isnan(stat) else float(sps.norm.sf(stat))
+    return TestResult("Clark-West", "the larger model forecasts no better than the smaller model it nests", stat, None, p, "normal",
                       details={"MSPE small": float(np.mean((y - fs) ** 2)), "MSPE large": float(np.mean((y - fl) ** 2)),
-                               "adjusted difference": float(adj.mean()), "observations": n, "horizon": int(horizon), "one-sided": "yes"})
+                               "adjusted difference": float(adj.mean()), "observations": n, "horizon": h, "one-sided": "yes",
+                               **calendar_note(positions), **differential_notes(adj)})
 
 
 def _xlogy(x: float, y: float) -> float:

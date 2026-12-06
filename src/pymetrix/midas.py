@@ -126,7 +126,7 @@ class MIDAS:
         target, names, intercept = self._parts()
         lo, X = self.design(low, high)
         y = low[target].astype(float).reindex(lo).to_numpy()
-        ylags = [pd.Series(y, index=lo).shift(p).to_numpy() for p in range(1, self.ar + 1)]
+        ylags = [pd.Series(y, index=lo).reindex(lo - p).to_numpy() for p in range(1, self.ar + 1)]  # dated lags
         ok = np.isfinite(y) & np.all([np.all(np.isfinite(X[n]), axis=1) for n in names], axis=0)
         for yl in ylags:
             ok &= np.isfinite(yl)
@@ -327,6 +327,9 @@ class FittedMIDAS:
             from .nowcast_masks import describe_mask
 
             notes.append(f"Masked (left out of the sample): {describe_mask(s.mask)}")
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["coef", "std err", "t", "p>|t|"], rows, index=list(p.names), title=f"MIDAS: {s.formula}", notes=notes)
 
     def plot(self) -> Any:

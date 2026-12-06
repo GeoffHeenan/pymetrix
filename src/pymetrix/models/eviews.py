@@ -1622,7 +1622,9 @@ def read_eviews(source: str | Path, params: Mapping[str, float] | None = None, d
     from .source import _place
 
     path = Path(source) if not isinstance(source, str) or ("\n" not in source and source.strip().lower().endswith((".prg", ".txt"))) else None
-    text = path.read_text(encoding="utf-8") if path is not None else str(source)
+    from .source_files import read_model_file
+
+    text = read_model_file(path) if path is not None else str(source)  # a project's copy, when one is being opened
     r = _prepare(text, params, data, frequency=frequency)
     problems = [d for d in r.diagnostics if d.severity == "error" or "is estimated" in d.message]
     if problems:
@@ -1828,7 +1830,9 @@ class EViewsXmlModel:
 
 
 def _xml_equations(path: str | Path) -> tuple[str, list[dict[str, Any]]]:
-    raw = Path(path).read_text(encoding="utf-8")
+    from .source_files import read_model_file
+
+    raw = read_model_file(path)  # a project's copy, when one is being opened
     if re.search(r"<!(DOCTYPE|ENTITY)", raw):
         raise ModelError("the XML file declares a DOCTYPE or entities: not read")
     root = ET.fromstring(raw)
@@ -2140,7 +2144,9 @@ def read_eviews_sspace(source: str | Path, params: Mapping[str, float] | None = 
     from .source import _place
 
     path = Path(source) if not isinstance(source, str) or ("\n" not in source and source.strip().lower().endswith(".prg")) else None
-    text = path.read_text(encoding="utf-8") if path is not None else str(source)
+    from .source_files import read_model_file
+
+    text = read_model_file(path) if path is not None else str(source)  # a project's copy, when one is being opened
     pieces, diags = _sspace(text)
     errors = [d for d in diags if d.severity == "error"]
     if errors:

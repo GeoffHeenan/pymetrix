@@ -2,7 +2,7 @@
 
 One table, ``TRANSLATIONS``, feeds both the help topics "Coming from EViews" and "Coming from MATLAB/IRIS and
 Dynare" (a row per command: the menu path and the Python call) and the command palette's synonyms (typing ``genr``
-in Find anything offers "Generate series… (EViews: genr)"), so the two cannot drift apart. Every menu path and
+in Find anything offers "Calculate series (fixed values)… (EViews: genr)"), so the two cannot drift apart. Every menu path and
 every ``pymetrix`` name used here is checked by ``tests/test_coming_from.py``. X-13ARIMA-SEATS and TRAMO-SEATS are
 the ``pymetrix-seasonal`` plugin's (``pymetrix_seasonal.X13``, ``pymetrix_seasonal.TramoSeats``): their rows name the
 plugin, and the Seasonal adjustment dialog they point to is the core's, there with or without it (STL and classical
@@ -25,7 +25,7 @@ class Translation:
     package: str  # "EViews", "IRIS" or "Dynare"
     commands: tuple[str, ...]  # as its users type them: ("genr", "series"); one-word ones are the palette's synonyms
     does: str  # what it does, in a few words
-    menu: str = ""  # the app's menu path, as the menu bar shows it ("Data → Generate series…"); "" when code only
+    menu: str = ""  # the app's menu path, as the menu bar shows it ("Data → Calculate series (fixed values)…"); "" when code only
     python: str = ""  # the pymetrix call
 
 
@@ -40,15 +40,15 @@ TRANSLATIONS: tuple[Translation, ...] = (
     Translation("EViews", ("wfcreate", "pagecreate"), "a new, empty workfile page", "File → New dataset…",
                 'data = Dataset.empty("Q", "1990Q1", "2030Q4")'),
     Translation("EViews", ("wfsave",), "save the workfile", "File → Save project", ""),
-    Translation("EViews", ("genr", "series"), "a new series, computed once", "Data → Generate series…",
+    Translation("EViews", ("genr", "series"), "a new series, computed once", "Data → Calculate series (fixed values)…",
                 'data = data.with_series(dy="d(y)")'),
-    Translation("EViews", ("frml",), "a series that follows its formula", "Data → Derived series…",
+    Translation("EViews", ("frml",), "a series that follows its formula", "Data → Create derived series (keeps formula)…",
                 'data = data.derive(dly="dlog(y)")'),
-    Translation("EViews", ("smpl",), "the active sample", "Data → Sample → Set sample…",
+    Translation("EViews", ("smpl",), "the active sample", "Data → Sample → Set active sample…",
                 'data = data.with_sample(("2000Q1", "2019Q4"))'),
-    Translation("EViews", ("smpl then y =",), "assign a series within a sample", "Data → Generate series…",
+    Translation("EViews", ("smpl then y =",), "assign a series within a sample", "Data → Calculate series (fixed values)…",
                 'data = data.with_series(y="x / 2", within=("2000Q1", "2019Q4"))'),
-    Translation("EViews", ("sample",), "a named sample", "Data → Sample → New sample…",
+    Translation("EViews", ("sample",), "a named sample", "Data → Sample → Create named sample…",
                 'Sample(start="2000Q1", end="2019Q4")'),
     Translation("EViews", ("group",), "a group of series", "Data → Select series…", 'data.series("c", "i", "g")'),
     Translation("EViews", ("line", "graph", "plot"), "graphs of series", "Data → Plot series…",
@@ -232,7 +232,7 @@ def _eviews_text() -> str:
     - **Series**: a column of a Dataset; `data["y"]` is a pandas Series indexed by period. Lags are written
       `y[-1]`, not y(-1); functions such as `d`, `dlog`, `log` and `@pch` (written `pch`) work as in EViews.
     - **Group**: a selection of series (Data → Select series…, `data.series("c", "i")`).
-    - **Sample**: the dataset's active sample (Data → Sample → Set sample…); a named sample is a Sample.
+    - **Sample**: the dataset's active sample (Data → Sample → Set active sample…); a named sample is a Sample.
     - **Equation object**: an Equation is the specification; estimating it gives a FittedEquation, whose window
       tabs are the views (estimation output, residuals, tests, forecast). Coefficients are named, not
       c(1): `fit.params["y"]`.
@@ -240,7 +240,7 @@ def _eviews_text() -> str:
     - **Model object**: a Model of estimated equations and identities; **scenarios** are Scenario objects
       (shift, set, fix, hold and free), and `scenarios(...)` solves several and compares them (a ScenarioSet).
     - **Spool**, **report** and frozen tables: every result is already an object; collect them in the report
-      outline (Add to report, under any table or figure; View → Report) and export it (File → Export report…), or
+      outline (Add to report, under any table or figure; View → Report) and export it (File → Export → Report…), or
       write a Report in code.
     - **Program** and the command window: Python scripts (File → New script) and the Immediate window
       (View → Immediate).
@@ -260,13 +260,13 @@ def _eviews_text() -> str:
     SUR residual covariances are set out, with the option that matches, in
     [Defaults, and other packages' defaults]({link("topic", "defaults")}). One more: a series made under the active
     sample is computed over all the data (the active sample only chooses the rows that estimation, tests and graphs
-    use); to assign only within a sample, as `genr` under `smpl` does, give it under **Within** in Generate series
+    use); to assign only within a sample, as `genr` under `smpl` does, give it under **Within** in Calculate series
     (`data.with_series(y="x / 2", within=("2000Q1", "2019Q4"))`).
 
     ## Different by design
 
     - **Every step is recorded.** Each dialog runs one line of Python, listed in the History and Script windows;
-      File → Export script… saves them as a script that reproduces the work outside the app.
+      File → Export → Script… saves them as a script that reproduces the work outside the app.
     - **Results are not changed in place.** Estimating again makes a new result; `data.with_series(...)` returns a
       new dataset. A derived series keeps its formula and follows its inputs (EViews' `frml`).
     - **Undo.** Edit → Undo (Ctrl+Z) takes back the last dialog step, up to 20; `session.undo()` in code.
@@ -329,7 +329,7 @@ def _iris_text() -> str:
     ## Different by design
 
     - **Every step is recorded.** Each dialog runs one line of Python, listed in the History and Script windows;
-      File → Export script… saves them as a script that runs in plain Python.
+      File → Export → Script… saves them as a script that runs in plain Python.
     - **Results are objects.** A solution, an estimate or a posterior is kept under a name, with the settings and
       data that made it.
     - **Undo.** Edit → Undo (Ctrl+Z) takes back the last dialog step; `session.undo()` in code.

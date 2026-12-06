@@ -6,6 +6,7 @@ It follows the area as panels come and go until the user moves it. The chart gal
 notebook, where the file is there (a checkout); left out where it is not (an installed copy)."""
 
 import os
+import sys
 
 import pytest
 
@@ -186,6 +187,39 @@ def test_the_start_window_follows_the_workspace_as_panels_change(look, opened, w
         window.resize(*size)
         _settle()
         assert _check_fits(window, in_full=size != (1024, 600)) == [], size
+
+
+@pytest.fixture
+def boxes():
+    """The font as wide as Windows CI's, where no fonts are installed and every character is a box (about 16 pixels
+    with the font a third bigger): here, this machine's font 2.4 times its size. Put back afterwards."""
+    app = _app()
+    before = app.font()
+    if sys.platform == "win32":  # Windows CI's own boxes: made 2.4 times bigger they would be twice as wide as the case
+        yield
+        return
+    wide = app.font()
+    wide.setPointSizeF(before.pointSizeF() * 2.4 if before.pointSizeF() > 0 else 24)
+    app.setFont(wide)
+    yield
+    app.setFont(before)
+
+
+def test_no_long_word_holds_the_start_window_wider_than_a_narrow_workspace(boxes, opened):
+    """With characters as wide as Windows CI's, the narrowest workspace (Report, the code panels open, 1024 by 600):
+    the Start window still fits across, every button and label giving way to a few characters, breaking a long word
+    such as "walkthrough" (Open the walkthrough held it 32 pixels wider than its room on Windows CI)."""
+    from pymetrix.ui.fit import WrapButton
+
+    window = opened("report", 1366, 768)
+    window.code_action.setChecked(True)
+    window.resize(1024, 600)
+    _settle()
+    assert _check_fits(window, in_full=False) == []
+    sub = window.start_page
+    for button in sub.buttons.values():
+        least = button.minimumSizeHint().width() - button._padding()
+        assert least <= WrapButton.LEAST_CHARS * button.fontMetrics().averageCharWidth() + 1, button.text()
 
 
 def test_its_natural_size_is_its_largest_and_it_scrolls_when_the_workspace_is_small(opened):

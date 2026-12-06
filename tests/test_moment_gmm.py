@@ -132,3 +132,30 @@ def test_span_bounds_and_refusals(reference):
     with pytest.raises(SpecificationError, match="HAC weighting needs a time series"):
         MomentGMM(lambda p, f: np.column_stack([f.y - p["a"], (f.y - p["a"]) ** 3]), start={"a": 0.0}, cov="hac").fit(
             pd.DataFrame({"y": np.random.default_rng(1).normal(size=50)}))
+
+
+def test_an_omitted_period_is_the_same_gap_as_a_blank_one():
+    import numpy as np
+    import pandas as pd
+
+    from pymetrix import Dataset
+    from pymetrix.estimation.gmm import MomentGMM
+
+    rng = np.random.default_rng(5)
+    index = pd.period_range("1990Q1", periods=120, freq="Q", name="time")
+    x = pd.Series(rng.normal(size=120), index=index).cumsum()
+    y = 0.5 * x.shift(1).fillna(0) + rng.normal(size=120)
+    frame = pd.DataFrame({"y": y, "x": x})
+    gone = index[60]
+    blank = frame.copy()
+    blank.loc[gone] = np.nan
+
+    def moments(p, d):
+        u = d.y - p["b"] * d.x.shift(1)
+        return np.column_stack([u * d.x.shift(1), u * d.x.shift(2)])
+
+    spec = MomentGMM(moments, start={"b": 0.1})
+    a = spec.fit(Dataset.from_frame(blank))
+    b = spec.fit(Dataset.from_frame(frame.drop(index=gone)))
+    assert b.params.values == pytest.approx(a.params.values, rel=1e-12)
+    assert b.provenance.nobs == a.provenance.nobs

@@ -65,9 +65,9 @@ blocking you, say so: that is how priorities get set.
   does not do (aggregate after reading a selection).
 - **Assignment within a sample and empty datasets** (`with_series(..., within=...)`, `Dataset.empty`). A formula that
   uses the series it assigns is computed one period at a time, so on a long daily series with a wide sample it is
-  slower than one pass. The active sample (Set sample) still does not limit Generate series: give the sample under
+  slower than one pass. The active sample (Set active sample) still does not limit Calculate series: give the sample under
   Within. `Dataset.empty` makes a dated time series only (no empty panel or undated page; `from_frame` builds those
-  from their entities), with no dialog field to declare series: add them with Generate series or the spreadsheet.
+  from their entities), with no dialog field to declare series: add them with Calculate series or the spreadsheet.
 - **Data connectors** cache searches and metadata but not downloaded data (each `Dataset.read` asks the provider
   again). `Dataset.read` takes one ALFRED vintage by date; every vintage of a series comes through `read_vintages`
   (with a FRED API key; see Nowcasting), but the series browser shows no vintages or release dates. File → Browse series… searches FRED only with an API key (reading
@@ -83,7 +83,7 @@ blocking you, say so: that is how priorities get set.
   on hand-written ECB-, Eurostat- and IMF-like answers only, not yet on any provider's live answer, and the request
   used (`categoryscheme/{agency}/all/latest?references=parentsandsiblings`) has not been checked against each
   provider's documentation. A category tree is read whole, once a week; Eurostat's may be large on first use.
-- **Generate series for each** (Data → Generate series… with For each; `Dataset.with_each`) matches names with
+- **Calculate series for each** (Data → Calculate series (fixed values)… with For each; `Dataset.with_each`) matches names with
   `*` and `?` only (no `[...]` sets or regular expressions) and does not take a named selection or metadata in the
   dialog: type the names, pick them in the series list, or pass `data.series(units=...)` to `with_each` in code. The
   preview checks names, parsing and that the series a formula uses exist; a formula that fails only when computed (a

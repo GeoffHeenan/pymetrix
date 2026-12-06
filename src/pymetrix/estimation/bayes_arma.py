@@ -50,6 +50,7 @@ from scipy.linalg import solve_discrete_lyapunov
 
 from pymetrix._lazy import signal
 
+from .._lineage import records_forecast
 from .._api import complement, renamed_arguments
 from .._random import generator as make_rng, seed_sequence
 from ..errors import SpecificationError
@@ -596,6 +597,7 @@ class FittedBayesARMA(FittedBayesEquation):
         return periods, out
 
     @renamed_arguments(alpha=("coverage", complement))
+    @records_forecast
     def forecast(self, data: Dataset, span: tuple[Any, Any], dynamic: bool = False, coverage: float = 0.95, uncertainty: str = "auto",
                  draws: int | None = None, seed: int | None = 0, errors: str = "normal", coefficients: bool = True,
                  unseen: str = "nan") -> Dataset:
@@ -605,9 +607,21 @@ class FittedBayesARMA(FittedBayesEquation):
         equation at the posterior mean (shock uncertainty only)."""
         alpha = complement(coverage)
         from ..data import Dataset as _Dataset
+        from ..errors import SpecificationError
         from ..metadata import DatasetMeta
 
+        if errors != "normal":  # an option that cannot be applied is refused, not ignored
+            raise SpecificationError(f"errors={errors!r}: the posterior predictive draws the model's normal shocks; leave errors out")
+        if unseen != "nan":
+            raise SpecificationError(f"unseen={unseen!r} is for categorical terms, which an equation with Bayesian ARMA errors "
+                                     "does not have; leave it out")
         if not dynamic or uncertainty == "analytic":
+            if uncertainty == "simulation" or draws is not None or (seed is not None and seed != 0):
+                given = [n for n, on in (("uncertainty='simulation'", uncertainty == "simulation"), ("draws", draws is not None),
+                                          ("seed", seed is not None and seed != 0)) if on]
+                raise SpecificationError(f"{', '.join(given)}: {'static' if not dynamic else 'analytic'} forecasts are those of the "
+                                         "equation at the posterior mean, not simulated; use dynamic=True for the posterior "
+                                         "predictive draws")
             return super().forecast(data, span, dynamic=dynamic, coverage=coverage)
         periods, paths = self.posterior_predictive(data, span, 1000 if draws is None else draws, 0 if seed is None else seed)
         lo, med, hi = np.quantile(paths, [alpha / 2, 0.5, 1 - alpha / 2], axis=0)

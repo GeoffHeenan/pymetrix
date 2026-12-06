@@ -102,6 +102,37 @@ def _has_solved(model: Any) -> bool:
     return any(_has_solved(b) for b in getattr(model, "blocks", None) or [])
 
 
+def _positional(name: str, path: Any) -> Any:
+    """A shock path as positions 0, 1, 2, ...: a dated pandas Series in time order, refused when a period is missing
+    between its first and last (its values would otherwise move a period earlier); anything else as given."""
+    import pandas as pd
+
+    index = getattr(path, "index", None)
+    if not isinstance(path, (pd.Series, pd.DataFrame)) or not isinstance(index, (pd.PeriodIndex, pd.DatetimeIndex)):
+        return path
+    if index.has_duplicates:
+        raise SpecificationError(f"the path of {name!r} has a period more than once")
+    path = path.sort_index()
+    index = path.index
+    if isinstance(index, pd.DatetimeIndex):
+        freq = index.freq or (pd.infer_freq(index) if len(index) >= 3 else None)
+        if freq is None and len(index) >= 3:
+            raise SpecificationError(f"the path of {name!r} is dated at irregular intervals (a gap in the calendar?); "
+                                     "give a path with every period, or a plain list of values (period 0 first)")
+        if freq is None:
+            return path
+        full = pd.date_range(index[0], index[-1], freq=freq)
+    else:
+        full = pd.period_range(index[0], index[-1], freq=index.freq)
+    if len(full) != len(index):
+        gaps = full.difference(index)
+        shown = ", ".join(str(g) for g in gaps[:3]) + (" ..." if len(gaps) > 3 else "")
+        raise SpecificationError(f"the path of {name!r} has a gap in its dates: {shown} missing. The model's time is "
+                                 "positional, so the later values would move a period earlier; give every period "
+                                 "(0 for no shock)")
+    return path
+
+
 class HAModel:
     """A heterogeneous-agent model: sequence-jacobian blocks (``@sj.simple``, ``@sj.het``, or ``pymetrix_ha.simple``
     and ``het``, which check them), with
@@ -309,7 +340,10 @@ class HAModel:
 
     def shock_paths(self, shocks: Mapping[str, Any] | None, T: int) -> dict[str, np.ndarray]:
         """``{name: path}`` of length T: an ``AR1``'s path, or a path given (deviations from the steady state,
-        padded with zeros to T)."""
+        padded with zeros to T). Time is positional: the path's first value is period 0. A dated path (a pandas
+        Series with a period or date index) is taken in time order and must cover every period from its first to its
+        last: one with a period missing is refused rather than shifted, and so is a path with a blank value (give 0
+        for no shock)."""
         chosen = dict(self.shocks) if shocks is None else dict(shocks)
         if not chosen:
             raise SpecificationError("no shocks: give shocks={name: AR1(rho, sd) or a path}")
@@ -318,7 +352,14 @@ class HAModel:
             if isinstance(v, AR1):
                 out[k] = v.path(T)
                 continue
+            v = _positional(k, v)
             path = np.asarray(v, dtype=float).ravel()
+            blank = np.flatnonzero(~np.isfinite(path))
+            if len(blank):
+                labels = getattr(v, "index", None) if hasattr(v, "iloc") else None  # a pandas object's labels
+                where = ", ".join(str(labels[i]) if labels is not None and len(labels) == len(path) else f"position {i}"
+                                  for i in blank[:3])
+                raise SpecificationError(f"the path of {k!r} has a missing value ({where}): give 0 for no shock in a period")
             if len(path) > T:
                 raise SpecificationError(f"the path of {k!r} has {len(path)} periods, more than the horizon T={T}")
             out[k] = np.concatenate([path, np.zeros(T - len(path))])

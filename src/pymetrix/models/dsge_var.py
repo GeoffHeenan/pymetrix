@@ -47,8 +47,10 @@ import numpy as np
 import pandas as pd
 from scipy import linalg, special
 
+from .._lineage import records_forecast
 from .._api import api, complement, renamed_arguments, renamed_call
 from ..errors import DataError, SpecificationError
+from ..metadata import labels_of
 from ..output import Table
 from .._random import generator as make_rng
 from .estimation import _PENALTY, FittedModel, _Likelihood, _optimise, _scale, _setup
@@ -284,7 +286,7 @@ def _dsge_var(model: Any, data: Any, measurement: Any, lags: int, lambda_: Any, 
     from .._capture import fingerprint
     from .._version import __version__
     from ..estimation.params import point
-    from ..metadata import Provenance
+    from ..metadata import Provenance, series_labels
 
     if isinstance(lags, bool) or not isinstance(lags, (int, np.integer)) or lags < 1:
         raise SpecificationError(f"lags is a number of lags, at least 1, not {lags!r}")
@@ -413,7 +415,7 @@ def _dsge_var(model: Any, data: Any, measurement: Any, lags: int, lambda_: Any, 
         method=method, sample=(str(rows_used[0]), str(rows_used[-1])), nobs=int(T), dropped=0, package_version=__version__,
         sample_source=data.sample_record(span)[0], sample_definition=data.sample_record(span)[1],
         data_fingerprint=fingerprint(data.frame.loc[index, [s for s in sources if s in data.frame.columns]]), converged=converged,
-        presample=tuple(str(i) for i in index[:lags]),
+        presample=tuple(str(i) for i in index[:lags]), labels=series_labels(data, sources) or None,
     )
     try:
         smoothed = system.filter(data, span)
@@ -586,14 +588,15 @@ class FittedDSGEVAR:
         if draws == 0:
             post, system = self._niw(self._values())
             values = _ma(post.phi, n, self.lags, periods) @ (np.linalg.cholesky(post.sigma) @ rotation(_impact(system)))
-            return IRF(values, self.observables, shocks, identification=label + ", posterior mean given the mode", coverage=coverage)
+            return IRF(values, self.observables, shocks, identification=label + ", posterior mean given the mode", coverage=coverage,
+                       labels=labels_of(self))
         _, B, S, impacts = self._draws(draws, seed)
         sims = np.stack([_ma(B[i], n, self.lags, periods) @ (np.linalg.cholesky(S[i]) @ rotation(impacts[i])) for i in range(len(B))])
         tail = (1 - coverage) / 2
         lower, upper = np.quantile(sims, [tail, 1 - tail], axis=0)
         return IRF(np.median(sims, axis=0), self.observables, shocks, lower, upper,
                    identification=label + (", posterior median" if self.posterior is not None else ", posterior median given the mode"),
-                   coverage=coverage)
+                   coverage=coverage, labels=labels_of(self))
 
     @api()
     def dsge_irf(self, periods: int = 20, at: Mapping[str, float] | None = None) -> Any:
@@ -606,7 +609,8 @@ class FittedDSGEVAR:
         for _ in range(periods + 1):
             out.append(system.Z @ x)
             x = system.T @ x
-        return IRF(np.stack(out), self.observables, list(system.shocks), identification="the model's own (DSGE), at the mode")
+        return IRF(np.stack(out), self.observables, list(system.shocks), identification="the model's own (DSGE), at the mode",
+                   labels=labels_of(self))
 
     @api()
     def fevd(self, periods: int = 20) -> Any:
@@ -619,7 +623,7 @@ class FittedDSGEVAR:
         theta = _ma(post.phi, len(self.observables), self.lags, periods - 1) @ (np.linalg.cholesky(post.sigma) @ rotation(_impact(system)))
         contributions = np.cumsum(theta**2, axis=0)
         return FEVD(contributions / contributions.sum(axis=2, keepdims=True), self.observables, shocks,
-                    "DSGE rotation (Del Negro-Schorfheide)")
+                    "DSGE rotation (Del Negro-Schorfheide)", labels=labels_of(self))
 
     def _bvar(self, draws: int, seed: int | None) -> Any:
         """The VAR as a ``FittedBVAR`` (posterior mean given the mode; the draws given theta's draws), for its forecasts."""
@@ -641,6 +645,7 @@ class FittedDSGEVAR:
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, span: tuple[Any, Any], data: Any = None, draws: int = 500, coverage: float = 0.9, seed: int | None = 0) -> Any:
         """Forecasts of the observables over ``span`` from the VAR's predictive distribution: each draw of (theta, Phi,
         Sigma) simulates a path with its own shocks, so the bands include parameter uncertainty. From the end of the

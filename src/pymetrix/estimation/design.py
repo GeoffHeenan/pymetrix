@@ -76,6 +76,52 @@ def sample(frame: pd.DataFrame, mask: np.ndarray, missing: str) -> tuple[pd.Data
     return used, int(bad.sum())
 
 
+def finite_weights(weights: pd.Series, mask: np.ndarray, name: str) -> None:
+    """Refuse an infinite weight (+inf or -inf) among the selected rows. Without this check the generic missing-value
+    rule would drop such a row silently, as if the weight were missing: an infinite weight is not a missing value but
+    an invalid one (a relative inverse variance of zero, or a row standing for infinitely many observations). A
+    missing weight (NaN) is still dropped and counted like any missing value, and a zero weight still leaves the row
+    out ("zero weight")."""
+    values = weights.to_numpy(float)
+    infinite = np.asarray(mask, dtype=bool) & np.isinf(values)
+    if infinite.any():
+        first = weights.index[infinite][0]
+        raise SpecificationError(f"weight {name!r} must be finite: {int(infinite.sum())} selected observation(s) are "
+                                 f"infinite (the first, {values[infinite][0]:+}, in "
+                                 f"{'/'.join(map(str, first)) if isinstance(first, tuple) else first})")
+
+
+def positive_weights(used: pd.DataFrame, column: str = "__w__") -> tuple[pd.DataFrame, int]:
+    """The rows of the sample with a positive weight, and how many had a zero one. A weight is a relative inverse
+    variance (or a frequency): a row with weight 0 carries no information, so it is left out of the estimation sample
+    (its residual, the statistics' n and degrees of freedom, the likelihood and the covariance) exactly as if it were
+    absent, the convention of statsmodels WLS on the rows with positive weights; ``provenance.dropped_rows`` gives
+    it the reason "zero weight". A negative weight has no meaning and is refused."""
+    if column not in used.columns:
+        return used, 0
+    w = used[column].to_numpy(float)
+    negative = w < 0
+    if negative.any():
+        first = used.index[negative][0]
+        raise SpecificationError(f"weights must be 0 or more: {int(negative.sum())} are negative (the first in "
+                                 f"{'/'.join(map(str, first)) if isinstance(first, tuple) else first})")
+    zero = w == 0
+    if zero.all():
+        raise SpecificationError("every weight in the sample is 0: no observations left to estimate on")
+    return (used[~zero], int(zero.sum())) if zero.any() else (used, 0)
+
+
+def cluster_columns(cov: Any, data: Dataset) -> dict[str, pd.Series]:
+    """For a ``Cluster(...)`` covariance, one column per grouping that is 0 where the row's group label is known and
+    NaN where it is missing, so the missing-data rule (drop listwise, or refuse) applies to cluster labels as to any
+    variable of the fit: a row with no group cannot enter a clustered covariance."""
+    if not isinstance(cov, Cluster):
+        return {}
+    index = data.frame.index
+    return {f"__cl__{level}": pd.Series(np.where(pd.isna(data.values_of(level).reindex(index)).to_numpy(), np.nan, 0.0),
+                                        index=index) for level in cov.levels}
+
+
 def as_series(value: Any, index: pd.Index) -> pd.Series:
     if isinstance(value, pd.Series):
         return value.astype(float)
@@ -148,6 +194,7 @@ def linear_design(
     missing: str,
     instruments: Mapping[str, pd.Series] | None = None,
     allow_empty: bool = False,
+    cov: Any = None,
 ) -> LinearDesign:
     index = data.frame.index
     cols: dict[str, pd.Series] = {"__y__": as_series(evaluate(eq.lhs, data.lagged), index)}
@@ -161,7 +208,13 @@ def linear_design(
     if weights:
         cols["__w__"] = data[weights].astype(float)
     cols.update(_prefixed(instruments or {}, "__z__"))
-    used, dropped = sample(pd.DataFrame(cols), data.sample_mask(span, where), missing)
+    cols.update(cluster_columns(cov, data))
+    mask = data.sample_mask(span, where)
+    if weights:  # before the missing-value rule, which would otherwise drop an infinite weight silently
+        finite_weights(cols["__w__"], mask, weights)
+    used, dropped = sample(pd.DataFrame(cols), mask, missing)
+    used, zero = positive_weights(used)  # a zero weight: the row carries no information, so it is left out
+    dropped += zero
     names = [c for c in used.columns if not c.startswith("__")]
     z_names = [c[5:] for c in used.columns if c.startswith("__z__")]
     if not names and not allow_empty:
@@ -193,13 +246,20 @@ def explicit_design(
     weights: str | None,
     missing: str,
     instruments: Mapping[str, pd.Series] | None = None,
+    cov: Any = None,
 ) -> ExplicitDesign:
     refs = sorted(eq.lhs.refs() | eq.rhs.refs(), key=str)
     cols = {str(r): data.lagged(r.id, r.lag).astype(float) for r in refs}
     if weights:
         cols["__w__"] = data[weights].astype(float)
     cols.update(_prefixed(instruments or {}, "__z__"))
-    used, dropped = sample(pd.DataFrame(cols, index=data.frame.index), data.sample_mask(span, where), missing)
+    cols.update(cluster_columns(cov, data))
+    mask = data.sample_mask(span, where)
+    if weights:  # before the missing-value rule, which would otherwise drop an infinite weight silently
+        finite_weights(cols["__w__"], mask, weights)
+    used, dropped = sample(pd.DataFrame(cols, index=data.frame.index), mask, missing)
+    used, zero = positive_weights(used)  # a zero weight: the row carries no information, so it is left out
+    dropped += zero
     z_names = [c[5:] for c in used.columns if c.startswith("__z__")]
     return ExplicitDesign(
         arrays={(r.id, r.lag): used[str(r)].to_numpy(float) for r in refs},
@@ -236,9 +296,16 @@ def provenance(eq: Equation, method: Any, data: Dataset, used: pd.Index, dropped
     )
 
 
-def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resid: int, centered: bool, time_series: bool, within: bool) -> dict[str, float]:
+def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resid: int, centered: bool, time_series: bool, within: bool,
+             index: Any = None) -> dict[str, float]:
+    weighted = w is not None
+    if weighted and np.any(np.asarray(w, dtype=float) == 0):  # rows with a zero weight carry nothing: left out (as gaps)
+        keep = np.asarray(w, dtype=float) != 0
+        y, u, w = np.asarray(y)[keep], np.asarray(u)[keep], np.asarray(w, dtype=float)[keep]
+        if index is not None and len(index) == len(keep):
+            index = index[keep]
     n = len(u)
-    w = np.ones(n) if w is None else w
+    w = np.ones(n) if w is None else np.asarray(w, dtype=float)
     ssr = float(np.sum(w * u**2))
     if within:
         tss = float(np.sum(y**2))  # y is already demeaned
@@ -249,8 +316,14 @@ def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resi
         tss = float(np.sum(w * y**2))
     r2 = criteria.r2(ssr, tss)
     loglike = criteria.gaussian_loglike(ssr, n)
-    with np.errstate(divide="ignore", invalid="ignore"):  # an exact fit has ssr = 0
-        dw = np.sum(np.diff(u) ** 2) / np.sum(u**2)
+    if weighted:  # relative inverse-variance weights: the likelihood of the observations in their own units
+        loglike += criteria.weight_log_jacobian(w)
+    if time_series:  # differences between consecutive calendar periods (``index``: the rows' periods, or positions), as HAC lags
+        from .._calendar import calendar_positions
+
+        # weighted: of the transformed model's residuals sqrt(w) u (statsmodels WLS), zero weights left out
+        dw = criteria.durbin_watson(u, index if isinstance(index, np.ndarray) else calendar_positions(index),
+                                    w if weighted else None)
     out = {  # the definitions are in estimation.criteria (and docs/design/definitions.md)
         "nobs": float(n),
         "k": float(k),
@@ -272,7 +345,12 @@ def ls_stats(y: np.ndarray, u: np.ndarray, w: np.ndarray | None, k: int, df_resi
 def cov_groups(cov: Any, data: Dataset, used: pd.Index) -> list[np.ndarray]:
     if not isinstance(cov, Cluster):
         return []
-    return [data.values_of(level).reindex(used).to_numpy() for level in cov.levels]
+    out = [data.values_of(level).reindex(used).to_numpy() for level in cov.levels]
+    for level, values in zip(cov.levels, out):
+        if pd.isna(values).any():  # the design drops these rows when given cov=; a path that did not must not go on
+            raise SpecificationError(f"cluster {level!r} has {int(pd.isna(values).sum())} missing label(s) among the "
+                                     "rows used; a row with no group cannot enter a clustered covariance")
+    return out
 
 
 def check_hac(cov: Any, data: Dataset) -> None:

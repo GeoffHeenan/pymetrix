@@ -4,7 +4,8 @@
     rnd = rnd.adjust("gdp", {"2026Q4": -0.3}, reason="strike in the ports")   # judgement, logged
     rnd.plot(data)                                                            # fan chart
     store = ForecastStore("forecasts"); store.save(rnd)
-    store.compare("2026Q2 baseline", "2026Q3 baseline")                       # revisions
+    store.compare("2026Q2 baseline", "2026Q3 baseline")                       # revisions (what changed in the notes)
+    store.changes("2026Q2 baseline", "2026Q3 baseline")                       # what changed: data, model, judgement...
     store.accuracy("gdp", data)                                               # real-time track record
 
     bt = backtest(fit, data, ("2015Q1", "2022Q4"), horizon=8)                 # rolling-origin evaluation
@@ -22,7 +23,9 @@ so the evaluation is real-time.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -35,8 +38,11 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from .estimation.specification import FitSpecification
+
 from ._api import api, call_migration, renamed_arguments, renamed_call
-from .errors import NotFoundError, SpecificationError
+from ._lineage import Forecast
+from .errors import DataError, NotFoundError, SpecificationError
 from .output import Table
 
 if TYPE_CHECKING:
@@ -44,7 +50,7 @@ if TYPE_CHECKING:
     from .fan_charts import FanChart
     from .stats import TestResult
 
-__all__ = ["Backtest", "ForecastRound", "ForecastStore", "backtest", "diebold_mariano", "fan_figure"]
+__all__ = ["Backtest", "Forecast", "ForecastRound", "ForecastStore", "backtest", "diebold_mariano", "fan_figure"]
 
 _SUFFIXES = ("_se", "_lower", "_upper", "_median")
 
@@ -55,12 +61,32 @@ def _periods(index: Any) -> pd.PeriodIndex:
     return pd.PeriodIndex(index)
 
 
+def _now() -> str:
+    """Now, as a round's creation time."""
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _made(made: str) -> str:
+    """A round's creation time, checked: ISO 8601, kept as given."""
+    try:
+        datetime.fromisoformat(str(made))
+    except ValueError:
+        raise SpecificationError(f"made is a date and time in ISO 8601, e.g. 2026-01-10T09:00:00, not {made!r}") from None
+    return str(made)
+
+
 def _variables(frame: pd.DataFrame) -> list[str]:
     return [c for c in frame.columns if not c.endswith(_SUFFIXES) and not c.startswith("__")]
 
 
 # ---------------------------------------------------------------------------------------------
 # rounds
+
+
+def _forecast_label(forecast: Any) -> str:
+    """How a refusal names a forecast: its title, else "the forecast"."""
+    title = getattr(getattr(forecast, "meta", None), "title", "") or ""
+    return f"the forecast {title!r}" if title else "the forecast"
 
 
 @dataclass(frozen=True, eq=False)
@@ -70,7 +96,7 @@ class ForecastRound:
 
     name: str
     paths: pd.DataFrame  # PeriodIndex x columns: each variable, and optionally {variable}_se
-    made: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
+    made: str = field(default_factory=lambda: _now())
     data_end: str | None = None  # the last period of actual data the forecast used
     notes: str = ""
     adjustments: tuple[dict[str, Any], ...] = ()  # {variable, period, base, value, reason}
@@ -79,6 +105,7 @@ class ForecastRound:
     history: pd.DataFrame | None = field(default=None, repr=False)  # recent actual values, for charts (from_forecast's data)
     conditions: tuple[dict[str, Any], ...] = ()  # {variable or shock, period, value or lower/upper[, shocks]}
     provenance: Any = field(default=None, repr=False)  # the forecast's (a model solution's), else its data's, with the round and its judgement (pymetrix.metadata.Provenance)
+    labels: Mapping[str, Mapping[str, str]] = field(default_factory=dict)  # {variable: {"label", "units"}}, from the data: for charts
 
     def __post_init__(self) -> None:
         paths = self.paths.copy()
@@ -91,14 +118,17 @@ class ForecastRound:
     @api()
     def from_forecast(cls, name: str, forecast: Any, variables: Sequence[str] | None = None, data: Dataset | None = None,
                       notes: str = "", source: Mapping[str, Any] | None = None, as_name: str | None = None,
-                      conditions: Sequence[Mapping[str, Any]] | None = None) -> ForecastRound:
+                      conditions: Sequence[Mapping[str, Any]] | None = None, made: str | None = None) -> ForecastRound:
         """A round from a forecast: an equation's (``as_name`` names its variable), a VAR's or Bayesian VAR's, or a
         model ``Solution`` (give ``variables`` and keep only the forecast periods). ``data`` sets ``data_end``.
 
         The round records the conditions the forecast was made under: a VAR's conditional forecast's (exact values and
         ranges, and the shocks that met them) or a model plan's holds and ranges, read from the forecast; or give
         ``conditions`` as rows such as ``{"variable": "r", "period": "2026Q1", "value": 2.0}`` or ``{"variable": "pi",
-        "period": "2026Q1", "lower": 3.0, "upper": 4.0}``."""
+        "period": "2026Q1", "lower": 3.0, "upper": 4.0}``.
+
+        ``made`` is when the round was made (ISO 8601, e.g. ``"2026-01-10T09:00:00"``); None: now. Make forecast round
+        records it with the step, so a project or script made from the step keeps the round's original time."""
         frame = forecast.frame if hasattr(forecast, "frame") else pd.DataFrame(forecast)
         if "forecast" in frame.columns:  # a single equation's forecast
             target = as_name or (forecast.meta.extra.get("target") if hasattr(forecast, "meta") else None)
@@ -111,6 +141,11 @@ class ForecastRound:
             raise NotFoundError(f"the forecast has no {', '.join(missing)}")
         cols = [c for v in keep for c in (v, f"{v}_se") if c in frame.columns]
         paths = frame[cols].dropna(how="all", subset=keep)
+        if paths.empty:  # nothing to put in a round (its periods are those with values)
+            span = f" ({frame.index[0]} to {frame.index[-1]})" if len(frame.index) else ""
+            raise SpecificationError(f"{_forecast_label(forecast)} has no forecast values{span}: every period is missing. An equation's "
+                                     "forecast is missing where its regressors are: check that the exogenous variables reach the "
+                                     "forecast periods, or forecast only the periods they cover")
         data_end = None
         if data is not None and data.time_axis is not None:
             observed = data.frame[[v for v in keep if v in data.names]].dropna(how="all")
@@ -128,7 +163,12 @@ class ForecastRound:
                 history = recent if len(recent) else None
         rows = tuple(dict(r) for r in conditions) if conditions is not None else _recorded_conditions(forecast, paths.index)
         prov = _round_provenance(forecast, data, name, keep, paths, data_end, info)
-        return cls(name, paths, data_end=data_end, notes=notes, source=info, history=history, conditions=rows, provenance=prov)
+        from .metadata import series_labels
+
+        labels = series_labels(data, keep) if data is not None else {}  # so its charts name each variable ("Log of GDP (ly)")
+        when = {"made": _made(made)} if made else {}  # else now (the field's default)
+        return cls(name, paths, data_end=data_end, notes=notes, source=info, history=history, conditions=rows, provenance=prov,
+                   labels=labels, **when)
 
     @property
     def variables(self) -> list[str]:
@@ -206,7 +246,7 @@ class ForecastRound:
             frame.index = _periods(frame.index)
             frame.index.name = "time"
             data = Dataset.from_frame(frame)
-        return fan_figure(self.paths, data, variables or self.variables, coverages, history, title=self.name)
+        return fan_figure(self.paths, data, variables or self.variables, coverages, history, title=self.name, labels=self.labels)
 
     @api()
     def fan(self, variable: str | None = None, uncertainty: Any = None, skew: Any = 0.0, backtest: Any = None,
@@ -258,15 +298,20 @@ def _recorded_conditions(forecast: Any, periods: pd.Index) -> tuple[dict[str, An
 
 
 def fan_figure(paths: pd.DataFrame, data: Dataset | None = None, variables: Sequence[str] | None = None,
-               coverages: Sequence[float] = (0.3, 0.6, 0.9), history: int = 16, title: str = "") -> Any:
+               coverages: Sequence[float] = (0.3, 0.6, 0.9), history: int = 16, title: str = "",
+               labels: Mapping[str, Any] | None = None) -> Any:
     """Fan charts: central path with bands at each coverage, from ``{variable}_se`` (normal) or, if given,
-    ``{variable}_lo{pct}`` and ``{variable}_hi{pct}`` columns; a ``Fan`` layer, after the recent history."""
-    from .figures import PALETTE, Fan, Figure, Line, Panel
+    ``{variable}_lo{pct}`` and ``{variable}_hi{pct}`` columns; a ``Fan`` layer, after the recent history, and a dashed
+    line where the forecast starts (and a footnote that says so). Each panel is named by the variable's label and units
+    where ``labels``
+    ({variable: {"label", "units"}}) or the data's variables give them ("Log of GDP (ly)"), else by its name."""
+    from .figures import PALETTE, Fan, Figure, Line, Panel, _forecast_start, _series_title
 
     frame = paths.copy()
     frame.index = _periods(frame.index)
     variables = list(variables) if variables else _variables(frame)
     panels = []
+    last = None  # the last period of history shown
     for v in variables:
         layers: list[Any] = []
         own = frame
@@ -276,27 +321,32 @@ def fan_figure(paths: pd.DataFrame, data: Dataset | None = None, variables: Sequ
             if len(past):
                 layers.append(Line(past, "actual", color="#444444"))
                 own = _joined(frame, v, past)
+                last = past.index[-1] if last is None else max(last, past.index[-1])
         try:
             fan = Fan.from_frame(own, v, coverages, label="forecast", color=PALETTE[0], start=False)
             layers.insert(0, fan)  # the bands under the lines
         except SpecificationError:  # no bands: the central path alone
             layers.append(Line(own[v], "forecast", color=PALETTE[0]))
         # one legend, above the first panel clear of the data and the dates: the bands are the same in every panel
-        panels.append(Panel(tuple(layers), title=v, legend=not panels, legend_loc="above"))
+        if last is not None and isinstance(frame.index, pd.PeriodIndex):  # a dashed line where the forecast starts
+            layers.append(_forecast_start(frame.index[0])[0])
+        name = _series_title(v, *(x for x in (labels, data) if x is not None))  # "Log of GDP (ly), ..." where described
+        panels.append(Panel(tuple(layers), title=name, legend=not panels, legend_loc="above"))
     if not panels:
         raise SpecificationError("no variables to plot")
-    return Figure(tuple(panels), title=title, columns=2 if len(panels) > 3 else 1)
+    footnote = _forecast_start(frame.index[0], last)[1] if last is not None and isinstance(frame.index, pd.PeriodIndex) else ""
+    return Figure(tuple(panels), title=title, columns=2 if len(panels) > 3 else 1, footnote=footnote)
 
 
 def _joined(frame: pd.DataFrame, name: str, past: pd.Series) -> pd.DataFrame:
-    """``name``'s forecast columns with the last actual value put before them, so the forecast line and its fan start
-    where the history ends (the bands from zero width there: the last actual is known)."""
+    """``name``'s forecast columns with the last actual value put before them, so the forecast line starts where the
+    history ends; its bands stay blank there and start at the first forecast period (no interval before the forecast)."""
     columns = [c for c in frame.columns if c == name or (isinstance(c, str) and re.fullmatch(re.escape(name) + r"_(se|lo\d+|hi\d+)", c))]
     own = frame[columns]
     last = past.index[-1]
     if last in own.index:
         return own
-    row = {c: (0.0 if c.endswith("_se") and c != name else float(past.iloc[-1])) for c in columns}
+    row = {c: (float(past.iloc[-1]) if c == name else np.nan) for c in columns}  # the central path joined; no band yet
     joined = pd.concat([pd.DataFrame([row], index=pd.PeriodIndex([last], freq=own.index.freq) if isinstance(own.index, pd.PeriodIndex)
                                      else [last]), own])
     joined.index.name = own.index.name
@@ -345,9 +395,22 @@ class ForecastStore:
         slug = _slug(name)
         return self.folder / f"{slug}.parquet", self.folder / f"{slug}.json"
 
+    def _owner(self, record_file: Path) -> str | None:
+        """The name of the round whose record ``record_file`` is (None: no such file)."""
+        if not record_file.exists():
+            return None
+        return str(json.loads(record_file.read_text(encoding="utf-8")).get("name"))
+
     @api()
     def save(self, rnd: ForecastRound, overwrite: bool = False) -> Path:
+        """Save a round under its name: its paths (Parquet) and its record (JSON). Both are written in full before
+        either replaces a round's earlier files, so a failed save leaves the round as it was. Names whose files would
+        be the same ("Forecast March" and "Forecast_March") cannot both be in a store."""
         data_file, record_file = self._files(rnd.name)
+        owner = self._owner(record_file)
+        if owner is not None and owner != rnd.name:  # another round's files: never taken over, even with overwrite
+            raise FileExistsError(f"the round {owner!r} in {self.folder} is saved under the same file name as {rnd.name!r} "
+                                  f"({record_file.name}); choose a name that differs in its letters or digits")
         if record_file.exists() and not overwrite:
             if self._same(self.load(rnd.name), rnd):  # saving the same round again (e.g. replaying a project) is harmless
                 return record_file
@@ -355,20 +418,50 @@ class ForecastStore:
         self.folder.mkdir(parents=True, exist_ok=True)
         frame = pd.concat([rnd.paths, rnd.base.add_prefix("__base__")], axis=1)  # type: ignore[union-attr]
         frame.index = frame.index.astype(str)
-        frame.to_parquet(data_file)
         record = {"name": rnd.name, "made": rnd.made, "data_end": rnd.data_end, "notes": rnd.notes, "freq": rnd.paths.index.freqstr,
                   "adjustments": list(rnd.adjustments), "source": dict(rnd.source), "conditions": list(rnd.conditions),
+                  "labels": {k: dict(v) for k, v in rnd.labels.items()},
                   "history": None if rnd.history is None else {str(p): {k: (None if pd.isna(v) else float(v)) for k, v in row.items()}
                                                                for p, row in rnd.history.iterrows()}}
-        record_file.write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+        if rnd.provenance is not None:  # the lineage: the fit's sample and method, the forecast's record, the round's
+            from .codec import SerialisationError, encode
+
+            try:
+                record["provenance"] = encode(rnd.provenance)
+            except SerialisationError:  # something in it that cannot be saved: the round without its lineage, as before
+                pass
+        from ._atomic import replace
+
+        stem = f".{record_file.stem}.{os.getpid()}"
+        data_tmp, record_tmp = self.folder / f"{stem}.parquet.tmp", self.folder / f"{stem}.json.tmp"
+        try:  # both written in full first: a failure here leaves the earlier round untouched
+            frame.to_parquet(data_tmp)
+            record["paths_sha256"] = hashlib.sha256(data_tmp.read_bytes()).hexdigest()  # which paths file the record goes with
+            record_tmp.write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+            replace(data_tmp, data_file)
+            replace(record_tmp, record_file)
+        finally:
+            data_tmp.unlink(missing_ok=True)
+            record_tmp.unlink(missing_ok=True)
         return record_file
 
     @staticmethod
     def _same(a: ForecastRound, b: ForecastRound) -> bool:
-        """The same forecast: paths, judgement and data (when it was made aside)."""
-        return (a.paths.shape == b.paths.shape and list(a.paths.columns) == list(b.paths.columns)
-                and np.allclose(a.paths.to_numpy(float), b.paths.to_numpy(float), equal_nan=True)
-                and list(a.adjustments) == [dict(x) for x in b.adjustments] and a.data_end == b.data_end)
+        """The same round as saved: its periods, paths before and after judgement, judgement, conditions, notes, source
+        and data (the time it was made aside, so a replay is accepted); a round with other periods, or a revised note or
+        condition, is a different round, which needs ``overwrite=True``."""
+        def saved(x: Any) -> Any:  # as the record stores it: JSON, with dates and numbers as text where it has to
+            return json.loads(json.dumps(x, default=str))
+
+        def same_frame(x: pd.DataFrame | None, y: pd.DataFrame | None) -> bool:
+            if x is None or y is None:
+                return x is None and y is None
+            return (x.shape == y.shape and list(x.columns) == list(y.columns) and list(map(str, x.index)) == list(map(str, y.index))
+                    and np.allclose(x.to_numpy(float), y.to_numpy(float), equal_nan=True))
+
+        return (same_frame(a.paths, b.paths) and same_frame(a.base, b.base) and saved(dict(a.source)) == saved(dict(b.source))
+                and saved(list(a.adjustments)) == saved(list(b.adjustments)) and a.data_end == b.data_end
+                and (a.notes or "") == (b.notes or "") and saved(list(a.conditions)) == saved(list(b.conditions)))
 
     def names(self) -> list[str]:
         records = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(self.folder.glob("*.json"))]
@@ -379,6 +472,12 @@ class ForecastStore:
         if not record_file.exists():
             raise NotFoundError(f"no round {name!r} in {self.folder}; rounds: {self.names()}")
         record = json.loads(record_file.read_text(encoding="utf-8"))
+        if record.get("name") != name:  # another round with the same file name
+            raise NotFoundError(f"no round {name!r} in {self.folder} (its file holds {record.get('name')!r}); rounds: {self.names()}")
+        expected = record.get("paths_sha256")  # rounds saved before 0.1.0a25 have none
+        if expected and hashlib.sha256(data_file.read_bytes()).hexdigest() != expected:
+            raise DataError(f"the round {name!r} in {self.folder} is incomplete: its paths ({data_file.name}) are not the ones its "
+                            f"record ({record_file.name}) was saved with (an interrupted save?); save the round again")
         frame = pd.read_parquet(data_file)
         frame.index = pd.PeriodIndex(frame.index, freq=record["freq"])
         base = frame[[c for c in frame.columns if c.startswith("__base__")]].rename(columns=lambda c: c[len("__base__"):])
@@ -387,15 +486,29 @@ class ForecastStore:
         if record.get("history"):
             history = pd.DataFrame.from_dict(record["history"], orient="index").astype(float)
             history.index = pd.PeriodIndex(history.index, freq=record["freq"])
-        from ._capture import input_provenance
-
-        prov = input_provenance({"store": str(self.folder), "round": record["name"], "made": record["made"], "data_end": record["data_end"],
-                                 "source": record["source"]}, {"type": "forecast round read from a store",
-                                                               "judgement": f"{len(record['adjustments'])} adjustment(s)"},
-                                wraps="pymetrix.ForecastStore.load")
+        prov = self._provenance(record)
         return ForecastRound(record["name"], paths, record["made"], record["data_end"], record["notes"],
                              tuple(record["adjustments"]), record["source"], base, history,
-                             tuple(record.get("conditions", ())), prov)  # rounds saved before conditions were recorded have none
+                             tuple(record.get("conditions", ())), prov,  # rounds saved before conditions were recorded have none
+                             record.get("labels") or {})  # nor, before labels were, labels
+
+    def _provenance(self, record: Mapping[str, Any]) -> Any:
+        """A loaded round's provenance: the one it was saved with (the fit's sample and method, the forecast's record and
+        the round's), with where it was read from; a round saved without one (before pymetrix 0.1.0a25, or made without
+        a fit) has the store's record alone."""
+        from ._capture import derived_provenance, input_provenance
+
+        read = {"store": str(self.folder), "round": record["name"], "made": record["made"]}
+        if record.get("provenance") is not None:
+            from .codec import SerialisationError, decode
+
+            try:
+                return derived_provenance(decode(record["provenance"]), read_from=read)
+            except (SerialisationError, KeyError, ValueError):
+                pass  # saved by another version in a form this one cannot read: the store's record, as before
+        return input_provenance({**read, "data_end": record["data_end"], "source": record["source"]},
+                                {"type": "forecast round read from a store", "judgement": f"{len(record['adjustments'])} adjustment(s)"},
+                                wraps="pymetrix.ForecastStore.load")
 
     def rounds(self) -> Table:
         rows = []
@@ -418,10 +531,30 @@ class ForecastStore:
 
     @api()
     def compare(self, old: str, new: str, variables: Sequence[str] | None = None) -> Table:
-        """``revisions`` as a table."""
+        """``revisions`` as a table, with what changed between the rounds in its notes (``changes`` in full): the data
+        they started from, the model and its sample, the forecast's settings and periods, the conditions and the
+        judgement. A revision with none of these changed is the model's alone."""
         frame = self.revisions(old, new, variables)
         frame.index = frame.index.astype(str)
-        return Table.from_frame(frame, title=f"Revisions from {old} to {new}")
+        rows = _round_changes(self.load(old), self.load(new))
+        changed = sorted({r[0] for r in rows if r[0] != "unchanged"}, key=_CHANGE_ORDER.index)
+        notes = [f"What changed: {', '.join(changed)} (see changes())." if changed
+                 else "Nothing recorded changed between the rounds but the paths."]
+        notes += [f"{what}: {item}: {before} → {after}" for what, item, before, after in rows if what != "unchanged"][:12]
+        return Table.from_frame(frame, title=f"Revisions from {old} to {new}", notes=notes)
+
+    @api()
+    def changes(self, old: str, new: str) -> Table:
+        """What changed from round ``old`` to round ``new``, item by item, beyond the numbers ``compare`` shows: the
+        data (the last period of data, the data asked for, a fingerprint of the data used), the model (its kind,
+        specification, method and estimation sample), the forecast (its periods and settings), the conditions
+        (added, removed or changed) and the judgement (each adjustment added, removed or changed, with its reason),
+        and the notes. Rounds saved before their lineage was recorded (pymetrix 0.1.0a24 and earlier) say "not
+        recorded" for the data and model."""
+        rows = _round_changes(self.load(old), self.load(new))
+        return Table(["what", "item", old, new], [list(r) for r in rows if r[0] != "unchanged"] or [["unchanged", "", "", ""]],
+                     title=f"What changed from {old} to {new}",
+                     notes=[f"Unchanged: {', '.join(r[1] for r in rows if r[0] == 'unchanged')}."] if any(r[0] == "unchanged" for r in rows) else [])
 
     def history(self, variable: str) -> pd.DataFrame:
         """The path of ``variable`` in every round, one column per round."""
@@ -466,6 +599,89 @@ class ForecastStore:
         return f"<ForecastStore {self.folder}: {len(self.names()) if self.folder.exists() else 0} rounds>"
 
 
+_CHANGE_ORDER = ["data", "model", "forecast", "conditions", "judgement", "notes", "unchanged"]
+
+
+def _text(x: Any) -> str:
+    if x is None or x == "" or x == {} or x == []:
+        return "none"
+    if isinstance(x, Mapping):
+        return ", ".join(f"{k}={_text(v)}" for k, v in x.items())
+    if isinstance(x, (list, tuple)):
+        return ", ".join(map(_text, x))
+    if isinstance(x, float):
+        return f"{x:.6g}"
+    return str(x)
+
+
+def _lineage(rnd: ForecastRound) -> dict[str, Any]:
+    """What a round's provenance says about the data, model and forecast it came from (empty when not recorded)."""
+    prov = rnd.provenance
+    method = dict(getattr(prov, "method", None) or {})
+    forecast = dict(method.get("forecast") or {})
+    if not forecast:  # no lineage: a round saved before it was recorded, or made without a fit
+        return {}
+    given = dict(forecast.get("data") or {})
+    spec = {k: v for k, v in dict(getattr(prov, "spec", None) or {}).items() if v not in (None, [], {}, "")}
+    sample = getattr(prov, "sample", None)
+    return {
+        "data": {"data asked for": given.get("vintage_request"), "data used (fingerprint)": given.get("fingerprint")},
+        "model": {"model": spec.get("type"), **{f"specification: {k}": v for k, v in spec.items() if k != "type"},
+                  "method": method.get("type"), "estimated on": f"{sample[0]} to {sample[1]}" if sample else None,
+                  "observations": getattr(prov, "nobs", None)},
+        "forecast": {"made by": forecast.get("by"),
+                     **{f"setting: {k}": v for k, v in forecast.items() if k not in ("by", "periods", "data_end", "data")}},
+    }
+
+
+def _keyed(rows: Sequence[Mapping[str, Any]], what: str) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        name = r.get("variable") or r.get("shock") or "?"
+        out[f"{name} {r.get('period', '')}".strip()] = dict(r)
+    return out
+
+
+def _round_changes(a: ForecastRound, b: ForecastRound) -> list[tuple[str, str, str, str]]:
+    """(what, item, in a, in b) for everything recorded about two rounds beyond their paths; items that did not change
+    are listed under "unchanged" (their item name only)."""
+    rows: list[tuple[str, str, str, str]] = []
+
+    def item(what: str, name: str, x: Any, y: Any) -> None:
+        tx, ty = _text(x), _text(y)
+        rows.append((what, name, tx, ty) if tx != ty else ("unchanged", name, tx, ty))
+
+    item("data", "data to", a.data_end, b.data_end)
+    la, lb = _lineage(a), _lineage(b)
+    for what in ("data", "model", "forecast"):
+        if not la and not lb:
+            break
+        keys = dict.fromkeys([*la.get(what, {}), *lb.get(what, {})])
+        for key in keys:
+            x = la.get(what, {}).get(key, "not recorded") if la else "not recorded"
+            y = lb.get(what, {}).get(key, "not recorded") if lb else "not recorded"
+            item(what, key, x, y)
+    pa, pb = a.paths.index, b.paths.index
+    item("forecast", "periods", f"{pa[0]} to {pa[-1]}" if len(pa) else None, f"{pb[0]} to {pb[-1]}" if len(pb) else None)
+    item("forecast", "variables", a.variables, b.variables)
+    for what, xs, ys, fields in (("conditions", a.conditions, b.conditions, ("value", "lower", "upper", "shocks")),
+                                 ("judgement", a.adjustments, b.adjustments, ("change", "how", "value", "reason"))):
+        ka, kb = _keyed(xs, what), _keyed(ys, what)
+        for key in dict.fromkeys([*ka, *kb]):
+            if key not in ka:
+                rows.append((what, f"{key} added", "none", _text({f: kb[key].get(f) for f in fields if f in kb[key]})))
+            elif key not in kb:
+                rows.append((what, f"{key} removed", _text({f: ka[key].get(f) for f in fields if f in ka[key]}), "none"))
+            else:
+                for f in fields:
+                    if f in ka[key] or f in kb[key]:
+                        item(what, f"{key} {f}", ka[key].get(f), kb[key].get(f))
+        if not ka and not kb:
+            rows.append(("unchanged", what, "none", "none"))
+    item("notes", "notes", a.notes, b.notes)
+    return rows
+
+
 def _store_codec() -> None:
     from .codec import register_codec
 
@@ -481,31 +697,43 @@ _store_codec()
 # backtests
 
 
-def _refit(fitted: Any, window: int | None = None) -> Callable[[Any, Any], Any]:
-    """How to re-estimate a fitted object's specification on data up to an origin: from its own start (an
-    expanding window), or on the last ``window`` periods (a rolling window)."""
-    from .estimation import FittedEquation
-    from .var import FittedVAR
+def _refit(fitted: Any, window: int | None = None) -> tuple[Callable[[Any, Any], Any], FitSpecification | None]:
+    """How to re-estimate a fitted object's specification on data up to an origin, and the fit specification carried
+    from origin to origin (None for a function, which chooses its own sample): the fit's effective specification
+    (``FitSpecification``: its model, method with its covariance settings, weights and sample rule), of which only the
+    time window changes, from the fit's requested start (an expanding window) or over the last ``window`` periods (a
+    rolling window)."""
+    if hasattr(fitted, "equation") and hasattr(fitted, "method") or hasattr(getattr(fitted, "spec", None), "fit"):
+        spec = FitSpecification.from_fit(fitted)
+        if spec.kind:
+            spec.movable()
+            prov = getattr(fitted, "provenance", None)
+            if spec.kind == "spec" and spec.start is None and prov is not None and prov.sample:
+                spec = replace(spec, start=str(prov.sample[0]))  # no start requested: the first period it used, as before
 
-    def first(origin: Any, default: Any) -> Any:
-        return str(origin - int(window) + 1) if window else default
-
-    if isinstance(fitted, FittedEquation) or (hasattr(fitted, "equation") and hasattr(fitted, "method")):  # and machine-learning fits
-        start = fitted.provenance.sample[0] if fitted.provenance and fitted.provenance.sample else None
-        return lambda d, origin: fitted.equation.fit(d, span=(first(origin, start), str(origin)), method=fitted.method)
-    if isinstance(fitted, FittedVAR):
-        method = getattr(fitted, "method", None)  # a Bayesian VAR keeps its prior
-        return lambda d, origin: fitted.spec.fit(d, span=(first(origin, None), str(origin)), method=method)
-    if hasattr(getattr(fitted, "spec", None), "fit"):  # a fitted model that keeps its specification (exponential smoothing...)
-        start = fitted.provenance.sample[0] if getattr(fitted, "provenance", None) and fitted.provenance.sample else None
-        return lambda d, origin: fitted.spec.fit(d, span=(first(origin, start), str(origin)))
-    if hasattr(fitted, "fit"):
-        return lambda d, origin: fitted.fit(d, span=(first(origin, None), str(origin)))
+            def again(d: Any, origin: Any) -> Any:
+                spec.check(d, origin)
+                return spec.refit(d, span=(spec.first(origin, window), str(origin)))
+            return again, spec
+    if hasattr(fitted, "fit"):  # a specification given unfitted
+        spec = FitSpecification(model=fitted, kind="spec")
+        return (lambda d, origin: spec.refit(d, span=(spec.first(origin, window), str(origin)))), spec
     if callable(fitted):
         if window:
             raise SpecificationError("a rolling window needs a fitted equation or VAR, or a specification: a function chooses its own sample")
-        return fitted
+        return fitted, None
     raise TypeError("backtest needs a fitted equation or VAR, a specification with fit(data, span=...), or a function (data, origin) -> fit")
+
+
+def _effective_samples(fits: Mapping[str, Any]) -> dict[str, Any]:
+    """Each origin's effective estimation sample (first and last period used, and the number of rows), for a
+    backtest's provenance and ``Backtest.samples``."""
+    out: dict[str, Any] = {}
+    for origin, fit in fits.items():
+        prov = getattr(fit, "provenance", None)
+        if prov is not None and prov.sample:
+            out[origin] = {"first": str(prov.sample[0]), "last": str(prov.sample[1]), "nobs": prov.nobs}
+    return out
 
 
 def _probability_fit(fit: Any) -> bool:
@@ -608,6 +836,111 @@ _DENSITY_BASIS = {"normal": "normal densities, from the forecasts' standard erro
                   "pool": "the linear pool (weighted mixture) of the members' normal densities"}
 
 
+def _outturn_series(outturn: Any, variable: str) -> pd.Series:
+    """The outturns of ``variable`` from what the caller gave in ``outturn=``: a dataset (its series, or an expression
+    of its series), a mapping of variable to series, or one series (for a backtest of one variable), by period."""
+    from .data import Dataset
+
+    if isinstance(outturn, Dataset):
+        if variable in outturn.names:
+            values = outturn.frame[variable]
+        else:
+            try:
+                values = outturn.eval(variable)
+            except Exception as exc:  # not a series or expression of the dataset's
+                raise SpecificationError(f"the outturn dataset has no series {variable!r}") from exc
+    elif isinstance(outturn, Mapping) and not isinstance(outturn, pd.Series):
+        if variable not in outturn:
+            raise SpecificationError(f"the outturns given have no series for {variable!r}; they have {', '.join(map(str, outturn))}")
+        values = outturn[variable]
+    elif isinstance(outturn, pd.Series):
+        values = outturn
+    else:
+        raise SpecificationError("give the common outturn as a dataset, a series by period, or a mapping of variable to series")
+    values = pd.Series(values).astype(float)
+    if not isinstance(values.index, pd.PeriodIndex):
+        try:
+            values = values.set_axis(pd.PeriodIndex([pd.Period(str(i)) for i in values.index]))
+        except (ValueError, TypeError) as exc:
+            raise SpecificationError("the outturns must be indexed by period (2020Q1, 2020-03, ...)") from exc
+    return values[~values.index.duplicated(keep="last")]
+
+
+def _outturn_text(outturn: Any) -> str:
+    """How the common outturn was chosen, for the result's record."""
+    from .data import Dataset
+
+    if isinstance(outturn, Dataset):
+        vintage = dict(outturn.meta.vintage or {})
+        policy = vintage.get("policy") or vintage.get("as_of") or vintage.get("as of")
+        return "given (outturn=): a dataset" + (f", {policy}" if policy else "")
+    if isinstance(outturn, pd.Series) and outturn.name is not None:
+        return f"given (outturn=): the series {outturn.name}"
+    return "given (outturn=)"
+
+
+def _outturn_convention(bt: Backtest) -> str | None:
+    """The outturn convention a backtest records (a nowcast backtest's first release, a common outturn given), if any."""
+    spec = getattr(bt.provenance, "spec", None) or {}
+    value = spec.get("outturn") if isinstance(spec, Mapping) else None
+    return None if value is None else str(value)
+
+
+def _check_common_outturns(members: Mapping[str, Backtest], variable: str | None = None, horizon: int | None = None) -> None:
+    """Refuse backtests that score the same target against different outturns (one against the first release, another
+    against the latest data, say): a comparison or a combination would mix them. Names the first conflicting
+    period and both values, and asks for a common outturn (``outturn=``)."""
+    names = list(members)
+    first = names[0]
+
+    def actuals(bt: Backtest) -> pd.Series:
+        e = bt.errors
+        if variable is not None:
+            e = e[e["variable"] == variable]
+        if horizon is not None:
+            e = e[e["horizon"] == int(horizon)]
+        e = e.dropna(subset=["actual"])
+        s = pd.Series(e["actual"].to_numpy(float), index=pd.MultiIndex.from_arrays([e["variable"], e["target"]]))
+        return s[~s.index.duplicated(keep="first")]
+
+    base = actuals(members[first])
+    for name in names[1:]:
+        other = actuals(members[name])
+        both = pd.concat([base.rename("a"), other.rename("b")], axis=1, join="inner")
+        if len(both):
+            try:
+                both = both.sort_index()  # the first conflict in calendar order
+            except TypeError:
+                pass
+            differ = ~np.isclose(both["a"].to_numpy(), both["b"].to_numpy(), rtol=1e-10, atol=1e-12)
+            if differ.any():
+                (var, period), row = both.index[differ][0], both[differ].iloc[0]
+                raise SpecificationError(
+                    f"{first} and {name} score {var} against different outturns: at {period} the actual is {row['a']:g} in "
+                    f"{first} and {row['b']:g} in {name} ({int(differ.sum())} of {len(both)} common targets differ). "
+                    "Comparing or pooling them would mix two releases: give the outturn to score both against (outturn=, "
+                    "a dataset or series), and each backtest's losses are recomputed on it")
+        a, b = _outturn_convention(members[first]), _outturn_convention(members[name])
+        if a is not None and b is not None and a != b:
+            raise SpecificationError(f"{first} is scored against {a} and {name} against {b}: give the outturn to score both "
+                                     "against (outturn=, a dataset or series)")
+
+
+def _pair(first: Backtest, second: Backtest) -> dict[str, Backtest]:
+    """Two backtests by name (their labels, told apart when they are the same), for ``_with_common_outturn``."""
+    a, b = first.label or "the first backtest", second.label or "the second backtest"
+    return {a: first, b: second} if a != b else {f"{a} (first)": first, f"{b} (second)": second}
+
+
+def _with_common_outturn(members: Mapping[str, Backtest], outturn: Any, variable: str | None = None,
+                         horizon: int | None = None) -> dict[str, Backtest]:
+    """The backtests rescored on ``outturn`` when given, else as they are once their outturns are checked to agree."""
+    if outturn is None:
+        _check_common_outturns(members, variable, horizon)
+        return dict(members)
+    return {name: bt.with_outturn(outturn) for name, bt in members.items()}
+
+
 @dataclass(frozen=True, eq=False)
 class Backtest:
     """Forecasts from each origin, with what happened: one row per origin, horizon and variable.
@@ -620,6 +953,16 @@ class Backtest:
     label: str = ""
     provenance: Any = None  # data vintages, origins, method, fingerprint of the data errors are measured against
     weights: Any = None  # a combination's weights: origin, variable, horizon, member, weight, history
+
+    @property
+    def samples(self) -> pd.DataFrame:
+        """The effective estimation sample of each origin's refit: first and last period used and the number of
+        rows (empty for a combination or a function that made fits without a provenance)."""
+        spec = getattr(self.provenance, "spec", None) or {}
+        rows = spec.get("estimation samples") or {}
+        frame = pd.DataFrame.from_dict(dict(rows), orient="index", columns=["first", "last", "nobs"])
+        frame.index.name = "origin"
+        return frame
 
     def _rows(self, variable: str, horizon: int) -> pd.DataFrame:
         e = self.errors[(self.errors["variable"] == variable) & (self.errors["horizon"] == int(horizon))]
@@ -644,7 +987,8 @@ class Backtest:
         frame = self.scores(variables)
         rows = [[int(r["n"]), r["RMSE"], r["MAE"], r["mean error"]] for _, r in frame.iterrows()]
         index = [f"{v}, h={h}" for v, h in frame.index]
-        return Table(["n", "RMSE", "MAE", "mean error"], rows, index=index, title=f"Backtest accuracy{': ' + self.label if self.label else ''}")
+        return Table(["n", "RMSE", "MAE", "mean error"], rows, index=index, title=f"Backtest accuracy{': ' + self.label if self.label else ''}",
+                     notes=tuple(self._status_notes(())))
 
     def losses(self, variable: str, horizon: int, loss: str = "squared", tau: float = 0.5, a: float = 1.0) -> pd.Series:
         """The loss of each forecast of ``variable`` at ``horizon``, by target period: the ``"squared"`` or
@@ -667,16 +1011,70 @@ class Backtest:
             out = e["crps"] if loss == "crps" else -e["log score"]
         return out.dropna().rename(self.label or "loss")
 
+    def with_outturn(self, outturn: Any) -> Backtest:
+        """These forecasts scored against ``outturn`` (a dataset, a series by period, or a mapping of variable to series):
+        each row's actual and error are recomputed, and its density scores where they can be (normal densities and
+        probabilities; those from draws or a pool are left blank). The provenance records the outturn as given.
+        Use it, or ``outturn=`` in ``compare`` and ``combine_forecasts``, to evaluate backtests scored against different
+        releases on one common outturn."""
+        e = self.errors.copy()
+        actual = np.full(len(e), np.nan)
+        for v in dict.fromkeys(e["variable"]):
+            rows = (e["variable"] == v).to_numpy()
+            values = _outturn_series(outturn, str(v))
+            targets = pd.PeriodIndex(e.loc[rows, "target"])
+            if values.index.freqstr != targets.freqstr:
+                raise SpecificationError(f"the outturns of {v} are by {values.index.freqstr}, the forecast targets by {targets.freqstr}")
+            actual[rows] = values.reindex(targets).to_numpy(float)
+        e["actual"] = actual
+        e["error"] = actual - e["forecast"].to_numpy(float)
+        if "density" in e.columns:
+            for i, r in enumerate(e.itertuples(index=False)):
+                kind = getattr(r, "density", "")
+                if kind == "probability":
+                    update = _probability_row(actual[i], float(r.forecast))
+                elif kind == "normal":
+                    update = _density_row(actual[i], float(r.forecast), float(r.sd), None)
+                elif kind:
+                    update = {"log score": np.nan, "crps": np.nan, "pit": np.nan}  # draws or a pool: not kept to rescore
+                else:
+                    continue
+                for k in ("log score", "crps", "pit"):
+                    e.iloc[i, e.columns.get_loc(k)] = update[k]
+        prov = self.provenance
+        text = _outturn_text(outturn)
+        if prov is not None and hasattr(prov, "spec"):
+            prov = replace(prov, spec={**dict(prov.spec or {}), "outturn": text})
+        else:
+            from .metadata import Provenance
+
+            prov = Provenance(data_vintages={}, spec={"outturn": text}, method={"type": "backtest rescored on a common outturn"},
+                              sample=None, nobs=int(np.isfinite(e["error"].to_numpy(float)).sum()), dropped=0)
+        return Backtest(e, self.label, prov, self.weights)
+
     @api()
     def compare(self, other: Backtest, variable: str, horizon: int, loss: str = "squared", test: str = "diebold-mariano",
-                tau: float = 0.5, a: float = 1.0) -> TestResult:
+                tau: float = 0.5, a: float = 1.0, outturn: Any = None) -> TestResult:
         """Test whether these forecasts and ``other``'s are equally accurate at one horizon, on the targets both forecast.
 
         ``test``: ``"diebold-mariano"`` (with the Harvey-Leybourne-Newbold correction; a negative statistic favours
         these forecasts), ``"giacomini-white"`` (conditional predictive ability), or ``"clark-west"`` when these
         forecasts come from a model that ``other``'s model nests (does the larger model forecast better?).
         ``loss`` (not for Clark-West, which uses squared errors): ``"squared"``, ``"absolute"``, ``"lin-lin"`` (``tau``),
-        ``"linex"`` (``a``), ``"crps"`` or ``"log score"``; the last two compare density forecasts. See ``losses``."""
+        ``"linex"`` (``a``), ``"crps"`` or ``"log score"``; the last two compare density forecasts. See ``losses``.
+
+        Lags count calendar periods: with a gap in the common targets, forecasts either side of it are not taken as
+        adjacent (the effective sample is the targets both forecast). The two backtests must score each target
+        against the same outturn: if one used the first release and the other the latest data, the comparison is
+        refused, naming the first period that differs, unless ``outturn`` (a dataset, or a series by period) gives
+        the common outturn, on which both backtests' losses are recomputed (``with_outturn``); ``details`` record it."""
+        pair = _with_common_outturn(_pair(self, other), outturn, variable, horizon)
+        first, second = pair.values()
+        record = {"outturn": _outturn_text(outturn)} if outturn is not None else {}
+        result = first._compare(second, variable, horizon, loss, test, tau, a)
+        return replace(result, details={**dict(result.details), **record}) if record else result
+
+    def _compare(self, other: Backtest, variable: str, horizon: int, loss: str, test: str, tau: float, a: float) -> TestResult:
         if test == "clark-west":
             from .stats.evaluation import clark_west
 
@@ -695,31 +1093,43 @@ class Backtest:
             return giacomini_white(both["a"], both["b"], horizon)
         if test != "diebold-mariano":
             raise SpecificationError("test must be 'diebold-mariano', 'giacomini-white' or 'clark-west'")
-        return _dm_result((both["a"] - both["b"]).to_numpy(), horizon, loss)
+        from ._calendar import calendar_positions
+
+        both = both.sort_index()
+        return _dm_result((both["a"] - both["b"]).to_numpy(), horizon, loss, positions=calendar_positions(both.index))
 
     @api()
-    def encompasses(self, other: Backtest, variable: str, horizon: int = 1) -> TestResult:
-        """Do these forecasts encompass ``other``'s (Harvey, Leybourne and Newbold), on the targets both forecast?"""
+    def encompasses(self, other: Backtest, variable: str, horizon: int = 1, outturn: Any = None) -> TestResult:
+        """Do these forecasts encompass ``other``'s (Harvey, Leybourne and Newbold), on the targets both forecast?
+        Both must score the targets against the same outturn, or ``outturn`` gives the common one (as ``compare``)."""
         from .stats.evaluation import encompassing
 
-        a, b = self._rows(variable, horizon), other._rows(variable, horizon)
+        pair = _with_common_outturn(_pair(self, other), outturn, variable, horizon)
+        first, second = pair.values()
+        a, b = first._rows(variable, horizon), second._rows(variable, horizon)
         both = pd.concat([a["actual"].rename("y"), a["forecast"].rename("f1"), b["forecast"].rename("f2")], axis=1, join="inner").dropna()
-        return encompassing(both["y"], both["f1"], both["f2"], horizon)
+        result = encompassing(both["y"], both["f1"], both["f2"], horizon)
+        return replace(result, details={**dict(result.details), "outturn": _outturn_text(outturn)}) if outturn is not None else result
 
     @renamed_arguments(reps="draws")
     @api(version=2)
     def spa(self, models: Mapping[str, Backtest], variable: str, horizon: int = 1, loss: str = "squared", tau: float = 0.5,
-            a: float = 1.0, draws: int = 1000, block: int | None = None, seed: int = 0) -> TestResult:
+            a: float = 1.0, draws: int = 1000, block: int | None = None, seed: int = 0, outturn: Any = None) -> TestResult:
         """Hansen's (2005) test for superior predictive ability, these forecasts the benchmark: does any of ``models``
         (backtests, by name) forecast ``variable`` at ``horizon`` with lower expected loss? Each backtest's ``losses``
         (``loss``, ``tau``, ``a`` as there) go to ``pymetrix.spa``, with its stationary bootstrap (``draws``, mean
-        ``block`` length, ``seed``). Needs the arch package."""
+        ``block`` length, ``seed``). Needs the arch package. All must score the targets against the same outturn, or
+        ``outturn`` gives the common one (as ``compare``)."""
         from .stats.evaluation import spa
 
         if not models:
             raise SpecificationError("give at least one backtest to compare with the benchmark")
-        return spa(self.losses(variable, horizon, loss, tau, a),
-                   {str(k): m.losses(variable, horizon, loss, tau, a) for k, m in dict(models).items()}, horizon, draws, block, seed)
+        named = {str(k): m for k, m in dict(models).items()}
+        bench = self.label or "the benchmark"
+        scored = _with_common_outturn({bench if bench not in named else "the benchmark": self, **named}, outturn, variable, horizon)
+        base = scored.pop(next(iter(scored)))
+        return spa(base.losses(variable, horizon, loss, tau, a),
+                   {k: m.losses(variable, horizon, loss, tau, a) for k, m in scored.items()}, horizon, draws, block, seed)
 
     def efficiency(self, variable: str, horizon: int = 1) -> TestResult:
         """Mincer-Zarnowitz test that the forecasts are efficient: outcome = a + b forecast, with a = 0 and b = 1."""
@@ -893,7 +1303,24 @@ class Backtest:
         notes = ["p-values: small values reject efficiency, calibrated densities, or correct interval coverage. Blank: too few forecasts."]
         if dens:
             notes.append("The Berkowitz and Christoffersen tests assume independent PITs and misses: read them with care beyond one step ahead.")
-        return Table(columns, rows, index=index, title=f"Forecast evaluation tests{': ' + self.label if self.label else ''}", notes=notes)
+        return Table(columns, rows, index=index, title=f"Forecast evaluation tests{': ' + self.label if self.label else ''}",
+                     notes=self._status_notes(notes, densities=dens))
+
+    def _status_notes(self, notes: Sequence[str], densities: bool = False) -> list[str]:
+        """A table's ``notes`` with how the refits ended (a caution first when an origin's did not converge) and, for
+        density scores, what the densities are (normal from standard errors, or simulated draws)."""
+        from .metadata import NOT_CONVERGED
+
+        prov = getattr(self, "provenance", None)
+        out = list(notes)
+        if prov is not None and prov.converged is False:
+            which = [w for w in (prov.warnings or ()) if "converge" in w.lower()]
+            out[:0] = [NOT_CONVERGED, "At least one origin's refit did not converge" + (f": {'; '.join(which[:3])}" if which else "")]
+        if densities and "density" in self.errors.columns:
+            kinds = [k for k in dict.fromkeys(self.errors["density"].dropna()) if k]
+            if kinds:
+                out.append("Densities: " + "; ".join(_DENSITY_BASIS.get(k, k) for k in kinds) + ".")
+        return out
 
     def weights_table(self) -> Table:
         """A combination's average weight on each member, by variable and horizon."""
@@ -949,8 +1376,11 @@ def backtest(fitted: Any, data: Dataset, origins: tuple[Any, Any], horizon: int 
     origin), another fitted model that keeps its specification (``spec``, e.g. exponential smoothing), a
     specification with ``fit(data, span=...)``, or a function ``(data, origin) -> fit``. With
     ``vintages`` (origin -> the dataset as it was then) each origin uses the data available at the time;
-    errors are always measured against ``data`` (the latest release). ``window``: estimate on the last
-    ``window`` periods to each origin (a rolling window) instead of all of them (an expanding window). ``variable``
+    errors are always measured against ``data`` (the latest release). Each refit keeps the fit's specification
+    (``FitSpecification``): its requested start, row condition (``where``) and weight series are carried to every
+    origin and only the end moves; an origin whose data lack the weight series or a series the condition reads is
+    refused. ``window``: estimate on the last ``window`` periods to each origin (a rolling window, which overrides the
+    start) instead of all of them from the start (an expanding window). ``samples`` gives each origin's effective sample. ``variable``
     names a single-equation forecast's column (default: the fit's dependent variable); it was called ``target``.
 
     Each forecast keeps its predictive standard deviation (``sd``) and its density is scored against the outcome
@@ -966,7 +1396,7 @@ def backtest(fitted: Any, data: Dataset, origins: tuple[Any, Any], horizon: int 
         raise SpecificationError("horizon must be 1 or more")
     if window is not None and int(window) < 2:
         raise SpecificationError("a rolling window needs at least two periods")
-    refit = _refit(fitted, window)
+    refit, fit_spec = _refit(fitted, window)
     freq = data.frame.index.freq
     start, end = pd.Period(str(origins[0]), freq=freq), pd.Period(str(origins[1]), freq=freq)
     vint = {pd.Period(str(k), freq=freq): v for k, v in (vintages or {}).items()}
@@ -996,6 +1426,9 @@ def backtest(fitted: Any, data: Dataset, origins: tuple[Any, Any], horizon: int 
                 row.update(_probability_row(actual, float(value)) if probability else
                            _density_row(actual, float(value), sd, None if draws is None else draws[v].loc[period].to_numpy(float)))
                 rows.append(row)
+    from .progress import check
+
+    check()  # Cancel pressed during the last origin: stop before the result is made and published
     from ._capture import data_fingerprint
     from ._version import __version__
     from .metadata import Provenance
@@ -1009,6 +1442,11 @@ def backtest(fitted: Any, data: Dataset, origins: tuple[Any, Any], horizon: int 
     if refits["spec"]:
         spec["model"] = refits["spec"]
     spec["re-estimates"] = _reestimates("origins", fits)
+    if fit_spec is not None:  # what every origin's refit carried forward, and the rows each one used
+        spec["fit specification"] = fit_spec.to_dict()
+    samples = _effective_samples(fits)
+    if samples:
+        spec["estimation samples"] = samples
     prov = Provenance(data_vintages={n: data.variables[n].vintage for n in measured if n in data.variables},
                       spec=spec,
                       method={"type": "pseudo out-of-sample backtest", "vintages": len(vintages or {}), **refits["method"]},
@@ -1092,7 +1530,18 @@ def diebold_mariano(e1: np.ndarray, e2: np.ndarray, horizon: int = 1, loss: str 
 
     The loss differential's variance allows for the MA(h-1) correlation of h-step errors; ``small_sample``
     applies the Harvey, Leybourne and Newbold (1997) correction and Student-t p-values. A negative statistic
-    means the first forecast is more accurate."""
+    means the first forecast is more accurate. ``horizon`` is a whole number from 1 to n - 1.
+
+    Errors given as series indexed by target period are matched on it, and the lags count calendar periods: with a
+    gap in the targets, forecasts either side of it are not taken as adjacent. Arrays are taken as consecutive.
+    A loss differential that is the same non-zero value at every target has no estimated variance: the statistic is
+    then +-infinity (the sign of the mean difference) with p-value 0, and a note says so; identical losses give NaN
+    and p-value 1."""
+    positions = None
+    if isinstance(e1, pd.Series) and isinstance(e2, pd.Series):
+        from .stats.evaluation import _dated
+
+        (e1, e2), positions = _dated(e1, e2)
     e1, e2 = np.asarray(e1, float), np.asarray(e2, float)
     if e1.shape != e2.shape or e1.ndim != 1:
         raise SpecificationError("give two error series of the same length")
@@ -1102,18 +1551,21 @@ def diebold_mariano(e1: np.ndarray, e2: np.ndarray, horizon: int = 1, loss: str 
         d = np.abs(e1) - np.abs(e2)
     else:
         raise SpecificationError("loss must be 'squared' or 'absolute'")
-    return _dm_result(d, horizon, loss, small_sample)
+    return _dm_result(d, horizon, loss, small_sample, positions)
 
 
-def _dm_result(d: np.ndarray, horizon: int, loss: str, small_sample: bool = True) -> TestResult:
-    """Diebold-Mariano on a loss differential (first less second): a negative statistic favours the first."""
+def _dm_result(d: np.ndarray, horizon: int, loss: str, small_sample: bool = True, positions: np.ndarray | None = None) -> TestResult:
+    """Diebold-Mariano on a loss differential (first less second): a negative statistic favours the first.
+    ``positions``: each target's calendar period (in order), for lags in calendar periods."""
     from .stats import TestResult
-    from .stats.evaluation import mean_differential_test
+    from .stats.evaluation import calendar_note, differential_notes
+    from .stats.evaluation import mean_differential_test as mean_test
 
-    stat, df, p = mean_differential_test(d, horizon, small_sample)
+    stat, df, p = mean_test(d, horizon, small_sample, positions)
     return TestResult("Diebold-Mariano" + (" (HLN)" if small_sample else ""), "the two forecasts are equally accurate",
                       stat, df, p, "t" if small_sample else "normal",
-                      details={"mean loss differential": float(np.mean(d)), "observations": len(d), "horizon": int(horizon), "loss": loss})
+                      details={"mean loss differential": float(np.mean(d)), "observations": len(d), "horizon": int(horizon), "loss": loss,
+                               **calendar_note(positions), **differential_notes(d)})
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1125,7 +1577,7 @@ _COMBINATIONS = ("equal", "inverse_mse", "regression")
 
 @api("pymetrix:combine_forecasts")
 def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], method: str = "equal", min_history: int = 4,
-                      label: str = "") -> Backtest:
+                      label: str = "", outturn: Any = None) -> Backtest:
     """Combine the forecasts of several backtests into one, and evaluate it as a backtest of its own.
 
     ``method``: ``"equal"`` (the simple average, hard to beat in practice), ``"inverse_mse"`` (weights in
@@ -1137,7 +1589,12 @@ def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], me
 
     Where every member has a predictive standard deviation and no weight is negative, the combination's density is
     the linear pool of the members' normal densities (their weighted mixture), and it is scored. ``weights`` holds
-    every weight used."""
+    every weight used.
+
+    The members must score each common target against the same outturn: members scored against different releases
+    are refused, naming the first period that differs and both values, unless ``outturn`` (a dataset, a series by
+    period, or a mapping of variable to series) gives the common outturn, on which every member is rescored
+    (``Backtest.with_outturn``) before the weights are estimated; the combination's provenance records it."""
     from functools import reduce
 
     from ._version import __version__
@@ -1155,6 +1612,7 @@ def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], me
             members[name if name not in members else f"{name} ({i + 1})"] = bt
     if len(members) < 2:
         raise SpecificationError("give at least two backtests to combine")
+    members = _with_common_outturn(members, outturn)
     keys = ["origin", "target", "horizon", "variable"]
     frames = []
     for i, bt in enumerate(members.values()):
@@ -1195,7 +1653,9 @@ def combine_forecasts(backtests: Mapping[str, Backtest] | Sequence[Backtest], me
     first = next(iter(members.values())).provenance
     prov = Provenance(data_vintages=dict(getattr(first, "data_vintages", None) or {}),
                       spec={"what": "forecast combination", "members": names, "method": method, "min history": min_history,
-                            "re-estimates": {"over": "origins", "note": f"{len(names)} backtests combined"}},
+                            "re-estimates": {"over": "origins", "note": f"{len(names)} backtests combined"},
+                            **({"outturn": _outturn_text(outturn)} if outturn is not None else
+                               {"outturn": c} if (c := _outturn_convention(next(iter(members.values())))) else {})},
                       method={"type": "forecast combination", "weights": method, "estimated": "in real time, from the outcomes known at each origin"},
                       sample=(str(errors["origin"].iloc[0]), str(errors["origin"].iloc[-1])), nobs=len(errors), dropped=0,
                       package_version=__version__, data_fingerprint=getattr(first, "data_fingerprint", None),

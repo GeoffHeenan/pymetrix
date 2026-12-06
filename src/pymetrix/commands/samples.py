@@ -1,4 +1,4 @@
-"""Dialogs for samples: name one (Data > Sample > New sample), and make it a dataset's active sample (Data > Sample > Set sample).
+"""Dialogs for samples: name one (Data > Sample > Create named sample), and make it a dataset's active sample (Data > Sample > Set active sample).
 
 A named sample is an object in the workspace, made by one line of code (``precrisis = Sample(end="2007Q4")``);
 setting it rebinds the dataset (``data = data.with_sample(precrisis)``), so scripts and projects replay it.
@@ -48,11 +48,11 @@ def _make(start: str, end: str, where: str, levels: str, windows: str = "") -> A
     return Sample(start=start or None, end=end or None, where=where.strip() or None, **({"windows": spans} if spans else {}), **_levels(levels))
 
 
-@command(menu="Data/New sample...")
+@command(menu="Data/Create named sample...")
 @dataclass(frozen=True)
 class NewSample(Command):
     """Name a sample: a span of periods, entities of a panel, and a condition on the data, any of them. Use it
-    as a dataset's active sample (Data > Sample > Set sample), so that estimation, tests, tables and graphs use it.
+    as a dataset's active sample (Data > Sample > Set active sample), so that estimation, tests, tables and graphs use it.
 
     Lags still use earlier periods, and generated series are computed over all the data: a sample only chooses
     the rows commands use. In code, samples combine with & (and), | (or) and ~ (not).
@@ -73,7 +73,9 @@ class NewSample(Command):
         if not self.name.isidentifier():
             return [f"{self.name!r} is not a valid name"]
         if self.data not in session.objects:
-            return [f"no dataset named {self.data!r}"]
+            # opening a project: the definition is replayed as saved (the step does not read the dataset, so the
+            # step that made it may not be replayed)
+            return [] if session._opening else [f"no dataset named {self.data!r}"]
         try:
             sample = _make(self.start, self.end, self.where, self.entities, self.windows)
             if not sample.mask(session[self.data]).any():
@@ -81,6 +83,11 @@ class NewSample(Command):
         except Exception as exc:  # noqa: BLE001 - shown in the dialog
             return [str(exc)]
         return []
+
+    def reads(self, session: Session, versions: dict[str, int]) -> set[str]:
+        """Nothing: a named sample is a definition. The dataset is only where the dialog checks it selects rows, so
+        setting it as that dataset's active sample (which replaces the dataset) does not make it out of date."""
+        return set()
 
     def to_call(self) -> Any:
         from ..calls import VALUE, make_call
@@ -135,11 +142,11 @@ class CheckData(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Data/Set sample...")
+@command(menu="Data/Set active sample...")
 @dataclass(frozen=True)
 class SetSample(Command):
     """Make a sample the dataset's active sample (EViews' smpl): estimation, tests, tables and graphs on the
-    dataset use it unless they are given another. Choose a named sample (Data > Sample > New sample), or give periods
+    dataset use it unless they are given another. Choose a named sample (Data > Sample > Create named sample), or give periods
     here; leave both empty for all the data again.
 
     The sample decides which observations an estimate rests on, so it is part of the specification: report it, and

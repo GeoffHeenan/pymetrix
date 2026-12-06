@@ -83,13 +83,51 @@ guessing at a cause. Where a crash report appears in a failed job:
 - **Artifacts** of the run (`crash-dumps-full-…`, `crash-dumps-wheel-…`): the dumps themselves, kept five days; open
   one in WinDbg (`File → Open dump file`, then `.ecxr` and `k`) with the same PySide6 version to look further.
 
+## Release gates
+
+The biggest risk in a release is not a crash but a plausible number from the wrong dates, vintage, sample or
+settings. Two end-to-end tests guard against it, in `tests/test_release_gates.py` (marker `release_gate`). Each runs a
+whole workflow three ways and requires them to agree:
+
+- **through the desktop's commands**, as the dialogs run them through the session (and the key dialog itself,
+  offscreen, where PySide6 is installed; that test is skipped without it);
+- **as the script the session writes**: `Session.script()` in a fresh namespace, and File > Export > Script with its
+  inputs run in a fresh Python process;
+- **as a saved project reopened** with `load_project`: as saved, with its input file deleted (the project's copy is
+  used) and with it changed (the copy is used, and "Using the saved copy" is said).
+
+They must agree on the values (to a relative 1e-9), the periods, the units and scale, the effective sample (the
+observations, first and last period and rows dropped, with the data fingerprint), the vintage and outturn conventions,
+and the cautions (results out of date, "Using the saved copy"); the reports each path writes must be the same text.
+A few values are also computed by hand on tiny synthetic data, so a gate is not only self-consistent.
+
+| Gate | Workflow | Checked by hand |
+|---|---|---|
+| 1. Workbook to report | An Excel workbook (two sheets, one series with units and scale, a blank cell) → Load data → an active sample → an equation `y ~ y[-1]` → a dynamic forecast → Make round → fan chart → the data edited after fitting → Export report as Markdown and Excel | least squares and the forecast path; 30 observations with the blank's 2 rows dropped; the round starts the quarter after the data's end; each report carries the out-of-date cautions; the reports' tables are the results' values; the Excel report's text cells are text and nothing is a formula |
+| 2. Vintages to outturn | A vintage file (long layout, a monthly indicator and a quarterly target, five releases) → Import vintages as of a day between releases → bridge equation → nowcast → real-time nowcast backtests scored against the first release and the latest data → report | the data as known on the day (nothing published after it), the bridge equation and its nowcast; the backtest's nowcast on the day is the same; the errors against the first and the revised figure; each backtest records and reports its outturn, and comparing the two is refused |
+
+They take about 20 seconds together and run in every CI run, like any other test. Before a release (step 2 of the
+checklist), run them on their own as well, so a failure is seen as a release blocker rather than one test among
+thousands:
+
+```bash
+python -m pytest -m release_gate
+```
+
+A gate that fails is not loosened to pass: find which path disagrees (each assertion names the path and the first
+value that differs) and fix the cause. When a workflow changes on purpose (a new default, a renamed caution), change
+the gate in the same commit and say why in the CHANGELOG.
+
 ## Release checklist
 
 1. **Freeze.** About a day before tagging, stop merging features; only fixes go to `main`.
-2. **Green.** CI (scope `linux`) on the commit to be released is green on every job.
+2. **Green.** CI (scope `linux`) on the commit to be released is green on every job, and the release gates pass
+   (`python -m pytest -m release_gate`; see Release gates above).
 3. **Version and notes.** Bump `src/pymetrix/_version.py` (the single source; `pyproject.toml` reads it), move the
    CHANGELOG's "Unreleased" entries under a heading for the new version with the date, and regenerate the API
-   reference (`python scripts/make_api_reference.py`) and the defaults snapshot (`python tests/test_defaults_guard.py`).
+   reference (`python scripts/make_api_reference.py`) and the defaults snapshot (`python tests/test_defaults_guard.py`); raise
+   every plugin's floor to the new version (`pymetrix>=<version>` in `packages/*/pyproject.toml`; see Releasing a
+   plugin) and remove the plugins it covers from `PENDING` in `scripts/check_plugin_floors.py`.
    Update the version the pages name as current, so the site deployed with the release says it: the README's status
    and install lines (and its "New in" list), `docs/install.md` (the wheel's file name and the tag), the top of
    `docs/known-gaps.md` and `docs/features.md`'s Status heading, and the plugin versions where they changed.
@@ -117,11 +155,13 @@ guessing at a cause. Where a crash report appears in a failed job:
 Each plugin in `packages/` (pymetrix-assistant, -eviews, -finance, -guide, -ha, -labbook, -psets, -r, -seasonal) is its own package on
 PyPI, released when it changes, by the same `release` workflow:
 
-1. Set its version in `packages/<plugin>/src/<module>/_version.py`. If it needs a newer pymetrix, raise the floor in
-   its `pyproject.toml`; that pymetrix must be on PyPI first. **Since extension API 1.13** (pymetrix 0.1.0a24), the
-   assistant, EViews, heterogeneous-agent, lab-book, PSETS and R plugins import names that only 1.13 has
-   (`PluginInfo.api="1.13"`): their next releases need `pymetrix>=0.1.0a24`, raised once 0.1.0a24 is on PyPI (not
-   before: an editable install of this checkout, still at the older version, would then not resolve).
+1. Set its version in `packages/<plugin>/src/<module>/_version.py`. **Floors follow the latest release.** While
+   pymetrix is an alpha, every plugin needs the latest pymetrix release (`pymetrix>=<this checkout's version>`):
+   the release commit raises every plugin's floor along with `src/pymetrix/_version.py`
+   (`tests/test_packaging.py` checks they agree), so a plugin is released after the pymetrix it was tested with is on
+   PyPI. The plugin-floors job (scope `release`, `scripts/check_plugin_floors.py`) installs each plugin's wheel with
+   that release from PyPI and runs its tests outside the checkout. Its `PENDING` names a plugin that already needs the
+   next pymetrix (pymetrix-finance, for `Widget(..., ordered=True)`, new in 0.1.0a25), which waits for that release.
 2. Commit, wait for CI, and tag the commit `<plugin>-v<version>` (`pymetrix-seasonal-v0.1.0`, say), as in step 5.
 3. Actions → release → Run workflow, on that tag, with the plugin chosen as the package. It checks that the tag and
    the version agree, builds the plugin, publishes it to TestPyPI, installs it from there with pymetrix from PyPI and
@@ -148,16 +188,18 @@ To add one: `"pymetrix-<name>>=<its first version>"` in `[all]` in `pyproject.to
 installed-wheel job's list of plugin wheels in `.github/workflows/tests.yml`, which builds the `[all]` plugins from
 this checkout so that the job tests them rather than their releases on PyPI.
 
+**Checking a floor by hand.** `python scripts/check_plugin_floors.py <plugin>` does what the job does. Run from the
+checkout, pytest puts `src` on the path (`pythonpath` in `pyproject.toml`), so a plugin's tests there use this
+checkout's pymetrix whatever the floor says.
+
 **A plugin's first release.** A package that has never been published has no publisher yet, so add *pending*
 publishers before its first run: on PyPI and on TestPyPI, Your account → Publishing → Add a pending publisher, with
 the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.yml`, and environment `pypi` on PyPI and
 `testpypi` on TestPyPI. Without them both uploads are refused. **pymetrix-ha** (0.1.0a1) and **pymetrix-fiscal** (0.1.0a1) have never been
-published and need this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-fiscal, check that its floor, `pymetrix>=0.1.0a23`, is on PyPI and the plugin works with
-it, that `python -m build packages/pymetrix-fiscal` gives an sdist and a wheel with `LICENSE` and the example data
+published and need this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-fiscal, check that the plugin-floors job passed for it, that `python -m build packages/pymetrix-fiscal` gives an sdist and a wheel with `LICENSE` and the example data
 (`datasets/dsa_example.parquet` and `.csv`), and add it to `[all]` once it is published. Before tagging pymetrix-ha,
 also check that:
-- its floor is `pymetrix>=0.1.0a24` (it uses extension API 1.13; see step 1), that release is on PyPI, and the
-  plugin works with it;
+- the plugin-floors job passed for it (see step 1);
 - `python -m build packages/pymetrix-ha` gives an sdist and a wheel with `LICENSE` and `THIRD-PARTY-NOTICES.md`, and
   `twine check` passes on both (the README is plain Markdown, with no relative links PyPI cannot follow);
 - the TestPyPI install brings sequence-jacobian 1.0.0 and numba (it declares them itself, as sequence-jacobian's

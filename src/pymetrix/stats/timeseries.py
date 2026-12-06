@@ -37,6 +37,30 @@ def pacf(x: np.ndarray, nlags: int) -> np.ndarray:
     return np.array(out)
 
 
+def unbroken_values(series: pd.Series, what: str) -> np.ndarray:
+    """A series' values from its first to its last observation, which must be one per period with none missing: a
+    correlogram pairs each value with the one ``k`` periods before, so a gap, a missing period or a blank, would pair
+    values that are not ``k`` periods apart. Missing values before the first observation and after the last are fine."""
+    from ..errors import DataError
+
+    y = series.astype(float)
+    first, last = y.first_valid_index(), y.last_valid_index()
+    if first is None:
+        raise DataError(f"{what}: no observations")
+    y = y.loc[first:last]
+    from .._calendar import calendar_grid
+
+    grid = calendar_grid(y.index, dates=True, named=False)  # periods, or dates with a step
+    if grid is not None:
+        y = y.reindex(grid)
+    gaps = y.index[y.isna().to_numpy()]
+    if len(gaps):
+        listed = ", ".join(str(g.date() if isinstance(g, pd.Timestamp) else g) for g in gaps[:5]) + (" ..." if len(gaps) > 5 else "")
+        raise DataError(f"{what} has {len(gaps)} missing period{'s' if len(gaps) > 1 else ''} inside it ({listed}): a correlogram "
+                        "needs one value per period, so fill them or choose a sample without them")
+    return y.to_numpy(float)
+
+
 def correlogram_table(x: np.ndarray, lags: int, title: str, model_df: int = 0) -> Table:
     n = len(x)
     if lags >= n:

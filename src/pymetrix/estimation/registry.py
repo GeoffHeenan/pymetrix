@@ -26,7 +26,7 @@ def labels_of(kind: str) -> tuple[str, ...]:
     return tuple(reg.display(e) for e in reg.entries(kind=kind))
 
 
-MAIN_FORM_FIELDS = ("endog", "instruments", "cov", "hac_lags", "hac_correction")  # set on the Estimate form itself
+MAIN_FORM_FIELDS = ("endog", "instruments", "cov", "hac_lags", "hac_correction", "weight_kind")  # set on the Estimate form itself
 
 
 def method_settings(label: str, exclude: tuple[str, ...] = MAIN_FORM_FIELDS) -> list[FieldSpec]:

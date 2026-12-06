@@ -131,6 +131,9 @@ class FittedThresholdVAR:
         notes = ("Regimes by least squares; the threshold minimises the pooled residual covariance's log determinant, searched over "
                  f"the middle {1 - 2 * self.trim:.0%} of the threshold variable's values. The LR statistic's p-value needs "
                  "test(draws=...): the threshold is unidentified under linearity.",)
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["", "value"], rows, title=f"Threshold VAR: {', '.join(self.variables)}", notes=notes)
 
     @api()

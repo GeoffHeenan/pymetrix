@@ -1508,7 +1508,8 @@ _EVIEWS_KEYWORDS = {
               "generation is ignored",
 }
 _PRIOR_WORDS = ("normal", "beta", "gamma", "invgamma1", "invgamma2", "uniform")
-_DYNARE_KEYWORDS = ("var", "varexo", "varexo_det", "parameters", "model", "end", "shocks", "initval", "endval", "histval",
+_DYNARE_KEYWORDS = ("var", "varexo", "varexo_det", "parameters", "predetermined_variables", "model", "end", "shocks", "initval",
+                    "endval", "histval",
                     "steady_state_model", "estimated_params", "estimated_params_init", "estimated_params_bounds", "varobs",
                     "estimation", "stoch_simul", "steady", "check", "stderr", "corr", "periods", "values", "model_local_variable",
                     "occbin_constraints", "observation_trends", "long_name", "normal_pdf", "beta_pdf", "gamma_pdf",

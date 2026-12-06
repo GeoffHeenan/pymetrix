@@ -301,6 +301,9 @@ class FittedARFIMA:
         rows = [[float(b), float(s), float(t), float(2 * sps.norm.sf(abs(t)))] for b, s, t in zip(self.params, self.se, z)]
         notes = (f"ARFIMA({self.p}, d, {self.q}) by conditional sum of squares; mean {self.mean:.6g}; residual variance {self.sigma2:.6g}; "
                  f"{self.nobs} observations. d in (0, 0.5): stationary long memory; (0.5, 1): nonstationary but mean-reverting.",)
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["estimate", "std err", "z", "p-value"], rows, index=list(self.names), index_name="parameter",
                      title=f"ARFIMA: {self.variable}", notes=notes)
 

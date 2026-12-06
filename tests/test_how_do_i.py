@@ -151,7 +151,7 @@ ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estim
          "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program",
          "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives", "make-a-surveillance-heatmap",
          "evaluate-early-warning-signals",
-         "assess-debt-sustainability", "build-a-qpm-forecast"]
+         "assess-debt-sustainability", "build-a-qpm-forecast", "estimate-a-policy-effect-with-treated-and-comparison-groups"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -411,11 +411,35 @@ def test_run_a_forecast_round(ran):
     assert base.base["dly"].iloc[0] == pytest.approx(model.iloc[0]) and str(base.data_end) == "2024Q4" and "2024Q4" in text
     judged = base.judgement().to_frame()
     assert len(judged) == 2 and set(judged["reason"]) == {"a strike in January"}
-    sc = scenario.to_frame()
+    sc = scenario.base  # the scenario's paths before its judgement
     assert (sc["dli"].iloc[:4] == -2).all() and round(sc["dli"].iloc[4], 2) == 1.72 and "1.72 in 2026Q1" in text
     assert round(sc["dly"].iloc[0], 2) == -0.79 and "-0.79" in text
+    # like for like first: the scenario against the model's baseline it was solved from, both before judgement
+    effect = s["effect"]
+    assert effect.iloc[0] == pytest.approx(sc["dly"].iloc[0] - model.iloc[0]) and round(effect.iloc[0], 2) == -1.42
+    assert "-1.42" in text and "takes 1.42 points off" in text
+    # the same judgement in the scenario: -1.09, and the revisions keep the like-for-like effect
+    judged_sc = scenario.to_frame()["dly"]
+    assert judged_sc.iloc[0] == pytest.approx(sc["dly"].iloc[0] - 0.3) and round(judged_sc.iloc[0], 2) == -1.09 and "-1.09" in text
+    assert set(scenario.judgement().to_frame()["reason"]) == {"a strike in January"}
     rev = s["revisions"].to_frame()
-    assert round(rev["dly revision"].iloc[0], 2) == -1.12 and "-1.12" in text
+    np.testing.assert_allclose(rev["dly revision"].to_numpy(), effect.to_numpy(), atol=1e-12)
+    assert round(rev["dly revision"].iloc[0], 2) == -1.42 and "dly's revision in 2025Q1 is -1.42" in text
+    # the mix the first pitfall warns of: the model's scenario against the adjusted baseline
+    assert round(sc["dly"].iloc[0] - paths["dly"].iloc[0], 2) == -1.12 and "-1.12" in text
+    # the fan chart: judgement recentres it, and its width is the model's (both edges of the 90% band move by -0.3)
+    from pymetrix import ForecastRound
+    from pymetrix.figures import Fan
+
+    def band90(rnd):
+        fan = next(layer for layer in rnd.plot(variables=["dly"]).panels[0].layers if isinstance(layer, Fan))
+        i = list(fan.coverages).index(0.9)
+        return fan.lower[i].loc["2025Q1"], fan.upper[i].loc["2025Q1"]
+
+    model_round = ForecastRound.from_forecast("model", fc, data=data)
+    np.testing.assert_allclose(np.subtract(band90(base), band90(model_round)), [-0.3, -0.3], atol=1e-10)
+    assert ("Judgement recentres the fan chart on the adjusted path. Its width still comes from the model's forecast "
+            "standard errors") in text
     folder = s["__folder__"] / "forecasts"
     assert sorted(p.name for p in folder.iterdir()) == ["2025Q1_baseline.json", "2025Q1_baseline.parquet",
                                                          "2025Q1_weak_investment.json", "2025Q1_weak_investment.parquet"]
@@ -624,6 +648,81 @@ def test_estimate_the_effect_of_a_policy_change(ran):
     np.testing.assert_allclose(f["effect"].to_numpy(), step + pulse * delta ** np.arange(16, 24), rtol=1e-10)
     assert (round(f["counterfactual"].min(), 2), round(f["counterfactual"].max(), 2)) == (1.97, 1.98)
     assert round(data["infl"].loc[:"2020Q4"].mean(), 2) == 1.98 and "averages 1.98" in text
+
+
+def test_estimate_a_policy_effect_with_treated_and_comparison_groups(ran):
+    """The numbers the page quotes; difference-in-differences against the two-by-two of means and against Callaway and
+    Sant'Anna's effect plus its leads (their bases differ), the clustered standard error against an OLS fit with
+    independent errors, the sample in the report, and the staggered panel's estimates against the effects it was made
+    with."""
+    from pymetrix import Dataset
+
+    stem = "estimate-a-policy-effect-with-treated-and-comparison-groups"
+    text = _flat(PAGES[stem].text)
+    s = ran[stem]
+    full = Dataset.example("policy_panel")
+    assert list(full.frame.index.names) == ["state", "year"] and "['state', 'year']" in text
+    assert s["adopted"].value_counts().to_dict() == {10: 25, 0: 25}
+    dd, plain, event, cs, sa, dd_2014 = s["dd"], s["plain"], s["event"], s["cs"], s["sa"], s["dd_2014"]
+    assert (round(dd.estimate, 2), round(dd.se, 2), dd.provenance.nobs) == (2.12, 0.17, 1000)
+    assert "2.12 with a standard error of 0.17, clustered by state, from 1000 observations" in text
+    m = dd.means
+    assert dd.estimate == pytest.approx((m.loc["treated", "after"] - m.loc["treated", "before"])
+                                        - (m.loc["control", "after"] - m.loc["control", "before"]), abs=1e-10)
+    assert plain.params.as_dict()["d"] == pytest.approx(dd.estimate, abs=1e-10)
+    assert round(dict(zip(plain.params.names, plain.params.se))["d"], 2) == 0.14 and "0.17 clustered by state against 0.14" in text
+    leads = event.fit.params.as_dict()
+    assert [round(leads[f"rel_m{k}"], 2) for k in (5, 4, 3, 2)] == [-0.23, -0.12, -0.24, -0.84]
+    assert "-0.23, -0.12, -0.24 and -0.84" in text
+    lead_se = dict(zip(event.fit.params.names, event.fit.params.se))
+    from scipy.stats import norm
+
+    p_values = [2 * norm.sf(abs(leads[f"rel_m{k}"] / lead_se[f"rel_m{k}"])) for k in (5, 4, 3, 2)]
+    assert min(p_values) > 0.05 and round(p_values[-1], 3) == 0.052 and "p-value 0.052" in text
+    lags = [leads[f"rel_{k}"] for k in range(6)]
+    assert (round(min(lags), 2), round(max(lags), 2)) == (1.75, 2.02) and "from 1.75 to 2.02" in text
+    assert list(cs.cohorts.index.astype(str)) == ["2010"] and cs.control == "never"
+    o = cs.overall()
+    assert (round(o["ATT"], 2), round(o["se"], 2)) == (1.86, 0.34) and "1.86 (standard error 0.34" in text
+    assert sa.control == "never" and round(sa.overall()["ATT"], 2) == 1.86
+    # one cohort: the not-yet-treated comparison is the never treated, and Sun and Abraham's equals Callaway and Sant'Anna's
+    from pymetrix import staggered_did
+
+    assert staggered_did(full, "y", "d", control="notyet").overall()["ATT"] == pytest.approx(o["ATT"], abs=1e-10)
+    assert sa.overall()["ATT"] == pytest.approx(o["ATT"], abs=1e-10)
+    with pytest.raises(Exception, match="not-yet-treated controls are Callaway and Sant'Anna's"):
+        staggered_did(full, "y", "d", method="sun_abraham", control="notyet")
+    # the two bases: DiD measures from the ten years before adoption, Callaway and Sant'Anna from 2009
+    pre = cs.event.loc[:-2, "estimate"]
+    assert len(pre) == 9 and round(pre.sum() / 10, 2) == -0.26 and "average -0.26" in text
+    assert dd.estimate == pytest.approx(o["ATT"] - pre.sum() / 10, abs=1e-10)
+    # the sample: the provenance and the report's appendix
+    assert (round(dd_2014.estimate, 2), round(dd_2014.se, 2), dd_2014.provenance.nobs) == (2.15, 0.19, 750)
+    assert tuple(dd_2014.provenance.sample) == ("2000", "2014") and tuple(dd.provenance.sample) == ("2000", "2019")
+    assert "2.15 (standard error 0.19) from 750 observations, 2000 to 2014" in text
+    html = (s["__folder__"] / "did.html").read_text(encoding="utf-8")
+    assert "Where the numbers come from" in html and "2000 to 2014" in html and "2000 to 2019" in html
+    # the staggered panel: the effects it was made with, and what each estimator gives
+    panel = s["panel"]
+    rows = s["rows"]
+    assert dict(rows.groupby("state")["adopt"].first().value_counts()) == {0: 25, 2008: 12, 2012: 13}
+    truth = {g: np.mean([1 + 0.5 * (t - g) for t in range(g, 2020)]) for g in (2008, 2012)}
+    cells = [(1 + 0.5 * (t - g), n) for g, n in ((2008, 12), (2012, 13)) for t in range(g, 2020)]
+    true_att = sum(v * n for v, n in cells) / sum(n for _, n in cells)
+    assert (round(truth[2008], 2), round(truth[2012], 2), round(true_att, 2)) == (3.75, 2.75, 3.33)
+    assert "true 3.75 and 2.75" in text and "true average effect of 3.33" in text
+    st, ny, sun, twfe, bacon = s["staggered"], s["notyet"], s["sun"], s["twfe"], s["bacon"]
+    assert round(twfe.estimate, 2) == 2.81 and "2.81" in text
+    assert [round(v, 2) for v in st.cohorts["ATT"]] == [3.59, 2.55] and "2008: 3.59, 2012: 2.55" in text
+    assert (round(st.overall()["ATT"], 2), round(st.overall()["se"], 2)) == (3.16, 0.34) and "3.16 (se 0.34)" in text
+    assert round(ny.overall()["ATT"], 2) == 3.14 and ny.control == "notyet" and "3.14" in text
+    assert sun.control == "never" and sun.overall()["ATT"] == pytest.approx(st.overall()["ATT"], abs=1e-10)
+    by = bacon.by_type()
+    assert bacon.twfe == pytest.approx(twfe.estimate, abs=1e-10)
+    assert (round(by.loc["treated vs never treated", "weight"], 2), round(by.loc["treated vs never treated", "average estimate"], 2)) == (0.86, 3.22)
+    assert (round(by.loc["later vs earlier treated", "weight"], 2), round(by.loc["later vs earlier treated", "average estimate"], 2)) == (0.07, -0.52)
+    assert "weight 0.86, 3.22" in text and "-0.52" in text
+    assert panel.frame.index.names == ["state", "year"]
 
 
 def test_make_a_surveillance_heatmap(ran):
@@ -902,6 +1001,13 @@ def test_build_a_qpm_forecast(ran):
     assert "Less the baseline" in [t for t, _ in sections(s["comparison"])]
 
 
+def _em_then_ml(model, maxiter=500):
+    """What DynamicFactor does by default: EM from statsmodels' start (each step from the stationary state), then the
+    likelihood maximised by L-BFGS from EM's estimates."""
+    em = model.fit(disp=False, maxiter=maxiter, em_initialization=False)
+    return model.fit(start_params=em.params, method="lbfgs", maxiter=1000, disp=False)
+
+
 def test_nowcast_gdp(ran):
     """The block factor model against statsmodels' DynamicFactorMQ called directly on the same data and blocks, and
     the band against its own prediction interval."""
@@ -912,20 +1018,22 @@ def test_nowcast_gdp(ran):
     dfm, band, news, april = s["dfm"], s["band"], s["news"], s["april"]
     frame = band.to_frame().round(2)
     assert list(frame.index.astype(str)) == ["2025Q1"]
-    assert tuple(frame.iloc[0]) == (8.52, 3.08, 3.46, 13.59) and "2025Q1: 8.52, standard error 3.08" in text
-    assert "90% interval 3.46 to 13.59" in text and "interval from 3.46 to 13.59" in text
-    assert (round(news.before, 2), round(news.after, 2), round(news.after - news.before, 2)) == (8.52, 3.76, -4.76)
-    assert "8.52 before, 3.76 after" in text and "3.76 - 8.52 = -4.76" in text and news.revisions == 0
+    assert tuple(frame.iloc[0]) == (8.48, 2.82, 3.84, 13.13) and "2025Q1: 8.48, standard error 2.82" in text
+    assert "90% interval 3.84 to 13.13" in text and "interval from 3.84 to 13.13" in text
+    # after is 4.675 to the last digit a platform gives: the page says "about 4.7"
+    assert (round(news.before, 2), round(news.after, 1), round(news.after - news.before, 2)) == (8.48, 4.7, -3.81)
+    np.testing.assert_allclose([news.before, news.after, news.after - news.before], [8.484, 4.675, -3.809], atol=2e-3)
+    assert "8.48 before, about 4.7 after" in text and "falls by 3.81, from 8.48 to about 4.7" in text and news.revisions == 0
     by_series = news.by_series.round(2).to_dict()
-    assert by_series == {"gr": -1.99, "gip": -1.66, "pmi": -1.13, "gemp": 0.02}
-    assert "gr -1.99, gip -1.66, pmi -1.13, gemp +0.02" in text
+    assert by_series == {"gr": -1.77, "gip": -1.36, "pmi": -0.73, "gemp": 0.05}
+    assert "gr -1.77, gip -1.36, pmi -0.73, gemp +0.05" in text
     later = april.nowcast_density("gy").to_frame().round(2).iloc[0]
-    assert (later["se"], later["lower"], later["upper"]) == (2.66, -0.61, 8.13)
-    assert "standard error 2.66, interval -0.61 to 8.13" in text and "2.66 in April against 3.08 in February" in text
+    assert (later["se"], later["lower"], later["upper"]) == (2.41, 0.7, 8.65)
+    assert "standard error 2.41, interval 0.70 to 8.65" in text and "2.41 in April against 2.82 in February" in text
     blocks = s["blocks"]
     month = s["feb"].frame[["gr", "gip", "gemp", "pmi"]].loc["2000-02":]
-    direct = DynamicFactorMQ(month, endog_quarterly=s["data"].frame[["gy"]], factors=blocks, factor_orders=2,
-                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500)
+    direct = _em_then_ml(DynamicFactorMQ(month, endog_quarterly=s["data"].frame[["gy"]], factors=blocks, factor_orders=2,
+                                         idiosyncratic_ar1=True))
     np.testing.assert_allclose(dfm.result.params.to_numpy(), direct.params.to_numpy(), rtol=1e-8)
     interval = direct.get_prediction(end="2025-03", information_set="smoothed").conf_int(alpha=0.1).iloc[-1]
     np.testing.assert_allclose([band.lower.iloc[0], band.upper.iloc[0]], [interval["lower gy"], interval["upper gy"]], rtol=1e-8)
@@ -937,15 +1045,15 @@ def test_nowcast_gdp(ran):
     assert [t for t, _ in sections(news)] == ["News", "By series", "Provenance"]
     masked = s["masked"]
     frame = masked.nowcast_density("gy").to_frame().round(2).iloc[0]
-    assert (frame["forecast"], frame["se"]) == (8.45, 3.08) and "2025Q1: 8.45, standard error 3.08" in text
+    assert (frame["forecast"], frame["se"]) == (8.55, 2.84) and "2025Q1: 8.55, standard error 2.84" in text
     assert len(masked.masked) == 70 and "70 values: 16 months of each indicator, 6 quarters of GDP" in text
     assert masked.masked.groupby("series").size().to_dict() == {"gemp": 16, "gip": 16, "gr": 16, "gy": 6, "pmi": 16}
     removed = s["feb"].frame[["gr", "gip", "gemp", "pmi"]].loc["2000-02":].copy()
     removed.loc["2020-03":"2021-06"] = np.nan
     quarterly = s["data"].frame[["gy"]].copy()
     quarterly.loc["2020Q1":"2021Q2"] = np.nan
-    direct = DynamicFactorMQ(removed, endog_quarterly=quarterly, factors=blocks, factor_orders=2,
-                             idiosyncratic_ar1=True).fit(disp=False, maxiter=500)
+    direct = _em_then_ml(DynamicFactorMQ(removed, endog_quarterly=quarterly, factors=blocks, factor_orders=2,
+                                         idiosyncratic_ar1=True))
     np.testing.assert_allclose(masked.result.params.to_numpy(), direct.params.to_numpy(), rtol=1e-8)
     assert "Masked" in {t for t, _ in sections(masked)}
     assert str(s["cal"].release_date("ip", "2025-01").date()) == "2025-03-17" and "17 March 2025" in text
@@ -1015,23 +1123,39 @@ def test_nowcast_gdp(ran):
     # the news flow: each week's bars add up to its step; the totals, the largest move, the views
     flow = s["flow"]
     p, days = flow.path["nowcast"], flow.path.index.astype(str)
-    assert (round(p.iloc[0], 2), round(p.iloc[-1], 2), days[0], days[-1]) == (5.35, 3.69, "2025-01-06", "2025-04-28")
-    assert "from 5.35 on 6 January to 3.69 on 28 April (-1.66)" in text and round(p.iloc[-1] - p.iloc[0], 2) == -1.66
+    assert (round(p.iloc[0], 2), round(p.iloc[-1], 2), days[0], days[-1]) == (5.5, 4.66, "2025-01-06", "2025-04-28")
+    assert "from 5.50 on 6 January to 4.66 on 28 April (-0.84)" in text and round(p.iloc[-1] - p.iloc[0], 2) == -0.84
     totals = flow.contributions().sum().round(2).to_dict()
-    assert totals == {"pmi": -1.33, "gr": 0.64, "gip": -1.31, "gemp": 0.21, "gy": 0.13}
-    assert "the PMI -1.33, industrial production -1.31, retail sales +0.64, employment +0.21 and GDP's own figure for 2024Q4 +0.13" in text
-    assert "5.35 to 3.69: pmi -1.33, gip -1.31, gr +0.64, gemp +0.21, gy +0.13" in text
+    assert totals == {"pmi": -0.82, "gr": 1.0, "gip": -1.0, "gemp": 0.04, "gy": -0.06}
+    assert "industrial production -1.00, retail sales +1.00, the PMI -0.82, employment +0.04 and GDP's own figure for 2024Q4 -0.06" in text
+    assert "5.50 to 4.66: gip -1.00, gr +1.00, pmi -0.82, gemp +0.04, gy -0.06" in text
     bars = [layer.y for layer in flow.plot_news_flow().panels[0].layers if type(layer).__name__ == "Bars"]
     np.testing.assert_allclose(pd.concat(bars, axis=1).iloc[1:].sum(axis=1).to_numpy(float), flow.path["change"].iloc[1:].to_numpy(float),
                                rtol=0, atol=1e-10)
     table = flow.contributions_table().to_frame()
     assert table.loc["2025-03-03", "moved most"] == "pmi" and table["change"].iloc[1:-1].abs().idxmax() == "2025-03-03"
     pmi = flow.news[(flow.news["series"] == "pmi") & (flow.news["period"].astype(str) == "2025-02")].iloc[0]
-    assert (round(pmi["news"], 2), round(pmi["weight"], 2), round(pmi["impact"], 2)) == (-4.28, 0.52, -2.24)
-    assert "4.28 points below what the model expected, with a weight of 0.52, it took 2.24 off" in text
-    assert round(p.loc["2025-02-17"], 2) == 8.45 and "The nowcast of 17 February, 8.45, is not the 8.52 above" in text
+    assert (round(pmi["news"], 2), round(pmi["weight"], 2), round(pmi["impact"], 2)) == (-4.45, 0.42, -1.86)
+    assert "4.45 points below what the model expected, with a weight of 0.42, it took 1.86 off" in text
+    assert round(p.loc["2025-02-17"], 2) == 8.44 and "The nowcast of 17 February, 8.44, is not the 8.48 above" in text
     assert set(flow.contributions(by="kind").columns) == {"news"}  # parameters estimated once: all news
     assert {"News flow", "Waterfall", "Contributions table"} <= {t for t, _ in sections(flow)}
+
+
+def test_nowcast_gdp_with_your_own_vintage_archive(ran):
+    """The simulated vintage file: the as-of data the page quotes, a historical vintage, and masking on top of it."""
+    from pymetrix.nowcast import cutoff_text
+
+    text = _flat(PAGES["nowcast-gdp"].text)
+    s = ran["nowcast-gdp"]
+    archive, aug, augm = s["archive"], s["aug"], s["augm"]
+    counts = archive.provenance["counts"]
+    assert (counts["observations"], counts["releases"], counts["warnings"]) == (15, 6, 0) and "15 values, 6 release dates" in text
+    assert aug.frame["gdp"].round(1).iloc[:4].tolist() == [548.6, 546.8, 550.7, 559.6] and aug.frame["gdp"].iloc[4:].isna().all()
+    assert "2024Q1 is 550.7, its second estimate (549.9 came out on 30 April, 551.1 on 30 October), 2024Q2 559.6" in text
+    assert aug.meta.vintage["policy"] == "as_of" and "as published on 2024-08-15 (historical vintage" in text
+    assert archive["gdp"].first_release().round(1).tolist() == [548.0, 546.0, 549.9, 559.6, 572.4, 584.3]
+    assert "unpublished observations masked in the vintage" in cutoff_text(augm.meta.vintage)
 
 
 # -- the steps in the app: the dialogs' commands, with the fields as the page names them ------------------------------

@@ -337,6 +337,21 @@ def _vintages():
     return VintageTable("g", values, "example")
 
 
+def _vintage_archive():
+    """An archive of two quarterly series in a long vintage file (series, quarter, release date, value), read from
+    its contents: four releases, each publishing a quarter and revising the ones before."""
+    from pymetrix.vintage_files import from_bytes
+
+    rows = ["series,quarter,vintage,value"]
+    releases = ["2024-01-30", "2024-04-30", "2024-07-30", "2024-10-30"]
+    quarters = ["2023Q2", "2023Q3", "2023Q4", "2024Q1", "2024Q2", "2024Q3"]
+    for name, level in (("gdp", 550.0), ("cons", 380.0)):
+        for j, released in enumerate(releases):
+            for i, quarter in enumerate(quarters[:3 + j]):
+                rows.append(f"{name},{quarter},{released},{level * (1 + 0.01 * i) + 0.4 * j:.1f}")
+    return from_bytes(("\n".join(rows) + "\n").encode(), "vintages.csv")
+
+
 def _refresh():
     """Two refreshes of a bridge equation's nowcast, a store in a folder of their own."""
     import tempfile
@@ -541,6 +556,7 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "News": _news,
     "ReleaseCalendar": lambda: __import__("pymetrix").ReleaseCalendar.from_lags(_monthly_quarterly()[0], lags={"pmi": 1, "gr": 15}),
     "VintageTable": _vintages,
+    "VintageArchive": _vintage_archive,
     "NowcastRefresh": _refresh,
     "RevisionAnalysis": lambda: __import__("pymetrix").revision_analysis(_vintages(), releases=3),
     "NowcastDensity": lambda: (lambda mq: __import__("pymetrix").Bridge("gy ~ gr + pmi").fit(mq[1], mq[0]).nowcast_density(

@@ -148,7 +148,7 @@ class AggregateEntities(Command):
     topics: ClassVar[tuple[str, ...]] = ("frequency-conversion", "panel-data-tools")
 
     data: Annotated[str, Widget("object", source="Dataset", help="the panel (or any dataset) to aggregate")] = "data"
-    by: Annotated[str, Widget("level", depends_on="data", multiple=True,
+    by: Annotated[str, Widget("level", depends_on="data", multiple=True, ordered=True,
                               help="what to keep: the time axis for a total per period; add a category (region) for one per group")] = ""
     how: Annotated[Literal["", "sum", "mean", "first", "last"],
                    Widget("choice", help="how the rows combine: sum, average, first or last; by measure, as each series' metadata says")] = ""

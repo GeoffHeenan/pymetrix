@@ -60,7 +60,7 @@ def test_every_task_page_is_a_walkthrough_or_a_listed_skip():
     pages = howto.pages()
     assert set(studies) | {p.id for p in pages if p.title in skipped()} == {p.id for p in pages}
     assert sorted(skipped()) == sorted(p.title for p in pages if p.path.stem in steps.SKIPPED)
-    assert len(studies) == len(pages) - len(steps.SKIPPED) == 18
+    assert len(studies) == len(pages) - len(steps.SKIPPED) >= 18  # 18 in pymetrix 0.1.0a24, 19 since
     for p in pages:
         if p.id not in studies:
             continue
@@ -140,6 +140,15 @@ def _history_of_the_steps(stem, folder):
     return s
 
 
+
+def _undated(command):
+    """The command without the time it first ran (Make forecast round records ``made``), which two runs never share."""
+    import dataclasses
+
+    if dataclasses.is_dataclass(command) and any(f.name == "made" for f in dataclasses.fields(command)):
+        return dataclasses.replace(command, made="")
+    return command
+
 @pytest.mark.parametrize("stem", ["estimate-and-test-an-equation", "run-a-forecast-round", "save-and-share-a-project",
                                   "bring-in-an-iris-or-dynare-model"])
 def test_show_me_through_a_walkthrough_ticks_each_step_and_makes_the_how_do_i_history(app, stem, home):
@@ -153,7 +162,7 @@ def test_show_me_through_a_walkthrough_ticks_each_step_and_makes_the_how_do_i_hi
     for path, _ in panel.study.files:  # the page's files, written where the steps read them
         assert path.is_file() and path.parent == home / "howto" / stem
     expected = _history_of_the_steps(stem, home / "howto" / stem)
-    assert [r.command for r in session.history] == [r.command for r in expected.history]
+    assert [_undated(r.command) for r in session.history] == [_undated(r.command) for r in expected.history]
     assert all(r.ok for r in session.history) and set(session.objects) == set(expected.objects)
 
 

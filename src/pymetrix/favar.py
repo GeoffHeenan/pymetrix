@@ -32,6 +32,7 @@ import pandas as pd
 
 from ._api import api, complement, renamed_arguments
 from .errors import SpecificationError
+from .metadata import labels_of
 from .output import Table
 from ._random import generator as make_rng
 
@@ -179,7 +180,7 @@ class FittedFAVAR:
             sims = np.stack(list(self._bootstrap(series, periods, draws, seed)))
             lower, upper = np.quantile(sims, [alpha / 2, 1 - alpha / 2], axis=0)
             label += f"; bands from {draws} bootstraps of the whole procedure"
-        return IRF(through(base.values), series, list(base.shocks), lower, upper, False, label, 1 - alpha)
+        return IRF(through(base.values), series, list(base.shocks), lower, upper, False, label, 1 - alpha, labels=labels_of(self))
 
     def _bootstrap(self, series: Sequence[str], periods: int, draws: int, seed: int):
         """Responses of ``series`` from the whole procedure on simulated data (see the module docstring)."""
@@ -229,7 +230,8 @@ class FittedFAVAR:
         theta = np.einsum("sk,hkj->hsj", L, _ma(self.var.coefs, periods - 1) @ self.var.impact())
         contributions = np.cumsum(theta**2, axis=0)
         shares = contributions / contributions.sum(axis=2, keepdims=True)
-        return FEVD(shares, series, list(self.var.shocks), f"FAVAR common components, {self.var.irf(1, draws=0).identification}")
+        return FEVD(shares, series, list(self.var.shocks), f"FAVAR common components, {self.var.irf(1, draws=0).identification}",
+                    labels=labels_of(self))
 
     def summary(self) -> Table:
         rows = [[s, float(self.r2[s])] for s in self.r2.sort_values(ascending=False).index[:15]]
@@ -240,6 +242,9 @@ class FittedFAVAR:
             notes.append(f"Factors purged of the observed variables with {len(self.slow)} slow-moving series.")
         if self.factor_selection is not None:
             notes += [n for n in self.factor_selection.notes if n.startswith("Chosen")]
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return Table(["series", "R^2"], rows, title="Factor-augmented VAR", notes=tuple(notes))
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:

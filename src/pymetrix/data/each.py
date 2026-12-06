@@ -1,6 +1,6 @@
 """Make one new series for each of several series, from a name template and a formula template.
 
-``Dataset.with_each`` and the Generate series dialog's *For each* field use this::
+``Dataset.with_each`` and the Calculate series dialog's *For each* field use this::
 
     data.with_each("gdp cons inv", "{x}_g", "100*d(log({x}))")      # gdp_g, cons_g, inv_g
     data.with_each("ip_*", "{1}_growth", "100*dlog({x})")            # ip_us -> us_growth, ...

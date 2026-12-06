@@ -18,8 +18,8 @@ from typing import Any
 
 import numpy as np
 
-__all__ = ["DEFINITIONS", "Definition", "aic", "bic", "definitions", "gaussian_loglike", "hq", "per_observation", "r2", "r2_adjusted",
-           "se_regression"]
+__all__ = ["DEFINITIONS", "Definition", "aic", "bic", "definitions", "durbin_watson", "gaussian_loglike", "hq", "per_observation", "r2", "r2_adjusted",
+           "se_regression", "weight_log_jacobian"]
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,12 @@ def _defs(*items: Definition) -> dict[str, Definition]:
 DEFINITIONS: dict[str, Definition] = _defs(
     Definition("loglike.gaussian", "Gaussian log likelihood (concentrated)", "-n/2 · (ln 2π + ln(SSR/n) + 1)",
                "statsmodels OLS llf, Stata e(ll), R logLik(lm), EViews"),
+    Definition("loglike.gaussian_weighted", "Gaussian log likelihood (concentrated, weighted)",
+               "-n/2 · (ln 2π + ln(SSR_w/n) + 1) + ½ Σ ln w, SSR_w = Σ w·u²",
+               "statsmodels WLS llf", "Weights are relative inverse variances (Var(u_i) = σ²/w_i): the likelihood is of "
+               "the observations in their own units, so it, AIC, BIC and HQ do not change when every weight is "
+               "multiplied by a constant (the weighted residual scale, se_regression, does). Observations with zero "
+               "weight are left out of ½ Σ ln w."),
     Definition("loglike.exact", "log likelihood", "the model's own log likelihood at the estimates",
                "statsmodels llf, arch loglikelihood"),
     Definition("k.estimated", "parameters", "the number of estimated parameters reported in params; for least squares the "
@@ -72,7 +78,10 @@ DEFINITIONS: dict[str, Definition] = _defs(
                "statsmodels rsquared_adj, Stata, EViews"),
     Definition("df_resid", "residual degrees of freedom", "n − k (less the fixed effects absorbed)", "statsmodels df_resid"),
     Definition("se_regression", "standard error of the regression", "√(SSR / df_resid)", "EViews S.E. of regression, Stata root MSE"),
-    Definition("durbin_watson", "Durbin-Watson statistic", "Σ(u_t − u_{t−1})² / Σu_t²", "statsmodels durbin_watson, EViews"),
+    Definition("durbin_watson", "Durbin-Watson statistic", "Σ(u_t − u_{t−1})² / Σu_t², the differences over pairs of consecutive "
+               "calendar periods (a pair straddling a gap or an omitted period is left out), the denominator over every residual; "
+               "weighted: of √w·u, zero weights left out as gaps",
+               "statsmodels durbin_watson (WLS: of wresid), EViews (samples without gaps)"),
     Definition("ssr", "sum of squared residuals", "Σ w·u²"),
     Definition("nobs", "observations", "the rows estimated on, after missing values, lags and any presample"),
     Definition("backend", "as reported by the library", "the library's own value; see the result's provenance.backend"),
@@ -91,6 +100,14 @@ DEFAULT_KEYS: dict[str, str] = {
 def gaussian_loglike(ssr: float, n: int) -> float:
     with np.errstate(divide="ignore", invalid="ignore"):  # an exact fit has ssr = 0
         return float(-n / 2 * (np.log(2 * np.pi) + np.log(ssr / n) + 1))
+
+
+def weight_log_jacobian(w: Any) -> float:
+    """½ Σ ln w over the positively weighted observations: what the weighted Gaussian likelihood adds for relative
+    inverse-variance weights (Var(u_i) = σ²/w_i), so that it is the likelihood of the observations in their own
+    units, as statsmodels' WLS (``loglike.gaussian_weighted``)."""
+    w = np.asarray(w, dtype=float)
+    return float(0.5 * np.sum(np.log(w[w > 0])))
 
 
 def aic(loglike: float, k: float) -> float:
@@ -125,6 +142,29 @@ def se_regression(ssr: float, df_resid: float) -> float:
     return float(np.sqrt(ssr / df_resid))
 
 
+def durbin_watson(u: np.ndarray, positions: np.ndarray | None = None, w: np.ndarray | None = None) -> float:
+    """Σ(u_t − u_{t−1})² / Σu_t². ``positions``: each residual's calendar period (``_calendar.calendar_positions``);
+    then only differences between consecutive calendar periods count, a pair straddling a gap (an omitted or blank
+    period, or rows left out by ``where``) being dropped, as HAC lags are counted in calendar periods; the sum of
+    squares is over every residual. Without positions, or without a gap, rows in order: statsmodels' number.
+
+    ``w``: least-squares weights; the statistic is then of the transformed model's residuals sqrt(w_t) u_t
+    (statsmodels WLS ``durbin_watson(wresid)``), rows with a zero weight left out, as gaps: a difference across
+    one is not counted."""
+    u = np.asarray(u, dtype=float)
+    if w is not None:
+        w = np.asarray(w, dtype=float)
+        keep = np.isfinite(w) & (w > 0)
+        positions = np.arange(len(u)) if positions is None else np.asarray(positions)
+        u, positions = u[keep] * np.sqrt(w[keep]), positions[keep]
+    d = np.diff(u)
+    if positions is not None and len(positions) == len(u) and len(u) > 1:
+        order = np.argsort(positions, kind="stable")
+        d = np.diff(u[order])[np.diff(np.asarray(positions)[order]) == 1]
+    with np.errstate(divide="ignore", invalid="ignore"):  # an exact fit has ssr = 0
+        return float(np.sum(d**2) / np.sum(u**2))
+
+
 def definitions(result: Any) -> dict[str, str]:
     """The definition each of ``result.stats``' keys follows (``DEFINITIONS`` explains them)."""
     stats = getattr(result, "stats", None)
@@ -140,7 +180,7 @@ def definitions(result: Any) -> dict[str, str]:
     if "r2" in out and out["r2"] == "r2.centred" and not _centred(result):
         out["r2"] = "r2.uncentred"
     if "loglike" in stats and out.get("loglike") == "loglike.exact" and _least_squares(result):
-        out["loglike"] = "loglike.gaussian"
+        out["loglike"] = "loglike.gaussian_weighted" if getattr(result, "weights", None) else "loglike.gaussian"
     if _quasi(result):  # quantile, robust regression and shrinkage: a Gaussian quasi-likelihood of their residuals
         for key, value in (("loglike", "loglike.gaussian"), ("aic", "aic.gaussian_quasi"), ("bic", "aic.gaussian_quasi")):
             if key in out:

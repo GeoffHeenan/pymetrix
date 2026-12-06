@@ -124,6 +124,7 @@ import numpy as np
 import pandas as pd
 
 from ._api import api
+from ._calendar import calendar_grid
 from .errors import DataError, SpecificationError
 
 if TYPE_CHECKING:
@@ -783,6 +784,33 @@ def contributions_to_growth(values: pd.DataFrame | None = None, prices: pd.DataF
         raise SpecificationError(f"method is one of {', '.join(CONTRIBUTION_METHODS)}, not {method!r}")
     if change not in CHANGES:
         raise SpecificationError(f"change is period (on the period before) or year (on a year before), not {change!r}")
+    given = {"values": values, "prices": prices, "quantities": quantities, "previous_year_prices": previous_year_prices}
+    grid, rows = _calendar(given.values())
+    if grid is not None:  # a period missing from the data is a gap, not the next row: its changes, and those across it, are blank
+        given = {k: (None if x is None else x.reindex(grid)) for k, x in given.items()}
+    out = _contributions(**given, method=method, year_start=year_start, change=change)
+    if grid is not None:
+        attrs = dict(out.attrs)
+        out = out.loc[out.index.isin(rows)]
+        out.attrs.update(attrs)
+    return out
+
+
+def _calendar(inputs: Any) -> tuple[pd.PeriodIndex | None, pd.Index | None]:
+    """The complete run of periods the inputs span (each period once, gaps filled), and the periods they have; None
+    when they are not on periods of one frequency (the methods then say what they need)."""
+    indexes = [x.index for x in inputs if isinstance(x, (pd.Series, pd.DataFrame))]
+    if not indexes or not all(isinstance(i, pd.PeriodIndex) and len(i) for i in indexes) or len({i.freqstr for i in indexes}) != 1:
+        return None, None
+    rows = indexes[0]
+    for i in indexes[1:]:
+        rows = rows.union(i)
+    return calendar_grid(rows, named=False), rows
+
+
+def _contributions(values: Any, prices: Any, quantities: Any, previous_year_prices: Any, method: str, year_start: Any,
+                   change: str) -> pd.DataFrame:
+    """``contributions_to_growth`` on inputs whose rows are consecutive periods."""
     if method == "annual-overlap":
         vol = _Volumes(values, prices, quantities, previous_year_prices, year_start)
         out = _annual_overlap_contributions(vol) if change == "period" else _annual_overlap_year_on_year(vol)

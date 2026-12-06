@@ -23,6 +23,7 @@ import pandas as pd
 
 from pymetrix._lazy import stats as sps
 
+from ._lineage import records_forecast
 from ._api import api, complement, renamed_arguments, renamed_call
 from .adapters import require
 from .adapters import statsmodels as statsmodels_adapter
@@ -101,9 +102,9 @@ class ExponentialSmoothing:
         first, last = y.first_valid_index(), y.last_valid_index()
         if first is None:
             raise SpecificationError(f"{self.series} has no observations in the sample")
-        y = y.loc[first:last]
-        if y.isna().any():
-            raise SpecificationError(f"{self.series} has missing values inside the sample: exponential smoothing needs an unbroken series")
+        from .arima import unbroken_periods
+
+        y = unbroken_periods(y.loc[first:last], self.series, "exponential smoothing")  # a blank or an absent period alike
         if (self.error == "mul" or self.trend == "mul" or self.seasonal == "mul") and (y <= 0).any():
             raise SpecificationError("multiplicative components need a positive series")
         periods = None
@@ -196,10 +197,14 @@ class FittedExponentialSmoothing(BackendResult):
                  f"Log likelihood: {s['loglike']:.4f}", f"Akaike info criterion: {s['aic']:.4f}",
                  f"Schwarz criterion: {s['bic']:.4f}",
                  "Smoothing parameters share each forecast error between the level, trend and seasonal states; initial states are estimated."]
+        from ._capture import with_status
+
+        notes = with_status(notes, getattr(self, "provenance", None))  # did not converge; warnings
         return replace(table, notes=tuple(notes))
 
     @renamed_arguments(alpha=("coverage", complement))
     @api(version=2)
+    @records_forecast
     def forecast(self, data: Any = None, span: tuple[Any, Any] | None = None, coverage: float = 0.95, dynamic: bool = True,
                  horizon: int | None = None) -> Any:
         """Forecasts after the end of the sample, for the periods of ``span`` (or the next ``horizon`` periods), with
@@ -207,8 +212,10 @@ class FittedExponentialSmoothing(BackendResult):
         has the series."""
         alpha = complement(coverage)
         from .data import Dataset
+        from .arima import dynamic_only
         from .metadata import DatasetMeta
 
+        dynamic_only(dynamic, "Exponential smoothing")
         last = self.data.index[-1]
         if span is not None:
             from .data.sample import as_span

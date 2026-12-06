@@ -22,6 +22,20 @@ measurement-error covariance (``MeasurementMap.error_corr``). Macro-processor di
 ``check`` and ``stoch_simul`` are listed in ``commands`` but not run. Not read: stoch_simul's options
 (``solve(order=2)`` gives the second order, ``solve(order=3)`` the third).
 
+``predetermined_variables k;`` says ``k`` is written at the start of the period (a capital stock used this period):
+as Dynare does, its timing is shifted back one period in every equation, ``k`` read as ``k(-1)`` and ``k(+1)`` as
+``k``, so the model holds the end-of-period variable, decided this period, and its results (impulse responses,
+simulations, the variable matched to ``varobs`` data) are those of the shifted variable, as Dynare's are. Steady-state
+values (``initval``, ``steady_state_model``) are unchanged by the shift.
+
+Deterministic shocks in the shocks block (``var e; periods 1:2 5; values 1 (rho/2);``; ranges, lists, parameters,
+``(expressions)`` and vectors ``[...]`` as long as their range) are kept in ``shock_schedule`` as ``{"e": {1: 1.0, 2:
+1.0, 5: 0.35}}``, periods numbered as Dynare's from 1. ``scenario(start)`` gives them as a ``Scenario`` setting each
+shock's path, and ``perfect_foresight()`` runs Dynare's ``perfect_foresight_setup`` and ``perfect_foresight_solver``
+on them. ``varexo_det`` variables are read as exogenous. What cannot be carried over (``mshocks``, ``endval``,
+``learnt_in``, a clause that cannot be read) is listed in ``import_notes``, clause by clause, and shown with the
+commands.
+
 For estimation: ``estimated_params`` (all three forms: initial values and bounds, priors, or both;
 ``stderr`` for shock sizes, named ``sd_<shock>`` in pymetrix, and for a ``varobs`` variable's measurement error,
 ``sd_<variable>``; ``corr e1, e2`` for correlations of shocks, named ``corr_<e1>_<e2>`` with the two in ``varexo``
@@ -155,6 +169,20 @@ class DynareModel:
     measurement_sd: dict[str, float] = field(default_factory=dict)  # measurement errors: stderr of a varobs variable in shocks
     shock_corr: dict[tuple[str, str], float] = field(default_factory=dict)  # correlations of the shocks (corr in shocks)
     measurement_corr: dict[tuple[str, str], float] = field(default_factory=dict)  # correlations of measurement errors (varobs order)
+    predetermined: tuple[str, ...] = ()  # predetermined_variables: written at the start of the period, shifted on import
+    # deterministic shocks (periods ... values ... in the shocks block): {shock: {period: value}}, periods numbered as
+    # Dynare's, from 1 (the first simulated period); see scenario() and perfect_foresight()
+    shock_schedule: dict[str, dict[int, float]] = field(default_factory=dict)
+    import_notes: tuple[str, ...] = ()  # what the import could not carry over, clause by clause (shown with the commands)
+
+    def __setstate__(self, state: dict[str, Any]) -> None:  # pickled (in a project's cached results) before these were kept
+        state = {"predetermined": (), "shock_schedule": {}, "import_notes": (), **state}
+        for key, value in state.items():
+            object.__setattr__(self, key, value)
+
+    def __post_init__(self) -> None:
+        if self.labels and self.model is not None and hasattr(self.model, "with_labels"):  # long_name, for the solutions' charts
+            object.__setattr__(self, "model", self.model.with_labels(self.labels))
 
     @property
     def guess(self) -> dict[str, float]:
@@ -226,7 +254,7 @@ class DynareModel:
         model = self.model
         structural = {n: v for n, v in self.start.items() if n in model.parameters.names}
         if structural:
-            model = Model(model.equations, params=model.parameters.with_values(structural))
+            model = Model(model.equations, params=model.parameters.with_values(structural), labels=model.labels)
         shock_corr = self._corr(self.start)
         start, presample = self._filter_options()
         kwargs.setdefault("start", start)
@@ -270,7 +298,7 @@ class DynareModel:
         model = self.model
         structural = {n: v for n, v in self.start.items() if n in model.parameters.names and n != weight}
         if structural:
-            model = Model(model.equations, params=model.parameters.with_values(structural))
+            model = Model(model.equations, params=model.parameters.with_values(structural), labels=model.labels)
         kwargs.setdefault("shock_corr", self._corr(self.start) or None)
         lags = int(self.options.get("dsge_varlag", 4)) if lags is None else lags
         estimate_names = names + ([LAMBDA] if hasattr(lambda_, "logpdf") else [])
@@ -342,7 +370,8 @@ class DynareModel:
             raise ModelError("no varobs in the file: name the observed variables")
         point = {**self.start, **dict(values or {})}
         structural = {n: v for n, v in point.items() if n in self.model.parameters.names}
-        model = Model(self.model.equations, params=self.model.parameters.with_values(structural), roles=self.model.roles)
+        model = Model(self.model.equations, params=self.model.parameters.with_values(structural), roles=self.model.roles,
+                      labels=self.model.labels)
         solution = model.linearize(model.steady_state(guess=self.guess or None), shocks=list(self.exogenous)).solve()
         system = solution.system(self._measurement(point), self._shock_sd(point), shock_corr=self._corr(point) or None)
         start, presample = self._filter_options()
@@ -364,6 +393,64 @@ class DynareModel:
         if order != 1:
             raise SpecificationError("order is 1, 2 or 3")
         return self.linearize().solve()
+
+    def scenario(self, start: str = "0001Q1") -> Any:
+        """The shocks block's deterministic shocks (``periods`` and ``values``, in ``shock_schedule``) as a ``Scenario``
+        that sets each shock's path, Dynare's period 1 being ``start``: for ``Model.solve`` with
+        ``solver=PerfectForesight()`` (as ``perfect_foresight_solver``) or ``FirstOrder()``. Periods the schedule does
+        not give keep the data's values. ``perfect_foresight()`` solves it on the file's initial values."""
+        import pandas as pd
+
+        from .scenario import Scenario
+
+        first = pd.Period(start)
+        paths = {shock: pd.Series({first + (t - 1): v for t, v in sorted(by_period.items())}, dtype=float)
+                 for shock, by_period in self.shock_schedule.items()}
+        return Scenario(set=paths, name="shocks block")
+
+    def simulation_periods(self) -> int:
+        """The periods of a deterministic simulation: ``perfect_foresight_setup(periods=...)`` (or ``simul``'s), else
+        the last period of the shock schedule."""
+        for command in self.commands:
+            m = re.match(r"^(?:perfect_foresight_setup|simul)\s*\((.*)\)\s*$", command)
+            if m and "periods" in _options(m.group(1)):
+                return int(_options(m.group(1))["periods"])
+        last = max((t for by_period in self.shock_schedule.values() for t in by_period), default=0)
+        if not last:
+            raise ModelError("no simulation periods: the file has no perfect_foresight_setup(periods=...) and no deterministic shocks")
+        return last
+
+    @api()
+    def perfect_foresight(self, periods: int | None = None, start: str = "0001Q1") -> Any:
+        """The deterministic simulation of the shocks block's schedule, as Dynare's ``perfect_foresight_setup`` and
+        ``perfect_foresight_solver``: the nonlinear model solved by stacked-time Newton, every shock known from period 1,
+        starting from and returning to the file's initial values (``initval``; the steady state if the file runs
+        ``steady``; zero where none is given). ``periods`` defaults to ``simulation_periods()``; period 1 is ``start``.
+        From period ``periods + 1`` on, the variables are at their terminal values (the initial ones), as in Dynare.
+        Returns a ``Solution``."""
+        import numpy as np
+        import pandas as pd
+
+        from ..data import Dataset
+        from .solvers import PerfectForesight
+
+        n = int(periods) if periods is not None else self.simulation_periods()
+        if n < 1:
+            raise SpecificationError("periods: 1 or more")
+        first = pd.Period(start)
+        shifts = [int(x) for e in self.equations for x in re.findall(r"\[([+-]\d+)\]", e)]
+        before, after = max([1, *(-x for x in shifts)]), max([1, *shifts])  # lags before the span, leads beyond: initial values
+        index = pd.period_range(first - before, periods=before + n + after, freq=first.freq)
+        values = dict(self.initval)
+        if any(re.match(r"^steady\b", c) for c in self.commands):  # Dynare's steady after initval: start at the steady state
+            exogenous = {x: v for x, v in self.initval.items() if x in self.exogenous}
+            values.update(self.model.steady_state(exogenous=exogenous or None, guess=self.guess or None).values)
+        frame = pd.DataFrame({v: np.full(len(index), float(values.get(v, 0.0))) for v in (*self.endogenous, *self.exogenous)},
+                             index=index)
+        frame.index.name = "time"
+        return self.model.solve(Dataset.from_frame(frame), (first, first + (n - 1)), scenario=self.scenario(start),  # Periods: their text
+                                # ("1Q1" for year 1) is not read back by older pandas
+                                solver=PerfectForesight(terminal="data"))
 
     def __repr__(self) -> str:
         return (f"<DynareModel {self.source or 'from text'}: {len(self.endogenous)} variables, "
@@ -399,16 +486,21 @@ def read_mod(source: str | Path) -> DynareModel:
     varobs: list[str] = []
     options: dict[str, Any] = {}
     decorated: dict[str, tuple[str, str]] = {}  # symbols and long names from the declarations
+    predetermined: list[str] = []  # predetermined_variables: their timing is shifted (see _convert)
+    schedule: dict[str, dict[int, float]] = {}  # deterministic shocks: periods and values in the shocks block
+    notes: list[str] = []  # clauses read but not carried over, said at import
     statements = iter(_statements(text))
     for st in statements:
         head = st.split(None, 1)[0] if st.split() else ""
         rest = st[len(head):].strip()
-        if head in ("var", "varexo", "parameters"):
+        if head in ("var", "varexo", "varexo_det", "parameters"):
             decorated.update(_decorations(rest))
         if head == "var":
             endo += _names(rest)
-        elif head == "varexo":
+        elif head in ("varexo", "varexo_det"):  # deterministic exogenous variables too: their paths come from the schedule
             exo += _names(rest)
+        elif head == "predetermined_variables":
+            predetermined += _names(rest)
         elif head == "parameters":
             param_names += _names(rest)
         elif re.match(r"^model\b", st):
@@ -422,6 +514,9 @@ def read_mod(source: str | Path) -> DynareModel:
                     break
                 if head != "endval" and inner.partition("=")[0].strip():
                     steady_lines.append(inner)
+                elif head == "endval" and inner.strip():
+                    notes.append(f"endval: '{inner}' not read (terminal values of a deterministic simulation); "
+                                 "perfect_foresight() returns to the initial values")
         elif head == "estimated_params":
             for inner in statements:
                 if inner == "end":
@@ -430,11 +525,45 @@ def read_mod(source: str | Path) -> DynareModel:
                     estimated_lines.append(inner)
         elif head == "varobs":
             varobs += _names(rest)
-        elif head == "shocks":
-            current = None
+        elif re.match(r"^mshocks\s*(\(|$)", st):
             for inner in statements:
                 if inner == "end":
                     break
+                if inner:
+                    notes.append(f"mshocks: '{inner}' not read (multiplicative deterministic shocks are not supported)")
+        elif re.match(r"^shocks\s*(\(|$)", st):
+            current = None
+            block_options = _options(re.sub(r"^shocks\s*\(|\)\s*$", "", st)) if "(" in st else {}
+            unsupported = [k for k in block_options if k != "overwrite"]
+            if unsupported:
+                notes.append(f"{st}: {', '.join(unsupported)} not read; its deterministic shocks are read as known "
+                             "from period 1")
+            clause: str | None = None  # the periods clause waiting for its values
+            for inner in statements:
+                if inner == "end":
+                    break
+                if re.match(r"^periods\b", inner):
+                    if clause is not None and current:
+                        notes.append(f"shocks: '{clause}' for {current} has no values clause, so it is not read")
+                    clause = inner
+                    if not current:
+                        notes.append(f"shocks: '{inner}' names no shock (var ...;) before it, so it is not read")
+                    continue
+                if re.match(r"^values\b", inner):
+                    if clause is None or not current:
+                        notes.append(f"shocks: '{inner}'{f' for {current}' if current else ''} has no periods clause before it, "
+                                     "so it is not read")
+                    elif current in endo:
+                        notes.append(f"shocks: '{clause}; {inner}' is on {current}, an endogenous variable: not read "
+                                     "(deterministic shocks are on exogenous variables)")
+                    else:
+                        found = _shock_clause(clause, inner, params)
+                        if isinstance(found, str):
+                            notes.append(f"shocks: '{clause}; {inner}' for {current} not read: {found}")
+                        else:
+                            schedule.setdefault(current, {}).update(found)
+                    clause = None
+                    continue
                 pair = re.match(r"^(corr|var)\s+(\w+)\s*,\s*(\w+)\s*=\s*(.+)$", inner)
                 if pair:  # corr e1, e2 = correlation; var e1, e2 = covariance
                     kind, a, b = pair.group(1), pair.group(2), pair.group(3)
@@ -443,12 +572,17 @@ def read_mod(source: str | Path) -> DynareModel:
                     continue
                 m = re.match(r"^var\s+(\w+)\s*(?:=\s*(.+))?$", inner)
                 if m:
+                    if clause is not None and current:
+                        notes.append(f"shocks: '{clause}' for {current} has no values clause, so it is not read")
+                    clause = None
                     current = m.group(1)
                     sizes = measurement_sd if current in endo else shock_sd  # an endogenous variable's: measurement error
                     if m.group(2):
                         sizes[current] = math.sqrt(_evaluate(m.group(2), params, f"variance of {current}"))
                 elif inner.startswith("stderr") and current:
                     sizes[current] = _evaluate(inner[len("stderr"):], params, f"stderr of {current}")
+            if clause is not None and current:
+                notes.append(f"shocks: '{clause}' for {current} has no values clause, so it is not read")
         elif "=" in st and st.split("=")[0].strip() in param_names:
             name, _, expr = st.partition("=")
             params[name.strip()] = _evaluate(expr, params, name.strip())
@@ -469,7 +603,15 @@ def read_mod(source: str | Path) -> DynareModel:
     if not raw_equations:
         raise ModelError("no model block")
     loglinear = "loglinear" in options or any(re.match(r"^stoch_simul\s*\(.*\bloglinear\b", c) for c in commands)
-    equations = _convert(raw_equations, endo, exo, param_names)
+    not_endogenous = [v for v in predetermined if v not in endo]
+    if not_endogenous:
+        raise ModelError(f"predetermined_variables {', '.join(not_endogenous)}: not declared with var. predetermined_variables "
+                         "names endogenous variables written at the start of the period (x is x(-1), x(+1) is x)")
+    unknown_shocks = sorted(set(schedule) - set(exo))
+    for shock in unknown_shocks:
+        notes.append(f"shocks: the deterministic shock {shock} is not declared with varexo or varexo_det, so it is not read")
+        del schedule[shock]
+    equations = _convert(raw_equations, endo, exo, param_names, predetermined)
     used = sorted({p for _, _, used_params in equations for p in used_params} & set(missing))
     if used:
         raise ModelError(f"no values for the parameters {used}")
@@ -511,7 +653,65 @@ def read_mod(source: str | Path) -> DynareModel:
     labels = {n: long_name for n, (_, long_name) in decorated.items() if long_name and (n in endo or n in exo)}
     return DynareModel(tuple(endo), tuple(exo), params, tuple(texts), initval, shock_sd, tuple(commands),
                        str(path) if path is not None else "", model, priors, tuple(estimated), start, bounds, tuple(varobs),
-                       options, loglinear, labels, measurement_sd, shock_corr, measurement_corr)
+                       options, loglinear, labels, measurement_sd, shock_corr, measurement_corr, tuple(dict.fromkeys(predetermined)),
+                       schedule, tuple(dict.fromkeys(notes)))
+
+
+def _shock_clause(periods: str, values: str, params: dict[str, float]) -> dict[int, float] | str:
+    """A deterministic shock's ``periods`` and ``values`` clauses as {period: value}, or why they cannot be read.
+    Periods are numbers and ranges (``1 2 4:6``, commas allowed); values are numbers, parameters, ``(expressions)``
+    or vectors ``[...]`` as long as their range: one value for each group of periods, or one for them all."""
+    groups: list[tuple[int, int]] = []
+    for token in re.split(r"[\s,]+", re.sub(r"\s*:\s*", ":", periods[len("periods"):].strip())):
+        if not token:
+            continue
+        m = re.fullmatch(r"(\d+)(?::(\d+))?", token)
+        if not m:
+            return f"the period {token!r} is not a number or a range first:last"
+        a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+        if a < 1 or b < a:
+            return f"the periods {token!r} are not a range of periods from 1 on"
+        groups.append((a, b))
+    if not groups:
+        return "no periods"
+    items, depth, current = [], 0, ""
+    for ch in values[len("values"):].strip():
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        if depth == 0 and (ch.isspace() or ch == ","):
+            if current:
+                items.append(current)
+            current = ""
+            continue
+        current += ch
+    if current:
+        items.append(current)
+    if not items:
+        return "no values"
+    parsed: list[float | list[float]] = []
+    for item in items:
+        try:
+            if item.startswith("["):
+                parsed.append([_evaluate(v, params, "a value") for v in re.split(r"[\s,;]+", item.strip("[]").strip()) if v])
+            else:
+                parsed.append(_evaluate(item, params, "a value"))
+        except ModelError as exc:
+            return str(exc)
+    if len(parsed) == 1 and not isinstance(parsed[0], list):
+        parsed = parsed * len(groups)
+    if len(parsed) != len(groups):
+        return f"{len(parsed)} values for {len(groups)} groups of periods"
+    out: dict[int, float] = {}
+    for (a, b), value in zip(groups, parsed):
+        if isinstance(value, list):
+            if len(value) != b - a + 1:
+                return f"a vector of {len(value)} values for the {b - a + 1} periods {a}:{b}"
+            out.update({t: v for t, v in zip(range(a, b + 1), value)})
+        else:
+            out.update({t: value for t in range(a, b + 1)})
+    return out
 
 
 def _split_top(text: str) -> list[str]:
@@ -794,16 +994,25 @@ def _statements(text: str) -> list[str]:
     return [" ".join(s.split()) for s in text.split(";")]
 
 
-def _convert(raw: list[str], endo: list[str], exo: list[str], param_names: list[str]) -> list[tuple[str, str, list[str]]]:
-    """Dynare equations to pymetrix syntax: timing, model-local variables, tags; as (lhs, rhs, parameters used)."""
+def _convert(raw: list[str], endo: list[str], exo: list[str], param_names: list[str],
+             predetermined: Sequence[str] = ()) -> list[tuple[str, str, list[str]]]:
+    """Dynare equations to pymetrix syntax: timing, model-local variables, tags; as (lhs, rhs, parameters used).
+
+    A predetermined variable (``predetermined_variables``) is written at the start of the period: as Dynare does, its
+    timing is shifted back one period in every equation (and model-local variable), ``k`` becoming ``k(-1)`` and
+    ``k(+1)`` becoming ``k``, so the model holds the end-of-period variable, as Dynare's results do."""
     variables = sorted(endo + exo, key=len, reverse=True)
     timing = re.compile(r"\b(" + "|".join(map(re.escape, variables)) + r")\(\s*([+-]?\d+)\s*\)") if variables else None
+    shift = (re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, sorted(set(predetermined), key=len, reverse=True)))
+                        + r")\b(?:\s*\(\s*([+-]?\d+)\s*\))?") if predetermined else None)
     local: dict[str, str] = {}
     out = []
     for eq in raw:
         eq = re.sub(r"^\[[^\]]*\]\s*", "", eq.strip())  # [name='...'] tags
         if not eq:
             continue
+        if shift is not None:
+            eq = _shifted(eq, shift)
         if timing is not None:
             eq = timing.sub(lambda m: f"{m.group(1)}[{int(m.group(2)):+d}]" if int(m.group(2)) else m.group(1), eq)
         for name, expr in local.items():
@@ -818,6 +1027,14 @@ def _convert(raw: list[str], endo: list[str], exo: list[str], param_names: list[
         used = [p for p in param_names if re.search(rf"\b{re.escape(p)}\b", eq)]
         out.append((lhs.strip(), rhs.strip(), used))
     return out
+
+
+def _shifted(eq: str, shift: re.Pattern[str]) -> str:
+    """An equation with its predetermined variables' timing shifted back one period (``k`` -> ``k(-1)``, ``k(+1)`` ->
+    ``k(0)``); inside ``STEADY_STATE(...)``, where timing has no meaning, they are left as they are."""
+    parts = re.split(r"(STEADY_STATE\s*\([^()]*\))", eq)
+    return "".join(part if part.startswith("STEADY_STATE") else
+                   shift.sub(lambda m: f"{m.group(1)}({int(m.group(2) or 0) - 1})", part) for part in parts)
 
 
 def _current(expr: str, names: list[str]) -> set[str]:

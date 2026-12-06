@@ -1,0 +1,106 @@
+"""Edit → Preferences… (the application menu's Preferences on macOS): app-wide choices kept for the next start.
+
+Charts: how new charts draw missing periods in lines and bands (``gaps``: "break", the built-in default, or
+"connect"). The choice is kept in the app's settings (``QSettings("pymetrix", "desktop")``, key ``charts/gaps``) and
+applied to each new session as a recorded step, ``set_figure_defaults(gaps=...)`` (the ``FigureDefaults`` command),
+so the session's script (``set_figure_defaults('connect')``) and a project saved from it draw the same charts on a machine without the preference. A
+project opened later sets its own defaults from its steps. The built-in default is not recorded: a session that
+keeps it has no extra step.
+"""
+
+from __future__ import annotations
+
+import contextlib
+from typing import Any
+
+__all__ = ["GAPS_KEY", "apply_at_start", "preferences_dialog", "save_gaps", "saved_gaps"]
+
+GAPS_KEY = "charts/gaps"  # in QSettings("pymetrix", "desktop")
+GAPS_CHOICES = (("break", "Break the line (a gap where periods are missing)"),
+                ("connect", "Connect with a straight line across them"))
+
+
+def _settings() -> Any:
+    from PySide6.QtCore import QSettings
+
+    return QSettings(QSettings.defaultFormat(), QSettings.Scope.UserScope, "pymetrix", "desktop")
+
+
+def saved_gaps() -> str:
+    """The kept choice ("break" when none is, or the settings cannot be read)."""
+    from ..figures import BUILT_IN_DEFAULTS, GAPS
+
+    try:
+        value = _settings().value(GAPS_KEY, BUILT_IN_DEFAULTS["gaps"])
+    except Exception:  # noqa: BLE001 - a preference that cannot be read is the built-in default, never a failure
+        return BUILT_IN_DEFAULTS["gaps"]
+    return value if value in GAPS else BUILT_IN_DEFAULTS["gaps"]
+
+
+def save_gaps(gaps: str) -> None:
+    """Keep ``gaps`` for the next start (a setting that cannot be written is let go)."""
+    from ..errors import SpecificationError
+    from ..figures import GAPS
+
+    if gaps not in GAPS:
+        raise SpecificationError(f"gaps is one of {', '.join(GAPS)}, not {gaps!r}")
+    with contextlib.suppress(Exception):
+        settings = _settings()
+        settings.setValue(GAPS_KEY, gaps)
+        settings.sync()
+
+
+def apply_at_start(session: Any) -> bool:
+    """Set the kept chart defaults in a new ``session`` as a recorded step, where they differ from the built-in ones
+    (and from the session's own, set already); returns whether a step was recorded."""
+    from ..commands import FigureDefaults
+    from ..figures import BUILT_IN_DEFAULTS, figure_defaults
+
+    gaps = saved_gaps()
+    if gaps == BUILT_IN_DEFAULTS["gaps"] and figure_defaults()["gaps"] == gaps:
+        return False
+    session.run(FigureDefaults(gaps=gaps))
+    return True
+
+
+def preferences_dialog(parent: Any, run_step: Any) -> Any:
+    """The Preferences dialog: a Charts group with how new charts draw missing periods. OK keeps the choice for the next
+    start and, if it changes the session's default, records ``set_figure_defaults`` with ``run_step`` (the app's way
+    of running a command as a step)."""
+    from PySide6 import QtWidgets
+
+    from ..commands import FigureDefaults
+    from ..figures import figure_defaults
+
+    dialog = QtWidgets.QDialog(parent)
+    dialog.setWindowTitle("Preferences")
+    layout = QtWidgets.QVBoxLayout(dialog)
+    charts = QtWidgets.QGroupBox("Charts", dialog)
+    form = QtWidgets.QFormLayout(charts)
+    gaps = QtWidgets.QComboBox(charts)
+    for value, text in GAPS_CHOICES:
+        gaps.addItem(text, value)
+    now = figure_defaults()["gaps"]
+    gaps.setCurrentIndex(max(0, gaps.findData(now)))
+    gaps.setToolTip("how new charts draw lines and bands where periods are missing (a blank, or a date left out); the dates "
+                    "keep every period either way, and a chart's own setting (Titles, shading and marks) overrides this")
+    form.addRow("Missing periods:", gaps)
+    layout.addWidget(charts)
+    note = QtWidgets.QLabel("Kept for the next start; recorded in the session's script as set_figure_defaults(...).", dialog)
+    note.setWordWrap(True)
+    layout.addWidget(note)
+    buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok | QtWidgets.QDialogButtonBox.StandardButton.Cancel,
+                                         dialog)
+    layout.addWidget(buttons)
+    dialog.gaps = gaps
+
+    def accept() -> None:
+        chosen = gaps.currentData()
+        save_gaps(chosen)
+        if chosen != figure_defaults()["gaps"] and not run_step(FigureDefaults(gaps=chosen)):
+            return
+        dialog.accept()
+
+    buttons.accepted.connect(accept)
+    buttons.rejected.connect(dialog.reject)
+    return dialog

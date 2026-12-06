@@ -268,7 +268,7 @@ class FittedEquation:
 | Dynamic panels | `ArellanoBond(instruments=GMMLags(2, 4))`, `SystemGMM(...)` |
 | Quantile, selection | `Quantile(q=0.5)`, `Heckman(selection=Equation(...))` |
 | Bayesian | `Bayes(draws=5000, sampler="nuts")`, priors on the equation |
-| Survey weights | `fit(..., weights="w")` with any method |
+| Weights | `fit(..., weights="w")`: relative inverse variances for least squares, IV and the linearmodels estimators; for `ML` families, `ML(weight_kind="sampling" \| "frequency")` (see design/definitions.md) |
 
 Each method is a frozen dataclass implementing `Method.estimate(eq, data, sample) -> FittedEquation`. Where statsmodels, linearmodels or arch already implement an estimator well, the method wraps it.
 
@@ -581,7 +581,7 @@ The desktop app mixes dialogs and code in one session, and records both.
 
 **Recording.** Everything typed is recorded as a `RunCode` step, so the script and projects replay sessions that mix dialogs and code. Cells in IPython-only syntax are recorded but appear in the script as comments. User functions stay in the namespace but are not workspace objects. Monaco (VS Code's editor) remains an option if teaching shows the Qt editor falls short.
 
-**Out-of-date results.** Each step records the versions of the objects it read and wrote. A result is out of date when something it was computed from has changed since, or depends on another out-of-date result. Datasets are compared series by series: dialog steps record which series they use (from their formula and series fields), so only changes to those count; adding a series never does. Typed code is checked against every series of the dataset it read. Out-of-date results are flagged with the reason and recomputed only on request (decided: flag, never recompute silently). `Session.stale()` and `Session.recompute()` expose the same logic to code.
+**Out-of-date results.** Each step records the versions of the objects it read and wrote. A result is out of date when something it was computed from has changed since, or depends on another out-of-date result. Datasets are compared series by series: dialog steps record which series they use (from their formula, series fields and row condition), so only changes to those count; adding a series does only for steps that use the dataset whole (Check data, `as_of`, `to_freq`...). A series' fingerprint binds each value to its row key in row order and covers the metadata that can change results (release lag, measure...) but not its label or description; the active sample's covers the rows it selects. A dialog step reads the objects its fields name and those its call refers to. Typed code is checked against every series of the dataset it read. Out-of-date results are flagged with the reason and recomputed only on request (decided: flag, never recompute silently). `Session.stale()` and `Session.recompute()` expose the same logic to code.
 
 ### Derived series (built 11 October 2026)
 
@@ -925,7 +925,7 @@ NumPy, pandas and SciPy are in the session namespace as `np`, `pd` and `sp`; scr
 - **`pymetrix.report.Report(title, author, date, provenance=True)`:** an ordered list of blocks. `heading(text, level)`; `text()` (blank lines separate paragraphs); `add(obj, caption, sections)`. A Table, Figure or DataFrame goes in as it is. Any result goes through the same view sections as its window: by default its summary and graph, `sections=[...]` by tab title, or `"all"`.
 - **Excel (openpyxl):** a Contents sheet with title, author and date, the headings and text, and internal hyperlinks to one sheet per table or figure. Numbers are stored as numbers with formats; figures are PNG images. **Word (python-docx, new `report` extra; also in `dev`):** title, headings, numbered table and figure captions, tables with notes, pictures 6 inches wide, document properties. **HTML:** self-contained, with figures embedded.
 - **Provenance appendix:** for every result added, the method, sample, observations, data vintages (release dates) and pymetrix version. Provenance is made visible in deliverables.
-- **UI:** File → Export report… (objects in order, path, title, author; all sections and the appendix under Advanced). Help topic `reports`.
+- **UI:** File → Export → Report… (objects in order, path, title, author; all sections and the appendix under Advanced). Help topic `reports`.
 - **Testing note:** python-docx is not installed globally. The Word tests ran in a repo-local `.venv` (git-ignored, with system site packages plus python-docx), and CI installs it through `dev`.
 - **Not yet:** PowerPoint (python-pptx), report templates or house styles, and editable Excel charts (native chart objects rather than images).
 

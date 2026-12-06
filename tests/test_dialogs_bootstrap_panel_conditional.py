@@ -173,8 +173,8 @@ def test_a_conditional_forecast_step_saved_before_replays_unchanged(macro, var):
 def test_conditional_forecast_bootstrap_validation(macro, var):
     session = _var_session(macro, var)
     base = ("var", "2025Q1", "2025Q4", "y=600")
-    assert ConditionalForecast(*base, bias_correct=True).validate(session) == [
-        "choose a Bootstrap kind, or leave the Bootstrap group at its defaults"]
+    inactive = ConditionalForecast(*base, bias_correct=True)  # the group's settings apply only with a kind: ignored
+    assert inactive.validate(session) == [] and inactive.to_call(session).arguments["bootstrap"] is None
     assert ConditionalForecast(*base, bootstrap_kind="pairs", bias_correct=True).validate(session) == [
         "bias correction needs the recursive design (and not pairs)"]
     assert ConditionalForecast(*base, bootstrap_kind="residual", bias_correct=True, bootstrap_design="fixed").validate(session) == [

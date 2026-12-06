@@ -240,7 +240,8 @@
   "backtests": "<required>",
   "method": "equal",
   "min_history": 4,
-  "name": "combination"
+  "name": "combination",
+  "outturn": ""
  },
  "command pymetrix:combine_nowcasts (schema 1)": {
   "high": "data",
@@ -257,6 +258,7 @@
   "linex_a": 1.0,
   "loss": "squared",
   "name": "comparison",
+  "outturn": "",
   "second": "<required>",
   "tau": 0.5,
   "test": "diebold-mariano",
@@ -299,10 +301,11 @@
  "command pymetrix:conditional_forecast (schema 1)": {
   "bias_correct": false,
   "block_length": 0,
+  "block_type": "moving",
   "bootstrap_design": "recursive",
   "bootstrap_draws": 500,
   "bootstrap_kind": "none",
-  "conditions": "<required>",
+  "conditions": "",
   "coverage": 0.95,
   "data": "data",
   "draws": null,
@@ -375,6 +378,7 @@
   "y": ""
  },
  "command pymetrix:data_as_of (schema 1)": {
+  "calendar": "",
   "data": "data",
   "name": "known",
   "release_lags": "",
@@ -449,6 +453,7 @@
   "aggregation_file": "",
   "conversion": "sum",
   "differences": "first",
+  "end": "",
   "formula": "<required>",
   "high": "data",
   "level_penalty": null,
@@ -457,7 +462,8 @@
   "name": "disaggregation",
   "rho": null,
   "rho_bounds": "0, 0.999",
-  "soft": null
+  "soft": null,
+  "start": ""
  },
  "command pymetrix:double_machine_learning (schema 1)": {
   "cluster": "",
@@ -596,6 +602,7 @@
  "command pymetrix:export_report (schema 1)": {
   "all_sections": false,
   "author": "",
+  "cautions": "",
   "date": "",
   "end": "",
   "figure_width": 6.0,
@@ -610,6 +617,9 @@
   "title": "Report",
   "use_outline": false
  },
+ "command pymetrix:figure_defaults (schema 1)": {
+  "gaps": "break"
+ },
  "command pymetrix:figure_options (schema 1)": {
   "bar_labels": false,
   "columns": null,
@@ -617,6 +627,7 @@
   "end": "",
   "events": "",
   "footnote": "",
+  "gaps": "break",
   "highest": "",
   "house": true,
   "line_labels": false,
@@ -686,13 +697,15 @@
   "start": ""
  },
  "command pymetrix:fit_bridge (schema 1)": {
+  "end": "",
   "fill_lags": 2,
   "formula": "<required>",
   "high": "data",
   "how": "mean",
   "low": "<required>",
   "mask": "",
-  "name": "bridge"
+  "name": "bridge",
+  "start": ""
  },
  "command pymetrix:fit_bvarsv (schema 1)": {
   "burn": 1000,
@@ -813,12 +826,16 @@
   "factors": 1,
   "full_sample": false,
   "high": "data",
+  "idiosyncratic": "ar1",
   "low": "",
   "mask": "",
+  "max_iter": 500,
   "monthly": "<required>",
   "name": "dfm",
+  "outlier_method": "iqr",
   "outliers": 0.0,
-  "quarterly": ""
+  "quarterly": "",
+  "series_mask": ""
  },
  "command pymetrix:fit_each (schema 1)": {
   "cov": "classic",
@@ -833,7 +850,7 @@
   "series": "",
   "start": ""
  },
- "command pymetrix:fit_equation (schema 1)": {
+ "command pymetrix:fit_equation (schema 2)": {
   "ar": "",
   "censor_left": "0",
   "censor_right": "",
@@ -846,7 +863,7 @@
   "family": "gaussian",
   "formula": "<required>",
   "hac_correction": true,
-  "hac_lags": 0,
+  "hac_lags": null,
   "inflate": "",
   "instruments": "",
   "ma": "",
@@ -858,6 +875,7 @@
   "start": "",
   "variance": "constant",
   "variance_settings": "",
+  "weight_kind": "sampling",
   "weights": "",
   "where": ""
  },
@@ -1011,6 +1029,7 @@
  },
  "command pymetrix:fit_midas (schema 1)": {
   "ar": 0,
+  "end": "",
   "formula": "<required>",
   "high": "data",
   "high_lag": 0,
@@ -1018,6 +1037,7 @@
   "low": "<required>",
   "mask": "",
   "name": "midas",
+  "start": "",
   "weights": "exp_almon"
  },
  "command pymetrix:fit_mixed_frequency_bvar (schema 1)": {
@@ -1130,12 +1150,12 @@
   "start": "",
   "variables": "<required>"
  },
- "command pymetrix:fit_rolling (schema 1)": {
+ "command pymetrix:fit_rolling (schema 2)": {
   "cov": "classic",
   "data": "data",
   "end": "",
   "formula": "<required>",
-  "hac_lags": 0,
+  "hac_lags": null,
   "min_obs": 0,
   "name": "rolling",
   "params": "",
@@ -1327,6 +1347,7 @@
   "block_exogenous": "",
   "cross_tightness": 0.5,
   "data": "data",
+  "decay": 2.0,
   "draws": 5000,
   "end": "",
   "exog": "",
@@ -1413,14 +1434,14 @@
   "data": "<required>",
   "series": "<required>"
  },
- "command pymetrix:general_to_specific (schema 1)": {
+ "command pymetrix:general_to_specific (schema 2)": {
   "data": "data",
   "diag_pval": 0.025,
   "diagnostics": "autocorrelation, arch",
   "fit": "<required>",
   "ic": "bic",
   "keep": "const",
-  "max_paths": 0,
+  "max_paths": null,
   "name": "selection",
   "t_pval": 0.05
  },
@@ -1530,6 +1551,21 @@
   "path": "<required>",
   "trend_base": ""
  },
+ "command pymetrix:import_vintages (schema 1)": {
+  "dataset": "",
+  "freq": "",
+  "layout": "auto",
+  "name": "vintages",
+  "path": "<required>",
+  "period": "",
+  "released": "",
+  "series": "",
+  "sheet": "",
+  "value": "",
+  "vintage_day": 15,
+  "vintage_month": 2,
+  "when": ""
+ },
  "command pymetrix:impulse_response (schema 1)": {
   "band_type": "percentile",
   "bias_correct": false,
@@ -1628,6 +1664,7 @@
  },
  "command pymetrix:load_data (schema 1)": {
   "columns": "",
+  "date_order": "",
   "embed": true,
   "end": "",
   "entity": "",
@@ -1687,6 +1724,7 @@
   "as_name": "",
   "data": "data",
   "forecast": "<required>",
+  "made": "",
   "name": "forecast_round",
   "notes": "",
   "round_name": "<required>",
@@ -1767,9 +1805,13 @@
   "var": ""
  },
  "command pymetrix:model_impulse_responses (schema 1)": {
+  "also": "",
+  "correlations": "",
+  "estimates": "",
   "name": "irf",
   "periods": 20,
   "shock": "<required>",
+  "shock_sds": "",
   "size": 1.0,
   "solution": "<required>"
  },
@@ -1932,14 +1974,11 @@
   "total": "",
   "transform": "none"
  },
- "command pymetrix:policy_rule_benchmarks (schema 1)": {
+ "command pymetrix:policy_rule_benchmarks (schema 2)": {
   "adjusted_taylor": true,
   "as_of": "first",
   "balanced_approach": true,
-  "custom_gap": 0.5,
-  "custom_inflation": 0.5,
-  "custom_name": "",
-  "custom_smoothing": 0.0,
+  "custom_rules": "",
   "data": "data",
   "days": 30,
   "elb": 0.125,
@@ -1994,6 +2033,7 @@
   "vcov": "robust"
  },
  "command pymetrix:ragged_edge (schema 1)": {
+  "calendar": "",
   "data": "data",
   "name": "edge",
   "release_lags": "",
@@ -2031,6 +2071,7 @@
   "running": "<required>"
  },
  "command pymetrix:release_calendar_from_table (schema 1)": {
+  "linked": false,
   "name": "calendar",
   "path": "<required>",
   "releases": ""
@@ -2521,7 +2562,7 @@
   "constant": true,
   "cov": "white",
   "endog": "()",
-  "hac_lags": 0,
+  "hac_lags": null,
   "instruments": "()",
   "max_iter": 100,
   "start": null,
@@ -2550,7 +2591,8 @@
   "max_iter": 100,
   "optimizer": "newton",
   "start": null,
-  "tol": 1e-10
+  "tol": 1e-10,
+  "weight_kind": "sampling"
  },
  "methods multiplicativeheteroskedasticity": {
   "max_iter": 500,

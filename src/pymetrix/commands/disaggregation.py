@@ -27,6 +27,11 @@ class Disaggregate(Command):
     as calendar- and fiscal-year totals together), exactly unless soft constraints let it miss them, and extends to
     the end of the indicators. Chow-Lin's and Litterman's rho is estimated between 0 and 0.999 unless its range is
     widened; an estimate at an end of the range is noted in the summary.
+
+    The estimation sample is each dataset's active sample, the same as trimming the data to it, as for other
+    estimators: the low-frequency values and the indicators outside it are not used. Estimation start and Estimation
+    end (low-frequency periods) replace both. The result's provenance records the periods used, and Add to the
+    high-frequency data writes only those periods.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("temporal-disaggregation",)
@@ -38,6 +43,10 @@ class Disaggregate(Command):
                       Widget("choice", help="Chow-Lin (AR(1) residual), Fernandez (random walk), Litterman (random walk with AR(1) steps), or Denton")] = "chow-lin"
     conversion: Annotated[Literal["sum", "average", "first", "last"], Widget("choice", help="sum for flows, average for rates, first or last for stocks")] = "sum"
     add_to_high: Annotated[bool, Widget("checkbox", help="add the series to the high-frequency data")] = True
+    start: Annotated[str, Widget("period", group="Sample",
+                                 help="first low-frequency period of the estimation sample (empty = from the data's active samples)")] = ""
+    end: Annotated[str, Widget("period", group="Sample",
+                               help="last low-frequency period of the estimation sample (empty = to the end of the data's active samples)")] = ""
     name: str = "disaggregation"
     rho: Annotated[float | None, Widget("number", min=-0.999, max=0.999, step=0.01, advanced=True, show_if=("method", _RHO_METHODS),
                                         help="Chow-Lin and Litterman: fix rho; empty = estimated")] = None
@@ -83,11 +92,18 @@ class Disaggregate(Command):
             raise SpecificationError("an aggregation matrix replaces the conversion: leave conversion at sum and put the weights in the matrix")
         return TemporalDisaggregation(self.formula, self.method, self.conversion, **extra)
 
+    def _span(self) -> tuple[str | None, str | None] | None:
+        """The explicit estimation span (Estimation start and end), or None: the data's active samples."""
+        from .nowcast import _span
+
+        return _span(self.start, self.end)
+
     def _aggregation(self) -> str:
-        """The aggregation argument as code: a workspace name, a file path, or nothing."""
+        """The aggregation argument as code (a workspace name, a file path, or nothing), and the span when given."""
+        span = f", span={self._span()!r}" if self._span() else ""  # written only when set: older steps replay unchanged
         if self.aggregation:
-            return f", aggregation={self.aggregation}"
-        return f", aggregation={self.aggregation_file!r}" if self.aggregation_file else ""
+            return f", aggregation={self.aggregation}{span}"
+        return (f", aggregation={self.aggregation_file!r}" if self.aggregation_file else "") + span
 
     def validate(self, session: Session) -> list[str]:
         try:
@@ -102,11 +118,17 @@ class Disaggregate(Command):
 
     def run(self, session: Session) -> Any:
         aggregation = session[self.aggregation] if self.aggregation else (self.aggregation_file or None)
-        fit = self._spec().fit(session[self.low], session[self.high], aggregation=aggregation)
-        session.objects[self.name] = fit
-        if self.add_to_high:
+        span = self._span()
+        fit = self._spec().fit(session[self.low], session[self.high], aggregation=aggregation, **({"span": span} if span else {}))
+        updated = None
+        if self.add_to_high:  # the fitted periods only: periods outside them keep the values the data has
             target = fit.series.name
-            session.objects[self.high] = session[self.high].with_series(**{target: fit.series})
+            span = (fit.series.index[0], fit.series.index[-1])
+            updated = session[self.high].with_series(within=span, **{target: fit.series})
+        # published only once everything is made: if the data cannot take the series, nothing is replaced
+        session.objects[self.name] = fit
+        if updated is not None:
+            session.objects[self.high] = updated
         return fit
 
     def to_code(self) -> str:
@@ -115,7 +137,8 @@ class Disaggregate(Command):
         lines = [f"{self.name} = {_code(self._spec())}.fit({self.low}, {self.high}{self._aggregation()})"]
         if self.add_to_high:
             target = self.formula.split("~")[0].strip()
-            lines.append(f"{self.high} = {self.high}.with_series({target}={self.name}.series)")
+            span = f"({self.name}.series.index[0], {self.name}.series.index[-1])"
+            lines.append(f"{self.high} = {self.high}.with_series(within={span}, {target}={self.name}.series)")
         return "\n".join(lines)
 
 
@@ -204,11 +227,15 @@ class Reconcile(Command):
 
         low = session[self.low] if self.low else None
         result = reconcile(session[self.data], self._names(self.components), self.total, low, **self._kwargs())
-        session.objects[self.name] = result
+        updated = None
         if self.replace:  # the reconciled periods only: a period skipped (its total missing) keeps its values
             data = session[self.data]
-            session.objects[self.data] = data.with_series(**{c: result.series[c].combine_first(data[c]) for c in result.components
-                                                             if c not in result.fixed})
+            updated = data.with_series(**{c: result.series[c].combine_first(data[c]) for c in result.components if c not in result.fixed})
+        # published only once everything is made: if the data cannot take the new values (a recipe built on them
+        # refuses them), neither the result nor the data is replaced
+        session.objects[self.name] = result
+        if updated is not None:
+            session.objects[self.data] = updated
         return result
 
     def to_code(self) -> str:

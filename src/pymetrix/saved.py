@@ -108,7 +108,11 @@ def save_result(obj: Any, path: str | Path, name: str = "", call: Any = None) ->
     path = Path(path)
     if path.suffix != SUFFIX:
         path = path.with_suffix(SUFFIX)
-    path.write_bytes(result_bytes(obj, name or path.stem, call=call))
+    from ._atomic import replacing
+
+    content = result_bytes(obj, name or path.stem, call=call)
+    with replacing(path) as written:  # a failed write leaves an earlier file of that name as it was
+        written.write_bytes(content)
     return path
 
 
@@ -240,7 +244,7 @@ def _encode_view(value: Any) -> dict[str, Any]:
                 "ylim": None if value.ylim is None else list(value.ylim), "sharey": value.sharey, "bar_labels": value.bar_labels,
                 "line_labels": value.line_labels, "style": [c.to_dict() for c in value.style], "house": value.house,
                 "ybreak": None if value.ybreak is None else list(value.ybreak), "xbreak": None if value.xbreak is None else list(value.xbreak),
-                "panels": [{"title": p.title, "ylabel": p.ylabel, "xlabel": p.xlabel, "legend": p.legend, "ylabel_right": p.ylabel_right,
+                "gaps": value.gaps, **({"names": dict(value.names)} if value.names else {}), "panels": [{"title": p.title, "ylabel": p.ylabel, "xlabel": p.xlabel, "legend": p.legend, "ylabel_right": p.ylabel_right,
                             "zlabel": p.zlabel, "projection": p.projection, **({"legend_loc": p.legend_loc} if p.legend_loc else {}),
                             "layers": [_encode_layer(layer) for layer in p.layers]} for p in value.panels]}
     raise _NotSaved(f"a {type(value).__name__} view cannot be saved")
@@ -317,7 +321,8 @@ def _decode_view(d: Mapping[str, Any]) -> Any:
                       bar_labels=d.get("bar_labels", False), line_labels=d.get("line_labels", False),
                       style=tuple(d.get("style", ())), house=d.get("house", True),
                       ybreak=None if d.get("ybreak") is None else tuple(d["ybreak"]),
-                      xbreak=None if d.get("xbreak") is None else tuple(d["xbreak"]))
+                      xbreak=None if d.get("xbreak") is None else tuple(d["xbreak"]), gaps=d.get("gaps", "break"),
+                      names=d.get("names") or None)
     raise SpecificationError(f"unknown kind of saved view: {d['type']!r}")
 
 

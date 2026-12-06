@@ -86,6 +86,10 @@ class Template:
     regimes: tuple[Any, ...] = ()  # known-date regimes (pymetrix.models.regimes), which solve, estimate and forecasts follow
     growth: bool = False  # a balanced growth path rather than a constant steady state (trending levels; pymetrix.models.growth)
 
+    def __post_init__(self) -> None:
+        if self.labels and hasattr(self.model, "with_labels"):  # its descriptions on the model, for its solutions' charts
+            object.__setattr__(self, "model", self.model.with_labels(self.labels))
+
     def check(self, data: Any = None, span: Any = None) -> Any:
         return self.model.check(data, span, shocks=self.shocks, steady=True, guess=dict(self.guess) or None, growth=self.growth)
 

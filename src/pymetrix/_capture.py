@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 __all__ = ["capture", "data_fingerprint", "effective_sample", "fingerprint", "input_provenance", "provenance_for", "records_warnings",
-           "with_effective_sample"]
+           "status_notes", "with_effective_sample", "with_status"]
 
 NO_DATA = "none (no data)"  # a provenance's sample_source when the result was made without a dataset (input_provenance)
 _ABOUT_LIBRARIES = (DeprecationWarning, PendingDeprecationWarning, FutureWarning)
@@ -227,12 +227,13 @@ def _row_runs(data: Any, used: pd.Index) -> Any:
 
 
 def effective_sample(data: Any, used: Any, *, span: Any = None, where: str | None = None, variables: Any = (),
-                     presample: Any = ()) -> dict[str, Any]:
+                     presample: Any = (), zero_weight: Any = ()) -> dict[str, Any]:
     """The provenance fields that describe the rows a result used: ``sample`` (first and last period), ``nobs``,
     ``dropped`` (rows of the requested sample not used), ``rows`` (runs of consecutive periods), ``presample`` and
     ``dropped_rows`` with a reason for each: ``"presample"`` (taken by the library for lags or initial values),
-    ``"missing"`` (a variable of the result is missing there) or ``"lag"`` (its variables are observed, but a lag,
-    lead or difference reaches outside the data)."""
+    ``"missing"`` (a variable of the result is missing there), ``"zero weight"`` (its weight is 0, ``zero_weight``
+    the rows so weighted) or ``"lag"`` (its variables are observed, but a lag, lead or difference reaches outside the
+    data)."""
     used = used if isinstance(used, pd.Index) else pd.Index(used)  # (pd.Index of a MultiIndex flattens it to tuples)
     out: dict[str, Any] = {"nobs": len(used)}
     t = data.time_axis
@@ -251,10 +252,12 @@ def effective_sample(data: Any, used: Any, *, span: Any = None, where: str | Non
     pre = presample if isinstance(presample, pd.Index) else (pd.Index(presample) if len(presample) else pd.Index([]))
     names = [n for n in dict.fromkeys(variables) if n in frame.columns]
     observed = frame.loc[unused, names].notna().all(axis=1) if names and len(unused) else pd.Series(True, index=unused)
+    zeros = set(zero_weight)
     reasons: dict[str, int] = {}
     listed = []
     for row in unused:
-        reason = "presample" if row in pre else ("lag" if bool(observed.get(row, True)) else "missing")
+        reason = ("presample" if row in pre else "missing" if not bool(observed.get(row, True)) else
+                  "zero weight" if row in zeros else "lag")
         reasons[reason] = reasons.get(reason, 0) + 1
         if len(listed) < _LISTED:
             listed.append([_label(row), reason])
@@ -274,8 +277,12 @@ def with_effective_sample(provenance: Any, data: Any, used: Any, **kw: Any) -> A
 
     if provenance is None or data is None or not hasattr(data, "sample_mask"):
         return provenance
+    from .metadata import series_labels
+
     request = getattr(getattr(data, "meta", None), "vintage", None)
-    return replace(provenance, **effective_sample(data, used, **kw), vintage_request=dict(request) if request else {"policy": "unknown"})
+    labels = series_labels(data, kw.get("variables") or ())  # what the data say the series are, for charts
+    return replace(provenance, **effective_sample(data, used, **kw), vintage_request=dict(request) if request else {"policy": "unknown"},
+                   **({"labels": labels} if labels else {}))
 
 
 def records_warnings(fit: Any) -> Any:
@@ -302,3 +309,22 @@ def _sample_fields(data: Any, span: Any) -> dict[str, Any]:
         return {}
     source, rule = data.sample_record(span)
     return {"sample_source": source, "sample_definition": rule}
+
+
+def status_notes(provenance: Any) -> tuple[list[str], list[str]]:
+    """How a fit ended, for its printed summary: ``metadata.NOT_CONVERGED`` when its provenance says the optimiser
+    did not converge (the first note, as the result window and reports put it), and the warnings raised while making
+    it ("Warnings: ..."), so ``summary()`` says what the window and a report say."""
+    from .metadata import NOT_CONVERGED
+
+    if provenance is None:
+        return [], []
+    caution = [NOT_CONVERGED] if getattr(provenance, "converged", None) is False else []
+    warned = tuple(getattr(provenance, "warnings", ()) or ())
+    return caution, (["Warnings: " + "; ".join(warned)] if warned else [])
+
+
+def with_status(notes: Any, provenance: Any) -> list[str]:
+    """A summary's ``notes`` with the fit's status (``status_notes``): the caution first, the warnings last."""
+    caution, warned = status_notes(provenance)
+    return [*caution, *notes, *warned]

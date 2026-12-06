@@ -229,7 +229,7 @@ class ThirdOrderSolution:
                                                         **({} if shock_sd else {"shock scale": "one-standard-deviation shocks (the solution's sizes)"}),
                                                         "start": start, "replications": kind, "seed": seed if draws else None})
         return IRF(out, list(self.endogenous), list(self.shocks), identification=f"model, third order ({kind}, {start})",
-                   provenance=prov)
+                   provenance=prov, labels=dict(getattr(self.first, "labels", {}) or {}))
 
     def moments(self, periods: int = 100_000, seed: int | None = 0, burn: int = 1000, pruning: bool = True) -> Table:
         """Moments of the variables from a long simulation (pruned unless ``pruning=False``): mean, standard deviation,

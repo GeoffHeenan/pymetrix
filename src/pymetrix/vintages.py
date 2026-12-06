@@ -158,13 +158,15 @@ class VintageTable:
         ``"d"`` (difference), or ``"400*dlog"``-style with a factor in front; ``scale`` multiplies the result."""
         factor, _, kind = how.replace(" ", "").rpartition("*")
         factor_value = float(factor) if factor else 1.0
+        from ._calendar import on_calendar
+
         v = self.values
         if kind == "dlog":
-            out = np.log(v).diff()
+            out = on_calendar(np.log(v), lambda f: f.diff())  # on the calendar: a reference period absent is a gap
         elif kind == "pch":
-            out = 100 * v.pct_change(fill_method=None)
+            out = 100 * on_calendar(v, lambda f: f.pct_change(fill_method=None))
         elif kind == "d":
-            out = v.diff()
+            out = on_calendar(v, lambda f: f.diff())
         else:
             raise SpecificationError(f"transform is dlog, pch or d (with a factor, e.g. 400*dlog), not {how!r}")
         out = out * factor_value * (scale if scale is not None else 1.0)
@@ -182,7 +184,8 @@ class VintageTable:
         return frame
 
     def to_dataset(self, when: Any = None) -> Dataset:
-        """The series as a dataset: as of ``when`` (default: the latest vintage)."""
+        """The series as a dataset: as of ``when`` (default: the latest vintage), then recorded as a historical
+        vintage (``meta.vintage``)."""
         from .data import Dataset
         from .metadata import Variable, Vintage
 
@@ -193,7 +196,14 @@ class VintageTable:
         frame = series.to_frame()
         frame.index.name = "time"
         var = Variable(self.variable, source=self.source, vintage=Vintage(used.date()))
-        return Dataset.from_frame(frame, variables={self.variable: var})
+        data = Dataset.from_frame(frame, variables={self.variable: var})
+        if when is None:
+            return data
+        from dataclasses import replace
+
+        # a historical vintage: the series as published by that day, which the overview and results' provenance show
+        request = {"policy": "as_of", "date": str(_day(when).date()), "vintages": {self.variable: str(used.date())}}
+        return Dataset(data.frame, data.axes, data.variables, data.flags, replace(data.meta, vintage=request))
 
     def summary(self) -> Table:
         first = self.first_release_dates()
@@ -380,8 +390,10 @@ def revision_analysis(vintages: VintageTable, releases: int = 4, final: Any = "l
     """Revisions of a series from its vintages: from the first release to releases 2 ... ``releases`` and to the
     ``final`` value ("latest" or a release number), over the periods between ``periods`` (first, last); and Mankiw
     and Shapiro's news and noise regressions of the total revision (first release to final)."""
+    if isinstance(vintages, Mapping) and len(vintages) == 1:  # an archive of one series (read_vintage_file)
+        vintages = next(iter(vintages.values()))
     if not isinstance(vintages, VintageTable):
-        raise SpecificationError(f"give a VintageTable (read_vintages), not {type(vintages).__name__}")
+        raise SpecificationError(f"give a VintageTable (read_vintages, or one series of read_vintage_file), not {type(vintages).__name__}")
     tri = vintages.triangle()
     last = vintages.latest() if final == "latest" else vintages.release(int(final))
     first = tri[1] if 1 in tri.columns else pd.Series(np.nan, index=tri.index)
@@ -433,7 +445,7 @@ def vintage_for(tables: Mapping[str, VintageTable], when: Any) -> dict[str, pd.T
 
 def as_tables(vintages: Any) -> dict[str, VintageTable]:
     """{series: VintageTable} from one table (named by its ``variable``), a list of them (each named by its
-    ``variable``) or a dict of them."""
+    ``variable``), a dict of them, or an archive read from a file (``read_vintage_file``, also within a list)."""
     if vintages is None:
         return {}
     if isinstance(vintages, VintageTable):
@@ -441,6 +453,12 @@ def as_tables(vintages: Any) -> dict[str, VintageTable]:
     if isinstance(vintages, (list, tuple)):
         listed: dict[str, VintageTable] = {}
         for table in vintages:
+            if isinstance(table, Mapping):  # an archive read from a file (read_vintage_file): each of its tables
+                for name, one in as_tables(table).items():
+                    if name in listed:
+                        raise SpecificationError(f"two vintage tables of {name}: give one per series")
+                    listed[name] = one
+                continue
             if not isinstance(table, VintageTable):
                 raise SpecificationError(f"each of the vintages is a VintageTable (read_vintages), not {type(table).__name__}")
             if table.variable in listed:
