@@ -2217,7 +2217,10 @@ The foundations week is complete: one vocabulary, the compiled model, parameter 
   about a new plugin uses its package's metadata (name, author, licence, the groups it hooks into), never counts of
   what it registers.
 - **One set of choices:** the app and scripts read the same enabled and disabled lists, so a project behaves the
-  same in both; scripts never stop to ask, and load a new plugin with a warning.
+  same in both; scripts never stop to ask, and load a new plugin with a warning that it was not approved, or, in
+  strict mode (`PYMETRIX_PLUGINS=strict`, `plugins.strict(True)`), leave it out as the app does.
+- **An approval is for a version:** a third-party plugin is enabled at the version installed then; another version
+  is asked about again (pymetrix's own plugins, released with it, are always approved).
 - **Two ways to disable:** installed plugins are skipped before import; the bundled ones, imported with pymetrix,
   are hidden in the registries, so a direct import in a script still works.
 

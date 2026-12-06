@@ -113,6 +113,18 @@ class Call(Command):
     output: Annotated[str, Widget("text", help="the name the result is kept under; empty to keep none")] = ""
     source: Annotated[str, Widget("hidden")] = field(default="script", compare=False)  # immediate, editor, script or a dialog's ID
 
+    def __post_init__(self) -> None:
+        # a credential argument (``@api(secrets=...)``) is never part of a recorded call, however the call was made:
+        # recorded, built by a dialog, or read from a project saved before credentials were left out
+        from ._api import _strip_nested, without_secrets
+
+        arguments = without_secrets(self.function, self.arguments) if isinstance(self.arguments, Mapping) else self.arguments
+        if arguments is not self.arguments:
+            object.__setattr__(self, "arguments", arguments)
+        receiver = _strip_nested(self.receiver)
+        if receiver is not self.receiver:
+            object.__setattr__(self, "receiver", receiver)
+
     def with_output(self, name: str) -> Call:
         return dataclasses.replace(self, output=name)
 
@@ -301,6 +313,7 @@ class Call(Command):
         if "target" in state:
             state["receiver"] = state.pop("target")
         self.__dict__.update(state)
+        self.__post_init__()
 
     target = deprecated_alias("receiver", "target", why="the object a method is called on; target is its old name")
 
@@ -383,7 +396,7 @@ def make_call(call_id: str, receiver: Any = None, /, *, output: str = "", record
             positional.extend(arguments.pop(p.name, ()))
     bound = spec.signature.bind(*leading, *positional, **arguments)
     bound.apply_defaults()
-    values = dict(bound.arguments)
+    values = {k: v for k, v in bound.arguments.items() if k not in spec.secrets}  # a credential is never recorded
     if spec.kind != "function":
         values.pop(params[0].name)
 

@@ -40,6 +40,22 @@ def _named_objects(cmd: Command, session: Session) -> set[str]:
     return names
 
 
+def _without_secrets(cmd: Command, code: str, error: str | None, recorder: Any) -> tuple[Command, str, str | None]:
+    """Typed code as it is recorded: each credential it holds as text (``api_key="..."``, ``set_api_key("fred", "...")``,
+    or given to a call that takes one) replaced, in the step, its Python and its error (see ``_api.scrub_code``)."""
+    if type(cmd).__name__ != "RunCode":
+        return cmd, code, error
+    from .._api import scrub_code, secret_literals
+
+    found = secret_literals(cmd.code, getattr(recorder, "secrets", ()))  # type: ignore[attr-defined]
+    if not found:
+        return cmd, code, error
+    from ..connectors import _redact_secrets
+
+    return (replace(cmd, code=scrub_code(cmd.code, found)), scrub_code(code, found),  # type: ignore[attr-defined]
+            _redact_secrets(error, values=found) if error else error)
+
+
 def _step_reads(cmd: Command, session: Session, versions: dict[str, int], call: Any = None) -> set[str]:
     """The workspace objects a step uses, told before it runs: those it says it reads (``reads``), else those its fields
     name, and, for a dialog built on an API call, every object its call refers to (a backtest's vintages given as
@@ -1073,7 +1089,8 @@ class Session:
             if not isinstance(exc, Exception):
                 raise
             if not isinstance(exc, Cancelled):  # a cancelled step leaves no trace in the history: as if never run
-                self._record(cmd, code, False, str(exc), before, reads, perf_counter() - started, cautions)
+                shown, shown_code, error = _without_secrets(cmd, code, str(exc), recorder)
+                self._record(shown, shown_code, False, error, before, reads, perf_counter() - started, cautions)
             else:  # but observers hear of it
                 self._emit("cancelled", code=code, detail={"command": type(cmd).__name__})
             raise
@@ -1091,6 +1108,7 @@ class Session:
         if calls:
             self._record_calls(calls, before, perf_counter() - started, cautions)
         else:
+            cmd, code, _ = _without_secrets(cmd, code, None, recorder)
             self._record(cmd, code, True, None, before, reads, perf_counter() - started, cautions, call)
         if read:
             for i in range(first, len(self.history)):
@@ -1555,7 +1573,8 @@ class Session:
             self._record_calls(calls, before, 0.0, ())
             self._after_change()
             return self.history[-1]
-        record = self._record(cmd, cmd.to_code(), ok, error, before, cmd.reads(self, before))
+        cmd, code, error = _without_secrets(cmd, cmd.to_code(), error, recorder)  # type: ignore[assignment]
+        record = self._record(cmd, code, ok, error, before, cmd.reads(self, before))
         if ok:
             self._after_change()
         return record
