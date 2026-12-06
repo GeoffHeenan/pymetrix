@@ -6,7 +6,8 @@
 
 Lags 1 to p of each variable in ``of`` (by default the left-hand side as written, so ``dlog(y)[-1]`` for an
 equation in ``dlog(y)``) are added for p = 0 ... ``max_lags``; lags the equation already has are not added again.
-Every candidate is fitted on the sample the largest allows, by the equation's own method (least squares, or
+Every candidate is fitted on the sample the largest allows (with the row condition ``where`` and the weight series
+``weights``, when given), by the equation's own method (least squares, or
 maximum likelihood with ARMA errors or a GARCH variance), and compared by AIC, BIC and Hannan-Quinn, as totals.
 """
 
@@ -60,7 +61,7 @@ def _lag_text(variable: str, k: int) -> str:
 
 
 def select_lags(eq: Equation, data: Dataset, max_lags: int = 8, of: Sequence[str] | None = None, span: tuple[Any, Any] | None = None,
-                method: Any = None) -> EquationLagSelection:
+                method: Any = None, where: str | None = None, weights: str | None = None) -> EquationLagSelection:
     """See the module docstring."""
     from .equation import Equation
 
@@ -81,17 +82,18 @@ def select_lags(eq: Equation, data: Dataset, max_lags: int = 8, of: Sequence[str
                     added.append(text)
         rhs = " + ".join(added)
         candidates.append(replace(eq, text=f"{eq.text} + {rhs}") if rhs else eq)
-    largest = candidates[-1].fit(data, span=span, method=method)
+    largest = candidates[-1].fit(data, span=span, where=where, method=method, weights=weights)
     if "aic" not in largest.stats:
         raise SpecificationError(f"{type(largest.method).__name__} gives no likelihood, so no information criteria; use least squares or maximum likelihood")
     sample = tuple(largest.provenance.sample)  # type: ignore[union-attr]
-    fits = [c.fit(data, span=sample, method=method) for c in candidates[:-1]] + [largest]
+    fits = [c.fit(data, span=sample, where=where, method=method, weights=weights) for c in candidates[:-1]] + [largest]
     nobs = [int(f.stats["nobs"]) for f in fits]
     frame = pd.DataFrame([[f.stats[k] for k, _ in CRITERIA] + [n] for f, n in zip(fits, nobs)],
                          index=pd.Index(range(len(fits)), name="lags"), columns=[label for _, label in CRITERIA] + ["nobs"])
     best = {k: int(frame[label].to_numpy().argmin()) for k, label in CRITERIA}
     searched = ", ".join(variables)
-    notes = [f"Lags 1 to p of {searched}; {nobs[-1]} observations ({sample[0]} to {sample[1]}) for every p",
+    chosen = "".join([f", where {where}" if where else "", f", weighted by {weights}" if weights else ""])
+    notes = [f"Lags 1 to p of {searched}; {nobs[-1]} observations ({sample[0]} to {sample[1]}{chosen}) for every p",
              "Totals: AIC -2 log L + 2k, BIC -2 log L + k ln n, HQ -2 log L + 2k ln ln n (smaller is better)"]
     if len(set(nobs)) > 1:
         notes.append("The samples differ (missing values inside the span): compare with care")

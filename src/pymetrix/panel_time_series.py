@@ -95,9 +95,15 @@ class PanelMeanGroup:
         rows = [[float(b), float(s), float(t), float(2 * sps.norm.sf(abs(t)))] for b, s, t in zip(self.params, self.se, z)]
         label = {"mg": "Mean group (Pesaran-Smith)", "ccemg": "Common correlated effects, mean group (Pesaran)",
                  "ccep": "Common correlated effects, pooled (Pesaran)"}[self.method]
-        notes = (f"{label}; {len(self.units)} units, {self.nobs} observations; nonparametric standard errors (the spread across units).",)
+        errors = ("Pesaran's (2006) nonparametric variance of the pooled estimator (the spread of the units' "
+                  "coefficients, weighted by their regressors)" if self.method == "ccep" else
+                  "nonparametric standard errors (the spread of the units' coefficients)")
+        notes = [f"{label}; {len(self.units)} units, {self.nobs} observations; least squares, in closed form (no iteration).",
+                 f"Uncertainty: {errors}."]
+        from ._capture import with_status
+
         return Table(["estimate", "std err", "z", "p-value"], rows, index=list(self.names), index_name="parameter",
-                     title=f"{label}: {self.y_name}", notes=notes)
+                     title=f"{label}: {self.y_name}", notes=tuple(with_status(notes, self.provenance)))
 
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         if view is not None:
