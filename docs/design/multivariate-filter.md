@@ -1,5 +1,12 @@
 # Potential output with a multivariate filter
 
+> **Status (6 December 2026).** Phase 1 is built: `templates.mvf(variant="annual")` (Blagrave et al. 2015), its model
+> file in IRIS's syntax (`src/pymetrix/models/data/mvf_annual.model`, `templates.model_file("mvf_annual")`), the
+> priors, the Template model dialog's option, `StateSpaceSystem.filter(..., se=True)`, validation checks 1 and 2
+> (`tests/test_mvf.py`) and the help topic *Potential output with a multivariate filter*. The owner decided the open
+> questions of section 12 as recommended (6 December 2026); the decisions phase 1 took are in section 13. Phases 2
+> and 3 are not built.
+>
 > **Status (3 December 2026).** A proposal for the owner; nothing built. The multivariate filter and a QPM template
 > belong with the macro-modelling stack, which is planned to become the `pymetrix-macro` plugin after the 0.1.0a24
 > release ([plugin-split.md](plugin-split.md), group B). Until that split they sit with the model layer
@@ -106,7 +113,7 @@ rather than assume the MVF does better.
 | A small QPM-style gap model | `templates.gap_model` (Berg, Karam and Laxton 2006: gap, inflation, policy rate, real rate; the gap unobserved; potential not modelled) | exists |
 | The open-economy QPM | `templates.qpm` (Berg, Karam and Laxton 2006, small open economy, with trends and levels on a balanced growth path; its trend block is `l_gdp_bar`, `g_bar`, `rr_bar`, `z_bar`, `dz_bar` and `pi_tar`, the names the MVF's output block should use; `open=False` for the closed economy) | exists (December 2026) |
 | Vintages: ALFRED, SDMX and World Bank vintages; `VintageTable.as_of`, `first_release`, `triangle`; `revision_analysis`; `backtest(vintages=)` | `pymetrix.vintages`, `pymetrix.forecasting` | exists |
-| Standard errors of a linearised model's smoothed variables | `StateSpaceSystem.filter` returns the smoothed variables and fitted observables, without `_se` columns | **gap** |
+| Standard errors of a linearised model's smoothed variables | `StateSpaceSystem.filter(..., se=True)` adds `<variable>_se` | exists (phase 1, December 2026) |
 | Bands on smoothed states from posterior draws (parameter uncertainty) | not found in `models/bayes.py` | **gap** |
 | End-point estimates over successive sample ends (real-time or quasi-real-time), with revision statistics, for any trend method | the pieces exist (`as_of`, one-sided HP, `filtered`), no verb ties them together | **gap** |
 
@@ -325,7 +332,10 @@ gaps only approximately.
 ## 12. Open questions for the owner
 
 *Decided (3 December 2026):* the filter follows DSA phase 1; consensus forecasts are user-supplied only, nothing
-bundled or downloaded (the Decisions block at the top). Still open:
+bundled or downloaded (the Decisions block at the top). *Decided (6 December 2026), each as recommended:* 1. a
+template (A) with a builder and a model file; 2. phase 1 before the `pymetrix-macro` split, in `pymetrix.models`; 3.
+the real-time study in core (phase 3); 4. the euro area through ECB data as the second country (later phases); 5.
+the annual variant first (phase 1); 6. no production-function template. The questions as they were put:
 
 1. **Template (A) or dedicated estimator (B)?** *Recommendation:* A, with the builder and the IRIS file.
 2. **Build before or after the `pymetrix-macro` split?** *Recommendation:* phase 1 before (it is small and lives in
@@ -338,6 +348,43 @@ bundled or downloaded (the Decisions block at the top). Still open:
    have, and Blagrave's model is smaller; the quarterly variant follows in phase 2.
 6. **A production-function template** (phase 4): wanted for the fiscal side (structural balances, EC-style) or left
    until a user asks? *Recommendation:* until a user asks.
+
+## 13. Phase 1 as built (6 December 2026)
+
+What phase 1 decided that the note left open, or did differently. The owner accepted all of it (6 December 2026):
+the new start stays the default for every linearised model with unit roots, not an option for the multivariate
+filter only, and the priors' dispersions and the Phillips curve's shock size below stand.
+
+1. **Values from the paper's appendix.** Blagrave's Table B1 (p. 24) gives the priors' centres only, the same for
+   every country: beta 0.25, lambda 0.25, phi 0.6, theta 0.1, tau1 and tau2 "0.1-0.3" (0.2 taken); Table B2 (p. 25)
+   calibrates tau3 = tau4 = 0.1 and the shock sizes (advanced economies as ranges, of which the template takes the
+   middle; emerging markets as single values, `emerging=True`). The priors' dispersions are pymetrix's (normal,
+   truncated to the bounds: 0.05 for theta, 0.1 for the rest), as is the Phillips curve's shock size, which neither
+   table gives (1.0, estimated, with an inverse-gamma prior). `estimate()` frees what Table B1 estimates plus that
+   shock size, and keeps Table B2's calibration, through a new `Template.estimated`.
+2. **lambda below 1/2.** With lambda at or above 1/2 the Phillips curve's solution is not unique (its roots are 1 and
+   (1 - lambda)/lambda); every posterior in Table B1 is below 0.45. The bound is (0, 0.5).
+3. **GDP observed as its level** (100*log), where the paper says growth: the same information plus the first year's
+   level, which potential output's level needs; `dl_gdp` reports growth.
+4. **The exact diffuse start had to change** for check 1 to hold. The model layer started every state diffuse when a
+   model had a unit root, in the first period: the gap's first value was then unknown rather than drawn from its
+   distribution, and `l_gdp = l_gdp_bar + y_gap` made GDP a diffuse state of its own, so the first year was lost and
+   the smoothed potential differed from HP's trend by about 0.1 at the start. Now the states a unit root reaches start
+   diffuse, the others from their stationary distribution, in the period before the data. This applies to every
+   linearised model with unit roots (the QPM's likelihood on its example data moves from -581.02 to -586.42; the
+   change is in the changelog's Changed results). With it the smoothed potential equals `hp_trend` to about 1e-10.
+5. **Two bugs found on the way**, both in the growth path machinery and fixed: the steady-state solver's last step
+   could carry an undetermined level (inflation) to 1e16 when rounding left its coefficients summing to 1e-17 (the
+   likelihood then jumped and no standard errors came out); and a variable named like another plus a suffix
+   (`L_GDP_GAP` beside `L_GDP`) was taken for its lag and given its trend.
+6. **The model file** ships in `src/pymetrix/models/data/` (the existing templates ship none; the QPM's IRIS file is a
+   test fixture), with Table B2's shock names, and `templates.model_file(name)` gives its path. The test reads it back
+   and compares it with the template.
+7. **Check 2 as run:** filter uncertainty at the true parameters over 100 samples of 40 years (every run; coverage
+   90-91%), and the posterior mode over 100 samples of 60 years (marked slow, about five minutes): interval coverage
+   93-100% (the priors are centred at the truth, so above nominal), the gap's band at the estimates 89%.
+8. **Not in phase 1:** the consensus equations 10-11 (phase 2, with user-supplied series), `Posterior.smoothed`
+   bands from parameter draws (phase 2), the quarterly variant (phase 2).
 
 ## References
 

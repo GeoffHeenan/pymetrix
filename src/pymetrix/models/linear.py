@@ -21,6 +21,8 @@ filter (estimating unobserved variables from data, as in policy-model filtration
 
 from __future__ import annotations
 
+import re
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -633,14 +635,16 @@ class LinearSolution:
             Qcov = shock_covariance(self.shocks, np.array([float(shock_sd.get(s, 1.0)) for s in self.shocks]), corr)
         observed = tuple(self.model.observed)
         growth = dict(getattr(self.model.steady, "growth", {}) or {})
-        base = [v if v in growth else v.rsplit("_", 1)[0] for v, _ in keys]  # an auxiliary lag grows with its variable
+        base = [v if v in growth else _auxiliary_of(v) for v, _ in keys]  # an auxiliary lag grows with its variable
         trend = np.array([growth.get(b, 0.0) for b in base]) if growth else None
         lagged = np.flatnonzero(np.any(self.P != 0, axis=0))  # P's other columns are zero: their roots are zero
         block = self.P[np.ix_(lagged, lagged)]
         unit_roots = bool(block.size) and float(np.max(np.abs(np.linalg.eigvals(block)))) >= 1 - 1e-9
-        stationary = () if unit_roots else tuple(True for _ in range(n))  # with unit roots the filter starts them diffuse
+        # with unit roots, the states they reach start diffuse and the others from their stationary distribution, in the
+        # period before the data (StateSpaceSystem.starts_before)
+        stationary = _stationary_states(T) if unit_roots else tuple(True for _ in range(n))
         return StateSpaceSystem(names, measurement.observables, tuple(self.shocks), T, np.zeros(n), R, Qcov, Z, d, H,
-                                stationary, measurement=measurement, shock_sd=dict(shock_sd), shock_corr=corr,
+                                stationary, start_before=unit_roots, measurement=measurement, shock_sd=dict(shock_sd), shock_corr=corr,
                                 levels={v: steady[v] for v in observed}, variables=observed, trend=trend,
                                 trend_lags=np.array([lag for _, lag in keys], dtype=float) if growth else None)
 
@@ -678,6 +682,40 @@ class LinearSolution:
 
     def __str__(self) -> str:
         return str(self.rules())
+
+
+_TINY = 1e-10  # a transition coefficient this small is zero (see SystemMatrices.start)
+
+
+def _stationary_states(T: np.ndarray) -> tuple[bool, ...]:
+    """Which states of ``x(t) = T x(t-1) + ...`` are stationary: those in no group of states that feed back on each
+    other (a strongly connected component of T's graph) with a root on or outside the unit circle, and depending on no
+    such group, directly or through others. The rest (unit roots, and what they reach: levels, identities on levels)
+    start diffuse. All False when none is stationary, so that the filter's default holds (every state diffuse)."""
+    from scipy.sparse.csgraph import connected_components
+
+    n = len(T)
+    links = np.abs(T) > _TINY  # entries that are zero but for rounding in the solution are no link
+    _, group = connected_components(links, directed=True, connection="strong")
+    diffuse = np.zeros(n, bool)
+    for g in np.unique(group):
+        members = np.flatnonzero(group == g)
+        block = T[np.ix_(members, members)]
+        if block.size and float(np.max(np.abs(np.linalg.eigvals(block)))) >= 1 - 1e-9:
+            diffuse[members] = True
+    while True:  # and every state that depends on a diffuse one
+        more = diffuse | np.any(links[:, diffuse], axis=1)
+        if np.array_equal(more, diffuse):
+            break
+        diffuse = more
+    return tuple(bool(not d) for d in diffuse)
+
+
+def _auxiliary_of(name: str) -> str:
+    """The variable an auxiliary lag or lead stands for (``x`` for ``x_lag1``); any other name is its own (``l_gdp_gap``
+    is not a copy of ``l_gdp``)."""
+    base, _, tail = name.rpartition("_")
+    return base if base and re.fullmatch(r"(lag|lead)\d+", tail) else name
 
 
 def _lagged(name: str) -> str:

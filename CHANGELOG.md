@@ -71,6 +71,25 @@
   criterion (`"aic"`, `"bic"`) searched over every row, unweighted, though each variant was then fitted with the base's
   `where=` and weights; the search now uses them too. On a test weighted fit with about 15% of the rows excluded, AIC
   chose no lags of the left-hand side where it had chosen four.
+- **A linearised model with unit roots starts its stationary parts from their distribution, in the period before the
+  data.** The Kalman filter of a model's state-space form (`StateSpaceSystem`: `filter`, `loglike`, `contributions`,
+  and estimation through them) started every state diffuse when the model had a unit root, the gaps and other
+  stationary variables included, and started them in the first period, so a level defined by an identity (`l_gdp =
+  l_gdp_bar + y_gap`) was a diffuse state of its own and the first observation was spent on it. The states a unit
+  root reaches now start diffuse and the others from their stationary distribution (as statsmodels' and Dynare's exact
+  diffuse filters do with such a split), in the period before the first observation, carried into it by the
+  transition. A forced start (`start="diffuse"`, `"stationary"`, `"scaled"`) is unchanged. For `templates.qpm()` on
+  `sample_open_economy`, the log likelihood moves from -581.0198 to -586.4195 and the smoothed output gap in 2000Q1
+  from -1.8247 to -1.1783 (in 2024Q4 from 1.89791 to 1.89772); the multivariate filter with output alone now
+  reproduces the HP filter to 1e-10, where its first years were about 0.1 off.
+- **A steady state with growth keeps an undetermined level where its guess puts it.** After the search, a final step
+  on the equations alone could carry a level they leave free a long way when rounding made its coefficients sum to
+  1e-17 rather than zero (inflation in `pi = lambda_*pi[+1] + (1 - lambda_)*pi[-1] + ...` went to about 1e16): the
+  likelihood then jumped between neighbouring parameter values and the estimates had no standard errors. That step
+  now keeps a pull of 1e-12 towards the guess. In a model file whose names have a variable and another with a suffix
+  (`L_GDP` and `L_GDP_GAP`) on a growth path, the second was taken for a lag of the first and given its growth in
+  the state-space form, so its smoothed values drifted by `L_GDP`'s growth each period; only names ending in
+  `_lag<n>` or `_lead<n>` are lags now.
 
 ### Security
 
@@ -156,6 +175,27 @@
   selections, conformal intervals, the coefficient bootstrap, the pooled mean group and the backtest's accuracy and
   evaluation tables say when a fit did not converge; the rolling fit and GETS say how the standard errors were
   computed and with what weights, and the backtest's evaluation what its densities are.
+
+### Time series and macro
+
+- **Potential output with a multivariate filter: `templates.mvf()`** (**Model → Template model…**, Template:
+  Multivariate filter), the annual model of Blagrave, Garcia-Saltos, Laxton and Zhang (2015, IMF Working Paper
+  15/79): potential output with level shocks and a growth rate returning to `g_ss`, an autoregressive output gap, a
+  Phillips curve with next year's and last year's inflation, and Okun's law around a NAIRU that drifts back to `u_ss`;
+  annual real GDP (100*log), CPI inflation and the unemployment rate observed. Defaults: the paper's priors (Table
+  B1) and calibration (Table B2, advanced economies; `emerging=True` for its emerging markets); `estimate` frees what
+  the paper estimates and keeps its calibrated shock sizes. `inflation=False` and `unemployment=False` leave blocks
+  out. Checked: with output alone, `theta=0`, `phi=0` and no level shock, the smoothed potential output is the HP
+  filter's trend (lambda 1600 and 100 on `sample_macro`, 1e-8); on 100 simulated samples the 90% bands of the
+  smoothed gap, potential output and growth and the NAIRU cover the truth in 90 to 91% of the years, and the
+  posterior mode's 90% intervals cover the true parameters in 93 to 100% of the samples. The same model ships in
+  IRIS's syntax (`read_iris(templates.model_file("mvf_annual"), growth=True)`, the same responses to 1e-10). A help
+  topic and a guide section. The paper's consensus forecasts (its equations 10-11) are not in it yet: they are
+  proprietary, and pymetrix neither ships nor downloads them.
+- **Standard errors of a model's smoothed variables: `StateSpaceSystem.filter(data, se=True)`** adds
+  `<variable>_se`, the square root of the smoother's variance at the parameter values (filter uncertainty).
+- **`Template.estimated`**: the parameters `estimate()` frees when not told, for a template that calibrates some (the
+  multivariate filter its shock sizes); empty, as before, frees every calibrated parameter and shock size.
 
 ### Plugins
 
