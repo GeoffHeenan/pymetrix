@@ -309,6 +309,13 @@
 
 ### Development
 
+- **Preparing the `pymetrix-macro` split** (docs/design/plugin-split.md, stages 0 and 1). What the core shares with
+  the macro-modelling stack is now the core's own: the MCMC diagnostics, the random-walk Metropolis-Hastings chain and
+  NUTS's starting metric in `pymetrix.mcmc`; scenario sets (`ScenarioSet`, `scenarios`, `compare_solutions`) in
+  `pymetrix.scenario_sets`; a model text check's `Diagnostic`, `Symbol`, `SourceCheck` and `line_and_column` in
+  `pymetrix.models.source_check`; the `Template` class in `pymetrix.models.template_base`. The old import paths still
+  work, and `codec.TYPE_ALIASES` maps the four classes' old type names. `tests/test_macro_fence.py` lists the core
+  modules allowed to import the stack and fails on a new one. No user-visible change.
 - The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,
   `pymetrix._calendar`: the full calendar of an index, data put on it, lags and HAC positions in calendar periods,
   missing periods, rolling windows' calendar bounds, and the trading-day calendar with holidays. The copies each
