@@ -14,12 +14,13 @@ from pymetrix.errors import SpecificationError
 from pymetrix.plugins import registry
 from pymetrix.testing import check_form, check_help, check_result
 from pymetrix.views import view_sections
-from pymetrix_official_stats import PLUGIN, Classification, ElementaryAggregate, PriceIndex, PriceIndexSpec, WeightSet, price_index
+from pymetrix_official_stats import (PLUGIN, Classification, ElementaryAggregate, PriceIndex, PriceIndexSpec,
+                                     QualityAdjustment, WeightSet, price_index)
 from pymetrix_official_stats.app import (CompilePriceIndex, LinkPriceIndices, ReadClassification, ReadWeights,
-                                         parse_aggregates)
-from pymetrix_official_stats.datasets import example_classification, example_weights
+                                         SetQualityAdjustment, parse_aggregates)
+from pymetrix_official_stats.datasets import example_classification, example_quotes, example_weights
 
-DIALOGS = [ReadClassification, ReadWeights, CompilePriceIndex, LinkPriceIndices]
+DIALOGS = [ReadClassification, ReadWeights, SetQualityAdjustment, CompilePriceIndex, LinkPriceIndices]
 
 
 @pytest.fixture(scope="module")
@@ -51,7 +52,8 @@ def test_the_plugin_registers_through_the_extension_api():
     groups = {g for g in GROUPS for e in registry(g).entries() if e.plugin.name == PLUGIN.name}
     assert {"commands", "views", "menus", "workspaces", "report_templates", "datasets"} <= groups
     assert registry("menus").get("official_statistics").obj.entries == ["ReadClassification", "ReadWeights", None,
-                                                                        "CompilePriceIndex", "LinkPriceIndices"]
+                                                                        "SetQualityAdjustment", "CompilePriceIndex",
+                                                                        "LinkPriceIndices"]
     assert registry("report_templates").get("cpi_release").obj.name == "cpi_release"
     for name in ("cpi_quotes_example", "cpi_classification_example", "cpi_weights_example"):
         assert Dataset.example(name).meta.description
@@ -123,9 +125,15 @@ def test_the_settings_written_as_text():
     assert got["01.1.3"].formula == "carli" and not got["01.1.3"].chained and got["01.1.3"].seasonal
     assert got["07.1.2"].imputation == "carry-forward" and got["07.1.2"].max_imputed == 6 and got["07.1.2"].regulated
     assert got["01.1.2"].strata == {"urban": 60.0, "rural": 40.0} and got["01.1.2"].fallback == "carry-forward"
-    for bad in ("01.1.3 carli", "01.1.3: sideways", "01.1.3: max=-1", "01.1.3: urban=0"):
+    for bad in ("01.1.3 carli", "01.1.3: sideways", "01.1.3: max=-1", "01.1.3: urban=0", "01.1.3: replace=guess"):
         with pytest.raises(SpecificationError):
             parse_aggregates(bad, default)
+    # what a line does not say is the default's: its seasonal and regulated marks and quality adjustment too
+    marked = ElementaryAggregate(seasonal=True, regulated=True, quality=QualityAdjustment("quantity", size="grams"))
+    (ea,) = parse_aggregates("01.1.3: dutot", marked)
+    assert ea.seasonal and ea.regulated and ea.quality == marked.quality and ea.formula == "dutot"
+    (ea,) = parse_aggregates("01.1.3: replace=bridged-overlap", marked)
+    assert ea.quality == QualityAdjustment("bridged-overlap", size="grams")
 
 
 def test_the_dialogs_validate():
@@ -147,3 +155,76 @@ def test_a_result_saved_and_read_back(session, tmp_path):
 
     saved = load_result(save_result(session.objects["cpi"], tmp_path / "cpi"))
     assert [t for t, _ in view_sections(saved)][:-1] == [t for t, _ in view_sections(session.objects["cpi"])]
+
+
+def _quotes_with_replacements() -> Dataset:
+    """The example quotes with one product of 01.1.1 replaced from July 2026 by a product of twice the size,
+    priced from June (an overlap), and one of 01.1.2 replaced from March 2026 without an overlap."""
+    quotes = example_quotes()
+    products = sorted(quotes.loc[quotes["aggregate"] == "01.1.1", "product"].unique())
+    second = sorted(quotes.loc[quotes["aggregate"] == "01.1.2", "product"].unique())[0]
+    old, other = products[0], products[1]
+    rows = quotes[quotes["product"] == old].copy()
+    keep = ~((quotes["product"] == old) & (quotes["period"] >= pd.Period("2026-07", "M")))
+    keep &= ~((quotes["product"] == second) & (quotes["period"] >= pd.Period("2026-03", "M")))
+    new = rows[rows["period"] >= pd.Period("2026-06", "M")].assign(product="R-1", price=lambda r: r["price"] * 1.9,
+                                                                   replaces=old, size=2.0)
+    late = quotes[(quotes["product"] == second) & (quotes["period"] >= pd.Period("2026-03", "M"))]
+    late = late.assign(product="R-2", price=lambda r: r["price"] * 1.3, replaces=second)
+    out = pd.concat([quotes[keep].assign(size=np.where(quotes[keep]["product"] == old, 1.0, np.nan)), new, late],
+                    ignore_index=True)
+    assert other in set(out["product"])
+    return Dataset.from_frame(out, time="period", entity=["aggregate", "product"], freq="M")
+
+
+def test_quality_adjustment_dialog_replays():
+    """Compile → Quality adjustment… makes the setting, Compile → Price index… uses it; the recorded script replays
+    to the same index, and the views count the replacements."""
+    s = Session()
+    s.run(LoadExample(dataset="cpi_classification_example", name="classification_table"))
+    s.run(LoadExample(dataset="cpi_weights_example", name="weights_table"))
+    s.objects["quotes_r"] = _quotes_with_replacements()
+    s.run(ReadClassification(level_names="division, group, class"))
+    s.run(ReadWeights(weight_period="2023"))
+    s.run(SetQualityAdjustment(method="Quantity (by the ratio of sizes)", name="by_size"))
+    s.run(CompilePriceIndex(prices="quotes_r", aggregation="Young (the weight period's shares)", quality="by_size",
+                            aggregates="01.1.2: replace=bridged-overlap", rules="HICP 2024", link_month=12,
+                            formula="Jevons (geometric mean of price relatives)", name="cpi_r"))
+    qa, cpi = s.objects["by_size"], s.objects["cpi_r"]
+    assert isinstance(qa, QualityAdjustment) and qa.method == "quantity"
+    assert cpi.replacements().to_dict("records") == [{"aggregate": "01.1.1", "method": "quantity", "count": 1},
+                                                     {"aggregate": "01.1.2", "method": "bridged-overlap", "count": 1}]
+    assert cpi.aggregates().loc["01.1.1", "quality adjusted"] == 1
+    tabs = [t for t, _ in view_sections(cpi)]
+    assert "Replacements" in tabs and [t for t, _ in view_sections(qa)] == ["Summary"]
+    check_result(cpi, plugin="pymetrix-official-stats")
+    script = s.script()
+    assert "quality_adjustment(method='quantity')" in script
+    assert "quality=by_size" in script
+    ns = dict(s.initial)
+    exec(script, ns)  # noqa: S102 - the script the steps recorded replays
+    pd.testing.assert_frame_equal(ns["cpi_r"].levels, cpi.levels, rtol=1e-14)
+    text = cpi.aggregates().to_string() + cpi.replacements().to_string() + repr(cpi.provenance)
+    assert "R-1" not in text and "P0" not in text  # counts only
+
+
+def test_quality_adjustment_dialog_fits_a_hedonic_equation():
+    rng = np.random.default_rng(0)
+    table = pd.DataFrame({"model": [f"m{i}" for i in range(30)], "capacity": rng.uniform(5, 12, 30)})
+    table["cost"] = np.exp(4.8 + 0.17 * table["capacity"] + rng.normal(0, 0.03, 30))
+    s = Session()
+    s.objects["machines"] = Dataset.from_frame(table, entity="model")
+    step = SetQualityAdjustment(method="Hedonic (a regression on characteristics)", characteristics="capacity",
+                                data="machines", price="cost", name="hedonic")
+    assert not step.validate(s)
+    assert SetQualityAdjustment(method="Hedonic (a regression on characteristics)").validate(s)
+    s.run(step)
+    qa = s.objects["hedonic"]
+    beta = np.polyfit(table["capacity"], np.log(table["cost"]), 1)
+    assert qa.form == "log" and qa.coefficients["capacity"] == pytest.approx(beta[0], rel=1e-8)
+    assert qa.coefficients["const"] == pytest.approx(beta[1], rel=1e-8)
+    script = s.script()
+    assert "data=machines" in script and "price='cost'" in script
+    ns = dict(s.initial)
+    exec(script, ns)  # noqa: S102
+    assert ns["hedonic"] == qa

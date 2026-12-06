@@ -71,6 +71,12 @@ def test_a_weight_set_says_its_periods_and_refuses_bad_weights():
     assert up.weights.to_dict() == pytest.approx({"a": 110 / 410 * 100, "b": 300 / 410 * 100})
     with pytest.raises(SpecificationError, match="already price-updated"):
         up.price_updated(prices, to="2024-12")
+    # dates, read as periods, would be periods of a second: refused, as price_index refuses them
+    dated = prices.set_axis(pd.DatetimeIndex(["2023-06-01", "2024-12-01"]))
+    with pytest.raises(DataError, match="are dates"):
+        w.price_updated(dated, to="2024-12")
+    with pytest.raises(DataError, match="are dates"):
+        w.price_updated(dated.set_axis([d.date() for d in dated.index]), to="2024-12")
 
 
 def test_compiles_from_quotes_with_imputation_counted():

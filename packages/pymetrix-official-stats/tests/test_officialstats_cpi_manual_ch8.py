@@ -68,7 +68,9 @@ def test_the_counts_say_what_was_imputed_without_prices(prices):
     index = elementary_index(_with_missing(prices), "jevons", imputation="class-mean")
     counts = index.attrs["counts"]
     assert counts.loc["Mar", "priced"] == 6 and counts.loc["Mar", "imputed"] == 1 and counts["imputed"].sum() == 1
-    assert set(counts.columns) == {"priced", "matched", "imputed", "method", "left_out", "strata_filled"}
+    assert set(counts.columns) == {"priced", "matched", "imputed", "method", "left_out", "strata_filled", "replaced",
+                                   "quality_adjusted", "replacement_due"}
+    assert counts[["replaced", "quality_adjusted", "replacement_due"]].to_numpy().sum() == 0
 
 
 def test_table_8_9_a_weighted_elementary_index():

@@ -1,0 +1,29 @@
+# ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020), Consumer Price Index Manual: Concepts and Methods,
+# Washington, DC: IMF. Copy read: https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf
+# (PDF of 10 December 2020). Chapter 6's worked replacements of one product: the old product m's and its replacement
+# n's prices by period, the method, the attribute each needs (size, option value, characteristic), and the printed
+# result: the index between the two periods named (to the decimals printed).
+# 6.6: Table 6.6 (p. 135) and equations 6.8-6.9: m priced January to March (30 in March, its overlap price), n from
+#      March; the overlap method gives February to April 1.163 and January to June 1.4057.
+# 6.6A: Table 6.6A (p. 135) and paragraph 6.113 (p. 136): n linked in to show no change in March; February to April
+#      28/28 x 38/35 = 1.0857.
+# 6.7: Table 6.7 (p. 137) and paragraphs 6.120-6.122 (pp. 136-138): a 0.5 kg bag of flour at 1.50 replaced by a
+#      0.75 kg bag at 2.25 (no change, 1.00, equation 6.12), or by a 0.25 kg bag at 1.25 (unit prices 3 and 5, a
+#      67 percent increase).
+# 6.123: paragraph 6.123 (p. 137): 10,000 then 10,500 for the variety with a feature that cost 300 as an option:
+#      10,500/10,300 = 1.01942.
+# 6.127: paragraph 6.127 (p. 138): a laptop at 900 replaced by one with 4 gigabytes more memory at 900, the extra
+#      memory 70: 900/970 = 0.9278.
+# 6.158: paragraph 6.158 (p. 143), Table 6.10A: the linear equation 6.13 (Table 6.8, p. 141), price = -436.229 +
+#      117.298 capacity, as the text rounds it (117.3 and 436.23), predicts the 12 kg replacement's price in t+2,
+#      971.37; the old 10 kg model's price there, 750, over it is the quality adjustment 0.7721.
+# 6.149: paragraph 6.149 (p. 142), Table 6.9's semilogarithmic estimates: Brand A's coefficient -0.219743 means a
+#      (exp(-0.219743) - 1) x 100 = -19.73 percent lower price.
+example,method,attribute,old_attribute,new_attribute,p1,p2,p3,p4,p5,p6,new1,new2,new3,new4,new5,new6,from,to,decimals,printed
+6.6,overlap,,,,25,28,30,,,,,,35,38,40,41,2,4,3,1.163
+6.6,overlap,,,,25,28,30,,,,,,35,38,40,41,1,6,4,1.4057
+6.6A,link-to-show-no-change,,,,25,28,,,,,,,35,38,40,41,2,4,4,1.0857
+6.7,quantity,size,0.50,0.75,1.50,,,,,,,2.25,,,,,1,2,2,1.00
+6.7,quantity,size,0.50,0.25,1.50,,,,,,,1.25,,,,,1,2,3,1.667
+6.123,option-cost,option_value,,300,10000,,,,,,,10500,,,,,1,2,5,1.01942
+6.127,option-cost,option_value,,70,900,,,,,,,900,,,,,1,2,4,0.9278

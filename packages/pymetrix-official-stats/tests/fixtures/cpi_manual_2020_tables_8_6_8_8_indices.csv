@@ -1,0 +1,36 @@
+# ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020), Consumer Price Index Manual: Concepts and Methods,
+# Washington, DC: IMF. Copy read: https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf
+# (PDF of 10 December 2020). The elementary indices of Tables 8.6 (p. 187), 8.7 (p. 188) and 8.8 (p. 188) as printed
+# (January = 100), from the prices in cpi_manual_2020_tables_8_6_8_8_prices.csv. Columns: the table and its part
+# ((a) no imputations for missing prices, (b) imputation for missing prices); the formula; direct or chained (the
+# printed "Chained m/m Index"); quality, the replacement method of pymetrix_official_stats.quality the printed row
+# corresponds to; decimals printed; check: "exact" (to the decimals printed, from the prices), or "not reproduced"
+# with the reason in the note; the printed row; Jan to May.
+# Part (a) of Table 8.6 is not one method: its Jevons and Dutot rows compare the averages of the unmatched samples
+# (A, B, C, then B, C, D), which is to take D as a comparable replacement for A; its chained Carli averages the matched
+# relatives only, which in a chained index is the same as imputing A's April price by the others' change (paragraph
+# 8.70), the bridged overlap; and its direct Carli prints, for April, 136.0, part (b)'s figure with A's price imputed
+# (the April column of its "Average of L-T Price Relatives" row, 1.360, is part (b)'s too): without imputation the
+# April direct Carli is (9/6 + 5/3 + 10/7)/3 = 153.2, as May's 154.0 is computed. Table 8.8's chained Jevons (121.33,
+# 119.75) is printed from the two-decimal geometric means (7.66/7.11 = 1.0774, 7.56/7.66 = 0.9869): unrounded it is
+# the direct index, 121.32 and 119.68, as a transitive Jevons must be; the test checks both. Table 8.8's direct Carli
+# imputes D's January price as its March price deflated by the aggregate's March index (10.00/1.1508 = 8.69,
+# paragraph 8.76), not by A's (as Table 8.6 does, 6 x 9/5.90 = 9.15, and as the overlap method here does): its April
+# and May (137.70, 140.21) are that other method's; the overlap method gives 128.17 and 131.75.
+table,part,formula,method,quality,decimals,check,note,row,Jan,Feb,Mar,Apr,May
+8.6,a,jevons,direct,comparable,1,exact,,Jevons Direct Index,100.0,96.1,112.6,152.9,150.8
+8.6,a,jevons,chained,comparable,1,exact,,Jevons Chained m/m Index,100.0,96.1,112.6,152.9,150.8
+8.6,a,carli,direct,comparable,1,not reproduced,April is part (b)'s imputed figure,Carli Direct Index,100.0,99.2,115.1,136.0,154.0
+8.6,a,carli,chained,bridged-overlap,1,exact,,Carli Chained m/m Index,100.0,99.2,127.0,149.9,149.3
+8.6,b,jevons,direct,bridged-overlap,1,exact,,Jevons Direct Index,100.0,96.1,112.6,132.7,130.9
+8.6,b,jevons,chained,bridged-overlap,1,exact,,Jevons Chained m/m Index,100.0,96.1,112.6,132.7,130.9
+8.6,b,carli,direct,bridged-overlap,1,exact,,Carli Direct Index,100.0,99.2,115.1,136.0,138.7
+8.7,a,dutot,direct,comparable,2,exact,,Dutot Direct Index,100.00,106.25,112.50,150.00,143.75
+8.7,a,dutot,chained,comparable,2,exact,,Dutot Chained m/m Index,100.00,106.25,112.50,150.00,143.75
+8.7,b,dutot,direct,bridged-overlap,2,exact,,Dutot Direct Index,100.00,106.25,112.50,129.81,124.40
+8.7,b,dutot,chained,bridged-overlap,2,exact,,Dutot Chained m/m Index,100.00,106.25,112.50,129.81,124.40
+8.8,,jevons,chained,overlap,2,not reproduced,printed from two-decimal geometric means,Jevons Chained m/m Index,100.00,96.15,112.62,121.33,119.75
+8.8,,jevons,direct,overlap,2,exact,,Jevons Direct Index,100.00,96.15,112.62,121.32,119.68
+8.8,,dutot,chained,overlap,2,exact,,Dutot Chained m/m Index,100.00,106.25,112.50,117.39,112.50
+8.8,,dutot,direct,overlap,2,exact,,Dutot Direct index,100.00,106.25,112.50,117.39,112.50
+8.8,,carli,direct,overlap,2,not reproduced,D's base deflated by the aggregate's index (paragraph 8.76),Carli Direct Index,100.00,99.21,115.08,137.70,140.21
