@@ -1,7 +1,7 @@
 # Installing pymetrix
 
 pymetrix needs Python 3.11 or later (3.13 is the main test platform) on Windows, macOS or Linux. It
-is on PyPI as a pre-release (0.1.0a24: `pip install --pre pymetrix`, or `"pymetrix[all]"`), and the same builds are
+is on PyPI as a pre-release (0.1.0a25: `pip install --pre pymetrix`, or `"pymetrix[all]"`), and the same builds are
 attached to releases of the GitHub repository. The plugins pymetrix-eviews, pymetrix-seasonal, pymetrix-finance,
 pymetrix-guide, pymetrix-labbook and pymetrix-assistant are on PyPI too (0.1.0a2 for pymetrix-eviews and pymetrix-finance,
 0.1.0a1 for the others: `pip install --pre pymetrix-finance`, say).
@@ -49,17 +49,17 @@ source pymetrix-env/bin/activate
 python -m pip install --pre "pymetrix[all]"
 ```
 
-**Or from the release's wheel.** Download `pymetrix-0.1.0a24-py3-none-any.whl` from the release page,
+**Or from the release's wheel.** Download `pymetrix-0.1.0a25-py3-none-any.whl` from the release page,
 then, in the folder where it is:
 
 ```bash
-python -m pip install "pymetrix-0.1.0a24-py3-none-any.whl[all]"
+python -m pip install "pymetrix-0.1.0a25-py3-none-any.whl[all]"
 ```
 
 **Or straight from the repository**, if you have access to it (git must be installed):
 
 ```bash
-python -m pip install "pymetrix[all] @ git+https://github.com/GeoffHeenan/pymetrix@v0.1.0a24"
+python -m pip install "pymetrix[all] @ git+https://github.com/GeoffHeenan/pymetrix@v0.1.0a25"
 ```
 
 `[all]` adds the desktop app (PySide6), linearmodels, arch, scikit-learn, Jupyter forms and the report

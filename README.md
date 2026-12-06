@@ -10,20 +10,22 @@ openness without assembling their work from notebooks, spreadsheets, GUI package
 scripts. It covers much of what EViews and MATLAB/IRIS are used for, and it is open source
 (BSD-3-Clause).
 
-> **Status: development build (0.1.0a24, on PyPI as a pre-release).** One developer so far; public and open source (BSD-3-Clause), and
+> **Status: development build (0.1.0a25, on PyPI as a pre-release).** One developer so far; public and open source (BSD-3-Clause), and
 > reviews, bug reports and contributions are welcome ahead of 0.1 ([CONTRIBUTING.md](CONTRIBUTING.md)). The core
 > works and is tested on Windows and Linux; see [known gaps](docs/known-gaps.md) for what is missing or rough, and
 > the [changelog](CHANGELOG.md).
 
-**New in 0.1.0a24:**
+**New in 0.1.0a25:**
 
-- forecasting and policy tools: the quarterly projection model (QPM), fan charts with a balance of risks, policy-rule
-  benchmarks, business-cycle dating, early-warning signals and GDPNow-style component bridges
-- fiscal analysis in a new plugin, `pymetrix-fiscal`: debt sustainability analysis and structural balances
-- price and national-accounts statistics: rebasing, splicing, index formulas, chain-linking and contributions to growth
-- provenance on nearly every result type (a Provenance tab in the app), and a new `pymetrix-r` plugin that
-  translates R scripts
-- the documentation as a site, [docs.pymetrix.org](https://docs.pymetrix.org), with API pages by area
+- calendar periods, not rows: about thirty tools that counted rows now count periods, or refuse a period missing from
+  the index (HAC lags, serial-correlation tests, rolling windows, staggered DiD, filters and more)
+- weights handled throughout: weighted forecasts, likelihoods and margins, with every weighted result saying so
+- numerical reliability: least-squares covariances without inverting X'X, better-scaled Wald tests, and perfect
+  prediction in logit and probit refused
+- real-time data: results record the day their data were known, your own vintage archive, and the Philadelphia Fed's
+  real-time files without a FRED key
+- forecast lineage, a comparison of two forecast rounds, and safer data reading and project replay
+- for alpha reviewers: Help → Report a problem
 
 The [changelog](CHANGELOG.md) has every detail.
 
