@@ -2925,8 +2925,9 @@ search.table; search.best["bic"]; search.equation("bic").fit(data)
 
 Every candidate is fitted on the sample the largest allows, by the equation's own method (least squares,
 or maximum likelihood with ARMA errors or GARCH), and compared by AIC, BIC and Hannan-Quinn as totals.
-Lags already in the equation are not added again. In the app: **Estimate → Time series → Equation lag
-search…**. VARs choose their lags with `VAR(..., lags="bic")` or `select_order`; ARDL models with `select="bic"`.
+Lags already in the equation are not added again. `where=` (a row condition, two combined with `&`:
+`"recession == 0 & year >= 1990"`) and `weights=` are as for `fit`, kept for every lag length. In the app: **Estimate →
+Time series → Equation lag search…**, the condition and the weights under Advanced, Sample. VARs choose their lags with `VAR(..., lags="bic")` or `select_order`; ARDL models with `select="bic"`.
 
 ## Model selection and interventions
 

@@ -301,6 +301,11 @@
 
 ### App and dialogs
 
+- **Equation lag search takes a sample condition and weights.** `Equation.select_lags(..., where=, weights=)` could
+  search over part of the rows (two conditions combined, `boom == 0 & late == 1`) or weighted, but Estimate → Time
+  series → Equation lag search… had no field for either, so the search ran over every row, unweighted. The dialog now
+  has **Rows where** and **Weights** under Advanced (Sample), as Rolling regression does; its result equals
+  `select_lags(where=..., weights=...)` and its recorded script replays to it. Steps saved before open as they were.
 - **A large dataset's window opens in a moment.** Its Data view (and every table of a result window) was a table
   widget filled with one item a cell before the window showed: a 36,000 × 16 panel took 17.5-19.2 s to open, the
   app frozen meanwhile, and a 240,000 × 64 one had not opened after 180 s (at 8 GB of memory). The table is now a model

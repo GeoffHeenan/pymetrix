@@ -513,7 +513,9 @@
   "formula": "<required>",
   "max_lags": 8,
   "name": "lag_search",
-  "of": ""
+  "of": "",
+  "weights": "",
+  "where": ""
  },
  "command pymetrix:estimate_dsge_var (schema 1)": {
   "bounds": "",
