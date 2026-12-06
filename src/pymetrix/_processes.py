@@ -58,7 +58,7 @@ def run_in_processes(jobs: Sequence[tuple[Callable[..., Any], tuple]], workers: 
     pending = list(range(len(jobs)))
     running: dict[int, subprocess.Popen] = {}
     logs: dict[int, Any] = {}  # each process's error output, in a file: a pipe could fill and stall it
-    with tempfile.TemporaryDirectory(prefix="pymetrix-") as folder:
+    with tempfile.TemporaryDirectory(prefix="pymetrix-", ignore_cleanup_errors=True) as folder:
         def out(j: int) -> Path:
             return Path(folder, f"{what}{j}.pkl")
 
@@ -155,7 +155,7 @@ class Pool:
         self.procs: list[subprocess.Popen] = []
         self.logs: dict[int, Any] = {}  # each process's error output, in a file: a pipe could fill and stall it
         self.threads: list[threading.Thread] = []
-        self.folder = tempfile.TemporaryDirectory(prefix="pymetrix-")
+        self.folder = tempfile.TemporaryDirectory(prefix="pymetrix-", ignore_cleanup_errors=True)
         self.idle = False  # every job answered: the processes wait for more, and end once their input is closed
         env = _environment()
         try:
