@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import sys
 import warnings
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -1925,51 +1926,30 @@ def _is_p_column(name: str) -> bool:
 
 
 def _fill_grid(Qt: Any, grid: Any, frame: Any, table: Any) -> None:
-    """A result table in a grid: numbers right-aligned (headers too) and kept with each cell for copying, text left;
-    compact rows; the row numbers hidden when the first column already names each row."""
-    from PySide6.QtCore import Qt as QtNS
+    """A result table in a grid (a ``table_model.FrameGrid``): numbers right-aligned (headers too) and kept with each
+    cell for copying, text left; compact rows; the row numbers hidden when the first column already names each row.
+    The cells are the frame's, each formatted when it is drawn (``table_model.FrameModel``), not one widget item a
+    cell made beforehand: a 36,000-row panel's Data took 17 seconds to open that way."""
+    from .table_model import FrameModel
 
-    from ..summary_layout import is_numberish
-
-    right = QtNS.AlignmentFlag.AlignRight | QtNS.AlignmentFlag.AlignVCenter
-    p_columns = {c for c, name in enumerate(frame.columns) if _is_p_column(str(name))}
-    numeric_columns = set()
-    for c in range(len(frame.columns)):
-        values = [frame.iat[r, c] for r in range(len(frame))]
-        present = [v for v in values if v is not None and not (isinstance(v, float) and v != v)]
-        if present and all(is_numberish(v) for v in present):  # numbers, or text that reads as one (a test's df)
-            numeric_columns.add(c)
-    for r in range(len(frame)):
-        for c in range(len(frame.columns)):
-            value = frame.iat[r, c]
-            item = Qt.QTableWidgetItem(_cell(value, c in p_columns))
-            if c in numeric_columns:  # a column of numbers right-aligned; a number among text keeps the text's side
-                item.setTextAlignment(right)
-            if _is_number(value):
-                import numpy as np
-
-                whole = isinstance(value, (int, np.integer))
-                item.setData(QtNS.ItemDataRole.UserRole, int(value) if whole else float(value))
-            grid.setItem(r, c, item)
-    for c in numeric_columns:
-        header = grid.horizontalHeaderItem(c)
-        if header is not None:
-            header.setTextAlignment(right)
-    for c in range(len(frame.columns)):  # a header shortened by a narrow column reads in full in its tooltip
-        header = grid.horizontalHeaderItem(c)
-        if header is not None:
-            header.setToolTip(header.text())
-    if table.index is None and len(frame.columns) and len(frame) and all(isinstance(frame.iat[r, 0], str) for r in range(len(frame))):
+    labels = [str(i) for i in frame.index] if table.index is not None else None
+    model = FrameModel(frame, labels, grid)
+    grid.setModel(model)
+    first = model.values[0] if len(frame.columns) else ()
+    if table.index is None and len(frame.columns) and len(frame) and all(isinstance(v, str) for v in first):
         grid.verticalHeader().setVisible(False)  # 1, 2, 3 add nothing when the first column names the rows
     grid.setAlternatingRowColors(True)  # every other row shaded, in the palette's alternate base colour
     header_font = grid.horizontalHeader().font()
     header_font.setBold(True)
     grid.horizontalHeader().setFont(header_font)
+    if len(frame) > _FIT_ROWS:  # each row its text's height, the same for all: not each of 240,000 rows measured,
+        grid.verticalHeader().setSectionResizeMode(Qt.QHeaderView.ResizeMode.Fixed)
+        grid.horizontalHeader().setResizeContentsPrecision(_SIZE_FROM)  # and each column sized from its first rows
     # a column widened by hand: the frame follows (not each column _size_columns sets: once a column, on a table of
     # hundreds of columns, that was hundreds of row fits, half a minute for a 200-equation model's solution)
     grid.horizontalHeader().sectionResized.connect(lambda *_: None if getattr(grid, "_sizing", False) else _fit_height(grid))
     _size_columns(grid)
-    grid.resizeRowsToContents()
+    _fit_rows(grid)
     from PySide6.QtCore import QEvent, QObject
 
     class _Fit(QObject):  # sized when shown: rows and headers have their final heights only once laid out
@@ -1983,6 +1963,19 @@ def _fill_grid(Qt: Any, grid: Any, frame: Any, table: Any) -> None:
 
     grid._fit = _Fit(grid)
     grid.installEventFilter(grid._fit)
+
+
+_FIT_ROWS = 2000  # a table of more rows has rows of one height (its first row's), not each measured
+_SIZE_FROM = 200  # and its columns as wide as their first rows (and those in view) need, not their first thousand
+
+
+def _fit_rows(grid: Any) -> None:
+    """Each row as tall as its text (a long text wraps in a column at its widest); in a table of more than
+    ``_FIT_ROWS`` rows, every row as tall as the first, which measures a row of cells, not all of them."""
+    if grid.rowCount() <= _FIT_ROWS:
+        grid.resizeRowsToContents()
+    elif grid.rowCount():
+        grid.verticalHeader().setDefaultSectionSize(max(grid.sizeHintForRow(0), grid.verticalHeader().minimumSectionSize()))
 
 
 _WIDEST = 520  # pixels: a wider column wraps its text instead of pushing the table off the window
@@ -2016,12 +2009,12 @@ def _size_columns(grid: Any) -> None:
 def _fit_height(grid: Any) -> None:
     """A table no taller than its rows, so the notes under it follow it rather than sit at the window's foot, and no
     wider than its columns."""
-    grid.resizeRowsToContents()
+    _fit_rows(grid)
     rows = grid.verticalHeader().length()
     header = grid.horizontalHeader().height() if grid.horizontalHeader().isVisible() else 0
     wide = grid.horizontalHeader().length() + (grid.verticalHeader().width() if grid.verticalHeader().isVisible() else 0)
     scroll = grid.horizontalScrollBar().sizeHint().height() if wide > grid.width() - 2 * grid.frameWidth() else 0
-    grid.setMaximumHeight(rows + header + 2 * grid.frameWidth() + scroll + 1)
+    grid.setMaximumHeight(min(rows + header + 2 * grid.frameWidth() + scroll + 1, 16777215))  # Qt's largest: a long table scrolls
     side = grid.verticalScrollBar().sizeHint().width() if grid.verticalScrollBar().isVisible() else 0
     grid.setMaximumWidth(wide + 2 * grid.frameWidth() + side + 1)  # as wide as its columns, not the window's width
 
@@ -2697,7 +2690,7 @@ def _table_menu(grid: Any, table: Any, fields: bool = False, report: Any = None,
         column = grid.indexAt(pos).column()
         if column >= 0 and grid.rowCount() > 1:
             menu.addSeparator()
-            heading = str(frame.columns[column]) if column < len(frame.columns) else str(column)
+            heading = grid.horizontalHeaderItem(column).text() if grid.horizontalHeaderItem(column) else str(column)
             menu.addAction(f"Sort by “{heading}”, smallest first").triggered.connect(lambda: sort_by(column, True))
             menu.addAction(f"Sort by “{heading}”, largest first").triggered.connect(lambda: sort_by(column, False))
             if grid.sorted_by is not None:
@@ -2712,29 +2705,81 @@ def _table_menu(grid: Any, table: Any, fields: bool = False, report: Any = None,
         grid.last_menu_actions = {a.text(): a for a in menu.actions() if a.text()}
         menu.popup(grid.viewport().mapToGlobal(pos))
 
-    import pandas as pd
-
-    frame = table.to_frame()
     grid.sorted_by = None
 
     def sort_by(column: int | None, ascending: bool) -> None:
-        """The rows shown sorted by a column (numbers as numbers, missing values last), or back in the table's order."""
+        """The rows shown sorted by a column (numbers as numbers, missing values last), or back in the table's order;
+        each row keeps its own heading. The table itself (what is copied and exported) is unchanged."""
+        import pandas as pd
+
+        model = grid.model()
         if column is None:
-            shown = frame
+            order = None
         else:
-            key = frame.columns[column]
-            numbers = pd.to_numeric(frame[key], errors="coerce")
-            order = (numbers if numbers.notna().any() else frame[key].astype(str)).sort_values(ascending=ascending,
-                                                                                                na_position="last").index
-            shown = frame.loc[order]
-        if table.index is not None or column is not None:
-            grid.setVerticalHeaderLabels([str(i) for i in shown.index])
-        _fill_grid(Qt, grid, shown, table)
+            values = model.frame.iloc[:, column].reset_index(drop=True)  # by position: names and labels can repeat
+            numbers = pd.to_numeric(values, errors="coerce")
+            order = (numbers if numbers.notna().any() else values.astype(str)).sort_values(ascending=ascending,
+                                                                                         na_position="last").index
+        model.set_order(order)
+        _fit_rows(grid)
         grid.sorted_by = None if column is None else (column, ascending)
 
     grid.sort_by = sort_by
     grid.customContextMenuRequested.connect(menu_at)
     grid.menu_at = menu_at
+
+
+def _data_frame(data: Any, table: Any) -> Any:
+    """A dataset's Data view as the frame its grid shows and Export writes: the dataset's own columns, every row,
+    with the table's row labels (not the frame rebuilt from the table's rows, which took seconds for 240,000 × 64).
+    The table's own frame when the two differ (a plugin's view of a dataset)."""
+    import pandas as pd
+
+    frame = data.in_sample()
+    if table.index is None or len(frame) != len(table.rows) or [str(c) for c in frame.columns] != list(table.columns):
+        return table.to_frame()
+    shown = frame.copy(deep=False)
+    shown.columns = list(table.columns)
+    shown.index = pd.Index(list(table.index), name=table.index_name or None)
+    return shown
+
+
+def _numbers_in(model: Any, least: int) -> int:
+    """How many of a grid's cells hold a number (or text that reads as one), counted until ``least`` are found."""
+    import pandas as pd
+
+    count = 0
+    for values in model.values:
+        if values.dtype.kind in "iufcbmM":
+            count += int(pd.notna(values).sum())
+        else:
+            count += int(pd.to_numeric(pd.Series(values), errors="coerce").notna().sum())
+        if count >= least:
+            break
+    return count
+
+
+class _CopyTexts(Mapping):
+    """A table's texts for Copy and Copy as ("excel", "values", "markdown", "python"), each made when first asked
+    for: made with the window, a 240,000-row table's Markdown alone took longer than the rest of the window."""
+
+    _MAKE = {"excel": lambda t: t.to_csv(sep="\t"), "values": lambda t: t.to_csv(sep="\t", header=False),
+             "markdown": lambda t: t.to_markdown()}
+
+    def __init__(self, table: Any, python: str) -> None:
+        self._table = table
+        self._made = {"python": python}
+
+    def __getitem__(self, key: str) -> str:
+        if key not in self._made:
+            self._made[key] = self._MAKE[key](self._table)
+        return self._made[key]
+
+    def __iter__(self) -> Any:
+        return iter(("excel", "values", "markdown", "python"))
+
+    def __len__(self) -> int:
+        return 4
 
 
 def _scoped_dataset(data: Any, names: Any) -> Any:
@@ -2862,9 +2907,8 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
     for a matrix or a decomposition, gives the corner's Matrix menu (Transpose, Inverse, Decompose, Copy as LaTeX, ...).
     ``figure_edits(tab, figure, action, *args)``, when given, takes a figure's edits made on it: ``"pick"`` (kind,
     panel, first, second, series) after Draw an arrow or Mark a change, ``"restyle"`` (step, props) after a drag or
-    an edit of words, ``"remove"`` (step) after Delete."""
-    import pandas as pd
-
+    an edit of words, ``"remove"`` (step) after Delete. A table is a ``table_model.FrameGrid`` (its cells formatted as
+    they are drawn), and a figure's view (a ``view_switcher.LaterView``) is drawn when it is first picked."""
     Qt = _qt()
     from ..views import fields, view_sections as sections
 
@@ -2872,7 +2916,9 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
 
     from .fit import ActionRow, scrolled_page
 
-    from .view_switcher import ViewSwitcher
+    from .table_model import FrameGrid
+    from .view_switcher import LaterView, ViewSwitcher
+    from .zoom import ACTUAL, LEVELS
 
     tabs = ViewSwitcher(parent, kind=type(obj).__name__)  # the views listed down the side, grouped: all in view
     tabs.tables = {}
@@ -2991,19 +3037,22 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
                 "on_remove": lambda *a, t=title, f=table: figure_edits(t, f, "remove", *a),
                 "on_format": lambda *a, t=title, f=table: figure_edits(t, f, "format", *a),
                 "on_style": lambda *a, t=title, f=table: figure_edits(t, f, "style", *a)}
-            tabs.addTab(figure_view(table, title, on_edit=on_edit, on_place=on_place, on_report=on_report, **edits), title, figure=True)
+            def make(t: str = title, f: Any = table, e: Any = on_edit, p: Any = on_place, r: Any = on_report,
+                     more: dict[str, Any] = edits) -> Any:
+                return figure_view(f, t, on_edit=e, on_place=p, on_report=r, **more)
+
+            later = LaterView(make)  # drawn when its view is first picked: not every graph before the window opens
+            later.built.connect(lambda _view: zoomed())  # at the window's zoom
+            tabs.addTab(later, title, figure=True)
             tabs.figures[title] = table
             continue
         page, body = scrolled_page()  # a window shorter than the title, table, notes and buttons scrolls
         layout = Qt.QVBoxLayout(body)
-        frame = table.to_frame()
-        grid = Qt.QTableWidget(len(frame), len(frame.columns))
-        grid.setHorizontalHeaderLabels([str(c) for c in frame.columns])
-        if table.index is not None:
-            grid.setVerticalHeaderLabels([str(i) for i in frame.index])
+        frame = _data_frame(obj, table) if isinstance(obj, Dataset) and title == "Data" else table.to_frame()
+        grid = FrameGrid()
         grid.setEditTriggers(Qt.QAbstractItemView.EditTrigger.NoEditTriggers)
         _fill_grid(Qt, grid, frame, table)
-        numeric = frame.apply(pd.to_numeric, errors="coerce").notna().to_numpy().sum() if len(frame) else 0
+        numeric = _numbers_in(grid.model(), 4)
         _table_menu(grid, table, title == FIELDS_VIEW,
                     report=(lambda t=title: add_to_report(t)) if add_to_report is not None and title != FIELDS_VIEW else None,
                     heatmap=(lambda t=title: heatmap(t)) if heatmap is not None and title != FIELDS_VIEW and len(frame) > 1
@@ -3039,8 +3088,7 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
             action.setEnabled(label != "Python" or bool(python))
         copy_as.setMenu(menu)
         tabs.copy_texts = getattr(tabs, "copy_texts", {})
-        tabs.copy_texts[title] = {"excel": table.to_csv(sep="\t"), "values": table.to_csv(sep="\t", header=False),
-                                  "markdown": table.to_markdown(), "python": python}
+        tabs.copy_texts[title] = _CopyTexts(table, python)  # each made when asked for: a large table's take seconds
 
         def save(_: bool = False, f: Any = frame, name: str = title) -> None:
             path, _ = Qt.QFileDialog.getSaveFileName(tabs, "Export table", f"{name}.csv", "CSV (*.csv);;Excel (*.xlsx)")
@@ -3078,6 +3126,14 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
         tabs.grids[title] = grid
 
     tabs.restore()  # the view last picked for this kind of result
+
+    def zoomed() -> None:  # a graph drawn after a zoom: shown at it too
+        if getattr(tabs, "zoom_level", ACTUAL) != ACTUAL:
+            show_at(LEVELS[tabs.zoom_level])
+
+    opening = tabs.widget(tabs.currentIndex())  # the view the window opens on, drawn now (another when it is picked)
+    if isinstance(opening, LaterView):
+        opening.build()
 
     def show_at(factor: float) -> None:
         from .zoom import scale_font

@@ -99,7 +99,7 @@ def test_the_demo_script_runs_through_the_app(app):
         titles = [tabs.tabText(i) for i in range(tabs.count())]
         assert "Summary" in titles and "Python access" in titles
         tabs.setCurrentIndex(titles.index("Python access"))
-        table = tabs.currentWidget().findChild(QtWidgets.QTableWidget)
+        table = tabs.currentWidget().findChild(QtWidgets.QTableView)
         assert 'dynamic.stats["aic"]' in [table.verticalHeaderItem(r).text() for r in range(table.rowCount())]
         _menu(window, "View/Zoom in")
         _menu(window, "View/Actual size")

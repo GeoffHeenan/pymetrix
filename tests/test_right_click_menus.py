@@ -88,11 +88,12 @@ def test_a_right_click_on_a_result_table():
     from pymetrix.ui.qt import _table_menu
 
     table = Table(["coef", "p"], [[0.5, 0.01], [-1.5, 0.3], [2.5, float("nan")]], index=["a", "b", "c"], title="Estimates")
-    grid = QtWidgets.QTableWidget(3, 2)
+    from pymetrix.ui.qt import _fill_grid, _qt
+    from pymetrix.ui.table_model import FrameGrid
+
+    grid = FrameGrid()
     shown = []
     _table_menu(grid, table, report=lambda: shown.append("report"), heatmap=lambda: shown.append("heatmap"))
-    from pymetrix.ui.qt import _fill_grid, _qt
-
     _fill_grid(_qt(), grid, table.to_frame(), table)
     grid.resize(400, 300)
     grid.show()
