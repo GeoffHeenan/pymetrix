@@ -66,7 +66,8 @@ subprocess.run([sys.executable, "consumption.py"], check=True)   # the script, i
 
 - After reopening, the results are the same, to the last digit: `ecm`'s coefficients, and `speed`, 0.75. The project
   keeps the steps, not the results, so they are made again; a slow step's result (two seconds or more) is kept as
-  well, and taken from the project when you open your own.
+  well, and taken from the project when you open your own (one someone else saved is computed again, even when you
+  trust its code).
 - The colleague's copy without trust: `data` and `ecm`, not `speed`, and a warning that the typed code
   was not run.
 - `consumption.py` has a line for each step, `ecm = Equation('dlog(c) ~ dlog(y) + log(c)[-1] + log(y)[-1]').fit(data,
@@ -84,6 +85,9 @@ subprocess.run([sys.executable, "consumption.py"], check=True)   # the script, i
 - **Code is trusted by its fingerprint.** Change one character of a project's typed code and it asks again. Read the
   code (`project_code(path).steps`) before trusting a project from someone else: Python can do anything a program
   can.
+- **Opening a project never writes files.** A step that exports (Export report, Save figure, Save round) is kept in
+  History as not run, with the file it writes in its note: right-click it and choose Run export… to write it
+  (`session.run_held(step)` in code). For a project you did not save, the app asks where to write first.
 - **A project needs the plugins its steps used.** Opening one whose steps came from a plugin that is not installed
   says which to install.
 - **To send one result, not the work,** use File → Save result… (`.pymxr`): its tables and figures as they were,

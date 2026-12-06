@@ -21,7 +21,8 @@ check does too, and reports a macro error at the line of its directive. The subs
 - ``@{expr}`` anywhere in the text: the value written out (integers without a decimal point, strings without quotes).
 - ``@#if``, ``@#ifdef``, ``@#ifndef``, ``@#elseif``, ``@#else``, ``@#endif``; ``@#for x in expr``, ``@#for (a, b) in
   expr``, with ``when cond``, to ``@#endfor``.
-- ``@#include "file"`` (relative to the model file's folder, then the folders of ``@#includepath``); ``@#echo``
+- ``@#include "file"`` (relative to the model file's folder, then the folders of ``@#includepath``: both must be in
+  the model file's folder or under it, so an absolute path or one going up with ``..`` is refused); ``@#echo``
   (a warning) and ``@#error`` (an error); ``@#echomacrovars`` (a warning listing the macro variables); ``@#line
   "file" n`` is accepted and changes nothing here (in Dynare it renames the place its error messages give: pymetrix
   keeps reporting the line of the model file, where the editor shows it).
@@ -681,18 +682,24 @@ def _run(nodes: list[Any], st: _State) -> None:
             value = evaluate(arg, st.env, at)
             if not isinstance(value, str):
                 raise MacroError(f"line {at}: @#{kind} takes a file name in quotes, not {_text(value, True)}", at)
-            if kind == "includepath":
-                folder = Path(value)
-                st.paths.append(folder if folder.is_absolute() or st.base is None else st.base / folder)
-                continue
-            if st.base is None and not Path(value).is_absolute():
-                raise MacroError(f"line {at}: @#include \"{value}\" needs the model read from its file (read_mod(path)), "
+            if st.base is None:
+                raise MacroError(f"line {at}: @#{kind} \"{value}\" needs the model read from its file (read_mod(path)), "
                                  "so that the included file can be found next to it", at)
-            candidates = [Path(value)] if Path(value).is_absolute() else [d / value for d in [st.base, *st.paths] if d is not None]
-            from .source_files import model_file_exists, read_model_file
+            if kind == "includepath":
+                folder = st.base / value
+                if Path(value).is_absolute() or Path(value).drive or not _inside(st.base, folder):
+                    raise _outside(value, at, kind)
+                st.paths.append(folder)
+                continue
+            candidates = [] if Path(value).is_absolute() or Path(value).drive else [d / value for d in [st.base, *st.paths]]
+            candidates = [c for c in candidates if _inside(st.base, c)]  # a ../ may not leave the model's folder
+            if not candidates:
+                raise _outside(value, at, kind)
+            from .source_files import model_file_exists, read_model_file, refuse_outside_read
 
             found = next((c for c in candidates if model_file_exists(c)), None)  # a project keeps the files included
             if found is None:
+                refuse_outside_read(f"the included file {value}")  # opening a project that keeps no copy: not looked for
                 raise MacroError(f"line {at}: the included file {value} was not found (looked in "
                                  f"{', '.join(str(c.parent) for c in candidates)})", at)
             if st.depth > 50:
@@ -711,6 +718,23 @@ def _run(nodes: list[Any], st: _State) -> None:
         elif kind == "echomacrovars":
             shown = {k: v for k, v in st.env.items() if not isinstance(v, _Function)}
             warnings.warn("@#echomacrovars: " + ", ".join(f"{k} = {_text(v, True)}" for k, v in shown.items()), UserWarning, stacklevel=4)
+
+
+def _inside(base: Path, path: Path) -> bool:
+    """Whether ``path`` is in the folder ``base`` (or under it), told from the names alone: the disk is not read."""
+    import os
+
+    root, full = os.path.normpath(base), os.path.normpath(path)
+    if root == os.curdir:  # a model file named without its folder: the current folder
+        return not os.path.isabs(full) and full != os.pardir and not full.startswith(os.pardir + os.sep)
+    return full == root or full.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def _outside(value: str, at: int, kind: str) -> MacroError:
+    """An ``@#include`` or ``@#includepath`` names a file or folder outside the model file's folder (an absolute path,
+    or one that goes up with ``..``): a model file does not read files elsewhere."""
+    return MacroError(f"line {at}: @#{kind} \"{value}\" names a file outside the model file's folder, which is not read; "
+                      "copy it into the model's folder (or a folder under it) and name it from there", at)
 
 
 def _blank_comments(text: str) -> str:

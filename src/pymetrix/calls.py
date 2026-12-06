@@ -45,7 +45,7 @@ from .results import deprecated_alias
 if TYPE_CHECKING:
     from .commands.session import Session
 
-__all__ = ["API_CALLS", "Call", "CallSpec", "api", "as_calls", "call_migration", "call_of", "call_record", "make_call", "method_call", "python_code",
+__all__ = ["API_CALLS", "WRITING_CALLS", "Call", "CallSpec", "api", "as_calls", "call_migration", "call_of", "call_record", "make_call", "method_call", "python_code",
            "recording"]
 
 VALUE = "pymetrix:value"
@@ -60,6 +60,42 @@ def _value(value: Any) -> Any:
 
 
 # -- the command ------------------------------------------------------------------------------------------------------
+
+# Calls that write files outside the session, by ID: what names the file (an argument, or "$receiver" for the object
+# the method is called on, such as a forecast store's folder). A step making one of these calls, itself or nested in
+# it, is never run while a project is being opened (``Command.writes_files``). Plugins add theirs here.
+WRITING_CALLS: dict[str, str] = {"pymetrix:figure.save": "path", "pymetrix:forecast_store.save": "$receiver"}
+
+
+def _destination(encoded: Any) -> str:
+    """The file or folder an encoded argument names: a path, or an object kept as its path (a store's folder)."""
+    if isinstance(encoded, Mapping) and "value" in encoded:
+        encoded = encoded["value"]
+    return str(encoded).strip() if isinstance(encoded, str) else ""
+
+
+def _writing_calls(encoded: dict[str, Any]) -> list[Any]:
+    """The calls in an encoded call (``{"function", "receiver", "arguments"}``), and those nested in it, that write
+    files (``WRITING_CALLS``): the encoded dictionaries themselves, so a caller may change them."""
+    found: list[Any] = []
+
+    def walk(v: Any) -> None:
+        if isinstance(v, Mapping):
+            inner = v.get("$call")
+            if isinstance(inner, Mapping) and inner.get("function") in WRITING_CALLS:
+                found.append(inner)
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    if encoded.get("function") in WRITING_CALLS:
+        found.append(encoded)
+    walk(encoded.get("receiver"))
+    walk(encoded.get("arguments"))
+    return found
+
 
 
 @command(menu=None, id="pymetrix:call")
@@ -77,8 +113,52 @@ class Call(Command):
     output: Annotated[str, Widget("text", help="the name the result is kept under; empty to keep none")] = ""
     source: Annotated[str, Widget("hidden")] = field(default="script", compare=False)  # immediate, editor, script or a dialog's ID
 
+    def __post_init__(self) -> None:
+        # a credential argument (``@api(secrets=...)``) is never part of a recorded call, however the call was made:
+        # recorded, built by a dialog, or read from a project saved before credentials were left out
+        from ._api import _strip_nested, without_secrets
+
+        arguments = without_secrets(self.function, self.arguments) if isinstance(self.arguments, Mapping) else self.arguments
+        if arguments is not self.arguments:
+            object.__setattr__(self, "arguments", arguments)
+        receiver = _strip_nested(self.receiver)
+        if receiver is not self.receiver:
+            object.__setattr__(self, "receiver", receiver)
+
     def with_output(self, name: str) -> Call:
         return dataclasses.replace(self, output=name)
+
+    writes_files: ClassVar[bool] = True  # some calls write files (WRITING_CALLS): written_files says which
+
+    def _encoded(self) -> dict[str, Any]:
+        return {"function": self.function, "receiver": self.receiver, "arguments": dict(self.arguments)}
+
+    def written_files(self) -> tuple[str, ...]:
+        """The files (or folders) the call, or a call nested in it, writes (``WRITING_CALLS``); () for most calls."""
+        out = []
+        for call in _writing_calls(self._encoded()):
+            where = WRITING_CALLS[call["function"]]
+            value = call.get("receiver") if where == "$receiver" else (call.get("arguments") or {}).get(where)
+            out.append(_destination(value) or call["function"])
+        return tuple(dict.fromkeys(out))
+
+    def with_destination(self, path: str) -> Call:
+        """The call writing to ``path`` instead: its one writing call's file (or folder) replaced."""
+        import copy
+
+        encoded = copy.deepcopy(self._encoded())
+        calls = _writing_calls(encoded)
+        if len(calls) != 1:
+            raise SpecificationError(f"{self.function} writes {len(calls)} files: their places cannot be chosen one by one")
+        call, where = calls[0], WRITING_CALLS[calls[0]["function"]]
+        if where == "$receiver":
+            receiver = call.get("receiver")
+            if not (isinstance(receiver, dict) and "value" in receiver):
+                raise SpecificationError(f"{call['function']}: the folder it writes to cannot be chosen")
+            receiver["value"] = str(path)
+        else:
+            call.setdefault("arguments", {})[where] = str(path)
+        return dataclasses.replace(self, receiver=encoded["receiver"], arguments=encoded["arguments"])
 
     @property
     def spec(self) -> CallSpec:
@@ -233,6 +313,7 @@ class Call(Command):
         if "target" in state:
             state["receiver"] = state.pop("target")
         self.__dict__.update(state)
+        self.__post_init__()
 
     target = deprecated_alias("receiver", "target", why="the object a method is called on; target is its old name")
 
@@ -315,7 +396,7 @@ def make_call(call_id: str, receiver: Any = None, /, *, output: str = "", record
             positional.extend(arguments.pop(p.name, ()))
     bound = spec.signature.bind(*leading, *positional, **arguments)
     bound.apply_defaults()
-    values = dict(bound.arguments)
+    values = {k: v for k, v in bound.arguments.items() if k not in spec.secrets}  # a credential is never recorded
     if spec.kind != "function":
         values.pop(params[0].name)
 

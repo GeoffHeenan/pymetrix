@@ -401,7 +401,7 @@ def test_plugins_ship_packs_through_entry_points(monkeypatch, plugin_state, tmp_
         assert ex.installed_packs() == []
     finally:
         plugins.set_mode("script")
-    with pytest.warns(UserWarning, match="pymetrix-new is new"):
+    with pytest.warns(UserWarning, match=r"pymetrix-new (\S+ )?is new"):
         assert main(["list"]) == 0
 
 

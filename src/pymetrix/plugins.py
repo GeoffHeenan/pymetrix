@@ -63,7 +63,8 @@ GROUPS = ("methods", "systems", "models", "variances", "tests", "filters", "seas
           "workspaces", "menus", "panels", "report_templates", "datasets", "observers", "report_notes")
 
 __all__ = ["API", "GROUPS", "CORE", "Entry", "PluginInfo", "Registry", "disable", "enable", "is_disabled", "load", "pending",
-           "load_problems", "plugin_of_command", "plugin_table", "plugins", "register", "registry", "set_mode"]
+           "load_problems", "plugin_of_command", "plugin_table", "plugins", "register", "registry", "set_mode",
+           "strict"]
 
 
 def installed(module: str) -> bool:
@@ -407,14 +408,17 @@ def _entry_points(group: str) -> list[Any]:
 #
 # ~/.pymetrix/plugins.json (or $PYMETRIX_HOME/plugins.json) records the plugins enabled, with the version enabled,
 # and those disabled; the app and scripts read the same file. A disabled plugin stays out of both: an installed
-# one's entry points are not loaded, a bundled one's registrations are hidden. A plugin that is neither (new) is
-# loaded with a warning in scripts, which can never stop to ask; the app asks first (``set_mode("app")``), from the
-# package's metadata alone, since importing the plugin would run its code.
+# one's entry points are not loaded, a bundled one's registrations are hidden. A third-party plugin that is neither
+# (new), or whose installed version is not the one enabled, is not approved: the app asks first (``set_mode("app")``),
+# from the package's metadata alone, since importing the plugin would run its code; scripts, which can never stop to
+# ask, load it with a warning saying so, or, in strict mode (``strict(True)`` or ``PYMETRIX_PLUGINS=strict``), leave
+# it out, as the app does until it is enabled. pymetrix's own plugins (``FIRST_PARTY``) are always approved.
 
 _STATE: dict[str, Any] | None = None
 _MODE = {"mode": "script"}
 _SKIPPED: set[str] = set()  # new plugins the app was told to leave out for now (this session)
 _WARNED: set[str] = set()
+_STRICT: dict[str, bool | None] = {"on": None}  # None: as PYMETRIX_PLUGINS says
 FIRST_PARTY = ("pymetrix", "pymetrix-arch", "pymetrix-linearmodels", "pymetrix-sklearn", "pymetrix-connectors", "pymetrix-finance",
                "pymetrix-labbook", "pymetrix-psets", "pymetrix-guide",
                "pymetrix-assistant", "pymetrix-seasonal", "pymetrix-eviews", "pymetrix-ha", "pymetrix-r",
@@ -465,11 +469,54 @@ def is_known(name: str) -> bool:
     return name in FIRST_PARTY or name in {_canonical(n) for n in (*state["enabled"], *state["disabled"])}
 
 
+def _installed_version(name: str) -> str:
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version(name) or ""
+    except (PackageNotFoundError, ValueError):
+        return ""
+
+
+def _enabled_version(name: str) -> str | None:
+    """The version a plugin was enabled at ("" if enabled with none recorded; None if it was not enabled)."""
+    key = _canonical(name)
+    return next((str(v or "") for n, v in plugin_state()["enabled"].items() if _canonical(n) == key), None)
+
+
+def _approved(name: str, version: str) -> bool:
+    """Whether a plugin may load without asking: pymetrix's own, or a third-party plugin enabled at this ``version``
+    (one enabled with no version recorded: at any). A third-party plugin whose installed version is not the one
+    enabled is asked about again."""
+    if _canonical(name) in FIRST_PARTY:
+        return True
+    enabled = _enabled_version(name)
+    return enabled is not None and (not enabled or not version or enabled == version)
+
+
+def strict(on: bool | None = None) -> bool:
+    """Strict mode for scripts: with ``strict(True)`` they load only approved plugins (pymetrix's own, and third-party
+    plugins enabled at their installed version, in the app's Help → Plugins or with ``enable``), as the app does; a
+    new or changed plugin is left out, with a warning saying how to enable it. Off by default: such a plugin then
+    loads, with a warning that it was not approved. ``PYMETRIX_PLUGINS=strict`` in the environment turns it on for
+    every script; ``strict(False)`` turns it off for this process. Returns whether it is on. Call it before the
+    plugins load: a plugin already loaded stays loaded."""
+    if on is not None:
+        _STRICT["on"] = bool(on)
+    if _STRICT["on"] is not None:
+        return bool(_STRICT["on"])
+    return os.environ.get("PYMETRIX_PLUGINS", "").strip().lower() == "strict"
+
+
 def enable(name: str, version: str = "") -> None:
-    """Enable a plugin, here and in scripts; an installed one's extensions load from the next start (or ``load``)."""
+    """Enable a plugin at ``version`` (by default, the version installed), here and in scripts; an installed one's
+    extensions load from the next start (or ``load``). If a third-party plugin's installed version later changes,
+    it is not approved again until it is enabled at that version."""
     state = plugin_state()
     state["disabled"] = [n for n in state["disabled"] if _canonical(n) != _canonical(name)]
-    state["enabled"][name] = version
+    for old in [n for n in state["enabled"] if _canonical(n) == _canonical(name) and n != name]:
+        state["enabled"].pop(old)
+    state["enabled"][name] = version or _installed_version(name)
     _SKIPPED.discard(_canonical(name))
     _save_state()
 
@@ -509,6 +556,7 @@ class PendingPlugin:
     summary: str
     groups: tuple[str, ...]  # the extension groups it registers in: commands, methods, io...
     entry_points: tuple[str, ...]
+    approved_version: str = ""  # the version enabled before, when the one installed differs ("" for a new plugin)
 
 
 def _dist_name(ep: Any) -> str:
@@ -517,12 +565,13 @@ def _dist_name(ep: Any) -> str:
 
 
 def pending() -> list[PendingPlugin]:
-    """Installed plugins neither enabled nor disabled yet: what the app asks about before loading them."""
+    """Installed plugins neither enabled nor disabled yet, or third-party plugins enabled at another version than the
+    one installed: what the app asks about before loading them."""
     found: dict[str, dict[str, Any]] = {}
     for group in (*GROUPS, "plugins", "exercises"):  # exercises: packs (pymetrix.exercises), read only when listed
         for ep in _entry_points(f"pymetrix.{group}"):
             name = _dist_name(ep)
-            if is_known(name) or _canonical(name) in _SKIPPED:
+            if is_disabled(name) or _approved(name, _ep_version(ep)) or _canonical(name) in _SKIPPED:
                 continue
             info = found.setdefault(name, {"dist": getattr(ep, "dist", None), "groups": [], "eps": []})
             if group != "plugins" and group not in info["groups"]:
@@ -540,24 +589,43 @@ def pending() -> list[PendingPlugin]:
 
         out.append(PendingPlugin(name, getattr(info["dist"], "version", "") or "", field_("Author") or field_("Author-email"),
                                  field_("License-Expression") or field_("License"), field_("Summary"),
-                                 tuple(info["groups"]), tuple(info["eps"])))
+                                 tuple(info["groups"]), tuple(info["eps"]), _enabled_version(name) or ""))
     return out
 
 
+def _ep_version(ep: Any) -> str:
+    return str(getattr(getattr(ep, "dist", None), "version", "") or "")
+
+
 def _admit(ep: Any) -> bool:
-    """Whether to load an entry point: not if its plugin is disabled, or new and waiting for the app's answer."""
+    """Whether to load an entry point: not if its plugin is disabled; if it is not approved (new, or a third-party
+    plugin whose installed version is not the one enabled), not while the app waits for the user's answer, nor in a
+    strict script (``strict``); otherwise a script loads it, with a warning that it was not approved."""
     name = _dist_name(ep)
     if is_disabled(name):
         _PROBLEMS.setdefault(name, "disabled")
         return False
-    if is_known(name):
+    version = _ep_version(ep)
+    if _approved(name, version):
         return True
     if _MODE["mode"] == "app" or _canonical(name) in _SKIPPED:
         return False
+    before = _enabled_version(name)
+    what = (f"pymetrix plugin {name} {version} was enabled at version {before}, not this one" if before else
+            f"pymetrix plugin {name}{f' {version}' if version else ''} is new")
+    approve = (f"enable it in the app (Help → Plugins) or with pymetrix.plugins.enable({name!r}); "
+               f"pymetrix.plugins.disable({name!r}) keeps it out")
+    if strict():
+        if name not in _WARNED:
+            _WARNED.add(name)
+            warnings.warn(f"{what}: not loaded, since strict mode loads only approved plugins; to use it, {approve}",
+                          stacklevel=3)
+        return False
     if name not in _WARNED:
         _WARNED.add(name)
-        warnings.warn(f"pymetrix plugin {name} is new: loaded, but not yet enabled in the app (Help → Plugins), "
-                      f"or pymetrix.plugins.enable({name!r}) / disable({name!r})", stacklevel=3)
+        warnings.warn(f"{what}: loaded, but not yet enabled. It was loaded without your approval (its code has run); "
+                      f"{approve}. To load only approved plugins in scripts, set PYMETRIX_PLUGINS=strict in the "
+                      f"environment or call pymetrix.plugins.strict(True) first", stacklevel=3)
     return True
 
 

@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from ..errors import NotFoundError, PyMetrixError, SpecificationError
@@ -37,6 +38,22 @@ def _named_objects(cmd: Command, session: Session) -> set[str]:
         if isinstance(value, str):
             names |= {part.strip() for part in value.split(",") if part.strip() in session.objects}
     return names
+
+
+def _without_secrets(cmd: Command, code: str, error: str | None, recorder: Any) -> tuple[Command, str, str | None]:
+    """Typed code as it is recorded: each credential it holds as text (``api_key="..."``, ``set_api_key("fred", "...")``,
+    or given to a call that takes one) replaced, in the step, its Python and its error (see ``_api.scrub_code``)."""
+    if type(cmd).__name__ != "RunCode":
+        return cmd, code, error
+    from .._api import scrub_code, secret_literals
+
+    found = secret_literals(cmd.code, getattr(recorder, "secrets", ()))  # type: ignore[attr-defined]
+    if not found:
+        return cmd, code, error
+    from ..connectors import _redact_secrets
+
+    return (replace(cmd, code=scrub_code(cmd.code, found)), scrub_code(code, found),  # type: ignore[attr-defined]
+            _redact_secrets(error, values=found) if error else error)
 
 
 def _step_reads(cmd: Command, session: Session, versions: dict[str, int], call: Any = None) -> set[str]:
@@ -236,6 +253,9 @@ class CommandRecord:
     # a load step (Load data, Load from connector, ``Dataset.read``): the dataset as this step read it. Projects keep it
     # by step, so a result computed before the same name was loaded again replays on the data it used
     loaded: Any = field(default=None, compare=False, repr=False)
+    # a deferred step that writes files outside the session (an export), kept unrun when its project was opened:
+    # Compute leaves it; ``Session.run_held`` runs it, to the file it names or to one chosen then
+    held: bool = False
 
     @property
     def typed(self) -> bool:
@@ -366,6 +386,20 @@ def is_workspace_value(name: str, value: Any) -> bool:
 UNDO_STEPS = 20  # how many dialog steps Undo can take back
 
 
+def written_files(cmd: Any) -> tuple[str, ...]:
+    """The files (or folders) a step writes outside the session, as it stands (``Command.writes_files``): () for the
+    steps that only compute. A step that may write but cannot say where counts as writing (its kind, as the name)."""
+    if not getattr(cmd, "writes_files", False):
+        return ()
+    try:
+        return tuple(cmd.written_files())
+    except Exception:  # noqa: BLE001 - unknown: treated as writing
+        return (type(cmd).__name__,)
+
+
+HELD_NOTE = "not run on opening: it writes {files}; run it to export"  # a held step's note (CommandRecord.held)
+
+
 def load_target(cmd: Any) -> str | None:
     """The dataset a step reads from a file or a data service (Load data, Load from connector, a recorded
     ``Dataset.read``), or None for any other step."""
@@ -455,6 +489,10 @@ class Session:
         self.attachments: dict[str, dict[str, bytes]] = {}  # plugins' own files, saved in the project: key -> name -> bytes
         self.save_log: list[dict[str, Any]] = []  # each save of its project: when, by which pymetrix, with which recorders
         self._opening = False  # while a project's steps are replayed (see commands.events: "opening")
+        # whether this user saved the project with its exports' files as they are (False: the desktop asks where to
+        # write before it runs a held export, ``run_held``); a new session's are its own
+        self.trusted_destinations = True
+        self._untrusted_open = False  # opened from a project that is not trusted: its saves do not make it trusted
         self.actor: Any = None  # who is acting, when not the person at the machine (commands.events.acting)
         self._proposal: tuple[type, str] | None = None  # the dialog step being proposed, and by whom (``proposing``)
         import pymetrix
@@ -748,6 +786,12 @@ class Session:
         by the project (``models.source_files``)."""
         from pathlib import Path
 
+        from ..models.source_files import outside_reads_refused, refuse_outside_read
+
+        if self._opening and outside_reads_refused():  # a project that is not trusted: its own copies, not the disk
+            if str(Path(path)) in self._pinned_sources():
+                return True
+            refuse_outside_read(Path(path))
         if Path(path).is_file():
             return True
         return (self._opening or self._recomputing) and str(Path(path)) in self._pinned_sources()
@@ -803,6 +847,9 @@ class Session:
     def run(self, cmd: Command) -> Any:
         """Run a command and record it as a step (with the automatic recalculation after it, in Automatic mode). A
         dialog step can be undone (``undo``); typed code cannot, since it may change objects in place."""
+        if self._opening and written_files(cmd):  # opening a project never writes files outside it (run_held does)
+            raise SpecificationError(f"not run while a project opens: {type(cmd).__name__} writes "
+                                     f"{', '.join(Path(p).name for p in written_files(cmd))}")
         if self._recomputing:
             return self._run(cmd)
         if type(cmd).__name__ == "RunCode":  # typed code may change objects in place: always a new start
@@ -1042,7 +1089,8 @@ class Session:
             if not isinstance(exc, Exception):
                 raise
             if not isinstance(exc, Cancelled):  # a cancelled step leaves no trace in the history: as if never run
-                self._record(cmd, code, False, str(exc), before, reads, perf_counter() - started, cautions)
+                shown, shown_code, error = _without_secrets(cmd, code, str(exc), recorder)
+                self._record(shown, shown_code, False, error, before, reads, perf_counter() - started, cautions)
             else:  # but observers hear of it
                 self._emit("cancelled", code=code, detail={"command": type(cmd).__name__})
             raise
@@ -1060,6 +1108,7 @@ class Session:
         if calls:
             self._record_calls(calls, before, perf_counter() - started, cautions)
         else:
+            cmd, code, _ = _without_secrets(cmd, code, None, recorder)
             self._record(cmd, code, True, None, before, reads, perf_counter() - started, cautions, call)
         if read:
             for i in range(first, len(self.history)):
@@ -1383,7 +1432,9 @@ class Session:
         from ..output import quiet_show
 
         done: list[CommandRecord] = []
-        steps = [i for i, r in enumerate(self.history) if r.deferred]
+        # steps held when the project opened (they write files: run_held runs them), and those that use what they make
+        held = sorted({n for r in self.history if r.held for n in r.outputs})
+        steps = [i for i, r in enumerate(self.history) if r.deferred and not r.held and not (held and _mentioned(r, held))]
         if names is not None:  # the deferred steps the named results need, back through their inputs
             need, chosen = set(names), set()
             produced = [n for j in steps for n in self.history[j].outputs]
@@ -1405,6 +1456,42 @@ class Session:
                     self._step_sources = None
                 done.append(self.history.pop())
                 self.history[i] = done[-1]
+        self.push()
+        self._after_change()
+        return done
+
+    def held(self) -> list[CommandRecord]:
+        """The steps that write files (exports) kept unrun when the project was opened: ``run_held`` runs one."""
+        return [r for r in self.history if r.held]
+
+    def run_held(self, step: CommandRecord | int, path: str | None = None) -> CommandRecord:
+        """Run a step held when the project was opened because it writes files outside it (``held``): to the file
+        (or folder) it names, or to ``path`` instead. It runs now, on the results as they are, and its record takes
+        the held step's place in the history; returns it. Opening a project never writes files: only this, called by
+        you, does."""
+        from ..output import quiet_show
+
+        i = step if isinstance(step, int) else next((j for j, r in enumerate(self.history) if r is step), -1)
+        if not 0 <= i < len(self.history) or not self.history[i].held:
+            raise SpecificationError("that step is not one held when the project was opened")
+        record = self.history[i]
+        cmd = record.command if path is None else record.command.with_destination(str(path))
+        waiting = sorted(n for n in self.pending() if n not in record.outputs)
+        if waiting and (missing := sorted(_mentioned(record, waiting))):
+            raise SpecificationError(f"compute {', '.join(missing)} first: the step uses them")
+        before = len(self.history)
+        with quiet_show():  # run now, as the dialog would (an export says the cautions of the results as they are)
+            try:
+                self._step_sources = record.sources or None
+                with _generator_of(record):
+                    self.run(cmd)
+            finally:
+                self._step_sources = None
+        if len(self.history) <= before:
+            raise SpecificationError("the step did not run")
+        done = self.history.pop()
+        self.history[i] = done
+        self.dirty = True
         self.push()
         self._after_change()
         return done
@@ -1486,7 +1573,8 @@ class Session:
             self._record_calls(calls, before, 0.0, ())
             self._after_change()
             return self.history[-1]
-        record = self._record(cmd, cmd.to_code(), ok, error, before, cmd.reads(self, before))
+        cmd, code, error = _without_secrets(cmd, cmd.to_code(), error, recorder)  # type: ignore[assignment]
+        record = self._record(cmd, code, ok, error, before, cmd.reads(self, before))
         if ok:
             self._after_change()
         return record
@@ -1676,11 +1764,12 @@ def _deferred_outputs(cmd: Any, session: Session, given: Any) -> tuple[str, ...]
     return tuple(dict.fromkeys(names))
 
 
-def _deferred(session: Session, record: CommandRecord) -> CommandRecord:
+def _deferred(session: Session, record: CommandRecord, note: str | None = None) -> CommandRecord:
     """A step recorded without running, deferred: what it reads, told from the command since it has not run (the
     objects it says it reads, those its fields name and its call's refs), as they are now, at its place, so the steps
     that make them are not dead ends and ``compute`` runs it against them; and a note when an object it names is
-    missing (other than results of pending steps), so it may not compute."""
+    missing (other than results of pending steps), so it may not compute; or ``note`` when given (the step is then not
+    checked: a step kept pending because it would read outside a project being opened)."""
     cmd = record.command
     call = record.call if record.call is not None else cmd if type(cmd).__name__ == "Call" else _dialog_call(cmd, session)
     versions = session._snapshot()
@@ -1688,7 +1777,8 @@ def _deferred(session: Session, record: CommandRecord) -> CommandRecord:
     if call is not None and call is not cmd:
         used |= call.refs()
     waiting = sorted(session.pending())
-    note = "" if waiting and _mentioned(record, waiting) else _missing_inputs(cmd, call, session)
+    if note is None:
+        note = "" if waiting and _mentioned(record, waiting) else _missing_inputs(cmd, call, session)
     return replace(record, ok=False, deferred=True, call=call, note=note, reads={n: versions[n] for n in used if n in versions},
                    inputs={n: session.objects[n] for n in used if n in session.objects})
 

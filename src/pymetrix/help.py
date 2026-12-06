@@ -1999,7 +1999,9 @@ add_topic("large-data", "Large Parquet data", """
     project (embed=False in code): the project keeps the file's path and a fingerprint
     of its contents (from each file's size and footer), reads the file again on opening,
     and refuses to open if the file has changed or gone, rather than compute other numbers
-    without saying so; load_project(path, changed_data="read") reads it as it is now.
+    without saying so; load_project(path, changed_data="read") reads it as it is now. A project
+    that is not trusted (not saved by you, nor opened with trust=True) does not look at the
+    file: the load is listed as not computed until you compute it.
 
     Everything after reading is in memory as before: estimation, models and matrices
     (dense) work on the rows and columns read. The known gaps page lists what a lazy

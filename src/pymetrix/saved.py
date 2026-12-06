@@ -118,7 +118,10 @@ def save_result(obj: Any, path: str | Path, name: str = "", call: Any = None) ->
 
 def load_result(path: str | Path) -> SavedResult:
     """Read a result saved by ``save_result``."""
+    from .models.source_files import refuse_outside_read
+
     path = Path(path)
+    refuse_outside_read(path)  # opening a project that is not trusted: the file is not read
     return result_from_bytes(path.read_bytes(), source=str(path), name=path.stem)
 
 
@@ -165,7 +168,10 @@ def result_from_bytes(blob: bytes, source: str = "", name: str = "") -> SavedRes
     """A ``SavedResult`` from the contents of a ``.pymxr`` file."""
     label = Path(source).name if source else "the saved result"
     try:
+        from ._archive import check_archive
+
         with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            check_archive(z, label)
             manifest = json.loads(z.read("manifest.json"))
             if manifest.get("format_version", 1) > FORMAT_VERSION:
                 raise SpecificationError(f"{label} was saved by a newer version of pymetrix ({manifest.get('package_version', '?')}); "

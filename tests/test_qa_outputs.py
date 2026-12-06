@@ -107,8 +107,9 @@ def test_stale_caution_in_direct_export_script_replay_and_reopened_project(stale
     path.unlink()
     project = save_project(stale_session, tmp_path / "work")
     opened = load_project(project, trust=True)
-    assert "fit" in opened.stale()
-    assert STALE.search(path.read_text())  # the export replayed on opening says it again
+    assert "fit" in opened.stale() and not path.exists()  # opening does not write the report
+    opened.run_held(opened.held()[0])
+    assert STALE.search(path.read_text())  # the export run after opening says it again
     opened.run(ExportReport("fit", path=str(tmp_path / "again.md")))
     assert STALE.search((tmp_path / "again.md").read_text())
     assert "out of date" in opened.script()
@@ -209,6 +210,8 @@ def test_saved_copy_caution_in_replayed_direct_and_scripted_reports(stale_sessio
     path.unlink()
     with pytest.warns(UserWarning, match="Using the saved copy"):
         opened = load_project(project, trust=True)
+    assert not path.exists()  # opening does not write the report: running the held step does
+    opened.run_held(opened.held()[0])
     replayed = CAUTIONS.findall(path.read_text())
     assert replayed[0].startswith("Using the saved copy: the source file has changed since import (data.csv")
     assert replayed[1:] == original  # and the out-of-date cautions as before
@@ -229,6 +232,7 @@ def test_no_saved_copy_caution_when_the_source_is_unchanged(stale_session, tmp_p
     stale_session.run(ExportReport("fit", path=str(path)))
     project = save_project(stale_session, tmp_path / "work")
     opened = load_project(project, trust=True)
+    opened.run_held(opened.held()[0])
     assert not any("saved copy" in c for c in CAUTIONS.findall(path.read_text()))
     assert opened.source_cautions(["fit"]) == []
 

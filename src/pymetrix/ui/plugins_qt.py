@@ -63,7 +63,8 @@ def _rows() -> list[dict[str, Any]]:
         rows.setdefault(name, {"name": name, "version": "", "status": "disabled", "licence": "", "maintainer": "", "description": "",
                                "requires": "", "provides": {}, "install": f"pip install {name}", "core": False, "new": False})
     for p in plugins.pending():
-        rows.setdefault(p.name, {"name": p.name, "version": p.version, "status": "new: not enabled yet", "licence": p.license,
+        status = f"changed: enabled at {p.approved_version}, not this version" if p.approved_version else "new: not enabled yet"
+        rows.setdefault(p.name, {"name": p.name, "version": p.version, "status": status, "licence": p.license,
                                  "maintainer": p.author, "description": p.summary, "requires": "",
                                  "provides": {g: ["(enable it to see)"] for g in p.groups}, "install": f"pip install {p.name}",
                                  "core": False, "new": True})
@@ -232,7 +233,8 @@ def check_report(name: str) -> str:
 
 
 def ask_new_plugins(parent: Any = None, answer: Any = None) -> list[str]:
-    """Ask about each new plugin before it runs: enable it, disable it, or leave it out for now. The question shows
+    """Ask about each new plugin (or third-party plugin now installed at another version than the one enabled) before
+    it runs: enable it, disable it, or leave it out for now. The question shows
     only the package's metadata. ``answer(plugin) -> "enable" | "disable" | "later"`` replaces the question (tests).
     Returns the names enabled."""
     from PySide6 import QtWidgets
@@ -246,7 +248,9 @@ def ask_new_plugins(parent: Any = None, answer: Any = None) -> list[str]:
         else:
             box = QtWidgets.QMessageBox(parent)
             box.setWindowTitle("A new plugin")
-            box.setText(f"<b>{p.name} {p.version}</b> is installed and has not been used here before.")
+            box.setText(f"<b>{p.name} {p.version}</b> is installed and has not been used here before." if not p.approved_version else
+                        f"<b>{p.name}</b> was enabled at version {p.approved_version}; version {p.version} is now installed "
+                        "and has not been used here before.")
             facts = [f"by {p.author}" if p.author else "", f"licence {p.license}" if p.license else "", p.summary]
             box.setInformativeText(" · ".join(f for f in facts if f) + "\n\nIt registers in: " + (", ".join(p.groups) or "nothing listed")
                                    + ".\nA plugin's code runs when it loads, as typed code does. Enable it only if you trust it.")

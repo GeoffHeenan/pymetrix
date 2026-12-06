@@ -1148,6 +1148,7 @@ class SaveFigure(Command):
 
     topics: ClassVar[tuple[str, ...]] = ()
     dialog_title: ClassVar[str] = "Save figure"
+    writes_files: ClassVar[bool] = True  # the figure's file: never written while a project opens
 
     source: Annotated[str, Widget("text", help="the figure, or the result whose figure it is")]
     tab: Annotated[str, Widget("text", advanced=True, help="for a result: the tab its figure is on")] = "Graph"

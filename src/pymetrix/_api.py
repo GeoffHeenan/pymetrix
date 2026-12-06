@@ -9,7 +9,7 @@ import functools
 import inspect
 import re
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -34,6 +34,7 @@ class CallSpec:
     plugin: str
     plugin_version: str
     show: Callable[[Any], Any] | None = None  # arguments always written in generated code, even at their default
+    secrets: frozenset[str] = frozenset()  # credential arguments (api_key): used by the call, never recorded
 
     @property
     def kind(self) -> str:
@@ -76,11 +77,15 @@ def _snake(name: str) -> str:
 
 
 def api(id: str | None = None, version: int = 1, show: Callable[[Any], Any] | None = None,
-        as_dataset: bool = True) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        as_dataset: bool = True, secrets: tuple[str, ...] = ()) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Make a public function or method a recorded call (see the module docstring). ``id`` defaults to
     ``plugin:class.method`` in lower case (``pymetrix:equation.fit``). ``show(arguments)`` names arguments that
     generated code writes even at their default (``vintage='latest'``). ``as_dataset=False``: a ``data`` argument
-    given as plain pandas is passed on as it is, for functions that take arrays rather than a ``Dataset``."""
+    given as plain pandas is passed on as it is, for functions that take arrays rather than a ``Dataset``.
+    ``secrets`` names credential arguments (``api_key``): the call uses them, but the recorded call, its Python, the
+    project and the provenance leave them out, so a replay finds the credential where the provider keeps it (an
+    environment variable, ``connectors.set_api_key``). Every argument named like a credential must be listed
+    (``SECRET_NAME``; tests/test_secret_arguments.py checks)."""
 
     def decorate(fn: Callable[..., Any]) -> Callable[..., Any]:
         from .plugins import _defining_plugin
@@ -92,9 +97,12 @@ def api(id: str | None = None, version: int = 1, show: Callable[[Any], Any] | No
         known = API_CALLS.get(cid)
         if known is not None and (known.function.__module__, known.function.__qualname__) != (fn.__module__, fn.__qualname__):
             raise SpecificationError(f"call ID {cid!r} is already used by {known.function.__module__}.{known.function.__qualname__}")
-        spec = CallSpec(cid, version, fn, plugin.name, plugin.version, show)
-        API_CALLS[cid] = spec
         names = list(inspect.signature(fn).parameters)
+        unknown = [n for n in secrets if n not in names]
+        if unknown:
+            raise SpecificationError(f"{fn.__qualname__} has no argument {', '.join(unknown)} (named in secrets=)")
+        spec = CallSpec(cid, version, fn, plugin.name, plugin.version, show, frozenset(secrets))
+        API_CALLS[cid] = spec
         data_at = names.index("data") if "data" in names and as_dataset else None  # plain DataFrames are accepted wherever data is
 
         @functools.wraps(fn)
@@ -266,6 +274,7 @@ class Recorder:
         self.source = source
         self.calls: list[tuple[Call, Any]] = []
         self.failed = False
+        self.secrets: list[str] = []  # credentials given to the calls (secrets=): kept out of typed code that is recorded
         self._made: dict[int, Call] = {}  # results of recorded calls not yet used, by identity: a chain uses them
 
     def _names(self) -> dict[int, str]:
@@ -277,7 +286,8 @@ class Recorder:
         except TypeError:
             return None  # the call itself will raise
         bound.apply_defaults()
-        values = dict(bound.arguments)
+        self.secrets += [v for k, v in bound.arguments.items() if k in spec.secrets and isinstance(v, str) and v]
+        values = {k: v for k, v in bound.arguments.items() if k not in spec.secrets}  # a credential is never recorded
         names = self._names()
 
         def nested(value: Any) -> Any:  # a named object is used by name, even if a call in this cell made it
@@ -307,6 +317,104 @@ class Recorder:
             return None
         self.calls = [(c, r) for c, r in self.calls if c is not call]
         return _nested_call(call)
+
+
+SECRET_NAME = re.compile(r"(?:^|_)(?:api_?key|apikey|access_?key|token|password|passwd|passphrase|secret|credentials?)(?:$|_)",
+                         re.IGNORECASE)  # an argument named like a credential: @api must list it in secrets=
+
+
+def without_secrets(function: str, arguments: Mapping[str, Any]) -> Mapping[str, Any]:
+    """A recorded call's ``arguments`` without its function's credential arguments (``secrets=``), at every level:
+    calls nested in it lose theirs too (a project saved before they were left out loses them when it is read).
+    ``arguments`` itself when there is nothing to take out."""
+    spec = API_CALLS.get(function)
+    drop = spec.secrets if spec is not None else frozenset()
+    out = {k: _strip_nested(v) for k, v in arguments.items() if k not in drop}
+    same = len(out) == len(arguments) and all(out[k] is v for k, v in arguments.items())
+    return arguments if same else out
+
+
+def _strip_nested(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        inner = value.get("$call") if len(value) == 1 else None
+        if isinstance(inner, Mapping) and "function" in inner:
+            changed = {k: _strip_nested(inner[k]) for k in ("receiver", "target") if k in inner}
+            arguments = inner.get("arguments") or {}
+            kept = without_secrets(str(inner["function"]), arguments)
+            if kept is not arguments:
+                changed["arguments"] = dict(kept)
+            if all(changed[k] is inner.get(k) for k in changed):
+                return value
+            return {"$call": {**inner, **changed}}
+        out = {k: _strip_nested(v) for k, v in value.items()}
+        return value if all(out[k] is v for k, v in value.items()) else out
+    if isinstance(value, list):
+        items = [_strip_nested(v) for v in value]
+        return value if all(a is b for a, b in zip(items, value)) else items
+    return value
+
+
+def secret_literals(code: str, values: Iterable[str] = ()) -> set[str]:
+    """The credentials typed ``code`` holds as text: ``values`` (those its calls were given, see ``Recorder.secrets``)
+    and every string given as an argument named like a credential (``api_key="..."``) or as the key of
+    ``set_api_key(provider, "...")``."""
+    import ast
+
+    found = {v for v in values if isinstance(v, str) and v}
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return found
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else ""
+        given = [kw.value for kw in node.keywords if kw.arg and (SECRET_NAME.search(kw.arg) or (name == "set_api_key" and kw.arg == "key"))]
+        if name == "set_api_key" and len(node.args) >= 2:
+            given.append(node.args[1])
+        found |= {g.value for g in given if isinstance(g, ast.Constant) and isinstance(g.value, str) and g.value}
+    return found
+
+
+def scrub_code(code: str, secrets: Iterable[str]) -> str:
+    """``code`` with each string literal holding one of ``secrets`` replaced by ``None``: recorded typed code never holds
+    a credential, and replayed it uses the one kept where the provider keeps it (``api_key=None``: the environment
+    variable or ``connectors.set_api_key``). The rest of the code is kept exactly as typed."""
+    import ast
+    import io
+    import tokenize
+
+    secrets = {s for s in secrets if s}
+    if not secrets:
+        return code
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(code).readline))
+    except (tokenize.TokenError, SyntaxError, IndentationError):
+        tokens = None
+    if tokens is None:  # not plain Python (IPython syntax): the literals themselves
+        for value in sorted(secrets, key=len, reverse=True):
+            for quote in ("'", '"'):
+                code = code.replace(f"{quote}{value}{quote}", "None")
+        tokens = []
+    starts = [0]
+    for line in code.splitlines(keepends=True):
+        starts.append(starts[-1] + len(line))
+    spans = []
+    for tok in tokens:
+        if tok.type != tokenize.STRING:
+            continue
+        try:
+            value = ast.literal_eval(tok.string)
+        except (ValueError, SyntaxError):
+            continue
+        if isinstance(value, str) and value in secrets:
+            spans.append((starts[tok.start[0] - 1] + tok.start[1], starts[tok.end[0] - 1] + tok.end[1]))
+    for a, b in reversed(spans):
+        code = code[:a] + "None" + code[b:]
+    for value in secrets:  # anywhere else (inside an f-string, a comment): never kept as typed
+        code = code.replace(value, "***")
+    return code
 
 
 def _nested_call(call: Call) -> dict[str, Any]:

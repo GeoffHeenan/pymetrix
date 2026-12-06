@@ -247,31 +247,34 @@ def _alfred_key(api_key: str | None) -> str:
     key = api_key or stored("fred")
     if not key:
         raise VintageError("reading ALFRED's vintages needs a FRED API key (free, from fred.stlouisfed.org/docs/api/api_key.html): set "
-                           "FRED_API_KEY or call pymetrix.connectors.set_api_key('fred', ...). Reading one vintage "
-                           "(fred://GDPC1?vintage=2020-01-30) needs none.")
+                           "FRED_API_KEY in the environment or call pymetrix.connectors.set_api_key('fred', ...) before running "
+                           "(a key given as api_key= is used for that call only, and never kept in the session's history, "
+                           "script or project). Reading one vintage (fred://GDPC1?vintage=2020-01-30) needs none.")
     return key
 
 
 def _fetch(url: str) -> dict[str, Any]:
-    from .connectors import redact
+    from .connectors import _redact_secrets, _url_secrets
     from .ext import connectors as transport
 
+    hidden = _url_secrets(url)  # the key: never in an error, whatever the provider's message echoes
     try:
         payload = json.loads(transport._get(url))  # looked up when called: tests answer from recorded responses
     except ConnectionError as exc:
-        raise VintageError(f"ALFRED could not be read: {redact(str(exc))}".replace(url, redact(url))) from None
+        raise VintageError(_redact_secrets(f"ALFRED could not be read: {exc}", values=hidden)) from None
     if "error_message" in payload:
-        raise VintageError(f"FRED: {payload['error_message']}")
+        raise VintageError(_redact_secrets(f"FRED: {payload['error_message']}", values=hidden))
     return payload
 
 
-@api("pymetrix:read_vintages")
+@api("pymetrix:read_vintages", secrets=("api_key",))
 def read_vintages(series: str, vintages: Sequence[Any] | None = None, start: Any = None, end: Any = None,
                   api_key: str | None = None) -> VintageTable:
     """Every ALFRED vintage of FRED series ``series`` (e.g. "GDPC1"), or the data as they stood on each day of
     ``vintages``: a ``VintageTable`` with a row per period and a column per vintage date. ``start`` and ``end``
     (periods) keep the periods between them. Needs a FRED API key (``FRED_API_KEY``, ``set_api_key``, or ``api_key``,
-    which is used for the request only and never kept)."""
+    which is used for the request only and never kept: the recorded step, its Python and the project leave it out, so
+    a replay uses ``FRED_API_KEY`` or ``set_api_key``)."""
     from .ext.connectors import _from_dates, _ident
 
     sid = str(series).strip().upper()

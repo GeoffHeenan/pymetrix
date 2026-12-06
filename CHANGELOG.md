@@ -72,6 +72,62 @@
   `where=` and weights; the search now uses them too. On a test weighted fit with about 15% of the rows excluded, AIC
   chose no lags of the left-hand side where it had chosen four.
 
+### Security
+
+- **Opening a project never writes files.** Steps that write files outside the project (Export report, Save figure,
+  Save round, the EViews export program, and recorded calls such as `figure_of(fit).save(...)`) are kept as not run
+  when a project is opened, whoever saved it, with a note saying which file they write; steps that use what they make
+  wait with them. Right-click one in History and choose Run export… to write it (`Session.run_held`; `Session.held()`
+  lists them). For a project you did not save, the app asks where to write first, offering only the file's name.
+  Commands that write files say so (`Command.writes_files`; calls in `pymetrix.calls.WRITING_CALLS`), and the
+  session refuses to run one while a project is opening.
+- **Saved results are used only when you saved them.** Trusting a project's typed code no longer admits the results
+  saved in it: those of a project someone else saved are computed again. `load_project(path, trust=False)` still
+  never uses them.
+- **The code approved is the code run.** `load_project(path, trust=True, approved=project_code(path).fingerprint)`
+  refuses a project whose code changed after it was read; the app's Open does this.
+- **Project archives are checked before they are read.** A project (or a saved result in it) with more than 20,000
+  files, a file over 2 GiB unpacked, more than 4 GiB in all, or a file packed far more tightly than real data, is
+  refused with a message. Course material is unpacked through a staging folder of its own.
+- **Opening a project that is not trusted reads nothing outside it.** A project's steps replayed from its own copies,
+  but opening still looked at the files those copies came from (their size, date and SHA-256, to say whether they had
+  changed), checked files kept as references, read a model's `@#include` files from disk when the project kept no copy
+  of them, and ran load steps with no copy against their files or data services. A project is now opened confined to
+  itself unless it is trusted: its typed code trusted, opened with `load_project(path, trust=True)`, or saved by you
+  (saving remembers what a project reads). Otherwise no file outside the project is looked at, an `@#include` is
+  found only among the model files the project keeps, and no data service is asked; a step that would read a file or
+  service the project keeps no copy of is listed as not computed, with a note naming what it reads, and
+  `session.compute()` (Calculate → Compute) reads it. A project opened untrusted stays untrusted when saved again,
+  autosaves included. Projects you save yourself open as before, with the notice when a source file has changed;
+  one saved by an earlier version without typed code opens untrusted until trusted. **File → Trust this project…**
+  lists the steps waiting and what each reads (and any typed code), then opens the project again, trusted; the
+  status bar says when steps wait. In code: `project_code(path).confined`, `outside_reads(session)`, and
+  `load_project(path, trust=True, approved=..., approved_reads=project_code(path).reads_fingerprint)`, which refuses a
+  project whose steps or kept files changed after they were listed.
+- **A Dynare model file includes only files in its own folder.** `@#include` and `@#includepath` naming an absolute
+  path, or going up out of the model file's folder with `..`, are refused with a message saying so, rather than read
+  (and kept in the project) from elsewhere on the disk. Includes in the model's folder and the folders under it work
+  as before.
+- **An API key given to a call is used, never kept.** `read_vintages("GDPC1", api_key="...")` recorded its key with
+  the step, so it went into the session's history, its script, a saved project, a saved result's provenance and a
+  problem report. A recorded call now leaves out its credential arguments (`@api(secrets=("api_key",))`), and so do
+  its Python, the project and the provenance; replayed, the step uses the key kept on the computer (`FRED_API_KEY` or
+  `connectors.set_api_key`), and says how to set one when there is none. A project saved with a key loses it when
+  read. Typed code kept as code (`k = "..."; read_vintages(..., api_key=k)`, `set_api_key("fred", "...")`) is
+  recorded with the key's text replaced by `None`, and its error message without it. A test checks that every public
+  function taking an argument named like a credential lists it.
+- **Provider errors never show the key.** An error FRED sends back (`error_message`) was passed on as it came, key and
+  all when the message echoed the request; ALFRED's and FRED search's errors, connection errors and the connector
+  cache now go through one redaction, which also hides `token=` and similar parameters, Authorization headers and the
+  values of keys given this session or set in the environment. Problem reports use it on every text part.
+- **Scripts say when a plugin loaded without approval, and can refuse it.** A new third-party plugin loaded in a
+  script with a warning that it was "not yet enabled"; the warning now says it was loaded without your approval and
+  how to turn on strict mode: with `PYMETRIX_PLUGINS=strict` in the environment or `pymetrix.plugins.strict(True)`,
+  scripts load only approved plugins (pymetrix's own, and those enabled in Help → Plugins or with
+  `plugins.enable`), as the app does. An approval now holds for the version approved: a third-party plugin installed
+  at another version is asked about again in the app (which says which version was enabled), left out in a strict
+  script, and loaded with a warning otherwise. `plugins.enable(name)` records the installed version.
+
 ### Reports
 
 - **A report's provenance appendix says which vintages a real-time backtest used, and what it was scored against.**

@@ -58,6 +58,9 @@ TIMEOUT = 60
 
 def _get(url: str) -> bytes:
     """Fetch a URL (tests replace this to use recorded responses)."""
+    from ..models.source_files import refuse_outside_read
+
+    refuse_outside_read(urllib.parse.urlsplit(url).netloc or "a data service")  # opening a project that is not trusted
     request = urllib.request.Request(url, headers={"User-Agent": f"pymetrix/{__version__}"})
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310 - https URLs built here

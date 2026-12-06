@@ -332,6 +332,8 @@ class SaveRound(Command):
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
+    writes_files: ClassVar[bool] = True  # the store's files: never written while a project opens
+    destination_field: ClassVar[str] = "folder"
 
     round: Annotated[str, Widget("object", source="ForecastRound", help="the round to save, under its own name")]
     folder: Annotated[str, Widget("text", help="the store's folder, e.g. forecasts; keep one per forecast process so rounds stay comparable")] = "forecasts"

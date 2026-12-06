@@ -840,6 +840,7 @@ NumPy, pandas and SciPy are in the session namespace as `np`, `pd` and `sp`; scr
 - **Not run, not lost:** untrusted code steps, and later steps that then fail (they may need the code's results), are kept as `CommandRecord(skipped=True)`. The History window shows them as *not run* in grey, the script has them as comments, and saving keeps them, but without trusting them.
 - **Desktop:** File → Open project shows the code in a read-only box with *Run the code and trust this project*, *Open without running the code* (the default) or *Cancel*.
 - **Not yet:** signed projects, a Help → Trusted projects list to revoke trust, and a notebook-friendly prompt.
+- **Nothing outside an untrusted project (December 2026):** an untrusted open (code not trusted, or no typed code and not saved by this user, nor opened with `trust=True`) replays only from the project's own copies, inside `models.source_files.confined_to_project`. It neither stats nor hashes the files the copies were read from (so no `SourceFileChanged` notice), does not check files kept as references, finds `@#include`s only among the kept model files, and asks no data service. A step whose file or service has no copy in the project raises `ReadOutsideProject` (or is caught before it runs, for loads) and is kept deferred with a note: `session.compute()` reads it. Saving remembers a fingerprint of the project's steps and copies (`trusted_projects.json`), so the user's own projects open as before; a session opened untrusted (`Session._untrusted_open`) does not remember it, autosaves included. Separately, in every mode, `@#include` and `@#includepath` must stay in the model file's folder (no absolute paths or `..` out of it), so a model file cannot pull other files into a project.
 
 ### Review quick fixes (11 October 2026; findings R3 to R6)
 
@@ -2216,7 +2217,10 @@ The foundations week is complete: one vocabulary, the compiled model, parameter 
   about a new plugin uses its package's metadata (name, author, licence, the groups it hooks into), never counts of
   what it registers.
 - **One set of choices:** the app and scripts read the same enabled and disabled lists, so a project behaves the
-  same in both; scripts never stop to ask, and load a new plugin with a warning.
+  same in both; scripts never stop to ask, and load a new plugin with a warning that it was not approved, or, in
+  strict mode (`PYMETRIX_PLUGINS=strict`, `plugins.strict(True)`), leave it out as the app does.
+- **An approval is for a version:** a third-party plugin is enabled at the version installed then; another version
+  is asked about again (pymetrix's own plugins, released with it, are always approved).
 - **Two ways to disable:** installed plugins are skipped before import; the bundled ones, imported with pymetrix,
   are hidden in the registries, so a direct import in a script still works.
 

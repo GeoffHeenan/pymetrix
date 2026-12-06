@@ -39,8 +39,8 @@ so an assignment's data, commands and notes travel as one file.
 Opening does only the work needed. Dead ends (steps whose results were later replaced or
 deleted, and nothing current uses) stay in the history and the script but are not run.
 Results of slow steps (``EXPENSIVE`` seconds or more) are saved with the project and taken
-from there, without running their steps again, when the project is trusted
-(saved by you, or opened with ``trust=True``) and opened by the same build of pymetrix: the same version and the same
+from there, without running their steps again, when you saved them (trusting a project's typed code does not
+admit results someone else saved: those are computed again) and the project is opened by the same build of pymetrix: the same version and the same
 source code of pymetrix and its first-party plugins (a build between releases keeps the last release's version).
 Otherwise, in Manual calculation mode, slow steps (and the steps that use their results) are
 deferred, unless a later step changes their inputs (they then run in their place): listed as not computed until ``session.compute()`` (the app's Compute); in Automatic
@@ -50,11 +50,27 @@ their place. A deferred step whose inputs are missing is kept deferred with a no
 mode: opening never fails because of a pending step. The calculation mode and which results are frozen are saved with the project
 (replaying the steps in order gives a frozen result its frozen value).
 
+Steps that write files outside the project (Export report, Save figure, Save round, a recorded ``fig.save(...)``:
+``Command.writes_files``) never run on opening, whoever saved the project: they are kept as not run
+(``Session.held``, with a note saying what they write) until run with ``Session.run_held``, to the file they name or
+to another; the desktop asks where to write for a project you did not save.
+
+Every archive is checked before anything in it is read: limits on its number of files and on their unpacked
+sizes (``pymetrix._archive``).
+
 Steps typed in the Code or Immediate windows are Python, so they run on opening
 only when the project is trusted (see ``pymetrix.trust``): projects you saved
 yourself, or ones you chose to trust after reading their code
 (``project_code(path)``; ``load_project(path, trust=True)``). Otherwise the data
 and dialog steps are restored, and the typed code is kept but not run.
+
+Nothing outside the project is read when it is opened unless it is trusted in the same way (its typed code trusted,
+opened with ``trust=True``, or saved by you: projects remember the files and data services they read when you save
+them). A project that is not trusted replays from the copies it keeps: the original data files are not looked at (so
+there is no notice that one has changed), a model file's ``@#include`` is found only among the copies, and a step whose
+file or data service the project keeps no copy of (data kept as a reference with ``embed=False``, a load the project
+did not keep) is not run on opening: it is kept pending (``CommandRecord.deferred``, with a ``note`` naming what it
+reads) until you run it (``session.compute()``, the app's Compute), which reads it.
 """
 
 from __future__ import annotations
@@ -69,14 +85,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .._archive import open_archive
 from ..errors import SpecificationError
 from .._version import __version__
 from .registry import COMMAND_IDS, COMMANDS, MigrationError, upgrade
-from .session import CommandRecord, Session, _deferred, _mentioned, load_target
+from .session import HELD_NOTE, CommandRecord, Session, _deferred, _mentioned, load_target, written_files
 
 EXPENSIVE = 2.0  # seconds: slower steps have their results saved with the project, and are deferred on opening in Manual mode
 
-__all__ = ["SUFFIX", "ProjectCode", "ProjectTrustWarning", "load_project", "project_code", "save_project"]
+__all__ = ["SUFFIX", "ProjectCode", "ProjectTrustWarning", "load_project", "outside_reads", "project_code", "save_project"]
 
 
 class ProjectTrustWarning(UserWarning):
@@ -90,10 +107,21 @@ class ProjectCode:
     steps: tuple[str, ...]
     fingerprint: str
     trusted: bool
+    # what it reads outside itself (files, model files, data services): their fingerprint, and whether opening may
+    # read them (it is trusted: saved by this user, opened with trust=True, or its typed code trusted)
+    reads_fingerprint: str = ""
+    reads_trusted: bool = True
 
     @property
     def needs_trust(self) -> bool:
         return bool(self.steps) and not self.trusted
+
+    @property
+    def confined(self) -> bool:
+        """Opening it reads nothing outside it: steps that would read a file or data service it keeps no copy of wait
+        (``outside_reads``) until the project is trusted (``load_project(path, trust=True, approved=...,
+        approved_reads=...)``) or the step is run."""
+        return not self.reads_trusted
 
 
 def _code_steps(commands: list[dict[str, Any]]) -> list[str]:
@@ -121,13 +149,33 @@ def _entry(command: Any, call: Any = None) -> dict[str, Any]:
 
 
 def project_code(path: str | Path) -> ProjectCode:
-    """What typed code opening the project would run: read it before trusting the project."""
+    """What typed code opening the project would run: read it before trusting the project. Pass its ``fingerprint``
+    to ``load_project(path, trust=True, approved=...)``, so the code run is the code read."""
     from ..trust import code_fingerprint, is_trusted
 
-    with zipfile.ZipFile(Path(path)) as z:
-        steps = _code_steps(json.loads(z.read("commands.json")))
+    with open_archive(Path(path)) as z:
+        commands = json.loads(z.read("commands.json"))
+        manifest = json.loads(z.read("manifest.json"))
+    steps = _code_steps(commands)
     fp = code_fingerprint(steps)
-    return ProjectCode(tuple(steps), fp, not steps or is_trusted(fp))
+    trusted = not steps or is_trusted(fp)
+    reads = _outside_fingerprint(commands, manifest)
+    reads_trusted = (not _reads_outside(commands, manifest) or is_trusted(reads)
+                     or (bool(steps) and is_trusted(fp)))  # as _outside_allowed decides on opening
+    return ProjectCode(tuple(steps), fp, trusted, reads, reads_trusted)
+
+
+def outside_reads(session: Session) -> list[tuple[int, str]]:
+    """The steps opening left waiting because they read outside a project that is not trusted: (step number, what it
+    reads) for each, as the History shows them. Trusting the project (opening it again with ``trust=True``) reads
+    them; ``session.compute()`` runs them one by one."""
+    out = []
+    for i, record in enumerate(session.history, 1):
+        note = record.note or ""
+        if record.deferred and "outside the project" in note:
+            what = note.removeprefix("not run on opening: ").removeprefix("reads ")
+            out.append((i, what.split(" outside the project")[0]))
+    return out
 
 _NOT_RUN = "not run: the project's typed code is not trusted"
 
@@ -245,6 +293,8 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False) -> P
         session.dirty = False
         session.save_log = save_log
     _trust_own_code(session, records, path)
+    _trust_own_destinations(records, path)
+    _trust_own_references(session, commands, manifest, path)
     if cache:
         from ..trust import remember
 
@@ -263,15 +313,58 @@ def _references(roots: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _check_references(path: Path, manifest: dict[str, Any], changed_data: str) -> None:
+def _outside_fingerprint(commands: list[Any], manifest: dict[str, Any]) -> str:
+    """A fingerprint of what a project reads outside itself: its steps (their files and data services), the files it
+    keeps as references, and the copies it keeps in their place."""
+    from ..trust import code_fingerprint
+
+    keep = ("references", "loads", "sources", "opened")
+    return code_fingerprint(["outside reads", json.dumps(json.loads(json.dumps(commands)), sort_keys=True),
+                             json.dumps(json.loads(json.dumps({k: manifest.get(k) for k in keep})), sort_keys=True)])
+
+
+def _reads_outside(commands: list[Any], manifest: dict[str, Any]) -> bool:
+    """Whether a project may have anything outside itself to read when opened: any step may (a load, a model file, a
+    file a step reads), or files it refers to."""
+    return bool(commands or manifest.get("references"))
+
+
+def _trust_own_references(session: Session, commands: list[Any], manifest: dict[str, Any], path: Path) -> None:
+    """A project saved by this user reads its files when opened again: remember what it reads outside itself. Not when
+    the session was opened from a project that was not trusted (its saves, autosaves too, stay untrusted)."""
+    from ..trust import remember
+
+    if not session._untrusted_open and _reads_outside(commands, manifest):
+        remember(_outside_fingerprint(commands, manifest), f"{path.name} (files it reads)")
+
+
+def _outside_allowed(path: Path, manifest: dict[str, Any], commands: list[Any], trust: bool | None) -> bool:
+    """Whether opening may read files and data services outside the project (the files its copies were read from, to
+    say whether they changed; files kept as references; model files not kept; data a load step kept no copy of): only
+    when trusted, as typed code is (``trust=True``, its typed code trusted, or saved by this user). ``trust=False``
+    (its typed code is not run) still reads them for a project this user saved."""
+    from ..trust import code_fingerprint, is_trusted, remember
+
+    if trust is True:
+        if _reads_outside(commands, manifest):
+            remember(_outside_fingerprint(commands, manifest), f"{path.name} (files it reads)")
+        return True
+    if is_trusted(_outside_fingerprint(commands, manifest)):
+        return True
+    steps = _code_steps(commands)
+    return trust is None and bool(steps) and is_trusted(code_fingerprint(steps))
+
+
+def _check_references(path: Path, manifest: dict[str, Any], changed_data: str, outside: bool = True) -> None:
     """Files a project refers to (rather than embeds) must be there, unchanged: otherwise opening would compute other
-    numbers without saying so. ``changed_data="read"`` reads them as they are now."""
+    numbers without saying so. ``changed_data="read"`` reads them as they are now. A project that is not trusted
+    (``outside=False``) does not look at them: the steps that read them are kept pending."""
     from ..errors import DataError
     from ..io.selection import fingerprint
 
     if changed_data not in ("refuse", "read"):
         raise SpecificationError(f"changed_data is 'refuse' or 'read', not {changed_data!r}")
-    for name, ref in manifest.get("references", {}).items():
+    for name, ref in (manifest.get("references", {}) if outside else {}).items():
         file = Path(ref["path"])
         if not file.exists():
             raise DataError(f"{path.name}: dataset {name} is kept as a reference to {file}, which does not exist; put the "
@@ -401,12 +494,40 @@ def _trust_own_code(session: Session, records: list[CommandRecord], path: Path) 
         remember(code_fingerprint(steps), path.name)
 
 
-def load_project(path: str | Path, trust: bool | None = None, changed_data: str = "refuse") -> Session:
+def _destinations(records: list[CommandRecord]) -> list[str]:
+    """The files the steps that write files (exports) write, step by step: what ``_trust_own_destinations`` remembers."""
+    return [json.dumps([r.command.command_id, list(written_files(r.command))]) for r in records
+            if not r.pruned and written_files(r.command)]
+
+
+def _trust_own_destinations(records: list[CommandRecord], path: Path) -> None:
+    """Exports that ran in this session are the user's own: remember where they write, so reopening the project
+    runs them there when asked (``Session.run_held``) without asking where. Not while one is still held: a project
+    someone else saved keeps asking until each of its exports has been run here."""
+    from ..trust import code_fingerprint, remember
+
+    written = _destinations(records)
+    if written and not any(r.held for r in records):
+        remember(code_fingerprint(["files written", *written]), f"{path.name} (files its exports write)")
+
+
+def load_project(path: str | Path, trust: bool | None = None, changed_data: str = "refuse",
+                 approved: str | None = None, approved_reads: str | None = None) -> Session:
     """Open a project: restore its data and replay its steps.
 
     ``trust``: None (default) runs the typed code only if it is trusted; True runs it and
     trusts it from now on; False never runs it. Code that is not run is kept in the
-    history, marked as not run, and saved again with the project.
+    history, marked as not run, and saved again with the project. ``approved``: the fingerprint of the code that was
+    read and approved (``project_code(path).fingerprint``); if the file's code is no longer that code, opening is
+    refused (``SpecificationError``) rather than running code nobody read. ``approved_reads`` does the same for what
+    it reads outside itself (``project_code(path).reads_fingerprint``): with ``trust=True``, a project whose steps,
+    references or kept copies changed since is refused rather than trusted to read files nobody saw listed.
+
+    Results saved with the project are used only when this user saved them (their fingerprint is remembered when
+    saving): trusting a project's code never admits its saved results, so those of a project someone else saved are
+    computed again. Steps that write files outside the project (exports: a report, a figure, a forecast store) are
+    never run on opening, whoever saved it: they are kept as not run (``Session.held``) until run with
+    ``Session.run_held``.
 
     ``changed_data``: a dataset kept as a reference to its file (``Dataset.read(..., embed=False)``) is read from the
     file again; "refuse" (the default) raises ``DataError`` if the file's fingerprint differs from the one saved,
@@ -421,13 +542,22 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
     from ..io.parquet import read_parquet
 
     path = Path(path)
-    with zipfile.ZipFile(path) as z:
+    with open_archive(path) as z:
         manifest = json.loads(z.read("manifest.json"))
         if manifest.get("format_version", 1) > FORMAT_VERSION:
             raise SpecificationError(f"{path.name} was saved by a newer version of pymetrix ({manifest.get('package_version', '?')}); "
                              f"upgrade pymetrix to open it")
         commands = json.loads(z.read("commands.json"))
-        _check_references(path, manifest, changed_data)
+        steps = _code_steps(commands)
+        fingerprint = code_fingerprint(steps)
+        if approved is not None and fingerprint != approved:
+            raise SpecificationError(f"{path.name}: its typed code is not the code that was read before opening it (the "
+                                     "file changed since): read its code again before trusting it")
+        if trust is True and approved_reads is not None and _outside_fingerprint(commands, manifest) != approved_reads:
+            raise SpecificationError(f"{path.name}: what it reads outside itself is not what was listed before trusting "
+                                     "it (the file changed since): look again before trusting it")
+        outside = _outside_allowed(path, manifest, commands, trust)  # read files and data services outside it?
+        _check_references(path, manifest, changed_data, outside)
         datasets = {name: read_parquet(io.BytesIO(z.read(f"data/{name}.parquet"))) for name in manifest.get("datasets", [])}
         loads = _read_loads(z, manifest, path, datasets)  # each load step's data as read (projects saved before: none)
         course_dirs = _unpack_courses(z, manifest.get("courses", []))
@@ -436,8 +566,6 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
         source_texts = _read_source_texts(z, manifest, path)  # and every version a step read
         attachments = _read_attachments(z, manifest)
         cache = _usable_cache(z, manifest, path, trust)
-    steps = _code_steps(commands)
-    fingerprint = code_fingerprint(steps)
     run_code = not steps or (is_trusted(fingerprint) if trust is None else trust)
     if steps and trust is True:
         remember(fingerprint, path.name)
@@ -449,9 +577,10 @@ def load_project(path: str | Path, trust: bool | None = None, changed_data: str 
     from ..plugins import load
 
     load("commands")
-    from ..models.source_files import reading_changed_files
+    from ..models.source_files import confined_to_project, reading_changed_files
 
-    with quiet_show(), reading_changed_files(changed_data == "read"):  # linked files that changed: refused, or read as now
+    # linked files that changed: refused, or read as now; not trusted: nothing outside the project is read
+    with quiet_show(), reading_changed_files(changed_data == "read"), confined_to_project(not outside):
         return _replay(path, manifest, commands, datasets, course_dirs, run_code, cache, opened, attachments, sources, source_texts,
                        loads)
 
@@ -524,20 +653,19 @@ _BUILD: str | None = None
 
 
 def _usable_cache(z: zipfile.ZipFile, manifest: dict[str, Any], path: Path, trust: bool | None) -> dict[str, bytes]:
-    """The saved results, if they may be used: saved by this version of pymetrix, and trusted (unpickling runs code)."""
-    from ..trust import code_fingerprint, is_trusted, remember
+    """The saved results, if they may be used: saved by this build of pymetrix, and by this user (unpickling runs
+    code): their fingerprint was remembered when this user saved them. Trusting the project's typed code
+    (``trust=True``) does not admit them: that approves the code read, not results nobody can read. ``trust=False``
+    never uses them."""
+    from ..trust import code_fingerprint, is_trusted
 
     info = manifest.get("cache")
     if not info or trust is False or info.get("package_version") != __version__ or info.get("build") != _build():
         return {}  # results saved by other code: a build between releases keeps the last release's version
     blobs = {step: z.read(name) for step, name in info.get("steps", {}).items()}
     fingerprint = code_fingerprint([hashlib.sha256(b).hexdigest() for _, b in sorted(blobs.items(), key=lambda kv: int(kv[0]))])
-    if fingerprint != info.get("fingerprint"):
-        return {}
-    if trust is True:
-        remember(fingerprint, f"{path.name} (saved results)")
-    elif not is_trusted(fingerprint):
-        return {}
+    if fingerprint != info.get("fingerprint") or not is_trusted(fingerprint):
+        return {}  # damaged, or not saved by this user: computed again
     return blobs
 
 
@@ -552,6 +680,9 @@ def _replay(path: Path, manifest: dict[str, Any], commands: list[Any], datasets:
     session.attachments = {k: dict(v) for k, v in (attachments or {}).items()}  # before the steps: observers may read them
     session.save_log = list(manifest.get("save_log", []))
     session._opening = True
+    from ..models.source_files import outside_reads_refused
+
+    session._untrusted_open = outside_reads_refused()  # opened confined to the project: its saves stay untrusted
     session._step_loads = dict(loads or {})  # load steps replay the data each read (CommandRecord.loaded)
     try:
         _replay_steps(session, path, manifest, commands, datasets, course_dirs, run_code, cache)
@@ -580,6 +711,10 @@ def _replay_steps(session: Session, path: Path, manifest: dict[str, Any], comman
         _replay_entries(session, path, manifest, commands, datasets, run_code, cache, mode, deferred, unavailable)
     finally:
         set_random_generator(before)  # opening a project leaves the user's own setting as it was
+    from ..trust import code_fingerprint, is_trusted
+
+    held = [r for r in session.history if r.held]
+    session.trusted_destinations = not held or is_trusted(code_fingerprint(["files written", *_destinations(session.history)]))
     for folder in course_dirs:
         session.attach_course(folder)
     session.frozen = frozen & set(session.objects)
@@ -647,7 +782,12 @@ class SourceFileChanged(UserWarning):
 
 def _source_changed(data: Any) -> str:
     """A notice when the file ``data`` was read from (its ``meta.vintage``) has changed since: a cheap check of its
-    modification time first, then its SHA-256 when one was recorded; "" when unchanged, gone, or not a file."""
+    modification time first, then its SHA-256 when one was recorded; "" when unchanged, gone, or not a file, and when
+    the project being opened is not trusted (the file is not looked at)."""
+    from ..models.source_files import outside_reads_refused
+
+    if outside_reads_refused():
+        return ""
     vintage = dict(getattr(getattr(data, "meta", None), "vintage", None) or {})
     if vintage.get("policy") != "file" or vintage.get("embed") is False or not vintage.get("source"):
         return ""
@@ -670,7 +810,12 @@ def _source_changed(data: Any) -> str:
 
 def _kept_file_changed(session: Session, command: Any) -> str:
     """A notice when the file a replayed step read from the project's copy (Import vintages, Open result:
-    ``Session.opened``) differs on disk from that copy; "" when it is the same, gone, or not such a step."""
+    ``Session.opened``) differs on disk from that copy; "" when it is the same, gone, or not such a step, and when the
+    project being opened is not trusted (the file is not looked at)."""
+    from ..models.source_files import outside_reads_refused
+
+    if outside_reads_refused():
+        return ""
     file = str(getattr(command, "path", "") or "").strip()
     kept = session.opened.get(file) if file else None
     if kept is None:
@@ -683,6 +828,30 @@ def _kept_file_changed(session: Session, command: Any) -> str:
         return ""
     return (f"Using the saved copy: the source file has changed since import ({source.name}); import it again to use "
             "the new data")
+
+
+def _outside_source(command: Any) -> str:
+    """What a load step reads: its data service, or its file's name."""
+    provider = str(getattr(command, "provider", "") or "").strip()
+    if provider:
+        return provider
+    source = str(getattr(command, "path", "") or (getattr(command, "arguments", None) or {}).get("source", "") or "")
+    if "://" in source:
+        return source.partition("://")[0]
+    return Path(source).name or "a file"
+
+
+def _keep_unread(session: Session, stub: CommandRecord, what: str, deferred: set[str], reason: bool = False) -> bool:
+    """Opening a project that is not trusted: keep a step that would read ``what`` outside the project pending (not
+    run; ``session.compute()`` runs it, reading it), and say why. False, doing nothing, when the project is trusted.
+    ``reason``: ``what`` is already the reason (``ReadOutsideProject``)."""
+    from ..models.source_files import outside_reads_refused, outside_reason
+
+    if not outside_reads_refused():
+        return False
+    session.history.append(_deferred(session, stub, note=f"not run on opening: {what if reason else outside_reason(what)}"))
+    deferred |= set(stub.outputs)
+    return True
 
 
 def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], commands: list[Any], datasets: dict[str, Any],
@@ -728,6 +897,13 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
                                                                  "row condition was refused)"))
         unavailable |= set(outputs)
         return
+    files = written_files(command)
+    if files:  # it writes files outside the project (an export): never on opening; Session.run_held runs it
+        record = _deferred(session, stub)
+        note = HELD_NOTE.format(files=", ".join(Path(f).name or f for f in files))
+        session.history.append(replace(record, held=True, note=note + (f"; {record.note}" if record.note else "")))
+        deferred |= set(outputs)
+        return
     later = {n for e in commands[i + 1:] if not e.get("dead") for n in e.get("outputs", ())}
     added = bool(entry.get("deferred"))  # deferred where it was saved (Session.add, or deferred on opening, not computed)
     if (_mentioned(stub, sorted(deferred))  # it uses results not computed yet: it cannot run in its place
@@ -757,6 +933,8 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
                                              call=command if type(command).__name__ == "Call" else None, loaded=read,
                                              cautions=(changed,) if changed else ()))
         return
+    if read_into and _keep_unread(session, stub, _outside_source(command), deferred):  # no copy: not read when untrusted
+        return
     if not run_code and isinstance(command, RunCode) and command.replayable:
         session.history.append(CommandRecord(command, command.to_code(), ok=False, error=_NOT_RUN, skipped=True))
         return
@@ -773,7 +951,13 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
             session.history[-1] = replace(session.history[-1], cautions=(*session.history[-1].cautions, changed))
     except Exception as exc:
         from ..errors import PluginUnavailable
+        from ..models.source_files import ReadOutsideProject
 
+        if isinstance(exc, ReadOutsideProject):  # not trusted: it reads outside the project, which keeps no copy
+            if session.history and session.history[-1].command is command:
+                session.history.pop()
+            _keep_unread(session, stub, str(exc), deferred, reason=True)
+            return
         if isinstance(exc, (PluginUnavailable, ImportError)):  # a method or library it needs is missing or disabled
             if session.history and session.history[-1].command is command:
                 session.history.pop()
@@ -926,17 +1110,22 @@ def _unpack_courses(z: zipfile.ZipFile, entries: list[dict[str, Any]]) -> list[P
             digest.update(z.read(name))
         target = (course_cache() / f"{_slug(entry.get('name', 'course'))}-{digest.hexdigest()[:12]}").resolve()
         if not target.exists():
-            import shutil
+            import tempfile
 
-            staging = target.with_name(target.name + ".partial")
-            shutil.rmtree(staging, ignore_errors=True)  # left by an interrupted unpack
-            for name in members:
-                dest = (staging / name[len(prefix):]).resolve()
-                if not dest.is_relative_to(staging.resolve()):
-                    raise SpecificationError(f"unsafe path in project: {name}")
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(z.read(name))
-            staging.mkdir(parents=True, exist_ok=True)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            staging = Path(tempfile.mkdtemp(prefix=f".{target.name}-", suffix=".partial", dir=target.parent))  # this unpack's own
+            try:
+                for name in members:
+                    dest = (staging / name[len(prefix):]).resolve()
+                    if not dest.is_relative_to(staging.resolve()):
+                        raise SpecificationError(f"unsafe path in project: {name}")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(z.read(name))
+            except BaseException:
+                import shutil
+
+                shutil.rmtree(staging, ignore_errors=True)
+                raise
             _move_into_place(staging, target)
         out.append(target)
     return out

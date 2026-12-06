@@ -7,6 +7,11 @@ projects you saved yourself (with all their code run), or ones you chose to trus
 after reading the code. Trust is remembered by a fingerprint of the code itself, so
 re-saving a project keeps it, and any change to the code asks again.
 
+The same store remembers two other things, each only when you save a project: the fingerprint of the results saved
+with it (so reopening it takes them from the file rather than computing them again; trusting a project's code never
+admits results someone else saved, since reading them runs code nobody could read first), and where its exports
+write (so running one of its held exports writes there without asking where; see ``Session.run_held``).
+
 The fingerprints are kept in ``trusted_projects.json`` in ``~/.pymetrix`` (or the
 folder named by the ``PYMETRIX_HOME`` environment variable).
 """

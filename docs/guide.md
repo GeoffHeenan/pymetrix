@@ -1399,7 +1399,10 @@ be loaded says why in its box and takes codes typed with `+` between them.
 
 FRED's search uses its web service, which needs a free API key: set `FRED_API_KEY`, or type it
 in the browser (kept for the session only, never saved). Reading FRED series by ID needs
-none. Searches are kept for a day and lists of categories, indicators, dataflows and
+none. A key is used, never kept: `read_vintages(..., api_key=...)` uses it for that call, but the step, its Python,
+the project and a result's provenance leave it out, so replaying the step (or opening the project elsewhere) uses
+`FRED_API_KEY` or `connectors.set_api_key` there. Typed code that holds a key as text is recorded with `None` in its
+place, and errors and problem reports show `***` for any key, `api_key=`/`token=` value or Authorization header. Searches are kept for a day and lists of categories, indicators, dataflows and
 structures for a week, in `~/.pymetrix/cache/connectors` (under `$PYMETRIX_HOME` if set);
 `refresh=True` (the browser's "Ask again") asks the provider afresh, `connectors.clear_cache()`
 empties it and `connectors.configure_cache(search_ttl=..., metadata_ttl=..., enabled=...)`
@@ -3711,7 +3714,8 @@ Dynare's macro processor runs first, as Dynare's preprocessor does:
 - `@{...}` substitutions
 - `@#if`, `@#ifdef`
 - `@#for` loops over arrays (`@#for c in ["us", "ea"]`, `@#for (a, b) in ...`)
-- `@#include` (next to the model file, so read the file by its path)
+- `@#include` (next to the model file, so read the file by its path; the file, and any `@#includepath` folder,
+  must be in the model file's folder or under it: an absolute path, or one going up with `..`, is refused)
 - `@#echo` and `@#error`
 
 A directive the reader does not know, an unclosed
@@ -5679,8 +5683,9 @@ file has changed and the copy was used (a warning, and a caution in History), an
 Opening does only the work needed. Dead ends stay in the history and the script but
 are not run. Results of slow steps (two seconds or more, such as Metropolis-Hastings
 or a long backtest) are saved in the project and taken from it, without running the
-step again, when the project is yours (or trusted) and opened by the same version of
-pymetrix. Otherwise, in Manual mode, slow steps and the steps that use their results
+step again, when you saved them and the project is opened by the same version of
+pymetrix. Trusting a project's code does not admit results someone else saved: reading
+them back runs code that nobody could read first, so they are computed again. Otherwise, in Manual mode, slow steps and the steps that use their results
 are listed as **not computed** until you compute them (Calculate → Compute results
 not computed, or double-click one); a slow step whose inputs a later step changes
 runs in its place, so it gives the result it had. The calculation mode and frozen
@@ -5728,7 +5733,41 @@ their code. Otherwise the app shows the code and asks. **Open without running th
 code** restores the data and dialog steps, and keeps the code, marked *not run*.
 Trust is remembered by a fingerprint of the code (in `~/.pymetrix`, or
 `PYMETRIX_HOME`), so any change to the code asks again. In code:
-`project_code(path).steps` to read it, `load_project(path, trust=True)` to run it.
+`project_code(path).steps` to read it, `load_project(path, trust=True)` to run it. Pass
+the fingerprint you read, `load_project(path, trust=True,
+approved=project_code(path).fingerprint)`, and opening is refused if the file's code is
+no longer the code you read (the app does this).
+
+**Exports.** Steps that write files outside the project (Export report, Save figure,
+Save round, a recorded `figure_of(fit).save(...)`) never run when a project is opened,
+whoever saved it. They stay in History as **not run**, with a note saying which file
+they write, and nothing that uses them is lost. To write the file, right-click the step
+and choose **Run export…** (in code, `session.run_held(step)`, or
+`session.run_held(step, "elsewhere.docx")` to write somewhere else; `session.held()`
+lists them). For a project you did not save, the app first asks where to write,
+offering the file's name but not the folder it was saved with.
+
+Opening checks the file before reading anything from it: a project with more than
+20,000 files in it, a file that would unpack to more than 2 GiB, more than 4 GiB in
+all, or a file packed far more tightly than real data is, is refused.
+
+Opening a project that is not trusted also reads nothing outside it. Its steps
+replay from the copies it keeps: the original data files are not looked at (so
+there is no notice that one has changed since), and a model's `@#include` is
+found only among the model files the project keeps. A step whose file or data
+service the project keeps no copy of (data kept as a reference, a load or an
+included file the project did not keep) is not run on opening: it is listed as
+**not computed**, with a note naming the file or service it reads, until you
+compute it (Calculate → Compute results not computed; `session.compute()` in
+code), which reads it. Projects you save yourself are trusted for this: they
+remember what they read, and open as before. A project opened untrusted stays
+untrusted when you save it again. To trust it, choose **File → Trust this
+project…**: it lists the steps waiting and what each reads (and any typed code),
+then opens the project again, trusted, reading them. In code,
+`info = project_code(path)` says whether it is confined (`info.confined`) and
+`load_project(path, trust=True, approved=info.fingerprint,
+approved_reads=info.reads_fingerprint)` trusts it, refusing a project that
+changed after you looked; `outside_reads(session)` lists the steps waiting.
 
 A project can also carry course material: in **Help → Course material…**
 choose a folder and **Include in project** (in code,
@@ -5945,7 +5984,8 @@ and the session carries on.
 names that stay put as pymetrix changes:
 
 - `PluginInfo`, `plugin_context`, `register` (registration)
-- `api` (a recorded, replayable call: `@api("myplugin:fit")`), `make_call` and `Ref` (a dialog's call)
+- `api` (a recorded, replayable call: `@api("myplugin:fit")`; `secrets=("api_key",)` names credential arguments,
+  used by the call and never recorded), `make_call` and `Ref` (a dialog's call)
 - `Command`, `Widget`, `command` (dialogs)
 - `register_view`, `figure_views`, `frame_table`, `views_frame` (a result's window and `to_frame`)
 - `report_progress`, `check_cancelled`
@@ -6020,8 +6060,14 @@ dialogs and their menus, data readers and their address schemes) and its licence
 copy the command that installs it; **Check plugin** runs the conformance kit on it. A plugin's dialogs and History
 steps say which plugin they come from, and Problems lists any plugin that could not load. The app asks before a
 newly installed plugin first runs, from its package's
-metadata alone; scripts load a new plugin with a warning. A disabled plugin stays disabled in the app and in
-scripts (`pymetrix.plugins.enable(name)` and `disable(name)` do the same from code): a bundled one's methods
+metadata alone, and asks again when a third-party plugin's installed version is not the one enabled. Scripts, which
+cannot stop to ask, load such a plugin with a warning that it was loaded without your approval; in strict mode
+(`PYMETRIX_PLUGINS=strict` in the environment, or `pymetrix.plugins.strict(True)` before anything is loaded) they
+load only approved plugins, pymetrix's own and those enabled at their installed version, and leave the others out
+with a warning saying how to enable them. Opening a shared project from a script is safest in strict mode. A
+disabled plugin stays disabled in the app and in
+scripts (`pymetrix.plugins.enable(name)`, which records the installed version, and `disable(name)` do the same from
+code): a bundled one's methods
 leave the menus and lookups by name at once, an installed one is not loaded from the next start. A class imported
 directly in a script (`from pymetrix import LIML`) still works. A project that needs a plugin that is missing or
 disabled still opens: those steps, and the ones using what they made, stay in the History marked as not run,
