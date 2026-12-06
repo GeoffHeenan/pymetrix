@@ -16,6 +16,12 @@
   2026Q4, reaching back 1 period before the forecast for its lag)". Rounds that do not record their forecast inputs (saved by 0.1.0a25 or before, or made without a fit)
   still load; their comparison gives a "cannot tell" row for the forecast inputs, not "unchanged". The provenance
   table shows the inputs as "forecast inputs".
+- **A round comparison names a changed input read at a lead.** The forecast inputs' window reached back for a lag
+  but stopped at the forecast's last period, so `gdp ~ cost[+1]` forecast for 2026Q1 to 2026Q4, which reads cost in
+  2027Q1 for 2026Q4, did not cover that value: with only the 2027Q1 cost revised by 0.5, the 2026Q4 forecast moved by
+  half the coefficient while the comparison said "Nothing recorded changed between the rounds but the paths". The
+  window now reaches as far past the forecast as the largest lead (recorded as `lead`, only when there is one), and
+  the comparison says "... changed (2026Q1 to 2027Q1, reaching 1 period past the forecast for its lead)".
 - **A round comparison compares every judgement entry on a period, in order.** The comparison kept one adjustment per
   variable and period, the last: with two entries on 2026Q1 GDP (+0.1 each) and only the first one's reason revised,
   the final paths were identical and `changes` read "unchanged". The entries of each variable and period are now

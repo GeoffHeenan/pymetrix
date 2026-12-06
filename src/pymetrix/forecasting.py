@@ -657,8 +657,10 @@ def _span_text(entry: Mapping[str, Any]) -> str:
     """The periods of an input read ("2025Q4 to 2026Q4, reaching back 1 period before the forecast for its lag")."""
     periods = entry.get("periods")
     lag = entry.get("lag") or 0  # rounds recorded before lags were: the forecast periods alone
+    lead = entry.get("lead") or 0  # recorded only for a series read at a lead
     back = f", reaching back {lag} period{'s' if lag != 1 else ''} before the forecast for its lag" if lag else ""
-    return (f"{periods[0]} to {periods[1]}" if periods else "no values") + back
+    ahead = f", reaching {lead} period{'s' if lead != 1 else ''} past the forecast for its lead" if lead else ""
+    return (f"{periods[0]} to {periods[1]}" if periods else "no values") + back + ahead
 
 
 def _input_changes(a: ForecastRound, b: ForecastRound) -> list[tuple[str, str, str, str]]:

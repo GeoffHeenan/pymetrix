@@ -170,6 +170,39 @@ def test_a_lagged_input_before_the_cutoff_is_named(tmp_path):
             "the forecast for its lag)") in s.compare("lag baseline", "lag revised").notes
 
 
+def test_an_input_read_at_a_lead_past_the_forecast_is_named(tmp_path):
+    """``cost[+1]`` reads 2027Q1 for the forecast of 2026Q4: a revision to that value alone moves the last period's
+    forecast, so the window recorded reaches past the forecast to it (it ended at 2026Q4, and the comparison said
+    "Nothing recorded changed between the rounds but the paths")."""
+    import numpy as np
+    import pandas as pd
+
+    from pymetrix import Equation
+
+    history, ahead = pd.period_range(*_HIST, freq="Q"), pd.period_range(*_AHEAD, freq="Q")
+    after = ahead[-1] + 1
+    rng = np.random.default_rng(773)
+    x = rng.standard_normal(len(history) + len(ahead) + 1)
+    y = np.r_[0.4 + 1.6 * x[1:len(history) + 1] + rng.normal(scale=0.1, size=len(history)), [np.nan] * (len(ahead) + 1)]
+    frame = pd.DataFrame({"gdp": y, "cost": x}, index=history.append(ahead).append(pd.PeriodIndex([after])))
+    revised = frame.copy()
+    revised.loc[after, "cost"] += 0.5  # after the forecast: only the last period's lead reads it
+    baseline, alternate = Dataset.from_frame(frame), Dataset.from_frame(revised)
+    fit = Equation("gdp ~ cost[+1]").fit(baseline, span=_HIST)
+    s = ForecastStore(tmp_path)
+    for name, data in (("lead baseline", baseline), ("lead revised", alternate)):
+        rnd = ForecastRound.from_forecast(name, fit.forecast(data, _AHEAD), data=data, as_name="gdp", made="2026-01-30")
+        entry = rnd.provenance.method["forecast"]["inputs"]["cost"]
+        assert entry["lead"] == 1 and entry["periods"] == [_AHEAD[0], str(after)]
+        s.save(rnd)
+    slope = fit.params.as_dict()["cost[+1]"]
+    assert s.revisions("lead baseline", "lead revised")["gdp revision"].to_numpy() == pytest.approx([0, 0, 0, 0.5 * slope], abs=1e-10)
+    rows = _rows(s.changes("lead baseline", "lead revised"))
+    assert list(rows) == [("forecast inputs", "forecast-span values of cost")]
+    assert (f"forecast inputs: the forecast-span values of cost changed ({_AHEAD[0]} to {after}, reaching 1 period past "
+            "the forecast for its lead)") in s.compare("lead baseline", "lead revised").notes
+
+
 def test_rounds_saved_before_forecast_inputs_were_recorded_cannot_tell(cost_rounds, tmp_path):
     _, rounds, _ = cost_rounds
     s = ForecastStore(tmp_path)
