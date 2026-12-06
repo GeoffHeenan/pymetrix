@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-351 checks of 224 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
+356 checks of 224 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -286,6 +286,7 @@ Each row is one test that checks an estimator or function against something outs
 | `RandomEffects` | linearmodels RandomEffects, BetweenOLS, FirstDifferenceOLS, FamaMacBeth (wrapped) | coefficients and standard errors | default | `tests/test_linearmodels.py::test_panel_estimators_match_linearmodels` | panel |
 | `RandomForest` | scikit-learn (wrapped), fitted directly | predictions under every setting | 1e-9 | `tests/test_sklearn_plugin.py::test_every_learner_setting_reaches_scikit_learn` | ml |
 | `rdd` | hand weighted least squares and cross-validation | estimate and bandwidth | 1e-10 | `tests/test_treatment.py::test_rd_is_weighted_least_squares_and_the_bandwidth_minimises_cv` |  |
+| `read_iris` | the model written from Blagrave's equations 1-9 in IRIS's syntax (models/data/mvf_annual.model) | impulse responses of every variable to every shock, shock sizes, the growth path, the smoothed variables and their standard errors on simulated data | 1e-10 (responses), 1e-8 (smoothed) | `tests/test_mvf.py::test_the_model_file_reads_back_as_the_template` |  |
 | `read_iris` | the model written from BKL's equations (2006b, Appendix II) in the QPM toolkit's IRIS dialect, independently | impulse responses of every variable to every shock, shock sizes, the growth path | 1e-10 | `tests/test_qpm.py::test_the_model_written_in_the_qpm_toolkits_dialect` |  |
 | `read_mod` | Dynare 6.0 (recorded), Smets-Wouters 2007 | decision rules and steady state | 1e-10 (steady state 1e-12) | `tests/test_dynare_sw2007.py::test_the_decision_rules_at_the_published_mode` |  |
 | `read_mod` | Dynare perfect_foresight (recorded) | simulated paths | 1e-9 | `tests/test_sweep_dynare_cancel.py::test_schedule_of_the_zero_lower_bound_file_equals_dynare` |  |
@@ -341,6 +342,10 @@ Each row is one test that checks an estimator or function against something outs
 | `TARCH` | arch arch_model (wrapped) | parameters and standard errors | default | `tests/test_arch.py::test_arch_backed_models_match_arch` | arch |
 | `TargetedPredictors` | none | select_predictors followed by a factor model: checked only against the two run directly (tests/test_nowcast_targeted.py::test_the_model_is_fitted_on_the_kept_series) |  |  |  |
 | `tcode_transform` | the FRED-MD transformation formulas | transformed series | 1e-12 | `tests/test_tcodes.py::test_each_code_matches_its_formula` |  |
+| `templates` | pymetrix.filters.hp_trend (the HP filter's normal equations, solved directly) | smoothed potential output of the MVF with output alone, theta = phi = 0, no level shock, against the HP trend with lambda = 1600 on 100*log GDP of sample_macro | 1e-8 | `tests/test_mvf.py::test_check_1_the_hp_filter_is_a_special_case` |  |
+| `templates` | the parameters the data were simulated from (100 samples of 60 years) | share of samples in which each estimated parameter is within 1.645 standard errors of its posterior mode; the smoothed gap's 90% band at the estimates | 0.8 or more | `tests/test_mvf.py::test_check_2_recovery_over_100_samples` |  |
+| `templates` | the smoother's own variances at the true parameters (100 simulated samples of 40 years) | share of years in which the truth is within 1.645 standard errors of the smoothed gap, potential output and growth and the NAIRU | 0.87 to 0.93 (90% nominal) | `tests/test_mvf.py::test_check_2_the_standard_errors_cover_the_truth` |  |
+| `templates` | the model written from Blagrave's equations 1-9 in IRIS's syntax (models/data/mvf_annual.model) | impulse responses of every variable to every shock, shock sizes, the growth path, the smoothed variables and their standard errors on simulated data | 1e-10 (responses), 1e-8 (smoothed) | `tests/test_mvf.py::test_the_model_file_reads_back_as_the_template` |  |
 | `templates` | recovery of the simulated model's variables | smoothed gaps against the truth | correlation above 0.95 | `tests/test_qpm.py::test_filtering_forecasting_and_a_policy_scenario` |  |
 | `templates` | hand derivation of the model's steady state (BKL 2006b, section II.E, p. 13) | gaps zero, real rate at its equilibrium, inflation at target, growth rates of the levels | 1e-9 | `tests/test_qpm.py::test_the_balanced_growth_path` |  |
 | `templates` | templates.gap_model, where the equations coincide | impulse responses of the output gap, inflation, the policy and real rates | 1e-10 | `tests/test_qpm.py::test_the_closed_economy_against_the_gap_model` |  |

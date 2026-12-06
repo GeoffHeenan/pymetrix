@@ -136,7 +136,7 @@ def test_one_sample_estimated(mvf):
     assert {"g_bar_se", "u_bar_se", "pi_se"} <= set(smoothed.names) and "dl_gdp" in smoothed.names
 
 
-@pytest.mark.slow  # some 6 minutes: 100 estimations
+@pytest.mark.slow  # some 4 to 5 minutes: 100 estimations
 @pytest.mark.reference("templates", ref="the parameters the data were simulated from (100 samples of 60 years)",
                        what="share of samples in which each estimated parameter is within 1.645 standard errors of its "
                             "posterior mode; the smoothed gap's 90% band at the estimates", tol="0.8 or more")
