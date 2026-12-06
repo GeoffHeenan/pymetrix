@@ -258,13 +258,39 @@ def test_a_real_time_backtest_uses_each_days_vintage(data):
         expected = Bridge("gy ~ gr + pmi").fit(lo, hi).nowcast(lo, hi, through=str(quarter))
         np.testing.assert_allclose(rows.loc[day, "nowcast"], expected[quarter], rtol=1e-10)
     assert bt.provenance.spec["vintages"] == {"y": ["2023-01-01", "2023-08-15", 2]}
+    used = sorted({v.split()[1] for v in rows["vintage"]})
+    assert bt.provenance.spec["vintages used"] == {"y": [used[0], used[-1], len(used)]}
     assert bt.provenance.method["type"].startswith("real-time")
     assert any("Real time" in n for n in bt.summary().notes)
+
     plain = nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q2", "2023Q3"), days=(-40, 0), step=20, benchmark=None)
     assert "vintage" not in plain.nowcasts.columns and plain.provenance.method["type"].startswith("pseudo")
     assert not np.allclose(plain.nowcasts["nowcast"], bt.nowcasts["nowcast"])
     with pytest.raises(PyMetrixError, match="in neither dataset"):
         nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q2", "2023Q3"), vintages={"zz": table})
+
+
+def test_a_reports_appendix_says_a_real_time_backtests_vintages_and_its_scoring(data):
+    from pymetrix import Report
+
+    q, m = data
+    early = q.frame["y"].copy()
+    early[early.index > pd.Period("2022Q4")] = np.nan
+    table = VintageTable("y", pd.DataFrame({"2023-01-01": early * 0.99, "2023-08-15": q.frame["y"] * 1.0}))
+    first = nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q2", "2023Q3"), days=(-40, 0), step=20,
+                             benchmark=None, vintages={"y": table}, outturn="first")
+    plain = nowcast_backtest(Bridge("gy ~ gr + pmi"), q, m, "gy", quarters=("2023Q2", "2023Q3"), days=(-40, 0), step=20,
+                             benchmark=None)
+    rep = Report("Briefing")
+    rep.add(first)
+    rep.add(plain)
+    appendix = rep._appendix().to_frame()
+    vintages = appendix["data vintages (release dates)"].tolist()
+    assert vintages[0].startswith("y: 2 vintages, 2023-01-01 to 2023-08-15; the vintage differs by forecast origin")
+    assert "differs by forecast origin" not in vintages[1]  # pseudo-real time: one dataset, as before
+    scored = appendix["scored against"].tolist()
+    assert scored[0] == first.provenance.spec["outturn"] and scored[1] == plain.provenance.spec["outturn"]
+    assert "first release" in scored[0] and scored[0] != scored[1]
 
 
 def _zero(low, high):
