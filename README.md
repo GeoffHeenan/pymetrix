@@ -29,33 +29,23 @@ The [changelog](CHANGELOG.md) has every detail.
 
 ## Why pymetrix
 
-- **One workflow.** Data and transformations, estimation and diagnostics, model solving and
-  scenarios, forecast rounds with judgement, backtests and reports live together and pass
-  results to each other.
-- **Reproducible by design.** Every dialog records the Python it runs. A project saves the data
-  and the steps and rebuilds the results when opened, and results know their sample, method and
-  data vintage. Typed code in a project runs only once you trust it.
-- **Numbers you can check.** Wherever a mature library exists (statsmodels, linearmodels, arch,
-  SciPy), pymetrix uses it; its own code is checked against libraries, published tables, other
-  packages and hand formulas. [Validation](docs/validation.md) lists the checks, and
-  [defaults](docs/defaults.md) (also a help page in the app) says where pymetrix's defaults differ from EViews' and Stata's.
-- **Python first, guided when you want it.** Write scripts and notebooks for control; use forms
-  for guidance and teaching. Plugins add estimators, tests, data sources and course material,
-  and they appear in the forms, the help and the scripts automatically.
-- **Coming from EViews.** The `pymetrix-eviews` plugin (experimental; see [plugins](#plugins)) reads workfiles
-  through a bundle its export program writes, and translates EViews programs into readable pymetrix scripts with a
-  report on every line: data work, estimation, tests, models and control flow (loops, ifs, subroutines), in code or
-  with File → Translate EViews program… and its panel.
-- **R scripts.** The `pymetrix-r` plugin (experimental; see [plugins](#plugins)) translates R scripts into readable pymetrix scripts with a report on every line, without R: data work
-  with dplyr, `lm` and `glm`, sandwich's covariances, `feols`, `plm`, unit-root tests and `vars`, in code or from the
-  command line.
-- **Debt sustainability analysis.** The `pymetrix-fiscal` plugin (experimental; see [plugins](#plugins)) does the deterministic DSA, PyMetrix's implementation of the
-  published guidance. It has the debt-dynamics identity with local- and foreign-currency debt, the SRDSF and 2013 MAC
-  DSA decompositions, gross financing needs, the debt-stabilising primary balance and the Debt Dynamics Tool's stress
-  tests, in code or from the Fiscal menu.
-- **Heterogeneous-agent models.** The `pymetrix-ha` plugin (experimental; see [plugins](#plugins)) solves models with households that differ in income and wealth, such as
-  Krusell-Smith, by wrapping sequence-jacobian. It gives steady states, Jacobians, impulse responses and nonlinear
-  transitions as pymetrix results, in code.
+Six principles shape pymetrix; [design principles](docs/principles.md) explains each, for users and for programmers.
+
+1. **One workflow, from data to report.** Load data, estimate, solve models, forecast and write the report in one
+   place, with no hand-offs between tools.
+2. **Every click is code.** Work in menus, notebooks, scripts or with an AI assistant; every step is recorded as
+   Python you can read and rerun.
+3. **Every number can be traced.** Results record the data, sample, method and version that produced them, so anyone
+   with the project can check them and produce them again.
+4. **One consistent grammar.** Learn it once and it works the same everywhere: the same verbs, the same names and the
+   same kind of result, from a single equation to a full model.
+5. **Checked against independent references.** Methods are tested against other libraries, other packages' output and
+   published results on every change.
+6. **Open and standalone.** Free and open source under BSD-3, tied to no institution, and built to work alongside the
+   tools economists already use.
+
+Plugins add EViews and R translation, financial econometrics, debt sustainability analysis, heterogeneous-agent
+models and more: see [Plugins](#plugins).
 
 ## Install
 

@@ -8,7 +8,8 @@ summary: The six principles behind PyMetrix, from the user's side first. One wor
      docs/design.md (Purpose and principles; superseded where the built sections differ), docs/roadmap.md
      (Guiding Principles), docs/notes/api-conventions.md and GOVERNANCE.md. Keep claims here no stronger than
      those, and keep known gaps visible (docs/known-gaps.md). The one-line versions at the top are also in
-     docs/principles-promo.md, with shorter slogans for slides; change both together. -->
+     docs/principles-promo.md, with shorter slogans for slides, and in the README's "Why pymetrix";
+     change all three together. -->
 
 # Design principles
 

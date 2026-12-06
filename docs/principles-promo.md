@@ -1,9 +1,9 @@
 # PyMetrix's principles: lines for promotional material
 
 For slides, flyers, talks and the website's banners. Not a page of the documentation site (it is in `EXCLUDED` in
-`scripts/build_docs_site.py`). The full statement is [Design principles](principles.md); its one-line list is the
-same as the one-liners below, so change both together. Keep every line within what that page and the internal
-documents support.
+`scripts/build_docs_site.py`). The full statement is [Design principles](principles.md). Its one-line list and the
+README's "Why pymetrix" are the same as the one-liners below, so change all three together. Keep every line within
+what that page and the internal documents support.
 
 ## One-liners
 
