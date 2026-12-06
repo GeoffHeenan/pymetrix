@@ -285,6 +285,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         are given for them.
         """
 
+        dialog_title: ClassVar[str] = "Read a classification"
         maturity: ClassVar[str] = "experimental"
         topics: ClassVar[tuple[str, ...]] = ("price-index-compilation",)
         example: ClassVar[str] = """
@@ -300,10 +301,10 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
             ("Codes", "each code with its label, parent and level"),
         )
 
-        data: Annotated[str, Widget("object", source="Dataset", help="the classification table, loaded")] = "classification_table"
-        code: Annotated[str, Widget("text", help="the column of codes")] = "code"
-        label: Annotated[str, Widget("text", help="the column of labels (empty: none)")] = "label"
-        parent: Annotated[str, Widget("text", help="the column of each code's parent (empty: from the codes themselves)")] = ""
+        data: Annotated[str, Widget("object", label="Classification table", source="Dataset", help="the classification table, loaded")] = "classification_table"
+        code: Annotated[str, Widget("text", label="Code column", help="the column of codes")] = "code"
+        label: Annotated[str, Widget("text", label="Label column", help="the column of labels (empty: none)")] = "label"
+        parent: Annotated[str, Widget("text", label="Parent column", help="the column of each code's parent (empty: from the codes themselves)")] = ""
         level_names: Annotated[str, Widget("text", label="Level names",
                                            help="the levels' names from the top, comma separated, e.g. division, group, class")] = ""
         title: Annotated[str, Widget("text", label="Classification name", help="e.g. COICOP 2018 (national)")] = ""
@@ -332,6 +333,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         as they are.
         """
 
+        dialog_title: ClassVar[str] = "Read expenditure weights"
         maturity: ClassVar[str] = "experimental"
         topics: ClassVar[tuple[str, ...]] = ("price-index-compilation",)
         example: ClassVar[str] = """
@@ -347,13 +349,13 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
             ("Weights", "each code's weight and, once price-updated, its original weight and price-update factor"),
         )
 
-        data: Annotated[str, Widget("object", source="Dataset", help="the weights table, loaded")] = "weights_table"
+        data: Annotated[str, Widget("object", label="Weights table", source="Dataset", help="the weights table, loaded")] = "weights_table"
         weight_period: Annotated[str, Widget("text", label="Weight reference period",
                                              help="the period the weights describe, e.g. 2023")] = ""
-        code: Annotated[str, Widget("text", help="the column of codes")] = "code"
-        weight: Annotated[str, Widget("text", help="the column of weights")] = "weight"
-        source: Annotated[str, Widget("text", help="where the weights come from, e.g. household budget survey 2023")] = ""
-        prices: Annotated[str, Widget("object", source="PriceIndex,Dataset", group="Price-update", advanced=True,
+        code: Annotated[str, Widget("text", label="Code column", help="the column of codes")] = "code"
+        weight: Annotated[str, Widget("text", label="Weight column", help="the column of weights")] = "weight"
+        source: Annotated[str, Widget("text", label="Source", help="where the weights come from, e.g. household budget survey 2023")] = ""
+        prices: Annotated[str, Widget("object", label="Prices for price-updating", source="PriceIndex,Dataset", group="Price-update", advanced=True,
                                       help="an earlier price index, or a dataset of prices or indices with a column per "
                                            "code (empty: not price-updated)")] = ""
         price_reference: Annotated[str, Widget("text", label="Price reference period", group="Price-update", advanced=True,
@@ -392,6 +394,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         the index tree, the contributions to the 12-month change and what was done to each aggregate's prices.
         """
 
+        dialog_title: ClassVar[str] = "Compile a price index"
         maturity: ClassVar[str] = "experimental"
         topics: ClassVar[tuple[str, ...]] = ("price-index-compilation",)
         example: ClassVar[str] = """
@@ -412,11 +415,11 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
             ("Elementary aggregates", "each aggregate's settings and its prices priced, matched, imputed and left out"),
         )
 
-        prices: Annotated[str, Widget("object", source="Dataset", help="the price quotes: period, aggregate, product, "
+        prices: Annotated[str, Widget("object", label="Price quotes", source="Dataset", help="the price quotes: period, aggregate, product, "
                                                                        "price and optionally stratum")] = "quotes"
-        classification: Annotated[str, Widget("object", source="Classification",
+        classification: Annotated[str, Widget("object", label="Classification", source="Classification",
                                               help="the classification (Compile → Classification…)")] = "coicop"
-        weights: Annotated[str, Widget("object", source="WeightSet", help="the weights (Compile → Weights…)")] = "weights"
+        weights: Annotated[str, Widget("object", label="Weights", source="WeightSet", help="the weights (Compile → Weights…)")] = "weights"
         formula: Annotated[Literal["Jevons (geometric mean of price relatives)", "Dutot (ratio of average prices)",
                                    "Carli (arithmetic mean of price relatives)", "Laspeyres (weighted, arithmetic)",
                                    "Geometric Laspeyres (weighted, geometric)"],
@@ -501,6 +504,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         link.
         """
 
+        dialog_title: ClassVar[str] = "Link price indices"
         maturity: ClassVar[str] = "experimental"
         topics: ClassVar[tuple[str, ...]] = ("price-index-compilation",)
         example: ClassVar[str] = """
@@ -519,8 +523,8 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
             ("Summary", "the periods, the link period and the latest changes"),
         )
 
-        old: Annotated[str, Widget("object", source="PriceIndex", help="the earlier index")] = "cpi"
-        new: Annotated[str, Widget("object", source="PriceIndex", help="the index on the new weights")] = "cpi_new"
+        old: Annotated[str, Widget("object", label="Earlier index", source="PriceIndex", help="the earlier index")] = "cpi"
+        new: Annotated[str, Widget("object", label="Index on the new weights", source="PriceIndex", help="the index on the new weights")] = "cpi_new"
         at: Annotated[str, Widget("text", label="Link period", help="e.g. 2025-12; empty = the new index's first period")] = ""
         name: str = "cpi_linked"
 
