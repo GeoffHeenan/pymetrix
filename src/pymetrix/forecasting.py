@@ -537,20 +537,31 @@ class ForecastStore:
         frame = self.revisions(old, new, variables)
         frame.index = frame.index.astype(str)
         rows = _round_changes(self.load(old), self.load(new))
-        changed = sorted({r[0] for r in rows if r[0] != "unchanged"}, key=_CHANGE_ORDER.index)
-        notes = [f"What changed: {', '.join(changed)} (see changes())." if changed
-                 else "Nothing recorded changed between the rounds but the paths."]
-        notes += [f"{what}: {item}: {before} → {after}" for what, item, before, after in rows if what != "unchanged"][:12]
+        changed = sorted({r[0] for r in rows if r[0] not in ("unchanged", "cannot tell")}, key=_CHANGE_ORDER.index)
+        unknown = [r[1] for r in rows if r[0] == "cannot tell"]
+        if changed:
+            notes = [f"What changed: {', '.join(changed)} (see changes())."]
+        elif unknown:
+            notes = [(f"Nothing else recorded changed between the rounds but the paths; cannot tell whether the {', '.join(unknown)} "
+                      "changed, as a round does not record them (saved by pymetrix 0.1.0a25 or before, or made without a fit).")]
+        else:
+            notes = ["Nothing recorded changed between the rounds but the paths."]
+        notes += [_change_note(*r) for r in rows if r[0] not in ("unchanged", "cannot tell")][:12]
+        if changed and unknown:
+            notes.append(f"Cannot tell whether the {', '.join(unknown)} changed: not recorded in one or both rounds.")
         return Table.from_frame(frame, title=f"Revisions from {old} to {new}", notes=notes)
 
     @api()
     def changes(self, old: str, new: str) -> Table:
         """What changed from round ``old`` to round ``new``, item by item, beyond the numbers ``compare`` shows: the
-        data (the last period of data, the data asked for, a fingerprint of the data used), the model (its kind,
-        specification, method and estimation sample), the forecast (its periods and settings), the conditions
-        (added, removed or changed) and the judgement (each adjustment added, removed or changed, with its reason),
-        and the notes. Rounds saved before their lineage was recorded (pymetrix 0.1.0a24 and earlier) say "not
-        recorded" for the data and model."""
+        data (the last period of data, the data asked for, a fingerprint of the data used), the forecast inputs (each
+        other series the forecast read over its periods, such as an assumed exogenous path: its periods and a
+        fingerprint of its values), the model (its kind, specification, method and estimation sample), the forecast
+        (its periods and settings), the conditions (added, removed or changed) and the judgement (the adjustments to
+        each variable and period in the order made, each added, removed or changed, a reason alone included), and the
+        notes. Rounds saved before their lineage was recorded (pymetrix 0.1.0a24 and earlier) say "not recorded" for
+        the data and model; a round that does not record its forecast inputs (0.1.0a25 and earlier, or made without a
+        fit) gives a "cannot tell" row for them."""
         rows = _round_changes(self.load(old), self.load(new))
         return Table(["what", "item", old, new], [list(r) for r in rows if r[0] != "unchanged"] or [["unchanged", "", "", ""]],
                      title=f"What changed from {old} to {new}",
@@ -599,7 +610,7 @@ class ForecastStore:
         return f"<ForecastStore {self.folder}: {len(self.names()) if self.folder.exists() else 0} rounds>"
 
 
-_CHANGE_ORDER = ["data", "model", "forecast", "conditions", "judgement", "notes", "unchanged"]
+_CHANGE_ORDER = ["data", "forecast inputs", "model", "forecast", "conditions", "judgement", "notes", "cannot tell", "unchanged"]
 
 
 def _text(x: Any) -> str:
@@ -630,16 +641,100 @@ def _lineage(rnd: ForecastRound) -> dict[str, Any]:
                   "method": method.get("type"), "estimated on": f"{sample[0]} to {sample[1]}" if sample else None,
                   "observations": getattr(prov, "nobs", None)},
         "forecast": {"made by": forecast.get("by"),
-                     **{f"setting: {k}": v for k, v in forecast.items() if k not in ("by", "periods", "data_end", "data")}},
+                     **{f"setting: {k}": v for k, v in forecast.items() if k not in ("by", "periods", "data_end", "data", "inputs")}},
     }
 
 
-def _keyed(rows: Sequence[Mapping[str, Any]], what: str) -> dict[str, dict[str, Any]]:
-    out: dict[str, dict[str, Any]] = {}
+def _span_inputs(rnd: ForecastRound) -> dict[str, Any] | None:
+    """The input series a round's forecast read over its periods ({name: {periods, fingerprint}}), apart from the data
+    up to its cutoff; None when not recorded (a round saved by pymetrix 0.1.0a25 or before, or made without a fit)."""
+    method = dict(getattr(rnd.provenance, "method", None) or {})
+    inputs = dict(method.get("forecast") or {}).get("inputs")
+    return dict(inputs) if isinstance(inputs, Mapping) else None
+
+
+def _span_text(entry: Mapping[str, Any]) -> str:
+    """The periods of an input read ("2025Q4 to 2026Q4, reaching back 1 period before the forecast for its lag")."""
+    periods = entry.get("periods")
+    lag = entry.get("lag") or 0  # rounds recorded before lags were: the forecast periods alone
+    back = f", reaching back {lag} period{'s' if lag != 1 else ''} before the forecast for its lag" if lag else ""
+    return (f"{periods[0]} to {periods[1]}" if periods else "no values") + back
+
+
+def _input_changes(a: ForecastRound, b: ForecastRound) -> list[tuple[str, str, str, str]]:
+    """Each input series read over the forecast periods that differs between the rounds: its periods and the
+    fingerprint of its values. A round that does not record them gives one "cannot tell" row, never "unchanged"."""
+    ia, ib = _span_inputs(a), _span_inputs(b)
+    if ia is None or ib is None:
+        def told(x: dict[str, Any] | None) -> str:
+            return "not recorded" if x is None else _text([f"{k} {_span_text(v)}" for k, v in x.items()]) if x else "none"
+
+        return [("cannot tell", "forecast inputs", told(ia), told(ib))]
+    rows: list[tuple[str, str, str, str]] = []
+    for name in dict.fromkeys([*ia, *ib]):
+        x, y = ia.get(name), ib.get(name)
+        if x is None or y is None:
+            entry = y if x is None else x
+            shown = f"{_span_text(entry)}, fingerprint {entry.get('fingerprint')}"
+            rows.append(("forecast inputs", f"{name} {'added' if x is None else 'removed'}", "none" if x is None else shown,
+                         shown if x is None else "none"))
+            continue
+        tx, ty = (f"{_span_text(e)}, fingerprint {e.get('fingerprint')}" for e in (x, y))
+        rows.append(("forecast inputs" if tx != ty else "unchanged", f"forecast-span values of {name}", tx, ty))
+    return rows
+
+
+def _change_note(what: str, item: str, before: str, after: str) -> str:
+    """A line of ``compare``'s notes: a forecast input in words ("the forecast-span values of cost changed (2026Q1 to
+    2026Q4)"), anything else as item: before → after."""
+    prefix = "forecast-span values of "
+    if what == "forecast inputs" and item.startswith(prefix):
+        x, y = before.split(", fingerprint ")[0], after.split(", fingerprint ")[0]
+        return f"{what}: the {item} changed ({y if x == y else f'{x} → {y}'})"
+    return f"{what}: {item}: {before} → {after}"
+
+
+def _keyed(rows: Sequence[Mapping[str, Any]], what: str) -> dict[str, list[dict[str, Any]]]:
+    """The entries by variable (or shock) and period, each in the order recorded."""
+    out: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
         name = r.get("variable") or r.get("shock") or "?"
-        out[f"{name} {r.get('period', '')}".strip()] = dict(r)
+        out.setdefault(f"{name} {r.get('period', '')}".strip(), []).append(dict(r))
     return out
+
+
+def _entry_changes(what: str, key: str, xs: list[dict[str, Any]], ys: list[dict[str, Any]], fields: tuple[str, ...],
+                   item: Callable[[str, str, Any, Any], None], rows: list[tuple[str, str, str, str]]) -> None:
+    """The ordered entries of one variable and period in two rounds, aligned in their recorded order: each added,
+    removed, or changed field by field (a reason alone included). With more than one entry on either side each is
+    named by its place ("gdp 2026Q1 entry 2")."""
+    import difflib
+
+    def shown(e: Mapping[str, Any]) -> str:
+        return _text({f: e.get(f) for f in fields if f in e})
+
+    many = len(xs) > 1 or len(ys) > 1
+
+    def name(i: int, j: int | None = None) -> str:
+        if not many:
+            return key
+        return f"{key} entry {i + 1}" if j is None or i == j else f"{key} entry {i + 1} (now {j + 1})"
+
+    matcher = difflib.SequenceMatcher(None, [shown(x) for x in xs], [shown(y) for y in ys], autojunk=False)
+    for op, i1, i2, j1, j2 in matcher.get_opcodes():
+        if op == "equal":
+            rows.extend(("unchanged", name(j1 + k), "", "") for k in range(i2 - i1))
+            continue
+        paired = min(i2 - i1, j2 - j1) if op == "replace" else 0
+        for k in range(paired):
+            x, y = xs[i1 + k], ys[j1 + k]
+            for f in fields:
+                if f in x or f in y:
+                    item(what, f"{name(i1 + k, j1 + k)} {f}", x.get(f), y.get(f))
+        for j in range(j1 + paired, j2):
+            rows.append((what, f"{name(j)} added", "none", shown(ys[j])))
+        for i in range(i1 + paired, i2):
+            rows.append((what, f"{name(i)} removed", shown(xs[i]), "none"))
 
 
 def _round_changes(a: ForecastRound, b: ForecastRound) -> list[tuple[str, str, str, str]]:
@@ -661,6 +756,7 @@ def _round_changes(a: ForecastRound, b: ForecastRound) -> list[tuple[str, str, s
             x = la.get(what, {}).get(key, "not recorded") if la else "not recorded"
             y = lb.get(what, {}).get(key, "not recorded") if lb else "not recorded"
             item(what, key, x, y)
+    rows.extend(_input_changes(a, b))
     pa, pb = a.paths.index, b.paths.index
     item("forecast", "periods", f"{pa[0]} to {pa[-1]}" if len(pa) else None, f"{pb[0]} to {pb[-1]}" if len(pb) else None)
     item("forecast", "variables", a.variables, b.variables)
@@ -668,14 +764,7 @@ def _round_changes(a: ForecastRound, b: ForecastRound) -> list[tuple[str, str, s
                                  ("judgement", a.adjustments, b.adjustments, ("change", "how", "value", "reason"))):
         ka, kb = _keyed(xs, what), _keyed(ys, what)
         for key in dict.fromkeys([*ka, *kb]):
-            if key not in ka:
-                rows.append((what, f"{key} added", "none", _text({f: kb[key].get(f) for f in fields if f in kb[key]})))
-            elif key not in kb:
-                rows.append((what, f"{key} removed", _text({f: ka[key].get(f) for f in fields if f in ka[key]}), "none"))
-            else:
-                for f in fields:
-                    if f in ka[key] or f in kb[key]:
-                        item(what, f"{key} {f}", ka[key].get(f), kb[key].get(f))
+            _entry_changes(what, key, ka.get(key, []), kb.get(key, []), fields, item, rows)
         if not ka and not kb:
             rows.append(("unchanged", what, "none", "none"))
     item("notes", "notes", a.notes, b.notes)

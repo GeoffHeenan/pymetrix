@@ -7,6 +7,11 @@ Three things are told apart, as a forecast's record and a stored round's show th
 - the input data cutoff: ``provenance.method["forecast"]["data_end"]``, the last period of the data given to the
   forecast in which any of the model's variables is observed before the first forecast period. It can be later than
   the fit's sample (a model estimated to 2019Q4 and forecast from data to 2024Q4).
+
+Apart from the data up to that cutoff (``record["data"]``), ``record["inputs"]`` keeps the other series the model read
+for the forecast periods, such as an assumed path of an exogenous variable: for each, the largest lag it is read at, the
+periods with values in the window read (from as far before the forecast as that lag reaches) and a fingerprint of its
+values there, so two rounds that differ only in an assumption can say so.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from .data import Dataset
@@ -124,6 +130,81 @@ def _input_record(data: Any, names: list[str], data_end: str | None) -> dict[str
             "fingerprint": data_fingerprint(data, present or None, rows)}
 
 
+def _model_series(fit: Any) -> dict[str, int]:
+    """The data series a fit reads, each with the largest lag it reads it at (0: only in the same period): those its
+    provenance records vintages for, an equation's series and the series of exogenous expressions (a VAR's or VECM's
+    ``exog``). Every lag, a difference's or a moving window's included, sits on a series name in the expression."""
+    from .expr import Expr, parse_expression
+
+    lags: dict[str, int] = {n: 0 for n in dict(getattr(getattr(fit, "provenance", None), "data_vintages", None) or {})
+                            if isinstance(n, str)}
+
+    def read(expr: Any, keep: Any = None) -> None:
+        if isinstance(expr, Expr):
+            for ref in expr.refs():
+                if keep is None or ref.id in keep:
+                    lags[ref.id] = max(lags.get(ref.id, 0), -ref.lag)
+
+    equation = getattr(fit, "equation", None)
+    listed = getattr(equation, "variables", None)
+    if callable(listed):  # an Equation: its series (not the grouping names of fe() and C()) and the lags it reads
+        series = {n for n in listed() if isinstance(n, str)}
+        lags.update({n: lags.get(n, 0) for n in series})
+        read(getattr(equation, "lhs", None), series)
+        if getattr(equation, "form", None) == "linear":
+            for term in getattr(equation, "terms", None) or ():
+                read(getattr(term, "expr", None), series)
+        else:
+            read(getattr(equation, "rhs", None), series)
+    for owner in (fit, getattr(fit, "spec", None)):
+        for field in ("exog", "exog_coint"):
+            exprs = getattr(owner, field, None)
+            if isinstance(exprs, str):
+                exprs = [exprs]
+            if isinstance(exprs, (list, tuple)):  # expressions the fit already read, so they parse
+                for e in exprs:
+                    if isinstance(e, str):
+                        parsed = parse_expression(e)
+                        lags.update({n: lags.get(n, 0) for n in parsed.variables()})
+                        read(parsed)
+    return lags
+
+
+def _span_inputs(fit: Any, data: Any, targets: set[str], periods: pd.Index) -> dict[str, Any] | None:
+    """The input series the forecast read for its periods (the exogenous assumptions, not the forecast variables):
+    for each, the largest lag it is read at, the periods with values in the window read (the forecast periods and,
+    for a lag, the periods before them that it reaches back to: ``cost[-1]`` reads 2025Q4 for 2026Q1) and a
+    fingerprint of its values there. ``{}``: the model reads no other series; None: it does but the forecast was
+    given no dataset to read them from."""
+    inputs = {n: lag for n, lag in sorted(_model_series(fit).items()) if n not in targets}
+    if not isinstance(data, Dataset) or data.time_axis is None:
+        return {} if not inputs else None
+    from ._capture import data_fingerprint
+
+    index = data.frame.index
+    if not len(periods):
+        return {}
+    try:
+        span = (index >= periods[0]) & (index <= periods[-1])
+    except (TypeError, ValueError):  # an index of another kind than the forecast's
+        return None
+    out: dict[str, Any] = {}
+    for name, lag in inputs.items():
+        if name not in data.names:
+            continue
+        if lag and isinstance(index, pd.PeriodIndex) and isinstance(periods[0], pd.Period):  # by the calendar, across gaps
+            rows = index[(index >= periods[0] - lag) & (index <= periods[-1])]
+        elif lag and span.any():  # another index: by rows
+            first = int(np.flatnonzero(span)[0])
+            rows = index[max(0, first - lag):int(np.flatnonzero(span)[-1]) + 1]
+        else:
+            rows = index[span]
+        observed = data.frame.loc[rows, name].dropna()
+        out[name] = {"lag": lag, "periods": [str(observed.index[0]), str(observed.index[-1])] if len(observed) else None,
+                     "fingerprint": data_fingerprint(data, [name], rows) if len(rows) else None}
+    return out
+
+
 def forecast_provenance(fit: Any, out: Any, by: str, data: Any = None, settings: dict[str, Any] | None = None) -> Provenance | None:
     """The fit's provenance with a ``forecast`` record for the paths in ``out``: None when the fit has none."""
     from ._capture import derived_provenance
@@ -147,6 +228,10 @@ def forecast_provenance(fit: Any, out: Any, by: str, data: Any = None, settings:
     given = _input_record(data, names, data_end)
     if given is not None:
         record["data"] = given
+    targets = {n for n in (*names, *_variables(frame)) if isinstance(n, str)}
+    span = _span_inputs(fit, data, targets, frame.index)
+    if span is not None:  # apart from the data up to the cutoff: the assumptions read over the forecast periods
+        record["inputs"] = span
     return derived_provenance(base, forecast=record)
 
 
