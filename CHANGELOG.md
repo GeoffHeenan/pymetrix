@@ -215,6 +215,10 @@
 
 ### Speed
 
+- **Cancel on Windows ends as a cancel.** A stopped worker can hold its log file a moment longer on Windows, and
+  removing the run's temporary folder then failed with "The process cannot access the file because it is being used by
+  another process", which replaced the cancel (or a finished run's result) with that error. The folder is now removed
+  as far as it can be, and anything still held is left for the system to clear.
 - **Nowcast backtests with `workers=` keep their processes and use them only when it pays.** Each run of days
   between two re-estimations went to a fresh Python process, which started, imported pymetrix and was sent the data
   again every time: two workers made a small Bridge backtest (16 origins) about 13 times slower than running it here.

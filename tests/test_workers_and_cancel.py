@@ -259,3 +259,22 @@ def test_date_objects_with_gaps_or_other_values_are_handled_as_before():
     assert to_periods(mixed, "M").equals(_written_out(mixed, "M"))
     with pytest.raises(TimeKeyError, match="row 2"):
         to_periods(pd.Series([days[0], "not a date"], dtype=object), "M")
+
+
+def test_a_log_still_held_after_cancel_does_not_hide_the_cancel(monkeypatch):
+    """On Windows a stopped process can hold its log file a moment longer, so removing the temporary folder fails
+    (PermissionError): the run must still end with the Cancel (or its result), not that error."""
+    import tempfile
+
+    from pymetrix import _processes
+
+    original = tempfile.TemporaryDirectory._rmtree
+
+    def held(cls, name, ignore_errors=False, **kw):
+        if not ignore_errors:
+            raise PermissionError(32, "The process cannot access the file because it is being used by another process")
+        return original.__func__(cls, name, ignore_errors=True, **kw)
+
+    monkeypatch.setattr(tempfile.TemporaryDirectory, "_rmtree", classmethod(held))
+    assert _processes.run_in_processes([(abs, (-2,)), (abs, (-3,))], workers=2) == [2, 3]
+    _processes.Pool(1, ()).close()  # the pool's folder too
