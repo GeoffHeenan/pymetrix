@@ -298,6 +298,9 @@
   own order; their texts are made when asked for, not with the window.
 - **A result window's graphs are drawn when their view is first picked**, not all of them before the window opens;
   a window that opens on its graph draws it at once.
+- **Copy selected cells names a sorted row by its own number.** In a table without row labels (numbered 1, 2, 3),
+  sorting the view kept each row's number on screen, but Copy selected cells named a row by its place: the first row
+  of `x` = 1, 3, 2 sorted largest first showed as row 2 and was copied as row 1. It is now copied as shown.
 
 ### Documentation
 
