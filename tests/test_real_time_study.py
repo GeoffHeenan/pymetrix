@@ -9,16 +9,31 @@ script replay; saving and loading the result."""
 from __future__ import annotations
 
 import math
+from typing import ClassVar
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from pymetrix import HP, BaxterKing, Dataset, Hamilton, RealTimeEstimates, real_time, templates
+from pymetrix import (
+    HP,
+    BaxterKing,
+    Dataset,
+    Hamilton,
+    RealTimeEstimates,
+    real_time,
+    templates,
+)
 from pymetrix.errors import NotSupportedError, SpecificationError
 from pymetrix.filters import hp_trend
 from pymetrix.plugins import registry
-from pymetrix.real_time_study import GROUP, RealTimeError, RealTimeRun, register_real_time, revision_statistics
+from pymetrix.real_time_study import (
+    GROUP,
+    RealTimeError,
+    RealTimeRun,
+    register_real_time,
+    revision_statistics,
+)
 from pymetrix.statespace import UnobservedComponents
 from pymetrix.testing import fingerprint
 from pymetrix.vintages import VintageTable
@@ -72,7 +87,7 @@ def test_the_statistics_by_hand():
 
 # a method that records what it was given: the registry, and what each end saw
 class Spy:
-    seen: list = []
+    seen: ClassVar[list] = []
 
 
 def _spy_refilter(method, data, run):

@@ -194,6 +194,20 @@
   proprietary, and pymetrix neither ships nor downloads them.
 - **Standard errors of a model's smoothed variables: `StateSpaceSystem.filter(data, se=True)`** adds
   `<variable>_se`, the square root of the smoother's variance at the parameter values (filter uncertainty).
+- **Real-time output gaps: `real_time(method, data, ends, vintages=None, reestimate=False, workers=1)`** (**Data →
+  Statistics → Real-time output gaps…**) runs a trend-cycle method at each end period on the data as they were then
+  and keeps its gap there, against the method on the full latest data: with `vintages` each vintaged series as
+  published when that period's figures first came out (real time), otherwise the latest data cut at the end
+  (quasi-real time). It takes the filters (HP, Hamilton, Christiano-Fitzgerald, a trailing moving average),
+  `UnobservedComponents` (estimated once and held, or again at each end) and fitted state-space models, and the model
+  layer's templates (the multivariate filter), fitted models and state-space systems. `RealTimeEstimates` gives
+  Orphanides and van Norden's (2002) revision statistics (mean, standard deviation and RMS of final less real time,
+  the correlation, the noise-to-signal ratio, the share of opposite signs), the real-time against the final gaps, the
+  revisions and `compare(...)` side by side; it saves with `save_result`. Other methods join through a new `real_time`
+  registry group (`pymetrix.real_time_study.register_real_time`). Checked: quasi-real-time HP on `sample_macro`
+  equals HP run on the data cut at 2015Q1 and 2020Q2 (1e-10); the statistics by hand; with synthetic vintages each end
+  uses only the vintage published when its figure came out; the multivariate filter reduced to HP gives HP's
+  real-time gaps (1e-8). A help topic, *Real-time output gaps and their revisions*.
 - **`Template.estimated`**: the parameters `estimate()` frees when not told, for a template that calibrates some (the
   multivariate filter its shock sizes); empty, as before, frees every calibrated parameter and shock size.
 

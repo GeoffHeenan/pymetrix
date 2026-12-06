@@ -2048,6 +2048,20 @@
   "start": "",
   "vintages": ""
  },
+ "command pymetrix:real_time_gaps (schema 1)": {
+  "data": "data",
+  "first": "",
+  "gap": "",
+  "last": "",
+  "method": "HP",
+  "model": "",
+  "name": "real_time_gaps",
+  "reestimate": false,
+  "settings": "",
+  "variable": "",
+  "vintages": "",
+  "workers": 1
+ },
  "command pymetrix:realign_edge (schema 1)": {
   "data": "data",
   "name": "realigned"

@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-356 checks of 224 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
+357 checks of 225 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -290,6 +290,7 @@ Each row is one test that checks an estimator or function against something outs
 | `read_iris` | the model written from BKL's equations (2006b, Appendix II) in the QPM toolkit's IRIS dialect, independently | impulse responses of every variable to every shock, shock sizes, the growth path | 1e-10 | `tests/test_qpm.py::test_the_model_written_in_the_qpm_toolkits_dialect` |  |
 | `read_mod` | Dynare 6.0 (recorded), Smets-Wouters 2007 | decision rules and steady state | 1e-10 (steady state 1e-12) | `tests/test_dynare_sw2007.py::test_the_decision_rules_at_the_published_mode` |  |
 | `read_mod` | Dynare perfect_foresight (recorded) | simulated paths | 1e-9 | `tests/test_sweep_dynare_cancel.py::test_schedule_of_the_zero_lower_bound_file_equals_dynare` |  |
+| `real_time` | pymetrix.filters.hp_trend on the data cut at each end (the normal equations solved directly) | quasi-real-time HP gaps of 100*log(y) in sample_macro at 2015Q1 and 2020Q2, and the final gaps | 1e-10 | `tests/test_real_time_study.py::test_quasi_real_time_hp_is_hp_on_the_data_cut_at_each_end` |  |
 | `rebase` | hand calculation (x / its average over the base x 100) | rebased values | 1e-12 | `tests/test_indexnumbers.py::test_rebase_by_hand` |  |
 | `reconcile` | hand calculation (pro rata) | balanced values | 1e-12 | `tests/test_disaggregation_extensions.py::test_least_squares_balancing_without_totals_is_pro_rata` |  |
 | `regime_filter` | statsmodels KalmanFilter (time-varying matrices) | filtered states and log likelihood | 1e-8 | `tests/test_regimes.py::test_the_regime_filter_is_statsmodels_kalman_filter_with_the_time_varying_matrices` |  |
