@@ -61,7 +61,7 @@ _GROUPS = {
     "forecast": ("Forecast", "ForecastRound", "Backtest", "ForecastStore", "FanChart", "Nowcast", "ComponentNowcast"),
     "figure": ("Figure", "SurveillanceHeatmap"),
     "report": ("Report", "ReportTemplate"),
-    "test": ("TestResult", "JohansenResult", "RevisionAnalysis", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "ClassificationTable"),
+    "test": ("TestResult", "JohansenResult", "RevisionAnalysis", "RealTimeEstimates", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "ClassificationTable"),
     "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice",
               "CycleDating",
               "Classification", "WeightSet"),  # the official-statistics plugin's (pymetrix-official-stats)

@@ -243,11 +243,11 @@ def _cut(data: Dataset, end: pd.Period) -> Dataset:
     return cut._recompute(None) if cut.derived else cut
 
 
-def _release_day(tables: Mapping[str, Any], end: pd.Period) -> pd.Timestamp | None:
-    """The day ``end``'s figures were all first out: the latest of each vintaged series' first release of ``end``."""
+def _release_day(firsts: Mapping[str, pd.Series], end: pd.Period) -> pd.Timestamp | None:
+    """The day ``end``'s figures were all first out: the latest of each vintaged series' first release of ``end``
+    (``firsts``: each series' ``first_release_dates``)."""
     days = []
-    for table in tables.values():
-        first = table.first_release_dates()
+    for first in firsts.values():
         when = first.get(end) if end in first.index else None
         if when is None or pd.isna(when):
             return None
@@ -255,11 +255,12 @@ def _release_day(tables: Mapping[str, Any], end: pd.Period) -> pd.Timestamp | No
     return max(days) if days else None
 
 
-def _as_of(data: Dataset, tables: Mapping[str, Any], end: pd.Period) -> tuple[Dataset | None, str, str]:
+def _as_of(data: Dataset, tables: Mapping[str, Any], end: pd.Period,
+           firsts: Mapping[str, pd.Series] | None = None) -> tuple[Dataset | None, str, str]:
     """The data as of ``end``: (dataset, the day used, the vintages used); no dataset when ``end`` was never published."""
     if not tables:
         return _cut(data, end), "", ""
-    day = _release_day(tables, end)
+    day = _release_day(firsts if firsts is not None else {n: t.first_release_dates() for n, t in tables.items()}, end)
     if day is None:
         return None, "", "not published"
     from .nowcast_backtest import _Known
@@ -270,15 +271,17 @@ def _as_of(data: Dataset, tables: Mapping[str, Any], end: pd.Period) -> tuple[Da
 
 
 def _estimate_ends(handler: RealTimeMethod, method: Any, data: Dataset, tables: Mapping[str, Any], run: RealTimeRun,
-                   ends: Sequence[str]) -> list[tuple[str, float, str, str, int]]:
+                   ends: Sequence[str], firsts: Mapping[str, pd.Series] | None = None) -> list[tuple[str, float, str, str, int]]:
     """For each end (as text): (end, the real-time gap, the day used, the vintages used, observations used)."""
     from .progress import check
 
     out = []
+    if firsts is None:
+        firsts = {n: t.first_release_dates() for n, t in tables.items()}
     for text in ends:
         check()
         end = pd.Period(text)
-        known, day, used = _as_of(data, tables, end)
+        known, day, used = _as_of(data, tables, end, firsts)
         if known is None:
             out.append((text, math.nan, day, used, 0))
             continue
@@ -302,6 +305,7 @@ def _run_ends(handler: RealTimeMethod, method: Any, data: Dataset, tables: Mappi
     """Every end's estimate, here or in ``workers`` processes (``pymetrix._processes``): what each gave, and how."""
     from .progress import report
 
+    firsts = {n: t.first_release_dates() for n, t in tables.items()}
     if workers > 1 and len(ends) > 1:
         from ._processes import run_in_pool
 
@@ -322,7 +326,7 @@ def _run_ends(handler: RealTimeMethod, method: Any, data: Dataset, tables: Mappi
     rows = []
     for k, text in enumerate(ends):
         report(k / len(ends), f"real-time estimates: {text} (end {k + 1} of {len(ends)})")
-        rows += _estimate_ends(handler, method, data, tables, run, [text])
+        rows += _estimate_ends(handler, method, data, tables, run, [text], firsts)
     return rows, how
 
 
@@ -551,10 +555,7 @@ def real_time(method: Any, data: Dataset, ends: Any, vintages: Any = None, reest
     if not reestimate and handler.hold is not None:  # parameters estimated once, on the full latest data, then held
         used_method = handler.hold(method, data, run)
         used_handler = real_time_method(used_method)
-    try:
-        final_path = used_handler.refilter(used_method, data, run)
-    except PyMetrixError as exc:
-        raise RealTimeError(f"on the full data: {exc}") from exc
+    final_path = used_handler.refilter(used_method, data, run)
     final_path = pd.Series(final_path.to_numpy(float), index=pd.PeriodIndex(final_path.index, freq=index.freqstr),
                            name=final_path.name or "final")
     texts = [str(p) for p in periods]

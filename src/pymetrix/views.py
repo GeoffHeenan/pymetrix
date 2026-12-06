@@ -1941,6 +1941,19 @@ def _register_nowcast_evaluation() -> None:
 _register_nowcast_evaluation()
 
 
+def _register_real_time() -> None:
+    """Real-time estimates of a gap and their revisions (pymetrix.real_time_study)."""
+    from .real_time_study import RealTimeEstimates
+
+    @register_view(RealTimeEstimates)
+    def _(obj: RealTimeEstimates) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), *[("Revisions", f) for _, f in _figure(obj.plot_revisions)],
+                ("Estimates", _frame_table(obj.estimates, "Real-time and final estimates by end period")), *_provenance(obj)]
+
+
+_register_real_time()
+
+
 def _register_nowcast_models() -> None:
     """Quantile nowcasts, targeted predictors and the mixed-frequency BVAR (pymetrix.nowcast_quantile,
     pymetrix.nowcast_targeted, pymetrix.mfbvar)."""

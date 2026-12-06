@@ -104,3 +104,128 @@ class DateBusinessCycles(Command):
         if self.add_phases:
             code += f"\n{self.data} = {self.data}.with_series({self.series}_recession={self.name}.phases)"
         return code
+
+
+_REAL_TIME_MODELS = "UnobservedComponents,FittedStateSpace,Template,FittedModel,StateSpaceSystem"
+
+
+@command(menu="Data/Real-time output gaps...")
+@dataclass(frozen=True)
+class RealTimeGaps(Command):
+    """How much the latest estimate of the output gap is revised: a filter (or a model) run at each end period on the
+    data as they were then, against the same method on the full latest data.
+
+    For each end period from First to Last, the method is run on the data up to that period and its gap there is kept:
+    the real-time estimate. Without vintages the latest data are cut at each end (quasi-real time), which shows the
+    method's own end-point revisions; with Vintages (tables from Vintages from ALFRED… or Import vintages…) each
+    vintaged series is as it was published when that period's figures first came out (real time), which adds the
+    revisions of the data. The final estimate is the method on the full latest data. The summary gives Orphanides
+    and van Norden's revision statistics: the mean and standard deviation of final less real time, the correlation of
+    the two, the noise-to-signal ratio and the share of periods where they have opposite signs.
+
+    Choose a filter (its settings appear below it) and the series it filters, or a model instead: an unobserved
+    components model, a fitted state-space model, a model template such as the multivariate filter, or a model
+    estimated from one. Its parameters are held (an unobserved-components specification is estimated once on the full
+    data), unless Re-estimate at each end is ticked. Run it for two methods and compare the results with
+    ``compare``.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = """
+        from pymetrix import HP, Dataset, Hamilton, real_time
+
+        data = Dataset.example("sample_macro").derive(ly="100*log(y)")
+        hp = real_time(HP(), data, ("2010Q1", "2024Q4"), variable="ly")      # the latest data cut at each end
+        hp.statistics()                     # final less real time: mean, standard deviation, noise to signal, ...
+        hp.compare(real_time(Hamilton(), data, ("2010Q1", "2024Q4"), variable="ly"))
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Summary", "the revision statistics of Orphanides and van Norden, with their definitions"),
+        ("Graph", "the real-time estimates against the final ones, by end period"),
+        ("Revisions", "final less real time, by end period"),
+        ("Estimates", "each end period's real-time and final estimate, the revision and the observations used"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("real-time-gaps", "trend-cycle-filters")
+
+    data: Annotated[str, Widget("object", source="Dataset", help="the latest data")] = "data"
+    variable: Annotated[str, Widget("series", depends_on="data", help="the series a filter splits, e.g. 100*log of real GDP; "
+                                                                      "a model takes its own observed series")] = ""
+    method: Annotated[str, Widget("extension", source="filters",
+                                  help="the filter: HP, Hamilton, Christiano-Fitzgerald, a trailing moving average (two-sided "
+                                       "Baxter-King and centred averages give no estimate at the end)")] = "HP"
+    settings: Annotated[str, Widget("options", depends_on="method", source="filters", group="Filter settings",
+                                    help="the chosen filter's settings; empty = its defaults for the data's frequency")] = ""
+    model: Annotated[str, Widget("object", source=_REAL_TIME_MODELS, empty="the filter above", label="Model instead of a filter",
+                                 help="an unobserved-components model, a fitted state-space model, a model template (the "
+                                      "multivariate filter) or a model estimated from one")] = ""
+    first: Annotated[str, Widget("period", label="First end period", help="the first period at which the gap is estimated in real time, e.g. 2010Q1")] = ""
+    last: Annotated[str, Widget("period", label="Last end period", help="the last one, e.g. 2024Q4 (at most the data's last period)")] = ""
+    reestimate: Annotated[bool, Widget("checkbox", label="Re-estimate at each end",
+                                       help="estimate the model's parameters again on each end's data; otherwise they are held")] = False
+    name: str = "real_time_gaps"
+    vintages: Annotated[str, Widget("object", source="VintageTable,VintageArchive", multiple=True, advanced=True,
+                                    help="tables of vintages, one per series: each end uses the data as published when its "
+                                         "figures first came out (real time); empty = the latest data cut at each end")] = ""
+    gap: Annotated[str, Widget("text", advanced=True, label="Gap variable",
+                               help="the model variable or state that is the gap; empty = y_gap for a model, cycle for a "
+                                    "state-space model")] = ""
+    workers: Annotated[int, Widget("number", min=1, max=64, advanced=True, help="processes to run the end periods in at once")] = 1
+
+    def _method(self) -> Any:
+        from ..forms import build
+        from ..plugins import registry
+
+        return build(registry("filters").get(self.method), self.settings)
+
+    def validate(self, session: Session) -> list[str]:
+        from ..data import Dataset
+
+        errors = []
+        data = session.objects.get(self.data)
+        if not isinstance(data, Dataset):
+            errors.append(f"no dataset named {self.data!r}")
+        if self.model:
+            if self.model not in session.objects:
+                errors.append(f"no object named {self.model!r}")
+        else:
+            try:
+                self._method()
+            except (KeyError, TypeError, ValueError) as exc:
+                errors.append(str(exc))
+            if not self.variable:
+                errors.append("choose the series to filter")
+            elif isinstance(data, Dataset) and self.variable not in data.names:
+                errors.append(f"{self.data} has no series {self.variable!r}")
+        for field, value in (("First end period", self.first), ("Last end period", self.last)):
+            if not str(value).strip():
+                errors.append(f"{field}: a period, e.g. 2010Q1")
+        for name in [n.strip() for n in self.vintages.replace(";", ",").split(",") if n.strip()]:
+            if name not in session.objects:
+                errors.append(f"no vintages named {name!r}")
+        return errors
+
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        extra: dict[str, Any] = {}
+        names = [n.strip() for n in self.vintages.replace(";", ",").split(",") if n.strip()]
+        if names:
+            extra["vintages"] = Ref(names[0]) if len(names) == 1 else [Ref(n) for n in names]
+        if self.reestimate:
+            extra["reestimate"] = True
+        if int(self.workers) > 1:
+            extra["workers"] = int(self.workers)
+        if self.variable:
+            extra["variable"] = self.variable
+        if self.gap.strip():
+            extra["gap"] = self.gap.strip()
+        method = Ref(self.model) if self.model else self._method()
+        return make_call("pymetrix:real_time", output=self.name, recorded_by=self.command_id, method=method, data=Ref(self.data),
+                         ends=(self.first.strip(), self.last.strip()), **extra)
+
+    def run(self, session: Session) -> Any:
+        return self.to_call().run(session)
+
+    def to_code(self) -> str:
+        return self.to_call().to_code()
