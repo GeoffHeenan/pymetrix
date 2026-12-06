@@ -1,6 +1,6 @@
 # PyMetrix command and function reference
 
-Generated from the code at version 0.1.0a25: 253 dialog commands, 406 API calls, 102 settings classes, 225 other public names and 127 external library functions (`python scripts/make_api_reference.py`).
+Generated from the code at version 0.1.0a25: 253 dialog commands, 406 API calls, 102 settings classes, 226 other public names and 127 external library functions (`python scripts/make_api_reference.py`).
 
 **How to read it.** *UI* means a dialog in the desktop app records it; everything here can also be used headlessly (scripts, notebooks, the MCP server), since every dialog step is recorded as the Python call shown. *Wrapper* means PyMetrix passes the work to one library function, mapping its settings to that function's arguments (the adapter); *PyMetrix* means PyMetrix's own code, with the library functions it calls listed. The library functions are found by scanning the source, following calls up to two steps through PyMetrix's own functions and methods.
 
@@ -969,6 +969,7 @@ Passed to a call (`Equation(...).fit(data, method=GMM(...))`) or chosen in a dia
 | `Poisson` | class | `Poisson()` | pymetrix | Poisson() |
 | `PolicyRules` | class | `PolicyRules(prescriptions, actual, inputs, rules, rate, inflation, slack, real_time='', provenance=None)` | pymetrix | The policy rate simple rules prescribe, period by period: ``prescriptions`` (a column per rule, labelled), ``actual`` (the policy rate), ``inputs`` (inflation, the objective, the neutral rate, the gap and, for the adjusted rule, the make-up term Z), ``rules… |
 | `PooledMeanGroup` | class | `PooledMeanGroup(y_name, x_names, theta, theta_cov, phi, short_run, mg_theta, mg_theta_cov, loglike=0.0, lags=1, nobs=0, provenance=None)` | PyMetrix; uses `scipy.stats.chi2.sf` | The pooled mean group: a common long run, unit-specific adjustment and short run. |
+| `price_index` | function | `price_index(prices, quantities=None, values=None, formula='fisher', chained=False, base=None, value=100.0, weight_period=None)` | pymetrix | A price index of the items in the columns of ``prices`` (rows: periods), weighted by their ``quantities`` (or ``values``; columns matched by position): ``formula`` Laspeyres, Paasche, Fisher or Törnqvist, each period on the base (fixed-base) or ``chained``… |
 | `price_update_weights` | function | `price_update_weights(weights, prices, weight_period, base, total=100.0)` | pymetrix | Expenditure weights of the weight period b price-updated to the price reference period 0, as the Consumer Price Index Manual (2020, Table 9.2, p. 204) does: each item's ``weights`` (b's expenditure or its share; a Series or mapping by item) times its update… |
 | `Prices` | class | `Prices(*values)` | pymetrix | str(object='') -> str str(bytes_or_buffer[, encoding[, errors]]) -> str |
 | `Probit` | class | `Probit()` | PyMetrix; uses `scipy.special.ndtr` | Probit() |

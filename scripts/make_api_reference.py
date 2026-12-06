@@ -386,7 +386,18 @@ for group in SETTINGS_GROUPS:
             "settings": f"{cls.__name__}({fields_of(cls)})", "ui": "; ".join(dict.fromkeys([*ui_groups.get(group, []), *by_owner.get(cls, [])])),
             "implementation": kind, "library_function": lib_fn, "library": lib, "summary": first_line(cls)})
 
-covered = {r["name"] for r in settings_rows} | {r["call"].split(".")[0] for r in call_rows} | {r["call"] for r in call_rows}
+# a public name is covered by a recorded call only when it is that call's own function (or its class): a plugin's call
+# may share a name with a different pymetrix function (pymetrix-official-stats' price_index, pymetrix.price_index)
+def _bare(obj):
+    try:
+        return inspect.unwrap(obj)
+    except (ValueError, TypeError):
+        return obj
+
+
+call_objects = {id(_bare(spec.owner if spec.owner is not None else spec.function)) for spec in calls.values()}
+covered = {r["name"] for r in settings_rows} | {name for name in pymetrix.__all__
+                                                if id(_bare(getattr(pymetrix, name, None))) in call_objects}
 other_rows = []
 for name in sorted(pymetrix.__all__, key=str.lower):
     obj = getattr(pymetrix, name, None)
