@@ -14,6 +14,7 @@ import zipfile
 import numpy as np
 import pandas as pd
 import pytest
+from pathlib import Path
 
 from pymetrix import Dataset
 from pymetrix import _archive
@@ -294,7 +295,9 @@ def test_written_files_of_calls_and_dialogs(tmp_path):
     moved = saved.to_call().with_destination("b.png")
     assert written_files(moved) == ("b.png",) and "b.png" in moved.to_code()
     store = SaveRound("r", folder="/somewhere/forecasts")
-    assert written_files(store) == ("/somewhere/forecasts",) and written_files(store.to_call()) == ("/somewhere/forecasts",)
+    folder = {"/somewhere/forecasts", str(Path("/somewhere/forecasts"))}  # as given, or as Windows writes it
+    assert len(written_files(store)) == 1 and set(written_files(store)) <= folder
+    assert len(written_files(store.to_call())) == 1 and set(written_files(store.to_call())) <= folder
     assert written_files(store.to_call().with_destination("mine")) == ("mine",)
     assert written_files(FitEquation("y ~ x", name="f")) == ()
 
