@@ -6,11 +6,12 @@ help topics by dialog or idea, the [course notebooks](../../examples/course) as 
 [case studies](../case-studies.md) as guided labs. A task page starts from what the reader wants done and points
 into those.
 
-This page is the plan: the pages, the template they follow, how readers reach them, and where they live.
+The pages are listed first, then by audience. The rest of the page is for contributors: the template each page
+follows, how readers reach the pages, where they live and how they are tested.
 
 ## The pages
 
-All twenty-three are written:
+The tasks most readers meet first are at the top:
 
 - [Estimate an equation and test its residuals](../../src/pymetrix/howto/estimate-and-test-an-equation.md)
 - [Load data with Browse series (FRED, IMF, ECB, Eurostat, World Bank)](../../src/pymetrix/howto/load-data-with-browse-series.md)
@@ -35,6 +36,8 @@ All twenty-three are written:
 - [Assess debt sustainability](../../src/pymetrix/howto/assess-debt-sustainability.md) (the `pymetrix-fiscal` plugin)
 - [Build a QPM forecast for a small open economy](../../src/pymetrix/howto/build-a-qpm-forecast.md)
 - [Estimate a policy effect with treated and comparison groups](../../src/pymetrix/howto/estimate-a-policy-effect-with-treated-and-comparison-groups.md)
+
+## By audience
 
 The list, by priority: the tasks most readers meet first, then those of one audience. Audiences: **new** (new to
 pymetrix and to econometrics software), **EViews** (experienced EViews users), **IRIS/Dynare** (MATLAB users of
@@ -66,7 +69,12 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 22 | Build a QPM forecast for a small open economy | forecasters, IRIS/Dynare | Model → Template model… | written |
 | 23 | Estimate a policy effect with treated and comparison groups | policy analysts, applied economists | Estimate → Treatment effects → Difference-in-differences… | written |
 
-Notes on the list:
+## For contributors
+
+How the pages are chosen, written, found and tested. A new page follows the template below and joins both
+lists above; `tests/test_how_do_i.py` checks that it does.
+
+### Notes on the list
 
 - **A policy effect from a panel (23) is added** for policy analysts and applied economists, after an independent
   review found that the only policy page (17) models one series with no comparison group. It joins the panel's
@@ -113,7 +121,7 @@ Notes on the list:
   cannot follow. A page in the plugin's package would appear only once the plugin is installed, and would need the
   index to gather pages from plugins.
 
-## The template
+### The template
 
 Each page, in this order:
 
@@ -136,7 +144,7 @@ House style as elsewhere: plain, precise, short sentences; no marketing; menu pa
 Front matter gives each page a `summary` (one line for the index), its `audience` and its `order` in the index. A
 file a page's code reads is shown in a fenced block whose info string is `text <file name>`.
 
-## How readers reach the pages
+### How readers reach the pages
 
 - **Help → How do I…** opens the index: each page with its summary and audience.
 - **Help contents** list them in a section of their own, first.
@@ -152,7 +160,7 @@ file a page's code reads is shown in a fenced block whose info string is `text <
   it, found from the menu paths each page writes (`howto.dialogs`), so the list follows the pages with nothing to
   keep in step. File → Load example data… is left out: most pages open it only to have data.
 
-## One source: Markdown files in the package
+### One source: Markdown files in the package
 
 The pages are Markdown files in `src/pymetrix/howto/`, and nowhere else:
 
@@ -168,7 +176,7 @@ The pages are Markdown files in `src/pymetrix/howto/`, and nowhere else:
 - **Not a course.** Course folders (`help.load_course`) are Markdown too, but a course is the user's, loaded from a
   folder and kept with a project; the task pages are pymetrix's own. The front matter reader is shared.
 
-## The tests
+### The tests
 
 `tests/test_how_do_i.py`:
 
@@ -182,7 +190,7 @@ The pages are Markdown files in `src/pymetrix/howto/`, and nowhere else:
 
 `tests/test_docs_menu_paths.py` checks every menu path on the pages and on this plan against the menu bar.
 
-## Found while writing the first pages
+### Found while writing the first pages
 
 - **Check model… did not take an imported model.** Its Equations list showed fitted equations and identities only,
   so an IRIS or Dynare model could not be chosen, though the "Coming from MATLAB/IRIS and Dynare" table sends
@@ -196,7 +204,7 @@ The pages are Markdown files in `src/pymetrix/howto/`, and nowhere else:
 - **"Mackinnon".** The Critical values choice read "Mackinnon"; it now reads "MacKinnon (asymptotic)", and the other
   choice "Simulated for this sample".
 
-## Found while writing the rest
+### Found while writing the rest
 
 - **Help text named fields by old labels.** The help on solving models, and the docstrings of Solve model…, Add
   factors… and Import FRB/US XML file…, said "Partial" for Hold only where given, "Errors: sample" for Error draws:

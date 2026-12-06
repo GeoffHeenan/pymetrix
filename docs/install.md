@@ -133,6 +133,12 @@ installs it once it is published. It is not in `[all]`: it brings numba, which h
 Linux, macOS and Windows but supports new Python versions late, and sequence-jacobian 1.0.0, whose release declares
 no dependencies (the plugin declares NumPy, SciPy and numba for it).
 
+**PSETS databases** are read by the plugin `pymetrix-psets`, from the repository only. In a clone:
+`python -m pip install -e packages/pymetrix-psets`, then PSETS itself, which is not on PyPI
+([its README](../packages/pymetrix-psets/README.md) says how).
+
+The README's [plugins table](../README.md#plugins) lists every plugin with what it adds and how it installs.
+
 **Or nothing to install:** open the repository in GitHub Codespaces (see the README), which runs the
 desktop app in your browser.
 
@@ -160,8 +166,10 @@ at install time: run the same `pip install -e` again after a pull that changes t
 
 ## Where to start
 
+- The [README](../README.md#quick-start) quick start and [course labs](../README.md#try-the-demos), for data,
+  estimation and forecasting.
 - [Start here: building and estimating models](modelling-quickstart.md), for Dynare and IRIS users.
-- The [README](../README.md) quick start and course labs, for data, estimation and forecasting.
+- [How do I…](how-do-i/README.md): one task at a time, in the app and in code.
 - [Validation](validation.md): what the numbers are checked against.
 - [Known gaps](known-gaps.md): what is missing or rough. Please say when something blocks you.
 

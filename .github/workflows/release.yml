@@ -5,7 +5,9 @@ name: release
 # it, so pushing a tag on its own publishes nothing. It builds once, checks the files, publishes them to
 # TestPyPI, installs from there in a fresh environment and tries the package (pymetrix: a demo; a plugin: its entry
 # points load), then publishes the same files to PyPI. The `pypi` environment requires a reviewer, so nothing reaches
-# PyPI without a click. Uploads use trusted publishing (OpenID Connect): no API tokens. Set up once for each package
+# PyPI without a click. Last, it attaches the same sdist and wheel to the tag's GitHub release, for downloading by hand
+# (pymetrix's release must exist by then; a plugin's tag usually has none, and its files are then on PyPI only).
+# Uploads use trusted publishing (OpenID Connect): no API tokens. Set up once for each package
 # on PyPI and TestPyPI: Your account > Publishing > Add a pending publisher (project pymetrix or pymetrix-seasonal and
 # so on, owner GeoffHeenan, repository pymetrix, workflow release.yml, environment pypi or testpypi).
 # To release pymetrix: set the version in src/pymetrix/_version.py (the one place it is written; pyproject.toml reads
@@ -135,3 +137,33 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+
+  github-release:
+    name: attach the files to the GitHub release
+    needs: pypi  # only once the same files are on PyPI, so the release page and PyPI offer one build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # this job only: upload the files to the tag's release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      PACKAGE: ${{ inputs.package }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist/
+      - name: Upload the sdist and wheel to the tag's release
+        run: |
+          ls dist
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > /dev/null 2>&1; then
+            if [ "$PACKAGE" = pymetrix ]; then
+              # step 6 of the release checklist publishes the release before this workflow runs
+              echo "::error::no GitHub release for $TAG: publish it from the tag (docs/releasing.md, step 6), then upload dist/ to it by hand or re-run this job"
+              exit 1
+            fi
+            echo "::notice::no GitHub release for $TAG, so the files are on PyPI only"
+            exit 0
+          fi
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[].name'
