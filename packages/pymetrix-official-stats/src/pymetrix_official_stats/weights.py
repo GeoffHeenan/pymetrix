@@ -94,7 +94,8 @@ class WeightSet:
     def price_updated(self, prices: Any, to: Any, *, total: float | None = 100.0) -> WeightSet:
         """The weights price-updated from the weight reference period to the price reference period ``to``: each
         code's weight times its price change from ``weight_period`` to ``to`` (``prices``: a DataFrame of prices or
-        price indices with a column per code and a row per period, or a ``PriceIndex``, whose index levels are used),
+        price indices with a column per code and a row per period, given as periods, not dates, which are refused as
+        ``price_index`` refuses them; or a ``PriceIndex``, whose index levels are used),
         normalised to add up to ``total`` (``None``: not normalised). As the CPI Manual's Table 9.2 (p. 204)."""
         from pymetrix import price_update_weights
 
@@ -105,7 +106,7 @@ class WeightSet:
             raise SpecificationError("prices is a DataFrame (a column per code, a row per period) or a PriceIndex")
         frame = frame.copy()
         frame.columns = frame.columns.map(str)
-        frame.index = _period_index(frame.index)
+        frame.index = _period_index(frame.index, "the prices' periods")
         missing = [c for c in self.frame.index if c not in frame.columns]
         if missing:
             raise DataError(f"no prices for {len(missing)} of the {len(self.frame)} codes to price-update "
@@ -152,11 +153,25 @@ class WeightSet:
         return f"WeightSet({len(self.frame)} codes, weight period {self.weight_period}{upd})"
 
 
-def _period_index(index: pd.Index) -> pd.Index:
-    """``index`` as periods when it reads as periods; else as it is."""
+def _period_index(index: pd.Index, what: str = "the periods") -> pd.Index:
+    """``index`` as periods when it reads as periods; else as it is. Dates are refused (``_refuse_dates``): read as
+    periods they would be periods of a second."""
     if isinstance(index, pd.PeriodIndex):
         return index
+    _refuse_dates(index, what)
     try:
         return pd.PeriodIndex([pd.Period(str(x)) for x in index])
     except (ValueError, TypeError):  # labels that are not periods, or periods of mixed frequencies
         return index
+
+
+def _refuse_dates(values: Any, what: str) -> None:
+    """Dates (a datetime column or index) say the day, not the period: read as periods they would be periods of a second,
+    so a 12-month change, a link month or a price reference period such as 2025-12 would not be found. Refused, asking
+    for periods."""
+    kind = pd.api.types.infer_dtype(values, skipna=True) if len(values) else ""
+    if pd.api.types.is_datetime64_any_dtype(getattr(values, "dtype", None)) or kind in ("datetime", "datetime64", "date"):
+        first = pd.Series(values).dropna()
+        shown = f" ({first.iloc[0]})" if len(first) else ""
+        raise DataError(f"{what} are dates{shown}: give them as periods (2025-01 for a month, 2025Q1 for a quarter; "
+                        "for a pandas date column, .dt.to_period('M')), so that the index knows its frequency")

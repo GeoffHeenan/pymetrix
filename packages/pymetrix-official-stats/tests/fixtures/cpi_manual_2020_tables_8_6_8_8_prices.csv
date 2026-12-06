@@ -1,0 +1,15 @@
+# ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020), Consumer Price Index Manual: Concepts and Methods,
+# Washington, DC: IMF. Copy read: https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf
+# (PDF of 10 December 2020). Chapter 8, "Treatment of Permanently Disappeared Varieties" (paragraphs 8.66-8.76):
+# the prices of elementary aggregate B's varieties, January to May. Tables 8.6 (p. 187, Jevons and Carli) and 8.7
+# (p. 188, Dutot) replace variety A, last priced in March, by variety D from April, with no overlapping prices;
+# Table 8.8 (p. 188) has the same prices and an overlap price for D in March (10.00). Variety D replaces variety A.
+table,variety,replaces,Jan,Feb,Mar,Apr,May
+8.6,A,,6.00,7.00,5.00,,
+8.6,B,,3.00,2.00,4.00,5.00,6.00
+8.6,C,,7.00,8.00,9.00,10.00,9.00
+8.6,D,A,,,,9.00,8.00
+8.8,A,,6.00,7.00,5.00,,
+8.8,B,,3.00,2.00,4.00,5.00,6.00
+8.8,C,,7.00,8.00,9.00,10.00,9.00
+8.8,D,A,,,10.00,9.00,8.00

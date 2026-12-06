@@ -8,7 +8,7 @@ holds what each step read and replays it without reading files again."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 import pandas as pd
@@ -19,6 +19,8 @@ from . import PLUGIN
 from .classification import Classification
 from .elementary import ELEMENTARY_FORMULAS, IMPUTATIONS, ElementaryAggregate
 from .priceindex import PriceIndex, price_index
+from .quality import FALLBACKS as QUALITY_FALLBACKS
+from .quality import QUALITY_METHODS, QualityAdjustment
 from .spec import PriceIndexSpec
 from .weights import WeightSet
 
@@ -49,12 +51,21 @@ add_help_topic("price-index-compilation", "Compiling a consumer price index (pym
     - *weights*: a table of `code` and `weight` (expenditure, any units) at the elementary aggregates, with the
       period they describe (the weight reference period: the survey year).
     - *price quotes*: one row per product and period, with columns `period`, `aggregate` (an elementary
-      aggregate's code), `product` and `price`, and optionally `stratum` (an outlet type or region).
+      aggregate's code), `product` and `price`, and optionally `stratum` (an outlet type or region). A replacement
+      product's rows name the product it replaces (gone for good) in a `replaces` column, and may name a method for
+      it in a `quality` column; the explicit methods read `size`, `option_value` and the hedonic characteristics
+      from columns of those names.
 
     **The steps**, each a recorded step in the Compile menu:
     - Compile → Classification… reads the classification;
     - Compile → Weights… reads a weight set and, for a Lowe index, price-updates it to the price reference period
       with an earlier index or the elementary indices (the Manual's Table 9.2);
+    - Compile → Quality adjustment… says how replacements are linked in: implicitly by the *overlap* (the two
+      products' prices when both were sold), *bridged overlap* (the replaced product's price imputed by the
+      aggregate's mean change), *class mean* (by the change of comparable or explicitly adjusted replacements),
+      as *comparable*, or *linked to show no change* (which the Manual advises against); or explicitly by an
+      *option cost*, the *quantity* (ratio of sizes) or a *hedonic* regression of log price on characteristics, from
+      a fitted equation or fitted on a table of products or on the quotes themselves (the Manual's chapter 6);
     - Compile → Price index… compiles the index: the elementary formula (Jevons by default, Dutot, Carli,
       Laspeyres, geometric Laspeyres; chained month to month or direct), the imputation of missing prices (the mean
       change of the aggregate's other prices; of all prices; carried forward; or left out), seasonal items (in the
@@ -63,12 +74,14 @@ add_help_topic("price-index-compilation", "Compiling a consumer price index (pym
       *Young* (the weight period's expenditure shares as they are);
     - Compile → Link price indices… links a re-weighted index onto an earlier one at the link month.
     Different settings for some aggregates go in *Settings by aggregate*, one aggregate a line or separated by
-    semicolons: `01.1.3: carli direct seasonal; 07.1.2: regulated carry-forward max=6; 01.1.2: urban=60 rural=40`.
+    semicolons: `01.1.3: carli direct seasonal; 07.1.2: regulated carry-forward max=6; 01.1.2: urban=60 rural=40`;
+    `replace=bridged-overlap` (or another method) changes how an aggregate's replacements are linked in.
 
     **Rule sets.** A rule set claims a standard and refuses the choices it excludes, citing the page:
-    `cpi-manual-2020` (no chained Carli; prices carried forward only for regulated prices) and `hicp-2024` (no Carli
-    or weighted arithmetic form, estimated prices for two months at most except for seasonal items, linked in
-    December, Laspeyres-type aggregation).
+    `cpi-manual-2020` (no chained Carli; prices carried forward only for regulated prices; no linking a replacement
+    in to show no change) and `hicp-2024` (no Carli or weighted arithmetic form, estimated prices for two months at
+    most except for seasonal items, after which the result reports a replacement due until one is linked in, linked
+    in December, Laspeyres-type aggregation).
 
     **The result**, a price index, has these views:
     - *Summary*: the standard claimed, the formulas, the reference periods, the prices used and imputed, the latest
@@ -78,7 +91,9 @@ add_help_topic("price-index-compilation", "Compiling a consumer price index (pym
     - *Contributions*: each division's contribution to the 12-month change, period by period, as stacked bars with the
       all-items change as a line (they add up to it, across a link too);
     - *Elementary aggregates*: each aggregate's formula and settings and the counts of prices priced, matched,
-      imputed and left out. Counts, never prices or products: no quote reaches a result, its provenance or a message.
+      imputed and left out, of replacements linked in and quality-adjusted, and of replacements due;
+    - *Replacements*: the replacements by aggregate and method. Counts, never prices or products: no quote reaches
+      a result, its provenance or a message.
 
     **In Python:**
     ```
@@ -90,8 +105,8 @@ add_help_topic("price-index-compilation", "Compiling a consumer price index (pym
     cpi.tree(); cpi.contributions("2026-12", over=12); cpi.plot_contributions()
     ```
 
-    **Not yet.** Replacements and quality adjustment (the Manual's chapter 6), and the recorded-output checks against
-    other implementations, come next.
+    **Not yet.** The seasonal-item methods (the Manual's chapter 11), and the recorded-output checks against other
+    implementations, come next.
     """, REFERENCES, ())
 
 
@@ -143,8 +158,9 @@ def parse_aggregates(text: str, default: ElementaryAggregate | None = None) -> t
     """Settings by aggregate written as text, as the Price index dialog takes them: ``code: word word ...``, one
     aggregate a line or separated by semicolons. Words: a formula (``ELEMENTARY_FORMULAS``), ``direct`` or
     ``chained``, an imputation (``IMPUTATIONS``), ``seasonal``, ``regulated``, ``max=<periods>`` (how long an imputed
-    price may be used), ``fallback=<rule>`` (``FALLBACKS``) and ``<stratum>=<weight>``. What a line does not say is
-    the default aggregate's."""
+    price may be used), ``fallback=<rule>`` (``FALLBACKS``), ``replace=<method>`` (how replacements are linked in,
+    ``QUALITY_METHODS``) and ``<stratum>=<weight>``. What a line does not say is the default aggregate's, its
+    seasonal and regulated marks and its quality adjustment included."""
     base = default or ElementaryAggregate()
     out = []
     for part in (p.strip() for p in re.split(r"[;\n]+", text or "")):
@@ -154,8 +170,8 @@ def parse_aggregates(text: str, default: ElementaryAggregate | None = None) -> t
             raise SpecificationError(f"write each aggregate's settings as 'code: words', not {part!r}")
         code, words = (s.strip() for s in part.split(":", 1))
         fields: dict[str, Any] = {"formula": base.formula, "chained": base.chained, "imputation": base.imputation,
-                                  "fallback": base.fallback, "max_imputed": base.max_imputed, "seasonal": False,
-                                  "regulated": False, "strata": dict(base.strata)}
+                                  "fallback": base.fallback, "max_imputed": base.max_imputed, "seasonal": base.seasonal,
+                                  "regulated": base.regulated, "strata": dict(base.strata), "quality": base.quality}
         strata: dict[str, float] = {}
         for word in words.split():
             low = word.lower()
@@ -172,11 +188,16 @@ def parse_aggregates(text: str, default: ElementaryAggregate | None = None) -> t
                 fields["max_imputed"] = _whole(match["value"], f"{code}: max")
             elif match and match["key"].lower() == "fallback":
                 fields["fallback"] = match["value"].lower()
+            elif match and match["key"].lower() == "replace":
+                method = match["value"].lower()
+                if method not in QUALITY_METHODS:
+                    raise SpecificationError(f"{code}: replace= is one of {', '.join(QUALITY_METHODS)}, not {method!r}")
+                fields["quality"] = replace(fields["quality"], method=method)
             elif match:
                 strata[match["key"]] = _positive(match["value"], f"{code}: {match['key']}")
             else:
                 raise SpecificationError(f"{code}: {word!r} is not a setting (a formula, direct or chained, an imputation, "
-                                         "seasonal, regulated, max=, fallback= or stratum=weight)")
+                                         "seasonal, regulated, max=, fallback=, replace= or stratum=weight)")
         if strata:
             fields["strata"] = strata
         out.append(ElementaryAggregate(code, **fields))
@@ -219,12 +240,15 @@ def compile_price_index(prices: Any, classification: Classification, weights: We
                         max_imputed: int | None = None, strata: str = "", seasonal: tuple[str, ...] = (),
                         regulated: tuple[str, ...] = (), aggregates: str = "", aggregation: str = "lowe",
                         link_month: int | None = None, price_reference: str = "", index_reference: str = "",
-                        rules: str = "", name: str = "") -> PriceIndex:
+                        rules: str = "", quality: QualityAdjustment | None = None, name: str = "") -> PriceIndex:
     """Compile a price index from price quotes (the Price index dialog's call): a ``PriceIndexSpec`` built from the
     settings, every elementary aggregate by ``formula`` and the rest unless ``aggregates`` says otherwise (see
-    ``parse_aggregates``), ``seasonal`` and ``regulated`` naming aggregates, then ``price_index``."""
+    ``parse_aggregates``), ``seasonal`` and ``regulated`` naming aggregates, replacements linked in by ``quality``
+    (a ``QualityAdjustment``; the overlap method by default), then ``price_index``."""
+    if quality is not None and not isinstance(quality, QualityAdjustment):
+        raise SpecificationError(f"quality is a quality adjustment (Compile → Quality adjustment…), not {type(quality).__name__}")
     default = ElementaryAggregate(formula=formula, chained=chained, imputation=imputation, fallback=fallback,  # type: ignore[arg-type]
-                                  max_imputed=max_imputed, strata=_strata(strata))
+                                  max_imputed=max_imputed, strata=_strata(strata), quality=quality or QualityAdjustment())
     named = {ea.code: ea for ea in parse_aggregates(aggregates, default)}
     for code in seasonal:
         named[code] = _with(named.get(code), default, code, seasonal=True)
@@ -237,9 +261,30 @@ def compile_price_index(prices: Any, classification: Classification, weights: We
 
 
 def _with(ea: ElementaryAggregate | None, default: ElementaryAggregate, code: str, **changes: Any) -> ElementaryAggregate:
-    from dataclasses import replace
-
     return replace(ea if ea is not None else replace(default, code=code), **changes)
+
+
+@api("officialstats:quality_adjustment")
+def quality_adjustment(*, method: str = "overlap", fallback: str = "bridged-overlap", size: str = "size",
+                       option: str = "option_value", characteristics: tuple[str, ...] = (), equation: Any = None,
+                       data: Any = None, price: str = "price", form: str = "log",
+                       hedonic: str = "imputation") -> QualityAdjustment:
+    """How replacements are linked in (the Quality adjustment dialog's call): a ``QualityAdjustment``. For the hedonic
+    method, ``equation`` is a fitted equation, or ``data`` a dataset of products (a row each, with their ``price``
+    and ``characteristics``) to fit log price (``form="log"``) or price on, by least squares; with neither, the
+    equation is fitted on each aggregate's quotes in the month before a replacement."""
+    from .quality import fit_hedonic
+
+    chars = tuple(characteristics)
+    if method == "hedonic" and equation is None and data is not None:
+        table = _table(data)
+        missing = [c for c in (price, *chars) if c not in table.columns]
+        if missing:
+            raise SpecificationError(f"the hedonic data have no column {', '.join(missing)}")
+        if not chars:
+            raise SpecificationError("name the characteristics to fit the hedonic equation on")
+        equation = fit_hedonic(table.rename(columns={price: "price"}), chars, form)
+    return QualityAdjustment(method, fallback, size, option, chars, equation, form, hedonic)  # type: ignore[arg-type]
 
 
 @api("officialstats:link_price_index")
@@ -263,6 +308,20 @@ _FALLBACK = {"Move with the level above": "higher-level", "Carry the index forwa
 _AGGREGATION = {"Lowe (price-updated weights)": "lowe", "Young (the weight period's shares)": "young",
                 "Weighted geometric mean": "geometric"}
 _RULES = {"None": "", "CPI Manual 2020": "cpi-manual-2020", "HICP 2024": "hicp-2024"}
+_QUALITY = {"Overlap (the prices' difference when both were sold)": "overlap",
+            "Bridged overlap (the aggregate's mean price change)": "bridged-overlap",
+            "Class mean (the change of comparable or adjusted replacements)": "class-mean",
+            "Comparable (no adjustment)": "comparable",
+            "Link to show no change (not recommended)": "link-to-show-no-change",
+            "Option cost (the option's value added)": "option-cost",
+            "Quantity (by the ratio of sizes)": "quantity",
+            "Hedonic (a regression on characteristics)": "hedonic"}
+_NO_OVERLAP = {"Bridged overlap": "bridged-overlap", "Class mean": "class-mean", "Comparable": "comparable",
+               "Link to show no change": "link-to-show-no-change"}
+_HEDONIC = {"Predict the replacement's price (imputation)": "imputation",
+            "Scale the replaced product's price (adjustment)": "adjustment"}
+_FORM = {"Log price": "log", "Price": "linear"}
+assert set(_QUALITY.values()) == set(QUALITY_METHODS) and set(_NO_OVERLAP.values()) == set(QUALITY_FALLBACKS)
 
 
 def _run(self: Command, session: Session) -> Any:
@@ -467,6 +526,11 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         link_month: Annotated[int | None, Widget("number", label="Link month", group="Reference periods", min=1, max=12,
                                                  advanced=True, help="the month new weights are introduced, e.g. 12; "
                                                                      "empty = none")] = None
+        quality: Annotated[str, Widget("object", label="Quality adjustment", source="QualityAdjustment",
+                                       group="Replacements", advanced=True,
+                                       help="how replacements (a replaces column in the quotes) are linked in "
+                                            "(Compile → Quality adjustment…); empty = by the overlap, else bridged "
+                                            "overlap")] = ""
         name: str = "cpi"
 
         def to_call(self) -> Any:
@@ -486,9 +550,117 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
                     options[key] = _codes(getattr(self, key))
             if _RULES[self.rules]:
                 options["rules"] = _RULES[self.rules]
+            if self.quality:
+                options["quality"] = Ref(self.quality)
             return make_call("officialstats:compile_price_index", output=self.name, recorded_by=self.command_id,
                              prices=Ref(self.prices), classification=Ref(self.classification), weights=Ref(self.weights),
                              name=self.name, **options)
+
+        run = _run
+        to_code = _code
+
+    @command(menu="Compile/Quality adjustment...", id="officialstats:quality_dialog")
+    @dataclass(frozen=True)
+    class SetQualityAdjustment(Command):
+        """Say how replacement products are linked into the index when the products they replace have gone for good.
+
+        In the quotes, a replacement's rows name the product it replaces in a replaces column. Implicit methods take
+        the quality difference from prices: the two products' prices when both were sold (overlap), or the replaced
+        product's price imputed by the aggregate's mean change (bridged overlap) or by the change of comparable
+        replacements (class mean). Explicit methods value it: an option's price, the ratio of sizes, or a hedonic
+        regression of log price on characteristics, from a fitted equation or fitted here on a table of products.
+        Use the result in Compile → Price index…, Replacements.
+        """
+
+        dialog_title: ClassVar[str] = "Quality adjustment of replacements"
+        maturity: ClassVar[str] = "experimental"
+        topics: ClassVar[tuple[str, ...]] = ("price-index-compilation",)
+        example: ClassVar[str] = """
+            from pymetrix_official_stats import ElementaryAggregate, QualityAdjustment
+
+            qa = QualityAdjustment("hedonic", equation={"const": 4.776, "capacity": 0.174})
+            ea = ElementaryAggregate(quality=qa)
+            qa.summary()
+        """
+        results: ClassVar[tuple[tuple[str, str], ...]] = (
+            ("Summary", "the method and what it reads: sizes, option values, or the hedonic equation's coefficients"),
+        )
+
+        method: Annotated[Literal["Overlap (the prices' difference when both were sold)",
+                                  "Bridged overlap (the aggregate's mean price change)",
+                                  "Class mean (the change of comparable or adjusted replacements)",
+                                  "Comparable (no adjustment)", "Link to show no change (not recommended)",
+                                  "Option cost (the option's value added)", "Quantity (by the ratio of sizes)",
+                                  "Hedonic (a regression on characteristics)"],
+                          Widget("choice", label="Method", help="how a replacement's quality difference is valued")
+                          ] = "Overlap (the prices' difference when both were sold)"
+        fallback: Annotated[Literal["Bridged overlap", "Class mean", "Comparable", "Link to show no change"],
+                            Widget("choice", label="Without an overlap price",
+                                   show_if=("method", ("Overlap (the prices' difference when both were sold)",)),
+                                   help="the method for a replacement never sold alongside the product it replaces")
+                            ] = "Bridged overlap"
+        size: Annotated[str, Widget("text", label="Size column", show_if=("method", ("Quantity (by the ratio of sizes)",)),
+                                    help="the quotes' column of each product's size or quantity")] = "size"
+        option: Annotated[str, Widget("text", label="Option value column",
+                                      show_if=("method", ("Option cost (the option's value added)",)),
+                                      help="the quotes' column of the option's value, on the replacement's rows")] = "option_value"
+        characteristics: Annotated[str, Widget("text", label="Characteristics",
+                                               show_if=("method", ("Hedonic (a regression on characteristics)",)),
+                                               help="the quotes' columns of characteristics, e.g. capacity, steel")] = ""
+        equation: Annotated[str, Widget("object", label="Fitted equation", source="FittedEquation",
+                                        show_if=("method", ("Hedonic (a regression on characteristics)",)), group="Hedonic",
+                                        help="a fitted equation of log(price) or price on the characteristics (empty: "
+                                             "fitted on the data below, or on the quotes)")] = ""
+        data: Annotated[str, Widget("object", label="Products to fit on", source="Dataset", group="Hedonic", advanced=True,
+                                    show_if=("method", ("Hedonic (a regression on characteristics)",)),
+                                    help="a table of products with a price and the characteristics (empty: each "
+                                         "aggregate's quotes in the month before a replacement)")] = ""
+        price: Annotated[str, Widget("text", label="Price column", group="Hedonic", advanced=True,
+                                     show_if=("method", ("Hedonic (a regression on characteristics)",)),
+                                     help="the price column of the table of products")] = "price"
+        form: Annotated[Literal["Log price", "Price"], Widget("choice", label="Dependent variable", group="Hedonic",
+                                                              advanced=True,
+                                                              show_if=("method", ("Hedonic (a regression on characteristics)",)),
+                                                              help="log price (semilogarithmic, as the Manual advises) or price, when fitted here")] = "Log price"
+        hedonic: Annotated[Literal["Predict the replacement's price (imputation)",
+                                   "Scale the replaced product's price (adjustment)"],
+                           Widget("choice", label="Use of the equation", group="Hedonic",
+                                  show_if=("method", ("Hedonic (a regression on characteristics)",)),
+                                  help="predict the replacement's price in the month before it is used (the Manual's "
+                                       "backward imputation), or scale the old price by the predicted ratio")
+                           ] = "Predict the replacement's price (imputation)"
+        name: str = "quality"
+
+        def validate(self, session: Session) -> list[str]:
+            if _QUALITY[self.method] == "hedonic" and not (self.equation or _codes(self.characteristics)):
+                return ["give a fitted equation, or the characteristics to fit one on"]
+            return []
+
+        def to_call(self) -> Any:
+            from pymetrix.extension import Ref, make_call
+
+            method = _QUALITY[self.method]
+            options: dict[str, Any] = {"method": method}
+            if method == "overlap" and _NO_OVERLAP[self.fallback] != "bridged-overlap":
+                options["fallback"] = _NO_OVERLAP[self.fallback]
+            if method == "quantity" and self.size.strip() != "size":
+                options["size"] = self.size.strip()
+            if method == "option-cost" and self.option.strip() != "option_value":
+                options["option"] = self.option.strip()
+            if method == "hedonic":
+                if _codes(self.characteristics):
+                    options["characteristics"] = _codes(self.characteristics)
+                if self.equation:
+                    options["equation"] = Ref(self.equation)
+                elif self.data:
+                    options["data"] = Ref(self.data)
+                    if self.price.strip() != "price":
+                        options["price"] = self.price.strip()
+                if _FORM[self.form] != "log":
+                    options["form"] = _FORM[self.form]
+                if _HEDONIC[self.hedonic] != "imputation":
+                    options["hedonic"] = _HEDONIC[self.hedonic]
+            return make_call("officialstats:quality_adjustment", output=self.name, recorded_by=self.command_id, **options)
 
         run = _run
         to_code = _code
@@ -576,6 +748,10 @@ def _price_index_views(obj: PriceIndex) -> list[Any]:
     imputed = obj.imputed()
     if len(imputed):
         out.append(("Imputed", frame_table(imputed, "Prices imputed and aggregate indices filled, by aggregate and method")))
+    replaced = obj.replacements()
+    if len(replaced):
+        out.append(("Replacements", frame_table(replaced, "Replacements linked in, by aggregate and quality-adjustment "
+                                                          "method (counts, not products)")))
     return [*out, *_provenance_view(obj)]
 
 
@@ -594,26 +770,31 @@ def _weights_views(obj: WeightSet) -> list[Any]:
 register_view(PriceIndex, _price_index_views, plugin=PLUGIN)
 register_view(Classification, _classification_views, plugin=PLUGIN)
 register_view(WeightSet, _weights_views, plugin=PLUGIN)
+register_view(QualityAdjustment, lambda obj: [("Summary", obj.summary())], plugin=PLUGIN)
 
 
 def _workspace_menu_and_report() -> None:
     from pymetrix.extension import MenuLayout, ReportTemplate, Workspace
 
-    dialogs = ("ReadClassification", "ReadWeights", "CompilePriceIndex", "LinkPriceIndices")
+    dialogs = ("ReadClassification", "ReadWeights", "SetQualityAdjustment", "CompilePriceIndex", "LinkPriceIndices")
     register("workspaces", Workspace("official_statistics", "Official statistics", ("Compile",),
                                      ("Objects", "History", "Problems"), dialogs,
-                                     "compiling a consumer price index: classification, weights, the index and linking"),
+                                     "compiling a consumer price index: classification, weights, quality adjustment, "
+                                     "the index and linking"),
              name="official_statistics", plugin=PLUGIN)
-    register("menus", MenuLayout("Compile", ["ReadClassification", "ReadWeights", None, "CompilePriceIndex",
-                                             "LinkPriceIndices"]), name="official_statistics", plugin=PLUGIN)
+    register("menus", MenuLayout("Compile", ["ReadClassification", "ReadWeights", None, "SetQualityAdjustment",
+                                             "CompilePriceIndex", "LinkPriceIndices"]), name="official_statistics",
+             plugin=PLUGIN)
     register("report_templates", ReportTemplate(
         "cpi_release", "A CPI release: the headline changes, the index tree, contributions to the 12-month change, the "
                        "elementary aggregates' methods and imputations, and the weights, with the provenance appendix.",
-        ("Summary", "Index tree", "Contributions", "Contributions table", "Elementary aggregates", "Imputed", "Weights")),
+        ("Summary", "Index tree", "Contributions", "Contributions table", "Elementary aggregates", "Imputed",
+         "Replacements", "Weights")),
         name="cpi_release", plugin=PLUGIN)
 
 
 _workspace_menu_and_report()
 
-__all__ = ["CompilePriceIndex", "LinkPriceIndices", "ReadClassification", "ReadWeights", "classification",
-           "compile_price_index", "link_price_index", "parse_aggregates", "weight_set"]
+__all__ = ["CompilePriceIndex", "LinkPriceIndices", "ReadClassification", "ReadWeights", "SetQualityAdjustment",
+           "classification", "compile_price_index", "link_price_index", "parse_aggregates", "quality_adjustment",
+           "weight_set"]

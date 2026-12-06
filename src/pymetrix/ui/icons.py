@@ -64,7 +64,7 @@ _GROUPS = {
     "test": ("TestResult", "JohansenResult", "RevisionAnalysis", "RealTimeEstimates", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "ClassificationTable"),
     "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice",
               "CycleDating",
-              "Classification", "WeightSet"),  # the official-statistics plugin's (pymetrix-official-stats)
+              "Classification", "WeightSet", "QualityAdjustment"),  # the official-statistics plugin's (pymetrix-official-stats)
 }
 CLASS_KINDS: dict[str, str] = {name: kind for kind, names in _GROUPS.items() for name in names}
 """Class name -> kind, for the classes named outright; a class takes the kind of the first of its classes (its own,

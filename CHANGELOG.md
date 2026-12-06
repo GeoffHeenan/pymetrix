@@ -235,6 +235,37 @@
 
 ### Plugins
 
+- **pymetrix-official-stats: replacements and quality adjustment.** The rest of phase 1b of
+  docs/design/official-statistics.md. In the price quotes, a replacement's rows name the permanently missing product
+  it replaces in a `replaces` column (and may name a method for it in a `quality` column); `price_index` links it in,
+  in each elementary aggregate, by that aggregate's `ElementaryAggregate(quality=...)`: a `QualityAdjustment` with an
+  implicit method (`overlap`, the default, falling back to `bridged-overlap` without an overlap price; `class-mean`;
+  `comparable`; `link-to-show-no-change`) or an explicit one (`option-cost`, `quantity`, `hedonic`). Hedonic takes a
+  fitted pymetrix equation of log price (or price) on characteristics, or its coefficients, or fits
+  `log(price) ~ characteristics` with `Equation` on the aggregate's quotes in the month before the replacement, and
+  predicts the replacement's price there (the Manual's backward imputation) or scales the replaced product's price by
+  the predicted ratio. A chained index compares the replacement with its quality-adjusted previous price; a direct
+  index gives it a base price that keeps the previous month's index (for the Dutot, an adjustment of the base
+  average, as the Manual's Tables 8.7 and 8.8 do). `PriceIndex.replacements()` and the Elementary aggregates and new
+  Replacements views count replacements and explicit adjustments by aggregate and method, never products. The
+  `cpi-manual-2020` rule set refuses link-to-show-no-change (paragraph 6.115); under `hicp-2024`, a product past the
+  two-month limit for estimated prices that is neither priced again nor replaced is reported as a replacement due
+  (summary, Elementary aggregates view, provenance). Compile → Quality adjustment… makes the setting (fitting a
+  hedonic equation on a table of products when asked), and Compile → Price index… takes it under Replacements;
+  settings by aggregate take `replace=<method>`. Checked against the CPI Manual 2020: Tables 8.6-8.8 (pp. 187-188),
+  6.5A-6.5C (pp. 131-133), 6.6 and 6.6A (p. 135), 6.7 (p. 137), the option-cost examples of paragraphs 6.123 and 6.127
+  and the hedonic examples of Tables 6.8-6.10A and paragraph 6.149, to the decimals printed, except three printed rows
+  the fixtures explain (Table 8.6(a)'s April direct Carli, Table 8.8's chained Jevons from rounded geometric means and
+  its direct Carli by another base-price imputation); and a hedonic adjustment fitted on a small synthetic dataset
+  against numpy's least squares.
+- **pymetrix-official-stats: weights price-updated by prices dated as days are refused.** `WeightSet.price_updated`
+  read a DatetimeIndex of prices as periods of a second, so `to="2024-12"` was not found among them; it now refuses
+  dates with the same message as `price_index` (asking for periods).
+- **pymetrix-official-stats: settings by aggregate inherit the default's seasonal and regulated marks.** A line of
+  Settings by aggregate (`parse_aggregates`) without `seasonal` or `regulated` cleared them even when the default
+  aggregate had them, against its documented "what a line does not say is the default aggregate's"; they, and the
+  default's quality adjustment, are now inherited. The Price index dialog's default aggregate is never seasonal or
+  regulated, so its results are unchanged.
 - **pymetrix-official-stats in the app: the Compile menu and the Official statistics workspace.** Compile →
   Classification… and Compile → Weights… read a classification and a weight set from loaded tables (Weights…
   price-updates them for a Lowe index, by an earlier index or a dataset of prices); Compile → Price index… compiles the

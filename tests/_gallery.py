@@ -803,6 +803,8 @@ if __import__("importlib.util").util.find_spec("pymetrix_official_stats") is not
         "PriceIndex": _example_cpi,
         "Classification": lambda: _example_cpi().classification,
         "WeightSet": lambda: _example_cpi().weights,
+        "QualityAdjustment": lambda: __import__("pymetrix_official_stats").QualityAdjustment(
+            "hedonic", equation={"const": 4.776, "capacity": 0.174}),
     })
 
 

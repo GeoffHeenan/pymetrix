@@ -27,7 +27,13 @@ accounts, supply and use balancing and survey weighting.
   - strata (such as urban and rural outlets) with their weights;
   - missing prices: imputed by the change of the other prices in the class (`class-mean`) or the whole aggregate
     (`overall-mean`), carried forward, or left out (`exclude`), with a limit on how long an imputed price is used;
-  - an aggregate with no prices at all in a month: moved by the level above (`higher-level`), carried, or refused.
+  - an aggregate with no prices at all in a month: moved by the level above (`higher-level`), carried, or refused;
+  - replacements (`quality=`): a `QualityAdjustment` links a replacement product in when the product it replaces
+    (named in the quotes' `replaces` column) is gone for good: implicitly by the `overlap` (the default; without an
+    overlap price, `bridged-overlap`), `bridged-overlap`, `class-mean`, `comparable` or `link-to-show-no-change`, or
+    explicitly by `option-cost`, `quantity` (a `size` column) or `hedonic` (a fitted pymetrix equation of log price on
+    characteristics, its coefficients, or one fitted on the quotes), as in the CPI Manual's chapter 6 and Tables
+    8.6-8.8. `PriceIndex.replacements()` counts them by aggregate and method.
 - **`PriceIndexSpec`**: the classification, the elementary aggregates, the higher-level aggregation (Lowe, Young or
   geometric), the link month, the price and index reference periods, and a **rule set**:
   - `rules="cpi-manual-2020"` refuses the chained Carli, and carrying prices forward except for regulated prices;

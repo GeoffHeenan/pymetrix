@@ -20,8 +20,18 @@
 > 2020's Tables 8.1–8.5B, 8.9, 8.10, 8.11, 9.1, 9.2, 9.4, 9.5 and 9.11 (transcribed in the package's
 > `tests/fixtures`). **Phase 1b (6 December 2026):** the Compile menu's Classification, Weights, Price index and Link
 > price indices dialogs, the index tree, contributions and elementary-aggregate views, the Official statistics
-> workspace and the CPI release report template. Not yet built: replacements and quality adjustment (Tables 8.6–8.8,
-> chapter 6, and its dialog), seasonal-item methods, and the recorded-output checks against piar and IndexNumR.
+> workspace and the CPI release report template; then replacements and quality adjustment (branch
+> `feat/cpi-quality-adjustment`): a `replaces` column in the quotes, a `QualityAdjustment` per elementary aggregate
+> (overlap, bridged overlap, class mean, comparable and link-to-show-no-change; option cost, quantity and hedonic, from a
+> fitted equation or fitted with core's `Equation` on log price), counts of replacements and explicit adjustments by
+> aggregate, the HICP's two-month limit reported as replacements due, link-to-show-no-change refused under
+> `cpi-manual-2020`, and Compile → Quality adjustment…. Checked against Tables 8.6–8.8 (pp. 187–188), 6.5A–6.5C
+> (pp. 131–133), 6.6 and 6.6A (p. 135), 6.7 (p. 137), the option-cost examples (paragraphs 6.123 and 6.127) and the
+> hedonic examples (Tables 6.8–6.10A, paragraph 6.149), to the decimals printed, except three printed rows that use
+> rounded intermediate figures or another method (the fixtures say which); Tables 6.1, 6.10B and 6.10C are symbolic.
+> A hedonic adjustment fitted on a small synthetic dataset is checked against numpy's least squares (section 3.8,
+> item 7, as a test; the exercise itself is not built). Not yet built: seasonal-item methods, the CPI lab, and the
+> recorded-output checks against piar and IndexNumR.
 
 Design note, 3 December 2026 · pymetrix 0.1.0a23 at `main` e5d38d7 · extension API 1.12 · a proposal · builds on
 the owner's decision that new domain toolkits start as plugins ([plugin-split.md](plugin-split.md)), the extension
@@ -389,7 +399,7 @@ Following the concepts' principle that specification, settings, data and results
 | `ElementaryAggregate` | specification | a code, its formula (`jevons`, `dutot`, `carli`, `geometric_laspeyres`, `laspeyres`), direct or chained month to month, the strata (regions, outlet types) and their weights if any, the imputation rule, the seasonal-item rule |
 | `PriceIndexSpec` | specification | a classification, the elementary aggregates at its lowest level, the higher-level formula (Lowe or Young; with index-ops, Laspeyres, Paasche, Fisher, Törnqvist where quantities exist), the weight set, the link month and linking method, the index reference period, the rounding and publication level, and a named rule set (`"cpi-manual-2020"`, `"hicp-2024"`) that refuses choices the rules exclude |
 | `PriceObservations` | data | price microdata: period, product, outlet, stratum, price, quantity or size, flags (temporarily missing, replacement, sale, quality change), characteristics for hedonics. A `Dataset` with an entity axis (product × outlet) and a time axis, read from Parquet |
-| `QualityAdjustment` | settings | overlap, class-mean, link-to-show-no-change, option cost, hedonic (a fitted equation) |
+| `QualityAdjustment` | settings | overlap, bridged overlap, class-mean, comparable, link-to-show-no-change, option cost, quantity, hedonic (a fitted equation, or fitted on log price) (built) |
 | `PriceIndex` | result | elementary and higher-level indices by period; the weights actually used (after price-updating); every imputed or quality-adjusted cell and its method; contributions to the all-items change; provenance |
 | `CompilationRound` | result | a QNA or CPI round: inputs and their vintages, each step's result, the release produced, revisions against the last release |
 | `BalancedTable` | result | a balanced supply and use table (or matrix), the method, iterations, the adjustments cell by cell, constraints' residuals |
