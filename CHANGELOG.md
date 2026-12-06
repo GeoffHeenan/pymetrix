@@ -62,6 +62,28 @@
   evaluation tables say when a fit did not converge; the rolling fit and GETS say how the standard errors were
   computed and with what weights, and the backtest's evaluation what its densities are.
 
+### Speed
+
+- **Nowcast backtests with `workers=` keep their processes and use them only when it pays.** Each run of days
+  between two re-estimations went to a fresh Python process, which started, imported pymetrix and was sent the data
+  again every time: two workers made a small Bridge backtest (16 origins) about 13 times slower than running it here.
+  The processes are now started once (`pymetrix._processes.Pool`), sent the data and the model once, and then given
+  the segments one at a time; they start while the first two segments run here, timed, and the rest go to them only
+  when sharing saves more than their start still costs. Otherwise the backtest runs here, and its provenance
+  (`method["workers"]`) and summary say "run serially: too small to gain from workers". Values are those run here
+  (to 1e-12). On a shared four-CPU Linux host (medians): the QA case of 16 origins with two workers went from 13.85 s
+  to 1.35 s (1.43 s run here before, 1.18 s now); 104 origins from 94.0 s to 5.6 s with two workers and from 57.5 s to
+  5.1 s with four (6.6 s here); a dynamic factor model over 32 origins from 32.3 s to 4.9 s with two workers (5.9 s
+  here). Other users of worker processes (bootstrap, sweeps, chains, starts) are unchanged.
+- **Cancel stops a backtest with the parameters kept within a day, and a Parquet load between its phases.** A
+  backtest reported progress and checked Cancel only between re-estimations, so one estimated once ran to its end:
+  in the desktop, Cancel took 16.1 to 16.7 s; it now reports and checks on each day and stops in 0.07 s. Loading a
+  whole Parquet file reported nothing and could not be cancelled (it finished 2.2 s after Cancel and was recorded); it
+  now reads a large file a few row groups at a time and computes its fingerprint in pieces, reporting progress and
+  checking Cancel between them, and a cancelled load leaves nothing in History. Building the dataset from the rows (the
+  dates made periods) cannot stop part way; its progress line says Cancel takes effect once that part is done (0.09 s
+  after Cancel while reading, 1.3 s at worst on the 140 MiB panel).
+
 ### Development
 
 - The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,

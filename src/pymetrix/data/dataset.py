@@ -451,8 +451,14 @@ class Dataset:
             if path.is_file():  # the file's SHA-256 as read: a script made from the session checks it before computing
                 import hashlib
 
+                from ..progress import check
+
+                digest = hashlib.sha256()
                 with path.open("rb") as handle:
-                    request["sha256"] = hashlib.file_digest(handle, "sha256").hexdigest()
+                    while block := handle.read(1 << 24):  # 16 MiB at a time, Cancel checked between them
+                        check()
+                        digest.update(block)
+                request["sha256"] = digest.hexdigest()
             if not embed:
                 from ..io.selection import fingerprint
 
