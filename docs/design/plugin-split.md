@@ -637,8 +637,7 @@ model editor; about 17,000 lines and most of the 105 test files. Distribution `p
   classified as moving or engine.
 
 **Stage 1: preparatory refactors in the core (6 to 8 days; no user-visible change; can land before 0.1.0a24).**
-Each its own pull request, tests unchanged. *Status (6 December 2026): items 3, 4 and 5 done on branch
-`refactor/macro-stage1b`; items 1, 2 and 6 in progress on `refactor/macro-stage1a`.*
+Each its own pull request, tests unchanged. *Status (6 December 2026): all six items done.*
 1. **The shared samplers into core proper** (1 to 2 days). From `models/bayes.py`: the diagnostics (`ess`, `mcse`,
    `mcse_batch`, `mcse_quantile`, `ess_quantile`, `rhat`, `hpd`, `monte_carlo_errors`) and the adaptive random-walk
    Metropolis-Hastings chain (`_chain`, `_adapted`, `_proposal_factor`) into a core `pymetrix.mcmc`, beside the

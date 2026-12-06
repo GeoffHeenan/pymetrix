@@ -12,10 +12,7 @@ The note counted 18 importers of all of group B (engine included); this fence co
 only, so ``toolkit``, ``statespace``, ``var`` and the forecasts that build a one-equation ``Model`` are not on it
 (they use the engine, which stays).
 
-Another branch (stage 1 items 3 to 5: the DSGE dialogs into ``commands/model_dsge.py``, a ``models/_layer.py``
-registry for the engine's DSGE methods, and ``register_model_views()``) is in progress alongside this one and will
-shrink ``ALLOWED`` further (``commands.builtin``, ``views``, ``models.model``, ``models.stochastic``,
-``models.perfect_foresight``, ``models.plans``, ``models.decompose``); its two new modules are classified already.
+Stage 1 is done (6 December 2026); what is left on ``ALLOWED`` goes in stage 2.
 Edit ``ALLOWED`` by removing a line.
 """
 
@@ -32,13 +29,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 MOVING_MODELS = ("linear", "perturbation", "third_order", "occbin", "occbin_filter", "regimes", "estimation", "kalman_score",
                  "particle", "bayes", "bayes_nuts", "dsge_var", "measurement", "moments", "calibrate", "growth", "links",
-                 "policy", "control", "sensitivity", "dynare", "dynare_macros", "iris", "source", "writers", "templates")
+                 "policy", "control", "sensitivity", "dynare", "dynare_macros", "iris", "source", "writers", "templates",
+                 "_views")  # register_model_views(): the DSGE results' views (stage 1 item 5)
 MOVING_OTHER = ("sweeps",  # sweep and SweepResult (ScenarioSet, scenarios and compare_solutions are in scenario_sets)
                 "ui.model_editor_qt",
                 # the DSGE dialog modules (commands.model_tools splits: what stays serves the engine)
                 "commands.occbin", "commands.perturbation", "commands.policy", "commands.sweeps", "commands.model_irf",
                 "commands.model_source", "commands.sensitivity", "commands.contributions",
-                "commands.model_dsge")  # stage 1 item 3 (the other branch): the DSGE dialogs now in commands.builtin
+                "commands.model_dsge")  # stage 1 item 3: the DSGE dialogs, out of commands.builtin and commands.model_tools
 MOVING = frozenset({f"pymetrix.models.{m}" for m in MOVING_MODELS} | {f"pymetrix.{m}" for m in MOVING_OTHER})
 
 # the models modules that stay: the equation-system engine, and what the core shares with the stack
@@ -47,25 +45,22 @@ ENGINE_MODELS = ("model", "system", "solvers", "solution", "scenario", "ordering
                  "source_files",  # the model files a project keeps (also read by tcodes, disaggregation, saved, ...)
                  "source_check",  # Diagnostic, Symbol, SourceCheck, line_and_column (stage 1 item 6)
                  "template_base",  # the Template class (stage 1 item 6)
-                 "_layer")  # stage 1 item 4 (the other branch): the registry the engine's DSGE methods go through
+                 "_layer")  # stage 1 item 4: the registry the engine's DSGE methods go through
 
 # --- the core modules allowed to import the moving modules: remove a line when its imports go ------------------------
 
 ALLOWED = {
     "pymetrix": "re-exports the stack's names (stage 2: a _MACRO table in __getattr__)",
     "pymetrix.commands": "imports the DSGE dialog modules to register them (stage 2: the plugin's entry point)",
-    "pymetrix.commands.builtin": "the DSGE dialogs (stage 1 item 3)",
+    "pymetrix.commands.builtin": "forwards the moved DSGE dialogs' names for old imports (stage 2: a forwarding table)",
+    "pymetrix.commands.model_tools": "forwards Export model's and Optimal control's names for old imports (stage 2)",
+    "pymetrix.demos": "demos that run the DSGE dialogs (stage 2)",
     "pymetrix.exercises": "exercise packs' Dynare, IRIS and model-text models (stage 2)",
     "pymetrix.models": "re-exports the stack's names (stage 2: a _MACRO table in __getattr__)",
-    "pymetrix.models.decompose": "regimes= (stage 1 item 4)",
-    "pymetrix.models.model": "the DSGE methods: linearize, calibrate, estimate, dsge_var, links, ... (stage 1 item 4)",
-    "pymetrix.models.perfect_foresight": "regimes= (stage 1 item 4)",
-    "pymetrix.models.plans": "regimes= (stage 1 item 4)",
     "pymetrix.models.template_base": ("the Template class's DSGE methods (second and third order, regimes; stage 1 item 4) "
                                       "and MeasurementMap, its methods' annotations (stage 2)"),
-    "pymetrix.models.stochastic": "regimes= and the OccBin filter (stage 1 item 4)",
     "pymetrix.ui.qt": "opens the model editor (stage 2)",
-    "pymetrix.views": "the model results' views (stage 1 item 5)",
+    "pymetrix.views": "calls register_model_views() (stage 2: the plugin's views entry point)",
 }
 
 
