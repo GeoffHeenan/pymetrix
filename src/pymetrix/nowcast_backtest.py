@@ -654,6 +654,18 @@ def _reestimate_text(model: _Model, reestimate: Any) -> str:
     return f"re-estimated every {int(reestimate)} days or more, kept fixed in between"
 
 
+def _vintages_used(labels: pd.Series) -> dict[str, list[Any]]:
+    """Each series' vintages the nowcasts used (the rows' ``vintage`` labels, "gdp 2017-02-02; ..."): the first and
+    last and how many, as ``spec["vintages"]`` gives those of the whole archive."""
+    dates: dict[str, set[str]] = {}
+    for label in labels.dropna():
+        for part in str(label).split(";"):
+            name, _, when = part.strip().rpartition(" ")
+            if name and when and when != "none":
+                dates.setdefault(name, set()).add(when)
+    return {name: [min(d), max(d), len(d)] for name, d in dates.items()}
+
+
 def _outturns(low: Dataset, variable: str, tables: Mapping[str, Any], outturn: Any) -> tuple[pd.Series, str]:
     """The values the nowcasts are scored against, by quarter, and how they were chosen (recorded and reported)."""
     if isinstance(outturn, str) and outturn.strip().isdigit():
@@ -814,7 +826,8 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
               **({"weekly": f"{', '.join(weekly.names)} by {weekly.frame.index.freqstr}, made monthly on each day (month to date)"}
                  if weekly is not None else {}),
               **({"vintages": {n: [str(t.vintage_dates[0].date()), str(t.vintage_dates[-1].date()), len(t.vintage_dates)]
-                               for n, t in tables.items() if t.vintage_dates}} if tables else {})},
+                               for n, t in tables.items() if t.vintage_dates}} if tables else {}),
+              **({"vintages used": _vintages_used(frame["vintage"])} if "vintage" in frame.columns else {})},
         method={"type": "real-time nowcast backtest (each series' vintage as published by each day)" if tables else
                 "pseudo-real-time nowcast backtest (data as known on each day, not revised)",
                 "estimations": sum(_estimation_days(dates, reestimate if spec.refits else "each"))},

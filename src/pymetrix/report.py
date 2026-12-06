@@ -285,19 +285,22 @@ class Report:
         from .nowcast import cutoff_text
         from .views import sample_text
 
-        rows, cut = [], False
+        rows, cut, scored = [], False, False
         for name, p in self._sources:
-            vintages = ", ".join(f"{k}: {v.released}" for k, v in (p.data_vintages or {}).items() if v is not None) or "not recorded"
+            vintages = (", ".join(f"{k}: {v.released}" for k, v in (p.data_vintages or {}).items() if v is not None)
+                        or _vintages_by_origin(p) or "not recorded")
+            basis = (p.spec or {}).get("outturn", "") if isinstance(p.spec, dict) else ""  # a backtest's scoring basis
+            scored = scored or bool(basis)
             sample = sample_text(p)  # a backtest's or rolling fit's: what its re-estimates ran over, and on what
             method = p.method.get("type", "") if isinstance(p.method, dict) else str(p.method)
             as_of = cutoff_text(getattr(p, "vintage_request", None)) or ""  # data cut to a day (as_of, a historical vintage)
             cut = cut or bool(as_of)
-            rows.append([name, method, sample, p.nobs, vintages, p.package_version, status_text(p), uncertainty_text(p), as_of])
+            rows.append([name, method, sample, p.nobs, vintages, p.package_version, status_text(p), uncertainty_text(p), as_of,
+                         basis])
         columns = ["result", "method", "sample", "observations", "data vintages (release dates)", "pymetrix", "converged",
-                   "uncertainty"]
-        if cut:  # the day each result's data were cut to, where any was
-            columns.append("data as of")
-        return Table(columns, [r[:len(columns)] for r in rows], title="Where the numbers come from")
+                   "uncertainty", "data as of", "scored against"]
+        keep = [i for i, c in enumerate(columns) if (c != "data as of" or cut) and (c != "scored against" or scored)]
+        return Table([columns[i] for i in keep], [[r[i] for i in keep] for r in rows], title="Where the numbers come from")
 
     @staticmethod
     def _frame(t: Table) -> pd.DataFrame:
@@ -601,3 +604,20 @@ def uncertainty_text(provenance: Any) -> str:
     if isinstance(cov, str) and cov:
         return {"classic": "classic standard errors", "white": "robust (White) standard errors"}.get(cov, f"{cov} standard errors")
     return ""
+
+
+def _vintages_by_origin(p: Any) -> str:
+    """For a real-time backtest, whose data's vintage differs from one forecast origin to the next: each series'
+    vintages used (first to last and how many; the archive's, for a backtest saved before they were recorded) and
+    where the detail is ("" for other results)."""
+    spec = p.spec if isinstance(getattr(p, "spec", None), dict) else {}
+    by = spec.get("vintages used") or spec.get("vintages")  # those the nowcasts used, else the archive's
+    if not isinstance(by, dict) or not by:
+        return ""
+    parts = []
+    for name, span in by.items():
+        if isinstance(span, (list, tuple)) and len(span) == 3:
+            first, last, count = span
+            parts.append(f"{name}: {count} vintages, {first} to {last}" if first != last else f"{name}: {first}")
+    return (("; ".join(parts) + "; the vintage differs by forecast origin (the Nowcasts table gives each)") if parts
+            else "")

@@ -54,6 +54,16 @@
   `where=` and weights; the search now uses them too. On a test weighted fit with about 15% of the rows excluded, AIC
   chose no lags of the left-hand side where it had chosen four.
 
+### Reports
+
+- **A report's provenance appendix says which vintages a real-time backtest used, and what it was scored against.**
+  The appendix read the data's vintage, which a real-time nowcast backtest does not have (each forecast origin uses
+  the vintage published by that day), so it said "not recorded". It now gives each series' vintages used, first to
+  last and how many ("gdp: 12 vintages, 2017-02-02 to 2018-06-14"), and points to the Nowcasts table for each
+  origin's; a backtest records them (`provenance.spec["vintages used"]`). A "scored against" column says each
+  backtest's outturn (first release, a later release, or the latest data), so two scorings of the same nowcasts can
+  be told apart.
+
 ### Estimation
 
 - **`Equation.select_lags` takes `where=` and `weights=`**, fitting every candidate with them, as `fit` does; the
