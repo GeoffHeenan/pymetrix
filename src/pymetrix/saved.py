@@ -165,7 +165,10 @@ def result_from_bytes(blob: bytes, source: str = "", name: str = "") -> SavedRes
     """A ``SavedResult`` from the contents of a ``.pymxr`` file."""
     label = Path(source).name if source else "the saved result"
     try:
+        from ._archive import check_archive
+
         with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            check_archive(z, label)
             manifest = json.loads(z.read("manifest.json"))
             if manifest.get("format_version", 1) > FORMAT_VERSION:
                 raise SpecificationError(f"{label} was saved by a newer version of pymetrix ({manifest.get('package_version', '?')}); "
