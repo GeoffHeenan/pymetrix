@@ -2544,7 +2544,9 @@ def trust_dialog(parent: Any, name: str, info: Any) -> Any:
         f"<b>{name}</b> contains {count} step{'s' * (count != 1)} of Python code typed in the Code or Immediate "
         "windows. Python code can do anything a program on this computer can, so it runs only if you trust "
         "the project. Read it below.<br><br>Opening without the code restores the data and the dialog steps; "
-        "the code is kept, marked as not run, and steps that need its results are not run either.")
+        "the code is kept, marked as not run, and steps that need its results are not run either. Either way, "
+        "results saved in a project you did not save are computed again, and steps that write files (exports) "
+        "wait until you run them.")
     text.setWordWrap(True)
     layout.addWidget(text)
     code = Qt.QPlainTextEdit()
@@ -3276,7 +3278,7 @@ def main_window(session: Session) -> Any:
     from .history_qt import HistoryPanel
 
     history = HistoryPanel(lambda code: send_immediate(code), lambda code: send_editor(code),
-                           lambda records: rerun(records), lambda record: reopen(record))
+                           lambda records: rerun(records), lambda record: reopen(record), lambda record: run_held(record))
     history_dock = Dock("History", window)
     history_dock.setObjectName("history")
     history_dock.setWidget(history)
@@ -3907,6 +3909,38 @@ def main_window(session: Session) -> Any:
         except Exception as exc:
             Qt.QMessageBox.critical(window, *titled("Could not recalculate", str(exc)))
         refresh()
+
+    def run_held(record: Any, path: str | None = None) -> None:
+        """Run an export kept unrun when the project was opened (Session.run_held). For a project this user did not
+        save, ask where to write first: a Save dialog showing the file's name only, never the folder it was saved with."""
+        from ..commands.session import written_files
+
+        s = current()
+        files = written_files(record.command)
+        if path is None and not s.trusted_destinations:
+            try:
+                record.command.with_destination("probe")
+                choosable = True
+            except Exception:
+                choosable = False
+            if choosable:
+                name = Path(files[0]).name if files else ""
+                path, _ = Qt.QFileDialog.getSaveFileName(window, "Run export: where to write", name)
+                if not path:
+                    return
+            else:
+                listed = "\n".join(files)
+                answer = Qt.QMessageBox.question(window, "Run export", "This step, from a project you did not save, writes:\n"
+                                                 f"{listed}\n\nWrite these files?")
+                if answer != Qt.QMessageBox.StandardButton.Yes:
+                    return
+        try:
+            s.run_held(record, path)
+        except Exception as exc:
+            Qt.QMessageBox.critical(window, *titled("Could not run the export", str(exc)))
+        refresh()
+
+    window.run_held = run_held
 
     def compute(names: Any = None) -> None:
         try:
@@ -4680,7 +4714,8 @@ def main_window(session: Session) -> Any:
                         return
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", UserWarning)
-                    switch(load_project(path, trust=trust))
+                    # the code shown is the code run: a file changed since it was read is refused
+                    switch(load_project(path, trust=trust, approved=info.fingerprint))
                 remember(path)
                 if current().missing_plugins:  # its steps are kept, not run: say which plugins they need
                     from .plugins_qt import missing_plugins_note

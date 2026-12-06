@@ -55,12 +55,15 @@ def code_of(records: list[CommandRecord], header: bool = False, include_failed: 
 
 
 class HistoryPanel(QtWidgets.QTreeWidget):
-    """Callbacks: ``send_immediate(code)``, ``send_editor(code)``, ``rerun(records)``, ``open_dialog(record)``."""
+    """Callbacks: ``send_immediate(code)``, ``send_editor(code)``, ``rerun(records)``, ``open_dialog(record)`` and
+    ``run_held(record)`` (an export kept unrun when the project was opened)."""
 
     def __init__(self, send_immediate: Callable[[str], None], send_editor: Callable[[str], None],
-                 rerun: Callable[[list[CommandRecord]], None], open_dialog: Callable[[CommandRecord], None]) -> None:
+                 rerun: Callable[[list[CommandRecord]], None], open_dialog: Callable[[CommandRecord], None],
+                 run_held: Callable[[CommandRecord], None] | None = None) -> None:
         super().__init__()
         self.send_immediate, self.send_editor, self.rerun, self.open_dialog = send_immediate, send_editor, rerun, open_dialog
+        self.run_held = run_held
         self.records: list[CommandRecord] = []
         self._fitting = False
         self.setHeaderLabels(["#", "From", "Code", "Made", "Time"])
@@ -117,6 +120,11 @@ class HistoryPanel(QtWidgets.QTreeWidget):
                 for col in range(5):
                     item.setForeground(col, grey)
                 item.setText(3, "not run")
+            elif record.held:  # an export kept unrun when the project was opened: Run export… runs it
+                for col in range(5):
+                    item.setForeground(col, grey)
+                item.setText(3, "not run")
+                item.setToolTip(3, f"{record.note[:1].upper()}{record.note[1:]}: right-click, Run export…")
             elif record.deferred:  # recorded, not run yet: Compute (or Recalculate) runs it in its place
                 for col in range(5):
                     item.setForeground(col, grey)
@@ -247,4 +255,7 @@ class HistoryPanel(QtWidgets.QTreeWidget):
         menu.addAction("Re-run", lambda: self.rerun(ok)).setEnabled(bool(ok))
         single = records[0] if len(records) == 1 and not records[0].code_step else None
         menu.addAction("Open dialog…", lambda: self.open_dialog(single)).setEnabled(single is not None)
+        held = records[0] if len(records) == 1 and records[0].held else None
+        if self.run_held is not None and held is not None:
+            menu.addAction("Run export…", lambda: self.run_held(held))
         menu.exec(self.viewport().mapToGlobal(pos))
