@@ -26,7 +26,9 @@ formula and choose **OLS**. Then use **Test → Run test** for
 ## Exercise
 
 1. Add lagged consumption, `c ~ y + c[-1]`. What happens to the coefficient on income?
-2. Re-estimate with `cov = hac`. Which standard errors change, and why?
+2. Under **Standard errors**, choose **HAC (Newey-West)** and re-run the same formula
+   (in code, `method=OLS(cov="hac")`). Compare the standard errors and the point estimates
+   separately: which change, and why?
 3. Income includes consumption (`y = c + i + g`), so a shock to consumption moves income
    too, and OLS gives the income coefficient credit for it. Re-estimate by **IV**, with
    income endogenous and government spending and last quarter's income as instruments.
@@ -37,8 +39,10 @@ The worked solution is in the [example notebook](01_consumption.ipynb).
 
 ## Finding this in the help
 
-Press **F1** in the Estimate dialog. Its help page lists this lecture under **Course
-material**, beside the pages on least squares and the OLS method, with links to the papers
+Download the course folder. In **Help → Course material**, choose **Add folder…** and select
+that folder; then press **F1** in **Estimate → Equation**. (Preparing a project for students?
+Choose **Include in project** too, and the material travels inside the project file.) The help
+page then lists this lecture under **Course material**, beside the pages on least squares and the OLS method, with links to the papers
 behind them. **Help → Help contents** searches every page and every note. Once you have
 estimated something, **File → Export → Script** shows the same steps as Python, which is the
 code in the example notebook.

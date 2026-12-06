@@ -259,6 +259,14 @@
 - **A result window's graphs are drawn when their view is first picked**, not all of them before the window opens;
   a window that opens on its graph draws it at once.
 
+### Documentation
+
+- **Starting a class.** The install guide says how to pin the version an instructor names (`pymetrix[all]==0.1.0a25`)
+  and check it, and how to open the notebooks: `[jupyter]` adds the widgets, not a notebook program, so install
+  JupyterLab in the same environment and choose its kernel. Lecture 1 says how to make its help entry appear
+  (Help → Course material, Add folder…, then F1) and names the dialog's Standard errors control; its notebook now starts
+  with the simple fit and Breusch-Godfrey test before the exercise. The pages give 0.1.0a25 as the current release.
+
 ### Development
 
 - The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,

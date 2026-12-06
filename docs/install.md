@@ -1,7 +1,7 @@
 # Installing pymetrix
 
 pymetrix needs Python 3.11 or later (3.13 is the main test platform) on Windows, macOS or Linux. It
-is on PyPI as a pre-release (0.1.0a23: `pip install --pre pymetrix`, or `"pymetrix[all]"`), and the same builds are
+is on PyPI as a pre-release (0.1.0a25: `pip install --pre pymetrix`, or `"pymetrix[all]"`), and the same builds are
 attached to releases of the GitHub repository. The plugins pymetrix-eviews, pymetrix-seasonal, pymetrix-finance,
 pymetrix-guide, pymetrix-labbook and pymetrix-assistant are on PyPI too (0.1.0a2 for pymetrix-eviews and pymetrix-finance,
 0.1.0a1 for the others: `pip install --pre pymetrix-finance`, say).
@@ -49,17 +49,27 @@ source pymetrix-env/bin/activate
 python -m pip install --pre "pymetrix[all]"
 ```
 
-**Or from the release's wheel.** Download `pymetrix-0.1.0a23-py3-none-any.whl` from the release page,
+**For a class, install the version your instructor names**, so everyone runs the same one (without a version, pip
+installs the newest pre-release, which may be newer than the course was written for). For example:
+
+```bash
+python -m pip install "pymetrix[all]==0.1.0a25"
+python -c "import pymetrix; print(pymetrix.__version__)"
+```
+
+The second line is the first check: it should print the version your instructor named.
+
+**Or from the release's wheel.** Download `pymetrix-0.1.0a25-py3-none-any.whl` from the release page,
 then, in the folder where it is:
 
 ```bash
-python -m pip install "pymetrix-0.1.0a23-py3-none-any.whl[all]"
+python -m pip install "pymetrix-0.1.0a25-py3-none-any.whl[all]"
 ```
 
 **Or straight from the repository**, if you have access to it (git must be installed):
 
 ```bash
-python -m pip install "pymetrix[all] @ git+https://github.com/GeoffHeenan/pymetrix@v0.1.0a23"
+python -m pip install "pymetrix[all] @ git+https://github.com/GeoffHeenan/pymetrix@v0.1.0a25"
 ```
 
 `[all]` adds the desktop app (PySide6), linearmodels, arch, scikit-learn, Jupyter forms and the report
@@ -74,8 +84,20 @@ writers, and the first-party plugins published on PyPI:
 
 That is about 1.3 GB on disk, mostly the app (PySide6; see the requirements above).
 The R and heterogeneous-agent plugins are not in it yet (below). The core alone (`.whl` without `[all]`) needs NumPy, pandas, SciPy, statsmodels,
-matplotlib, pyarrow and threadpoolctl; add `[qt]` for the app, `[jupyter]` for forms in notebooks, and `[mcp]` for the server that lets an AI assistant
+matplotlib, pyarrow and threadpoolctl; add `[qt]` for the app, `[jupyter]` for the notebook widgets (forms in notebooks; not Jupyter itself, see below), and `[mcp]` for the server that lets an AI assistant
 use pymetrix (`pymetrix-mcp`; see the user guide).
+
+**Notebooks.** `[all]` (and `[jupyter]`) add pymetrix's notebook widgets and what a kernel needs, but not a notebook
+program to open them in. Install one in the same environment, start it from there, and open the lesson notebook:
+
+```bash
+python -m pip install jupyterlab
+python -m jupyterlab
+```
+
+If JupyterLab asks for a kernel, or offers several, choose this environment's Python (the one pymetrix was installed
+into): with another, `import pymetrix` fails or finds a different version. To check, run
+`import pymetrix; print(pymetrix.__version__)` in the notebook's first cell.
 
 **X-13ARIMA-SEATS and TRAMO-SEATS** are in the seasonal plugin, `pymetrix-seasonal`, a package of its own (STL and
 classical decomposition are in the core). From the repository: `python -m pip install -e "packages/pymetrix-seasonal[jdemetra]"`
