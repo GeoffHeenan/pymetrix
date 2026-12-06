@@ -319,7 +319,11 @@ def test_a_short_dialog_opens_as_before():
     dialog.show()
     _app().processEvents()
     form = dialog.form_scroll
-    assert not form.horizontalScrollBar().isVisible() and not form.verticalScrollBar().isVisible()
+    content = form.widget()
+    sizes = (f"dialog {dialog.size()}, viewport {form.viewport().size()}, content {content.size()} (least "
+             f"{content.minimumSizeHint()}, at this width {content.heightForWidth(form.viewport().width())}), "
+             f"area hint {form.sizeHint()}, least {form.minimumSizeHint()}")  # what a failure on another platform needs
+    assert not form.horizontalScrollBar().isVisible() and not form.verticalScrollBar().isVisible(), sizes
     assert dialog.width() >= 420
     dialog.close()
 

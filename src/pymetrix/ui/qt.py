@@ -1004,6 +1004,24 @@ def _code_panel(dialog: Any, root: Any, Qt: Any, command_cls: Any, values: Any, 
     dialog.code_toggle, dialog.code_text, dialog.code_box = toggle, code_text, box
 
 
+def _open_without_scrolling(dialog: Any) -> None:
+    """A form that fits its share of the screen opens whole: where the dialog's size hints left its form a few pixels
+    short of the height it needs at the width it opened at (another font or style: Windows' fields are taller), the
+    dialog grows by those pixels rather than opening with a scroll bar. A form too long for the screen still scrolls."""
+    form = getattr(dialog, "form_scroll", None)
+    content = form.widget() if form is not None else None
+    if content is None:
+        return
+    width = form.viewport().width()
+    need = max(content.heightForWidth(width) if content.hasHeightForWidth() else -1,
+               content.minimumSizeHint().height(), content.minimumSize().height())
+    short = need - form.viewport().height()
+    limit = form._limit()
+    if short <= 0 or (limit is not None and need > limit.height()):
+        return
+    dialog.resize(dialog.width(), dialog.height() + short)
+
+
 def command_dialog(command_cls: type[Command], session: Session, parent: Any = None, initial: Command | None = None) -> Any:
     """A dialog generated from the command's fields: radio buttons for short choice lists,
     dropdowns, spin boxes, series checklists, fields shown only when relevant, sections,
@@ -1018,6 +1036,7 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
             super().showEvent(event)
             if not self.focused:
                 self.focused = True
+                _open_without_scrolling(self)
                 focus_first_field(self)
 
         def reject(self) -> None:  # Cancel, Esc or the title bar's close: while the step runs, stop it instead
