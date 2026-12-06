@@ -3,7 +3,7 @@
 pymetrix needs Python 3.11 or later (3.13 is the main test platform) on Windows, macOS or Linux. It
 is on PyPI as a pre-release (0.1.0a25: `pip install --pre pymetrix`, or `"pymetrix[all]"`), and the same builds are
 attached to releases of the GitHub repository. The plugins pymetrix-eviews, pymetrix-seasonal, pymetrix-finance,
-pymetrix-guide, pymetrix-labbook and pymetrix-assistant are on PyPI too (0.1.0a2 for pymetrix-eviews and pymetrix-finance,
+pymetrix-guide, pymetrix-labbook and pymetrix-assistant are on PyPI too (0.1.0a3 for pymetrix-finance, 0.1.0a2 for pymetrix-eviews,
 0.1.0a1 for the others: `pip install --pre pymetrix-finance`, say).
 Install into a virtual environment of its own, so nothing else on your machine changes.
 

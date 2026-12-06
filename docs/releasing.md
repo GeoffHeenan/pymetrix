@@ -162,8 +162,8 @@ PyPI, released when it changes, by the same `release` workflow:
    the release commit raises every plugin's floor along with `src/pymetrix/_version.py`
    (`tests/test_packaging.py` checks they agree), so a plugin is released after the pymetrix it was tested with is on
    PyPI. The plugin-floors job (scope `release`, `scripts/check_plugin_floors.py`) installs each plugin's wheel with
-   that release from PyPI and runs its tests outside the checkout. Its `PENDING` names a plugin that already needs the
-   next pymetrix (pymetrix-finance, for `Widget(..., ordered=True)`, new in 0.1.0a25), which waits for that release.
+   that release from PyPI and runs its tests outside the checkout. Its `PENDING` names any plugin that already needs the
+   next pymetrix, which waits for that release (empty at present).
 2. Commit, wait for CI, and tag the commit `<plugin>-v<version>` (`pymetrix-seasonal-v0.1.0`, say), as in step 5.
 3. Actions → release → Run workflow, on that tag, with the plugin chosen as the package. It checks that the tag and
    the version agree, builds the plugin, publishes it to TestPyPI, installs it from there with pymetrix from PyPI and

@@ -6,7 +6,7 @@ This roadmap is founder-led until the project has active maintainers beyond the 
 
 > **Where things stand (6 December 2026): Stage 0 done; the repository is public and open source (BSD-3-Clause);
 > the development build 0.1.0a25 is on PyPI as a pre-release (`pip install --pre pymetrix`), with six first-party
-> plugins (pymetrix-finance and pymetrix-eviews 0.1.0a2; pymetrix-seasonal, pymetrix-guide, pymetrix-labbook and
+> plugins (pymetrix-finance 0.1.0a3, pymetrix-eviews 0.1.0a2; pymetrix-seasonal, pymetrix-guide, pymetrix-labbook and
 > pymetrix-assistant 0.1.0a1). The first demos have not been scheduled yet.** The three demos, built from a wheel into
 > a clean environment, run end to end as notebooks and in the app, and the modelling side is checked against Dynare
 > 6.0 (fs2000, Smets-Wouters). The documentation is published as a site, [docs.pymetrix.org](https://docs.pymetrix.org),
