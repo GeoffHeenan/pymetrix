@@ -4,17 +4,23 @@ Draft roadmap for discussion, October 2026.
 
 This roadmap is founder-led until the project has active maintainers beyond the project lead. It is intended to make early review more concrete, not to lock the project into a fixed public plan.
 
-> **Where things stand (30 November 2026): Stage 0 done; the repository is public and open source
-> (BSD-3-Clause); the November development build, 0.1.0a23, is on PyPI as a pre-release (`pip install --pre
-> pymetrix`, with six first-party plugins, the EViews plugin (0.1.0a2) among them: workfiles through a bundle,
-> programs translated) and ready for the first demos, which have not happened yet.** The three demos, built from a wheel into a
-> clean environment, run end to end as notebooks and in the app. The demo path, governance and contribution drafts,
-> the validation page, the CI smoke test, the one-page pitch, the review brief and a note on
-> what is new since 0.1.0a8 exist, and the modelling side is checked against Dynare
-> 6.0 (fs2000, Smets-Wouters). Feature work has not been frozen: since 0.1.0a8 it has added DSGE estimation (NUTS,
-> the particle filter, DSGE-VAR, OccBin and regimes), structural VAR identification, conditional forecasting,
-> applied microeconometrics, finance and the FRB/US example (see the [changelog](../CHANGELOG.md)); guided case
-> studies are under review as a plugin. Decisions already taken are recorded in
+> **Where things stand (6 December 2026): Stage 0 done; the repository is public and open source (BSD-3-Clause);
+> the development build 0.1.0a25 is on PyPI as a pre-release (`pip install --pre pymetrix`), with six first-party
+> plugins (pymetrix-finance and pymetrix-eviews 0.1.0a2; pymetrix-seasonal, pymetrix-guide, pymetrix-labbook and
+> pymetrix-assistant 0.1.0a1). The first demos have not been scheduled yet.** The three demos, built from a wheel into
+> a clean environment, run end to end as notebooks and in the app, and the modelling side is checked against Dynare
+> 6.0 (fs2000, Smets-Wouters). The documentation is published as a site, [docs.pymetrix.org](https://docs.pymetrix.org),
+> with a [design principles](principles.md) page, How do I walkthroughs, API pages by area and a validation register.
+> Feature work has not been frozen. Since 0.1.0a23:
+> - **0.1.0a24** added forecasting and policy tools (the QPM, fan charts with a balance of risks, policy-rule
+>   benchmarks, business-cycle dating, early-warning signals), price and national-accounts statistics, provenance on
+>   nearly every result type, and two plugins not yet on PyPI: pymetrix-fiscal (debt sustainability, structural
+>   balances) and pymetrix-r (R scripts translated). An independent QA review found estimators that gave wrong
+>   numbers; they are fixed.
+> - **0.1.0a25** is mainly about correctness: calendar periods instead of rows in about thirty tools, weights handled
+>   throughout, numerical reliability, real-time data, and Help → Report a problem for alpha reviewers.
+>
+> The [changelog](../CHANGELOG.md) has the detail. Decisions already taken are recorded in
 > [GOVERNANCE.md](../GOVERNANCE.md#decided); this page marks them below.
 
 ## Project Aim
