@@ -46,7 +46,7 @@ def _figure(make: Any) -> list[Section]:
 def _frame_table(frame: Any, title: str = "", notes: Any = ()) -> Table:
     import pandas as pd
 
-    frame = frame.copy()
+    frame = frame.copy(deep=False)  # its own index, the values shared: from_frame copies them
     if isinstance(frame, pd.Series):
         frame = frame.to_frame()
     frame.index = [str(i) if not isinstance(i, tuple) else " ".join(map(str, i)) for i in frame.index]

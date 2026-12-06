@@ -62,6 +62,20 @@
   evaluation tables say when a fit did not converge; the rolling fit and GETS say how the standard errors were
   computed and with what weights, and the backtest's evaluation what its densities are.
 
+### App and dialogs
+
+- **A large dataset's window opens in a moment.** Its Data view (and every table of a result window) was a table
+  widget filled with one item a cell before the window showed: a 36,000 × 16 panel took 17.5-19.2 s to open, the
+  app frozen meanwhile, and a 240,000 × 64 one had not opened after 180 s (at 8 GB of memory). The table is now a model
+  over the data (`pymetrix.ui.table_model`), each cell formatted when it is drawn; a table of more than 2,000 rows
+  gives every row the first row's height and sizes its columns from their first 200 rows. The same panels open in
+  0.21-0.25 s and 1.6-1.7 s (measured off-screen on a 4-core Linux machine). The cells read, align, sort and copy as
+  before (four decimals on screen, "<0.0001" in a p-value column, the full number when copied; right-click sorts the
+  rows shown, each keeping its heading), and Copy, Copy as and Export… still give the whole table, every row, in its
+  own order; their texts are made when asked for, not with the window.
+- **A result window's graphs are drawn when their view is first picked**, not all of them before the window opens;
+  a window that opens on its graph draws it at once.
+
 ### Development
 
 - The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,

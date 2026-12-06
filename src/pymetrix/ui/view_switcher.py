@@ -10,6 +10,9 @@ Summary, Tables, Graphs, Diagnostics and Provenance. Up and Down move through th
 ``setCurrentIndex``, ``currentWidget``, ``indexOf``, ``currentChanged``, ``setCornerWidget``, ``cornerWidget``), so code
 and tests written for the tabs work unchanged; ``titles()``, ``select(title)`` and ``current_title()`` pick views by
 name. Indexes follow the order views were added, whatever group the list shows them in.
+
+``LaterView`` holds a view that is made only when it is first shown: a result window draws its graphs when their views
+are picked, not all of them before the window opens.
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from .keys import key_text
 from .metrics import set_spacing
 
-__all__ = ["GROUPS", "ViewSwitcher", "view_group"]
+__all__ = ["GROUPS", "LaterView", "ViewSwitcher", "view_group"]
 
 GROUPS = ("Summary", "Tables", "Graphs", "Diagnostics", "Provenance")
 _DIAGNOSTIC_WORDS = ("diagnostic", "correlogram", "roots", "q-q", "identification", "convergence", "check", "influence",
@@ -44,6 +47,40 @@ def view_group(title: str, figure: bool = False, first: bool = False) -> str:
     if any(w in words for w in _DIAGNOSTIC_WORDS) or words in _DIAGNOSTIC_TITLES:
         return "Diagnostics"
     return "Graphs" if figure else "Tables"
+
+
+class LaterView(QtWidgets.QWidget):
+    """A view made by ``make()`` when it is first shown or ``build()`` is called (its view picked), not before: a
+    result's graph is drawn only when it is looked at. Once made, ``view`` is it, and the holder answers for it
+    (``holder.canvas`` is ``holder.view.canvas``); before, ``view`` is None. ``built`` is emitted with the view."""
+
+    built = QtCore.Signal(object)
+
+    def __init__(self, make: Any, parent: Any = None) -> None:
+        super().__init__(parent)
+        self._make = make
+        self.view: Any = None
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+    def build(self) -> Any:
+        """The view, made now if it was not yet."""
+        if self.view is None and self._make is not None:
+            make, self._make = self._make, None
+            self.view = make()
+            self.layout().addWidget(self.view)
+            self.built.emit(self.view)
+        return self.view
+
+    def showEvent(self, event: Any) -> None:  # noqa: N802
+        self.build()
+        super().showEvent(event)
+
+    def __getattr__(self, name: str) -> Any:  # what the view has, once made (its canvas, save_chart, ...)
+        view = self.__dict__.get("view")
+        if view is None or name.startswith("__"):
+            raise AttributeError(name)
+        return getattr(view, name)
 
 
 def _settings() -> Any:
@@ -150,8 +187,15 @@ class ViewSwitcher(QtWidgets.QWidget):
             finally:
                 self._filling = False
         if self.stack.currentIndex() != index:
+            self._prepare(index)
             self.stack.setCurrentIndex(index)
             self.currentChanged.emit(index)
+
+    def _prepare(self, index: int) -> None:
+        """A view made later (``LaterView``) made now, before it is shown: laid out as it shows, as the others are."""
+        widget = self.stack.widget(index)
+        if isinstance(widget, LaterView):
+            widget.build()
 
     def setCornerWidget(self, widget: Any, *_: Any) -> None:
         if self._corner is not None:
@@ -266,6 +310,7 @@ class ViewSwitcher(QtWidgets.QWidget):
         if index is None:
             return
         if self.stack.currentIndex() != index:
+            self._prepare(index)
             self.stack.setCurrentIndex(index)
             self.currentChanged.emit(index)
         if not self._filling:

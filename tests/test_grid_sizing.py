@@ -23,8 +23,8 @@ def fits(monkeypatch) -> list[int]:
     """Each row fit asked for from Python (``resizeRowsToContents``), counted."""
     _app()
     asked: list[int] = []
-    original = QtWidgets.QTableWidget.resizeRowsToContents
-    monkeypatch.setattr(QtWidgets.QTableWidget, "resizeRowsToContents", lambda self: (asked.append(1), original(self))[1])
+    original = QtWidgets.QTableView.resizeRowsToContents
+    monkeypatch.setattr(QtWidgets.QTableView, "resizeRowsToContents", lambda self: (asked.append(1), original(self))[1])
     return asked
 
 
@@ -32,12 +32,12 @@ def _filled(columns: int, fits: list[int]) -> tuple[object, int]:
     """A table of 10 rows and ``columns`` columns filled and shown, and the row fits that asked for."""
     from pymetrix.output import Table
     from pymetrix.ui.qt import _fill_grid, _qt
+    from pymetrix.ui.table_model import FrameGrid
 
     fits.clear()
     table = Table([f"v{c}" for c in range(columns)], [[r + c / 7 for c in range(columns)] for r in range(10)],
                   index=[str(r) for r in range(10)], title="wide")
-    grid = QtWidgets.QTableWidget(10, columns)
-    grid.setHorizontalHeaderLabels(table.columns)
+    grid = FrameGrid()
     _fill_grid(_qt(), grid, table.to_frame(), table)
     grid.resize(600, 300)
     grid.show()
