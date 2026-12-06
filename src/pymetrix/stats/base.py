@@ -177,7 +177,7 @@ def _test_provenance(target: Any, test: Any) -> Any:
         from .._version import __version__
         from ..metadata import Provenance
 
-        from .._capture import with_effective_sample
+        from .._capture import _row_runs, with_effective_sample
 
         candidates = [getattr(test, "variable", None), *(getattr(test, "variables", None) or ())]
         names = [n for n in candidates if isinstance(n, str) and n in target.names]
@@ -190,9 +190,10 @@ def _test_provenance(target: Any, test: Any) -> Any:
                           sample=None, nobs=len(rows), dropped=0, package_version=__version__,
                           data_fingerprint=data_fingerprint(target, names or None, rows), backend=_test_backend(test))
         prov = with_effective_sample(prov, target, rows, variables=names)
-        if prov.rows and isinstance(prov.rows, list) and len(prov.rows) > 1:  # gaps inside the sample: joined up by the test
+        runs = _row_runs(target, rows)  # (prov.rows, but counted for confidential data too, whose provenance has none)
+        if runs and isinstance(runs, list) and len(runs) > 1:  # gaps inside the sample: joined up by the test
             prov = _replace(prov, messages=(*prov.messages, f"{', '.join(names)} has gaps inside the sample "
-                                            f"({len(prov.rows)} runs of periods); the test treats the observations as consecutive"))
+                                            f"({len(runs)} runs of periods); the test treats the observations as consecutive"))
         return prov
     return None
 

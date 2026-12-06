@@ -1,7 +1,7 @@
 # Plugins: institutional data stores, data APIs, quantitative and graphics libraries
 
-> **Status (30 November 2026).** Built: the extension API it describes (`pymetrix.plugins`), now at version 1.11
-> (1.3 to 1.11 added after this note; see the guide's Plugins section). Left: the shortfalls it lists that later
+> **Status (5 December 2026).** Built: the extension API it describes (`pymetrix.plugins`), now at version 1.14
+> (1.3 to 1.14 added after this note; see the guide's Plugins section). Left: the shortfalls it lists that later
 > versions did not close, such as a shared credentials store for data plugins (decision 2).
 
 Design note, 25 October 2026 · Extension API v1 (`pymetrix.plugins`) · describes what is built and where it falls
@@ -109,6 +109,28 @@ show a front end end to end.
 | `allocate_name`, `reserved_names` | Python names for the program's objects: `_v` for a Python or pymetrix name, `_2` for one taken |
 | `PanelSpec`, `translation_panel`, `panel_class`, `COLOURS` | the translation panel (Qt made on first use) |
 | `pymetrix.translation.testing`: `assert_rows_cover`, `status_counts`, `assert_steps_equal_script`, `assert_same` | checks for a front end's tests |
+
+**1.14 (additive): what the official-statistics plugin needs from core**
+([official-statistics.md](official-statistics.md), section 3.5, items 6 to 10; decision 7: expose the names rather
+than add `pymetrix.io` to `STABLE`, and build the confidentiality marker in core's provenance). Each name is core's
+own function, so the plugin reads, balances and adjusts exactly as pymetrix does; `tests/test_extension_official_stats.py`
+checks them.
+
+| Name | What it is |
+| --- | --- |
+| `read_selected(path, columns=, where=, span=, **kw)` | part of a large Parquet file or folder, as `Dataset.read` reads it (columns, partition folders and row groups pruned by pyarrow, the condition then applied exactly), the read recorded in `meta.extra["loads"]` and the file's fingerprint in `meta.vintage` (`pymetrix.io.selection.read_part`) |
+| `scan_parquet(path)`, `ParquetScan`, `ColumnSummary` | a file's columns, rows, row groups and each column's range, from its footer only |
+| `parquet_fingerprint(path)` | a file's (folder's) contents identified from its footers, as projects check a file kept by reference |
+| `conversion_matrix(low, high, conversion)` | `C` with `C @ high = low` (sum, average, first, last), as temporal disaggregation and reconciliation use it |
+| `solve_balancing(criterion, constraints, initial, *, weights=, fixed=)`, `BALANCING_CRITERIA` | the solver behind `reconcile`, for any linear constraints: `{"rows": ..., "columns": ..., "linear": [(G, g)]}` on a table; `"least-squares"` (variances proportional to the values; empty cells stay empty), `"weighted"` (reliability weights) or the criterion's own matrix; contradictory totals refused with by how much |
+| `seasonally_adjust(series, method)` | one pandas series adjusted as `Dataset.seasonal_adjust` adjusts it: `(adjusted, seasonal)` |
+| `seasonal_method(name, **settings)`, `seasonal_methods()` | the registered methods, pymetrix-seasonal's X-13 and TRAMO-SEATS included (`PluginUnavailable` with the install line when missing) |
+| `seasonal_components(data, name, method)`, `seasonal_apply(data, names, method)` | a dataset's series within each entity, and what `Dataset.seasonal_adjust` does |
+| `is_confidential(obj)`, `withhold_row_labels(texts, data)` | a dataset marked confidential (`Dataset.mark_confidential()`, `DatasetMeta.confidential`) or a result made from one; and texts with the data's unit labels withheld, for the plugin's own messages |
+
+With the mark, `Provenance.from_data` records counts by reason, not rows, no runs of rows or presample, and the
+rows' labels withheld from warnings; `Provenance.from_inputs(..., inputs=[data])` marks a result made from such data
+([provenance.md](provenance.md), decision 8).
 
 ## Case 1: an institutional data store (PSETS)
 

@@ -694,6 +694,26 @@ model's loadings are now estimated. See Changed results.
 - **A CI job tests each plugin against its floor** (scope `release`): `scripts/check_plugin_floors.py` installs the
   plugin's wheel with the oldest pymetrix on PyPI that its floor allows and runs its tests outside the checkout. The
   everyday jobs cannot catch a floor that is too low: pytest puts this checkout's `src` first on the path.
+- **Extension API 1.14 (additive): what the official-statistics plugin needs from core**, phase 0 of
+  `docs/design/official-statistics.md`, so the planned `pymetrix-official-stats` plugin uses no private name. Large
+  Parquet data: `read_selected` (columns, a row condition and a span read as `Dataset.read` reads them, the read
+  recorded), `scan_parquet` and `parquet_fingerprint`; `pymetrix.io` stays outside the stable modules, as the owner
+  decided. Balancing: `conversion_matrix`, and `solve_balancing(criterion, constraints, initial, weights=, fixed=)`,
+  the solver `reconcile` uses, now for any linear constraints, such as a supply and use table's row and column
+  totals, by least squares, reliability weights or a criterion's own matrix (checked against the Lagrangian's closed
+  form; `reconcile`'s results are unchanged). Seasonal adjustment as a call: `seasonally_adjust(series, method)`,
+  `seasonal_method(name)`, `seasonal_methods()`, `seasonal_components` and `seasonal_apply`, the methods
+  `Dataset.seasonal_adjust` uses, pymetrix-seasonal's included, so a direct and an indirect adjustment run the same
+  code.
+- **Confidential data are counted, not named, in results' records.** `Dataset.mark_confidential()` marks a dataset
+  whose rows name outlets, households or enterprises (`DatasetMeta.confidential`, kept in Parquet files and
+  projects). A result made from it records how many rows were used and dropped and why, but no row: `dropped_rows`
+  gives counts by reason only, `rows` and `presample` are not recorded, the units' labels are written as
+  `[withheld]` in its warnings and messages, and `provenance.confidential` is set; the data fingerprint is kept.
+  `Provenance.from_data` follows the data and `Provenance.from_inputs(..., inputs=[data])` marks a result made from
+  such numbers. The Provenance tab says "rows counted, not named", and `pymetrix.disclosure` marks the object
+  confidential and sends neither its rows nor the code of a step that used it, even in full context. In the extension:
+  `is_confidential` and `withhold_row_labels`. Nothing changes for data not marked.
 
 ### App and dialogs
 

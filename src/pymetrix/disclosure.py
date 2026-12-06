@@ -20,6 +20,11 @@ or true/false. Data values, numbers with decimals (estimates, calibrations), for
 free text (labels, descriptions, notes, report text, help) and the code of steps never appear: the code of a step is
 replaced by the name of its dialog and the names it made. A series or variable name is copied only when it is an
 identifier, so text arriving as a name cannot carry a sentence into the prompt.
+
+Data marked confidential (``Dataset.mark_confidential``), and results made from them, are described with
+``"confidential": true`` and no row: a confidential dataset's span is given only from its time axis. In
+``full_context``, the code of a step that read or made a confidential object is not sent either (its dialog and the
+names it made are), as code can name rows (``where="outlet == 'Shop 12'"``).
 """
 
 from __future__ import annotations
@@ -93,6 +98,8 @@ def _period(value: Any) -> str | None:
 
 def describe_object(name: str, obj: Any) -> dict[str, Any]:
     """An object in metadata only: its kind and what is safe to say about its shape (see the module's rules)."""
+    import pandas as pd
+
     from .data import Dataset
 
     kind = type(obj).__name__
@@ -101,10 +108,13 @@ def describe_object(name: str, obj: Any) -> dict[str, Any]:
         frame = obj.frame
         index = frame.index
         out.update(series=_names(obj.names), n_series=len(obj.names), n_rows=len(frame))
+        secret = bool(getattr(obj.meta, "confidential", False))
+        if secret:
+            out["confidential"] = True
         freq = getattr(index, "freqstr", None)
         if freq:
             out["frequency"] = re.sub(r"[^A-Z]", "", str(freq).split("-")[0])[:3]
-        if len(index):
+        if len(index) and (not secret or isinstance(index, pd.PeriodIndex)):  # a confidential row's label: never
             first, last = _period(index[0]), _period(index[-1])
             if first and last:
                 out["span"] = [first, last]
@@ -126,6 +136,8 @@ def describe_object(name: str, obj: Any) -> dict[str, Any]:
         if isinstance(converged, bool):
             out["converged"] = converged
         out["n_warnings"] = len(getattr(provenance, "warnings", ()) or ())
+        if getattr(provenance, "confidential", False) is True:
+            out["confidential"] = True
     panels = getattr(obj, "panels", None)
     if kind == "Figure" and panels is not None:
         out["n_panels"] = len(panels)
@@ -136,7 +148,7 @@ def describe_object(name: str, obj: Any) -> dict[str, Any]:
     return {k: v for k, v in out.items() if v not in ({}, [], None)}
 
 
-def _step(record: Any, full: bool = False) -> dict[str, Any]:
+def _step(record: Any, full: bool = False, secret: frozenset[str] = frozenset()) -> dict[str, Any]:
     command = getattr(record, "command", None)
     label = getattr(type(command), "label", None) if command is not None else None
     what = type(command).__name__ if command is not None else "code"
@@ -149,7 +161,10 @@ def _step(record: Any, full: bool = False) -> dict[str, Any]:
     if made:
         step["made"] = made
     step["ok"] = bool(getattr(record, "ok", False))
-    if full:  # full_context: the step's code too (formulas, paths, typed code), shown to the user before it is sent
+    touched = {*(getattr(record, "reads", None) or ()), *(getattr(record, "writes", None) or ())}
+    if touched & secret:  # its code may name a confidential dataset's rows: not sent, in any mode
+        step["confidential"] = True
+    elif full:  # full_context: the step's code too (formulas, paths, typed code), shown to the user before it is sent
         step["code"] = str(getattr(record, "code", ""))
     return step
 
@@ -161,8 +176,11 @@ def describe_session(session: Any, mode: str = "metadata_only") -> dict[str, Any
     if mode not in ("metadata_only", "local_model", "full_context"):
         raise PyMetrixError(f"nothing is described in mode {mode!r}; the modes that send are metadata_only, local_model and full_context")
     full = mode == "full_context"
+    from ._capture import is_confidential
+
     objects = [describe_object(n, o) for n, o in session.objects.items() if _identifier(n)]
-    steps = [_step(r, full) for r in list(getattr(session, "history", []))[-MAX_STEPS:]]
+    secret = frozenset(n for n, o in session.objects.items() if is_confidential(o))
+    steps = [_step(r, full, secret) for r in list(getattr(session, "history", []))[-MAX_STEPS:]]
     return {"mode": "full_context" if full else "metadata_only", "objects": objects, "steps": steps}
 
 

@@ -20,8 +20,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-__all__ = ["capture", "data_fingerprint", "effective_sample", "fingerprint", "input_provenance", "provenance_for", "records_warnings",
-           "status_notes", "with_effective_sample", "with_status"]
+__all__ = ["capture", "data_fingerprint", "effective_sample", "fingerprint", "input_provenance", "is_confidential", "provenance_for",
+           "records_warnings", "status_notes", "withhold_labels", "with_effective_sample", "with_status"]
 
 NO_DATA = "none (no data)"  # a provenance's sample_source when the result was made without a dataset (input_provenance)
 _ABOUT_LIBRARIES = (DeprecationWarning, PendingDeprecationWarning, FutureWarning)
@@ -112,7 +112,7 @@ def fit_provenance(spec: Any, data: Any, names: Any, index: Any, method: Any, *,
                       converged=converged, resolved=dict(resolved) if resolved else None,
                       backend=backend_record(wraps or f"pymetrix.{type(spec).__name__}"), **_sample_fields(data, span))
     if index is None:
-        return prov
+        return _confidential(prov, data)
     return with_effective_sample(prov, data, index, span=span, where=where, variables=names, presample=presample)
 
 
@@ -253,17 +253,22 @@ def effective_sample(data: Any, used: Any, *, span: Any = None, where: str | Non
     names = [n for n in dict.fromkeys(variables) if n in frame.columns]
     observed = frame.loc[unused, names].notna().all(axis=1) if names and len(unused) else pd.Series(True, index=unused)
     zeros = set(zero_weight)
+    secret = is_confidential(data)  # counts by reason only: no row is named
     reasons: dict[str, int] = {}
     listed = []
     for row in unused:
         reason = ("presample" if row in pre else "missing" if not bool(observed.get(row, True)) else
                   "zero weight" if row in zeros else "lag")
         reasons[reason] = reasons.get(reason, 0) + 1
-        if len(listed) < _LISTED:
+        if len(listed) < _LISTED and not secret:
             listed.append([_label(row), reason])
     out["dropped"] = len(unused)
-    out["presample"] = tuple(_label(r) for r in pre if r in requested)
-    out["dropped_rows"] = {"by_reason": reasons, "rows": listed, "more": max(0, len(unused) - _LISTED)} if len(unused) else None
+    out["presample"] = () if secret else tuple(_label(r) for r in pre if r in requested)
+    out["dropped_rows"] = ({"by_reason": reasons, "rows": listed, "more": 0 if secret else max(0, len(unused) - _LISTED),
+                            **({"confidential": True} if secret else {})} if len(unused) else None)
+    if secret:
+        out["rows"] = None  # runs of rows name them (by entity in a panel)
+        out["confidential"] = True
     return out
 
 
@@ -281,8 +286,73 @@ def with_effective_sample(provenance: Any, data: Any, used: Any, **kw: Any) -> A
 
     request = getattr(getattr(data, "meta", None), "vintage", None)
     labels = series_labels(data, kw.get("variables") or ())  # what the data say the series are, for charts
-    return replace(provenance, **effective_sample(data, used, **kw), vintage_request=dict(request) if request else {"policy": "unknown"},
-                   **({"labels": labels} if labels else {}))
+    out = replace(provenance, **effective_sample(data, used, **kw), vintage_request=dict(request) if request else {"policy": "unknown"},
+                  **({"labels": labels} if labels else {}))
+    return _confidential(out, data)
+
+
+# -- confidential data ------------------------------------------------------------------------------------------------
+
+WITHHELD = "[withheld]"  # in place of a confidential row's label in a warning or message
+
+
+def is_confidential(obj: Any) -> bool:
+    """True for a dataset marked confidential (``DatasetMeta.confidential``), a provenance made from one, or a result
+    whose provenance was."""
+    if obj is None:
+        return False
+    meta = getattr(obj, "meta", None)
+    if meta is not None and bool(getattr(meta, "confidential", False)):
+        return True
+    if bool(getattr(obj, "confidential", False) is True):
+        return True
+    prov = getattr(obj, "provenance", None)
+    return prov is not None and bool(getattr(prov, "confidential", False))
+
+
+def _unit_labels(data: Any) -> list[str]:
+    """The labels that name a dataset's units: its entity axes' values (a cross section's row labels), not periods."""
+    frame = getattr(data, "frame", None)
+    if frame is None:
+        return []
+    index = frame.index
+    t = getattr(data, "time_axis", None)
+    names = [n for n in index.names if t is None or n != t.name]
+    out: set[str] = set()
+    for name in names:
+        values = index.get_level_values(name) if isinstance(index, pd.MultiIndex) else index
+        out.update(str(v) for v in pd.unique(values) if str(v))
+    return sorted(out, key=len, reverse=True)  # the longest first: "Shop 12" before "Shop 1"
+
+
+def withhold_labels(texts: Any, data: Any) -> tuple[str, ...]:
+    """``texts`` (warnings, messages) with every label of ``data``'s units written as ``WITHHELD``: for a confidential
+    dataset's results. A label is matched as a whole word, so short numeric labels may withhold numbers that only
+    look like them; cautious, as it should be."""
+    import re
+
+    texts = tuple(str(t) for t in texts)
+    labels = _unit_labels(data) if texts else []
+    if not labels:
+        return texts
+    out = []
+    for text in texts:
+        found = [label for label in labels if label in text]
+        for label in found:
+            text = re.sub(rf"(?<![\w]){re.escape(label)}(?![\w])", WITHHELD, text)
+        out.append(text)
+    return tuple(out)
+
+
+def _confidential(provenance: Any, data: Any) -> Any:
+    """``provenance`` marked confidential, its warnings and messages with ``data``'s units withheld, when ``data`` is
+    confidential; as it was otherwise."""
+    from dataclasses import replace
+
+    if provenance is None or not is_confidential(data):
+        return provenance
+    return replace(provenance, confidential=True, warnings=withhold_labels(provenance.warnings, data),
+                   messages=withhold_labels(getattr(provenance, "messages", ()) or (), data))
 
 
 def records_warnings(fit: Any) -> Any:
@@ -297,6 +367,9 @@ def records_warnings(fit: Any) -> Any:
             result = fit(*args, **kwargs)
         prov = getattr(result, "provenance", None)
         if caught and prov is not None:
+            secret = next((a for a in (*args, *kwargs.values()) if hasattr(a, "frame") and is_confidential(a)), None)
+            if secret is not None:  # a confidential dataset's rows are not named in its results' warnings
+                caught = list(withhold_labels(caught, secret))
             new = tuple(w for w in caught if w not in prov.warnings)
             object.__setattr__(result, "provenance", replace(prov, warnings=(*prov.warnings, *new)))
         return result

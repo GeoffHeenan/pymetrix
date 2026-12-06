@@ -1,4 +1,4 @@
-"""The extension API (1.13): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
+"""The extension API (1.14): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
 
 A plugin registers its calls, dialogs, results' views, help, report templates, example datasets, workspace, menu and
 panels through this module alone, so pymetrix can change its internals without breaking plugins:
@@ -73,6 +73,38 @@ scheme read by the plugin, for Load data) and ``sniff_data_file`` (the period an
 plugins' included), ``json_schema`` (a settings or command class's JSON Schema) and ``menu_label`` (a dialog's own
 label); and the stable module ``pymetrix.disclosure``, what a project may tell an AI assistant in each mode, so every
 assistant sends the same.
+
+1.14 adds what a plugin that compiles official statistics needs from core (``docs/design/official-statistics.md``,
+section 3.5), without making ``pymetrix.io`` a stable module. Large Parquet data: ``read_selected(path, columns=,
+where=, span=)`` reads only the columns, partition folders and row groups needed (the condition then applied exactly),
+recording the read as ``Dataset.read`` does; ``scan_parquet(path)`` (a ``ParquetScan`` of ``ColumnSummary``) reports a
+file's columns, rows, row groups and ranges from its footer alone; ``parquet_fingerprint(path)`` identifies its
+contents without reading the data.
+
+    part = read_selected("quotes.parquet", columns=["price", "outlet"], where="period >= '2025-01'")
+
+Balancing: ``conversion_matrix(low, high, conversion)`` (``C @ high = low``, as temporal disaggregation and
+reconciliation use it) and ``solve_balancing(criterion, constraints, initial, weights=, fixed=)``, the solver behind
+``reconcile`` for any linear constraints: a supply and use table's row and column totals, say, by least squares
+(``"least-squares"``, variances proportional to the values), ``"weighted"`` (reliability weights) or a criterion's
+own matrix.
+
+    balanced = solve_balancing("least-squares", {"rows": supply, "columns": uses}, table, weights=reliability)
+
+Seasonal adjustment as a call, by the methods ``Dataset.seasonal_adjust`` uses (pymetrix-seasonal's X-13 and
+TRAMO-SEATS included, when installed): ``seasonal_methods()`` names them, ``seasonal_method(name, **settings)``
+builds one, ``seasonally_adjust(series, method)`` adjusts one pandas series, ``seasonal_components(data, name,
+method)`` a dataset's series within each entity, and ``seasonal_apply(data, names, method)`` adds the series as
+``Dataset.seasonal_adjust`` does.
+
+    adjusted, factor = seasonally_adjust(total, seasonal_method("STL"))
+
+Confidential data (price quotes by outlet, survey microdata): ``Dataset.mark_confidential()`` marks a dataset
+(``DatasetMeta.confidential``, kept in Parquet files and projects). ``Provenance.from_data`` then records how many
+rows were used and dropped and why, never which (``dropped_rows`` counts by reason; no ``rows`` or ``presample``), with
+the rows' labels withheld from warnings and messages, and the fingerprint kept; ``Provenance.from_inputs(...,
+inputs=[data])`` marks a result made from such data. ``is_confidential(obj)`` tells a dataset or result so marked, and
+``withhold_row_labels(texts, data)`` withholds the data's unit labels from the plugin's own messages.
 """
 
 from __future__ import annotations
@@ -154,6 +186,22 @@ _PUBLIC = {
     "view_sections": ("pymetrix.views", "view_sections"),  # a result's views as [(title, Table or Figure)], plugins' views included
     "json_schema": ("pymetrix.schema", "json_schema"),  # the JSON Schema of a settings or command class, or a function's arguments
     "menu_label": ("pymetrix.wording", "menu_label"),  # a dialog's own label from its menu path ("Model/Solve..." -> "Solve...")
+    # 1.14: what the official-statistics plugin needs from core (docs/design/official-statistics.md, section 3.5)
+    "read_selected": ("pymetrix.io.selection", "read_part"),  # part of a large Parquet file or folder (columns=, where=, span=), the read recorded
+    "scan_parquet": ("pymetrix.io.selection", "scan"),  # a Parquet file's columns, rows, row groups and each column's range, from its footer only
+    "ParquetScan": ("pymetrix.io.selection", "ParquetScan"),  # what scan_parquet returns (.table(): one row per column)
+    "ColumnSummary": ("pymetrix.io.selection", "ColumnSummary"),  # a column as ParquetScan describes it
+    "parquet_fingerprint": ("pymetrix.io.selection", "fingerprint"),  # a Parquet file's (folder's) contents identified from its footers
+    "conversion_matrix": ("pymetrix.disaggregation", "conversion_matrix"),  # C with C @ high = low: (low, high, "sum"/"average"/"first"/"last")
+    "solve_balancing": ("pymetrix.reconciliation", "solve_balancing"),  # a table balanced to row, column and linear totals, moved as little as a criterion says
+    "BALANCING_CRITERIA": ("pymetrix.reconciliation", "BALANCING_CRITERIA"),  # the named criteria: "least-squares", "weighted"
+    "seasonally_adjust": ("pymetrix.seasonal", "adjust_series"),  # (adjusted, seasonal) of one series, as Dataset.seasonal_adjust computes them
+    "seasonal_components": ("pymetrix.seasonal", "seasonal_components"),  # (adjusted, seasonal) of a dataset's series, within each entity
+    "seasonal_apply": ("pymetrix.seasonal", "apply"),  # what Dataset.seasonal_adjust does: {name}_sa and {name}_seasonal added
+    "seasonal_method": ("pymetrix.seasonal", "method"),  # a registered method by name, with settings: seasonal_method("X13"), plugins' included
+    "seasonal_methods": ("pymetrix.seasonal", "methods"),  # the names of the methods there are
+    "is_confidential": ("pymetrix._capture", "is_confidential"),  # a dataset marked confidential, or a result (provenance) made from one
+    "withhold_row_labels": ("pymetrix._capture", "withhold_labels"),  # (texts, data): texts with the data's unit labels as "[withheld]"
 }
 
 __all__ = ["STABLE", "AppInterface", "AppPanel", "ExampleDataset", "MenuLayout", "ReportNote", "Workspace", *_PUBLIC]

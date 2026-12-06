@@ -934,6 +934,21 @@ class Dataset:
         variables[name] = replace(variables[name], **info)
         return Dataset(self.frame, self.axes, variables, self.flags, self.meta)
 
+    @property
+    def confidential(self) -> bool:
+        """Its rows are confidential (outlets, households, enterprises): see ``mark_confidential``."""
+        return bool(self.meta.confidential)
+
+    @api("pymetrix:dataset.mark_confidential")
+    def mark_confidential(self, confidential: bool = True) -> Dataset:
+        """The same data marked confidential (``confidential=False``: no longer). The mark is kept in Parquet files and
+        projects, and by the operations that keep a dataset's metadata. Results made from confidential data record
+        how many rows were used and dropped and why, never which: their provenance lists no row (``dropped_rows``
+        counts by reason; no runs of rows or presample), and its warnings and messages have the rows' labels
+        withheld. Its data fingerprint is kept. What an AI assistant may be told of it (``pymetrix.disclosure``) says
+        it is confidential and names no row. Published aggregates made from it are not confidential: unmark them."""
+        return Dataset(self.frame, self.axes, self.variables, self.flags, replace(self.meta, confidential=bool(confidential)))
+
     def _static(self) -> dict[str, Variable]:
         """Variables with recipes dropped: for subsets and conversions, whose values must not be recomputed."""
         return {n: replace(v, recipe=None) if v.recipe is not None else v for n, v in self.variables.items()}

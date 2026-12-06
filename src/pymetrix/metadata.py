@@ -160,6 +160,9 @@ class DatasetMeta:
     # which data was asked for: {"policy": "latest", "retrieved": ...}, {"policy": "as_of", "date": ...},
     # {"policy": "file", "modified": ...}, {"policy": "example", ...} or {"policy": "user"}; None: not known
     vintage: Mapping[str, Any] | None = None
+    # the rows are confidential (outlets, households, enterprises): results' provenance records how many rows were used
+    # and dropped and why, not which, and its warnings do not name them (``Dataset.mark_confidential``; pymetrix._capture)
+    confidential: bool = False
 
 
 @dataclass(frozen=True)
@@ -320,6 +323,10 @@ class Provenance:
     # the observation weights of a weighted fit (pymetrix.estimation.fitted.weight_record): {"name": "w", "kind":
     # "relative inverse variance" | "sampling" | "frequency" | "likelihood", "rows": 160, "total": 528.0}; None unweighted
     weights: Mapping[str, Any] | None = None
+    # made from confidential data (DatasetMeta.confidential): ``dropped_rows`` gives counts by reason without the rows,
+    # ``rows`` and ``presample`` are not recorded, and the rows' labels are withheld from ``warnings`` and ``messages``;
+    # the data fingerprint is kept (it identifies the data without revealing a value)
+    confidential: bool = False
 
     def __post_init__(self) -> None:
         if self.seed is not None and self.random_generator is None:  # the draws were made with the generator in use now
@@ -345,7 +352,11 @@ class Provenance:
         ``index`` (with the ``before`` rows preceding them for lags): the data's vintages, the sample and how it was
         chosen (``span``), the rows used and dropped, ``method``, a fingerprint of the data, the ``seed`` and whether
         an optimiser ``converged``. ``wraps`` names the estimator (the spec's type by default). For plugins' results,
-        as pymetrix's own estimators make theirs."""
+        as pymetrix's own estimators make theirs.
+
+        Data marked confidential (``Dataset.mark_confidential``) give a provenance that is too (``confidential``):
+        the rows dropped are counted by reason, not listed, the runs of rows used and the presample are not recorded,
+        and ``warnings`` do not name the rows (their labels are withheld); the fingerprint is kept."""
         from ._capture import fit_provenance
 
         return fit_provenance(spec, data, names, index, method, span=span, before=before, seed=seed, converged=converged,
@@ -353,13 +364,23 @@ class Provenance:
 
     @classmethod
     def from_inputs(cls, spec: Any, method: Mapping[str, Any], *, seed: int | None = None, converged: bool | None = None,
-                    resolved: Any = None, wraps: str = "") -> Provenance:
+                    resolved: Any = None, wraps: str = "", inputs: Any = (), confidential: bool = False) -> Provenance:
         """The provenance of a result computed from numbers given directly rather than a dataset (an option's spot,
         strike and volatility; CDS spreads): ``spec`` records the inputs, ``method`` how the result was computed. No
-        data vintages, sample or fingerprint. For plugins' results, as ``from_data`` for those made from data."""
-        from ._capture import input_provenance
+        data vintages, sample or fingerprint. For plugins' results, as ``from_data`` for those made from data.
 
-        return input_provenance(spec, method, seed=seed, converged=converged, resolved=resolved, wraps=wraps)
+        ``inputs``: the datasets (or results) the numbers were taken from, if any. When one is confidential (or
+        ``confidential=True``), so is the provenance: record in ``spec`` which aggregates and how many cells were
+        used, never values or the rows' labels."""
+        from ._capture import input_provenance, is_confidential
+
+        made = input_provenance(spec, method, seed=seed, converged=converged, resolved=resolved, wraps=wraps)
+        given = list(inputs) if isinstance(inputs, (list, tuple, set)) else [] if inputs is None else [inputs]
+        if confidential or any(is_confidential(x) for x in given):
+            from dataclasses import replace
+
+            made = replace(made, confidential=True)
+        return made
 
     @classmethod
     def _saved_fields(cls, fields: dict[str, Any]) -> dict[str, Any]:

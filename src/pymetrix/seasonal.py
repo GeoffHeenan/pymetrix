@@ -44,12 +44,13 @@ from .plugins import register
 if TYPE_CHECKING:
     from .data import Dataset
 
-__all__ = ["STL", "Classical", "calendar_effects", "seasonal_components"]
+__all__ = ["STL", "Classical", "adjust_series", "apply", "calendar_effects", "method", "methods", "seasonal_components"]
 
 # moved to the pymetrix-seasonal plugin: still found here when it is installed (``from pymetrix.seasonal import X13``)
 _PLUGIN_NAMES = {"X13": "X13", "TramoSeats": "TramoSeats", "run_x13": "run_x13", "x13_notes": "x13_notes",
                  "x13_program": "x13_program"}
 PLUGIN_INSTALL = 'pip install "pymetrix-seasonal[jdemetra]"'
+PLUGIN_METHODS = frozenset({"x13", "x-13arima-seats", "tramoseats", "tramo-seats"})  # their names, class names and labels
 
 
 def __getattr__(name: str) -> Any:
@@ -274,7 +275,53 @@ def _entity(key: Any) -> str:
     return "/".join(map(str, key)) if isinstance(key, tuple) else str(key)
 
 
+def methods() -> list[str]:
+    """The seasonal-adjustment methods there are, by name, plugins' included (``"stl"``, ``"classical"``, and with
+    pymetrix-seasonal ``"x13"`` and ``"tramoseats"``): what Data > Seasonal adjustment offers."""
+    from .plugins import registry
+
+    return [e.name for e in registry("seasonal").entries(available=True)]
+
+
+def method(name: str = "STL", **settings: Any) -> Any:
+    """A seasonal-adjustment method by its name or label (``"STL"``, ``"classical"``, a plugin's ``"X13"``), with
+    ``settings`` (its fields: ``method("STL", robust=True)``), as Data > Seasonal adjustment builds it. A method of the
+    pymetrix-seasonal plugin, when that is not installed, raises ``PluginUnavailable`` saying how to install it; an
+    unknown name, ``NotFoundError`` with the methods there are."""
+    from .errors import PluginUnavailable
+    from .plugins import registry
+
+    found = registry("seasonal")
+    if name.lower() in PLUGIN_METHODS and found.find(name) is None:
+        raise PluginUnavailable(f"pymetrix-seasonal: {name} is in the seasonal-adjustment plugin: {PLUGIN_INSTALL}")
+    return found.get(name).build(**settings)
+
+
+_method_named = method  # (adjust_series's argument is called method too)
+
+
+def adjust_series(series: pd.Series, method: Any = None, notes: dict[str, str] | None = None) -> tuple[pd.Series, pd.Series]:
+    """Seasonally adjust one monthly or quarterly ``series`` (a pandas Series on a PeriodIndex) by ``method`` (an
+    instance, ``STL()`` by default, or a name for ``method(name)``), exactly as ``Dataset.seasonal_adjust`` does: the
+    adjusted series and the seasonal factor (multiplicative) or component (additive), on the series' index. ``notes``,
+    if given, gets what the method reports (``backend``, ``backend_options``, ``seasonal_scale``, an X-13 run's model).
+    For a plugin comparing direct with indirect adjustment, say, with the methods the app offers (extension API 1.14)."""
+    from .data import Dataset
+
+    if not isinstance(series, pd.Series) or not isinstance(series.index, pd.PeriodIndex):
+        raise SpecificationError("adjust_series takes a pandas Series on a PeriodIndex (monthly or quarterly)")
+    if isinstance(method, str):
+        method = _method_named(method)
+    name = str(series.name) if series.name is not None and str(series.name).isidentifier() else "x"
+    data = Dataset.from_frame(series.rename(name).to_frame().rename_axis("time"))
+    sa, seasonal = seasonal_components(data, name, method if method is not None else STL(), notes)
+    return (pd.Series(sa.to_numpy(), index=series.index, name=sa.name),
+            pd.Series(seasonal.to_numpy(), index=series.index, name=seasonal.name))
+
+
 def apply(data: Dataset, names: str | list[str], method: Any, derived: bool = True) -> Dataset:
+    """What ``Dataset.seasonal_adjust`` does: ``{name}_sa`` and ``{name}_seasonal`` added for each of ``names`` by
+    ``method`` (an instance), derived (recomputed when the series changes) unless ``derived=False``."""
     from .data import Dataset
     from .data.derived import SeasonallyAdjusted
     from .metadata import Adjustment, Variable

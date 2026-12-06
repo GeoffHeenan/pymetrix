@@ -36,7 +36,7 @@ from .output import Table
 if TYPE_CHECKING:
     from .data import Dataset
 
-__all__ = ["Reconciliation", "reconcile"]
+__all__ = ["BALANCING_CRITERIA", "Reconciliation", "reconcile", "solve_balancing"]
 
 ReconcileMethod = Literal["denton", "denton-additive", "least-squares", "weighted"]
 RECONCILE_METHODS = ("denton", "denton-additive", "least-squares", "weighted")
@@ -160,26 +160,17 @@ def reconcile(data: Dataset, components: str | Sequence[str], total: str, low: D
             g_parts.append(low_used[c].to_numpy())
     G, g = np.vstack(G_rows), np.concatenate(g_parts)
 
-    r = g - G @ p
-    delta0 = linalg.lstsq(G, r)[0]  # the smallest change that meets the constraints
-    miss = float(np.max(np.abs(G @ delta0 - r))) if len(r) else 0.0
+    solved, miss = _constrained_minimum(A, G, g, p)
     if miss > 1e-8 * max(1.0, float(np.max(np.abs(g)))):
         raise SpecificationError(f"the constraints contradict each other (by up to {miss:.4g}): the components' low-frequency totals "
                                  "do not add up to the total's, or a fixed component's do not fit; correct the data or fix fewer components")
-    N = linalg.null_space(G)
-    if N.size:
-        H = N.T @ A @ N
-        v = linalg.lstsq(H, -N.T @ (A @ delta0))[0]
-        delta = delta0 + N @ v
-    else:
-        delta = delta0
-    y = (p + delta).reshape(k, n)
+    y = solved.reshape(k, n)
     out = P.copy()
     for j, c in enumerate(free):
         out[c] = y[j]
     out.columns.name = None
 
-    from ._capture import data_fingerprint
+    from ._capture import data_fingerprint, is_confidential
     from ._version import __version__
     from .metadata import Provenance
 
@@ -196,9 +187,152 @@ def reconcile(data: Dataset, components: str | Sequence[str], total: str, low: D
     vintages = {c: data.variables[c].vintage for c in [*names, total] if c in data.variables}
     prov = Provenance(vintages, spec, {"type": "reconciliation", "method": method}, (str(hi[0]), str(hi[-1])), n,
                       len(skipped_rows), package_version=__version__, data_fingerprint=fingerprint, warnings=skipped,
-                      sample_source=sample_source, sample_definition=sample_definition)
+                      sample_source=sample_source, sample_definition=sample_definition,
+                      confidential=is_confidential(original) or is_confidential(low))  # (a time series: no unit is named)
     return Reconciliation(out, P.copy(), pd.Series(z, index=hi, name=total), tuple(names), tuple(held), method, conversion,
                           low_used, C_of, dict(w), prov, skipped)
+
+
+def _constrained_minimum(A: np.ndarray, G: np.ndarray, g: np.ndarray, p: np.ndarray) -> tuple[np.ndarray, float]:
+    """The ``y`` minimising ``(y - p)' A (y - p)`` subject to ``G y = g``, and by how much the constraints are missed
+    (0, to rounding error, when they are consistent): a particular solution of the constraints (the smallest change
+    that meets them), then the criterion's minimum over their null space."""
+    if not len(g):  # no constraints: nothing moves
+        return p.copy(), 0.0
+    r = g - G @ p
+    delta0 = linalg.lstsq(G, r)[0]
+    miss = float(np.max(np.abs(G @ delta0 - r)))
+    N = linalg.null_space(G)
+    if N.size:
+        H = N.T @ A @ N
+        v = linalg.lstsq(H, -N.T @ (A @ delta0))[0]
+        delta = delta0 + N @ v
+    else:
+        delta = delta0
+    return p + delta, miss
+
+
+BALANCING_CRITERIA = ("least-squares", "weighted")
+
+
+def solve_balancing(criterion: str | np.ndarray, constraints: Mapping[str, Any] | Sequence[tuple[Any, Any]], initial: Any, *,
+                    weights: Any = None, fixed: Any = None, tolerance: float = 1e-8) -> Any:
+    """Balance ``initial`` (a table: a 2-D array or DataFrame, or a vector) to linear ``constraints``, moving it as
+    little as ``criterion`` measures: the quadratic balancing ``reconcile`` solves, for any linear constraints, such
+    as a supply and use table's row and column totals (extension API 1.14).
+
+    The balanced values ``y`` (the table flattened by rows) minimise ``(y - p)' A (y - p)`` subject to ``G y = g``,
+    exactly: a particular solution of the constraints, then the criterion's minimum over their null space.
+
+    - ``criterion``: ``"least-squares"`` (Stone, Champernowne and Meade: each cell's adjustment has a variance
+      proportional to its size times its weight, ``A = diag(1 / (w |p|))``; empty cells stay empty), ``"weighted"``
+      (a constant variance, its weight: ``A = diag(1 / w)``; with equal weights the minimum-norm adjustment), or the
+      matrix ``A`` itself (n by n, symmetric, positive definite on the constraints' null space: a Denton criterion,
+      or covariances between cells).
+    - ``constraints``: ``{"rows": totals, "columns": totals, "linear": [(G, g), ...]}`` (any of them): ``rows`` the
+      sum of each row of a 2-D table, ``columns`` of each column (NaN: that total not imposed), ``linear`` further
+      constraints on the table flattened by rows; or a sequence of ``(G, g)`` pairs alone.
+    - ``weights``: each cell's reliability (positive; larger moves more), of ``initial``'s shape; 1 each by default.
+      Not used with a criterion's matrix.
+    - ``fixed``: cells held as they are (true or false, of ``initial``'s shape).
+
+    Returns the balanced table, of ``initial``'s shape (a DataFrame with its labels for a DataFrame). Constraints that
+    contradict each other (row totals that do not add up to the column totals', or totals the fixed cells cannot
+    meet) raise ``SpecificationError`` saying by how much, rather than being spread.
+
+        balanced = solve_balancing("least-squares", {"rows": supply, "columns": uses}, table, weights=reliability)
+    """
+    frame = initial if isinstance(initial, pd.DataFrame) else None
+    table = np.asarray(initial, dtype=float)
+    if table.ndim not in (1, 2):
+        raise SpecificationError(f"initial is a vector or a table (one or two dimensions), not {table.ndim}")
+    if not np.all(np.isfinite(table)):
+        raise DataError("initial has missing or infinite values: balancing needs a value (0 for an empty cell) in each")
+    shape, p = table.shape, table.ravel()
+    n = p.size
+    G_rows, g_parts = _balancing_constraints(constraints, shape)
+    G = np.vstack(G_rows) if G_rows else np.zeros((0, n))
+    g = np.concatenate(g_parts) if g_parts else np.zeros(0)
+    held = np.zeros(n, dtype=bool) if fixed is None else _cells(fixed, shape, "fixed").astype(bool)
+    if isinstance(criterion, str):
+        if criterion not in BALANCING_CRITERIA:
+            raise SpecificationError(f"criterion is {' or '.join(map(repr, BALANCING_CRITERIA))}, or the criterion's matrix; not {criterion!r}")
+        w = np.ones(n) if weights is None else _cells(weights, shape, "weights").astype(float)
+        if not np.all(np.isfinite(w)) or np.any(w <= 0):
+            raise SpecificationError("weights are positive (larger moves more); to hold a cell as it is, mark it in fixed")
+        if criterion == "least-squares":
+            held = held | (p == 0)  # an empty cell has no variance: it stays empty
+            A = np.diag(1.0 / (w * np.where(p == 0, 1.0, np.abs(p))))
+        else:
+            A = np.diag(1.0 / w)
+    else:
+        if weights is not None:
+            raise SpecificationError("weights are for the named criteria; a criterion's matrix already holds them")
+        A = np.asarray(criterion, dtype=float)
+        if A.shape != (n, n):
+            raise SpecificationError(f"the criterion's matrix is {n} by {n} (a row and a column per cell), not {A.shape}")
+        if not np.allclose(A, A.T, rtol=1e-10, atol=1e-12 * max(1.0, float(np.abs(A).max()))):
+            raise SpecificationError("the criterion's matrix must be symmetric")
+    free = ~held
+    if not free.any():
+        raise SpecificationError("every cell is fixed: nothing can move to meet the constraints")
+    solved, miss = _constrained_minimum(A[np.ix_(free, free)], G[:, free], g - G[:, held] @ p[held], p[free])
+    if miss > tolerance * max(1.0, float(np.max(np.abs(g))) if len(g) else 1.0):
+        raise SpecificationError(f"the constraints contradict each other (by up to {miss:.4g}): the row and column totals do not "
+                                 "add up to the same, or the fixed (or empty) cells cannot meet them")
+    y = p.copy()
+    y[free] = solved
+    out = y.reshape(shape)
+    return pd.DataFrame(out, index=frame.index, columns=frame.columns) if frame is not None else out
+
+
+def _cells(value: Any, shape: tuple[int, ...], what: str) -> np.ndarray:
+    array = np.asarray(value)
+    if array.shape != shape:
+        raise SpecificationError(f"{what} has the table's shape {shape}, not {array.shape}")
+    return array.ravel()
+
+
+def _balancing_constraints(constraints: Any, shape: tuple[int, ...]) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """The constraints as rows of G (on the table flattened by rows) and their values g."""
+    n = int(np.prod(shape))
+    if isinstance(constraints, Mapping):
+        unknown = set(constraints) - {"rows", "columns", "linear"}
+        if unknown:
+            raise SpecificationError(f"constraints are 'rows', 'columns' and 'linear', not {sorted(unknown)}")
+        pairs = list(constraints.get("linear") or ())
+        totals = {k: constraints[k] for k in ("rows", "columns") if constraints.get(k) is not None}
+    else:
+        pairs, totals = list(constraints), {}
+    if totals and len(shape) != 2:
+        raise SpecificationError("row and column totals are for a table (two dimensions); give a vector's constraints as 'linear'")
+    G_rows: list[np.ndarray] = []
+    g_parts: list[np.ndarray] = []
+    for key, values in totals.items():
+        size = shape[0] if key == "rows" else shape[1]
+        v = np.asarray(values, dtype=float).ravel()
+        if v.size != size:
+            raise SpecificationError(f"the {key[:-1]} totals are {size}, one per {key[:-1]}, not {v.size}")
+        for i in np.flatnonzero(np.isfinite(v)):
+            row = np.zeros(shape)
+            if key == "rows":
+                row[i, :] = 1.0
+            else:
+                row[:, i] = 1.0
+            G_rows.append(row.ravel()[None, :])
+            g_parts.append(v[i : i + 1])
+    for pair in pairs:
+        try:
+            matrix, values = pair
+        except (TypeError, ValueError):
+            raise SpecificationError("each linear constraint is a pair (G, g), with G y = g") from None
+        M = np.atleast_2d(np.asarray(matrix, dtype=float))
+        v = np.atleast_1d(np.asarray(values, dtype=float)).ravel()
+        if M.shape != (v.size, n):
+            raise SpecificationError(f"a linear constraint's G is {v.size} by {n} (a row per value, a column per cell), not {M.shape}")
+        G_rows.append(M)
+        g_parts.append(v)
+    return G_rows, g_parts
 
 
 def _skipped(data: Dataset, frame: pd.DataFrame, index: pd.PeriodIndex, rows: list[int], low: Dataset | None,
