@@ -91,17 +91,24 @@ def steady_state_with_growth(model: Model, exogenous: Mapping[str, float] | None
     # vanishes and the equations hold trivially; the levels the equations pin down move by a negligible amount
     pull = 1e-7
 
-    def F_pulled(z: np.ndarray) -> np.ndarray:
-        return np.concatenate([F(z), pull * (z[:n_free] - start[:n_free])])
+    def pulled(weight: float) -> tuple[Any, Any]:
+        def F_pulled(z: np.ndarray) -> np.ndarray:
+            return np.concatenate([F(z), weight * (z[:n_free] - start[:n_free])])
 
-    def J_pulled(z: np.ndarray) -> np.ndarray:
-        extra = np.zeros((n_free, len(z)))
-        extra[np.arange(n_free), np.arange(n_free)] = pull
-        return np.vstack([J(z), extra])
+        def J_pulled(z: np.ndarray) -> np.ndarray:
+            extra = np.zeros((n_free, len(z)))
+            extra[np.arange(n_free), np.arange(n_free)] = weight
+            return np.vstack([J(z), extra])
 
+        return F_pulled, J_pulled
+
+    F_pulled, J_pulled = pulled(pull)
     found = optimize.least_squares(F_pulled, start, jac=J_pulled, method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=2000)
-    # then the equations alone, from there: exact again, and too close to drift along the free levels
-    polished = optimize.least_squares(F, found.x, jac=J, method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=50)
+    # then the equations almost alone, from there: exact again (the pull's bias is negligible), and still held where the
+    # equations leave a level free; with no pull at all, a free level whose coefficients sum to 1e-17 rather than zero
+    # by rounding (pi = lambda pi[+1] + (1 - lambda) pi[-1]) can be sent far along its free direction
+    F_polish, J_polish = pulled(1e-12)
+    polished = optimize.least_squares(F_polish, found.x, jac=J_polish, method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=50)
     z = polished.x if np.max(np.abs(F(polished.x)), initial=0.0) <= np.max(np.abs(F(found.x)), initial=0.0) else found.x
     worst = np.max(np.abs(F(z))) if len(residuals) else 0.0
     if worst > 1e-8:

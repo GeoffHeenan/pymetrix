@@ -103,6 +103,16 @@ class SystemMatrices:
     d: np.ndarray
     H: np.ndarray
     stationary: tuple[bool, ...] = ()  # states declared stationary (with their lags); empty = none declared
+    start_before: bool = False  # diffuse states are those of the period before the first (see ``starts_before``)
+
+    def starts_before(self, mode: str = "auto") -> bool:
+        """Whether the filter starts one period before the data: the start (``start``) is the state of the period
+        before the first observation, carried into the first by the transition, as the exact diffuse filter of a
+        linearised model with unit roots needs. A state that is a function of others in the same period (an identity
+        such as ``l_gdp = l_gdp_bar + y_gap``) then starts as that function of them, instead of as a diffuse state of
+        its own that the first observation would be spent on. Set by ``LinearSolution.system`` (``start_before``) for
+        models with unit roots; with ``auto`` starts only, and only when some state starts diffuse."""
+        return bool(self.start_before) and mode == "auto" and bool(self.start(mode)[2].any())
 
     def start(self, mode: str = "auto") -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The initial state: mean, variance of its known part, and which states are diffuse (unknown).
@@ -128,7 +138,7 @@ class SystemMatrices:
         D = ~S
         a0, P = np.zeros(k), np.zeros((k, k))
         if S.any():
-            if np.any(self.T[np.ix_(S, D)]):
+            if np.any(np.abs(self.T[np.ix_(S, D)]) > 1e-10):  # (zero but for rounding in a model's solution: no link)
                 raise SpecificationError("stationary states cannot depend on non-stationary ones")
             T_SS = self.T[np.ix_(S, S)]
             if np.any(np.abs(np.linalg.eigvals(T_SS)) >= 1 - 1e-8):
@@ -208,7 +218,7 @@ class StateSpaceSystem(SystemMatrices):
 
     @api("pymetrix:state_space_system.filter")
     def filter(self, data: Dataset, span: Any = None, tunes: Mapping[str, Any] | None = None,
-               tune_sd: Mapping[str, Any] | None = None, shocks: bool = False) -> Dataset:
+               tune_sd: Mapping[str, Any] | None = None, shocks: bool = False, se: bool = False) -> Dataset:
         """The model's variables estimated from the data by the Kalman smoother, in levels, with each observed
         series as the model fits it (``<series>_fitted``).
 
@@ -222,7 +232,12 @@ class StateSpaceSystem(SystemMatrices):
         ``shocks=True`` adds the smoothed shocks e(t) of ``x(t) = P x(t-1) + Q e(t)`` as columns named after the
         shocks, in their own units, as a solution's paths carry them. They come from the smoothed state
         disturbances, so the shocks need not be states; e(0) is E[e(0) | y] through the states that start from their
-        stationary distribution."""
+        stationary distribution.
+
+        ``se=True`` adds the standard error of each smoothed variable, ``<variable>_se``: the square root of its smoothed
+        variance given the data at these parameter values (filter uncertainty; parameter uncertainty is not in it).
+        Under the exact diffuse start a variable the data never pin down (a level on its own) keeps the variance of its
+        known part."""
         from .data import Dataset as _Dataset
 
         y, index = self.observations(data, span)
@@ -239,6 +254,13 @@ class StateSpaceSystem(SystemMatrices):
             frame[f"{o}_fitted"] = fitted[:, j]
         if self.measurement is not None:
             frame = self.measurement.with_reported(frame)
+        if se:
+            taken = [f"{v}_se" for v in self.variables if f"{v}_se" in frame.columns]
+            if taken:
+                raise SpecificationError(f"{', '.join(taken)} are already columns of the filtered data: standard errors need those names")
+            variances = np.einsum("tii->ti", out.P_smooth)[:, :k]
+            for i, v in enumerate(self.variables):
+                frame[f"{v}_se"] = np.sqrt(np.maximum(variances[:, i], 0.0))
         if shocks:
             taken = [s for s in self.shocks if s in frame.columns]
             if taken:
@@ -708,6 +730,8 @@ def _sm_model(y: np.ndarray, m: SystemMatrices, mode: str) -> Any:
                        ("state_intercept", m.c), ("selection", R), ("state_cov", Q)):
         model.ssm[key] = value
     a0, P0, D = m.start(mode)
+    if D.any() and not D.all() and not D[:int(D.sum())].all():  # diffuse states first, as statsmodels' blocks need
+        raise SpecificationError("statsmodels' filter needs the diffuse states first: use _diffuse_first")
     if D.all():
         model.ssm.initialize_diffuse()
     elif not D.any():
@@ -723,12 +747,46 @@ def _sm_model(y: np.ndarray, m: SystemMatrices, mode: str) -> Any:
     return model
 
 
+def _diffuse_first(m: SystemMatrices, mode: str) -> tuple[SystemMatrices, np.ndarray | None]:
+    """The system with its states reordered so that those starting diffuse come first (statsmodels' initialisation
+    blocks are contiguous), and the order (None when already so)."""
+    _, _, D = m.start(mode)
+    nd = int(D.sum())
+    if not nd or D[:nd].all():
+        return m, None
+    order = np.concatenate([np.flatnonzero(D), np.flatnonzero(~D)])
+    stationary = tuple(bool(not D[i]) for i in order)
+    return SystemMatrices(tuple(m.states[i] for i in order), m.observables, m.shocks, m.T[np.ix_(order, order)], m.c[order],
+                          m.R[order], m.Q, m.Z[:, order], m.d, m.H, stationary), order
+
+
+def _before(y: np.ndarray) -> np.ndarray:
+    """The data with an unobserved period put before the first (``SystemMatrices.starts_before``)."""
+    return np.vstack([np.full((1, y.shape[1]), np.nan), y])
+
+
 def run(y: np.ndarray, m: SystemMatrices, mode: str = "auto", smooth: bool = True) -> KalmanRun:
     """Filter (and smooth) ``y`` with system ``m``: exact diffuse start when there are unit roots."""
+    y = np.atleast_2d(np.asarray(y, dtype=float))
+    if m.starts_before(mode):  # the start is the period before the data's: run from there, and drop that period
+        out = _run(_before(y), m, mode, smooth)
+        cut = {f: getattr(out, f)[1:] for f in ("a_pred", "P_pred", "a_filt", "P_filt", "a_smooth", "P_smooth", "v", "F", "eta_smooth")
+               if getattr(out, f) is not None}
+        return replace(out, **cut, diffuse=max(out.diffuse - 1, 0))
+    return _run(y, m, mode, smooth)
+
+
+def _run(y: np.ndarray, m: SystemMatrices, mode: str = "auto", smooth: bool = True) -> KalmanRun:
     import warnings
 
-    y = np.atleast_2d(np.asarray(y, dtype=float))
     if _use_statsmodels():
+        m, order = _diffuse_first(m, mode)
+        if order is not None:  # run in that order, and give the states back in theirs
+            out = _run(y, m, mode, smooth)
+            back = np.argsort(order)
+            states = {f: getattr(out, f)[:, back] for f in ("a_pred", "a_filt", "a_smooth") if getattr(out, f) is not None}
+            states.update({f: getattr(out, f)[:, back][:, :, back] for f in ("P_pred", "P_filt", "P_smooth") if getattr(out, f) is not None})
+            return replace(out, **states)
         model = _sm_model(y, m, mode)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -771,10 +829,13 @@ def loglike(y: np.ndarray, m: SystemMatrices, mode: str = "auto", presample: int
     compiled = _compiled_loglike(y, m, mode, presample)
     if compiled is not None:
         return compiled
+    extra = 0  # from the period before the data's (unobserved: no terms of its own); run() does so by itself
+    if m.starts_before(mode) and (presample or _use_statsmodels()):
+        y, presample, extra = _before(y), presample + 1 if presample else 0, 1
     if _use_statsmodels():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            r = _sm_model(y, m, mode).filter([])
+            r = _sm_model(y, _diffuse_first(m, mode)[0], mode).filter([])
         diffuse, F, ll = int(r.nobs_diffuse), np.moveaxis(r.forecasts_error_cov, 2, 0), float(r.llf)
         if presample:
             ll = float(np.sum(r.llf_obs[presample:]))
@@ -788,7 +849,7 @@ def loglike(y: np.ndarray, m: SystemMatrices, mode: str = "auto", presample: int
         else:
             out = run(y, m, mode, smooth=False)
             diffuse, F, ll = out.diffuse, out.F, out.loglike_as(diffuse_terms)
-    if diffuse > len(m.states):
+    if diffuse - extra > len(m.states):
         return -np.inf
     variances = np.einsum("tii->ti", F[diffuse:])
     seen = ~np.isnan(y[diffuse:])
