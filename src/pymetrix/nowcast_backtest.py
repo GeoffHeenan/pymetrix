@@ -348,13 +348,17 @@ class _Known:
 
 
 def _run_segment(model: _Model, low: Dataset, high: Dataset, at: _Known, days: list[pd.Timestamp],
-                 through: Mapping[pd.Timestamp, pd.Period]) -> list[tuple[pd.Timestamp, pd.Series, str, str]]:
+                 through: Mapping[pd.Timestamp, pd.Period],
+                 tick: Callable[[int, pd.Timestamp], Any] | None = None) -> list[tuple[pd.Timestamp, pd.Series, str, str]]:
     """Estimate on the first day's data (a specification), then nowcast on each day's: (day, nowcasts, estimated on,
     vintages used). A day on which nothing new was published gives the previous day's nowcasts again, without running
-    the model."""
+    the model. ``tick(k, day)`` before each day (here, not in another process): progress, and where Cancel stops a
+    long run of days with the parameters kept."""
     out, fitted, last = [], None, None
     first = str(days[0].date())
     for k, day in enumerate(days):
+        if tick is not None:
+            tick(k, day)
         lo, hi, used = at(low, high, day)
         key = (_information(lo, hi), used)
         if last is not None and last[0] == key and last[1] >= through[day]:
@@ -371,33 +375,81 @@ def _run_segment(model: _Model, low: Dataset, high: Dataset, at: _Known, days: l
     return out
 
 
+_PROCESS_START = 1.5  # seconds for a worker process to start, import pymetrix and make its first fit
+
+
 def _run(model: _Model, low: Dataset, high: Dataset, known: _Known, dates: list[pd.Timestamp],
-         through: Mapping[pd.Timestamp, pd.Period], reestimate: Any, workers: int, what: str) -> dict[pd.Timestamp, tuple[pd.Series, str, str]]:
-    from .progress import report
+         through: Mapping[pd.Timestamp, pd.Period], reestimate: Any, workers: int,
+         what: str) -> tuple[dict[pd.Timestamp, tuple[pd.Series, str, str]], str]:
+    """Each day's nowcasts (and when the parameters were estimated, and the vintages used), and how they were run.
+
+    Each run of days between two re-estimations (a segment) is independent. With ``workers``, processes kept for all
+    the segments are started (``Pool``: each sent the data and the model once) while the first two segments run here,
+    timed; the rest go to the processes only when that saves more than their start still costs, and run here
+    otherwise (the processes are stopped). Here, progress is reported and Cancel checked on each day; in processes,
+    as each segment ends."""
+    import time
+
+    from .progress import check, report
 
     flags = _estimation_days(dates, reestimate if model.refits else "each")
     segments = _segments(dates, flags)
-    jobs = [(_run_segment, (model, low, high, known, seg, {d: through[d] for d in seg})) for seg in segments]
-    results = None
-    if workers > 1 and len(jobs) > 1:
-        from ._processes import run_in_processes
+    total, finished = len(dates), [0]
+    how = ""
 
-        finished = [0]
+    def here(seg: list[pd.Timestamp]) -> list[tuple[pd.Timestamp, pd.Series, str, str]]:
+        base = finished[0]
 
-        def progress(k: int, part: Any) -> None:  # each segment as its process ends; Cancel stops the rest
-            finished[0] += 1
-            report(finished[0] / len(jobs), f"{what}: {finished[0]} of {len(jobs)} segments done")
+        def tick(k: int, day: pd.Timestamp) -> None:
+            report((base + k) / total, f"{what}: {day.date()} (day {base + k + 1} of {total})")
 
-        results = run_in_processes(jobs, workers, progress, what=what)
-    if results is None:
-        results = []
-        for k, (fn, args) in enumerate(jobs):
-            report(k / max(len(jobs), 1), f"{what}: {args[4][0].date()} ({k + 1} of {len(jobs)})")
-            results.append(fn(*args))
-    from .progress import check
+        part = _run_segment(model, low, high, known, seg, {d: through[d] for d in seg}, tick)
+        finished[0] += len(seg)
+        return part
 
+    results = []
+    rest = segments
+    if workers > 1 and len(segments) > 1:
+        from ._processes import Pool, Unsendable
+
+        probe = 2 if len(segments) > 2 else 1
+        count = min(workers, len(segments) - probe)
+        how = "run serially: too small to gain from workers"
+        pool = None
+        if count > 1:
+            try:  # started now, the processes get ready while the first segments run here
+                pool = Pool(count, (model, low, high, known), what)
+            except Unsendable:
+                how = "run serially: the model cannot be sent to other processes"
+        try:
+            rate, began = math.inf, time.perf_counter()  # seconds a day here: the faster of the first two segments
+            for seg in segments[:probe]:  # (the first pays for imports made once)
+                start = time.perf_counter()
+                results.append(here(seg))
+                rate = min(rate, (time.perf_counter() - start) / len(seg))
+            rest = segments[probe:]
+            saved = rate * sum(len(s) for s in rest) * (1 - 1 / count)  # by sharing the rest out
+            if pool is not None and saved > max(0.0, _PROCESS_START - (time.perf_counter() - began)) + _PROCESS_START / 3:
+                def progress(k: int, part: Any) -> None:  # each segment as its process ends; Cancel stops the rest
+                    finished[0] += len(part)
+                    report(finished[0] / total, f"{what}: {finished[0]} of {total} days done")
+
+                parts = pool.map([(_run_segment, (seg, {d: through[d] for d in seg})) for seg in rest], progress)
+                if parts is not None:
+                    results += parts
+                    rest = []
+                    how = f"{count} worker processes"
+                else:
+                    how = "run serially: the model cannot be sent to other processes"
+        finally:
+            if pool is not None:
+                pool.close()
+    elif workers > 1:
+        how = "run serially: one estimation, so nothing to share among workers"
+    for seg in rest:
+        results.append(here(seg))
     check()  # Cancel pressed during the last segment: stop before the result is made
-    return {day: (values, estimated, used) for part in results for day, values, estimated, used in part}
+    return {day: (values, estimated, used) for part in results for day, values, estimated, used in part}, how
 
 
 # ---------------------------------------------------------------------------------------------
@@ -616,6 +668,8 @@ class NowcastBacktest:
             notes.append("Real time: each day's vintage of " + ", ".join(self.provenance.spec["vintages"]))
         if self.provenance is not None and self.provenance.spec.get("release calendar"):
             notes.append(f"Release calendar: {self.provenance.spec['release calendar']}")
+        if self.provenance is not None and (self.provenance.method or {}).get("workers"):  # workers asked: used, or why not
+            notes.append(f"Workers: {self.provenance.method['workers']}")
         return Table.from_frame(frame[cols], title=f"Nowcast backtest{': ' + self.label if self.label else ''}", notes=notes)
 
     def plot(self) -> Any:
@@ -723,7 +777,9 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
     "each" day (the default), on the first day of each "quarter" or "year", "once" (on the first day), or a number of
     days; in between the parameters are kept and only the data are new. ``benchmark``: "ar" (an AR(1) of the target
     as known each day), "mean" (its mean), None, or another model. ``workers``: processes to run the re-estimations in
-    (each run of days between two re-estimations goes to one); a function defined in a script runs here.
+    (each run of days between two re-estimations goes to one; the processes are started once and sent the data once);
+    a function defined in a script runs here, and so does a backtest too small to gain from them (judged by timing
+    its first re-estimations): the provenance's ``method["workers"]`` says which.
 
     ``calendar``: a ``ReleaseCalendar``, the actual release date of each figure (series and periods it does not list
     keep their lag). ``vintages``: a ``VintageTable`` (``read_vintages``), a list of them or a dict of them by series,
@@ -773,8 +829,8 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
         raise SpecificationError(f"vintages are given for {', '.join(unknown)}, which are in neither dataset")
     actual, outturn_text = _outturns(low, variable, tables, outturn)
     known = _Known(lags, calendar, tables or None, weekly)
-    runs = _run(spec, low, high, known, dates, through, reestimate, int(workers), "nowcast")
-    bench_runs = _run(bench, low, high, known, dates, through, "each", 1, "benchmark") if bench is not None else {}
+    runs, how = _run(spec, low, high, known, dates, through, reestimate, int(workers), "nowcast")
+    bench_runs = _run(bench, low, high, known, dates, through, "each", 1, "benchmark")[0] if bench is not None else {}
     rows, extras, parts = [], [], []
     for q, d, day in grid:
         values, estimated, used = runs[day]
@@ -830,7 +886,8 @@ def nowcast_backtest(model: Any, low: Dataset, high: Dataset, variable: str, qua
               **({"vintages used": _vintages_used(frame["vintage"])} if "vintage" in frame.columns else {})},
         method={"type": "real-time nowcast backtest (each series' vintage as published by each day)" if tables else
                 "pseudo-real-time nowcast backtest (data as known on each day, not revised)",
-                "estimations": sum(_estimation_days(dates, reestimate if spec.refits else "each"))},
+                "estimations": sum(_estimation_days(dates, reestimate if spec.refits else "each")),
+                **({"workers": how} if how else {})},
         sample=(str(dates[0].date()), str(dates[-1].date())), nobs=int(frame["error"].notna().sum()), dropped=int(frame["error"].isna().sum()),
         package_version=__version__, data_fingerprint=data_fingerprint(low, [variable]) or "")
     return NowcastBacktest(frame, variable, label, bench_label, prov, densities, components)

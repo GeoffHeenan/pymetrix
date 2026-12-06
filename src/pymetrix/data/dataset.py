@@ -186,6 +186,18 @@ def date_order(values: Any, dayfirst: bool | None = None, column: Any = None) ->
     raise DataError(f"the dates{name} mix day/month/year and month/day/year (or are not dates): no single rule reads them all")
 
 
+def _dates_to_periods(raw: pd.Series, freq: str) -> pd.PeriodIndex | None:
+    """A column of ``datetime.date`` objects (none missing) as periods at ``freq``, converted at once (as days, then
+    periods), giving the periods ``pd.PeriodIndex`` gives the dates written out; None if they cannot be converted so
+    (the caller then reads them as text)."""
+    try:
+        days = np.asarray(raw.to_numpy(), dtype="datetime64[D]")
+        out = pd.DatetimeIndex(days).to_period(freq)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return out
+
+
 def to_periods(values: pd.Series | pd.Index, freq: str | None, *, dayfirst: bool | None = None,
                date_format: str | None = None) -> pd.PeriodIndex:
     """Convert a column of dates, years or period strings to a PeriodIndex.
@@ -195,7 +207,12 @@ def to_periods(values: pd.Series | pd.Index, freq: str | None, *, dayfirst: bool
     when every date in the column could be read either way; see ``date_order``."""
     column = getattr(values, "name", None)
     raw = pd.Series(values).reset_index(drop=True)
-    missing = _missing_keys(raw)
+    # datetime.date objects (a Parquet or Arrow date column read into pandas) or an Arrow date column: no text among
+    # them, so missing is isna
+    arrow = getattr(raw.dtype, "pyarrow_dtype", None)
+    dates = (raw.dtype == object and pd.api.types.infer_dtype(raw, skipna=True) == "date") or (
+        arrow is not None and str(arrow).startswith("date"))
+    missing = raw.isna().to_numpy(bool) if dates else _missing_keys(raw)
     if missing.any():
         pos = int(np.flatnonzero(missing)[0])
         raise TimeKeyError(column, pos, raw.iloc[pos], "missing")
@@ -213,6 +230,10 @@ def to_periods(values: pd.Series | pd.Index, freq: str | None, *, dayfirst: bool
             pos = int(np.flatnonzero(bad)[0])
             raise TimeKeyError(column, pos, raw.iloc[pos], f" written as {date_format}")
         return pd.DatetimeIndex(parsed).to_period(freq)
+    if dates:  # converted at once rather than written out and read back one by one: the same periods
+        fast = _dates_to_periods(raw, freq)
+        if fast is not None:
+            return fast
     rule, how = date_order(raw, dayfirst, column)
     if how:  # day/month/year or month/day/year: read by the rule given or settled by the dates
         parsed = pd.to_datetime(raw, dayfirst=rule, format="mixed", errors="coerce")
@@ -454,8 +475,14 @@ class Dataset:
             if path.is_file():  # the file's SHA-256 as read: a script made from the session checks it before computing
                 import hashlib
 
+                from ..progress import check
+
+                digest = hashlib.sha256()
                 with path.open("rb") as handle:
-                    request["sha256"] = hashlib.file_digest(handle, "sha256").hexdigest()
+                    while block := handle.read(1 << 24):  # 16 MiB at a time, Cancel checked between them
+                        check()
+                        digest.update(block)
+                request["sha256"] = digest.hexdigest()
             if not embed:
                 from ..io.selection import fingerprint
 

@@ -64,8 +64,48 @@ def read_parquet(path: Any, columns: Any = None, where: str | None = None, span:
         from .selection import read_selected
 
         return read_selected(str(path), columns, where, span, **kw)
-    table = pq.read_table(path)
-    return frame_to_dataset(table.to_pandas(), pymetrix_meta(table.schema.metadata or {}, path), kw)
+    from ..progress import check, report
+
+    table = _read_table(path)
+    report(0.5, "Converting the columns")
+    frame = table.to_pandas()
+    meta = pymetrix_meta(table.schema.metadata or {}, path)
+    del table
+    # building the index (dates to periods) is one call that cannot stop part way: Cancel is checked when it ends
+    report(0.65, "Building the dataset (Cancel takes effect once this part is done)")
+    data = frame_to_dataset(frame, meta, kw)
+    check()
+    return data
+
+
+_READ_STEPS = 20  # a large file is read in about this many pieces (row groups together), Cancel checked between them
+
+
+def _read_table(path: Any) -> pa.Table:
+    """A whole Parquet file. A file (by its path) with several row groups is read a few row groups at a time, reporting
+    progress and checking Cancel between them (``pymetrix.progress``); the table is the same as ``pq.read_table``'s."""
+    from pathlib import Path
+
+    import numpy as np
+
+    from ..progress import report
+
+    report(0.0, "Reading the file")
+    if not isinstance(path, (str, Path)):  # an open file (a project's copy of the data)
+        return pq.read_table(path)
+    parquet = pq.ParquetFile(path)
+    try:
+        count = parquet.num_row_groups
+        if count <= 1:
+            return pq.read_table(path)
+        pieces = [list(map(int, p)) for p in np.array_split(np.arange(count), min(count, _READ_STEPS))]
+        parts = []
+        for k, groups in enumerate(pieces):
+            report(0.5 * k / len(pieces), f"Reading the file: row group {groups[0] + 1} of {count}")
+            parts.append(parquet.read_row_groups(groups))
+        return pa.concat_tables(parts)
+    finally:
+        parquet.close()
 
 
 def pymetrix_meta(stored: dict[bytes, bytes], path: Any) -> dict[str, Any] | None:

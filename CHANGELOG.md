@@ -213,6 +213,34 @@
   confidential and sends neither its rows nor the code of a step that used it, even in full context. In the extension:
   `is_confidential` and `withhold_row_labels`. Nothing changes for data not marked.
 
+### Speed
+
+- **Nowcast backtests with `workers=` keep their processes and use them only when it pays.** Each run of days
+  between two re-estimations went to a fresh Python process, which started, imported pymetrix and was sent the data
+  again every time: two workers made a small Bridge backtest (16 origins) about 13 times slower than running it here.
+  The processes are now started once (`pymetrix._processes.Pool`), sent the data and the model once, and then given
+  the segments one at a time; they start while the first two segments run here, timed, and the rest go to them only
+  when sharing saves more than their start still costs. Otherwise the backtest runs here, and its provenance
+  (`method["workers"]`) and summary say "run serially: too small to gain from workers". Values are those run here
+  (to 1e-12). On a shared four-CPU Linux host (medians): the QA case of 16 origins with two workers went from 13.85 s
+  to 1.35 s (1.43 s run here before, 1.18 s now); 104 origins from 94.0 s to 5.6 s with two workers and from 57.5 s to
+  5.1 s with four (6.6 s here); a dynamic factor model over 32 origins from 32.3 s to 4.9 s with two workers (5.9 s
+  here). Other users of worker processes (bootstrap, sweeps, chains, starts) are unchanged.
+- **Cancel stops a backtest with the parameters kept within a day, and a Parquet load between its phases.** A
+  backtest reported progress and checked Cancel only between re-estimations, so one estimated once ran to its end:
+  in the desktop, Cancel took 16.1 to 16.7 s; it now reports and checks on each day and stops in 0.07 s. Loading a
+  whole Parquet file reported nothing and could not be cancelled (it finished 2.2 s after Cancel and was recorded); it
+  now reads a large file a few row groups at a time and computes its fingerprint in pieces, reporting progress and
+  checking Cancel between them, and a cancelled load leaves nothing in History. Building the dataset from the rows
+  cannot stop part way; its progress line says Cancel takes effect once that part is done. On the 140 MiB panel the
+  load now stops 0.09 to 0.18 s after Cancel, the latter when Cancel comes while the dataset is built (1.3 s before
+  the change below).
+- **A date column read from Parquet or Arrow becomes periods at once.** Its `datetime.date` values were written out
+  as text and read back one by one; they are now converted together, to the same periods (every frequency, weekends
+  at `B`, years 1 to 9999; a missing date is refused at the same row, and a column mixing dates with text is read as
+  before). Building the 240,000-row, 64-series panel's dataset went from 1.2 s to 0.12 s, and Load data of the
+  140 MiB file from 2.2 to 2.4 s to 1.1 to 1.3 s.
+
 ### Development
 
 - The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,
