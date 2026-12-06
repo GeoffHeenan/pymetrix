@@ -23,6 +23,9 @@ from pymetrix.metadata import DatasetMeta, Variable
 
 OUT = Path(__file__).resolve().parents[1] / "src" / "pymetrix_official_stats" / "datasets"
 LICENSE = "simulated by pymetrix (BSD-3-Clause); a fictional country, no real data"
+DESCRIPTION = ("simulated: monthly price quotes of a fictional country's small CPI, December 2024 to December 2026, "
+               "seven elementary aggregates in two strata, with stock-outs and a seasonal item; price index "
+               "compilation (pymetrix-official-stats)")  # as the plugin's datasets/__init__.py describes it
 
 CLASSIFICATION = [  # code, label
     ("01", "Food and non-alcoholic beverages"),
@@ -78,7 +81,8 @@ def main() -> None:
                                    source="simulated (pymetrix-official-stats example)"),
                  "stratum": Variable(name="stratum", label="Outlet stratum (urban or rural)")}
     data = Dataset.from_frame(frame, time="period", entity=["aggregate", "product"], freq="M", variables=variables,
-                              meta=DatasetMeta(title="Simulated CPI price quotes (fictional country)", license=LICENSE))
+                              meta=DatasetMeta(title="Simulated CPI price quotes (fictional country)", license=LICENSE,
+                                               description=DESCRIPTION))
     data.write(str(OUT / "cpi_quotes_example.parquet"))
     pd.DataFrame(CLASSIFICATION, columns=["code", "label"]).to_csv(OUT / "cpi_classification_example.csv", index=False)
     pd.DataFrame({"code": list(WEIGHTS), "weight": list(WEIGHTS.values())}).to_csv(OUT / "cpi_weights_example.csv",
