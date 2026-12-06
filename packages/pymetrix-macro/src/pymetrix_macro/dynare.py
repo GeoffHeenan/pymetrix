@@ -80,11 +80,11 @@ from pathlib import Path
 from collections.abc import Sequence
 from typing import Any
 
-from .._api import api
-from ..errors import SpecificationError
+from pymetrix.extension import api
+from pymetrix.errors import SpecificationError
 from .dynare_macros import expand_macros, has_macros
-from .safe_eval import safe_eval
-from .solvers import ModelError
+from pymetrix.extension import safe_eval
+from pymetrix import ModelError
 
 __all__ = ["DynareModel", "read_mod"]
 
@@ -121,7 +121,7 @@ def _names(declaration: str) -> list[str]:
 def _decorations(declaration: str) -> dict[str, tuple[str, str]]:
     """``{name: (symbol, long_name)}`` for the names a declaration decorates: ``alpha $\\alpha$ (long_name='capital
     share')``. The symbol is turned from LaTeX into Unicode (``Param.symbol``)."""
-    from ..notation import from_latex
+    from pymetrix.extension import from_latex
 
     out = {}
     pattern = r"([A-Za-z_]\w*)\s*(\$[^$]*\$)?\s*(" + DECORATION + ")?"
@@ -202,7 +202,7 @@ class DynareModel:
         import numpy as np
         import pandas as pd
 
-        from ..data import Dataset
+        from pymetrix.data import Dataset
 
         if path is None:
             name = self.options.get("datafile")
@@ -236,12 +236,12 @@ class DynareModel:
         frame.index = pd.period_range(start, periods=len(frame), freq="Q", name="time")
         return Dataset.from_frame(frame)
 
-    @api()
+    @api("pymetrix:dynare_model.estimate")
     def estimate(self, data: Any = None, estimate: Any = None, priors: dict[str, Any] | None = None, **kwargs: Any) -> Any:
         """Estimate the model as the file's ``estimation`` would: the ``estimated_params`` (or ``estimate``) with
         their priors and bounds, fitted to ``varobs`` in ``data`` (default: the datafile). A ``FittedModel``: the
         posterior mode with priors (then ``.mcmc(...)``), maximum likelihood without."""
-        from .model import Model
+        from pymetrix import Model
 
         if not self.varobs:
             raise ModelError("no varobs in the file: name the observed variables")
@@ -263,7 +263,7 @@ class DynareModel:
         return model.estimate(data, self._measurement(self.start), shocks=list(self.exogenous), shock_sd=self._shock_sd(self.start),
                               estimate=names, priors=chosen or None, bounds=bounds or None, guess=self.guess or None, **kwargs)
 
-    @api()
+    @api("pymetrix:dynare_model.dsge_var")
     def dsge_var(self, data: Any = None, estimate: Any = None, priors: dict[str, Any] | None = None, lags: int | None = None,
                  lambda_: Any = None, **kwargs: Any) -> Any:
         """A DSGE-VAR as the file's ``estimation(dsge_var=..., dsge_varlag=...)`` asks (a ``FittedDSGEVAR``; see
@@ -271,7 +271,7 @@ class DynareModel:
         parameter ``dsge_prior_weight`` of ``estimated_params``, with its prior; ``dsge_varlag`` gives the lags (4 by
         default). ``lags`` and ``lambda_`` override them. The rest as ``estimate``; the filter options do not apply."""
         from .dsge_var import LAMBDA
-        from .model import Model
+        from pymetrix import Model
 
         if not self.varobs:
             raise ModelError("no varobs in the file: name the observed variables")
@@ -311,7 +311,7 @@ class DynareModel:
         ``sd_<variable>`` for those estimated."""
         from .measurement import MeasurementMap
 
-        from .covariance import corr_pairs
+        from pymetrix.extension import corr_pairs
 
         errors = {**self.measurement_sd, **{n[3:]: v for n, v in point.items() if n.startswith("sd_") and n[3:] in self.varobs}}
         pairs = corr_pairs(self.varobs)
@@ -323,7 +323,7 @@ class DynareModel:
 
     def _corr(self, values: dict[str, float]) -> dict[tuple[str, str], float]:
         """The shocks' correlations: the shocks block's, then any ``corr_<a>_<b>`` in ``values``."""
-        from .covariance import corr_pairs
+        from pymetrix.extension import corr_pairs
 
         pairs = corr_pairs(self.exogenous)
         return {**getattr(self, "shock_corr", {}), **{pairs[n]: float(v) for n, v in values.items() if n in pairs}}
@@ -364,7 +364,7 @@ class DynareModel:
         """The log posterior (log likelihood plus log priors) at these values of the estimated parameters (default:
         their initial values), as Dynare reports it with ``mode_compute=0``: e.g. ``log_posterior(mode_file())``.
         The filter's start and presample follow the estimation options; without priors, the log likelihood."""
-        from .model import Model
+        from pymetrix import Model
 
         if not self.varobs:
             raise ModelError("no varobs in the file: name the observed variables")
@@ -378,7 +378,7 @@ class DynareModel:
         loglike = system.loglike_observed(*system.observations(self.data() if data is None else data), start=start, presample=presample)
         return float(loglike + sum(prior.logpdf(point[n]) for n, prior in self.priors.items()))
 
-    @api()
+    @api("pymetrix:dynare_model.solve")
     def solve(self, order: int = 1) -> Any:
         """The rational-expectations solution, with every ``varexo`` as a shock: first order, or second order
         with the file's shock sizes (as ``stoch_simul(order=2)``), or third order (as ``stoch_simul(order=3)``)."""
@@ -401,7 +401,7 @@ class DynareModel:
         not give keep the data's values. ``perfect_foresight()`` solves it on the file's initial values."""
         import pandas as pd
 
-        from .scenario import Scenario
+        from pymetrix import Scenario
 
         first = pd.Period(start)
         paths = {shock: pd.Series({first + (t - 1): v for t, v in sorted(by_period.items())}, dtype=float)
@@ -420,7 +420,7 @@ class DynareModel:
             raise ModelError("no simulation periods: the file has no perfect_foresight_setup(periods=...) and no deterministic shocks")
         return last
 
-    @api()
+    @api("pymetrix:dynare_model.perfect_foresight")
     def perfect_foresight(self, periods: int | None = None, start: str = "0001Q1") -> Any:
         """The deterministic simulation of the shocks block's schedule, as Dynare's ``perfect_foresight_setup`` and
         ``perfect_foresight_solver``: the nonlinear model solved by stacked-time Newton, every shock known from period 1,
@@ -431,8 +431,8 @@ class DynareModel:
         import numpy as np
         import pandas as pd
 
-        from ..data import Dataset
-        from .solvers import PerfectForesight
+        from pymetrix.data import Dataset
+        from pymetrix import PerfectForesight
 
         n = int(periods) if periods is not None else self.simulation_periods()
         if n < 1:
@@ -460,11 +460,11 @@ class DynareModel:
 @api("pymetrix:read_mod")
 def read_mod(source: str | Path) -> DynareModel:
     """Read a Dynare ``.mod`` file (a path, or the file's text)."""
-    from ..estimation import Equation
-    from ..metadata import Param
-    from .model import Model
+    from pymetrix.estimation import Equation
+    from pymetrix.metadata import Param
+    from pymetrix import Model
 
-    from .source_files import read_model_file
+    from pymetrix.extension import read_model_file
 
     path = Path(source) if not isinstance(source, str) or ("\n" not in source and source.endswith(".mod")) else None
     text = read_model_file(path) if path is not None else str(source)  # a project's copy, when one is being opened
@@ -764,7 +764,7 @@ def _estimated_params(lines: list[str], param_names: list[str], exo: list[str], 
                       ) -> tuple[dict[str, Any], list[str], dict[str, float], dict[str, tuple[float, float]]]:
     """Priors, names (shock sizes as sd_<shock>, measurement errors as sd_<variable>, correlations as corr_<a>_<b>),
     initial values and bounds from ``estimated_params`` lines."""
-    from ..estimation import priors as P
+    from pymetrix.estimation import priors as P
 
     priors: dict[str, Any] = {}
     names: list[str] = []
@@ -834,8 +834,8 @@ def _generalised(shape: str, mean: float, sd: float, low: float | None, high: fl
     """A prior with Dynare's third and fourth prior parameters: a beta on (low, high) (default (0, 1)), a gamma or inverse
     gamma shifted to start at low (default 0; Dynare ignores their fourth), a normal as it is (its are bounds). The mean
     and standard deviation are of the generalised distribution, as in Dynare."""
-    from ..errors import SpecificationError
-    from ..estimation import priors as P
+    from pymetrix.errors import SpecificationError
+    from pymetrix.estimation import priors as P
 
     try:
         if shape == "Beta" and (low not in (None, 0.0) or high not in (None, 1.0)):
@@ -851,7 +851,8 @@ def _generalised(shape: str, mean: float, sd: float, low: float | None, high: fl
 def _truncated(priors: dict[str, Any], bounds: dict[str, tuple[float, float]], trunc: float) -> dict[str, tuple[float, float]]:
     """Dynare's ``prior_trunc``: each prior's parameter kept between its ``trunc`` and ``1 - trunc`` quantiles, within any
     bounds given (``prior_trunc=0``: the prior's support)."""
-    from ..estimation.priors import quantile
+    from pymetrix.estimation import priors as _priors_module
+    quantile = _priors_module.quantile
 
     if not 0 <= trunc < 0.5:
         raise ModelError(f"prior_trunc={trunc:g}: a probability from 0 up to 0.5")
@@ -879,7 +880,7 @@ def corr_name(a: str, b: str, shocks: list[str] | tuple[str, ...]) -> str:
 def measurement_corr_name(a: str, b: str, varobs: Sequence[str]) -> str:
     """The name of the correlation of two observed variables' measurement errors as an estimated parameter:
     ``corr_<first>_<second>``, the two in the order of ``varobs``."""
-    from .covariance import corr_pairs
+    from pymetrix.extension import corr_pairs
 
     unobserved = [v for v in (a, b) if v not in varobs]
     if unobserved:

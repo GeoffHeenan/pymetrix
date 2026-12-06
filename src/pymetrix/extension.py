@@ -1,4 +1,4 @@
-"""The extension API (1.15): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
+"""The extension API (1.16): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
 
 A plugin registers its calls, dialogs, results' views, help, report templates, example datasets, workspace, menu and
 panels through this module alone, so pymetrix can change its internals without breaking plugins:
@@ -122,6 +122,18 @@ string of dates, a pandas holiday calendar or a ``CustomBusinessDay`` as ISO dat
 
     closed = holiday_dates(USFederalHolidayCalendar(), "2024-01-01", "2024-12-31")
     rv = on_trading_calendar(rv, closed)   # a missing trading day is a gap; a listed holiday is not a day
+
+1.16 is what the ``pymetrix-macro`` plugin needs now that the DSGE layer (rational-expectations solution, OccBin,
+regimes, model estimation, DSGE-VAR, optimal policy, sweeps, Dynare and IRIS files) is a plugin of its own, built on
+the core's equation-system engine (docs/design/plugin-split.md, "`pymetrix-macro`: a staged plan", stage 2):
+three more stable modules, ``pymetrix.expr`` (the expression language: parse, differentiate, evaluate),
+``pymetrix.mcmc`` (the samplers' diagnostics) and ``pymetrix.nuts``; the engine's parts beyond the names ``pymetrix``
+exports (``Template``, ``SourceCheck``, ``Symbol``, the shock covariances, decompositions, plans, stochastic
+simulation and the compiled model functions); recording and provenance (``method_call``, ``Fields``,
+``fingerprint``, ``input_provenance``, ``derived_provenance``, ``model_record``...); the dialogs' text helpers
+(``dialog_values``, ``dialog_model_fields``, ``dialog_priors``, ``dialog_bounds``...); the real-time study's registry
+(``register_real_time``, ``RealTimeRun``); and the views, figures and samplers' parts it shares. ``check_eviews``
+checks EViews model text without the plugin (what ``ModelSource(text, "eviews").check()`` gives).
 """
 
 from __future__ import annotations
@@ -133,7 +145,8 @@ from typing import Any
 # the stable modules a plugin may import from, besides this one (their public names: none starting with "_")
 STABLE = ("pymetrix", "pymetrix.extension", "pymetrix.errors", "pymetrix.data", "pymetrix.output", "pymetrix.figures",
           "pymetrix.estimation", "pymetrix.statespace", "pymetrix.metadata", "pymetrix.commands",
-          "pymetrix.translation", "pymetrix.disclosure")  # pymetrix.translation: 1.11; pymetrix.disclosure: 1.13
+          "pymetrix.translation", "pymetrix.disclosure",  # pymetrix.translation: 1.11; pymetrix.disclosure: 1.13
+          "pymetrix.expr", "pymetrix.mcmc", "pymetrix.nuts")  # 1.16: the expression language, the samplers and NUTS
 
 # what plugins need from pymetrix's inside, under public names: name -> (module, attribute), loaded on first use
 _PUBLIC = {
@@ -227,6 +240,116 @@ _PUBLIC = {
     "next_trading_days": ("pymetrix._calendar", "next_trading_days"),  # (last, horizon, observed, holidays=()) -> the next trading days
     "holiday_dates": ("pymetrix._calendar", "holiday_dates"),  # (holidays, start=None, end=None) -> sorted ISO dates
     "weekdays_only": ("pymetrix._calendar", "weekdays_only"),  # daily data observed on weekdays only (a weekend is not a gap)
+    # 1.16: what the pymetrix-macro plugin (the DSGE layer, docs/design/plugin-split.md) takes from the core: the
+    # equation-system engine beyond the names pymetrix exports, recording and provenance, the dialogs' text helpers and
+    # the parts of the expression engine, samplers, views and figures it shares (pymetrix.expr, pymetrix.mcmc and
+    # pymetrix.nuts are stable modules from 1.16)
+    "method_call": ("pymetrix.calls", "method_call"),  # a dialog's call of a method on a workspace object
+    "Fields": ("pymetrix.codec", "Fields"),  # a settings object given by its fields, some of them Ref
+    "fingerprint": ("pymetrix._capture", "fingerprint"),  # the data and settings a result was made from, identified
+    "derived_provenance": ("pymetrix._capture", "derived_provenance"),  # a result's provenance from the result it was made from
+    "input_provenance": ("pymetrix._capture", "input_provenance"),  # a result's provenance from its inputs
+    "fit_provenance": ("pymetrix._capture", "fit_provenance"),  # a fitted result's provenance
+    "model_record": ("pymetrix._capture", "model_record"),  # a model as provenance records it
+    "names_in": ("pymetrix._capture", "names_in"),  # the names a provenance records
+    "records_forecast": ("pymetrix._lineage", "records_forecast"),  # a forecast's lineage recorded
+    "run_in_processes": ("pymetrix._processes", "run_in_processes"),  # jobs run in worker processes
+    "seed_sequence": ("pymetrix._random", "seed_sequence"),  # a numpy SeedSequence from a seed, as random_number_generator
+    "dialog_values": ("pymetrix.commands.builtin", "_calibration"),  # 'b=0.99, k=0.1' -> {'b': 0.99, 'k': 0.1}
+    "dialog_model_fields": ("pymetrix.commands.builtin", "_model_fields"),  # the Model a dialog names: Model([fc, fi], params=...)
+    "dialog_names": ("pymetrix.commands.builtin", "_names"),  # 'a, b' -> ['a', 'b']
+    "dialog_priors": ("pymetrix.commands.builtin", "_priors"),  # priors typed in a dialog, as prior objects
+    "dialog_bounds": ("pymetrix.commands.builtin", "_bounds"),  # 'kappa=(0.01, 5)' -> {'kappa': (0.01, 5.0)}
+    "dialog_prior_specs": ("pymetrix.commands.builtin", "_prior_specs"),  # priors typed in a dialog, as (kind, arguments)
+    "dialog_assignments": ("pymetrix.commands.builtin", "_assignments"),  # 'g = 400*dlog(gdp); ...' -> names and expressions
+    "dialog_regime_problems": ("pymetrix.commands.builtin", "_regime_problems"),  # what is wrong with regimes typed as text
+    "dialog_span": ("pymetrix.commands.builtin", "_span"),  # two period boxes as a span (an empty one: no limit)
+    "dialog_model": ("pymetrix.commands.model_tools", "_model"),  # the Model of named equations, with parameter values
+    "dialog_missing": ("pymetrix.commands.model_tools", "_missing"),  # 'no object named ...' for each name not in a session
+    "MODEL_PARTS": ("pymetrix.commands.model_tools", "MODEL_PARTS"),  # the kinds of object a model dialog takes as equations
+    "as_span": ("pymetrix.data.sample", "as_span"),  # a span as (first, last) periods
+    "numerical_jacobian": ("pymetrix.estimation.numdiff", "jacobian"),  # a function's Jacobian by finite differences
+    "compile_expressions": ("pymetrix.expr.compile", "compile_exprs"),  # expressions compiled to one function
+    "EXPRESSION_FUNCTIONS": ("pymetrix.expr.functions", "FUNCTIONS"),  # the functions expressions may call
+    "EXPRESSION_DISTRIBUTIONS": ("pymetrix.expr.functions", "DISTRIBUTIONS"),  # the distribution functions
+    "EXPRESSION_EXPANDING": ("pymetrix.expr.functions", "EXPANDING"),  # the expanding-window functions
+    "EXPRESSION_MOVING": ("pymetrix.expr.functions", "MOVING"),  # the moving-window functions
+    "expression_signature": ("pymetrix.expr.functions", "signature"),  # a function's signature, as help shows it
+    "notation_expression": ("pymetrix.notation", "expression"),  # an expression in algebraic notation
+    "notation_given": ("pymetrix.notation", "_given"),  # the notation's given names
+    "from_latex": ("pymetrix.notation", "from_latex"),  # LaTeX read as an expression
+    "safe_eval": ("pymetrix.models.safe_eval", "safe_eval"),  # a model file's arithmetic, evaluated without Python's eval
+    "described_name": ("pymetrix.figures", "_described_name"),  # a series' name with its description
+    "fitted_title": ("pymetrix.figures", "_fitted_title"),  # a panel's title, fitted to its width
+    "in_full": ("pymetrix.figures", "_in_full"),  # a name written out in full
+    "figure_notes": ("pymetrix.figures", "_notes"),  # a figure's notes
+    "title_chars": ("pymetrix.figures", "_title_chars"),  # how many characters a panel's title line holds
+    "table_rows": ("pymetrix.forms", "table_rows"),  # a table typed in a dialog, as rows
+    "ViewSection": ("pymetrix.views", "Section"),  # a view: (title, Table or Figure)
+    "provenance_view": ("pymetrix.views", "_provenance"),  # a result's Provenance view
+    "DYNARE_COMMANDS_TITLE": ("pymetrix.views", "DYNARE_COMMANDS_TITLE"),  # the Dynare commands view's title
+    "DYNARE_COMMANDS_NOTE": ("pymetrix.views", "DYNARE_COMMANDS_NOTE"),  # its note
+    "DYNARE_SCHEDULE_NOTE": ("pymetrix.views", "DYNARE_SCHEDULE_NOTE"),  # the schedule's note
+    "mcmc_chain": ("pymetrix.mcmc", "_chain"),  # the adaptive random-walk Metropolis-Hastings chain
+    "mcmc_adapted": ("pymetrix.mcmc", "_adapted"),  # its proposal adapted
+    "mcmc_proposal_factor": ("pymetrix.mcmc", "_proposal_factor"),  # its proposal's scale
+    "mcmc_autocovariance": ("pymetrix.mcmc", "_autocovariance"),  # a chain's autocovariances
+    "mcmc_sparsity": ("pymetrix.mcmc", "_sparsity"),  # a chain's thinning
+    "MCMC_TARGET": ("pymetrix.mcmc", "_TARGET"),  # the acceptance rate the chain adapts to
+    "RICCATI_TOL": ("pymetrix.statespace", "_RICCATI_TOL"),  # when the Kalman filter's Riccati recursion has converged
+    "at_optimum": ("pymetrix.statespace", "_at_optimum"),  # a fit's standard errors at its optimum
+    "compiled_kalman_available": ("pymetrix.models._kalman_compiled", "available"),  # the compiled Kalman loops can run (numba)
+    "compiled_kalman_kernels": ("pymetrix.models._kalman_compiled", "kernels"),  # the compiled Kalman loops
+    "VARArrays": ("pymetrix.var", "_Arrays"),  # a VAR's data as arrays
+    "VAREstimate": ("pymetrix.var", "_Estimate"),  # a VAR's estimates
+    "var_lag_matrices": ("pymetrix.var", "_lag_matrices"),  # a VAR's lag matrices
+    "var_ma": ("pymetrix.var", "_ma"),  # a VAR's moving-average coefficients
+    "model_path": ("pymetrix.models.model", "_path"),  # a model's path over a span
+    "prepare_model": ("pymetrix.models.model", "_prepare"),  # a model's compiled form
+    "with_simulation": ("pymetrix.models.model", "with_simulation"),  # a solution with its stochastic simulation
+    "plan_path": ("pymetrix.models.plans", "_path"),  # a conditional plan's path
+    "plan_periods": ("pymetrix.models.plans", "_periods"),  # a plan's periods
+    "solve_plan": ("pymetrix.models.plans", "_solve_plan"),  # a conditional plan solved
+    "plan_state_of": ("pymetrix.models.plans", "_state_of"),  # a plan's state
+    "corr_pairs": ("pymetrix.models.covariance", "corr_pairs"),  # shock correlations as pairs
+    "correlation_matrix": ("pymetrix.models.covariance", "correlation_matrix"),  # shock correlations as a matrix
+    "normalise_correlations": ("pymetrix.models.covariance", "normalise"),  # shock correlations as {(a, b): r}, checked
+    "shock_covariance": ("pymetrix.models.covariance", "shock_covariance"),  # the shocks' covariance matrix
+    "shock_factor": ("pymetrix.models.covariance", "shock_factor"),  # its Cholesky factor
+    "decompose_solution": ("pymetrix.models.decompose", "decompose"),  # a solution's shock decomposition
+    "path_decomposition": ("pymetrix.models.decompose", "path_decomposition"),  # a path's decomposition
+    "decomposition_provenance": ("pymetrix.models.decompose", "with_provenance"),  # a decomposition with its provenance
+    "check_eviews": ("pymetrix.models.eviews", "check_eviews"),  # EViews model text or a program, checked (a SourceCheck)
+    "eviews_data_functions": ("pymetrix.models.eviews", "DATA_FUNCTIONS"),  # the EViews functions of data
+    "eviews_expression": ("pymetrix.models.eviews", "eviews_expression"),  # an expression in EViews's syntax
+    "eviews_names": ("pymetrix.models.eviews", "eviews_names"),  # names as EViews writes them
+    "fast_enabled": ("pymetrix.models.fast", "enabled"),  # the compiled model functions are on
+    "fast_derivatives": ("pymetrix.models.fast", "_derivatives"),  # a model's compiled derivatives
+    "fast_static": ("pymetrix.models.fast", "_static"),  # a model's compiled static form
+    "fast_functions": ("pymetrix.models.fast", "functions"),  # a model's compiled residual functions
+    "fast_parameter_values": ("pymetrix.models.fast", "parameter_values"),  # a model's parameter values for them
+    "SourceCheck": ("pymetrix.models.source_check", "SourceCheck"),  # a model text's diagnostics and symbols
+    "Symbol": ("pymetrix.models.source_check", "Symbol"),  # a name in a model's text, with its role
+    "model_file_exists": ("pymetrix.models.source_files", "model_file_exists"),  # a model file (or one the project keeps) exists
+    "read_model_file": ("pymetrix.models.source_files", "read_model_file"),  # a model file's text, or the project's copy
+    "refuse_outside_read": ("pymetrix.models.source_files", "refuse_outside_read"),  # reading outside the project refused, where set
+    "Simulations": ("pymetrix.models.stochastic", "Simulations"),  # a stochastic simulation's paths
+    "stochastic_rng": ("pymetrix.models.stochastic", "_rng"),  # the random generator a stochastic simulation uses
+    "stochastic_first_order": ("pymetrix.models.stochastic", "first_order"),  # a first-order solution simulated
+    "stochastic_observables": ("pymetrix.models.stochastic", "observables"),  # the observed series of a simulation
+    "stochastic_posterior": ("pymetrix.models.stochastic", "posterior"),  # a simulation over posterior draws
+    "stochastic_fitted": ("pymetrix.models.stochastic", "_fitted"),  # the fitted equations of a model
+    "stochastic_garch": ("pymetrix.models.stochastic", "_garch"),  # an equation with GARCH errors
+    "stochastic_errors": ("pymetrix.models.stochastic", "_errors"),  # the errors a simulation draws
+    "prior_text": ("pymetrix.models.system", "prior_text"),  # a prior as text
+    "ModelLayer": ("pymetrix.models._layer", "ModelLayer"),  # register("model_layer", ModelLayer(package)): where the engine finds the DSGE layer
+    "Template": ("pymetrix.models.template_base", "Template"),  # a model with its shocks, measurement and guess
+    "regimes_within": ("pymetrix.models.template_base", "_within"),  # the regimes inside a sample, and after it
+    "POLICY_RULES": ("pymetrix.policy_rules", "RULES"),  # the policy rules a benchmark compares
+    "RealTimeRun": ("pymetrix.real_time_study", "RealTimeRun"),  # how real_time runs a kind of method
+    "register_real_time": ("pymetrix.real_time_study", "register_real_time"),  # a kind of method registered for real_time
+    "scenario_guarded": ("pymetrix.scenario_sets", "_guarded"),  # a scenario's run, its error kept
+    "run_scenarios": ("pymetrix.scenario_sets", "_run_all"),  # jobs run in turn or in processes, as scenarios does
 }
 
 __all__ = ["STABLE", "AppInterface", "AppPanel", "ExampleDataset", "MenuLayout", "ReportNote", "Workspace", *_PUBLIC]

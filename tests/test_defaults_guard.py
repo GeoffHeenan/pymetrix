@@ -28,19 +28,25 @@ def _default(f: dataclasses.Field) -> object:
     return value if isinstance(value, (str, int, float, bool, type(None))) else repr(value)
 
 
-def current() -> dict[str, dict[str, object]]:
-    """{class: {field: default}} for the built-in commands and the core plugin's registered classes."""
-    from pymetrix.commands.registry import COMMAND_IDS
-    from pymetrix.plugins import registry
+# pymetrix's own, and the DSGE layer's, in the core until 0.1.0a25 (pymetrix-macro): their projects' steps keep their defaults
+CORE = ("pymetrix", "pymetrix-macro")
 
+
+def current() -> dict[str, dict[str, object]]:
+    """{class: {field: default}} for the built-in commands and the core plugin's registered classes (and pymetrix-macro's,
+    where it is installed)."""
+    from pymetrix.commands.registry import COMMAND_IDS
+    from pymetrix.plugins import load, registry
+
+    load("commands")  # pymetrix-macro's dialogs, where it is installed
     out: dict[str, dict[str, object]] = {}
     for cid, info in sorted(COMMAND_IDS.items()):
-        if info.plugin == "pymetrix":
+        if info.plugin in CORE:
             out[f"command {cid} (schema {info.cls.schema_version})"] = {f.name: _default(f) for f in dataclasses.fields(info.cls)}
     for group in GROUPS:
         for entry in registry(group).entries():
             cls = entry.obj if isinstance(entry.obj, type) else type(entry.obj)
-            if entry.plugin.name == "pymetrix" and dataclasses.is_dataclass(cls):
+            if entry.plugin.name in CORE and dataclasses.is_dataclass(cls):
                 out[f"{group} {entry.name}"] = {f.name: _default(f) for f in dataclasses.fields(cls)}
     return out
 

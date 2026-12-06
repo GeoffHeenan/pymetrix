@@ -21,10 +21,11 @@ from pymetrix import Dataset, Equation, Model, ModelSource, read_mod, templates
 from pymetrix.estimation.priors import Normal
 from pymetrix.metadata import Param, Role
 from pymetrix.models import ModelError
-from pymetrix.models.writers import export_model
+from pymetrix_macro.writers import export_model
 
-sys.path.insert(0, str(Path(__file__).parent))
 from test_dynare import NK  # noqa: E402
+
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
 
 NK_CORR = NK.replace("var ei; stderr 0.2; end;", "var ei; stderr 0.2; corr ey, ei = 0.4; end;")
 
@@ -180,7 +181,7 @@ def test_correlations_kept_positive_definite():
     bad = {("e1", "e2"): 0.9, ("e2", "e3"): 0.9, ("e1", "e3"): -0.9}
     with pytest.raises(ModelError, match="not positive definite"):
         sol.system(["a", "b", "c"], shock_corr=bad)
-    from pymetrix.models.estimation import _PENALTY
+    from pymetrix_macro.estimation import _PENALTY
 
     ar = Model([Equation("a ~ r*a[-1] + e1", params=["r"]), Equation("b = e2"), Equation("c = e3")], params={"r": 0.5})
     shocks = ["e1", "e2", "e3"]

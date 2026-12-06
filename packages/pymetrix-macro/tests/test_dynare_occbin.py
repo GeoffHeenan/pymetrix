@@ -13,7 +13,9 @@ import pytest
 
 from pymetrix import occbin, templates
 
-REFERENCE = json.loads((Path(__file__).parent / "fixtures" / "dynare-occbin-zlb.json").read_text(encoding="utf-8"))
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+REFERENCE = json.loads((CORE_TESTS / "fixtures" / "dynare-occbin-zlb.json").read_text(encoding="utf-8"))
 SHOCKS = {"ey": {1: -2.5, 2: -2.5, 3: -2.5, 4: -2.5}}
 
 

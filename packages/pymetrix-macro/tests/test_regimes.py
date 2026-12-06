@@ -1,4 +1,4 @@
-"""Known-date regimes: parameters and equations that change at given periods (pymetrix.models.regimes).
+"""Known-date regimes: parameters and equations that change at given periods (pymetrix_macro.regimes).
 
 Checked independently:
 - regimes equal to the base model, or one regime in force throughout, give exactly the results without regimes: the
@@ -23,8 +23,8 @@ from pymetrix import Dataset, Equation, Regime, parse_regimes, regime_filter, te
 from pymetrix.errors import SpecificationError
 from pymetrix.metadata import Role
 from pymetrix.models import MeasurementMap, Model, ModelError, PerfectForesight, Scenario
-from pymetrix.models.linear import linearize
-from pymetrix.models.regimes import regime_loglike, regime_model
+from pymetrix_macro.linear import linearize
+from pymetrix_macro.regimes import regime_loglike, regime_model
 
 COLS = ["y", "pi", "i"]
 CAL = dict(sigma=1.0, beta=0.99, kappa=0.1, rho=0.8, phi_pi=1.5, phi_y=0.5, pistar=0.0)

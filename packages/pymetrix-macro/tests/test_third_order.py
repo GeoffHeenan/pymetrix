@@ -18,9 +18,11 @@ import pytest
 
 from pymetrix import Equation, Model, read_mod, second_order, templates, third_order
 from pymetrix.metadata import Role
-from pymetrix.models.third_order import _kron_sylvester
+from pymetrix_macro.third_order import _kron_sylvester
 
-FIXTURES = Path(__file__).parent / "fixtures"
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+FIXTURES = CORE_TESTS / "fixtures"
 ALPHA, BETA = 0.33, 0.96
 TERMS = [("ghx", "x"), ("ghu", "u"), ("ghxx", "xx"), ("ghxu", "xu"), ("ghuu", "uu"), ("ghs2", ""), ("ghxxx", "xxx"),
          ("ghxxu", "xxu"), ("ghxuu", "xuu"), ("ghuuu", "uuu"), ("ghxss", "x"), ("ghuss", "u")]

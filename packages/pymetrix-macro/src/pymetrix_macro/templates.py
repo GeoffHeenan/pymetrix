@@ -88,13 +88,13 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .._api import api
-from ..errors import SpecificationError
-from ..estimation import Equation
-from ..metadata import Param, Role
+from pymetrix.extension import api
+from pymetrix.errors import SpecificationError
+from pymetrix.estimation import Equation
+from pymetrix.metadata import Param, Role
 from .measurement import MeasurementMap
-from .model import Model
-from .template_base import Template, _within  # noqa: F401 - the class is the core's (pymetrix.models.template_base)
+from pymetrix import Model
+from pymetrix.extension import (Template, regimes_within as _within)  # noqa: F401 - the class is the core's (pymetrix.models.template_base)
 
 __all__ = ["Template", "gap_model", "model_file", "mvf", "new_keynesian", "qpm", "rbc"]
 
@@ -345,7 +345,7 @@ def model_file(name: str) -> Path:
     """The path of a model file that ships with pymetrix, in IRIS's syntax (``read_iris(model_file("mvf_annual"),
     growth=True)``): ``mvf_annual``, Blagrave et al.'s annual multivariate filter, the model ``mvf()`` builds."""
     if name not in _MODEL_FILES:
-        from ..errors import NotFoundError
+        from pymetrix.errors import NotFoundError
 
         raise NotFoundError(f"no model file {name!r}; there are {', '.join(sorted(_MODEL_FILES))}")
     return Path(__file__).parent / "data" / _MODEL_FILES[name]
@@ -371,7 +371,9 @@ def mvf(variant: str = "annual", inflation: bool = True, unemployment: bool = Tr
     if variant != "annual":
         raise SpecificationError(f"variant={variant!r}: the multivariate filter has variant='annual' (Blagrave et al. 2015); "
                                  "the quarterly model of Benes et al. (2010) is not available yet")
-    from ..estimation.priors import InvGamma1, Normal
+    from pymetrix.estimation import priors as _priors_module
+    InvGamma1 = _priors_module.InvGamma1
+    Normal = _priors_module.Normal
 
     values = {k: v for k, v in locals().items() if k in _MVF_PARAMS}
     if not inflation:

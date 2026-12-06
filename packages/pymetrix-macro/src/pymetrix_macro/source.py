@@ -77,20 +77,20 @@ from typing import Any, Literal
 
 import numpy as np
 
-from .._api import api
-from ..errors import SpecificationError
-from ..output import Table
-from ..expr.functions import EXPANDING as _EXPANDING
-from ..expr.functions import FUNCTIONS as _EXPRESSION_FUNCTIONS
+from pymetrix.extension import api
+from pymetrix.errors import SpecificationError
+from pymetrix.output import Table
+from pymetrix.extension import EXPRESSION_EXPANDING as _EXPANDING
+from pymetrix.extension import EXPRESSION_FUNCTIONS as _EXPRESSION_FUNCTIONS
 from .iris import _EQUATION_NAME as _IRIS_EQUATION_NAME
 from .iris import _KNOWN as _IRIS_SECTIONS
 from .iris import _declared_at as _iris_declared_at
 from .iris import _sections as _iris_sections
 from .iris import _strip_comments as _iris_strip_comments
-from .safe_eval import safe_eval
-from .solvers import ModelError
+from pymetrix.extension import safe_eval
+from pymetrix import ModelError
 # the check's results are the core's (pymetrix.models.source_check), shared with the EViews reader and the extension
-from .source_check import Diagnostic, SourceCheck, Symbol, _place
+from pymetrix.extension import Diagnostic, SourceCheck, Symbol, line_and_column as _place
 
 __all__ = ["Diagnostic", "ModelSource", "SolutionCheck", "SourceCheck", "Symbol", "check_solution"]
 
@@ -195,7 +195,7 @@ class ModelSource:
 
             return read_iris(self.text, name=self.name)
         if self.syntax == "eviews":
-            from .eviews import read_eviews
+            from pymetrix import read_eviews
 
             return read_eviews(self.text, name=self.name)
         return _build_pymetrix(_understand(self.text), self.name)
@@ -379,8 +379,8 @@ def _nearest(name: str, known: list[str]) -> str:
 
 def _parse(text: str, line: int, column: int, diagnostics: list[Diagnostic]) -> Any:
     """An expression, or None with a diagnostic at the parser's position."""
-    from ..expr.nodes import ExpressionError
-    from ..expr.parser import parse_expression
+    from pymetrix.expr import ExpressionError
+    from pymetrix.expr import parse_expression
 
     try:
         return parse_expression(text)
@@ -393,13 +393,13 @@ def _parse(text: str, line: int, column: int, diagnostics: list[Diagnostic]) -> 
 
 
 def _names(expr: Any) -> list[Any]:
-    from ..expr.nodes import Name
+    from pymetrix.expr import Name
 
     return [n for n in expr.walk() if isinstance(n, Name)]
 
 
 def _calls(expr: Any) -> set[str]:
-    from ..expr.nodes import Call
+    from pymetrix.expr import Call
 
     return {n.fn for n in expr.walk() if isinstance(n, Call)}
 
@@ -434,7 +434,7 @@ class _Parsed:
 
 
 def _understand(text: str) -> _Parsed:
-    from ..expr.evaluate import evaluate
+    from pymetrix.expr import evaluate
 
     read = _read_pymetrix(text)
     p = _Parsed(diagnostics=list(read.diagnostics))
@@ -538,7 +538,7 @@ def _understand(text: str) -> _Parsed:
                 for m2 in re.finditer(r"[A-Za-z_]\w*", body):
                     p.used.setdefault(m2.group(0), set()).add(e.line)
                 continue
-            from ..expr.nodes import Name
+            from pymetrix.expr import Name
 
             if isinstance(lhs_expr, Name) and not lhs_expr.lag:
                 dependent = lhs_expr.id
@@ -639,7 +639,7 @@ def _understand(text: str) -> _Parsed:
 def _correlation(e: _Entry, p: _Parsed, settings: Any, value_of: Any) -> None:
     """``corr a, b = r [settings]`` in ``shocks``: checked (two different shocks, each pair once, -1 < r < 1) into
     ``p.corr``; whether all of them make a valid correlation matrix is checked after (``_correlations_valid``)."""
-    from .covariance import corr_pairs
+    from pymetrix.extension import corr_pairs
 
     m = re.match(r"^corr\s+(\S+?)\s*,\s*(\S+?)\s*=\s*(.*)$", e.text)
     if not m:
@@ -686,7 +686,7 @@ def _correlation(e: _Entry, p: _Parsed, settings: Any, value_of: Any) -> None:
 def _correlations_valid(p: _Parsed) -> None:
     """All the correlations together a valid correlation matrix (positive definite): if not, the problem at the first
     line from which those so far are not."""
-    from .covariance import correlation_matrix
+    from pymetrix.extension import correlation_matrix
 
     try:
         correlation_matrix(list(p.shocks), p.corr)
@@ -734,7 +734,7 @@ def _period_problem(text: str) -> str:
 
 def _regime(e: _Entry, p: _Parsed, value_of: Any) -> None:
     """A line of ``regimes``, checked against the model; a ``Regime`` into ``p.regimes`` when it reads."""
-    from ..expr.nodes import Name
+    from pymetrix.expr import Name
     from .regimes import Regime
 
     head = _REGIME_HEAD.match(e.text)
@@ -894,7 +894,7 @@ _PRIOR_SHAPES = {"normal": "Normal", "beta": "Beta", "gamma": "Gamma", "invgamma
 def _options(text: str, line: int, column: int, diagnostics: list[Diagnostic]) -> dict[str, Any] | None:
     """``bounds 0 1  prior beta(0.7, 0.1)  start 0.8  fixed  symbol ρ`` as ``Param`` fields; None, with a problem placed
     where it is, when they do not read."""
-    from ..estimation import priors as P
+    from pymetrix.estimation import priors as P
 
     out: dict[str, Any] = {}
     pattern = re.compile(r"\s*(?:(bounds)\s+(\S+)\s+(\S+)|(prior)\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)|(start)\s+(\S+)|(fixed)\b|(symbol)\s+(\S+))")
@@ -936,7 +936,7 @@ def _options(text: str, line: int, column: int, diagnostics: list[Diagnostic]) -
 
 
 def _estimation_text(given: Mapping[str, Any]) -> str:
-    from .system import prior_text
+    from pymetrix.extension import prior_text
 
     parts = []
     if "prior" in given:
@@ -1005,10 +1005,10 @@ def _regime_models(template: Any, p: _Parsed) -> list[Diagnostic]:
 
 
 def _build_pymetrix(p: Any, name: str) -> Any:
-    from ..estimation import Equation
-    from ..metadata import Param, Role
+    from pymetrix.estimation import Equation
+    from pymetrix.metadata import Param, Role
     from .measurement import MeasurementMap
-    from .model import Model
+    from pymetrix import Model
     from .templates import Template
 
     eqs = []
@@ -1102,8 +1102,8 @@ def _check_dynare(text: str) -> SourceCheck:
 
 
 def _check_dynare_text(text: str) -> SourceCheck:
-    from ..expr.nodes import ExpressionError
-    from ..expr.parser import parse_equation
+    from pymetrix.expr import ExpressionError
+    from pymetrix.expr import parse_equation
     from .dynare import _convert
 
     clean = _blank_comments(text)
@@ -1364,7 +1364,7 @@ def _check_iris(text: str) -> SourceCheck:
 
 def _check_eviews(text: str) -> SourceCheck:
     """EViews's text checked (``pymetrix.models.eviews``): model text or a program."""
-    from .eviews import check_eviews
+    from pymetrix.extension import check_eviews
 
     return check_eviews(text)
 
@@ -1480,7 +1480,8 @@ _MOVING_WORDS.update(_STANDING_WORDS)
 
 def function_help(name: str) -> str:
     """A function's signature and what it does, in a line (empty for a name that is not a function)."""
-    from ..expr.functions import DISTRIBUTIONS, EXPANDING, MOVING, signature
+    from pymetrix.extension import (EXPRESSION_DISTRIBUTIONS as DISTRIBUTIONS, EXPRESSION_EXPANDING as EXPANDING,
+                                    EXPRESSION_MOVING as MOVING, expression_signature as signature)
 
     if name in _BASIC_FUNCTIONS:
         sig, what = _BASIC_FUNCTIONS[name]
@@ -1504,8 +1505,8 @@ def function_help(name: str) -> str:
 
 def _functions(syntax: str) -> list[str]:
     if syntax == "eviews":
-        from .eviews import DATA_FUNCTIONS
-        from .eviews import FUNCTIONS as EVIEWS_FUNCTIONS
+        from pymetrix.extension import eviews_data_functions as DATA_FUNCTIONS
+        from pymetrix.extension import eviews_functions as EVIEWS_FUNCTIONS
 
         return sorted(set(EVIEWS_FUNCTIONS) - DATA_FUNCTIONS, key=lambda f: f.lstrip("@"))  # the data's rows: data only
     names = (_IRIS_FUNCTIONS if syntax == "iris" else _FUNCTIONS) - set(_EXPANDING)  # expanding windows: data only
@@ -1557,7 +1558,7 @@ def _hover_text(word: str, call: bool, syntax: str, found: SourceCheck) -> str:
             lines.append("; ".join(where))
         return "\n".join(lines)
     if syntax == "eviews":
-        from .eviews import FUNCTIONS as EVIEWS_FUNCTIONS
+        from pymetrix.extension import eviews_functions as EVIEWS_FUNCTIONS
 
         if word.lower() in EVIEWS_FUNCTIONS:
             sig, what = EVIEWS_FUNCTIONS[word.lower()]

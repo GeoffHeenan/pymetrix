@@ -14,7 +14,7 @@ from pymetrix import Dataset, Equation, Model, templates
 from pymetrix.estimation.priors import Gamma, Normal
 from pymetrix.metadata import Role
 from pymetrix.models import ModelError, Posterior
-from pymetrix.models.bayes import ess, hpd, rhat
+from pymetrix_macro.bayes import ess, hpd, rhat
 
 
 def _quarters(n: int) -> pd.PeriodIndex:
@@ -155,7 +155,7 @@ def test_the_dialogs():
 
 
 def test_the_proposal_takes_the_shape_of_the_burn_in_draws():
-    from pymetrix.models.bayes import _adapted
+    from pymetrix_macro.bayes import _adapted
 
     rng = np.random.default_rng(0)
     ridge = rng.multivariate_normal([0, 0], [[1.0, 0.95], [0.95, 1.0]], size=2000)  # a long narrow ridge

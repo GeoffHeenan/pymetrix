@@ -24,17 +24,17 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from scipy import linalg, optimize
 
-from .solvers import ModelError
+from pymetrix import ModelError
 
 if TYPE_CHECKING:
     from .linear import SteadyState
-    from .model import Model
+    from pymetrix import Model
 
 
 def steady_state_with_growth(model: Model, exogenous: Mapping[str, float] | None = None, guess: Mapping[str, float] | None = None,
                              fix: Mapping[str, float] | None = None) -> SteadyState:
-    from ..expr import evaluate
-    from .fast import functions, parameter_values
+    from pymetrix.expr import evaluate
+    from pymetrix.extension import fast_functions as functions, fast_parameter_values as parameter_values
     from .linear import SteadyState
 
     exogenous = {v: float((exogenous or {}).get(v, 0.0)) for v in model.exogenous}

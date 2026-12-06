@@ -7,7 +7,7 @@ import pytest
 from pymetrix import Equation, Model, templates
 from pymetrix.metadata import Role
 from pymetrix.models import ModelError
-from pymetrix.models.linear import SteadyState
+from pymetrix_macro.linear import SteadyState
 
 
 def test_new_keynesian():

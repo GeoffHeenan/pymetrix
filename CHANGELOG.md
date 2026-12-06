@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Changed
+
+- **DSGE models are now the pymetrix-macro plugin: `pip install "pymetrix[macro]"`.** Rational-expectations solution
+  (first, second and third order), OccBin and its filter, known-date regimes, model estimation (Kalman filter,
+  particle filter, Metropolis-Hastings, sequential Monte Carlo, NUTS), DSGE-VAR, identification, calibration,
+  optimal policy and control, stability mapping, parameter sweeps, Dynare and IRIS model files, pymetrix's model text
+  (`ModelSource`) and the templates (`new_keynesian`, `rbc`, `gap_model`, `qpm`, `mvf`) moved out of the core into
+  `packages/pymetrix-macro` (import `pymetrix_macro`), with their dialogs in the Model menu and their tests. Users of
+  DSGE models, Dynare or IRIS files, or model estimation now need the plugin; until it is on PyPI, `pip install -e
+  packages/pymetrix-macro` from a clone, and `[all]` does not include it. The core keeps the equation-system engine:
+  `Model`, its solvers, Model → Solve model…, scenarios, stochastic simulation, plans and decompositions, and the
+  EViews and FRB/US readers, so single-equation forecasts, systems and semi-structural models need nothing more.
+  - **Old code works unchanged with the plugin installed:** `from pymetrix import read_mod, templates, sweep`,
+    `from pymetrix.models import LinearSolution`, `from pymetrix.commands import LoadTemplate` and the old module
+    paths (`from pymetrix.models.dynare import read_mod`, which forward to `pymetrix_macro.dynare`; to be removed in a
+    later release) find the plugin's names; without it each says `pip install "pymetrix[macro]"`.
+  - **Old projects open:** recorded calls and dialogs keep their `pymetrix:` IDs, and saved settings their type
+    names (`pymetrix:Regime`; the others through `codec.TYPE_ALIASES`), so a project saved by 0.1.0a25 that solves,
+    estimates and sweeps a model gives the same results with the plugin (tests/test_macro_old_project.py). Without
+    the plugin it opens with those steps kept, not run, naming pymetrix-macro, and saving it keeps them.
+  - **For plugin authors:** extension API 1.16 adds what the plugin takes from the core (the engine's parts,
+    recording and provenance helpers, the dialogs' text helpers, `register_real_time`, `ModelLayer`, `check_eviews`),
+    and makes `pymetrix.expr`, `pymetrix.mcmc` and `pymetrix.nuts` stable modules. pymetrix-eviews checks EViews model
+    text with `check_eviews`, so it does not need pymetrix-macro.
+
 ### Changed results
 
 - **A round comparison names a changed forecast input.** A forecast's record fingerprinted only the target's data up

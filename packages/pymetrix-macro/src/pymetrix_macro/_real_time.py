@@ -20,9 +20,8 @@ from typing import Any
 
 import pandas as pd
 
-from ..errors import NotFoundError, SpecificationError
-from ..plugins import CORE
-from ..real_time_study import RealTimeRun, register_real_time
+from pymetrix.errors import NotFoundError, SpecificationError
+from pymetrix.extension import RealTimeRun, register_real_time
 
 __all__: list[str] = []
 
@@ -51,7 +50,7 @@ def _from(data: Any, start: Any) -> Any:
     if start is None:
         return data
     keep = pd.PeriodIndex(data.frame.index) >= pd.Period(str(start), freq=pd.PeriodIndex(data.frame.index).freqstr)
-    from ..data import Dataset
+    from pymetrix.data import Dataset
 
     return Dataset(data.frame[keep], data.axes, data.variables, data.flags[keep] if data.flags is not None else None, data.meta)
 
@@ -95,16 +94,16 @@ def _describe_system(system: Any) -> str:
 
 
 def _register() -> None:
-    from ..statespace import StateSpaceSystem
+    from pymetrix.statespace import StateSpaceSystem
     from .estimation import FittedModel
     from .templates import Template
 
     register_real_time(Template, _template_refilter, _template_hold, describe=_describe_template,
-                       held="held at the template's own values", plugin=CORE)
+                       held="held at the template's own values")
     register_real_time(FittedModel, _fitted_refilter, describe=_describe_fitted, held="held at the fit's estimates",
-                       reestimates=False, plugin=CORE)
+                       reestimates=False)
     register_real_time(StateSpaceSystem, _system_refilter, describe=_describe_system, held="held as in the system",
-                       reestimates=False, plugin=CORE)
+                       reestimates=False)
 
 
 _register()

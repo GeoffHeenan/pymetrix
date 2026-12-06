@@ -61,9 +61,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .._api import api
-from .safe_eval import safe_eval
-from .solvers import ModelError
+from pymetrix.extension import api
+from pymetrix.extension import safe_eval
+from pymetrix import ModelError
 
 __all__ = ["read_iris"]
 
@@ -289,14 +289,14 @@ def read_iris(source: str | Path, params: Mapping[str, float] | None = None, gue
               name: str | None = None, trend_base: str | None = None, growth: bool = False) -> Any:
     """Read an IRIS model file (a path, or the file's text) into a ``Template``: see the module docstring. ``growth=True``
     for a model whose levels trend (a QPM's 100*log GDP and CPI): its steady state is then a balanced growth path."""
-    from ..estimation import Equation
+    from pymetrix.estimation import Equation
     from .dynare import _evaluate, _match, _single_current
-    from ..metadata import Param
+    from pymetrix.metadata import Param
     from .measurement import MeasurementMap
-    from .model import Model
+    from pymetrix import Model
     from .templates import Template
 
-    from .source_files import read_model_file
+    from pymetrix.extension import read_model_file
 
     path = Path(source) if not isinstance(source, str) or ("\n" not in source and "!" not in source) else None
     text = read_model_file(path) if path is not None else str(source)  # a project's copy, when one is being opened
@@ -515,7 +515,7 @@ def _correlations(param_names: list[str], shocks: list[str], errors: list[str], 
     """IRIS's correlation parameters, ``corr_<a>__<b>`` for two transition shocks: ``{name: ((a, b), r)}``, the pair in
     the shocks' order (0 when not given a value); checked: -1 < r < 1 and a valid correlation matrix together.
     Correlations of measurement shocks are refused (not read)."""
-    from .covariance import correlation_matrix
+    from pymetrix.extension import correlation_matrix
 
     out: dict[str, tuple[tuple[str, str], float]] = {}
     for n in param_names:

@@ -24,7 +24,7 @@ from pymetrix import Dataset, Equation, ModelSource, Regime, read_iris, read_mod
 from pymetrix.estimation.priors import Uniform
 from pymetrix.metadata import Param, Role
 from pymetrix.models import MeasurementMap, Model, Scenario
-from pymetrix.models.regimes import regime_loglike
+from pymetrix_macro.regimes import regime_loglike
 
 TEXT = '''parameters
     sigma = 1

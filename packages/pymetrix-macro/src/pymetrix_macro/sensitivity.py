@@ -38,9 +38,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .._api import api
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.extension import api
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 __all__ = ["OUTCOMES", "StabilityMapping", "classify", "stability_mapping"]
 
@@ -52,7 +52,7 @@ def _source(source: Any) -> tuple[Any, tuple[str, ...], dict[str, float], dict[s
     """The model, its shocks, the steady-state guess and the priors on its parameters, from a DynareModel, a Template, a
     FittedModel or a Model."""
     from .dynare import DynareModel
-    from .model import Model
+    from pymetrix import Model
     from .templates import Template
 
     if isinstance(source, DynareModel):
@@ -177,7 +177,7 @@ class StabilityMapping:
 
     def plot(self, columns: int = 3) -> Any:
         """Each parameter's cumulative distribution in the determinate draws and in the others, one panel each."""
-        from ..figures import PALETTE, Ecdf, Figure, Panel
+        from pymetrix.figures import PALETTE, Ecdf, Figure, Panel
 
         good = self.outcome == "determinate"
         panels = []
@@ -207,7 +207,7 @@ def stability_mapping(source: Any, draws: int = 2000, seed: int | None = 0, prio
     each classified as determinate, indeterminate, explosive, without a steady state or without a solution; and the
     Smirnov test of each parameter, determinate draws against the others. ``params``: the parameters to draw (default:
     every model parameter with a prior)."""
-    from .._random import generator
+    from pymetrix.extension import random_number_generator as generator
 
     if int(draws) < 2:
         raise ModelError("draws: at least 2")
@@ -236,7 +236,7 @@ def stability_mapping(source: Any, draws: int = 2000, seed: int | None = 0, prio
     outcomes = [classify(model, dict(zip(names, row)), shocks, guess) for row in values]
     frame = pd.DataFrame(values, columns=names)
     frame["outcome"] = outcomes
-    from .._capture import input_provenance, model_record
+    from pymetrix.extension import input_provenance, model_record
 
     prov = input_provenance({"model": model_record(model), "params": list(names), "priors": {n: repr(chosen[n]) for n in names},
                              "draws": int(draws)},

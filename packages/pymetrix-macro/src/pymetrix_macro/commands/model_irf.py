@@ -6,11 +6,11 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
-from ..errors import SpecificationError
-from .registry import Command, Widget, command
+from pymetrix.errors import SpecificationError
+from pymetrix.extension import Command, Widget, command
 
 if TYPE_CHECKING:
-    from .session import Session
+    from pymetrix.commands import Session
 
 
 @command(menu="Model/Impulse responses of a solved model...", id="pymetrix:model_impulse_responses")  # in the menu:
@@ -106,7 +106,7 @@ class ModelImpulseResponses(Command):
         """(shock_sd, shock_corr) for the call: the estimated model's, or the size, Other shocks' standard deviations
         and Shock correlations ({(shock, shock): r}, as typed). Checked against the solution's shocks when the session
         has it (the API orthogonalises in the model's order, whatever the order of a pair)."""
-        from ..models.covariance import normalise
+        from pymetrix.extension import normalise_correlations as normalise
 
         if self.estimates:
             if session is None:
@@ -158,8 +158,8 @@ class ModelImpulseResponses(Command):
         return []
 
     def to_call(self, session: Session | None = None) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         sd, corr = self._covariance(session)
         options: dict[str, Any] = {"shock_sd": sd} | ({"shock_corr": corr} if corr else {})

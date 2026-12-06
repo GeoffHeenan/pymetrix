@@ -1,4 +1,4 @@
-"""The particle filter (pymetrix.models.particle), checked independently:
+"""The particle filter (pymetrix_macro.particle), checked independently:
 
 - on a first-order linear Gaussian model its log likelihood converges to the Kalman filter's (the mean over seeds
   within a few standard errors, the spread shrinking about as 1/sqrt(N)) and its filtered means match Kalman's;
@@ -18,8 +18,8 @@ from scipy import stats
 from pymetrix import Dataset, Equation, Model, priors, templates
 from pymetrix.errors import SpecificationError
 from pymetrix.metadata import Role
-from pymetrix.models.measurement import MeasurementMap
-from pymetrix.models.perturbation import second_order
+from pymetrix_macro.measurement import MeasurementMap
+from pymetrix_macro.perturbation import second_order
 from pymetrix.models.solvers import ModelError
 
 
@@ -116,7 +116,7 @@ def test_nonlinear_measurement_against_a_grid_filter():
 
 
 def _engine_scalar(a, b, g, h, q, s, err):
-    from pymetrix.models.particle import _Engine, _Rules
+    from pymetrix_macro.particle import _Engine, _Rules
 
     rules = _Rules(("x",), ("x",), np.array([0]), np.array([[a]]), np.array([[b]]), np.array([[g]]), np.array([[h]]),
                    np.array([[q]]), np.array([s]), np.array([[1.0]]), {"x": 0.0}, 2)
@@ -173,7 +173,7 @@ def _grid_loglike_pruned(y, a, b, g, h, q, s, err, burn, nf=161, ns=161):
 
 
 def test_pruned_second_order_against_a_grid_filter():
-    from pymetrix.models.particle import run
+    from pymetrix_macro.particle import run
 
     a, b, g, h, q, s, err = 0.7, 0.5, 0.6, 0.4, 0.5, 0.3, 0.4
     engine = _engine_scalar(a, b, g, h, q, s, err)
@@ -211,7 +211,7 @@ def rbc():
 
 
 def test_pruned_propagation_is_the_second_order_simulation(rbc):
-    from pymetrix.models.particle import _Engine, rules_of
+    from pymetrix_macro.particle import _Engine, rules_of
 
     _, _, s2, meas, _, _ = rbc
     engine = _Engine(rules_of(s2), meas)
@@ -236,7 +236,7 @@ def test_errors(rbc, nk):
     with pytest.raises(ModelError, match="measurement error"):
         s2.particle_filter(data, meas.with_errors({"dy": 0.0}), particles=50)
     with pytest.raises(SpecificationError, match="shock sizes built in"):
-        from pymetrix.models.particle import particle_filter
+        from pymetrix_macro.particle import particle_filter
 
         particle_filter(s2, data, meas, {"e": 0.1})
     with pytest.raises(SpecificationError, match="proposal"):

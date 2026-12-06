@@ -57,25 +57,8 @@ from .disaggregation import FittedDisaggregation, TemporalDisaggregation, aggreg
 from .reconciliation import Reconciliation, reconcile
 from .indexnumbers import (chain_link, contributions_to_growth, deflate, implicit_deflator, link_factor, price_index, price_update_weights,
                            quantity_index, rebase, splice, with_chain_linked, with_contributions, with_index)
-from .models.dynare import DynareModel, read_mod
-from .models.iris import read_iris
 from .models.eviews import eviews_series, read_eviews, read_eviews_sspace, read_eviews_xml
-from .models.bayes import Identification, Posterior
-from .models.sensitivity import StabilityMapping, stability_mapping
-from .models.dsge_var import FittedDSGEVAR
 from .scenario_sets import ScenarioSet, compare_solutions, scenarios
-from .sweeps import SweepResult, sweep
-from .models.occbin import OccBinPath, occbin
-from .models.occbin_filter import OccBinFilter, occbin_filter
-from .models.regimes import Regime, RegimeFilter, parse_regimes, regime_filter
-from .models.links import Link
-from .models.source import ModelSource
-from .models.writers import export_model
-from .models.perturbation import SecondOrderSolution, second_order
-from .models.third_order import ThirdOrderSolution, third_order
-from .models.particle import ParticleFilter, particle_filter
-from .models.policy import OptimalPolicy, OSRResult, optimal_policy, osr
-from .models.control import OptimalControl, optimal_control
 from .errors import DataError, NotFoundError, PlannedError, PyMetrixError, SpecificationError
 from .stats.breaks import StructuralBreaks, bai_perron
 from .treatment import DiD, RDD, EventStudy, SyntheticControl, TreatmentEffect, did, event_study, rdd, synthetic_control, treatment_effect
@@ -102,7 +85,7 @@ from .factors import PCA, FactorModel, FittedFactorModel, FittedPCA
 from .ardl import ARDL, FittedARDL
 from .markov import FittedMarkovSwitching, MarkovSwitching
 from .metadata import Adjustment, DatasetMeta, Measure, Param, Prices, Provenance, Role, Status, Variable, Vintage
-from .models import Fallback, FittedModel, GaussSeidel, LinearModel, MeasurementMap, Model, ModelCheck, ModelError, ModelSystem, Newton, Parameter, ParameterSet, PerfectForesight, FirstOrder, Scenario, Solution, templates
+from .models import Fallback, GaussSeidel, Model, ModelCheck, ModelError, ModelSystem, Newton, Parameter, ParameterSet, PerfectForesight, FirstOrder, Scenario, Solution
 from .statespace import StateSpaceSystem
 from .systems import FIML
 from .systems import SUR, FittedSystem, System, SystemOLS, ThreeSLS, TwoSLS
@@ -218,9 +201,9 @@ __all__ = [
     "roc_analysis", "roc_compare", "roc_test", "PolicyRules", "policy_rules",
     "CycleDating", "concordance", "date_cycles",
     "CoxSurvivalCurves", "cox_survival_curves", "FittedCumulativeIncidence", "cumulative_incidence", "DurationCurves", "FittedDurationModel", "duration_model",
-    "VECM", "FittedVECM", "JohansenResult", "johansen", "FEVD", "IRF", "Cholesky", "FittedVAR", "LongRun", "Restricted", "SignRestrictions", "HP", "ARDL", "FittedARDL", "Matrix", "SARIMA", "FittedSARIMA", "Theta", "FittedTheta", "STLForecast", "FittedSTLForecast", "MarkovSwitching", "FittedMarkovSwitching", "MIDAS", "FittedMIDAS", "Bridge", "FittedBridge", "DynamicFactor", "FittedDynamicFactor", "News", "NowcastDensity", "nowcast", "PCA", "FittedPCA", "FactorModel", "FittedFactorModel", "read_mod", "DynareModel", "read_iris", "read_eviews", "read_eviews_xml", "read_eviews_sspace", "eviews_series", "Posterior", "Identification", "priors", "sweep", "scenarios", "compare_solutions", "SweepResult", "ScenarioSet", "occbin", "OccBinPath", "occbin_filter", "OccBinFilter", "Regime", "RegimeFilter", "parse_regimes", "regime_filter", "Link", "ModelSource", "export_model", "second_order", "SecondOrderSolution", "particle_filter", "ParticleFilter", "optimal_policy", "osr", "OptimalPolicy", "OSRResult", "optimal_control", "OptimalControl", "PyMetrixError", "DataError", "NotFoundError", "SpecificationError", "PlannedError", "Quantile", "quantile_process", "RobustLS", "Report", "report_templates", "demo", "demos", "Theme", "get_theme", "set_theme", "themes", "get_blas_threads", "set_blas_threads", "get_random_generator", "set_random_generator", "random_generator", "TemporalDisaggregation", "FittedDisaggregation", "aggregation_matrix", "reconcile", "Reconciliation", "rebase", "splice", "link_factor", "deflate", "implicit_deflator", "price_index", "price_update_weights", "quantity_index", "chain_link", "contributions_to_growth", "with_index", "with_chain_linked", "with_contributions", "register_sdmx_provider", "Backtest", "ForecastRound", "ForecastStore", "backtest", "combine_forecasts", "diebold_mariano", "FanChart", "TwoPieceNormal", "fan_chart", "ExponentialSmoothing", "FittedExponentialSmoothing", "BMA", "FittedBMA", "ThresholdAR", "FittedThresholdAR", "terasvirta", "Bagging", "ElasticNet", "FittedLearner", "GradientBoosting", "Lasso", "NearestNeighbours", "NeuralNetwork", "RandomForest", "Ridge", "LightGBM", "XGBoost", "shap_values", "ShapValues", "conformal", "ConformalIntervals", "STL", "Classical", "BaxterKing", "ChristianoFitzgerald", "Hamilton", "MovingAverage", "third_order", "ThirdOrderSolution", "StabilityMapping", "stability_mapping",
+    "VECM", "FittedVECM", "JohansenResult", "johansen", "FEVD", "IRF", "Cholesky", "FittedVAR", "LongRun", "Restricted", "SignRestrictions", "HP", "ARDL", "FittedARDL", "Matrix", "SARIMA", "FittedSARIMA", "Theta", "FittedTheta", "STLForecast", "FittedSTLForecast", "MarkovSwitching", "FittedMarkovSwitching", "MIDAS", "FittedMIDAS", "Bridge", "FittedBridge", "DynamicFactor", "FittedDynamicFactor", "News", "NowcastDensity", "nowcast", "PCA", "FittedPCA", "FactorModel", "FittedFactorModel", "read_eviews", "read_eviews_xml", "read_eviews_sspace", "eviews_series", "priors", "scenarios", "compare_solutions", "ScenarioSet", "PyMetrixError", "DataError", "NotFoundError", "SpecificationError", "PlannedError", "Quantile", "quantile_process", "RobustLS", "Report", "report_templates", "demo", "demos", "Theme", "get_theme", "set_theme", "themes", "get_blas_threads", "set_blas_threads", "get_random_generator", "set_random_generator", "random_generator", "TemporalDisaggregation", "FittedDisaggregation", "aggregation_matrix", "reconcile", "Reconciliation", "rebase", "splice", "link_factor", "deflate", "implicit_deflator", "price_index", "price_update_weights", "quantity_index", "chain_link", "contributions_to_growth", "with_index", "with_chain_linked", "with_contributions", "register_sdmx_provider", "Backtest", "ForecastRound", "ForecastStore", "backtest", "combine_forecasts", "diebold_mariano", "FanChart", "TwoPieceNormal", "fan_chart", "ExponentialSmoothing", "FittedExponentialSmoothing", "BMA", "FittedBMA", "ThresholdAR", "FittedThresholdAR", "terasvirta", "Bagging", "ElasticNet", "FittedLearner", "GradientBoosting", "Lasso", "NearestNeighbours", "NeuralNetwork", "RandomForest", "Ridge", "LightGBM", "XGBoost", "shap_values", "ShapValues", "conformal", "ConformalIntervals", "STL", "Classical", "BaxterKing", "ChristianoFitzgerald", "Hamilton", "MovingAverage",
     "APARCH", "ARMA", "EGARCH", "FIGARCH", "TARCH", "GARCH", "IVGMM", "LIML", "RandomEffects", "Between", "FirstDifference", "FamaMacBeth", "IV", "GMM", "MomentGMM", "FittedGMM", "ML", "OLS", "ols", "bai_perron", "StructuralBreaks", "did", "DiD", "event_study", "EventStudy", "rdd", "RDD", "treatment_effect", "TreatmentEffect", "synthetic_control", "SyntheticControl", "Heckman", "Multinomial", "NegativeBinomial", "OrderedLogit", "OrderedProbit", "CLogLog", "OrderedCLogLog", "Tobit", "ZeroInflatedPoisson", "marginal_effects", "predictive_margins", "VAR", "Bounds", "Adjustment", "Bayes", "Cluster",
-    "as_dataset", "dataset", "as_selection", "fit_each", "test_each", "CodeList", "Dataset", "DatasetMeta", "Sample", "Draws", "EntityAxis", "Equation", "Figure", "figure_of", "coefficient_figure", "heatmap_figure", "surface_figure", "house_style", "set_house_style", "figure_defaults", "set_figure_defaults", "recessions", "recession_series", "FittedEquation", "SavedResult", "load_result", "save_result", "Fallback", "GaussSeidel", "LinearModel", "Logit", "Measure", "Model", "ModelCheck", "ModelError", "ModelSystem", "Parameter", "ParameterSet", "MeasurementMap", "StateSpaceSystem", "FittedModel", "FittedDSGEVAR", "templates",
+    "as_dataset", "dataset", "as_selection", "fit_each", "test_each", "CodeList", "Dataset", "DatasetMeta", "Sample", "Draws", "EntityAxis", "Equation", "Figure", "figure_of", "coefficient_figure", "heatmap_figure", "surface_figure", "house_style", "set_house_style", "figure_defaults", "set_figure_defaults", "recessions", "recession_series", "FittedEquation", "SavedResult", "load_result", "save_result", "Fallback", "GaussSeidel", "Logit", "Measure", "Model", "ModelCheck", "ModelError", "ModelSystem", "Parameter", "ParameterSet", "StateSpaceSystem",
     "Newton", "Param", "PerfectForesight", "FirstOrder", "PointEstimate", "Poisson", "Prices", "Probit",
     "Provenance", "Role", "RollingFit", "Scenario", "Solution", "StateSpace", "FittedStateSpace", "UnobservedComponents", "LocalProjection", "FittedLocalProjection", "FittedSmoothLocalProjection", "SmoothTransitionAR", "FittedSmoothTransitionAR", "ProxySVAR", "TVPVAR", "FittedTVPVAR", "BVARSV", "FittedBVARSV", "FittedFAVAR", "favar", "MSVAR", "FittedMSVAR", "FittedQuantileVAR", "QuantileVAR", "SpatialModel", "knn_weights", "spatial_diagnostics", "spatial_regression", "CrossSpectrum", "FittedARFIMA", "Spectrum", "arfima", "cross_spectrum", "gph", "local_whittle", "periodogram", "spectrum", "AB", "StructuralEstimate", "MaxShare", "HeteroskedasticitySVAR", "CochraneOrcutt", "PraisWinsten", "MultiplicativeHeteroskedasticity", "StochasticFrontier", "j_test", "cox_test", "omitted_variables", "GetsSelection", "IndicatorSaturation", "gets", "isat", "specification_grid", "SpecificationResults", "Windows", "EstimateOf", "ResponseAt", "LongRunEffect", "ForecastAt", "FittedTransferFunction", "Transfer", "TransferFunction", "intervention", "KernelDensity", "KernelRegression", "PartiallyLinear", "SemiparametricGARCH", "kde", "kernel_regression", "nonparametric_autoregression", "partially_linear", "semiparametric_garch", "SeriesModel", "acd", "ach", "inar", "poisson_autoregression", "garch_in_mean", "FittedThresholdVAR", "bilinear", "threshold_var", "FittedVARMA", "varma", "SyntheticDiD", "synthetic_did", "CointegratingRegression", "cointegrating_regression", "gregory_hansen", "PanelMeanGroup", "PooledMeanGroup", "cce", "mean_group", "pooled_mean_group", "diffusion", "MonteCarlo", "MonteCarloResult", "Bootstrap", "BootstrapReport", "SimulationEstimate", "MinimumDistance", "minimum_distance", "c_test", "anderson_rubin", "anderson_rubin_set", "stock_wright", "indirect_inference", "simulated_moments", "efficient_method_of_moments", "staggered_did", "StaggeredDiD", "bacon_decomposition", "BaconDecomposition", "growth_at_risk", "GrowthAtRisk", "Status", "System", "FittedSystem", "SUR", "ThreeSLS", "FIML", "TwoSLS", "SystemOLS", "Minnesota", "NormalWishart", "GLP", "FittedBVAR", "Table", "GeneralisedIRF",
     "Selection", "PluginInfo", "toolkit", "show", "Results", "TestResult", "TimeAxis", "plugin_table", "registry", "Variable", "Vintage", "compare", "forecast_accuracy", "model_confidence_set", "spa", "binary_scores", "report_problem", "usage_summary", "clear_usage", "count_usage", "__version__",
@@ -233,8 +216,23 @@ _FINANCE = ('AbnormalReturns', 'BlackLittermanPosterior', 'CDSCurve', 'FactorMod
 
 _SEASONAL = ("TramoSeats", "X13")  # the pymetrix-seasonal plugin's methods: X-13ARIMA-SEATS and TRAMO-SEATS
 
+# the pymetrix-macro plugin's names (the DSGE layer, pip install pymetrix[macro]): from pymetrix import read_mod. Where
+# it is installed they are in __all__, so their classes keep their pymetrix:Name type names in saved projects
+# (codec.type_name) and "from pymetrix import *" gives them; without it, asking for one says how to install it
+from ._macro import NAMES as _MACRO, installed as _macro_installed  # noqa: E402
+
+if _macro_installed():
+    __all__ += [n for n in _MACRO if n not in __all__]
+del _macro_installed
+
 
 def __getattr__(name: str):
+    if name in _MACRO:
+        from . import _macro
+
+        value = _macro.name_in(_MACRO, "pymetrix", name)
+        globals()[name] = value
+        return value
     if name in _SEASONAL:
         try:
             import pymetrix_seasonal

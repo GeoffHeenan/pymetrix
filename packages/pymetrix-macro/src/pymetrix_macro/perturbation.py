@@ -31,9 +31,9 @@ import numpy as np
 import pandas as pd
 from scipy import linalg
 
-from ..output import Table
-from .solvers import ModelError
-from .._random import generator as make_rng
+from pymetrix.output import Table
+from pymetrix import ModelError
+from pymetrix.extension import random_number_generator as make_rng
 
 __all__ = ["SecondOrderSolution", "second_order"]
 
@@ -64,7 +64,7 @@ class SecondOrderSolution:
         """How it was made: the model's equations and parameter values, the shocks' covariance and the method. Worked
         out on first use, not stored, since solutions are made at every trial value of an estimation; no data (a model
         alone), so no sample or fingerprint."""
-        from .._capture import input_provenance, model_record
+        from pymetrix.extension import input_provenance, model_record
 
         return input_provenance({"model": model_record(self.first.model), "shocks": list(self.shocks),
                                  "sigma": np.asarray(self.sigma, float).tolist()},
@@ -111,7 +111,7 @@ class SecondOrderSolution:
         """Responses to one-standard-deviation shocks (or ``shock_sd``) from the stochastic steady state (where the
         model rests when shocks are expected but none occur), as differences from staying there; an ``IRF``.
         Unlike first-order responses they depend on the size and sign of the shock."""
-        from ..var import IRF
+        from pymetrix import IRF
 
         st = self._index(self.states)
         sizes = np.array([float((shock_sd or {}).get(s, np.sqrt(self.sigma[i, i]))) for i, s in enumerate(self.shocks)])
@@ -136,7 +136,7 @@ class SecondOrderSolution:
                 cf, cs = self._step(calm_f, calm_s, np.zeros(len(self.shocks)))
                 out[h, :, j] = (xf + xs - cf - cs)[keep]
                 f, s2, calm_f, calm_s = xf[st], xs[st], cf[st], cs[st]
-        from .._capture import derived_provenance
+        from pymetrix.extension import derived_provenance
         from .linear import _irf_record
 
         prov = derived_provenance(self.provenance, irf={**_irf_record(periods, list(self.shocks), dict(zip(self.shocks, map(float, sizes)))),
@@ -190,9 +190,9 @@ class SecondOrderSolution:
 def _hessians(residuals: list[Any], variables: tuple[str, ...], shocks: tuple[str, ...], resolve: Any) -> list[np.ndarray]:
     """For each equation, the second derivatives with respect to z = [x(t+1), x(t), x(t-1), u(t)] at the steady
     state (exact: symbolic differentiation)."""
-    from ..expr import Name
-    from ..expr.diff import diff
-    from ..expr.evaluate import evaluate
+    from pymetrix.expr import Name
+    from pymetrix.expr import diff
+    from pymetrix.expr import evaluate
 
     n, k = len(variables), len(shocks)
     N = 3 * n + k
@@ -224,7 +224,7 @@ def second_order(model: Any, shocks: Sequence[str], shock_sd: Mapping[str, float
                  guess: Mapping[str, float] | None = None, shock_corr: Mapping[Any, float] | None = None) -> SecondOrderSolution:
     """The second-order solution of ``model`` (a Model) with these shocks and sizes (and correlations, ``shock_corr``:
     the risk terms take the full covariance, as Dynare's ``Sigma_e``): see the module docstring."""
-    from .covariance import shock_covariance
+    from pymetrix.extension import shock_covariance
     from .linear import _residual_system, linearize
 
     shocks = tuple(shocks)

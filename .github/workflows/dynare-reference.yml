@@ -11,6 +11,10 @@
 # takes Dynare's fs2000 example and its data from Dynare's repository (git.dynare.org) at the tag of the installed version, runs
 # the estimation (chain length and count adjustable), and uploads the results (numbers only) as dynare-fs2000.json. Copy that file
 # to tests/fixtures/ to update the reference. No Dynare code or data is kept in this repository (Dynare is GPL).
+#
+# The tests that read these references are the pymetrix-macro plugin's (packages/pymetrix-macro/tests: the DSGE layer
+# moved there from the core), which keep reading them from tests/fixtures. The last job, "pymetrix", installs pymetrix
+# with the plugin and runs the plugin's test of the case against the reference just produced.
 name: dynare-reference
 
 on:
@@ -617,3 +621,37 @@ jobs:
             run/dynare-sw2007-points.json
             run/log_sw_points.txt
           if-no-files-found: warn
+
+  pymetrix:
+    # pymetrix-macro against the reference just produced: the case's test, with its JSON in tests/fixtures
+    needs: [fs2000, rbc_order2, rbc_order3, occbin_zlb, sw2007, sw2007_points]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CASE: ${{ inputs.case }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v7
+        with:
+          name: dynare-${{ inputs.case == 'rbc_order2' && 'rbc-order2' || inputs.case == 'rbc_order3' && 'rbc-order3' || inputs.case == 'occbin_zlb' && 'occbin-zlb' || inputs.case == 'sw2007_points' && 'sw2007-points' || inputs.case }}
+          path: fresh
+      - name: The reference into tests/fixtures
+        run: |
+          find fresh -name 'dynare-*.json' -exec cp {} tests/fixtures/ \;
+          ls -l tests/fixtures/dynare-*.json
+      - name: Install pymetrix and pymetrix-macro
+        run: python -m pip install -e . -e packages/pymetrix-macro pytest
+      - name: The plugin's test of the case
+        run: |
+          case "$CASE" in
+            fs2000) test=test_dynare_fs2000.py ;;
+            rbc_order2) test=test_second_order.py ;;
+            rbc_order3) test=test_third_order.py ;;
+            occbin_zlb) test=test_dynare_occbin.py ;;
+            sw2007|sw2007_points) test=test_dynare_sw2007.py ;;
+          esac
+          python -m pytest -q -p no:cacheprovider "packages/pymetrix-macro/tests/$test" -rs

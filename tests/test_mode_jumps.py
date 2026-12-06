@@ -11,7 +11,7 @@ from pymetrix import Dataset, Equation, Model
 from pymetrix.errors import SpecificationError
 from pymetrix.estimation.priors import Normal
 from pymetrix.metadata import Role
-from pymetrix.models.bayes import _chain, ess
+from pymetrix.mcmc import _chain, ess
 
 
 @pytest.mark.parametrize("narrow", [1.0, 0.4])  # the second mode the same shape as the first, or much narrower

@@ -1,4 +1,4 @@
-"""The particle smoother (backward simulation in the shocks, pymetrix.models.particle._smooth), checked:
+"""The particle smoother (backward simulation in the shocks, pymetrix_macro.particle._smooth), checked:
 
 - on a linear Gaussian model (the New Keynesian template, first order, with measurement errors and a lagged
   measurement equation) against the Kalman smoother: means and quantiles within Monte Carlo error, the smoothed shocks
@@ -18,7 +18,7 @@ from scipy import stats
 from pymetrix import Dataset, Equation, Model, templates
 from pymetrix.errors import SpecificationError
 from pymetrix.metadata import Role
-from pymetrix.models.measurement import MeasurementMap
+from pymetrix_macro.measurement import MeasurementMap
 from pymetrix.statespace import run as kalman_run
 
 
@@ -178,7 +178,7 @@ def _grid_smoother_pruned(y, a, b, g, h, q, s, err, burn, n=101):
 def test_pruned_second_order_against_a_grid_smoother():
     from test_particle_filter import _engine_scalar
 
-    from pymetrix.models.particle import run
+    from pymetrix_macro.particle import run
 
     a, b, g, h, q, s, err = 0.7, 0.5, 0.6, 0.4, 0.5, 0.3, 0.4
     engine = _engine_scalar(a, b, g, h, q, s, err)

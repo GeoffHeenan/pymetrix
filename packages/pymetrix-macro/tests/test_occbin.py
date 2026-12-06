@@ -126,7 +126,7 @@ def test_errors(zlb):
 
 def test_the_dialog():
     from pymetrix.commands import LoadTemplate, OccasionallyBinding, Session
-    from pymetrix.commands.occbin import _shocks
+    from pymetrix_macro.commands.occbin import _shocks
     from pymetrix.views import view_sections
 
     assert _shocks("ey[1]=-3, ez[2:3]=-1") == {"ey": {1: -3.0}, "ez": {2: -1.0, 3: -1.0}}

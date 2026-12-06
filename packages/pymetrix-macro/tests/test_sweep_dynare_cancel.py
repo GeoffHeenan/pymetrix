@@ -26,11 +26,13 @@ import pytest
 from pymetrix import Dataset, progress
 from pymetrix.commands import BacktestNowcasts, ExportReport, FitBridge, FitEquation, FitStateSpace, RunBacktest, Session
 from pymetrix.metadata import NOT_CONVERGED, is_result_caution, result_cautions
-from pymetrix.models.dynare import read_mod
+from pymetrix_macro.dynare import read_mod
 from pymetrix.models.solvers import ModelError, PerfectForesight
 from pymetrix.testing import fingerprint
 
-FIXTURES = Path(__file__).parent / "fixtures"
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+FIXTURES = CORE_TESTS / "fixtures"
 DYNARE = FIXTURES / "dynare"
 
 

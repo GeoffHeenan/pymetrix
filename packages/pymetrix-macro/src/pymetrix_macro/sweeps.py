@@ -38,10 +38,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ._api import api
-from .errors import NotFoundError, SpecificationError
-from .output import Table
-from .scenario_sets import ScenarioSet, _guarded, _run_all, compare_solutions, scenarios  # noqa: F401 - the core's
+from pymetrix.extension import api
+from pymetrix.errors import NotFoundError, SpecificationError
+from pymetrix.output import Table
+from pymetrix import ScenarioSet, compare_solutions, scenarios  # noqa: F401 - the core's
+from pymetrix.extension import scenario_guarded as _guarded, run_scenarios as _run_all
 
 __all__ = ["ScenarioSet", "SweepResult", "compare_solutions", "scenarios", "sweep"]
 
@@ -52,7 +53,7 @@ _WHAT = ("irf", "moments", "fevd", "steady_state", "solution")
 
 def _with_values(obj: Any, values: Mapping[str, float]) -> Any:
     """A template, Dynare model or model with some parameters (and shock sizes, sd_<shock>) set to ``values``."""
-    from .models.model import Model
+    from pymetrix import Model
 
     model = obj if isinstance(obj, Model) else getattr(obj, "model", None)
     if not isinstance(model, Model):
@@ -170,7 +171,7 @@ class SweepResult:
     def plot(self, response: str | None = None, shock: str | None = None) -> Any:
         """Impulse responses of every run, overlaid (by default the pair the sweep was given, else the first response
         and shock)."""
-        from .figures import Figure, Line, Panel
+        from pymetrix.figures import Figure, Line, Panel
 
         if self.what != "irf":
             raise SpecificationError("plot() draws sweeps of impulse responses; for others, plot the values in a table")
@@ -213,7 +214,7 @@ def sweep(obj: Any, values: Mapping[str, Sequence[float]], what: Any = "irf", gr
     module docstring. ``response`` and ``shock``: the impulse response ``plot()`` draws by default."""
     if not values:
         raise SpecificationError("give the parameters to sweep and their values, e.g. {'phi_pi': [1.2, 1.5, 2.0]}")
-    from .models.model import Model
+    from pymetrix import Model
 
     if isinstance(obj, Model) and not callable(what) and what != "steady_state":
         raise SpecificationError(f"a Model on its own has no shocks to solve with for {what!r}: sweep its template (or Dynare or "
@@ -233,7 +234,7 @@ def sweep(obj: Any, values: Mapping[str, Sequence[float]], what: Any = "irf", gr
             if shock and shock not in first.shocks:
                 raise NotFoundError(f"no shock {shock!r}; the shocks are {', '.join(first.shocks)}")
         options.update({k: v for k, v in (("response", response), ("shock", shock)) if v})
-    from ._capture import input_provenance, model_record
+    from pymetrix.extension import input_provenance, model_record
 
     prov = input_provenance({"model": model_record(getattr(obj, "model", obj)), "values": {k: [float(v) for v in vals] for k, vals in values.items()},
                              "what": label, "grid": grid, "options": {k: str(v) for k, v in options.items()} or None},

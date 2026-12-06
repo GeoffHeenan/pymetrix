@@ -23,7 +23,7 @@ import pytest
 from pymetrix import Dataset, PerfectForesight, Scenario, occbin, occbin_filter, templates
 from pymetrix.expr.evaluate import evaluate
 from pymetrix.models import MeasurementMap, ModelError
-from pymetrix.models.occbin_filter import BINDING, occbin_forecast
+from pymetrix_macro.occbin_filter import BINDING, occbin_forecast
 
 DIRECT = MeasurementMap.direct(["y", "pi", "i"])
 NOISY = MeasurementMap.direct(["y", "pi", "i"], {"y": 0.02, "pi": 0.02, "i": 0.02})
@@ -115,7 +115,7 @@ def test_the_iterated_smoother_reports_and_refuses():
 
 def test_the_dialog_iterates_the_smoother():
     from pymetrix.commands import Session
-    from pymetrix.commands.occbin import OccBinFilterCommand
+    from pymetrix_macro.commands.occbin import OccBinFilterCommand
     from pymetrix.views import sections
 
     zlb = templates.new_keynesian(lower_bound=2.0)

@@ -32,16 +32,16 @@ import numpy as np
 import pandas as pd
 from scipy import linalg, optimize
 
-from .._api import api
-from ..expr import Name, diff, evaluate
-from ..metadata import labels_of
-from ..output import Table
-from .solvers import ModelError
-from .._random import generator as make_rng
+from pymetrix.extension import api
+from pymetrix.expr import Name, diff, evaluate
+from pymetrix.metadata import labels_of
+from pymetrix.output import Table
+from pymetrix import ModelError
+from pymetrix.extension import random_number_generator as make_rng
 
 if TYPE_CHECKING:
-    from ..data import Dataset
-    from .model import Model
+    from pymetrix.data import Dataset
+    from pymetrix import Model
 
 __all__ = ["LinearModel", "LinearSolution", "SteadyState", "linearize", "steady_state"]
 
@@ -68,7 +68,7 @@ class SteadyState:
         """How it was made: the model's equations and parameter values, the exogenous values and the method. Worked out
         on first use, not stored, since steady states are worked out at every trial value of an estimation; no data (a
         model alone), so no sample or fingerprint."""
-        from .._capture import input_provenance, model_record
+        from pymetrix.extension import input_provenance, model_record
 
         exogenous = set(self.model.exogenous) if self.model is not None else set()
         return input_provenance({"model": model_record(self.model), "exogenous": {k: v for k, v in self.values.items() if k in exogenous}},
@@ -115,12 +115,12 @@ def steady_state(model: Model, exogenous: Mapping[str, float] | None = None, gue
     exogenous = dict(exogenous or {})
     endo = list(model.endogenous)
     values = {v: float(exogenous.get(v, 0.0)) for v in model.exogenous}
-    from .fast import ENABLED, functions, parameter_values
+    from pymetrix.extension import fast_enabled, fast_functions as functions, fast_parameter_values as parameter_values
 
     fns = functions(model)
     # the interpreter's residuals and Jacobian, only when the compiled ones are not there
     residuals = [_static(e.residual) for e in model.model_equations] if fns is None else []
-    jac = [] if ENABLED else [[diff(r, Name(u, 0)) for u in endo] for r in residuals]
+    jac = [] if fast_enabled() else [[diff(r, Name(u, 0)) for u in endo] for r in residuals]
 
     def resolve_with(x: np.ndarray):
         current = {**values, **dict(zip(endo, x))}
@@ -205,7 +205,7 @@ class LinearModel:
     c: np.ndarray | None = None  # a constant term (+ c): equations that do not hold at the steady state (an OccBin regime)
     labels: Mapping[str, Any] = field(default_factory=dict)  # the model's: {name: {"label", "units"}}, for charts
 
-    @api()
+    @api("pymetrix:linear_model.solve")
     def solve(self, start: LinearSolution | None = None) -> LinearSolution:
         """The unique stable solution ``x(t) = P x(t-1) + Q e(t)`` (Blanchard-Kahn checked).
 
@@ -326,7 +326,7 @@ def linearize(model: Model, ss: SteadyState, shocks: Sequence[str] = (), transfo
     """``transform`` rewrites each equation's residual first (OccBin: one branch of each max or min); with
     ``constant``, equations that do not hold at the steady state keep their value there as the constant ``c``."""
     shocks = tuple(shocks)
-    from .fast import functions as _compiled
+    from pymetrix.extension import fast_functions as _compiled
 
     if transform is None and _compiled(model) is not None:
         residuals, variables, endo, values, resolve = _compiled_system(model, ss, shocks)
@@ -335,7 +335,7 @@ def linearize(model: Model, ss: SteadyState, shocks: Sequence[str] = (), transfo
     n = len(variables)
     A0, A1, A2 = np.zeros((n, n)), np.zeros((n, n)), np.zeros((n, n))
     B = np.zeros((n, len(shocks)))
-    from .fast import functions, parameter_values
+    from pymetrix.extension import fast_functions as functions, fast_parameter_values as parameter_values
 
     fns = functions(model) if transform is None else None  # rewritten equations: the interpreter
     first = 0
@@ -378,7 +378,7 @@ def linearize(model: Model, ss: SteadyState, shocks: Sequence[str] = (), transfo
 
 
 def _sub(a: Any, b: Any) -> Any:
-    from ..expr import BinOp
+    from pymetrix.expr import BinOp
 
     return BinOp("-", a, b)
 
@@ -432,7 +432,7 @@ class LinearSolution:
         """How it was made: the model's equations and parameter values, and the method. Worked out on first use, not
         stored, since solutions are made at every trial value of an estimation; no data (a model alone), so no sample or
         fingerprint."""
-        from .._capture import input_provenance, model_record
+        from pymetrix.extension import input_provenance, model_record
 
         return input_provenance({"model": model_record(self.model), "shocks": list(self.shocks)},
                                 {"type": "first-order perturbation", "solver": "generalised Schur (QZ), or iteration from a nearby solution "
@@ -474,7 +474,7 @@ class LinearSolution:
         bk = f"Blanchard-Kahn: stable roots {self.n_stable} (unit roots included), predetermined variables {self.n_predetermined}"
         return Table(["", "modulus", ""], rows, title="Roots", notes=[bk, f"{np.sum(~np.isfinite(mod))} infinite roots"])
 
-    @api()
+    @api("pymetrix:linear_solution.irf")
     def irf(self, periods: int = 20, shock_sd: Mapping[str, float] | None = None, shock_corr: Mapping[Any, float] | None = None,
             shocks: Sequence[str] | None = None) -> Any:
         """Responses to each shock (one unit, or ``shock_sd``), as deviations from the steady state. With correlated
@@ -482,9 +482,9 @@ class LinearSolution:
         each shock is a column of ``Q`` times the Cholesky factor of the covariance, the shocks in the model's order
         (see ``pymetrix.models.covariance``). ``shocks``: only the responses to these shocks, in this order (all by
         default); the responses to each are the same as among all, the orthogonalisation included."""
-        from ..errors import SpecificationError
-        from ..var import IRF
-        from .covariance import shock_factor
+        from pymetrix.errors import SpecificationError
+        from pymetrix import IRF
+        from pymetrix.extension import shock_factor
 
         if periods is None or int(periods) < 0 or int(periods) != periods:
             raise SpecificationError(f"periods is the horizon: a whole number at least 0, not {periods!r}")
@@ -504,7 +504,7 @@ class LinearSolution:
             x = self.P @ x
         if chosen != list(self.shocks):
             values = values[:, :, [self.shocks.index(s) for s in chosen]]
-        from .._capture import derived_provenance
+        from pymetrix.extension import derived_provenance
 
         prov = derived_provenance(self.provenance, irf=_irf_record(periods, chosen, shock_sd, shock_corr, factor is not None))
         return IRF(values, list(self.model.observed), chosen,
@@ -515,7 +515,7 @@ class LinearSolution:
                  shock_corr: Mapping[Any, float] | None = None) -> pd.DataFrame:
         """A stochastic simulation: shocks drawn with standard deviations ``shock_sd`` (and correlations
         ``shock_corr``); levels or deviations."""
-        from .covariance import shock_factor
+        from pymetrix.extension import shock_factor
 
         rng = make_rng(seed)
         sd = np.array([float(shock_sd.get(s, 0.0)) for s in self.shocks])
@@ -545,9 +545,9 @@ class LinearSolution:
         the pre-sample state x(-1) and decomposes from the next, so that period's shocks go to the shocks.
         ``regimes``: known-date regimes over the path (``Regime`` objects or text), decomposed through their
         time-varying rules with their constants a part of their own, ``"regimes"`` (see ``pymetrix.models.decompose``)."""
-        from .decompose import decompose
+        from pymetrix.extension import decompose_solution as decompose
 
-        from .decompose import with_provenance
+        from pymetrix.extension import decomposition_provenance as with_provenance
 
         frame = levels.frame if hasattr(levels, "frame") else levels
         return with_provenance(decompose(self, frame, start, regimes), self.provenance, start=start, regimes=bool(regimes) or None)
@@ -572,7 +572,7 @@ class LinearSolution:
         ``"2025Q1..2026Q4: rho=1, phi_pi=0"``), known in advance unless a regime says otherwise; the path follows the
         time-varying decision rules they give; by default, the solution's own (a template's). See
         ``pymetrix.models.regimes``."""
-        from .plans import _solve_plan
+        from pymetrix.extension import solve_plan as _solve_plan
 
         if regimes is None:
             regimes = getattr(self, "regimes", ()) or None
@@ -580,16 +580,16 @@ class LinearSolution:
         base, used, plan = _solve_plan(self, data, span, scenario, regimes)
         if not draws:
             return base
-        from ..errors import SpecificationError
-        from .model import with_simulation
-        from .stochastic import first_order
+        from pymetrix.errors import SpecificationError
+        from pymetrix.extension import with_simulation
+        from pymetrix.extension import stochastic_first_order as first_order
 
         if int(draws) < 2:
             raise SpecificationError("draws is the number of simulations: at least 2")
         rules = None if plan is None else [(P, Q) for P, _, Q in plan.period_rules(len(plan.periods))]
         return with_simulation(base, first_order(used, base, int(draws), shock_sd, seed, rules, shock_corr=shock_corr))
 
-    @api()
+    @api("pymetrix:linear_solution.system")
     def system(self, measurement: Any, shock_sd: Mapping[str, float] | None = None, measurement_sd: Mapping[str, float] | None = None,
                shock_corr: Mapping[Any, float] | None = None) -> Any:
         """The solution in state-space form (a ``StateSpaceSystem``). ``measurement`` is a ``MeasurementMap``
@@ -597,8 +597,8 @@ class LinearSolution:
         equations are linearised at the steady state (exact when they are linear); lags in them add lagged
         states. ``shock_sd`` and ``measurement_sd`` are standard deviations; ``shock_corr`` correlations of the shocks
         (``{("ey", "ei"): 0.3}``: the filter's shock covariance then has them off its diagonal)."""
-        from ..statespace import StateSpaceSystem
-        from .covariance import normalise, shock_covariance
+        from pymetrix.statespace import StateSpaceSystem
+        from pymetrix.extension import normalise_correlations as normalise, shock_covariance
         from .measurement import MeasurementMap
 
         if measurement is None:

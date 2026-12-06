@@ -87,6 +87,20 @@ TYPE_ALIASES: dict[str, str] = {  # old type name -> current, for classes that m
     "pymetrix.models.source:SourceCheck": "pymetrix.models.source_check:SourceCheck",
     "pymetrix.models.templates:Template": "pymetrix.models.template_base:Template",
 }
+# moved to the pymetrix-macro plugin (docs/design/plugin-split.md, stage 2): its classes that pymetrix does not export,
+# saved under their old modules until 0.1.0a25 (those it exports keep their pymetrix:Name type names)
+_MACRO_CLASSES = {
+    "bayes": ("Identification", "Posterior"), "calibrate": ("Calibration",), "control": ("OptimalControl",),
+    "dsge_var": ("FittedDSGEVAR",), "dynare": ("DynareModel",), "dynare_macros": ("MacroError",), "estimation": ("FittedModel",),
+    "kalman_score": ("NoGradient",), "linear": ("LinearModel", "LinearSolution", "SteadyState"), "links": ("Link",),
+    "measurement": ("Measurement", "MeasurementMap"), "moments": ("Moments",), "occbin": ("OccBinPath",),
+    "occbin_filter": ("OccBinFilter",), "particle": ("ParticleFilter", "PseudoMarginal"), "perturbation": ("SecondOrderSolution",),
+    "policy": ("OSRResult", "OptimalPolicy"), "regimes": ("Regime", "RegimeFilter", "RegimePlan", "Schedule"),
+    "sensitivity": ("StabilityMapping",), "source": ("ModelSource", "SolutionCheck"), "third_order": ("ThirdOrderSolution",),
+    "writers": ("AlgebraicEquation", "Translation"), "sweeps": ("SweepResult",),
+}
+TYPE_ALIASES.update({f"pymetrix.{'' if m == 'sweeps' else 'models.'}{m}:{c}": f"pymetrix_macro.{m}:{c}"
+                     for m, classes in _MACRO_CLASSES.items() for c in classes})
 FIELD_ALIASES: dict[str, dict[str, Any]] = {  # type name -> {old field name: current, or (current, convert)}, for renamed fields
     "pymetrix:Scenario": {"target": "hold"},
     "pymetrix:BMA": {"target": "outcome"},

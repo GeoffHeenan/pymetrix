@@ -42,9 +42,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .._api import api
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.extension import api
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 __all__ = ["OccBinPath", "occbin"]
 
@@ -88,7 +88,7 @@ def _constraints(model: Any, steady: Mapping[str, float], empty: bool = False) -
 
 def _slack(call: Any, label: str, steady: Mapping[str, float]) -> _Constraint:
     """The constraint with its reference branch: the one that holds at the steady state ``steady``."""
-    from ..expr.evaluate import evaluate
+    from pymetrix.expr import evaluate
 
     a, b = (float(evaluate(arg, lambda name, lag: steady[name])) for arg in call.args)
     if np.isclose(a, b, rtol=0, atol=1e-10 * max(1.0, abs(a))):
@@ -171,16 +171,9 @@ class OccBinPath:
 
     def plot(self, variables: Sequence[str] | str | None = None) -> Any:
         """Each variable with the constraints (solid) and without them (dashed)."""
-        from ..figures import (
-            Figure,
-            Line,
-            Panel,
-            _described_name,
-            _fitted_title,
-            _in_full,
-            _notes,
-            _title_chars,
-        )
+        from pymetrix.figures import Figure, Line, Panel
+        from pymetrix.extension import (described_name as _described_name, fitted_title as _fitted_title,
+                                        in_full as _in_full, figure_notes as _notes, title_chars as _title_chars)
 
         names = [variables] if isinstance(variables, str) else list(variables or list(self.frame.columns)[:6])
         labels = dict(getattr(self, "labels", {}) or {})  # each variable as the model describes it ("Output gap (y)")
@@ -214,7 +207,7 @@ def _spells(periods: list[int]) -> str:
 
 
 def _source(obj: Any, shocks: Sequence[str] | None) -> tuple[Any, tuple[str, ...], dict[str, float]]:
-    from .model import Model
+    from pymetrix import Model
 
     if isinstance(obj, Model):
         names = tuple(shocks or obj.compile().shocks)
@@ -532,7 +525,7 @@ def occbin(obj: Any, shocks: Mapping[str, Any], periods: int = 40, anticipated: 
     levels = dev + pd.Series({v: steady[v] for v in observed})
     linear = pd.DataFrame(np.array(linear_rows)[:, keep], index=idx, columns=observed) + pd.Series({v: steady[v] for v in observed})
     binding = pw.binding(np.vstack([x0, deviations]), E)
-    from .._capture import input_provenance, model_record
+    from pymetrix.extension import input_provenance, model_record
 
     prov = input_provenance({"model": model_record(model), "shocks": {n: [float(v) for v in E[:, j]] for j, n in enumerate(names) if np.any(E[:, j])},
                              "periods": int(periods), "anticipated": bool(anticipated), "initial": dict(initial or {}) or None,
@@ -549,7 +542,7 @@ def occbin(obj: Any, shocks: Mapping[str, Any], periods: int = 40, anticipated: 
 def _model_labels(obj: Any, model: Any) -> dict[str, dict[str, str]]:
     """What the model's variables are, for the path's chart: a template's or imported file's descriptions, else the
     model's own (``Model.labels``)."""
-    from ..metadata import normalised_labels
+    from pymetrix.metadata import normalised_labels
 
     return {**(getattr(model, "chart_labels", None) or normalised_labels(getattr(model, "labels", None))),
             **normalised_labels(getattr(obj, "labels", None))}
@@ -559,7 +552,7 @@ def _branches(constraints: Sequence[_Constraint | None], full: np.ndarray, stead
               names: tuple[str, ...], E: np.ndarray, t: int) -> np.ndarray:
     """The gap between each constraint's two branches (first less second), in levels, in period ``t + 1`` of a path
     (``full``: the initial state, then the path, in deviations; ``E``: the shocks, period by period)."""
-    from ..expr.evaluate import evaluate
+    from pymetrix.expr import evaluate
 
     T = len(full) - 1
 
@@ -580,7 +573,7 @@ def _binding(constraints: Sequence[_Constraint | None], full: np.ndarray, steady
     deviations): whether its max or min, evaluated in levels, picks the other branch than at the steady state. With
     ``tie``, branches equal to rounding count as binding: a rule exactly at its floor (the filter's reading of a rate
     observed at the floor)."""
-    from ..expr.evaluate import evaluate
+    from pymetrix.expr import evaluate
 
     T = len(full) - 1
     out = np.zeros((T, len(constraints)), dtype=bool)

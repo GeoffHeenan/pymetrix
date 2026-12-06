@@ -13,14 +13,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Annotated, Any, ClassVar, Literal
 
-from ..errors import SpecificationError
-from .builtin import _calibration, _assignments, _model_fields, _names, _priors, _prior_specs, _regime_problems, _span, _bounds
-from .model_tools import MODEL_PARTS, _missing, _model
-from .registry import Command, Widget, command, migration
-from .session import Session
+from pymetrix.errors import SpecificationError
+from pymetrix.extension import (dialog_values as _calibration, dialog_assignments as _assignments,
+                                dialog_model_fields as _model_fields, dialog_names as _names,
+                                dialog_priors as _priors, dialog_prior_specs as _prior_specs,
+                                dialog_regime_problems as _regime_problems, dialog_span as _span,
+                                dialog_bounds as _bounds)
+from pymetrix.extension import MODEL_PARTS, dialog_missing as _missing, dialog_model as _model
+from pymetrix.extension import Command, Widget, command, migration
+from pymetrix.commands import Session
 
 
-@command(menu="Model/Calibrate model...")
+@command(menu="Model/Calibrate model...", id="pymetrix:calibrate")
 @dataclass(frozen=True)
 class Calibrate(Command):
     """Choose parameters so that the model's steady state hits targets: levels, ratios or spreads of its variables.
@@ -65,7 +69,7 @@ class Calibrate(Command):
         return []
 
     def to_call(self) -> Any:
-        from ..calls import make_call
+        from pymetrix.extension import make_call
 
         return make_call("pymetrix:model.calibrate", _model_fields(self.equations, self.params), output=self.name, recorded_by=self.command_id,
                          targets=self._targets(), free=_names(self.free), growth=self.growth)
@@ -77,7 +81,7 @@ class Calibrate(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Model/Import Dynare file...")
+@command(menu="Model/Import Dynare file...", id="pymetrix:import_dynare")
 @dataclass(frozen=True)
 class ImportDynare(Command):
     """Read a Dynare model file (.mod): its variables, parameters and values, model equations, steady-state guesses
@@ -97,7 +101,7 @@ class ImportDynare(Command):
     name: str = "dynare"
 
     def to_call(self) -> Any:
-        from ..calls import make_call
+        from pymetrix.extension import make_call
 
         return make_call("pymetrix:read_mod", output=self.name, recorded_by=self.command_id, source=self.path)
 
@@ -108,7 +112,7 @@ class ImportDynare(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Model/Import IRIS file...")
+@command(menu="Model/Import IRIS file...", id="pymetrix:import_iris")
 @dataclass(frozen=True)
 class ImportIris(Command):
     """Read an IRIS model file (.model): transition and measurement variables, shocks, parameters and their
@@ -127,7 +131,7 @@ class ImportIris(Command):
     trend_base: Annotated[str, Widget("text", advanced=True, help="the base period of !dtrends' ttrend, e.g. 2000Q1; empty = IRIS's")] = ""
 
     def to_call(self) -> Any:
-        from ..calls import make_call
+        from pymetrix.extension import make_call
 
         return make_call("pymetrix:read_iris", output=self.name, recorded_by=self.command_id, source=self.path,
                          params=_calibration(self.params) or None, **({"trend_base": self.trend_base} if self.trend_base.strip() else {}))
@@ -139,7 +143,7 @@ class ImportIris(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Model/Rational expectations...")
+@command(menu="Model/Rational expectations...", id="pymetrix:solve_rational_expectations")
 @dataclass(frozen=True)
 class SolveRationalExpectations(Command):
     """Solve a forward-looking model under rational expectations, to first order.
@@ -192,8 +196,8 @@ class SolveRationalExpectations(Command):
         return []
 
     def to_call(self, session: Session | None = None) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         whole = self._whole_model(session)
         if whole is not None:  # nk = Template(...): nk.solve()
@@ -212,7 +216,7 @@ class SolveRationalExpectations(Command):
 _TEMPLATES = ("new_keynesian", "rbc", "gap_model", "qpm", "mvf")
 
 
-@command(menu="Model/Template model...")
+@command(menu="Model/Template model...", id="pymetrix:load_template")
 @dataclass(frozen=True)
 class LoadTemplate(Command):
     """Load a template model: a small standard model with calibrated parameters, shocks and measurement equations.
@@ -246,7 +250,7 @@ class LoadTemplate(Command):
         return []
 
     def to_call(self) -> Any:
-        from ..calls import make_call
+        from pymetrix.extension import make_call
 
         sd = _calibration(self.shock_sd)
         return make_call(f"pymetrix:templates.{self.template}", output=self.name, recorded_by=self.command_id,
@@ -259,7 +263,7 @@ class LoadTemplate(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Model/State-space form...")
+@command(menu="Model/State-space form...", id="pymetrix:state_space_form")
 @dataclass(frozen=True)
 class StateSpaceForm(Command):
     """Put a solved forward-looking model in state-space form, linked to data by measurement equations.
@@ -286,7 +290,7 @@ class StateSpaceForm(Command):
                                          "history and forecasts but not fitted (e.g. gap = 100*y)")] = ""
 
     def _measurement(self) -> Any:
-        from ..models import MeasurementMap
+        from ..measurement import MeasurementMap
 
         lines = [x.strip() for x in self.measurement.splitlines() if x.strip()]
         reported = [x.strip() for x in self.reported.splitlines() if x.strip()]
@@ -303,15 +307,15 @@ class StateSpaceForm(Command):
             _calibration(self.shock_sd), _calibration(self.errors)
         except Exception as exc:
             return [str(exc)]
-        from ..models.templates import Template
+        from ..templates import Template
 
         if m is None and not isinstance(session.objects.get(self.source), Template):  # a solution needs equations
             return ["write measurement equations (a solution has none of its own)"]
         return []
 
     def to_call(self, session: Session) -> Any:
-        from ..calls import method_call
-        from ..codec import Ref
+        from pymetrix.extension import method_call
+        from pymetrix.extension import Ref
 
         return method_call(type(session[self.source]), "system", Ref(self.source), output=self.name, recorded_by=self.command_id,
                            measurement=self._measurement(), shock_sd=_calibration(self.shock_sd) or None,
@@ -334,7 +338,7 @@ class StateSpaceForm(Command):
         return f"{self.name} = {self.source}.system({', '.join(args)})"
 
 
-@command(menu="Model/Kalman filter...")
+@command(menu="Model/Kalman filter...", id="pymetrix:kalman_filter")
 @dataclass(frozen=True)
 class KalmanFilter(Command):
     """Estimate a model's variables from data with the Kalman smoother: e.g. the output gap behind observed inflation
@@ -360,8 +364,8 @@ class KalmanFilter(Command):
         return (self.start or None, self.end or None) if self.start or self.end else None
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         return make_call("pymetrix:state_space_system.filter", Ref(self.system), output=self.name, recorded_by=self.command_id,
                          data=Ref(self.data), span=self._span())
@@ -373,7 +377,7 @@ class KalmanFilter(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Model/Estimate model...")
+@command(menu="Model/Estimate model...", id="pymetrix:estimate_model")
 @dataclass(frozen=True)
 class EstimateModel(Command):
     """Estimate a model's parameters and shock sizes from data, by maximum likelihood with the Kalman filter: a template
@@ -472,10 +476,10 @@ class EstimateModel(Command):
         return (self.start or None, self.end or None) if self.start or self.end else None
 
     def to_call(self, session: Session) -> Any:
-        from ..calls import method_call
-        from ..codec import Ref
+        from pymetrix.extension import method_call
+        from pymetrix.extension import Ref
 
-        from ..models.dynare import DynareModel
+        from ..dynare import DynareModel
 
         model = session[self.source]
         if not self.data and not isinstance(model, DynareModel):
@@ -635,10 +639,10 @@ class EstimateDSGEVAR(Command):
         return options
 
     def to_call(self, session: Session) -> Any:
-        from ..calls import method_call
-        from ..codec import Ref
+        from pymetrix.extension import method_call
+        from pymetrix.extension import Ref
 
-        from ..models.dynare import DynareModel
+        from ..dynare import DynareModel
 
         model = session[self.source]
         if not self.data and not isinstance(model, DynareModel):
@@ -679,7 +683,7 @@ class EstimateDSGEVAR(Command):
         return []
 
 
-@command(menu="Model/Metropolis-Hastings...")
+@command(menu="Model/Metropolis-Hastings...", id="pymetrix:run_mcmc")
 @dataclass(frozen=True)
 class RunMCMC(Command):
     """Draw from the posterior of an estimated model by random-walk Metropolis-Hastings, started around the posterior
@@ -747,8 +751,8 @@ class RunMCMC(Command):
         return options
 
     def to_call(self, session: Session) -> Any:
-        from ..calls import method_call
-        from ..codec import Ref
+        from pymetrix.extension import method_call
+        from pymetrix.extension import Ref
 
         return method_call(type(session[self.source]), "mcmc", Ref(self.source), output=self.name, recorded_by=self.command_id,
                            draws=self.draws, chains=self.chains, seed=self.seed, **self._options())
@@ -797,8 +801,8 @@ class RunSMC(Command):
         return options
 
     def to_call(self, session: Session) -> Any:
-        from ..calls import method_call
-        from ..codec import Ref
+        from pymetrix.extension import method_call
+        from pymetrix.extension import Ref
 
         return method_call(type(session[self.source]), "smc", Ref(self.source), output=self.name, recorded_by=self.command_id,
                            particles=self.particles, seed=self.seed, **self._options())
@@ -818,7 +822,7 @@ def _run_smc_ess_fraction(fields: dict[str, Any]) -> dict[str, Any]:  # schema 2
     return fields
 
 
-@command(menu="Model/Identification...")
+@command(menu="Model/Identification...", id="pymetrix:check_identification")
 @dataclass(frozen=True)
 class CheckIdentification(Command):
     """Check whether the data's means and autocovariances can tell an estimated model's parameters apart (Iskrev's
@@ -856,8 +860,8 @@ class CheckIdentification(Command):
         return {"lags": self.lags, **({"at": at} if at else {}), **({"elasticity": True} if self.elasticity else {})}
 
     def to_call(self, session: Session) -> Any:
-        from ..calls import method_call
-        from ..codec import Ref
+        from pymetrix.extension import method_call
+        from pymetrix.extension import Ref
 
         return method_call(type(session[self.source]), "identification", Ref(self.source), output=self.name,
                            recorded_by=self.command_id, **self._options())
@@ -887,7 +891,7 @@ migration("pymetrix:run_mcmc", 1)(_sampler_seed_and_workers)
 migration("pymetrix:run_smc", 2)(_sampler_seed_and_workers)
 
 
-@command(menu="Model/Export model...")
+@command(menu="Model/Export model...", id="pymetrix:export_model")
 @dataclass(frozen=True)
 class ExportModel(Command):
     """Write a model in another syntax: pymetrix's, Dynare's (.mod), IRIS's (.model) or EViews's (a program, or the
@@ -914,8 +918,8 @@ class ExportModel(Command):
         return [] if self.source in session.objects else [f"no model named {self.source!r}"]
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         return make_call("pymetrix:export_model", output=self.name, recorded_by=self.command_id, obj=Ref(self.source),
                          syntax=self.syntax, origin=self.origin.strip(), form=self.form if self.syntax == "eviews" else "program")
@@ -969,7 +973,7 @@ class OptimalControlCommand(Command):
     max_iter: Annotated[int, Widget("number", min=1, max=1000, advanced=True, help="Gauss-Newton iterations at most")] = 20
 
     def _weights(self, text: str) -> dict[str, float]:
-        from .builtin import _calibration
+        from pymetrix.extension import dialog_values as _calibration
 
         return _calibration(text)
 
@@ -991,10 +995,10 @@ class OptimalControlCommand(Command):
         return [f"desired values for {', '.join(extra)}, which are not in the loss"] if extra else []
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Fields, Ref
-        from ..models import Scenario
-        from ..models.solvers import GaussSeidel
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Fields, Ref
+        from pymetrix import Scenario
+        from pymetrix import GaussSeidel
 
         control = (self.control_start or self.start, self.control_end or self.end) if self.control_start or self.control_end else None
         extra: dict[str, Any] = {}

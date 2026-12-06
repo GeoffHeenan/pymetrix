@@ -34,9 +34,9 @@ from typing import Any
 
 import numpy as np
 
-from ..errors import SpecificationError
-from ..mcmc import METRICS, start_metric  # noqa: F401 - the core's (pymetrix.mcmc), shared with Bayesian equations
-from .solvers import ModelError
+from pymetrix.errors import SpecificationError
+from pymetrix.mcmc import (METRICS, start_metric)  # noqa: F401 - the core's (pymetrix.mcmc), shared with Bayesian equations
+from pymetrix import ModelError
 
 
 _STEPS_GUESS = 10  # leapfrog steps a draw takes, for deciding whether chains go to other processes (trees of depth 3 to 4)
@@ -68,7 +68,7 @@ class _Target:
                 lik = self.logpost.__self__  # type: ignore[attr-defined]
                 fn = self.__dict__["_fn"] = self.tr.wrap(lambda x: log_posterior_gradient(lik, x))
             return fn(z)
-        from ..estimation.numdiff import jacobian
+        from pymetrix.extension import numerical_jacobian as jacobian
 
         lp = self.value(z)
         if not np.isfinite(lp):
@@ -84,10 +84,10 @@ def nuts(fit: Any, draws: int = 1000, chains: int = 2, burn: int | None = None, 
          progress: Callable[[float], Any] | None = None, target_accept: float = 0.8, max_depth: int = 10,
          gradient: str = "auto", workers: int | str | None = "auto", metric: str = "dense") -> Any:
     """The work behind ``FittedModel.mcmc(..., sampler="nuts")``: a ``Posterior`` with ``sampler == "nuts"``."""
-    from .._random import generator as make_rng, seed_sequence
-    from ..nuts import Transform, sample
-    from ..progress import report
-    from ..threads import blas_threads
+    from pymetrix.extension import random_number_generator as make_rng, seed_sequence
+    from pymetrix.nuts import Transform, sample
+    from pymetrix.extension import report_progress as report
+    from pymetrix.extension import blas_threads
     from .bayes import Posterior
 
     if fit.log_posterior is None:

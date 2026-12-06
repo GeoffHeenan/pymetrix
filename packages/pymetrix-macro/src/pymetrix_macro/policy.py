@@ -30,16 +30,16 @@ from typing import Any
 import numpy as np
 from scipy import linalg, optimize
 
-from .._api import api
-from ..errors import SpecificationError
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.extension import api
+from pymetrix.errors import SpecificationError
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 __all__ = ["OSRResult", "OptimalPolicy", "optimal_policy", "osr"]
 
 
 def _parts(obj: Any) -> tuple[Any, tuple[str, ...], dict[str, float], dict[str, float]]:
-    from .model import Model
+    from pymetrix import Model
 
     if isinstance(obj, Model):
         return obj, tuple(obj.compile().shocks), {}, {}
@@ -173,7 +173,7 @@ def optimal_policy(obj: Any, instrument: str, loss: Mapping[str, float], kind: s
     lin, drop, dropped = _constraints(model, shocks, instrument, rule, guess)
     W = _weights(lin, loss)
     solution = _commitment(lin, drop, W, beta) if kind == "commitment" else _discretion(lin, drop, W, beta)
-    from .._capture import input_provenance, model_record
+    from pymetrix.extension import input_provenance, model_record
 
     prov = input_provenance({"model": model_record(model), "instrument": instrument, "loss": dict(loss), "kind": kind, "beta": float(beta),
                              "rule": rule, "shock_sd": dict(shock_sd)},
@@ -209,9 +209,9 @@ class OSRResult:
 
 
 def _rule_loss(obj: Any, values: Mapping[str, float], loss: Mapping[str, float]) -> float:
-    from ..sweeps import _with_values
+    from .sweeps import _with_values
 
-    from .model import Model
+    from pymetrix import Model
 
     candidate = _with_values(obj, values)
     if isinstance(candidate, Model):  # a model on its own: its first-order solution, shocks of size 1
@@ -228,7 +228,7 @@ def osr(obj: Any, params: Sequence[str], loss: Mapping[str, float], bounds: Mapp
         start: Mapping[str, float] | None = None) -> OSRResult:
     """The coefficients ``params`` of a template's (or Dynare or IRIS model's) policy rule that minimise the weighted
     unconditional variances: see the module docstring."""
-    from ..sweeps import _with_values
+    from .sweeps import _with_values
 
     params = list(params)
     model, _, _, _ = _parts(obj)
@@ -239,7 +239,7 @@ def osr(obj: Any, params: Sequence[str], loss: Mapping[str, float], bounds: Mapp
     x0 = np.array([float((start or {}).get(p, current[p])) for p in params])
     box = [tuple((bounds or {}).get(p, (-np.inf, np.inf))) for p in params]
     penalty = 1e10
-    from ..progress import report
+    from pymetrix.extension import report_progress as report
 
     tried = [0]
 
@@ -262,7 +262,7 @@ def osr(obj: Any, params: Sequence[str], loss: Mapping[str, float], bounds: Mapp
     if polish.fun <= best.fun:
         best = polish
     values = dict(zip(params, map(float, best.x)))
-    from .._capture import input_provenance, model_record
+    from pymetrix.extension import input_provenance, model_record
 
     prov = input_provenance({"model": model_record(model), "params": params, "loss": dict(loss),
                              "bounds": {p: list(b) for p, b in zip(params, box)}, "start": dict(zip(params, map(float, x0)))},

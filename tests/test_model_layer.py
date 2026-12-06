@@ -1,12 +1,13 @@
 """The hook between the equation-system engine and the DSGE layer (pymetrix.models._layer): the engine's DSGE methods
-find the layer through the ``model_layer`` registry, which the core fills with its own package until the layer moves to
-pymetrix-macro; with the registry empty they raise PluginUnavailable, and the engine itself keeps working."""
+find the layer through the ``model_layer`` registry, which the pymetrix-macro plugin fills; with the registry empty
+(the plugin missing or disabled) they raise PluginUnavailable, and the engine itself keeps working. Runs with and
+without the plugin."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from pymetrix import Dataset, Equation, Model, Regime
+from pymetrix import Dataset, Equation, Model
 from pymetrix.errors import PluginUnavailable
 from pymetrix.metadata import Role
 from pymetrix.models import PerfectForesight, _layer
@@ -41,28 +42,29 @@ def empty_layer():
     reg._entries.update(saved)
 
 
-def test_the_core_registers_its_own_layer():
+def test_the_plugin_registers_the_layer():
+    linear = pytest.importorskip("pymetrix_macro.linear")
     entries = registry("model_layer").entries()
-    assert [(e.plugin.name, e.obj.package) for e in entries] == [("pymetrix", "pymetrix.models")]
-    import pymetrix.models.linear as linear
-
+    assert [(e.plugin.name, e.obj.package) for e in entries] == [("pymetrix-macro", "pymetrix_macro")]
     assert _layer.layer("linear") is linear
     assert _layer.layer("linear", "linearize") is linear.linearize
     assert _layer.layer("regimes", "as_regimes", "regimes_text")[1].__name__ == "regimes_text"
+    assert set(_layer.MODULES) <= {p.stem for p in __import__("pathlib").Path(linear.__file__).parent.glob("*.py")}
 
 
-def test_the_core_s_own_layer_is_not_counted_as_an_extension():
+def test_the_core_registers_no_layer_of_its_own():
     from pymetrix.plugins import _extensions_of
 
     counted = next(r for r in plugin_table().rows if r[0] == "pymetrix")[5]  # loads the plugins first
     own = [group for group, _ in _extensions_of("pymetrix")]
     assert "model_layer" not in own and counted == len(own)
+    assert all(e.plugin.name != "pymetrix" for e in registry("model_layer").entries())
 
 
 def test_with_the_registry_empty_the_dsge_methods_say_the_plugin_is_needed(empty_layer):
     model = _nk()
     for method, args in (("linearize", {"shocks": ["ey", "epi", "ei"]}), ("steady_state", {}), ("in_logs", {})):
-        with pytest.raises(PluginUnavailable, match=r"^pymetrix-macro: .*pip install pymetrix-macro"):
+        with pytest.raises(PluginUnavailable, match=r'^pymetrix-macro: .*pip install "pymetrix\[macro\]"'):
             getattr(model, method)(**args)
     with pytest.raises(PluginUnavailable, match="^pymetrix-macro: "):
         _layer.layer("regimes")
@@ -71,7 +73,7 @@ def test_with_the_registry_empty_the_dsge_methods_say_the_plugin_is_needed(empty
 def test_with_the_registry_empty_regimes_paths_say_the_plugin_is_needed(empty_layer):
     model, data = _economy()
     with pytest.raises(PluginUnavailable, match="^pymetrix-macro: "):
-        model.solve(data, span=("2001Q1", "2002Q4"), solver=PerfectForesight(), regimes=[Regime("2002Q1", {"b": 0.5})])
+        model.solve(data, span=("2001Q1", "2002Q4"), solver=PerfectForesight(), regimes="2002Q1: b=0.5")
 
 
 def test_with_the_registry_empty_the_engine_still_solves(empty_layer):

@@ -27,8 +27,8 @@ import numpy as np
 import pandas as pd
 from scipy import linalg
 
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 if TYPE_CHECKING:
     from .linear import LinearSolution
@@ -82,7 +82,7 @@ def _impact(sol: LinearSolution, shock_sd: Mapping[str, float] | None, shock_cor
             ) -> tuple[np.ndarray, dict[str, float]]:
     """The impact of each (orthogonalised) shock: ``Q`` times the standard deviations, or times the Cholesky factor of
     the covariance with correlations."""
-    from .covariance import shock_factor
+    from pymetrix.extension import shock_factor
 
     sd = {s: float((shock_sd or {}).get(s, 1.0)) for s in sol.shocks}
     sizes = np.array([sd[s] for s in sol.shocks])
@@ -96,7 +96,7 @@ def moments(sol: LinearSolution, shock_sd: Mapping[str, float] | None = None, la
     if roots.size and roots.max() >= 1 - 1e-9:
         raise ModelError("the model has a unit root, so its variables have no unconditional variance; use fevd() for "
                          "forecast-error variances by horizon, or moments of growth rates")
-    from .covariance import normalise
+    from pymetrix.extension import normalise_correlations as normalise
 
     impact, sd = _impact(sol, shock_sd, shock_corr)
     observed = list(sol.model.observed)
@@ -117,7 +117,7 @@ def moments(sol: LinearSolution, shock_sd: Mapping[str, float] | None = None, la
         parts.append(np.diag(Sj)[:k])
     with np.errstate(divide="ignore", invalid="ignore"):
         shares = pd.DataFrame(np.column_stack(parts) / variances[:, None], index=observed, columns=list(sol.shocks))
-    from .._capture import derived_provenance
+    from pymetrix.extension import derived_provenance
 
     corr = {k: v for k, v in normalise(sol.shocks, shock_corr).items() if v != 0}
     prov = derived_provenance(getattr(sol, "provenance", None), moments={"type": "unconditional moments of the first-order solution",
@@ -128,7 +128,7 @@ def moments(sol: LinearSolution, shock_sd: Mapping[str, float] | None = None, la
 def fevd(sol: LinearSolution, periods: int = 20, shock_sd: Mapping[str, float] | None = None,
          shock_corr: Mapping[Any, float] | None = None) -> Any:
     """Shares of the h-step forecast-error variance due to each shock, h = 1, ..., ``periods`` (an ``FEVD``)."""
-    from ..var import FEVD
+    from pymetrix import FEVD
 
     impact, _ = _impact(sol, shock_sd, shock_corr)
     k = len(sol.model.observed)

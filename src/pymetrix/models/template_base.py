@@ -1,22 +1,28 @@
 """The ``Template`` class: a model with what it needs to be solved and taken to data (its shocks and their sizes,
 measurement equations, a steady-state guess, regimes).
 
-The templates themselves (``new_keynesian``, ``rbc``, ``gap_model``, ``qpm``, ``mvf``) are in
-``pymetrix.models.templates``, which still exports ``Template``; the class is here, in the core, because the EViews and
-FRB/US readers (``pymetrix.models.eviews``) build one too (docs/design/plugin-split.md, "`pymetrix-macro`: a staged
-plan", stage 1). Its methods solve and estimate through the modelling stack.
+The templates themselves (``new_keynesian``, ``rbc``, ``gap_model``, ``qpm``, ``mvf``) are the ``pymetrix-macro``
+plugin's (``pymetrix_macro.templates``, which still exports ``Template``); the class is here, in the core, because the
+EViews and FRB/US readers (``pymetrix.models.eviews``) build one too (docs/design/plugin-split.md, "`pymetrix-macro`:
+a staged plan", stage 1). Its methods solve and estimate through the DSGE layer, which the engine finds through the
+``model_layer`` registry (``models._layer``): without the plugin they say how to install it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .._api import api
 from ..errors import SpecificationError
-from .measurement import MeasurementMap  # its methods' annotations, which the call catalogue reads
+from ._layer import layer
 from .model import Model
+
+if TYPE_CHECKING:
+    from pymetrix_macro.measurement import MeasurementMap
+else:  # the plugin's class: what the annotations below name, read as any value by the call catalogue and the codec
+    MeasurementMap = Any
 
 __all__ = ["Template"]
 
@@ -56,11 +62,11 @@ class Template:
         keeps the template's ``regimes``: its ``solve(data, span)`` follows them unless given others. ``order=3`` gives
         the third order (a ``ThirdOrderSolution``: cubic terms, risk corrections to the responses)."""
         if order == 2:
-            from .perturbation import second_order
+            second_order = layer("perturbation", "second_order")
 
             return second_order(self.model, self.shocks, self.shock_sd, steady=self.steady_state(), shock_corr=self.shock_corr or None)
         if order == 3:
-            from .third_order import third_order
+            third_order = layer("third_order", "third_order")
 
             return third_order(self.model, self.shocks, self.shock_sd, steady=self.steady_state(), shock_corr=self.shock_corr or None)
         if order != 1:
@@ -129,7 +135,7 @@ def _within(regimes: Any, data: Any, span: Any) -> tuple[tuple[Any, ...], tuple[
     """The regimes that start by the sample's last period (estimated with), and those after it (for forecasts)."""
     import pandas as pd
 
-    from .regimes import _period
+    _period = layer("regimes", "_period")
 
     index = data.frame.index[data.sample_mask(span)]
     index = index if isinstance(index, pd.PeriodIndex) else pd.PeriodIndex(index)

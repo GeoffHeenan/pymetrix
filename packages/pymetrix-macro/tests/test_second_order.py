@@ -12,7 +12,9 @@ import pytest
 from pymetrix import Equation, Model, read_mod, second_order, templates
 from pymetrix.metadata import Role
 
-FIXTURES = Path(__file__).parent / "fixtures"
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+FIXTURES = CORE_TESTS / "fixtures"
 ALPHA, BETA = 0.33, 0.96
 
 

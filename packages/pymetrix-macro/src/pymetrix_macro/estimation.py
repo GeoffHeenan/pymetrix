@@ -38,12 +38,13 @@ import numpy as np
 import pandas as pd
 from scipy import optimize
 
-from .._lineage import records_forecast
-from .._api import api, call_migration, renamed_arguments
-from ..errors import SpecificationError
-from ..output import Table, bounds_text
-from .solvers import ModelError
-from .._random import generator as make_rng, get_random_generator
+from pymetrix.extension import records_forecast
+from pymetrix.extension import api, call_migration, renamed_arguments
+from pymetrix.errors import SpecificationError
+from pymetrix.output import Table, bounds_text
+from pymetrix import ModelError
+from pymetrix.extension import random_number_generator as make_rng
+from pymetrix import get_random_generator
 
 __all__ = ["FittedModel", "estimate_model"]
 
@@ -58,7 +59,7 @@ def occbin_solution(model: Any, solution: Any, measurement: Any, shock_sd: Mappi
     ``smoothed``), and the observed series through ``measurement``; with ``draws``, OccBin's draws (correlated as
     ``shock_corr``). ``regimes``: known-date regimes, combined with the constraints."""
     from .occbin_filter import occbin_forecast
-    from .scenario import Scenario
+    from pymetrix import Scenario
 
     paths, binding, simulation, shocks = occbin_forecast(model, list(shock_sd), {}, smoothed, span, scenario, draws,
                                                          shock_sd if draws else None, seed, regimes=regimes or None,
@@ -84,7 +85,7 @@ def occbin_solution(model: Any, solution: Any, measurement: Any, shock_sd: Mappi
     out = replace(base, frame=frame, scenario=scenario if scenario is not None else base.scenario,
                   provenance=replace(base.provenance, method=method))
     if draws:
-        from .stochastic import observables
+        from pymetrix.extension import stochastic_observables as observables
 
         out = replace(out, simulation=observables(measurement, out, simulation, history))
     return out
@@ -124,7 +125,7 @@ class FittedModel:
 
     def summary(self) -> Table:
         p = self.params
-        from .system import prior_text
+        from pymetrix.extension import prior_text
 
         rows = []
         spec_of = getattr(self.model, "spec", lambda name: None)
@@ -157,7 +158,7 @@ class FittedModel:
         return Table(["estimate", "std err", "prior", "bounds", "description"], rows, index=list(p.names), title=f"Estimated model ({self.method})",
                      notes=[n for n in notes if n])
 
-    @api()
+    @api("pymetrix:fitted_model.forecast")
     @records_forecast
     def forecast(self, span: tuple[Any, Any], scenario: Any = None, data: Any = None, tunes: Any = None,
                  draws: int | None = None, seed: int | None = 0, occbin: bool | None = None, tune_sd: Any = None,
@@ -209,7 +210,7 @@ class FittedModel:
             frame[name] = values
         out = replace(path, frame=frame)
         if draws:
-            from .stochastic import observables
+            from pymetrix.extension import stochastic_observables as observables
 
             out = replace(out, simulation=observables(self.measurement, out, path.simulation, history))
         return out
@@ -217,7 +218,7 @@ class FittedModel:
     def _occbin_forecast(self, span: Any, scenario: Any, data: Any, tunes: Any, draws: Any, seed: Any, regimes: Any = ()) -> Any:
         """``forecast`` with the constraints: the linear forecast's result, its paths replaced by OccBin's; through
         the known-date ``regimes`` (the model's own and those given)."""
-        from ..data import Dataset
+        from pymetrix.data import Dataset
         from .occbin_filter import occbin_filter
 
         if tunes:
@@ -233,7 +234,7 @@ class FittedModel:
                                self.data if data is None else data, regimes, self._corr)
 
     @renamed_arguments(target="ess_fraction")
-    @api(version=2)  # 2: target became ess_fraction
+    @api("pymetrix:fitted_model.smc", version=2)  # 2: target became ess_fraction
     def smc(self, particles: int = 2000, steps: int = 2, ess_fraction: float = 0.5, seed: int | None = 0,
             progress: Any = None, workers: int | str | None = "auto") -> Any:
         """The posterior distribution by sequential Monte Carlo (a ``Posterior``, as ``mcmc`` gives): particles from the
@@ -246,7 +247,7 @@ class FittedModel:
 
         return smc(self, particles, steps, ess_fraction, seed, progress, workers=workers)
 
-    @api()
+    @api("pymetrix:fitted_model.decompose")
     def decompose(self, start: str = "first", occbin: bool | None = None) -> Any:
         """The Kalman-smoothed history of the model's variables split into the contributions of each shock and of
         the starting point (a ``Decomposition``); ``start`` as in ``LinearSolution.decompose``. ``occbin`` (default:
@@ -261,7 +262,7 @@ class FittedModel:
 
             if start != "first":
                 raise SpecificationError("OccBin decompositions start from the first period's state: start='first'")
-            from .decompose import with_provenance
+            from pymetrix.extension import decomposition_provenance as with_provenance
 
             method = self.provenance.method if self.provenance else {}
             return with_provenance(occbin_filter(self, self.data, span=self.span, start=method.get("filter_start", "auto"),
@@ -269,16 +270,16 @@ class FittedModel:
         if self.regimes and _changes(self.solution, self.regimes, self.data.frame.index[self.data.sample_mask(self.span)]):
             from .regimes import smooth
 
-            from .decompose import with_provenance
+            from pymetrix.extension import decomposition_provenance as with_provenance
 
             method = self.provenance.method if self.provenance else {}
             return with_provenance(smooth(self.solution, self.system, self.regimes, self.data, self.span, method.get("filter_start", "auto"),
                                           int(method.get("presample", 0) or 0)).decompose(start), self.provenance)
-        from .decompose import with_provenance
+        from pymetrix.extension import decomposition_provenance as with_provenance
 
         return with_provenance(self.solution.decompose(self.smoothed, start), self.provenance, start=start)
 
-    @api()
+    @api("pymetrix:fitted_model.contributions")
     def contributions(self, horizon: int = 0, data: Any = None, tunes: Any = None, tune_sd: Any = None) -> Any:
         """How much each observed series (and each tune) contributed to the smoothed estimates of the model's
         variables, and with ``horizon`` to the forecast from the end of the data (a ``Decomposition``): what moved
@@ -292,7 +293,7 @@ class FittedModel:
         for good at its own steady state (its own stationary solution); default: the base model, before any regime."""
         return self._regime_solution(regime).moments(self.shock_sd, lags, self._corr)
 
-    @api()
+    @api("pymetrix:fitted_model.fevd")
     def fevd(self, periods: int = 20, regime: str | None = None) -> Any:
         """Forecast-error variance decomposition at the estimates (an ``FEVD``); ``regime`` as in ``moments``."""
         return self._regime_solution(regime).fevd(periods, self.shock_sd, self._corr)
@@ -309,7 +310,7 @@ class FittedModel:
         freq = self.data.frame.index.freq if self.data is not None and isinstance(self.data.frame.index, pd.PeriodIndex) else None
         return regime_solution(self.solution, regimes, str(regime), freq)
 
-    @api()
+    @api("pymetrix:fitted_model.mcmc")
     def mcmc(self, draws: int = 10000, chains: int = 2, burn: int | None = None, scale: float | None = None,
                seed: int | None = 0, progress: Any = None, workers: int | str | None = "auto", adapt: bool = True,
                modes: Any = None, jump: float = 0.05, sampler: str = "rwmh", target_accept: float = 0.8, max_depth: int = 10,
@@ -334,7 +335,7 @@ class FittedModel:
         return mcmc(self, draws, chains, burn, scale, seed, progress, workers, adapt, modes, jump, sampler, target_accept, max_depth,
                     gradient, metric)
 
-    @api()
+    @api("pymetrix:fitted_model.gradient")
     def gradient(self, at: Mapping[str, float] | None = None, method: str = "analytic") -> pd.DataFrame:
         """The gradient of the log likelihood and of the log posterior in the estimated parameters, at the estimates
         or at ``at={name: value}`` (the others at the estimates): one row per parameter. ``method="analytic"``
@@ -350,7 +351,7 @@ class FittedModel:
 
         return laplace(self)
 
-    @api()
+    @api("pymetrix:fitted_model.identification")
     def identification(self, lags: int = 4, at: Any = None, elasticity: bool = False) -> Any:
         """Whether the data's means and autocovariances (to ``lags``) can tell the estimated parameters apart, at the
         estimates or at other values ``at={name: value}`` (an ``Identification``: Iskrev's rank test, with
@@ -359,7 +360,7 @@ class FittedModel:
         ``Model.identification`` and ``Template.identification`` give the same without data."""
         from dataclasses import replace
 
-        from .._capture import derived_provenance
+        from pymetrix.extension import derived_provenance
         from .bayes import identification
 
         out = identification(self, lags, at, elasticity)
@@ -425,7 +426,7 @@ class _Likelihood:
     def measurement_at(self, values: Mapping[str, float]) -> Any:
         """The measurement map with its errors' sizes (``sd_<series>``) and correlations (``corr_<series>_<series>``) at
         these values."""
-        from .covariance import corr_pairs
+        from pymetrix.extension import corr_pairs
 
         errs = {o: values.get(f"sd_{o}", self.errors[f"sd_{o}"]) for o in self.measurement.observables}
         pairs = corr_pairs(self.measurement.observables)
@@ -538,7 +539,7 @@ class _Likelihood:
         """The model at the starting parameter values, built once: every trial value is a ``with_parameters`` copy."""
         base = self.__dict__.get("_base_model")
         if base is None:
-            from .model import Model
+            from pymetrix import Model
 
             base = Model(self.model.equations, params=self.params, roles=self.model.roles)
             object.__setattr__(self, "_base_model", base)
@@ -622,7 +623,7 @@ def _optimise(lik: _Likelihood, x0: np.ndarray, scale: np.ndarray, bounds: Seque
     where limited-memory methods crawl (Smets-Wouters: Dynare's mode in 87 iterations, where L-BFGS-B took 557 to a
     lower one). Then L-BFGS-B in the parameters themselves, which settles any parameter pressed against a bound (where
     the transform is flat), and for a few parameters a derivative-free polish if that has not converged."""
-    from ..progress import report
+    from pymetrix.extension import report_progress as report
 
     k = len(x0)
     tried = [0]
@@ -756,8 +757,8 @@ def estimate_model(model: Any, data: Any, measurement: Any, shocks: Sequence[str
                    particles: int = 2000, gradient: str = "auto", smooth_paths: int = 100,
                    diffuse_terms: str = "include") -> FittedModel:
     """The work behind ``Model.estimate``: see the module docstring."""
-    from .._capture import capture
-    from ..threads import blas_threads
+    from pymetrix.extension import capture
+    from pymetrix.extension import blas_threads
 
     if cov not in ("classic", "none"):
         raise ModelError(f"cov={cov!r}: use 'classic' (the inverse Hessian) or 'none' (no standard errors, no Hessian)")
@@ -793,7 +794,7 @@ def _setup(model: Any, measurement: Any, shocks: Sequence[str] | None, shock_sd:
     structural = {p.name: p.value for p in params if p.status == "calibrated"}
     sd = {f"sd_{s}": float((shock_sd or {}).get(s, 1.0)) for s in shocks}
     errors = {f"sd_{o}": float(measurement.errors.get(o, 0.0)) for o in measurement.observables}
-    from .covariance import corr_pairs, normalise
+    from pymetrix.extension import corr_pairs, normalise_correlations as normalise
     from .regimes import regime_values
 
     pairs = corr_pairs(shocks)
@@ -864,7 +865,7 @@ def model_identification(model: Any, measurement: Any, params: Sequence[str] | N
             raise SpecificationError("with regimes, give the sample the moments are of: span=('2000Q1', '2019Q4')")
         if growth:
             raise ModelError("regimes are for models without growth trends: not with growth=")
-        from ..data.sample import as_span
+        from pymetrix.extension import as_span
 
         first, last = as_span(span)
         start = pd.Period(str(first))
@@ -893,7 +894,7 @@ def model_identification(model: Any, measurement: Any, params: Sequence[str] | N
         out = identify(tuple(free), point, limits, lambda values: build(values)[2], lags, elasticity)
     from dataclasses import replace
 
-    from .._capture import input_provenance, model_record
+    from pymetrix.extension import input_provenance, model_record
 
     prov = input_provenance({"model": model_record(model), "params": list(free), "at": point, "shocks": list(shocks),
                              "shock_sd": {k: float(v) for k, v in dict(sd or {}).items()} if isinstance(sd, Mapping) else None,
@@ -910,12 +911,12 @@ def _estimate(model: Any, data: Any, measurement: Any, shocks: Sequence[str] | N
               horizon: int = 40, regimes: Any = None, shock_corr: Mapping[Any, float] | None = None, order: int = 1,
               filter: str | None = None, particles: int = 2000, gradient: str = "auto", smooth_paths: int = 100,
               diffuse_terms: str = "include") -> FittedModel:
-    from .._capture import fingerprint
-    from .._version import __version__
-    from ..estimation.numdiff import hessian
-    from ..estimation.params import point
-    from ..metadata import Provenance
-    from ..statespace import _at_optimum
+    from pymetrix.extension import fingerprint
+    from pymetrix import __version__
+    from pymetrix.extension import numerical_hessian as hessian
+    from pymetrix.extension import point_estimate as point
+    from pymetrix.metadata import Provenance
+    from pymetrix.extension import at_optimum as _at_optimum
 
     from .regimes import as_regimes, check_starts
 
@@ -929,13 +930,13 @@ def _estimate(model: Any, data: Any, measurement: Any, shocks: Sequence[str] | N
         model, measurement, shocks, shock_sd, estimate, priors, bounds, regimes, shock_corr)
     steady_guess = dict(guess or {})
 
-    from ..statespace import STARTS
+    from pymetrix.statespace import STARTS
 
     if start not in STARTS:
         raise SpecificationError(f"start is one of {', '.join(STARTS)}, not {start!r}")
     if presample < 0:
         raise SpecificationError("presample is a number of periods, at least 0")
-    from ..statespace import check_diffuse_terms
+    from pymetrix.statespace import check_diffuse_terms
 
     if check_diffuse_terms(diffuse_terms) == "exclude" and (occbin or regimes or order == 2 or filter not in (None, "kalman")):
         raise SpecificationError("diffuse_terms='exclude' is for the Kalman filter's likelihood: not with occbin, regimes or "
@@ -975,7 +976,7 @@ def _estimate(model: Any, data: Any, measurement: Any, shocks: Sequence[str] | N
     if len(jobs) > 1 and (workers is None or workers > 1) and (workers is not None or time.perf_counter() - began > _PARALLEL_SECONDS):
         import os
 
-        from .._processes import run_in_processes
+        from pymetrix.extension import run_in_processes
 
         rest = run_in_processes([(_optimise, job) for job in jobs[1:]], min(len(jobs) - 1, workers or os.cpu_count() or 1), what="start")
     runs += rest if rest is not None else [_optimise(*job) for job in jobs[1:]]
@@ -1053,7 +1054,7 @@ def _estimate(model: Any, data: Any, measurement: Any, shocks: Sequence[str] | N
     elif occbin:
         from .occbin_filter import occbin_filter
 
-        from ..data import Dataset
+        from pymetrix.data import Dataset
 
         frame = occbin_filter(m, data, used_measurement, shock_sizes, span, start, horizon, int(presample), shocks,
                               regimes=_fitted_regimes(regimes, values) or None,

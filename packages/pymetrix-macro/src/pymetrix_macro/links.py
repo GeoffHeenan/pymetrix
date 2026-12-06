@@ -36,8 +36,8 @@ from typing import Any, ClassVar
 import numpy as np
 import pandas as pd
 
-from ..errors import SpecificationError
-from .solvers import ModelError
+from pymetrix.errors import SpecificationError
+from pymetrix import ModelError
 
 __all__ = ["Link"]
 
@@ -87,7 +87,7 @@ class Link:
 
 def _rows(weights: Any) -> dict[Any, dict[str, float]]:
     """``{entity: {partner: weight}}``, or ``{None: {partner: weight}}`` for one set of weights for every entity."""
-    from ..matrix import Matrix
+    from pymetrix import Matrix
 
     if isinstance(weights, Matrix):
         weights = weights.to_frame()
@@ -152,7 +152,7 @@ def solve_linked(model: Any, links: Sequence[Link], data: Any, span: Any, scenar
                 out[i] = source[column].reindex(periods).to_numpy(float)
         return out
 
-    from ..data.sample import as_span
+    from pymetrix.extension import as_span
 
     ends = as_span(span)
     first, last = (pd.Period(str(p), freq=periods.freq) if p is not None else default for p, default in zip(ends, (periods[0], periods[-1])))
@@ -223,9 +223,9 @@ def draw_linked(model: Any, links: Sequence[Link], data: Any, span: Any, scenari
     deterministic joint solutions."""
     from dataclasses import replace
 
-    from . import stochastic
-    from .model import _prepare
-    from .scenario import Scenario
+    from pymetrix.extension import Simulations, stochastic_errors, stochastic_fitted, stochastic_garch, stochastic_rng
+    from pymetrix.extension import prepare_model as _prepare
+    from pymetrix import Scenario
 
     D = int(draws)
     periods = data.frame.index.get_level_values(-1).unique().sort_values()
@@ -238,14 +238,14 @@ def draw_linked(model: Any, links: Sequence[Link], data: Any, span: Any, scenari
         own = data.entity(key, by=over).with_series(**{link.name: frame[link.name].reindex(periods) for link in links})
         prep = _prepare(entity_model, own, span, sc)
         positions = np.flatnonzero(prep.rows)
-        fitted = stochastic._fitted(entity_model)
+        fitted = stochastic_fitted(entity_model)
         names = [e.name for e in prep.eqs if e.stochastic]
-        garch = [n for n in names if n in fitted and stochastic._garch(fitted[n])]
+        garch = [n for n in names if n in fitted and stochastic_garch(fitted[n])]
         if garch:
             raise SpecificationError(f"{', '.join(garch)} have GARCH variance: drawing it with links is not available; "
                                      "solve without links, or without draws")
-        E, info, _ = stochastic._errors(entity_model, names, len(positions), D, errors, shock_sd,
-                                        stochastic._rng(None if seed is None else seed + i))
+        E, info, _ = stochastic_errors(entity_model, names, len(positions), D, errors, shock_sd,
+                                        stochastic_rng(None if seed is None else seed + i))
         where = {e.name: j for j, e in enumerate(prep.eqs)}
         index = prep.full[positions]
         base = {n: prep.adjust[where[n]][positions] for n in names}
@@ -272,7 +272,7 @@ def draw_linked(model: Any, links: Sequence[Link], data: Any, span: Any, scenari
     for key, (_, _, _, (index, _), variables, info) in plans.items():
         info = {**info, "method": "linked entities: errors as add factors, each draw the joint solution of all the entities",
                 "draws": D, "failed": int(failed.sum())}
-        out[key] = stochastic.Simulations(values[key], variables, index, info)
+        out[key] = Simulations(values[key], variables, index, info)
     return out
 
 

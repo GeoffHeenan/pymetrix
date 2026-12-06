@@ -43,9 +43,11 @@ from pymetrix.metadata import Role
 from pymetrix.models import Model, templates
 from pymetrix.models.eviews import convert_expression, read_eviews, read_eviews_xml, xml_equation
 from pymetrix.models.solvers import ModelError
-from pymetrix.models.writers import export_model
+from pymetrix_macro.writers import export_model
 
-FIXTURES = Path(__file__).parent / "fixtures" / "eviews"
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+FIXTURES = CORE_TESTS / "fixtures" / "eviews"
 
 TEXT = """' a small macro model in EViews's model text
 cons = c(1) + c(2)*inc + c(3)*cons(-1)
@@ -622,7 +624,7 @@ FRBUS_SSPACE = os.environ.get("PYMETRIX_FRBUS_SSPACE")  # the state_space_packag
 @pytest.mark.skipif(not FRBUS_SSPACE, reason="set PYMETRIX_FRBUS_SSPACE to the FRB/US state-space package folder")
 def test_frbus_state_space_program_read_as_far_as_it_maps():
     from pymetrix.models.eviews import _sspace
-    from pymetrix.models.source import _place
+    from pymetrix_macro.source import _place
 
     text = (Path(FRBUS_SSPACE) / "estimation_code.prg").read_text()
     _, as_is = _sspace(text)

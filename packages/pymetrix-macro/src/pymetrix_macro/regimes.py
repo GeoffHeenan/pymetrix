@@ -61,10 +61,10 @@ import numpy as np
 import pandas as pd
 from scipy import linalg
 
-from .._api import api
-from ..errors import SpecificationError
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.extension import api
+from pymetrix.errors import SpecificationError
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 __all__ = ["Regime", "RegimeFilter", "parse_regimes", "regime_filter"]
 
@@ -290,9 +290,9 @@ def _carried(regimes: Sequence[Regime]) -> frozenset[str]:
 def regime_model(model: Any, params: Mapping[str, float], equations: Mapping[str, str], carried: frozenset[str] = frozenset()) -> Any:
     """The model with these parameter values and equations replaced by name (see the module docstring). ``carried``:
     parameters an earlier regime's equation brought in, which these equations may no longer use."""
-    from ..estimation import Equation
-    from ..expr import parse_equation
-    from .model import Model
+    from pymetrix.estimation import Equation
+    from pymetrix.expr import parse_equation
+    from pymetrix import Model
 
     known = model.parameters
     if not equations:
@@ -739,12 +739,12 @@ class RegimeFilter:
         changing in the sample it is the linear decomposition (and the regimes' part zero). ``start`` as in
         ``LinearSolution.decompose``; with correlated shocks, of the shocks orthogonalised by Cholesky as impulse
         responses are (``orthogonal=False``: of the shocks themselves)."""
-        from .decompose import path_decomposition
+        from pymetrix.extension import path_decomposition
 
         r = self.rules
         if r is None:
             raise ModelError("this result has no smoother rules: run regime_filter again")
-        from .decompose import with_provenance
+        from pymetrix.extension import decomposition_provenance as with_provenance
 
         return with_provenance(path_decomposition(r["T"], r["c"], r["R"], r["a_s"], r["e_s"], self.regime.index, r["variables"], r["observed"],
                                                   r["shocks"], REGIMES, "Shock decomposition (known-date regimes)",
@@ -772,7 +772,7 @@ class RegimeFilter:
 def smooth(sol: Any, system: Any, regimes: Any, data: Any, span: Any = None, start: str = "auto", presample: int = 0,
            shocks: bool = True) -> RegimeFilter:
     """The regime filter and smoother of a solution's state-space form on data: see ``regime_filter``."""
-    from ..data import Dataset
+    from pymetrix.data import Dataset
     from .occbin_filter import piecewise_smoother
 
     y, index = system.observations(data, span)
@@ -798,7 +798,7 @@ def smooth(sol: Any, system: Any, regimes: Any, data: Any, span: Any = None, sta
              "variables": tuple(observed), "observed": tuple(sol.model.observed), "shocks": tuple(system.shocks)}
     corr = getattr(system, "shock_corr", None)
     if corr:
-        from .covariance import shock_factor
+        from pymetrix.extension import shock_factor
 
         rules["factor"] = shock_factor(list(system.shocks), np.array([float(system.shock_sd.get(s, 1.0)) for s in system.shocks]), corr)
     return RegimeFilter(Dataset.from_frame(frame), filtered, pd.Series(names, index=index, name="regime"), float(run["loglike"]),

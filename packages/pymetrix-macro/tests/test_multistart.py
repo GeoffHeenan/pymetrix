@@ -7,7 +7,7 @@ import pytest
 from pymetrix import Dataset, templates
 from pymetrix._processes import ProcessError, run_in_processes
 from pymetrix.estimation.priors import Beta, Gamma, InvGamma, InvGamma1, Normal, Uniform
-from pymetrix.models.estimation import _starts_note
+from pymetrix_macro.estimation import _starts_note
 
 
 @pytest.mark.parametrize("prior, sd", [(Normal(1, 0.5), 0.5), (Beta(0.6, 0.1), 0.1), (Gamma(0.3, 0.1), 0.1),

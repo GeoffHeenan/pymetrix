@@ -203,8 +203,6 @@ class Models:
 
     def _ensure_read(self, model: _Model) -> list[Op]:
         """The step reading the model, when its text changed since it was last read; refused with the reader's problems."""
-        from pymetrix import ModelSource
-
         from .data import _left
 
         if model.refused:
@@ -212,7 +210,14 @@ class Models:
         if not model.dirty:
             return []
         text, where = self._text(model, True)
-        check = ModelSource(text, "eviews").check()
+        try:  # pymetrix's own check of EViews model text (extension API 1.16), with or without pymetrix-macro
+            from pymetrix.extension import check_eviews
+        except ImportError:  # an older pymetrix, where the model-file text format is the core's
+            from pymetrix import ModelSource
+
+            def check_eviews(text: str) -> Any:
+                return ModelSource(text, "eviews").check()
+        check = check_eviews(text)
         errors = [d for d in check.diagnostics if d.severity == "error"]
         if errors:
             parts = []

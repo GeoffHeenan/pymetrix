@@ -1,4 +1,4 @@
-"""Models written as text (pymetrix.models.source) and the model editor: problems at their line and column, the
+"""Models written as text (pymetrix_macro.source) and the model editor: problems at their line and column, the
 symbols, the model built, and the text kept as written by the step that builds it.
 
 Checked: the New Keynesian model written in pymetrix's syntax builds the same solution as the template written in
@@ -15,8 +15,9 @@ import pytest
 from pymetrix import ModelSource, read_iris, read_mod, templates
 from pymetrix.models import ModelError
 
-sys.path.insert(0, str(Path(__file__).parent))
 from test_dynare import NK as NK_MOD  # noqa: E402
+
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
 
 NK = '''# a New Keynesian model
 parameters
@@ -107,7 +108,7 @@ def test_dynare_syntax():
 
 def test_the_step_keeps_the_text(tmp_path):
     from pymetrix.commands import Session, load_project, save_project
-    from pymetrix.commands.model_source import DefineModel
+    from pymetrix_macro.commands.model_source import DefineModel
 
     s = Session()
     s.run(DefineModel(NK, name="nk"))
@@ -261,7 +262,7 @@ def test_iris_reporting_equations_checked_and_written():
     description), an undeclared name on the right is placed at its line and column; writing to IRIS writes them back as
     !reporting_equations, which read again give the same reported series and labels (and the parameter and shock-size
     descriptions); Dynare still says it has no equivalent."""
-    from pymetrix.models.writers import export_model
+    from pymetrix_macro.writers import export_model
     from test_iris import IRIS_REPORTING
 
     found = ModelSource(IRIS_REPORTING, "iris").check()
@@ -300,7 +301,7 @@ def test_each_syntax_written_in_each_solves_the_same(source, target):
 
 
 def test_harder_models():
-    from pymetrix.models.writers import _compare, export_model
+    from pymetrix_macro.writers import _compare, export_model
 
     rbc = ModelSource(IRIS_RBC, "iris")  # log variables, and equations with expressions on the left
     for target in ("pymetrix", "dynare", "iris"):
@@ -330,7 +331,7 @@ def test_writing_from_the_editor_and_iris_in_a_step(tmp_path):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     from pymetrix.commands import Session
-    from pymetrix.commands.model_source import DefineModel
+    from pymetrix_macro.commands.model_source import DefineModel
     from pymetrix.ui.model_editor_qt import ModelEditorWindow
 
     window = ModelEditorWindow(None, text=NK, name="nk")
@@ -371,7 +372,7 @@ def test_equations_in_algebraic_notation_and_latex():
     assert "y_t &= y_{t+1} - \\frac{1}{\\sigma} \\left(i_t - \\pi_{t+1}\\right) + \\mathit{ey}_t \\tag{IS} \\\\" in tex
     assert tex.count("\\begin{align}") == 2 and tex.count("\\end{align}") == 2 and "\\tag{infl}" in tex
     assert tex.count("\\left(") == tex.count("\\right)") and tex.count("{") == tex.count("}")
-    zlb = "\n".join(r.text for r in __import__("pymetrix.models.writers", fromlist=["x"]).algebraic_equations(
+    zlb = "\n".join(r.text for r in __import__("pymetrix_macro.writers", fromlist=["x"]).algebraic_equations(
         templates.new_keynesian(lower_bound=0.0), "latex"))
     assert "\\max\\left(" in zlb and "\\operatorname{max}" not in zlb
     # every syntax, the same equations: Dynare's and IRIS's text give the same notation as pymetrix's

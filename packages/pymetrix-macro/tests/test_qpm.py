@@ -16,9 +16,11 @@ import pytest
 
 from pymetrix import Dataset, Equation, ForecastRound, Model, Scenario, read_iris, templates
 from pymetrix.models import export_model
-from pymetrix.sweeps import scenarios
+from pymetrix_macro.sweeps import scenarios
 
-FIXTURE = Path(__file__).parent / "fixtures" / "iris" / "qpm_bkl.model"
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+FIXTURE = CORE_TESTS / "fixtures" / "iris" / "qpm_bkl.model"
 DOMESTIC = ("y_gap", "pi", "pi4", "rs", "rr", "rr_gap")
 
 

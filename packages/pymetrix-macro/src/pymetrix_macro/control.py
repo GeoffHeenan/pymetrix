@@ -41,12 +41,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .._api import api
-from ..threads import blas_threads
-from ..errors import SpecificationError
-from ..expr import evaluate
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.extension import api
+from pymetrix.extension import blas_threads
+from pymetrix.errors import SpecificationError
+from pymetrix.expr import evaluate
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 __all__ = ["OptimalControl", "optimal_control"]
 
@@ -88,7 +88,7 @@ class OptimalControl:
 
 
 def _periods(span: Any, freq: Any) -> pd.PeriodIndex:
-    from ..data.sample import as_span
+    from pymetrix.extension import as_span
 
     first, last = as_span(span)
     return pd.period_range(pd.Period(str(first), freq=freq), pd.Period(str(last), freq=freq), freq=freq)
@@ -99,7 +99,7 @@ class _Problem:
 
     def __init__(self, model: Any, data: Any, span: Any, scenario: Any, solver: Any, instruments: list[str],
                  control: pd.PeriodIndex, loss: Mapping[str, float], desired: Mapping[str, Any], discount: float):
-        from .model import _path, _prepare
+        from pymetrix.extension import model_path as _path, prepare_model as _prepare
 
         self.model, self.data, self.span, self.scenario, self.solver = model, data, span, scenario, solver
         self.instruments, self.control = instruments, control
@@ -122,7 +122,8 @@ class _Problem:
         self._derivatives()
 
     def _derivatives(self) -> None:
-        from .fast import _derivatives as derivatives, functions, parameter_values
+        from pymetrix.extension import (fast_derivatives as derivatives, fast_functions as functions,
+                                        fast_parameter_values as parameter_values)
 
         system = self.model._system
         fns = functions(self.model, self.eqs)
@@ -215,9 +216,9 @@ def optimal_control(model: Any, data: Any, span: Any, instruments: Sequence[str]
     """The paths of ``instruments`` (exogenous series, moved in each period of ``control``: the span by default)
     that minimise the discounted quadratic ``loss`` over ``span``, with ``model`` solved under ``scenario`` as the
     constraint: see the module docstring."""
-    from .model import Model
-    from .scenario import Scenario
-    from .solvers import GaussSeidel, Newton
+    from pymetrix import Model
+    from pymetrix import Scenario
+    from pymetrix import GaussSeidel, Newton
 
     if not isinstance(model, Model):
         raise SpecificationError(f"optimal control needs a Model, not {type(model).__name__}")
@@ -281,7 +282,7 @@ def optimal_control(model: Any, data: Any, span: Any, instruments: Sequence[str]
     k = len(control_periods)
     frame = pd.DataFrame({v: moves[n * k:(n + 1) * k] for n, v in enumerate(instruments)}, index=control_periods)
     grad = pd.DataFrame({v: gradient[n * k:(n + 1) * k] for n, v in enumerate(instruments)}, index=control_periods)
-    from .._capture import derived_provenance
+    from pymetrix.extension import derived_provenance
 
     prov = derived_provenance(getattr(baseline, "provenance", None), control={
         "type": "optimal control (Gauss-Newton on the stacked solution)", "instruments": list(instruments), "loss": dict(loss),

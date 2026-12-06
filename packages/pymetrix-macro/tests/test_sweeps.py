@@ -7,7 +7,7 @@ import pytest
 from pymetrix import Dataset, Scenario, compare_solutions, scenarios, sweep, templates
 from pymetrix.commands import CompareScenarios, LoadTemplate, ParameterSweep, Session
 from pymetrix.errors import NotFoundError, SpecificationError
-from pymetrix.commands.sweeps import _values
+from pymetrix_macro.commands.sweeps import _values
 
 
 @pytest.fixture(scope="module")

@@ -18,7 +18,9 @@ from pymetrix import Dataset, Equation, Model, read_mod
 from pymetrix.metadata import Role
 from pymetrix.models import MeasurementMap, ModelError
 
-FIXTURES = Path(__file__).parent / "fixtures"
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+FIXTURES = CORE_TESTS / "fixtures"
 MOD = FIXTURES / "dynare" / "me_corr_priors.mod"
 RECORDED = json.loads((FIXTURES / "dynare-me-corr-priors.json").read_text(encoding="utf-8"))
 ESTIMATED = MOD.read_text(encoding="utf-8").split("estimated_params;")[1].split("end;")[0]
@@ -106,7 +108,7 @@ def test_a_correlation_estimated_from_simulated_data():
 
 
 def test_the_analytic_gradient_with_correlated_errors():
-    from pymetrix.models.kalman_score import loglike_score
+    from pymetrix_macro.kalman_score import loglike_score
 
     data = _simulated(200, 0.4)
     m = MeasurementMap.direct(["y", "c"], {"y": 0.3, "c": 0.2}, {("y", "c"): 0.4})

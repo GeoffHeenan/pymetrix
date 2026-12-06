@@ -4,9 +4,9 @@ The engine (``Model``, its solvers, stochastic simulation, perfect foresight, pl
 DSGE side for a few methods: ``Model.steady_state``, ``linearize``, ``calibrate``, ``estimate``, ``dsge_var``,
 ``identification`` and ``in_logs``, models linked across entities (``Model(links=...)``), and the ``regimes=`` and
 posterior paths of ``stochastic``, ``perfect_foresight``, ``plans`` and ``decompose``. It finds those modules here,
-through the ``model_layer`` registry, instead of importing them: the core registers its own package below, and the
-``pymetrix-macro`` plugin will register its own once the DSGE layer moves there (docs/design/plugin-split.md, stage 1,
-item 4). With nothing registered (the plugin missing or disabled), asking for the layer raises ``PluginUnavailable``.
+through the ``model_layer`` registry, instead of importing them: the ``pymetrix-macro`` plugin, which holds the DSGE
+layer, registers its package there (docs/design/plugin-split.md, stage 1, item 4, and stage 2). With nothing registered
+(the plugin missing or disabled), asking for the layer raises ``PluginUnavailable``.
 
 A registration is a ``ModelLayer``: the package holding the layer's modules (``linear``, ``regimes``, ``estimation``...),
 imported only when first asked for.
@@ -20,13 +20,14 @@ from types import ModuleType
 from typing import Any
 
 from ..errors import PluginUnavailable
-from ..plugins import CORE, register, registry
+from ..plugins import registry
 
 __all__ = ["GROUP", "MODULES", "ModelLayer", "layer"]
 
 GROUP = "model_layer"
 # the layer's modules the engine asks for, by name (each a module of the registered package)
-MODULES = ("calibrate", "dsge_var", "dynare", "estimation", "linear", "links", "occbin_filter", "regimes")
+MODULES = ("bayes", "calibrate", "dsge_var", "dynare", "estimation", "iris", "linear", "links", "occbin_filter", "perturbation",
+           "regimes", "source", "third_order")
 
 
 @dataclass(frozen=True)
@@ -46,15 +47,11 @@ def layer(module: str, *names: str) -> Any:
     entries = registry(GROUP).entries()
     usable = [e for e in entries if e.available]
     if not usable:
-        why = next((e.problem for e in entries if e.problem), None)
+        why = next((e.problem for e in entries if e.problem), None) or 'which is not installed: pip install "pymetrix[macro]"'
         raise PluginUnavailable(f"pymetrix-macro: rational-expectations (DSGE) models, their estimation, known-date regimes and "
-                                f"linked entities need the pymetrix-macro plugin, {why or 'which is not installed: pip install pymetrix-macro'}")
-    found = usable[-1].obj.module(module)  # the latest registration: a plugin's, over the core's own
+                                f"linked entities need the pymetrix-macro plugin, {why}")
+    found = usable[-1].obj.module(module)  # the latest registration
     if not names:
         return found
     values = tuple(getattr(found, n) for n in names)
     return values[0] if len(values) == 1 else values
-
-
-# until the DSGE layer moves to pymetrix-macro, it is the core's own: pymetrix.models.linear, .regimes...
-register(GROUP, ModelLayer("pymetrix.models"), name="dsge", label=ModelLayer.label, plugin=CORE)

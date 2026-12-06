@@ -12,7 +12,7 @@ from scipy import integrate
 from pymetrix import Dataset, Equation, Model, read_mod
 from pymetrix.estimation.priors import Beta, Gamma, InvGamma, InvGamma1, InvGamma2, Normal, Uniform
 from pymetrix.models import MeasurementMap, ModelError
-from pymetrix.models.dynare import read_m_data
+from pymetrix_macro.dynare import read_m_data
 
 AR = """
 var y;

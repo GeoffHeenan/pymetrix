@@ -1,5 +1,5 @@
 """Dialogs for models: Model > Shock decomposition, Model > Import > FRB/US XML file and EViews state-space object and
-Model > Add factors. (Export model and Optimal control are in ``commands.model_dsge``.)"""
+Model > Add factors. (Export model and Optimal control are in the pymetrix-macro plugin.)"""
 
 from __future__ import annotations
 
@@ -217,9 +217,9 @@ class AddFactors(Command):
         return self.to_call().to_code()
 
 
-def __getattr__(name: str) -> Any:  # Export model and Optimal control moved to commands.model_dsge: the old path still works
+def __getattr__(name: str) -> Any:  # Export model and Optimal control moved to pymetrix-macro: the old path still works
     if name in ("ExportModel", "OptimalControlCommand"):
-        from . import model_dsge
+        from .. import _macro
 
-        return getattr(model_dsge, name)
+        return _macro.name_in(_macro.DIALOG_NAMES, __name__, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

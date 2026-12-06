@@ -15,7 +15,7 @@ import pytest
 from pymetrix import Dataset, Equation, Model, templates
 from pymetrix.metadata import Role
 from pymetrix.models import ModelError
-from pymetrix.models.bayes import Identification, _moments, moments
+from pymetrix_macro.bayes import Identification, _moments, moments
 
 
 @pytest.fixture(scope="module")

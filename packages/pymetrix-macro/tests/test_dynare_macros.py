@@ -1,4 +1,4 @@
-"""Dynare's macro processor (``@#`` directives), run before a ``.mod`` file is read (pymetrix.models.dynare_macros).
+"""Dynare's macro processor (``@#`` directives), run before a ``.mod`` file is read (pymetrix_macro.dynare_macros).
 
 Checked: each directive against text expanded by hand (``@#define`` of numbers, strings, arrays, ranges and
 expressions, ``@{...}``, ``@#if``/``@#ifdef``/``@#ifndef``/``@#elseif``/``@#else``, ``@#for`` over arrays and tuples,
@@ -13,7 +13,7 @@ import pytest
 
 from pymetrix import ModelSource, read_mod
 from pymetrix.models import ModelError
-from pymetrix.models.dynare_macros import MacroError, evaluate, expand_macros
+from pymetrix_macro.dynare_macros import MacroError, evaluate, expand_macros
 
 
 def _expand(text: str, **kw) -> str:

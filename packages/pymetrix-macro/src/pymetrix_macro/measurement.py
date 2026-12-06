@@ -50,10 +50,10 @@ from typing import Any, ClassVar
 import numpy as np
 import pandas as pd
 
-from ..expr import Expr, Name, diff, evaluate, parse_equation, parse_expression
-from ..expr.nodes import Num
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.expr import Expr, Name, diff, evaluate, parse_equation, parse_expression
+from pymetrix.expr import Num
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 __all__ = ["MeasurementMap", "Measurement"]
 
@@ -213,7 +213,7 @@ class MeasurementMap:
     def observed(self, data: Any, span: Any = None) -> pd.DataFrame:
         """The observed series in the model's units, made from ``data``: each its data series (``sources``), or its
         transform of raw series. A frame on the data's periods (within ``span``)."""
-        from ..errors import SpecificationError
+        from pymetrix.errors import SpecificationError
 
         missing = [n for n in self.data_series() if n not in data.frame.columns]
         if missing:
@@ -239,7 +239,7 @@ class MeasurementMap:
         """``frame`` (model variables in levels, by period) with the reported series added: for smoothed histories."""
         if not self.reports:
             return frame
-        from ..data import Dataset
+        from pymetrix.data import Dataset
 
         return frame.join(self.reported_values(Dataset.from_frame(frame)).set_axis(frame.index))
 
@@ -295,7 +295,7 @@ class MeasurementMap:
     def report(self, paths: Any, data: Any = None) -> Any:
         """Model paths in the units of the data: the observed series (``apply``), the reported ones, and with ``data``
         and ``transforms``, the raw series rebuilt beyond the data (``reverse``). A ``Dataset``."""
-        from ..data import Dataset
+        from pymetrix.data import Dataset
 
         frame = self.apply(paths).frame
         if self.reports:
@@ -334,7 +334,7 @@ class MeasurementMap:
     def apply(self, data: Any) -> Any:
         """The observed series implied by model paths (a ``Solution`` or any dataset of the model's variables),
         in the units of the data: evaluated exactly, not linearised."""
-        from ..data import Dataset
+        from pymetrix.data import Dataset
 
         missing = sorted(self.variables() - set(data.names))
         if missing:
@@ -368,7 +368,7 @@ class MeasurementMap:
         return self.table()
 
     def table(self) -> Table:
-        from ..notation import expression
+        from pymetrix.extension import notation_expression as expression
 
         rows = []
         for m in (*self.measurements, *self.reports):

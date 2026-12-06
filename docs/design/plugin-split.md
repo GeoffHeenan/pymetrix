@@ -5,7 +5,8 @@
 > in `packages/`. Decided: new domain toolkits start as plugins (`pymetrix-fiscal`, a text-as-data
 > plugin), and the macro-modelling stack becomes `pymetrix-macro` after 0.1.0a24 (staged plan below). Left: one eager
 > `scipy.stats` import that undid most of the lazy-import gain, and the macro split. Macro split, 6 December: stage 0
-> (the fence, `tests/test_macro_fence.py`) and stage 1 (items 1 to 6) are done.
+> (the fence, `tests/test_macro_fence.py`) and stage 1 (items 1 to 6) are done; stages 2 and 3 are done on a branch
+> (`packages/pymetrix-macro`, extension API 1.16; see the staged plan), leaving stage 4, the first release.
 
 Design note, 29 October 2026, refreshed 3 December 2026 · pymetrix 0.1.0a23 at `main` e5d38d7 (first version:
 0.1.0a8 at 3266e7e) · a proposal. Measurements are reproducible with `scripts/dependency_map.py` and
@@ -722,6 +723,40 @@ Each its own pull request, tests unchanged. *Status (6 December 2026): all six i
     `pymetrix-macro` so `commands.missing` keeps the step and names the plugin (`PluginUnavailable`). A test opens a
     project saved with 0.1.0a24 that solves, estimates and sweeps a DSGE model, with and without the plugin.
 
+*Status of stage 2 (6 December 2026): done.*
+- `packages/pymetrix-macro` (0.1.0a1) holds the 26 `models` modules, `_views` and `_real_time`, `sweeps`, the nine
+  DSGE dialog modules (`pymetrix_macro.commands`) and the model file `data/mvf_annual.model`, moved with `git mv`;
+  59 test files moved with them (`packages/pymetrix-macro/tests`), reading the Dynare and IRIS reference files from
+  the core's `tests/fixtures` (the dynare-reference workflow still writes there). Its `register` (entry points
+  `pymetrix.plugins`, `model_layer`, `commands`, `views`, `real_time`) fills the `model_layer` registry with
+  `ModelLayer("pymetrix_macro")`, imports the dialogs and modules, registers the views (`register_model_views`), a
+  help topic (`pymetrix-macro`) and the real-time study's methods. The core no longer registers a layer of its own.
+- **The plugin imports only `pymetrix.extension` and the stable modules** (tests/test_plugin_imports.py). Extension
+  API 1.16 adds about 110 names: the engine's parts beyond what `pymetrix` exports (`Template`, `SourceCheck`,
+  `Symbol`, covariances, decompositions, plans, stochastic simulation, the compiled model functions and Kalman
+  loops), recording and provenance (`method_call`, `Fields`, `fingerprint`, `input_provenance`, ...), the dialogs'
+  text helpers stage 1 left in `commands.builtin` and `commands.model_tools` (`dialog_values`,
+  `dialog_model_fields`, `dialog_priors`, `dialog_bounds`, `dialog_names`, `dialog_span`, `dialog_missing`,
+  `dialog_model`, `MODEL_PARTS`...), `register_real_time` and `RealTimeRun`, `ModelLayer`, `check_eviews`, and the
+  views', figures' and samplers' parts it shares; `pymetrix.expr`, `pymetrix.mcmc` and `pymetrix.nuts` become stable
+  modules. Recorded calls and dialogs give their IDs explicitly (`@api("pymetrix:read_mod")`), so they keep the
+  core's.
+- **Old code and projects:** `pymetrix._macro` holds the table of what moved: the names `pymetrix`,
+  `pymetrix.models` and `pymetrix.commands` forward (`__getattr__`; in `__all__` where the plugin is installed, so
+  type names stay `pymetrix:Name`), the old module paths (each now a three-line forwarding module), and the
+  plugin's recorded calls and dialog IDs, which `commands.project` names as pymetrix-macro's when a project needs
+  one that is missing. `codec.TYPE_ALIASES` maps the other moved classes' old type names. The project
+  tests/fixtures/projects/macro_a25.pymx, saved at 725475d before the move, opens with the plugin and gives the same
+  results, and without it opens with its steps kept (tests/test_macro_old_project.py).
+- **The fence** (tests/test_macro_fence.py) now keeps the core from depending on the plugin: no core module imports
+  `pymetrix_macro` or an old path, except the table `pymetrix._macro`; the old paths must only forward.
+- **Not as planned:** the model editor (`ui.model_editor_qt`) stays in the core, reaching `ModelSource` through the
+  model layer, since moving it would have put a dozen of the app's private widgets and theme helpers in the
+  extension; the Model menu's layout stays in `commands.menus` (it names the plugin's dialogs, which take their
+  places once registered); the help topics on DSGE models stay in the core's help (the plugin adds one topic of its
+  own), so the docs site needs no change; the plugin's floor is `pymetrix>=0.1.0a25` with a `PENDING` entry for
+  0.1.0a26, as tests/test_packaging.py wants every floor at this checkout's version.
+
 **Stage 3: CI and release (1 to 2 days).**
 - `pyproject.toml`: `macro = ["pymetrix-macro"]`, added to `[all]`; `testpaths` gains `packages/pymetrix-macro/tests`.
 - `tests.yml`: `-e packages/pymetrix-macro` in the full and oldest-versions jobs; the installed-wheel and no-extras
@@ -734,6 +769,14 @@ Each its own pull request, tests unchanged. *Status (6 December 2026): all six i
 - Docs: the `docs` workflow installs the plugin so its help topics stay on the site; docs/features.md and the
   how-to pages on Dynare and IRIS models name the extra; `scripts/make_api_reference.py` covers the plugin;
   `scripts/make_structure_figure.py` redrawn.
+
+*Status of stage 3 (6 December 2026): done but the release.* `macro = ["pymetrix-macro"]` and the plugin's tests in
+`testpaths`; not yet in `[all]`, which takes a plugin only once it is on PyPI (docs/releasing.md, `NOT_IN_ALL`), so
+`pip install pymetrix[all]` lacks the DSGE layer until the first release. `tests.yml` installs the plugin in the full
+and oldest-versions jobs (and `scripts/oldest_env.py`); the installed-wheel and no-extras jobs check the core without
+it, where the core's tests that need it skip. `dynare-reference.yml` ends with a job that runs the plugin's test of the
+case against the reference just made; `release.yml` offers `pymetrix-macro`; the `docs` and `references` workflows
+install it. `scripts/check_plugin_floors.py` has it in `PENDING` until 0.1.0a26.
 
 **Stage 4: first release (1 day).** The core (0.1.0a25) with the stubs and `pymetrix-macro` 0.1.0a1, pinned to it
 (`dependencies = ["pymetrix>=0.1.0a25,<0.1.0a26"]`, `PluginInfo(api="1.13")` or later), released together and

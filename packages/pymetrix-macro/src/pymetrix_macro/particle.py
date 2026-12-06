@@ -59,10 +59,11 @@ import numpy as np
 import pandas as pd
 from scipy import linalg
 
-from ..errors import SpecificationError
-from ..output import Table
-from .solvers import ModelError
-from .._random import generator as make_rng, get_random_generator
+from pymetrix.errors import SpecificationError
+from pymetrix.output import Table
+from pymetrix import ModelError
+from pymetrix.extension import random_number_generator as make_rng
+from pymetrix import get_random_generator
 
 __all__ = ["ParticleFilter", "particle_filter", "PROPOSALS"]
 
@@ -106,7 +107,7 @@ class ParticleFilter:
     def to_frame(self, view: str | None = None) -> pd.DataFrame:
         """The filtered means, or one of the result's views (``"Quantiles"``, ``"Diagnostics"``, ...) as a frame."""
         if view is not None:
-            from ..views import _views_to_frame
+            from pymetrix.extension import views_frame as _views_to_frame
 
             return _views_to_frame(self, view)
         return self.filtered.frame
@@ -158,7 +159,7 @@ def rules_of(solution: Any, shock_sd: Mapping[str, float] | None = None, shock_c
                       _steady(solution.steady.values, solution.variables), 2)
     if not hasattr(solution, "P") or not hasattr(solution, "Q"):
         raise SpecificationError("the particle filter runs on a SecondOrderSolution or a first-order LinearSolution")
-    from .covariance import normalise, shock_covariance
+    from pymetrix.extension import normalise_correlations as normalise, shock_covariance
 
     shocks = tuple(solution.shocks)
     sizes = np.array([float((shock_sd or {}).get(s, 1.0)) for s in shocks])
@@ -237,7 +238,7 @@ class _Engine:
         return out
 
     def _evaluate(self, exprs: Sequence[Any], lags: Sequence[np.ndarray]) -> np.ndarray:
-        from ..expr import evaluate
+        from pymetrix.expr import evaluate
 
         N = lags[0].shape[0]
         sbar, position = self.sbar, self.position
@@ -521,10 +522,10 @@ def particle_filter(solution: Any, data: Any, measurement: Any, shock_sd: Mappin
     with ``measurement_sd``): see the module docstring. ``smooth_paths``: paths the particle smoother draws (backward
     simulation in the shocks, each period's particle among ``candidates`` drawn from the filter's, all with None), for
     ``smoothed``, ``smoothed_quantiles`` and ``smoothed_shocks``; 0 (the default) filters only. A ``ParticleFilter``."""
-    from .._capture import fingerprint
-    from .._version import __version__
-    from ..data import Dataset
-    from ..metadata import Provenance
+    from pymetrix.extension import fingerprint
+    from pymetrix import __version__
+    from pymetrix.data import Dataset
+    from pymetrix.metadata import Provenance
     from .measurement import MeasurementMap
 
     if measurement is None:

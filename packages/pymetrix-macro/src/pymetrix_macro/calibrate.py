@@ -23,11 +23,11 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from scipy import optimize
 
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 if TYPE_CHECKING:
-    from .model import Model
+    from pymetrix import Model
 
 __all__ = ["Calibration", "calibrate"]
 
@@ -64,8 +64,8 @@ class Calibration:
 def calibrate(model: Model, targets: Mapping[str, float], free: Sequence[str], growth: bool = False,
               exogenous: Mapping[str, float] | None = None, guess: Mapping[str, float] | None = None,
               fix: Mapping[str, float] | None = None, tol: float = 1e-10) -> Calibration:
-    from ..expr import evaluate, parse_expression
-    from .model import Model as _Model
+    from pymetrix.expr import evaluate, parse_expression
+    from pymetrix import Model as _Model
 
     free = list(free)
     targets = {str(k): float(v) for k, v in targets.items()}
@@ -122,7 +122,7 @@ def calibrate(model: Model, targets: Mapping[str, float], free: Sequence[str], g
         low, high = calibrated.parameters[p].bounds
         if not (low <= v <= high):
             notes.append(f"{p} = {v:.6g} is outside its bounds [{low:g}, {high:g}]")
-    from .._capture import input_provenance, model_record
+    from pymetrix.extension import input_provenance, model_record
 
     prov = input_provenance({"model": model_record(model), "targets": targets, "free": free, "start": start, "growth": bool(growth),
                              "exogenous": dict(exogenous or {}) or None, "fix": dict(fix or {}) or None},

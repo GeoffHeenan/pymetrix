@@ -19,7 +19,9 @@ from pymetrix.commands.builtin import EstimateModel
 from pymetrix.models.eviews import read_eviews_sspace, read_eviews_xml
 from pymetrix.views import view_sections
 
-FIXTURES = Path(__file__).parent / "fixtures" / "eviews"
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+FIXTURES = CORE_TESTS / "fixtures" / "eviews"
 XML = FIXTURES / "frbus_excerpt.xml"
 
 SSPACE = """' a trend and a cycle, as an EViews state-space object

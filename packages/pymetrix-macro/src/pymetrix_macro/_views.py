@@ -17,10 +17,11 @@ def register_model_views() -> None:
     """Register the views of the DSGE layer's results (each result type's tabs, in the order its window shows them)."""
     import pandas as pd
 
-    from ..output import Table
-    from ..sweeps import SweepResult
-    from ..views import (DYNARE_COMMANDS_NOTE, DYNARE_COMMANDS_TITLE, DYNARE_SCHEDULE_NOTE, Section, _figure, _frame_table,
-                         _provenance, register_view)
+    from pymetrix.output import Table
+    from .sweeps import SweepResult
+    from pymetrix.extension import (DYNARE_COMMANDS_NOTE, DYNARE_COMMANDS_TITLE, DYNARE_SCHEDULE_NOTE,
+                                    ViewSection as Section, figure_views as _figure, frame_table as _frame_table,
+                                    provenance_view as _provenance, register_view)
     from .bayes import Identification, Posterior
     from .calibrate import Calibration
     from .control import OptimalControl

@@ -6,11 +6,11 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
-from ..errors import SpecificationError
-from .registry import Command, Widget, command
+from pymetrix.errors import SpecificationError
+from pymetrix.extension import Command, Widget, command
 
 if TYPE_CHECKING:
-    from .session import Session
+    from pymetrix.commands import Session
 
 
 def _shocks(text: str) -> dict[str, dict[int, float]]:
@@ -28,7 +28,7 @@ def _shocks(text: str) -> dict[str, dict[int, float]]:
     return out
 
 
-@command(menu="Model/Occasionally binding constraints...")
+@command(menu="Model/Occasionally binding constraints...", id="pymetrix:occasionally_binding")
 @dataclass(frozen=True)
 class OccasionallyBinding(Command):
     """Solve a model with occasionally binding constraints, such as an effective lower bound on the policy rate, by
@@ -73,8 +73,8 @@ class OccasionallyBinding(Command):
         return [f"{', '.join(late)} after the last period ({self.periods})"] if late else []
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         return make_call("pymetrix:occbin", output=self.name, recorded_by=self.command_id, obj=Ref(self.source),
                          shocks=_shocks(self.shocks), periods=self.periods, anticipated=self.anticipated,
@@ -123,8 +123,8 @@ class OccBinFilterCommand(Command):
         return [f"no object named {n!r}" for n in missing]
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         extra = {k: getattr(self, k) for k, d in (("horizon", 40), ("presample", 0)) if getattr(self, k) != d}
         if self.iterated:

@@ -16,7 +16,7 @@ import pytest
 from pymetrix import ModelSource, read_iris, read_mod
 from pymetrix.errors import PyMetrixError
 from pymetrix.models import ModelError
-from pymetrix.models.dynare import read_m_data
+from pymetrix_macro.dynare import read_m_data
 from pymetrix.models.safe_eval import check_expression, safe_eval
 
 ESCAPES = {

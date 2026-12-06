@@ -37,9 +37,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .._api import api
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.extension import api
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 __all__ = ["OccBinFilter", "occbin_filter"]
 
@@ -85,12 +85,12 @@ class OccBinFilter:
         decomposition. With correlated shocks the parts are of the shocks orthogonalised by the Cholesky factor of
         their covariance, in the model's order, as impulse responses are (``orthogonal=False``: of the shocks
         themselves)."""
-        from .decompose import path_decomposition
+        from pymetrix.extension import path_decomposition
 
         r = self.rules
         if r is None:
             raise ModelError("this result has no smoother rules: run occbin_filter again")
-        from .decompose import with_provenance
+        from pymetrix.extension import decomposition_provenance as with_provenance
 
         factor = r.get("factor") if orthogonal else None
         return with_provenance(path_decomposition(r["T"], r["c"], r["R"], r["a_s"], r["e_s"], self.binding.index, r["variables"], r["observed"],
@@ -155,7 +155,7 @@ def _setup(obj: Any, measurement: Any, shock_sd: Mapping[str, float] | None, sho
     Dynare or IRIS model, a fitted model or a Model."""
     from .estimation import FittedModel
     from .measurement import MeasurementMap
-    from .model import Model
+    from pymetrix import Model
 
     if isinstance(obj, FittedModel):
         model, names = obj.model, tuple(shocks or obj.shock_sd)
@@ -437,7 +437,7 @@ def occbin_filter(obj: Any, data: Any, measurement: Any = None, shock_sd: Mappin
     template's that start by the sample's end), combined with the constraints: each period's matrices are those of its
     known regime and of the constraints' regime. ``shock_corr``: the shocks' correlations (default: the object's),
     the filter's shock covariance in full."""
-    from ..data import Dataset
+    from pymetrix.data import Dataset
     from .estimation import FittedModel
     from .occbin import _Piecewise
     from .regimes import as_regimes, check_starts
@@ -494,10 +494,10 @@ def occbin_filter(obj: Any, data: Any, measurement: Any = None, shock_sd: Mappin
     rules = {"T": final["T"][:, :k, :k], "c": final["c"][:, :k], "R": final["R"][:, :k], "a_s": a_s[:, :k], "e_s": e_s,
              "variables": tuple(pw.variables), "observed": tuple(observed), "shocks": tuple(names), "steady": dict(pw.steady)}
     if _correlated(system.Q):
-        from .covariance import shock_factor
+        from pymetrix.extension import shock_factor
 
         rules["factor"] = shock_factor(names, np.array([float(system.shock_sd[s]) for s in names]), corr)
-    from .._capture import fit_provenance, model_record, names_in
+    from pymetrix.extension import fit_provenance, model_record, names_in
 
     spec = {"type": "OccBin filter", "model": model_record(model), "shocks": list(names), "constraints": labels, "start": start,
             "horizon": int(horizon), "presample": int(presample), "smoother": smoother, "shock_sd": {k: float(v) for k, v in sds.items()}
@@ -524,10 +524,10 @@ def occbin_forecast(model: Any, shocks: Sequence[str], guess: Mapping[str, float
     with ``shock_sd`` and correlations ``shock_corr`` (through the Cholesky factor of their covariance), as surprises,
     the scenario's included. ``regimes``: known-date regimes (those before the span set the reference, the regime the
     starting state is in), combined with the constraints."""
-    from .covariance import normalise, shock_factor
+    from pymetrix.extension import normalise_correlations as normalise, shock_factor
     from .occbin import _Piecewise, _simulate
-    from .plans import _path, _periods, _state_of
-    from .stochastic import Simulations, _rng
+    from pymetrix.extension import plan_path as _path, plan_periods as _periods, plan_state_of as _state_of
+    from pymetrix.extension import Simulations, stochastic_rng as _rng
 
     sc = scenario
     if sc is not None and (sc.fix or sc.adjust or getattr(sc, "hold_sd", None) or getattr(sc, "free_sd", None)
@@ -607,7 +607,7 @@ def _hold(pw: Any, x0: np.ndarray, E: np.ndarray, sc: Any, periods: pd.PeriodInd
     shocks. With the regimes fixed the path is linear in the shocks, so each step solves the targets exactly under
     the current regimes; OccBin then works out the regimes of the new shock path, and the steps go on until they no
     longer change. The shocks (periods x shocks) and the path (periods x variables, deviations)."""
-    from .plans import _path
+    from pymetrix.extension import plan_path as _path
 
     names = pw.names
     if pw.arrivals:

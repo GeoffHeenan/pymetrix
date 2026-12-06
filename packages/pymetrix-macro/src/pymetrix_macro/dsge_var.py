@@ -47,14 +47,14 @@ import numpy as np
 import pandas as pd
 from scipy import linalg, special
 
-from .._lineage import records_forecast
-from .._api import api, complement, renamed_arguments, renamed_call
-from ..errors import DataError, SpecificationError
-from ..metadata import labels_of
-from ..output import Table
-from .._random import generator as make_rng
+from pymetrix.extension import records_forecast
+from pymetrix.extension import api, complement, renamed_arguments, renamed_call
+from pymetrix.errors import DataError, SpecificationError
+from pymetrix.metadata import labels_of
+from pymetrix.output import Table
+from pymetrix.extension import random_number_generator as make_rng
 from .estimation import _PENALTY, FittedModel, _Likelihood, _optimise, _scale, _setup
-from .solvers import ModelError
+from pymetrix import ModelError
 
 __all__ = ["FittedDSGEVAR", "LAMBDA", "dsge_var", "log_marginal_likelihood", "population_moments", "var_approximation",
            "var_posterior"]
@@ -182,7 +182,7 @@ def _impact(system: Any) -> np.ndarray:
 
 def _ma(phi: np.ndarray, n: int, lags: int, periods: int) -> np.ndarray:
     """Moving-average coefficients (periods + 1, n, n) of the VAR with coefficients ``phi`` (k x n)."""
-    from ..var import _lag_matrices, _ma as ma
+    from pymetrix.extension import var_lag_matrices as _lag_matrices, var_ma as ma
 
     return ma(_lag_matrices(phi, 1, n, lags), periods)
 
@@ -229,8 +229,8 @@ def _observed(measurement: Any, data: Any, span: Any) -> tuple[np.ndarray, pd.In
 def _mode(lik: _DSGEVARLikelihood, free: list[str], x0: np.ndarray, scale: np.ndarray, max_iter: int) -> tuple[np.ndarray, float, bool, int, np.ndarray]:
     """The posterior mode (or maximum likelihood) from ``x0``: the point, the objective, convergence, evaluations and
     the inverse Hessian (NaN where a parameter is at a bound or the Hessian is not negative definite)."""
-    from ..estimation.numdiff import hessian
-    from ..statespace import _at_optimum
+    from pymetrix.extension import numerical_hessian as hessian
+    from pymetrix.extension import at_optimum as _at_optimum
 
     bounds = [lik.limits[n] for n in free]
     best = _optimise(lik, x0, scale, bounds, max_iter)
@@ -269,8 +269,8 @@ def dsge_var(model: Any, data: Any, measurement: Any, lags: int = 4, lambda_: An
              guess: Mapping[str, float] | None = None, max_iter: int = 2000, shock_corr: Mapping[Any, float] | None = None
              ) -> FittedDSGEVAR:
     """The work behind ``Model.dsge_var``: see the module docstring."""
-    from .._capture import capture
-    from ..threads import blas_threads
+    from pymetrix.extension import capture
+    from pymetrix.extension import blas_threads
 
     with capture() as caught, blas_threads():
         out = _dsge_var(model, data, measurement, lags, lambda_, lambdas, shocks, shock_sd, estimate, priors, bounds, span,
@@ -283,10 +283,10 @@ def dsge_var(model: Any, data: Any, measurement: Any, lags: int = 4, lambda_: An
 def _dsge_var(model: Any, data: Any, measurement: Any, lags: int, lambda_: Any, lambdas: Sequence[float] | None,
               shocks: Any, shock_sd: Any, estimate: Any, priors: Any, bounds: Any, span: Any, guess: Any, max_iter: int,
               shock_corr: Any) -> FittedDSGEVAR:
-    from .._capture import fingerprint
-    from .._version import __version__
-    from ..estimation.params import point
-    from ..metadata import Provenance, series_labels
+    from pymetrix.extension import fingerprint
+    from pymetrix import __version__
+    from pymetrix.extension import point_estimate as point
+    from pymetrix.metadata import Provenance, series_labels
 
     if isinstance(lags, bool) or not isinstance(lags, (int, np.integer)) or lags < 1:
         raise SpecificationError(f"lags is a number of lags, at least 1, not {lags!r}")
@@ -360,7 +360,7 @@ def _dsge_var(model: Any, data: Any, measurement: Any, lags: int, lambda_: Any, 
         if not values:
             raise SpecificationError(f"no value of the lambda grid is at least (k + n) / T = {lam_min:.4g}: give lambdas=")
         rows, results, x_start = [], [], x0
-        from ..progress import report
+        from pymetrix.extension import report_progress as report
 
         for i, lam in enumerate(values):
             report(i / len(values), f"DSGE-VAR: lambda {lam:g} ({i + 1} of {len(values)})")
@@ -405,7 +405,7 @@ def _dsge_var(model: Any, data: Any, measurement: Any, lags: int, lambda_: Any, 
     if grid is not None:
         method["lambda grid"] = [float(v) for v in grid.index]
     if lambda_prior is not None:
-        from .system import prior_text
+        from pymetrix.extension import prior_text
 
         method["lambda prior"] = prior_text(lambda_prior)
     provenance = Provenance(
@@ -574,13 +574,13 @@ class FittedDSGEVAR:
                                      f"({', '.join(shocks)}) for {len(self.observables)} observables")
         return shocks
 
-    @api()
+    @api("pymetrix:fitted_dsgevar.irf")
     def irf(self, periods: int = 20, draws: int = 500, coverage: float = 0.9, seed: int | None = 0) -> Any:
         """Impulse responses of the observables to the model's shocks (one standard deviation), identified by the
         model's rotation: for each draw of theta (after ``mcmc``; else at the mode) and of the VAR given it, the impact
         ``chol(Sigma) Omega(theta)`` (DS 2004). The median with the central ``coverage`` band (an ``IRF``); ``draws=0``:
         at the posterior mean given theta at the mode, without bands."""
-        from ..var import IRF
+        from pymetrix import IRF
 
         shocks = self._shocks()
         n = len(self.observables)
@@ -598,10 +598,10 @@ class FittedDSGEVAR:
                    identification=label + (", posterior median" if self.posterior is not None else ", posterior median given the mode"),
                    coverage=coverage, labels=labels_of(self))
 
-    @api()
+    @api("pymetrix:fitted_dsgevar.dsge_irf")
     def dsge_irf(self, periods: int = 20, at: Mapping[str, float] | None = None) -> Any:
         """The model's own responses of the observables to its shocks at the mode (or ``at``), to set beside ``irf``."""
-        from ..var import IRF
+        from pymetrix import IRF
 
         _, _, system = self.fit.evaluate(self._values(at))
         x = system.R @ np.linalg.cholesky(system.Q + 1e-300 * np.eye(len(system.Q)))
@@ -612,11 +612,11 @@ class FittedDSGEVAR:
         return IRF(np.stack(out), self.observables, list(system.shocks), identification="the model's own (DSGE), at the mode",
                    labels=labels_of(self))
 
-    @api()
+    @api("pymetrix:fitted_dsgevar.fevd")
     def fevd(self, periods: int = 20) -> Any:
         """Forecast-error variance decomposition of the observables by the model's shocks, at the posterior mean of the
         VAR given theta at the mode, with the model's rotation (an ``FEVD``)."""
-        from ..var import FEVD
+        from pymetrix import FEVD
 
         shocks = self._shocks()
         post, system = self._niw(self._values())
@@ -627,8 +627,9 @@ class FittedDSGEVAR:
 
     def _bvar(self, draws: int, seed: int | None) -> Any:
         """The VAR as a ``FittedBVAR`` (posterior mean given the mode; the draws given theta's draws), for its forecasts."""
-        from ..bvar import FittedBVAR
-        from ..var import VAR, Cholesky, _Arrays, _Estimate
+        from pymetrix import FittedBVAR
+        from pymetrix import VAR, Cholesky
+        from pymetrix.extension import VARArrays as _Arrays, VAREstimate as _Estimate
 
         n, p = len(self.observables), self.lags
         Y, X = self._design()
@@ -644,7 +645,7 @@ class FittedDSGEVAR:
                           log_ml=float(self.fit.stats["loglike"]), draws_B=B, draws_sigma=S)
 
     @renamed_arguments(alpha=("coverage", complement))
-    @api(version=2)
+    @api("pymetrix:fitted_dsgevar.forecast", version=2)
     @records_forecast
     def forecast(self, span: tuple[Any, Any], data: Any = None, draws: int = 500, coverage: float = 0.9, seed: int | None = 0) -> Any:
         """Forecasts of the observables over ``span`` from the VAR's predictive distribution: each draw of (theta, Phi,
@@ -652,8 +653,8 @@ class FittedDSGEVAR:
         estimation data, or of ``data`` (made into the observables by the measurement equations). Columns: mean,
         ``_se``, ``_median`` and the ``coverage`` interval, ``_lower`` and ``_upper`` (as ``FittedBVAR.forecast``)."""
         alpha = complement(coverage)
-        from ..data import Dataset
-        from ..metadata import DatasetMeta
+        from pymetrix.data import Dataset
+        from pymetrix.metadata import DatasetMeta
 
         source = self.fit.data if data is None else data
         observed = Dataset.from_frame(self.fit.measurement.observed(source))
@@ -666,7 +667,7 @@ class FittedDSGEVAR:
 
     # theta's posterior
 
-    @api()
+    @api("pymetrix:fitted_dsgevar.mcmc")
     def mcmc(self, draws: int = 10000, chains: int = 2, burn: int | None = None, scale: float | None = None,
              seed: int | None = 0, progress: Any = None, workers: int | str | None = "auto", adapt: bool = True,
              modes: Any = None, jump: float = 0.05) -> FittedDSGEVAR:
@@ -704,7 +705,7 @@ class FittedDSGEVAR:
 
     def lambda_plot(self) -> Any:
         """The log marginal data density against lambda (the hump), lambda-hat marked."""
-        from ..figures import Figure, Line, Panel, Rule
+        from pymetrix.figures import Figure, Line, Panel, Rule
 
         if self.grid is None:
             raise SpecificationError("lambda was not chosen on a grid: estimate with lambda_='grid' (lambdas=[...])")
@@ -716,7 +717,7 @@ class FittedDSGEVAR:
         return Figure((panel,), title="Marginal data density by lambda")
 
     def summary(self) -> Table:
-        from .system import prior_text
+        from pymetrix.extension import prior_text
         from .bayes import hpd
 
         p = self.fit.params
@@ -755,7 +756,7 @@ class FittedDSGEVAR:
 
     def to_frame(self, view: str | None = None) -> Any:
         if view is not None:  # one of its views by name, as for every result (pymetrix.views)
-            from ..views import _views_to_frame
+            from pymetrix.extension import views_frame as _views_to_frame
 
             return _views_to_frame(self, view)
         return self.fit.params.to_frame() if hasattr(self.fit.params, "to_frame") else pd.DataFrame(

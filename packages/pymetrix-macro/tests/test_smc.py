@@ -126,7 +126,7 @@ def test_ess_fraction_was_target(ar1):
     at once are refused; a higher share takes more, smaller tempering steps."""
     import warnings
 
-    from pymetrix.models.bayes import smc
+    from pymetrix_macro.bayes import smc
 
     fit, _ = ar1
     new = fit.smc(particles=200, seed=5, ess_fraction=0.8, workers=1)

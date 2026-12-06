@@ -7,7 +7,7 @@ import pandas as pd
 
 from pymetrix import read_iris, read_mod
 from pymetrix.models import MeasurementMap, ModelError
-from pymetrix.models.iris import _expand_for
+from pymetrix_macro.iris import _expand_for
 
 from test_dynare import NK, RBC
 
@@ -115,7 +115,7 @@ def test_diff_and_difflog():
     rules = t.solve().rules().to_frame().set_index("")
     assert rules.loc["g", "e"] == pytest.approx(1.0) and rules.loc["g", "x[-1]"] == pytest.approx(-0.5)
     assert rules.loc["h", "e"] == pytest.approx(0.0, abs=1e-12)
-    from pymetrix.models.iris import _to_pymetrix
+    from pymetrix_macro.iris import _to_pymetrix
     assert _to_pymetrix("difflog(z{-1})", set()) == "(log(z[-1]) - log(z[-2]))"
 
 

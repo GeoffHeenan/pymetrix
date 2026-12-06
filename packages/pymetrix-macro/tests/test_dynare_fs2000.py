@@ -15,9 +15,11 @@ import numpy as np
 import pytest
 
 from pymetrix import read_mod
-from pymetrix.models.bayes import ess, mcse
+from pymetrix_macro.bayes import ess, mcse
 
-REFERENCE = json.loads((Path(__file__).parent / "fixtures" / "dynare-fs2000.json").read_text(encoding="utf-8"))
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+REFERENCE = json.loads((CORE_TESTS / "fixtures" / "dynare-fs2000.json").read_text(encoding="utf-8"))
 FILES = ("fs2000.mod", "fs2000_data.m")
 
 

@@ -1191,7 +1191,7 @@ def _register_late() -> None:
             out += [("Paths", figure) for _, figure in _figure(obj.fan)]
         return [*out, ("Specifications", obj.table()), ("By choice", obj.by_dimension()), *_provenance(obj)]
 
-    from .sweeps import ScenarioSet
+    from .scenario_sets import ScenarioSet
 
     from .data.validate import Validation
 
@@ -1467,7 +1467,7 @@ def _register_late() -> None:
 
 def _register_model_dialogs() -> None:
     """Views for the results of the model dialogs (Model > Import > FRB/US XML file and EViews state-space object, Add
-    factors; Export model's and Optimal control's are with the DSGE layer's, ``models._views``)."""
+    factors; Export model's and Optimal control's are pymetrix-macro's, with the DSGE layer's views)."""
     from .models.eviews import EViewsXmlModel
     from .statespace import StateSpace
 
@@ -1495,17 +1495,8 @@ def _register_model_dialogs() -> None:
 
 _register_late()
 _register_model_dialogs()
-
-
-def _register_dsge_views() -> None:
-    """The DSGE layer's result views (solutions, estimates, posteriors, imported Dynare models...), registered by the
-    layer itself as a plugin registers its views (``register_view``), so they can move with it to pymetrix-macro."""
-    from .models._views import register_model_views
-
-    register_model_views()
-
-
-_register_dsge_views()
+# the DSGE layer's result views (solutions, estimates, posteriors, imported Dynare models...) are registered by the
+# pymetrix-macro plugin, as a plugin registers its views (register_view)
 
 
 def _register_micro() -> None:

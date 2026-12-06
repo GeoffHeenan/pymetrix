@@ -1,4 +1,4 @@
-"""Known-date regimes, OccBin and correlated shocks together (pymetrix.models.regimes, occbin, occbin_filter,
+"""Known-date regimes, OccBin and correlated shocks together (pymetrix_macro.regimes, occbin, occbin_filter,
 perfect_foresight, decompose, stochastic).
 
 Checked independently:
@@ -34,9 +34,9 @@ from pymetrix import Dataset, Equation, Model, Regime, occbin, occbin_filter, re
 from pymetrix.estimation import priors
 from pymetrix.metadata import Role
 from pymetrix.models import MeasurementMap, ModelError, PerfectForesight, Scenario
-from pymetrix.models.linear import linearize
-from pymetrix.models.occbin import _Piecewise
-from pymetrix.models.occbin_filter import occbin_forecast, piecewise_filter
+from pymetrix_macro.linear import linearize
+from pymetrix_macro.occbin import _Piecewise
+from pymetrix_macro.occbin_filter import occbin_forecast, piecewise_filter
 
 COLS = ["y", "pi", "i"]
 SH = ("ey", "epi", "ei")
@@ -415,7 +415,7 @@ def test_estimation_with_the_occbin_filter_and_correlations():
 def test_occbin_forecast_draws_are_correlated(monkeypatch):
     import sys
 
-    ob = sys.modules["pymetrix.models.occbin"]
+    ob = sys.modules["pymetrix_macro.occbin"]
 
     far = templates.new_keynesian(lower_bound=-100.0)
     idx = _quarters(4, "2020Q1")

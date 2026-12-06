@@ -5,11 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from ..errors import SpecificationError
-from .registry import Command, Widget, command
+from pymetrix.errors import SpecificationError
+from pymetrix.extension import Command, Widget, command
 
 if TYPE_CHECKING:
-    from .session import Session
+    from pymetrix.commands import Session
 
 _TOPICS = ("forward-looking-models",)
 _VALUES_HELP = "values: a list (1.2, 1.5, 2) or a range start:stop:step (1:2:0.25)"
@@ -34,7 +34,7 @@ def _names(text: str) -> list[str]:
     return [s.strip() for s in text.split(",") if s.strip()]
 
 
-@command(menu="Model/Parameter sweep...")
+@command(menu="Model/Parameter sweep...", id="pymetrix:parameter_sweep")
 @dataclass(frozen=True)
 class ParameterSweep(Command):
     """Run a model once for each value of one or two parameters, and show the runs side by side: impulse responses
@@ -107,8 +107,8 @@ class ParameterSweep(Command):
         return options
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         return make_call("pymetrix:sweep", output=self.name, recorded_by=self.command_id, obj=Ref(self.source),
                          values=self._grid(), what=self.what, **self._options())
@@ -120,7 +120,7 @@ class ParameterSweep(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Model/Compare scenarios...")
+@command(menu="Model/Compare scenarios...", id="pymetrix:compare_scenarios")
 @dataclass(frozen=True)
 class CompareScenarios(Command):
     """Model paths under several scenarios, side by side: a table per variable, the differences between the first
@@ -154,7 +154,7 @@ class CompareScenarios(Command):
     name: str = "comparison"
 
     def _weights(self, text: str) -> dict[str, float]:
-        from .builtin import _calibration
+        from pymetrix.extension import dialog_values as _calibration
 
         return _calibration(text)
 
@@ -186,8 +186,8 @@ class CompareScenarios(Command):
         return (self.start, self.end)
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         record = {"output": self.name, "recorded_by": self.command_id}
         from ..sweeps import ScenarioSet

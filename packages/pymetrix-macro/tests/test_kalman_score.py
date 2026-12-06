@@ -1,4 +1,4 @@
-"""The analytic gradient of a linearised model's Kalman-filter log likelihood (pymetrix.models.kalman_score).
+"""The analytic gradient of a linearised model's Kalman-filter log likelihood (pymetrix_macro.kalman_score).
 
 Checked against five-point central differences of the log likelihood as the Kalman filter computes it
 (``_Likelihood.loglike``, the statsmodels or native filter: an implementation apart from the differentiated one), to
@@ -21,8 +21,8 @@ import pytest
 from pymetrix import Dataset, Equation, Model, read_mod, templates
 from pymetrix.estimation.priors import Beta, Gamma, InvGamma1, Normal
 from pymetrix.metadata import Role
-from pymetrix.models.kalman_score import loglike_score, ready
-from pymetrix.models.measurement import MeasurementMap
+from pymetrix_macro.kalman_score import loglike_score, ready
+from pymetrix_macro.measurement import MeasurementMap
 from pymetrix.models.solvers import ModelError
 
 
@@ -293,7 +293,7 @@ def test_the_adjoint_against_differences_of_a_textbook_filter(stationary):
     missing observations before and after it converges (the frozen state left and taken up again), a presample."""
     from scipy import linalg
 
-    from pymetrix.models.kalman_score import _score_filter
+    from pymetrix_macro.kalman_score import _score_filter
 
     rng = np.random.default_rng(3)
     n, p, K, n_t = 5, 3, 5, 300

@@ -5,17 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from ..errors import SpecificationError
-from .registry import Command, Widget, command, migration
+from pymetrix.errors import SpecificationError
+from pymetrix.extension import Command, Widget, command, migration
 
 if TYPE_CHECKING:
-    from .session import Session
+    from pymetrix.commands import Session
 
 _LOSS_HELP = "weights of the loss, e.g. pi=1, y=0.25 (the instrument too, to penalise its moves)"
 
 
 def _weights(text: str) -> dict[str, float]:
-    from .builtin import _calibration
+    from pymetrix.extension import dialog_values as _calibration
 
     return _calibration(text)
 
@@ -24,7 +24,7 @@ def _names(text: str) -> list[str]:
     return [s.strip() for s in text.split(",") if s.strip()]
 
 
-@command(menu="Model/Optimal policy...")
+@command(menu="Model/Optimal policy...", id="pymetrix:solve_optimal_policy")
 @dataclass(frozen=True)
 class SolveOptimalPolicy(Command):
     """Set the policy instrument optimally, minimising a quadratic loss, under commitment (from the timeless
@@ -55,8 +55,8 @@ class SolveOptimalPolicy(Command):
         return [] if weights else ["give the loss weights, e.g. pi=1, y=0.25"]
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         return make_call("pymetrix:optimal_policy", output=self.name, recorded_by=self.command_id, obj=Ref(self.source),
                          instrument=self.instrument.strip(), loss=_weights(self.loss), kind=self.kind, beta=self.beta,
@@ -69,7 +69,7 @@ class SolveOptimalPolicy(Command):
         return self.to_call().to_code()
 
 
-@command(menu="Model/Optimal simple rule...")
+@command(menu="Model/Optimal simple rule...", id="pymetrix:optimal_simple_rule")
 @dataclass(frozen=True)
 class OptimalSimpleRule(Command):
     """Choose the coefficients of the model's policy rule to minimise the weighted unconditional variances
@@ -110,8 +110,8 @@ class OptimalSimpleRule(Command):
         return [] if weights else ["give the loss weights, e.g. pi=1, y=0.25"]
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         return make_call("pymetrix:osr", output=self.name, recorded_by=self.command_id, obj=Ref(self.source),
                          params=_names(self.params), loss=_weights(self.loss), bounds=self._bounds() or None)
@@ -142,7 +142,7 @@ _CUSTOM_HELP = ("rules of your own, a row each: in levels, R = rho R[-1] + (1 - 
 
 def _custom_rules(text: str) -> dict[str, dict[str, Any]]:
     """The custom= rules of a table of them (``name: level or difference, a, b, rho; ...``), in the rows' order."""
-    from ..forms import table_rows
+    from pymetrix.extension import table_rows
 
     out: dict[str, dict[str, Any]] = {}
     for name, form, *numbers in table_rows(text, len(_CUSTOM_COLUMNS)):
@@ -165,7 +165,7 @@ def _custom_rules(text: str) -> dict[str, dict[str, Any]]:
     return out
 
 
-@command(menu="Model/Policy rule benchmarks...")
+@command(menu="Model/Policy rule benchmarks...", id="pymetrix:policy_rule_benchmarks")
 @dataclass(frozen=True)
 class PolicyRuleBenchmarks(Command):
     """The policy rate that simple monetary policy rules prescribe, period by period, beside the actual rate: the
@@ -240,13 +240,13 @@ class PolicyRuleBenchmarks(Command):
                                 help="days after the period's end")] = 30
 
     def _rules(self) -> list[str]:
-        from ..policy_rules import RULES
+        from pymetrix.extension import POLICY_RULES as RULES
 
         return [r for r in RULES if getattr(self, r)]
 
     def validate(self, session: Session) -> list[str]:
-        from ..vintage_files import VintageArchive
-        from ..vintages import VintageTable
+        from pymetrix import VintageArchive
+        from pymetrix import VintageTable
 
         data = session.objects.get(self.data)
         if data is None:
@@ -276,9 +276,9 @@ class PolicyRuleBenchmarks(Command):
         return problems
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
-        from ..policy_rules import RULES
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
+        from pymetrix.extension import POLICY_RULES as RULES
 
         extra: dict[str, Any] = {}
         if self.slack == "gap":

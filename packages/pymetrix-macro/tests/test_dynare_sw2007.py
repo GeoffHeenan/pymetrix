@@ -18,9 +18,11 @@ import numpy as np
 import pytest
 
 from pymetrix import Model, read_mod
-from pymetrix.models.bayes import rhat
+from pymetrix_macro.bayes import rhat
 
-REFERENCE = json.loads((Path(__file__).parent / "fixtures" / "dynare-sw2007.json").read_text(encoding="utf-8"))
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+REFERENCE = json.loads((CORE_TESTS / "fixtures" / "dynare-sw2007.json").read_text(encoding="utf-8"))
 FILES = ("Smets_Wouters_2007.mod", "usmodel_data.mat", "usmodel_mode.mat")
 
 
@@ -68,10 +70,10 @@ def test_the_log_posterior_at_the_published_mode_and_at_dynares_mode(sw):
 
 
 def test_the_analytic_gradient_at_dynares_mode(sw):
-    """The Kalman-filter score (pymetrix.models.kalman_score: 36 parameters, 27 states, 230 periods from the scaled
+    """The Kalman-filter score (pymetrix_macro.kalman_score: 36 parameters, 27 states, 230 periods from the scaled
     start) against five-point differences of the same likelihood, for a dozen parameters of every kind. The forward
     recursion it replaced overflowed here (1e30 and more after a hundred periods)."""
-    from pymetrix.models.kalman_score import loglike_score
+    from pymetrix_macro.kalman_score import loglike_score
 
     fit = sw.estimate(max_iter=0, cov="none")
     lik = fit.log_posterior.__self__
@@ -150,8 +152,8 @@ def test_the_log_posterior_away_from_the_modes(sw):
     draws from pymetrix's long run, ten of them in the tail of crhopinf where pymetrix's chains put more weight than
     Dynare's run did. Measured: within 2e-8 everywhere, so the two compute the same posterior and the difference
     is in the sampling."""
-    points = json.loads((Path(__file__).parent / "fixtures" / "sw2007-points.json").read_text(encoding="utf-8"))["points"]
-    dynare = json.loads((Path(__file__).parent / "fixtures" / "dynare-sw2007-points.json").read_text(encoding="utf-8"))
+    points = json.loads((CORE_TESTS / "fixtures" / "sw2007-points.json").read_text(encoding="utf-8"))["points"]
+    dynare = json.loads((CORE_TESTS / "fixtures" / "dynare-sw2007-points.json").read_text(encoding="utf-8"))
     assert dynare["labels"] == [p["label"] for p in points]
     for point, expected in zip(points, dynare["log_posterior"]):
         assert sw.log_posterior(point["values"]) == pytest.approx(expected, abs=1e-6), point["label"]

@@ -1,5 +1,5 @@
 """Surprise regimes with the nonlinear solutions, regimes that change a constraint, and identification with regimes
-(pymetrix.models.regimes, perfect_foresight, occbin, bayes.regime_moments).
+(pymetrix_macro.regimes, perfect_foresight, occbin, bayes.regime_moments).
 
 Checked independently:
 - perfect foresight with a surprise regime (expected=False) is, before the surprise starts, the path without it, and
@@ -30,7 +30,7 @@ import pytest
 from pymetrix import Dataset, Equation, Model, Regime, occbin, parse_regimes, templates
 from pymetrix.metadata import Role
 from pymetrix.models import ModelError, PerfectForesight, Scenario
-from pymetrix.models.bayes import moments, regime_moments
+from pymetrix_macro.bayes import moments, regime_moments
 
 COLS = ["y", "pi", "i"]
 SH = ("ey", "epi", "ei")

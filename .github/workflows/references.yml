@@ -29,6 +29,6 @@ jobs:
           python-version: "3.13"
           cache: pip
       - name: Install with every optional library
-        run: python -m pip install -e ".[all]" -e packages/pymetrix-finance -e packages/pymetrix-labbook -e packages/pymetrix-seasonal -e packages/pymetrix-guide -e packages/pymetrix-assistant -e packages/pymetrix-eviews
+        run: python -m pip install -e ".[all]" -e packages/pymetrix-finance -e packages/pymetrix-labbook -e packages/pymetrix-seasonal -e packages/pymetrix-guide -e packages/pymetrix-assistant -e packages/pymetrix-eviews -e packages/pymetrix-macro
       - name: Check the references
         run: python scripts/check_references.py ${{ inputs.metadata && '--metadata' || '' }}

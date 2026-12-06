@@ -1,4 +1,4 @@
-"""Links between the entities of a model solved per entity (pymetrix.models.links): foreign variables and aggregates.
+"""Links between the entities of a model solved per entity (pymetrix_macro.links): foreign variables and aggregates.
 
 Checked against the same multi-country model written out by hand as one stacked model (y_DE, y_FR, ... with the
 foreign variables as weighted sums in the equations) and solved by Newton: backward-looking with lags of the links,

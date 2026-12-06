@@ -14,7 +14,7 @@ from pymetrix.errors import SpecificationError
 from pymetrix.estimation import Bayes
 from pymetrix.estimation.priors import Beta, Gamma, InvGamma, InvGamma1, Normal
 from pymetrix.metadata import Role
-from pymetrix.models.bayes import ess, rhat
+from pymetrix.mcmc import ess, rhat
 from pymetrix.nuts import Transform, sample, windows
 
 

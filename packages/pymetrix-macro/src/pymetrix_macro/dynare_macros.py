@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .solvers import ModelError
+from pymetrix import ModelError
 
 __all__ = ["MacroError", "expand_macros"]
 
@@ -695,7 +695,7 @@ def _run(nodes: list[Any], st: _State) -> None:
             candidates = [c for c in candidates if _inside(st.base, c)]  # a ../ may not leave the model's folder
             if not candidates:
                 raise _outside(value, at, kind)
-            from .source_files import model_file_exists, read_model_file, refuse_outside_read
+            from pymetrix.extension import model_file_exists, read_model_file, refuse_outside_read
 
             found = next((c for c in candidates if model_file_exists(c)), None)  # a project keeps the files included
             if found is None:

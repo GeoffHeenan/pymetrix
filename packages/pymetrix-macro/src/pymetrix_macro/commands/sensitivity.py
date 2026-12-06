@@ -5,13 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
-from .registry import Command, Widget, command
+from pymetrix.extension import Command, Widget, command
 
 if TYPE_CHECKING:
-    from .session import Session
+    from pymetrix.commands import Session
 
 
-@command(menu="Model/Stability mapping...")
+@command(menu="Model/Stability mapping...", id="pymetrix:map_stability")
 @dataclass(frozen=True)
 class MapStability(Command):
     """Map where in the prior a model has a unique stable solution (Ratto's prior stability mapping, as Dynare's
@@ -66,8 +66,8 @@ class MapStability(Command):
         return []
 
     def to_call(self) -> Any:
-        from ..calls import make_call
-        from ..codec import Ref
+        from pymetrix.extension import make_call
+        from pymetrix.extension import Ref
 
         return make_call("pymetrix:stability_mapping", output=self.name, recorded_by=self.command_id, source=Ref(self.source),
                          draws=self.draws, seed=self.seed, pvalue_ks=self.pvalue_ks)

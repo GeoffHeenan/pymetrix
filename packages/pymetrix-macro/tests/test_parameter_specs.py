@@ -21,7 +21,7 @@ from pymetrix import Dataset, Equation, ModelSource, Param, read_mod, templates
 from pymetrix.estimation.priors import Beta, Gamma, InvGamma1, Uniform
 from pymetrix.errors import SpecificationError
 from pymetrix.models import Model, ModelError
-from pymetrix.models.writers import algebraic_equations
+from pymetrix_macro.writers import algebraic_equations
 from pymetrix.notation import from_latex
 
 

@@ -12,9 +12,11 @@ from pathlib import Path
 import pytest
 
 from pymetrix import read_mod
-from pymetrix.models.dynare_macros import MacroError, expand_macros
+from pymetrix_macro.dynare_macros import MacroError, expand_macros
 
-RECORDED = json.loads((Path(__file__).parent / "fixtures" / "dynare-macro-6.0.json").read_text(encoding="utf-8"))
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+RECORDED = json.loads((CORE_TESTS / "fixtures" / "dynare-macro-6.0.json").read_text(encoding="utf-8"))
 DEFINES = "".join(f"@#define {k} = {v}\n" for k, v in RECORDED["defines"].items())
 
 

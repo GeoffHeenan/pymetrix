@@ -48,17 +48,20 @@ from typing import Any
 
 import numpy as np
 
-from .._lineage import records_forecast
-from .._api import api, renamed_arguments
-from ..errors import SpecificationError
-from ..metadata import labels_of
-from ..output import Table
-from .solvers import ModelError
-from .._random import generator as make_rng, get_random_generator as _current_generator, seed_sequence
+from pymetrix.extension import records_forecast
+from pymetrix.extension import api, renamed_arguments
+from pymetrix.errors import SpecificationError
+from pymetrix.metadata import labels_of
+from pymetrix.output import Table
+from pymetrix import ModelError
+from pymetrix.extension import random_number_generator as make_rng, seed_sequence
+from pymetrix import get_random_generator as _current_generator
 # the diagnostics and the random-walk chain are the core's (pymetrix.mcmc), shared with Bayesian equations and VARs;
 # imported here, so pymetrix.models.bayes.ess and the rest keep working
-from ..mcmc import (_TARGET, _adapted, _autocovariance, _chain, _proposal_factor, _sparsity, ess, ess_quantile,  # noqa: F401
-                    hpd, mcse, mcse_batch, mcse_quantile, monte_carlo_errors, rhat)
+from pymetrix.extension import (MCMC_TARGET as _TARGET, mcmc_adapted as _adapted,
+                                mcmc_autocovariance as _autocovariance, mcmc_chain as _chain,
+                                mcmc_proposal_factor as _proposal_factor, mcmc_sparsity as _sparsity)
+from pymetrix.mcmc import ess, ess_quantile, hpd, mcse, mcse_batch, mcse_quantile, monte_carlo_errors, rhat
 
 __all__ = ["Identification", "Posterior", "ess", "ess_quantile", "hpd", "identification", "laplace", "mcmc", "mcse",
            "mcse_batch", "mcse_quantile", "monte_carlo_errors", "rhat"]
@@ -181,7 +184,7 @@ class Posterior:
         return Table(["prior", "mode", "mean", "median", "std dev", f"HPD {pct} low", f"HPD {pct} high", "R-hat", "eff. draws",
                       "MCSE"], rows, index=list(self.names), title="Posterior distribution", notes=notes)
 
-    @api()
+    @api("pymetrix:posterior.mcse")
     def mcse(self, quantiles: Sequence[float] = (0.05, 0.5, 0.95), method: str = "ess") -> Table:
         """Monte Carlo standard errors of each parameter's posterior mean and ``quantiles``, with the effective sample
         size: from the chains' autocorrelations (``method="ess"``) or batch means (``"batch"``); for sequential Monte
@@ -244,7 +247,7 @@ class Posterior:
         idx = np.unique(np.linspace(0, len(x) - 1, min(n, len(x))).astype(int))
         return [dict(zip(self.names, map(float, x[i]))) for i in idx]
 
-    @api()
+    @api("pymetrix:posterior.forecast")
     @records_forecast
     def forecast(self, span: tuple[Any, Any], scenario: Any = None, data: Any = None, tunes: Any = None, draws: int = 500,
                  shocks: bool = True, seed: int | None = 0, occbin: bool | None = None, regimes: Any = None,
@@ -260,14 +263,14 @@ class Posterior:
         known-date regimes is solved at each draw with that draw's values of the regimes' parameters
         (``phi_pi@post``), filtered through their time-varying rules and forecast through them; ``regimes`` adds
         others in the forecast, as ``FittedModel.forecast``. See ``pymetrix.models.stochastic``."""
-        from .stochastic import posterior
+        from pymetrix.extension import stochastic_posterior as posterior
 
         return posterior(self, span, scenario, data, tunes, draws, shocks, seed, occbin, regimes, measurement_errors)
 
     def irf(self, periods: int = 20, draws: int = 200, coverage: float | None = None) -> Any:
         """Impulse responses to one-standard-deviation shocks at ``draws`` draws spread over the chains: the
         posterior median, with the central ``coverage`` band (an ``IRF``)."""
-        from ..var import IRF
+        from pymetrix import IRF
 
         coverage = self.coverage if coverage is None else coverage
         results = []
@@ -286,7 +289,7 @@ class Posterior:
         import pandas as pd
         from scipy.stats import gaussian_kde
 
-        from ..figures import Figure, Line, Panel
+        from pymetrix.figures import Figure, Line, Panel
 
         panels = []
         for n in self.names:
@@ -312,7 +315,7 @@ class Posterior:
         """The kept draws of each parameter, chain by chain."""
         import pandas as pd
 
-        from ..figures import Figure, Line, Panel
+        from pymetrix.figures import Figure, Line, Panel
 
         panels = []
         for j, n in enumerate(self.names):
@@ -324,7 +327,7 @@ class Posterior:
 
     def to_frame(self, view: str | None = None) -> Any:
         if view is not None:  # one of its views by name, as for every result (pymetrix.views)
-            from ..views import _views_to_frame
+            from pymetrix.extension import views_frame as _views_to_frame
 
             return _views_to_frame(self, view)
         import pandas as pd
@@ -455,7 +458,7 @@ def mcmc(fit: Any, draws: int = 10000, chains: int = 2, burn: int | None = None,
     total = chains * (burn + draws)
     done = [0]
 
-    from ..progress import report
+    from pymetrix.extension import report_progress as report
 
     def advance(n: int) -> None:
         done[0] += n
@@ -463,7 +466,7 @@ def mcmc(fit: Any, draws: int = 10000, chains: int = 2, burn: int | None = None,
             progress(min(1.0, done[0] / total))
         report(min(1.0, done[0] / total), f"MCMC: {done[0]:,} of {total:,} draws")  # the app's progress bar; Cancel stops
 
-    from ..threads import blas_threads
+    from pymetrix.extension import blas_threads
 
     with blas_threads():
         post = _sample(fit, names, mode, jobs, chains, total, advance, workers, burn, seed, found, jump)
@@ -497,7 +500,7 @@ def _sample(fit: Any, names: tuple[str, ...], mode: np.ndarray, jobs: list[tuple
         workers = min(chains, os.cpu_count() or 1) if chains > 1 and seconds > _PARALLEL_SECONDS else 1
     results = None
     if workers > 1 and chains > 1:
-        from .._processes import run_in_processes
+        from pymetrix.extension import run_in_processes
 
         results = run_in_processes([(_chain, job) for job in jobs], int(workers), lambda j, r: advance(2 * len(r[0])), "chain")
     if results is None:
@@ -570,8 +573,8 @@ def smc(fit: Any, particles: int = 2000, steps: int = 2, ess_fraction: float = 0
                          "(priors={...} in estimate, or Param.prior)")
     if particles < 50 or steps < 1 or not 0 < ess_fraction < 1:
         raise SpecificationError("particles is at least 50, steps at least 1, and ess_fraction a share between 0 and 1")
-    from ..progress import report
-    from ..threads import blas_threads
+    from pymetrix.extension import report_progress as report
+    from pymetrix.extension import blas_threads
 
     k, N = len(names), int(particles)
     priors = [fit.priors[n] for n in names]
@@ -648,7 +651,7 @@ def smc(fit: Any, particles: int = 2000, steps: int = 2, ess_fraction: float = 0
                 workers = min(_SMC_BLOCKS, os.cpu_count() or 1) if seconds > _SMC_PARALLEL_SECONDS else 1
             results = None
             if workers > 1:
-                from .._processes import run_in_processes
+                from pymetrix.extension import run_in_processes
 
                 results = run_in_processes([(_mutate, job) for job in jobs], int(workers), what="particles")
             if results is None:
@@ -833,7 +836,7 @@ def identify(names: tuple[str, ...], point: Mapping[str, float], bounds: Mapping
     what ``FittedModel``, ``Model`` and ``Template.identification`` share. ``moments_at``: the moments at those values
     instead (``regime_moments``, with known-date regimes; ``moments_at(values, stacked=True)`` stacks them period by
     period, as every value is given them when the regimes change something at some values and not at others)."""
-    from ..threads import blas_threads
+    from pymetrix.extension import blas_threads
 
     if moments_at is None:
         assert system_at is not None

@@ -5,13 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
-from .registry import Command, Widget, command
+from pymetrix.extension import Command, Widget, command
 
 if TYPE_CHECKING:
-    from .session import Session
+    from pymetrix.commands import Session
 
 
-@command(menu="Model/Data contributions...")
+@command(menu="Model/Data contributions...", id="pymetrix:data_contributions")
 @dataclass(frozen=True)
 class DataContributions(Command):
     """Split an estimated model's Kalman-smoothed variables into what each observed series contributed (and the
@@ -46,8 +46,8 @@ class DataContributions(Command):
         return [] if self.source in session.objects else [f"no estimated model named {self.source!r}"]
 
     def to_call(self, session: Session) -> Any:
-        from ..calls import method_call
-        from ..codec import Ref
+        from pymetrix.extension import method_call
+        from pymetrix.extension import Ref
 
         extra = {"data": Ref(self.data)} if self.data else {}
         return method_call(type(session[self.source]), "contributions", Ref(self.source), output=self.name,

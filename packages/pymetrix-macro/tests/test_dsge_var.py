@@ -14,7 +14,7 @@ from scipy import stats
 from pymetrix import Dataset, Equation, Model, SpecificationError, templates
 from pymetrix.estimation.priors import Beta, Gamma, Normal
 from pymetrix.metadata import Role
-from pymetrix.models.dsge_var import _lag_design, population_moments, rotation, var_approximation, var_posterior
+from pymetrix_macro.dsge_var import _lag_design, population_moments, rotation, var_approximation, var_posterior
 
 
 def _quarters(n, start="1960Q1"):

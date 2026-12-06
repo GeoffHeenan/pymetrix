@@ -42,9 +42,9 @@ PLUGINS = ("pymetrix_finance", "pymetrix_eviews", "pymetrix_r", "pymetrix_season
 # ... and the plugins bundled in pymetrix itself (pymetrix.ext), which register when their library is installed
 BUNDLED = ("pymetrix-arch", "pymetrix-linearmodels", "pymetrix-sklearn", "pymetrix-lightgbm", "pymetrix-xgboost",
            "pymetrix-connectors")
-FIRST_PARTY = ("pymetrix", *BUNDLED, *(p.replace("_", "-") for p in PLUGINS))
+FIRST_PARTY = ("pymetrix", "pymetrix-macro", *BUNDLED, *(p.replace("_", "-") for p in PLUGINS))  # pymetrix-macro: the DSGE layer, counted as pymetrix's
 # what the counts depend on beyond the core install: without one of these, the matrix comes out smaller
-NEEDS = ("arch", "linearmodels", "sklearn", "lightgbm", "xgboost", "sequence_jacobian", *PLUGINS)
+NEEDS = ("arch", "linearmodels", "sklearn", "lightgbm", "xgboost", "sequence_jacobian", "pymetrix_macro", *PLUGINS)
 # the plugin registries whose classes are settings a user chooses (as scripts/make_api_reference.py lists them)
 SETTINGS_GROUPS = ("methods", "variances", "systems", "models", "tests", "filters", "seasonal", "solvers")
 
@@ -228,11 +228,11 @@ GROUPS: dict[str, Group] = {
                   Example("Targeted-predictor factor nowcasts", "TargetedPredictors", "topic:nowcasting-models"))),
     "dsge": Group(
         "DSGE & model solution",
-        modules=("pymetrix.models.linear", "pymetrix.models.perturbation", "pymetrix.models.third_order",
-                 "pymetrix.models.occbin", "pymetrix.models.occbin_filter", "pymetrix.models.particle",
-                 "pymetrix.models.regimes", "pymetrix.models.bayes", "pymetrix.models.sensitivity",
-                 "pymetrix.models.dynare", "pymetrix.models.iris", "pymetrix.models.measurement", "pymetrix_ha",
-                 "pymetrix.models.estimation", "pymetrix.models.dsge_var"),
+        modules=("pymetrix_macro.linear", "pymetrix_macro.perturbation", "pymetrix_macro.third_order",
+                 "pymetrix_macro.occbin", "pymetrix_macro.occbin_filter", "pymetrix_macro.particle",
+                 "pymetrix_macro.regimes", "pymetrix_macro.bayes", "pymetrix_macro.sensitivity",
+                 "pymetrix_macro.dynare", "pymetrix_macro.iris", "pymetrix_macro.measurement", "pymetrix_ha",
+                 "pymetrix_macro.estimation", "pymetrix_macro.dsge_var"),
         names=("FirstOrder",),
         commands=("EstimateDSGEVAR", "EstimateModel", "ForecastModel", "HeterogeneousAgentModel", "CheckIdentification",
                   "ImportDynare", "ImportIris", "ModelImpulseResponses", "KalmanFilter", "RunMCMC",
@@ -246,9 +246,9 @@ GROUPS: dict[str, Group] = {
     "large": Group(
         "Large models & policy simulation",
         modules=("pymetrix.models.model", "pymetrix.models.solvers", "pymetrix.models.system",
-                 "pymetrix.models.scenario", "pymetrix.models.control", "pymetrix.models.policy", "pymetrix.sweeps",
-                 "pymetrix.scenario_sets", "pymetrix.models.source", "pymetrix.models.source_check", "pymetrix.models.writers",
-                 "pymetrix.models.links", "pymetrix.models.solution", "pymetrix.policy_rules"),
+                 "pymetrix.models.scenario", "pymetrix_macro.control", "pymetrix_macro.policy", "pymetrix_macro.sweeps",
+                 "pymetrix.scenario_sets", "pymetrix_macro.source", "pymetrix.models.source_check", "pymetrix_macro.writers",
+                 "pymetrix_macro.links", "pymetrix.models.solution", "pymetrix.policy_rules"),
         names=("read_eviews_xml", "read_eviews_sspace"),
         commands=("AddFactors", "Calibrate", "CheckModel", "CompareScenarios", "DefineEquation", "ExportModel",
                   "ImportEViewsStateSpace", "ImportFRBUS", "OptimalControlCommand", "SolveOptimalPolicy",

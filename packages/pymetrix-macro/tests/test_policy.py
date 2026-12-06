@@ -50,7 +50,7 @@ def test_commitment_equals_the_closed_form(gali):
 
 @pytest.mark.reference("osr", ref="grid search", what="optimal coefficients and loss", tol="3e-3")
 def test_optimal_simple_rules_match_a_grid_search(gali):
-    from pymetrix.models.policy import _rule_loss
+    from pymetrix_macro.policy import _rule_loss
 
     best = osr(gali, ["phi"], LOSS, bounds={"phi": (1.01, 50.0)})
     grid = np.linspace(1.01, 3.0, 801)

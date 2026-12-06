@@ -34,10 +34,10 @@ from typing import Any
 
 import numpy as np
 
-from .._api import api
-from ..errors import SpecificationError
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.extension import api
+from pymetrix.errors import SpecificationError
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 __all__ = ["AlgebraicEquation", "Translation", "algebraic_equations", "export_model", "write_latex"]
 
@@ -100,10 +100,10 @@ def _writable(item: Any) -> None:
 
 
 def _pieces(obj: Any) -> _Pieces:
-    from ..expr.parser import parse_equation, parse_expression
-    from ..metadata import Role
+    from pymetrix.expr import parse_equation, parse_expression
+    from pymetrix.metadata import Role
     from .dynare import DynareModel
-    from .model import Model
+    from pymetrix import Model
     from .templates import Template
 
     notes: list[str] = []
@@ -150,7 +150,7 @@ def _pieces(obj: Any) -> _Pieces:
             notes.append("the measurement's deterministic trends are not written")
     out = _Pieces(model, list(model.endogenous), shocks, exogenous, params, shock_sd, equations, rows, mparams, labels, guess, notes)
     out.specs = {q.name: q.spec for q in model.compile().parameters if q.spec is not None and q.name in params}
-    from .covariance import corr_pairs, normalise
+    from pymetrix.extension import corr_pairs, normalise_correlations as normalise
 
     out.specs.update({s.name: s for s in getattr(model, "specs", ())
                       if (s.name.startswith("sd_") and s.name[3:] in shocks) or s.name in corr_pairs(shocks)})
@@ -167,8 +167,8 @@ _SHARED_FUNCTIONS = frozenset({"normcdf", "normpdf", "erf"})  # Dynare's (and IR
 
 def _expand(expr: Any) -> Any:
     """d, dlog and pch written out with lags; comparisons and logical operators refused (no other syntax has them)."""
-    from ..expr.functions import FUNCTIONS
-    from ..expr.nodes import BinOp, Call, Name, Num
+    from pymetrix.extension import EXPRESSION_FUNCTIONS as FUNCTIONS
+    from pymetrix.expr import BinOp, Call, Name, Num
 
     def shifted(e: Any, k: int) -> Any:
         return e.map(lambda n: Name(n.id, n.lag + k) if isinstance(n, Name) else None)
@@ -314,7 +314,7 @@ def _write_dynare(p: _Pieces, origin: str) -> str:
     lines.append(f"varexo {declared(p.shocks + list(errors.values()) + list(p.exogenous))};")
     params = {**p.params, **{k: v for k, v in p.measurement_params.items() if k not in p.params}}
     if params:
-        from ..notation import _given
+        from pymetrix.extension import notation_given as _given
 
         def decorated(name: str) -> str:
             spec, label = p.specs.get(name), _label(p, name)
@@ -351,7 +351,7 @@ def _write_dynare(p: _Pieces, origin: str) -> str:
 def _estimated_params(p: _Pieces) -> list[str]:
     """Dynare's ``estimated_params`` lines for the specs with a prior or bounds (fixed ones are left out, as Dynare
     leaves out what is not estimated): ``name, init, low, high, shape_pdf, mean, sd;``."""
-    from .covariance import corr_pairs
+    from pymetrix.extension import corr_pairs
 
     pairs = corr_pairs(p.shocks)
     out = []
@@ -424,8 +424,8 @@ def _write_eviews(p: _Pieces, origin: str, form: str = "program") -> tuple[str, 
     values in a comment). A shock that is the last term added to one equation with coefficients is written as its
     ``@innov`` (read back as ``<variable>_innov``); other shocks are series. Also returns the names changed (lower case,
     reserved names; such shocks) and the parameter values by their EViews reader names."""
-    from ..expr.nodes import BinOp, Name
-    from .eviews import eviews_expression, eviews_names
+    from pymetrix.expr import BinOp, Name
+    from pymetrix.extension import eviews_expression, eviews_names
 
     coefficient = re.compile(r"c_\d+")
     rename = eviews_names([*p.endogenous, *p.shocks, *p.exogenous, *(q for q in p.params if not coefficient.fullmatch(q))])
@@ -544,7 +544,7 @@ def export_model(obj: Any, syntax: str, origin: str = "", form: str = "program")
     difference, checked = None, False
     try:
         if syntax == "eviews" and form == "text":
-            from .eviews import read_eviews
+            from pymetrix import read_eviews
 
             written = read_eviews(text, params=values, name="written")
         else:
@@ -627,8 +627,8 @@ def algebraic_equations(obj: Any, style: str = "unicode") -> tuple[AlgebraicEqua
     """The equations of ``obj`` (a template, a Dynare model or a Model with named parameters) in algebraic notation,
     ``style`` "unicode" or "latex": time as a subscript, Greek names as letters, ``d(x)`` as Δx; then the measurement
     equations, with ηₜ for a measurement error. As the model was read: an IRIS log variable is ``exp`` of its log."""
-    from ..expr.nodes import Name
-    from ..notation import expression
+    from pymetrix.expr import Name
+    from pymetrix.extension import notation_expression as expression
 
     if style not in ("unicode", "latex"):
         raise SpecificationError("style is 'unicode' or 'latex'")

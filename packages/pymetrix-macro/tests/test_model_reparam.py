@@ -95,7 +95,7 @@ def test_a_model_and_its_copies_pickle_after_solving():
 def test_one_newton_step_solves_a_linear_steady_state(monkeypatch):
     """A linear model's steady state comes from one exact Newton step, without the root search; a nonlinear one still
     goes to the search. Both equal the search's answer."""
-    import pymetrix.models.linear as linear
+    import pymetrix_macro.linear as linear
     from pymetrix import templates
 
     calls = []

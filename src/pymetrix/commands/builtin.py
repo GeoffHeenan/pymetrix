@@ -3564,8 +3564,6 @@ class ForecastModel(Command):
                         hold_lower=_paths(self.hold_lower), hold_upper=_paths(self.hold_upper))
 
     def validate(self, session: Session) -> list[str]:
-        from ..models.bayes import Posterior
-
         if self.data and self.data not in session.objects:
             return [f"no dataset named {self.data!r}"]
         try:
@@ -3577,7 +3575,7 @@ class ForecastModel(Command):
         problems = _regime_problems(self.regimes)
         if problems:
             return problems
-        if isinstance(session.objects[self.source], Posterior):
+        if type(session.objects[self.source]).__name__ == "Posterior":  # pymetrix-macro's posterior (the plugin made it)
             return [] if self.draws >= 2 else ["give the number of posterior draws to forecast at (draws), e.g. 500"]
         if self.measurement_errors:
             return ["measurement errors are drawn only from a posterior: choose one (Model > Metropolis-Hastings)"]
@@ -3772,8 +3770,15 @@ def _links(text: str) -> tuple[Any, ...]:
 
 def _regime_problems(text: str) -> list[str]:
     """What is wrong with regimes typed as text (``2009Q1: phi_pi=1.2; 2025Q1..2026Q4: rho=1``), if anything."""
-    from ..models.regimes import parse_regimes
+    from ..errors import PluginUnavailable
+    from ..models._layer import layer
 
+    if not text.strip():
+        return []
+    try:
+        parse_regimes = layer("regimes", "parse_regimes")  # regimes are pymetrix-macro's
+    except PluginUnavailable as exc:
+        return [str(exc)]
     try:
         parse_regimes(text)
     except SpecificationError as exc:
@@ -3878,14 +3883,15 @@ migration("pymetrix:fit_equation", 1)(_hac_lags_zero_was_automatic)
 migration("pymetrix:fit_rolling", 1)(_hac_lags_zero_was_automatic)
 
 
-# the DSGE dialogs moved to commands.model_dsge (on their way to the pymetrix-macro plugin): their old import path still works
+# the DSGE dialogs moved to the pymetrix-macro plugin (pymetrix_macro.commands.model_dsge): their old import path still
+# works where it is installed, and says how to install it where not
 _MOVED = frozenset({"Calibrate", "ImportDynare", "ImportIris", "SolveRationalExpectations", "LoadTemplate", "StateSpaceForm", "KalmanFilter",
                     "EstimateModel", "EstimateDSGEVAR", "RunMCMC", "RunSMC", "CheckIdentification"})
 
 
 def __getattr__(name: str) -> Any:
     if name in _MOVED:
-        from . import model_dsge
+        from .. import _macro
 
-        return getattr(model_dsge, name)
+        return _macro.name_in(_macro.DIALOG_NAMES, __name__, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

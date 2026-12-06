@@ -22,6 +22,11 @@ from ..expr.diff import diff
 
 ENABLED = True  # False: every solver uses the tree interpreter (the reference)
 
+
+def enabled() -> bool:
+    """Whether the compiled functions are on (``ENABLED``, read each time, so a test or user can switch it)."""
+    return ENABLED
+
 _ZERO_TEXT = "0"
 
 

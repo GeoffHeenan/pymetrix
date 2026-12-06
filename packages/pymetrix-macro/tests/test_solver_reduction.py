@@ -8,7 +8,7 @@ from scipy import linalg
 
 from pymetrix import Equation, Model, templates
 from pymetrix.metadata import Role
-from pymetrix.models.linear import _UNIT, SteadyState, _solve, _warm_solve
+from pymetrix_macro.linear import _UNIT, SteadyState, _solve, _warm_solve
 from pymetrix.models.solvers import ModelError
 
 

@@ -24,7 +24,9 @@ from pymetrix.estimation.priors import (Beta, Gamma, GeneralisedBeta, InvGamma1,
                                         ShiftedInvGamma2, quantile)
 from pymetrix.models import ModelError
 
-FIXTURES = Path(__file__).parent / "fixtures"
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
+
+FIXTURES = CORE_TESTS / "fixtures"
 MOD = FIXTURES / "dynare" / "me_corr_priors.mod"
 RECORDED = json.loads((FIXTURES / "dynare-me-corr-priors.json").read_text(encoding="utf-8"))
 
@@ -94,7 +96,7 @@ def test_prior_trunc_bounds_match_dynare():
 
 def test_written_and_read_back():
     from pymetrix import ModelSource
-    from pymetrix.models.writers import export_model
+    from pymetrix_macro.writers import export_model
 
     dyn = read_mod(MOD)
     dynare = export_model(dyn, "dynare").text

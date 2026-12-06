@@ -64,11 +64,11 @@ import numpy as np
 from scipy import linalg
 from scipy.linalg import lapack
 
-from ..errors import PyMetrixError
-from ..expr import Name, diff
-from ..expr.compile import compile_exprs
-from ..expr.nodes import Coef
-from .solvers import ModelError
+from pymetrix.errors import PyMetrixError
+from pymetrix.expr import Name, diff
+from pymetrix.extension import compile_expressions as compile_exprs
+from pymetrix.expr import Coef
+from pymetrix import ModelError
 
 __all__ = ["NoGradient", "loglike_score", "supported"]
 
@@ -111,7 +111,7 @@ def _second(m: Any, fns: Any) -> dict[str, Any]:
     functions (shared by its ``with_parameters`` copies)."""
     if "kalman score" in fns._cache:  # the model's compiled functions are shared by its with_parameters copies
         return fns._cache["kalman score"]
-    from .fast import _static
+    from pymetrix.extension import fast_static as _static
 
     exprs, plan = [], []
     for e, (_, d) in enumerate(fns._derivatives):
@@ -148,7 +148,7 @@ def _slots(compiled: Any, values: Mapping[str, float]) -> list[float]:
 def _structural(m: Any, lin: Any, structural: list[str], K: int, columns: Mapping[str, int]
                 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict[str, int]]:
     """dA0, dA1, dA2 (K x n x n), dB (K x n x shocks) and d ybar (endogenous x K), and the endogenous' positions."""
-    from .fast import functions, parameter_values
+    from pymetrix.extension import fast_functions as functions, fast_parameter_values as parameter_values
 
     fns = functions(m)
     if fns is None:
@@ -276,7 +276,7 @@ def _measurement(measurement: Any, keys: list[tuple[str, int]], steady: Mapping[
                  where: Mapping[str, int], K: int) -> tuple[np.ndarray, np.ndarray]:
     """dZ (K x observables x states) and dd (K x observables): the measurement equations' derivatives through the
     steady state (``MeasurementMap.linearize`` differentiated)."""
-    from ..expr import evaluate
+    from pymetrix.expr import evaluate
 
     values = {k: float(v) for k, v in steady.items()}
     resolve = lambda name, lag: values[name]  # noqa: E731 - the steady state: every lag at the same value
@@ -306,7 +306,7 @@ def _filter(y: np.ndarray, T: np.ndarray, RQR: np.ndarray, Z: np.ndarray, d: np.
     identity: the same likelihood, gain and variances as the reduced recursion, and every state the same shape. Once
     the variance has converged (``_RICCATI_TOL``), each later period with every series observed reuses the converged
     period's state: no variance work at all. Returns the log likelihood and what ``_adjoint`` needs."""
-    from ..statespace import _RICCATI_TOL
+    from pymetrix.extension import RICCATI_TOL as _RICCATI_TOL
 
     n_t, n = y.shape[0], T.shape[0]
     observed = ~np.isnan(y)
@@ -352,9 +352,9 @@ def _filter(y: np.ndarray, T: np.ndarray, RQR: np.ndarray, Z: np.ndarray, d: np.
 def _kernels() -> Any:
     """The compiled loops (``pymetrix.models._kalman_compiled``) when numba is installed and they are not switched
     off; None for the NumPy loops."""
-    from . import _kalman_compiled
+    from pymetrix.extension import compiled_kalman_available, compiled_kalman_kernels
 
-    return _kalman_compiled.kernels() if _kalman_compiled.available() else None
+    return compiled_kalman_kernels() if compiled_kalman_available() else None
 
 
 def _variance(T: np.ndarray, RQR: np.ndarray, Z: np.ndarray, H: np.ndarray, P0: np.ndarray, observed: np.ndarray,
@@ -532,7 +532,7 @@ def _score_filter(y: np.ndarray, T: np.ndarray, RQR: np.ndarray, Z: np.ndarray, 
 def loglike_score(lik: Any, values: Mapping[str, float]) -> tuple[float, np.ndarray]:
     """The log likelihood at ``values`` (the estimated parameters by name, as ``lik.free``) and its gradient in them,
     in the order of ``lik.free``. Raises ``NoGradient`` where the analytic gradient does not apply."""
-    from .covariance import corr_pairs, correlation_matrix
+    from pymetrix.extension import corr_pairs, correlation_matrix
 
     reason = supported(lik)
     if reason:
@@ -632,7 +632,7 @@ def loglike_score(lik: Any, values: Mapping[str, float]) -> tuple[float, np.ndar
         dT, dRQR, dZ = dT[:, keep][:, :, keep], dRQR[:, keep][:, :, keep], dZ[:, :, keep]
     ns = T.shape[0]
     if start == "scaled":
-        from ..statespace import SCALED_VARIANCE
+        from pymetrix.statespace import SCALED_VARIANCE
 
         P0 = SCALED_VARIANCE * np.eye(ns)
     else:
@@ -718,7 +718,7 @@ def objective_gradient(lik: Any, x: np.ndarray) -> tuple[float, np.ndarray]:
             ll, g = loglike_score(lik, values)
         value = ll + lik.log_prior(values)
     except NoGradient:
-        from ..estimation.numdiff import jacobian
+        from pymetrix.extension import numerical_jacobian as jacobian
 
         value = lik.objective(x)
         if value >= _PENALTY:
@@ -745,7 +745,7 @@ def hessian_from_gradient(lik: Any, x: np.ndarray, interior: list[int]) -> np.nd
     """The Hessian of the log posterior in the ``interior`` parameters (the others held at ``x``) by central differences
     of the analytic gradient, symmetrised: ``2k`` gradients, each exact, so accurate to about the cube root of machine
     precision squared (1e-8 relative) where second differences of the log posterior give about 1e-4."""
-    from ..estimation.numdiff import jacobian
+    from pymetrix.extension import numerical_jacobian as jacobian
 
     x = np.asarray(x, dtype=float)
 
@@ -766,7 +766,7 @@ def gradient_frame(fit: Any, at: Mapping[str, float] | None = None, method: str 
     gradients of the log likelihood and the log posterior."""
     import pandas as pd
 
-    from ..errors import SpecificationError
+    from pymetrix.errors import SpecificationError
 
     if method not in ("analytic", "numerical"):
         raise SpecificationError(f"method is 'analytic' or 'numerical', not {method!r}")
@@ -783,7 +783,7 @@ def gradient_frame(fit: Any, at: Mapping[str, float] | None = None, method: str 
         ready(lik, None, "analytic")
         ll, g = loglike_score(lik, point)
     else:
-        from ..estimation.numdiff import jacobian
+        from pymetrix.extension import numerical_jacobian as jacobian
 
         ll = lik.loglike(point)
         g = jacobian(lambda u: np.array([lik.loglike(dict(zip(names, map(float, u))))]), x)[0]

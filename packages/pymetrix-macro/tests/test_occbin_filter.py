@@ -15,8 +15,8 @@ import pytest
 
 from pymetrix import Dataset, occbin, occbin_filter, templates
 from pymetrix.models import MeasurementMap, ModelError
-from pymetrix.models.occbin import _Piecewise
-from pymetrix.models.occbin_filter import piecewise_filter
+from pymetrix_macro.occbin import _Piecewise
+from pymetrix_macro.occbin_filter import piecewise_filter
 
 DIRECT = MeasurementMap.direct(["y", "pi", "i"])
 NOISY = MeasurementMap.direct(["y", "pi", "i"], {"y": 0.02, "pi": 0.02, "i": 0.02})
@@ -145,7 +145,7 @@ def test_errors(exact):
     result = occbin_filter(zlb, below, DIRECT)
     assert not result.binding.iloc[60, 0] and result.ex_post.iloc[60, 0]
     assert "periods differing ex post" in str(result.summary())
-    from pymetrix.models.occbin_filter import _pinv_logdet
+    from pymetrix_macro.occbin_filter import _pinv_logdet
 
     F = np.diag([1.0, 0.0])  # the second observation is fixed by the model
     Fi, logdet, rank = _pinv_logdet(F, np.array([0.5, 0.0]), 0)
@@ -156,7 +156,7 @@ def test_errors(exact):
 
 def test_dialog_view_and_script(exact):
     from pymetrix.commands import Session
-    from pymetrix.commands.occbin import OccBinFilterCommand
+    from pymetrix_macro.commands.occbin import OccBinFilterCommand
     from pymetrix.views import sections
 
     zlb, path, _ = exact

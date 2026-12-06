@@ -9,6 +9,7 @@ p-value against SciPy's ``ks_2samp`` called directly; the same seed, the same dr
 
 import math
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -18,7 +19,9 @@ from pymetrix import Equation, Model, read_mod
 from pymetrix.estimation.priors import Normal, Uniform
 from pymetrix.metadata import Role
 from pymetrix.models import ModelError, templates
-from pymetrix.models.sensitivity import OUTCOMES, classify, stability_mapping
+from pymetrix_macro.sensitivity import OUTCOMES, classify, stability_mapping
+
+CORE_TESTS = Path(__file__).resolve().parents[3] / "tests"  # the core tests' fixtures and helpers
 
 NK = """
 var y pi i;
@@ -79,7 +82,7 @@ def test_dynares_own_draws_classified_as_dynare_does():
     import json
     from pathlib import Path
 
-    rec = json.loads((Path(__file__).parent / "fixtures" / "dynare-stability-nk.json").read_text(encoding="utf-8"))
+    rec = json.loads((CORE_TESTS / "fixtures" / "dynare-stability-nk.json").read_text(encoding="utf-8"))
     dyn = read_mod(rec["model"])
     model, shocks = dyn.model, dyn.exogenous
     ours = [classify(model, dict(zip(rec["params"], x)), shocks) for x in rec["draws"]]
@@ -156,7 +159,7 @@ def test_views_and_refusals():
 
 def test_the_dialog():
     from pymetrix.commands import Session
-    from pymetrix.commands.sensitivity import MapStability
+    from pymetrix_macro.commands.sensitivity import MapStability
 
     s = Session()
     s.objects["dyn"] = read_mod(NK)

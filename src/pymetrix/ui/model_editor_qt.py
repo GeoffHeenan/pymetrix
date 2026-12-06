@@ -1,4 +1,5 @@
-"""Model > Model editor: a model written as text, checked as it is typed (pymetrix.models.source): pymetrix's syntax,
+"""Model > Model editor: a model written as text, checked as it is typed (``ModelSource``, the pymetrix-macro plugin's,
+found through the model layer): pymetrix's syntax,
 Dynare's, IRIS's or EViews's (a model's text or a .prg, pymetrix.models.eviews), chosen in the syntax box.
 
 The text on the left; on the right, the Problems (each at its line and column: click one to go there) and the Symbols
@@ -88,7 +89,9 @@ class ModelTextEditor(CodeEditor):
         self.found: Any = None  # the last check (SourceCheck) of the text, for completions and hover help
 
     def _source(self) -> Any:
-        from ..models.source import ModelSource
+        from ..models._layer import layer
+
+        ModelSource = layer("source", "ModelSource")  # the model-file text format is pymetrix-macro's
 
         return ModelSource(self.toPlainText(), self.syntax)
 
@@ -139,7 +142,9 @@ class ModelTextEditor(CodeEditor):
 
     def signature(self) -> str:
         """The function before the bracket just typed: its signature and what it does."""
-        from ..models.source import function_help
+        from ..models._layer import layer
+
+        function_help = layer("source", "function_help")
 
         before = self.textCursor().block().text()[: self.textCursor().positionInBlock()]
         m = re.search(r"([A-Za-z_]\w*)\s*\($", before)
@@ -552,7 +557,9 @@ class ModelEditorWindow(QtWidgets.QWidget):
         self.verdict.setStyleSheet(theme.css({"ok": "success", "error": "error"}.get(kind, "muted")))
 
     def source(self) -> Any:
-        from ..models.source import ModelSource
+        from ..models._layer import layer
+
+        ModelSource = layer("source", "ModelSource")  # the model-file text format is pymetrix-macro's
 
         return ModelSource(self.editor.toPlainText(), self.syntax.currentData(), self.name.text().strip() or "model")
 
@@ -641,7 +648,7 @@ class ModelEditorWindow(QtWidgets.QWidget):
         return other
 
     def command(self) -> Any:
-        from ..commands.model_source import DefineModel
+        from ..commands import DefineModel  # pymetrix-macro's dialog
 
         src = self.source()
         return DefineModel(src.text, src.syntax, src.name)

@@ -5,13 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .registry import Command, Widget, command
+from pymetrix.extension import Command, Widget, command
 
 if TYPE_CHECKING:
-    from .session import Session
+    from pymetrix.commands import Session
 
 
-@command(menu="Model/Second-order solution...")
+@command(menu="Model/Second-order solution...", id="pymetrix:solve_second_order")
 @dataclass(frozen=True)
 class SolveSecondOrder(Command):
     """Solve a model to second order (Schmitt-Grohe and Uribe; Dynare's stoch_simul(order=2)), with its shock sizes.
@@ -36,8 +36,8 @@ class SolveSecondOrder(Command):
         return [] if self.source in session.objects else [f"no model named {self.source!r}"]
 
     def to_call(self, session: Session) -> Any:
-        from ..calls import method_call
-        from ..codec import Ref
+        from pymetrix.extension import method_call
+        from pymetrix.extension import Ref
 
         return method_call(type(session[self.source]), "solve", Ref(self.source), output=self.name, recorded_by=self.command_id,
                            order=self.order)

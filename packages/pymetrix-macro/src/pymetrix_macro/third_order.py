@@ -47,10 +47,10 @@ import numpy as np
 import pandas as pd
 from scipy import linalg
 
-from .._api import renamed_arguments
-from .._random import generator as make_rng
-from ..output import Table
-from .solvers import ModelError
+from pymetrix.extension import renamed_arguments
+from pymetrix.extension import random_number_generator as make_rng
+from pymetrix.output import Table
+from pymetrix import ModelError
 
 __all__ = ["ThirdOrderSolution", "third_order"]
 
@@ -86,7 +86,7 @@ class ThirdOrderSolution:
         """How it was made: the model's equations and parameter values, the shocks' covariance and the method. Worked
         out on first use, not stored, since solutions are made at every trial value of an estimation; no data (a model
         alone), so no sample or fingerprint."""
-        from .._capture import input_provenance, model_record
+        from pymetrix.extension import input_provenance, model_record
 
         return input_provenance({"model": model_record(self.first.model), "shocks": list(self.shocks),
                                  "sigma": np.asarray(self.sigma, float).tolist()},
@@ -194,7 +194,7 @@ class ThirdOrderSolution:
         draws with and without the impulse; with 0, no other shocks occur. Unlike first-order responses they depend
         on the size and sign of the shock and on the starting point. With pruning, a given start's distance from the
         steady state is put in the first-order part of the state, and the path without the impulse starts there too."""
-        from ..var import IRF
+        from pymetrix import IRF
 
         k = len(self.shocks)
         sizes = np.array([float((shock_sd or {}).get(s, np.sqrt(self.sigma[i, i]))) for i, s in enumerate(self.shocks)])
@@ -222,7 +222,7 @@ class ThirdOrderSolution:
             out[:, :, j] = (x - calm).mean(axis=1)[:, keep]
         kind = f"generalised, {draws} replications" if draws else "no other shocks"
         start = "from the given state" if state else "from the stochastic steady state"
-        from .._capture import derived_provenance
+        from pymetrix.extension import derived_provenance
         from .linear import _irf_record
 
         prov = derived_provenance(self.provenance, irf={**_irf_record(periods, list(self.shocks), dict(zip(self.shocks, map(float, sizes)))),
@@ -284,9 +284,9 @@ def _derivatives(residuals: list[Any], variables: tuple[str, ...], shocks: tuple
                  ) -> tuple[np.ndarray, np.ndarray, tuple[np.ndarray, ...]]:
     """The equations' first, second (dense) and third derivatives (sparse: equation, three positions, value, every
     ordering) with respect to z = [x(t+1), x(t), x(t-1), u(t)] at the steady state, by symbolic differentiation."""
-    from ..expr import Name
-    from ..expr.diff import diff
-    from ..expr.evaluate import evaluate
+    from pymetrix.expr import Name
+    from pymetrix.expr import diff
+    from pymetrix.expr import evaluate
 
     n, k = len(variables), len(shocks)
     N = 3 * n + k
@@ -477,7 +477,7 @@ def third_order(model: Any, shocks: Sequence[str], shock_sd: Mapping[str, float]
                 guess: Mapping[str, float] | None = None, shock_corr: Mapping[Any, float] | None = None) -> ThirdOrderSolution:
     """The third-order solution of ``model`` (a Model) with these shocks and sizes (and correlations, ``shock_corr``,
     as Dynare's ``Sigma_e``): see the module docstring."""
-    from .covariance import shock_covariance
+    from pymetrix.extension import shock_covariance
     from .linear import _residual_system, linearize
 
     shocks = tuple(shocks)

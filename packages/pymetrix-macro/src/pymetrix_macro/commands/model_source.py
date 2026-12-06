@@ -6,10 +6,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
-from .registry import Command, Widget, command
+from pymetrix.extension import Command, Widget, command
 
 if TYPE_CHECKING:
-    from .session import Session
+    from pymetrix.commands import Session
 
 
 @command(menu="Model/Model editor...", id="pymetrix:define_model")
@@ -33,7 +33,7 @@ class DefineModel(Command):
     name: str = "model"
 
     def _source(self) -> Any:
-        from ..models.source import ModelSource
+        from ..source import ModelSource
 
         return ModelSource(self.text, self.syntax, self.name)
 
@@ -42,8 +42,8 @@ class DefineModel(Command):
         return [str(d) for d in found.errors[:5]]
 
     def to_call(self) -> Any:
-        from ..calls import method_call
-        from ..models.source import ModelSource
+        from pymetrix.extension import method_call
+        from ..source import ModelSource
 
         return method_call(ModelSource, "build", self._source(), output=self.name, recorded_by=self.command_id)
 

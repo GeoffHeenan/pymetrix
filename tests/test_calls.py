@@ -467,20 +467,32 @@ def test_every_class_a_dialog_offers_has_the_method_it_calls_recorded():
     from pymetrix.commands.registry import COMMANDS
     from pymetrix.forms import form_spec
 
+    from pymetrix import _macro
+
     classes = {}
-    for info in pkgutil.walk_packages(pymetrix.__path__, "pymetrix."):
-        if ".ui" in info.name or "mcp" in info.name:
-            continue
-        try:
-            module = importlib.import_module(info.name)
-        except ImportError:  # an optional library that is not installed
-            continue
-        classes.update({n: c for n, c in vars(module).items() if inspect.isclass(c) and c.__module__ == info.name})
+    packages = [(pymetrix.__path__, "pymetrix.")]
+    if _macro.installed():  # the DSGE layer's results (FittedModel...) are the pymetrix-macro plugin's
+        import pymetrix_macro
+
+        packages.append((pymetrix_macro.__path__, "pymetrix_macro."))
+    for path, prefix in packages:
+        for info in pkgutil.walk_packages(path, prefix):
+            if ".ui" in info.name or "mcp" in info.name:
+                continue
+            try:
+                module = importlib.import_module(info.name)
+            except ImportError:  # an optional library that is not installed
+                continue
+            classes.update({n: c for n, c in vars(module).items() if inspect.isclass(c) and c.__module__ == info.name})
     for dialog, field, method in ON_ANY_OBJECT:
+        if dialog not in COMMANDS and _macro.DIALOG_NAMES.get(dialog) and not _macro.installed():
+            continue  # a dialog of the pymetrix-macro plugin, not installed here
         spec = next(f for f in form_spec(COMMANDS[dialog].cls) if f.name == field)
         for name in (n.strip() for n in spec.source.split(",")):
             if name == "Dataset" and method not in ("correlogram", "test"):
                 continue
+            if name not in classes and not _macro.installed() and (name in _macro.NAMES or name in _macro.MODEL_NAMES):
+                continue  # a result of the pymetrix-macro plugin, not installed here
             cls = classes[name]
             assert hasattr(getattr(cls, method, None), "__api__"), f"{dialog} offers {name}, whose {method} is not a recorded call"
 
