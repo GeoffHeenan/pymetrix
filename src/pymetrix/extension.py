@@ -113,6 +113,15 @@ absolute or goes through ``..``, are refused with a ``SpecificationError``, as i
 
     with open_archive(path) as z:
         manifest = json.loads(z.read("manifest.json"))
+
+It also adds the trading calendar pymetrix counts days on (realised volatility, daily data with holidays):
+``trading_calendar(index, holidays)`` (every trading day from the first in the index to the last),
+``on_trading_calendar(series, holidays)`` (a series on it, a missing trading day a blank), ``next_trading_days(last,
+horizon, observed, holidays)`` (the days a forecast covers), ``holiday_dates(holidays, start, end)`` (a list, a
+string of dates, a pandas holiday calendar or a ``CustomBusinessDay`` as ISO dates) and ``weekdays_only(index)``.
+
+    closed = holiday_dates(USFederalHolidayCalendar(), "2024-01-01", "2024-12-31")
+    rv = on_trading_calendar(rv, closed)   # a missing trading day is a gap; a listed holiday is not a day
 """
 
 from __future__ import annotations
@@ -212,6 +221,12 @@ _PUBLIC = {
     "withhold_row_labels": ("pymetrix._capture", "withhold_labels"),  # (texts, data): texts with the data's unit labels as "[withheld]"
     # 1.15: archives opened with pymetrix's own checks (pymetrix._archive)
     "open_archive": ("pymetrix._archive", "open_archive"),  # a zipfile.ZipFile, refused (SpecificationError) if too many files, too large unpacked or naming paths outside itself
+    # 1.15: the trading calendar (pymetrix._calendar), so a plugin counts trading days as pymetrix does
+    "trading_calendar": ("pymetrix._calendar", "trading_calendar"),  # (index, holidays=()) -> every trading day from the first to the last, or None undated
+    "on_trading_calendar": ("pymetrix._calendar", "on_trading_calendar"),  # (series, holidays=()) -> the series on its trading days, a missing one blank
+    "next_trading_days": ("pymetrix._calendar", "next_trading_days"),  # (last, horizon, observed, holidays=()) -> the next trading days
+    "holiday_dates": ("pymetrix._calendar", "holiday_dates"),  # (holidays, start=None, end=None) -> sorted ISO dates
+    "weekdays_only": ("pymetrix._calendar", "weekdays_only"),  # daily data observed on weekdays only (a weekend is not a gap)
 }
 
 __all__ = ["STABLE", "AppInterface", "AppPanel", "ExampleDataset", "MenuLayout", "ReportNote", "Workspace", *_PUBLIC]

@@ -132,12 +132,13 @@ With the mark, `Provenance.from_data` records counts by reason, not rows, no run
 rows' labels withheld from warnings; `Provenance.from_inputs(..., inputs=[data])` marks a result made from such data
 ([provenance.md](provenance.md), decision 8).
 
-**1.15 (additive): what pymetrix-labbook and pymetrix-finance still kept copies of.** `tests/test_extension_archive_calendar.py`
+**1.15 (additive): what pymetrix-labbook and pymetrix-finance kept copies of.** `tests/test_extension_archive_calendar.py`
 checks them.
 
 | Name | What it is |
 | --- | --- |
 | `open_archive(path, label="")` | a `zipfile.ZipFile`, checked as projects are before anything in them is read (`pymetrix._archive`): more than 20,000 files, a file over 2 GiB or more than 4 GiB in all unpacked, a file packed far more tightly than real data, or a path that is absolute, on a drive or goes through `..`, refused with a `SpecificationError`; a file that is not a zip archive too. pymetrix-labbook opens projects through it, and through the same checks of its own on 0.1.0a25 |
+| `trading_calendar(index, holidays=())`, `on_trading_calendar(x, holidays=())`, `next_trading_days(last, horizon, observed, holidays=())`, `holiday_dates(holidays, start=None, end=None)`, `weekdays_only(index)` | the trading calendar of `pymetrix._calendar`: every trading day from an index's first to its last (weekdays for daily data observed on weekdays, listed holidays without data left out), a series on it with a missing trading day blank, the days a forecast covers, and holidays (a list, a string of dates, a pandas holiday calendar or a `CustomBusinessDay`) as ISO dates. pymetrix-finance keeps a copy of these until its floor reaches the release that has them ([known gaps](../known-gaps.md), Finance) |
 
 ## Case 1: an institutional data store (PSETS)
 

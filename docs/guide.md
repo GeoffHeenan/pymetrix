@@ -6057,7 +6057,9 @@ names that stay put as pymetrix changes:
       confidential data records how many rows were used and dropped and why, never which
 - (API 1.15) `open_archive(path)`: a zip archive (a project, say) opened as pymetrix opens its own, refused with a
   `SpecificationError` before anything in it is read if it holds too many files, unpacks to too much, is packed far
-  more tightly than real data, or names a path outside itself (absolute, or through `..`)
+  more tightly than real data, or names a path outside itself (absolute, or through `..`); and the trading
+  calendar pymetrix counts days on: `trading_calendar`, `on_trading_calendar`, `next_trading_days`, `holiday_dates`
+  and `weekdays_only` (daily data with weekends and listed holidays not counted as gaps)
 
 Its other imports come from the stable modules,
 `pymetrix.extension.STABLE`: `pymetrix` itself, `errors`, `data`, `output`, `figures`, `estimation`, `statespace`,

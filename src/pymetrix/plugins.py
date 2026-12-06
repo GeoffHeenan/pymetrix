@@ -56,7 +56,8 @@ API = "1.15"  # 1.1 (additive): the app's workspaces, menus and panels; results'
 # (balancing to row, column and linear totals); seasonally_adjust, seasonal_method(s), seasonal_components and
 # seasonal_apply (seasonal adjustment as a call); is_confidential and withhold_row_labels, with
 # Dataset.mark_confidential and Provenance.confidential (confidential data counted, not named, in provenance).
-# 1.15 (additive): open_archive, a zip archive opened with pymetrix's own checks (sizes, number of files, paths).
+# 1.15 (additive): open_archive, a zip archive opened with pymetrix's own checks (sizes, number of files, paths);
+# the trading calendar: trading_calendar, on_trading_calendar, next_trading_days, holiday_dates, weekdays_only.
 # A plugin that needs a newer minor version than this pymetrix's says so in PluginInfo.api, and is
 # shown as unavailable (with the upgrade to make) and not loaded, when its module imports
 SUPPORTED_APIS = ("1",)  # the current major version and, once there is one, the previous

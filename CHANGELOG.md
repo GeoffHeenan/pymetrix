@@ -253,10 +253,13 @@
   such numbers. The Provenance tab says "rows counted, not named", and `pymetrix.disclosure` marks the object
   confidential and sends neither its rows nor the code of a step that used it, even in full context. In the extension:
   `is_confidential` and `withhold_row_labels`. Nothing changes for data not marked.
-- **Extension API 1.15 (additive): `open_archive`.** A plugin opens a zip archive (a project, say) as pymetrix opens
-  its own, checked before anything in it is read: more than 20,000 files, a file over 2 GiB or more than 4 GiB in all
-  unpacked, a file packed far more tightly than real data, a member named by a path outside the archive (absolute, on
-  a drive, or through `..`), or a file that is not a zip archive, is refused with a `SpecificationError`.
+- **Extension API 1.15 (additive): `open_archive` and the trading calendar.** A plugin opens a zip archive (a
+  project, say) as pymetrix opens its own, checked before anything in it is read: more than 20,000 files, a file over
+  2 GiB or more than 4 GiB in all unpacked, a file packed far more tightly than real data, a member named by a path
+  outside the archive (absolute, on a drive, or through `..`), or a file that is not a zip archive, is refused with a
+  `SpecificationError`. And it counts trading days as pymetrix does: `trading_calendar`, `on_trading_calendar`,
+  `next_trading_days`, `holiday_dates` and `weekdays_only`, pymetrix's own calendar functions. pymetrix-finance keeps
+  its copy of them for now, so it still works on pymetrix 0.1.0a25; a test checks that the two agree.
 - **pymetrix-labbook checks a project file before reading its lab book.** `verify`, `pymetrix-labbook show` and
   `audit` opened the `.pymx` with `zipfile` directly, so a damaged or hostile file (a member claiming to unpack to
   gigabytes, 20,001 members, a member packed far more tightly than real data, or a `../` path) was read as
