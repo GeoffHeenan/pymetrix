@@ -16,6 +16,16 @@
   2026Q4, reaching back 1 period before the forecast for its lag)". Rounds that do not record their forecast inputs (saved by 0.1.0a25 or before, or made without a fit)
   still load; their comparison gives a "cannot tell" row for the forecast inputs, not "unchanged". The provenance
   table shows the inputs as "forecast inputs".
+- **A round comparison names an input read through ARMA errors' residual history.** An equation with ARMA errors (or
+  a GARCH variance) forecasts from its errors' recursion, which runs from the fit's first period, so its past
+  residuals, and the inputs' values behind them, move the forecast; the record covered an input only over the forecast
+  periods and its lags. With `gdp ~ cost` and MA(1) errors fitted from 2000Q1 and forecast from 2026Q1, revising
+  only the 2025Q4 cost by 0.5 moved the 2026Q1 forecast by half the cost coefficient times the MA coefficient (through
+  2025Q4's residual), while the comparison said "Nothing recorded changed between the rounds but the paths." The
+  window recorded now starts at the fit's first period, less the lag (`error_history_from`), and the comparison says
+  "forecast inputs: the forecast-span values of cost changed (2000Q1 to 2026Q4, reaching back to 2000Q1, the fit's
+  first period, for the error model's residual history)". A revision before the fit's first period, which the
+  forecast does not read, is still "unchanged". The provenance table adds "residual history from 2000Q1".
 - **A round comparison compares every judgement entry on a period, in order.** The comparison kept one adjustment per
   variable and period, the last: with two entries on 2026Q1 GDP (+0.1 each) and only the first one's reason revised,
   the final paths were identical and `changes` read "unchanged". The entries of each variable and period are now
@@ -106,8 +116,9 @@
 - **The code approved is the code run.** `load_project(path, trust=True, approved=project_code(path).fingerprint)`
   refuses a project whose code changed after it was read; the app's Open does this.
 - **Project archives are checked before they are read.** A project (or a saved result in it) with more than 20,000
-  files, a file over 2 GiB unpacked, more than 4 GiB in all, or a file packed far more tightly than real data, is
-  refused with a message. Course material is unpacked through a staging folder of its own.
+  files, a file over 2 GiB unpacked, more than 4 GiB in all, a file packed far more tightly than real data, or a file
+  named by a path outside the archive (absolute, on a drive, or through `..`), is refused with a message. Course
+  material is unpacked through a staging folder of its own.
 - **Opening a project that is not trusted reads nothing outside it.** A project's steps replayed from its own copies,
   but opening still looked at the files those copies came from (their size, date and SHA-256, to say whether they had
   changed), checked files kept as references, read a model's `@#include` files from disk when the project kept no copy
@@ -252,6 +263,19 @@
   such numbers. The Provenance tab says "rows counted, not named", and `pymetrix.disclosure` marks the object
   confidential and sends neither its rows nor the code of a step that used it, even in full context. In the extension:
   `is_confidential` and `withhold_row_labels`. Nothing changes for data not marked.
+- **Extension API 1.15 (additive): `open_archive` and the trading calendar.** A plugin opens a zip archive (a
+  project, say) as pymetrix opens its own, checked before anything in it is read: more than 20,000 files, a file over
+  2 GiB or more than 4 GiB in all unpacked, a file packed far more tightly than real data, a member named by a path
+  outside the archive (absolute, on a drive, or through `..`), or a file that is not a zip archive, is refused with a
+  `SpecificationError`. And it counts trading days as pymetrix does: `trading_calendar`, `on_trading_calendar`,
+  `next_trading_days`, `holiday_dates` and `weekdays_only`, pymetrix's own calendar functions. pymetrix-finance keeps
+  its copy of them for now, so it still works on pymetrix 0.1.0a25; a test checks that the two agree.
+- **pymetrix-labbook checks a project file before reading its lab book.** `verify`, `pymetrix-labbook show` and
+  `audit` opened the `.pymx` with `zipfile` directly, so a damaged or hostile file (a member claiming to unpack to
+  gigabytes, 20,001 members, a member packed far more tightly than real data, or a `../` path) was read as
+  it came. They now open it through `open_archive` where pymetrix has it, and with the same checks of the plugin's
+  own on pymetrix 0.1.0a25, and refuse such a file with a message (the command line prints it and exits with 1,
+  without a traceback).
 
 ### Speed
 
@@ -287,6 +311,11 @@
 
 ### App and dialogs
 
+- **Equation lag search takes a sample condition and weights.** `Equation.select_lags(..., where=, weights=)` could
+  search over part of the rows (two conditions combined, `boom == 0 & late == 1`) or weighted, but Estimate → Time
+  series → Equation lag search… had no field for either, so the search ran over every row, unweighted. The dialog now
+  has **Rows where** and **Weights** under Advanced (Sample), as Rolling regression does; its result equals
+  `select_lags(where=..., weights=...)` and its recorded script replays to it. Steps saved before open as they were.
 - **A large dataset's window opens in a moment.** Its Data view (and every table of a result window) was a table
   widget filled with one item a cell before the window showed: a 36,000 × 16 panel took 17.5-19.2 s to open, the
   app frozen meanwhile, and a 240,000 × 64 one had not opened after 180 s (at 8 GB of memory). The table is now a model

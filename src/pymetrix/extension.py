@@ -1,4 +1,4 @@
-"""The extension API (1.14): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
+"""The extension API (1.15): everything a plugin imports from pymetrix, besides the stable modules in ``STABLE``.
 
 A plugin registers its calls, dialogs, results' views, help, report templates, example datasets, workspace, menu and
 panels through this module alone, so pymetrix can change its internals without breaking plugins:
@@ -105,6 +105,23 @@ rows were used and dropped and why, never which (``dropped_rows`` counts by reas
 the rows' labels withheld from warnings and messages, and the fingerprint kept; ``Provenance.from_inputs(...,
 inputs=[data])`` marks a result made from such data. ``is_confidential(obj)`` tells a dataset or result so marked, and
 ``withhold_row_labels(texts, data)`` withholds the data's unit labels from the plugin's own messages.
+
+1.15 adds ``open_archive(path, label="")``: a zip archive (a project, say) opened as pymetrix opens its own, checked
+before anything in it is read, so a damaged or hostile file cannot fill the memory or name a file outside itself: too
+many files, a file or the whole too large unpacked, a file packed far more tightly than real data, or a path that is
+absolute or goes through ``..``, are refused with a ``SpecificationError``, as is a file that is not a zip archive.
+
+    with open_archive(path) as z:
+        manifest = json.loads(z.read("manifest.json"))
+
+It also adds the trading calendar pymetrix counts days on (realised volatility, daily data with holidays):
+``trading_calendar(index, holidays)`` (every trading day from the first in the index to the last),
+``on_trading_calendar(series, holidays)`` (a series on it, a missing trading day a blank), ``next_trading_days(last,
+horizon, observed, holidays)`` (the days a forecast covers), ``holiday_dates(holidays, start, end)`` (a list, a
+string of dates, a pandas holiday calendar or a ``CustomBusinessDay`` as ISO dates) and ``weekdays_only(index)``.
+
+    closed = holiday_dates(USFederalHolidayCalendar(), "2024-01-01", "2024-12-31")
+    rv = on_trading_calendar(rv, closed)   # a missing trading day is a gap; a listed holiday is not a day
 """
 
 from __future__ import annotations
@@ -202,6 +219,14 @@ _PUBLIC = {
     "seasonal_methods": ("pymetrix.seasonal", "methods"),  # the names of the methods there are
     "is_confidential": ("pymetrix._capture", "is_confidential"),  # a dataset marked confidential, or a result (provenance) made from one
     "withhold_row_labels": ("pymetrix._capture", "withhold_labels"),  # (texts, data): texts with the data's unit labels as "[withheld]"
+    # 1.15: archives opened with pymetrix's own checks (pymetrix._archive)
+    "open_archive": ("pymetrix._archive", "open_archive"),  # a zipfile.ZipFile, refused (SpecificationError) if too many files, too large unpacked or naming paths outside itself
+    # 1.15: the trading calendar (pymetrix._calendar), so a plugin counts trading days as pymetrix does
+    "trading_calendar": ("pymetrix._calendar", "trading_calendar"),  # (index, holidays=()) -> every trading day from the first to the last, or None undated
+    "on_trading_calendar": ("pymetrix._calendar", "on_trading_calendar"),  # (series, holidays=()) -> the series on its trading days, a missing one blank
+    "next_trading_days": ("pymetrix._calendar", "next_trading_days"),  # (last, horizon, observed, holidays=()) -> the next trading days
+    "holiday_dates": ("pymetrix._calendar", "holiday_dates"),  # (holidays, start=None, end=None) -> sorted ISO dates
+    "weekdays_only": ("pymetrix._calendar", "weekdays_only"),  # daily data observed on weekdays only (a weekend is not a gap)
 }
 
 __all__ = ["STABLE", "AppInterface", "AppPanel", "ExampleDataset", "MenuLayout", "ReportNote", "Workspace", *_PUBLIC]

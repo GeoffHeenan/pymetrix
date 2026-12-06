@@ -17,10 +17,10 @@ patterns for a person to judge, citing entries, and never to give a verdict of i
 from __future__ import annotations
 
 import json
-import zipfile
 from pathlib import Path
 from typing import Any
 
+from ._archive import open_project
 from .chain import Chain
 from .recorder import FILE, KEY
 
@@ -43,7 +43,7 @@ MAX_ENTRIES = 200
 
 def read_lab_book(path: str | Path) -> Chain:
     """A project's lab book, read from its file without opening the project (no step is run)."""
-    with zipfile.ZipFile(path) as z:
+    with open_project(path) as z:
         manifest = json.loads(z.read("manifest.json"))
         if FILE not in manifest.get("attachments", {}).get(KEY, []):
             raise ValueError(f"{path} has no lab book: it was never saved with pymetrix-labbook installed")

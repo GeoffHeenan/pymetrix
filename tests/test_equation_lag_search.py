@@ -69,3 +69,38 @@ def test_refusals_and_the_dialog(data):
     ns = {"data": data}
     exec(script, ns)
     assert ns["lag_search"].best == session["lag_search"].best
+
+
+def test_the_dialog_searches_over_a_combined_sample_condition(data):
+    """Two conditions combined (``a & b``) and a weight series, given in the dialog: the same search as
+    ``select_lags(where=..., weights=...)``, and the recorded script replays to it."""
+    from pymetrix.commands import EquationLagSearch, Session
+
+    rng = np.random.default_rng(7)
+    n = len(data.frame)
+    marked = data.with_series(boom=pd.Series(rng.integers(0, 2, n), index=data.frame.index).astype(float),
+                              late=pd.Series((np.arange(n) >= 100).astype(float), index=data.frame.index),
+                              w=pd.Series(rng.uniform(0.5, 2.0, n), index=data.frame.index))
+    where = "boom == 0 & late == 1"
+    direct = Equation("y ~ x").select_lags(marked, max_lags=3, of=["y", "x"], where=where, weights="w")
+    everything = Equation("y ~ x").select_lags(marked, max_lags=3, of=["y", "x"])
+    frame = marked.frame.loc[direct.sample[0]:direct.sample[1]]
+    kept = int(((frame.boom == 0) & (frame.late == 1)).sum())  # both conditions, not either
+    assert set(direct.table.to_frame()["nobs"]) == {kept} and kept < everything.table.to_frame()["nobs"].iloc[0]
+    session = Session()
+    session.objects["data"] = marked
+    session.run(EquationLagSearch("y ~ x", of="y, x", max_lags=3, where=f"  {where} ", weights="w"))
+    got = session["lag_search"]
+    pd.testing.assert_frame_equal(got.table.to_frame(), direct.table.to_frame())
+    assert got.best == direct.best and got.sample == direct.sample
+    script = session.script()
+    assert (f"lag_search = Equation('y ~ x').select_lags(data, max_lags=3, of=['y', 'x'], where='{where}', "
+            "weights='w')") in script
+    ns = {"data": marked}
+    exec(script, ns)
+    pd.testing.assert_frame_equal(ns["lag_search"].table.to_frame(), direct.table.to_frame())
+    replay = Session()
+    replay.objects["data"] = marked
+    for record in session.history:
+        replay.run(record.command)
+    pd.testing.assert_frame_equal(replay["lag_search"].table.to_frame(), direct.table.to_frame())

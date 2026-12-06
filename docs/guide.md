@@ -2925,8 +2925,9 @@ search.table; search.best["bic"]; search.equation("bic").fit(data)
 
 Every candidate is fitted on the sample the largest allows, by the equation's own method (least squares,
 or maximum likelihood with ARMA errors or GARCH), and compared by AIC, BIC and Hannan-Quinn as totals.
-Lags already in the equation are not added again. In the app: **Estimate → Time series → Equation lag
-search…**. VARs choose their lags with `VAR(..., lags="bic")` or `select_order`; ARDL models with `select="bic"`.
+Lags already in the equation are not added again. `where=` (a row condition, two combined with `&`:
+`"recession == 0 & year >= 1990"`) and `weights=` are as for `fit`, kept for every lag length. In the app: **Estimate →
+Time series → Equation lag search…**, the condition and the weights under Advanced, Sample. VARs choose their lags with `VAR(..., lags="bic")` or `select_order`; ARDL models with `select="bic"`.
 
 ## Model selection and interventions
 
@@ -6055,6 +6056,11 @@ names that stay put as pymetrix changes:
       `seasonal_components` and `seasonal_apply`: the methods `Dataset.seasonal_adjust` uses, plugins' included
     - `is_confidential` and `withhold_row_labels`, beside `Dataset.mark_confidential()`: a result made from
       confidential data records how many rows were used and dropped and why, never which
+- (API 1.15) `open_archive(path)`: a zip archive (a project, say) opened as pymetrix opens its own, refused with a
+  `SpecificationError` before anything in it is read if it holds too many files, unpacks to too much, is packed far
+  more tightly than real data, or names a path outside itself (absolute, or through `..`); and the trading
+  calendar pymetrix counts days on: `trading_calendar`, `on_trading_calendar`, `next_trading_days`, `holiday_dates`
+  and `weekdays_only` (daily data with weekends and listed holidays not counted as gaps)
 
 Its other imports come from the stable modules,
 `pymetrix.extension.STABLE`: `pymetrix` itself, `errors`, `data`, `output`, `figures`, `estimation`, `statespace`,

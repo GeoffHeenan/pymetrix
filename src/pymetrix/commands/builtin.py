@@ -1764,6 +1764,12 @@ class EquationLagSearch(Command):
                                     help="longest lag tried; the common sample starts after it, so a large maximum costs observations")] = 8
     data: Annotated[str, Widget("object", source="Dataset")] = "data"
     name: str = "lag_search"
+    weights: Annotated[str, Widget("series", depends_on="data", advanced=True, group="Sample",
+                                   help="weighted least squares for every lag length: weights proportional to 1 / error "
+                                        "variance; empty = none")] = ""
+    where: Annotated[str, Widget("text", advanced=True, group="Sample",
+                                 help="a condition on the rows, kept for every lag length, e.g. recession == 0 and year "
+                                      ">= 1990; empty = all rows")] = ""
 
     def to_call(self) -> Any:
         from ..calls import make_call
@@ -1771,8 +1777,13 @@ class EquationLagSearch(Command):
         from ..estimation import Equation
 
         of = [v.strip() for v in self.of.split(",") if v.strip()]
+        options: dict[str, Any] = {"of": of} if of else {}
+        if self.where.strip():
+            options["where"] = self.where.strip()
+        if self.weights:
+            options["weights"] = self.weights
         return make_call("pymetrix:equation.select_lags", Equation(self.formula), output=self.name, recorded_by=self.command_id,
-                         data=Ref(self.data), max_lags=self.max_lags, **({"of": of} if of else {}))
+                         data=Ref(self.data), max_lags=self.max_lags, **options)
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)

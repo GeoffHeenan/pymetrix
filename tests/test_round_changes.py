@@ -170,6 +170,50 @@ def test_a_lagged_input_before_the_cutoff_is_named(tmp_path):
             "the forecast for its lag)") in s.compare("lag baseline", "lag revised").notes
 
 
+def test_an_input_read_only_through_the_ma_errors_residual_history_is_named(tmp_path):
+    """``gdp ~ cost`` with MA(1) errors forecast from 2026Q1 reads cost in 2025Q4 only through that quarter's residual,
+    which the MA term carries into the 2026Q1 forecast: a revision there moves the path and is named, with the window
+    reaching back to the fit's first period. A revision before the fit's sample (1999Q4, fitted from 2000Q1) reaches
+    nothing: the path does not move and the inputs are unchanged."""
+    import numpy as np
+    import pandas as pd
+
+    from pymetrix import Equation
+    from pymetrix.estimation.timeseries import ARMA
+
+    history, ahead = pd.period_range("1995Q1", _HIST[1], freq="Q"), pd.period_range(*_AHEAD, freq="Q")
+    rng = np.random.default_rng(773)
+    x = rng.standard_normal(len(history) + len(ahead))
+    e = rng.normal(scale=0.3, size=len(history) + 1)
+    y = np.r_[0.4 + 1.6 * x[:len(history)] + e[1:] + 0.6 * e[:-1], [np.nan] * len(ahead)]
+    frame = pd.DataFrame({"gdp": y, "cost": x}, index=history.append(ahead))
+    inside, outside = frame.copy(), frame.copy()
+    inside.loc[history[-1], "cost"] += 0.5  # before the forecast, at no lag: only the residual of 2025Q4 reads it
+    outside.loc[pd.Period("1999Q4", "Q"), "cost"] += 0.5  # before the fit's first period: nothing reads it
+    fit = Equation("gdp ~ cost", errors=ARMA(0, 1)).fit(Dataset.from_frame(frame), span=("2000Q1", _HIST[1]))
+    assert fit.provenance.sample[0] == "2000Q1"
+    s = ForecastStore(tmp_path)
+    for name, f in (("ma baseline", frame), ("ma inside", inside), ("ma outside", outside)):
+        data = Dataset.from_frame(f)
+        rnd = ForecastRound.from_forecast(name, fit.forecast(data, _AHEAD), data=data, as_name="gdp", made="2026-01-30")
+        entry = rnd.provenance.method["forecast"]["inputs"]["cost"]
+        assert entry["lag"] == 0 and entry["error_history_from"] == "2000Q1" and entry["periods"] == ["2000Q1", "2026Q4"]
+        s.save(rnd)
+    values = fit.params.as_dict()
+    moved = s.revisions("ma baseline", "ma inside")["gdp revision"].to_numpy()
+    assert moved[0] == pytest.approx(-0.5 * values["cost"] * values["ma[1]"], rel=1e-3) and moved[0] != 0
+    assert moved[1:] == pytest.approx([0, 0, 0], abs=1e-10)  # MA(1): one quarter
+    rows = _rows(s.changes("ma baseline", "ma inside"))
+    assert list(rows) == [("forecast inputs", "forecast-span values of cost")]
+    before, after = rows[("forecast inputs", "forecast-span values of cost")]
+    reach = "2000Q1 to 2026Q4, reaching back to 2000Q1, the fit's first period, for the error model's residual history, fingerprint "
+    assert before.startswith(reach) and after.startswith(reach) and before != after
+    assert ("forecast inputs: the forecast-span values of cost changed (2000Q1 to 2026Q4, reaching back to 2000Q1, the "
+            "fit's first period, for the error model's residual history)") in s.compare("ma baseline", "ma inside").notes
+    assert s.revisions("ma baseline", "ma outside")["gdp revision"].to_numpy() == pytest.approx([0, 0, 0, 0], abs=1e-12)
+    assert s.changes("ma baseline", "ma outside").rows == [["unchanged", "", "", ""]]
+
+
 def test_rounds_saved_before_forecast_inputs_were_recorded_cannot_tell(cost_rounds, tmp_path):
     _, rounds, _ = cost_rounds
     s = ForecastStore(tmp_path)
