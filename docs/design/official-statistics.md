@@ -1,7 +1,7 @@
 # Official statistics production: the `pymetrix-official-stats` plugin
 
-> **Status (3 December 2026).** A scoping note for the owner to approve or change. Phase 0, the core exposures
-> (extension API 1.14), was built on 5 December 2026; the plugin is not built. It depends on
+> **Status (3 December 2026; updated 6 December 2026).** A scoping note for the owner to approve or change. Phase 0,
+> the core exposures (extension API 1.14), was built on 5 December 2026; phases 1a, 1b and 2 are built (below). It depends on
 > the core series operations being added on `feature/index-ops` (rebasing, splicing, chain-linking, the Laspeyres,
 > Paasche, Fisher and Törnqvist formulas, contributions to growth, deflating), which were not on `origin` when this
 > note was written; section 3 says what the plugin needs from that work. The facts in sections 1 and 2 were re-checked
@@ -32,6 +32,25 @@
 > A hedonic adjustment fitted on a small synthetic dataset is checked against numpy's least squares (section 3.8,
 > item 7, as a test; the exercise itself is not built). Not yet built: seasonal-item methods, the CPI lab, and the
 > recorded-output checks against piar and IndexNumR.
+>
+> **Phase 2 built (6 December 2026), on branch `feat/qna-phase2`:** quarterly national accounts. A `QNARound` (each
+> aggregate's indicator, annual benchmark, deflator, benchmarking method, indicator kind, seasonal-adjustment method,
+> totals and sign; the chain-linking, reference year, deflator basis and direct or indirect adjustment of totals) and
+> `compile_qna` (recorded `officialstats:compile_qna`; the note's `run_round`), which composes core's
+> `TemporalDisaggregation`, `chain_link`, `contributions_to_growth` and `Dataset.seasonal_adjust` and returns a
+> `QNAResult` (the note's `CompilationRound`): current prices, chain-linked volumes, implicit deflators, contributions,
+> the chain discrepancy, the benchmarks, totals adjusted directly and indirectly with a residual-seasonality F test,
+> and flash rounds whose missing last indicator quarters are extrapolated. `qna_revisions` builds the revisions
+> triangle of successive rounds as a core `VintageTable`, with the Manual's revisions indicators. Compile → QNA
+> round…, QNA compilation… and QNA revisions…, views, a help topic and a QNA release template. Checked through the
+> workflow, to the decimals printed, against the QNA Manual's Example 6.2 (p. 95; the sixteen quarters, the BI ratios
+> and the extrapolated year), Examples 8.6 and 8.7 (pp. 187-190, from Example 8.2's inputs: chain indices, chain
+> volumes and discrepancies, quarterly and annual) and Examples 12.1 and 12.2 (pp. 260-261: the triangle and MR, MAR,
+> STDR and RR); the fixtures are in the plugin's `tests/fixtures`. Seasonal adjustment goes through `Dataset.
+> seasonal_adjust` (a stable module) on pymetrix 0.1.0a25 and through the 1.14 names (`seasonal_method`) where they
+> exist. Not yet built: reconciliation of components with a separately benchmarked total, Cholette-Dagum benchmarking
+> (Examples 6.3-6.9: core has no Cholette-Dagum method), contributions for the one-quarter overlap, Fisher volumes
+> (Example 8.8), flash estimates from the nowcasting tools, and the recorded-output checks against R's tempdisagg.
 
 Design note, 3 December 2026 · pymetrix 0.1.0a23 at `main` e5d38d7 · extension API 1.12 · a proposal · builds on
 the owner's decision that new domain toolkits start as plugins ([plugin-split.md](plugin-split.md)), the extension

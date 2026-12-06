@@ -1,7 +1,7 @@
 # pymetrix-official-stats
 
 Official statistics production for [pymetrix](https://github.com/GeoffHeenan/pymetrix): compiling a consumer price
-index (CPI), with every step recorded. Experimental, 0.1.0a1, not yet on PyPI. In a clone of pymetrix:
+index (CPI) and quarterly national accounts (QNA), with every step recorded. Experimental, 0.1.0a1, not yet on PyPI. In a clone of pymetrix:
 
 ```bash
 python -m pip install -e packages/pymetrix-official-stats
@@ -9,9 +9,9 @@ python -m pip install -e packages/pymetrix-official-stats
 
 It needs nothing beyond pymetrix's own dependencies.
 
-This is phase 1a of the plugin's design note (docs/design/official-statistics.md in the pymetrix repository): the CPI
-compilation engine as a Python API. Dialogs, views and a release template come later, as do the quarterly national
-accounts, supply and use balancing and survey weighting.
+It covers phases 1 and 2 of the plugin's design note (docs/design/official-statistics.md in the pymetrix
+repository): the CPI compilation engine and the QNA compilation round, each as a Python API and in the app's Compile
+menu. Supply and use balancing and survey weighting come later.
 
 ## What it does
 
@@ -64,6 +64,43 @@ cpi.contributions("2026-11", over=12)   # contributions to 12-month inflation
 cpi.imputed()                           # counts, never prices
 ```
 
+## Quarterly national accounts
+
+- **`QNARound`**: what a round does with each aggregate (`QNAAggregate`): its quarterly indicator, annual benchmark
+  and deflator columns, the benchmarking method (proportional Denton by default; Chow-Lin, Fernández, Litterman, or
+  `none`), whether the indicator moves like the value or the volume, a seasonal-adjustment method (`stl`,
+  `classical`; `x13` and `tramoseats` with pymetrix-seasonal), the totals it adds into and its sign (imports
+  subtract). Also: chain-linking by the `annual-overlap` (the quarters add up to the year) or the
+  `one-quarter-overlap`, the reference year, deflators as continuous price indices or on the previous year's average
+  = 100, and totals adjusted `direct`ly, `indirect`ly (from their adjusted components) or `both`.
+- **`compile_qna(round, annual, indicators, deflators, release=, flash=)`** benchmarks each indicator with pymetrix's
+  `TemporalDisaggregation`, deflates, chain-links with `chain_link`, adds up the totals and seasonally adjusts with
+  `Dataset.seasonal_adjust`. It returns a `QNAResult`:
+  - `current`, `volume` and `deflator`: every aggregate and total by quarter (`levels()` for the totals side by side);
+  - `discrepancy`: the chain-linked components' sum less the chain-linked total (they do not add up);
+  - `contributions(total, over=1)`: contributions to the volume change that add up to it (annual overlap);
+  - `growth()`, `annual()`, `benchmarks`, `bi_ratios`, `previous_year_prices()`;
+  - `adjusted`, `direct_indirect(total)` and `residual_seasonality()` (an F test of quarter dummies on the changes);
+  - a flash round (`flash=True`) extrapolates an indicator's missing last quarter at its growth of the year before.
+- **`qna_revisions(rounds)`**: the revisions triangle of successive rounds (or of published figures, `{release date:
+  series}`), a pymetrix `VintageTable`; `triangle()`, `revisions()`, `indicators()` (mean revision, mean absolute
+  revision, standard deviation and range of the second estimate, the estimate a year later and the latest against the
+  first), `flash()` and `analysis()` (pymetrix's `revision_analysis`).
+
+```python
+from pymetrix import Dataset
+from pymetrix_official_stats import compile_qna, qna_revisions
+from pymetrix_official_stats.datasets import example_qna_round
+
+annual, quarterly = Dataset.example("qna_annual_example"), Dataset.example("qna_quarterly_example")  # simulated
+qna = compile_qna(example_qna_round(), annual, quarterly, release="2026-02-15")
+qna.levels()                    # GDP at current prices, its chain-linked volume and deflator
+qna.contributions("GDP")        # contributions to the quarterly change, adding up to it
+qna.direct_indirect("GDP")      # GDP adjusted directly and indirectly
+```
+
+In the app: Compile → QNA round…, QNA compilation… and QNA revisions…, with a QNA release report template.
+
 ## Validation
 
 The tests check the numbers against the worked examples of the ILO/IMF *Consumer Price Index Manual: Concepts and
@@ -73,6 +110,13 @@ chapter 9's Tables 9.1 (a chain index), 9.2 (price-updating), 9.4 (Lowe and Youn
 (contributions). The transcribed tables are in the package's `tests/fixtures`, each with its page. Property tests
 check time reversal, Carli's upward drift, aggregation consistency and that contributions add up.
 
+The QNA round is checked through `compile_qna` and `qna_revisions` against the IMF *Quarterly National Accounts
+Manual* (2017), to the decimals printed: Example 6.2 (proportional Denton, p. 95: the sixteen quarters, the BI ratios
+and the extrapolated year), Examples 8.6 and 8.7 (annual-overlap and one-quarter-overlap chain-linking, pp. 187-190,
+from Example 8.2's current prices and price indices: chain indices, chain volumes and discrepancies, quarterly and
+annual) and Examples 12.1 and 12.2 (the real-time database and its revisions indicators, pp. 260-261); and a synthetic
+round against the Manual's chain-linking formulas computed by hand.
+
 ## Confidentiality
 
 Price quotes identify outlets. A result and its provenance record which aggregates, formulas, weights and periods
@@ -81,5 +125,5 @@ outlet. Messages name aggregates and counts only.
 
 ## Licence and status
 
-BSD-3-Clause. The methods follow the CPI Manual (2020) and Eurostat's HICP Methodological Manual (2024), reimplemented
-here. Results are PyMetrix's implementation, not an ILO, IMF or Eurostat product.
+BSD-3-Clause. The methods follow the CPI Manual (2020), Eurostat's HICP Methodological Manual (2024) and the IMF's QNA
+Manual (2017), reimplemented here. Results are PyMetrix's implementation, not an ILO, IMF or Eurostat product.

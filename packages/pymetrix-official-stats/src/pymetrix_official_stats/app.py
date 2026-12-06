@@ -1,6 +1,7 @@
 """The official-statistics plugin in the app: the help topic, the recorded calls the dialogs write, the dialogs (the
-Compile menu: Classification, Weights, Price index, Link price indices), the results' views, the Official statistics
-workspace and menu, and the CPI release report template; all through the extension API.
+Compile menu: Classification, Weights, Price index, Link price indices; the QNA dialogs are in ``qna_app``), the
+results' views, the Official statistics workspace and menu, and the CPI and QNA release report templates; all through
+the extension API.
 
 Every input is an object in the session (a dataset loaded from a file, or an earlier step's result), so a project
 holds what each step read and replays it without reading files again."""
@@ -773,18 +774,28 @@ register_view(WeightSet, _weights_views, plugin=PLUGIN)
 register_view(QualityAdjustment, lambda obj: [("Summary", obj.summary())], plugin=PLUGIN)
 
 
+from . import qna_app  # noqa: E402 - the QNA dialogs and views, in the same menu and workspace
+
+
 def _workspace_menu_and_report() -> None:
     from pymetrix.extension import MenuLayout, ReportTemplate, Workspace
 
-    dialogs = ("ReadClassification", "ReadWeights", "SetQualityAdjustment", "CompilePriceIndex", "LinkPriceIndices")
+    dialogs = ("ReadClassification", "ReadWeights", "SetQualityAdjustment", "CompilePriceIndex", "LinkPriceIndices",
+               *qna_app.DIALOGS)
     register("workspaces", Workspace("official_statistics", "Official statistics", ("Compile",),
                                      ("Objects", "History", "Problems"), dialogs,
-                                     "compiling a consumer price index: classification, weights, quality adjustment, "
-                                     "the index and linking"),
+                                     "compiling a consumer price index (classification, weights, quality adjustment, "
+                                     "the index and linking) and quarterly national accounts (a round, its "
+                                     "compilation and revisions)"),
              name="official_statistics", plugin=PLUGIN)
     register("menus", MenuLayout("Compile", ["ReadClassification", "ReadWeights", None, "SetQualityAdjustment",
-                                             "CompilePriceIndex", "LinkPriceIndices"]), name="official_statistics",
-             plugin=PLUGIN)
+                                             "CompilePriceIndex", "LinkPriceIndices", None, *qna_app.DIALOGS]),
+             name="official_statistics", plugin=PLUGIN)
+    register("report_templates", ReportTemplate(
+        "qna_release", "A QNA release: the summary, each total's levels and growth, contributions to growth, the chain "
+                       "discrepancy and the seasonal adjustment, with the provenance appendix.",
+        ("Summary", "Levels", "Growth", "Contributions", "Contributions table", "Discrepancy", "Seasonal adjustment")),
+        name="qna_release", plugin=PLUGIN)
     register("report_templates", ReportTemplate(
         "cpi_release", "A CPI release: the headline changes, the index tree, contributions to the 12-month change, the "
                        "elementary aggregates' methods and imputations, and the weights, with the provenance appendix.",

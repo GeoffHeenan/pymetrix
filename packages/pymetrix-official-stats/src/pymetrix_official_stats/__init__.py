@@ -12,6 +12,14 @@ contributions that add up, linking, provenance). Replacements for permanently mi
 quantity, hedonic). In the app: the Compile menu (Classification, Weights, Quality adjustment, Price index, Link
 price indices) and the Official statistics workspace.
 
+Phase 2 is quarterly national accounts: a ``QNARound`` lists each aggregate (``QNAAggregate``: its indicator, annual
+benchmark, benchmarking method, deflator, seasonal adjustment and the totals it adds into), ``compile_qna`` benchmarks
+(core's ``TemporalDisaggregation``), deflates, chain-links (core's ``chain_link``, by the annual or one-quarter
+overlap) and aggregates, and adjusts totals directly and indirectly, returning a ``QNAResult`` (current prices,
+chain-linked volumes, deflators, contributions, the chain discrepancy); ``qna_revisions`` makes the revisions triangle
+of successive rounds (a core ``VintageTable``) and the QNA Manual's revisions indicators. In the app: Compile → QNA
+round…, QNA compilation… and QNA revisions….
+
     from pymetrix_official_stats import Classification, ElementaryAggregate, PriceIndexSpec, WeightSet, price_index
     coicop = Classification.read("coicop.csv")
     spec = PriceIndexSpec(coicop, default=ElementaryAggregate(formula="jevons"), aggregation="lowe",
@@ -39,12 +47,16 @@ PLUGIN = PluginInfo(
     maintainer="Geoffrey Heenan",
     description="Official statistics production: consumer price index compilation (classifications, weight sets and "
                 "price-updating, elementary aggregates, Lowe and Young aggregation, imputation, replacements and "
-                "quality adjustment, linking and contributions) with the CPI Manual 2020 and HICP 2024 rule sets",
+                "quality adjustment, linking and contributions) with the CPI Manual 2020 and HICP 2024 rule sets; "
+                "quarterly national accounts compilation (benchmarking, deflation, chain-linking, direct and indirect "
+                "seasonal adjustment, flash estimates and revisions triangles)",
     install="pip install -e packages/pymetrix-official-stats",
 )
 
 with plugin_context(PLUGIN):  # the recorded calls (@api) register under the plugin
     from .classification import Classification  # noqa: E402
+    from .qna import BENCHMARKING, CHAIN_LINKING, QNAAggregate, QNAResult, QNARound, compile_qna  # noqa: E402
+    from .revisions import QNARevisions, qna_revisions  # noqa: E402
     from .elementary import ELEMENTARY_FORMULAS, IMPUTATIONS, ElementaryAggregate, elementary_index  # noqa: E402
     from .priceindex import PriceIndex, price_index  # noqa: E402
     from .quality import QUALITY_METHODS, QualityAdjustment  # noqa: E402
@@ -69,6 +81,7 @@ def register() -> None:
 
 register()
 
-__all__ = ["AGGREGATIONS", "ELEMENTARY_FORMULAS", "IMPUTATIONS", "PLUGIN", "QUALITY_METHODS", "RULE_SETS",
-           "Classification", "ElementaryAggregate", "PriceIndex", "PriceIndexSpec", "QualityAdjustment", "WeightSet",
-           "__version__", "elementary_index", "price_index", "register"]
+__all__ = ["AGGREGATIONS", "BENCHMARKING", "CHAIN_LINKING", "ELEMENTARY_FORMULAS", "IMPUTATIONS", "PLUGIN",
+           "QUALITY_METHODS", "RULE_SETS", "Classification", "ElementaryAggregate", "PriceIndex", "PriceIndexSpec",
+           "QNAAggregate", "QNAResult", "QNARevisions", "QNARound", "QualityAdjustment", "WeightSet", "__version__",
+           "compile_qna", "elementary_index", "price_index", "qna_revisions", "register"]

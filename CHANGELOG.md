@@ -235,6 +235,31 @@
 
 ### Plugins
 
+- **pymetrix-official-stats: quarterly national accounts.** Phase 2 of docs/design/official-statistics.md. A
+  `QNARound` lists each aggregate (`QNAAggregate`: its quarterly indicator, annual benchmark and deflator columns, the
+  benchmarking method, whether the indicator moves like the value or the volume, a seasonal-adjustment method, the
+  totals it adds into and its sign, so imports subtract), the chain-linking (annual overlap or one-quarter overlap), the
+  reference year, whether the deflators are continuous price indices or on the previous year's average = 100, and
+  whether totals are adjusted directly, indirectly or both. `compile_qna(round, annual, indicators, deflators,
+  release=, flash=)` (recorded as `officialstats:compile_qna`) composes core's verbs: it benchmarks each indicator
+  with `TemporalDisaggregation` (proportional Denton by default; quarters after the last annual value extrapolated),
+  deflates, chain-links with `chain_link` and aggregates, and returns a `QNAResult`: quarterly current prices,
+  chain-linked volumes and implicit deflators of every aggregate and total, the chain discrepancy (the components'
+  sum less the total, which chain-linked volumes do not add up to), contributions to growth that add up
+  (`contributions_to_growth`), the benchmarking, values at the previous year's prices, and, where aggregates name a
+  method, each total adjusted directly and indirectly (by `Dataset.seasonal_adjust`, so pymetrix-seasonal's X-13 and
+  TRAMO-SEATS too) with an F test for seasonality left in each. A flash round may lack an indicator's last quarter,
+  extrapolated at its growth of the year before. `qna_revisions(rounds)` (recorded) builds the revisions triangle of
+  successive rounds, or of published figures, as a core `VintageTable`, with the QNA Manual's revisions indicators
+  (mean, mean absolute, standard deviation and range of the second estimate, the estimate a year later and the latest
+  against the first) and each flash against the release after it; `.analysis()` runs core's `revision_analysis` on
+  it. Compile → QNA round…, QNA compilation… and QNA revisions…, with views (Summary, Levels, Growth, Contributions,
+  Discrepancy, Benchmarking, Seasonal adjustment, Residual seasonality; Revision triangle, Revisions indicators, Flash
+  estimates), a help topic, a QNA release report template and simulated example data (`qna_annual_example`,
+  `qna_quarterly_example`). Checked against the IMF QNA Manual 2017 through the workflow, to the decimals printed:
+  Example 6.2 (proportional Denton, p. 95), Examples 8.6 and 8.7 (annual and one-quarter overlap, pp. 187-190, from
+  Example 8.2's inputs), and Examples 12.1 and 12.2 (the revisions triangle and its indicators, pp. 260-261); and a
+  synthetic round against the Manual's chain-linking formulas computed by hand. Runs on pymetrix 0.1.0a25.
 - **pymetrix-official-stats: replacements and quality adjustment.** The rest of phase 1b of
   docs/design/official-statistics.md. In the price quotes, a replacement's rows name the permanently missing product
   it replaces in a `replaces` column (and may name a method for it in a `quality` column); `price_index` links it in,

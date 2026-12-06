@@ -1,0 +1,24 @@
+# IMF (2017), Quarterly National Accounts Manual, 2017 edition, Washington, DC: IMF. Chapter 12, Example 12.2
+# "Revisions Indicators", p. 261 (from Example 12.1's real-time database). Copy read:
+# https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv12.pdf. Part 1: each quarter's first estimate (column 1),
+# second estimate (2), estimate after one year (4) and latest estimate (6), one decimal; empty: not printed. Part 2
+# (rows "indicator"): the mean revision (MR), mean absolute revision (MAR), standard deviation (STDR) and range (RR) of
+# the second estimate, the estimate after one year and the latest estimate against the first (columns 3, 5 and 7),
+# printed to two decimals.
+row,first,second,after_one_year,latest
+2010Q1,1.2,1.4,1.4,0.6
+2010Q2,0.8,1.2,1.4,1.1
+2010Q3,0.2,0.3,0.5,0.5
+2010Q4,1.4,1.1,0.4,0.6
+2011Q1,0.5,0.7,0.8,0.5
+2011Q2,0.2,0.4,0.4,0.7
+2011Q3,0.5,0.1,0.0,0.2
+2011Q4,1.2,1.2,1.0,1.1
+2012Q1,0.6,0.8,1.1,1.1
+2012Q2,0.1,-0.4,,-0.6
+2012Q3,0.6,0.3,,0.3
+2012Q4,0.9,0.6,,0.6
+indicator MR,,-0.04,0.04,-0.13
+indicator MAR,,0.26,0.42,0.39
+indicator STDR,,0.30,0.52,0.45
+indicator RR,,0.90,1.60,1.30
