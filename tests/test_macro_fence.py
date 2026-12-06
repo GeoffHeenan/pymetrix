@@ -53,10 +53,8 @@ ENGINE_MODELS = ("model", "system", "solvers", "solution", "scenario", "ordering
 
 ALLOWED = {
     "pymetrix": "re-exports the stack's names (stage 2: a _MACRO table in __getattr__)",
-    "pymetrix.bvar": "monte_carlo_errors (stage 1 item 1)",
     "pymetrix.commands": "imports the DSGE dialog modules to register them (stage 2: the plugin's entry point)",
     "pymetrix.commands.builtin": "the DSGE dialogs (stage 1 item 3)",
-    "pymetrix.estimation.bayes_equation": "the shared samplers (stage 1 item 1)",
     "pymetrix.exercises": "exercise packs' Dynare, IRIS and model-text models (stage 2)",
     "pymetrix.extension": "serves Diagnostic and line_and_column by name (stage 1 item 6)",
     "pymetrix.models": "re-exports the stack's names (stage 2: a _MACRO table in __getattr__)",
