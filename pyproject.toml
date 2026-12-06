@@ -51,6 +51,7 @@ psets = ["pymetrix-psets"]  # psets:// addresses for PSETS databases (packages/p
 ha = ["pymetrix-ha"]  # heterogeneous-agent models by sequence-jacobian (packages/pymetrix-ha); brings numba, so not in all (nor yet on PyPI)
 r = ["pymetrix-r"]  # R scripts translated into pymetrix scripts (packages/pymetrix-r); not in all until it is on PyPI
 fiscal = ["pymetrix-fiscal"]  # debt sustainability analysis and other fiscal work (packages/pymetrix-fiscal); not in all until it is published
+official-stats = ["pymetrix-official-stats"]  # official statistics production, CPI compilation first (packages/pymetrix-official-stats); not in all until it is published
 stats = []  # statsmodels is a core dependency since 0.1.0a6; kept so that older install commands still work
 panel = ["linearmodels>=6"]
 arch = ["arch>=7"]
@@ -106,7 +107,7 @@ packages = ["src/pymetrix", "src/pymetrix_app"]
 only-include = ["src/pymetrix", "src/pymetrix_app", "PYPI.md", "CHANGELOG.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "TRADEMARKS.md"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages/pymetrix-finance/tests", "packages/pymetrix-labbook/tests", "packages/pymetrix-guide/tests", "packages/pymetrix-assistant/tests", "packages/pymetrix-psets/tests", "packages/pymetrix-seasonal/tests", "packages/pymetrix-eviews/tests", "packages/pymetrix-ha/tests", "packages/pymetrix-r/tests", "packages/pymetrix-fiscal/tests"]
+testpaths = ["tests", "packages/pymetrix-finance/tests", "packages/pymetrix-labbook/tests", "packages/pymetrix-guide/tests", "packages/pymetrix-assistant/tests", "packages/pymetrix-psets/tests", "packages/pymetrix-seasonal/tests", "packages/pymetrix-eviews/tests", "packages/pymetrix-ha/tests", "packages/pymetrix-r/tests", "packages/pymetrix-fiscal/tests", "packages/pymetrix-official-stats/tests"]
 pythonpath = ["src"]
 filterwarnings = ["ignore:.*returns a plain tuple:FutureWarning", "ignore:For consistency across implementations:PendingDeprecationWarning"]
 markers = ["timing: a wall-clock check, with generous slack (best of three runs) so a loaded machine does not fail it",

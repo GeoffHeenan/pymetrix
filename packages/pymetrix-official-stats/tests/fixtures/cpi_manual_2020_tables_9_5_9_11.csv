@@ -1,0 +1,32 @@
+# ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020), Consumer Price Index Manual: Concepts and Methods,
+# Washington, DC: IMF. Copy read: https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf
+# (PDF of 10 December 2020). Chapter 9.
+# table = 9.5: Table 9.5 "Linking CPI Series Using a Single Period Overlap on a New Index Reference Period", p. 209:
+#   old_index (column D, the old CPI for December 2017, December 2012 = 100; new CPI = 100), backward (F = E / D) and
+#   forward (G = D / E) linking factors, to four decimals.
+# table = 9.11: Table 9.11 "Decomposition of Index Changes", p. 218, with equations 9.25-9.26 and paragraph 9.114:
+#   five groups, weights, index 2015 = 100 in January 2018 and January 2019, the change in per cent, the effect in
+#   percentage points of the total change, and the per cent of the total change; "Items" is the all-items row.
+table,code,description,weight,old_index,backward,forward,index_jan_2018,index_jan_2019,change,effect,share
+9.5,01,Food and Non-alcoholic Bev.,100.00,119.88,0.8341,1.1988,,,,,
+9.5,01.1,FOOD,94.83,119.80,0.8347,1.1980,,,,,
+9.5,01.1.1,Bread & Cereals,22.41,132.49,0.7548,1.3249,,,,,
+9.5,01.1.101,Rice (white),5.759,150.7,0.6636,1.5070,,,,,
+9.5,01.1.102,Rice (Brown),0.381,151.7,0.6591,1.5173,,,,,
+9.5,01.1.103,Flour,4.356,134.8,0.7416,1.3484,,,,,
+9.5,01.1.104,Bread,6.167,127.2,0.7863,1.2718,,,,,
+9.5,01.1.105,Biscuits (Salted),1.083,113.0,0.8846,1.1305,,,,,
+9.5,01.1.106,"Cakes, Pastry, etc.",0.375,131.2,0.7622,1.3121,,,,,
+9.5,01.1.107,Chow Mein,1.370,125.1,0.7992,1.2513,,,,,
+9.5,01.1.109,Macaroni,0.426,105.8,0.9447,1.0585,,,,,
+9.5,01.1.110,Oat flakes,0.751,100.6,0.9945,1.0056,,,,,
+9.5,01.1.111,Sago,0.535,103.5,0.9664,1.0347,,,,,
+9.5,01.1.112,Tennis Rolls,0.589,126.0,0.7938,1.2598,,,,,
+9.5,01.1.113,Whole Wheat Bread*,0.622,127.2,0.7863,1.2718,,,,,
+9.5,01.1.2,Meat,17.358,111.87,0.8939,1.1187,,,,,
+9.11,food,Food,0.30,,,,120.0,130.0,8.33,2.53,25.21
+9.11,clothing,Clothing,0.10,,,,130.0,145.0,11.54,1.26,12.61
+9.11,housing,Housing,0.25,,,,110.0,120.0,9.09,2.11,21.01
+9.11,transport,Transport,0.20,,,,125.0,130.0,4.00,0.84,8.40
+9.11,misc,Miscellaneous,0.15,,,,114.0,140.0,22.81,3.29,32.77
+9.11,all,Items,1.00,,,,118.6,130.5,10.03,10.03,100.00

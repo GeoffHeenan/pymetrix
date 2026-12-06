@@ -62,6 +62,48 @@
   evaluation tables say when a fit did not converge; the rolling fit and GETS say how the standard errors were
   computed and with what weights, and the backtest's evaluation what its densities are.
 
+### Plugins
+
+- **pymetrix-official-stats, a new first-party plugin (0.1.0a1, not yet on PyPI): compiling a consumer price
+  index.** Phase 1a of docs/design/official-statistics.md, as a Python API (dialogs, views and a release template come
+  later). A `Classification` (a tree of codes with labels and levels, read from a table), a `WeightSet` (weights by
+  code with their weight reference period and source; `price_updated(prices, to=...)` for a Lowe index, by core's
+  `price_update_weights`), `ElementaryAggregate` settings (Jevons, Dutot, Carli, Laspeyres and geometric Laspeyres,
+  direct or chained month to month; strata with weights; missing prices imputed by the class or aggregate mean,
+  carried forward or left out, with a limit on how long; an unpriced aggregate moved by the level above), and a
+  `PriceIndexSpec` (the classification, the aggregates, Lowe, Young or geometric aggregation, the link month, the
+  price and index reference periods). `price_index(spec, quotes, weights)` (recorded as `officialstats:price_index`)
+  returns a `PriceIndex`: every code's index by period, the weights used after price-updating, the imputations counted
+  by aggregate and method, `contributions(period, over=12)` that add up to the all-items change (across a link too),
+  `link(new, at=...)` (by core's `splice`), `summary` and provenance. Two **rule sets** refuse what a standard excludes
+  and record the standard claimed: `rules="cpi-manual-2020"` (no chained Carli; no carrying prices forward except for
+  regulated prices) and `rules="hicp-2024"` (no Carli or weighted arithmetic form, estimated prices for two months at
+  most except for seasonal items, no carry-forward for seasonal items, linked in December, Laspeyres-type), each
+  refusal citing its page. Checked against the CPI Manual 2020's Tables 8.1–8.5B, 8.9, 8.10, 8.11, 9.1, 9.2, 9.4,
+  9.5 and 9.11 to the figures printed, and by property tests. No price or product identifier reaches a result's
+  provenance or a message: counts and aggregate codes only. A simulated example, `Dataset.example("cpi_quotes_example")`.
+  In a clone: `pip install -e packages/pymetrix-official-stats`; `pymetrix[official-stats]` once it is published.
+- **Extension API 1.14 (additive): what the official-statistics plugin needs from core**, phase 0 of
+  `docs/design/official-statistics.md`, so the planned `pymetrix-official-stats` plugin uses no private name. Large
+  Parquet data: `read_selected` (columns, a row condition and a span read as `Dataset.read` reads them, the read
+  recorded), `scan_parquet` and `parquet_fingerprint`; `pymetrix.io` stays outside the stable modules, as the owner
+  decided. Balancing: `conversion_matrix`, and `solve_balancing(criterion, constraints, initial, weights=, fixed=)`,
+  the solver `reconcile` uses, now for any linear constraints, such as a supply and use table's row and column
+  totals, by least squares, reliability weights or a criterion's own matrix (checked against the Lagrangian's closed
+  form; `reconcile`'s results are unchanged). Seasonal adjustment as a call: `seasonally_adjust(series, method)`,
+  `seasonal_method(name)`, `seasonal_methods()`, `seasonal_components` and `seasonal_apply`, the methods
+  `Dataset.seasonal_adjust` uses, pymetrix-seasonal's included, so a direct and an indirect adjustment run the same
+  code.
+- **Confidential data are counted, not named, in results' records.** `Dataset.mark_confidential()` marks a dataset
+  whose rows name outlets, households or enterprises (`DatasetMeta.confidential`, kept in Parquet files and
+  projects). A result made from it records how many rows were used and dropped and why, but no row: `dropped_rows`
+  gives counts by reason only, `rows` and `presample` are not recorded, the units' labels are written as
+  `[withheld]` in its warnings and messages, and `provenance.confidential` is set; the data fingerprint is kept.
+  `Provenance.from_data` follows the data and `Provenance.from_inputs(..., inputs=[data])` marks a result made from
+  such numbers. The Provenance tab says "rows counted, not named", and `pymetrix.disclosure` marks the object
+  confidential and sends neither its rows nor the code of a step that used it, even in full context. In the extension:
+  `is_confidential` and `withhold_row_labels`. Nothing changes for data not marked.
+
 ### Development
 
 - The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,
@@ -694,26 +736,6 @@ model's loadings are now estimated. See Changed results.
 - **A CI job tests each plugin against its floor** (scope `release`): `scripts/check_plugin_floors.py` installs the
   plugin's wheel with the oldest pymetrix on PyPI that its floor allows and runs its tests outside the checkout. The
   everyday jobs cannot catch a floor that is too low: pytest puts this checkout's `src` first on the path.
-- **Extension API 1.14 (additive): what the official-statistics plugin needs from core**, phase 0 of
-  `docs/design/official-statistics.md`, so the planned `pymetrix-official-stats` plugin uses no private name. Large
-  Parquet data: `read_selected` (columns, a row condition and a span read as `Dataset.read` reads them, the read
-  recorded), `scan_parquet` and `parquet_fingerprint`; `pymetrix.io` stays outside the stable modules, as the owner
-  decided. Balancing: `conversion_matrix`, and `solve_balancing(criterion, constraints, initial, weights=, fixed=)`,
-  the solver `reconcile` uses, now for any linear constraints, such as a supply and use table's row and column
-  totals, by least squares, reliability weights or a criterion's own matrix (checked against the Lagrangian's closed
-  form; `reconcile`'s results are unchanged). Seasonal adjustment as a call: `seasonally_adjust(series, method)`,
-  `seasonal_method(name)`, `seasonal_methods()`, `seasonal_components` and `seasonal_apply`, the methods
-  `Dataset.seasonal_adjust` uses, pymetrix-seasonal's included, so a direct and an indirect adjustment run the same
-  code.
-- **Confidential data are counted, not named, in results' records.** `Dataset.mark_confidential()` marks a dataset
-  whose rows name outlets, households or enterprises (`DatasetMeta.confidential`, kept in Parquet files and
-  projects). A result made from it records how many rows were used and dropped and why, but no row: `dropped_rows`
-  gives counts by reason only, `rows` and `presample` are not recorded, the units' labels are written as
-  `[withheld]` in its warnings and messages, and `provenance.confidential` is set; the data fingerprint is kept.
-  `Provenance.from_data` follows the data and `Provenance.from_inputs(..., inputs=[data])` marks a result made from
-  such numbers. The Provenance tab says "rows counted, not named", and `pymetrix.disclosure` marks the object
-  confidential and sends neither its rows nor the code of a step that used it, even in full context. In the extension:
-  `is_confidential` and `withhold_row_labels`. Nothing changes for data not marked.
 
 ### App and dialogs
 
