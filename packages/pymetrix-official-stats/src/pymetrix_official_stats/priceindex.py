@@ -9,7 +9,12 @@
 ``prices`` are price quotes in long form, a row per product (variety in an outlet) and period, with columns
 ``period``, ``aggregate`` (the elementary aggregate's code, a leaf of the classification), ``product`` and ``price``,
 and optionally ``stratum`` (for aggregates with strata) and ``weight`` (a product's weight, for the weighted
-formulas); a ``Dataset`` with those columns (and axes) will do. Periods before the price reference period are left
+formulas). **Replacements:** a ``replaces`` column on a replacement's quotes names the (permanently missing) product
+it replaces, in the same aggregate, and an optional ``quality`` column a quality-adjustment method for that
+replacement; the explicit methods read ``size``, ``option_value`` and the hedonic characteristics from columns of
+the same name (``pymetrix_official_stats.quality``). Each aggregate links its replacements in by its
+``ElementaryAggregate``'s ``quality``, and ``replacements()`` counts them by aggregate and method. A ``Dataset`` with
+those columns (and axes) will do. Periods before the price reference period are left
 out. Alternatively ``elementary=`` gives the elementary aggregates' indices directly (a column per code, a row per
 period, all on the same price reference period), to aggregate them.
 
@@ -58,7 +63,7 @@ from pymetrix.extension import api
 
 from .elementary import compute
 from .spec import PriceIndexSpec
-from .weights import WeightSet, _period_index
+from .weights import WeightSet, _period_index, _refuse_dates
 
 __all__ = ["PriceIndex", "price_index"]
 
@@ -93,7 +98,8 @@ class PriceIndex:
     provenance: Any  # the specification, method, weights and counts (pymetrix.metadata.Provenance)
 
     def __init__(self, spec: PriceIndexSpec, weights: WeightSet | None, levels: pd.DataFrame, segments: list[_Segment],
-                 counts: pd.DataFrame, provenance: Any, name: str = "") -> None:
+                 counts: pd.DataFrame, provenance: Any, name: str = "", replaced: pd.DataFrame | None = None) -> None:
+        self._replaced = replaced if replaced is not None else _NO_REPLACEMENTS.copy()
         self.spec = spec
         self.weights = weights
         self.levels = levels
@@ -161,6 +167,19 @@ class PriceIndex:
         if out.empty:
             return pd.DataFrame({"aggregate": [], "method": [], "count": []}).astype({"count": int})
         return out.groupby(["aggregate", "method"], sort=True)["count"].sum().reset_index()
+
+    def replacements(self, by_period: bool = False) -> pd.DataFrame:
+        """How many replacements were linked in, by elementary aggregate and method (and period, with ``by_period``):
+        counts, never the products. The methods are ``pymetrix_official_stats.quality``'s; a ``class-mean`` with no
+        comparable or explicitly adjusted replacement to average counts as the ``bridged-overlap`` it fell back to,
+        and an ``overlap`` with no overlap price as its fallback."""
+        rows = getattr(self, "_replaced", None)
+        rows = _NO_REPLACEMENTS.copy() if rows is None else rows
+        if by_period:
+            return rows.sort_values(["aggregate", "period", "method"]).reset_index(drop=True)
+        if rows.empty:
+            return pd.DataFrame({"aggregate": [], "method": [], "count": []}).astype({"count": int})
+        return rows.groupby(["aggregate", "method"], sort=True)["count"].sum().reset_index()
 
     # -- changes and contributions ------------------------------------------------------------------------------------
 
@@ -300,7 +319,10 @@ class PriceIndex:
                       "new_weights": new.weights.describe() if new.weights else None,
                       "periods": [str(levels.index[0]), str(levels.index[-1])]},
             wraps="pymetrix_official_stats.PriceIndex.link")
-        out = PriceIndex(self.spec, new.weights, levels, segments, counts, prov, name=self.name)
+        mine, theirs = self.replacements(by_period=True), new.replacements(by_period=True)
+        replaced = pd.concat([mine[mine["period"].isin(old_periods)], theirs[theirs["period"].isin(new_periods)]],
+                             ignore_index=True)
+        out = PriceIndex(self.spec, new.weights, levels, segments, counts, prov, name=self.name, replaced=replaced)
         out._raw_levels = raw
         return out
 
@@ -328,6 +350,8 @@ class PriceIndex:
             return self.contributions_path()
         if view == "aggregates":
             return self.aggregates()
+        if view == "replacements":
+            return self.replacements()
         from pymetrix.extension import views_frame
 
         return views_frame(self, view)  # a view by its title ("Index tree", "Elementary aggregates", ...)
@@ -406,9 +430,11 @@ class PriceIndex:
 
     def aggregates(self) -> pd.DataFrame:
         """Each elementary aggregate's settings and what was done to its prices over the whole span: the formula
-        (direct or chained), imputation, whether seasonal or regulated, the strata, and the numbers of prices used,
-        matched, imputed and left out, of strata filled and of periods its index was filled from above or carried
-        forward. Counts only: never prices or products."""
+        (direct or chained), imputation, whether seasonal or regulated, the strata, the quality adjustment of
+        replacements, and the numbers of prices used, matched, imputed and left out, of strata filled, of replacements
+        linked in and of those adjusted explicitly (option cost, quantity, hedonic), of products that reached the
+        imputation limit and were neither priced again nor replaced (replacements due), and of periods its index was
+        filled from above or carried forward. Counts only: never prices or products."""
         c = self.classification
         rows = []
         for code in c.leaves:
@@ -416,10 +442,12 @@ class PriceIndex:
             here = self.counts[self.counts["aggregate"] == code]
             row = {"code": code, "label": c.label(code), "formula": ea.formula + (" chained" if ea.chained else " direct"),
                    "imputation": ea.imputation, "seasonal": ea.seasonal, "regulated": ea.regulated,
-                   "strata": ", ".join(f"{k} {v:g}" for k, v in ea.strata.items()) or "none"}
-            for col in ("priced", "matched", "imputed", "left_out", "strata_filled"):
+                   "strata": ", ".join(f"{k} {v:g}" for k, v in ea.strata.items()) or "none",
+                   "quality adjustment": ea.quality.method}
+            for col in ("priced", "matched", "imputed", "left_out", "strata_filled", "replaced", "quality_adjusted",
+                        "replacement_due"):
                 if col in here.columns:
-                    row[col.replace("_", " ")] = int(here[col].sum())
+                    row[{"replacement_due": "replacements due"}.get(col, col.replace("_", " "))] = int(here[col].sum())
             row["periods filled"] = int((here["aggregate_filled"] != "").sum()) if "aggregate_filled" in here.columns else 0
             rows.append(row)
         return pd.DataFrame(rows).set_index("code")
@@ -479,6 +507,14 @@ class PriceIndex:
                 rows.append([f"imputed ({method})", f"{int(n):,}"])
         else:
             rows.append(["imputed", "none"])
+        replaced = self.replacements()
+        for method, n in (replaced.groupby("method")["count"].sum().items() if len(replaced) else ()):
+            rows.append([f"replacements ({method})", f"{int(n):,}"])
+        due = int(self.counts["replacement_due"].sum()) if "replacement_due" in self.counts.columns else 0
+        if due:
+            limit = ("an estimated price for at most two months, then a replacement (HICP, Article 9 of Regulation "
+                     "2020/1148)" if spec.rules == "hicp-2024" else "the imputation limit reached")
+            rows.append([f"replacements due ({limit})", f"{due:,}"])
         rows.append([f"all items, {last}", f"{self.all_items.iloc[-1]:.2f}"])
         if len(idx) > 1:
             rows.append([f"change on the previous period, {last}", f"{self.change(last, 1):+.2f} %"])
@@ -524,6 +560,7 @@ def _periods(values: pd.Series) -> tuple[pd.Series, pd.Index]:
     if isinstance(values.dtype, pd.PeriodDtype):
         p = values
     else:
+        _refuse_dates(values, "the price quotes' periods")
         try:
             p = pd.Series(pd.PeriodIndex([pd.Period(str(x)) for x in values]), index=values.index)
         except (ValueError, TypeError):
@@ -548,7 +585,7 @@ def _start(spec: PriceIndexSpec, periods: pd.Index) -> Any:
 
 
 def _fingerprint(frame: pd.DataFrame) -> str:
-    cols = [c for c in ("period", "aggregate", "product", "stratum", "price", "weight") if c in frame.columns]
+    cols = [c for c in ("period", "aggregate", "product", "stratum", "price", "weight", "replaces") if c in frame.columns]
     hashed = pd.util.hash_pandas_object(frame[cols].astype(str), index=False).to_numpy()
     return hashlib.sha256(hashed.tobytes()).hexdigest()
 
@@ -663,11 +700,12 @@ def price_index(spec: PriceIndexSpec, prices: Any = None, weights: WeightSet | N
     leaves = list(c.leaves)
     resolved: dict[str, Any] = {}
     bridges: dict[str, dict] = {}
+    replaced = _NO_REPLACEMENTS.copy()
     if elementary is not None:
         R, counts, chained, start = _from_elementary(spec, elementary)
         resolved["input"] = "elementary indices"
     else:
-        R, counts, chained, start, info, bridges = _from_quotes(spec, prices)
+        R, counts, chained, start, info, bridges, replaced = _from_quotes(spec, prices)
         resolved.update(info)
     w = _leaf_weights(spec, weights, start)
     leaf_levels, filled = _fill_aggregates(spec, R[leaves], chained, w, bridges)
@@ -683,6 +721,10 @@ def price_index(spec: PriceIndexSpec, prices: Any = None, weights: WeightSet | N
     if "imputed" in counts.columns:
         by = counts.groupby("method")["imputed"].sum()
         resolved["prices_imputed"] = {str(k): int(v) for k, v in by.items() if v}
+    if len(replaced):
+        resolved["replacements"] = {str(k): int(v) for k, v in replaced.groupby("method")["count"].sum().items()}
+    if "replacement_due" in counts.columns and int(counts["replacement_due"].sum()):
+        resolved["replacements_due"] = int(counts["replacement_due"].sum())
     method = {"type": "price index", "plugin": f"pymetrix-official-stats {_version()}", "label": LABEL,
               "aggregation": spec.aggregation, "rules": spec.rules or "none", "standard": spec.standard}
     given = [x for x in (prices, elementary) if x is not None and hasattr(x, "frame")]  # confidential quotes mark it so
@@ -691,7 +733,7 @@ def price_index(spec: PriceIndexSpec, prices: Any = None, weights: WeightSet | N
     marks = "inputs" in inspect.signature(Provenance.from_inputs).parameters  # pymetrix after 0.1.0a25
     prov = Provenance.from_inputs(spec.describe(), method, resolved=resolved, wraps="pymetrix_official_stats.price_index",
                                   **({"inputs": given} if marks else {}))
-    return PriceIndex(spec, weights, levels, [segment], counts, prov, name=name)
+    return PriceIndex(spec, weights, levels, [segment], counts, prov, name=name, replaced=replaced)
 
 
 def _published(raw: pd.DataFrame, reference: str | None) -> pd.DataFrame:
@@ -712,6 +754,7 @@ def _from_elementary(spec: PriceIndexSpec, elementary: pd.DataFrame) -> tuple[pd
         raise SpecificationError("elementary is a DataFrame: a column per elementary aggregate, a row per period")
     E = elementary.copy()
     E.columns = E.columns.map(str)
+    _refuse_dates(E.index, "the elementary indices' periods")
     E.index = _period_index(E.index)
     leaves = list(spec.classification.leaves)
     missing = [k for k in leaves if k not in E.columns]
@@ -729,7 +772,36 @@ def _from_elementary(spec: PriceIndexSpec, elementary: pd.DataFrame) -> tuple[pd
     return E, counts, {k: False for k in leaves}, start  # levels on one reference: direct
 
 
-def _from_quotes(spec: PriceIndexSpec, prices: Any) -> tuple[pd.DataFrame, pd.DataFrame, dict, Any, dict, dict]:
+def _replacements(rows: pd.DataFrame, ea: Any, products: pd.Index, code: str) -> tuple[list[tuple[str, str, Any]], Any]:
+    """An aggregate's replacements, (replaced product, replacement, method or None) from the ``replaces`` and
+    ``quality`` columns, and its products' attributes (sizes, option values, characteristics), a row per product."""
+    if "replaces" not in rows.columns:
+        return [], None
+    flagged = rows.dropna(subset=["replaces"])
+    flagged = flagged[flagged["replaces"].astype(str).str.strip() != ""]
+    if flagged.empty:
+        return [], None
+    pairs: dict[str, tuple[str, str, Any]] = {}
+    for r in flagged.itertuples(index=False):
+        new, old = str(getattr(r, "product")), str(getattr(r, "replaces")).strip()
+        method = getattr(r, "quality", None) if "quality" in flagged.columns else None
+        method = str(method).strip() if isinstance(method, str) and method.strip() else None
+        if new in pairs and pairs[new][0] != old:
+            raise DataError(f"aggregate {code}: a product's quotes name two different replaced products")
+        pairs[new] = (old, new, method or (pairs[new][2] if new in pairs else None))
+    q = ea.quality
+    wanted = [c for c in (q.size, q.option, *q.characteristics, "size", "option_value") if c in rows.columns]
+    attributes = None
+    if wanted:
+        attributes = (rows[["product", *dict.fromkeys(wanted)]].groupby("product", sort=False).first().reindex(products))
+    return list(pairs.values()), attributes
+
+
+_NO_REPLACEMENTS = pd.DataFrame({"aggregate": pd.Series(dtype=str), "period": pd.Series(dtype=str),
+                                 "method": pd.Series(dtype=str), "count": pd.Series(dtype=int)})
+
+
+def _from_quotes(spec: PriceIndexSpec, prices: Any) -> tuple[pd.DataFrame, pd.DataFrame, dict, Any, dict, dict, pd.DataFrame]:
     frame = _frame(prices)
     frame = frame[frame["price"].notna()].copy()
     frame["price"] = pd.to_numeric(frame["price"], errors="coerce")
@@ -753,7 +825,7 @@ def _from_quotes(spec: PriceIndexSpec, prices: Any) -> tuple[pd.DataFrame, pd.Da
     if dup.any():
         raise DataError(f"{int(dup.sum())} prices are given twice for the same product and period (aggregates "
                         f"{', '.join(sorted(frame.loc[dup, 'aggregate'].unique())[:5])})")
-    rel, counts, chained, bridges = {}, [], {}, {}
+    rel, counts, chained, bridges, linked = {}, [], {}, {}, []
     for code in leaves:
         rows = frame[frame["aggregate"] == code]
         if rows.empty:
@@ -773,15 +845,31 @@ def _from_quotes(spec: PriceIndexSpec, prices: Any) -> tuple[pd.DataFrame, pd.Da
             if "stratum" not in rows.columns:
                 raise DataError(f"aggregate {code} has strata: give the products' strata (a stratum column)")
             strata = firsts["stratum"].reindex(wide.index).astype(str).to_numpy()
-        out = compute(wide, ea, weights=weights, strata=strata, max_imputed=spec.max_imputed(ea), label=f"aggregate {code}")
+        replacements, attributes = _replacements(rows, ea, wide.index, code)
+        shown = sum(1 for _, _, m in replacements if m == "link-to-show-no-change")
+        if shown and spec.rules == "cpi-manual-2020":
+            raise SpecificationError(f"aggregate {code}: {shown} replacements are linked in to show no price change (the "
+                                     "quality column), which the CPI Manual 2020 does not recommend (paragraph 6.115, "
+                                     "p. 136); the specification claims cpi-manual-2020")
+        out = compute(wide, ea, weights=weights, strata=strata, max_imputed=spec.max_imputed(ea), label=f"aggregate {code}",
+                      replacements=replacements, attributes=attributes)
         rel[code] = out.relatives.to_numpy()
         bridges[code] = out.bridges
         chained[code] = ea.chained
+        if len(out.replacements):
+            linked.append(out.replacements.assign(aggregate=code, period=out.replacements["period"].astype(str)))
         k = out.counts.reset_index(names="_label")
         k.insert(0, "aggregate", code)
         k.insert(1, "period", k["_label"].astype(str))
         counts.append(k)
     R = pd.DataFrame(rel, index=periods)
+    if "replaces" in frame.columns:
+        named = frame.dropna(subset=["replaces"])
+        known = set(zip(frame["aggregate"], frame["product"]))
+        stray = sum(1 for a, r in zip(named["aggregate"], named["replaces"].astype(str)) if (a, r) not in known)
+        if stray:
+            raise DataError(f"{stray} quotes name a replaced product that is not priced in the same aggregate")
     info = {"input": "price quotes", "quotes": int(len(frame)), "quotes_before_price_reference": before,
             "products": int(frame.drop_duplicates(["aggregate", "product"]).shape[0]), "data_fingerprint": fingerprint}
-    return R, pd.concat(counts, ignore_index=True), chained, start, info, bridges
+    replaced = (pd.concat(linked, ignore_index=True)[["aggregate", "period", "method", "count"]] if linked else _NO_REPLACEMENTS.copy())
+    return R, pd.concat(counts, ignore_index=True), chained, start, info, bridges, replaced

@@ -6,6 +6,8 @@ it, with the classification and weights that go with it:
     quotes = Dataset.example("cpi_quotes_example")       # period, aggregate, product, stratum, price
     coicop = example_classification()                    # two divisions, three groups, seven elementary aggregates
     weights = example_weights()                          # expenditure weights, weight reference period 2023
+    round = example_qna_round()                          # five expenditure aggregates adding up to GDP
+    qna = compile_qna(round, Dataset.example("qna_annual_example"), Dataset.example("qna_quarterly_example"))
 
 Made by ``packages/pymetrix-official-stats/scripts/make_datasets.py``: a fictional country, simulated with a fixed
 seed (no statistics office's data).
@@ -29,6 +31,11 @@ DESCRIPTIONS = {
                                   "(pymetrix-official-stats)",
     "cpi_weights_example": "simulated: expenditure weights of the CPI quotes example's seven elementary aggregates, "
                            "weight reference period 2023; price index compilation (pymetrix-official-stats)",
+    "qna_quarterly_example": "simulated: a fictional country's quarterly indicators and price indices for five "
+                             "expenditure aggregates, 2015Q1 to 2025Q4; quarterly national accounts compilation "
+                             "(pymetrix-official-stats)",
+    "qna_annual_example": "simulated: the same country's annual current-price expenditure aggregates, 2015 to 2024; "
+                          "quarterly national accounts compilation (pymetrix-official-stats)",
 }
 
 for _name, _description in DESCRIPTIONS.items():
@@ -56,3 +63,23 @@ def example_quotes():
     from pymetrix import Dataset
 
     return Dataset.example("cpi_quotes_example").frame.reset_index()
+
+
+# the QNA example's aggregates: name -> (indicator, deflator, indicator kind)
+QNA_AGGREGATES = {"consumption": ("retail_sales", "cpi", "value"),
+                  "government": ("public_employment", "government_prices", "volume"),
+                  "investment": ("construction", "capital_prices", "value"),
+                  "exports": ("customs_exports", "export_prices", "value"),
+                  "imports": ("customs_imports", "import_prices", "value")}
+
+
+def example_qna_round(seasonal: str = "stl", **settings):
+    """The QNA example's round: five expenditure aggregates benchmarked by proportional Denton, imports subtracted,
+    adding up to GDP, each seasonally adjusted by ``seasonal`` (empty: none), chain-linked by the annual overlap."""
+    from ..qna import QNAAggregate, QNARound
+
+    aggregates = [QNAAggregate(name, indicator=indicator, deflator=deflator, kind=kind,
+                               seasonal=seasonal if name != "government" else "", aggregation=("GDP",),
+                               sign=-1 if name == "imports" else 1)
+                  for name, (indicator, deflator, kind) in QNA_AGGREGATES.items()]
+    return QNARound(aggregates, name="example", **settings)

@@ -13,7 +13,9 @@ docs/design/official-statistics.md (section 2.1):
   bias" (paragraph 8.19, p. 178), and among the key recommendations, "The chained Carli formula for elementary
   aggregates ... should not be used" (p. 198);
 - no carrying the last price forward, except for fixed or regulated prices (``regulated=True``): it "is not
-  recommended, except in the case of fixed or regulated prices" (paragraph 8.56, p. 183; paragraph 6.61, p. 129).
+  recommended, except in the case of fixed or regulated prices" (paragraph 8.56, p. 183; paragraph 6.61, p. 129);
+- no linking a replacement in to show no price change: "The link-to-show-no-price-change method is not recommended"
+  (paragraph 6.115, p. 136), as a replacement's method or as an overlap's fallback.
 
 ``hicp-2024`` (Eurostat, HICP Methodological Manual, 2024 edition, KS-GQ-24-003)
 
@@ -26,7 +28,9 @@ docs/design/official-statistics.md (section 2.1):
   with fixed weights is transitive and is allowed;
 - an estimated price for no longer than two months, after which a replacement is selected; this does not apply to
   seasonal products (Article 9, as the Manual gives it, section 5.6.1, p. 142). ``max_imputed`` defaults to 2 and a
-  larger limit is refused, except for seasonal aggregates;
+  larger limit is refused, except for seasonal aggregates; a product that reaches the limit is left out, and the
+  result reports it as a replacement due (``PriceIndex.aggregates``, ``summary``) until it is priced again or a
+  replacement is linked in (``replaces`` in the quotes);
 - no carrying the last price forward for seasonal products (section 7.1, p. 199);
 - the HICP is a Laspeyres-type index chain-linked annually through December (CPI Manual 2020, Appendix 1,
   pp. 343-345): the link month is December and the higher-level aggregation arithmetic (Lowe or Young), not geometric.
@@ -80,6 +84,12 @@ def _cpi_manual(spec: PriceIndexSpec) -> list[str]:
                 out.append(f"{_name(ea)}: carrying the last price forward ({what}='carry-forward') is excluded except for "
                            "fixed or regulated prices (CPI Manual 2020, paragraph 8.56, p. 183; paragraph 6.61, p. 129); "
                            "impute by the class mean, or mark the aggregate regulated=True")
+        quality = ea.quality
+        if quality.method == "link-to-show-no-change" or (quality.method == "overlap"
+                                                          and quality.fallback == "link-to-show-no-change"):
+            out.append(f"{_name(ea)}: linking a replacement in to show no price change is not recommended (CPI Manual "
+                       "2020, paragraph 6.115, p. 136); use the overlap, bridged overlap or class-mean method, or an "
+                       "explicit adjustment")
     return out
 
 

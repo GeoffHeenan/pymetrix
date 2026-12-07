@@ -9,6 +9,11 @@ six to ten products in two strata (urban and rural outlets), and the household b
 2023 (``cpi_weights_example.csv``). Each product's price follows its aggregate's trend plus its own noise, with some
 prices missing at random (stock-outs) and one seasonal aggregate (fresh fruit) out of season from June to August.
 Everything is simulated with a fixed seed: no statistics office's data are used. The results are committed.
+
+``qna_quarterly_example`` and ``qna_annual_example``: a fictional country's quarterly national accounts, simulated
+the same way: five expenditure aggregates (household and government consumption, investment, exports and imports),
+each with a seasonal quarterly indicator (government consumption's is a volume indicator, public employment) and a
+price index, 2015Q1 to 2025Q4, and their annual current-price values for 2015 to 2024 (2025 is not yet benchmarked).
 """
 
 from __future__ import annotations
@@ -80,6 +85,41 @@ def quotes() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+QNA_DESCRIPTION = ("simulated: a fictional country's quarterly indicators and price indices for five expenditure "
+                   "aggregates, 2015Q1 to 2025Q4; quarterly national accounts compilation (pymetrix-official-stats)")
+QNA_ANNUAL_DESCRIPTION = ("simulated: the same country's annual current-price expenditure aggregates, 2015 to 2024; "
+                          "quarterly national accounts compilation (pymetrix-official-stats)")
+# aggregate -> (indicator, deflator, level, volume growth a quarter, seasonal pattern, inflation a quarter)
+QNA = {"consumption": ("retail_sales", "cpi", 600.0, 0.006, (-0.04, 0.0, 0.01, 0.03), 0.007),
+       "government": ("public_employment", "government_prices", 200.0, 0.004, (0.0, 0.0, 0.0, 0.0), 0.006),
+       "investment": ("construction", "capital_prices", 220.0, 0.008, (-0.08, 0.03, 0.04, 0.01), 0.005),
+       "exports": ("customs_exports", "export_prices", 300.0, 0.009, (-0.02, 0.01, 0.03, -0.02), 0.004),
+       "imports": ("customs_imports", "import_prices", 320.0, 0.008, (-0.03, 0.01, 0.02, 0.0), 0.003)}
+
+
+def qna() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The quarterly indicators and price indices, and the annual current-price values (to 2024)."""
+    rng = np.random.default_rng(20261206)
+    quarters = pd.period_range("2015Q1", "2025Q4", freq="Q")
+    n = len(quarters)
+    q = np.asarray(quarters.quarter) - 1
+    indicators, annual = {}, {}
+    for name, (indicator, deflator, level, growth, season, inflation) in QNA.items():
+        volume = level / 4 * np.exp(np.cumsum(growth + rng.normal(0, 0.008, n)) + np.asarray(season)[q])
+        price = 100 * np.exp(np.cumsum(inflation + rng.normal(0, 0.004, n)))
+        value = volume * price / 100
+        noise = np.exp(rng.normal(0, 0.01, n))  # the indicator does not move exactly as the aggregate
+        if name == "government":  # a volume indicator: public employment, thousands
+            indicators[indicator] = np.round(volume * noise * 2.0, 1)
+        else:
+            indicators[indicator] = np.round(value * noise * 1.3, 1)
+        indicators[deflator] = np.round(price, 2)
+        annual[name] = pd.Series(value, index=quarters.year).groupby(level=0).sum().round(1)
+    years = pd.period_range("2015", "2024", freq="Y")
+    annual_frame = pd.DataFrame({k: v.loc[2015:2024].to_numpy() for k, v in annual.items()}, index=years)
+    return pd.DataFrame(indicators, index=quarters), annual_frame
+
+
 def main() -> None:
     frame = quotes()
     variables = {"price": Variable(name="price", label="Price quote", units="currency units",
@@ -102,6 +142,23 @@ def main() -> None:
                        meta=DatasetMeta(title="Example CPI weights (fictional country, 2023)", license=LICENSE,
                                         description=WEIGHTS_DESCRIPTION)).write(str(OUT / "cpi_weights_example.parquet"))
     print(f"{len(frame)} quotes, {frame['product'].nunique()} products -> {OUT}")
+    write_qna()
+
+
+def write_qna() -> None:
+    quarterly, yearly = qna()
+    labels = {indicator: f"Indicator of {name}" for name, (indicator, *_) in QNA.items()}
+    labels.update({deflator: f"Price index of {name}" for name, (_, deflator, *_) in QNA.items()})
+    Dataset.from_frame(quarterly.rename_axis("time"), variables={k: Variable(name=k, label=v, source="simulated")
+                                                                 for k, v in labels.items()},
+                       meta=DatasetMeta(title="Simulated QNA indicators and price indices (fictional country)",
+                                        license=LICENSE, description=QNA_DESCRIPTION)).write(str(OUT / "qna_quarterly_example.parquet"))
+    Dataset.from_frame(yearly.rename_axis("time"), variables={k: Variable(name=k, label=f"{k.capitalize()}, current prices",
+                                                                          units="currency units (millions)", source="simulated")
+                                                              for k in QNA},
+                       meta=DatasetMeta(title="Simulated annual national accounts (fictional country)", license=LICENSE,
+                                        description=QNA_ANNUAL_DESCRIPTION)).write(str(OUT / "qna_annual_example.parquet"))
+    print(f"QNA: {len(quarterly)} quarters, {len(yearly)} years -> {OUT}")
 
 
 if __name__ == "__main__":

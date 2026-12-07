@@ -808,11 +808,39 @@ def _example_cpi() -> Any:
                        example_weights(), name="example")
 
 
+@functools.cache
+def _example_qna() -> Any:
+    """The official-statistics plugin's example QNA round compiled on its example data."""
+    from pymetrix import Dataset
+    from pymetrix_official_stats import compile_qna
+    from pymetrix_official_stats.datasets import example_qna_round
+
+    return compile_qna(example_qna_round(), Dataset.example("qna_annual_example"), Dataset.example("qna_quarterly_example"),
+                       release="2026-02-15", name="example")
+
+
+def _example_qna_revisions() -> Any:
+    """The example round against a flash estimate made before 2025Q4's construction output was in."""
+    from pymetrix import Dataset
+    from pymetrix_official_stats import compile_qna, qna_revisions
+    from pymetrix_official_stats.datasets import example_qna_round
+
+    early = Dataset.example("qna_quarterly_example").frame.copy()
+    early.loc[early.index[-1], "construction"] = float("nan")
+    flash = compile_qna(example_qna_round(), Dataset.example("qna_annual_example"), early, release="2026-01-30", flash=True)
+    return qna_revisions([flash, _example_qna()], series="GDP")
+
+
 if __import__("importlib.util").util.find_spec("pymetrix_official_stats") is not None:
     BUILDERS.update({
+        "QNARound": lambda: __import__("pymetrix_official_stats.datasets").datasets.example_qna_round(),
+        "QNAResult": _example_qna,
+        "QNARevisions": _example_qna_revisions,
         "PriceIndex": _example_cpi,
         "Classification": lambda: _example_cpi().classification,
         "WeightSet": lambda: _example_cpi().weights,
+        "QualityAdjustment": lambda: __import__("pymetrix_official_stats").QualityAdjustment(
+            "hedonic", equation={"const": 4.776, "capacity": 0.174}),
     })
 
 

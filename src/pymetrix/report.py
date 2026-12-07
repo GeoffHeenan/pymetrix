@@ -287,8 +287,9 @@ class Report:
 
         rows, cut, scored = [], False, False
         for name, p in self._sources:
-            vintages = (", ".join(f"{k}: {v.released}" for k, v in (p.data_vintages or {}).items() if v is not None)
-                        or _vintages_by_origin(p) or "not recorded")
+            by_origin, varying = _vintages_by_origin(p)  # a real-time backtest's series: a vintage per forecast origin
+            fixed = ", ".join(f"{k}: {v.released}" for k, v in (p.data_vintages or {}).items() if v is not None and k not in varying)
+            vintages = "; ".join(t for t in (fixed, by_origin) if t) or "not recorded"
             basis = (p.spec or {}).get("outturn", "") if isinstance(p.spec, dict) else ""  # a backtest's scoring basis
             scored = scored or bool(basis)
             sample = sample_text(p)  # a backtest's or rolling fit's: what its re-estimates ran over, and on what
@@ -606,18 +607,19 @@ def uncertainty_text(provenance: Any) -> str:
     return ""
 
 
-def _vintages_by_origin(p: Any) -> str:
+def _vintages_by_origin(p: Any) -> tuple[str, set[str]]:
     """For a real-time backtest, whose data's vintage differs from one forecast origin to the next: each series'
     vintages used (first to last and how many; the archive's, for a backtest saved before they were recorded) and
-    where the detail is ("" for other results)."""
+    where the detail is ("" for other results), and the series they are: the dataset's own vintage of those (its
+    latest, which no origin used) is not theirs."""
     spec = p.spec if isinstance(getattr(p, "spec", None), dict) else {}
     by = spec.get("vintages used") or spec.get("vintages")  # those the nowcasts used, else the archive's
     if not isinstance(by, dict) or not by:
-        return ""
+        return "", set()
     parts = []
     for name, span in by.items():
         if isinstance(span, (list, tuple)) and len(span) == 3:
             first, last, count = span
             parts.append(f"{name}: {count} vintages, {first} to {last}" if first != last else f"{name}: {first}")
-    return (("; ".join(parts) + "; the vintage differs by forecast origin (the Nowcasts table gives each)") if parts
-            else "")
+    text = ("; ".join(parts) + "; the vintage differs by forecast origin (the Nowcasts table gives each)") if parts else ""
+    return text, {str(n) for n in by}

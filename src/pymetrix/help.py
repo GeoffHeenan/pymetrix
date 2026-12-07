@@ -1273,6 +1273,17 @@ add_topic("temporal-disaggregation", "Temporal disaggregation", """
     what seasonal differences leave free. Where the indicators continue past the last year,
     the regression methods extrapolate, giving early estimates for the current year.
 
+    Cholette-Dagum benchmarking (the IMF Quarterly National Accounts Manual's
+    recommendation for extrapolation) first corrects the indicator's bias, by default
+    multiplying it by the historical benchmark-to-indicator ratio (the sum of the annual
+    data over the indicator's), then treats the difference from the target as an AR(1)
+    error with rho, proportional to the indicator (lambda 1) or additive (lambda 0). The
+    benchmarked series is the generalised least squares one; past the last year the
+    error dies away at the rate rho, so the extrapolation drifts back towards the
+    bias-corrected indicator rather than carrying the last ratio forever, as Denton does.
+    Rho 0.84 (the default for quarterly data) leaves half of the last quarter's error
+    after a year; the Manual suggests 0.71 to 0.93. Near 1 the result approaches Denton's.
+
     An aggregation matrix replaces the conversion when the totals are not all of one kind:
     calendar-year and fiscal-year totals together, overlapping or not, or quarters for the
     latest year. Each row says which high-frequency periods a low-frequency value adds up
@@ -1294,6 +1305,8 @@ add_topic("temporal-disaggregation", "Temporal disaggregation", """
           "Fernández, R. B. (1981). A methodological note on the estimation of time series. Review of Economics and Statistics 63(3), 471-476. doi:10.2307/1924371",
           "Denton, F. T. (1971). Adjustment of monthly or quarterly series to annual totals: an approach based on quadratic minimization. Journal of the American Statistical Association 66(333), 99-102. doi:10.1080/01621459.1971.10482227",
           "Dagum, E. B. and Cholette, P. A. (2006). Benchmarking, Temporal Distribution, and Reconciliation Methods for Time Series. Springer. doi:10.1007/0-387-35439-5",
+          "Cholette, P. A. and Dagum, E. B. (1994). Benchmarking time series with autocorrelated survey errors. International Statistical Review 62(3), 365-377.",
+          "International Monetary Fund (2018). Quarterly National Accounts Manual, 2017 edition, chapter 6 (Benchmarking and Reconciliation) and Annex 6.1. Washington DC: IMF.",
           "Litterman, R. B. (1983). A random walk, Markov model for the distribution of time series. Journal of Business & Economic Statistics 1(2), 169-173. doi:10.1080/07350015.1983.10509336",
           "Di Fonzo, T. and Marini, M. (2011). Simultaneous and two-step reconciliation of systems of time series: methodological and practical issues. Journal of the Royal Statistical Society, Series C (Applied Statistics) 60(2), 143-164. doi:10.1111/j.1467-9876.2010.00733.x",
           "Stone, R., Champernowne, D. G. and Meade, J. E. (1942). The precision of national income estimates. Review of Economic Studies 9(2), 111-125. doi:10.2307/2967664",

@@ -256,3 +256,71 @@ def test_an_entry_added_and_removed_for_a_quarter(reviews):
     rows = _rows(reviews.changes("review three", "review one"))
     assert rows[("judgement", "gdp 2026Q1 entry 1 reason")] == ("Revised port estimate", "Original port estimate")
     assert "A third look" in rows[("judgement", "gdp 2026Q1 entry 3 removed")][0]
+
+
+def test_an_input_read_at_a_lead_past_the_forecast_is_named(tmp_path):
+    """``cost[+1]`` reads 2027Q1 for the forecast of 2026Q4: a revision to that value alone moves the last period's
+    forecast, so the window recorded reaches past the forecast to it (it ended at 2026Q4, and the comparison said
+    "Nothing recorded changed between the rounds but the paths")."""
+    import numpy as np
+    import pandas as pd
+
+    from pymetrix import Equation
+
+    history, ahead = pd.period_range(*_HIST, freq="Q"), pd.period_range(*_AHEAD, freq="Q")
+    after = ahead[-1] + 1
+    rng = np.random.default_rng(773)
+    x = rng.standard_normal(len(history) + len(ahead) + 1)
+    y = np.r_[0.4 + 1.6 * x[1:len(history) + 1] + rng.normal(scale=0.1, size=len(history)), [np.nan] * (len(ahead) + 1)]
+    frame = pd.DataFrame({"gdp": y, "cost": x}, index=history.append(ahead).append(pd.PeriodIndex([after])))
+    revised = frame.copy()
+    revised.loc[after, "cost"] += 0.5  # after the forecast: only the last period's lead reads it
+    baseline, alternate = Dataset.from_frame(frame), Dataset.from_frame(revised)
+    fit = Equation("gdp ~ cost[+1]").fit(baseline, span=_HIST)
+    s = ForecastStore(tmp_path)
+    for name, data in (("lead baseline", baseline), ("lead revised", alternate)):
+        rnd = ForecastRound.from_forecast(name, fit.forecast(data, _AHEAD), data=data, as_name="gdp", made="2026-01-30")
+        entry = rnd.provenance.method["forecast"]["inputs"]["cost"]
+        assert entry["lead"] == 1 and entry["periods"] == [_AHEAD[0], str(after)]
+        s.save(rnd)
+    slope = fit.params.as_dict()["cost[+1]"]
+    assert s.revisions("lead baseline", "lead revised")["gdp revision"].to_numpy() == pytest.approx([0, 0, 0, 0.5 * slope], abs=1e-10)
+    rows = _rows(s.changes("lead baseline", "lead revised"))
+    assert list(rows) == [("forecast inputs", "forecast-span values of cost")]
+    assert (f"forecast inputs: the forecast-span values of cost changed ({_AHEAD[0]} to {after}, reaching 1 period past "
+            "the forecast for its lead)") in s.compare("lead baseline", "lead revised").notes
+
+
+def test_arimax_and_transfer_function_forecasts_read_inputs_over_the_forecast_periods_only():
+    """A regression with SARIMA errors (``SARIMA(exog=...)``) and a transfer function forecast from the fit's own
+    state, kept from estimation: the data given to the forecast are read for the regressors' values in the forecast
+    periods alone, so a revision before them does not move the path, and the record's window (the forecast periods)
+    is the whole of what they read. Unlike an equation with ARMA errors, whose forecast runs its errors' recursion
+    over the data it is given, they need no residual history in the record."""
+    import numpy as np
+    import pandas as pd
+
+    from pymetrix.arima import SARIMA
+    from pymetrix.interventions import Transfer, TransferFunction
+
+    rng = np.random.default_rng(774)
+    index = pd.period_range("2000Q1", periods=108, freq="Q")
+    cost, u = np.cumsum(rng.normal(size=108)), rng.normal(size=108)
+    e = np.zeros(108)
+    for t in range(1, 108):
+        e[t] = 0.6 * e[t - 1] + u[t] + 0.4 * u[t - 1]
+    gdp = np.r_[1 + 0.5 * cost[:100] + e[:100], [np.nan] * 8]
+    data = Dataset.from_frame(pd.DataFrame({"gdp": gdp, "cost": cost}, index=index))
+    frame = data.frame.copy()
+    frame.loc[pd.Period("2024Q4"), "cost"] += 5.0  # the last period of the sample: before the forecast
+    revised = Dataset.from_frame(frame)
+    span = ("2025Q1", "2026Q4")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fits = [SARIMA("gdp", order=(1, 0, 1), exog=("cost",)).fit(data, span=("2000Q1", "2024Q4")),
+                TransferFunction("gdp", order=(1, 0, 1), inputs=(Transfer("cost", den=1),)).fit(data, span=("2000Q1", "2024Q4"))]
+        for fit in fits:
+            before, after = fit.forecast(data, span=span), fit.forecast(revised, span=span)
+            assert np.array_equal(before.frame["forecast"].to_numpy(), after.frame["forecast"].to_numpy())
+            assert before.provenance.method["forecast"]["inputs"]["cost"]["periods"] == list(span)
+

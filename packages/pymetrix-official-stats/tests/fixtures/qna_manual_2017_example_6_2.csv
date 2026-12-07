@@ -1,0 +1,27 @@
+# IMF (2017), Quarterly National Accounts Manual, 2017 edition, Washington, DC: IMF. Chapter 6, "Benchmarking and
+# Reconciliation", Example 6.2 "The Proportional Denton Method", p. 95 (the table; Figure 6.2 on p. 96). Copy read:
+# https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv6.pdf. Columns as printed: the indicator (column 1), the
+# annual data (column 2, 2010-2012; 2013 has none and is extrapolated), the benchmarked data (column 4) and the
+# estimated quarterly BI ratios (column 5). Annual rows (period 2010...) give the indicator's annual sum and the
+# benchmarked series' annual sum. Empty cells: not printed. Printed to one decimal (BI ratios to four).
+period,indicator,annual,benchmarked,bi_ratio
+2010Q1,99.4,,247.5,2.4897
+2010Q2,99.6,,248.4,2.4938
+2010Q3,100.1,,250.4,2.5020
+2010Q4,100.9,,253.7,2.5143
+2011Q1,101.7,,257.4,2.5308
+2011Q2,102.2,,259.4,2.5382
+2011Q3,102.9,,261.0,2.5366
+2011Q4,103.8,,262.2,2.5259
+2012Q1,104.9,,262.9,2.5060
+2012Q2,106.3,,264.8,2.4910
+2012Q3,107.3,,266.2,2.4810
+2012Q4,107.8,,266.9,2.4760
+2013Q1,107.9,,267.2,2.4760
+2013Q2,107.5,,266.2,2.4760
+2013Q3,107.2,,265.4,2.4760
+2013Q4,107.5,,266.2,2.4760
+2010,400.0,1000.0,1000.0,
+2011,410.6,1040.0,1040.0,
+2012,426.3,1060.8,1060.8,
+2013,430.1,,1064.9,
