@@ -509,7 +509,7 @@ def _estimate(a: _Arrays, p: int, Y: np.ndarray | None = None, L: np.ndarray | N
 
 
 def _lag_matrices(B: np.ndarray, d: int, K: int, p: int) -> np.ndarray:
-    """A[l] (K x K) with A[l][i, j] = effect of variable j at lag l + 1 in equation i."""
+    """``A[l]`` (K x K) with ``A[l][i, j]`` = effect of variable j at lag l + 1 in equation i."""
     return np.stack([B[d + l * K : d + (l + 1) * K, :].T for l in range(p)])
 
 
