@@ -13,6 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pymetrix_guide import build_command, register, walkthroughs
 from pymetrix_guide.app import create_panel
+from pymetrix_guide.casestudy import CaseStudyError
 from pymetrix_guide.howto import COURSE, TOPIC, skipped
 from PySide6.QtCore import Qt
 
@@ -20,8 +21,35 @@ from pymetrix import howto
 from pymetrix.commands import Session
 from pymetrix.extension import AppInterface
 from pymetrix.howto import steps
+from pymetrix.plugins import load
 
 register()
+load("commands")  # the plugins' dialogs, as the app loads them: pymetrix-macro's DSGE ones among them
+
+
+def _needs_macro() -> set[str]:
+    """The walkthroughs' pages with a step in a dialog of the pymetrix-macro plugin (the DSGE layer), where the plugin
+    is not installed (the installed-wheel job): the panel lists each with its problem, naming the plugin. None where
+    it is installed, or with a pymetrix from before the plugin (the plugin-floors job)."""
+    import importlib.util
+
+    try:
+        from pymetrix import _macro
+    except ImportError:
+        return set()
+    from pymetrix.plugins import is_disabled
+
+    if importlib.util.find_spec("pymetrix_macro") is not None and not is_disabled("pymetrix-macro"):
+        return set()
+
+    def dialog(name: str) -> str:  # a step's dialog: its own, or a raw step's ("@model_editor": Model editor…)
+        raw = steps.RAW.get(name)
+        return name if raw is None else raw.command or ""
+
+    return {stem for stem, rows in steps.STEPS.items() if any(dialog(n) in _macro.DIALOG_NAMES for n, _, _ in rows)}
+
+
+NEEDS_MACRO = _needs_macro()
 
 
 @pytest.fixture(autouse=True)
@@ -65,6 +93,17 @@ def test_every_task_page_is_a_walkthrough_or_a_listed_skip():
         if p.id not in studies:
             continue
         study = studies[p.id]
+        if p.path.stem in NEEDS_MACRO:  # its DSGE dialogs are missing: the walkthrough's problem names the plugin,
+            from pymetrix._macro import DIALOG_NAMES  # or the step's dialog is not there to open
+
+            if study.problems:
+                assert len(study.problems) == 1 and "pymetrix-macro plugin" in study.problems[0], (p.id, study.problems)
+            dsge = [st for st in study.steps if st.command in DIALOG_NAMES]
+            assert study.problems or dsge, p.id
+            for st in dsge:
+                with pytest.raises(CaseStudyError, match=f"no dialog '{st.command}'"):
+                    build_command(st.command, st.settings)
+            continue
         assert study.problems == () and study.course == COURSE and study.title == p.title, p.id
         assert [i.title for i in study.intro] == ["What you will do", "Before you start"]
         assert study.closing.startswith("## Check the result") and study.steps
@@ -96,6 +135,8 @@ def test_the_walkthroughs_take_the_pages_words():
     typed = [s for s in nowcast.steps if s.command == "RunCode"]
     assert [s.settings["code"] for s in typed] == ["april = dfm.update(data, apr)", 'news = april.news(dfm, "gy")']
     iris = next(s for s in walkthroughs() if s.meta[TOPIC] == "howto-bring-in-an-iris-or-dynare-model")
+    if "bring-in-an-iris-or-dynare-model" in NEEDS_MACRO:
+        pytest.skip("its dialogs are the pymetrix-macro plugin's, not installed here")
     assert [p.name for p, _ in iris.files] == ["nk.model", "nk.mod"]
 
 
@@ -104,7 +145,8 @@ def test_the_panel_lists_them_under_how_do_i_and_walk_me_through_opens_one(app):
     rows = [panel.choice.itemText(i) for i in range(panel.choice.count())]
     head = rows.index(COURSE)
     assert not panel.choice.model().item(head).isEnabled()  # a heading, not a choice
-    assert rows[head + 1:head + 4] == [p.title for p in steps.walkthrough_pages()[:3]]
+    assert rows[head + 1:head + 4] == [p.title + (" (with problems)" if p.path.stem in NEEDS_MACRO else "")
+                                       for p in steps.walkthrough_pages()[:3]]
     assert "Lab 3, guided. A quarterly forecast round · introductory" in rows[:head]
     assert panel.walk_through("howto-estimate-a-var")
     title = next(p.title for p in steps.walkthrough_pages() if p.id == "howto-estimate-a-var")
@@ -152,6 +194,8 @@ def _undated(command):
 @pytest.mark.parametrize("stem", ["estimate-and-test-an-equation", "run-a-forecast-round", "save-and-share-a-project",
                                   "bring-in-an-iris-or-dynare-model"])
 def test_show_me_through_a_walkthrough_ticks_each_step_and_makes_the_how_do_i_history(app, stem, home):
+    if stem in NEEDS_MACRO:
+        pytest.skip("its dialogs are the pymetrix-macro plugin's, not installed here")
     session = Session()
     panel = _panel(session)
     assert panel.walk_through(f"howto-{stem}")
