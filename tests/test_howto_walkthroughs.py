@@ -12,6 +12,9 @@ import pytest
 from pymetrix import help as hp
 from pymetrix import howto
 from pymetrix.howto import steps
+from pymetrix.plugins import load
+
+load("commands")  # the plugins' dialogs, as the app loads them: pymetrix-macro's DSGE ones among them
 
 CHECK = re.compile(r"^(object \w+ exists|object \w+ is \w+|series \w+ in \w+|step \w+ ran( on \w+)?)"
                    r"( and (object \w+ exists|series \w+ in \w+|step \w+ ran( on \w+)?))*$")

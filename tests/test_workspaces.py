@@ -6,6 +6,9 @@ import pytest
 
 from pymetrix.commands import COMMANDS, Session
 from pymetrix.ui.workspaces import ALWAYS_MENUS, CODE_DOCKS, WORKSPACES
+from pymetrix.plugins import load
+
+load("commands")  # the plugins' dialogs, as the app loads them: pymetrix-macro's DSGE ones among them
 
 DOCKS = {"Objects", "History", "Script", "Immediate", "Problems", "Report"}
 
