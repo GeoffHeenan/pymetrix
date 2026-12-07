@@ -2,10 +2,18 @@
 exist: each is followed through the main window's menu bar as built, so a moved or renamed entry fails here rather than
 in a reader's hands. Paths through a figure's Edit… button or a window's own menu are not the menu bar's and are not
 checked; a plugin's menu is checked only when the plugin is installed, and so is a path in a paragraph that names a
-plugin of this repository (``pymetrix-guide``, ``pymetrix[guide]``): "View → Guide" is the guide plugin's panel."""
+plugin of this repository (``pymetrix-guide``, ``pymetrix[guide]``): "View → Guide" is the guide plugin's panel.
+
+The pymetrix-macro plugin's dialogs are lines of the core's own Model menu (Model → Import → IRIS file…), placed by
+its layout (``pymetrix.commands.menus.MENU_LAYOUT``). Where the plugin is not installed (the installed-wheel job), its
+lines are added to the menus as built, read from its source (each dialog's ``@command(menu=...)``) and placed by the
+layout, so a path to one of them is still checked against where the plugin puts it, and every other path against the
+menus alone; where it is installed, the menus as built are all there is."""
 
 from __future__ import annotations
 
+import ast
+import copy
 import os
 import re
 from pathlib import Path
@@ -92,6 +100,59 @@ def bad_paths(text: str, tree: dict, known_tops: set[str], absent: list[str] = (
     return bad
 
 
+MACRO_DIALOGS = ROOT / "packages" / "pymetrix-macro" / "src" / "pymetrix_macro" / "commands"
+
+
+def macro_menus() -> dict[str, str]:
+    """The pymetrix-macro plugin's dialogs' menu paths by class name (``{"ImportIris": "Model/Import IRIS file..."}``),
+    read from its source, which is not imported."""
+    out = {}
+    for path in sorted(MACRO_DIALOGS.glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            for deco in node.decorator_list:
+                if isinstance(deco, ast.Call) and getattr(deco.func, "id", "") == "command":
+                    out.update({node.name: kw.value.value for kw in deco.keywords
+                                if kw.arg == "menu" and isinstance(kw.value, ast.Constant)})
+    return out
+
+
+def with_dialogs(tree: dict, dialogs: dict[str, str]) -> dict:
+    """``tree`` with the lines of ``dialogs`` (class name -> menu path) where the layout puts them: in its submenus,
+    under the label it gives or the dialog's own, and the ones it does not list at the end of their menu."""
+    from pymetrix.commands.menus import MENU_LAYOUT
+
+    tree = copy.deepcopy(tree)
+    placed: set[str] = set()
+
+    def place(node: dict, entries: list) -> bool:
+        added = False
+        for entry in entries:
+            if isinstance(entry, tuple) and isinstance(entry[1], list):  # a submenu: kept only if a line lands in it
+                sub = node.get(_norm(entry[0]), {})
+                if place(sub, entry[1]):
+                    node[_norm(entry[0])] = sub
+                    added = True
+            elif isinstance(entry, (str, tuple)):
+                name, label = entry if isinstance(entry, tuple) else (entry, None)
+                if name in dialogs:
+                    node.setdefault(_norm(label or dialogs[name].partition("/")[2]), {})
+                    placed.add(name)
+                    added = True
+        return added
+
+    for top, entries in MENU_LAYOUT.items():
+        node = tree.get(top, {})
+        if place(node, entries):
+            tree[top] = node
+    for name, menu in dialogs.items():
+        if name not in placed:
+            top, _, label = menu.partition("/")
+            tree.setdefault(top, {}).setdefault(_norm(label), {})
+    return tree
+
+
 @pytest.fixture(scope="module")
 def menus():
     QtWidgets = pytest.importorskip("PySide6.QtWidgets")
@@ -102,10 +163,21 @@ def menus():
 
     window = main_window(Session())
     try:
-        yield menu_tree(window)
+        tree = menu_tree(window)
+        if not _macro_installed():  # the plugin's lines, where it puts them (see the module's docstring)
+            tree = with_dialogs(tree, macro_menus())
+        yield tree
     finally:
         window.close()
         window.deleteLater()
+
+
+def _macro_installed() -> bool:
+    import importlib.util
+
+    from pymetrix.plugins import is_disabled
+
+    return importlib.util.find_spec("pymetrix_macro") is not None and not is_disabled("pymetrix-macro")
 
 
 @pytest.fixture(scope="module")
@@ -133,6 +205,18 @@ def test_the_checker_finds_a_wrong_path_and_passes_right_ones():
     tree["View"] = {"workspace": {}}
     assert bad_paths(plugin, tree, TOPS) == ["View → Guide"]
     assert bad_paths(plugin + "\n\nAnd View → Nothing.", tree, TOPS, ["guide"]) == ["View → Nothing"]
+
+
+def test_the_macro_plugins_lines_are_placed_as_the_layout_places_them():
+    dialogs = macro_menus()
+    assert dialogs["ImportIris"] == "Model/Import IRIS file..." and dialogs["KalmanFilter"] == "Model/Kalman filter..."
+    tree = with_dialogs({"Model": {"model equations": {}, "solution": {"solve model": {}}}},
+                        {k: dialogs[k] for k in ("ImportIris", "SolveRationalExpectations", "KalmanFilter")})
+    assert bad_paths("Model → Import → IRIS file…, Model → Solution → Rational expectations… and Model → Analysis → "
+                     "Kalman filter…", tree, TOPS) == []
+    assert tree["Model"]["solution"] == {"solve model": {}, "rational expectations": {}}
+    assert "policy" not in tree["Model"]  # a submenu none of the given lines is in is not added
+    assert bad_paths("Model → Policy → Optimal policy…", tree, TOPS) == ["Model → Policy"]
 
 
 @pytest.mark.parametrize("doc", DOCS)
