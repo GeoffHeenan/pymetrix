@@ -527,7 +527,7 @@ Large models & policy simulation,OptimalControlCommand,dialog,Model → Optimal 
 Large models & policy simulation,OptimalSimpleRule,dialog,Model → Optimal simple rule…,
 Large models & policy simulation,ParameterSweep,dialog,Model → Parameter sweep…,
 Large models & policy simulation,PolicyRuleBenchmarks,dialog,Model → Policy rule benchmarks…,
-Large models & policy simulation,SolveModel,dialog,Model → Solution → Solve model…,
+Large models & policy simulation,SolveModel,dialog,Model → Solve model…,
 Large models & policy simulation,SolveOptimalPolicy,dialog,Model → Optimal policy…,
 Machine learning,Bagging,class,pymetrix,yes
 Machine learning,causal_forest,function,pymetrix,yes
