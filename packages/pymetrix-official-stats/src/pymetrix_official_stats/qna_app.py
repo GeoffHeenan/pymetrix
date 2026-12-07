@@ -156,7 +156,7 @@ with plugin_context(PLUGIN):
             ("Aggregates", "each aggregate's indicator, annual and deflator columns, benchmarking, seasonal adjustment and totals"),
         )
 
-        aggregates: Annotated[str, Widget("multiline", label="Aggregates",
+        aggregates: Annotated[str, Widget("multiline", label="Aggregates and their indicators",
                                           help="one a line: name: indicator=column deflator=column [method] [volume] "
                                                "[seasonal=stl] [total=GDP] [minus]")] = EXAMPLE_AGGREGATES
         aggregation: Annotated[str, Widget("text", label="Total", help="the total the aggregates add into when a line "
@@ -254,7 +254,7 @@ with plugin_context(PLUGIN):
         indicators: Annotated[str, Widget("object", label="Quarterly indicators", source="Dataset",
                                           help="the quarterly indicators, a column each (and the deflators, unless "
                                                "given below)")] = "qna_quarterly"
-        deflators: Annotated[str, Widget("object", label="Deflators", source="Dataset", advanced=True,
+        deflators: Annotated[str, Widget("object", label="Deflator series", source="Dataset", advanced=True,
                                          help="quarterly price indices, a column each (empty = in the indicators' "
                                               "dataset)")] = ""
         release: Annotated[str, Widget("text", label="Release date", help="the day the round is published, e.g. "
@@ -313,7 +313,7 @@ with plugin_context(PLUGIN):
             ("Flash estimates", "each flash estimate against the release after it"),
         )
 
-        rounds: Annotated[str, Widget("text", label="Rounds", help="the QNA results to compare, comma separated, e.g. "
+        rounds: Annotated[str, Widget("text", label="QNA rounds to compare", help="the QNA results to compare, comma separated, e.g. "
                                                                    "qna_2025q4, qna_2026q1")] = ""
         series: Annotated[str, Widget("text", label="Series", help="an aggregate or total, e.g. GDP (empty = the first "
                                                                    "total)")] = ""

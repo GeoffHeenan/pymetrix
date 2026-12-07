@@ -365,7 +365,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         code: Annotated[str, Widget("text", label="Code column", help="the column of codes")] = "code"
         label: Annotated[str, Widget("text", label="Label column", help="the column of labels (empty: none)")] = "label"
         parent: Annotated[str, Widget("text", label="Parent column", help="the column of each code's parent (empty: from the codes themselves)")] = ""
-        level_names: Annotated[str, Widget("text", label="Level names",
+        level_names: Annotated[str, Widget("text", label="Names of the levels",
                                            help="the levels' names from the top, comma separated, e.g. division, group, class")] = ""
         title: Annotated[str, Widget("text", label="Classification name", help="e.g. COICOP 2018 (national)")] = ""
         name: str = "coicop"
@@ -477,7 +477,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
 
         prices: Annotated[str, Widget("object", label="Price quotes", source="Dataset", help="the price quotes: period, aggregate, product, "
                                                                        "price and optionally stratum")] = "quotes"
-        classification: Annotated[str, Widget("object", label="Classification", source="Classification",
+        classification: Annotated[str, Widget("object", label="Product classification", source="Classification",
                                               help="the classification (Compile → Classification…)")] = "coicop"
         weights: Annotated[str, Widget("object", label="Weights", source="WeightSet", help="the weights (Compile → Weights…)")] = "weights"
         formula: Annotated[Literal["Jevons (geometric mean of price relatives)", "Dutot (ratio of average prices)",
@@ -524,7 +524,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         index_reference: Annotated[str, Widget("text", label="Index reference period", group="Reference periods",
                                                help="the period (or year) where the published index is 100, e.g. 2025; "
                                                     "empty = the price reference period")] = ""
-        link_month: Annotated[int | None, Widget("number", label="Link month", group="Reference periods", min=1, max=12,
+        link_month: Annotated[int | None, Widget("number", label="Month of the link", group="Reference periods", min=1, max=12,
                                                  advanced=True, help="the month new weights are introduced, e.g. 12; "
                                                                      "empty = none")] = None
         quality: Annotated[str, Widget("object", label="Quality adjustment", source="QualityAdjustment",
@@ -605,7 +605,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         option: Annotated[str, Widget("text", label="Option value column",
                                       show_if=("method", ("Option cost (the option's value added)",)),
                                       help="the quotes' column of the option's value, on the replacement's rows")] = "option_value"
-        characteristics: Annotated[str, Widget("text", label="Characteristics",
+        characteristics: Annotated[str, Widget("text", label="Product characteristics",
                                                show_if=("method", ("Hedonic (a regression on characteristics)",)),
                                                help="the quotes' columns of characteristics, e.g. capacity, steel")] = ""
         equation: Annotated[str, Widget("object", label="Fitted equation", source="FittedEquation",
