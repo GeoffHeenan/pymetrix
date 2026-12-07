@@ -12,7 +12,7 @@ from .solution import Solution
 from .solvers import Fallback, FirstOrder, GaussSeidel, ModelError, Newton, PerfectForesight
 from .system import ModelCheck, ModelSystem, Parameter, ParameterSet, SystemEquation
 from . import template_base as _template_base  # noqa: F401 - registers Template's recorded calls (solve, estimate...)
-from .._macro import MODEL_NAMES as _MACRO, installed as _macro_installed
+from .._macro import MODEL_NAMES as _MACRO, installed as _macro_installed, keep_names as _keep_names
 
 __all__ = [
     "Block", "Fallback", "GaussSeidel", "Model", "ModelEquation", "ModelError", "Newton", "PerfectForesight", "FirstOrder",
@@ -21,6 +21,8 @@ __all__ = [
 if _macro_installed():
     __all__ += list(_MACRO)
 del _macro_installed
+_keep_names(__name__)  # pymetrix.models.occbin_filter stays the function once its old module path is imported
+del _keep_names
 
 
 def __getattr__(name: str):

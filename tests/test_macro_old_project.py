@@ -84,6 +84,8 @@ def test_the_core_names_every_call_and_dialog_of_the_plugin():
 
     assert {c for c, spec in API_CALLS.items() if spec.plugin == "pymetrix-macro"} == _macro.CALLS
     assert {c for c, info in COMMAND_IDS.items() if info.plugin == "pymetrix-macro"} == _macro.DIALOGS
+    for old in _macro.MODULES:  # each old path imported first, as other tests do: none hides a name of its package
+        importlib.import_module(old)  # (pymetrix.models.occbin_filter is the function, not the module at that path)
     for owner, table in ((pymetrix, _macro.NAMES), (pymetrix.models, _macro.MODEL_NAMES), (pymetrix.commands, _macro.DIALOG_NAMES)):
         for name, where in table.items():
             found = getattr(owner, name)

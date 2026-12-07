@@ -101,6 +101,10 @@ DIALOGS = frozenset({
 })
 
 
+# each core package's names that are the plugin's
+TABLES: dict[str, dict[str, str]] = {"pymetrix": NAMES, "pymetrix.models": MODEL_NAMES, "pymetrix.commands": DIALOG_NAMES}
+
+
 def installed() -> bool:
     """Whether the plugin can be imported (without importing it)."""
     import importlib.util
@@ -157,3 +161,26 @@ def forward(old: str) -> Any:
         return getattr(module(new), name)
 
     return __getattr__
+
+
+class _Package(ModuleType):
+    """A core package some of whose names are the plugin's (``TABLES``) where an old path is a submodule of the same
+    name: ``pymetrix.models.occbin_filter`` is the function (as before the move) and also the forwarding module at the
+    function's old module path. Once a submodule is imported, the import system binds it to its package as an
+    attribute, which would hide the package's ``__getattr__``: ``pymetrix.models.occbin_filter`` would then be a module
+    or the function depending on what was imported first. Before the move the package's own ``from .occbin_filter
+    import occbin_filter`` made it the function every time; this keeps that (the forwarding module stays in
+    ``sys.modules``, so ``import pymetrix.models.occbin_filter`` still works)."""
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if (isinstance(value, ModuleType) and value.__name__ == f"{self.__name__}.{name}" and value.__name__ in MODULES
+                and name in TABLES.get(self.__name__, ())):
+            return
+        super().__setattr__(name, value)
+
+
+def keep_names(package: str) -> None:
+    """Keep the plugin's names of ``package`` from being hidden by its forwarding submodules (``_Package``)."""
+    import sys
+
+    sys.modules[package].__class__ = _Package
