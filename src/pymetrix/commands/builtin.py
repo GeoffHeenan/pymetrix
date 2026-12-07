@@ -21,6 +21,7 @@ from .session import Session
 
 
 def _names(text: str) -> list[str]:
+    """Names typed in a dialog, separated by commas: ``a, b`` -> ["a", "b"] (empty ones dropped)."""
     return [s.strip() for s in text.split(",") if s.strip()]
 
 
@@ -3724,6 +3725,7 @@ def _paths(text: str) -> dict[str, Any]:
 
 
 def _calibration(text: str) -> dict[str, float]:
+    """Parameter values typed in a dialog: ``b=0.99, k=0.1`` -> {"b": 0.99, "k": 0.1}; anything else refused."""
     args, kw = parse_options(text)
     if args:
         raise SpecificationError(f"give parameter values as name=value, not {args[0]!r}")
@@ -3804,12 +3806,14 @@ def _bounds(text: str) -> dict[str, tuple[float, float]]:
 
 
 def _prior_specs(text: str) -> dict[str, tuple[str, list[float]]]:
+    """Priors typed in a dialog, as (distribution, arguments) by parameter (``pymetrix.estimation.priors.specs``)."""
     from ..estimation.priors import specs
 
     return specs(text)
 
 
 def _priors(text: str) -> dict[str, Any]:
+    """Priors typed in a dialog, as prior objects by parameter (``pymetrix.estimation.priors.parse``)."""
     from ..estimation.priors import parse
 
     return parse(text)

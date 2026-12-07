@@ -175,6 +175,7 @@ def test_s2_copula_goodness_of_fit():
 # -- S3, S4, S5: replications and reps -> draws -------------------------------------------------------------------------
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_s3_third_order_irf():
     sol = _build("ThirdOrderSolution")
     with _old(r"ThirdOrderSolution\.irf", "replications", "draws"):

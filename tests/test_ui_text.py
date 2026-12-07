@@ -267,6 +267,7 @@ def test_a_reopened_step_with_advanced_settings_opens_the_section(app, ts):
         d.close()
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_dialog_titles_are_full_and_descriptive(every_dialog):
     """Titles come from the menu item, less its "…", unless the table says more; none is cut at a "/" ("US XML file")
     and none is a lone word but the name of a method."""

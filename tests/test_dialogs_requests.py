@@ -9,9 +9,18 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pymetrix import OLS, Dataset, Equation, Scenario, templates
+from pymetrix import OLS, Dataset, Equation, Scenario
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix import templates
+except (ImportError, LookupError):  # the plugin is not installed
+    templates = missing("templates")
 from pymetrix.commands import FitEquation, Session
-from pymetrix.commands.builtin import CheckIdentification, EstimateModel, ForecastModel
+from pymetrix.commands.builtin import ForecastModel
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands.builtin import CheckIdentification, EstimateModel
+except (ImportError, LookupError):  # the plugin is not installed
+    CheckIdentification, EstimateModel = missing("CheckIdentification", "EstimateModel")
 from pymetrix.estimation.registry import method_settings
 
 

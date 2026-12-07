@@ -22,14 +22,13 @@ from pymetrix import Dataset, ModelSource
 from pymetrix.commands import CommandError, FitEquation, Session, load_project, save_project
 from pymetrix.commands import project as project_module
 from pymetrix.commands.builtin import EstimateModel
-from pymetrix.commands.model_source import DefineModel
+from pymetrix_macro.commands.model_source import DefineModel
 from pymetrix.errors import NotFoundError
 
-sys.path.insert(0, str(Path(__file__).parent))
-from test_model_source import NK  # noqa: E402
+from test_model_source import NK  # noqa: E402 - the plugin's tests, beside this one
 
 OTHER = NK.replace("phi_pi = 1.5", "phi_pi = 2.5")  # the model redefined: another policy rule, same names
-OLD = Path(__file__).parent / "fixtures" / "projects" / "deferred_dead_a16.pymx"
+OLD = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "projects" / "deferred_dead_a16.pymx"
 
 
 def _data():

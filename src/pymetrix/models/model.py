@@ -753,6 +753,7 @@ def missing_inputs(model: Model, data: Dataset, span: Any, scenario: Scenario | 
 
 
 def _path(value: Any, periods: pd.PeriodIndex) -> np.ndarray:
+    """A value given for a span's periods (a number, a {period: value} mapping or a series) as an array, NaN where not given."""
     if value is None:
         return np.full(len(periods), np.nan)
     if isinstance(value, Mapping):  # {period: value}

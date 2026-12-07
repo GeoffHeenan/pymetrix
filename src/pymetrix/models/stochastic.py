@@ -92,6 +92,7 @@ class Simulations:
 
 
 def _rng(seed: int | None) -> np.random.Generator:
+    """The random generator a stochastic simulation draws with, from its seed."""
     return make_rng(seed)
 
 
@@ -150,6 +151,7 @@ def _fitted(model: Any) -> dict[str, Any]:
 
 
 def _garch(fit: Any) -> bool:
+    """Whether a fitted equation has a GARCH variance."""
     return getattr(fit.equation, "variance", None) is not None
 
 

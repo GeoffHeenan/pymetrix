@@ -9,7 +9,12 @@ import numpy as np
 import pytest
 
 import pymetrix
-from pymetrix import SpecificationError, templates
+from pymetrix import SpecificationError
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix import templates
+except (ImportError, LookupError):  # the plugin is not installed
+    templates = missing("templates")
 from pymetrix import threads
 
 threadpoolctl = pytest.importorskip("threadpoolctl")

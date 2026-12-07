@@ -774,7 +774,10 @@ Each its own pull request, tests unchanged. *Status (6 December 2026): all six i
 `testpaths`; not yet in `[all]`, which takes a plugin only once it is on PyPI (docs/releasing.md, `NOT_IN_ALL`), so
 `pip install pymetrix[all]` lacks the DSGE layer until the first release. `tests.yml` installs the plugin in the full
 and oldest-versions jobs (and `scripts/oldest_env.py`); the installed-wheel and no-extras jobs check the core without
-it, where the core's tests that need it skip. `dynare-reference.yml` ends with a job that runs the plugin's test of the
+it, where the core's tests that need it skip: a test file imports the plugin's names in a guarded block
+(tests/_macro.py gives stand-ins), tests/conftest.py reports a test that fails only for want of the plugin as skipped,
+and the cross-checks of the whole product (menus, completeness, dialog texts) are marked `macro`. Two how-to pages
+(IRIS and Dynare models, the QPM forecast) name the plugin (`plugin: pymetrix-macro`). `dynare-reference.yml` ends with a job that runs the plugin's test of the
 case against the reference just made; `release.yml` offers `pymetrix-macro`; the `docs` and `references` workflows
 install it. `scripts/check_plugin_floors.py` has it in `PENDING` until 0.1.0a26.
 

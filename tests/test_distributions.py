@@ -20,7 +20,12 @@ import scipy
 from packaging.version import Version
 from scipy import special, stats
 
-from pymetrix import Dataset, Equation, Model, read_mod
+from pymetrix import Dataset, Equation, Model
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix import read_mod
+except (ImportError, LookupError):  # the plugin is not installed
+    read_mod = missing("read_mod")
 from pymetrix.expr import Coef, ExpressionError, Name, diff, evaluate, parse_expression
 from pymetrix.expr.compile import compile_exprs
 from pymetrix.expr.functions import DISTRIBUTIONS

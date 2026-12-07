@@ -738,6 +738,16 @@ if __import__("importlib.util").util.find_spec("pymetrix_finance") is None:
         BUILDERS.pop(_name, None)
 
 
+# the results built with the DSGE layer (the pymetrix-macro plugin; the engine's ModelSystem, ModelCheck,
+# ParameterSet and StateSpaceSystem are built here from its templates too), only where the plugin is installed
+MACRO = ("LinearSolution", "FittedDSGEVAR", "SteadyState", "Moments", "ParameterSet", "ModelSystem", "ModelCheck",
+         "MeasurementMap", "StateSpaceSystem", "Calibration", "DynareModel", "ThirdOrderSolution", "StabilityMapping",
+         "OccBinFilter", "ParticleFilter", "Translation", "OptimalControl")
+if __import__("importlib.util").util.find_spec("pymetrix_macro") is None:
+    for _name in MACRO:
+        BUILDERS.pop(_name, None)
+
+
 # the heterogeneous-agent plugin's results, where it and sequence-jacobian (with numba) are installed: Krusell-Smith on
 # a small grid, so the steady state takes a second
 _HA_READY = all(__import__("importlib.util").util.find_spec(m) is not None for m in ("pymetrix_ha", "sequence_jacobian", "numba"))

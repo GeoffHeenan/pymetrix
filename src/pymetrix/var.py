@@ -310,6 +310,8 @@ class LagSelection:
 
 @dataclass(frozen=True, eq=False)
 class _Arrays:
+    """A VAR's data as arrays: current values, lags, deterministic terms and exogenous variables."""
+
     Y: np.ndarray  # (T, K) current values
     L: np.ndarray  # (T, K * max_lags) lags, lag-major: y[t-1] (K columns), y[t-2], ...
     D: np.ndarray  # (T, d) deterministic terms and exogenous variables
@@ -320,6 +322,8 @@ class _Arrays:
 
 @dataclass(frozen=True, eq=False)
 class _Estimate:
+    """A VAR's least-squares estimates: coefficients, residuals, their covariances, criteria and log likelihood."""
+
     B: np.ndarray  # (kz, K): rows are regressors (deterministic first, then lags), columns equations
     U: np.ndarray
     sigma: np.ndarray  # residual covariance, degrees-of-freedom adjusted
@@ -510,6 +514,7 @@ def _lag_matrices(B: np.ndarray, d: int, K: int, p: int) -> np.ndarray:
 
 
 def _ma(A: np.ndarray, horizons: int) -> np.ndarray:
+    """The moving-average (impulse-response) coefficients of VAR coefficients ``A`` (lags, K, K), horizons 0 to ``horizons``."""
     p, K, _ = A.shape
     phi = np.zeros((horizons + 1, K, K))
     phi[0] = np.eye(K)

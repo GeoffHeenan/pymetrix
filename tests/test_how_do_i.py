@@ -162,7 +162,7 @@ def test_the_pages_are_there_in_the_plans_order():
     assert [title for _, title, _ in rows] == [p.title + (f" (the `{p.plugin}` plugin)" if p.plugin else "")
                                               for p in PAGES.values()]
     assert {status for _, _, status in rows} == {"written"}
-    assert [p.plugin for p in PAGES.values() if p.plugin] == ["pymetrix-eviews", "pymetrix-fiscal"]
+    assert [p.plugin for p in PAGES.values() if p.plugin] == ["pymetrix-macro", "pymetrix-eviews", "pymetrix-fiscal", "pymetrix-macro"]
 
 
 @pytest.mark.parametrize("stem", sorted(PAGES))
@@ -233,7 +233,7 @@ def test_breusch_godfrey_is_statsmodels_on_the_same_regression(ran):
 
 def test_bring_in_an_iris_or_dynare_model(ran):
     text = _flat(PAGES["bring-in-an-iris-or-dynare-model"].text)
-    s = ran["bring-in-an-iris-or-dynare-model"]
+    s = _ran(ran, "bring-in-an-iris-or-dynare-model")
     nk, sol, mod, irf = s["nk"], s["sol"], s["mod"], s["irf"]
     assert nk.check().ok and (sol.n_stable, sol.n_predetermined) == (1, 1)
     assert "Blanchard-Kahn: stable roots 1 (unit roots included), predetermined variables 1" in str(sol.roots())
@@ -259,7 +259,7 @@ def test_bring_in_an_iris_or_dynare_model(ran):
 
 def test_the_solution_satisfies_the_models_equations(ran):
     """The decision rules substituted into the three equations, with the expectations they imply, leave nothing."""
-    s = ran["bring-in-an-iris-or-dynare-model"]
+    s = _ran(ran, "bring-in-an-iris-or-dynare-model")
     rules = s["sol"].rules().to_frame().set_index("")
     sig, bet, kap, rho, phi = 1, 0.99, 0.1, 0.8, 1.5
     rng = np.random.default_rng(0)
@@ -1286,7 +1286,7 @@ def test_what_the_pages_say_of_the_windows_and_dialogs(ran):
     from pymetrix.forms import form_spec
     from pymetrix.views import sections
 
-    s1, s2 = ran["estimate-and-test-an-equation"], ran["bring-in-an-iris-or-dynare-model"]
+    s1, s2 = ran["estimate-and-test-an-equation"], _ran(ran, "bring-in-an-iris-or-dynare-model")
     views = [t for t, _ in sections(s1["fit"])]
     assert {"Summary", "Diagnostics", "Correlogram", "Q-Q plot", "Residuals"} <= set(views)
     assert list(s1["fit"].diagnostics().to_frame()["test"]) == ["Breusch-Godfrey LM", "Breusch-Pagan (Koenker)", "Jarque-Bera", "RESET"]

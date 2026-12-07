@@ -59,6 +59,7 @@ if TYPE_CHECKING:
 
 
 def _periods(span: tuple[Any, Any], freq: Any = None) -> pd.PeriodIndex:
+    """The periods of a span (``1990Q1:2019Q4`` or a pair), refused when it ends before it starts."""
     from ..data.sample import as_span
     span = as_span(span)  # '1990Q1:2019Q4' or a pair
     start = pd.Period(str(span[0]), freq=freq) if freq is not None else pd.Period(str(span[0]))

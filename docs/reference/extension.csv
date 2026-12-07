@@ -30,15 +30,15 @@ described_name,function,"described_name(name, *sources)",pymetrix.figures._descr
 Diagnostic,class,"Diagnostic(line, column, message, severity='error', length=1)",pymetrix.models.source_check.Diagnostic,"A problem in the text: where it is (line and column from 1), what it is, and how bad."
 dialog_assignments,function,dialog_assignments(text),pymetrix.commands.builtin._assignments,"``growth = 400*dlog(gdp); infl = 400*dlog(cpi)``: names and expressions, separated by semicolons."
 dialog_bounds,function,dialog_bounds(text),pymetrix.commands.builtin._bounds,"``kappa=(0.01, 5); rho=(0, 0.99)`` -> {""kappa"": (0.01, 5.0), ""rho"": (0.0, 0.99)}."
-dialog_missing,function,"dialog_missing(session, *names)",pymetrix.commands.model_tools._missing,
-dialog_model,function,"dialog_model(equations, params)",pymetrix.commands.model_tools._model,
+dialog_missing,function,"dialog_missing(session, *names)",pymetrix.commands.model_tools._missing,"A dialog's problems: ""no object named ..."" for each name given that the session does not have."
+dialog_model,function,"dialog_model(equations, params)",pymetrix.commands.model_tools._model,"The model of the equations a dialog names, with parameter values typed in it (``Model([fc, fi], params=...)``)."
 dialog_model_fields,function,"dialog_model_fields(equations, params, over='', links='')",pymetrix.commands.builtin._model_fields,"The model a dialog solves, checks or calibrates, naming its equations: ``Model([fc, fi], params=...)``; with ``over``, solved for each entity of a panel, and with ``links``, jointly."
-dialog_names,function,dialog_names(text),pymetrix.commands.builtin._names,
-dialog_prior_specs,function,dialog_prior_specs(text),pymetrix.commands.builtin._prior_specs,
-dialog_priors,function,dialog_priors(text),pymetrix.commands.builtin._priors,
+dialog_names,function,dialog_names(text),pymetrix.commands.builtin._names,"Names typed in a dialog, separated by commas: ``a, b`` -> [""a"", ""b""] (empty ones dropped)."
+dialog_prior_specs,function,dialog_prior_specs(text),pymetrix.commands.builtin._prior_specs,"Priors typed in a dialog, as (distribution, arguments) by parameter (``pymetrix.estimation.priors.specs``)."
+dialog_priors,function,dialog_priors(text),pymetrix.commands.builtin._priors,"Priors typed in a dialog, as prior objects by parameter (``pymetrix.estimation.priors.parse``)."
 dialog_regime_problems,function,dialog_regime_problems(text),pymetrix.commands.builtin._regime_problems,"What is wrong with regimes typed as text (``2009Q1: phi_pi=1.2; 2025Q1..2026Q4: rho=1``), if anything."
 dialog_span,function,"dialog_span(start, end)",pymetrix.commands.builtin._span,"An empty box means no limit on that side (None), not a period called """"."
-dialog_values,function,dialog_values(text),pymetrix.commands.builtin._calibration,
+dialog_values,function,dialog_values(text),pymetrix.commands.builtin._calibration,"Parameter values typed in a dialog: ``b=0.99, k=0.1`` -> {""b"": 0.99, ""k"": 0.1}; anything else refused."
 DYNARE_COMMANDS_NOTE,value,DYNARE_COMMANDS_NOTE,pymetrix.views.DYNARE_COMMANDS_NOTE,
 DYNARE_COMMANDS_TITLE,value,DYNARE_COMMANDS_TITLE,pymetrix.views.DYNARE_COMMANDS_TITLE,
 DYNARE_SCHEDULE_NOTE,value,DYNARE_SCHEDULE_NOTE,pymetrix.views.DYNARE_SCHEDULE_NOTE,
@@ -65,8 +65,8 @@ expression_signature,function,expression_signature(fn),pymetrix.expr.functions.s
 fast_derivatives,function,fast_derivatives(exprs),pymetrix.models.fast._derivatives,
 fast_enabled,function,fast_enabled(),pymetrix.models.fast.enabled,"Whether the compiled functions are on (``ENABLED``, read each time, so a test or user can switch it)."
 fast_functions,function,"fast_functions(model, equations=None)",pymetrix.models.fast.functions,"The compiled functions of ``model`` (or of some of its equations, a list of its ``model_equations``), or None when compiling is off or an equation cannot be compiled."
-fast_parameter_values,function,"fast_parameter_values(model, fns)",pymetrix.models.fast.parameter_values,
-fast_static,function,fast_static(expr),pymetrix.models.fast._static,
+fast_parameter_values,function,"fast_parameter_values(model, fns)",pymetrix.models.fast.parameter_values,"The model's parameter values, in the order its compiled functions take them."
+fast_static,function,fast_static(expr),pymetrix.models.fast._static,An expression with every lag and lead set to the current period: its steady-state form.
 Fields,class,Fields(fields),pymetrix.codec.Fields,"A settings object of class ``cls`` given by its fields, some of them references (``Ref``): it encodes as the object would, and decodes to it once the references are resolved (``System`` with ``Ref(""ce"")`` equations). Give fields as the class keeps them (tup…"
 figure_notes,function,figure_notes(*notes),pymetrix.figures._notes,"A figure's footnote from its notes (those given), on lines that fit across the figure."
 figure_views,function,figure_views(make),pymetrix.views._figure,"A ""Graph"" tab, if the object can be drawn (and matplotlib is installed)."
@@ -95,7 +95,7 @@ method_call,function,"method_call(method, receiver, output='', recorded_by='', *
 migration,function,"migration(command_id, from_version)",pymetrix.commands.registry.migration,Register a function that turns a step's fields saved at ``from_version`` into those of ``from_version + 1``:
 model_file_exists,function,model_file_exists(path),pymetrix.models.source_files.model_file_exists,"Whether a model file can be read: on disk, or kept by the project being opened."
 MODEL_PARTS,value,MODEL_PARTS,pymetrix.commands.model_tools.MODEL_PARTS,
-model_path,function,"model_path(value, periods)",pymetrix.models.model._path,
+model_path,function,"model_path(value, periods)",pymetrix.models.model._path,"A value given for a span's periods (a number, a {period: value} mapping or a series) as an array, NaN where not given."
 model_record,function,model_record(model),pymetrix._capture.model_record,What a result made from a model alone records of it: its equations' names and its parameters' values.
 ModelLayer,class,ModelLayer(package),pymetrix.models._layer.ModelLayer,"Where the DSGE layer's modules are: ``package`` holds ``linear``, ``regimes``, ``estimation``... by those names."
 names_in,function,"names_in(data, *texts)",pymetrix._capture.names_in,"The data's variables that the expressions or names ``texts`` mention (``""100*log(gdp)""``: gdp), in order."
@@ -112,7 +112,7 @@ ParquetScan,class,"ParquetScan(path, bytes, rows, row_groups, files, columns=(),
 parse_eviews_expression,function,"parse_eviews_expression(text, base, vectors, comparison=False)",pymetrix.models.eviews._parse,"One EViews expression as a tree of nodes whose offsets are ``base`` plus the text's own; ``vectors`` are the coefficient vectors (``{""c""}`` at least); ``comparison`` lets the whole be a comparison. ``_Refused`` where it does not read."
 path_decomposition,function,"path_decomposition(T, c, R, X, e, index, variables, observed, shocks, constant, title, factor=None, start='first')",pymetrix.models.decompose.path_decomposition,"The decomposition of a path through time-varying rules ``X[t] = c[t] + T[t] X[t-1] + R[t] e[t]`` (deviations from the reference steady state; OccBin's binding regimes, known-date regimes): the first period's state is the starting point, each shock's contrib…"
 plan_path,function,"plan_path(value, periods)",pymetrix.models.plans._path,"A path over the periods: a number (every period), a Series, or a mapping of periods to values."
-plan_periods,function,"plan_periods(span, freq=None)",pymetrix.models.plans._periods,
+plan_periods,function,"plan_periods(span, freq=None)",pymetrix.models.plans._periods,"The periods of a span (``1990Q1:2019Q4`` or a pair), refused when it ends before it starts."
 plan_state_of,function,"plan_state_of(name, observed)",pymetrix.models.plans._state_of,"The variable and lag a state stands for: ``x`` is x at t-1 (lag 0 beyond the one in the state), ``x_lag2`` is x two periods further back; leads are not states."
 plugin_context,function,plugin_context(info),pymetrix.plugins.plugin_context,Registrations inside the block belong to ``info`` (not those of pymetrix's own modules first imported in it).
 PluginInfo,class,"PluginInfo(name, version, api='1.16', requires=<factory>, license='', maintainer='', description='', install='')",pymetrix.plugins.PluginInfo,"Who provides a set of extensions, what they need, and under which licence."
@@ -120,7 +120,7 @@ point_estimate,function,"point_estimate(names, values, cov=None, aliases=None)",
 POLICY_RULES,value,POLICY_RULES,pymetrix.policy_rules.RULES,
 prepare_model,function,"prepare_model(model, data, span, sc, lenient=False)",pymetrix.models.model._prepare,The simulation set up; ``lenient``: a fixed or held variable without values is left so (for ``missing_inputs``).
 prior_text,function,prior_text(prior),pymetrix.models.system.prior_text,"A prior as it is written: ``Beta(0.7, 0.1)``."
-provenance_view,function,provenance_view(obj),pymetrix.views._provenance,
+provenance_view,function,provenance_view(obj),pymetrix.views._provenance,"A result's Provenance view (how it was made), or none when it records none."
 random_number_generator,function,"random_number_generator(seed=None, name=None)",pymetrix._random.generator,"A NumPy ``Generator`` from ``seed`` (an integer, a sequence of them, a ``SeedSequence`` or None), with the bit generator chosen by ``set_random_generator`` (or ``name``). A Generator is returned as it is. With the default ``""pcg64""`` this is exactly ``np.ra…"
 read_model_file,function,read_model_file(path),pymetrix.models.source_files.read_model_file,"A model file's text: the project's copy while a project's step is replayed (comparing it with the file, if the file is there), else the file's. A linked file (``linked_files``) must be unchanged instead."
 read_selected,function,"read_selected(path, columns=None, where=None, span=None, **kw)",pymetrix.io.selection.read_part,"``read_selected``, with the read recorded as ``Dataset.read`` records a load: what was read in ``meta.extra[""loads""]`` (the columns, condition and span, and the rows, row groups and files read), and the file in ``meta.vintage`` as ``{""policy"": ""file"", ""sour…"
@@ -146,7 +146,7 @@ run_in_processes,function,"run_in_processes(jobs, workers, done=None, what='job'
 run_scenarios,function,"run_scenarios(job, args, workers)",pymetrix.scenario_sets._run_all,"(result, error) for each job's arguments; in ``workers`` processes when more than one (``pymetrix._processes``: Cancel starts no further run and stops those running)."
 safe_eval,function,"safe_eval(expr, values, functions=None, conditions=False, columns=False)",pymetrix.models.safe_eval.safe_eval,"``expr`` evaluated with ``values`` and ``functions`` only, after ``check_expression`` has accepted it."
 scan_parquet,function,scan_parquet(path),pymetrix.io.selection.scan,"A Parquet file's (or a partitioned folder's) schema, row count, row groups and each column's minimum, maximum and missing values, from its metadata (footers and folder names) only: no data is read. Use it to decide which columns and rows to load with ``Data…"
-scenario_guarded,function,"scenario_guarded(job, *args)",pymetrix.scenario_sets._guarded,
+scenario_guarded,function,"scenario_guarded(job, *args)",pymetrix.scenario_sets._guarded,"A job run, its error kept as text: (result, None), or (None, ""Error: message"") when it failed."
 seasonal_apply,function,"seasonal_apply(data, names, method, derived=True)",pymetrix.seasonal.apply,"What ``Dataset.seasonal_adjust`` does: ``{name}_sa`` and ``{name}_seasonal`` added for each of ``names`` by ``method`` (an instance), derived (recomputed when the series changes) unless ``derived=False``."
 seasonal_components,function,"seasonal_components(data, name, method, notes=None)",pymetrix.seasonal.seasonal_components,"The seasonally adjusted series and its seasonal factor (or component), within each entity."
 seasonal_method,function,"seasonal_method(name='STL', **settings)",pymetrix.seasonal.method,"A seasonal-adjustment method by its name or label (``""STL""``, ``""classical""``, a plugin's ``""X13""``), with ``settings`` (its fields: ``method(""STL"", robust=True)``), as Data > Seasonal adjustment builds it. A method of the pymetrix-seasonal plugin, when tha…"
@@ -165,10 +165,10 @@ SourceCheck,class,"SourceCheck(syntax, diagnostics, symbols, equations, max_lead
 stochastic_errors,function,"stochastic_errors(model, names, periods, draws, kind, shock_sd, rng, frame=None, span=None)",pymetrix.models.stochastic._errors,"Errors for the stochastic equations ``names`` (draws x periods x equations), how they were made, and the equations with GARCH variance, whose columns are standardised draws, scaled period by period in ``backward``."
 stochastic_first_order,function,"stochastic_first_order(sol, base, draws, shock_sd, seed, rules=None, shock_corr=None)",pymetrix.models.stochastic.first_order,"Draws around ``base`` (``sol.solve``'s deterministic Solution): shocks unanticipated in each period of its span, normal with standard deviations ``shock_sd`` and correlations ``shock_corr`` (``{(a, b): r}``); ``rules``: each period's ``(P, Q)`` when they ch…"
 stochastic_fitted,function,stochastic_fitted(model),pymetrix.models.stochastic._fitted,"The model's fitted equations, by equation name."
-stochastic_garch,function,stochastic_garch(fit),pymetrix.models.stochastic._garch,
+stochastic_garch,function,stochastic_garch(fit),pymetrix.models.stochastic._garch,Whether a fitted equation has a GARCH variance.
 stochastic_observables,function,"stochastic_observables(measurement, solution, sims, data=None, noise=None)",pymetrix.models.stochastic.observables,"``sims`` with the observed series each draw implies, through ``measurement`` (evaluated exactly, every draw at once; lags reach into the solution's history), and the reported ones; with ``data`` and the measurement's transforms, the raw series rebuilt in ea…"
 stochastic_posterior,function,"stochastic_posterior(post, span, scenario, data, tunes, draws, shocks, seed, occbin=None, regimes=None, measurement_errors=False)",pymetrix.models.stochastic.posterior,"Forecasts with parameter uncertainty: at ``draws`` posterior draws, spread evenly over the chains, the model is solved again, its variables filtered again from the data for their starting values, and (``shocks``) one path of its shocks drawn; the observed s…"
-stochastic_rng,function,stochastic_rng(seed),pymetrix.models.stochastic._rng,
+stochastic_rng,function,stochastic_rng(seed),pymetrix.models.stochastic._rng,"The random generator a stochastic simulation draws with, from its seed."
 Symbol,class,"Symbol(name, role, value=None, description='', line=0, used=(), estimation='')",pymetrix.models.source_check.Symbol,"A name the model declares or determines: its role, value, description and the lines that use it."
 table_rows,function,"table_rows(text, width)",pymetrix.forms.table_rows,"The rows of a ""table"" field's text, each ``width`` cells: ``""a: 0.25; b: 1""`` -> ``[[""a"", ""0.25""], [""b"", ""1""]]``. Rows are separated by semicolons, the first cell from the others by a colon and the others by commas; missing cells are empty, empty rows are d…"
 Template,class,"Template(name, model, shocks, shock_sd, measurement=None, guess=<factory>, description='', labels=<factory>, shock_corr=<factory>, regimes=(), growth=False, estimated=())",pymetrix.models.template_base.Template,A template model with what it needs to be solved and taken to data.
@@ -180,9 +180,9 @@ TranslationOutcome,class,"TranslationOutcome(statement, status, reason='', ops=<
 TranslationPanelSpec,class,"TranslationPanelSpec(language, translations, dialog, menu, what, noun='program', prefix='translation')",pymetrix.translation.PanelSpec,"What a front end's panel shows: ``language`` (``""EViews""``: the column of the program's text, and the words of the tooltips), ``translations(session)`` (the session's translations, ``[(step, Translation)]``, oldest first: from its History's translate steps,…"
 TranslationReport,class,"TranslationReport(rows, program='', language='')",pymetrix.translation.TranslationReport,"One row per line of the program that has text (blank lines have none), in order; ``program`` is its name and ``language`` the name of its language, the heading of the column of its text (``""EViews""``, ``""R""``)."
 var_lag_matrices,function,"var_lag_matrices(B, d, K, p)",pymetrix.var._lag_matrices,"A[l] (K x K) with A[l][i, j] = effect of variable j at lag l + 1 in equation i."
-var_ma,function,"var_ma(A, horizons)",pymetrix.var._ma,
-VARArrays,class,"VARArrays(Y, L, D, d_names, index, variables)",pymetrix.var._Arrays,"_Arrays(Y: 'np.ndarray', L: 'np.ndarray', D: 'np.ndarray', d_names: 'list[str]', index: 'pd.PeriodIndex', variables: 'tuple[str, ...]')"
-VAREstimate,class,"VAREstimate(B, U, sigma, sigma_ml, ZZinv, criteria, loglike, cov=None, free=None)",pymetrix.var._Estimate,"_Estimate(B: 'np.ndarray', U: 'np.ndarray', sigma: 'np.ndarray', sigma_ml: 'np.ndarray', ZZinv: 'np.ndarray', criteria: 'dict[str, float]', loglike: 'float', cov: 'np.ndarray | None' = None, free: 'np.ndarray | None' = None)"
+var_ma,function,"var_ma(A, horizons)",pymetrix.var._ma,"The moving-average (impulse-response) coefficients of VAR coefficients ``A`` (lags, K, K), horizons 0 to ``horizons``."
+VARArrays,class,"VARArrays(Y, L, D, d_names, index, variables)",pymetrix.var._Arrays,"A VAR's data as arrays: current values, lags, deterministic terms and exogenous variables."
+VAREstimate,class,"VAREstimate(B, U, sigma, sigma_ml, ZZinv, criteria, loglike, cov=None, free=None)",pymetrix.var._Estimate,"A VAR's least-squares estimates: coefficients, residuals, their covariances, criteria and log likelihood."
 view_sections,function,view_sections(obj),pymetrix.views.view_sections,``sections`` after loading plugins' views.
 views_frame,function,views_frame(view=None),pymetrix.views._views_to_frame,"One of the object's views as a DataFrame: the first table by default, or a view by name (the tabs of its window; case does not matter). ``views.titles(obj)`` lists them."
 ViewSection,function,ViewSection(iterable=()),pymetrix.views.Section,Built-in immutable sequence.

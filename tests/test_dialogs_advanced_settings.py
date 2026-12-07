@@ -21,7 +21,11 @@ from pymetrix import VAR, Bayes, Bootstrap, Dataset, Equation, Minnesota, Normal
 from pymetrix.codec import decode
 from pymetrix.commands import ConditionalForecast, FitVAR, Session, load_project, save_project
 from pymetrix.commands.builtin import Forecast
-from pymetrix.commands.model_irf import ModelImpulseResponses
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands.model_irf import ModelImpulseResponses
+except (ImportError, LookupError):  # the plugin is not installed
+    ModelImpulseResponses = missing("ModelImpulseResponses")
 from pymetrix.commands.nowcast import FitDynamicFactor
 from pymetrix.forms import active_values, form_spec, missing_fields
 from pymetrix.nowcast import DynamicFactor

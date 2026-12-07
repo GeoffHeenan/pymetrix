@@ -12,7 +12,7 @@
   `packages/pymetrix-macro` (import `pymetrix_macro`), with their dialogs in the Model menu and their tests. Users of
   DSGE models, Dynare or IRIS files, or model estimation now need the plugin; until it is on PyPI, `pip install -e
   packages/pymetrix-macro` from a clone, and `[all]` does not include it. The core keeps the equation-system engine:
-  `Model`, its solvers, Model → Solve model…, scenarios, stochastic simulation, plans and decompositions, and the
+  `Model`, its solvers, Model → Solution → Solve model…, scenarios, stochastic simulation, plans and decompositions, and the
   EViews and FRB/US readers, so single-equation forecasts, systems and semi-structural models need nothing more.
   - **Old code works unchanged with the plugin installed:** `from pymetrix import read_mod, templates, sweep`,
     `from pymetrix.models import LinearSolution`, `from pymetrix.commands import LoadTemplate` and the old module

@@ -14,9 +14,16 @@ import zipfile
 import pytest
 
 from pymetrix.commands import LoadData, Session, load_project, save_project
-from pymetrix.commands.builtin import ImportDynare, SolveRationalExpectations
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands.builtin import ImportDynare, SolveRationalExpectations
+except (ImportError, LookupError):  # the plugin is not installed
+    ImportDynare, SolveRationalExpectations = missing("ImportDynare", "SolveRationalExpectations")
 from pymetrix.commands.project import SourceFileChanged
-from pymetrix.models.dynare_macros import MacroError, expand_macros
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.models.dynare_macros import MacroError, expand_macros
+except (ImportError, LookupError):  # the plugin is not installed
+    MacroError, expand_macros = missing("MacroError", "expand_macros")
 from pymetrix.models.source_files import ModelFileChanged
 
 NK = """var y pi i;

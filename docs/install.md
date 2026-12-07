@@ -122,7 +122,7 @@ has not been run in EViews); saving the workfile from EViews as CSV or Excel nee
 policy, sweeps, Dynare and IRIS model files, the templates) are in the plugin `pymetrix-macro`, a package of its own
 and not yet on PyPI; they were part of pymetrix until 0.1.0a25. In a clone: `python -m pip install -e
 packages/pymetrix-macro`; `"pymetrix[macro]"` installs it once it is published, and `[all]` will then include it again.
-The core keeps semi-structural models (Model → Solve model…, scenarios, stochastic simulation). Scripts and projects
+The core keeps semi-structural models (Model → Solution → Solve model…, scenarios, stochastic simulation). Scripts and projects
 written before the move work unchanged with the plugin installed; without it, a DSGE name or step says how to install
 it.
 

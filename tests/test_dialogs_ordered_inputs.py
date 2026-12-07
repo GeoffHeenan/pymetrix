@@ -13,7 +13,11 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from pymetrix import Dataset, policy_rules  # noqa: E402
 from pymetrix.commands import COMMANDS, FitVAR, Session  # noqa: E402
-from pymetrix.commands.policy import PolicyRuleBenchmarks  # noqa: E402
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands.policy import PolicyRuleBenchmarks
+except (ImportError, LookupError):  # the plugin is not installed
+    PolicyRuleBenchmarks = missing("PolicyRuleBenchmarks")
 from pymetrix.commands.registry import from_json, to_json  # noqa: E402
 from pymetrix.forms import form_spec, table_rows, table_text  # noqa: E402
 from pymetrix.ui import ordered_fields  # noqa: E402

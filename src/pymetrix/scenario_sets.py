@@ -68,6 +68,7 @@ def _run_all(job: Callable[..., Any], args: list[tuple], workers: int | None) ->
 
 
 def _guarded(job: Callable[..., Any], *args: Any) -> tuple[Any, str | None]:
+    """A job run, its error kept as text: (result, None), or (None, "Error: message") when it failed."""
     try:
         return job(*args), None
     except Exception as exc:  # noqa: BLE001 - one failed run must not stop the others

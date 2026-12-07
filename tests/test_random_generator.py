@@ -22,7 +22,12 @@ import pandas as pd
 import pytest
 
 import pymetrix
-from pymetrix import VAR, Dataset, Equation, Model, templates
+from pymetrix import VAR, Dataset, Equation, Model
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix import templates
+except (ImportError, LookupError):  # the plugin is not installed
+    templates = missing("templates")
 from pymetrix import _random
 from pymetrix.errors import SpecificationError
 from pymetrix.estimation.priors import Normal

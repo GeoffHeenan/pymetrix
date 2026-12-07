@@ -20,12 +20,14 @@ def _names(text: str) -> list[str]:
 
 
 def _model(equations: str, params: str) -> Any:
+    """The model of the equations a dialog names, with parameter values typed in it (``Model([fc, fi], params=...)``)."""
     from .builtin import _model_fields
 
     return _model_fields(equations, params)
 
 
 def _missing(session: Session, *names: str) -> list[str]:
+    """A dialog's problems: "no object named ..." for each name given that the session does not have."""
     return [f"no object named {n!r}" for n in names if n and n not in session.objects]
 
 

@@ -38,6 +38,6 @@ gap_model, qpm, mvf).
 
 Install it with pip install "pymetrix[macro]". It was part of pymetrix until 0.1.0a25: scripts and projects written
 then work as before (from pymetrix import read_mod, templates.new_keynesian(), the Model menu's dialogs). Without it,
-pymetrix still solves and simulates semi-structural models (Model > Solve model..., stochastic simulation,
+pymetrix still solves and simulates semi-structural models (Model > Solution > Solve model..., stochastic simulation,
 scenarios); a project step that needs the plugin is kept, not run, and names it.
 """

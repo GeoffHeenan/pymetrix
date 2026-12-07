@@ -16,7 +16,7 @@ The tasks most readers meet first are at the top:
 - [Estimate an equation and test its residuals](../../src/pymetrix/howto/estimate-and-test-an-equation.md)
 - [Load data with Browse series (FRED, IMF, ECB, Eurostat, World Bank)](../../src/pymetrix/howto/load-data-with-browse-series.md)
 - [Estimate a VAR, then impulse responses and a forecast](../../src/pymetrix/howto/estimate-a-var.md)
-- [Bring an IRIS or Dynare model across, then check and solve it](../../src/pymetrix/howto/bring-in-an-iris-or-dynare-model.md)
+- [Bring an IRIS or Dynare model across, then check and solve it](../../src/pymetrix/howto/bring-in-an-iris-or-dynare-model.md) (the `pymetrix-macro` plugin)
 - [Run a forecast round: baseline, judgement, scenarios, report](../../src/pymetrix/howto/run-a-forecast-round.md)
 - [Save, reopen and share a project, and replay its script](../../src/pymetrix/howto/save-and-share-a-project.md)
 - [Test for cointegration in a short annual sample](../../src/pymetrix/howto/cointegration-in-a-short-sample.md)
@@ -34,7 +34,7 @@ The tasks most readers meet first are at the top:
 - [Make a surveillance heatmap](../../src/pymetrix/howto/make-a-surveillance-heatmap.md)
 - [Evaluate early-warning signals of crises](../../src/pymetrix/howto/evaluate-early-warning-signals.md)
 - [Assess debt sustainability](../../src/pymetrix/howto/assess-debt-sustainability.md) (the `pymetrix-fiscal` plugin)
-- [Build a QPM forecast for a small open economy](../../src/pymetrix/howto/build-a-qpm-forecast.md)
+- [Build a QPM forecast for a small open economy](../../src/pymetrix/howto/build-a-qpm-forecast.md) (the `pymetrix-macro` plugin)
 - [Estimate a policy effect with treated and comparison groups](../../src/pymetrix/howto/estimate-a-policy-effect-with-treated-and-comparison-groups.md)
 
 ## By audience
@@ -48,7 +48,7 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 1 | Estimate an equation and test its residuals | new, EViews | Estimate → Equation… | written |
 | 2 | Load data with Browse series (FRED, IMF, ECB, Eurostat, World Bank) | new, everyone | File → Browse series… | written |
 | 3 | Estimate a VAR, then impulse responses and a forecast | EViews, IRIS/Dynare | Estimate → VARs and local projections → VAR… | written |
-| 4 | Bring an IRIS or Dynare model across, then check and solve it | IRIS/Dynare | Model → Import → IRIS file… | written |
+| 4 | Bring an IRIS or Dynare model across, then check and solve it (the `pymetrix-macro` plugin) | IRIS/Dynare | Model → Import → IRIS file… | written |
 | 5 | Run a forecast round: baseline, judgement, scenarios, report | forecasters | Forecast → Make round… | written |
 | 6 | Save, reopen and share a project, and replay its script | everyone, code | File → Save project | written |
 | 7 | Test for cointegration in a short annual sample | EViews, applied macro | Test → Run test… | written |
@@ -66,7 +66,7 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 19 | Make a surveillance heatmap | forecasters, policy analysts | Data → Statistics → Surveillance heatmap… | written |
 | 20 | Evaluate early-warning signals of crises | financial stability analysts, forecasters | Forecast → Evaluate early-warning signals… | written |
 | 21 | Assess debt sustainability (the `pymetrix-fiscal` plugin) | fiscal and debt analysts | Fiscal → Debt profile… | written |
-| 22 | Build a QPM forecast for a small open economy | forecasters, IRIS/Dynare | Model → Template model… | written |
+| 22 | Build a QPM forecast for a small open economy (the `pymetrix-macro` plugin) | forecasters, IRIS/Dynare | Model → Template model… | written |
 | 23 | Estimate a policy effect with treated and comparison groups | policy analysts, applied economists | Estimate → Treatment effects → Difference-in-differences… | written |
 
 ## For contributors

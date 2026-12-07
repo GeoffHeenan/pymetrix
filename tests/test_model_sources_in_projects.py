@@ -13,7 +13,13 @@ import numpy as np
 import pytest
 
 from pymetrix.commands import Session, load_project, save_project
-from pymetrix.commands.builtin import ImportDynare, ImportIris, SolveRationalExpectations
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands.builtin import ImportDynare, ImportIris, SolveRationalExpectations
+except (ImportError, LookupError):  # the plugin is not installed
+    ImportDynare = missing("ImportDynare")
+    ImportIris = missing("ImportIris")
+    SolveRationalExpectations = missing("SolveRationalExpectations")
 from pymetrix.models.source_files import ModelFileChanged
 
 NK = """var y pi i;

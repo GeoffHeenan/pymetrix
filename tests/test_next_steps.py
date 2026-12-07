@@ -9,8 +9,12 @@ from pymetrix import Dataset
 from pymetrix.commands import COMMANDS, FitEquation, Session
 from pymetrix.ui.next_steps import NEXT_PAGES, NEXT_STEPS, pages_for, prefilled, steps_for
 from pymetrix.ui.workspaces import WORKSPACES
+from pymetrix.plugins import load
+
+load("commands")  # the plugins' dialogs, as the app loads them: pymetrix-macro's DSGE ones among them
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_every_next_step_names_a_dialog_a_field_and_a_workspace():
     by_class = {i.cls.__name__: i.cls for i in COMMANDS.values()}
     stages = {w.key for w in WORKSPACES}
@@ -22,6 +26,7 @@ def test_every_next_step_names_a_dialog_a_field_and_a_workspace():
             assert command is not None and getattr(command, field) == "x"  # the dialog opens filled in
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_every_next_page_is_a_task_page_that_uses_a_next_dialog_or_this_result():
     """Each page the table names exists; for a type that has next dialogs, each page uses one of them, or the dialog
     that makes such a result (so the table cannot drift into pages unrelated to the result)."""

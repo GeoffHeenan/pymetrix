@@ -197,6 +197,8 @@ class Expr:
 
 @dataclass(frozen=True, slots=True)
 class Num(Expr):
+    """A number."""
+
     value: float
 
     def __str__(self) -> str:
@@ -258,6 +260,8 @@ class Coef(Expr):
 
 @dataclass(frozen=True, slots=True)
 class Neg(Expr):
+    """A negation: ``-operand``."""
+
     operand: Expr
 
     def children(self) -> tuple[Expr, ...]:
@@ -272,6 +276,8 @@ class Neg(Expr):
 
 @dataclass(frozen=True, slots=True)
 class BinOp(Expr):
+    """A binary operation: ``left op right`` (``+``, ``-``, ``*``, ``/``, ``^``, comparisons)."""
+
     op: str
     left: Expr
     right: Expr
@@ -301,6 +307,8 @@ class BinOp(Expr):
 
 @dataclass(frozen=True, slots=True)
 class Call(Expr):
+    """A function applied to arguments: ``log(y)``, ``max(a, b)``."""
+
     fn: str
     args: tuple[Expr, ...]
 

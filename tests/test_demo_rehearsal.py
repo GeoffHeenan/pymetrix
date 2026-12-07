@@ -84,6 +84,7 @@ def _menu(window, path):
     found[path].trigger()
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_the_demo_script_runs_through_the_app(app):
     from pymetrix import demo
     from pymetrix.ui.qt import main_window

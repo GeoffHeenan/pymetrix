@@ -551,6 +551,7 @@ def _bootstrap_view(obj: Any) -> list[Section]:
 
 
 def _provenance(obj: Any) -> list[Section]:
+    """A result's Provenance view (how it was made), or none when it records none."""
     prov = getattr(obj, "provenance", None)
     return [("Provenance", provenance_table(prov))] if prov is not None else []
 

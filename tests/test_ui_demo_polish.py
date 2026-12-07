@@ -203,6 +203,7 @@ def test_every_menu_dialog_opens(project):
     assert not failed, failed
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_dialog_fields_say_what_defaults_mean(window):
     """A 0 that means something says it, a yes/no/automatic setting offers all three, a blank choice reads (none)."""
     from pymetrix.commands import COMMANDS

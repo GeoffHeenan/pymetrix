@@ -434,6 +434,8 @@ def _run_traced(path: Path) -> list[str]:
     marker = f"<{path.name} cell "
     used: dict[str, None] = {}
 
+    from ._macro import PACKAGE as MACRO  # the DSGE layer, pymetrix's until 0.1.0a25 (pymetrix-macro)
+
     def record(frame: Any, event: str, arg: Any) -> None:
         if event != "call" or frame.f_back is None or not frame.f_back.f_code.co_filename.startswith(marker):
             return
@@ -449,7 +451,7 @@ def _run_traced(path: Path) -> list[str]:
             module, qualname = fn.__module__, fn.__qualname__.removesuffix(".__init__")  # a class made through a renaming __init__
         else:
             qualname = getattr(code, "co_qualname", code.co_name)
-        if (module == "pymetrix" or module.startswith("pymetrix.")) and "<" not in qualname \
+        if module.split(".")[0] in ("pymetrix", MACRO) and "<" not in qualname \
                 and not any(part.startswith("_") for part in qualname.split(".")):
             used.setdefault(f"{module}:{qualname}", None)
 

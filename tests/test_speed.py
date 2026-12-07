@@ -7,7 +7,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pymetrix import Dataset, Equation, FirstOrder, Model, PerfectForesight, Scenario, templates
+from pymetrix import Dataset, Equation, FirstOrder, Model, PerfectForesight, Scenario
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix import templates
+except (ImportError, LookupError):  # the plugin is not installed
+    templates = missing("templates")
 from pymetrix.expr import parse_expression
 from pymetrix.expr.compile import compilable, compile_exprs
 from pymetrix.expr.evaluate import evaluate
@@ -53,7 +58,8 @@ def test_compiled_expressions_agree_with_the_interpreter():
     assert not compilable(parse_expression("mean(y, country)")) and compilable(parse_expression("max(a, b)"))
 
 
-@pytest.mark.parametrize("make", [templates.new_keynesian, templates.rbc, templates.gap_model])
+@pytest.mark.macro
+@pytest.mark.parametrize("make", [templates.new_keynesian, templates.rbc, templates.gap_model] if templates else [None])
 def test_solutions_are_the_same_either_way(make, monkeypatch):
     template = make()
     compiled = template.model.linearize(template.steady_state()).solve()
