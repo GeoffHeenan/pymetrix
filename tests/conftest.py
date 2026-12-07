@@ -13,6 +13,13 @@ import pytest  # noqa: E402
 
 from pymetrix import Dataset  # noqa: E402
 
+# the DSGE plugin's tests (packages/pymetrix-macro/tests, the core's until 0.1.0a25), whose models a few core tests reuse
+# (from test_iris import IRIS_NK, in tests marked macro): found after the core's own
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "packages" / "pymetrix-macro" / "tests"))
+
 
 def pytest_addoption(parser):
     parser.addoption("--run-slow", action="store_true", default=False,
@@ -23,16 +30,50 @@ def _run_slow(config) -> bool:
     return config.getoption("--run-slow", default=False) or os.environ.get("PYMETRIX_SLOW", "") not in ("", "0")
 
 
+def _macro_installed() -> bool:
+    """Whether the pymetrix-macro plugin (the DSGE layer, in the core until 0.1.0a25) is here and not disabled."""
+    import importlib.util
+
+    if importlib.util.find_spec("pymetrix_macro") is None:
+        return False
+    from pymetrix.plugins import is_disabled
+
+    return not is_disabled("pymetrix-macro")
+
+
 def pytest_collection_modifyitems(config, items):
     """Tests marked ``slow`` (each over about 20 seconds even after trimming) are skipped unless --run-slow or
     PYMETRIX_SLOW=1 asks for them: the everyday runs stay short, and the nightly CI run (tests.yml, scope "slow")
-    runs them. ``-m slow`` alone selects them but still skips them, so the nightly run passes both."""
+    runs them. ``-m slow`` alone selects them but still skips them, so the nightly run passes both.
+
+    Tests marked ``macro`` use the DSGE layer, the pymetrix-macro plugin's: skipped where it is not installed (the
+    no-extras and installed-wheel jobs check the core without it)."""
+    if not _macro_installed():
+        no_macro = pytest.mark.skip(reason='needs the pymetrix-macro plugin (pip install "pymetrix[macro]")')
+        for item in items:
+            if item.get_closest_marker("macro") is not None:
+                item.add_marker(no_macro)
     if _run_slow(config):
         return
     skip = pytest.mark.skip(reason="slow: run with --run-slow or PYMETRIX_SLOW=1")
     for item in items:
         if item.get_closest_marker("slow") is not None:
             item.add_marker(skip)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Without the pymetrix-macro plugin, a test that fails only because it uses the plugin (a ``PluginUnavailable``
+    naming it, or a name it has: tests/_macro.py) is reported as skipped, as one marked ``macro`` is. The full and
+    oldest-versions jobs install the plugin, so there every such test runs."""
+    report = yield
+    if report.failed and call.excinfo is not None and not _macro_installed():
+        from _macro import needs_macro
+
+        if needs_macro(call.excinfo.value):
+            report.outcome = "skipped"
+            report.longrepr = (str(item.path), item.location[1] or 0, f"Skipped: needs the pymetrix-macro plugin ({call.excinfo.value})")
+    return report
 
 
 def pytest_configure(config):

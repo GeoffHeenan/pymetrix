@@ -18,8 +18,14 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 def test_built_in_command_ids_never_change():
     """Projects store these IDs: renaming a class must not change its ID (give command_id=)."""
+    from pymetrix import _macro
+    from pymetrix.plugins import load
+
+    load("commands")  # pymetrix-macro's DSGE dialogs keep the IDs they had in the core
     frozen = {k: v for k, v in json.loads((FIXTURES / "command_ids.json").read_text()).items() if not k.startswith("_")}
-    current = {cid: info.cls.schema_version for cid, info in COMMAND_IDS.items() if info.plugin == "pymetrix"}
+    if not _macro.installed():
+        frozen = {k: v for k, v in frozen.items() if k not in _macro.DIALOGS}
+    current = {cid: info.cls.schema_version for cid, info in COMMAND_IDS.items() if info.plugin in ("pymetrix", "pymetrix-macro")}
     assert not set(frozen) - set(current), f"IDs that disappeared (old projects would not open): {sorted(set(frozen) - set(current))}"
     assert not set(current) - set(frozen), f"new commands: add their IDs to tests/fixtures/command_ids.json: {sorted(set(current) - set(frozen))}"
     for cid, version in frozen.items():

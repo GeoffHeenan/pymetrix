@@ -11,7 +11,12 @@ QtWidgets = pytest.importorskip("PySide6.QtWidgets")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pymetrix import Dataset  # noqa: E402
-from pymetrix.commands import LoadTemplate, Session  # noqa: E402
+from pymetrix.commands import Session
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands import LoadTemplate
+except (ImportError, LookupError):  # the plugin is not installed
+    LoadTemplate = missing("LoadTemplate")
 
 
 @pytest.fixture(scope="module")

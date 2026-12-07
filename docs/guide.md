@@ -1624,6 +1624,19 @@ Methods:
 - `fernandez`
 - `litterman` and `litterman-minrss` (a random walk with AR(1) increments)
 - `denton` and `denton-additive`
+- `cholette-dagum`: regression-based benchmarking with an AR(1) error (Dagum and Cholette 2006; the IMF QNA
+  Manual's Example 6.3): the indicator corrected for its bias, then the GLS series; past the last year the error dies
+  away at the rate `rho` (0.84 for quarterly data unless given), so extrapolations return towards the bias-corrected
+  indicator
+
+```python
+TemporalDisaggregation("gdp ~ ip", method="cholette-dagum").fit(annual, quarterly)   # proportional, rho 0.84
+TemporalDisaggregation("gdp ~ ip", method="cholette-dagum", rho=0.9, lambda_=0, bias="none").fit(annual, quarterly)
+```
+
+`lambda_` is the power of the indicator the error's standard deviation is proportional to (1 proportional, 0
+additive); `bias` is `"multiplicative"` (the historical benchmark-to-indicator ratio), `"additive"`, `"none"`, or
+`"auto"` (multiplicative, additive when `lambda_=0`). Its benchmarks are binding (no `soft=`).
 
 Rho is searched in
 [0, 0.999], as in R's tempdisagg; `rho_bounds=(-0.999, 0.999)` allows negative values, and the summary notes an
@@ -2925,8 +2938,9 @@ search.table; search.best["bic"]; search.equation("bic").fit(data)
 
 Every candidate is fitted on the sample the largest allows, by the equation's own method (least squares,
 or maximum likelihood with ARMA errors or GARCH), and compared by AIC, BIC and Hannan-Quinn as totals.
-Lags already in the equation are not added again. In the app: **Estimate → Time series → Equation lag
-search…**. VARs choose their lags with `VAR(..., lags="bic")` or `select_order`; ARDL models with `select="bic"`.
+Lags already in the equation are not added again. `where=` (a row condition, two combined with `&`:
+`"recession == 0 & year >= 1990"`) and `weights=` are as for `fit`, kept for every lag length. In the app: **Estimate →
+Time series → Equation lag search…**, the condition and the weights under Advanced, Sample. VARs choose their lags with `VAR(..., lags="bic")` or `select_order`; ARDL models with `select="bic"`.
 
 ## Model selection and interventions
 
@@ -6055,6 +6069,11 @@ names that stay put as pymetrix changes:
       `seasonal_components` and `seasonal_apply`: the methods `Dataset.seasonal_adjust` uses, plugins' included
     - `is_confidential` and `withhold_row_labels`, beside `Dataset.mark_confidential()`: a result made from
       confidential data records how many rows were used and dropped and why, never which
+- (API 1.15) `open_archive(path)`: a zip archive (a project, say) opened as pymetrix opens its own, refused with a
+  `SpecificationError` before anything in it is read if it holds too many files, unpacks to too much, is packed far
+  more tightly than real data, or names a path outside itself (absolute, or through `..`); and the trading
+  calendar pymetrix counts days on: `trading_calendar`, `on_trading_calendar`, `next_trading_days`, `holiday_dates`
+  and `weekdays_only` (daily data with weekends and listed holidays not counted as gaps)
 
 Its other imports come from the stable modules,
 `pymetrix.extension.STABLE`: `pymetrix` itself, `errors`, `data`, `output`, `figures`, `estimation`, `statespace`,

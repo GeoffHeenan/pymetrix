@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Changed
+
+- **DSGE models are now the pymetrix-macro plugin: `pip install "pymetrix[macro]"`.** Rational-expectations solution
+  (first, second and third order), OccBin and its filter, known-date regimes, model estimation (Kalman filter,
+  particle filter, Metropolis-Hastings, sequential Monte Carlo, NUTS), DSGE-VAR, identification, calibration,
+  optimal policy and control, stability mapping, parameter sweeps, Dynare and IRIS model files, pymetrix's model text
+  (`ModelSource`) and the templates (`new_keynesian`, `rbc`, `gap_model`, `qpm`, `mvf`) moved out of the core into
+  `packages/pymetrix-macro` (import `pymetrix_macro`), with their dialogs in the Model menu and their tests. Users of
+  DSGE models, Dynare or IRIS files, or model estimation now need the plugin; until it is on PyPI, `pip install -e
+  packages/pymetrix-macro` from a clone, and `[all]` does not include it. The core keeps the equation-system engine:
+  `Model`, its solvers, Model → Solution → Solve model…, scenarios, stochastic simulation, plans and decompositions, and the
+  EViews and FRB/US readers, so single-equation forecasts, systems and semi-structural models need nothing more.
+  - **Old code works unchanged with the plugin installed:** `from pymetrix import read_mod, templates, sweep`,
+    `from pymetrix.models import LinearSolution`, `from pymetrix.commands import LoadTemplate` and the old module
+    paths (`from pymetrix.models.dynare import read_mod`, which forward to `pymetrix_macro.dynare`; to be removed in a
+    later release) find the plugin's names; without it each says `pip install "pymetrix[macro]"`.
+  - **Old projects open:** recorded calls and dialogs keep their `pymetrix:` IDs, and saved settings their type
+    names (`pymetrix:Regime`; the others through `codec.TYPE_ALIASES`), so a project saved by 0.1.0a25 that solves,
+    estimates and sweeps a model gives the same results with the plugin (tests/test_macro_old_project.py). Without
+    the plugin it opens with those steps kept, not run, naming pymetrix-macro, and saving it keeps them.
+  - **For plugin authors:** extension API 1.16 adds what the plugin takes from the core (the engine's parts,
+    recording and provenance helpers, the dialogs' text helpers, `register_real_time`, `ModelLayer`, `check_eviews`),
+    and makes `pymetrix.expr`, `pymetrix.mcmc` and `pymetrix.nuts` stable modules. pymetrix-eviews checks EViews model
+    text with `check_eviews`, so it does not need pymetrix-macro.
+
 ### Changed results
 
 - **A round comparison names a changed forecast input.** A forecast's record fingerprinted only the target's data up
@@ -16,6 +41,22 @@
   2026Q4, reaching back 1 period before the forecast for its lag)". Rounds that do not record their forecast inputs (saved by 0.1.0a25 or before, or made without a fit)
   still load; their comparison gives a "cannot tell" row for the forecast inputs, not "unchanged". The provenance
   table shows the inputs as "forecast inputs".
+- **A round comparison names an input read through ARMA errors' residual history.** An equation with ARMA errors (or
+  a GARCH variance) forecasts from its errors' recursion, which runs from the fit's first period, so its past
+  residuals, and the inputs' values behind them, move the forecast; the record covered an input only over the forecast
+  periods and its lags. With `gdp ~ cost` and MA(1) errors fitted from 2000Q1 and forecast from 2026Q1, revising
+  only the 2025Q4 cost by 0.5 moved the 2026Q1 forecast by half the cost coefficient times the MA coefficient (through
+  2025Q4's residual), while the comparison said "Nothing recorded changed between the rounds but the paths." The
+  window recorded now starts at the fit's first period, less the lag (`error_history_from`), and the comparison says
+  "forecast inputs: the forecast-span values of cost changed (2000Q1 to 2026Q4, reaching back to 2000Q1, the fit's
+  first period, for the error model's residual history)". A revision before the fit's first period, which the
+  forecast does not read, is still "unchanged". The provenance table adds "residual history from 2000Q1".
+- **A round comparison names a changed input read at a lead.** The forecast inputs' window reached back for a lag
+  but stopped at the forecast's last period, so `gdp ~ cost[+1]` forecast for 2026Q1 to 2026Q4, which reads cost in
+  2027Q1 for 2026Q4, did not cover that value: with only the 2027Q1 cost revised by 0.5, the 2026Q4 forecast moved by
+  half the coefficient while the comparison said "Nothing recorded changed between the rounds but the paths". The
+  window now reaches as far past the forecast as the largest lead (recorded as `lead`, only when there is one), and
+  the comparison says "... changed (2026Q1 to 2027Q1, reaching 1 period past the forecast for its lead)".
 - **A round comparison compares every judgement entry on a period, in order.** The comparison kept one adjustment per
   variable and period, the last: with two entries on 2026Q1 GDP (+0.1 each) and only the first one's reason revised,
   the final paths were identical and `changes` read "unchanged". The entries of each variable and period are now
@@ -106,8 +147,9 @@
 - **The code approved is the code run.** `load_project(path, trust=True, approved=project_code(path).fingerprint)`
   refuses a project whose code changed after it was read; the app's Open does this.
 - **Project archives are checked before they are read.** A project (or a saved result in it) with more than 20,000
-  files, a file over 2 GiB unpacked, more than 4 GiB in all, or a file packed far more tightly than real data, is
-  refused with a message. Course material is unpacked through a staging folder of its own.
+  files, a file over 2 GiB unpacked, more than 4 GiB in all, a file packed far more tightly than real data, or a file
+  named by a path outside the archive (absolute, on a drive, or through `..`), is refused with a message. Course
+  material is unpacked through a staging folder of its own.
 - **Opening a project that is not trusted reads nothing outside it.** A project's steps replayed from its own copies,
   but opening still looked at the files those copies came from (their size, date and SHA-256, to say whether they had
   changed), checked files kept as references, read a model's `@#include` files from disk when the project kept no copy
@@ -156,6 +198,11 @@
   origin's; a backtest records them (`provenance.spec["vintages used"]`). A "scored against" column says each
   backtest's outturn (first release, a later release, or the latest data), so two scorings of the same nowcasts can
   be told apart.
+- **A real-time backtest no longer claims its dataset's latest vintage.** A series given its vintages
+  (`vintages=`) kept, in the backtest's provenance, the vintage of the dataset it was loaded as, and the appendix then
+  showed that alone: with `y` loaded as the 2025-06-30 vintage, a backtest over 2023 that used y's 2023-01-01 and
+  2023-08-15 vintages said "y: 2025-06-30". Such a series now records no single vintage, and the appendix gives its
+  vintages used beside the other series' own ("c: 2025-05-31; y: 2 vintages, 2023-01-01 to 2023-08-15; ...").
 
 ### Estimation
 
@@ -194,11 +241,97 @@
   proprietary, and pymetrix neither ships nor downloads them.
 - **Standard errors of a model's smoothed variables: `StateSpaceSystem.filter(data, se=True)`** adds
   `<variable>_se`, the square root of the smoother's variance at the parameter values (filter uncertainty).
+- **Real-time output gaps: `real_time(method, data, ends, vintages=None, reestimate=False, workers=1)`** (**Data →
+  Statistics → Real-time output gaps…**) runs a trend-cycle method at each end period on the data as they were then
+  and keeps its gap there, against the method on the full latest data: with `vintages` each vintaged series as
+  published when that period's figures first came out (real time), otherwise the latest data cut at the end
+  (quasi-real time). It takes the filters (HP, Hamilton, Christiano-Fitzgerald, a trailing moving average),
+  `UnobservedComponents` (estimated once and held, or again at each end) and fitted state-space models, and the model
+  layer's templates (the multivariate filter), fitted models and state-space systems. `RealTimeEstimates` gives
+  Orphanides and van Norden's (2002) revision statistics (mean, standard deviation and RMS of final less real time,
+  the correlation, the noise-to-signal ratio, the share of opposite signs), the real-time against the final gaps, the
+  revisions and `compare(...)` side by side; it saves with `save_result`. Other methods join through a new `real_time`
+  registry group (`pymetrix.real_time_study.register_real_time`). Checked: quasi-real-time HP on `sample_macro`
+  equals HP run on the data cut at 2015Q1 and 2020Q2 (1e-10); the statistics by hand; with synthetic vintages each end
+  uses only the vintage published when its figure came out; the multivariate filter reduced to HP gives HP's
+  real-time gaps (1e-8). A help topic, *Real-time output gaps and their revisions*.
 - **`Template.estimated`**: the parameters `estimate()` frees when not told, for a template that calibrates some (the
   multivariate filter its shock sizes); empty, as before, frees every calibrated parameter and shock size.
+- **Cholette-Dagum benchmarking: `TemporalDisaggregation(method="cholette-dagum", rho=None, lambda_=1.0,
+  bias="auto")`** (Data → Temporal disaggregation…, Method: Cholette-Dagum), the regression-based benchmarking of
+  Dagum and Cholette (2006) with an AR(1) error, as the IMF Quarterly National Accounts Manual (2017, chapter 6 and
+  Annex 6.1) presents it. The indicator is corrected for its bias (`multiplicative`: times the historical
+  benchmark-to-indicator ratio; `additive`; `none`; `auto`, the default, multiplicative unless `lambda_=0`), and the
+  benchmarked series is the GLS one for an error proportional to the indicator to the power `lambda_` (1
+  proportional, 0 additive) following an AR(1) with parameter `rho` (given, not estimated; 0.84 for quarterly data
+  unless set, 0.84^(1/3) for monthly). Past the last benchmark the error dies away at the rate rho, so extrapolations
+  return towards the bias-corrected indicator instead of carrying the last ratio forward as Denton does. The
+  benchmarks are binding (`soft=` is refused). The dialog shows lambda and bias only for Cholette-Dagum, and rho for it
+  as well as Chow-Lin and Litterman; Soft constraints is now hidden for it. Checked: the QNA Manual's Example 6.3
+  (p. 101: the sixteen quarters with 2013 extrapolated, the quarterly BI ratios, the bias-adjusted indicator, the
+  growth rates and the box's error terms) to the decimals printed, with rho 0.84 (the box's value; the column heading
+  prints 0.8); the series against the GLS criterion's KKT system solved directly; proportional and additive Denton as
+  rho approaches 1; the recorded script replays to the same numbers. pymetrix-official-stats's QNA workflow cannot
+  use it until its floor reaches the release with it.
 
 ### Plugins
 
+- **pymetrix-official-stats: quarterly national accounts.** Phase 2 of docs/design/official-statistics.md. A
+  `QNARound` lists each aggregate (`QNAAggregate`: its quarterly indicator, annual benchmark and deflator columns, the
+  benchmarking method, whether the indicator moves like the value or the volume, a seasonal-adjustment method, the
+  totals it adds into and its sign, so imports subtract), the chain-linking (annual overlap or one-quarter overlap), the
+  reference year, whether the deflators are continuous price indices or on the previous year's average = 100, and
+  whether totals are adjusted directly, indirectly or both. `compile_qna(round, annual, indicators, deflators,
+  release=, flash=)` (recorded as `officialstats:compile_qna`) composes core's verbs: it benchmarks each indicator
+  with `TemporalDisaggregation` (proportional Denton by default; quarters after the last annual value extrapolated),
+  deflates, chain-links with `chain_link` and aggregates, and returns a `QNAResult`: quarterly current prices,
+  chain-linked volumes and implicit deflators of every aggregate and total, the chain discrepancy (the components'
+  sum less the total, which chain-linked volumes do not add up to), contributions to growth that add up
+  (`contributions_to_growth`), the benchmarking, values at the previous year's prices, and, where aggregates name a
+  method, each total adjusted directly and indirectly (by `Dataset.seasonal_adjust`, so pymetrix-seasonal's X-13 and
+  TRAMO-SEATS too) with an F test for seasonality left in each. A flash round may lack an indicator's last quarter,
+  extrapolated at its growth of the year before. `qna_revisions(rounds)` (recorded) builds the revisions triangle of
+  successive rounds, or of published figures, as a core `VintageTable`, with the QNA Manual's revisions indicators
+  (mean, mean absolute, standard deviation and range of the second estimate, the estimate a year later and the latest
+  against the first) and each flash against the release after it; `.analysis()` runs core's `revision_analysis` on
+  it. Compile → QNA round…, QNA compilation… and QNA revisions…, with views (Summary, Levels, Growth, Contributions,
+  Discrepancy, Benchmarking, Seasonal adjustment, Residual seasonality; Revision triangle, Revisions indicators, Flash
+  estimates), a help topic, a QNA release report template and simulated example data (`qna_annual_example`,
+  `qna_quarterly_example`). Checked against the IMF QNA Manual 2017 through the workflow, to the decimals printed:
+  Example 6.2 (proportional Denton, p. 95), Examples 8.6 and 8.7 (annual and one-quarter overlap, pp. 187-190, from
+  Example 8.2's inputs), and Examples 12.1 and 12.2 (the revisions triangle and its indicators, pp. 260-261); and a
+  synthetic round against the Manual's chain-linking formulas computed by hand. Runs on pymetrix 0.1.0a25.
+- **pymetrix-official-stats: replacements and quality adjustment.** The rest of phase 1b of
+  docs/design/official-statistics.md. In the price quotes, a replacement's rows name the permanently missing product
+  it replaces in a `replaces` column (and may name a method for it in a `quality` column); `price_index` links it in,
+  in each elementary aggregate, by that aggregate's `ElementaryAggregate(quality=...)`: a `QualityAdjustment` with an
+  implicit method (`overlap`, the default, falling back to `bridged-overlap` without an overlap price; `class-mean`;
+  `comparable`; `link-to-show-no-change`) or an explicit one (`option-cost`, `quantity`, `hedonic`). Hedonic takes a
+  fitted pymetrix equation of log price (or price) on characteristics, or its coefficients, or fits
+  `log(price) ~ characteristics` with `Equation` on the aggregate's quotes in the month before the replacement, and
+  predicts the replacement's price there (the Manual's backward imputation) or scales the replaced product's price by
+  the predicted ratio. A chained index compares the replacement with its quality-adjusted previous price; a direct
+  index gives it a base price that keeps the previous month's index (for the Dutot, an adjustment of the base
+  average, as the Manual's Tables 8.7 and 8.8 do). `PriceIndex.replacements()` and the Elementary aggregates and new
+  Replacements views count replacements and explicit adjustments by aggregate and method, never products. The
+  `cpi-manual-2020` rule set refuses link-to-show-no-change (paragraph 6.115); under `hicp-2024`, a product past the
+  two-month limit for estimated prices that is neither priced again nor replaced is reported as a replacement due
+  (summary, Elementary aggregates view, provenance). Compile → Quality adjustment… makes the setting (fitting a
+  hedonic equation on a table of products when asked), and Compile → Price index… takes it under Replacements;
+  settings by aggregate take `replace=<method>`. Checked against the CPI Manual 2020: Tables 8.6-8.8 (pp. 187-188),
+  6.5A-6.5C (pp. 131-133), 6.6 and 6.6A (p. 135), 6.7 (p. 137), the option-cost examples of paragraphs 6.123 and 6.127
+  and the hedonic examples of Tables 6.8-6.10A and paragraph 6.149, to the decimals printed, except three printed rows
+  the fixtures explain (Table 8.6(a)'s April direct Carli, Table 8.8's chained Jevons from rounded geometric means and
+  its direct Carli by another base-price imputation); and a hedonic adjustment fitted on a small synthetic dataset
+  against numpy's least squares.
+- **pymetrix-official-stats: weights price-updated by prices dated as days are refused.** `WeightSet.price_updated`
+  read a DatetimeIndex of prices as periods of a second, so `to="2024-12"` was not found among them; it now refuses
+  dates with the same message as `price_index` (asking for periods).
+- **pymetrix-official-stats: settings by aggregate inherit the default's seasonal and regulated marks.** A line of
+  Settings by aggregate (`parse_aggregates`) without `seasonal` or `regulated` cleared them even when the default
+  aggregate had them, against its documented "what a line does not say is the default aggregate's"; they, and the
+  default's quality adjustment, are now inherited. The Price index dialog's default aggregate is never seasonal or
+  regulated, so its results are unchanged.
 - **pymetrix-official-stats in the app: the Compile menu and the Official statistics workspace.** Compile →
   Classification… and Compile → Weights… read a classification and a weight set from loaded tables (Weights…
   price-updates them for a Lowe index, by an earlier index or a dataset of prices); Compile → Price index… compiles the
@@ -213,6 +346,11 @@
   `plot_contributions()`; `Classification` and `WeightSet` gain provenance. The example's classification and weights
   are example datasets too (`cpi_classification_example`, `cpi_weights_example`). A price index made from quotes
   marked confidential is confidential itself.
+- **pymetrix-official-stats refuses periods given as dates.** A `period` column of dates (2025-03-01, as a CSV read
+  with `parse_dates` gives) was read as periods of a second: with `link_month=12` the price reference period fell
+  silently on the quotes' first period (2025-03-01) instead of 2025-12, `price_reference="2025-12"` was "not among the
+  periods", and the summary and views found no 12-month change. `price_index` now refuses dates, in the quotes or as
+  the elementary indices' index, and asks for periods (`.dt.to_period("M")`).
 - **pymetrix-official-stats, a new first-party plugin (0.1.0a1, not yet on PyPI): compiling a consumer price
   index.** Phase 1a of docs/design/official-statistics.md, as a Python API (dialogs, views and a release template come
   later). A `Classification` (a tree of codes with labels and levels, read from a table), a `WeightSet` (weights by
@@ -252,6 +390,19 @@
   such numbers. The Provenance tab says "rows counted, not named", and `pymetrix.disclosure` marks the object
   confidential and sends neither its rows nor the code of a step that used it, even in full context. In the extension:
   `is_confidential` and `withhold_row_labels`. Nothing changes for data not marked.
+- **Extension API 1.15 (additive): `open_archive` and the trading calendar.** A plugin opens a zip archive (a
+  project, say) as pymetrix opens its own, checked before anything in it is read: more than 20,000 files, a file over
+  2 GiB or more than 4 GiB in all unpacked, a file packed far more tightly than real data, a member named by a path
+  outside the archive (absolute, on a drive, or through `..`), or a file that is not a zip archive, is refused with a
+  `SpecificationError`. And it counts trading days as pymetrix does: `trading_calendar`, `on_trading_calendar`,
+  `next_trading_days`, `holiday_dates` and `weekdays_only`, pymetrix's own calendar functions. pymetrix-finance keeps
+  its copy of them for now, so it still works on pymetrix 0.1.0a25; a test checks that the two agree.
+- **pymetrix-labbook checks a project file before reading its lab book.** `verify`, `pymetrix-labbook show` and
+  `audit` opened the `.pymx` with `zipfile` directly, so a damaged or hostile file (a member claiming to unpack to
+  gigabytes, 20,001 members, a member packed far more tightly than real data, or a `../` path) was read as
+  it came. They now open it through `open_archive` where pymetrix has it, and with the same checks of the plugin's
+  own on pymetrix 0.1.0a25, and refuse such a file with a message (the command line prints it and exits with 1,
+  without a traceback).
 
 ### Speed
 
@@ -287,6 +438,11 @@
 
 ### App and dialogs
 
+- **Equation lag search takes a sample condition and weights.** `Equation.select_lags(..., where=, weights=)` could
+  search over part of the rows (two conditions combined, `boom == 0 & late == 1`) or weighted, but Estimate → Time
+  series → Equation lag search… had no field for either, so the search ran over every row, unweighted. The dialog now
+  has **Rows where** and **Weights** under Advanced (Sample), as Rolling regression does; its result equals
+  `select_lags(where=..., weights=...)` and its recorded script replays to it. Steps saved before open as they were.
 - **A large dataset's window opens in a moment.** Its Data view (and every table of a result window) was a table
   widget filled with one item a cell before the window showed: a 36,000 × 16 panel took 17.5-19.2 s to open, the
   app frozen meanwhile, and a 240,000 × 64 one had not opened after 180 s (at 8 GB of memory). The table is now a model
@@ -298,6 +454,9 @@
   own order; their texts are made when asked for, not with the window.
 - **A result window's graphs are drawn when their view is first picked**, not all of them before the window opens;
   a window that opens on its graph draws it at once.
+- **Copy selected cells names a sorted row by its own number.** In a table without row labels (numbered 1, 2, 3),
+  sorting the view kept each row's number on screen, but Copy selected cells named a row by its place: the first row
+  of `x` = 1, 3, 2 sorted largest first showed as row 2 and was copied as row 1. It is now copied as shown.
 
 ### Documentation
 
@@ -309,6 +468,23 @@
 
 ### Development
 
+- **Preparing the `pymetrix-macro` split** (docs/design/plugin-split.md, stages 0 and 1). What the core shares with
+  the macro-modelling stack is now the core's own: the MCMC diagnostics, the random-walk Metropolis-Hastings chain and
+  NUTS's starting metric in `pymetrix.mcmc`; scenario sets (`ScenarioSet`, `scenarios`, `compare_solutions`) in
+  `pymetrix.scenario_sets`; a model text check's `Diagnostic`, `Symbol`, `SourceCheck` and `line_and_column` in
+  `pymetrix.models.source_check`; the `Template` class in `pymetrix.models.template_base`. The old import paths still
+  work, and `codec.TYPE_ALIASES` maps the four classes' old type names. `tests/test_macro_fence.py` lists the core
+  modules allowed to import the stack and fails on a new one. No user-visible change.
+- **Preparing the `pymetrix-macro` split (stage 1, items 3 to 5 of docs/design/plugin-split.md).** The DSGE dialogs
+  (Calibrate, Import Dynare and IRIS, Rational expectations, Template, State-space form, Kalman filter, Estimate model,
+  Estimate DSGE-VAR, Metropolis-Hastings, Sequential Monte Carlo, Identification, Export model, Optimal control) moved
+  from `commands.builtin` and `commands.model_tools` to `commands.model_dsge`, with their migrations; the old import
+  paths still work. The engine's DSGE methods (`Model.steady_state`, `linearize`, `calibrate`, `estimate`, `dsge_var`,
+  `identification`, `in_logs`, linked entities) and the `regimes=` and posterior paths of stochastic simulation,
+  perfect foresight, plans and decompositions find the DSGE layer through a `model_layer` registry
+  (`pymetrix.models._layer`), which the core fills with its own modules; with it empty they raise `PluginUnavailable`.
+  The DSGE results' views are registered by `models._views.register_model_views()`, through `register_view`. No
+  user-visible change: command IDs, menus, dialogs, migrations, results, views and saved projects are as before.
 - The calendar rules (a period omitted from a dated index is the same gap as a blank one) are in one internal module,
   `pymetrix._calendar`: the full calendar of an index, data put on it, lags and HAC positions in calendar periods,
   missing periods, rolling windows' calendar bounds, and the trading-day calendar with holidays. The copies each

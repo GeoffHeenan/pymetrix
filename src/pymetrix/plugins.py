@@ -35,7 +35,7 @@ from typing import Any
 from .errors import NotFoundError, PluginUnavailable
 from ._version import __version__
 
-API = "1.14"  # 1.1 (additive): the app's workspaces, menus and panels; results' stage and next steps; 1.2: report templates, example datasets;
+API = "1.16"  # 1.1 (additive): the app's workspaces, menus and panels; results' stage and next steps; 1.2: report templates, example datasets;
 # 1.3: session observers (pymetrix.commands.events) and project attachments; 1.4: migration, call_migration and
 # renamed_arguments, for renaming a call's arguments or a dialog's fields; 1.5: who acted (SessionEvent.actor, Actor); 1.6: report notes
 # (ReportNote: a line per reported result, under the plugin's heading); 1.7 (additive): AppInterface.open_demo(name), a panel
@@ -56,11 +56,20 @@ API = "1.14"  # 1.1 (additive): the app's workspaces, menus and panels; results'
 # (balancing to row, column and linear totals); seasonally_adjust, seasonal_method(s), seasonal_components and
 # seasonal_apply (seasonal adjustment as a call); is_confidential and withhold_row_labels, with
 # Dataset.mark_confidential and Provenance.confidential (confidential data counted, not named, in provenance).
+# 1.15 (additive): open_archive, a zip archive opened with pymetrix's own checks (sizes, number of files, paths);
+# the trading calendar: trading_calendar, on_trading_calendar, next_trading_days, holiday_dates, weekdays_only.
+# 1.16 (additive): what pymetrix-macro (the DSGE layer, moved out of the core) needs: pymetrix.expr, pymetrix.mcmc and
+# pymetrix.nuts stable; the engine's parts, recording and provenance helpers, the dialogs' text helpers, register_real_time
+# and RealTimeRun, check_eviews, and the views, figures and samplers' parts it shares (extension._PUBLIC lists them).
 # A plugin that needs a newer minor version than this pymetrix's says so in PluginInfo.api, and is
 # shown as unavailable (with the upgrade to make) and not loaded, when its module imports
 SUPPORTED_APIS = ("1",)  # the current major version and, once there is one, the previous
 GROUPS = ("methods", "systems", "models", "variances", "tests", "filters", "seasonal", "solvers", "io", "views", "commands", "courses",
-          "workspaces", "menus", "panels", "report_templates", "datasets", "observers", "report_notes")
+          "workspaces", "menus", "panels", "report_templates", "datasets", "observers", "report_notes", "model_layer",
+          "real_time")
+# model_layer: where the engine finds the DSGE layer (pymetrix.models._layer), which the pymetrix-macro plugin fills
+# real_time: how real_time (pymetrix.real_time_study) runs each kind of trend-cycle method on other data; the core
+# registers its filters and unobserved-components models, pymetrix-macro its templates, fitted models and systems
 
 __all__ = ["API", "GROUPS", "CORE", "Entry", "PluginInfo", "Registry", "disable", "enable", "is_disabled", "load", "pending",
            "load_problems", "plugin_of_command", "plugin_table", "plugins", "register", "registry", "set_mode",
@@ -422,7 +431,7 @@ _STRICT: dict[str, bool | None] = {"on": None}  # None: as PYMETRIX_PLUGINS says
 FIRST_PARTY = ("pymetrix", "pymetrix-arch", "pymetrix-linearmodels", "pymetrix-sklearn", "pymetrix-connectors", "pymetrix-finance",
                "pymetrix-labbook", "pymetrix-psets", "pymetrix-guide",
                "pymetrix-assistant", "pymetrix-seasonal", "pymetrix-eviews", "pymetrix-ha", "pymetrix-r",
-               "pymetrix-fiscal", "pymetrix-official-stats")
+               "pymetrix-fiscal", "pymetrix-official-stats", "pymetrix-macro")
 
 
 def _state_path() -> str:
@@ -832,13 +841,21 @@ def plugins() -> list[PluginInfo]:
     return list(_PLUGINS.values())
 
 
+def _extensions_of(name: str) -> Iterator[tuple[str, Entry]]:
+    """The extensions plugin ``name`` registered, with their groups."""
+    for group, reg in _REGISTRIES.items():
+        for entry in reg._entries.values():
+            if entry.plugin.name == name:
+                yield group, entry
+
+
 def plugin_table() -> Any:
     """Installed plugins, their status and what they provide, as a ``Table``."""
     from .output import Table
 
     rows = []
     for info in plugins():
-        provided = sum(e.plugin.name == info.name for reg in _REGISTRIES.values() for e in reg._entries.values())
+        provided = sum(1 for _ in _extensions_of(info.name))
         if is_disabled(info.name):
             status = "disabled"
         elif _PROBLEMS.get(info.name):

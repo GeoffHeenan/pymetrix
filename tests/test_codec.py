@@ -198,9 +198,13 @@ def test_command_json_from_an_older_schema_is_migrated():
 
 
 def test_the_catalogue_lists_every_command_with_its_frozen_id_and_version():
+    from pymetrix import _macro
+
     frozen = {k: v for k, v in json.loads((FIXTURES / "command_ids.json").read_text()).items() if not k.startswith("_")}
+    if not _macro.installed():  # the DSGE dialogs are pymetrix-macro's, under the IDs they had in the core
+        frozen = {k: v for k, v in frozen.items() if k not in _macro.DIALOGS}
     cat = json.loads(json.dumps(catalogue()))
-    commands = {e["id"]: e["version"] for e in cat["entries"] if e["kind"] == "command" and e["plugin"] == "pymetrix"}
+    commands = {e["id"]: e["version"] for e in cat["entries"] if e["kind"] == "command" and e["plugin"] in ("pymetrix", "pymetrix-macro")}
     assert commands == frozen
     entry = next(e for e in cat["entries"] if e["id"] == "pymetrix:fit_equation")
     assert entry["schema"]["properties"]["cov"]["enum"] == ["classic", "white", "hc0", "hc2", "hc3", "hc4", "hc5", "hac", "cluster"]

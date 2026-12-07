@@ -5,7 +5,7 @@
 
 Design note, 6 December 2026 · follows [known gaps](../known-gaps.md) ("A one-step installer for locked-down Windows
 machines is not started") · builds on the `release` workflow (`.github/workflows/release.yml`) and its `github-release` job, which
-attaches each release's files to its GitHub release (proposed in GeoffHeenan/pymetrix#5)
+attaches each release's files to its GitHub release (added in GeoffHeenan/pymetrix#5)
 
 ## Why
 
@@ -140,8 +140,8 @@ A new job in the `release` workflow, for the package `pymetrix` only, after the 
 3. **Make the installer** (MSI, and the per-user `.exe` if D1 wants both), and **sign** it and the Python executables
    (D2).
 4. **Install it on a clean runner,** run step 2 again from the installed copy, and uninstall it.
-5. **Attach** the installer, its SHA-256 and the lock file to the GitHub release, as the `github-release` job (pull
-   request #5) does for the wheel.
+5. **Attach** the installer, its SHA-256 and the lock file to the GitHub release, as the `github-release` job does for
+   the wheel.
 
 The same lock and wheel folder also give a **wheelhouse**: a zip of every wheel, which installs on an offline machine
 that has Python (`pip install --no-index --find-links`). It costs little to attach as well.

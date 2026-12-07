@@ -1,5 +1,13 @@
 # Potential output with a multivariate filter
 
+> **Status (6 December 2026, later).** The generic part of phase 3 is built in core: `real_time` and
+> `RealTimeEstimates` (`pymetrix.real_time_study`), the `real_time` registry with the core's filters and
+> unobserved-components models and the model layer's templates, fitted models and state-space systems
+> (`pymetrix.models._real_time`), the dialog **Data → Statistics → Real-time output gaps…**, the help topic
+> *Real-time output gaps and their revisions* and `tests/test_real_time_study.py`. What it decided is in section 14.
+> Still to come in phase 3: check 5 on ALFRED and a second country's vintages, the QPM forecast-round how-to and the
+> lab.
+>
 > **Status (6 December 2026).** Phase 1 is built: `templates.mvf(variant="annual")` (Blagrave et al. 2015), its model
 > file in IRIS's syntax (`src/pymetrix/models/data/mvf_annual.model`, `templates.model_file("mvf_annual")`), the
 > priors, the Template model dialog's option, `StateSpaceSystem.filter(..., se=True)`, validation checks 1 and 2
@@ -115,7 +123,7 @@ rather than assume the MVF does better.
 | Vintages: ALFRED, SDMX and World Bank vintages; `VintageTable.as_of`, `first_release`, `triangle`; `revision_analysis`; `backtest(vintages=)` | `pymetrix.vintages`, `pymetrix.forecasting` | exists |
 | Standard errors of a linearised model's smoothed variables | `StateSpaceSystem.filter(..., se=True)` adds `<variable>_se` | exists (phase 1, December 2026) |
 | Bands on smoothed states from posterior draws (parameter uncertainty) | not found in `models/bayes.py` | **gap** |
-| End-point estimates over successive sample ends (real-time or quasi-real-time), with revision statistics, for any trend method | the pieces exist (`as_of`, one-sided HP, `filtered`), no verb ties them together | **gap** |
+| End-point estimates over successive sample ends (real-time or quasi-real-time), with revision statistics, for any trend method | `real_time`, `RealTimeEstimates` (`pymetrix.real_time_study`) | exists (phase 3, December 2026) |
 
 ## 3. Template or dedicated estimator
 
@@ -385,6 +393,52 @@ filter only, and the priors' dispersions and the Phillips curve's shock size bel
    93-100% (the priors are centred at the truth, so above nominal), the gap's band at the estimates 89%.
 8. **Not in phase 1:** the consensus equations 10-11 (phase 2, with user-supplied series), `Posterior.smoothed`
    bands from parameter draws (phase 2), the quarterly variant (phase 2).
+
+## 14. Phase 3's real-time study as built (6 December 2026)
+
+What the generic part of phase 3 decided that sections 6 and 8 left open, or did differently.
+
+1. **Where:** `pymetrix.real_time_study` (`real_time`, `RealTimeEstimates`, exported from `pymetrix`); the module is
+   not named `real_time`, so that the function and the module do not share a name. The signature is section 6's plus
+   `variable=` (the series a filter decomposes), `gap=` (the model variable or state that is the gap; `y_gap` and
+   `cycle` by default) and `label=`.
+2. **The registry** is a new group, `real_time`, in `plugins.GROUPS`. `plugins.register` takes one object per entry,
+   so a registration is a `RealTimeMethod(cls, refilter, hold=None, describe=None, held=..., reestimates=True)`,
+   made by `register_real_time(cls, refilter, hold=None, ...)`; section 8's `register("real_time", FittedModel,
+   refilter)` reads `register_real_time(FittedModel, refilter)`. `refilter(method, data, run)` returns the gap by
+   period (`run` a `RealTimeRun`: variable, gap, reestimate); `hold(method, data, run)`, when given, fixes the
+   parameters on the full latest data first. The most specific class registered wins, and among registrations of one
+   class the latest (a plugin's over the core's). These names are not yet in `pymetrix.extension`: exposing them,
+   with the minor version that goes with it, belongs to the `pymetrix-macro` split, when a plugin first needs them.
+3. **The model layer registers from its own module,** `pymetrix/models/_real_time.py`, imported by
+   `pymetrix/models/__init__.py`, so the split moves it with the layer: a `Template` runs at its own values or is
+   estimated again at each end (`reestimate=True`); a `FittedModel` runs its state-space form at its estimates from
+   the first period it was estimated on; a `StateSpaceSystem` runs as it is. **TODO (split):** re-estimating a
+   `FittedModel` is refused (`NotSupportedError`, pointing to its template): a fit does not keep every option it was
+   estimated with (growth trends, regimes, the filter's start, priors' bounds), so there is no clean `refit(data)`
+   yet; a `FittedModel.refit(data)` that does would register as `reestimates=True`.
+4. **"Held" parameters:** an `UnobservedComponents` specification is estimated once, on the full latest data, and
+   held; a fitted state-space model or model keeps its estimates; a template its own values. The filters have none to
+   hold and run in full at each end, Hamilton's regression included (holding its coefficients at the full-sample
+   values would make its quasi-real-time revisions zero by construction). Each result's provenance says which.
+5. **The day of each real-time estimate:** the day the end period's figures first came out (the latest first-release
+   date of that period across the vintaged series), each vintaged series as it stood that day, then cut at the end
+   period; series derived from them are recomputed from the vintage, and every derived series from the cut data. An
+   end not yet published in the vintages has no real-time estimate and is left out of the statistics.
+6. **The statistics,** from Orphanides and van Norden (2002) as section 1 summarises them, not checked against the
+   paper's tables: the mean, standard deviation (n - 1), root mean square, smallest and largest revision; the
+   correlation of the real-time and final estimates; the noise-to-signal ratio in two forms, the standard deviation
+   of the revisions and their root mean square, each over the standard deviation of the final estimates (which of the
+   two the paper tabulates is to be confirmed); the share of ends with opposite signs (a zero is not opposite).
+7. **Band-pass:** Christiano-Fitzgerald works at the end of the sample; Baxter-King and a centred moving average lose
+   their last periods, so they give no real-time estimate and are refused with that reason.
+8. **Validation as run** (`tests/test_real_time_study.py`): quasi-real-time HP on `sample_macro` equals HP on the data
+   cut at 2015Q1 and 2020Q2 (1e-10); the statistics by hand on four pairs; with four synthetic vintages of GDP, each
+   end sees only the vintage published on its first-release day and no later period, and HP on it by hand; check 1
+   in real time (the MVF reduced to HP gives HP's real-time and final gaps, 1e-8); held and re-estimated parameters
+   for the MVF and UC; `workers=2` the same estimates; the dialog's call and a recorded script replayed. Check 5 (US
+   vintages from ALFRED and a second country's) is not run: it needs a FRED key and the network, and is a documented
+   example rather than a test.
 
 ## References
 

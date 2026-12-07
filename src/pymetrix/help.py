@@ -1273,6 +1273,17 @@ add_topic("temporal-disaggregation", "Temporal disaggregation", """
     what seasonal differences leave free. Where the indicators continue past the last year,
     the regression methods extrapolate, giving early estimates for the current year.
 
+    Cholette-Dagum benchmarking (the IMF Quarterly National Accounts Manual's
+    recommendation for extrapolation) first corrects the indicator's bias, by default
+    multiplying it by the historical benchmark-to-indicator ratio (the sum of the annual
+    data over the indicator's), then treats the difference from the target as an AR(1)
+    error with rho, proportional to the indicator (lambda 1) or additive (lambda 0). The
+    benchmarked series is the generalised least squares one; past the last year the
+    error dies away at the rate rho, so the extrapolation drifts back towards the
+    bias-corrected indicator rather than carrying the last ratio forever, as Denton does.
+    Rho 0.84 (the default for quarterly data) leaves half of the last quarter's error
+    after a year; the Manual suggests 0.71 to 0.93. Near 1 the result approaches Denton's.
+
     An aggregation matrix replaces the conversion when the totals are not all of one kind:
     calendar-year and fiscal-year totals together, overlapping or not, or quarters for the
     latest year. Each row says which high-frequency periods a low-frequency value adds up
@@ -1294,6 +1305,8 @@ add_topic("temporal-disaggregation", "Temporal disaggregation", """
           "Fernández, R. B. (1981). A methodological note on the estimation of time series. Review of Economics and Statistics 63(3), 471-476. doi:10.2307/1924371",
           "Denton, F. T. (1971). Adjustment of monthly or quarterly series to annual totals: an approach based on quadratic minimization. Journal of the American Statistical Association 66(333), 99-102. doi:10.1080/01621459.1971.10482227",
           "Dagum, E. B. and Cholette, P. A. (2006). Benchmarking, Temporal Distribution, and Reconciliation Methods for Time Series. Springer. doi:10.1007/0-387-35439-5",
+          "Cholette, P. A. and Dagum, E. B. (1994). Benchmarking time series with autocorrelated survey errors. International Statistical Review 62(3), 365-377.",
+          "International Monetary Fund (2018). Quarterly National Accounts Manual, 2017 edition, chapter 6 (Benchmarking and Reconciliation) and Annex 6.1. Washington DC: IMF.",
           "Litterman, R. B. (1983). A random walk, Markov model for the distribution of time series. Journal of Business & Economic Statistics 1(2), 169-173. doi:10.1080/07350015.1983.10509336",
           "Di Fonzo, T. and Marini, M. (2011). Simultaneous and two-step reconciliation of systems of time series: methodological and practical issues. Journal of the Royal Statistical Society, Series C (Applied Statistics) 60(2), 143-164. doi:10.1111/j.1467-9876.2010.00733.x",
           "Stone, R., Champernowne, D. G. and Meade, J. E. (1942). The precision of national income estimates. Review of Economic Studies 9(2), 111-125. doi:10.2307/2967664",
@@ -3448,6 +3461,62 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
           "Benes, J., Clinton, K., Garcia-Saltos, R., Johnson, M., Laxton, D., Manchev, P. and Matheson, T. (2010). Estimating potential output with a multivariate filter. IMF Working Paper 10/285. International Monetary Fund.",
           "Hodrick, R. J. and Prescott, E. C. (1997). Postwar U.S. business cycles: an empirical investigation. Journal of Money, Credit and Banking 29(1), 1-16."),
           ("qpm", "state-space", "trend-cycle-filters"))
+add_topic("real-time-gaps", "Real-time output gaps and their revisions", """
+    The output gap policy uses is the one at the end of the sample, and that is where
+    two-sided filters are least reliable: as data arrive the estimate is revised.
+    real_time(method, data, ends) measures how much, for any trend-cycle method
+    (Data → Statistics → Real-time output gaps… in the app). For each end period the
+    method is run on the data as they were then, and its gap at that period is kept:
+    the real-time estimate. The final estimate is the method on the full latest data;
+    the revision is final less real time.
+
+    Real time and quasi-real time. Without vintages, the latest data are cut at each
+    end period (quasi-real time): only the method's own end-point problem shows. With
+    vintages=, VintageTables from read_vintages or an imported archive, each vintaged
+    series is as it was published on the day that end period's figures first came out
+    (VintageTable.as_of), then cut at the end: real time, which adds the revisions of
+    the data themselves. Series derived from the vintaged ones are recomputed from each
+    vintage, and every derived series is recomputed from the cut data, so nothing
+    published later, and no later period, enters a real-time estimate.
+
+        from pymetrix import HP, Dataset, Hamilton, real_time
+
+        data = Dataset.example("sample_macro").derive(ly="100*log(y)")
+        hp = real_time(HP(), data, ("2010Q1", "2024Q4"), variable="ly")
+        hp.statistics()          # the revision statistics
+        hp.plot()                # real-time against final estimates
+        hp.compare(real_time(Hamilton(), data, ("2010Q1", "2024Q4"), variable="ly"))
+
+    The methods. The filters (HP, Hamilton, Christiano-Fitzgerald, a trailing moving
+    average) are run in full on each end's data; a two-sided Baxter-King filter or a
+    centred average loses its last periods and so gives no real-time estimate. An
+    UnobservedComponents specification is estimated once, on the full latest data, and
+    its parameters held while the Kalman smoother runs at each end; a fitted state-space
+    model keeps its own values. A model template, the multivariate filter
+    (templates.mvf()) among them, runs at its own values; a model estimated from it
+    keeps its estimates, and the gap is its y_gap (gap= names another). reestimate=True
+    estimates the parameters again at each end instead (a template, or an unobserved-
+    components specification). workers= runs the end periods in that many processes.
+
+    The statistics are those Orphanides and van Norden (2002) report for each method,
+    over the end periods with both estimates: the mean, standard deviation, root mean
+    square, smallest and largest revision; the correlation of the real-time and final
+    estimates; the noise-to-signal ratio, the standard deviation of the revisions over
+    that of the final estimates (and, as a second form, their root mean square over
+    it); and the share of periods in which the two have opposite signs. Standard
+    deviations divide by n - 1. They found the end-of-sample problem, more than data
+    revisions, to be the main source of unreliability, and multivariate methods using
+    inflation no more reliable in their data; which method does better is an empirical
+    question for each country and period.
+
+    Other methods. A plugin's method joins the study through the real_time registry:
+    register_real_time(cls, refilter, hold=None) from pymetrix.real_time_study, where
+    refilter(method, data, run) gives the gap by period on other data and hold(method,
+    data, run), if given, fixes the parameters on the full latest data first.
+    """, ("Orphanides, A. and van Norden, S. (2002). The unreliability of output-gap estimates in real time. Review of Economics and Statistics 84(4), 569-583.",
+          "Hamilton, J. D. (2018). Why you should never use the Hodrick-Prescott filter. Review of Economics and Statistics 100(5), 831-843. doi:10.1162/rest_a_00706",
+          "Benes, J., Clinton, K., Garcia-Saltos, R., Johnson, M., Laxton, D., Manchev, P. and Matheson, T. (2010). Estimating potential output with a multivariate filter. IMF Working Paper 10/285. International Monetary Fund."),
+          ("trend-cycle-filters", "multivariate-filter", "state-space"))
 add_topic("dynare-files", "Dynare files: measurement errors, generalised priors and macros", """
     A Dynare file read with read_mod (Model > Import > Dynare file...) keeps Dynare's
     meaning in three places that are easy to miss.

@@ -347,6 +347,10 @@ def command_class(name: str) -> type:
         from pymetrix_eviews.app import TranslateEViewsProgram
 
         return TranslateEViewsProgram
+    from .._macro import DIALOG_NAMES, INSTALL
+
+    if name in DIALOG_NAMES:  # Import IRIS file…, Model editor…: the DSGE dialogs, where the plugin is not installed
+        raise StepError(f"no dialog {name!r}: it is in the pymetrix-macro plugin ({INSTALL})")
     raise StepError(f"no dialog {name!r}")
 
 

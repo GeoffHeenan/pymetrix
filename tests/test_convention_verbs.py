@@ -18,6 +18,7 @@ def _build(name):
         return _gallery.build(name)
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 @pytest.mark.parametrize("name", ["IRF", "FEVD", "SteadyState", "ParameterSet", "ModelCheck", "MeasurementMap"])
 def test_summary_is_the_default_table(name):
     obj = _build(name)

@@ -15,7 +15,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from pymetrix import Dataset, Equation, OLS, exercises as ex, plugins, templates
+from pymetrix import Dataset, Equation, OLS, exercises as ex, plugins
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix import templates
+except (ImportError, LookupError):  # the plugin is not installed
+    templates = missing("templates")
 from pymetrix.commands import Session
 from pymetrix.errors import NotFoundError, PyMetrixError, SpecificationError
 from pymetrix.exercises.cli import main, new_pack, run_exercise
@@ -566,6 +571,7 @@ def test_a_bad_models_table_is_a_problem(copy, tables, expected):
     assert any(expected in p for p in _problems(copy)), _problems(copy)
 
 
+@pytest.mark.macro  # the example pack's model exercise imports a Dynare file
 def test_a_solution_runs_in_the_pack_folder_with_pack_dir(copy, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     (copy / "exercises" / "02-unit-root-nile" / "solution.py").write_text(

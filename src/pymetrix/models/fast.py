@@ -22,10 +22,16 @@ from ..expr.diff import diff
 
 ENABLED = True  # False: every solver uses the tree interpreter (the reference)
 
+
+def enabled() -> bool:
+    """Whether the compiled functions are on (``ENABLED``, read each time, so a test or user can switch it)."""
+    return ENABLED
+
 _ZERO_TEXT = "0"
 
 
 def _static(expr: Any) -> Any:
+    """An expression with every lag and lead set to the current period: its steady-state form."""
     return expr.map(lambda n: Name(n.id, 0) if isinstance(n, Name) and n.lag else None)
 
 
@@ -120,5 +126,6 @@ def functions(model: Any, equations: Any = None) -> ModelFunctions | None:
 
 
 def parameter_values(model: Any, fns: ModelFunctions) -> np.ndarray:
+    """The model's parameter values, in the order its compiled functions take them."""
     values = model._system.parameters.values()
     return np.array([float(values[c]) for c in fns.coefs])

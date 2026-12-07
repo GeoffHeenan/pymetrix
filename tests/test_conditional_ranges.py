@@ -15,7 +15,12 @@ import pandas as pd
 import pytest
 from scipy import stats
 
-from pymetrix import VAR, Bayes, Bounds, Dataset, ForecastRound, ForecastStore, Minnesota, Scenario, templates
+from pymetrix import VAR, Bayes, Bounds, Dataset, ForecastRound, ForecastStore, Minnesota, Scenario
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix import templates
+except (ImportError, LookupError):  # the plugin is not installed
+    templates = missing("templates")
 from pymetrix import var_conditions as vc
 from pymetrix.errors import SpecificationError
 from pymetrix.models import ModelError

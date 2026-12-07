@@ -559,6 +559,8 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     "VintageArchive": _vintage_archive,
     "NowcastRefresh": _refresh,
     "RevisionAnalysis": lambda: __import__("pymetrix").revision_analysis(_vintages(), releases=3),
+    "RealTimeEstimates": lambda: __import__("pymetrix").real_time(__import__("pymetrix").HP(), _macro().derive(ly="100*log(y)"),
+                                                                   ("2020Q1", "2024Q4"), variable="ly"),
     "NowcastDensity": lambda: (lambda mq: __import__("pymetrix").Bridge("gy ~ gr + pmi").fit(mq[1], mq[0]).nowcast_density(
         mq[1].select(span=("2010Q1", "2018Q4")), mq[0].select(span=("2010-01", "2019-01"))))(_monthly_quarterly()),
     "NowcastBacktest": lambda: (lambda mq: __import__("pymetrix").nowcast_backtest(
@@ -736,6 +738,16 @@ if __import__("importlib.util").util.find_spec("pymetrix_finance") is None:
         BUILDERS.pop(_name, None)
 
 
+# the results built with the DSGE layer (the pymetrix-macro plugin; the engine's ModelSystem, ModelCheck,
+# ParameterSet and StateSpaceSystem are built here from its templates too), only where the plugin is installed
+MACRO = ("LinearSolution", "FittedDSGEVAR", "SteadyState", "Moments", "ParameterSet", "ModelSystem", "ModelCheck",
+         "MeasurementMap", "StateSpaceSystem", "Calibration", "DynareModel", "ThirdOrderSolution", "StabilityMapping",
+         "OccBinFilter", "ParticleFilter", "Translation", "OptimalControl")
+if __import__("importlib.util").util.find_spec("pymetrix_macro") is None:
+    for _name in MACRO:
+        BUILDERS.pop(_name, None)
+
+
 # the heterogeneous-agent plugin's results, where it and sequence-jacobian (with numba) are installed: Krusell-Smith on
 # a small grid, so the steady state takes a second
 _HA_READY = all(__import__("importlib.util").util.find_spec(m) is not None for m in ("pymetrix_ha", "sequence_jacobian", "numba"))
@@ -796,11 +808,39 @@ def _example_cpi() -> Any:
                        example_weights(), name="example")
 
 
+@functools.cache
+def _example_qna() -> Any:
+    """The official-statistics plugin's example QNA round compiled on its example data."""
+    from pymetrix import Dataset
+    from pymetrix_official_stats import compile_qna
+    from pymetrix_official_stats.datasets import example_qna_round
+
+    return compile_qna(example_qna_round(), Dataset.example("qna_annual_example"), Dataset.example("qna_quarterly_example"),
+                       release="2026-02-15", name="example")
+
+
+def _example_qna_revisions() -> Any:
+    """The example round against a flash estimate made before 2025Q4's construction output was in."""
+    from pymetrix import Dataset
+    from pymetrix_official_stats import compile_qna, qna_revisions
+    from pymetrix_official_stats.datasets import example_qna_round
+
+    early = Dataset.example("qna_quarterly_example").frame.copy()
+    early.loc[early.index[-1], "construction"] = float("nan")
+    flash = compile_qna(example_qna_round(), Dataset.example("qna_annual_example"), early, release="2026-01-30", flash=True)
+    return qna_revisions([flash, _example_qna()], series="GDP")
+
+
 if __import__("importlib.util").util.find_spec("pymetrix_official_stats") is not None:
     BUILDERS.update({
+        "QNARound": lambda: __import__("pymetrix_official_stats.datasets").datasets.example_qna_round(),
+        "QNAResult": _example_qna,
+        "QNARevisions": _example_qna_revisions,
         "PriceIndex": _example_cpi,
         "Classification": lambda: _example_cpi().classification,
         "WeightSet": lambda: _example_cpi().weights,
+        "QualityAdjustment": lambda: __import__("pymetrix_official_stats").QualityAdjustment(
+            "hedonic", equation={"const": 4.776, "capacity": 0.174}),
     })
 
 

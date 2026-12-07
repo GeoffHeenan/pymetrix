@@ -90,7 +90,7 @@ def test_mcmc_over_the_hyperparameters_matches_their_posterior_on_a_grid():
     m_lam = integrate.trapezoid(integrate.trapezoid(w, psi, axis=1) * lam, lam) / z
     m_psi = integrate.trapezoid(integrate.trapezoid(w * psi[None], psi, axis=1), lam) / z
     d = fit.hyperparameter_draws
-    from pymetrix.models.bayes import ess
+    from pymetrix.mcmc import ess
 
     for col, exact in (("tightness", m_lam), ("psi a", m_psi)):
         x = d[col].to_numpy()

@@ -53,10 +53,11 @@ jobs:
             pyproject.toml
             docs/requirements.txt
       # pymetrix for its help topics and API pages; the app (qt) and the EViews plugin for the pictures of the app;
+      # pymetrix-macro for the Model menu's DSGE dialogs and its help topic (the DSGE layer is that plugin's);
       # docs/requirements.txt: MkDocs, and mkdocstrings with griffe for the API pages (the plugins' pages are read from
       # packages/*/src, so the other plugins need not be installed)
       - name: Install pymetrix with the app, MkDocs and pytest
-        run: python -m pip install -e ".[qt]" -e packages/pymetrix-eviews -r docs/requirements.txt pytest
+        run: python -m pip install -e ".[qt]" -e packages/pymetrix-eviews -e packages/pymetrix-macro -r docs/requirements.txt pytest
       - name: Render the images
         run: |
           python scripts/make_docs_images.py

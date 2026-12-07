@@ -30,6 +30,7 @@ from .nodes import (
 
 
 def depends(node: Expr, wrt: Name | Coef) -> bool:
+    """Whether an expression contains a variable at a lag (or a coefficient), and so depends on it."""
     return any(n == wrt for n in node.walk())
 
 

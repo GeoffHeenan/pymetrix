@@ -56,7 +56,7 @@ Steps that write files outside the project (Export report, Save figure, Save rou
 to another; the desktop asks where to write for a project you did not save.
 
 Every archive is checked before anything in it is read: limits on its number of files and on their unpacked
-sizes (``pymetrix._archive``).
+sizes, and no file named by a path outside it (``pymetrix._archive``).
 
 Steps typed in the Code or Immediate windows are Python, so they run on opening
 only when the project is trusted (see ``pymetrix.trust``): projects you saved
@@ -1000,13 +1000,16 @@ def _plugins_used(records: list[CommandRecord]) -> dict[str, str]:
 def _missing_step(entry: dict[str, Any], manifest: dict[str, Any]) -> Any:
     """A placeholder for a saved step this installation cannot run (its plugin is not installed, or is disabled),
     or None when it can."""
+    from .. import _macro
     from ..calls import API_CALLS
     from ..plugins import PluginInfo, is_disabled
     from .missing import MissingStep
 
     saved = manifest.get("plugins", {})
 
-    def owner(prefix: str) -> tuple[str, str]:
+    def owner(prefix: str, identifier: str = "") -> tuple[str, str]:
+        if _macro.owns(identifier):  # pymetrix's own until 0.1.0a25, now pymetrix-macro's: saved under pymetrix: IDs
+            return _macro.PLUGIN, saved.get(_macro.PLUGIN, "")
         for n, v in saved.items():
             if PluginInfo(n, v).prefix.replace("-", "_") == prefix.replace("-", "_"):
                 return n, v
@@ -1017,13 +1020,13 @@ def _missing_step(entry: dict[str, Any], manifest: dict[str, Any]) -> Any:
         if cid == "pymetrix:call":  # a recorded API call: its function must be installed
             function = (entry.get("fields") or {}).get("function", "")
             if function and function not in API_CALLS:
-                name, version = owner(function.partition(":")[0])
+                name, version = owner(function.partition(":")[0], function)
                 why = "disabled" if is_disabled(name) else "not installed"
                 return MissingStep(entry, name, version, f"{function} comes from {name}, which is {why}{_hint(name, why)}")
             return None
         if cid in COMMAND_IDS:
             return None
-        name, version = owner(cid.partition(":")[0])
+        name, version = owner(cid.partition(":")[0], cid)
     else:
         if _LEGACY_COMMANDS.get(entry["command"], entry["command"]) in COMMANDS:
             return None

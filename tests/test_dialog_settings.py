@@ -7,15 +7,27 @@ import pytest
 from pymetrix import Dataset
 from pymetrix.commands import Session
 from pymetrix.commands.arima import FitSARIMA
-from pymetrix.commands.builtin import (CheckIdentification, DefineEquation, EstimateModel, FitCointegratingRegression, FitEquation,
-                                       FitTVPVAR, Forecast, IdentifyStructuralVAR, ImpulseResponse, LoadTemplate, ProxySVARCommand,
-                                       RunMCMC, VarianceDecomposition)
-from pymetrix.commands.contributions import DataContributions
+from pymetrix.commands.builtin import DefineEquation, FitCointegratingRegression, FitEquation, FitTVPVAR, Forecast, IdentifyStructuralVAR, ImpulseResponse, ProxySVARCommand, VarianceDecomposition
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands.builtin import CheckIdentification, EstimateModel, LoadTemplate, RunMCMC
+except (ImportError, LookupError):  # the plugin is not installed
+    CheckIdentification = missing("CheckIdentification")
+    EstimateModel = missing("EstimateModel")
+    LoadTemplate = missing("LoadTemplate")
+    RunMCMC = missing("RunMCMC")
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands.contributions import DataContributions
+except (ImportError, LookupError):  # the plugin is not installed
+    DataContributions = missing("DataContributions")
 from pymetrix.commands.disaggregation import Disaggregate
 from pymetrix.commands.figures import FigureOptions
 from pymetrix.commands.forecasting import CompareManyForecasts
 from pymetrix.commands.nonparametric import FitKernelDensity
-from pymetrix.commands.occbin import OccasionallyBinding
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands.occbin import OccasionallyBinding
+except (ImportError, LookupError):  # the plugin is not installed
+    OccasionallyBinding = missing("OccasionallyBinding")
 from pymetrix.commands.panel import PanelStatistics
 from pymetrix.commands.projections import FitGrowthAtRisk, FitLocalProjection
 from pymetrix.commands.report import ExportReport
@@ -37,7 +49,7 @@ def _session(**objects):
     (FitTVPVAR("a, b", kq=0.02, thin=5), "kq=0.02, thin=5"),
     (ProxySVARCommand("v", "z", block=4, coverage=0.9, seed=3), "block=4, coverage=0.9, seed=3"),
     (FitKernelDensity("y", points=512, cut=1.0), "points=512, cut=1.0"),
-    (OccasionallyBinding("m", "e[1]=1", horizon=200, max_iter=50), "horizon=200, max_iter=50"),
+    *([(OccasionallyBinding("m", "e[1]=1", horizon=200, max_iter=50), "horizon=200, max_iter=50")] if OccasionallyBinding else []),
     (FitGrowthAtRisk("g", "x", quantiles="0.1, 0.5, 0.9"), "quantiles=[0.1, 0.5, 0.9]"),
     (CheckData(strict=True, outlier=4.0), "strict=True, outlier=4.0"),
     (FitEventStudy("y", "d", reference=-2), "reference=-2"),
@@ -49,7 +61,7 @@ def _session(**objects):
     (FitLocalProjection("y", "s", coverage=0.68), "coverage=0.68"),
     (FitLocalProjection("y", "s", smooth=True, penalty=10.0, order=1, folds=4), "penalty=10.0, order=1, folds=4"),
     (IdentifyStructuralVAR(A="1 0; * 1", starts=3, seed=9), "starts=3, seed=9"),
-    (LoadTemplate(shock_sd="ey=0.5"), "shock_sd={'ey': 0.5}"),
+    *([(LoadTemplate(shock_sd="ey=0.5"), "shock_sd={'ey': 0.5}")] if LoadTemplate else []),
     (NewSample(windows="DEU=1991Q1:; *=:2019Q4"), "windows={'DEU': ('1991Q1', None), '*': (None, '2019Q4')}"),
     (DefineEquation("x ~ rho*x[-1]", params="rho", label="AR", starts="rho=0.5", bounds="rho=(0, 1)"),
      "params=[Param(name='rho', bounds=[0.0, 1.0], start=0.5)], name='AR'"),

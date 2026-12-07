@@ -15,14 +15,29 @@ from pymetrix.codec import Ref
 from pymetrix.commands import FitEquation, FitVAR, GenerateSeries, LoadExample, RunCode, Session, load_project, save_project
 from pymetrix.commands.registry import from_json, to_json
 from pymetrix.commands.ardl import FitARDL
-from pymetrix.commands.builtin import (CheckModel, Correlogram, SelectOrder, SolveModel, StateSpaceForm, DefineEquation, DeriveSeries, Filter, FitRolling, FitVECM, Forecast, Hausman,
-                                       ImpulseResponse, Johansen, RunTest, VarianceDecomposition, VARLagOrder, VECMLagOrder)
+from pymetrix.commands.builtin import CheckModel, Correlogram, SelectOrder, SolveModel, DefineEquation, DeriveSeries, Filter, FitRolling, FitVECM, Forecast, Hausman, ImpulseResponse, Johansen, RunTest, VarianceDecomposition, VARLagOrder, VECMLagOrder
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands.builtin import StateSpaceForm
+except (ImportError, LookupError):  # the plugin is not installed
+    StateSpaceForm = missing("StateSpaceForm")
 from pymetrix.commands.data_edit import DropSeries, FreezeSeries, RenameSeries, SeriesInfo
-from pymetrix.commands import AdjustRound, CompareBacktests, CompareRounds, EditData, MakeRound, SaveRound, CombineForecasts, LoadTemplate, OccasionallyBinding, OptimalSimpleRule, ParameterSweep, RunBacktest, SolveOptimalPolicy
+from pymetrix.commands import AdjustRound, CompareBacktests, CompareRounds, EditData, MakeRound, SaveRound, CombineForecasts, RunBacktest
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands import LoadTemplate, OccasionallyBinding, OptimalSimpleRule, ParameterSweep, SolveOptimalPolicy
+except (ImportError, LookupError):  # the plugin is not installed
+    LoadTemplate = missing("LoadTemplate")
+    OccasionallyBinding = missing("OccasionallyBinding")
+    OptimalSimpleRule = missing("OptimalSimpleRule")
+    ParameterSweep = missing("ParameterSweep")
+    SolveOptimalPolicy = missing("SolveOptimalPolicy")
 from pymetrix.commands.figures import (AnnotateFigure, CallAxesMethod, CoefficientPlot, CopyStyle, FigureOptions, PlotSeries,
                                        StyleFigure)
 from pymetrix.commands.markov import FitMarkovSwitching
-from pymetrix.commands.perturbation import SolveSecondOrder
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix.commands.perturbation import SolveSecondOrder
+except (ImportError, LookupError):  # the plugin is not installed
+    SolveSecondOrder = missing("SolveSecondOrder")
 from pymetrix.commands.midas import FitMIDAS
 from pymetrix.commands.nowcast import FitBridge, FitDynamicFactor
 from pymetrix.commands.panel import BalancePanel, PanelStatistics, PivotTable, Slice, ToLong, ToWide
@@ -279,13 +294,14 @@ def _with_template():
     return s
 
 
+@pytest.mark.macro
 @pytest.mark.parametrize("dialog", [
     LoadTemplate("rbc", params="alpha=0.3", name="rbc"),
     SolveOptimalPolicy("nk", "i", "pi=1, y=0.25", kind="discretion"),
     OptimalSimpleRule("nk", "phi_pi", "pi=1, y=0.25", lower="phi_pi=1.01", upper="phi_pi=10"),
     OccasionallyBinding("nk", "ey[1:3]=-4", periods=12, anticipated=True),
     ParameterSweep("nk", "phi_pi", "1.2, 2", what="moments"),
-], ids=lambda d: f"{type(d).__name__}")
+] if LoadTemplate else [None], ids=lambda d: f"{type(d).__name__}")
 def test_a_model_dialog_and_its_code_record_the_same_call(dialog):
     _same_call(_with_template, dialog)
 
@@ -371,8 +387,7 @@ def _with_model():
     SolveModel("cons, inv, identity", "2015Q1", "2024Q4"),
     SolveModel("cons, inv, identity", "2015Q1", "2024Q4", shift="g=5"),
     CheckModel("cons, inv, identity", start="2015Q1", end="2024Q4"),
-    SolveSecondOrder("rbc"),
-    StateSpaceForm("nk", errors="growth=0.5"),
+    *((SolveSecondOrder("rbc"), StateSpaceForm("nk", errors="growth=0.5")) if SolveSecondOrder else ()),
     SelectOrder("y", max_ar=2, max_ma=1),
 ], ids=lambda d: f"{type(d).__name__}")
 def test_a_model_dialog_names_its_equations_and_model(dialog):
@@ -467,20 +482,32 @@ def test_every_class_a_dialog_offers_has_the_method_it_calls_recorded():
     from pymetrix.commands.registry import COMMANDS
     from pymetrix.forms import form_spec
 
+    from pymetrix import _macro
+
     classes = {}
-    for info in pkgutil.walk_packages(pymetrix.__path__, "pymetrix."):
-        if ".ui" in info.name or "mcp" in info.name:
-            continue
-        try:
-            module = importlib.import_module(info.name)
-        except ImportError:  # an optional library that is not installed
-            continue
-        classes.update({n: c for n, c in vars(module).items() if inspect.isclass(c) and c.__module__ == info.name})
+    packages = [(pymetrix.__path__, "pymetrix.")]
+    if _macro.installed():  # the DSGE layer's results (FittedModel...) are the pymetrix-macro plugin's
+        import pymetrix_macro
+
+        packages.append((pymetrix_macro.__path__, "pymetrix_macro."))
+    for path, prefix in packages:
+        for info in pkgutil.walk_packages(path, prefix):
+            if ".ui" in info.name or "mcp" in info.name:
+                continue
+            try:
+                module = importlib.import_module(info.name)
+            except ImportError:  # an optional library that is not installed
+                continue
+            classes.update({n: c for n, c in vars(module).items() if inspect.isclass(c) and c.__module__ == info.name})
     for dialog, field, method in ON_ANY_OBJECT:
+        if dialog not in COMMANDS and _macro.DIALOG_NAMES.get(dialog) and not _macro.installed():
+            continue  # a dialog of the pymetrix-macro plugin, not installed here
         spec = next(f for f in form_spec(COMMANDS[dialog].cls) if f.name == field)
         for name in (n.strip() for n in spec.source.split(",")):
             if name == "Dataset" and method not in ("correlogram", "test"):
                 continue
+            if name not in classes and not _macro.installed() and (name in _macro.NAMES or name in _macro.MODEL_NAMES):
+                continue  # a result of the pymetrix-macro plugin, not installed here
             cls = classes[name]
             assert hasattr(getattr(cls, method, None), "__api__"), f"{dialog} offers {name}, whose {method} is not a recorded call"
 

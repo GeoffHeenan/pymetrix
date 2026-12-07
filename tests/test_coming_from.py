@@ -225,6 +225,7 @@ def _menu_paths(window) -> set[str]:
     return out
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_every_menu_path_in_the_tables_is_a_menu_item(window):
     paths = _menu_paths(window)
     missing = sorted({t.menu for t in TRANSLATIONS if t.menu and t.menu not in paths})
@@ -235,6 +236,7 @@ def test_every_menu_path_in_the_tables_is_a_menu_item(window):
     assert {key: bad_paths(hp.topic(key).text, tree, TOPS) for key in TOPICS} == {key: [] for key in TOPICS}
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_typing_a_familiar_name_finds_the_command(window):
     entries = window.palette_entries()
     normal = [e for e in entries if not e.synonym]

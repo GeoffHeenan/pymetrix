@@ -4,7 +4,9 @@
 > (`packages/pymetrix-seasonal`); with the EViews, R, heterogeneous-agent and other plugins there are nine packages
 > in `packages/`. Decided: new domain toolkits start as plugins (`pymetrix-fiscal`, a text-as-data
 > plugin), and the macro-modelling stack becomes `pymetrix-macro` after 0.1.0a24 (staged plan below). Left: one eager
-> `scipy.stats` import that undid most of the lazy-import gain, and the macro split.
+> `scipy.stats` import that undid most of the lazy-import gain, and the macro split. Macro split, 6 December: stage 0
+> (the fence, `tests/test_macro_fence.py`) and stage 1 (items 1 to 6) are done; stages 2 and 3 are done on a branch
+> (`packages/pymetrix-macro`, extension API 1.16; see the staged plan), leaving stage 4, the first release.
 
 Design note, 29 October 2026, refreshed 3 December 2026 · pymetrix 0.1.0a23 at `main` e5d38d7 (first version:
 0.1.0a8 at 3266e7e) · a proposal. Measurements are reproducible with `scripts/dependency_map.py` and
@@ -217,7 +219,8 @@ What is in it now, beyond October's list:
 
 **The two preparatory steps October named have not been done:**
 - `models.solvers` is still imported eagerly by `toolkit`, and the MCMC sampler and its diagnostics are still in
-  `models.bayes`, imported (lazily) by `estimation.bayes_equation` and `bvar`. `nuts` is already core.
+  `models.bayes`, imported (lazily) by `estimation.bayes_equation` and `bvar`. `nuts` is already core. (Done since:
+  they are in `pymetrix.mcmc`; `models.solvers` stays with the engine. See the staged plan.)
 - The Model-menu dialogs are still in `commands.builtin`: 15 of them, 1,243 lines (Solve, Forecast from estimated
   model, Calibrate, Check, Import Dynare, Import IRIS, Rational expectations, Template, State-space form, Kalman
   filter, Estimate model, Estimate DSGE-VAR, Metropolis-Hastings, Sequential Monte Carlo, Identification). New model
@@ -627,36 +630,70 @@ model editor; about 17,000 lines and most of the 105 test files. Distribution `p
 **Stage 0: fence it (0.5 day, before 0.1.0a24).**
 - A test that lists the core modules allowed to import the moving modules (today's 18, less those stage 1 removes)
   and fails on a new one, so the entanglement stops growing while the plan waits.
+- **Done** (6 December): `tests/test_macro_fence.py`. It counts importers of the moving part only (the engine stays),
+  eager, lazy or by name in a string: 16 core modules on 6 December, 13 after items 1 and 6 (`pymetrix`, `models`,
+  `commands`, `commands.builtin`, `views`, `exercises`, `ui.qt`, `models.model`, `stochastic`, `perfect_foresight`,
+  `plans`, `decompose`, and the new `models.template_base`, whose `Template` methods solve and estimate through the
+  stack). An allowed module that stops importing the stack must leave the list, and every `models` module must be
+  classified as moving or engine.
 
 **Stage 1: preparatory refactors in the core (6 to 8 days; no user-visible change; can land before 0.1.0a24).**
-Each its own pull request, tests unchanged:
+Each its own pull request, tests unchanged. *Status (6 December 2026): all six items done.*
 1. **The shared samplers into core proper** (1 to 2 days). From `models/bayes.py`: the diagnostics (`ess`, `mcse`,
    `mcse_batch`, `mcse_quantile`, `ess_quantile`, `rhat`, `hpd`, `monte_carlo_errors`) and the adaptive random-walk
    Metropolis-Hastings chain (`_chain`, `_adapted`, `_proposal_factor`) into a core `pymetrix.mcmc`, beside the
    existing `pymetrix.nuts`; the generic bounded-parameter transform in `models/bayes_nuts.py` likewise. Changes
    `bvar.py`, `estimation/bayes_equation.py` and `models/bayes.py` (which then imports from the core).
+   **Done** (6 December): `pymetrix.mcmc` holds them, with `METRICS` and `start_metric` (NUTS's starting metric for
+   parameters mapped off their bounds; the transform itself, `nuts.Transform`, was already core). `models.bayes` and
+   `models.bayes_nuts` import and still export them.
 2. **`models.solvers` stays core, and `toolkit` keeps importing it** (no work: under this plan `solvers`,
    `solution` and the rest of the engine stay). October's step "move `models.solvers` into the core" becomes
-   "keep the engine in the core"; `pymetrix-ha` needs nothing from the plugin.
+   "keep the engine in the core"; `pymetrix-ha` needs nothing from the plugin. **Confirmed** (6 December): the fence
+   classifies `solvers`, `solution` and the rest of the engine as core.
 3. **Model-menu dialogs out of `commands.builtin`** (1 day). The twelve DSGE dialogs (Calibrate, Import Dynare,
    Import IRIS, Rational expectations, Template, State-space form, Kalman filter, Estimate model, Estimate DSGE-VAR,
    Metropolis-Hastings, Sequential Monte Carlo, Identification) into `commands/model_dsge.py`; Solve, Forecast from
    estimated model, Check and Define equation stay (they serve the engine). `commands.model_tools` splits the same
    way: Export model and Optimal control go, Shock decomposition, FRB/US and EViews imports and Add factors stay.
-   Keeps command IDs and migrations.
+   Keeps command IDs and migrations. *Done:* the fourteen dialogs and their migrations are in `commands/model_dsge.py`;
+   `commands.builtin` and `commands.model_tools` forward the old names (a module `__getattr__`). The moved dialogs
+   still use `builtin`'s private parsing helpers (`_calibration`, `_model_fields`, `_names`, `_priors`, `_bounds`,
+   `_regime_problems`...), which stay with the engine's dialogs; stage 2 has to expose them or copy them into the
+   plugin.
 4. **A hook for the engine's DSGE methods** (2 to 3 days). `Model.linearize`, `steady_state`, `calibrate`,
    `estimate`, `dsge_var`, `identification`, `in_logs` and multi-entity links, and the `regimes=` paths in
    `stochastic`, `perfect_foresight`, `plans` and `decompose` (14 lazy imports), go through one registry
    (`register("model_layer", ...)`, read by a small `models/_layer.py`) that the plugin fills. Until the move the core
    registers its own modules there, so behaviour is unchanged; afterwards an empty registry raises
-   `PluginUnavailable("pymetrix-macro: ...")`.
+   `PluginUnavailable("pymetrix-macro: ...")`. *Done:* a `model_layer` group in `plugins.GROUPS`; an entry is a
+   `ModelLayer(package)` naming the package that holds the layer's modules (`linear`, `regimes`, `estimation`,
+   `calibrate`, `dsge_var`, `dynare`, `links`, `occbin_filter`), imported when first asked for;
+   `models._layer.layer("regimes", "as_regimes", ...)` takes the latest available registration. The core registers
+   `ModelLayer("pymetrix.models")` (not counted among its extensions in `plugin_table` or Help → Plugins); the plugin
+   will register `ModelLayer("pymetrix_macro")`. Twenty-one imports in `model`, `stochastic`, `perfect_foresight`,
+   `plans` and `decompose` go through it; `tests/test_model_layer.py` empties the registry. `eviews`'s two (item 6)
+   are left to that item.
 5. **Views registered by the group** (0.5 day). The 22 lazy imports in `views._attach_all` for model results move into
-   one `register_model_views()` in the group, called the way plugins call `register_view`.
+   one `register_model_views()` in the group, called the way plugins call `register_view`. *Done:* the views of the 22
+   DSGE result types (in `views._register_late` and `_register_model_dialogs`) are in
+   `models._views.register_model_views()`, which `pymetrix.views` calls once at import; the engine's own
+   (`ModelSystem`, `ModelCheck`, `ParameterSet`, `Decomposition`, `EViewsXmlModel`, `StateSpaceSystem`) and
+   `ScenarioSet` (item 6 keeps it in the core) stay. The set of registered views is unchanged.
 6. **What the extension serves stays in the core** (1 day). `Diagnostic`, `SourceCheck`, `Symbol` and `_place`
    (`line_and_column`) out of `models/source.py`, and the `Template` base class out of `models/templates.py`, into
    core modules, so `models.eviews` and `pymetrix.extension` no longer reach into moving modules. `ScenarioSet`,
    `scenarios` and `compare_solutions` stay in a core module (split from `sweeps.py`; `pymetrix-fiscal` needs them);
-   `sweep` and `SweepResult` move.
+   `sweep` and `SweepResult` move. **Done** (6 December): `pymetrix.models.source_check` (`Diagnostic`, `Symbol`,
+   `SourceCheck`, `line_and_column`, still `_place` in `models.source`), `pymetrix.models.template_base` (`Template`,
+   with `_within`) and `pymetrix.scenario_sets` (`ScenarioSet`, `scenarios`, `compare_solutions` and the job runner
+   `_run_all` that `sweep` uses). `scenarios()` tells an estimated model by a class attribute
+   (`FittedModel._scenarios_forecast`) rather than importing `models.estimation`. The old modules re-export the names;
+   call IDs and `pymetrix:` type names are unchanged; `codec.TYPE_ALIASES` maps the old type names of `Diagnostic`,
+   `Symbol`, `SourceCheck` and `Template`, which are not exported by `pymetrix` and so are saved under their module.
+   `Template` keeps its methods, so `models.template_base` still imports `measurement` (eagerly: its methods'
+   annotations, which the call catalogue reads), `perturbation`, `third_order` and `regimes` (lazily): item 4's hook or
+   stage 2 settles those.
 
 **Stage 2: the package (5 to 7 days, after 0.1.0a24).**
 - `packages/pymetrix-macro` on the pattern of `pymetrix-seasonal` and `pymetrix-ha`: `pyproject.toml`, `_version.py`,
@@ -686,6 +723,40 @@ Each its own pull request, tests unchanged:
     `pymetrix-macro` so `commands.missing` keeps the step and names the plugin (`PluginUnavailable`). A test opens a
     project saved with 0.1.0a24 that solves, estimates and sweeps a DSGE model, with and without the plugin.
 
+*Status of stage 2 (6 December 2026): done.*
+- `packages/pymetrix-macro` (0.1.0a1) holds the 26 `models` modules, `_views` and `_real_time`, `sweeps`, the nine
+  DSGE dialog modules (`pymetrix_macro.commands`) and the model file `data/mvf_annual.model`, moved with `git mv`;
+  59 test files moved with them (`packages/pymetrix-macro/tests`), reading the Dynare and IRIS reference files from
+  the core's `tests/fixtures` (the dynare-reference workflow still writes there). Its `register` (entry points
+  `pymetrix.plugins`, `model_layer`, `commands`, `views`, `real_time`) fills the `model_layer` registry with
+  `ModelLayer("pymetrix_macro")`, imports the dialogs and modules, registers the views (`register_model_views`), a
+  help topic (`pymetrix-macro`) and the real-time study's methods. The core no longer registers a layer of its own.
+- **The plugin imports only `pymetrix.extension` and the stable modules** (tests/test_plugin_imports.py). Extension
+  API 1.16 adds about 110 names: the engine's parts beyond what `pymetrix` exports (`Template`, `SourceCheck`,
+  `Symbol`, covariances, decompositions, plans, stochastic simulation, the compiled model functions and Kalman
+  loops), recording and provenance (`method_call`, `Fields`, `fingerprint`, `input_provenance`, ...), the dialogs'
+  text helpers stage 1 left in `commands.builtin` and `commands.model_tools` (`dialog_values`,
+  `dialog_model_fields`, `dialog_priors`, `dialog_bounds`, `dialog_names`, `dialog_span`, `dialog_missing`,
+  `dialog_model`, `MODEL_PARTS`...), `register_real_time` and `RealTimeRun`, `ModelLayer`, `check_eviews`, and the
+  views', figures' and samplers' parts it shares; `pymetrix.expr`, `pymetrix.mcmc` and `pymetrix.nuts` become stable
+  modules. Recorded calls and dialogs give their IDs explicitly (`@api("pymetrix:read_mod")`), so they keep the
+  core's.
+- **Old code and projects:** `pymetrix._macro` holds the table of what moved: the names `pymetrix`,
+  `pymetrix.models` and `pymetrix.commands` forward (`__getattr__`; in `__all__` where the plugin is installed, so
+  type names stay `pymetrix:Name`), the old module paths (each now a three-line forwarding module), and the
+  plugin's recorded calls and dialog IDs, which `commands.project` names as pymetrix-macro's when a project needs
+  one that is missing. `codec.TYPE_ALIASES` maps the other moved classes' old type names. The project
+  tests/fixtures/projects/macro_a25.pymx, saved at 725475d before the move, opens with the plugin and gives the same
+  results, and without it opens with its steps kept (tests/test_macro_old_project.py).
+- **The fence** (tests/test_macro_fence.py) now keeps the core from depending on the plugin: no core module imports
+  `pymetrix_macro` or an old path, except the table `pymetrix._macro`; the old paths must only forward.
+- **Not as planned:** the model editor (`ui.model_editor_qt`) stays in the core, reaching `ModelSource` through the
+  model layer, since moving it would have put a dozen of the app's private widgets and theme helpers in the
+  extension; the Model menu's layout stays in `commands.menus` (it names the plugin's dialogs, which take their
+  places once registered); the help topics on DSGE models stay in the core's help (the plugin adds one topic of its
+  own), so the docs site needs no change; the plugin's floor is `pymetrix>=0.1.0a25` with a `PENDING` entry for
+  0.1.0a26, as tests/test_packaging.py wants every floor at this checkout's version.
+
 **Stage 3: CI and release (1 to 2 days).**
 - `pyproject.toml`: `macro = ["pymetrix-macro"]`, added to `[all]`; `testpaths` gains `packages/pymetrix-macro/tests`.
 - `tests.yml`: `-e packages/pymetrix-macro` in the full and oldest-versions jobs; the installed-wheel and no-extras
@@ -698,6 +769,17 @@ Each its own pull request, tests unchanged:
 - Docs: the `docs` workflow installs the plugin so its help topics stay on the site; docs/features.md and the
   how-to pages on Dynare and IRIS models name the extra; `scripts/make_api_reference.py` covers the plugin;
   `scripts/make_structure_figure.py` redrawn.
+
+*Status of stage 3 (6 December 2026): done but the release.* `macro = ["pymetrix-macro"]` and the plugin's tests in
+`testpaths`; not yet in `[all]`, which takes a plugin only once it is on PyPI (docs/releasing.md, `NOT_IN_ALL`), so
+`pip install pymetrix[all]` lacks the DSGE layer until the first release. `tests.yml` installs the plugin in the full
+and oldest-versions jobs (and `scripts/oldest_env.py`); the installed-wheel and no-extras jobs check the core without
+it, where the core's tests that need it skip: a test file imports the plugin's names in a guarded block
+(tests/_macro.py gives stand-ins), tests/conftest.py reports a test that fails only for want of the plugin as skipped,
+and the cross-checks of the whole product (menus, completeness, dialog texts) are marked `macro`. Two how-to pages
+(IRIS and Dynare models, the QPM forecast) name the plugin (`plugin: pymetrix-macro`). `dynare-reference.yml` ends with a job that runs the plugin's test of the
+case against the reference just made; `release.yml` offers `pymetrix-macro`; the `docs` and `references` workflows
+install it. `scripts/check_plugin_floors.py` has it in `PENDING` until 0.1.0a26.
 
 **Stage 4: first release (1 day).** The core (0.1.0a25) with the stubs and `pymetrix-macro` 0.1.0a1, pinned to it
 (`dependencies = ["pymetrix>=0.1.0a25,<0.1.0a26"]`, `PluginInfo(api="1.13")` or later), released together and

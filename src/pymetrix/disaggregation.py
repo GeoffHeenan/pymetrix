@@ -13,7 +13,11 @@ chosen by maximum likelihood (``chow-lin``, the default) or by minimising the re
 Litterman's a random walk whose increments are AR(1) (``litterman``, ``litterman-minrss``; rho = 0 is Fernández).
 Denton-Cholette moves a preliminary series (the indicator, or a constant) as little as possible, in proportional
 (``denton``) or additive (``denton-additive``) first differences, or in seasonal differences
-(``differences="seasonal"``), to meet the totals.
+(``differences="seasonal"``), to meet the totals. Cholette-Dagum (``cholette-dagum``; Dagum and Cholette 2006, the
+IMF Quarterly National Accounts Manual 2017, chapter 6 and Annex 6.1) is regression-based benchmarking: the
+indicator, corrected for its bias (``bias``), measures the target with an AR(1) error (``rho``) whose standard
+deviation is proportional to the indicator to the power ``lambda_`` (1: proportional, 0: additive); the benchmarked
+series is the GLS one, and past the last benchmark the error dies away at the rate rho.
 
 Every method meets the low-frequency data exactly unless ``soft=`` says how far it may miss them: sums for flows
 (``conversion="sum"``), averages for rates and indices, first or last values for stocks, or any weighted sums
@@ -42,10 +46,15 @@ if TYPE_CHECKING:
 
 __all__ = ["FittedDisaggregation", "TemporalDisaggregation", "aggregation_matrix", "conversion_matrix"]
 
-Method = Literal["chow-lin", "chow-lin-minrss", "fernandez", "litterman", "litterman-minrss", "denton", "denton-additive"]
+Method = Literal["chow-lin", "chow-lin-minrss", "fernandez", "litterman", "litterman-minrss", "denton", "denton-additive",
+                 "cholette-dagum"]
+Bias = Literal["auto", "none", "additive", "multiplicative"]
 Conversion = Literal["sum", "average", "first", "last"]
 Differences = Literal["first", "seasonal"]
-METHODS = ("chow-lin", "chow-lin-minrss", "fernandez", "litterman", "litterman-minrss", "denton", "denton-additive")
+METHODS = ("chow-lin", "chow-lin-minrss", "fernandez", "litterman", "litterman-minrss", "denton", "denton-additive",
+           "cholette-dagum")
+BIASES = ("auto", "none", "additive", "multiplicative")
+CHOLETTE_DAGUM_RHO = 0.84  # IMF QNA Manual 2017, ch. 6, para. 59: half the last quarter's error is left after a year
 DEFAULT_LEVEL_PENALTY = 1e-3  # seasonal-difference Denton: the weight on first differences when level_penalty=None
 _AT_BOUND = 1e-4  # an estimated rho this close to an end of its search range is reported as at the bound
 
@@ -329,6 +338,57 @@ def _denton(y_low: np.ndarray, x: np.ndarray, C: np.ndarray, proportional: bool,
     return solution[:n]
 
 
+def _cholette_dagum(y_low: np.ndarray, s: np.ndarray, C: np.ndarray, rho: float, lambda_: float,
+                    bias: str) -> tuple[np.ndarray, float, str]:
+    """Cholette-Dagum regression-based benchmarking with an AR(1) error and binding benchmarks; the series, the bias
+    and its kind.
+
+    The model (Dagum and Cholette 2006, ch. 3; IMF QNA Manual 2017, Annex 6.1, equations A10-A13): the indicator
+    corrected for its bias, s*, measures the target x with an error, s* = x + e, whose standard deviation is
+    proportional to |s|^lambda_ and whose standardised value follows an AR(1) with parameter rho; the benchmarks hold,
+    C x = y_low. The bias is estimated first, as the Manual's historical BI ratio: ``multiplicative`` s* = b s with
+    b = sum(y_low) / sum(C s), ``additive`` s* = s + b with b = (sum(y_low) - sum(C s)) / sum(C), ``none`` s* = s;
+    ``auto`` is multiplicative unless lambda_ is 0 (additive). The GLS solution (Annex 6.1, para. 30) is
+    x = s* + V C'(C V C')^-1 (y_low - C s*), with V = diag(|s|^lambda_) R(rho) diag(|s|^lambda_) and R(rho) the AR(1)
+    correlations rho^|i - j|: the x that minimises e' V^-1 e subject to the benchmarks. Periods past the last
+    benchmark carry the last error times rho^k (the Manual's equation 15)."""
+    n = len(s)
+    if bias == "auto":
+        bias = "additive" if lambda_ == 0 else "multiplicative"
+    covered = float(np.sum(C @ s))
+    if bias == "multiplicative":
+        if covered == 0 or not np.isfinite(covered):
+            raise SpecificationError("a multiplicative bias needs an indicator whose aggregates do not add up to zero; use bias='additive'")
+        b = float(np.sum(y_low) / covered)
+        adjusted = b * s
+    elif bias == "additive":
+        b = float((np.sum(y_low) - covered) / np.sum(C))
+        adjusted = s + b
+    else:
+        b, adjusted = float("nan"), s
+    if lambda_ != 0 and np.any(s == 0):
+        raise SpecificationError("Cholette-Dagum with lambda_ above 0 needs an indicator without zeros; use lambda_=0 (additive)")
+    scale = np.abs(s) ** lambda_
+    i = np.arange(n)
+    V = scale[:, None] * (rho ** np.abs(i[:, None] - i[None, :])) * scale[None, :]
+    VC = V @ C.T
+    try:
+        correction = VC @ np.linalg.solve(C @ VC, y_low - C @ adjusted)
+    except np.linalg.LinAlgError:
+        raise SpecificationError("the Cholette-Dagum system is singular: are the benchmarks independent?") from None
+    return adjusted + correction, b, bias
+
+
+def _default_rho(index: pd.PeriodIndex) -> float:
+    """Cholette-Dagum's rho when not given: 0.84 for quarterly data (the IMF QNA Manual's value: half the last error
+    is left after a year), and the rate that leaves the same half after a year at monthly frequency (0.84 ** (1/3))."""
+    base = index.freqstr.split("-")[0].rstrip("E")
+    per_year = {"Q": 4, "M": 12}.get(base)
+    if per_year is None:
+        raise SpecificationError(f"Cholette-Dagum has a default rho for quarterly and monthly data only; give rho for {index.freqstr} data")
+    return CHOLETTE_DAGUM_RHO ** (4 / per_year)
+
+
 def _season_length(index: pd.PeriodIndex) -> int:
     base = index.freqstr.split("-")[0].rstrip("E")
     if base == "Q":
@@ -365,10 +425,14 @@ class TemporalDisaggregation:
 
     ``method``: ``chow-lin`` (AR(1) residual, rho by maximum likelihood), ``chow-lin-minrss`` (rho by minimum residual
     sum of squares), ``fernandez`` (random walk), ``litterman`` and ``litterman-minrss`` (random walk with AR(1)
-    increments, Litterman 1983), ``denton`` (proportional) or ``denton-additive``.
+    increments, Litterman 1983), ``denton`` (proportional), ``denton-additive`` or ``cholette-dagum`` (regression-based
+    benchmarking with an AR(1) error, Dagum and Cholette 2006).
     ``conversion``: how the low-frequency data aggregate the high-frequency series (sum, average, first, last);
     ``fit(..., aggregation=C)`` gives any aggregation matrix instead.
-    ``rho``: Chow-Lin and Litterman: fix rho instead of estimating it.
+    ``rho``: Chow-Lin and Litterman: fix rho instead of estimating it. Cholette-Dagum: the AR(1) parameter of the
+    error, between -1 and 1 (not estimated; None: 0.84 for quarterly data, the IMF QNA Manual's value, which leaves
+    half the last quarter's error after a year, and 0.84 ** (1/3) for monthly). Near 1, Cholette-Dagum approaches
+    Denton (proportional with ``lambda_=1``); smaller, extrapolations return faster to the bias-corrected indicator.
     ``rho_bounds``: the range rho is estimated in, by default [0, 0.999] (tempdisagg's: rho is kept non-negative);
     ``(-0.999, 0.999)`` allows negative rho. An estimate at an end of the range is reported in the summary's notes.
     ``soft``: soft constraints: the standard deviation of the error on the low-frequency values (in their units), one
@@ -377,6 +441,12 @@ class TemporalDisaggregation:
     ``differences``: Denton: ``first`` (the default) or ``seasonal`` (lag 4 for quarterly, 12 for monthly data), which
     keeps the indicator's seasonal pattern; ``level_penalty``: with seasonal differences, the weight on first
     differences that pins the pattern seasonal differences leave free (None: 0.001; 0: none, the minimum-norm solution).
+    ``lambda_``: Cholette-Dagum: the error's standard deviation is proportional to the indicator to this power: 1
+    (the default) proportional, 0 additive, 0.5 in between. ``bias``: Cholette-Dagum: the indicator's bias, removed
+    before benchmarking: ``multiplicative`` (the indicator times the ratio of the benchmarks' sum to its aggregates'
+    sum, the Manual's historical BI ratio), ``additive`` (plus the average difference per high-frequency period),
+    ``none``; ``auto`` (the default) is multiplicative, or additive when lambda_ is 0. The benchmarks are binding:
+    ``soft`` is not available for Cholette-Dagum.
     """
 
     formula: str
@@ -387,6 +457,8 @@ class TemporalDisaggregation:
     soft: float | tuple[tuple[str, float], ...] | None = None  # exact constraints unless given
     differences: Differences = "first"  # Denton: first or seasonal differences
     level_penalty: float | None = None  # seasonal Denton: weight on first differences (None: 0.001)
+    lambda_: float = 1.0  # Cholette-Dagum: the error's sd proportional to |indicator| ** lambda_ (1 proportional, 0 additive)
+    bias: Bias = "auto"  # Cholette-Dagum: the indicator's bias (auto: multiplicative, or additive when lambda_ is 0)
 
     def __post_init__(self) -> None:
         if self.method not in METHODS:
@@ -398,6 +470,22 @@ class TemporalDisaggregation:
         if self.level_penalty is not None and (not np.isfinite(self.level_penalty) or self.level_penalty < 0):
             raise SpecificationError("level_penalty is zero or positive")
         object.__setattr__(self, "soft", _normalise_soft(self.soft))
+        if self.bias not in BIASES:
+            raise SpecificationError(f"bias is one of {', '.join(BIASES)}, not {self.bias!r}")
+        try:
+            lam = float(self.lambda_)
+        except (TypeError, ValueError):
+            raise SpecificationError(f"lambda_ is a number, not {self.lambda_!r}") from None
+        if not np.isfinite(lam) or lam < 0:
+            raise SpecificationError("lambda_ is zero (additive) or positive (1: proportional)")
+        object.__setattr__(self, "lambda_", lam)
+        if self.method == "cholette-dagum":
+            if self.rho is not None and not -1 < self.rho < 1:
+                raise SpecificationError(f"Cholette-Dagum's rho is between -1 and 1, not {self.rho!r}")
+            if self.soft is not None:
+                raise SpecificationError("Cholette-Dagum's benchmarks are binding here: soft constraints are for the other methods")
+        elif lam != 1.0 or self.bias != "auto":
+            raise SpecificationError("lambda_ and bias are for Cholette-Dagum (method='cholette-dagum')")
         bounds = tuple(float(b) for b in self.rho_bounds)
         if len(bounds) != 2 or not -1 < bounds[0] < bounds[1] < 1:
             raise SpecificationError(f"rho_bounds is two numbers between -1 and 1, low first, not {self.rho_bounds!r}")
@@ -484,12 +572,22 @@ class TemporalDisaggregation:
         sd = self._soft_sd(labels, every)
         if sd is not None:
             info["soft"] = sd
-        if self.method.startswith("denton"):
+        cd_rho = None
+        if self.method.startswith("denton") or self.method == "cholette-dagum":
             preliminary = X @ np.ones(X.shape[1]) if names != ["const"] else np.ones(len(hi))
             if len(names) > 2 or (len(names) == 2 and names[0] != "const"):
-                raise SpecificationError("Denton takes one indicator (gdp ~ ip) or none (gdp ~ 1)")
+                which = "Denton" if self.method.startswith("denton") else "Cholette-Dagum"
+                raise SpecificationError(f"{which} takes one indicator (gdp ~ ip) or none (gdp ~ 1)")
             if len(names) == 2:
                 preliminary = X[:, 1]
+        if self.method == "cholette-dagum":
+            cd_rho = float(self.rho) if self.rho is not None else _default_rho(hi)
+            y, b, kind = _cholette_dagum(y_low, preliminary, C, cd_rho, self.lambda_, self.bias)
+            info.update(bias=kind, bias_value=b,
+                        rho_criterion="given" if self.rho is not None else "the default for the frequency, not estimated")
+            params, cov, rho = np.zeros(0), np.zeros((0, 0)), cd_rho
+            names = []
+        elif self.method.startswith("denton"):
             seasonal = _season_length(hi) if self.differences == "seasonal" else 0
             penalty = (DEFAULT_LEVEL_PENALTY if self.level_penalty is None else self.level_penalty) if seasonal else 0.0
             if seasonal:
@@ -510,13 +608,14 @@ class TemporalDisaggregation:
         spec: dict[str, Any] = {"formula": self.formula, "method": self.method}
         if aggregation is not None:
             spec["aggregation"] = f"matrix ({len(labels)} constraints)"
-        for key, default in (("soft", None), ("differences", "first"), ("level_penalty", None)):
+        for key, default in (("soft", None), ("differences", "first"), ("level_penalty", None), ("lambda_", 1.0), ("bias", "auto")):
             if getattr(self, key) != default:
                 spec[key] = getattr(self, key)
         prov = Provenance(
             data_vintages={**{n: high.variables[n].vintage for n in indicators if n in high.variables},
                            **({target: low.variables[target].vintage} if target in low.variables else {})},
-            spec=spec, method={"type": "temporal disaggregation", "method": self.method},
+            spec=spec, method={"type": "temporal disaggregation", "method": self.method,
+                               **({"rho": cd_rho, "bias": info["bias"]} if cd_rho is not None else {})},
             sample=(str(hi[0]), str(hi[-1])), nobs=len(lo), dropped=dropped, package_version=__version__,
             data_fingerprint=f"{data_fingerprint(original_low, [target], used_rows)}:{data_fingerprint(original_high, indicators, hi)}",
             messages=(info["rho_note"],) if "rho_note" in info else (), sample_source=sample_source,
@@ -625,6 +724,12 @@ class FittedDisaggregation:
                  f"({self.low_index[0]} to {self.low_index[-1]}), {len(self.series)} high-frequency ({self.series.index[0]} to {self.series.index[-1]})"]
         if "differences" in self.info:
             notes.append(f"Denton in {self.info['differences']}")
+        if s.method == "cholette-dagum":
+            form = {1.0: "proportional", 0.0: "additive"}.get(s.lambda_, f"error sd proportional to |indicator|^{s.lambda_:g}")
+            kind, b = self.info["bias"], self.info["bias_value"]
+            bias = {"multiplicative": f"multiplicative bias {b:.6g} (benchmarks / indicator)",
+                    "additive": f"additive bias {b:.6g} per period", "none": "no bias correction"}[kind]
+            notes.append(f"Cholette-Dagum, {form} (lambda {s.lambda_:g}), AR(1) error; {bias}")
         if np.isfinite(self.rho):
             notes.append(f"rho = {self.rho:.4f}" + (f" ({self.info['rho_criterion']})" if "rho_criterion" in self.info else ""))
         if "rho_note" in self.info:

@@ -82,9 +82,8 @@ def demo(name: str = "forecast_round") -> Any:
 
 def _models(s: Any, name: str) -> None:
     """The modelling demos: each step a dialog command (data simulated by a typed step), as in the app."""
-    from .commands import (DataContributions, EstimateModel, LoadTemplate, OccasionallyBinding, OptimalSimpleRule, ParameterSweep,
-                           SolveOptimalPolicy, SolveSecondOrder)
-    from .commands.builtin import CheckIdentification, RunMCMC
+    from .commands import (CheckIdentification, DataContributions, EstimateModel, LoadTemplate, OccasionallyBinding,  # pymetrix-macro's
+                           OptimalSimpleRule, ParameterSweep, RunMCMC, SolveOptimalPolicy, SolveSecondOrder)
 
     if name == "nk_estimation":
         s.run(LoadTemplate("new_keynesian", name="nk"))

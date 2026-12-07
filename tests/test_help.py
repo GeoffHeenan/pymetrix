@@ -180,7 +180,7 @@ def test_unsafe_course_paths_are_refused(tmp_path, monkeypatch):
         z.writestr("manifest.json", json.dumps({"format_version": 1, "courses": [{"name": "x", "dir": "course/0"}]}))
         z.writestr("commands.json", "[]")
         z.writestr("course/0/../../../evil.txt", "x")
-    with pytest.raises(ValueError, match="unsafe path"):
+    with pytest.raises(ValueError, match="unsafe path|outside the archive"):
         load_project(path)
     assert not (tmp_path / "evil.txt").exists()
 

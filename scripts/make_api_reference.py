@@ -188,8 +188,11 @@ def aliases_of(tree: ast.AST, module: str) -> dict[str, str]:
 
 def scan_sources():
     calls, specs = {}, {}
-    for path in sorted((REPO / "src" / "pymetrix").rglob("*.py")):
-        module = ".".join(path.relative_to(REPO / "src").with_suffix("").parts)
+    # pymetrix, and the DSGE layer that was part of it until 0.1.0a25 (the pymetrix-macro plugin)
+    roots = [(REPO / "src", REPO / "src" / "pymetrix"),
+             (REPO / "packages" / "pymetrix-macro" / "src", REPO / "packages" / "pymetrix-macro" / "src" / "pymetrix_macro")]
+    for root, path in sorted((root, p) for root, folder in roots for p in folder.rglob("*.py")):
+        module = ".".join(path.relative_to(root).with_suffix("").parts)
         if module.startswith(("pymetrix.adapters", "pymetrix.ui")):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))

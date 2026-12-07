@@ -127,7 +127,7 @@ class VintageTable:
         """The day each period's first value was published (the first vintage that has it)."""
         has = self.values.notna().to_numpy()
         dates = np.array(self.values.columns, dtype="datetime64[ns]")
-        out = [dates[np.argmax(row)] if row.any() else np.datetime64("NaT") for row in has]
+        out = [dates[np.argmax(row)] if row.any() else np.datetime64("NaT", "ns") for row in has]
         return pd.Series(pd.DatetimeIndex(out), index=self.values.index, name="first release date")
 
     def latest(self) -> pd.Series:

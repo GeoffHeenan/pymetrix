@@ -48,7 +48,7 @@ class FittedBayesEquation(FittedEquation):
     def posterior(self, coverage: float = 0.9) -> pd.DataFrame:
         """Mean, standard deviation, median, highest-posterior-density interval, R-hat, effective sample size and the
         Monte Carlo standard error of the mean (MCSE: s.d. / sqrt(ESS)) of each parameter."""
-        from ..models.bayes import hpd, rhat
+        from ..mcmc import hpd, rhat
 
         d = self.draws
         assert d is not None
@@ -65,7 +65,7 @@ class FittedBayesEquation(FittedEquation):
         """Monte Carlo standard errors of each parameter's posterior mean and ``quantiles``, with the effective sample
         size: from the chains' autocorrelations (``method="ess"``, the posterior table's MCSE) or batch means
         (``"batch"``)."""
-        from ..models.bayes import monte_carlo_errors
+        from ..mcmc import monte_carlo_errors
 
         d = self.draws
         assert d is not None
@@ -96,7 +96,7 @@ class FittedBayesEquation(FittedEquation):
 def _chain_diagnostics(draws: pd.DataFrame) -> dict[str, tuple[np.ndarray, np.ndarray, float, float]]:
     """For each parameter of ``draws`` (one row per draw, with its chain): its draws, its draws by chain
     (``[chain, draw]``), its effective sample size and the Monte Carlo standard error of its mean."""
-    from ..models.bayes import ess, mcse
+    from ..mcmc import ess, mcse
 
     chains = draws["chain"].to_numpy()
     out = {}
@@ -254,8 +254,8 @@ def _gradient_posterior(family: Any, gaussian: bool, y: np.ndarray, X: np.ndarra
 def _nuts(f: Any, bounds: list[tuple[float, float]], mode: np.ndarray, cov: np.ndarray, draws: int, burn: int, chains: int,
           seed: Any, metric: str = "diag") -> tuple[list[np.ndarray], Any]:
     """NUTS chains for the log posterior ``f`` (value and gradient), each parameter mapped off its bounds; ``metric``
-    as ``pymetrix.models.bayes_nuts.start_metric``."""
-    from ..models.bayes_nuts import start_metric
+    as ``pymetrix.mcmc.start_metric``."""
+    from ..mcmc import start_metric
     from ..nuts import Transform, sample
 
     tr = Transform.of(bounds)

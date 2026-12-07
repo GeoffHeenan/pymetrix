@@ -470,7 +470,7 @@ class FittedBVAR(FittedVAR):
         return point(names, self.estimate.B.T.reshape(-1), self.posterior.Omega)
 
     def _mc_frame(self, quantiles: Sequence[float], method: str) -> pd.DataFrame:
-        from .models.bayes import monte_carlo_errors
+        from .mcmc import monte_carlo_errors
 
         assert self.draws_B is not None
         n = len(self.draws_B)

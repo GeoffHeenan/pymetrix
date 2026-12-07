@@ -22,6 +22,7 @@ import pandas as pd
 
 from ..errors import SpecificationError
 from ..output import Table
+from ._layer import layer
 
 if TYPE_CHECKING:
     from .linear import LinearSolution
@@ -173,7 +174,7 @@ def decompose(sol: LinearSolution, levels: pd.DataFrame, start: str = "first", r
     before the first period."""
     plan = None
     if regimes:
-        from .regimes import regime_plan
+        regime_plan = layer("regimes", "regime_plan")
 
         periods = levels.index if isinstance(levels.index, pd.PeriodIndex) else pd.PeriodIndex(levels.index)
         sol, plan = regime_plan(sol, regimes, periods, "span")
@@ -209,7 +210,7 @@ def decompose(sol: LinearSolution, levels: pd.DataFrame, start: str = "first", r
     X = np.array([state(t) for t in range(first, T)])
     index = frame.index[first:]
     if plan is not None:
-        from .regimes import REGIMES
+        REGIMES = layer("regimes", "REGIMES")
 
         rules = plan.period_rules(T)[first:]
         Ts, cs, Rs = (np.array([r[i] for r in rules]) for i in (0, 1, 2))

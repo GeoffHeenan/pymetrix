@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
+from ._layer import layer
 from .solvers import ModelError
 
 if TYPE_CHECKING:
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
 
 
 def _periods(span: tuple[Any, Any], freq: Any = None) -> pd.PeriodIndex:
+    """The periods of a span (``1990Q1:2019Q4`` or a pair), refused when it ends before it starts."""
     from ..data.sample import as_span
     span = as_span(span)  # '1990Q1:2019Q4' or a pair
     start = pd.Period(str(span[0]), freq=freq) if freq is not None else pd.Period(str(span[0]))
@@ -131,7 +133,7 @@ def _solve_plan(sol: LinearSolution, data: Dataset | None, span: tuple[Any, Any]
                          "hold= and a free= shock")
     plan = None
     if regimes:
-        from .regimes import regime_plan
+        regime_plan = layer("regimes", "regime_plan")
 
         freq = data.frame.index.freq if data is not None and isinstance(data.frame.index, pd.PeriodIndex) else None
         sol, plan = regime_plan(sol, regimes, _periods(span, freq))

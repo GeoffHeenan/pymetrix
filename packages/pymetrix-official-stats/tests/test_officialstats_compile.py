@@ -71,6 +71,12 @@ def test_a_weight_set_says_its_periods_and_refuses_bad_weights():
     assert up.weights.to_dict() == pytest.approx({"a": 110 / 410 * 100, "b": 300 / 410 * 100})
     with pytest.raises(SpecificationError, match="already price-updated"):
         up.price_updated(prices, to="2024-12")
+    # dates, read as periods, would be periods of a second: refused, as price_index refuses them
+    dated = prices.set_axis(pd.DatetimeIndex(["2023-06-01", "2024-12-01"]))
+    with pytest.raises(DataError, match="are dates"):
+        w.price_updated(dated, to="2024-12")
+    with pytest.raises(DataError, match="are dates"):
+        w.price_updated(dated.set_axis([d.date() for d in dated.index]), to="2024-12")
 
 
 def test_compiles_from_quotes_with_imputation_counted():
@@ -212,3 +218,22 @@ def test_refuses_what_it_cannot_compile():
         price_index(weighted, quotes, WEIGHTS)
     with pytest.raises(SpecificationError, match="not leaves of the classification"):
         PriceIndexSpec(TREE, aggregates=[ElementaryAggregate("1")])
+
+
+def test_periods_given_as_dates_are_refused_not_read_as_seconds():
+    """A date column (2025-03-01) read as periods became periods of a second: with link_month=12 the price reference
+    period then fell silently on the first period (March) instead of December, and no 12-month change was found.
+    Dates are refused, asking for periods; the same quotes as periods compile from December."""
+    quotes = example_quotes()
+    quotes = quotes[quotes["period"] >= pd.Period("2025-03", "M")]
+    spec = PriceIndexSpec(example_classification(), aggregation="young", link_month=12)
+    assert price_index(spec, quotes, example_weights()).provenance.resolved["price_reference_period"] == "2025-12"
+    dated = quotes.assign(period=quotes["period"].dt.to_timestamp())
+    with pytest.raises(DataError, match="are dates"):
+        price_index(spec, dated, example_weights())
+    with pytest.raises(DataError, match="are dates"):  # an object column of dates too
+        price_index(spec, dated.assign(period=dated["period"].dt.date), example_weights())
+    elementary = pd.DataFrame(1.0, index=pd.date_range("2025-01-01", periods=3, freq="MS"),
+                              columns=list(example_classification().leaves))
+    with pytest.raises(DataError, match="are dates"):
+        price_index(spec, elementary=elementary, weights=example_weights())

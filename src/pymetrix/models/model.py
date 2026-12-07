@@ -24,6 +24,7 @@ from ..metadata import Param, Provenance, Role
 from ..results import deprecated_alias
 from .scenario import Scenario
 from .solution import Solution
+from ._layer import layer
 from .solvers import Fallback, FirstOrder, GaussSeidel, ModelError, Newton, PerfectForesight
 
 _ZERO = Num(0.0)
@@ -98,7 +99,7 @@ class Model:
         # ``labels`` stays as given (so the model encodes as it was written); what its charts use is worked out here
         object.__setattr__(self, "_chart_labels", {**found, **normalised_labels(self.labels)})
         if self.links:
-            from .links import Link
+            Link = layer("links", "Link")
 
             object.__setattr__(self, "links", tuple(self.links))
             if not self.over:
@@ -295,7 +296,7 @@ class Model:
         (missing ones at zero, as for shocks). ``guess`` gives starting values. ``growth=True`` finds a balanced
         growth path instead (levels and growth rates; see ``pymetrix.models.growth``); ``fix`` sets levels the model
         does not pin down."""
-        from .linear import steady_state
+        steady_state = layer("linear", "steady_state")
 
         return steady_state(self, exogenous, guess, growth, fix)
 
@@ -305,7 +306,7 @@ class Model:
                   fix: Mapping[str, float] | None = None) -> Any:
         """Choose the ``free`` parameters so that the steady state hits ``targets`` (expressions of the variables, e.g.
         ``{"k/y": 10}``); a ``Calibration`` with the new model. See ``pymetrix.models.calibrate``."""
-        from .calibrate import calibrate
+        calibrate = layer("calibrate", "calibrate")
 
         return calibrate(self, targets, free, growth, exogenous, guess, fix)
 
@@ -317,7 +318,7 @@ class Model:
         from dataclasses import replace
 
         from ..estimation import Equation
-        from .dynare import _logs
+        _logs = layer("dynare", "_logs")
 
         targets = list(names) or list(self.endogenous)
         unknown = [v for v in targets if v not in self.endogenous]
@@ -336,7 +337,7 @@ class Model:
         """The first-order approximation around a steady state (default: ``steady_state()``), as a
         ``LinearModel`` in deviations from it. ``shocks`` are the exogenous variables that are random (default:
         those with ``Role.SHOCK`` in ``roles``); ``exogenous`` and ``guess`` are passed to ``steady_state``."""
-        from .linear import linearize
+        linearize = layer("linear", "linearize")
 
         return linearize(self, at if at is not None else self.steady_state(exogenous, guess), shocks or self.compile().shocks)
 
@@ -373,7 +374,7 @@ class Model:
         ``"include"`` (default) maximises the exact diffuse log likelihood of Durbin and Koopman (2012, section 7.2.2),
         with the diffuse periods' terms; ``"exclude"`` leaves them out (statsmodels' default convention; Kalman filter
         only), see ``pymetrix.statespace``. See ``pymetrix.models.estimation``."""
-        from .estimation import estimate_model
+        estimate_model = layer("estimation", "estimate_model")
 
         return estimate_model(self, data, measurement, shocks, shock_sd, estimate, priors, bounds, span, guess, growth=growth,
                               start=start, presample=presample, max_iter=max_iter, starts=starts, seed=seed, workers=workers,
@@ -393,7 +394,7 @@ class Model:
         ``lambda_``: a number (fixed, at least ``(k + n) / T``); ``"grid"``, the best marginal data density over ``lambdas``
         (lambda-hat); or a prior (``Gamma(1, 0.5)``), lambda then estimated as ``lambda``. The rest as in ``estimate``.
         See ``pymetrix.models.dsge_var``."""
-        from .dsge_var import dsge_var
+        dsge_var = layer("dsge_var", "dsge_var")
 
         return dsge_var(self, data, measurement, lags, lambda_, lambdas, shocks, shock_sd, estimate, priors, bounds, span, guess,
                         max_iter, shock_corr)
@@ -410,7 +411,7 @@ class Model:
         ``<parameter>@<regime>``) over a sample ``span`` (``("2000Q1", "2019Q4")``): the moments of every period of it
         through the regimes' time-varying rules (``bayes.regime_moments``); regimes that start after the span are
         left out, as estimation leaves them to forecasts. An ``Identification``."""
-        from .estimation import model_identification
+        model_identification = layer("estimation", "model_identification")
 
         return model_identification(self, measurement, params, shocks, shock_sd, lags, at, elasticity, guess, growth,
                                     regimes, span)
@@ -666,7 +667,7 @@ def _solve_entities(model: Model, data: Dataset, span: Any, scenario: Any, solve
     base = replace(model, over=None, links=())  # compiled once; entity parameters share it
     solutions, rounds = {}, 0
     if model.links:  # solved jointly: each entity's links from the others' solutions
-        from .links import check_links, solve_linked
+        check_links, solve_linked = layer("links", "check_links", "solve_linked")
 
         check_links(model.links, base, list(data.frame.columns))
         if draws:  # what a stochastic simulation of linked entities can do, said before solving
@@ -682,7 +683,7 @@ def _solve_entities(model: Model, data: Dataset, span: Any, scenario: Any, solve
                                          "(coefficients=False), or solve without links")
         solutions, rounds = solve_linked(base, model.links, data, span, scenario, solver, entity_params, entities, str(over))
         if draws:
-            from .links import draw_linked
+            draw_linked = layer("links", "draw_linked")
 
             sims = draw_linked(base, model.links, data, span, scenario, solver, entity_params, entities, str(over), solutions,
                                int(draws), seed, errors, shock_sd)
@@ -752,6 +753,7 @@ def missing_inputs(model: Model, data: Dataset, span: Any, scenario: Scenario | 
 
 
 def _path(value: Any, periods: pd.PeriodIndex) -> np.ndarray:
+    """A value given for a span's periods (a number, a {period: value} mapping or a series) as an array, NaN where not given."""
     if value is None:
         return np.full(len(periods), np.nan)
     if isinstance(value, Mapping):  # {period: value}

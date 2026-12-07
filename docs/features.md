@@ -140,7 +140,7 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | State space written as equations; unobserved components | `StateSpace` | beta | *State space and the Kalman filter* |
 | Filters: HP (and one-sided), Baxter-King, Christiano-Fitzgerald, Hamilton | `ds.filter(...)` | stable | *Trend-cycle filters* |
 | Seasonal adjustment: STL, classical, X-13ARIMA-SEATS and TRAMO-SEATS (plugin), calendar regressors | `ds.seasonal_adjust(...)` | beta | *Seasonal adjustment and calendar effects* |
-| Temporal disaggregation: Chow-Lin, Fernández, Litterman, Denton-Cholette | `TemporalDisaggregation` | beta | *Temporal disaggregation* |
+| Temporal disaggregation: Chow-Lin, Fernández, Litterman, Denton-Cholette, Cholette-Dagum | `TemporalDisaggregation` | beta | *Temporal disaggregation* |
 | Two-way reconciliation of components to totals | `reconcile` | beta | *Temporal disaggregation* |
 | Index numbers: rebasing, splicing, deflating; Laspeyres, Paasche, Fisher and Törnqvist indices; chain-linked volumes (annual overlap, one-quarter overlap, over the year) and contributions to growth | `rebase`, `splice`, `deflate`, `price_index`, `chain_link`, `contributions_to_growth`; Data → Transform → Index numbers… | beta | *Index numbers* |
 | Principal components and factor analysis (R factanal's algorithm) | `FactorModel`; Estimate → Factors | beta | *Principal components and factor analysis* |
@@ -311,7 +311,7 @@ workspace; its help topic *Finance: which tool for which question* is the map.
 
 | Feature | API / dialog | Maturity | Detail |
 | --- | --- | --- | --- |
-| Plugins: a template and a public surface; Extension API 1.14 (1.3 to 1.14 the newest, may still change) | `pymetrix.extension`, `pymetrix-new-plugin` | beta | [guide](guide.md#plugins-extension-api-v1) |
+| Plugins: a template and a public surface; Extension API 1.15 (1.3 to 1.15 the newest, may still change) | `pymetrix.extension`, `pymetrix-new-plugin` | beta | [guide](guide.md#plugins-extension-api-v1) |
 | Plugin management: status, enable or disable, a question before a plugin first runs | Help → Plugins… | beta | [guide](guide.md#plugins-extension-api-v1) |
 | Your own estimators and solvers | `pymetrix.plugins.register` | beta | *Writing your own estimator or solver* |
 | The translation framework for another language's programs | `pymetrix.translation` | beta | *Writing a translator for another language* |

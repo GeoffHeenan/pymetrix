@@ -75,6 +75,7 @@ Transformations & seasonal adjustment,pymetrix_seasonal.run_x13,function,pymetri
 Transformations & seasonal adjustment,pymetrix_seasonal.x13_notes,function,pymetrix-seasonal,
 Transformations & seasonal adjustment,pymetrix_seasonal.x13_program,function,pymetrix-seasonal,
 Transformations & seasonal adjustment,quantity_index,function,pymetrix,yes
+Transformations & seasonal adjustment,real_time,function,pymetrix,yes
 Transformations & seasonal adjustment,rebase,function,pymetrix,yes
 Transformations & seasonal adjustment,reconcile,function,pymetrix,yes
 Transformations & seasonal adjustment,splice,function,pymetrix,yes
@@ -96,6 +97,7 @@ Transformations & seasonal adjustment,Disaggregate,dialog,Data → Temporal disa
 Transformations & seasonal adjustment,Filter,dialog,Data → Filter…,
 Transformations & seasonal adjustment,GenerateSeries,dialog,Data → Calculate series (fixed values)…,
 Transformations & seasonal adjustment,IndexNumbers,dialog,Data → Index numbers…,
+Transformations & seasonal adjustment,RealTimeGaps,dialog,Data → Real-time output gaps…,
 Transformations & seasonal adjustment,Reconcile,dialog,Data → Reconcile components…,
 Transformations & seasonal adjustment,SeasonalAdjust,dialog,Data → Seasonal adjustment…,
 Transformations & seasonal adjustment,WeeklyToMonthly,dialog,Estimate → Weekly to monthly…,

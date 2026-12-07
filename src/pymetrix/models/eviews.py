@@ -1335,7 +1335,7 @@ def _understand_all(r: _Read, data: Any = None) -> None:
     kept = []
     for b in r.built:
         if b.dependent in seen:
-            from .source import _place
+            from .source_check import _place
 
             first = _place(r.text, seen[b.dependent].at)[0]
             r.diagnostics.append(_Diag(b.dependent_at, f"{b.dependent} is already determined by the equation on line {first}",
@@ -1436,7 +1436,7 @@ def _template(r: _Read, name: str | None, params: Mapping[str, float] | None, da
     from ..estimation import Equation
     from ..metadata import Role
     from .model import Model
-    from .templates import Template
+    from .template_base import Template
 
     values = {**r.values, **{_pymetrix_name(k): float(v) for k, v in (params or {}).items()}}
     shocks = _shocks(r)
@@ -1498,7 +1498,7 @@ def _fit(r: _Read, b: _Built, data: Any, span: Any) -> Any:
 
 
 def _diagnostics(r: _Read) -> list[Any]:
-    from .source import Diagnostic, _place
+    from .source_check import Diagnostic, _place
 
     out = []
     for d in r.diagnostics:
@@ -1535,7 +1535,7 @@ def check_eviews(text: str) -> Any:
     """``ModelSource(text, "eviews").check()``: problems at their places, the symbols and their roles."""
     from ..errors import SpecificationError
     from ..expr.parser import parse_equation
-    from .source import Diagnostic, SourceCheck, Symbol, _place
+    from .source_check import Diagnostic, SourceCheck, Symbol, _place
 
     r = _prepare(text)
     diagnostics = _diagnostics(r)
@@ -1619,7 +1619,7 @@ def read_eviews(source: str | Path, params: Mapping[str, float] | None = None, d
     text (``wfcreate``, a dated ``smpl``) nor ``data`` says it. Series that ``@trend``, ``@elem`` and ``@seas`` stand for
     are made from a dataset's dates by ``eviews_series``. Refused, with the first problems and their places, when the
     text has errors."""
-    from .source import _place
+    from .source_check import _place
 
     path = Path(source) if not isinstance(source, str) or ("\n" not in source and source.strip().lower().endswith((".prg", ".txt"))) else None
     from .source_files import read_model_file
@@ -1878,7 +1878,7 @@ def read_eviews_xml(path: str | Path, mce: bool | list[str] = False, name: str |
     EViews reader (``read_eviews``), their coefficients ``y_x(1)`` becoming parameters ``y_x_1``."""
     from ..estimation import Equation
     from .model import Model
-    from .templates import Template
+    from .template_base import Template
 
     title, items = _xml_equations(path)
     vectors = {k.rpartition("_")[0] for item in items for tag in ("standard_equation", "mce_equation") if tag in item
@@ -2141,7 +2141,7 @@ def read_eviews_sspace(source: str | Path, params: Mapping[str, float] | None = 
     mixing data and states, data in state equations, and EViews's programming language."""
     from ..metadata import Param
     from ..statespace import StateSpace
-    from .source import _place
+    from .source_check import _place
 
     path = Path(source) if not isinstance(source, str) or ("\n" not in source and source.strip().lower().endswith(".prg")) else None
     from .source_files import read_model_file

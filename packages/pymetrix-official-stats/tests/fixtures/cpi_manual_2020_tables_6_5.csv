@@ -1,0 +1,26 @@
+# ILO, IMF, OECD, Eurostat, UNECE and World Bank (2020), Consumer Price Index Manual: Concepts and Methods,
+# Washington, DC: IMF. Copy read: https://www.imf.org/-/media/files/data/cpi/cpi-manual-concepts-and-methods.pdf
+# (PDF of 10 December 2020). Chapter 6, a variety priced in outlets A to F, December 2019 (the price reference
+# period) to June 2020; F is permanently missing from May. Table 6.5A (p. 131): F1, a comparable replacement, priced
+# in May and June. Table 6.5B (p. 132): F2, a noncomparable replacement, with an overlap price in April (5.25,
+# paragraphs 6.89-6.92). Table 6.5C (p. 133): F3, a noncomparable replacement first priced in May, linked by F's
+# May price imputed by the change of A to E (6.17, paragraphs 6.93-6.95). Rows kind=price are the prices (the
+# replacements' rows name the outlet they replace); kind=relative the printed short-term price relatives and
+# kind=index the printed long-term indices (December 2019 = 100) of the chained Jevons, ratios of geometric means
+# (Table 6.5B's relatives row prints 100.00 under December; it is left out here). Decimals: as printed.
+table,kind,outlet,replaces,decimals,Dec,Jan,Feb,Mar,Apr,May,Jun
+all,price,A,,2,5.25,5.25,5.49,5.49,5.49,5.49,5.49
+all,price,B,,2,5.10,5.10,5.10,5.25,5.25,5.25,5.25
+all,price,C,,2,5.20,5.20,5.20,5.20,5.20,5.25,5.25
+all,price,D,,2,5.49,5.49,5.49,5.65,5.75,5.80,5.80
+all,price,E,,2,5.99,6.50,6.50,6.90,6.90,6.90,6.90
+all,price,F,,2,5.99,5.99,5.99,6.13,6.15,,
+6.5A,price,F1,F,2,,,,,,6.20,6.25
+6.5A,relative,,,5,,1.01371,1.00748,1.02370,1.00347,1.00440,1.00134
+6.5A,index,,,2,100.00,101.37,102.13,104.55,104.91,105.37,105.52
+6.5B,price,F2,F,2,,,,,5.25,5.25,5.25
+6.5B,relative,,,4,,1.0137,1.0075,1.0237,1.0035,1.0030,1.0000
+6.5B,index,,,2,100.00,101.37,102.13,104.55,104.91,105.23,105.23
+6.5C,price,F3,F,2,,,,,,5.25,5.25
+6.5C,relative,,,4,,1.0137,1.0075,1.0237,1.0035,1.0037,1.0000
+6.5C,index,,,2,100.00,101.37,102.13,104.55,104.91,105.30,105.30

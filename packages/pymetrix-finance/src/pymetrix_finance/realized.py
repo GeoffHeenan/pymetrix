@@ -76,6 +76,11 @@ def har_design(rv: np.ndarray, lags: Sequence[int]) -> np.ndarray:
     return np.column_stack([s.rolling(int(k)).mean().to_numpy() for k in lags])
 
 
+# The trading calendar below (holiday_dates, trading_calendar, on_calendar, _next_days) is a copy of pymetrix's own
+# (pymetrix._calendar), kept because the plugin's floor, pymetrix 0.1.0a25, has no public name for it. Extension API
+# 1.15 exports it (holiday_dates, trading_calendar, on_trading_calendar, next_trading_days): once the floor reaches the
+# release that has it, import those from pymetrix.extension and drop this copy (tests/test_extension_archive_calendar.py
+# checks the two agree).
 def holiday_dates(holidays: Any, start: Any = None, end: Any = None) -> tuple[str, ...]:
     """The exchange holidays as ISO dates (sorted, unique), from ``start`` to ``end`` when given: ``holidays`` a list
     of dates, a string of dates separated by commas, semicolons or spaces, a pandas ``AbstractHolidayCalendar`` (its

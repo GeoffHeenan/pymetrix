@@ -37,7 +37,7 @@ STDLIB = set(sys.stdlib_module_names) | {"__future__"}
 GROUPS: dict[str, tuple[str, ...]] = {
     "A. Seasonal adjustment (what is left in the core)": ("seasonal", "jdemetra", "commands.seasonal"),
     "B. Macro modelling": ("models", "models.*", "sweeps", "commands.occbin", "commands.perturbation", "commands.policy",
-                           "commands.sweeps", "commands.model_irf", "commands.model_source", "commands.model_tools",
+                           "commands.sweeps", "commands.model_irf", "commands.model_source", "commands.model_tools", "commands.model_dsge",
                            "commands.sensitivity", "commands.contributions", "ui.model_editor_qt"),
     "C. Advanced VARs": ("bvar_sv", "bvar_hierarchical", "tvpvar", "ms_var", "ms_var_bands", "ms_var_em", "favar",
                          "quantile_var", "varma", "panelvar", "identification_extra", "proxy", "vecm_restrictions",

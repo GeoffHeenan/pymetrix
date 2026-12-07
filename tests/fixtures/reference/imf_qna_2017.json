@@ -5,7 +5,7 @@
   "edition": "2017 edition",
   "publisher": "International Monetary Fund, Washington DC (2018)",
   "url": "https://www.imf.org/external/pubs/ft/qna/",
-  "note": "Transcribed by hand from the chapter PDFs (chapter6.pdf, chapter8.pdf under https://www.imf.org/external/pubs/ft/qna/pdf/2017/), as printed: one decimal for values, two for indices, four for benchmark-to-indicator ratios; two for Example 8.9's contributions (percentage points). Not built by make_reference.py."
+  "note": "Transcribed by hand from the chapter PDFs (chapter6.pdf, chapter8.pdf under https://www.imf.org/external/pubs/ft/qna/pdf/2017/), as printed: one decimal for values, two for indices, four for benchmark-to-indicator ratios (and Example 6.3's extrapolation terms); two for Example 8.9's contributions (percentage points). Not built by make_reference.py."
  },
  "denton": {
   "cite": {
@@ -637,5 +637,177 @@
    ]
   },
   "decimals": 2
+ },
+ "cholette_dagum": {
+  "cite": {
+   "document": "International Monetary Fund, Quarterly National Accounts Manual",
+   "edition": "2017 edition",
+   "publisher": "International Monetary Fund, Washington DC (2018)",
+   "url": "https://www.imf.org/external/pubs/ft/qna/",
+   "chapter": "6, Benchmarking and Reconciliation",
+   "page": 101,
+   "table": "Example 6.3, The Proportional Cholette-Dagum Method with Autoregressive Error",
+   "text": "paragraphs 6.51-6.60, pp. 99-103; Annex 6.1, paragraphs 20-30, pp. 122-124 (the model and its matrix solution)"
+  },
+  "first_quarter": "2010Q1",
+  "first_year": "2010",
+  "indicator": [
+   99.4,
+   99.6,
+   100.1,
+   100.9,
+   101.7,
+   102.2,
+   102.9,
+   103.8,
+   104.9,
+   106.3,
+   107.3,
+   107.8,
+   107.9,
+   107.5,
+   107.2,
+   107.5
+  ],
+  "annual_indicator": [
+   400.0,
+   410.6,
+   426.3,
+   430.1
+  ],
+  "annual": [
+   1000.0,
+   1040.0,
+   1060.8
+  ],
+  "annual_bi_ratios": [
+   2.5,
+   2.5329,
+   2.4884
+  ],
+  "historical_bi_ratio": 2.5069,
+  "historical_sums": {
+   "annual_2010_2012": 3100.8,
+   "indicator_2010q1_2012q4": 1236.9
+  },
+  "bias_adjusted": [
+   249.2,
+   249.7,
+   250.9,
+   252.9,
+   255.0,
+   256.2,
+   258.0,
+   260.2,
+   263.0,
+   266.5,
+   269.0,
+   270.2,
+   270.5,
+   269.5,
+   268.7,
+   269.5
+  ],
+  "ar_parameter": 0.84,
+  "ar_parameter_note": "The table's column heading prints 'Benchmarked Data (Ø = 0.8)'; the box below it says 'In this example, we use the value 0.84 for the AR parameter' and every printed figure follows from 0.84 (with 0.8 the quarters miss by up to 0.32). 0.84 is the value paragraph 6.59 recommends.",
+  "benchmarked": [
+   247.7,
+   248.4,
+   250.4,
+   253.6,
+   257.4,
+   259.4,
+   261.0,
+   262.1,
+   262.7,
+   264.6,
+   266.2,
+   267.3,
+   268.0,
+   267.4,
+   267.0,
+   268.0
+  ],
+  "bi_ratios": [
+   2.4917,
+   2.494,
+   2.501,
+   2.5131,
+   2.5307,
+   2.5386,
+   2.5368,
+   2.5255,
+   2.504,
+   2.4894,
+   2.4812,
+   2.4794,
+   2.4838,
+   2.4875,
+   2.4906,
+   2.4932
+  ],
+  "annual_benchmarked": [
+   1000.0,
+   1040.0,
+   1060.8,
+   1070.4
+  ],
+  "benchmarked_qoq": [
+   0.3,
+   0.8,
+   1.3,
+   1.5,
+   0.8,
+   0.6,
+   0.4,
+   0.2,
+   0.7,
+   0.6,
+   0.4,
+   0.3,
+   -0.2,
+   -0.2,
+   0.4
+  ],
+  "benchmarked_yoy": [
+   3.9,
+   4.4,
+   4.3,
+   3.4,
+   2.1,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   1.1,
+   0.3,
+   0.3
+  ],
+  "annual_benchmarked_growth": [
+   4.0,
+   2.0,
+   0.9
+  ],
+  "extrapolation": {
+   "bias_adjusted_2012q4": 270.2452,
+   "benchmarked_2012q4": 267.2743,
+   "error_2012q4": 2.9709,
+   "ar_corrections_2013": [
+    2.4956,
+    2.0963,
+    1.7609,
+    1.4791
+   ]
+  },
+  "decimals": {
+   "benchmarked": 1,
+   "bi_ratios": 4,
+   "annual_benchmarked": 1,
+   "bias_adjusted": 1,
+   "historical_bi_ratio": 4,
+   "annual_bi_ratios": 4,
+   "growth": 1,
+   "extrapolation": 4
+  }
  }
 }

@@ -2,6 +2,7 @@
 summary: read an IRIS .model or Dynare .mod file, check the steady state and the Blanchard-Kahn conditions, and solve it.
 audience: IRIS and Dynare users
 order: 4
+plugin: pymetrix-macro
 ---
 
 # Bring an IRIS or Dynare model across, then check and solve it
@@ -12,6 +13,9 @@ MATLAB) is needed: the file is read as text.
 
 ## Before you start
 
+- The DSGE plugin, `pymetrix-macro`: `pip install "pymetrix[macro]"` (or, in a clone of pymetrix,
+  `pip install -e packages/pymetrix-macro`). Rational-expectations models, Dynare and IRIS files and the templates
+  were part of pymetrix until 0.1.0a25.
 - The model file. This page uses a three-equation New Keynesian model, in IRIS's syntax as `nk.model`:
 
   ```text nk.model

@@ -83,7 +83,7 @@ writers, and the first-party plugins published on PyPI:
 - the AI assistant panel (`pymetrix-assistant`, which sends nothing until you choose to)
 
 That is about 1.3 GB on disk, mostly the app (PySide6; see the requirements above).
-The R and heterogeneous-agent plugins are not in it yet (below). The core alone (`.whl` without `[all]`) needs NumPy, pandas, SciPy, statsmodels,
+The DSGE, R and heterogeneous-agent plugins are not in it yet (below). The core alone (`.whl` without `[all]`) needs NumPy, pandas, SciPy, statsmodels,
 matplotlib, pyarrow and threadpoolctl; add `[qt]` for the app, `[jupyter]` for the notebook widgets (forms in notebooks; not Jupyter itself, see below), and `[mcp]` for the server that lets an AI assistant
 use pymetrix (`pymetrix-mcp`; see the user guide).
 
@@ -117,6 +117,14 @@ in a clone, `python -m pip install -e packages/pymetrix-finance`.
 `python -m pip install -e packages/pymetrix-eviews`.
 Its export program, run in EViews, writes a bundle that File → Import EViews workfile… reads. The program is experimental (it
 has not been run in EViews); saving the workfile from EViews as CSV or Excel needs no plugin and is the supported way.
+
+**DSGE models** (rational-expectations solution, OccBin, known-date regimes, model estimation, DSGE-VAR, optimal
+policy, sweeps, Dynare and IRIS model files, the templates) are in the plugin `pymetrix-macro`, a package of its own
+and not yet on PyPI; they were part of pymetrix until 0.1.0a25. In a clone: `python -m pip install -e
+packages/pymetrix-macro`; `"pymetrix[macro]"` installs it once it is published, and `[all]` will then include it again.
+The core keeps semi-structural models (Model → Solution → Solve model…, scenarios, stochastic simulation). Scripts and projects
+written before the move work unchanged with the plugin installed; without it, a DSGE name or step says how to install
+it.
 
 **R scripts** are translated by the plugin `pymetrix-r`, a package of its own and not yet on PyPI. In a clone:
 `python -m pip install -e packages/pymetrix-r`; `"pymetrix[r]"` installs it once it is published, and `[all]` will then

@@ -33,6 +33,7 @@ def test_the_register_is_up_to_date(script, rows):
     assert "reference/validation-register.md" in (ROOT / "docs" / "validation.md").read_text(encoding="utf-8")
 
 
+@pytest.mark.macro  # the register names the DSGE layer's estimators
 def test_every_public_estimator_has_a_reference_or_says_why_not(script, rows, capsys):
     import pymetrix
 
@@ -53,6 +54,7 @@ def test_every_public_estimator_has_a_reference_or_says_why_not(script, rows, ca
               f"estimators checked against an outside reference, {len(script.NO_REFERENCE)} without (NO_REFERENCE)")
 
 
+@pytest.mark.macro  # the register names the DSGE layer's estimators
 def test_markers_name_public_names_and_say_what_they_compare(script, rows):
     import pymetrix
 

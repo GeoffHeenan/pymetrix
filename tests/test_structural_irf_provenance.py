@@ -7,7 +7,12 @@ at 0.25 in 2025Q1-Q2 by freeing the policy shock (implied 0.4442062991 and 0.169
 import pandas as pd
 import pytest
 
-from pymetrix import Scenario, read_mod
+from pymetrix import Scenario
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix import read_mod
+except (ImportError, LookupError):  # the plugin is not installed
+    read_mod = missing("read_mod")
 from pymetrix.views import sections
 from test_model_sources_in_projects import NK
 

@@ -9,7 +9,7 @@ import pytest
 from pymetrix import Dataset, Equation
 from pymetrix.estimation import Bayes
 from pymetrix.estimation.priors import Normal
-from pymetrix.models.bayes import ess, hpd, mcse, rhat
+from pymetrix.mcmc import ess, hpd, mcse, rhat
 
 
 def _ar1(phi, chains=4, n=20_000, seed=0):
@@ -102,7 +102,7 @@ def test_against_arviz(phi, seed):
 
 @pytest.mark.parametrize("phi", [0.0, 0.5, 0.9])
 def test_batch_means_against_the_ar1_closed_form(phi):
-    from pymetrix.models.bayes import mcse_batch
+    from pymetrix.mcmc import mcse_batch
 
     x = _ar1(phi, seed=7)
     exact = np.sqrt(1 / (1 - phi**2) * (1 + phi) / (1 - phi) / x.size)
@@ -115,7 +115,7 @@ def test_quantile_errors_of_independent_draws_have_the_textbook_value(q):
     """Independent normal draws: the q quantile's standard error is sqrt(q (1 - q) / N) / phi(z_q)."""
     from scipy import stats
 
-    from pymetrix.models.bayes import ess_quantile, mcse_quantile
+    from pymetrix.mcmc import ess_quantile, mcse_quantile
 
     x = np.random.default_rng(3).normal(size=(2, 40_000))
     exact = np.sqrt(q * (1 - q) / x.size) / stats.norm.pdf(stats.norm.ppf(q))
@@ -128,7 +128,7 @@ def test_quantile_errors_of_independent_draws_have_the_textbook_value(q):
 def test_quantile_errors_of_correlated_chains_against_replications(method):
     """AR(1) chains (phi 0.8): the reported error of the 10% and 50% quantiles against the spread of each over 300
     independent replications."""
-    from pymetrix.models.bayes import mcse_quantile
+    from pymetrix.mcmc import mcse_quantile
 
     reps = np.stack([_ar1(0.8, chains=1, n=4000, seed=100 + r)[0] for r in range(300)])
     for q in (0.1, 0.5):
@@ -138,7 +138,7 @@ def test_quantile_errors_of_correlated_chains_against_replications(method):
 
 
 def test_the_table_of_errors():
-    from pymetrix.models.bayes import monte_carlo_errors
+    from pymetrix.mcmc import monte_carlo_errors
 
     x = np.stack([_ar1(0.5, chains=2, n=3000, seed=s) for s in (1, 2)], axis=2)  # [chain, draw, parameter]
     frame = monte_carlo_errors(x, ["a", "b"], quantiles=(0.05, 0.95))

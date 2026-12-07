@@ -52,6 +52,7 @@ ha = ["pymetrix-ha"]  # heterogeneous-agent models by sequence-jacobian (package
 r = ["pymetrix-r"]  # R scripts translated into pymetrix scripts (packages/pymetrix-r); not in all until it is on PyPI
 fiscal = ["pymetrix-fiscal"]  # debt sustainability analysis and other fiscal work (packages/pymetrix-fiscal); not in all until it is published
 official-stats = ["pymetrix-official-stats"]  # official statistics production, CPI compilation first (packages/pymetrix-official-stats); not in all until it is published
+macro = ["pymetrix-macro"]  # DSGE models: rational-expectations solution, OccBin, regimes, estimation, DSGE-VAR, policy, sweeps, Dynare and IRIS files (packages/pymetrix-macro; in the core until 0.1.0a25); not in all until it is published
 stats = []  # statsmodels is a core dependency since 0.1.0a6; kept so that older install commands still work
 panel = ["linearmodels>=6"]
 arch = ["arch>=7"]
@@ -76,8 +77,8 @@ mcp = ["mcp>=2.3"]  # the MCP server for AI assistants (pymetrix-mcp)
 jdemetra = ["pymetrix-seasonal[jdemetra]"]  # TRAMO-SEATS through JDemetra+, in the seasonal plugin (Java 21; pymetrix_seasonal.jdemetra.install() fetches its jars)
 # all: every optional library above but the ones said to be left out, and the first-party plugins published on PyPI.
 # A plugin joins once its first release is on PyPI (docs/releasing.md): naming an unpublished one would make
-# pip install pymetrix[all] fail for everyone. Not here: ha (numba), r and psets (not yet published), and seasonal's
-# [jdemetra] (Java). tests/test_packaging.py keeps this list and packages/ in step
+# pip install pymetrix[all] fail for everyone. Not here: ha (numba), r, psets, fiscal, official-stats and macro (not yet
+# published), and seasonal's [jdemetra] (Java). tests/test_packaging.py keeps this list and packages/ in step
 all = ["linearmodels>=6", "arch>=7", "scikit-learn>=1.5", "mcp>=2.3", "openpyxl>=3.1", "python-docx>=1.1",
        "PySide6>=6.6,!=6.12.0; python_version < '3.12'", "PySide6>=6.6; python_version >= '3.12'",
        "qtconsole>=5.5", "qtpy>=2.4", "pyflakes>=3", "jedi>=0.19", "ipywidgets>=8",
@@ -107,10 +108,11 @@ packages = ["src/pymetrix", "src/pymetrix_app"]
 only-include = ["src/pymetrix", "src/pymetrix_app", "PYPI.md", "CHANGELOG.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "TRADEMARKS.md"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages/pymetrix-finance/tests", "packages/pymetrix-labbook/tests", "packages/pymetrix-guide/tests", "packages/pymetrix-assistant/tests", "packages/pymetrix-psets/tests", "packages/pymetrix-seasonal/tests", "packages/pymetrix-eviews/tests", "packages/pymetrix-ha/tests", "packages/pymetrix-r/tests", "packages/pymetrix-fiscal/tests", "packages/pymetrix-official-stats/tests"]
+testpaths = ["tests", "packages/pymetrix-finance/tests", "packages/pymetrix-labbook/tests", "packages/pymetrix-guide/tests", "packages/pymetrix-assistant/tests", "packages/pymetrix-psets/tests", "packages/pymetrix-seasonal/tests", "packages/pymetrix-eviews/tests", "packages/pymetrix-ha/tests", "packages/pymetrix-r/tests", "packages/pymetrix-fiscal/tests", "packages/pymetrix-official-stats/tests", "packages/pymetrix-macro/tests"]
 pythonpath = ["src"]
 filterwarnings = ["ignore:.*returns a plain tuple:FutureWarning", "ignore:For consistency across implementations:PendingDeprecationWarning"]
 markers = ["timing: a wall-clock check, with generous slack (best of three runs) so a loaded machine does not fail it",
            "reference(*estimators, ref, what, tol): the test checks these estimators against an outside reference; scripts/make_validation_register.py lists them (docs/reference/validation-register.md)",
            "slow: over about 20 seconds; skipped unless --run-slow or PYMETRIX_SLOW=1 (CI runs them nightly)",
+           "macro: uses the DSGE layer (the pymetrix-macro plugin); skipped where the plugin is not installed",
            "release_gate: an end-to-end workflow run through the commands, its script and a reopened project, which must agree before any release (docs/releasing.md)"]

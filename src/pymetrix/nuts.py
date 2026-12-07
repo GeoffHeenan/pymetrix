@@ -33,7 +33,7 @@ The leapfrog map preserves volume and is reversible for any gradient field, and 
 energy, so a gradient that is only approximate (finite differences) costs efficiency, not correctness.
 
 Each chain has its own random stream spawned from the seed (``pymetrix._random``). R-hat and effective sample sizes
-are those of the other samplers (``pymetrix.models.bayes.rhat``, ``ess``).
+are those of the other samplers (``pymetrix.mcmc.rhat``, ``ess``).
 """
 
 from __future__ import annotations

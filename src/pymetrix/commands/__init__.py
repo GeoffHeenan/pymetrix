@@ -1,4 +1,4 @@
-from .builtin import AddToDataset, ConditionalForecast, Correlogram, DefineEquation, DeriveSeries, Filter, FitEquation, FitRolling, FitVAR, FitVECM, Forecast, Hausman, Johansen, VECMLagOrder, ImpulseResponse, VARLagOrder, EquationLagSearch, FitFAVAR, VarianceDecomposition, HistoricalDecomposition, LoadData, LoadExample, OpenResult, RunTest, SelectOrder, SolveModel, CheckModel, LoadTemplate, StateSpaceForm, KalmanFilter, EstimateModel, Calibrate
+from .builtin import AddToDataset, ConditionalForecast, Correlogram, DefineEquation, DeriveSeries, Filter, FitEquation, FitRolling, FitVAR, FitVECM, Forecast, Hausman, Johansen, VECMLagOrder, ImpulseResponse, VARLagOrder, EquationLagSearch, FitFAVAR, VarianceDecomposition, HistoricalDecomposition, LoadData, LoadExample, OpenResult, RunTest, SelectOrder, SolveModel, CheckModel
 from .code import RunCode
 from .. import calls as _calls  # noqa: F401 - registers Call, the command that replays API calls
 from .selection import DeriveEach, FitEach, SelectSeries, TestEach
@@ -35,16 +35,8 @@ from .markov import FitMarkovSwitching
 from .figures import (AnnotateFigure, MarkChange, ArrangeStyles, CallAxesMethod, ChangeStyle, CoefficientPlot, CopyStyle, FigureOptions,
                       PlotSeries, SaveFigure, SetProperties, StyleFigure, TableHeatmap, UseHouseStyle, FigureDefaults)
 from .samples import CheckData, NewSample, SetSample
-from .sweeps import CompareScenarios, ParameterSweep
-from .occbin import OccasionallyBinding, OccBinFilterCommand
-from .model_source import DefineModel
-from .model_tools import AddFactors, ExportModel, ImportEViewsStateSpace, ImportFRBUS, OptimalControlCommand, ShockDecomposition  # model dialogs (Model menu)
+from .model_tools import AddFactors, ImportEViewsStateSpace, ImportFRBUS, ShockDecomposition  # model dialogs (Model menu)
 from .matrices import DefineMatrix, EnterMatrix, MatrixFrom
-from .perturbation import SolveSecondOrder
-from .sensitivity import MapStability  # noqa: F401 - Model > Analysis > Stability mapping
-from .model_irf import ModelImpulseResponses  # noqa: F401 - Model > Analysis > Impulse responses
-from .policy import OptimalSimpleRule, PolicyRuleBenchmarks, SolveOptimalPolicy
-from .contributions import DataContributions
 from .var_extra import (FitBilinear, FitBVARSV, FitMSVAR, GeneralisedImpulseResponses, FitQuantileVAR, FitThresholdVAR, FitVARMA, LongMemory,  # noqa: F401 - more VAR
                         SpectralAnalysis, ThresholdLinearityTest, VECMRestrictionTest)  # and time-series dialogs (dlg/var)
 from .data_edit import DropSeries, EditData, FreezeSeries, GenerateSeries, RenameSeries, SeriesInfo
@@ -52,7 +44,7 @@ from .data_edit import DropSeries, EditData, FreezeSeries, GenerateSeries, Renam
 # group and CCE; superior predictive ability and binary forecast scores
 from .inference import FitPanelMeanGroup, GregoryHansenTest, InstrumentTests, NonNestedTest, OmittedVariablesTest, QuantileProcessPlot
 from .forecast_evaluation import BinaryForecastScores, EvaluateEarlyWarning, SuperiorPredictiveAbility
-from .cycles import DateBusinessCycles  # business-cycle dating (Data → Statistics)
+from .cycles import DateBusinessCycles, RealTimeGaps  # business-cycle dating and real-time output gaps (Data → Statistics)
 from .registry import COMMANDS, Command, CommandInfo, FieldSpec, Widget, command, form_spec, option_string
 from .project import load_project, save_project
 from .script_export import export_script
@@ -60,10 +52,28 @@ from .session import CommandError, CommandRecord, Session
 
 __all__ = [
     "COMMANDS", "AddToDataset", "ConditionalForecast", "load_project", "save_project", "Command", "Correlogram", "FitLocalProjection", "FitStateSpace", "FitSystem", "FitARDL", "FitMarkovSwitching", "FitMIDAS", "FitBridge", "FitDynamicFactor", "RaggedEdge", "DataAsOf", "FillEdge", "RealignEdge", "CombineNowcasts", "ConvertFrequency", "AggregateEntities", "LoadFromConnector", "FitPCA", "FitFactorModel", "MakeSurveillanceHeatmap", "FitKMeans", "ChooseKMeansClusters", "Disaggregate", "Reconcile", "ExportReport", "AdjustRound", "CombineForecasts", "CompareBacktests", "CompareManyForecasts", "CompareRounds", "MakeRound", "RunBacktest", "SaveRound", "CalendarRegressors", "SeasonalAdjust", "BalancePanel", "PanelStatistics", "PivotTable", "Slice", "ToLong", "ToWide", "FitUnobservedComponents", "FitExponentialSmoothing", "FitBMA", "FitThresholdAR", "DeriveEach", "DeriveSeries", "FitEach", "AnnotateFigure", "MarkChange", "ArrangeStyles", "CallAxesMethod", "ChangeStyle", "CoefficientPlot", "CopyStyle", "FigureOptions", "PlotSeries", "SaveFigure", "SetProperties", "StyleFigure", "TableHeatmap", "UseHouseStyle", "FigureDefaults", "SelectSeries", "TestEach", "DropSeries", "EditData", "FreezeSeries", "GenerateSeries", "RenameSeries", "SeriesInfo", "Filter", "FitRolling", "FitVAR", "FitVECM", "Hausman", "Johansen", "VECMLagOrder", "ImpulseResponse", "VARLagOrder", "EquationLagSearch", "FitFAVAR", "VarianceDecomposition", "HistoricalDecomposition", "SelectOrder", "CommandError", "CommandInfo", "CommandRecord", "DefineEquation", "DefineMatrix", "EnterMatrix", "MatrixFrom",
-    "FieldSpec", "FitEquation", "LoadData", "LoadExample", "OpenResult", "RunCode", "RunTest", "Session", "SolveModel", "CheckModel", "LoadTemplate", "StateSpaceForm", "KalmanFilter", "EstimateModel", "Calibrate", "Widget",
+    "FieldSpec", "FitEquation", "LoadData", "LoadExample", "OpenResult", "RunCode", "RunTest", "Session", "SolveModel", "CheckModel", "Widget",
     "command", "form_spec", "option_string",
-    "AddFactors", "ExportModel", "ImportEViewsStateSpace", "ImportFRBUS", "OptimalControlCommand", "ShockDecomposition",
-    "FitPanelMeanGroup", "GregoryHansenTest", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", "QuantileProcessPlot", "BinaryForecastScores", "EvaluateEarlyWarning", "DateBusinessCycles",
+    "AddFactors", "ImportEViewsStateSpace", "ImportFRBUS", "ShockDecomposition",
+    "FitPanelMeanGroup", "GregoryHansenTest", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", "QuantileProcessPlot", "BinaryForecastScores", "EvaluateEarlyWarning", "DateBusinessCycles", "RealTimeGaps",
     "SuperiorPredictiveAbility", "FitTransferFunction", "GeneralToSpecific", "SaturateIndicators",
     "SpecificationSensitivity", "export_script",
 ]
+
+# the DSGE dialogs are the pymetrix-macro plugin's (pip install "pymetrix[macro]"), registered by its entry point; they
+# are still found here (from pymetrix.commands import LoadTemplate), and without the plugin each says how to install it
+from .._macro import DIALOG_NAMES as _MACRO_DIALOGS, installed as _macro_installed  # noqa: E402
+
+if _macro_installed():  # those this module listed before they moved
+    __all__ += ["LoadTemplate", "StateSpaceForm", "KalmanFilter", "EstimateModel", "Calibrate", "ExportModel", "OptimalControlCommand"]
+del _macro_installed
+
+
+def __getattr__(name: str):
+    if name in _MACRO_DIALOGS:
+        from .. import _macro
+
+        value = _macro.name_in(_MACRO_DIALOGS, "pymetrix.commands", name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module 'pymetrix.commands' has no attribute {name!r}")

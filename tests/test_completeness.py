@@ -350,6 +350,7 @@ def types():
     return [c for c in result_types() if c.__name__ not in NOT_RESULTS]
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 @pytest.mark.parametrize("check, allowed", [("provenance", NO_PROVENANCE), ("summary", NO_SUMMARY), ("view", NO_VIEW),
                                             ("gallery", NO_GALLERY)], ids=["provenance", "summary", "view", "gallery"])
 def test_every_result_type_has(types, check, allowed, capsys):
@@ -358,11 +359,13 @@ def test_every_result_type_has(types, check, allowed, capsys):
     _check(f"result types with {check}", missing, allowed, {c.__name__ for c in types}, capsys)
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_every_result_type_has_an_icon(types, capsys):
     has = result_checks()["icon"]
     _check("result types with an icon", {c.__name__ for c in types if not has(c)}, NO_ICON, {c.__name__ for c in types}, capsys)
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_the_lists_name_result_types():
     names = {c.__name__ for c in result_types()}
     if _complete_install():
@@ -391,6 +394,7 @@ def test_every_dialog_names_help_topics_that_exist(capsys):
         print(f"\ncompleteness, dialogs with an example in their help: {examples} of {len(every)}")
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_every_public_function_has_help(capsys):
     import pymetrix
 

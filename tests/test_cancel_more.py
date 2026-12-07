@@ -5,7 +5,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pymetrix import Dataset, Equation, Model, osr
+from pymetrix import Dataset, Equation, Model
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix import osr
+except (ImportError, LookupError):  # the plugin is not installed
+    osr = missing("osr")
 from pymetrix.metadata import Role
 from pymetrix.progress import Cancelled, task
 

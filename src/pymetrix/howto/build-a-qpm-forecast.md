@@ -2,6 +2,7 @@
 summary: load a small open economy's data, filter the gaps and trends behind them with the quarterly projection model (QPM) of Berg, Karam and Laxton, forecast from the filtered state, compare a policy scenario with the baseline and keep the baseline as a forecast round.
 audience: central bank and IMF forecasters (FPAS), IRIS/QPM users
 order: 22
+plugin: pymetrix-macro
 ---
 
 # Build a QPM forecast for a small open economy
@@ -12,6 +13,9 @@ exchange-rate gaps and the trends behind the data, forecasts from there, and sho
 
 ## Before you start
 
+- The DSGE plugin, `pymetrix-macro`: `pip install "pymetrix[macro]"` (or, in a clone of pymetrix,
+  `pip install -e packages/pymetrix-macro`). Rational-expectations models, Dynare and IRIS files and the templates
+  were part of pymetrix until 0.1.0a25.
 - Quarterly data in levels: real GDP, the CPI and the nominal exchange rate (domestic currency per unit of foreign
   currency) as 100 times their logs, the policy rate, and the foreign output gap, CPI (100 times its log) and interest
   rate. This page uses the example dataset `sample_open_economy`, 2000Q1 to 2024Q4, simulated from the model itself,

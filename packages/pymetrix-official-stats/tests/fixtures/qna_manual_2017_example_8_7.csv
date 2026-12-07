@@ -1,0 +1,22 @@
+# IMF (2017), Quarterly National Accounts Manual, 2017 edition, Washington, DC: IMF. Chapter 8, Example 8.7
+# "Chain-Linking Annually Weighted Laspeyres-Type Indices: The One-Quarter Overlap Technique", p. 190, October 2018
+# file https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv8.pdf. The same inputs as Example 8.6 (Example 8.2's
+# current prices and price indices, in qna_manual_2017_example_8_6.csv); here the chain indices (2010 = 100, Step 2),
+# chain volume measures in monetary terms (Step 3) and discrepancies (the components' sum less the total) of the
+# quarters, and the sums of the quarters (annual rows: they differ from Example 8.6's annual chain volumes).
+period,index_A,index_B,index_total,volume_A,volume_B,volume_total,discrepancy
+2011Q1,104.38,98.27,100.71,156.6,221.1,377.7,0.0
+2011Q2,106.15,96.92,100.61,159.2,218.1,377.3,0.0
+2011Q3,108.35,95.51,100.65,162.5,214.9,377.4,0.0
+2011Q4,109.84,95.04,100.96,164.8,213.8,378.6,0.0
+2012Q1,110.39,94.94,101.13,165.6,213.6,379.2,0.0
+2012Q2,114.88,91.79,101.11,172.3,206.5,379.2,-0.3
+2012Q3,121.49,88.09,101.63,182.2,198.2,381.1,-0.7
+2012Q4,137.91,78.25,102.56,206.9,176.1,384.6,-1.7
+2013Q1,142.77,76.17,103.37,214.2,171.4,387.6,-2.1
+2013Q2,151.33,71.01,103.94,227.0,159.8,389.8,-3.0
+2013Q3,156.68,67.13,103.92,235.0,151.0,389.7,-3.7
+2013Q4,159.09,65.14,103.77,238.6,146.6,389.2,-4.0
+2011,,,,643.1,867.9,1511.0,0.0
+2012,,,,727.0,794.4,1524.1,-2.7
+2013,,,,914.8,628.7,1556.3,-12.7

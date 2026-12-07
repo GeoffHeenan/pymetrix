@@ -19,7 +19,7 @@ from pymetrix.commands import Session, load_project, save_project
 from pymetrix.commands.disaggregation import Disaggregate, Reconcile
 from pymetrix.reconciliation import reconcile
 
-METHODS = ["chow-lin", "chow-lin-minrss", "fernandez", "litterman", "litterman-minrss", "denton", "denton-additive"]
+METHODS = ["chow-lin", "chow-lin-minrss", "fernandez", "litterman", "litterman-minrss", "denton", "denton-additive", "cholette-dagum"]
 
 
 @pytest.fixture(scope="module")

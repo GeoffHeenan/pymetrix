@@ -70,6 +70,7 @@ def test_workers_none_runs_here_and_auto_chooses():
     assert not calls  # None: no timing run to decide where to go, it stays here
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_the_dialogs_agree_on_workers_and_seed():
     for cid in ("pymetrix:run_mcmc", "pymetrix:run_smc", "pymetrix:estimate_model"):
         fields = {f.name: f for f in __import__("dataclasses").fields(COMMAND_IDS[cid].cls)}

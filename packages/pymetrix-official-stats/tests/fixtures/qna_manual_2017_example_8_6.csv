@@ -1,0 +1,26 @@
+# IMF (2017), Quarterly National Accounts Manual, 2017 edition, Washington, DC: IMF. Chapter 8, "Price and Volume
+# Measures", October 2018 file https://www.imf.org/external/pubs/ft/qna/pdf/2017/chapterv8.pdf (the October 2017 file
+# chapter8.pdf prints the same tables). Inputs from Example 8.2 "Deriving Annual and Quarterly Volume Measures Using
+# Laspeyres-Type Formula", p. 175: current prices (column 1) and the elementary price indices, previous year = 100
+# (column 2). Outputs from Example 8.6 "Chain-Linking Annually Weighted Laspeyres-Type Indices: Annual Overlap
+# Technique", pp. 187-188: values at previous year's prices (column 2), chain indices with annual overlap (2010 = 100,
+# Step 2), chain volume measures in monetary terms (Step 3) and the discrepancies (the components' sum less the
+# total, last column). 2010 is given only as a year: the quarters start in 2011. Annual rows (2010...) are the table's
+# annual rows. Empty cells: not printed. Values to one decimal, indices and price indices to two.
+period,cp_A,cp_B,price_A,price_B,pyp_A,pyp_B,index_A,index_B,index_total,volume_A,volume_B,volume_total,discrepancy
+2010,600.0,900.0,,,,,100.00,100.00,100.00,600.0,900.0,1500.0,0.0
+2011,660.0,854.9,102.63,98.50,643.1,867.9,107.18,96.43,100.73,643.1,867.9,1511.0,0.0
+2012,759.0,769.5,101.72,98.34,746.2,782.5,121.17,88.27,101.65,727.0,794.4,1524.7,-3.3
+2013,948.8,615.6,99.34,101.08,955.1,609.0,152.47,69.86,104.01,914.8,628.7,1560.2,-16.6
+2011Q1,159.7,218.9,102.00,99.00,156.6,221.1,104.38,98.27,100.71,156.6,221.1,377.7,0.0
+2011Q2,163.2,213.7,102.50,98.00,159.2,218.1,106.15,96.92,100.61,159.2,218.1,377.3,0.0
+2011Q3,167.4,210.6,103.00,98.00,162.5,214.9,108.35,95.51,100.65,162.5,214.9,377.4,0.0
+2011Q4,169.7,211.7,103.00,99.00,164.8,213.8,109.84,95.04,100.96,164.8,213.8,378.6,0.0
+2012Q1,174.2,204.1,102.50,97.00,170.0,210.4,110.39,94.94,101.17,165.6,213.6,379.4,-0.2
+2012Q2,180.4,201.4,102.00,99.00,176.9,203.4,114.88,91.79,101.15,172.3,206.5,379.3,-0.5
+2012Q3,188.9,192.3,101.00,98.50,187.0,195.2,121.49,88.09,101.67,182.2,198.2,381.3,-0.8
+2012Q4,215.5,171.7,101.50,99.00,212.3,173.4,137.91,78.25,102.60,206.9,176.1,384.8,-1.8
+2013Q1,224.7,166.0,100.50,100.00,223.6,166.0,142.77,76.17,103.63,214.2,171.4,388.6,-3.1
+2013Q2,235.8,156.3,99.50,101.00,237.0,154.8,151.33,71.01,104.20,227.0,159.8,390.8,-4.0
+2013Q3,242.9,148.5,99.00,101.50,245.4,146.3,156.68,67.13,104.18,235.0,151.0,390.7,-4.6
+2013Q4,245.4,144.8,98.50,102.00,249.1,142.0,159.09,65.14,104.03,238.6,146.6,390.1,-4.9

@@ -11,8 +11,12 @@ import pandas as pd
 import pytest
 
 import pymetrix
-from pymetrix import (ARDL, PCA, VAR, VECM, Dataset, DataError, Equation, LocalProjection, NotFoundError, PyMetrixError,
-                      SpecificationError, TemporalDisaggregation, templates)
+from pymetrix import ARDL, PCA, VAR, VECM, Dataset, DataError, Equation, LocalProjection, NotFoundError, PyMetrixError, SpecificationError, TemporalDisaggregation
+from _macro import missing  # noqa: E402 - stand-ins for the pymetrix-macro plugin's names (tests/_macro.py)
+try:  # the DSGE layer, the pymetrix-macro plugin's (without it, the tests that use it skip: tests/_macro.py)
+    from pymetrix import templates
+except (ImportError, LookupError):  # the plugin is not installed
+    templates = missing("templates")
 from pymetrix.estimation.priors import Gamma
 
 SRC = Path(pymetrix.__file__).parent

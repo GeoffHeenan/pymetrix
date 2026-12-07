@@ -690,15 +690,13 @@ def load_model(pack: Pack | str | Path, name: str) -> Any:
     stem = pack._model_stem(name)
     path = pack.models[stem]
     syntax = MODEL_SUFFIXES[path.suffix.lower()]
+    from .. import _macro  # the model files are read by pymetrix-macro (pip install "pymetrix[macro]")
+
     if syntax == "dynare":
-        from ..models.dynare import read_mod
-
-        return read_mod(path)
+        return _macro.module("dynare").read_mod(path)
     if syntax == "iris":
-        from ..models.iris import read_iris
-
-        return read_iris(path)
-    from ..models.source import ModelSource
+        return _macro.module("iris").read_iris(path)
+    ModelSource = _macro.module("source").ModelSource
 
     return ModelSource(path.read_text(encoding="utf-8"), "pymetrix", pack.model_name(stem)).build()
 
@@ -708,8 +706,7 @@ def model_command(pack: Pack, name: str) -> Any:
     under its session name (``Pack.model_name``: ``[models.<stem>] name``, else the stem), filled in with its file:
     Model → Import Dynare file…, Import IRIS file…, or the Model editor with the file's text. The app opens it for the
     user to run."""
-    from ..commands.builtin import ImportDynare, ImportIris
-    from ..commands.model_source import DefineModel
+    from ..commands import DefineModel, ImportDynare, ImportIris  # pymetrix-macro's dialogs
 
     stem = pack._model_stem(name)
     path, session_name = pack.models[stem], pack.model_name(stem)

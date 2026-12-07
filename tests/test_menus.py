@@ -6,6 +6,9 @@ import pytest
 
 from pymetrix.commands import COMMANDS
 from pymetrix.commands.menus import MENU_LAYOUT, Also, menu_entries, menu_order
+from pymetrix.plugins import load
+
+load("commands")  # the plugins' dialogs, as the app loads them: pymetrix-macro's DSGE ones among them
 
 
 def _names(entries):
@@ -28,8 +31,9 @@ def _flat(entries):
             yield e
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_every_command_of_a_laid_out_menu_has_one_place():
-    infos = [i for i in COMMANDS.values() if i.menu and i.plugin == "pymetrix"]
+    infos = [i for i in COMMANDS.values() if i.menu and i.plugin in ("pymetrix", "pymetrix-macro")]  # the core menus lay out pymetrix-macro's DSGE dialogs too
     for top, layout in MENU_LAYOUT.items():
         listed = _names(layout)
         assert len(listed) == len(set(listed)), f"{top}: a command listed twice"
@@ -38,12 +42,13 @@ def test_every_command_of_a_laid_out_menu_has_one_place():
     assert len(menu_order(infos)) == len(infos)  # every menu command once, menus not laid out (Forecast) included
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_menus_group_by_task_and_tidy_their_separators():
     infos = [i for i in COMMANDS.values() if i.menu]
     data = menu_entries("Data", infos)
     assert [e.label if e.kind != "action" else "@" + e.action for e in data[:2]] == ["Plot series…", "@spreadsheet"]
     submenus = {e.label: [c.info.cls.__name__ for c in _flat(e.entries)] for e in data if e.kind == "submenu"}
-    assert submenus == {"Sample": ["SetSample", "NewSample"], "Statistics": ["DescriptiveStatistics", "Correlations", "DateBusinessCycles", "MakeSurveillanceHeatmap"], "Transform": ["Filter", "SeasonalAdjust", "CalendarRegressors", "ConvertFrequency", "Disaggregate", "Reconcile", "IndexNumbers", "ApplyTransformCodes"],
+    assert submenus == {"Sample": ["SetSample", "NewSample"], "Statistics": ["DescriptiveStatistics", "Correlations", "DateBusinessCycles", "RealTimeGaps", "MakeSurveillanceHeatmap"], "Transform": ["Filter", "SeasonalAdjust", "CalendarRegressors", "ConvertFrequency", "Disaggregate", "Reconcile", "IndexNumbers", "ApplyTransformCodes"],
                         "Panel": ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities"]}
     assert sum(e.kind != "separator" for e in data) == 13  # 21 lines before; Import vintages added after the Panel submenu
     for top in ("Data", "Estimate", "Test", "Model", "File", "Forecast"):
@@ -102,8 +107,9 @@ def test_the_notebook_lists_commands_in_the_same_order():
     assert titles[0] == "File → Load data…" and "Data → Transform → Seasonal adjustment…" in titles
 
 
+@pytest.mark.macro  # the whole product's lists, the DSGE layer's dialogs and results among them
 def test_model_follows_the_workflow_and_vars_put_estimation_first():
-    infos = [i for i in COMMANDS.values() if i.menu and i.cls.__module__.split(".")[0] == "pymetrix"]  # plugins add their own
+    infos = [i for i in COMMANDS.values() if i.menu and i.cls.__module__.split(".")[0] in ("pymetrix", "pymetrix_macro")]  # other plugins add their own
     model = menu_entries("Model", infos)
     top = [e.label for e in model if e.kind != "separator"]
     assert top == ["Model editor…", "Define equation…", "Template model…", "Import", "Export model…", "Check model…",
