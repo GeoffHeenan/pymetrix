@@ -140,7 +140,7 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | State space written as equations; unobserved components | `StateSpace` | beta | *State space and the Kalman filter* |
 | Filters: HP (and one-sided), Baxter-King, Christiano-Fitzgerald, Hamilton | `ds.filter(...)` | stable | *Trend-cycle filters* |
 | Seasonal adjustment: STL, classical, X-13ARIMA-SEATS and TRAMO-SEATS (plugin), calendar regressors | `ds.seasonal_adjust(...)` | beta | *Seasonal adjustment and calendar effects* |
-| Temporal disaggregation: Chow-Lin, Fernández, Litterman, Denton-Cholette | `TemporalDisaggregation` | beta | *Temporal disaggregation* |
+| Temporal disaggregation: Chow-Lin, Fernández, Litterman, Denton-Cholette, Cholette-Dagum | `TemporalDisaggregation` | beta | *Temporal disaggregation* |
 | Two-way reconciliation of components to totals | `reconcile` | beta | *Temporal disaggregation* |
 | Index numbers: rebasing, splicing, deflating; Laspeyres, Paasche, Fisher and Törnqvist indices; chain-linked volumes (annual overlap, one-quarter overlap, over the year) and contributions to growth | `rebase`, `splice`, `deflate`, `price_index`, `chain_link`, `contributions_to_growth`; Data → Transform → Index numbers… | beta | *Index numbers* |
 | Principal components and factor analysis (R factanal's algorithm) | `FactorModel`; Estimate → Factors | beta | *Principal components and factor analysis* |

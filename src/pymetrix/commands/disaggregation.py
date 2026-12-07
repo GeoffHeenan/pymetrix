@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 
 _RHO_METHODS = ("chow-lin", "chow-lin-minrss", "litterman", "litterman-minrss")
+_SOFT_METHODS = ("chow-lin", "chow-lin-minrss", "fernandez", "litterman", "litterman-minrss", "denton", "denton-additive")
 
 
 @command(menu="Data/Temporal disaggregation...")
@@ -22,7 +23,9 @@ class Disaggregate(Command):
 
     Write the low-frequency series on its high-frequency indicators (gdp ~ ip + emp), or on 1 for none. Chow-Lin,
     Fernandez and Litterman estimate the relation and spread the rest; Denton moves the indicator (or a constant) as
-    little as possible, in first or seasonal differences. The result adds up to the low-frequency data (sums for
+    little as possible, in first or seasonal differences; Cholette-Dagum corrects the indicator's bias and spreads the
+    differences from the totals as an AR(1) error (rho), proportional to the indicator or additive (lambda), which past
+    the last total dies away at the rate rho. The result adds up to the low-frequency data (sums for
     flows, averages for rates, first or last values for stocks, or the weighted sums of an aggregation matrix, such
     as calendar- and fiscal-year totals together), exactly unless soft constraints let it miss them, and extends to
     the end of the indicators. Chow-Lin's and Litterman's rho is estimated between 0 and 0.999 unless its range is
@@ -39,8 +42,10 @@ class Disaggregate(Command):
     formula: Annotated[str, Widget("formula", help="e.g. gdp ~ ip, or gdp ~ 1 with no indicator")]
     low: Annotated[str, Widget("object", source="Dataset", help="the low-frequency data (e.g. annual)")]
     high: Annotated[str, Widget("object", source="Dataset", help="the high-frequency data with the indicators (e.g. quarterly)")] = "data"
-    method: Annotated[Literal["chow-lin", "chow-lin-minrss", "fernandez", "litterman", "litterman-minrss", "denton", "denton-additive"],
-                      Widget("choice", help="Chow-Lin (AR(1) residual), Fernandez (random walk), Litterman (random walk with AR(1) steps), or Denton")] = "chow-lin"
+    method: Annotated[Literal["chow-lin", "chow-lin-minrss", "fernandez", "litterman", "litterman-minrss", "denton", "denton-additive",
+                              "cholette-dagum"],
+                      Widget("choice", help="Chow-Lin (AR(1) residual), Fernandez (random walk), Litterman (random walk with AR(1) steps), "
+                                            "Denton, or Cholette-Dagum (benchmarking with an AR(1) error)")] = "chow-lin"
     conversion: Annotated[Literal["sum", "average", "first", "last"], Widget("choice", help="sum for flows, average for rates, first or last for stocks")] = "sum"
     add_to_high: Annotated[bool, Widget("checkbox", help="add the series to the high-frequency data")] = True
     start: Annotated[str, Widget("period", group="Sample",
@@ -48,8 +53,11 @@ class Disaggregate(Command):
     end: Annotated[str, Widget("period", group="Sample",
                                help="last low-frequency period of the estimation sample (empty = to the end of the data's active samples)")] = ""
     name: str = "disaggregation"
-    rho: Annotated[float | None, Widget("number", min=-0.999, max=0.999, step=0.01, advanced=True, show_if=("method", _RHO_METHODS),
-                                        help="Chow-Lin and Litterman: fix rho; empty = estimated")] = None
+    rho: Annotated[float | None, Widget("number", min=-0.999, max=0.999, step=0.01, advanced=True,
+                                        show_if=("method", (*_RHO_METHODS, "cholette-dagum")),
+                                        help="Chow-Lin and Litterman: fix rho; empty = estimated. Cholette-Dagum: the AR(1) parameter "
+                                             "of the error; empty = 0.84 quarterly (half the last error left after a year), "
+                                             "0.84^(1/3) monthly; near 1 it approaches Denton")] = None
     rho_bounds: Annotated[str, Widget("text", advanced=True, show_if=("method", _RHO_METHODS),
                                       help="Chow-Lin and Litterman: the range rho is estimated in, low, high; the default 0, 0.999 keeps it "
                                            "non-negative, -0.999, 0.999 allows negative rho")] = "0, 0.999"
@@ -57,7 +65,15 @@ class Disaggregate(Command):
                                                                 help="Denton: seasonal differences (lag 4 or 12) keep the indicator's seasonal pattern")] = "first"
     level_penalty: Annotated[float | None, Widget("number", min=0, step=0.001, advanced=True, show_if=("differences", ("seasonal",)),
                                                   help="seasonal Denton: the weight on first differences that pins the pattern; empty = 0.001")] = None
-    soft: Annotated[float | None, Widget("number", min=0, advanced=True,
+    lambda_: Annotated[float, Widget("number", min=0, max=2, step=0.5, show_if=("method", ("cholette-dagum",)),
+                                     help="Cholette-Dagum: the error's standard deviation is proportional to the indicator to "
+                                          "this power: 1 proportional, 0 additive")] = 1.0
+    bias: Annotated[Literal["auto", "none", "additive", "multiplicative"],
+                    Widget("choice", show_if=("method", ("cholette-dagum",)),
+                           help="Cholette-Dagum: the indicator's bias, removed first: multiplicative (the ratio of the totals to "
+                                "the indicator's, the historical BI ratio), additive, or none; automatic = multiplicative, "
+                                "additive when lambda is 0")] = "auto"
+    soft: Annotated[float | None, Widget("number", min=0, advanced=True, show_if=("method", _SOFT_METHODS),
                                          help="soft constraints: the standard deviation of the low-frequency values' error, in their units; "
                                               "empty = met exactly")] = None
     aggregation: Annotated[str, Widget("object", source="Matrix,Dataset", advanced=True, empty="none: use the conversion",
@@ -80,8 +96,13 @@ class Disaggregate(Command):
         extra: dict[str, Any] = {"rho": self.rho} if self.rho is not None else {}
         if bounds != (0.0, 0.999):
             extra["rho_bounds"] = bounds
-        if self.soft is not None:
+        if self.soft is not None and self.method != "cholette-dagum":  # hidden for Cholette-Dagum: a value left in it is not used
             extra["soft"] = self.soft
+        if self.method == "cholette-dagum":
+            if self.lambda_ != 1.0:
+                extra["lambda_"] = self.lambda_
+            if self.bias != "auto":
+                extra["bias"] = self.bias
         if self.method.startswith("denton") and self.differences != "first":
             extra["differences"] = self.differences
             if self.level_penalty is not None:

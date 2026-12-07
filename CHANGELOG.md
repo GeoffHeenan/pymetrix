@@ -232,6 +232,22 @@
   real-time gaps (1e-8). A help topic, *Real-time output gaps and their revisions*.
 - **`Template.estimated`**: the parameters `estimate()` frees when not told, for a template that calibrates some (the
   multivariate filter its shock sizes); empty, as before, frees every calibrated parameter and shock size.
+- **Cholette-Dagum benchmarking: `TemporalDisaggregation(method="cholette-dagum", rho=None, lambda_=1.0,
+  bias="auto")`** (Data → Temporal disaggregation…, Method: Cholette-Dagum), the regression-based benchmarking of
+  Dagum and Cholette (2006) with an AR(1) error, as the IMF Quarterly National Accounts Manual (2017, chapter 6 and
+  Annex 6.1) presents it. The indicator is corrected for its bias (`multiplicative`: times the historical
+  benchmark-to-indicator ratio; `additive`; `none`; `auto`, the default, multiplicative unless `lambda_=0`), and the
+  benchmarked series is the GLS one for an error proportional to the indicator to the power `lambda_` (1
+  proportional, 0 additive) following an AR(1) with parameter `rho` (given, not estimated; 0.84 for quarterly data
+  unless set, 0.84^(1/3) for monthly). Past the last benchmark the error dies away at the rate rho, so extrapolations
+  return towards the bias-corrected indicator instead of carrying the last ratio forward as Denton does. The
+  benchmarks are binding (`soft=` is refused). The dialog shows lambda and bias only for Cholette-Dagum, and rho for it
+  as well as Chow-Lin and Litterman; Soft constraints is now hidden for it. Checked: the QNA Manual's Example 6.3
+  (p. 101: the sixteen quarters with 2013 extrapolated, the quarterly BI ratios, the bias-adjusted indicator, the
+  growth rates and the box's error terms) to the decimals printed, with rho 0.84 (the box's value; the column heading
+  prints 0.8); the series against the GLS criterion's KKT system solved directly; proportional and additive Denton as
+  rho approaches 1; the recorded script replays to the same numbers. pymetrix-official-stats's QNA workflow cannot
+  use it until its floor reaches the release with it.
 
 ### Plugins
 
