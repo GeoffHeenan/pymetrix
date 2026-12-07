@@ -10,6 +10,7 @@ from pymetrix.ui.workspaces import ALWAYS_MENUS, CODE_DOCKS, WORKSPACES
 DOCKS = {"Objects", "History", "Script", "Immediate", "Problems", "Report"}
 
 
+@pytest.mark.macro  # the Model workspace names the DSGE dialogs
 def test_each_workspace_names_menus_panels_and_commands_that_exist():
     classes = {i.cls.__name__ for i in COMMANDS.values() if i.menu}
     tops = {i.menu.partition("/")[0] for i in COMMANDS.values() if i.menu}
@@ -55,6 +56,7 @@ def _docks(win):
     return {d.windowTitle(): d for d in win.findChildren(QDockWidget)}
 
 
+@pytest.mark.macro  # the Model workspace names the DSGE dialogs
 def test_switching_workspaces_shows_their_menus_panels_and_tools(window):
     assert window.workspace == "all" and window.workspace_actions["all"].isChecked()
     everything = _shown_menus(window)

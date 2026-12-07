@@ -46,6 +46,7 @@ def _check(menu, where, problems):
             _check(action.menu(), f"{where} → {text.replace('&', '')}", problems)
 
 
+@pytest.mark.macro  # every menu, the DSGE dialogs' lines among them
 def test_every_menu_line_has_its_own_access_key_in_every_workspace():
     QtWidgets = pytest.importorskip("PySide6.QtWidgets")
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

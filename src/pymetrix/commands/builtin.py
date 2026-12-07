@@ -3759,10 +3759,12 @@ def _assignments(text: str) -> dict[str, str]:
 def _links(text: str) -> tuple[Any, ...]:
     """``ys = trade @ y, world = shares @ y``: links made from a variable by a matrix of weights named in the session."""
     from ..codec import Ref
-    from ..models import Link
 
     out = []
     for part in filter(None, (p.strip() for p in re.split(r"[;,]", text))):
+        from ..models._layer import layer
+
+        Link = layer("links", "Link")  # linked entities are the DSGE layer's (pymetrix-macro)
         m = re.fullmatch(r"([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\s*@\s*([A-Za-z_]\w*)", part)
         if m is None:
             raise SpecificationError(f"{part!r}: write each link as name = weights @ variable, e.g. ys = trade @ y")
