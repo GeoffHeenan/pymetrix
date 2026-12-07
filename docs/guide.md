@@ -1624,6 +1624,19 @@ Methods:
 - `fernandez`
 - `litterman` and `litterman-minrss` (a random walk with AR(1) increments)
 - `denton` and `denton-additive`
+- `cholette-dagum`: regression-based benchmarking with an AR(1) error (Dagum and Cholette 2006; the IMF QNA
+  Manual's Example 6.3): the indicator corrected for its bias, then the GLS series; past the last year the error dies
+  away at the rate `rho` (0.84 for quarterly data unless given), so extrapolations return towards the bias-corrected
+  indicator
+
+```python
+TemporalDisaggregation("gdp ~ ip", method="cholette-dagum").fit(annual, quarterly)   # proportional, rho 0.84
+TemporalDisaggregation("gdp ~ ip", method="cholette-dagum", rho=0.9, lambda_=0, bias="none").fit(annual, quarterly)
+```
+
+`lambda_` is the power of the indicator the error's standard deviation is proportional to (1 proportional, 0
+additive); `bias` is `"multiplicative"` (the historical benchmark-to-indicator ratio), `"additive"`, `"none"`, or
+`"auto"` (multiplicative, additive when `lambda_=0`). Its benchmarks are binding (no `soft=`).
 
 Rho is searched in
 [0, 0.999], as in R's tempdisagg; `rho_bounds=(-0.999, 0.999)` allows negative values, and the summary notes an

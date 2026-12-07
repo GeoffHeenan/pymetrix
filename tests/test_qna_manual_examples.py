@@ -3,6 +3,8 @@ tests/fixtures/reference/imf_qna_2017.json with the chapter, page and example ea
 
 - Example 6.2 (chapter 6, p. 95): proportional Denton benchmarking of a quarterly indicator to three annual totals,
   with the fourth year extrapolated (``TemporalDisaggregation(method="denton")``);
+- Example 6.3 (chapter 6, p. 101): the same indicator and benchmarks, benchmarked by proportional Cholette-Dagum with
+  an AR(1) error (``TemporalDisaggregation(method="cholette-dagum")``, rho 0.84), 2013 extrapolated by the AR error;
 - Example 8.6 (chapter 8, pp. 187-188): annual-overlap chain-linking of two components and their total, quarterly and
   annual (``chain_link(method="annual-overlap")``); and Example 8.7 (p. 190), the same data linked with the
   one-quarter overlap (``method="one-period-overlap"``, earlier ``"one-quarter-overlap"``);
@@ -16,7 +18,10 @@ Linking the printed one-decimal values instead gives figures up to 0.15 away fro
 computed its tables from the unrounded values. The one exception is Example 8.9's second component, B: the table is
 made additive at two decimals (in every row, B is printed as the printed sum less the printed A), so B carries two
 roundings and is compared within a whole last digit (0.01); 2012q3's B is -2.1575 by equation (29) even from the
-table's own two-decimal inputs, printed -2.15 = 0.52 - 2.67.
+table's own two-decimal inputs, printed -2.15 = 0.52 - 2.67. Example 6.3's box prints q4 2012's benchmarked value to four
+decimals, 267.2743 (270.2452 less the error 2.9709); the model gives 267.27424 (and the error 2.97092), so that one
+figure is compared within a whole last digit (0.0001). Its column heading says rho = 0.8; the box says the example
+uses 0.84, and only 0.84 reproduces the table.
 """
 
 from __future__ import annotations
@@ -66,6 +71,60 @@ def test_proportional_denton_reproduces_example_6_2():
     _close(got / np.asarray(ex["indicator"]), ex["bi_ratios"], ex["decimals"]["bi_ratios"], "quarterly BI ratios (column 5)")
     _close(got.reshape(4, 4).sum(axis=1), ex["annual_benchmarked"], ex["decimals"]["annual_benchmarked"], "annual sums")
     np.testing.assert_allclose(got[:12].reshape(3, 4).sum(axis=1), ex["annual"], rtol=1e-10)  # the benchmarks hold
+
+
+@pytest.mark.reference("TemporalDisaggregation", ref="published (IMF QNA Manual 2017, Example 6.3, proportional "
+                       "Cholette-Dagum with AR error)",
+                       what="16 benchmarked quarters (2013 extrapolated), quarterly BI ratios, the bias-adjusted indicator, "
+                            "the historical BI ratio, growth rates, annual totals and the AR extrapolation terms",
+                       tol="half the last printed digit (0.05; 0.00005 for the ratios); q4 2012 at four decimals, a whole digit")
+def test_proportional_cholette_dagum_reproduces_example_6_3():
+    ex = FIXTURE["cholette_dagum"]
+    digits = ex["decimals"]
+    quarters = pd.period_range(ex["first_quarter"], periods=len(ex["indicator"]), freq="Q", name="time")
+    years = pd.period_range(ex["first_year"], periods=len(ex["annual"]), freq="Y", name="time")
+    indicator = np.asarray(ex["indicator"])
+    high = Dataset.from_frame(pd.DataFrame({"x": indicator}, index=quarters))
+    annual = Dataset.from_frame(pd.DataFrame({"y": ex["annual"]}, index=years))
+    # the printed inputs: the indicator's annual sums, the annual and historical BI ratios, the bias-adjusted indicator
+    _close(indicator.reshape(4, 4).sum(axis=1), ex["annual_indicator"], 1, "annual indicator")
+    _close(np.asarray(ex["annual"]) / indicator[:12].reshape(3, 4).sum(axis=1), ex["annual_bi_ratios"], digits["annual_bi_ratios"],
+           "annual BI ratios (column 4)")
+    _close([sum(ex["annual"]), indicator[:12].sum()], list(ex["historical_sums"].values()), 1, "the historical sums")
+    d = sum(ex["annual"]) / indicator[:12].sum()
+    _close(d, ex["historical_bi_ratio"], digits["historical_bi_ratio"], "historical BI ratio")
+    _close(d * indicator, ex["bias_adjusted"], digits["bias_adjusted"], "bias-adjusted indicator (column 2)")
+    # the defaults are the example's: proportional, a multiplicative bias (the historical BI ratio), rho 0.84 quarterly
+    fit = TemporalDisaggregation("y ~ x", method="cholette-dagum").fit(annual, high)
+    explicit = TemporalDisaggregation("y ~ x", method="cholette-dagum", rho=ex["ar_parameter"], lambda_=1.0,
+                                      bias="multiplicative").fit(annual, high)
+    np.testing.assert_allclose(fit.series, explicit.series, rtol=1e-12)
+    assert fit.rho == ex["ar_parameter"] and fit.info["bias_value"] == pytest.approx(d, rel=1e-12)
+    got = np.asarray(fit.series, dtype=float)
+    assert len(got) == 16
+    _close(got, ex["benchmarked"], digits["benchmarked"], "benchmarked data (column 5)")
+    _close(got / indicator, ex["bi_ratios"], digits["bi_ratios"], "estimated quarterly BI ratios (column 6)")
+    _close(got.reshape(4, 4).sum(axis=1), ex["annual_benchmarked"], digits["annual_benchmarked"], "annual sums")
+    np.testing.assert_allclose(got[:12].reshape(3, 4).sum(axis=1), ex["annual"], rtol=1e-12)  # the benchmarks hold
+    _close(100 * (got[1:] / got[:-1] - 1), ex["benchmarked_qoq"], digits["growth"], "quarter-to-quarter growth")
+    _close(100 * (got[4:] / got[:-4] - 1), ex["benchmarked_yoy"], digits["growth"], "year-on-year growth")
+    annual_sums = got.reshape(4, 4).sum(axis=1)
+    _close(100 * (annual_sums[1:] / annual_sums[:-1] - 1), ex["annual_benchmarked_growth"], digits["growth"], "annual growth")
+    # the box: the q4 2012 error, and 2013 as the bias-adjusted indicator less 0.84^k times it
+    box = ex["extrapolation"]
+    _close(d * indicator[11], box["bias_adjusted_2012q4"], digits["extrapolation"], "q4 2012 bias-adjusted indicator")
+    _close(got[11], box["benchmarked_2012q4"], digits["extrapolation"], "q4 2012 benchmarked (four decimals)", digits=1.0)
+    error = d * indicator[11] - got[11]
+    _close(error, box["error_2012q4"], digits["extrapolation"], "q4 2012 error")
+    # the box's terms are 0.84^k times the q4 2012 error; the table itself follows equation (15), which decays the
+    # standardised error e / I^a, so each quarter's correction is that times its own bias-adjusted indicator (the
+    # quarterly BI ratios printed in column 6 are the table's, not the box's arithmetic: 2.4875, not 2.4874, in q2 2013)
+    powers = ex["ar_parameter"] ** np.arange(1, 5)
+    _close(powers * error, box["ar_corrections_2013"], digits["extrapolation"], "the box's AR terms")
+    np.testing.assert_allclose(d * indicator[12:] - got[12:], d * indicator[12:] * powers * error / (d * indicator[11]), rtol=1e-9)
+    # the box's 0.84, not the column heading's 0.8, is what the table was computed with
+    assert np.abs(TemporalDisaggregation("y ~ x", method="cholette-dagum", rho=0.8).fit(annual, high).series.to_numpy()
+                  - np.asarray(ex["benchmarked"])).max() > 0.2
 
 
 def _chain_inputs():

@@ -702,6 +702,7 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
                          "idiosyncratic": "Idiosyncratic dynamics", "max_iter": "Maximum EM iterations",
                          "series_mask": "Masked periods by series"},
     "Disaggregate": {"high": "High-frequency data (indicators)", "low": "Low-frequency data", "rho": "Fixed rho",
+                     "lambda_": "Cholette-Dagum lambda (proportionality)", "bias": "Cholette-Dagum bias",
                      "differences": "Denton differences", "level_penalty": "Weight on first differences",
                      "soft": "Soft constraints (standard deviation)", "aggregation": "Aggregation matrix",
                      "aggregation_file": "Aggregation matrix file", "start": "Estimation start", "end": "Estimation end"},
@@ -1069,7 +1070,7 @@ CHOICE_LABELS: dict[str, dict[Any, str]] = {  # codes kept in scripts, words in 
                "ipw": "inverse probability weighting", "aipw": "augmented IPW",
                "equal": "equal weights", "inverse_mse": "inverse MSE", "regression": "regression weights",
                "chow-lin": "Chow-Lin", "chow-lin-minrss": "Chow-Lin (minimum RSS)", "fernandez": "Fernández",
-               "denton": "Denton (proportional)", "denton-additive": "Denton (additive)",
+               "denton": "Denton (proportional)", "denton-additive": "Denton (additive)", "cholette-dagum": "Cholette-Dagum (AR(1) error)",
                "litterman": "Litterman", "litterman-minrss": "Litterman (minimum RSS)", "least-squares": "least squares (in proportion to the values)",
                "weighted": "weighted least squares (in proportion to the weights)",
                "mean group": "mean group", "cce mean group": "CCE mean group", "cce pooled": "CCE pooled",
@@ -1187,6 +1188,8 @@ CHOICE_LABELS["family"].update(_copula_names())
 CHOICE_LABELS["families"] = CHOICE_LABELS["family"]
 
 COMMAND_CHOICE_LABELS: dict[str, dict[str, dict[Any, str]]] = {
+    "Disaggregate": {"bias": {"auto": "automatic (multiplicative; additive when lambda is 0)", "none": "none",
+                              "additive": "additive (a difference)", "multiplicative": "multiplicative (a ratio: the historical BI ratio)"}},
     "ImportVintages": {"layout": {"auto": "automatic", "long": "long (a row per value)", "wide": "real-time triangle",
                                   "rtdsm": "Philadelphia Fed real-time triangle (RTDSM)"}},
     "DateBusinessCycles": {"method": {"auto": "automatic (monthly: Bry-Boschan; otherwise BBQ)", "bbq": "BBQ (Harding and Pagan)",
