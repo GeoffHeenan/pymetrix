@@ -132,6 +132,8 @@ def test_judgement_moves_the_quantiles_with_the_path(bounded_round):
     assert "moved with the path" in adjusted.intervals["judgement"]
     assert "Judgement moved the bands with the path (rate in 2025Q1)" in adjusted.plot(variables=["rate"]).footnote
     assert bounded_round.paths.loc[Q1, "rate_lo90"] == before["rate_lo90"]  # the parent is unchanged
+    over = adjusted.condition_overrides()
+    assert [(o["variable"], o["period"], o["condition"]) for o in over] == [("rate", "2025Q1", "2.1 to 2.25")]
     set_round = bounded_round.adjust("output_gap", {"2025Q2": 1.0}, reason="x", how="set")
     shift = 1.0 - bounded_round.paths.loc["2025Q2", "output_gap"]
     assert set_round.paths.loc["2025Q2", "output_gap_hi90"] == pytest.approx(bounded_round.paths.loc["2025Q2", "output_gap_hi90"] + shift)

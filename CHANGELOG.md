@@ -43,6 +43,15 @@
   of rounds saved before (these open as before). Judgement moves the quantiles with the path. The round's Paths view
   says what the intervals are; an Intervals view lists the kept bands.
 
+- **Judgement that moves a conditioned value says it overrides the condition.** With the 2025Q1 rate fixed at 2.20
+  by an exact condition, Adjust round's +0.50 issued 2.70 with the condition's zero standard error, while the
+  Conditions table still listed "= 2.2" with nothing to say it described the forecast before judgement. The round's
+  Conditions table (and its Excel sheet) now says its conditions are the model forecast's before judgement and has an
+  "after judgement" column ("overridden: issued 2.7 in 2025Q1"); the Paths, Conditions and Judgement notes name the
+  override and say the zero standard error was inherited from the condition and that the other paths were not
+  reconditioned. `ForecastRound.condition_overrides()` lists such cells, and the store's record keeps them. Judgement
+  still never reconditions: rerun the conditional forecast at the new value for that.
+
 - **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
   evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
   parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its

@@ -124,6 +124,10 @@ report.save("round.html")
   rate held between 2.10 and 2.25 has a 90% band inside the range. Ask for another coverage and that band is a normal
   approximation, named in the chart's footnote and cut at the range. Rounds saved before pymetrix 0.1.0a26 have
   normal bands, and say so.
+- **Judgement on a conditioned value overrides the condition.** Adjusting a value the forecast was conditioned on
+  (a rate fixed at 2.2, adjusted by +0.5) issues 2.7 but does not recondition the model: the Conditions view says its
+  conditions are the model forecast's before judgement and marks the cell overridden, with the zero standard error
+  it kept from the condition. To condition on 2.7, rerun the conditional forecast.
 - **Rounds are compared by name in the store.** Compare rounds… reads the store folder, not the session: save both
   rounds first.
 

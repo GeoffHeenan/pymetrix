@@ -174,7 +174,9 @@ class AdjustRound(Command):
     Write the changes as period=value, separated by commas (2026Q4=-0.3, 2027Q1=-0.1). Add adds them to the path;
     Set replaces it. Every change is logged with the path before it. Judgement recentres the fan chart on the
     adjusted path. Its width still comes from the model's forecast: the forecast's own bands, where the round keeps
-    them, move with the path.
+    them, move with the path. Judgement does not recondition the model: changing a value the forecast was conditioned
+    on overrides the condition in the issued path, which the round's views say (rerun the conditional forecast to
+    condition on the new value).
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS

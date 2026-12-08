@@ -267,7 +267,10 @@ class ForecastRound:
 
         Where the round keeps the forecast's own quantiles (``{variable}_lo90``...), they move with the path, by the
         same change in each period (the distribution shifted; its spread stays the model's), and ``intervals`` says
-        so."""
+        so. Judgement does not recondition the model: a change to a value the forecast was conditioned on (an exact
+        value, or outside a range) overrides the condition in the issued path, keeps the standard error the condition
+        gave it (zero for an exact value), and leaves the other paths as conditioned; ``condition_overrides`` lists
+        such cells, and the round's tables say so. To condition on the new value, rerun the conditional forecast."""
         if variable not in self.variables:
             raise NotFoundError(f"no {variable!r} in the round; it has {self.variables}")
         if how not in ("add", "set"):
@@ -299,10 +302,52 @@ class ForecastRound:
                                       "(a shift; the spread is the model's)")
         return replace(self, paths=paths, adjustments=tuple(log), provenance=prov, intervals=intervals)
 
+    def condition_overrides(self) -> list[dict[str, Any]]:
+        """The cells where judgement moved the issued path off a condition the forecast was made under: an exact value
+        changed, or a value moved outside its range. Each is ``{variable, period, condition, issued, se}``: the
+        condition (as the Conditions table writes it), the issued value and the standard error the issued path keeps,
+        which is the conditioned forecast's (zero for an exact value), not a measure of the judgement's uncertainty."""
+        adjusted = {(str(a.get("variable")), str(a.get("period"))) for a in self.adjustments}
+        out: list[dict[str, Any]] = []
+        for c in self.conditions:
+            v = c.get("variable")
+            if not v or v not in self.paths.columns:
+                continue
+            periods = [str(c["period"])] if c.get("period") else [str(p) for p in self.paths.index]
+            for q in periods:
+                if (v, q) not in adjusted:
+                    continue
+                at = pd.Period(q, freq=self.paths.index.freq)
+                if at not in self.paths.index:
+                    continue
+                issued = float(self.paths.at[at, v])
+                if "value" in c:
+                    off = not np.isclose(issued, float(c["value"]), rtol=0, atol=1e-9 * max(1.0, abs(float(c["value"]))))
+                else:
+                    lo, hi = c.get("lower"), c.get("upper")
+                    off = (lo is not None and issued < float(lo)) or (hi is not None and issued > float(hi))
+                if off:
+                    se = self.paths.at[at, f"{v}_se"] if f"{v}_se" in self.paths.columns else np.nan
+                    out.append({"variable": v, "period": q, "condition": _condition_text(c), "issued": issued,
+                                "se": None if pd.isna(se) else float(se)})
+        return out
+
+    def _override_notes(self) -> list[str]:
+        notes = []
+        for o in self.condition_overrides():
+            inherited = ""
+            if o["se"] is not None:
+                inherited = (f"; its standard error of {o['se']:g} is the conditioned forecast's ("
+                             + ("zero because the condition fixed the value" if o["se"] == 0 else "under the condition")
+                             + "), not a measure of the judgement")
+            notes.append(f"Judgement overrides a condition: {o['variable']} in {o['period']} is issued at {o['issued']:g}, not "
+                         f"{o['condition']}{inherited}. The model's other paths were not reconditioned on the new value.")
+        return notes
+
     def judgement(self) -> Table:
         """Every adjustment: period, the path before, after, and why."""
         rows = [[a["variable"], a["period"], a["base"], a["value"], a["value"] - a["base"], a["reason"]] for a in self.adjustments]
-        notes = []
+        notes = self._override_notes()
         if self.intervals.get("judgement"):
             notes.append(f"Intervals: {self.intervals['judgement']}.")
         return Table(["variable", "period", "before", "after", "change", "reason"], rows, title=f"Judgement in {self.name}",
@@ -311,10 +356,21 @@ class ForecastRound:
     def conditions_table(self) -> Table:
         """The conditions the round was made under: what, when, the value or range, and the shocks that met them."""
         rows = []
+        overrides = {(o["variable"], o["period"]): o for o in self.condition_overrides()}
         for c in self.conditions:
             what = c.get("variable") or f"shock {c.get('shock')}"
-            rows.append([what, c.get("period", "every period"), _condition_text(c), ", ".join(c.get("shocks") or []) or "all"])
-        return Table(["variable", "period", "condition", "met by shocks"], rows, title=f"Conditions of {self.name}")
+            row = [what, c.get("period", "every period"), _condition_text(c), ", ".join(c.get("shocks") or []) or "all"]
+            if self.adjustments:  # what the issued path, after judgement, does with it
+                hit = [o for (v, q), o in overrides.items() if v == c.get("variable") and (q == c.get("period") or not c.get("period"))]
+                row.append("; ".join(f"overridden: issued {o['issued']:g} in {o['period']}" for o in hit) or "kept")
+            rows.append(row)
+        columns = ["variable", "period", "condition", "met by shocks", *(["after judgement"] if self.adjustments else [])]
+        notes = []
+        if self.adjustments:
+            notes.append("These are the conditions of the model forecast before judgement; the issued paths include the "
+                         "judgement (see Judgement).")
+            notes += self._override_notes()
+        return Table(columns, rows, title=f"Conditions of {self.name}", notes=notes)
 
     def summary(self) -> Table:
         """The round's paths as a table, as ``table()`` gives them: what every result answers."""
@@ -326,8 +382,9 @@ class ForecastRound:
         frame.index = frame.index.astype(str)
         notes = [f"Made {self.made.replace('T', ' ')[:16]}" + (f"; data to {self.data_end}" if self.data_end else ""),
                  *([self.notes] if self.notes else []), *([f"{len(self.adjustments)} judgemental adjustments"] if self.adjustments else []),
-                 *([f"Conditional on {len(self.conditions)} conditions (see conditions_table)"] if self.conditions else []),
-                 *self._interval_notes()]
+                 *([f"Conditional on {len(self.conditions)} conditions (see conditions_table)"
+                    + (", on the model forecast before judgement" if self.adjustments else "")] if self.conditions else []),
+                 *self._override_notes(), *self._interval_notes()]
         return Table.from_frame(frame, title=self.name, notes=notes)
 
     def intervals_text(self) -> str:
@@ -651,6 +708,7 @@ class ForecastStore:
                   "adjustments": list(rnd.adjustments), "source": dict(rnd.source), "conditions": list(rnd.conditions),
                   "labels": {k: dict(v) for k, v in rnd.labels.items()},
                   "intervals": dict(rnd.intervals),  # what the bands are; the forecast's own quantiles are columns of the paths
+                  "condition_overrides": rnd.condition_overrides(),  # issued cells judgement moved off a condition (for readers)
                   "history": None if rnd.history is None else {str(p): {k: (None if pd.isna(v) else float(v)) for k, v in row.items()}
                                                                for p, row in rnd.history.iterrows()}}
         if rnd.provenance is not None:  # the lineage: the fit's sample and method, the forecast's record, the round's

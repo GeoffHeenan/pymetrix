@@ -1123,6 +1123,13 @@ add_topic("forecast-workflow", "The forecast workflow", """
     comes from the model's forecast: an adjustment moves both edges of each band (and
     the quantiles) by the same amount, and adds no uncertainty of its own.
 
+    Judgement does not recondition the model. A round's conditions are those of the
+    model forecast before judgement; an adjustment that moves a conditioned value (the
+    policy rate fixed at 2.2, adjusted to 2.7) overrides the condition in the issued
+    path, and the round's paths, conditions and judgement say so, with the standard
+    error it keeps from the condition (zero for a fixed value). To condition on the new
+    value, rerun the conditional forecast.
+
     A dynamic forecast from an equation with a lag of its own target feeds on its earlier
     forecasts, so its uncertainty compounds. Where the equation is linear in those lags
     (c ~ c[-1] + y) the standard errors are exact for normal shocks: each shock passes
