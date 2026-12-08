@@ -475,6 +475,9 @@
 
 ### App and dialogs
 
+- **A result window with a graph no longer prints an error when it opens.** The graph view's zoom callback could run
+  before the function it calls was defined (`NameError: ... 'zoomed'`); the window still worked, but the error was
+  printed for each estimate. The tests of every result window now fail on any error raised inside a Qt callback.
 - **Equation lag search takes a sample condition and weights.** `Equation.select_lags(..., where=, weights=)` could
   search over part of the rows (two conditions combined, `boom == 0 & late == 1`) or weighted, but Estimate → Time
   series → Equation lag search… had no field for either, so the search ran over every row, unweighted. The dialog now
