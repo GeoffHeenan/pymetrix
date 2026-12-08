@@ -255,8 +255,17 @@ def plugin_packages() -> list[dict]:
             install = f"python -m pip install -e packages/{package}"
         out.append({"package": package, "module": module, "description": meta.get("description", ""),
                     "install": install, "published": package in published, "names": static_all(init),
+                    "same_name": same_name_imports(init),
                     "readme": f"{GITHUB}/blob/main/packages/{package}/README.md" if (folder / "README.md").is_file() else None})
     return out
+
+
+def same_name_imports(init: Path) -> set[str]:
+    """The names a package's ``__init__.py`` imports from its submodule of the same name (``from .occbin import
+    occbin``), read from the source."""
+    tree = ast.parse(init.read_text(encoding="utf-8"))
+    return {a.asname or a.name for node in tree.body if isinstance(node, ast.ImportFrom) and node.level == 1
+            and node.module for a in node.names if (a.asname or a.name) == node.module}
 
 
 def static_all(init: Path) -> list[str]:
@@ -273,8 +282,12 @@ def plugin_pages() -> list[Page]:
     for p in plugin_packages():
         page = Page(f"plugin-{p['package'].removeprefix('pymetrix-')}", p["package"], plugin=p)
         # the plugin's own names, then its plumbing (what pymetrix's plugin loader and pip read)
+        same = p.get("same_name", set())
         for n in sorted(p["names"], key=lambda n: (n in PLUMBING, n.lower())):
-            page.entries.append(Entry(f"{p['module']}.{n}", [n], "name", "other" if n in PLUMBING else "counted-class"))
+            # a name imported from the submodule of the same name (``from .occbin import occbin``) is given by its full
+            # path: as ``pymetrix_macro.occbin`` griffe documents the submodule, so its classes would appear twice
+            path = f"{p['module']}.{n}.{n}" if n in same else f"{p['module']}.{n}"
+            page.entries.append(Entry(path, [n], "name", "other" if n in PLUMBING else "counted-class"))
         out.append(page)
     return out
 
