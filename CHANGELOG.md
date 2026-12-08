@@ -498,6 +498,12 @@
   a state-space form (`fit.filter(...)`). Data contributions… takes a model that is not estimated, a state-space form
   or a template with the data (`system.contributions(...)`, now a recorded call), and the same tunes. Steps saved
   before open as they were; the QPM forecast-round how-to now gives its tunes in the dialogs.
+- **Exact filter tunes that cannot all hold are refused.** An exact tune is an observation without error; on a
+  variable the data already pin down (output observed through its growth without measurement error, once another
+  exact tune has set its level) it contradicts them. The statsmodels engine then kept whichever observation rounding
+  favoured, so the result depended on the versions of NumPy and statsmodels and on the machine, and the native engine
+  stopped with "the innovation variance is not positive definite". `filter` and `contributions` now say which tune
+  cannot hold and suggest a standard deviation, on both engines; tunes that can all hold are met as before.
 - **A result window's graphs are drawn when their view is first picked**, not all of them before the window opens;
   a window that opens on its graph draws it at once.
 - **Copy selected cells names a sorted row by its own number.** In a table without row labels (numbered 1, 2, 3),

@@ -105,6 +105,7 @@ moved.contributions["y_gap"].loc["2024Q4"].round(2)   # obs_l_gdp 2.39, obs_l_cp
 - **Exact tunes.** A tune without a standard deviation (Tune standard deviations empty, or `tune_sd` left out) is an
   exact observation: the QPM's filter must then put potential
   growth exactly there, whatever its own data say. Give the filter's standard error (or your own) unless you mean it.
+  Exact tunes the data cannot all meet (two on a variable the data pin down once one is set) are refused with an error.
 - **Tuning a quarter the data cover.** A tune is judgement about one period: here the fourth quarter of each year,
   the period an annual estimate is closest to. Tuning all four quarters would count the same annual estimate four
   times.

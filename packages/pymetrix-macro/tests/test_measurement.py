@@ -155,6 +155,36 @@ def test_dialogs_views_and_projects(simulated, tmp_path):
     assert StateSpaceForm("missing", measurement="").validate(s) == ["write measurement equations (a solution has none of its own)"]
 
 
+@pytest.mark.parametrize("engine", ["statsmodels", "native"])
+def test_exact_tunes_hold_or_are_refused_on_both_engines(simulated, engine, monkeypatch):
+    """Exact tunes are observations without error. Where the data and the tunes can all hold, they do, on either engine
+    and with any version of statsmodels; where they cannot (growth is measured without error, so after one exact tune
+    on output the data pin its path, and a second exact tune contradicts them), the filter and the contributions
+    refuse with an error naming the tune, instead of keeping whichever observation rounding favours (statsmodels'
+    filter dropped one or the other by the versions of NumPy and statsmodels, and the machine)."""
+    from pymetrix.errors import SpecificationError
+
+    _, observed = simulated
+    system = templates.new_keynesian().system()
+    monkeypatch.setattr(ss, "ENGINE", engine)
+    tunes, sd = {"y": {"2010Q1": 0.5, "2010Q2": 0.0, "2010Q3": 0.0}}, {"y": {"2010Q1": 0.2, "2010Q3": 0.3}}
+    filtered = system.filter(observed, tunes=tunes, tune_sd=sd)
+    assert filtered["y"].loc["2010Q2"] == pytest.approx(0.0, abs=1e-9)
+    for name in system.observables:  # the series measured without error still hold
+        seen = observed[name].notna()
+        np.testing.assert_allclose(filtered[f"{name}_fitted"][seen], observed[name][seen], atol=1e-8)
+    parts = system.contributions(observed, tunes=tunes, tune_sd=sd)
+    np.testing.assert_allclose(parts.deviations["y"], filtered["y"] - system.levels.get("y", 0.0), atol=1e-8)
+    monkeypatch.setattr(ss, "ENGINE", "native" if engine == "statsmodels" else "statsmodels")
+    np.testing.assert_allclose(system.filter(observed, tunes=tunes, tune_sd=sd).frame, filtered.frame, atol=1e-8)
+    monkeypatch.setattr(ss, "ENGINE", engine)
+    for contradicting in ({"y": {"2010Q2": 0.0, "2010Q3": 0.0}}, {"y": {"2010Q1": (0.5, 0.2), "2010Q2": 0.0, "2010Q3": 0.0}}):
+        with pytest.raises(SpecificationError, match=r"exact tunes cannot all hold.*2010Q3"):
+            system.filter(observed, tunes=contradicting)
+        with pytest.raises(SpecificationError, match=r"exact tunes cannot all hold.*2010Q3"):
+            system.contributions(observed, tunes=contradicting)
+
+
 def test_the_kalman_filter_dialog_takes_tunes_and_an_estimated_model(simulated, tmp_path):
     """Tunes (soft by their standard deviations), standard errors and smoothed shocks from the dialog, on a state-space
     form and on an estimated model (at its estimates, on its own data): the same as the calls, recorded as them, and the
@@ -170,9 +200,10 @@ def test_the_kalman_filter_dialog_takes_tunes_and_an_estimated_model(simulated, 
     s.objects["data"] = observed
     s.run(LoadTemplate("new_keynesian", name="nk"))
     s.run(StateSpaceForm("nk"))
-    s.run(KalmanFilter("system", tunes="y[2010Q1]=0.5, y[2010Q2:2010Q3]=0", tune_sd="y[2010Q1]=0.2", se=True, shocks=True,
-                       name="tuned"))
-    tunes, sd = {"y": {"2010Q1": 0.5, "2010Q2": 0.0, "2010Q3": 0.0}}, {"y": {"2010Q1": 0.2}}
+    # growth is measured without error, so once y[2010Q2] is exact the data pin y down: the other tunes are soft
+    s.run(KalmanFilter("system", tunes="y[2010Q1]=0.5, y[2010Q2:2010Q3]=0", tune_sd="y[2010Q1]=0.2, y[2010Q3]=0.3", se=True,
+                       shocks=True, name="tuned"))
+    tunes, sd = {"y": {"2010Q1": 0.5, "2010Q2": 0.0, "2010Q3": 0.0}}, {"y": {"2010Q1": 0.2, "2010Q3": 0.3}}
     nk = s["nk"]
     direct = nk.system().filter(observed, tunes=tunes, tune_sd=sd, shocks=True, se=True)
     pd.testing.assert_frame_equal(s["tuned"].frame, direct.frame)

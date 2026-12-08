@@ -121,10 +121,10 @@ def test_the_dialog_takes_a_model_not_estimated_with_tunes(nk_fit):
     nk, fit = nk_fit
     s = Session()
     s.objects.update(nk=nk, system=nk.system(), data=fit.data)
-    s.run(DataContributions("system", data="data", tunes="y[2010Q1]=0.5, y[2010Q2:2010Q3]=0", tune_sd="y[2010Q1]=0.2",
+    s.run(DataContributions("system", data="data", tunes="y[2010Q1]=0.5, y[2010Q2:2010Q3]=0", tune_sd="y[2010Q1]=0.2, y[2010Q3]=0.3",
                             name="tuned"))
     s.run(DataContributions("nk", data="data", horizon=2, name="by_template"))
-    tunes, sd = {"y": {"2010Q1": 0.5, "2010Q2": 0.0, "2010Q3": 0.0}}, {"y": {"2010Q1": 0.2}}
+    tunes, sd = {"y": {"2010Q1": 0.5, "2010Q2": 0.0, "2010Q3": 0.0}}, {"y": {"2010Q1": 0.2, "2010Q3": 0.3}}
     direct = nk.system().contributions(fit.data, tunes=tunes, tune_sd=sd)
     pd.testing.assert_frame_equal(s["tuned"].contributions["y"], direct.contributions["y"])
     assert "y (tune)" in s["tuned"].contributions["y"].columns
