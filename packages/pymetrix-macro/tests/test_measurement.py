@@ -100,6 +100,25 @@ def test_measurement_errors_and_mistakes(nk):
         system.filter(_dataset(pd.DataFrame({"rate": np.zeros(10)})))
 
 
+def test_a_known_constant_is_an_observation_the_data_need_not_hold(nk, simulated):
+    """constants: a series observed at the same known value in every period, so the data have no column for it (a prior
+    written as an observation, as Benes et al.'s steady-state prior). The filter is the one with that column given."""
+    t, solution = nk
+    _, observed = simulated
+    m = MeasurementMap(["infl = pi_ss + 4*pi", "rate = r_ss + pi_ss + 4*i", "calm = y"], params={"pi_ss": 2.0, "r_ss": 1.0},
+                       errors={"calm": 0.5}, constants={"calm": 0.0})
+    assert m.data_series() == ("infl", "rate") and m.table().to_frame().loc["calm", "data series"] == "(constant 0)"
+    data = Dataset.from_frame(observed.frame[["infl", "rate"]])
+    with_column = Dataset.from_frame(observed.frame[["infl", "rate"]].assign(calm=0.0))
+    plain = MeasurementMap(m.equations, params=m.params, errors=m.errors)
+    one, other = solution.system(m, t.shock_sd).filter(data), solution.system(plain, t.shock_sd).filter(with_column)
+    np.testing.assert_allclose(one["y"].to_numpy(float), other["y"].to_numpy(float), rtol=0, atol=1e-12)
+    with pytest.raises(ModelError, match="not observed"):
+        MeasurementMap(["infl = pi"], constants={"other": 1.0})
+    with pytest.raises(ModelError, match="known constants"):
+        MeasurementMap(["infl = pi"], constants={"infl": 1.0}, sources={"infl": "cpi"})
+
+
 def test_templates_and_shocks_from_roles():
     for make in (templates.new_keynesian, templates.rbc, templates.gap_model):
         t = make()

@@ -28,6 +28,11 @@ and any other series it uses, so no inverse has to be written, and any transform
 works (``100*(x/x[-4] - 1)``, ``log(x/pop)``). The series rebuilt is the one the transform uses, or with several,
 the one named in ``sources``.
 
+**Known constants** (``constants``). An observed series whose value is the same known number in every period, so the
+data need not hold it: a prior on a model variable written as an observation with an error, as Benes et al. (2010)
+write their prior that potential growth stays near its steady state (``"prior_g_bar = g_bar_dev"`` with
+``constants={"prior_g_bar": 0.0}`` and ``errors={"prior_g_bar": 1.0}``).
+
 **Reported, not observed** (``reported``, DSGE.jl's pseudo-observables). Quantities to report alongside the
 observed series, in the same equation language, with labels and units, but never fitted to data: the output gap,
 the natural rate, annualised real rates. ``reported=["gap = 100*(y - y_pot)", "r_star = 4*rn + 2"]``. They appear with
@@ -86,6 +91,8 @@ class MeasurementMap:
     reported: Sequence[str] = ()  # reported, not observed: "gap = 100*(y - y_pot)" (pseudo-observables)
     # correlations of two series' measurement errors; last, so a map built by position keeps its meaning
     error_corr: Mapping[Any, float] = field(default_factory=dict)
+    # observed series whose value is known in every period, so the data need not hold them: {"prior_g_bar": 0.0}
+    constants: Mapping[str, float] = field(default_factory=dict)
 
     measurements: tuple[Measurement, ...] = field(init=False, repr=False)
     trend_exprs: Mapping[str, Any] = field(init=False, repr=False)
@@ -122,7 +129,7 @@ class MeasurementMap:
             raise ModelError(f"more than one equation for {dups} (observed and reported series need names of their own)")
         for what, mapping, allowed in (("errors", self.errors, names), ("sources", self.sources, names), ("units", self.units, everything),
                                        ("labels", self.labels, everything), ("trends", self.trends, names),
-                                       ("transforms", self.transforms, names)):
+                                       ("transforms", self.transforms, names), ("constants", self.constants, names)):
             extra = sorted(set(mapping) - set(allowed))
             if extra:
                 raise ModelError(f"{what} given for {extra}, which are not {'observed' if allowed is names else 'observed or reported'} "
@@ -145,6 +152,10 @@ class MeasurementMap:
         object.__setattr__(self, "equations", tuple(self.equations))
         object.__setattr__(self, "reported", tuple(self.reported))
         object.__setattr__(self, "error_corr", _error_corr(names, self.error_corr))
+        both = sorted(set(self.constants) & (set(self.transforms) | set(self.sources)))
+        if both:
+            raise ModelError(f"{', '.join(both)} are known constants (constants): they take no data series or transform")
+        object.__setattr__(self, "constants", {k: float(v) for k, v in self.constants.items()})
         object.__setattr__(self, "measurements", tuple(built))
         object.__setattr__(self, "reports", tuple(reports))
         object.__setattr__(self, "transform_exprs", transforms)
@@ -184,6 +195,10 @@ class MeasurementMap:
         return H
 
     @property
+    def _known(self) -> Mapping[str, float]:
+        return getattr(self, "constants", None) or {}  # (a map saved before constants had none)
+
+    @property
     def observables(self) -> tuple[str, ...]:
         return tuple(m.observable for m in self.measurements)
 
@@ -206,6 +221,8 @@ class MeasurementMap:
         """Every data series the observed series are made from."""
         out: list[str] = []
         for o in self.observables:
+            if o in self._known:  # known in every period: not from the data
+                continue
             names = sorted(self.transform_exprs[o][0].variables()) if o in self.transform_exprs else [self.source(o)]
             out += [n for n in names if n not in out]
         return tuple(out)
@@ -221,7 +238,9 @@ class MeasurementMap:
         frame = data.frame
         out = pd.DataFrame(index=frame.index)
         for o in self.observables:
-            if o in self.transform_exprs:
+            if o in self._known:
+                out[o] = np.full(len(frame), self._known[o])
+            elif o in self.transform_exprs:
                 out[o] = np.asarray(evaluate(self.transform_exprs[o][0], data.lagged, dict(self.params)), float)
             else:
                 out[o] = frame[self.source(o)].to_numpy(float)
@@ -377,7 +396,8 @@ class MeasurementMap:
             except Exception:
                 algebraic = ""
             observed = m in self.measurements
-            data = (self.transforms.get(m.observable) or self.source(m.observable)) if observed else "(reported)"
+            data = ((f"(constant {self._known[m.observable]:g})" if m.observable in self._known
+                     else self.transforms.get(m.observable) or self.source(m.observable)) if observed else "(reported)")
             rows.append([m.text, algebraic, self.errors.get(m.observable, 0.0) if observed else None, data,
                          self.units.get(m.observable, ""), self.labels.get(m.observable, "")])
         notes = [f"Parameters: {', '.join(f'{k} = {v:g}' for k, v in self.params.items())}"] if self.params else []
