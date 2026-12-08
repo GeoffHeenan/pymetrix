@@ -199,7 +199,8 @@ def _news_since(fitted: Any, low: Dataset, high: Dataset, since: pd.Timestamp, v
     rows = news.details.copy()
     release = calendar.for_data(high).for_data(low) if calendar is not None else None
     rows["release"] = [release.release_of(s) if release is not None else s for s in rows["series"]]
-    return rows, float(rows["impact"].sum()), float(news.revisions)
+    impact = float(rows["impact"].sum()) if news.available else np.nan  # missing when the breakdown is unavailable
+    return rows, impact, float(news.revisions)
 
 
 @dataclass(frozen=True, eq=False)
