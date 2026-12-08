@@ -398,6 +398,77 @@ def written_files(cmd: Any) -> tuple[str, ...]:
 
 
 HELD_NOTE = "not run on opening: it writes {files}; run it to export"  # a held step's note (CommandRecord.held)
+WAIT_NOTE = "not run on opening: it waits for "  # a step that names a file (or folder) a held step writes
+USES_NOTE = "; it uses {names}, not computed yet"  # a held step that uses results of steps waiting
+
+
+def _named_paths(cmd: Any) -> set[str]:
+    """Every text a step's fields hold, as a path (its call's encoded arguments too): the files it may read."""
+    import os
+    from collections.abc import Mapping
+    from dataclasses import fields as dc_fields, is_dataclass
+
+    out: set[str] = set()
+
+    def walk(v: Any) -> None:
+        if isinstance(v, str):
+            if v.strip():
+                out.add(os.path.normpath(v.strip()))
+        elif isinstance(v, Mapping):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+
+    for f in dc_fields(cmd) if is_dataclass(cmd) else ():
+        walk(getattr(cmd, f.name))
+    return out
+
+
+def _written_paths(cmd: Any) -> set[str]:
+    import os
+
+    return {os.path.normpath(f) for f in written_files(cmd)}
+
+
+def _waits_for(history: list[CommandRecord], record: CommandRecord, before: int | None = None) -> list[int]:
+    """The held steps (before position ``before``, default all) that write a file or folder ``record`` names: a forecast
+    store a comparison reads, which held Save round steps write. The step waits for them."""
+    named = _named_paths(record.command)
+    end = len(history) if before is None else before
+    return [j for j, r in enumerate(history[:end]) if r.held and r is not record and named & _written_paths(r.command)]
+
+
+def _wait_note(history: list[CommandRecord], waits: list[int]) -> str:
+    from ..wording import menu_label
+
+    labels = [menu_label(m).rstrip(".… ") if (m := getattr(history[j].command, "menu", None)) else "Python" for j in waits]
+    files = sorted({Path(f).name or f for j in waits for f in written_files(history[j].command)})
+    many = len(waits) > 1
+    return (f"{WAIT_NOTE}step{'s' if many else ''} {', '.join(str(j + 1) for j in waits)} ({', '.join(dict.fromkeys(labels))}), "
+            f"which write{'' if many else 's'} {', '.join(files)}: run {'them' if many else 'it'} (Run export…), then Compute")
+
+
+def _redirected(cmd: Any, old: set[str], new: str) -> Any:
+    """``cmd`` with each text naming one of the paths ``old`` (normalized) replaced by ``new``; ``cmd`` when none does."""
+    import os
+    from collections.abc import Mapping
+    from dataclasses import fields as dc_fields
+
+    def swap(v: Any) -> Any:
+        if isinstance(v, str):
+            return new if v.strip() and os.path.normpath(v.strip()) in old else v
+        if isinstance(v, Mapping):
+            items = {k: swap(x) for k, x in v.items()}
+            return dict(items) if any(items[k] is not v[k] for k in items) else v
+        if isinstance(v, (list, tuple)):
+            items = [swap(x) for x in v]
+            return type(v)(items) if any(a is not b for a, b in zip(items, v)) else v
+        return v
+
+    changes = {f.name: s for f in dc_fields(cmd) if (s := swap(getattr(cmd, f.name))) is not getattr(cmd, f.name)}
+    return replace(cmd, **changes) if changes else cmd
 
 
 def load_target(cmd: Any) -> str | None:
@@ -1433,8 +1504,16 @@ class Session:
 
         done: list[CommandRecord] = []
         # steps held when the project opened (they write files: run_held runs them), and those that use what they make
-        held = sorted({n for r in self.history if r.held for n in r.outputs})
-        steps = [i for i, r in enumerate(self.history) if r.deferred and not r.held and not (held and _mentioned(r, held))]
+        # or the files they write (a comparison reading the store held saves write), and the steps using theirs
+        blocked = {n for r in self.history if r.held for n in r.outputs}
+        steps = []
+        for i, r in enumerate(self.history):
+            if not r.deferred or r.held:
+                continue
+            if (blocked and _mentioned(r, sorted(blocked))) or _waits_for(self.history, r, i):
+                blocked |= set(r.outputs)
+            else:
+                steps.append(i)
         if names is not None:  # the deferred steps the named results need, back through their inputs
             need, chosen = set(names), set()
             produced = [n for j in steps for n in self.history[j].outputs]
@@ -1456,9 +1535,25 @@ class Session:
                     self._step_sources = None
                 done.append(self.history.pop())
                 self.history[i] = done[-1]
+        self._refresh_waits()
         self.push()
         self._after_change()
         return done
+
+    def _refresh_waits(self) -> None:
+        """Bring the notes of steps waiting for held ones up to date (some have run since)."""
+        pending = set(self.pending())
+        for j, r in enumerate(self.history):
+            note = r.note
+            if r.deferred and not r.held and r.note.startswith(WAIT_NOTE):
+                waits = _waits_for(self.history, r, j)
+                note = _wait_note(self.history, waits) if waits else ""
+            elif r.held and "; it uses " in r.note:
+                base, _, _ = r.note.partition("; it uses ")
+                using = sorted(_mentioned(r, sorted(pending - set(r.outputs))))
+                note = base + (USES_NOTE.format(names=", ".join(using)) if using else "")
+            if note != r.note:  # (a record unchanged stays the same object: callers hold it, as run_held's argument)
+                self.history[j] = replace(r, note=note)
 
     def held(self) -> list[CommandRecord]:
         """The steps that write files (exports) kept unrun when the project was opened: ``run_held`` runs one."""
@@ -1491,6 +1586,14 @@ class Session:
             raise SpecificationError("the step did not run")
         done = self.history.pop()
         self.history[i] = done
+        if path is not None:  # written elsewhere: the steps not run yet that name its file (or folder) follow it there
+            old, new = _written_paths(record.command), written_files(cmd)
+            for j in range(i + 1, len(self.history)):
+                r = self.history[j]
+                if r.deferred and len(new) == 1 and (moved := _redirected(r.command, old, new[0])) is not r.command:
+                    call = moved if type(moved).__name__ == "Call" else _dialog_call(moved, self) if r.call is not None else None
+                    self.history[j] = replace(r, command=moved, code=moved.to_code(), call=call)
+        self._refresh_waits()
         self.dirty = True
         self.push()
         self._after_change()
