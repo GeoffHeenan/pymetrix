@@ -136,6 +136,9 @@
 
 ### Security
 
+- **The documentation site's theme is now mkdocs-material 9.7.7** (was 9.5.49; `docs/requirements.txt`). 9.7.7 fixes a
+  cross-site scripting flaw in the search box's suggestions (`search.suggest`), which the site uses. Only the docs
+  site is affected; pymetrix and its plugins do not depend on mkdocs-material.
 - **Opening a project never writes files.** Steps that write files outside the project (Export report, Save figure,
   Save round, the EViews export program, and recorded calls such as `figure_of(fit).save(...)`) are kept as not run
   when a project is opened, whoever saved it, with a note saying which file they write; steps that use what they make
