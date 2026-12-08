@@ -610,7 +610,7 @@ class ForecastStore:
         return f"<ForecastStore {self.folder}: {len(self.names()) if self.folder.exists() else 0} rounds>"
 
 
-_CHANGE_ORDER = ["data", "forecast inputs", "model", "forecast", "conditions", "judgement", "notes", "cannot tell", "unchanged"]
+_CHANGE_ORDER = ["data", "tunes", "forecast inputs", "model", "forecast", "conditions", "judgement", "notes", "cannot tell", "unchanged"]
 
 
 def _text(x: Any) -> str:
@@ -635,14 +635,65 @@ def _lineage(rnd: ForecastRound) -> dict[str, Any]:
     given = dict(forecast.get("data") or {})
     spec = {k: v for k, v in dict(getattr(prov, "spec", None) or {}).items() if v not in (None, [], {}, "")}
     sample = getattr(prov, "sample", None)
+    upstream = dict(given.get("lineage") or {})  # the filter that made the data the forecast started from, if any
+    data = {"data asked for": _request_text(given.get("vintage_request")), "data used (fingerprint)": given.get("fingerprint")}
+    if upstream:
+        data["data filtered (fingerprint)"] = upstream.get("fingerprint")
+    data.update({f"{name} released": day for name, day in dict(given.get("released") or {}).items()})
     return {
-        "data": {"data asked for": given.get("vintage_request"), "data used (fingerprint)": given.get("fingerprint")},
+        "data": data,
+        "tunes": _tune_items(upstream.get("tunes") or ()),
         "model": {"model": spec.get("type"), **{f"specification: {k}": v for k, v in spec.items() if k != "type"},
                   "method": method.get("type"), "estimated on": f"{sample[0]} to {sample[1]}" if sample else None,
                   "observations": getattr(prov, "nobs", None)},
         "forecast": {"made by": forecast.get("by"),
                      **{f"setting: {k}": v for k, v in forecast.items() if k not in ("by", "periods", "data_end", "data", "inputs")}},
     }
+
+
+def _request_text(request: Any) -> Any:
+    """A vintage request in words ("as published on 2025-02-12 (historical vintage)"), as the data asked for."""
+    from .views import _vintage_text
+
+    return (_vintage_text(request) or request) if isinstance(request, Mapping) else request
+
+
+def _tune_items(tunes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The tunes of the filter a forecast started from, item by item: each one's value and standard deviation and, where
+    recorded, its source (the object, a fingerprint of its series, its data's cutoff and each of its series' release
+    date), so a comparison tells a changed tune, and why it changed, from a change in the data."""
+    out: dict[str, Any] = {}
+    for t in tunes:
+        key = f"{t.get('variable')} {t.get('period')}"
+        out[f"{key} value"] = t.get("value")
+        out[f"{key} sd"] = t.get("sd") if t.get("sd") is not None else "exact"
+        source = t.get("source")
+        if not isinstance(source, Mapping):
+            continue
+        out[f"{key} source"] = source.get("object") or "unnamed"
+        out[f"{key} source (fingerprint)"] = source.get("fingerprint")
+        out[f"{key} source data asked for"] = _request_text(source.get("vintage_request"))
+        out.update({f"{key} source: {name} released": day for name, day in dict(source.get("released") or {}).items()})
+    return out
+
+
+def tune_sources_text(prov: Any) -> str:
+    """The tunes a forecast's filter took from other results, for a report's appendix: "g_bar 2024Q4 from potential
+    (data as published on 2025-02-20; obs_growth_c1: 2025-02-20, obs_l_gdp: 2025-02-12)"; "" when none recorded."""
+    method = dict(getattr(prov, "method", None) or {})
+    given = dict(dict(method.get("forecast") or {}).get("data") or {})
+    parts = []
+    for t in dict(given.get("lineage") or {}).get("tunes") or ():
+        source = t.get("source")
+        if not isinstance(source, Mapping):
+            continue
+        request = source.get("vintage_request")
+        cut = f"data as published on {request.get('date')}" if isinstance(request, Mapping) and request.get("date") else ""
+        days = ", ".join(f"{k}: {v}" for k, v in dict(source.get("released") or {}).items())
+        detail = "; ".join(x for x in (cut, days) if x)
+        parts.append(f"{t.get('variable')} {t.get('period')} from {source.get('object') or 'an unnamed result'}"
+                     + (f" ({detail})" if detail else ""))
+    return "; ".join(parts)
 
 
 def _span_inputs(rnd: ForecastRound) -> dict[str, Any] | None:
@@ -756,13 +807,14 @@ def _round_changes(a: ForecastRound, b: ForecastRound) -> list[tuple[str, str, s
 
     item("data", "data to", a.data_end, b.data_end)
     la, lb = _lineage(a), _lineage(b)
-    for what in ("data", "model", "forecast"):
+    for what in ("data", "tunes", "model", "forecast"):
         if not la and not lb:
             break
         keys = dict.fromkeys([*la.get(what, {}), *lb.get(what, {})])
         for key in keys:
-            x = la.get(what, {}).get(key, "not recorded") if la else "not recorded"
-            y = lb.get(what, {}).get(key, "not recorded") if lb else "not recorded"
+            absent = "none" if what == "tunes" else "not recorded"  # a round with its lineage but without this tune has none
+            x = la.get(what, {}).get(key, absent) if la else "not recorded"
+            y = lb.get(what, {}).get(key, absent) if lb else "not recorded"
             item(what, key, x, y)
     rows.extend(_input_changes(a, b))
     pa, pb = a.paths.index, b.paths.index

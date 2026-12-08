@@ -218,7 +218,8 @@ class StateSpaceSystem(SystemMatrices):
 
     @api("pymetrix:state_space_system.filter")
     def filter(self, data: Dataset, span: Any = None, tunes: Mapping[str, Any] | None = None,
-               tune_sd: Mapping[str, Any] | None = None, shocks: bool = False, se: bool = False) -> Dataset:
+               tune_sd: Mapping[str, Any] | None = None, shocks: bool = False, se: bool = False,
+               tune_source: Mapping[str, Any] | None = None) -> Dataset:
         """The model's variables estimated from the data by the Kalman smoother, in levels, with each observed
         series as the model fits it (``<series>_fitted``).
 
@@ -228,6 +229,16 @@ class StateSpaceSystem(SystemMatrices):
         deviation, ``{"y_gap": {"2024Q4": (-1.0, 0.25)}}`` (or a list ``[-1.0, 0.25]``) or ``tune_sd={"y_gap": {"2024Q4": 0.25}}`` (or one number
         for all of a variable's tunes); it is then an observation with that error, in its own period only. A standard
         deviation of None or 0 is exact, as before.
+
+        ``tune_source`` records where a variable's tunes came from: ``{"g_bar": ("potential", potential)}`` (a name and
+        the object, or the object alone), such as a multivariate filter's estimates of potential growth. Each tune is
+        recorded with its value, standard deviation and that source: its name, a fingerprint of its series for the
+        variable (``g_bar`` and ``g_bar_se``), its own data cutoff and its data's release dates.
+
+        The estimates keep the data's vintage request (``meta.vintage``: the cutoff a forecast from them reports) and,
+        in ``meta.extra["lineage"]``, a record of the data read (a fingerprint, their last period and each series'
+        release date) and of the tunes; a model solution started from them carries both into its provenance, and so
+        into a forecast round, its comparison and a report's appendix (``pymetrix._lineage``).
 
         ``shocks=True`` adds the smoothed shocks e(t) of ``x(t) = P x(t-1) + Q e(t)`` as columns named after the
         shocks, in their own units, as a solution's paths carry them. They come from the smoothed state
@@ -271,7 +282,16 @@ class StateSpaceSystem(SystemMatrices):
             e = self._shocks(system, out)
             for j, s in enumerate(self.shocks):
                 frame[s] = e[:, j]
-        return _Dataset.from_frame(frame)
+        from ._lineage import filter_lineage, with_lineage
+
+        record = filter_lineage(data, self._read(data), "StateSpaceSystem.filter", tunes, tune_sd, tune_source)
+        return with_lineage(_Dataset.from_frame(frame), data, record)
+
+    def _read(self, data: Dataset) -> list[str]:
+        """The data's series the measurement equations read: the raw series of a measurement map, else the observables."""
+        listed = getattr(self.measurement, "data_series", None)
+        names = list(listed()) if callable(listed) else list(self.observables)
+        return [n for n in names if n in data.names]
 
     def _shocks(self, system: SystemMatrices, out: KalmanRun) -> np.ndarray:
         """The smoothed shocks e(t) by period: e(t) = eta(t-1) for t >= 1 (the disturbance moving the state into t; when R
@@ -298,7 +318,7 @@ class StateSpaceSystem(SystemMatrices):
 
     @api("pymetrix:state_space_system.contributions")
     def contributions(self, data: Dataset, span: Any = None, tunes: Mapping[str, Any] | None = None, horizon: int = 0,
-                      tune_sd: Mapping[str, Any] | None = None) -> Any:
+                      tune_sd: Mapping[str, Any] | None = None, tune_source: Mapping[str, Any] | None = None) -> Any:
         """The Kalman-smoothed estimate of each model variable (deviation from its steady state) split into what
         each observed series contributed, each tune if any, and the starting point ("start"); with ``horizon``,
         the forecast from the end of the data too. A ``Decomposition`` titled "Data contributions".
@@ -306,8 +326,12 @@ class StateSpaceSystem(SystemMatrices):
         Given which values are missing, the smoother is linear in the data: a series' contribution is the smoother
         run with that series as observed and every other one at the value the model expects with no news (its
         steady state, on the growth path), less the smoother with all of them there. The parts add up to the
-        smoothed path exactly, period by period; forecasts carry each part forward by the transition matrix."""
+        smoothed path exactly, period by period; forecasts carry each part forward by the transition matrix.
+        ``tune_source`` as ``filter``: the tunes and their sources are recorded in the provenance (``method["lineage"]``)."""
+        from ._lineage import filter_lineage
         from .models.decompose import Decomposition
+
+        record = filter_lineage(data, self._read(data), "StateSpaceSystem.contributions", tunes, tune_sd, tune_source)
 
         y, index = self.observations(data, span)
         system = self
@@ -356,7 +380,8 @@ class StateSpaceSystem(SystemMatrices):
         rows = index[:len(y)]
         base = fit_provenance({"type": "data contributions", "observables": list(self.observables), "tunes": sorted(tunes) if tunes else None,
                                "horizon": int(horizon)}, data, names_in(data, *self.observables), rows,
-                              {"type": "Kalman smoother, one observed series at a time"}, span=span, wraps="pymetrix.StateSpaceSystem.contributions")
+                              {"type": "Kalman smoother, one observed series at a time", "lineage": record}, span=span,
+                              wraps="pymetrix.StateSpaceSystem.contributions")
         return with_provenance(Decomposition(contributions, deviations, pd.DataFrame(index=index), "Data contributions"), base)
 
     def _tuned(self, tunes: Mapping[str, Any], y: np.ndarray, index: pd.Index,

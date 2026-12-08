@@ -43,10 +43,11 @@ judgement with its uncertainty, see which data moved the latest output gap, fore
    (`g_bar_se`) are the tunes of the next step.
 10. Model → Analysis → Kalman filter…, with State-space model: system, Data: data, Tunes:
     `g_bar[2022Q4]=2.84, g_bar[2023Q4]=3.03, g_bar[2024Q4]=3.25`, Tune standard deviations:
-    `g_bar[2022Q4]=0.30, g_bar[2023Q4]=0.33, g_bar[2024Q4]=0.38` and Save as: filtered. Each year's potential growth
-    from potential, to two decimals, in that year's fourth quarter, with its standard error: soft tunes.
-11. Model → Analysis → Data contributions…, with Model: system, Data: data, the same Tunes and Tune standard
-    deviations, and Save as: moved.
+    `g_bar[2022Q4]=0.30, g_bar[2023Q4]=0.33, g_bar[2024Q4]=0.38`, Tune sources: `g_bar=potential` and Save as:
+    filtered. Each year's potential growth from potential, to two decimals, in that year's fourth quarter, with its
+    standard error: soft tunes. Tune sources records where they came from, so the round can say so.
+11. Model → Analysis → Data contributions…, with Model: system, Data: data, the same Tunes, Tune standard
+    deviations and Tune sources, and Save as: moved.
 12. In View → Immediate, forecast from the filtered state: `fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()`.
 13. Forecast → Make round…, with Forecast or solution: fc, Round name: 2025Q1 QPM, MVF potential, Data: filtered,
     Variables: y_gap, pi4, rs, g_bar and Save as: qpm_round.
@@ -68,8 +69,9 @@ potential = mvf_fit.filter(se=True)                               # g_bar and g_
 years = ("2022", "2023", "2024")                                  # each year's fourth quarter, to two decimals as typed
 tunes = {"g_bar": {f"{y}Q4": round(potential["g_bar"][y], 2) for y in years}}
 tune_sd = {"g_bar": {f"{y}Q4": round(potential["g_bar_se"][y], 2) for y in years}}   # soft tunes
-filtered = system.filter(data, tunes=tunes, tune_sd=tune_sd)      # the QPM's gaps and trends, with the MVF's view
-moved = system.contributions(data, tunes=tunes, tune_sd=tune_sd)  # what each series and the tunes did to each variable
+source = {"g_bar": ("potential", potential)}                      # where the tunes came from, recorded with them
+filtered = system.filter(data, tunes=tunes, tune_sd=tune_sd, tune_source=source)      # the QPM's gaps and trends
+moved = system.contributions(data, tunes=tunes, tune_sd=tune_sd, tune_source=source)  # what moved each variable
 fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()           # the forecast, from the filtered state
 qpm_round = ForecastRound.from_forecast("2025Q1 QPM, MVF potential", fc, variables=["y_gap", "pi4", "rs", "g_bar"],
                                         data=filtered)
@@ -95,7 +97,10 @@ moved.contributions["y_gap"].loc["2024Q4"].round(2)   # obs_l_gdp 2.39, obs_l_cp
 - The forecast: the gap closes during 2025 (0.14 in 2025Q4) and turns negative; year-on-year inflation is 2.02 by
   2027Q4 and the policy rate 4.03.
 - The round: its last period of data is 2024Q4 (`qpm_round.data_end`), and the store lists it
-  (`ForecastStore("rounds").names()`).
+  (`ForecastStore("rounds").names()`). It keeps the data's cutoff and release dates and each tune with its source
+  (`ForecastStore("rounds").changes(...)` between two rounds lists them): with data as of a day (a historical vintage
+  or `as_of`), a later round that differs only by a consensus release says the tune's source changed and when its
+  data were released, while the quarterly data's release dates stay the same.
 
 ## Pitfalls
 

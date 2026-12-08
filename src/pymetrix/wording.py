@@ -326,6 +326,7 @@ FIELD_LABELS: dict[str, str] = {
     "se": "Standard errors",
     "tunes": "Tunes",
     "tune_sd": "Tune standard deviations",
+    "tune_source": "Tune sources",
     "learner": "Learner",
     "learner_treatment": "Learner for the treatment",
     "repeats": "Repeated splits",

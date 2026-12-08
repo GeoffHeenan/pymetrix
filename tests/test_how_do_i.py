@@ -1039,6 +1039,10 @@ def test_take_potential_output_into_a_qpm_round(ran):
     assert "(0.14 in 2025Q4)" in text and "2.02 by 2027Q4 and the policy rate 4.03" in text
     assert s["qpm_round"].data_end == "2024Q4"
     assert ForecastStore(s["__folder__"] / "rounds").names() == ["2025Q1 QPM, MVF potential"]
+    assert "Tune sources: g_bar=potential" in text
+    tunes = s["qpm_round"].provenance.method["forecast"]["data"]["lineage"]["tunes"]  # each tune with its source, in the round
+    assert [(t["period"], round(t["value"], 2), t["source"]["object"]) for t in tunes] == [
+        ("2022Q4", 2.84, "potential"), ("2023Q4", 3.03, "potential"), ("2024Q4", 3.25, "potential")]
 
 
 def _em_then_ml(model, maxiter=500):

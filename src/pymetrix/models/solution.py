@@ -32,8 +32,16 @@ class Solution(Dataset):
         return self.provenance.sample if self.provenance else None
 
     def solved(self) -> Dataset:
-        """The simulated periods only."""
-        return self.select(span=self.span) if self.span else self
+        """The simulated periods only: a ``Forecast`` (a ``Dataset``) keeping the solution's provenance, so a round made
+        from it records the data's cutoff, release dates and tunes as one made from the solution does."""
+        if not self.span:
+            return self
+        out = self.select(span=self.span)
+        if self.provenance is None:
+            return out
+        from .._lineage import Forecast
+
+        return Forecast(out.frame, out.axes, out.variables, out.flags, out.meta, provenance=self.provenance)
 
     def __repr__(self) -> str:
         span = f"{self.span[0]} to {self.span[1]}" if self.span else "?"

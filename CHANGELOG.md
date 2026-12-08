@@ -31,6 +31,16 @@
 
 ### Changed results
 
+- **A forecast from Kalman-filtered data keeps the data's cutoff, release dates and tunes.** The filter's estimates
+  (`StateSpaceSystem.filter`, an estimated model's `filter`, the MVF's and QPM's) dropped the data's vintage, and a
+  model solution from them recorded none, so a QPM round from dated data said "policy: unknown", its report appendix
+  "not recorded" for release dates, and comparing rounds "cannot tell". The estimates now keep the request and a
+  record of the series read and their release dates (`meta.extra["lineage"]`); the solution's provenance has
+  `vintage_request`, the release dates and a forecast record, and `.solved()` keeps it. New `tune_source` (Tune
+  sources in the Kalman filter and Data contributions dialogs, `g_bar=potential`) records each tune's source object,
+  fingerprint, cutoff and release dates. A round's `changes` and `compare` list release dates and tunes item by item
+  (a consensus update shows as the tune's source series released later, GDP's dates unchanged), and a report's
+  appendix adds "data as of" and "tune sources".
 - **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
   evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
   parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its

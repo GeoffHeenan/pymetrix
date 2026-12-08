@@ -395,29 +395,59 @@ def _tunes(text: str, what: str = "tunes", every: bool = False) -> dict[str, Any
     return out
 
 
-def _tune_problems(tunes: str, tune_sd: str) -> list[str]:
-    """What is wrong with the Tunes and Tune standard deviations a dialog was given."""
+def _tune_sources(text: str) -> dict[str, str]:
+    """Tune sources typed in a dialog: ``g_bar=potential`` (the variable's tunes were taken from the session object
+    ``potential``), several separated by commas -> ``{"g_bar": "potential"}``."""
+    import re
+
+    out: dict[str, str] = {}
+    for part in [p.strip() for p in text.split(",") if p.strip()]:
+        m = re.fullmatch(r"([^\W\d]\w*)\s*=\s*([^\W\d]\w*)", part)
+        if not m:
+            raise SpecificationError(f"tune sources: write g_bar=potential (a variable and the object its tunes came from), not {part!r}")
+        if m.group(1) in out:
+            raise SpecificationError(f"tune sources: {m.group(1)} is given twice")
+        out[m.group(1)] = m.group(2)
+    return out
+
+
+def _tune_problems(tunes: str, tune_sd: str, tune_source: str = "", session: Session | None = None) -> list[str]:
+    """What is wrong with the Tunes, Tune standard deviations and Tune sources a dialog was given."""
     try:
         given, sd = _tunes(tunes), _tunes(tune_sd, "tune standard deviations", every=True)
+        sources = _tune_sources(tune_source)
     except SpecificationError as exc:
         return [str(exc)]
     stray = [v for v in sd if v not in given]
     if stray:
         return [f"tune standard deviations for {', '.join(stray)}, which have no tunes"]
     extra = [f"{v}[{p}]" for v, by in sd.items() if isinstance(by, dict) for p in by if p not in given[v]]
-    return [f"tune standard deviations for {', '.join(extra[:3])}, which have no tune"] if extra else []
+    if extra:
+        return [f"tune standard deviations for {', '.join(extra[:3])}, which have no tune"]
+    stray = [v for v in sources if v not in given]
+    if stray:
+        return [f"tune sources for {', '.join(stray)}, which have no tunes"]
+    objects = getattr(session, "objects", None)
+    missing = [o for o in sources.values() if objects is not None and o not in objects]
+    return [f"tune sources: no object named {', '.join(map(repr, missing))}"] if missing else []
 
 
-def _tune_arguments(tunes: str, tune_sd: str) -> dict[str, Any]:
-    """The ``tunes`` and ``tune_sd`` arguments of ``filter`` and ``contributions``, only when given."""
+def _tune_arguments(tunes: str, tune_sd: str, tune_source: str = "") -> dict[str, Any]:
+    """The ``tunes``, ``tune_sd`` and ``tune_source`` arguments of ``filter`` and ``contributions``, only when given; a
+    source as its name and the object (``{"g_bar": ("potential", potential)}``), so the record names it."""
+    from pymetrix.extension import Ref
+
     given, sd = _tunes(tunes), _tunes(tune_sd, "tune standard deviations", every=True)
-    return {**({"tunes": given} if given else {}), **({"tune_sd": sd} if sd else {})}
+    sources = {v: (o, Ref(o)) for v, o in _tune_sources(tune_source).items()}
+    return {**({"tunes": given} if given else {}), **({"tune_sd": sd} if sd else {}), **({"tune_source": sources} if sources else {})}
 
 
 _TUNES_HELP = ("judgement on the model's variables, each an observation of that variable in its period: "
                "g_bar[2024Q4]=3.1, y_gap[2024Q1:2024Q4]=0; several, separated by commas")
 _TUNE_SD_HELP = ("standard deviations that make tunes soft: g_bar=0.3 for all of g_bar's, or g_bar[2024Q4]=0.3 by period; "
                  "empty (or 0) = exact")
+_TUNE_SOURCE_HELP = ("where the tunes came from, recorded with them and carried to the forecast round: g_bar=potential "
+                     "(a session object, such as the multivariate filter's estimates); several separated by commas")
 
 
 @command(menu="Model/Kalman filter...", id="pymetrix:kalman_filter")
@@ -453,6 +483,7 @@ class KalmanFilter(Command):
     name: str = "filtered"
     tunes: Annotated[str, Widget("text", group="Tunes", help=_TUNES_HELP)] = ""
     tune_sd: Annotated[str, Widget("text", group="Tunes", help=_TUNE_SD_HELP)] = ""
+    tune_source: Annotated[str, Widget("text", group="Tunes", help=_TUNE_SOURCE_HELP)] = ""
     se: Annotated[bool, Widget("checkbox", help="add each variable's standard error, <variable>_se (filter uncertainty)")] = False
     shocks: Annotated[bool, Widget("checkbox", advanced=True, help="add the smoothed shocks, named after the shocks")] = False
 
@@ -475,14 +506,14 @@ class KalmanFilter(Command):
                 return ["an estimated model is filtered on its data's sample: leave Start and End empty"]
         elif not self.data:
             return ["choose the data to filter (only an estimated model has data of its own)"]
-        return _tune_problems(self.tunes, self.tune_sd)
+        return _tune_problems(self.tunes, self.tune_sd, self.tune_source, session)
 
     def to_call(self, session: Session | None = None) -> Any:
         from pymetrix.extension import make_call, method_call
         from pymetrix.extension import Ref
 
         record = {"output": self.name, "recorded_by": self.command_id}
-        extra = {**_tune_arguments(self.tunes, self.tune_sd), **({"shocks": True} if self.shocks else {}),
+        extra = {**_tune_arguments(self.tunes, self.tune_sd, self.tune_source), **({"shocks": True} if self.shocks else {}),
                  **({"se": True} if self.se else {})}
         if self._fitted(session, self.system):  # fit.filter(...): at the estimates, on its own data unless given
             from ..estimation import FittedModel

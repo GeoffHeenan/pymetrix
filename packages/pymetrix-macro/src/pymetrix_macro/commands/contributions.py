@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
 from pymetrix.extension import Command, Widget, command
 
-from .model_dsge import _TUNE_SD_HELP, _TUNES_HELP, _tune_arguments, _tune_problems
+from .model_dsge import _TUNE_SD_HELP, _TUNE_SOURCE_HELP, _TUNES_HELP, _tune_arguments, _tune_problems
 
 if TYPE_CHECKING:
     from pymetrix.commands import Session
@@ -51,6 +51,7 @@ class DataContributions(Command):
                                      "the estimated model)")] = ""
     tunes: Annotated[str, Widget("text", group="Tunes", help=_TUNES_HELP)] = ""
     tune_sd: Annotated[str, Widget("text", group="Tunes", help=_TUNE_SD_HELP)] = ""
+    tune_source: Annotated[str, Widget("text", group="Tunes", help=_TUNE_SOURCE_HELP)] = ""
 
     def _kind(self, session: Session | None) -> str:
         """"fitted", "system" or "template": what the source is (a fitted model when it cannot be told)."""
@@ -67,14 +68,14 @@ class DataContributions(Command):
             return [f"no dataset named {self.data!r}"]
         if not self.data and self._kind(session) != "fitted":
             return [f"choose the data: {self.source} is not estimated, so it has no data of its own"]
-        return _tune_problems(self.tunes, self.tune_sd)
+        return _tune_problems(self.tunes, self.tune_sd, self.tune_source, session)
 
     def to_call(self, session: Session | None = None) -> Any:
         from pymetrix.extension import Ref, method_call
         from pymetrix.statespace import StateSpaceSystem
 
         record = {"output": self.name, "recorded_by": self.command_id}
-        tunes = _tune_arguments(self.tunes, self.tune_sd)
+        tunes = _tune_arguments(self.tunes, self.tune_sd, self.tune_source)
         kind = self._kind(session)
         if kind == "fitted":
             from ..estimation import FittedModel

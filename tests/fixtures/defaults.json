@@ -390,6 +390,7 @@
   "name": "contributions",
   "source": "<required>",
   "tune_sd": "",
+  "tune_source": "",
   "tunes": ""
  },
  "command pymetrix:date_business_cycles (schema 1)": {
@@ -1672,6 +1673,7 @@
   "start": "",
   "system": "<required>",
   "tune_sd": "",
+  "tune_source": "",
   "tunes": ""
  },
  "command pymetrix:lasso_stability (schema 1)": {
