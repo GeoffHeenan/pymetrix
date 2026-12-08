@@ -31,6 +31,15 @@
 
 ### Changed results
 
+- **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
+  evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
+  parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its
+  impacts and revisions were computed from a mix of the two: on the QA example (one new monthly figure, one revised)
+  the 2017Q4 nowcast moved by +0.267296 while news gave +0.412247 to revisions and +0.209097 to the new figure. EM's
+  likelihood is now taken before refining, and news gives +0.047555 and +0.219741, statsmodels' own news at the same
+  parameters. Nowcasts and parameters are unchanged. A breakdown that does not add up to the change (to a relative
+  1e-6) is now reported as unavailable: `News.revisions` and the impacts are missing, `News.note` says by how much it
+  failed, and nowcast tracking, refreshes and component bridges show the change unsplit rather than wrong parts.
 - **A round comparison names a changed forecast input.** A forecast's record fingerprinted only the target's data up
   to the cutoff, so two rounds from the same fitted `gdp ~ cost` and the same GDP history, with the cost assumption
   raised by 0.5 in 2026Q1, differed by +0.796475 in 2026Q1 GDP while `ForecastStore.compare` said "Nothing recorded

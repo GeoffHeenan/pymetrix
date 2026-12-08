@@ -927,8 +927,11 @@ def track_components(spec: ComponentBridge, low: Dataset, high: Dataset, variabl
                     if _is_factor(t.fitted):
                         updated = t.fitted.update(lo, hi)
                         values = _values_through(c, updated, lo, hi, q)
-                        if not np.isfinite(figure):
-                            news = updated.news(t.fitted, c, str(q))
+                        news = None if np.isfinite(figure) else updated.news(t.fitted, c, str(q))
+                        if news is not None and not news.available:
+                            # the breakdown did not add up: the component's change from the data, not split by figure
+                            own[c].append((NEW_DATA_PART, "", float(values.get(q, np.nan)) - old_value, {}))
+                        elif news is not None:
                             for d in news.details.itertuples(index=False):
                                 own[c].append((release_of.get(d.series, d.series), d.series, float(d.impact),
                                                {"period": d.period, "observed": d.observed, "expected": d.expected, "news": d.news,
