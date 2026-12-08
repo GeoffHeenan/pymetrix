@@ -50,6 +50,7 @@ __all__ = ["API_CALLS", "WRITING_CALLS", "Call", "CallSpec", "api", "as_calls", 
 
 VALUE = "pymetrix:value"
 MATRIX_EXPRESSION = "pymetrix:matrix.expression"  # pymetrix.matrix_expr: a matrix step, written as its expression
+ATTRIBUTE = "pymetrix:attribute"  # an attribute of a named object that a call is made on: fit.system.filter(...)
 
 
 @api(VALUE)
@@ -57,6 +58,16 @@ def _value(value: Any) -> Any:
     """A setting kept under a name (``ce = Equation('c ~ y')``): the step that typed code defining a setting, and the
     Define equation and Create named sample dialogs, record. Its code is the setting itself."""
     return value
+
+
+@api(ATTRIBUTE)
+def _attribute(obj: Any, name: str) -> Any:
+    """An attribute of a session object, as typed code reaches it to call a method on it (``fit.system`` in
+    ``fit.system.filter(data)``): recorded as that expression on the object, not as a copy of the attribute's
+    value. Its code is ``obj.name``. Only public attributes (no leading underscore)."""
+    if not (isinstance(name, str) and name.isidentifier() and not name.startswith("_")):
+        raise SpecificationError(f"{name!r} is not a public attribute name")
+    return getattr(obj, name)
 
 
 # -- the command ------------------------------------------------------------------------------------------------------
@@ -264,6 +275,9 @@ class Call(Command):
         receiver = _nested(self.receiver, code_of)
         if self.function == VALUE:  # a setting kept under a name: ce = Equation('c ~ y')
             code = _saved_code(arguments["value"], top=True)
+            return f"{self.output} = {code}" if self.output else code
+        if self.function == ATTRIBUTE:  # an attribute of a named object: fit.system
+            code = f"{_receiver_code(arguments['obj'])}.{decode(arguments['name'])}"
             return f"{self.output} = {code}" if self.output else code
         if self.function == MATRIX_EXPRESSION:  # a matrix step: its code is the expression it ran (b = X.T @ y)
             code = str(decode(arguments["expression"])).strip()
@@ -640,6 +654,9 @@ def as_calls(code: str, recorder: Recorder, namespace: Mapping[str, Any], result
             out.append(Call(VALUE, 1, None, {"value": encoded}, output=name, source=recorder.source))
             continue
         call, value = next(calls)
+        call = _with_attribute_receivers(call, stmt, namespace)
+        if call is None:
+            return None  # an attribute of a session object used in a way that cannot be recorded as calls
         if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name) \
                 and isinstance(stmt.value, ast.Call):
             name = stmt.targets[0].id
@@ -651,6 +668,69 @@ def as_calls(code: str, recorder: Recorder, namespace: Mapping[str, Any], result
         else:
             return None
     return out
+
+
+def _attribute_chain(node: Any, namespace: Mapping[str, Any]) -> tuple[str, list[str]] | None:
+    """``(name, [attr, ...])`` when ``node`` is ``name.attr...`` (at least one attribute) and ``name`` is a session
+    object in ``namespace`` (not a module, class or function)."""
+    import ast
+
+    from .commands.session import is_workspace_value
+
+    path: list[str] = []
+    while isinstance(node, ast.Attribute):
+        path.insert(0, node.attr)
+        node = node.value
+    if not (path and isinstance(node, ast.Name) and node.id in namespace and is_workspace_value(node.id, namespace[node.id])):
+        return None
+    return node.id, path
+
+
+def _with_attribute_receivers(call: Call, stmt: Any, namespace: Mapping[str, Any]) -> Call | None:
+    """``call``, recorded from statement ``stmt``, with each method receiver that the code reaches as an attribute of
+    a session object (``fit.system`` in ``fit.system.filter(data)``) recorded as that expression (``ATTRIBUTE``
+    calls on the object), not as a copy of the attribute's value, which may have no code that rebuilds it. None when
+    such an attribute is used anywhere else (as an argument, say): the code then stays typed code."""
+    import ast
+
+    expr = stmt.value if isinstance(stmt, (ast.Assign, ast.Expr)) else None
+    if not isinstance(expr, ast.Call):
+        return call
+    handled: set[int] = set()
+
+    def fix(encoded: dict[str, Any], node: Any) -> dict[str, Any]:
+        spec = API_CALLS.get(encoded["function"])
+        if spec is None or spec.kind != "method" or not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            return encoded
+        target, receiver = node.func.value, encoded.get("receiver")
+        if isinstance(receiver, Mapping) and len(receiver) == 1 and isinstance(receiver.get("$call"), Mapping):
+            return {**encoded, "receiver": {"$call": fix(dict(receiver["$call"]), target)}}
+        chain = _attribute_chain(target, namespace)
+        if chain is None or any(a.startswith("_") for a in chain[1]):
+            return encoded
+        root, path = chain
+        built: Any = {"$ref": root}
+        for attr in path:
+            built = {"$call": {"function": ATTRIBUTE, "version": API_CALLS[ATTRIBUTE].version, "receiver": None,
+                               "arguments": {"obj": built, "name": attr}}}
+        handled.add(id(target))
+        return {**encoded, "receiver": built}
+
+    fixed = fix({"function": call.function, "receiver": call.receiver, "arguments": dict(call.arguments)}, expr)
+    # any other attribute of a session object used as a value (an argument, a receiver of an unrecorded method)
+    funcs = {id(n.func) for n in ast.walk(expr) if isinstance(n, ast.Call)}
+    inner = {id(n.value): n for n in ast.walk(expr) if isinstance(n, ast.Attribute)}  # x in x.attr -> x.attr
+    for node in ast.walk(expr):
+        if not isinstance(node, ast.Attribute) or id(node) in funcs or id(node) in handled:
+            continue
+        outer = inner.get(id(node))
+        if outer is not None and id(outer) not in funcs:
+            continue  # part of a longer chain, checked as that chain
+        if _attribute_chain(node, namespace) is not None:
+            return None
+    if fixed["receiver"] is call.receiver:
+        return call
+    return dataclasses.replace(call, receiver=fixed["receiver"])
 
 
 def _setting_defined(stmt: Any, namespace: Mapping[str, Any]) -> tuple[str, Any] | None:

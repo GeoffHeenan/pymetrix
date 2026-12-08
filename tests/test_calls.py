@@ -134,6 +134,31 @@ def test_an_argument_that_is_not_a_setting_or_a_named_object_keeps_the_code_as_t
     assert "z" in s["data2"]
 
 
+def test_a_method_called_on_an_attribute_of_a_named_object_records_the_attribute(tmp_path, session):
+    """``fit.equation.fit(data)`` is recorded as that expression on ``fit``, not with the attribute's value written out
+    in its place (which for some objects, such as a state-space system holding arrays, is not code that runs)."""
+    session.run_code("fit = Equation('c ~ y').fit(data)")
+    session.run_code("again = fit.equation.fit(data)")
+    record = session.history[-1]
+    assert type(record.command).__name__ == "Call" and record.code == "again = fit.equation.fit(data)"
+    assert record.call.receiver["$call"]["function"] == "pymetrix:attribute" and set(record.reads) == {"fit", "data"}
+    session.run_code("lags = fit.equation.fit(data).correlogram(lags=4)")  # the attribute in a call nested in another
+    assert type(session.history[-1].command).__name__ == "Call"
+    assert session.history[-1].code == "lags = fit.equation.fit(data).correlogram(lags=4)"
+    namespace = dict(session.initial)
+    exec(session.script(), namespace)
+    assert np.allclose(namespace["again"].params.values, session["again"].params.values)
+    opened = load_project(save_project(session, tmp_path / "attribute.pymx"), trust=False)
+    assert kinds(opened) == kinds(session)
+    assert np.allclose(opened["again"].params.values, session["fit"].params.values) and "lags" in opened.objects
+
+
+def test_an_attribute_of_a_named_object_given_as_an_argument_keeps_the_code_as_typed(session):
+    session.run_code("fit = Equation('c ~ y').fit(data)")
+    session.run_code("again = Equation('c ~ y').fit(data, method=fit.method)")
+    assert kinds(session)[-1] == "RunCode" and session.history[-1].code == "again = Equation('c ~ y').fit(data, method=fit.method)"
+
+
 def test_named_objects_are_recorded_by_name_and_settings_by_value(session):
     session.run_code('eq = Equation("c ~ y")')  # a plain constructor: typed code
     session.run_code("fit = eq.fit(data, method=OLS(cov='white'))")
