@@ -1,0 +1,35 @@
+[[check]]
+id = "hp-like-2024"
+step = 2
+object = "hp_like"
+value = "y_gap.2024"
+expected = -0.3130
+abs_tol = 0.0005
+message = "The reduced filter's gap in 2024: inflation=0, unemployment=0, theta=0, phi=0, shocks 0, 1 and 10."
+
+[[check]]
+id = "hp-2024"
+step = 2
+object = "econ"
+value = "obs_l_gdp_cycle.2024"
+expected = -0.3130
+abs_tol = 0.0005
+message = "HP's cycle of obs_l_gdp with lambda 100, in 2024: the same number."
+
+[[check]]
+id = "mvf-2024"
+step = 3
+object = "full"
+value = "y_gap.2024"
+expected = -0.5366
+abs_tol = 0.0005
+message = "The full filter, g_ss=2 and u_ss=6 at the template's own values: the gap in 2024."
+
+[[check]]
+id = "mvf-se-2024"
+step = 3
+object = "full"
+value = "y_gap_se.2024"
+expected = 0.9107
+abs_tol = 0.0005
+message = "Its standard error in 2024 (filter uncertainty at these values): se=True."

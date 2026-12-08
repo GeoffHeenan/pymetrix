@@ -1,0 +1,44 @@
+[[check]]
+id = "theta"
+step = 1
+object = "fit"
+value = "params.theta"
+expected = 0.1381
+abs_tol = 0.002
+message = "The template mvf(g_ss=2, u_ss=6) estimated on econ: theta, potential growth's speed back to g_ss."
+
+[[check]]
+id = "phi"
+step = 1
+object = "fit"
+value = "params.phi"
+expected = 0.6029
+abs_tol = 0.002
+message = "phi, the output gap's persistence."
+
+[[check]]
+id = "small"
+step = 2
+object = "spread"
+value = "small"
+expected = 0.4674
+abs_tol = 0.0005
+message = "The gap's standard deviation with shock_sd={'e_y_gap': 0.45}."
+
+[[check]]
+id = "default"
+step = 2
+object = "spread"
+value = "default"
+expected = 0.6942
+abs_tol = 0.0005
+message = "With the template's own 0.9."
+
+[[check]]
+id = "big"
+step = 2
+object = "spread"
+value = "big"
+expected = 0.8731
+abs_tol = 0.0005
+message = "With shock_sd={'e_y_gap': 1.8}."

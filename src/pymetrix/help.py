@@ -3467,6 +3467,11 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
     future values, are not in the template yet. Consensus forecasts are proprietary: pymetrix
     neither ships nor downloads them. The same model, written in IRIS's syntax, ships with
     pymetrix: read_iris(templates.model_file("mvf_annual"), growth=True).
+
+    A lab: Help > Exercises..., "Potential output: HP, the multivariate filter and real-time
+    revisions" (the pymetrix-macro plugin's exercise pack), takes HP's end-point problem, the
+    filter reduced to HP, the variance ratio, real-time revisions and a cyclically adjusted
+    balance in turn, on a fictional country's simulated data.
     """, ("Blagrave, P., Garcia-Saltos, R., Laxton, D. and Zhang, F. (2015). A simple multivariate filter for estimating potential output. IMF Working Paper 15/79. International Monetary Fund.",
           "Benes, J., Clinton, K., Garcia-Saltos, R., Johnson, M., Laxton, D., Manchev, P. and Matheson, T. (2010). Estimating potential output with a multivariate filter. IMF Working Paper 10/285. International Monetary Fund.",
           "Hodrick, R. J. and Prescott, E. C. (1997). Postwar U.S. business cycles: an empirical investigation. Journal of Money, Credit and Banking 29(1), 1-16."),

@@ -1,0 +1,13 @@
+# The multivariate filter's teaching lab (docs/design/multivariate-filter.md, section 11), shipped with pymetrix-macro.
+[pack]
+name = "mvf-lab"
+title = "Potential output: HP, the multivariate filter and real-time revisions"
+version = "1.0.0"
+description = "Five exercises: HP's end-point problem; the multivariate filter with output alone is HP, and what inflation and unemployment change; the variance ratio; real-time revisions of HP against the filter; the gap in a cyclically adjusted balance. A fictional country's simulated data."
+requires_pymetrix = ">=0.1.0a25"
+audience = "macroeconomics courses and central bank or ministry training"
+classification = "public"
+
+[data.econ]
+time = "year"
+freq = "Y"
