@@ -272,3 +272,13 @@ def test_the_dialog_with_a_model_and_vintages(data):
     assert dialog.to_code() == "real_time_gaps = real_time(uc, data, ('2023Q2', '2023Q4'), vintages=gdp)"
     got = s.run(dialog)
     assert list(got.estimates["as of"]) == ["2023-08-01", "2023-11-01", "2024-02-01"]
+
+
+def test_coverage_of_a_series_derived_from_the_vintages_and_strict(data):
+    """ly is derived from the vintaged y: covered (real time). Without vintages strict refuses, naming ly."""
+    rt = real_time(HP(), data, ("2023Q1", "2023Q4"), vintages=_vintages(data.frame["y"]), variable="ly", strict=True)
+    assert rt.estimates["coverage"].iloc[0] == "full: ly derived from vintages"
+    assert rt.provenance.method["type"].startswith("real time: ") and "Coverage: ly derived from vintages" in str(rt.summary())
+    with pytest.raises(RealTimeError, match="strict: ly would come from the latest data"):
+        real_time(HP(), data, ("2023Q1", "2023Q4"), variable="ly", strict=True)
+    assert "coverage" not in real_time(HP(), data, ("2023Q1", "2023Q4"), variable="ly").estimates

@@ -124,3 +124,14 @@ def test_real_and_quasi_real_time_differ_only_by_the_data_revisions(country):
             other = quasi[freq][label]
             np.testing.assert_allclose(rt.final.to_numpy(float), other.final.to_numpy(float), rtol=0, atol=1e-8)
             assert float(np.max(np.abs(rt.real.to_numpy(float) - other.real.to_numpy(float)))) > 0.05, (freq, label)
+
+
+@pytest.mark.parametrize("country", COUNTRIES)
+def test_the_studies_say_which_inputs_were_vintaged(country):
+    """Only GDP has vintages: the filters' series is made from it alone (real time); the multivariate filters also read
+    inflation and unemployment from the latest data, so they are partial real time and say so."""
+    real = check5.studies(country, real=True)
+    hp, mvf = real["quarterly"]["HP (1600)"], real["annual"]["MVF (annual)"]
+    assert hp.provenance.method["type"].startswith("real time: ")
+    assert mvf.estimates["coverage"].iloc[0] == "partial: obs_l_gdp derived from vintages; obs_pi, obs_u from latest data"
+    assert mvf.provenance.method["type"].startswith("partial real time: ")

@@ -31,6 +31,19 @@
 
 ### Changed results
 
+- **A real-time study with only some inputs vintaged says so, and `strict=True` refuses it.** `real_time` dates
+  only the series given vintages; every other input of the method was the latest data cut at the end period, which
+  cannot leave out a later revision of an earlier period, yet the result was labelled real time and "as of" the
+  vintaged series' release. On the QA example (the annual multivariate filter, GDP the only archive) a 2024
+  one-year-ahead consensus update released on 20 February 2025 moved the 2024 gap "as of 2025-02-12" from +0.721654
+  to -0.743722. Such a study is now **partial real time**: each row's `coverage` ("partial: obs_l_gdp vintaged;
+  obs_pi, obs_growth_c0, obs_growth_c1 from latest data"), the summary, the provenance and a report's appendix (so
+  the Excel export) name what was vintaged and what came from the latest data. The numbers are unchanged; the default
+  stays not strict so existing studies run. `strict=True` refuses a study unless every populated input of the method
+  has vintages, is derived from vintaged series or is declared known in advance (`fixed=`), naming the others; with
+  every input vintaged the QA estimate is +0.831557 whether or not the update came. `register_real_time` takes
+  `inputs=`, the series a method reads (the model layer's templates, fitted models and systems give their observed
+  series).
 - **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
   evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
   parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its

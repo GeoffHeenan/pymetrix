@@ -80,6 +80,28 @@ def _fitted_refilter(fit: Any, data: Any, run: RealTimeRun) -> pd.Series:
     return _gap(fit.system.filter(_from(data, start)), run, list(fit.system.variables))
 
 
+def _observed(system: Any) -> list[str]:
+    """The data series a system's measurement equations read (raw series a transform is made from, or the observed
+    series themselves)."""
+    measurement = getattr(system, "measurement", None)
+    if hasattr(measurement, "data_series"):
+        return list(measurement.data_series())
+    return list(getattr(measurement, "observables", ()) or ())
+
+
+def _system_inputs(system: Any, data: Any, run: RealTimeRun) -> list[str]:
+    """The observed series a system reads, for the study's vintage coverage."""
+    return _observed(system)
+
+
+def _template_inputs(template: Any, data: Any, run: RealTimeRun) -> list[str]:
+    return _observed(template.system())
+
+
+def _fitted_inputs(fit: Any, data: Any, run: RealTimeRun) -> list[str]:
+    return _observed(fit)
+
+
 def _describe_template(template: Any) -> str:
     return f"template {template.name}"
 
@@ -99,11 +121,11 @@ def _register() -> None:
     from .templates import Template
 
     register_real_time(Template, _template_refilter, _template_hold, describe=_describe_template,
-                       held="held at the template's own values")
+                       held="held at the template's own values", inputs=_template_inputs)
     register_real_time(FittedModel, _fitted_refilter, describe=_describe_fitted, held="held at the fit's estimates",
-                       reestimates=False)
+                       reestimates=False, inputs=_fitted_inputs)
     register_real_time(StateSpaceSystem, _system_refilter, describe=_describe_system, held="held as in the system",
-                       reestimates=False)
+                       reestimates=False, inputs=_system_inputs)
 
 
 _register()
