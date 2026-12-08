@@ -10,7 +10,7 @@ from .model_selection import FitTransferFunction, GeneralToSpecific, SaturateInd
 from .specification import SpecificationSensitivity
 from .breaks import FindBreaks
 from . import micro as _micro  # noqa: F401 - registers the dialogs
-from .learners import ConformalForecast, ExplainLearner  # noqa: F401 - Estimate > Machine learning
+from .learners import ConformalForecast, ExplainLearner, TuneLearner  # noqa: F401 - Estimate > Machine learning
 from .treatment import DifferenceInDifferences, FitEventStudy, FitSyntheticControl, PropensityWeighting, RegressionDiscontinuity
 from .systems import FitSystem
 from .panel import BalancePanel, PanelStatistics, PivotTable, Slice, ToLong, ToWide

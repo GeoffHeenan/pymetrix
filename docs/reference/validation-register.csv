@@ -43,6 +43,7 @@ choose_threshold,"brute-force search of the definitions (KLR 1998, Sarlin 2013, 
 choose_threshold,"hand calculation on a two-country panel (Kaminsky, Lizondo and Reinhart 1998: each country's threshold the same percentile of its own distribution)","entity thresholds, levels, counts",exact,tests/test_signals_oos.py::test_entity_thresholds_by_hand,
 ChristianoFitzgerald,"statsmodels hpfilter, bkfilter, cffilter",trends and cycles,default,tests/test_filters.py::test_match_statsmodels,
 Classical,"statsmodels STL, seasonal_decompose",components under every setting,1e-12,tests/test_seasonal.py::test_every_stl_and_classical_setting_reaches_statsmodels,
+classification_scores,"sklearn.metrics (log_loss, brier_score_loss, roc_auc_score, accuracy_score)","log loss, Brier score, ROC area and accuracy, binary and multiclass",1e-12,tests/test_ml_trees_svm_classify.py::test_the_scores_are_sklearn_metrics,ml
 classification_table,hand calculation; statsmodels proportion_confint (wilson),"rates, Wilson intervals, noise-to-signal, odds ratio and usefulness",1e-12,tests/test_signals.py::test_classification_table_by_hand,
 clear_usage,none,"forgets the local usage counts, not an estimator: nothing to compare",,,
 clogit_effects,closed-form effects and finite differences,marginal effects and elasticities,1e-10,tests/test_clogit_effects.py::test_effects_at_the_means_by_the_formulas_and_finite_differences,
@@ -76,6 +77,9 @@ date_cycles,hand-built quarterly series with known turning points (Harding and P
 date_cycles,"R BCDating 0.9.8 BBQ (R 4.3.3), recorded: 20 simulated random walks of 120 quarters",peaks and troughs (18 of 20 identical; the 2 others explained),exact,tests/test_cycles.py::test_bbq_matches_bcdating_on_random_walks,
 date_cycles,"R BCDating 0.9.8 BBQ (R 4.3.3) on US real GDP (statsmodels macrodata), recorded; the NBER's quarterly chronology",peaks and troughs; agreement with the NBER's dates,"exact (BCDating); NBER: 10 of 13 dates within 1 quarter, all within 3",tests/test_cycles.py::test_bbq_on_us_gdp_against_bcdating_and_the_nber,
 date_cycles,"hand-built monthly series (Bry and Boschan 1971): a four-year cycle on a trend, whose extremes are known, with and without a strike-like outlier",peaks and troughs,exact,tests/test_cycles.py::test_bry_boschan_on_hand_built_monthly_series,
+DecisionTree,"scikit-learn (wrapped), fitted directly on the same folds",in-sample predictions and cross-validated RMSE under every setting,1e-12,tests/test_ml_trees_svm_classify.py::test_regression_learners_are_scikit_learn_on_the_same_folds,ml
+DecisionTree,"the fitted scikit-learn tree's own arrays (tree_, apply)","the tree table: splits, counts, leaf predictions",exact,tests/test_ml_trees_svm_classify.py::test_the_tree_table_is_the_fitted_tree,ml
+DecisionTreeClassifier,"scikit-learn (wrapped; SVC calibrated by CalibratedClassifierCV), fitted directly on the same folds and seeds","in-sample and cross-validated probabilities, binary and three classes",1e-12,tests/test_ml_trees_svm_classify.py::test_classifiers_are_scikit_learn_on_the_same_folds,ml
 deflate,hand calculation (nominal x 100 / price index; 100 nominal / real),real values and the deflator,1e-12,tests/test_indexnumbers.py::test_deflate_by_hand,
 did,statsmodels WLS (weighted two-way fixed effects),estimate,1e-10,tests/test_synthdid.py::test_the_weighted_twfe_identity_and_did,
 did,"recovery from simulation (the policy_panel example, true effect 2)","leads near zero, lags near the true effect",3 s.e.,tests/test_treatment.py::test_the_policy_panel_and_its_event_study,
@@ -123,6 +127,8 @@ event_study,"recovery from simulation (the policy_panel example, true effect 2)"
 event_windows,hand-built cases (Bussiere and Fratzscher 2006),"target, sample and status",exact,tests/test_signals.py::test_event_windows_by_hand,
 ExponentialSmoothing,hand recursion,damped-trend forecasts,1e-8,tests/test_ets.py::test_damped_trend_forecasts_by_hand,
 ExponentialSmoothing,hand recursion and the textbook variance,"level, forecasts and forecast variances",1e-9,tests/test_ets.py::test_simple_smoothing_is_the_level_recursion_with_the_textbook_variance,
+ExtraTrees,"scikit-learn (wrapped), fitted directly on the same folds",in-sample predictions and cross-validated RMSE under every setting,1e-12,tests/test_ml_trees_svm_classify.py::test_regression_learners_are_scikit_learn_on_the_same_folds,ml
+ExtraTreesClassifier,"scikit-learn (wrapped; SVC calibrated by CalibratedClassifierCV), fitted directly on the same folds and seeds","in-sample and cross-validated probabilities, binary and three classes",1e-12,tests/test_ml_trees_svm_classify.py::test_classifiers_are_scikit_learn_on_the_same_folds,ml
 FactorModel,R factanal (recorded),loadings and uniquenesses,1e-7,tests/test_factor_model.py::test_factanal,
 FamaMacBeth,"linearmodels RandomEffects, BetweenOLS, FirstDifferenceOLS, FamaMacBeth (wrapped)",coefficients and standard errors,default,tests/test_linearmodels.py::test_panel_estimators_match_linearmodels,panel
 fan_chart,hand computation,"uncertainty as the backtest's RMSE by horizon, mode as the path, skew as mean less mode, probabilities and highest-density bands from the closed forms",1e-12,tests/test_fan_charts.py::test_a_fan_from_a_round_and_a_backtest,
@@ -133,6 +139,8 @@ FIML,closed form (exactly identified FIML is 2SLS),coefficients,1e-6,tests/test_
 FIML,linearmodels IVLIML (FIML of one structural equation is LIML),coefficients,1e-6,tests/test_fiml.py::test_one_structural_equation_and_the_reduced_form_give_liml,panel
 FirstDifference,"linearmodels RandomEffects, BetweenOLS, FirstDifferenceOLS, FamaMacBeth (wrapped)",coefficients and standard errors,default,tests/test_linearmodels.py::test_panel_estimators_match_linearmodels,panel
 FirstOrder,the linear solution's impulse responses,paths,1e-12,tests/test_plans.py::test_an_unanticipated_shock_is_an_impulse_response,
+FittedClassifier,"sklearn.metrics (confusion_matrix, roc_curve, roc_auc_score)",confusion counts at a threshold and the ROC curve and area of the cross-validated probabilities,exact,tests/test_ml_trees_svm_classify.py::test_confusion_and_roc_are_sklearn_metrics,ml
+FittedClassifier,"sklearn.metrics (log_loss, brier_score_loss, roc_auc_score, accuracy_score)","log loss, Brier score, ROC area and accuracy, binary and multiclass",1e-12,tests/test_ml_trees_svm_classify.py::test_the_scores_are_sklearn_metrics,ml
 forecast_accuracy,statsmodels OLS predictions,forecasts and accuracy measures,default,tests/test_single_equation.py::test_static_forecast_matches_statsmodels,
 GARCH,arch arch_model,parameters and log likelihood,5e-4,tests/test_arch.py::test_native_garch_agrees_with_arch,arch
 GARCH,arch ARX with GARCH,parameters and log likelihood,1e-4,tests/test_arma_garch.py::test_ar_errors_with_garch_match_arch,arch
@@ -145,6 +153,7 @@ GMM,linearmodels IVGMM,"two-step coefficients, standard errors, J statistic",1e-
 GMM,Bartlett sandwich on dated pairs (by hand),exactly identified GMM with HAC weighting and calendar holes,1e-8,tests/test_sweep_numerical.py::test_gmm_hac_uses_calendar_lags,
 gph,"hand regression on the log periodogram, and recovery",d estimates,1e-10,tests/test_spectral.py::test_gph_and_local_whittle,
 GradientBoosting,"scikit-learn (wrapped), fitted directly",predictions under every setting,1e-9,tests/test_sklearn_plugin.py::test_every_learner_setting_reaches_scikit_learn,ml
+GradientBoostingClassifier,"scikit-learn (wrapped; SVC calibrated by CalibratedClassifierCV), fitted directly on the same folds and seeds","in-sample and cross-validated probabilities, binary and three classes",1e-12,tests/test_ml_trees_svm_classify.py::test_classifiers_are_scikit_learn_on_the_same_folds,ml
 gregory_hansen,statsmodels adfuller on the residuals at the break chosen; recovery of the break date,ADF statistic and break date,1e-10,tests/test_cointegrating_regression.py::test_gregory_hansen,arch
 growth_at_risk,statsmodels QuantReg,quantile projections,1e-6,tests/test_growth_at_risk.py::test_the_projections_against_quantreg_and_by_construction,
 Hamilton,statsmodels OLS of y(t+h) on its lags,cycle,default,tests/test_filters.py::test_hamilton_is_a_regression,
@@ -177,6 +186,7 @@ kmeans,scikit-learn KMeans,"labels, centres and inertia",1e-10,tests/test_kmeans
 kmeans_k,none,kmeans at each k: checked only against kmeans run directly (tests/test_kmeans.py::test_choosing_k),,,
 Lasso,the optimality (KKT) conditions,coefficients,1e-7,tests/test_sklearn_plugin.py::test_lasso_and_elastic_net_meet_their_optimality_conditions,ml
 LightGBM,"lightgbm (wrapped), fitted directly",predictions,1e-12,tests/test_boosting_learners.py::test_lightgbm_is_lightgbm,"lightgbm, ml"
+LightGBMClassifier,"xgboost.XGBClassifier and lightgbm.LGBMClassifier, fitted directly on the same folds","in-sample and cross-validated probabilities, binary and three classes",1e-12,tests/test_ml_trees_svm_classify.py::test_xgboost_and_lightgbm_classifiers_are_their_libraries,"lightgbm, ml, xgboost"
 LIML,"linearmodels IVLIML, IVGMM (wrapped)",coefficients and standard errors,default,tests/test_linearmodels.py::test_liml_and_gmm_match_linearmodels,panel
 link_factor,hand calculation (ratio and difference links at an overlap),spliced values and the link factor,1e-12,tests/test_indexnumbers.py::test_splice_by_hand,
 local_whittle,"hand regression on the log periodogram, and recovery",d estimates,1e-10,tests/test_spectral.py::test_gph_and_local_whittle,
@@ -209,6 +219,7 @@ MSVAR,statsmodels MarkovRegression,log likelihood and standard errors,1e-9 (s.e.
 Multinomial,statsmodels MNLogit,coefficients and standard errors,1e-4 (s.e. 2e-3),tests/test_limited.py::test_multinomial_logit_matches_statsmodels,
 MultiplicativeHeteroskedasticity,the likelihood maximised directly (scipy BFGS),"coefficients, variance parameters, log likelihood",1e-5,tests/test_regression_extras.py::test_multiplicative_heteroskedasticity,
 NearestNeighbours,"scikit-learn (wrapped), fitted directly",predictions under every setting,1e-9,tests/test_sklearn_plugin.py::test_every_learner_setting_reaches_scikit_learn,ml
+NearestNeighboursClassifier,"scikit-learn (wrapped; SVC calibrated by CalibratedClassifierCV), fitted directly on the same folds and seeds","in-sample and cross-validated probabilities, binary and three classes",1e-12,tests/test_ml_trees_svm_classify.py::test_classifiers_are_scikit_learn_on_the_same_folds,ml
 NegativeBinomial,statsmodels NegativeBinomial,"coefficients, standard errors, log likelihood",1e-4 (s.e. 2e-3),tests/test_limited.py::test_negative_binomial_matches_statsmodels,
 nested_logit,Biogeme (recorded),"coefficients, standard errors, log likelihood",1e-4,tests/test_nested_logit.py::test_against_biogeme,
 nested_logit,hand calculation,probabilities and gradient,1e-12,tests/test_nested_logit.py::test_probabilities_and_gradient_by_hand,
@@ -280,6 +291,7 @@ QuantileVAR,statsmodels QuantReg equation by equation,coefficients and standard 
 quantity_index,"hand calculation of the Laspeyres, Paasche, Fisher and Törnqvist formulas (ILO/IMF CPI Manual 2020)",fixed-base and chained price and quantity indices,1e-12,tests/test_indexnumbers.py::test_index_formulas_by_hand,
 RandomEffects,"linearmodels RandomEffects, BetweenOLS, FirstDifferenceOLS, FamaMacBeth (wrapped)",coefficients and standard errors,default,tests/test_linearmodels.py::test_panel_estimators_match_linearmodels,panel
 RandomForest,"scikit-learn (wrapped), fitted directly",predictions under every setting,1e-9,tests/test_sklearn_plugin.py::test_every_learner_setting_reaches_scikit_learn,ml
+RandomForestClassifier,"scikit-learn (wrapped; SVC calibrated by CalibratedClassifierCV), fitted directly on the same folds and seeds","in-sample and cross-validated probabilities, binary and three classes",1e-12,tests/test_ml_trees_svm_classify.py::test_classifiers_are_scikit_learn_on_the_same_folds,ml
 rdd,hand weighted least squares and cross-validation,estimate and bandwidth,1e-10,tests/test_treatment.py::test_rd_is_weighted_least_squares_and_the_bandwidth_minimises_cv,
 read_iris,the model written from Blagrave's equations 1-9 in IRIS's syntax (models/data/mvf_annual.model),"impulse responses of every variable to every shock, shock sizes, the growth path, the smoothed variables and their standard errors on simulated data","1e-10 (responses), 1e-8 (smoothed)",packages/pymetrix-macro/tests/test_mvf.py::test_the_model_file_reads_back_as_the_template,
 read_iris,the model written from Benes's equations 1-15 in IRIS's syntax (pymetrix_macro/data/mvf_quarterly.model),"impulse responses of every variable to every shock, shock sizes, the growth path, the smoothed variables and their variances on simulated data","1e-10 (responses), 1e-8 (smoothed), 1e-7 (variances)",packages/pymetrix-macro/tests/test_mvf_quarterly.py::test_the_model_file_reads_back_as_the_template,
@@ -330,6 +342,8 @@ STL,"statsmodels STL, seasonal_decompose",components under every setting,1e-12,t
 STLForecast,statsmodels STL and ARIMA,forecasts,1e-10,tests/test_arima.py::test_stl_forecasts_are_the_adjusted_forecast_plus_last_years_season,
 StochasticFrontier,"the half-normal frontier likelihood maximised with scipy, and recovery",coefficients and variance parameters,1e-5,tests/test_regression_extras.py::test_the_stochastic_frontier,
 stock_wright,"the Anderson-Rubin and Stock-Wright statistics at each grid point, computed directly",confidence set and statistics,1e-10,tests/test_gmm_flavours.py::test_the_anderson_rubin_set_and_stock_wright,
+SupportVectorClassifier,"scikit-learn (wrapped; SVC calibrated by CalibratedClassifierCV), fitted directly on the same folds and seeds","in-sample and cross-validated probabilities, binary and three classes",1e-12,tests/test_ml_trees_svm_classify.py::test_classifiers_are_scikit_learn_on_the_same_folds,ml
+SupportVectorMachine,"scikit-learn (wrapped), fitted directly on the same folds",in-sample predictions and cross-validated RMSE under every setting,1e-12,tests/test_ml_trees_svm_classify.py::test_regression_learners_are_scikit_learn_on_the_same_folds,ml
 SUR,linearmodels SUR,"coefficients, standard errors, residual covariance",1e-10,tests/test_systems.py::test_sur_matches_linearmodels,panel
 surveillance_heatmap,scipy.cluster.hierarchy leaves_list,series order,exact,tests/test_surveillance_heatmap.py::test_cluster_order_is_scipys_leaves_order,
 surveillance_heatmap,"hand calculation (z-scores, percentiles)",normalised values,1e-12,tests/test_surveillance_heatmap.py::test_normalised_values_by_hand,
@@ -376,6 +390,7 @@ ThresholdAR,statsmodels OLS over every threshold and delay,"threshold, delay, co
 Tobit,"published (Wooldridge, MROZ hours equation)",coefficients and standard errors as printed,0.01,tests/test_limited.py::test_tobit_matches_wooldridge,
 TransferFunction,statsmodels SARIMAX with the step as a regressor,coefficients and log likelihood,1e-8,tests/test_gets_interventions.py::test_a_step_with_arima_errors_is_sarimax_with_that_column,
 treatment_effect,closed form (subclassification),IPW estimate,1e-8,tests/test_treatment.py::test_ipw_is_subclassification_with_one_binary_covariate,
+tune_learner,each combination fitted directly (the learner against scikit-learn above),"cross-validated RMSE and log loss of every combination, the choice and its refit",exact,tests/test_ml_trees_svm_classify.py::test_the_settings_search_is_each_combination_fitted_directly,ml
 TVPVAR,least squares VAR (simulation),posterior mean coefficients,0.25,tests/test_tvpvar.py::test_coefficients_centre_on_least_squares_and_the_dialog,
 TwoPieceNormal,"R fanplot 4.0.1 (dsplitnorm, psplitnorm, qsplitnorm)","density, cdf, quantiles; gamma",1e-12,tests/test_fan_charts.py::test_against_fanplot,
 TwoPieceNormal,numerical integration (scipy quad),"density integrates to 1; cdf, mean, variance, third moment, P(below mode)",1e-10,tests/test_fan_charts.py::test_closed_forms_against_numerical_integration,
@@ -393,4 +408,5 @@ VECM,statsmodels VECM,"alpha, beta, short-run coefficients",default,tests/test_v
 VintageTable,"published (IMF QNA Manual 2017, Examples 12.1 and 12.2 through qna_revisions: the real-time database and its revisions indicators, pp. 260-261)","first, second, one-year-later and latest estimates; MR, MAR, STDR and RR of each against the first",half the last printed digit (0.05 for estimates; 0.005 for the indicators),packages/pymetrix-official-stats/tests/test_officialstats_qna_manual.py::test_examples_12_1_and_12_2_revisions_triangle,official-stats
 weekly_to_monthly,hand calculation,month-to-date means,1e-12,tests/test_nowcast_weekly.py::test_month_to_date_means_by_hand,
 XGBoost,"xgboost (wrapped), fitted directly",predictions,1e-12,tests/test_boosting_learners.py::test_xgboost_is_xgboost,"ml, xgboost"
+XGBoostClassifier,"xgboost.XGBClassifier and lightgbm.LGBMClassifier, fitted directly on the same folds","in-sample and cross-validated probabilities, binary and three classes",1e-12,tests/test_ml_trees_svm_classify.py::test_xgboost_and_lightgbm_classifiers_are_their_libraries,"lightgbm, ml, xgboost"
 ZeroInflatedPoisson,statsmodels ZeroInflatedPoisson,coefficients and standard errors,1e-4 (s.e. 1e-3),tests/test_limited.py::test_zero_inflated_poisson_matches_statsmodels,

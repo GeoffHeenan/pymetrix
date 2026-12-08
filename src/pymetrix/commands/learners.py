@@ -1,4 +1,4 @@
-"""Dialogs for machine-learning fits: SHAP values, and conformal prediction intervals (Estimate → Machine learning)."""
+"""Dialogs for machine-learning fits: SHAP values, conformal prediction intervals and a settings search (Estimate → Machine learning)."""
 
 from __future__ import annotations
 
@@ -166,4 +166,97 @@ class ConformalForecast(_Call):
             for key, default in (("gamma", 0.005), ("window", 0)):
                 if getattr(self, key) != default:
                     out[key] = getattr(self, key)
+        return out
+
+
+
+@command(menu="Estimate/Settings search...")
+@dataclass(frozen=True)
+class TuneLearner(_Call):
+    """Settings search: every combination of a grid of a learner's settings, judged by the same cross-validation, the best refitted.
+
+    Each combination of the values in Grid is fitted as Estimate → Equation… would fit it, with the learner's other
+    settings as set below: the same expanding windows (Folds), each trained on the periods before it and scored on
+    its own later periods, and the same seed. A regression learner is ranked by its cross-validated RMSE; a
+    classifier by its cross-validated log loss, Brier score or ROC area. The best combination is then fitted on the
+    whole sample. The chosen error is the smallest of several noisy estimates and so flatters the chosen settings,
+    the more so the larger the grid: judge the tuned learner on periods the search did not see, with a backtest or a
+    sample held back.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    example: ClassVar[str] = """
+        from pymetrix import Dataset, RandomForest, tune_learner
+
+        data = Dataset.example("sample_macro")
+        tuned = tune_learner("dlog(c) ~ dlog(y) + dlog(c)[-1] + dlog(i)[-1]", data, RandomForest(trees=100, seed=1),
+                             {"min_leaf": [2, 5, 10], "max_features": [0.5, 1.0]})
+        print(tuned.summary())              # each combination's cross-validated RMSE, best first
+        tuned.fit                           # the chosen settings, fitted on the whole sample
+    """
+    results: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("Summary", "each combination's settings, cross-validated scores and in-sample error, ranked, with the choice"),
+        ("Graph", "the ranking score of each combination"),
+        ("Chosen fit", "the summary of the chosen settings fitted on the whole sample"),
+    )
+    topics: ClassVar[tuple[str, ...]] = ("learner-tuning", "machine-learning-classifiers")
+    call_id: ClassVar[str] = "pymetrix:tune_learner"
+
+    formula: Annotated[str, Widget("formula", help="the equation, as for Estimate → Equation…: the outcome ~ the regressors")]
+    grid: Annotated[str, Widget("text", help="each setting searched with its values, e.g. min_leaf=[2, 5, 10], max_features=[0.5, 1.0]")]
+    data: Annotated[str, Widget("object", source="Dataset")] = "data"
+    method: Annotated[Literal["RandomForest", "ExtraTrees", "DecisionTree", "GradientBoosting", "LightGBM", "XGBoost", "NeuralNetwork",
+                              "NearestNeighbours", "SupportVectorMachine", "RandomForestClassifier", "ExtraTreesClassifier",
+                              "DecisionTreeClassifier", "GradientBoostingClassifier", "LightGBMClassifier", "XGBoostClassifier",
+                              "NearestNeighboursClassifier", "SupportVectorClassifier"], Widget(
+        "choice", help="the learner (regression) or classifier (a binary or categorical outcome) whose settings are searched")] = "RandomForest"
+    method_settings: Annotated[str, Widget("options", depends_on="method", source="methods",
+                                           help="the learner's other settings, the same for every combination")] = ""
+    score: Annotated[Literal["auto", "rmse", "log_loss", "brier", "auc"], Widget(
+        "choice", help="what ranks the combinations: auto is the RMSE for a learner, the log loss for a classifier")] = "auto"
+    start: Annotated[str, Widget("period", help="the first period of the sample; empty: the first with data")] = ""
+    end: Annotated[str, Widget("period", help="the last period of the sample; empty: the last")] = ""
+    where: Annotated[str, Widget("text", advanced=True, help="a condition on the rows, e.g. year >= 1990; empty = all rows")] = ""
+    name: str = "tuning"
+
+    def validate(self, session: Session) -> list[str]:
+        from ..plugins import registry
+
+        errors = [] if self.data in session.objects else [f"no dataset named {self.data!r}"]
+        entry = registry("methods").find(self.method)
+        if entry is None:
+            return errors + [f"unknown method {self.method!r}"]
+        if not entry.available:
+            errors.append(f"{self.method}: {entry.problem}")
+        if not self.formula.strip():
+            errors.append("give the equation")
+        try:
+            if not self._grid():
+                errors.append("give at least one setting to search, e.g. min_leaf=[2, 5, 10]")
+        except Exception as exc:  # noqa: BLE001 - shown in the dialog
+            errors.append(f"grid: {exc}")
+        return errors
+
+    def _grid(self) -> dict[str, list[Any]]:
+        from ..forms import parse_options
+
+        _, kw = parse_options(self.grid)
+        return {k: list(v) if isinstance(v, (list, tuple)) else [v] for k, v in kw.items()}
+
+    def _method(self) -> Any:
+        from ..forms import build
+        from ..plugins import registry
+
+        return build(registry("methods").get(self.method), self.method_settings)
+
+    def _arguments(self) -> dict[str, Any]:
+        from ..codec import Ref
+
+        out: dict[str, Any] = {"formula": self.formula.strip(), "data": Ref(self.data), "method": self._method(), "grid": self._grid()}
+        if self.start or self.end:
+            out["span"] = (self.start or None, self.end or None)
+        if self.where.strip():
+            out["where"] = self.where.strip()
+        if self.score != "auto":
+            out["score"] = self.score
         return out

@@ -69,7 +69,7 @@ Plan item 5 · built 24 October 2026 · package `pymetrix.adapters`
 | linearmodels | LIML, IV-GMM, random effects, between, first difference, Fama-MacBeth | — |
 | arch | EGARCH, TARCH, FIGARCH, APARCH (fit and forecast); the Phillips-Perron, Zivot-Andrews, DF-GLS, variance-ratio and Phillips-Ouliaris tests; SPA, the model confidence set and StepM (no `backend_options`: they are functions, not settings) | GARCH with `backend="arch"` uses the adapter, but has no `backend_options` (it is a native-first setting) |
 | statsmodels | quantile regression, exponential smoothing, Markov switching, ARDL, VECM, the ADF, KPSS, Engle-Granger, Fisher ADF and Johansen tests, VECM lag selection, STL, classical and X-13 seasonal adjustment, DynamicFactorMQ nowcasts | — (two calls stay outside it by design: see below) |
-| scikit-learn | ridge, lasso, elastic net, random forest, boosted trees, neural network, nearest neighbours | — |
+| scikit-learn | ridge, lasso, elastic net, decision tree, random forest, extra trees, boosted trees, neural network, nearest neighbours, support vector machine; their classifiers | — |
 
 Two statsmodels calls stay outside the adapter by design (`adapters.statsmodels.OUTSIDE`):
 

@@ -92,6 +92,7 @@ HELP_GROUPS: list[tuple[str, tuple[str, ...]]] = [
                                       "conditional-logit", "nested-and-mixed-logit", "survival-analysis",
                                       "treatment-effects", "staggered-did", "synthetic-did", "double-ml",
                                       "causal-forest", "shift-share", "spatial", "shap-values", "conformal-prediction",
+                                      "machine-learning-classifiers", "learner-tuning",
                                       "factor-analysis", "k-means-clusters")),
     ("Time series and VARs", ("unit-roots", "cointegration", "var", "structural-var", "proxy-svar", "bayesian-var",
                               "large-and-switching-vars", "tvp-var", "panel-var", "local-projections", "garch",

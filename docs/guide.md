@@ -1042,6 +1042,23 @@ conformal intervals, calibrated on the end of the sample; `method="aci"` adapts 
 and `conformal(fit, ...)` works for any equation. **Estimate → Machine learning → SHAP values…** and
 **Conformal intervals…** in the app.
 
+`DecisionTree(max_depth=3)` is one tree whose splits `fit.tree()` lists; `ExtraTrees()` sits beside the random
+forest, and `SupportVectorMachine(kernel="rbf", C=1, epsilon=0.1)` standardizes the regressors and the target inside
+each fit. A binary or categorical outcome takes a classifier, named like the learner it mirrors:
+
+```python
+fit = Equation("recession ~ spread[-1] + pmi[-1]").fit(data, method=RandomForestClassifier())
+fit.summary()                     # log loss, Brier score, ROC area, accuracy: cross-validated beside in-sample
+fit.predict()                     # P(recession = 1), period by period; fit.probabilities() for every class
+fit.confusion(threshold=0.3); fit.roc()   # on the cross-validation's later periods
+tuned = tune_learner("dlog(c) ~ dlog(y) + dlog(c)[-1]", data, ExtraTrees(seed=1), {"min_leaf": [2, 5, 10]})
+```
+
+Also `DecisionTreeClassifier`, `ExtraTreesClassifier`, `GradientBoostingClassifier`, `NearestNeighboursClassifier`,
+`SupportVectorClassifier` (Platt-calibrated), `XGBoostClassifier` and `LightGBMClassifier`. `tune_learner` fits every
+combination of a grid of settings on the same expanding windows and refits the best (**Estimate → Machine learning →
+Settings search…**).
+
 ## Exponential smoothing
 
 ```python
