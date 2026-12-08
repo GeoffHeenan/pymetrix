@@ -674,6 +674,12 @@ FIELD_LABELS: dict[str, str] = {
 }
 
 COMMAND_LABELS: dict[str, dict[str, str]] = {
+    "ShapleyDecomposition": {"fit": "Fitted equation", "groups": "Groups of regressors", "controls": "Held in every regression",
+                             "draws": "Random orderings"},
+    "LassoStability": {"fit": "Lasso or elastic-net fit", "controls": "Unpenalised controls", "draws": "Bootstrap draws",
+                       "folds": "Cross-validation folds", "rule": "Penalty rule"},
+    "RoundingCheck": {"series": "Answers", "bases": "Rounding bases", "by": "Group by", "zeros": "Zero answers",
+                      "scale": "Multiply answers by", "tolerance": "Tolerance (share of the base)"},
     # the same argument name, a different meaning here
     "LoadData": {"path": "Data file", "entity": "Entity column", "first_period": "Dates start at"},
     "OpenResult": {"path": "Result file"},
@@ -1189,6 +1195,9 @@ CHOICE_LABELS["family"].update(_copula_names())
 CHOICE_LABELS["families"] = CHOICE_LABELS["family"]
 
 COMMAND_CHOICE_LABELS: dict[str, dict[str, dict[Any, str]]] = {
+    "LassoStability": {"cv": {"kfold": "random folds (k-fold)", "time_series": "expanding windows (time series)"},
+                       "rule": {"min": "smallest error", "1se": "largest penalty within one standard error"}},
+    "RoundingCheck": {"zeros": {"count": "count as rounded", "drop": "leave out"}},
     "Disaggregate": {"bias": {"auto": "automatic (multiplicative; additive when lambda is 0)", "none": "none",
                               "additive": "additive (a difference)", "multiplicative": "multiplicative (a ratio: the historical BI ratio)"}},
     "ImportVintages": {"layout": {"auto": "automatic", "long": "long (a row per value)", "wide": "real-time triangle",

@@ -750,6 +750,19 @@ series to a market series: beta, the standardized co-skewness mean(d_i d_m²)/(�
 mean(d_i d_m³)/(σ_i σ_m³), and the co-skewness and co-kurtosis betas mean(d_i d_m²)/mean(d_m³) and
 mean(d_i d_m³)/mean(d_m⁴) (Kraus and Litzenberger 1976; Harvey and Siddique 2000).
 
+Rounding (heaping) in survey answers, such as expected inflation given as 5 or 10 per cent:
+
+```python
+rd = rounding_diagnostics(data, "expected", bases=(5, 10), by=["month"], tenure=True)
+rd.summary()                         # share rounded at each base; mean and median with and without the rounders
+rd.by["tenure"]                      # by each respondent's 1st, 2nd, ... answer (panels)
+data = data.with_series(**rd.flags)  # expected_round5, expected_round10: 0/1, for any estimator
+```
+
+The bases are in the answer's units (`scale=100` checks percent answers on basis-point bases), decimals are compared
+within a tolerance, and `zeros="drop"` leaves zero answers out, since zero is a multiple of every base. In the app:
+**Data → Statistics → Rounding in survey answers…**.
+
 ### Business-cycle dating
 
 When did recessions begin and end, and how long and deep were they? **Data → Statistics → Date business cycles…**
@@ -3023,6 +3036,22 @@ marked, not chosen. `workers=n` fits in n processes. In the app: **Estimate → 
 sensitivity…**, or Next ▸ Specification sensitivity… from a fitted equation, VAR, VECM or local projection; the task
 page [Check whether a result survives other specifications](../src/pymetrix/howto/check-whether-a-result-survives.md)
 goes through it.
+
+## Shapley R-squared and the stability of a lasso's selection
+
+```python
+shapley_r2(fit).summary()                                   # each regressor's share of R-squared (LMG), adding up
+shapley_r2(fit, groups={"prices": ["p", "p[-1]"]}, controls=["C(region)"])   # groups; controls held in every subset
+st = selection_stability(Equation("y ~ x1 + ... + x40 + c1"), data, ElasticNet(l1_ratio=0.99), controls=["c1"])
+st.summary(); st.adj_r2_table()                             # selection frequencies; post-lasso adjusted R-squared
+selection_stability(lasso_fit, bootstrap=Bootstrap("pairs", block_length=8), cv="time_series")   # time series
+```
+
+`shapley_r2` averages each group's gain in R-squared over every order of adding the groups, exactly up to 15 groups
+(`draws=` samples orderings beyond). `selection_stability` refits a lasso or elastic net on 500 bootstrap draws,
+choosing the penalty by 10-fold cross-validation in each, as Byrne, Goodhead, McMahon and Parle (2023);
+`scale_outcome=True` penalises as R's glmnet does. In the app: **Estimate → Shapley R-squared…** and **Estimate →
+Model selection → Selection stability…**, also in a fitted equation's Next menu.
 
 ## Robust regression and restricted least squares
 

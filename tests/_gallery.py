@@ -688,6 +688,11 @@ BUILDERS: dict[str, Callable[[], Any]] = {
     **({"ShapValues": lambda: __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(
         _macro(), method=__import__("pymetrix").GradientBoosting(trees=50)).shap()}
        if __import__("importlib.util").util.find_spec("shap") and __import__("importlib.util").util.find_spec("sklearn") else {}),
+    "ShapleyR2": lambda: __import__("pymetrix").shapley_r2(__import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(i) + dlog(c)[-1]").fit(_macro())),
+    **({"SelectionStability": lambda: __import__("pymetrix").selection_stability(
+        __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(i) + dlog(g) + dlog(c)[-1]").fit(_macro(), method=__import__("pymetrix").Lasso()),
+        draws=5, folds=5)} if __import__("importlib.util").util.find_spec("sklearn") else {}),
+    "RoundingDiagnostics": lambda: __import__("pymetrix").rounding_diagnostics(_macro().derive(gr="round(g, 0)"), "gr", bases=(5, 10)),
     "ConformalIntervals": lambda: __import__("pymetrix").conformal(
         __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(_macro(), span=("2000Q1", "2021Q4")), _macro(),
         ("2022Q1", "2024Q4")),

@@ -216,6 +216,16 @@
 
 ### Estimation
 
+- **Shapley decomposition of R-squared** (`shapley_r2`; Estimate → Shapley R-squared…, and the equation window's Next
+  menu): each regressor's or group's share of an OLS or WLS fit's R-squared (LMG), order-invariant, with controls and
+  absorbed `fe()` held in every subset; exact up to 15 groups, `draws=` random orderings beyond. Matches R's relaimpo.
+- **Bootstrap selection stability of the lasso and elastic net** (`selection_stability`; Estimate → Model selection →
+  Selection stability…): refits on row or block bootstrap draws with the penalty cross-validated in each, controls
+  unpenalised; selection frequencies, coefficient distributions and post-lasso OLS adjusted R-squared (Byrne et al.
+  2023). Seeded, the same with any `workers`; matches R's glmnet on the same draws.
+- **Rounding (heaping) diagnostics for survey answers** (`rounding_diagnostics`; Data → Statistics → Rounding in survey
+  answers…): flags multiples of chosen bases in the answer's units, rates overall, by group, period and tenure, and the
+  mean and median with and without rounders.
 - **`Equation.select_lags` takes `where=` and `weights=`**, fitting every candidate with them, as `fit` does; the
   table's note says so. The Rolling or recursive dialog has Weights and Where (under Sample), passed to every
   window.
