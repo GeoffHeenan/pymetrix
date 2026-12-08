@@ -10,7 +10,6 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
-from openpyxl import load_workbook
 
 from pymetrix import VAR, Dataset, Report
 from pymetrix.forecasting import ForecastRound, ForecastStore
@@ -64,6 +63,7 @@ def test_an_override_of_an_exact_condition_is_flagged_not_reconditioned(exact, a
 
 
 def test_the_store_and_the_excel_export_keep_the_flag(adjusted, tmp_path):
+    load_workbook = pytest.importorskip("openpyxl").load_workbook
     store = ForecastStore(tmp_path / "store")
     store.save(adjusted)
     record = json.loads((tmp_path / "store" / "issued_policy_path.json").read_text())
