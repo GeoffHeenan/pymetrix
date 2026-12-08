@@ -1,0 +1,86 @@
+// A multivariate filter for potential output, quarterly: the model of Benes, Clinton, Garcia-Saltos, Johnson, Laxton,
+// Manchev and Matheson (2010), "Estimating Potential Output with a Multivariate Filter", IMF Working Paper 10/285,
+// section II, equations 1-15. Written for pymetrix from the paper's equations. The values are the paper's priors for
+// the United States (Table 3, p. 25, with Table 1's steady states, p. 23). Levels are 100*log; inflation, unemployment
+// and capacity utilisation are in percent, growth rates in percent a year. Read it with read_iris(path, growth=True):
+// potential output and GDP grow on a balanced growth path. pymetrix's templates.mvf(variant="quarterly") builds the
+// same model, with priors on the parameters.
+//
+// OBS_PIE4_LTE, long-term inflation expectations, is the paper's Consensus Economics series: proprietary, so supply
+// your own or delete it from the measurement block (the expectations are then unobserved, a random walk the filter
+// estimates). OBS_DLGDP_BAR_SS is the paper's steady-state prior (equation 15): give it the value SS_G in every
+// quarter, and std_RES_DLGDP_BAR_SS the standard deviation of GDP growth (percent a year) divided by 3.
+!modelname
+"Multivariate filter for potential output, quarterly (Benes et al. 2010)"
+
+!variables:transition
+"Real GDP, 100*log" L_GDP, "Potential output, 100*log" L_GDP_BAR, "Output gap, % of potential" L_GDP_GAP
+"Trend growth of potential, % a year" G
+"Core inflation, year on year, %" PIE4, "Long-term inflation expectations, %" PIE4_LTE
+"Unemployment rate, %" UNR, "NAIRU, %" UNR_BAR, "Unemployment gap (NAIRU less unemployment)" UNR_GAP
+"Persistent change in the NAIRU, % points a quarter" G_UNR_BAR
+"Capacity utilisation, %" CU, "Equilibrium capacity utilisation, %" CU_BAR, "Capacity utilisation gap" CU_GAP
+"Persistent change in equilibrium capacity utilisation" G_CU_BAR
+
+!shocks:transition
+RES_Y, RES_LGDP_BAR, RES_G, RES_PIE4, RES_PIE4_LTE, RES_UNR_GAP, RES_UNR_BAR, RES_G_UNR_BAR, RES_CU_GAP, RES_CU_BAR, RES_G_CU_BAR
+
+!shocks:measurement
+RES_DLGDP_BAR_SS
+
+!parameters
+// Table 1: the steady states and the labour share (the United States)
+SS_G, SS_UNR, THETA
+// Table 3: the other parameters (the priors' modes)
+BETA, OMEGA_SPEED, PHI1, PHI2, KAPPA1, KAPPA2, OMEGA_NAIRU, LAMBDA, ALPHA, TAU, DELTA, RHO1, RHO2
+std_RES_Y, std_RES_LGDP_BAR, std_RES_G, std_RES_PIE4, std_RES_PIE4_LTE, std_RES_UNR_GAP, std_RES_UNR_BAR,
+std_RES_G_UNR_BAR, std_RES_CU_GAP, std_RES_CU_BAR, std_RES_G_CU_BAR, std_RES_DLGDP_BAR_SS
+
+!parameter-values
+SS_G = 2.14; SS_UNR = 5.8; THETA = 0.7;
+BETA = 0.4; OMEGA_SPEED = 0.5; PHI1 = 0.8; PHI2 = 0.3; KAPPA1 = 0.1; KAPPA2 = 1.5; OMEGA_NAIRU = 3; LAMBDA = 2;
+ALPHA = 0.9; TAU = 0.1; DELTA = 0.5; RHO1 = 0.8; RHO2 = 5;
+std_RES_Y = 1; std_RES_LGDP_BAR = 0.25; std_RES_G = 1; std_RES_PIE4 = 0.5; std_RES_PIE4_LTE = 0.3;
+std_RES_UNR_GAP = 0.5; std_RES_UNR_BAR = 0.1; std_RES_G_UNR_BAR = 0.1; std_RES_CU_GAP = 0.4; std_RES_CU_BAR = 0.25;
+std_RES_G_CU_BAR = 0.075; std_RES_DLGDP_BAR_SS = 1;
+
+!variables:measurement
+OBS_L_GDP, OBS_PIE4, OBS_UNR, OBS_CU, OBS_PIE4_LTE, OBS_DLGDP_BAR_SS
+
+!dynamic-equations
+// (1) the output gap
+gap: L_GDP_GAP = L_GDP - L_GDP_BAR;
+// (2) the unemployment gap
+unr_gap: UNR_GAP = UNR_BAR - UNR;
+// (3) the capacity utilisation gap
+cu_gap: CU_GAP = CU - CU_BAR;
+// (4) year-on-year core inflation: its lag, the gap and the gap's change (the speed limit)
+phillips: PIE4 = PIE4{-1} + BETA*L_GDP_GAP + OMEGA_SPEED*(L_GDP_GAP - L_GDP_GAP{-1}) + RES_PIE4;
+// (5) dynamic Okun's law
+okun: UNR_GAP = PHI1*UNR_GAP{-1} + PHI2*L_GDP_GAP + RES_UNR_GAP;
+// (6) capacity utilisation
+capacity: CU_GAP = KAPPA1*CU_GAP{-1} + KAPPA2*L_GDP_GAP + RES_CU_GAP;
+// (7) the NAIRU: persistent shocks, hysteresis from the lagged gap, and a pull back to SS_UNR
+nairu: UNR_BAR = UNR_BAR{-1} + G_UNR_BAR - OMEGA_NAIRU/100*L_GDP_GAP{-1} - LAMBDA/100*(UNR_BAR{-1} - SS_UNR) + RES_UNR_BAR;
+// (8) the NAIRU's persistent shocks
+nairu_shocks: G_UNR_BAR = (1 - ALPHA)*G_UNR_BAR{-1} + RES_G_UNR_BAR;
+// (9) potential output: the NAIRU's effect through the labour share at once and through capital over 19 quarters
+potential: L_GDP_BAR = L_GDP_BAR{-1} - THETA*(UNR_BAR - UNR_BAR{-1}) - (1 - THETA)*(UNR_BAR{-1} - UNR_BAR{-20})/19 + G/4 + RES_LGDP_BAR;
+// (10) trend growth of potential, back to SS_G
+growth: G = TAU*SS_G + (1 - TAU)*G{-1} + RES_G;
+// (11)-(12) equilibrium capacity utilisation
+cu_bar: CU_BAR = CU_BAR{-1} + G_CU_BAR + RES_CU_BAR;
+cu_bar_shocks: G_CU_BAR = (1 - DELTA)*G_CU_BAR{-1} + RES_G_CU_BAR;
+// (13) long-term inflation expectations
+lte: PIE4_LTE = PIE4_LTE{-1} + RES_PIE4_LTE;
+// (14) the output gap: its lag, and inflation's deviation from long-term expectations
+demand: L_GDP_GAP = RHO1*L_GDP_GAP{-1} - RHO2/100*(PIE4{-1} - PIE4_LTE{-1}) + RES_Y;
+
+!measurement-equations
+OBS_L_GDP = L_GDP;
+OBS_PIE4 = PIE4;
+OBS_UNR = UNR;
+OBS_CU = CU;
+OBS_PIE4_LTE = PIE4_LTE;
+// (15) the steady-state prior: potential growth observed as SS_G, with an error
+OBS_DLGDP_BAR_SS = 4*(L_GDP_BAR - L_GDP_BAR{-1}) + RES_DLGDP_BAR_SS;
