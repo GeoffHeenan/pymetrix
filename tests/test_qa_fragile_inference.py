@@ -229,3 +229,29 @@ def test_iv_and_gmm_refuse_the_same_instruments(weak, instruments):
         fit = Equation("y ~ w + x").fit(_data(weak), method=GMM(["w", *instruments]))
         assert fit.extra["instruments"].columns.tolist() == ["const", "w", "z"]
         assert fit.stats["J_df"] == 0
+
+
+@pytest.mark.parametrize("seed", [0, 6])
+def test_a_joint_wald_test_beyond_the_covariance_rank_is_refused(seed):
+    """I4 (QA recheck, 8 December). With two clusters the cluster-robust covariance of two slopes has rank one (the two
+    clusters' scores sum to zero at the estimates), but the joint test of both was reported: Wald 1.07e17 with p = 0 for
+    seed 0, and -4.76e16 with p = 1 for seed 6, on 2 degrees of freedom. It is now refused, naming the rank; one
+    restriction, and the same test with 15 clusters, are still computed."""
+    n = 150
+    z, v, noise = np.random.default_rng(seed).normal(size=(3, n))
+
+    def data(clusters):
+        return Dataset.from_frame(pd.DataFrame(
+            {"y": 2 + 1.4 * z - .75 * v + noise, "z": z, "v": v, "g": np.repeat(np.arange(clusters), n // clusters)},
+            index=pd.period_range("1980Q1", periods=n, freq="Q")))
+
+    two = Equation("y ~ z + v").fit(data(2), method=OLS(cov=Cluster("g")))
+    with pytest.raises(SpecificationError, match="has rank 1, not 2"):
+        two.wald("z=0, v=0")
+    one = two.wald("z=0")
+    assert one.df == 1 and np.isfinite(one.statistic) and one.statistic >= 0
+
+    fifteen = Equation("y ~ z + v").fit(data(15), method=OLS(cov=Cluster("g")))
+    full = fifteen.wald("z=0, v=0")
+    b, V = fifteen.params.values[1:], fifteen.params.cov[1:, 1:]
+    assert full.df == 2 and full.statistic == pytest.approx(float(b @ np.linalg.solve(V, b)), rel=1e-10)
