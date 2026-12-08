@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-369 checks of 226 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
+370 checks of 226 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -294,6 +294,7 @@ Each row is one test that checks an estimator or function against something outs
 | `read_iris` | the model written from BKL's equations (2006b, Appendix II) in the QPM toolkit's IRIS dialect, independently | impulse responses of every variable to every shock, shock sizes, the growth path | 1e-10 | `packages/pymetrix-macro/tests/test_qpm.py::test_the_model_written_in_the_qpm_toolkits_dialect` |  |
 | `read_mod` | Dynare 6.0 (recorded), Smets-Wouters 2007 | decision rules and steady state | 1e-10 (steady state 1e-12) | `packages/pymetrix-macro/tests/test_dynare_sw2007.py::test_the_decision_rules_at_the_published_mode` |  |
 | `read_mod` | Dynare perfect_foresight (recorded) | simulated paths | 1e-9 | `packages/pymetrix-macro/tests/test_sweep_dynare_cancel.py::test_schedule_of_the_zero_lower_bound_file_equals_dynare` |  |
+| `real_time` | pymetrix.filters.hp_trend on the vintage published the day each end's figure first came out, cut at the end (VintageTable.as_of) | real-time HP (1600) gaps of 100*log real GDP at three ends, on the check 5 fixtures (United States and euro area) | 1e-10 | `packages/pymetrix-macro/tests/test_mvf_real_time.py::test_each_real_time_estimate_is_the_vintage_of_its_first_release` |  |
 | `real_time` | pymetrix.filters.hp_trend on the data cut at each end (the normal equations solved directly) | quasi-real-time HP gaps of 100*log(y) in sample_macro at 2015Q1 and 2020Q2, and the final gaps | 1e-10 | `tests/test_real_time_study.py::test_quasi_real_time_hp_is_hp_on_the_data_cut_at_each_end` |  |
 | `rebase` | hand calculation (x / its average over the base x 100) | rebased values | 1e-12 | `tests/test_indexnumbers.py::test_rebase_by_hand` |  |
 | `reconcile` | hand calculation (pro rata) | balanced values | 1e-12 | `tests/test_disaggregation_extensions.py::test_least_squares_balancing_without_totals_is_pro_rata` |  |
