@@ -213,7 +213,7 @@ class SolveRationalExpectations(Command):
         return self.to_call().to_code()
 
 
-_TEMPLATES = ("new_keynesian", "rbc", "gap_model", "qpm", "mvf")
+_TEMPLATES = ("new_keynesian", "rbc", "gap_model", "qpm", "mvf", "mvf_quarterly")
 
 
 @command(menu="Model/Template model...", id="pymetrix:load_template")
@@ -225,20 +225,25 @@ class LoadTemplate(Command):
     semi-structural projection model with an unobserved output gap; qpm the quarterly projection model of Berg, Karam
     and Laxton (2006) for a small open economy, with trends and levels (GDP, the CPI and the exchange rate in 100*log),
     open=0 in Parameters for the closed economy and unemployment=1 for the multivariate filter's labour block (Okun's
-    law and a NAIRU, with the unemployment rate observed); mvf the multivariate filter for potential output of Blagrave et al.
-    (2015), annual: real GDP (100*log), CPI inflation and the unemployment rate, with g_ss and u_ss in Parameters for
-    the country's potential growth and NAIRU (inflation=0 or unemployment=0 leaves a block out). Solve it, check it,
+    law and a NAIRU, with the unemployment rate observed); mvf the multivariate filter for potential output of
+    Blagrave et al. (2015), annual: real GDP (100*log), CPI inflation and the unemployment rate, with g_ss and u_ss in Parameters for
+    the country's potential growth and NAIRU (inflation=0 or unemployment=0 leaves a block out; consensus=1 adds
+    consensus forecasts of growth and inflation as series you supply); mvf_quarterly the quarterly multivariate filter
+    of Benes et al. (2010): real GDP, core inflation, unemployment and capacity utilisation, with their priors for the
+    United States (capacity=0 leaves capacity utilisation out, expectations=1 observes long-term inflation expectations
+    from a series you supply, ss_prior_sd the error of their steady-state prior on potential growth). Solve it, check it,
     take it to data with Model > Analysis > State-space form and Model > Analysis > Kalman filter, or copy its
     equations to start your own.
     """
 
     topics: ClassVar[tuple[str, ...]] = ("forward-looking-models", "qpm", "multivariate-filter")
 
-    template: Annotated[Literal["new_keynesian", "rbc", "gap_model", "qpm", "mvf"],
+    template: Annotated[Literal["new_keynesian", "rbc", "gap_model", "qpm", "mvf", "mvf_quarterly"],
                         Widget("choice", help="new_keynesian (three-equation NK), rbc (stochastic growth), gap_model "
                                               "(semi-structural, unobserved output gap), qpm (Berg, Karam and Laxton's "
-                                              "quarterly projection model, small open economy) or mvf (Blagrave et al.'s "
-                                              "multivariate filter for potential output, annual)")] = "new_keynesian"
+                                              "quarterly projection model, small open economy), mvf (Blagrave et al.'s "
+                                              "multivariate filter for potential output, annual) or mvf_quarterly "
+                                              "(Benes et al.'s, quarterly)")] = "new_keynesian"
     params: Annotated[str, Widget("text", help="parameters to change, e.g. phi_pi=1.2")] = ""
     name: str = "template"
     shock_sd: Annotated[str, Widget("text", advanced=True, help="shock standard deviations, e.g. ey=0.5, ei=0.2; empty = the template's")] = ""
@@ -254,8 +259,17 @@ class LoadTemplate(Command):
         from pymetrix.extension import make_call
 
         sd = _calibration(self.shock_sd)
-        return make_call(f"pymetrix:templates.{self.template}", output=self.name, recorded_by=self.command_id,
-                         **_calibration(self.params), **({"shock_sd": sd} if sd else {}))
+        values: dict[str, Any] = dict(_calibration(self.params))
+        name = self.template
+        if name == "mvf_quarterly":  # the same call as mvf, its quarterly variant
+            name, values = "mvf", {"variant": "quarterly", **values}
+        for flag in ("inflation", "unemployment", "emerging", "capacity", "expectations"):
+            if name == "mvf" and flag in values:  # switches typed as 0 or 1
+                values[flag] = bool(values[flag])
+        if name == "mvf" and "consensus" in values:  # consensus=1: both series
+            values["consensus"] = "both" if values["consensus"] else None
+        return make_call(f"pymetrix:templates.{name}", output=self.name, recorded_by=self.command_id,
+                         **values, **({"shock_sd": sd} if sd else {}))
 
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)

@@ -1,11 +1,21 @@
 # Potential output with a multivariate filter
 
-> **Status (8 December 2026).** Phase 3 is built, except check 5's run on real data: the fixture script and the test
+> **Status (8 December 2026, later).** Phase 3 is built, except check 5's run on real data: the fixture script and the test
 > are in place, and the fixtures committed are synthetic stand-ins until the script is run with a FRED key and access
 > to the ECB's data API. Built: check 5 (`packages/pymetrix-macro/tests/test_mvf_real_time.py`,
 > `scripts/make_real_time_fixtures.py`), the QPM with the filter's labour block (`templates.qpm(unemployment=True)`)
 > and both QPMs as IRIS files, the how-to *Take a multivariate filter's potential output into a QPM forecast round*,
-> and the lab, an exercise pack in `pymetrix-macro`. What phase 3 decided, and what needs the owner, is in section 15.
+> and the lab, an exercise pack in `pymetrix-macro`. What phase 3 decided, and what needs the owner, is in section 16.
+>
+> **Status (8 December 2026).** Phase 2 is built, in the `pymetrix-macro` plugin: `templates.mvf(variant="quarterly")`
+> (Benes et al. 2010: capacity utilisation, hysteresis, the steady-state prior) and its model file
+> (`pymetrix_macro/data/mvf_quarterly.model`, `templates.model_file("mvf_quarterly")`); the annual template's consensus
+> equations 10-11 (`consensus=`) and the quarterly one's long-term expectations (`expectations=True`), both from series
+> the user supplies; `Posterior.smoothed`, bands with parameter uncertainty; `MeasurementMap(..., constants=)`; the
+> Template model dialog's `mvf_quarterly`; the help topic; and `packages/pymetrix-macro/tests/test_mvf_quarterly.py`.
+> Check 3 is run in kind, on data simulated at the paper's US posterior modes; on the paper's own US data it is a test
+> that runs where a user supplies the series, and has not been run (section 15, item 9). What phase 2 decided is in
+> section 15; items 2, 6 and 9 there need the owner.
 >
 > **Status (6 December 2026, later).** The generic part of phase 3 is built in core: `real_time` and
 > `RealTimeEstimates` (`pymetrix.real_time_study`), the `real_time` registry with the core's filters and
@@ -447,7 +457,84 @@ What the generic part of phase 3 decided that sections 6 and 8 left open, or did
    vintages from ALFRED and a second country's) is not run: it needs a FRED key and the network, and is a documented
    example rather than a test.
 
-## 15. Phase 3 completed (8 December 2026)
+## 15. Phase 2 as built (8 December 2026)
+
+What phase 2 decided that sections 4, 5 and 9 left open, or did differently. Items 2, 6 and 9 need the owner.
+
+1. **The consensus equations observe the model's expectations.** Blagrave's equations 10-11 (pp. 8-9) relate the
+   consensus forecasts to "the model-consistent forward expectation" of growth and inflation, made at any given time,
+   so the forecast made in year t of year t + j is an observation in year t of E_t x(t+j), not (as section 4 put it) an
+   observation in year t + j of x(t+j). The template defines the expectations as variables with leads
+   (`growth_e1 = growth[+1]`, `growth_e2 = growth_e1[+1]`, ...), which the rational-expectations solution makes exact
+   expectations, and observes them: `obs_growth_c0` to `obs_growth_c5` and `obs_pi_c0`, `obs_pi_c1`, the user's columns,
+   blank where there is no forecast (with only the latest round, every year but the last). A test checks that the
+   response of `growth_e<j>` in quarter h is that of growth in h + j; on synthetic data, forecasts that are the true
+   expectations plus noise of 0.3 cut the last year's gap error (root mean square over 50 samples) from 0.83 to 0.28,
+   and errors made huge give the filter without them, to 1e-6.
+2. **One error size per horizon (owner).** The paper has one error for each variable (`e_pic` for inflation,
+   `e_growthc` for growth). pymetrix's measurement errors are one per observed series and cannot yet be tied, so each
+   horizon has its own, all estimated (eight for both variables), with pymetrix's priors (the paper gives none):
+   normal, truncated at zero, mode 1.0 and dispersion 0.5 for growth, 0.5 and 0.25 for inflation. With a single round
+   of forecasts the data say little about them and the priors decide. *Recommendation:* keep this, or add tied
+   measurement errors to the model layer (a small generic change) so the paper's two sizes can be estimated.
+3. **The quarterly template.** Equations 1-15 as section 4 has them, with one correction: the paper writes the speed
+   limit in (4) as capital Omega and the hysteresis in (7) as small omega (p. 7, p. 8 and Table 3), not the same
+   letter; the template's `omega` and `omega_u` are those two. Defaults: Table 3's prior modes and Table 1's US steady
+   states and labour share; every parameter and shock size of Table 3 is estimated, with normal priors whose standard
+   deviations are Table 3's dispersions (the appendix's p = 1), truncated to bounds that are pymetrix's (the paper
+   gives none): (0, 1) for the persistence and speed parameters, (0, 100) for `lambda_` (so the NAIRU's coefficient on
+   its lag, 1 - lambda_/100, stays in (0, 1)), (0, 100) for `u_ss`, non-negative for the rest and for the shock sizes.
+   Variable names follow the QPM's (`l_gdp`, `l_gdp_bar`, `y_gap`, `g_bar` in percent a year), as section 7 asks;
+   `pi4`, `pi4_lte`, `u`, `u_bar`, `c`, `c_bar` and their gaps are the paper's others. `capacity=False`,
+   `inflation=False` and `unemployment=False` leave blocks out.
+4. **The steady-state prior** (eq. 15) is an observed series known to be 0 in every quarter, `prior_g_bar`, observing
+   `dl_gdp_bar_dev = 4*(l_gdp_bar - l_gdp_bar[-1]) - g_ss`, so the data need not hold it and `g_ss` can be estimated
+   with it (Table 3 estimates it). That needed a generic addition to the measurement map, `constants=`: observed
+   series whose value is known in every period. In the model file it is IRIS's usual form, a measurement equation whose
+   data the user fills with `SS_G`, with a measurement shock.
+5. **API.** `mvf()` keeps its call ID and its positional order; the parameters the variants share by name (`theta`,
+   `beta`, `lambda_`, `g_ss`, `u_ss`) mean different things in the two papers, so their defaults are now None, the
+   variant's own; a parameter of the other variant is refused with the list of the variant's. New keywords after
+   `shock_sd`: `capacity`, `expectations`, `consensus`, `ss_prior_sd`, and the quarterly parameters. The dialog keeps its
+   ID and gains the choice `mvf_quarterly` (the same call with `variant="quarterly"`); switches typed as 0 or 1 are
+   recorded as booleans, and `consensus=1` as `consensus="both"`.
+6. **`ss_prior_sd` defaults to 1.0 (owner).** The paper sets the prior's error to the standard deviation of GDP growth
+   (percent a year) over 3, which depends on the data; a template is built before them. 1.0 is roughly the US value
+   (quarterly growth at an annual rate has a standard deviation of about 3 to 3.5 over 1967-2010; from memory, not
+   checked against the data). *Recommendation:* keep the
+   number and say in the docstring how to set it (done); the alternative, working it out at `estimate(data)`, would make
+   the template's model depend on the data it is fitted to.
+7. **`Posterior.smoothed(draws=, coverage=, data=, span=, variables=, filter_uncertainty=, workers=)`** returns a
+   `Dataset` with each variable's median and `{variable}_lo<pct>`/`_hi<pct>` bands (30, 60 and 90 per cent by default),
+   the names `Solution.bands` and fan charts use (`figures.Fan.from_frame`). At each posterior draw (spread over the
+   chains, as `irf` takes them) the model is solved and smoothed with `se=True`; the bands are quantiles of the mixture
+   of the draws' normal distributions, worked out exactly (bisection on the mixture's distribution function) rather
+   than by drawing states with a simulation smoother: in each period the two have the same distribution, and the
+   mixture needs no random numbers, so section 5's `seed=` is not needed and was left out. `filter_uncertainty=False`
+   keeps the spread of the smoothed means alone. `workers` splits the draws over processes through the extension's
+   `run_in_processes` (the same numbers in any number of processes). Refused for fits with regimes, OccBin or the
+   particle filter. No new core interface was needed: the extension API stays at 1.16.
+8. **Check 3 in kind, on simulated data** (`test_mvf_quarterly.py`), at Table 3's posterior modes over 174 quarters
+   (1967Q1-2010Q2): the 90% filter bands cover the true gap, potential output, NAIRU and equilibrium capacity
+   utilisation 89.2%, 89.2%, 90.0% and 89.3% of the time (40 samples, without the steady-state prior, which is a belief
+   added to the data rather than part of the process that made them); the posterior mode from Table 3's priors is at
+   least as high as at the truth, and its smoothed gap correlates 0.72 with the true one (one sample; marked slow);
+   Table 4's quasi-real-time revision test (ends 1980Q1-2010Q2, parameters held) gives a mean absolute end-point
+   revision of 0.71, 0.85 and 0.83 for the MVF against 1.09, 1.96 and 1.93 for HP(1600) in three samples (the paper:
+   0.365 against 1.242 on US data). The paper's statement that a permanent one-point rise in the NAIRU lowers potential
+   by theta at once and by one per cent after 19 more quarters (p. 9) holds to 1e-10.
+9. **Check 3 on the paper's US data has not been run (owner).** The public series (GDPC1, CPILFESL, UNRATE and CUMFNS
+   from ALFRED, as of December 2010) could not be fetched from the session that built phase 2: its network policy
+   refused ALFRED. The test is written and skips unless `PYMETRIX_BENES_US` names a CSV of the observed series (its
+   docstring says how to make it): at Table 3's posterior modes, with the long-term expectations unobserved, it compares
+   the gap's troughs with the paper's text (about -1.5 in 2001 and -5 in 2009, pp. 14-15, within 1 and 1.5 points), the
+   NAIRU's 2001 trough (about 5, p. 16, within 0.75) and Table 4's revision test (the MVF below HP). Its tolerances are
+   untried on real data. Estimation against Table 3's posterior modes on the real data, and Blagrave's Figure 2
+   comparison on a country with public data, are not written. *Recommendation:* ship the four public US series as a test
+   fixture (they are US government data, public domain), fetched once by a script, as the phase-3 work ships its
+   vintages, so check 3 runs in CI; the expectations series stays out (decision 2).
+
+## 16. Phase 3 completed (8 December 2026)
 
 What the rest of phase 3 built and decided that sections 6, 7, 9 and 11 left open. Phase 2 (the quarterly variant,
 `Posterior.smoothed` bands, consensus series) was built separately and is not described here.
@@ -458,9 +545,9 @@ What the rest of phase 3 built and decided that sections 6, 7, 9 and 11 left ope
    smooth trend with an AR(2) cycle (estimated once on the latest data, then held). Annual (years averaged from
    complete quarters, a year first out with its fourth quarter): HP (lambda 100), Hamilton (h = 2, p = 2) and the
    annual multivariate filter on GDP, CPI inflation and unemployment, held at its priors' modes with `g_ss` and `u_ss`
-   the latest data's averages. The multivariate filter is compared on annual data because the quarterly variant is
-   phase 2's; once it is merged it should join the quarterly table (not done here). Only GDP is vintaged; the CPI
-   and unemployment are the latest data. The study's code is `packages/pymetrix-macro/tests/_check5.py`.
+   the latest data's averages. The multivariate filter is compared on annual data because the quarterly variant was
+   being built at the same time (phase 2, section 15); it should now join the quarterly table (not done here). Only
+   GDP is vintaged; the CPI and unemployment are the latest data. The study's code is `packages/pymetrix-macro/tests/_check5.py`.
 2. **The fixtures.** `packages/pymetrix-macro/scripts/make_real_time_fixtures.py` writes, for each country, GDP's
    vintage table thinned to what the study reads (for each quarter the first vintage that has it, and the latest),
    the latest quarterly CPI and unemployment, and a `meta.json` entry (source, series, when retrieved, whether
@@ -468,8 +555,8 @@ What the rest of phase 3 built and decided that sections 6, 7, 9 and 11 left ope
    and UNRATE through `read_vintages`, with the key read from `FRED_API_KEY` and never written. The euro area: the
    ECB's data API with `includeHistory=true` (every version of a series as it was disseminated) for real GDP from the
    main national accounts, and the latest HICP and unemployment rate. The tests read only the committed files.
-3. **Check 5 as run here: on synthetic stand-ins only.** This session had neither a FRED key nor network access to
-   ALFRED or the ECB, so the script's `synthetic` mode made stand-ins of the same shape (a trend with level shocks
+3. **Check 5 as run here: on synthetic stand-ins only.** This session had no FRED key, no network access to ALFRED
+   or the ECB, and fetching ALFRED's vintages was refused by the session's safeguards, so the script's `synthetic` mode made stand-ins of the same shape (a trend with level shocks
    and slowly moving growth plus an AR(2) gap; a vintage a quarter, each figure the true value plus an error that
    fades as it ages), labelled synthetic in `meta.json` and in the report. The test checks the mechanics against
    them: each real-time estimate is HP run by hand on the vintage published the day its end first came out (1e-10),
@@ -524,7 +611,7 @@ What the rest of phase 3 built and decided that sections 6, 7, 9 and 11 left ope
 - **Committing data excerpts as fixtures:** about 200 KB a country of ALFRED's and the ECB's published vintages.
   ALFRED's terms for GDPC1, CPIAUCSL and UNRATE (US government statistics) and the ECB's reuse terms (with the source
   acknowledged) appear to allow it; confirm before the real fixtures are committed.
-- **The quarterly MVF in check 5** once phase 2 is merged (recommended), and the QPM's labour-block calibration,
+- **The quarterly MVF in check 5**, now that phase 2 is merged (recommended), and the QPM's labour-block calibration,
   which is pymetrix's rather than a published one.
 
 ## References

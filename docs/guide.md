@@ -4852,6 +4852,9 @@ fit.contributions()                           # what GDP, inflation and unemploy
 hp = templates.mvf(inflation=False, unemployment=False, theta=0, phi=0,
                    shock_sd={"e_l_gdp_bar": 0, "e_g_bar": 1, "e_y_gap": 10})   # the HP filter, lambda = 10^2 = 100
 read_iris(templates.model_file("mvf_annual"), growth=True)                     # the same model as an IRIS file
+bands = fit.mcmc(draws=5000, seed=1).smoothed()   # y_gap, y_gap_lo90, y_gap_hi90 ...: parameter uncertainty too
+templates.mvf(consensus="both")               # consensus forecasts you supply: obs_growth_c0..c5, obs_pi_c0, obs_pi_c1
+q = templates.mvf(variant="quarterly")        # Benes et al. (2010): obs_l_gdp, obs_pi4, obs_u, obs_c; US priors
 ```
 
 The multivariate filter of Blagrave, Garcia-Saltos, Laxton and Zhang (2015; IMF Working Paper 15/79) estimates
@@ -4863,10 +4866,16 @@ paper's priors (its Table B1) and calibration (Table B2, advanced economies; `em
 shock sizes); `estimate` frees what the paper estimates (`template.estimated`) and keeps the other shock sizes, as
 the paper does. `inflation=False` and `unemployment=False` leave blocks out; with both out, `theta=0`, `phi=0` and
 no level shock the model is the Hodrick-Prescott filter, its lambda the gap's shock variance over the growth shock's.
-`filter(data, se=True)` gives each smoothed variable's standard error at the parameters (`<variable>_se`). The
-consensus forecasts the paper adds at the end of the sample are not in the template yet; they are proprietary and
-pymetrix neither ships nor downloads them. **Model → Template model…**, Template: mvf, in the app; the help topic
-*Potential output with a multivariate filter* has the equations and where pymetrix departs from the paper.
+`filter(data, se=True)` gives each smoothed variable's standard error at the parameters (`<variable>_se`);
+`Posterior.smoothed()` adds parameter uncertainty, pooling the smoother's distributions at posterior draws into
+bands named as fan charts take them. `consensus=` adds the paper's equations 10-11: consensus forecasts of growth
+and inflation as observations of what the model expects, each with an estimated error, from series you supply
+(they are proprietary; pymetrix neither ships nor downloads them). `variant="quarterly"` is the quarterly model of
+Benes et al. (2010; IMF Working Paper 10/285): core inflation, dynamic Okun's law, capacity utilisation, a NAIRU with
+hysteresis that moves potential output through the labour share, and their steady-state prior on potential growth
+(`ss_prior_sd`), with their priors for the United States; `expectations=True` observes long-term inflation
+expectations from a series you supply. **Model → Template model…**, Template: mvf or mvf_quarterly, in the app; the
+help topic *Potential output with a multivariate filter* has the equations and where pymetrix departs from the papers.
 
 #### Monetary policy rule benchmarks
 

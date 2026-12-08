@@ -87,8 +87,8 @@ CALLS = frozenset({
     "pymetrix:fitted_model.mcmc", "pymetrix:fitted_model.smc", "pymetrix:linear_model.solve", "pymetrix:linear_solution.irf",
     "pymetrix:linear_solution.system", "pymetrix:model_source.build", "pymetrix:occbin", "pymetrix:occbin_filter",
     "pymetrix:optimal_control", "pymetrix:optimal_policy", "pymetrix:osr", "pymetrix:parse_regimes",
-    "pymetrix:posterior.forecast", "pymetrix:posterior.mcse", "pymetrix:read_iris", "pymetrix:read_mod",
-    "pymetrix:regime_filter", "pymetrix:stability_mapping", "pymetrix:sweep", "pymetrix:templates.gap_model",
+    "pymetrix:posterior.forecast", "pymetrix:posterior.mcse", "pymetrix:posterior.smoothed", "pymetrix:read_iris",
+    "pymetrix:read_mod", "pymetrix:regime_filter", "pymetrix:stability_mapping", "pymetrix:sweep", "pymetrix:templates.gap_model",
     "pymetrix:templates.mvf", "pymetrix:templates.new_keynesian", "pymetrix:templates.qpm", "pymetrix:templates.rbc",
 })
 DIALOGS = frozenset({

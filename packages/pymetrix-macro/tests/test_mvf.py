@@ -1,6 +1,7 @@
 """The multivariate filter for potential output, ``templates.mvf``: the annual model of Blagrave, Garcia-Saltos, Laxton
 and Zhang (2015, IMF Working Paper 15/79; "Blagrave", page numbers the paper's). Its defaults against the paper's
-Tables B1 and B2; the validation checks of docs/design/multivariate-filter.md, section 9: (1) the Hodrick-Prescott
+Tables B1 and B2; its equations 10-11, consensus forecasts as observations of the model's expectations, on synthetic
+data (the real ones are proprietary); the validation checks of docs/design/multivariate-filter.md, section 9: (1) the Hodrick-Prescott
 filter as an exact special case, and (2) recovery from data simulated from the template (the smoothed variables'
 standard errors cover the truth as often as they should; the posterior mode recovers the parameters); the model file
 that ships with it, written in IRIS's syntax and read back; and the template in the app's Template model dialog."""
@@ -76,10 +77,72 @@ def test_the_blocks_and_the_variants():
     assert output.measurement.observables == ("obs_l_gdp",) and output.estimated == ("theta", "phi")
     assert templates.mvf(unemployment=False).measurement.observables == ("obs_l_gdp", "obs_pi")
     assert "e_pi" not in templates.mvf(inflation=False).shocks
-    with pytest.raises(SpecificationError, match="quarterly"):
-        templates.mvf(variant="quarterly")
-    with pytest.raises(NotFoundError, match="mvf_annual"):
-        templates.model_file("mvf_quarterly")
+    with pytest.raises(SpecificationError, match="'quarterly'"):
+        templates.mvf(variant="monthly")
+    with pytest.raises(SpecificationError, match="omega belong to the quarterly variant"):
+        templates.mvf(omega=0.5)
+    with pytest.raises(SpecificationError, match="phi belong to the annual variant"):
+        templates.mvf(variant="quarterly", phi=0.5)
+    with pytest.raises(SpecificationError, match="consensus belong to the annual variant"):
+        templates.mvf(variant="quarterly", consensus="growth")
+    with pytest.raises(NotFoundError, match="mvf_annual, mvf_quarterly"):
+        templates.model_file("mvf_monthly")
+
+
+def test_consensus_forecasts_observe_the_models_expectations():
+    """Blagrave's equations 10-11 (pp. 8-9): the consensus forecast made in year t of year t + j is an observation of the
+    model's expectation in year t, E_t x(t+j), with an error whose size is estimated. The expectations are variables
+    defined by leads, so the rational-expectations solution makes them exactly the expectations: after a shock in year 0,
+    the response of growth_e<j> in year h is that of growth in year h + j (nothing more is learnt after year 0)."""
+    m = templates.mvf(consensus="both")
+    assert m.measurement.observables == ("obs_l_gdp", "obs_pi", "obs_u", *(f"obs_growth_c{j}" for j in range(6)), "obs_pi_c0", "obs_pi_c1")
+    assert m.estimated[-8:] == (*(f"sd_obs_growth_c{j}" for j in range(6)), "sd_obs_pi_c0", "sd_obs_pi_c1")
+    assert m.model.spec("sd_obs_growth_c3").prior is not None and m.model.spec("sd_obs_pi_c1").bounds == (0, float("inf"))
+    irf = m.solve().irf(20)
+    names = list(irf.responses)
+    for shock in ("e_y_gap", "e_g_bar", "e_pi"):
+        s = list(irf.shocks).index(shock)
+        growth = irf.values[:, names.index("growth"), s]
+        for j in range(1, 6):
+            np.testing.assert_allclose(irf.values[:-j, names.index(f"growth_e{j}"), s], growth[j:], rtol=0, atol=1e-10)
+        np.testing.assert_allclose(irf.values[:-1, names.index("pi_e1"), s], irf.values[1:, names.index("pi"), s], rtol=0, atol=1e-10)
+    assert templates.mvf(consensus="growth").measurement.observables[-1] == "obs_growth_c5"
+    assert templates.mvf(consensus=["inflation"]).measurement.observables[-2:] == ("obs_pi_c0", "obs_pi_c1")
+    with pytest.raises(SpecificationError, match="'growth', 'inflation' or 'both'"):
+        templates.mvf(consensus="gdp")
+    with pytest.raises(SpecificationError, match="inflation=True"):
+        templates.mvf(consensus="inflation", inflation=False)
+
+
+@pytest.mark.reference("templates", ref="the model's true expectations, simulated (50 samples of 40 years)",
+                       what="the last year's output gap filtered with and without synthetic consensus forecasts (the true "
+                            "expectations plus noise of 0.3); with errors made huge the forecasts change nothing",
+                       tol="root mean square error lower with them; 1e-6 without their weight")
+def test_consensus_forecasts_sharpen_the_end_of_the_sample():
+    """With consensus forecasts that are the model's true expectations plus noise, the filtered gap in the last year,
+    the one policy uses, is closer to the truth than without them (Blagrave et al.'s reason to add them, p. 8); with
+    errors so large they carry no weight, the filter is the one without them. On synthetic data: the real series are
+    proprietary (decision 2 of docs/design/multivariate-filter.md)."""
+    plain, with_c = templates.mvf(), templates.mvf(consensus="both")
+    noise = {f"obs_growth_c{j}": 0.3 for j in range(6)} | {"obs_pi_c0": 0.3, "obs_pi_c1": 0.3}
+    sharp, vague = with_c.system(measurement_sd=noise), with_c.system(measurement_sd={k: 1e6 for k in noise})
+    errors: dict[str, list[float]] = {"without": [], "with": []}
+    for r in range(50):
+        truth, data = simulate(with_c, 40, seed=500 + r)
+        rng = np.random.default_rng(900 + r)
+        frame = data.frame.drop(columns=list(noise)) if set(noise) <= set(data.frame.columns) else data.frame
+        consensus = frame.assign(**{k: truth["growth" if k == "obs_growth_c0" else "pi" if k == "obs_pi_c0" else
+                                              k.replace("obs_growth_c", "growth_e").replace("obs_pi_c", "pi_e")].to_numpy(float)
+                                       + rng.normal(0, 0.3, len(frame)) for k in noise})
+        without = plain.system().filter(Dataset.from_frame(frame))
+        withcons = sharp.filter(Dataset.from_frame(consensus))
+        errors["without"].append(float(without["y_gap"].iloc[-1] - truth["y_gap"].iloc[-1]))
+        errors["with"].append(float(withcons["y_gap"].iloc[-1] - truth["y_gap"].iloc[-1]))
+        if r == 0:
+            weightless = vague.filter(Dataset.from_frame(consensus))
+            np.testing.assert_allclose(weightless["y_gap"].to_numpy(float), without["y_gap"].to_numpy(float), rtol=0, atol=1e-6)
+    rmse = {k: float(np.sqrt(np.mean(np.square(v)))) for k, v in errors.items()}
+    assert rmse["with"] < 0.9 * rmse["without"], rmse
 
 
 @pytest.mark.reference("templates", ref="pymetrix.filters.hp_trend (the HP filter's normal equations, solved directly)",
