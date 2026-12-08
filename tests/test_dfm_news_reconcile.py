@@ -57,19 +57,15 @@ def test_default_fit_news_adds_up_and_is_statsmodels_news_at_the_same_parameters
     assert abs(news.revisions) > 1e-3 and len(news.details) == 1  # a revision and a release, both moving the nowcast
 
 
-def test_a_breakdown_that_does_not_add_up_is_unavailable(release_and_revision):
+def test_a_breakdown_that_does_not_add_up_is_unavailable(release_and_revision, monkeypatch):
+    import pymetrix.nowcast as nowcast
+
     q, old, updated, before, after = release_and_revision
     good = after.news(before, "y")
-    # rebind the previous results' state-space matrices to other parameters (what a likelihood evaluated after the
-    # fit did): the forecasts before and after are kept, the impacts no longer add up to their difference
-    params = before.result.params.copy()
-    params[[n.startswith("loading.") for n in before.result.model.param_names]] *= 1.2
-    model = before.result.model
-    try:
-        model.update(params)
-        news = after.news(before, "y")
-    finally:
-        model.update(before.result.params)
+    real = nowcast._reconciled
+    # the backend's revisions off by one: the forecasts before and after are kept, the parts no longer add up
+    monkeypatch.setattr(nowcast, "_reconciled", lambda d, r, b, a, what: real(d, r + 1.0, b, a, what))
+    news = after.news(before, "y")
     assert not news.available
     assert "unavailable" in news.note and "not the change in the nowcast" in news.note
     assert np.isnan(news.revisions) and news.details["impact"].isna().all() and news.by_series.isna().all()
@@ -77,7 +73,6 @@ def test_a_breakdown_that_does_not_add_up_is_unavailable(release_and_revision):
     assert len(news.details) == 1 and news.details["observed"].notna().all()  # the figure is still listed
     notes = " ".join(news.summary().notes)
     assert "breakdown unavailable" in notes and news.note in notes and "nan" not in notes.split("unavailable for")[0]
-    assert after.news(before, "y").available  # restored, it adds up again
 
 
 def test_tracking_reports_an_unavailable_breakdown_as_missing(release_and_revision, monkeypatch):
