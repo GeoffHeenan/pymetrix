@@ -294,12 +294,12 @@
   as the templates (impulse responses to 1e-10). `FittedModel.filter(data=None, tunes=None, tune_sd=None,
   shocks=False, se=False)` filters at a fit's estimates, on its own data or newer data.
 - **The multivariate filter's check 5 and lab** (pymetrix-macro). Check 5 of the design note runs HP, Hamilton, an
-  unobserved-components model and the annual multivariate filter in real and quasi-real time on real GDP's vintages
-  for the United States and the euro area, from committed fixtures; `scripts/make_real_time_fixtures.py` builds them
-  from ALFRED (with `FRED_API_KEY` from the environment) and the ECB's data API. The fixtures committed so far are
-  synthetic stand-ins, labelled as such. The lab is an exercise pack, *Potential output: HP, the multivariate filter
-  and real-time revisions* (Help → Exercises…): HP's end-point problem, the filter reduced to HP, the variance ratio,
-  real-time revisions, and the gap in a cyclically adjusted balance, on a fictional country's simulated data.
+  unobserved-components model and the quarterly and annual multivariate filters in real and quasi-real time on real
+  GDP's vintages for the United States (ALFRED, ends from 1995Q1) and the euro area (the ECB's Real-Time Database,
+  ends from 2000Q4), from committed excerpts; `scripts/make_real_time_fixtures.py` fetches them with no key. The lab
+  is an exercise pack, *Potential output: HP, the multivariate filter and real-time revisions* (Help → Exercises…):
+  HP's end-point problem, the filter reduced to HP, the variance ratio, real-time revisions, and the gap in a
+  cyclically adjusted balance, on a fictional country's simulated data.
 - **`Template.estimated`**: the parameters `estimate()` frees when not told, for a template that calibrates some (the
   multivariate filter its shock sizes); empty, as before, frees every calibrated parameter and shock size.
 - **Cholette-Dagum benchmarking: `TemporalDisaggregation(method="cholette-dagum", rho=None, lambda_=1.0,

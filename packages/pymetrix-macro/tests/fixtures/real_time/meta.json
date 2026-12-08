@@ -1,36 +1,39 @@
 {
  "ea": {
-  "how": "a trend with level shocks and slowly moving growth plus an AR(2) gap; a vintage per quarter, published 45 days after it ends, each figure the true value plus an error that shrinks as it ages",
+  "first end": "2000Q4",
+  "first vintage": "2001-01-03",
+  "how": "the ECB's data API (https://data-api.ecb.europa.eu/service/data), format=csvdata, no key",
   "periods": [
-   "1965Q1",
-   "2024Q4"
+   "1995Q1",
+   "2026Q2"
   ],
-  "retrieved": "2026-12-08",
-  "seed": 20261209,
+  "retrieved": "2026-12-08T15:49:52+00:00",
   "series": {
-   "cpi": "CPI index",
-   "gdp": "real GDP, vintages",
-   "unrate": "unemployment rate, percent"
+   "cpi": "HICP.M.U2.N.000000.4D0.INX (HICP, overall index, 2025 = 100, latest, monthly averaged to quarters)",
+   "gdp": "RTD.Q.S0.S.G_GDPM_TO_C.E (real GDP, chain-linked volumes, SA, the euro area's changing composition; every version, includeHistory=true)",
+   "unrate": "LFSI.M.U2.S.UNEHRT.TOTAL0.15_74.T (unemployment rate, SA, the euro area's changing composition, latest, monthly averaged to quarters)"
   },
-  "source": "simulated by make_real_time_fixtures.py (BSD-3-Clause); no one's data",
-  "synthetic": true,
-  "vintages kept": 121
+  "source": "European Central Bank: Real-Time Database (RTD) for GDP's vintages, ECB Data Portal for the rest",
+  "synthetic": false,
+  "terms": "ECB statistics: reuse allowed with the source acknowledged (Source: ECB)",
+  "vintages kept": 105
  },
  "us": {
-  "how": "a trend with level shocks and slowly moving growth plus an AR(2) gap; a vintage per quarter, published 30 days after it ends, each figure the true value plus an error that shrinks as it ages",
+  "first end": "1995Q1",
+  "how": "ALFRED's public graph download (https://alfred.stlouisfed.org/graph/alfredgraph.csv), no key",
   "periods": [
    "1965Q1",
-   "2024Q4"
+   "2026Q3"
   ],
-  "retrieved": "2026-12-08",
-  "seed": 20261208,
+  "retrieved": "2026-12-08T15:17:17+00:00",
   "series": {
-   "cpi": "CPI index",
-   "gdp": "real GDP, vintages",
-   "unrate": "unemployment rate, percent"
+   "cpi": "CPIAUCSL (vintage 2026-11-23, monthly averaged to quarters)",
+   "gdp": "GDPC1 (real GDP, billions of chained dollars, SAAR; every vintage from 1995)",
+   "unrate": "UNRATE (vintage 2026-12-04, monthly averaged to quarters)"
   },
-  "source": "simulated by make_real_time_fixtures.py (BSD-3-Clause); no one's data",
-  "synthetic": true,
-  "vintages kept": 121
+  "source": "ALFRED, Federal Reserve Bank of St. Louis",
+  "synthetic": false,
+  "terms": "US government statistics (BEA, BLS) as archived by ALFRED; public domain, source acknowledged",
+  "vintages kept": 128
  }
 }
