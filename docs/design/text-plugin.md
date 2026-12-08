@@ -51,8 +51,8 @@ general natural-language toolkit?
 ## Conventions in this note
 
 *(verify)* marks a fact about a paper, a word list or a library's terms that comes from the owner's summary, a
-secondary source or memory, to be checked against the primary document before it is coded or tested. No paper was
-read for this note; library licences and versions were read from PyPI on 8 December 2026. **Gap** marks something
+secondary source or memory, to be checked against the primary document before it is coded or tested. The Crystal Ball
+and Getting Through papers were read in full on 8 December 2026 for sections 4 and 7; other papers were not; library licences and versions were read from PyPI on 8 December 2026. **Gap** marks something
 pymetrix does not provide.
 
 ## 1. What the papers compute
@@ -61,12 +61,12 @@ The owner's review of McMahon's recent work gives the scope. The measures, and w
 
 | Measure | What it is | Needs |
 | --- | --- | --- |
-| **Similarity** | cosine similarity of tf-idf vectors, e.g. between what a governor says and what journalists ask at the same press conference (Byrne, Goodhead, McMahon and Parle, "The Central Bank Crystal Ball" *(verify title and year)*) | a document-term matrix; documents paired by event |
+| **Similarity** | cosine similarity of tf-idf vectors, e.g. between what a governor says and what journalists ask at the same press conference (Byrne, Goodhead, McMahon and Parle, "The Central Bank Crystal Ball", 2023) | a document-term matrix; documents paired by event |
 | **Topics** | LDA (Blei, Ng and Jordan 2003) at document or sentence level; topic shares by date; topic shares within future- or past-oriented sentences | a document-term matrix; a seeded, recorded fit |
 | **Tone** | counts of words from a dictionary (positive and negative, hawkish and dovish, uncertainty), as shares or net tone | a user-supplied word list; matching that respects phrases and negation |
 | **Readability** | Flesch–Kincaid grade, Flesch reading ease, words per sentence, word count | sentence splitting and syllable counts |
 | **Jargon** | the share of words in a jargon list | a user-supplied or derived jargon list |
-| **Conceptual complexity** | McMahon and Naylor (2023), "Getting through" *(verify title and venue)*: an index combining jargon counts, how concentrated jargon is within each topic, and a tf-idf-style weight for how much of the ten-topic space a document covers | jargon counts, a ten-topic LDA, the weighting |
+| **Conceptual complexity** | McMahon and Naylor (2023), "Getting through: communicating complex central bank messages": jargon share, adjusted for how dispersed the jargon is within each of ten fixed topics and for how many topics a document covers (section 4) | a jargon dictionary mapping terms to topics |
 | **Temporal orientation** | the share of sentences referring to the future and to the past, per document, and topic shares within each; the paper tagged tense with the Tense-Mood-Voice tool and date expressions with SUTime *(verify which paper, and how the two were combined)* | sentence splitting, tense, date expressions resolved against the document's date |
 | **Embeddings, text regression** | dense sentence or document vectors; a penalised regression of an outcome on the text (Gentzkow, Kelly and Taddy 2019 survey both) | optional heavy libraries |
 
@@ -216,23 +216,35 @@ from pymetrix_text import complexity, conceptual_complexity
 
 c = complexity(corpus, measures=("flesch_kincaid", "reading_ease", "words", "words_per_sentence", "jargon_share"),
                jargon=Dictionary.read("jargon.txt"), syllables="rules")    # "rules" (the plugin's) or "pyphen" (extra)
-cc = conceptual_complexity(corpus, topics=fit, jargon=...,                 # McMahon and Naylor (2023)
-                           weighting="tfidf", components=True)              # Dataset: the index and each component
+cc = conceptual_complexity(corpus, jargon=Dictionary.read("jargon.csv"),   # term -> one of T topics (user's file)
+                           coverage_v=90, components=True)                  # McMahon and Naylor (2023); Dataset
 ```
 
 Flesch–Kincaid grade is 0.39 × words per sentence + 11.8 × syllables per word − 15.59; reading ease is 206.835 −
 1.015 × words per sentence − 84.6 × syllables per word (Kincaid et al. 1975; Flesch 1948). The numbers depend on how
 sentences and syllables are counted, so the counters are settings and are named in provenance.
 
-**The conceptual complexity index.** From the owner's summary, the index combines (i) jargon counts in a document,
-(ii) how concentrated jargon is within each topic, and (iii) a tf-idf-style weight on topic coverage over a
-ten-topic model, so that a document is more demanding when it uses more jargon, when that jargon is specialised to
-particular topics, and when it ranges over topics that documents rarely combine. The exact formula, its
-normalisation and the jargon list are to be taken from the paper *(verify all three before coding)*. The function
-therefore returns the components as well as the index (`components=True`), and the combination is one small,
-documented function with the paper's equation numbers beside it, so that a correction to the formula changes one
-place and the check in section 12 catches it. Until the formula is confirmed, the help page calls the measure "a
-conceptual complexity index in the spirit of McMahon and Naylor (2023)".
+**The conceptual complexity index.** Checked against the paper (McMahon and Naylor, "Getting through:
+communicating complex central bank messages", August 2023 draft, section 3.3.2). It has three features, all from a
+jargon dictionary in which each term belongs to one of T = 10 fixed topics (monetary policy; inflation; output,
+production and supply side; private demand; fiscal policy; open economy; labour market; financial markets; financial
+stability and macroprudential policy; other). The topics are this fixed mapping, not a fitted topic model.
+
+1. The proportion of jargon, PoJ_d = (jargon words) / (all words).
+2. Within each topic t, a Herfindahl-type concentration of the jargon terms used, psi_t = sqrt(sum_j s_j,t^2), with
+   s_j,t each term's share of the topic's jargon count W_t; the topic's count is scaled up as jargon disperses,
+   W*_t = W_t / Psi_t with Psi_t = 2^(log10 psi_t) (so a tenfold fall in psi doubles the count).
+3. A topic-coverage weight, Phi_d = log10(T + v) / (log10(T + v) - log10 T_d), with T_d the number of topics the
+   document covers and v a setting; the paper uses v = 90, so covering all ten topics doubles the count.
+
+The index is MNCC_d = (sum_t W*_t) x Phi_d / (all words); it equals PoJ_d when a document uses one jargon term in one
+topic. The function returns the index and each feature (`components=True`), with the paper's equation beside the code.
+
+Two cautions. The draft is marked preliminary and not to be cited without the authors' permission, so the help page
+names the measure only once the authors agree, or a published version exists (question 5). And the paper's jargon
+dictionary merges the A-Z glossaries of the Economist, the Guardian and Investopedia, whose terms are not ours to
+redistribute; the plugin reads a jargon file the user supplies (term, topic), and ships only a small self-written
+example.
 
 ### Temporal orientation
 
@@ -321,9 +333,20 @@ complete=False)` with a count) is question 9; the plugin does not wait for it.
 
 ### What the paper used
 
-From the owner's summary: SUTime (Stanford CoreNLP's temporal tagger; Java; GPL-3.0-or-later, as is its Python
-wrapper `sutime` on PyPI) to find and normalise date expressions, and the Tense-Mood-Voice tool to classify the tense
-of each clause *(verify the tool's name, licence and how its output was mapped to past and future)*. Neither can be a
+Checked against the paper (Byrne, Goodhead, McMahon and Parle, "The Central Bank Crystal Ball", Central Bank of
+Ireland Research Technical Paper 1/RT/23, section 3): SUTime (Chang and Manning 2012; Stanford CoreNLP's rule-based
+temporal tagger; Java; GPL-3.0-or-later, as is its Python wrapper `sutime` on PyPI) for numerical and categorical
+references to time, extended with central bank phrases ("short-term", "long-run") and named historical episodes
+("Great Depression", "Bretton Woods era") tagged by their dates; and the Tense-Mood-Voice tool of Ramm et al. (2017),
+run on the MATE parser's part-of-speech tags, which classifies each verbal complex's tense by rules. A sentence is
+future (past) if it has at least one future (past) reference of any kind; it may be both. A document's orientation is
+the share of its sentences that are future (past). Temporal topics come from sentence-level LDA (K = 15, collapsed
+Gibbs sampling, 1,000 burn-in and 2,000 iterations): a topic's future (past) share is its mean share over the
+document's future (past) sentences. The market regressions use an elastic net (alpha 0.99, lambda by 10-fold
+cross-validation, controls left unpenalised) summarised over 500 bootstrap draws, with adjusted R^2 from OLS on the
+selected variables in each draw; the speech-question similarity is the cosine of tf-idf-weighted document-term
+vectors. The tools' licences and the way the TMV tool's tense labels were mapped to past and future in detail are
+still to be read *(verify)*. Neither can be a
 dependency of a BSD-licensed plugin without changing what users may do with it, and SUTime would bring a Java
 runtime, which pymetrix needs only for the optional JDemetra+ bridge.
 
@@ -489,7 +512,7 @@ a regression*, that runs from the example corpus to a local projection.
    only) are run on the same corpus and their matched topics compared with each other.
 5. **Dictionary tone (exact).** Counts on self-written sentences covering prefixes, phrases, negation and
    overlapping entries, checked by hand.
-6. **Conceptual complexity.** Once the formula is confirmed: the components on a toy corpus computed by hand; the
+6. **Conceptual complexity.** The components on a toy corpus computed by hand; the
    index's ranking of the example corpus's planted high-jargon period; and, if the authors' replication files are
    public, their index for a few documents reproduced within a stated tolerance.
 7. **Temporal orientation.** Section 7: annotated sample (F1 by class), unit tests per pattern, and comparison with
@@ -521,7 +544,7 @@ a regression*, that runs from the example corpus to a local projection.
 | Phase | What | Lines | Days |
 | --- | --- | --- | --- |
 | 1 | package skeleton (`pyproject`, entry points, `PLUGIN`); `Corpus` (read, clean, where, sentences, pair, pseudonymise); `DocumentTermMatrix`, tf-idf, `similarity`; `Dictionary`, `tone`; `complexity` (FK, reading ease, words, jargon share); `to_series`; the example corpus and its script; dialogs and views for these; the `text-as-data` and tone/complexity help topics; checks 1, 2, 5, 9 | 1,800 | 10–12 |
-| 2 | `TopicModel` (variational base; Gibbs extra), document and sentence level, `shares`, `transform`, `compare`, labels; topic views; `conceptual_complexity` once the formula is confirmed; checks 3, 4, 6; the how-to page | 1,400 | 9–13 |
+| 2 | `TopicModel` (variational base; Gibbs extra), document and sentence level, `shares`, `transform`, `compare`, labels; topic views; `conceptual_complexity` (name per question 5); checks 3, 4, 6; the how-to page | 1,400 | 9–13 |
 | 3 | `temporal` (date grammar, tense cues, combination, sentence browser), `topic_shares` by orientation; the annotation guide and sample; the `[nlp]` method; checks 7 and 8 | 1,500 | 10–15 |
 | 4 | `[embeddings]` (`embed`, embedding similarity), `TextRegression` (needs `time_series_folds` in extension 1.17), the `[pdf]` reader, release and docs workflow | 1,000 | 6–10 |
 | **Total** | | **about 5,700** | **about 35–50** |
@@ -541,9 +564,11 @@ The annotation in phase 3 needs people, not code: about two days of two annotato
    kept, with *Embed corpus in project* as an explicit choice; a missing or changed file is reported on opening.
 4. **Extension API 1.17 with `time_series_folds`**, for text regression in phase 4? *Recommendation:* yes, when phase 4
    starts; it is one additive name.
-5. **The conceptual complexity index's exact formula and jargon list.** *Recommendation:* take them from the paper
-   and, if possible, confirm with the authors before phase 2's index is released; release the components first if
-   the formula is uncertain.
+5. **The conceptual complexity index.** The formula is now read from the paper (section 4), but the paper is a 2023
+   draft marked not to be cited without the authors' permission, and its jargon list merges glossaries we cannot
+   redistribute. *Recommendation:* build it from a user-supplied jargon file, and ask the authors' permission before
+   the help page names the index after them; until then, release the three components and the index under a neutral
+   name with the reference.
 6. **Sentence splitting: the plugin's own rules or `pysbd`?** *Recommendation:* the plugin's own rules in phase 1
    (fewer dependencies, tuned to policy text), with pysbd compared on the annotated sample; adopt it only if it is
    clearly better.
@@ -568,8 +593,8 @@ The annotation in phase 3 needs people, not code: about two days of two annotato
 
 - Blei, D. M., A. Y. Ng and M. I. Jordan (2003), "Latent Dirichlet allocation", *Journal of Machine Learning Research*
   3, 993–1022.
-- Byrne, D., R. Goodhead, M. McMahon and C. Parle, "The Central Bank Crystal Ball" *(verify the full title, year and
-  series; from the owner's review)*.
+- Byrne, D., R. Goodhead, M. McMahon and C. Parle (2023), "The Central Bank Crystal Ball: temporal information in
+  monetary policy communication", Central Bank of Ireland Research Technical Paper 1/RT/23; CEPR DP17930.
 - Chang, A. X. and C. D. Manning (2012), "SUTime: a library for recognizing and normalizing time expressions",
   *Proceedings of LREC 2012*.
 - Flesch, R. (1948), "A new readability yardstick", *Journal of Applied Psychology* 32(3), 221–233.
@@ -584,7 +609,8 @@ The annotation in phase 3 needs people, not code: about two days of two annotato
   for Navy enlisted personnel", Research Branch Report 8-75, Naval Technical Training Command.
 - Loughran, T. and B. McDonald (2011), "When is a liability not a liability? Textual analysis, dictionaries, and
   10-Ks", *Journal of Finance* 66(1), 35–65.
-- McMahon, M. and M. Naylor (2023), "Getting through" *(verify the full title and series; from the owner's review)*.
+- McMahon, M. and M. Naylor (2023), "Getting through: communicating complex central bank messages", draft, August
+  2023 (preliminary; not to be cited without the authors' permission).
 - Reimers, N. and I. Gurevych (2019), "Sentence-BERT: sentence embeddings using Siamese BERT-networks", *Proceedings
   of EMNLP-IJCNLP 2019*.
 
