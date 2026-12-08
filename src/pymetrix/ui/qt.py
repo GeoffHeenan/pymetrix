@@ -1828,6 +1828,12 @@ _KINDS = {
     "DebtPath": "Debt path",
     "StressTestResult": "Debt stress tests",
     "CyclicalAdjustment": "Cyclically adjusted balance",
+    "Corpus": "Text corpus",  # pymetrix-text's objects and results
+    "DocumentTermMatrix": "Document-term matrix",
+    "Dictionary": "Word list",
+    "ToneResult": "Tone",
+    "ComplexityResult": "Readability",
+    "SimilarityResult": "Text similarity",
     "PriceIndex": "Price index",  # pymetrix-official-stats's results
     "Classification": "Classification",
     "WeightSet": "Weight set",

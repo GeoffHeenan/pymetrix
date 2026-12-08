@@ -849,6 +849,28 @@ if __import__("importlib.util").util.find_spec("pymetrix_official_stats") is not
     })
 
 
+# the text plugin's objects and results, where it is installed: its example corpus of a fictional central bank
+@functools.cache
+def _text_corpus() -> Any:
+    from pymetrix_text import Corpus
+
+    return Corpus.example("fictional_mpc")
+
+
+if __import__("importlib.util").util.find_spec("pymetrix_text") is not None:
+    BUILDERS.update({
+        "Corpus": _text_corpus,
+        "DocumentTermMatrix": lambda: _text_corpus().where(kind="statement").clean().terms().tfidf(),
+        "Dictionary": lambda: __import__("pymetrix_text").Dictionary.example("hawkish_dovish"),
+        "ToneResult": lambda: __import__("pymetrix_text").tone(
+            _text_corpus().where(kind="statement"), __import__("pymetrix_text").Dictionary.example("hawkish_dovish"),
+            negation=3),
+        "ComplexityResult": lambda: __import__("pymetrix_text").complexity(_text_corpus().where(kind="statement")),
+        "SimilarityResult": lambda: __import__("pymetrix_text").similarity(
+            _text_corpus().where(role="answer"), _text_corpus().where(role="question"), pair_by="event"),
+    })
+
+
 def build(name: str) -> Any:
     return BUILDERS[name]()
 

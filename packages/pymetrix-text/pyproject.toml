@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pymetrix-text"
+dynamic = ["version"]
+description = "Text as data for pymetrix: corpora with dates and metadata, document-term matrices, tf-idf and similarity, dictionary tone, readability and jargon, and the measures as time series, with provenance"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]  # in the sdist and the wheel (*.dist-info/licenses/)
+requires-python = ">=3.11"
+authors = [{ name = "Geoffrey Heenan" }]
+# the latest pymetrix release (docs/releasing.md); it uses extension API 1.16 (read_model_file, refuse_outside_read,
+# derived_provenance), which comes with the next release, and the floor is raised with that release.
+# scikit-learn is a base dependency (docs/design/text-plugin.md, decision 1): 1.5.0 fixes PYSEC-2024-110 (TfidfVectorizer)
+dependencies = ["pymetrix>=0.1.0a25", "numpy>=1.26", "pandas>=2.2", "scipy>=1.11", "scikit-learn>=1.5"]
+
+[project.urls]
+Homepage = "https://github.com/GeoffHeenan/pymetrix"
+Source = "https://github.com/GeoffHeenan/pymetrix/tree/main/packages/pymetrix-text"
+Issues = "https://github.com/GeoffHeenan/pymetrix/issues"
+Changelog = "https://github.com/GeoffHeenan/pymetrix/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+# hyphenation-based syllable counts, as textstat counts with pyphen (taken under MPL-1.1, one of its three licences);
+# the default counter is the plugin's own
+readability = ["pyphen>=0.14"]
+# the references the tests compare with, never imported by the package: textstat (MIT) for readability and gensim
+# (LGPL-2.1, docs/design/text-plugin.md, decision 2) for tf-idf
+test = ["pytest>=9.0.3", "pyphen>=0.14", "textstat>=0.7.13", "gensim>=4.4"]
+
+# importing the package registers everything: its help topics, recorded calls, dialogs (the Text menu), views,
+# workspace and example data; one entry point per group it extends
+[project.entry-points."pymetrix.plugins"]
+text = "pymetrix_text:register"
+[project.entry-points."pymetrix.commands"]
+text = "pymetrix_text:register"
+[project.entry-points."pymetrix.views"]
+text = "pymetrix_text:register"
+[project.entry-points."pymetrix.workspaces"]
+text = "pymetrix_text:register"
+[project.entry-points."pymetrix.menus"]
+text = "pymetrix_text:register"
+[project.entry-points."pymetrix.datasets"]
+text = "pymetrix_text:register"
+
+[tool.hatch.version]
+path = "src/pymetrix_text/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pymetrix_text"]

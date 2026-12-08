@@ -431,7 +431,7 @@ _STRICT: dict[str, bool | None] = {"on": None}  # None: as PYMETRIX_PLUGINS says
 FIRST_PARTY = ("pymetrix", "pymetrix-arch", "pymetrix-linearmodels", "pymetrix-sklearn", "pymetrix-connectors", "pymetrix-finance",
                "pymetrix-labbook", "pymetrix-psets", "pymetrix-guide",
                "pymetrix-assistant", "pymetrix-seasonal", "pymetrix-eviews", "pymetrix-ha", "pymetrix-r",
-               "pymetrix-fiscal", "pymetrix-official-stats", "pymetrix-macro")
+               "pymetrix-fiscal", "pymetrix-official-stats", "pymetrix-macro", "pymetrix-text")
 
 
 def _state_path() -> str:

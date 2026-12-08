@@ -1,0 +1,97 @@
+# pymetrix-text
+
+Text as data for [pymetrix](https://github.com/GeoffHeenan/pymetrix): read a corpus of statements, speeches or
+press-conference transcripts with their dates and metadata, measure what they say (tone, readability, jargon,
+similarity) and use the measures as time series in pymetrix's regressions, VARs and local projections, with the same
+provenance and replay as the rest of your work. Experimental, 0.1.0a1, phase 1 of
+[the design note](https://github.com/GeoffHeenan/pymetrix/blob/main/docs/design/text-plugin.md). Not yet on PyPI,
+and not in `pymetrix[all]`; install it separately, in a clone of pymetrix:
+
+```bash
+python -m pip install -e packages/pymetrix-text
+python -m pip install -e "packages/pymetrix-text[readability]"   # with pyphen's syllable counts as well
+```
+
+It needs scikit-learn (BSD-3-Clause) and nothing else beyond pymetrix's own dependencies. Sentence splitting,
+words, syllables and dictionary matching are the plugin's own rules, in pure Python.
+
+## What it does
+
+- **`Corpus`**: documents with ids, dates and metadata. `Corpus.read` reads a folder of `.txt`, `.md` or `.html`
+  files (dated by their names) or a CSV, JSON or JSON Lines file (a row per document). A corpus is immutable:
+  - `clean(Cleaning(...))`: how words become terms (lower case, stop words, numbers and dates kept, folded to
+    placeholders or dropped, boilerplate removed);
+  - `where(role="answer", start="2020-01-01")`: a sub-corpus;
+  - `sentences()`: a sentence-level corpus, each sentence keyed to its document;
+  - `pair(other, by="event")`: documents matched by a field;
+  - `pseudonymise(("speaker",))`: names replaced by codes, in the text too, with no key kept;
+  - `mark_confidential()`: results made from it are confidential, and none of it goes to an outside assistant.
+- **Kept by reference or embedded.** A project keeps a corpus as its files' paths and fingerprint (SHA-256 of
+  their text) and reads them again on opening, saying if they have changed (`CorpusChanged`); with `embed=True`
+  (*Embed corpus in project*) it keeps a copy of them instead.
+- **`DocumentTermMatrix`**: `corpus.terms(Terms(ngrams=(1, 2), min_df=2))` counts terms with scikit-learn's
+  `CountVectorizer` on the plugin's tokens; `.tfidf()` weights them as `TfidfTransformer` does; `top_terms`, `cosine`.
+- **`similarity(left, right, pair_by="event")`**: the cosine similarity of tf-idf vectors of paired texts (a press
+  conference's answers against its questions), with the texts that set the idf weights a setting.
+- **`Dictionary` and `tone`**: word lists of words, prefixes (`tighten*`) and phrases, read from your own copy of a
+  list (`Dictionary.read`: a text file, a CSV file of entries and categories, or one with a column per category);
+  `tone(corpus, dictionary, negation=3)` gives each category's matches, net tone and the evidence (every match, with
+  its sentence and any negation).
+- **`complexity`**: Flesch-Kincaid grade, Flesch reading ease, words, sentences, syllables and words per sentence,
+  with the counters as settings (the plugin's rules; textstat 0.7's sentence rules; pyphen's syllables), and the
+  share of jargon from a jargon list you give.
+- **`to_series(measures, freq="M")`**: the measures by document as a regular `Dataset` (the mean, sum or last of each
+  period's documents, `n_docs` beside each measure, `fill="carry"` for a stance in force), or added to a dataset of
+  the same frequency (`onto=`).
+- **In the app**: the Text menu (Load corpus…, Load example corpus…, Clean corpus…, Select documents…, Split into
+  sentences…, Document-term matrix…, Tone…, Complexity…, Similarity…, Text to time series…) and a Text workspace.
+  Each dialog is a recorded step. Views: a corpus's documents and years, top terms, a word list's entries, each
+  measure's summary, graph over time and table, tone's matches, and provenance.
+- **Help topics**: `text-as-data`, `text-tone-and-dictionaries` and `text-complexity`.
+
+```python
+from pymetrix import Dataset, Equation
+from pymetrix_text import Corpus, Dictionary, complexity, to_series, tone
+
+corpus = Corpus.example("fictional_mpc")
+statements = corpus.where(kind="statement")
+t = tone(statements, Dictionary.example("hawkish_dovish"), negation=3)
+c = complexity(statements, jargon=Dictionary.example("jargon"))
+data = to_series(t, freq="M", fill="carry", onto=Dataset.example("fictional_mpc_macro"))
+Equation("yield_10y ~ net + bank_rate").fit(data)
+```
+
+## Data, licences and privacy
+
+- **No copyrighted text or word list is shipped.** The example corpus, `Corpus.example("fictional_mpc")`, is the
+  statements and press conferences of the Bank of Meridia, a fictional central bank, 2015-2026, written for the
+  plugin by `scripts/make_example_corpus.py` (a fixed seed), with known properties the tests check: a policy cycle,
+  jargon planted in 2022, direct and evasive answers. `Dataset.example("fictional_mpc_macro")` is its economy,
+  monthly. The two word lists (`Dictionary.example("hawkish_dovish")`, `"jargon"`) are small lists written for the
+  example, as are the stop words and negators in `pymetrix_text.lang.en`.
+- **Published word lists** (Loughran and McDonald's, the Harvard General Inquirer, hawkish-dovish lists) are read
+  from the copy you download under its authors' terms; the file, its fingerprint and the source you state go in
+  provenance.
+- **People in the text.** Pseudonymise speakers and journalists before publishing anything made from transcripts.
+- **English only**, with the rules in one module per language (`pymetrix_text.lang`).
+
+## Checks
+
+- tf-idf and cosine similarity equal scikit-learn's `TfidfVectorizer` and `cosine_similarity` to 1e-12 on the example
+  corpus, and gensim's `TfidfModel` (given scikit-learn's smoothed idf) to 1e-10; a three-document example is worked by
+  hand.
+- Flesch-Kincaid grade and reading ease equal textstat 0.7.13's to 1e-9 with textstat's sentence rules and pyphen's
+  syllables (textstat's CMU pronouncing dictionary switched off); with the plugin's sentence rules and pyphen they
+  differ by less than half a grade on average; the formulas match a passage counted by hand; the syllable rules match
+  a list of words counted by hand.
+- Dictionary counts (prefixes, phrases, negation, overlapping entries) match counts made by hand.
+- The example corpus's tone, readability and similarity go through `to_series` into `Equation.fit` and
+  `LocalProjection.fit`, and the whole run replays from its recorded calls, in a script and in a saved project.
+
+The tests are in `tests/`; gensim and textstat are test dependencies only (`pip install -e
+"packages/pymetrix-text[test]"`), never imported by the plugin.
+
+## Not yet
+
+Topic models (LDA), the conceptual complexity index, temporal orientation, embeddings, text regression and PDF
+reading come in later phases (the design note, section 14).

@@ -42,9 +42,11 @@ _ACCENT = {"dataset": "link", "series": "link", "equation": "success", "system":
            "forecast": "warning", "figure": "link", "report": "muted", "test": "success", "table": "link", "generic": "muted"}
 
 _GROUPS = {
-    "dataset": ("Dataset", "Vintage", "VintageTable", "VintageArchive", "DebtProfile"),
+    "dataset": ("Dataset", "Vintage", "VintageTable", "VintageArchive", "DebtProfile",
+                "Corpus"),  # the text plugin's (pymetrix-text)
     "series": ("Series", "Variable", "Selection", "SeasonallyAdjusted", "Filtered",
-               "PriceIndex", "QNAResult"),  # the official-statistics plugin's (pymetrix-official-stats)
+               "PriceIndex", "QNAResult",  # the official-statistics plugin's (pymetrix-official-stats)
+               "ToneResult", "ComplexityResult", "SimilarityResult"),  # the text plugin's (pymetrix-text)
     "equation": ("Equation", "FittedEquation", "FittedBayesEquation", "FittedBayesARMA", "RollingFit", "Results", "OrderSelection"),
     "system": ("System", "FittedSystem", "VAR", "FittedVAR", "FittedBVAR", "FittedBVARSV", "FittedVECM", "FittedVARMA",
                "FittedPanelVAR", "FittedQuantileVAR", "FittedTVPVAR", "FittedThresholdVAR", "FittedMSVAR", "FittedFAVAR",
@@ -65,7 +67,8 @@ _GROUPS = {
              "QNARevisions"),  # the official-statistics plugin's (pymetrix-official-stats)
     "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice",
               "CycleDating", "ShapleyR2", "SelectionStability", "RoundingDiagnostics",
-              "Classification", "WeightSet", "QualityAdjustment", "QNARound"),  # the official-statistics plugin's (pymetrix-official-stats)
+              "Classification", "WeightSet", "QualityAdjustment", "QNARound",  # the official-statistics plugin's (pymetrix-official-stats)
+              "DocumentTermMatrix", "Dictionary"),  # the text plugin's (pymetrix-text)
 }
 CLASS_KINDS: dict[str, str] = {name: kind for kind, names in _GROUPS.items() for name in names}
 """Class name -> kind, for the classes named outright; a class takes the kind of the first of its classes (its own,

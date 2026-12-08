@@ -37,6 +37,7 @@ NOT_IN_ALL = {
     "pymetrix-official-stats": "not yet on PyPI",
     "pymetrix-macro": "not yet on PyPI (the DSGE layer, in the core until 0.1.0a25)",
     "pymetrix-psets": "not yet on PyPI; PSETS itself installs from its repository",
+    "pymetrix-text": "not yet on PyPI (phase 1 of docs/design/text-plugin.md)",
 }
 
 

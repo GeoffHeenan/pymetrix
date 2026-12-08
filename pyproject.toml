@@ -52,6 +52,7 @@ ha = ["pymetrix-ha"]  # heterogeneous-agent models by sequence-jacobian (package
 r = ["pymetrix-r"]  # R scripts translated into pymetrix scripts (packages/pymetrix-r); not in all until it is on PyPI
 fiscal = ["pymetrix-fiscal"]  # debt sustainability analysis and other fiscal work (packages/pymetrix-fiscal)
 official-stats = ["pymetrix-official-stats"]  # official statistics production, CPI compilation first (packages/pymetrix-official-stats); not in all until it is published
+text = ["pymetrix-text"]  # text as data: corpora, tf-idf and similarity, dictionary tone, readability, and the measures as series (packages/pymetrix-text); not in all until it is published
 macro = ["pymetrix-macro"]  # DSGE models: rational-expectations solution, OccBin, regimes, estimation, DSGE-VAR, policy, sweeps, Dynare and IRIS files (packages/pymetrix-macro; in the core until 0.1.0a25); not in all until it is published
 stats = []  # statsmodels is a core dependency since 0.1.0a6; kept so that older install commands still work
 panel = ["linearmodels>=6"]
@@ -77,7 +78,7 @@ mcp = ["mcp>=2.3"]  # the MCP server for AI assistants (pymetrix-mcp)
 jdemetra = ["pymetrix-seasonal[jdemetra]"]  # TRAMO-SEATS through JDemetra+, in the seasonal plugin (Java 21; pymetrix_seasonal.jdemetra.install() fetches its jars)
 # all: every optional library above but the ones said to be left out, and the first-party plugins published on PyPI.
 # A plugin joins once its first release is on PyPI (docs/releasing.md): naming an unpublished one would make
-# pip install pymetrix[all] fail for everyone. Not here: ha (numba), r, psets, official-stats and macro (not yet
+# pip install pymetrix[all] fail for everyone. Not here: ha (numba), r, psets, official-stats, macro and text (not yet
 # published), and seasonal's [jdemetra] (Java). tests/test_packaging.py keeps this list and packages/ in step
 all = ["linearmodels>=6", "arch>=7", "scikit-learn>=1.5", "mcp>=2.3", "openpyxl>=3.1", "python-docx>=1.1",
        "PySide6>=6.6,!=6.12.0; python_version < '3.12'", "PySide6>=6.6; python_version >= '3.12'",

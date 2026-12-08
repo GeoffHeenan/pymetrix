@@ -160,7 +160,8 @@ def test_every_page_is_in_the_navigation(site):
 
 # plugins whose import adds help topics (pymetrix.extension.add_help_topic): test_capabilities imports them, and the
 # site must not change when it ran first in the same process
-_PLUGIN_APPS = ("pymetrix_eviews.app", "pymetrix_finance.app", "pymetrix_ha.app", "pymetrix_fiscal.app", "pymetrix_r.app")
+_PLUGIN_APPS = ("pymetrix_eviews.app", "pymetrix_finance.app", "pymetrix_ha.app", "pymetrix_fiscal.app", "pymetrix_r.app",
+                "pymetrix_text.app")
 _HELP_IDS = ("import json, sys; sys.path.insert(0, {scripts!r}); import build_docs_site as m; from pathlib import Path; "
              "a = m.Assembler(Path({staging!r}), Path({nav!r}), Path({images!r})); a.help_topics(); print(json.dumps(sorted(a.topic_ids)))")
 
