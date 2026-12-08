@@ -537,23 +537,36 @@ Large models & policy simulation,SolveModel,dialog,Model → Solve model…,
 Large models & policy simulation,SolveOptimalPolicy,dialog,Model → Optimal policy…,
 Machine learning,Bagging,class,pymetrix,yes
 Machine learning,causal_forest,function,pymetrix,yes
+Machine learning,classification_scores,function,pymetrix,yes
 Machine learning,conformal,function,pymetrix,yes
+Machine learning,DecisionTree,class,pymetrix,yes
+Machine learning,DecisionTreeClassifier,class,pymetrix,yes
 Machine learning,dml_sensitivity,function,pymetrix,yes
 Machine learning,double_ml,function,pymetrix,yes
 Machine learning,ElasticNet,class,pymetrix,yes
+Machine learning,ExtraTrees,class,pymetrix,yes
+Machine learning,ExtraTreesClassifier,class,pymetrix,yes
 Machine learning,FactorModel,class,pymetrix,yes
 Machine learning,GradientBoosting,class,pymetrix,yes
+Machine learning,GradientBoostingClassifier,class,pymetrix,yes
 Machine learning,kmeans,function,pymetrix,yes
 Machine learning,kmeans_k,function,pymetrix,
 Machine learning,Lasso,class,pymetrix,yes
 Machine learning,LightGBM,class,pymetrix,yes
+Machine learning,LightGBMClassifier,class,pymetrix,yes
 Machine learning,NearestNeighbours,class,pymetrix,yes
+Machine learning,NearestNeighboursClassifier,class,pymetrix,yes
 Machine learning,NeuralNetwork,class,pymetrix,yes
 Machine learning,PCA,class,pymetrix,yes
 Machine learning,RandomForest,class,pymetrix,yes
+Machine learning,RandomForestClassifier,class,pymetrix,yes
 Machine learning,Ridge,class,pymetrix,yes
 Machine learning,shap_values,function,pymetrix,yes
+Machine learning,SupportVectorClassifier,class,pymetrix,yes
+Machine learning,SupportVectorMachine,class,pymetrix,yes
+Machine learning,tune_learner,function,pymetrix,yes
 Machine learning,XGBoost,class,pymetrix,yes
+Machine learning,XGBoostClassifier,class,pymetrix,yes
 Machine learning,ChooseKMeansClusters,dialog,Estimate → Number of clusters (k-means)…,
 Machine learning,ConformalForecast,dialog,Estimate → Conformal intervals…,
 Machine learning,DoubleMachineLearning,dialog,Estimate → Double machine learning…,
@@ -563,6 +576,7 @@ Machine learning,FitCausalForest,dialog,Estimate → Causal forest…,
 Machine learning,FitFactorModel,dialog,Estimate → Factor analysis…,
 Machine learning,FitKMeans,dialog,Estimate → K-means clusters…,
 Machine learning,FitPCA,dialog,Estimate → Principal components…,
+Machine learning,TuneLearner,dialog,Estimate → Settings search…,
 Finance (plugin),pymetrix_finance.abnormal_returns,function,pymetrix-finance,
 Finance (plugin),pymetrix_finance.backtest_strategy,function,pymetrix-finance,
 Finance (plugin),pymetrix_finance.black_litterman,function,pymetrix-finance,

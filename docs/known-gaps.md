@@ -485,8 +485,13 @@ an audit of the nowcasting workflow against central-bank practice):
 ## Machine learning
 
 - **Shrinkage and machine learning** need scikit-learn (`[ml]`); learners give no standard errors beyond one step
-  ahead for dynamic forecasts that feed on themselves, no classification learners, and no hyperparameter search
-  beyond the shrinkage penalty (LightGBM and XGBoost included: no early stopping, no categorical features).
+  ahead for dynamic forecasts that feed on themselves (LightGBM and XGBoost included: no early stopping, no
+  categorical features). The settings search (`tune_learner`) is a full grid (no random or Bayesian search, no
+  nested cross-validation to correct the chosen error's optimism).
+- **Classifiers** (`RandomForestClassifier` and the rest) are time-series only, like the learners: no k-fold
+  cross-validation for cross-sections or panels; no SHAP values, conformal sets, dynamic forecasts or backtests of
+  a classifier yet; probabilities are not recalibrated after the fit (the support vector classifier's Platt curve
+  aside); and a cross-validation window whose training periods hold one class is skipped rather than scored.
 - **Conformal intervals** are for static (one-step) predictions: none for dynamic multi-step forecasts, whose errors
   compound; the calibration periods are the end of the sample (no cross-conformal, jackknife+ or CV+); split
   conformal's guarantee needs exchangeability, which time series rarely have, and adaptive conformal inference

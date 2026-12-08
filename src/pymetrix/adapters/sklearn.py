@@ -49,5 +49,56 @@ NEAREST_NEIGHBOURS = _spec("sklearn.neighbors.KNeighborsRegressor (standardized 
                            Option("distance_weighted", "weights", "True → 'distance', False → 'uniform'"),
                            Option("power", "p", _UNLESS))
 
+DECISION_TREE = _spec("sklearn.tree.DecisionTreeRegressor", Option("max_depth", "max_depth"), Option("min_leaf", "min_samples_leaf"),
+                      Option("seed", "random_state"), Option("pruning", "ccp_alpha", _UNLESS),
+                      Option("min_split", "min_samples_split", _UNLESS), Option("criterion", "criterion", _UNLESS))
+EXTRA_TREES = _spec("sklearn.ensemble.ExtraTreesRegressor", Option("trees", "n_estimators"), Option("min_leaf", "min_samples_leaf"),
+                    Option("max_features", "max_features"), Option("seed", "random_state"), Option("max_depth", "max_depth", _UNLESS),
+                    Option("min_split", "min_samples_split", _UNLESS), Option("criterion", "criterion", _UNLESS),
+                    Option("bootstrap", "bootstrap", _UNLESS), Option("max_samples", "max_samples", _UNLESS),
+                    Option("pruning", "ccp_alpha", _UNLESS))
+_GAMMA = Option("gamma", "gamma", "0 → not given (scikit-learn's 'scale': 1 / (p var(X)), 1 / p on standardized inputs)")
+SUPPORT_VECTOR_MACHINE = _spec("sklearn.svm.SVR (standardized inputs and target)", Option("kernel", "kernel"), Option("C", "C"),
+                               Option("epsilon", "epsilon", "in standard deviations of the target"), _GAMMA,
+                               Option("degree", "degree", _UNLESS), Option("coef0", "coef0", _UNLESS))
+
+# classifiers (pymetrix.ext.classifiers): the outcome's classes as codes 0 .. K-1, probabilities from predict_proba()
+_CLASS_OUT = {"predict_proba()": "probabilities, scores (log loss, Brier score, AUC), confusion tables"}
+_BALANCED = Option("balanced", "class_weight", "True → 'balanced' (weights inverse to the classes' frequencies)")
+
+
+def _classifier(wraps: str, *options: Option, fixed: dict | None = None) -> AdapterSpec:
+    return AdapterSpec(wraps, "sklearn", {"X (regressors, without the constant)": "X", "y (class codes 0 .. K-1)": "y"},
+                       (*options, _FOLDS), fixed or {}, _CLASS_OUT, default_stage="model", stages=("model",))
+
+
+DECISION_TREE_CLASSIFIER = _classifier("sklearn.tree.DecisionTreeClassifier", Option("max_depth", "max_depth"),
+                                       Option("min_leaf", "min_samples_leaf"), Option("seed", "random_state"), _BALANCED,
+                                       Option("pruning", "ccp_alpha", _UNLESS), Option("min_split", "min_samples_split", _UNLESS),
+                                       Option("criterion", "criterion", _UNLESS))
+_FOREST = (Option("trees", "n_estimators"), Option("min_leaf", "min_samples_leaf"), Option("max_features", "max_features"),
+           Option("seed", "random_state"), _BALANCED, Option("max_depth", "max_depth", _UNLESS),
+           Option("min_split", "min_samples_split", _UNLESS), Option("criterion", "criterion", _UNLESS),
+           Option("bootstrap", "bootstrap", _UNLESS), Option("max_samples", "max_samples", _UNLESS), Option("pruning", "ccp_alpha", _UNLESS))
+RANDOM_FOREST_CLASSIFIER = _classifier("sklearn.ensemble.RandomForestClassifier", *_FOREST)
+EXTRA_TREES_CLASSIFIER = _classifier("sklearn.ensemble.ExtraTreesClassifier", *_FOREST)
+GRADIENT_BOOSTING_CLASSIFIER = _classifier(
+    "sklearn.ensemble.GradientBoostingClassifier", Option("trees", "n_estimators"), Option("learning_rate", "learning_rate"),
+    Option("depth", "max_depth"), Option("subsample", "subsample"), Option("seed", "random_state"),
+    Option("min_leaf", "min_samples_leaf", _UNLESS), Option("min_split", "min_samples_split", _UNLESS),
+    Option("max_features", "max_features", _UNLESS), Option("stop_after", "n_iter_no_change", _UNLESS),
+    Option("held_out", "validation_fraction", _UNLESS), Option("pruning", "ccp_alpha", _UNLESS))
+NEAREST_NEIGHBOURS_CLASSIFIER = _classifier("sklearn.neighbors.KNeighborsClassifier (standardized inputs)", Option("k", "n_neighbors"),
+                                            Option("distance_weighted", "weights", "True → 'distance', False → 'uniform'"),
+                                            Option("power", "p", _UNLESS))
+SUPPORT_VECTOR_CLASSIFIER = _classifier(
+    "sklearn.svm.SVC in sklearn.calibration.CalibratedClassifierCV (standardized inputs; Platt's sigmoid)", Option("kernel", "kernel"),
+    Option("C", "C"), _GAMMA, _BALANCED, Option("degree", "degree", _UNLESS),
+    Option("coef0", "coef0", _UNLESS), Option("calibration_folds", "cv", "of CalibratedClassifierCV: the folds that fit the sigmoid"))
+
 SPECS = {"Ridge": RIDGE, "Lasso": LASSO, "ElasticNet": ELASTIC_NET, "RandomForest": RANDOM_FOREST, "GradientBoosting": GRADIENT_BOOSTING,
-         "NeuralNetwork": NEURAL_NETWORK, "NearestNeighbours": NEAREST_NEIGHBOURS}
+         "NeuralNetwork": NEURAL_NETWORK, "NearestNeighbours": NEAREST_NEIGHBOURS, "DecisionTree": DECISION_TREE, "ExtraTrees": EXTRA_TREES,
+         "SupportVectorMachine": SUPPORT_VECTOR_MACHINE, "DecisionTreeClassifier": DECISION_TREE_CLASSIFIER,
+         "RandomForestClassifier": RANDOM_FOREST_CLASSIFIER, "ExtraTreesClassifier": EXTRA_TREES_CLASSIFIER,
+         "GradientBoostingClassifier": GRADIENT_BOOSTING_CLASSIFIER, "NearestNeighboursClassifier": NEAREST_NEIGHBOURS_CLASSIFIER,
+         "SupportVectorClassifier": SUPPORT_VECTOR_CLASSIFIER}

@@ -265,6 +265,26 @@
   evaluation tables say when a fit did not converge; the rolling fit and GETS say how the standard errors were
   computed and with what weights, and the backtest's evaluation what its densities are.
 
+### Machine learning
+
+- **Decision trees, extra trees and support vector machines** as equation methods: `DecisionTree` (depth, smallest
+  leaf, cost-complexity pruning; `fit.tree()` and a Tree tab list its splits), `ExtraTrees`, and
+  `SupportVectorMachine` (rbf, linear or poly kernel; C, epsilon, gamma; regressors and target standardized inside
+  each fit). TreeSHAP reads the new trees.
+- **Classifiers for a binary or categorical outcome**: `DecisionTreeClassifier`, `RandomForestClassifier`,
+  `ExtraTreesClassifier`, `GradientBoostingClassifier`, `NearestNeighboursClassifier`, `SupportVectorClassifier`
+  (Platt-calibrated), `XGBoostClassifier` and `LightGBMClassifier`, each a method of an equation whose left-hand side
+  holds the classes (0/1, whole numbers, true/false or text, kept with their names). A `FittedClassifier` gives the
+  probabilities, cross-validated on the same expanding windows as the learners and in sample, labelled; the log
+  loss, Brier score, ROC area and accuracy of both (`classification_scores` for any probabilities); confusion tables
+  at a threshold and ROC curves (`fit.confusion()`, `fit.roc()`); permutation importance.
+- **A settings search, `tune_learner`** (**Estimate → Machine learning → Settings search…**): every combination of a
+  grid of a learner's or classifier's settings judged on the same folds with the same seed (RMSE; log loss, Brier
+  score or ROC area), the best refitted on the whole sample, the search in the fit's provenance.
+- All checked against scikit-learn, XGBoost, LightGBM and `sklearn.metrics` on the same folds and seeds
+  (`tests/test_ml_trees_svm_classify.py`, in the validation register). Dialog labels for LightGBM's and XGBoost's
+  leaf penalties now read as words.
+
 ### Time series and macro
 
 - **Potential output with a multivariate filter: `templates.mvf()`** (**Model → Template model…**, Template:
