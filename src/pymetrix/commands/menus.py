@@ -54,7 +54,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
     "Data": [
         "PlotSeries", SPREADSHEET, SEPARATOR,
         "SelectSeries", "GenerateSeries", "DeriveSeries", "DeriveEach", "AddToDataset", SEPARATOR,
-        "CheckData", ("Sample", ["SetSample", "NewSample"]), ("Statistics", ["DescriptiveStatistics", "Correlations", "DateBusinessCycles", "RealTimeGaps", "MakeSurveillanceHeatmap"]), SEPARATOR,
+        "CheckData", ("Sample", ["SetSample", "NewSample"]), ("Statistics", ["DescriptiveStatistics", "Correlations", "RoundingCheck", "DateBusinessCycles", "RealTimeGaps", "MakeSurveillanceHeatmap"]), SEPARATOR,
         ("Transform", [("Filter", "Filter (trend and cycle)..."), "SeasonalAdjust", "CalendarRegressors", "ConvertFrequency", "Disaggregate", "Reconcile", "IndexNumbers",
                        "ApplyTransformCodes"]),
         ("Panel", ["PanelStatistics", "BalancePanel", "Slice", "ToWide", "ToLong", "PivotTable", "AggregateEntities"]), SEPARATOR,
@@ -62,7 +62,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
     ],
     "Estimate": [
         "FitEquation", "FitEach", "FitSystem", "FitRolling", "FitBMA", SEPARATOR,
-        ("Model selection", ["GeneralToSpecific", "SaturateIndicators", "SpecificationSensitivity"]),
+        ("Model selection", ["GeneralToSpecific", "SaturateIndicators", "SpecificationSensitivity", "LassoStability"]),
         ("Time series", ["SelectOrder", "EquationLagSearch", "FitARDL", "FitSARIMA", "FitTransferFunction", "FitExponentialSmoothing", "FitTheta", "FitSTLForecast", "FitUnobservedComponents", "FitStateSpace", "LongMemory"]),
         ("Nonlinear", ["FitMarkovSwitching", "FitThresholdAR", "FitSmoothTransitionAR", "FitThresholdVAR", "FitBilinear"]),
         ("Nonparametric", ["FitKernelDensity", "FitKernelRegression"]),
@@ -88,7 +88,7 @@ MENU_LAYOUT: dict[str, list[Any]] = {
                                         "HistoricalDecomposition", SEPARATOR,
                                         "VARLagOrder", "VECMLagOrder"]),
         SEPARATOR,
-        "CoefficientPlot", "QuantileProcessPlot", "Margins", "BootstrapIntervals",
+        "CoefficientPlot", "QuantileProcessPlot", "Margins", "BootstrapIntervals", "ShapleyDecomposition",
     ],
     "Test": [
         "RunTest", "TestEach", "FindBreaks", "InstrumentTests", "NonNestedTest", "OmittedVariablesTest", SEPARATOR,
@@ -140,6 +140,9 @@ SEARCH_TERMS: dict[str, tuple[str, ...]] = {
     "GenerateSeries": ("generate series", "new series", "compute a series"),  # its label until 0.1.0a25
     "DeriveSeries": ("derived series", "derive", "keep updated"),
     "SetSample": ("set sample", "smpl"),
+    "ShapleyDecomposition": ("relative importance", "dominance analysis", "lmg", "shapley-owen", "r-squared decomposition"),
+    "LassoStability": ("lasso bootstrap", "selection frequency", "post-lasso", "elastic net stability"),
+    "RoundingCheck": ("heaping", "round numbers", "rounders", "survey expectations"),
     "NewSample": ("new sample", "name a sample"),
     "DataAsOf": ("as of", "as-of", "snapshot", "vintage", "real time"),
     # File → Export: each line's name until 0.1.0a25 ("Export script…", "Save chart…") finds it first

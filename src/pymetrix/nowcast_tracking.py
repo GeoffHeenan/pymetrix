@@ -488,7 +488,8 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
                 if key != previous_key:
                     updated = fitted.update(lo, hi)
                     news = updated.news(fitted, variable, str(q))
-                    parts["news"], parts[REVISIONS] = float(news.details["impact"].sum()), float(news.revisions)
+                    impact = float(news.details["impact"].sum()) if news.available else np.nan  # missing: no breakdown
+                    parts["news"], parts[REVISIONS] = impact, float(news.revisions)
                     for d in news.details.itertuples(index=False):
                         news_rows.append({"date": day, "period": d.period, "series": d.series, "group": group_of.get(d.series, d.series),
                                           "observed": d.observed, "expected": d.expected, "news": d.news, "weight": d.weight, "impact": d.impact})

@@ -1668,6 +1668,20 @@
   "start": "",
   "system": "<required>"
  },
+ "command pymetrix:lasso_stability (schema 1)": {
+  "block_length": 0,
+  "block_type": "moving",
+  "controls": "",
+  "cv": "kfold",
+  "draws": 500,
+  "fit": "<required>",
+  "folds": 10,
+  "name": "stability",
+  "rule": "min",
+  "scale_outcome": false,
+  "seed": 0,
+  "workers": 1
+ },
  "command pymetrix:load_data (schema 1)": {
   "columns": "",
   "date_order": "",
@@ -2101,6 +2115,18 @@
   "new": "<required>",
   "old": "<required>"
  },
+ "command pymetrix:rounding_check (schema 1)": {
+  "add_flags": false,
+  "bases": "5, 10",
+  "by": "",
+  "data": "data",
+  "name": "rounding",
+  "scale": 1.0,
+  "series": "<required>",
+  "tenure": false,
+  "tolerance": 1e-09,
+  "zeros": "count"
+ },
  "command pymetrix:run_backtest (schema 1)": {
   "data": "data",
   "end": "<required>",
@@ -2211,6 +2237,14 @@
   "end": "",
   "sample": "",
   "start": ""
+ },
+ "command pymetrix:shapley_decomposition (schema 1)": {
+  "controls": "",
+  "draws": 0,
+  "fit": "<required>",
+  "groups": "",
+  "name": "shapley",
+  "seed": 0
  },
  "command pymetrix:shift_share_iv (schema 1)": {
   "controls": "",

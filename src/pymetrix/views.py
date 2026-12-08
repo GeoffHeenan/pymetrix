@@ -1068,6 +1068,27 @@ def _register_late() -> None:
         return [("Summary", obj.summary()), *_figure(obj.plot),
                 ("Values", _frame_table(obj.to_frame(), "Each regressor's contribution, the base value and the prediction")), *_provenance(obj)]
 
+    from .relative_importance import ShapleyR2
+    from .rounding import RoundingDiagnostics
+    from .selection_stability import SelectionStability
+
+    @register_view(ShapleyR2)
+    def _(obj: ShapleyR2) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot),
+                ("Decomposition", _frame_table(obj.to_frame(), "Shapley decomposition of R-squared, by group")), *_provenance(obj)]
+
+    @register_view(SelectionStability)
+    def _(obj: SelectionStability) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Draws", obj.adj_r2_table()),
+                ("Each draw", _frame_table(obj.draws_frame(), "Each bootstrap draw: penalty, regressors kept, adjusted R-squared, coefficients")),
+                *_bootstrap_view(obj), *_provenance(obj)]
+
+    @register_view(RoundingDiagnostics)
+    def _(obj: RoundingDiagnostics) -> list[Section]:
+        groups = [(f"By {name}", _frame_table(table, f"Rounding in {obj.series}, by {name}")) for name, table in obj.by.items()]
+        return [("Summary", obj.summary()), *_figure(obj.plot), *groups,
+                ("Answers", _frame_table(obj.to_frame(), f"Answers to {obj.series} with their flags")), *_provenance(obj)]
+
     @register_view(ConformalIntervals)
     def _(obj: ConformalIntervals) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot), ("Intervals", _frame_table(obj.frame, "Conformal prediction intervals")),

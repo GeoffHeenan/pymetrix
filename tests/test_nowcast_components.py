@@ -271,6 +271,22 @@ def test_tracking_a_factor_component_splits_its_news_by_release(data):
     assert len(figures) and figures["observed"].notna().all()
 
 
+def test_a_factor_components_news_that_does_not_add_up_is_its_new_data_not_figures(data, monkeypatch):
+    import pymetrix.nowcast as nowcast
+
+    real = nowcast._reconciled
+    monkeypatch.setattr(nowcast, "_reconciled", lambda d, r, b, a, what: real(d, r + 1.0, b, a, what))  # off by one
+    q, m = data
+    q, m = q.select(span=("2012Q1", "2024Q4")), m.select(span=("2012-01", "2025-03"))
+    cb = ComponentBridge({"gc": DynamicFactor(monthly=["gr", "gemp"], quarterly=["gc"]), "gi": Bridge("gi ~ gip + pmi"),
+                          "gg": Bridge("gg ~ gemp")}, LEVELS, aggregation="chained", name="gy")
+    track = nowcast_tracking(cb, q, m, "gy", "2024Q4", days=(-60, 30), step=30, lags=LAGS)
+    assert track.discrepancy < 1e-10  # still adds up: the factor component's change is its new data, not split
+    gc = track.news[track.news["component"] == "gc"]
+    assert "new data" in set(gc["release"]) and not gc["series"].isin(["gr", "gemp"]).any()
+    assert "revisions" not in set(gc["release"])
+
+
 def test_a_component_bridges_news_flow_adds_up_by_component_indicator_and_kind(data):
     q, m = data
     q, m = q.select(span=("2012Q1", "2024Q4")), m.select(span=("2012-01", "2025-03"))

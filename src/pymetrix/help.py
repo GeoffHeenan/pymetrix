@@ -2392,6 +2392,81 @@ add_topic("shap-values", "SHAP values", """
           "Lundberg, S. M., Erion, G., Chen, H., DeGrave, A., Prutkin, J. M., Nair, B., Katz, R., Himmelfarb, J., Bansal, N. and Lee, S.-I. "
           "(2020). From local explanations to global understanding with explainable AI for trees. Nature Machine Intelligence 2(1), 56-67."),
           ("conformal-prediction", "forecast-workflow"))
+add_topic("shapley-r2", "Shapley decomposition of R-squared", """
+    When regressors are correlated, the R-squared an equation gains from one of them depends on which others are
+    already in it, so sequential sums of squares change with the order the regressors are written in. The Shapley
+    decomposition, also called LMG after Lindeman, Merenda and Gold, or the Shapley-Owen decomposition, treats the
+    regressors (or groups of them) as players of a game whose payoff is the R-squared of the regression on them. A
+    group's contribution is its gain in R-squared on joining, averaged over every order in which the groups could be
+    added. The contributions are non-negative, do not depend on the order of the regressors, and add up to the
+    R-squared: shapley_r2(fit).summary() gives each group's contribution and share, with its R-squared alone and its
+    gain when added last, the two extremes the average lies between.
+
+    Regressors that belong together (lags of one variable, the dummies of a categorical) are best put in one group:
+    groups={"prices": ["p", "p[-1]"]}. Controls, and absorbed fixed effects, are held in every regression; their own
+    R-squared is reported on its own line, so the table still adds up to the full R-squared. Exact computation fits the
+    regression on every subset of the p groups, 2^p of them, which is quick up to 15 groups; beyond that, draws=
+    estimates the contributions from that many random orderings (the seed is recorded, with Monte Carlo standard
+    errors). The decomposition describes how the explained variance is shared among correlated regressors; it is not
+    a measure of causal effects, and differs from SHAP values, which split a machine-learning model's predictions.
+    """, ("Lindeman, R. H., Merenda, P. F. and Gold, R. Z. (1980). Introduction to Bivariate and Multivariate Analysis. Scott, Foresman.",
+          "Shapley, L. S. (1953). A value for n-person games. In Kuhn, H. W. and Tucker, A. W. (eds.), Contributions to the Theory of "
+          "Games, volume 2, 307-317. Princeton University Press.",
+          "Grömping, U. (2007). Estimators of relative importance in linear regression based on variance decomposition. The American "
+          "Statistician 61(2), 139-147.",
+          "Huettner, F. and Sunder, M. (2012). Axiomatic arguments for decomposing goodness of fit according to Shapley and Owen values. "
+          "Electronic Journal of Statistics 6, 1239-1250."),
+          ("least-squares", "shap-values"))
+add_topic("selection-stability", "Selection stability of the lasso", """
+    The lasso sets some coefficients exactly to zero, and it is tempting to read the regressors it keeps as the ones
+    that matter. Two things make that reading fragile. Among highly correlated regressors the lasso tends to keep one
+    and drop the others, almost arbitrarily; and the penalty, chosen by cross-validation, can move a lot when the data
+    move a little, taking the selected set with it. selection_stability measures this by the bootstrap: it draws the
+    observations with replacement (or in blocks of consecutive periods, for time series), chooses the penalty again by
+    cross-validation in each draw, and records which regressors are kept and with what coefficients. A regressor kept in
+    nearly every draw is a robust choice; one kept in half of them is interchangeable with something else.
+
+    Following Byrne, Goodhead, McMahon and Parle (2023), each draw also re-estimates the equation by least squares on
+    the regressors the lasso kept there (post-lasso OLS), and the distribution of its adjusted R-squared over the draws
+    says how much explanatory power the selected regressors carry, net of the selection's own noise. Controls can be
+    kept in every model and left unpenalised. The paper's choices are an elastic net with l1_ratio 0.99 (almost the
+    lasso), 10-fold cross-validation and 500 draws. Its penalty follows R's glmnet, which divides the outcome by its
+    standard deviation before penalising: for an elastic net this changes the ridge part, so scale_outcome=True
+    reproduces glmnet's selections, while the default keeps the penalty of pymetrix's own Lasso and ElasticNet.
+    """, ("Tibshirani, R. (1996). Regression shrinkage and selection via the lasso. Journal of the Royal Statistical Society, Series B "
+          "(Methodological) 58(1), 267-288. doi:10.1111/j.2517-6161.1996.tb02080.x",
+          "Zou, H. and Hastie, T. (2005). Regularization and variable selection via the elastic net. Journal of the Royal Statistical "
+          "Society, Series B (Statistical Methodology) 67(2), 301-320. doi:10.1111/j.1467-9868.2005.00503.x",
+          "Belloni, A. and Chernozhukov, V. (2013). Least squares after model selection in high-dimensional sparse models. Bernoulli 19(2), "
+          "521-547.",
+          "Meinshausen, N. and Bühlmann, P. (2010). Stability selection. Journal of the Royal Statistical Society, Series B (Statistical "
+          "Methodology) 72(4), 417-473.",
+          "Byrne, D., Goodhead, R., McMahon, M. and Parle, C. (2023). The central bank crystal ball: temporal information in monetary "
+          "policy communication. Central Bank of Ireland Research Technical Paper 1/RT/23."),
+          ("bootstrap-bands", "forecast-workflow"))
+add_topic("rounding-in-surveys", "Rounding in survey answers", """
+    Asked for a number they are unsure of, many respondents give a round one: expected inflation of 5 or 10 per cent
+    rather than 4.3. Rounding (heaping) is a signal in itself: it rises with uncertainty and with how complex the
+    question feels, and falls as respondents gain experience with a survey. It also biases the average answer when the
+    round numbers lie above the typical answer, as 5 and 10 per cent do for inflation. McMahon, Petersen and Rholes
+    (2026) flag an answer as rounded at base x when it is an exact multiple of x, R = 1{value mod x = 0}, and compare
+    rounders with the rest; Binder (2017) uses multiples of 5 to measure the uncertainty of inflation expectations.
+
+    rounding_diagnostics(data, series, bases=(5, 10)) gives, for each base, the share of answers rounded, and the mean
+    and median of all answers, of the non-rounders and of the rounders, with how far the rounders move the mean; by=
+    gives the same by group or period, and tenure=True (panels) by each respondent's first, second, ... answer. The
+    bases are in the answer's own units: in percent, 5 is five percentage points; in basis points it is a twentieth of
+    one. scale= converts the answers first, and decimals are compared within a tolerance, since 0.3 is not exactly three
+    times 0.1 in a computer. Zero is a multiple of every base, which inflates every rate and weakens comparisons:
+    zeros="drop" leaves zero answers out. The 0/1 flags (rd.flags) can be added to the data and used with any
+    estimator, such as a panel regression of the flag on tenure and volatility.
+    """, ("McMahon, M., Petersen, L. and Rholes, R. (2026). Rounding up: complexity, satisficing, and bias in inflation expectations. "
+          "CEPR Discussion Paper DP21374.",
+          "Binder, C. C. (2017). Measuring uncertainty based on rounding: new method and application to inflation expectations. Journal "
+          "of Monetary Economics 90, 1-12.",
+          "Manski, C. F. and Molinari, F. (2010). Rounding probabilistic expectations in surveys. Journal of Business & Economic "
+          "Statistics 28(2), 219-231."),
+          ("distributions-and-moments",))
 add_topic("conformal-prediction", "Conformal prediction intervals", """
     A conformal interval covers a new outcome with a chosen probability without assuming anything about the model:
     it is calibrated on the model's own errors. Split conformal holds back the last part of the sample, estimates the
