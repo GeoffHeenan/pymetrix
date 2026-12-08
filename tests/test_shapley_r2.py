@@ -113,11 +113,11 @@ def test_refusals(swiss):
     est = shapley_r2(big, draws=50, seed=1)
     assert est.method == "sampled" and est.frame["contribution"].sum() == pytest.approx(est.r2, abs=1e-12)
     assert shapley_r2(big, groups={"first": [f"x{i}" for i in range(9)]}).method == "exact"  # 10 groups
-    from pymetrix.ext.sklearn import Ridge
+    from pymetrix import RobustLS
 
     macro = Dataset.example("sample_macro")
     with pytest.raises(SpecificationError, match="least squares"):
-        shapley_r2(Equation("dlog(c) ~ dlog(y)").fit(macro, method=Ridge(alpha=1.0)))
+        shapley_r2(Equation("dlog(c) ~ dlog(y)").fit(macro, method=RobustLS()))
 
 
 def test_the_dialog_records_a_call_and_replays(swiss, tmp_path):

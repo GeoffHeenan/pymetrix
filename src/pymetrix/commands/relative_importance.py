@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
+from ..errors import SpecificationError
 from .registry import Command, Widget, command
 
 if TYPE_CHECKING:
@@ -37,9 +38,9 @@ def parse_groups(text: str) -> dict[str, tuple[str, ...]]:
             continue
         name, colon, members = part.partition(":")
         if not colon or not name.strip() or not _names(members):
-            raise ValueError(f"a group is a name, a colon and its regressors (prices: p, p[-1]); got {part.strip()!r}")
+            raise SpecificationError(f"a group is a name, a colon and its regressors (prices: p, p[-1]); got {part.strip()!r}")
         if name.strip() in groups:
-            raise ValueError(f"group {name.strip()!r} is given twice")
+            raise SpecificationError(f"group {name.strip()!r} is given twice")
         groups[name.strip()] = tuple(_names(members))
     return groups
 
