@@ -478,6 +478,11 @@
 
 ### App and dialogs
 
+- **Cancel pressed before a step's results are committed always wins.** The session registered a loaded dataset
+  (its versions and fingerprints: about 0.6 s for a 240,000 x 64 panel) after its last check for Cancel, so a Cancel
+  in that time was ignored and the load recorded (one of four desktop attempts on 8 December). That work now comes
+  before the check, which is the commit point; a Cancel after it says "Too late to cancel" and the step is recorded.
+  Tests cancel from the window while the dataset is built and while it is registered, and check Objects and History.
 - **Equation lag search takes a sample condition and weights.** `Equation.select_lags(..., where=, weights=)` could
   search over part of the rows (two conditions combined, `boom == 0 & late == 1`) or weighted, but Estimate → Time
   series → Equation lag search… had no field for either, so the search ran over every row, unweighted. The dialog now
@@ -511,6 +516,9 @@
 
 ### Development
 
+- **The course notebook tests pass in any order.** Their fixture put the plugin registries back after each notebook,
+  removing the registrations of plugins first loaded during it (Lab 3 loads them all), which do not register again:
+  Lab 4's model then found no pymetrix-macro. The fixture now loads the installed plugins before saving the registries.
 - **Preparing the `pymetrix-macro` split** (docs/design/plugin-split.md, stages 0 and 1). What the core shares with
   the macro-modelling stack is now the core's own: the MCMC diagnostics, the random-walk Metropolis-Hastings chain and
   NUTS's starting metric in `pymetrix.mcmc`; scenario sets (`ScenarioSet`, `scenarios`, `compare_solutions`) in
