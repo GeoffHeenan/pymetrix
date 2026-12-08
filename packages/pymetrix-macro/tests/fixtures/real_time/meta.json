@@ -1,0 +1,36 @@
+{
+ "ea": {
+  "how": "a trend with level shocks and slowly moving growth plus an AR(2) gap; a vintage per quarter, published 45 days after it ends, each figure the true value plus an error that shrinks as it ages",
+  "periods": [
+   "1965Q1",
+   "2024Q4"
+  ],
+  "retrieved": "2026-12-08",
+  "seed": 20261209,
+  "series": {
+   "cpi": "CPI index",
+   "gdp": "real GDP, vintages",
+   "unrate": "unemployment rate, percent"
+  },
+  "source": "simulated by make_real_time_fixtures.py (BSD-3-Clause); no one's data",
+  "synthetic": true,
+  "vintages kept": 121
+ },
+ "us": {
+  "how": "a trend with level shocks and slowly moving growth plus an AR(2) gap; a vintage per quarter, published 30 days after it ends, each figure the true value plus an error that shrinks as it ages",
+  "periods": [
+   "1965Q1",
+   "2024Q4"
+  ],
+  "retrieved": "2026-12-08",
+  "seed": 20261208,
+  "series": {
+   "cpi": "CPI index",
+   "gdp": "real GDP, vintages",
+   "unrate": "unemployment rate, percent"
+  },
+  "source": "simulated by make_real_time_fixtures.py (BSD-3-Clause); no one's data",
+  "synthetic": true,
+  "vintages kept": 121
+ }
+}

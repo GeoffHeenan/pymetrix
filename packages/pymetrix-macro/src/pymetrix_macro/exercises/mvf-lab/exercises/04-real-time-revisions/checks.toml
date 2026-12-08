@@ -1,0 +1,35 @@
+[[check]]
+id = "hp-rms"
+step = 3
+object = "stats"
+value = "HP.RMS revision"
+expected = 0.6237
+abs_tol = 0.0005
+message = "HP (lambda 100) on obs_l_gdp, ends 2000 to 2024: the root mean square of final less real time."
+
+[[check]]
+id = "mvf-rms"
+step = 3
+object = "stats"
+value = "MVF.RMS revision"
+expected = 0.3582
+abs_tol = 0.0005
+message = "The multivariate filter, mvf(g_ss=2, u_ss=6) at its own values, the same ends."
+
+[[check]]
+id = "mvf-correlation"
+step = 3
+object = "stats"
+value = "MVF.correlation"
+expected = 0.8788
+abs_tol = 0.0005
+message = "The correlation of its real-time and final gaps."
+
+[[check]]
+id = "ends"
+step = 2
+object = "mvf_rt"
+value = "estimates.final.2024"
+expected = -0.5366
+abs_tol = 0.0005
+message = "The final gap in 2024: the filter on all the data, as in exercise 2."

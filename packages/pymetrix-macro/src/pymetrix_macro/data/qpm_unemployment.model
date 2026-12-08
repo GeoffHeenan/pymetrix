@@ -1,0 +1,154 @@
+% The quarterly projection model (QPM) of Berg, Karam and Laxton (2006), IMF Working Papers 06/80 and 06/81, for a
+% small open economy, with the multivariate filter's labour block: Okun's law and a NAIRU with a trend, as in
+% Blagrave, Garcia-Saltos, Laxton and Zhang (2015), IMF Working Paper 15/79, equations 6-9, in quarterly form, with the
+% unemployment rate observed. Filtered on data, its output gap must explain inflation and unemployment as well as GDP,
+% as the multivariate filter's does, and its potential output and growth are the trends a forecast round starts from.
+% Written out by pymetrix from templates.qpm(unemployment=True). Values: BKL's calibration for Canada (Table 1 of
+% their how-to guide); the labour block's are pymetrix's quarterly translation of Blagrave's annual ones; the trends'
+% persistence and the shock sizes are pymetrix's. Read it with read_iris(path, growth=True).
+!transition_variables
+    "output gap, percent of potential" y_gap
+    "CPI inflation, quarter on quarter, percent a year" pi
+    "policy interest rate, percent a year" rs
+    "real interest rate, percent a year" rr
+    "real interest-rate gap, percentage points" rr_gap
+    "real GDP, 100*log" l_gdp
+    "potential output, 100*log" l_gdp_bar
+    "potential output growth, percent a year" g_bar
+    "equilibrium real interest rate, percent a year" rr_bar
+    "inflation target, percent a year" pi_tar
+    "CPI, 100*log" l_cpi
+    "CPI inflation, year on year, percent" pi4
+    "real exchange rate, 100*log (up: depreciation)" z
+    "real exchange-rate gap, percent" z_gap
+    "equilibrium real exchange rate, 100*log" z_bar
+    "trend real depreciation, percent a year" dz_bar
+    "equilibrium risk premium, percent a year" prem
+    "nominal exchange rate, 100*log (domestic per foreign)" l_s
+    "foreign output gap, percent" y_gap_rw
+    "foreign inflation, percent a year" pi_rw
+    "foreign equilibrium real interest rate, percent a year" rr_bar_rw
+    "foreign interest rate, percent a year" rs_rw
+    "foreign real interest rate, percent a year" rr_rw
+    "foreign CPI, 100*log" l_cpi_rw
+    "unemployment gap (NAIRU less unemployment), percentage points" u_gap
+    "NAIRU, percent" u_bar
+    "change in the NAIRU's trend, percentage points a quarter" g_u_bar
+    "unemployment rate, percent" u
+!transition_shocks
+    e_y_gap
+    e_pi
+    e_rs
+    e_z
+    e_l_gdp_bar
+    e_g_bar
+    e_rr_bar
+    e_pi_tar
+    e_z_bar
+    e_dz_bar
+    e_y_gap_rw
+    e_pi_rw
+    e_rs_rw
+    e_rr_bar_rw
+    e_u_gap
+    e_u_bar
+    e_g_u_bar
+!parameters
+    "IS curve: lead of the output gap (BKL Table 1: 0.10)" beta_ld = 0.1
+    "IS curve: lag of the output gap (BKL Table 1: 0.85)" beta_lag = 0.85
+    "IS curve: lagged real interest-rate gap (BKL Table 1: 0.10)" beta_rrgap = 0.1
+    "IS curve: lagged real exchange-rate gap (BKL Table 1: 0.05)" beta_zgap = 0.05
+    "IS curve: foreign output gap (BKL Table 1: 0.25)" beta_rw = 0.25
+    "Phillips curve: weight on year-on-year inflation four quarters ahead (BKL Table 1: 0.20)" alpha_pild = 0.2
+    "Phillips curve: lagged output gap (BKL Table 1: 0.30)" alpha_ygap = 0.3
+    "Phillips curve: change in the real exchange rate, imported inflation (BKL Table 1: 0.10)" alpha_z = 0.1
+    "policy rule: lagged policy rate (BKL Table 1: 0.50)" gamma_rslag = 0.5
+    "policy rule: inflation gap four quarters ahead, year on year (BKL Table 1: 2.0)" gamma_pi = 2
+    "policy rule: output gap (BKL Table 1: 0.50)" gamma_ygap = 0.5
+    "persistence of potential output growth" rho_g = 0.9
+    "potential output growth in the steady state, percent a year" g_ss = 3
+    "persistence of the equilibrium real interest rate" rho_rr_bar = 0.9
+    "equilibrium real interest rate in the steady state, percent a year" rr_bar_ss = 2.7
+    "persistence of the inflation target" rho_pi_tar = 0.9
+    "inflation target in the steady state, percent a year" pi_ss = 2
+    "UIP: weight on the model-consistent expected exchange rate (BKL Table 1: 0.50)" delta_z = 0.5
+    "persistence of the trend in the equilibrium real exchange rate" rho_dz_bar = 0.9
+    "trend real depreciation in the steady state, percent a year" dz_ss = 0
+    "persistence of the foreign output gap (as BKL Table 2's lag of the US gap, 0.85)" rho_y_rw = 0.85
+    "persistence of foreign inflation" rho_pi_rw = 0.8
+    "foreign inflation in the steady state, percent a year" pi_rw_ss = 2.5
+    "persistence of the foreign equilibrium real interest rate" rho_rr_bar_rw = 0.9
+    "foreign equilibrium real interest rate in the steady state, percent a year" rr_bar_rw_ss = 2.3
+    "persistence of the foreign interest rate" rho_rs_rw = 0.8
+    "Okun's law: persistence of the unemployment gap (Blagrave eq. 8, quarterly; pymetrix's 0.75)" tau2 = 0.75
+    "Okun's law: output gap (Blagrave eq. 8, quarterly; pymetrix's 0.10, a long-run Okun coefficient of 0.4)" tau1 = 0.1
+    "NAIRU: speed back to u_ss (Blagrave eq. 6, quarterly; their annual 0.1 is about 0.025 a quarter)" tau4 = 0.025
+    "NAIRU in the steady state, percent" u_ss = 5
+    "NAIRU trend: speed back to zero (Blagrave eq. 7, quarterly; their annual 0.1 is about 0.025 a quarter)" tau3 = 0.025
+    std_e_y_gap = 0.5
+    std_e_pi = 1
+    std_e_rs = 0.5
+    std_e_z = 2
+    std_e_l_gdp_bar = 0.5
+    std_e_g_bar = 0.1
+    std_e_rr_bar = 0.1
+    std_e_pi_tar = 0.1
+    std_e_z_bar = 0.5
+    std_e_dz_bar = 0.2
+    std_e_y_gap_rw = 0.5
+    std_e_pi_rw = 1
+    std_e_rs_rw = 0.5
+    std_e_rr_bar_rw = 0.1
+    std_e_u_gap = 0.2
+    std_e_u_bar = 0.1
+    std_e_g_u_bar = 0.04
+!transition_equations
+    "IS curve" y_gap = beta_ld*y_gap{+1} + beta_lag*y_gap{-1} - beta_rrgap*rr_gap{-1} + beta_zgap*z_gap{-1} + beta_rw*y_gap_rw + e_y_gap;
+    "Phillips curve" pi = alpha_pild*pi4{+4} + (1 - alpha_pild)*pi4{-1} + alpha_ygap*y_gap{-1} + alpha_z*(z - z{-1} - dz_bar/4) + e_pi;
+    "policy rule" rs = gamma_rslag*rs{-1} + (1 - gamma_rslag)*(rr_bar + pi4 + gamma_pi*(pi4{+4} - pi_tar{+4}) + gamma_ygap*y_gap) + e_rs;
+    "real interest rate" rr = rs - pi{+1};
+    "real interest-rate gap" rr_gap = rr - rr_bar;
+    "output" l_gdp = l_gdp_bar + y_gap;
+    "potential output" l_gdp_bar = l_gdp_bar{-1} + (g_bar + e_l_gdp_bar)/4;
+    "potential growth" g_bar = rho_g*g_bar{-1} + (1 - rho_g)*g_ss + e_g_bar;
+    "equilibrium real rate" rr_bar = rho_rr_bar*rr_bar{-1} + (1 - rho_rr_bar)*rr_bar_ss + e_rr_bar;
+    "inflation target" pi_tar = rho_pi_tar*pi_tar{-1} + (1 - rho_pi_tar)*pi_ss + e_pi_tar;
+    "CPI" l_cpi = l_cpi{-1} + pi/4;
+    "year-on-year inflation" pi4 = (pi + pi{-1} + pi{-2} + pi{-3})/4;
+    "UIP" z = delta_z*z{+1} + (1 - delta_z)*(z{-1} + dz_bar/2) - (rr - rr_rw - prem)/4 + e_z;
+    "real exchange-rate gap" z_gap = z - z_bar;
+    "equilibrium real exchange rate" z_bar = z_bar{-1} + dz_bar/4 + e_z_bar;
+    "trend real depreciation" dz_bar = rho_dz_bar*dz_bar{-1} + (1 - rho_dz_bar)*dz_ss + e_dz_bar;
+    "equilibrium risk premium" prem = 4*(z_bar - z_bar{+1}) + rr_bar - rr_bar_rw;
+    "nominal exchange rate" l_s = z + l_cpi - l_cpi_rw;
+    "foreign output gap" y_gap_rw = rho_y_rw*y_gap_rw{-1} + e_y_gap_rw;
+    "foreign inflation" pi_rw = rho_pi_rw*pi_rw{-1} + (1 - rho_pi_rw)*pi_rw_ss + e_pi_rw;
+    "foreign equilibrium real rate" rr_bar_rw = rho_rr_bar_rw*rr_bar_rw{-1} + (1 - rho_rr_bar_rw)*rr_bar_rw_ss + e_rr_bar_rw;
+    "foreign interest rate" rs_rw = rho_rs_rw*rs_rw{-1} + (1 - rho_rs_rw)*(rr_bar_rw + pi_rw_ss) + e_rs_rw;
+    "foreign real interest rate" rr_rw = rs_rw - pi_rw{+1};
+    "foreign CPI" l_cpi_rw = l_cpi_rw{-1} + pi_rw/4;
+    "Okun's law" u_gap = tau2*u_gap{-1} + tau1*y_gap + e_u_gap;
+    "NAIRU" u_bar = tau4*u_ss + (1 - tau4)*u_bar{-1} + g_u_bar + e_u_bar;
+    "NAIRU trend" g_u_bar = (1 - tau3)*g_u_bar{-1} + e_g_u_bar;
+    "unemployment gap" u = u_bar - u_gap;
+!measurement_variables
+    obs_l_gdp
+    obs_l_cpi
+    obs_rs
+    obs_l_s
+    obs_y_gap_rw
+    obs_l_cpi_rw
+    obs_rs_rw
+    obs_u
+!measurement_equations
+    obs_l_gdp = l_gdp;
+    obs_l_cpi = l_cpi;
+    obs_rs = rs;
+    obs_l_s = l_s;
+    obs_y_gap_rw = y_gap_rw;
+    obs_l_cpi_rw = l_cpi_rw;
+    obs_rs_rw = rs_rw;
+    obs_u = u;
+!reporting_equations
+    "real GDP growth, quarter on quarter, percent a year" dl_gdp = 4*(l_gdp - l_gdp{-1});
+    "nominal depreciation, quarter on quarter, percent a year" dl_s = 4*(l_s - l_s{-1});

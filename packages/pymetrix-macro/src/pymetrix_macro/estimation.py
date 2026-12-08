@@ -279,6 +279,15 @@ class FittedModel:
 
         return with_provenance(self.solution.decompose(self.smoothed, start), self.provenance, start=start)
 
+    @api("pymetrix:fitted_model.filter")
+    def filter(self, data: Any = None, tunes: Any = None, tune_sd: Any = None, shocks: bool = False, se: bool = False) -> Any:
+        """The model's variables estimated by the Kalman smoother at the estimates (``system.filter``): on the data and
+        sample it was estimated on, or on ``data`` (newer data, filtered with the estimated model). ``tunes``,
+        ``tune_sd``, ``shocks`` and ``se`` as ``StateSpaceSystem.filter``: ``se=True`` adds each variable's standard
+        error, ``<variable>_se`` (filter uncertainty at the estimates)."""
+        return self.system.filter(self.data if data is None else data, self.span if data is None else None, tunes, tune_sd,
+                                  shocks, se)
+
     @api("pymetrix:fitted_model.contributions")
     def contributions(self, horizon: int = 0, data: Any = None, tunes: Any = None, tune_sd: Any = None) -> Any:
         """How much each observed series (and each tune) contributed to the smoothed estimates of the model's

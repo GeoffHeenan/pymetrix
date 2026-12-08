@@ -37,6 +37,9 @@ macro = "pymetrix_macro:register"
 macro = "pymetrix_macro:register"
 [project.entry-points."pymetrix.real_time"]
 macro = "pymetrix_macro:register"
+# the multivariate filter's lab, an exercise pack (Help → Exercises…)
+[project.entry-points."pymetrix.exercises"]
+mvf-lab = "pymetrix_macro.exercises:mvf_lab"
 
 [tool.hatch.version]
 path = "src/pymetrix_macro/_version.py"

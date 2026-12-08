@@ -82,6 +82,7 @@ CALLS = frozenset({
     "pymetrix:dynare_model.solve", "pymetrix:export_model", "pymetrix:fitted_dsgevar.dsge_irf", "pymetrix:fitted_dsgevar.fevd",
     "pymetrix:fitted_dsgevar.forecast", "pymetrix:fitted_dsgevar.irf", "pymetrix:fitted_dsgevar.mcmc",
     "pymetrix:fitted_model.contributions", "pymetrix:fitted_model.decompose", "pymetrix:fitted_model.fevd",
+    "pymetrix:fitted_model.filter",
     "pymetrix:fitted_model.forecast", "pymetrix:fitted_model.gradient", "pymetrix:fitted_model.identification",
     "pymetrix:fitted_model.mcmc", "pymetrix:fitted_model.smc", "pymetrix:linear_model.solve", "pymetrix:linear_solution.irf",
     "pymetrix:linear_solution.system", "pymetrix:model_source.build", "pymetrix:occbin", "pymetrix:occbin_filter",

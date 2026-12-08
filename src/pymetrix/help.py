@@ -3325,6 +3325,16 @@ add_topic("qpm", "The quarterly projection model (QPM)", """
     exchange-rate and foreign weights set exactly to zero has no unique solution: nothing
     then pins the real exchange rate's level.
 
+    With the multivariate filter's labour block: qpm(unemployment=True), or unemployment=1
+    in Parameters, adds Okun's law (the unemployment gap on its lag and the output gap) and
+    a NAIRU that drifts back to u_ss with a trend of its own, as in Blagrave et al.'s
+    annual filter, a quarter at a time, and observes the unemployment rate (obs_u). The
+    filtered output gap must then explain unemployment as well as GDP and inflation, and
+    the NAIRU comes out with it. The labour block's values are pymetrix's quarterly
+    translation of the annual ones (a long-run Okun coefficient of 0.4). Both models ship
+    in IRIS's syntax: read_iris(templates.model_file("qpm"), growth=True), and
+    model_file("qpm_unemployment").
+
     Differences from the papers, to keep the model balanced when the equilibrium real
     exchange rate trends: the Phillips curve takes the change in the real exchange rate
     less its trend (dz_bar/4 a quarter), and the backward-looking part of expectations in
@@ -3488,6 +3498,11 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
 
     The same models, written in IRIS's syntax, ship with pymetrix:
     read_iris(templates.model_file("mvf_annual"), growth=True), and "mvf_quarterly".
+
+    A lab: Help > Exercises..., "Potential output: HP, the multivariate filter and real-time
+    revisions" (the pymetrix-macro plugin's exercise pack), takes HP's end-point problem, the
+    filter reduced to HP, the variance ratio, real-time revisions and a cyclically adjusted
+    balance in turn, on a fictional country's simulated data.
     """, ("Blagrave, P., Garcia-Saltos, R., Laxton, D. and Zhang, F. (2015). A simple multivariate filter for estimating potential output. IMF Working Paper 15/79. International Monetary Fund.",
           "Benes, J., Clinton, K., Garcia-Saltos, R., Johnson, M., Laxton, D., Manchev, P. and Matheson, T. (2010). Estimating potential output with a multivariate filter. IMF Working Paper 10/285. International Monetary Fund.",
           "Hodrick, R. J. and Prescott, E. C. (1997). Postwar U.S. business cycles: an empirical investigation. Journal of Money, Credit and Banking 29(1), 1-16.",

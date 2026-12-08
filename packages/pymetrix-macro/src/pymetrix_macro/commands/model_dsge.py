@@ -224,8 +224,9 @@ class LoadTemplate(Command):
     new_keynesian is the three-equation New Keynesian model; rbc the stochastic growth model; gap_model a small
     semi-structural projection model with an unobserved output gap; qpm the quarterly projection model of Berg, Karam
     and Laxton (2006) for a small open economy, with trends and levels (GDP, the CPI and the exchange rate in 100*log),
-    open=0 in Parameters for the closed economy; mvf the multivariate filter for potential output of Blagrave et al.
-    (2015), annual: real GDP (100*log), CPI inflation and the unemployment rate, with g_ss and u_ss in Parameters for
+    open=0 in Parameters for the closed economy and unemployment=1 for the multivariate filter's labour block (Okun's
+    law and a NAIRU, with the unemployment rate observed); mvf the multivariate filter for potential output of
+    Blagrave et al. (2015), annual: real GDP (100*log), CPI inflation and the unemployment rate, with g_ss and u_ss in Parameters for
     the country's potential growth and NAIRU (inflation=0 or unemployment=0 leaves a block out; consensus=1 adds
     consensus forecasts of growth and inflation as series you supply); mvf_quarterly the quarterly multivariate filter
     of Benes et al. (2010): real GDP, core inflation, unemployment and capacity utilisation, with their priors for the

@@ -10,7 +10,11 @@ equation-system engine.
 - **Policy:** optimal policy (commitment, discretion), optimal simple rules, optimal control; parameter sweeps.
 - **Model files:** Dynare (`.mod`, with its macro language) and IRIS (`.model`) files, pymetrix's own model text
   (`ModelSource`), and writers to Dynare, LaTeX and algebra.
-- **Templates:** `new_keynesian`, `rbc`, `gap_model`, `qpm` and `mvf` (the multivariate filter for potential output).
+- **Templates:** `new_keynesian`, `rbc`, `gap_model`, `qpm` (with the multivariate filter's labour block,
+  `unemployment=True`) and `mvf` (the multivariate filter for potential output); `qpm`, `qpm_unemployment` and
+  `mvf_annual` also in IRIS's syntax (`templates.model_file`).
+- **A lab:** the exercise pack *Potential output: HP, the multivariate filter and real-time revisions* (Help →
+  Exercises…), five exercises on a fictional country's simulated data.
 
 It was part of pymetrix until 0.1.0a25. pymetrix itself keeps the engine: semi-structural models, their solution,
 scenarios and stochastic simulation, which single-equation forecasts and systems are built on.

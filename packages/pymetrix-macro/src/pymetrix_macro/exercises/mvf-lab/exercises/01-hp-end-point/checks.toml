@@ -1,0 +1,35 @@
+[[check]]
+id = "real-time-2015"
+step = 2
+object = "hp_rt"
+value = "estimates.real time.2015Q1"
+expected = -1.0500
+abs_tol = 0.0005
+message = "HP (lambda 1600) on 100*log(y), ends 2010Q1 to 2024Q4: the gap in 2015Q1 from the data to 2015Q1."
+
+[[check]]
+id = "final-2015"
+step = 2
+object = "hp_rt"
+value = "estimates.final.2015Q1"
+expected = -1.5053
+abs_tol = 0.0005
+message = "The final gap: HP on the whole sample, read at 2015Q1."
+
+[[check]]
+id = "rms"
+step = 3
+object = "hp_stats"
+value = "RMS revision"
+expected = 0.6266
+abs_tol = 0.0005
+message = "The root mean square of final less real time over the 60 ends."
+
+[[check]]
+id = "signs"
+step = 3
+object = "hp_stats"
+value = "opposite signs"
+expected = 0.2
+abs_tol = 1e-9
+message = "12 of the 60 ends: the real-time and final gaps have opposite signs."

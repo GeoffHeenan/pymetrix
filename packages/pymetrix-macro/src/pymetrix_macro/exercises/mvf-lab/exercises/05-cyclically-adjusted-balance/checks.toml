@@ -1,0 +1,26 @@
+[[check]]
+id = "hp-gap-2012"
+step = 1
+object = "econ"
+value = "obs_l_gdp_cycle.2012"
+expected = -1.2806
+abs_tol = 0.0005
+message = "HP's cycle of obs_l_gdp (lambda 100) in 2012."
+
+[[check]]
+id = "capb-hp-2012"
+step = 2
+object = "capb"
+value = "HP.2012"
+expected = -0.9785
+abs_tol = 0.0005
+message = "pb - 0.5 * HP's gap, in 2012."
+
+[[check]]
+id = "capb-mvf-2012"
+step = 2
+object = "capb"
+value = "MVF.2012"
+expected = -1.1402
+abs_tol = 0.0005
+message = "pb - 0.5 * the multivariate filter's gap (mvf(g_ss=2, u_ss=6) at its own values), in 2012."

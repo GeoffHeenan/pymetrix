@@ -247,3 +247,64 @@ def test_the_example_dataset_is_the_templates_simulation(qpm):
     for name in data.names:
         np.testing.assert_allclose(example[name].to_numpy(float), data[name].to_numpy(float) + shift.get(name, 0.0), atol=1e-4)
     assert example.variables["obs_l_s"].label == "nominal exchange rate, 100*log (domestic per foreign)"
+
+
+# -- the multivariate filter's labour block (docs/design/multivariate-filter.md, section 7; section 15) ------------------
+
+@pytest.fixture(scope="module")
+def qpm_u():
+    return templates.qpm(unemployment=True)
+
+
+@pytest.mark.reference("templates", ref="hand derivation of the labour block's steady state and long-run Okun coefficient "
+                                        "(Blagrave et al. 2015, equations 6-9)",
+                       what="u = u_bar = u_ss and u_gap = 0 in the steady state; the unemployment gap's response to the output "
+                            "gap held at 1, tau1/(1 - tau2)", tol="1e-9")
+def test_the_labour_block_steady_state_and_okuns_law(qpm, qpm_u):
+    ss = qpm_u.steady_state()
+    assert ss["u"] == pytest.approx(5.0, abs=1e-9) and ss["u_bar"] == pytest.approx(5.0, abs=1e-9)
+    assert ss["u_gap"] == pytest.approx(0.0, abs=1e-9) and ss["g_u_bar"] == pytest.approx(0.0, abs=1e-9)
+    assert qpm_u.measurement.observables[-1] == "obs_u" and set(qpm_u.shocks) - set(qpm.shocks) == {"e_u_gap", "e_u_bar", "e_g_u_bar"}
+    values = qpm_u.model.parameters.values()
+    assert values["tau1"] / (1 - values["tau2"]) == pytest.approx(0.4)
+    # the rest of the model is unchanged: the domestic responses are the same as without the block
+    a, b = qpm.solve().irf(20), qpm_u.solve().irf(20)
+    for v in DOMESTIC:
+        for s in qpm.shocks:
+            np.testing.assert_allclose(_response(a, v, s), _response(b, v, s), rtol=0, atol=1e-10, err_msg=(v, s))
+    # Okun's law: u_gap(t) = tau2 u_gap(t-1) + tau1 y_gap(t), so the response of u to a demand shock is its recursion
+    y, u = _response(b, "y_gap", "e_y_gap"), _response(b, "u", "e_y_gap")
+    gap = np.zeros_like(y)
+    for t in range(len(y)):
+        gap[t] = values["tau2"] * (gap[t - 1] if t else 0.0) + values["tau1"] * y[t]
+    np.testing.assert_allclose(u, -gap, atol=1e-10)
+    assert u[0] < 0 and min(u) < u[0]  # unemployment falls, and further before it recovers
+
+
+def test_the_labour_block_filters_the_nairu(qpm_u):
+    truth, data = simulate(qpm_u)
+    smoothed = qpm_u.system().filter(data, se=True)
+    # the unemployment gap is the least well told apart (from the NAIRU's own shocks): 0.76 here, 0.89-0.91 at other seeds
+    for v, least in (("y_gap", 0.95), ("u_bar", 0.95), ("u_gap", 0.7)):
+        assert np.corrcoef(smoothed[v].loc["2000Q1":"2024Q4"], truth[v])[0, 1] > least, v
+    np.testing.assert_allclose(smoothed["obs_u_fitted"].loc["2000Q1":"2024Q4"], data["obs_u"], atol=1e-6)
+    assert (smoothed["u_bar_se"].loc["2010Q1":"2020Q4"] > 0).all()
+    closed = templates.qpm(open=False, unemployment=True)
+    assert closed.measurement.observables == ("obs_l_gdp", "obs_l_cpi", "obs_rs", "obs_u")
+
+
+@pytest.mark.reference("templates", "read_iris", ref="the templates written out in IRIS's syntax (models/data/qpm.model, "
+                                                     "qpm_unemployment.model) and read back",
+                       what="impulse responses of every variable to every shock, shock sizes, the growth path", tol="1e-10")
+@pytest.mark.parametrize(("name", "options"), [("qpm", {}), ("qpm_unemployment", {"unemployment": True})])
+def test_the_shipped_model_files_read_back_as_the_template(name, options):
+    template = templates.qpm(**options)
+    path = templates.model_file(name)
+    assert path.read_text(encoding="utf-8").startswith("% The quarterly projection model (QPM) of Berg, Karam and Laxton")
+    read = read_iris(path, growth=True, guess=dict(template.guess))
+    assert read.shock_sd == pytest.approx(template.shock_sd) and read.measurement.observables == template.measurement.observables
+    assert read.steady_state().growth == pytest.approx(template.steady_state().growth, abs=1e-10)
+    a, b = template.solve().irf(30), read.solve().irf(30)
+    for v in template.model.endogenous:
+        for s in template.shocks:
+            np.testing.assert_allclose(_response(a, v, s), _response(b, v, s), rtol=0, atol=1e-10, err_msg=(v, s))
