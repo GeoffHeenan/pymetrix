@@ -206,6 +206,21 @@ STEPS: dict[str, list[tuple[str, dict[str, Any], dict[str, Any]]]] = {
         ("MakeRound", {"Forecast or solution": "fc", "Round name": "2025Q1 QPM baseline", "Data": "filtered",
                        "Variables": "y_gap, pi4, rs, z_gap", "Save as": "qpm_round"}, {}),
     ],
+    "take-potential-output-into-a-qpm-round": [
+        ("LoadExample", {"Example dataset": "sample_open_economy", "Save as": "data"}, {}),
+        ("ConvertFrequency", {"Data": "data", "New frequency": "Annual", "Combine periods by": "Average", "Save as": "annual"}, {}),
+        ("DeriveSeries", {"Data": "annual", "New series name": "obs_pi", "Formula": "obs_l_cpi - obs_l_cpi[-1]"}, {}),
+        ("LoadTemplate", {"Template": "Multivariate filter (potential output, annual)", "Parameters": "unemployment=0, g_ss=3",
+                          "Save as": "mvf"}, {}),
+        ("EstimateModel", {"Model": "mvf", "Data": "annual", "Save as": "mvf_fit"}, {}),
+        ("LoadTemplate", {"Template": "Quarterly projection model (open economy)", "Save as": "qpm"}, {}),
+        ("StateSpaceForm", {"Model": "qpm", "Save as": "system"}, {}),
+        ("SolveRationalExpectations", {"Equations": "qpm", "Save as": "sol"}, {}),
+        ("@mvf_tunes", {}, {}),
+        ("MakeRound", {"Forecast or solution": "fc", "Round name": "2025Q1 QPM, MVF potential", "Data": "filtered",
+                       "Variables": "y_gap, pi4, rs, g_bar", "Save as": "qpm_round"}, {}),
+        ("SaveRound", {"Round": "qpm_round", "Store folder": "rounds"}, {}),
+    ],
     "evaluate-early-warning-signals": [
         ("LoadExample", {"Example dataset": "crisis_panel", "Save as": "panel"}, {}),
         ("EvaluateEarlyWarning", {"Indicators": "credit_gap, dsr, house_gap, reserves, spread", "Events": "crisis", "Data": "panel",
@@ -316,6 +331,14 @@ RAW: dict[str, Raw] = {
                           code=lambda: ("baseline = Scenario()",
                                         'tighter = Scenario(shift={"e_rs": {"2025Q1": 1.0}}, unanticipated=["e_rs"])',
                                         'fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()')),
+    "@mvf_tunes": Raw("Type the tunes, filter and forecast", 9,
+                      "object filtered exists and object moved exists and object fc exists",
+                      code=lambda: ("potential = mvf_fit.filter(se=True)",
+                                    'tunes = {"g_bar": {f"{year}Q4": (potential["g_bar"][year], potential["g_bar_se"][year]) '
+                                    'for year in ("2022", "2023", "2024")}}',
+                                    "filtered = system.filter(data, tunes=tunes)",
+                                    "moved = system.contributions(data, tunes=tunes)",
+                                    'fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()')),
 }
 
 

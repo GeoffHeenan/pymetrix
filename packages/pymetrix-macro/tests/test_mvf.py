@@ -200,3 +200,15 @@ def test_in_the_template_model_dialog():
     assert made.name == "mvf" and made.measurement.observables == ("obs_l_gdp", "obs_pi")
     assert made.model.parameters.values()["g_ss"] == 1.8
     assert "templates.mvf(" in s.history[-1].command.to_code()
+
+
+def test_a_fit_filters_at_its_estimates():
+    """FittedModel.filter is its state-space form's filter on its own data and sample, or on newer data."""
+    mvf = templates.mvf()
+    _, sim = simulate(mvf, 30)
+    fit = mvf.estimate(sim, cov="none")
+    pd.testing.assert_frame_equal(fit.filter(se=True).frame, fit.system.filter(sim, se=True).frame)
+    last = str(sim.frame.index[-5])
+    cut = Dataset.from_frame(sim.frame.loc[:last])
+    tunes = {"y_gap": {last: (1.0, 0.5)}}
+    pd.testing.assert_frame_equal(fit.filter(cut, tunes=tunes).frame, fit.system.filter(cut, tunes=tunes).frame)

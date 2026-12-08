@@ -36,6 +36,7 @@ The tasks most readers meet first are at the top:
 - [Assess debt sustainability](../../src/pymetrix/howto/assess-debt-sustainability.md) (the `pymetrix-fiscal` plugin)
 - [Build a QPM forecast for a small open economy](../../src/pymetrix/howto/build-a-qpm-forecast.md) (the `pymetrix-macro` plugin)
 - [Estimate a policy effect with treated and comparison groups](../../src/pymetrix/howto/estimate-a-policy-effect-with-treated-and-comparison-groups.md)
+- [Take a multivariate filter's potential output into a QPM forecast round](../../src/pymetrix/howto/take-potential-output-into-a-qpm-round.md) (the `pymetrix-macro` plugin)
 
 ## By audience
 
@@ -68,6 +69,7 @@ IRIS or Dynare), **code** (people who work in Python first), **forecasters** (fo
 | 21 | Assess debt sustainability (the `pymetrix-fiscal` plugin) | fiscal and debt analysts | Fiscal → Debt profile… | written |
 | 22 | Build a QPM forecast for a small open economy (the `pymetrix-macro` plugin) | forecasters, IRIS/Dynare | Model → Template model… | written |
 | 23 | Estimate a policy effect with treated and comparison groups | policy analysts, applied economists | Estimate → Treatment effects → Difference-in-differences… | written |
+| 24 | Take a multivariate filter's potential output into a QPM forecast round (the `pymetrix-macro` plugin) | forecasters, IRIS/Dynare | Model → Template model… | written |
 
 ## For contributors
 
