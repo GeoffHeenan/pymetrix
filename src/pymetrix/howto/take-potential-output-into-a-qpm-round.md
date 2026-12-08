@@ -38,13 +38,19 @@ judgement with its uncertainty, see which data moved the latest output gap, fore
 6. Model → Template model…, with Template: Quarterly projection model (open economy) and Save as: qpm.
 7. Model → Analysis → State-space form…, with Model: qpm and Save as: system.
 8. Model → Solution → Rational expectations…, with Equations: qpm and Save as: sol.
-9. In View → Immediate, filter with the tunes and forecast, one line each: `potential = mvf_fit.filter(se=True)`,
-   `tunes = {"g_bar": {f"{year}Q4": (potential["g_bar"][year], potential["g_bar_se"][year]) for year in ("2022",
-   "2023", "2024")}}`, `filtered = system.filter(data, tunes=tunes)`, `moved = system.contributions(data,
-   tunes=tunes)` and `fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()`.
-10. Forecast → Make round…, with Forecast or solution: fc, Round name: 2025Q1 QPM, MVF potential, Data: filtered,
+9. Model → Analysis → Kalman filter…, with State-space model: mvf_fit, Data: annual, Standard errors ticked and Save
+   as: potential. The estimated filter's smoothed variables by year: potential growth (`g_bar`) and its standard error
+   (`g_bar_se`) are the tunes of the next step.
+10. Model → Analysis → Kalman filter…, with State-space model: system, Data: data, Tunes:
+    `g_bar[2022Q4]=2.84, g_bar[2023Q4]=3.03, g_bar[2024Q4]=3.25`, Tune standard deviations:
+    `g_bar[2022Q4]=0.30, g_bar[2023Q4]=0.33, g_bar[2024Q4]=0.38` and Save as: filtered. Each year's potential growth
+    from potential, to two decimals, in that year's fourth quarter, with its standard error: soft tunes.
+11. Model → Analysis → Data contributions…, with Model: system, Data: data, the same Tunes and Tune standard
+    deviations, and Save as: moved.
+12. In View → Immediate, forecast from the filtered state: `fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()`.
+13. Forecast → Make round…, with Forecast or solution: fc, Round name: 2025Q1 QPM, MVF potential, Data: filtered,
     Variables: y_gap, pi4, rs, g_bar and Save as: qpm_round.
-11. Forecast → Save round…, with Round: qpm_round and Store folder: rounds.
+14. Forecast → Save round…, with Round: qpm_round and Store folder: rounds.
 
 ## In code
 
@@ -59,9 +65,11 @@ qpm = templates.qpm()                                             # Berg, Karam 
 system = qpm.system()
 sol = qpm.solve()
 potential = mvf_fit.filter(se=True)                               # g_bar and g_bar_se by year
-tunes = {"g_bar": {f"{year}Q4": (potential["g_bar"][year], potential["g_bar_se"][year]) for year in ("2022", "2023", "2024")}}
-filtered = system.filter(data, tunes=tunes)                       # the QPM's gaps and trends, with the MVF's view
-moved = system.contributions(data, tunes=tunes)                   # what each series and the tunes did to each variable
+years = ("2022", "2023", "2024")                                  # each year's fourth quarter, to two decimals as typed
+tunes = {"g_bar": {f"{y}Q4": round(potential["g_bar"][y], 2) for y in years}}
+tune_sd = {"g_bar": {f"{y}Q4": round(potential["g_bar_se"][y], 2) for y in years}}   # soft tunes
+filtered = system.filter(data, tunes=tunes, tune_sd=tune_sd)      # the QPM's gaps and trends, with the MVF's view
+moved = system.contributions(data, tunes=tunes, tune_sd=tune_sd)  # what each series and the tunes did to each variable
 fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()           # the forecast, from the filtered state
 qpm_round = ForecastRound.from_forecast("2025Q1 QPM, MVF potential", fc, variables=["y_gap", "pi4", "rs", "g_bar"],
                                         data=filtered)
@@ -77,8 +85,8 @@ moved.contributions["y_gap"].loc["2024Q4"].round(2)   # obs_l_gdp 2.39, obs_l_cp
 ## Check the result
 
 - The filter's estimates (`mvf_fit.summary()`): theta 0.12, phi 0.53, lambda_ 0.24 and beta 0.19, each near its prior;
-  potential growth (`potential["g_bar"]`) of 2.84 percent in 2022, 3.03 in 2023 and 3.25 in 2024, each with a
-  standard error of about 0.3 (`g_bar_se`), and an annual output gap of 0.62 in 2024.
+  potential growth (`potential["g_bar"]`) of 2.84 percent in 2022, 3.03 in 2023 and 3.25 in 2024, with standard
+  errors (`g_bar_se`) of 0.30, 0.33 and 0.38, and an annual output gap of 0.62 in 2024.
 - The tunes: the QPM's own filter put potential growth at 3.15 at the end of 2024; with the filter's view it is 3.14,
   and the output gap in 2024Q4 is 1.95 (1.90 without the tunes). The two filters agree here, as they should on data
   simulated with steady growth of 3; on real data the difference is the judgement the round records.
@@ -94,7 +102,8 @@ moved.contributions["y_gap"].loc["2024Q4"].round(2)   # obs_l_gdp 2.39, obs_l_cp
 - **Annual and quarterly units.** The filter's potential growth and the QPM's `g_bar` are both in percent a year, so
   they can be compared as they are; its annual output gap is an average over the year, so compare it with the QPM's
   gap averaged over the four quarters, not with the fourth quarter's.
-- **Exact tunes.** A tune without a standard error is an exact observation: the QPM's filter must then put potential
+- **Exact tunes.** A tune without a standard deviation (Tune standard deviations empty, or `tune_sd` left out) is an
+  exact observation: the QPM's filter must then put potential
   growth exactly there, whatever its own data say. Give the filter's standard error (or your own) unless you mean it.
 - **Tuning a quarter the data cover.** A tune is judgement about one period: here the fourth quarter of each year,
   the period an annual estimate is closest to. Tuning all four quarters would count the same annual estimate four

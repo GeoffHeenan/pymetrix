@@ -470,6 +470,9 @@ ON_ANY_OBJECT = [("Forecast", "fit", "forecast"), ("ImpulseResponse", "var", "ir
                  ("CheckIdentification", "source", "identification"), ("DataContributions", "source", "contributions"),
                  ("ConditionalForecast", "fit", "conditional_forecast"), ("StateSpaceForm", "source", "system"),
                  ("SolveSecondOrder", "source", "solve"), ("EstimateModel", "source", "estimate")]
+# a class a dialog reaches through another recorded method first: a template's data contributions are its state-space
+# form's, qpm.system().contributions(...)
+VIA = {("DataContributions", "Template"): "system"}
 
 
 def test_every_class_a_dialog_offers_has_the_method_it_calls_recorded():
@@ -508,8 +511,8 @@ def test_every_class_a_dialog_offers_has_the_method_it_calls_recorded():
                 continue
             if name not in classes and not _macro.installed() and (name in _macro.NAMES or name in _macro.MODEL_NAMES):
                 continue  # a result of the pymetrix-macro plugin, not installed here
-            cls = classes[name]
-            assert hasattr(getattr(cls, method, None), "__api__"), f"{dialog} offers {name}, whose {method} is not a recorded call"
+            cls, called = classes[name], VIA.get((dialog, name), method)
+            assert hasattr(getattr(cls, called, None), "__api__"), f"{dialog} offers {name}, whose {called} is not a recorded call"
 
 
 PANEL_DIALOGS = [

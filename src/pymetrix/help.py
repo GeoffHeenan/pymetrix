@@ -3448,7 +3448,8 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
     paper's are.
 
     The smoothed gap, potential output and growth and the NAIRU come from the Kalman
-    smoother (Model > Analysis > Kalman filter, or system.filter(data)); se=True adds the
+    smoother (Model > Analysis > Kalman filter, on the estimated model or a state-space
+    form, or fit.filter() and system.filter(data)); Standard errors (se=True) adds the
     standard error of each, <variable>_se, from the smoother's variances at the parameter
     values (filter uncertainty, not parameter uncertainty). For bands with parameter
     uncertainty too, sample the posterior (fit.mcmc(...)) and call posterior.smoothed():
@@ -3498,6 +3499,17 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
 
     The same models, written in IRIS's syntax, ship with pymetrix:
     read_iris(templates.model_file("mvf_annual"), growth=True), and "mvf_quarterly".
+
+    Into a QPM. The filter's potential growth can be judgement in the quarterly projection
+    model's Kalman filter: Model > Analysis > Kalman filter on the QPM's state-space form,
+    with Tunes g_bar[2024Q4]=3.25 (one a year, in its fourth quarter, so the annual estimate
+    is not counted four times) and Tune standard deviations g_bar[2024Q4]=0.38 (the
+    filter's standard error, so the quarterly data can disagree; without one a tune is
+    exact); in code system.filter(data, tunes=..., tune_sd=...). Model > Analysis > Data
+    contributions takes the same tunes, with a state-space form or a template and the
+    data as well as an estimated model, and splits the gap into what each series and the
+    tunes contributed. The how-to "Take a multivariate filter's potential output into a
+    QPM forecast round" goes through it.
 
     A lab: Help > Exercises..., "Potential output: HP, the multivariate filter and real-time
     revisions" (the pymetrix-macro plugin's exercise pack), takes HP's end-point problem, the

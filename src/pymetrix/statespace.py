@@ -293,6 +293,7 @@ class StateSpaceSystem(SystemMatrices):
             e[0] = system.Q @ system.R[S].T @ np.linalg.lstsq(P0[np.ix_(S, S)], gap, rcond=None)[0]
         return e
 
+    @api("pymetrix:state_space_system.contributions")
     def contributions(self, data: Dataset, span: Any = None, tunes: Mapping[str, Any] | None = None, horizon: int = 0,
                       tune_sd: Mapping[str, Any] | None = None) -> Any:
         """The Kalman-smoothed estimate of each model variable (deviation from its steady state) split into what

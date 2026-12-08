@@ -111,3 +111,32 @@ def test_the_dialog(nk_fit):
     assert "contributions = fit.contributions(horizon=4)" in s.script()
     titles = [t for t, _ in view_sections(s["contributions"])]
     assert "Table: y" in titles and "Shocks" not in titles
+
+
+def test_the_dialog_takes_a_model_not_estimated_with_tunes(nk_fit):
+    """Data contributions of a state-space form or a template, with its parameters as given, and tunes: the same as
+    ``system.contributions(...)``, recorded as that call, and the script replays it."""
+    from pymetrix.commands import DataContributions, Session
+
+    nk, fit = nk_fit
+    s = Session()
+    s.objects.update(nk=nk, system=nk.system(), data=fit.data)
+    s.run(DataContributions("system", data="data", tunes="y[2010Q1]=0.5, y[2010Q2:2010Q3]=0", tune_sd="y[2010Q1]=0.2",
+                            name="tuned"))
+    s.run(DataContributions("nk", data="data", horizon=2, name="by_template"))
+    tunes, sd = {"y": {"2010Q1": 0.5, "2010Q2": 0.0, "2010Q3": 0.0}}, {"y": {"2010Q1": 0.2}}
+    direct = nk.system().contributions(fit.data, tunes=tunes, tune_sd=sd)
+    pd.testing.assert_frame_equal(s["tuned"].contributions["y"], direct.contributions["y"])
+    assert "y (tune)" in s["tuned"].contributions["y"].columns
+    pd.testing.assert_frame_equal(s["by_template"].contributions["pi"], nk.system().contributions(fit.data, horizon=2).contributions["pi"])
+    script = s.script()
+    assert f"tuned = system.contributions(data, tunes={tunes!r}, tune_sd={sd!r})" in script
+    assert "by_template = nk.system().contributions(data, horizon=2)" in script
+    namespace = {"nk": nk, "system": s["system"], "data": fit.data}
+    exec(script, namespace)  # noqa: S102 - the generated code runs as plain Python and gives the same result
+    pd.testing.assert_frame_equal(namespace["tuned"].contributions["y"], s["tuned"].contributions["y"])
+    assert DataContributions("system").validate(s) == ["choose the data: system is not estimated, so it has no data of its own"]
+    assert DataContributions("system", data="data", tunes="y=1").validate(s) == ["tunes: give the period of each tune, e.g. y[2024Q4]=1"]
+    assert DataContributions("system", data="data", tunes="y[2010Q1]=1", tune_sd="pi=1").validate(s) == [
+        "tune standard deviations for pi, which have no tunes"]
+    assert DataContributions("missing").validate(s) == ["no model named 'missing'"]

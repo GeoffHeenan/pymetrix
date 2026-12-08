@@ -489,6 +489,12 @@
   before (four decimals on screen, "<0.0001" in a p-value column, the full number when copied; right-click sorts the
   rows shown, each keeping its heading), and Copy, Copy as and Export… still give the whole table, every row, in its
   own order; their texts are made when asked for, not with the window.
+- **Tunes in the Kalman filter and Data contributions dialogs** (pymetrix-macro). Model → Analysis → Kalman filter…
+  has Tunes (`g_bar[2024Q4]=3.1`, a range `y_gap[2024Q1:2024Q4]=0`), Tune standard deviations (`g_bar=0.3`, or by
+  period) for soft tunes, Standard errors and, under Advanced, Smoothed shocks, and takes an estimated model as well as
+  a state-space form (`fit.filter(...)`). Data contributions… takes a model that is not estimated, a state-space form
+  or a template with the data (`system.contributions(...)`, now a recorded call), and the same tunes. Steps saved
+  before open as they were; the QPM forecast-round how-to now gives its tunes in the dialogs.
 - **A result window's graphs are drawn when their view is first picked**, not all of them before the window opens;
   a window that opens on its graph draws it at once.
 - **Copy selected cells names a sorted row by its own number.** In a table without row labels (numbered 1, 2, 3),

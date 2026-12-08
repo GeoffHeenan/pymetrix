@@ -388,7 +388,9 @@
   "data": "",
   "horizon": 0,
   "name": "contributions",
-  "source": "<required>"
+  "source": "<required>",
+  "tune_sd": "",
+  "tunes": ""
  },
  "command pymetrix:date_business_cycles (schema 1)": {
   "add_phases": false,
@@ -1665,8 +1667,12 @@
   "data": "data",
   "end": "",
   "name": "filtered",
+  "se": false,
+  "shocks": false,
   "start": "",
-  "system": "<required>"
+  "system": "<required>",
+  "tune_sd": "",
+  "tunes": ""
  },
  "command pymetrix:load_data (schema 1)": {
   "columns": "",

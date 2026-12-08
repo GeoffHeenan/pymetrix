@@ -587,9 +587,14 @@ What the rest of phase 3 built and decided that sections 6, 7, 9 and 11 left ope
 5. **The forecast-round how-to** joins the two filters across frequencies: the annual filter's potential growth, with
    its standard error, goes into the QPM's Kalman filter as soft tunes on `g_bar` in each year's fourth quarter (one
    tune a year, so the annual estimate is not counted four times); then the data contributions, the forecast from the
-   filtered state, and the round in a store. Two of its steps are typed in View → Immediate: the Kalman filter dialog
-   has no tunes field, and Data contributions takes an estimated model, not a state-space system. Both would be small
-   dialog changes (not made here).
+   filtered state, and the round in a store. Two of its steps were typed in View → Immediate: the Kalman filter dialog
+   had no tunes field, and Data contributions took only an estimated model. Since then (8 December 2026) the Kalman
+   filter dialog takes an estimated model too, with Tunes, Tune standard deviations, Standard errors and Smoothed
+   shocks (`fit.filter` and `system.filter` as recorded calls), and Data contributions takes a state-space form or a
+   template with the data, and the same tunes (`StateSpaceSystem.contributions` became a recorded call); the how-to
+   types the tunes in the dialogs, each year's potential growth and standard error to two decimals. One line is
+   still typed, the forecast from the filtered state (`sol.solve(filtered, span)`), which no dialog makes, as in the
+   QPM forecast how-to.
 6. **`FittedModel.filter(data=None, tunes=None, tune_sd=None, shocks=False, se=False)`** (in the plugin): the fit's
    state-space form filtered at its estimates. Typed code that reaches a session object's attribute,
    `fit.system.filter(...)`, records the attribute's value, and the state-space system's value is written with NumPy's

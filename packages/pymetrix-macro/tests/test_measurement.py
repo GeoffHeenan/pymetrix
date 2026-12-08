@@ -153,3 +153,72 @@ def test_dialogs_views_and_projects(simulated, tmp_path):
     assert [t for t, _ in view_sections(s["system"])] == ["Measurement", "Measurement matrix", "Transition", "Shocks", "Shock sizes"]
     assert [t for t, _ in view_sections(s["nk"])] == ["Equations", "Parameters", "Measurement", "Shocks"]
     assert StateSpaceForm("missing", measurement="").validate(s) == ["write measurement equations (a solution has none of its own)"]
+
+
+def test_the_kalman_filter_dialog_takes_tunes_and_an_estimated_model(simulated, tmp_path):
+    """Tunes (soft by their standard deviations), standard errors and smoothed shocks from the dialog, on a state-space
+    form and on an estimated model (at its estimates, on its own data): the same as the calls, recorded as them, and the
+    script replays; a project saved before the dialog had these settings opens with the same results."""
+    import json
+    import zipfile
+
+    from pymetrix.commands import (DataContributions, EstimateModel, KalmanFilter, LoadTemplate, Session, StateSpaceForm,
+                                   load_project, save_project)
+
+    _, observed = simulated
+    s = Session()
+    s.objects["data"] = observed
+    s.run(LoadTemplate("new_keynesian", name="nk"))
+    s.run(StateSpaceForm("nk"))
+    s.run(KalmanFilter("system", tunes="y[2010Q1]=0.5, y[2010Q2:2010Q3]=0", tune_sd="y[2010Q1]=0.2", se=True, shocks=True,
+                       name="tuned"))
+    tunes, sd = {"y": {"2010Q1": 0.5, "2010Q2": 0.0, "2010Q3": 0.0}}, {"y": {"2010Q1": 0.2}}
+    nk = s["nk"]
+    direct = nk.system().filter(observed, tunes=tunes, tune_sd=sd, shocks=True, se=True)
+    pd.testing.assert_frame_equal(s["tuned"].frame, direct.frame)
+    assert s["tuned"].frame.loc["2010Q2", "y"] == pytest.approx(0.0, abs=1e-9)  # exact: no standard deviation
+    assert {"y_se", "ey"} <= set(s["tuned"].frame.columns)
+    s.objects["fit"] = fit = nk.estimate(observed, estimate=["rho"])
+    s.run(KalmanFilter("fit", data="", se=True, name="at_fit"))
+    pd.testing.assert_frame_equal(s["at_fit"].frame, fit.filter(se=True).frame)
+    s.run(KalmanFilter("fit", data="data", tunes="y[2010Q1]=0.5", tune_sd="y=0.2", name="fit_tuned"))
+    pd.testing.assert_frame_equal(s["fit_tuned"].frame, fit.filter(observed, tunes={"y": {"2010Q1": 0.5}}, tune_sd={"y": 0.2}).frame)
+    script = s.script()
+    for line in (f"tuned = system.filter(data, tunes={tunes!r}, tune_sd={sd!r}, shocks=True, se=True)",
+                 "at_fit = fit.filter(se=True)",
+                 "fit_tuned = fit.filter(data, tunes={'y': {'2010Q1': 0.5}}, tune_sd={'y': 0.2})"):
+        assert line in script, line
+    namespace = {"data": observed, "fit": fit}
+    exec(script, namespace)  # noqa: S102 - the generated code runs as plain Python and gives the same result
+    pd.testing.assert_frame_equal(namespace["tuned"].frame, s["tuned"].frame)
+    assert KalmanFilter("fit", start="2001Q1").validate(s) == ["an estimated model is filtered on its data's sample: leave Start "
+                                                               "and End empty"]
+    assert KalmanFilter("system", data="").validate(s) == ["choose the data to filter (only an estimated model has data of its own)"]
+    assert KalmanFilter("system", tunes="y[2010Q1]=x").validate(s) == ["tunes: 'x' in 'y[2010Q1]=x' is not a number"]
+    assert KalmanFilter("system", tunes="y[2010Q1]=1", tune_sd="y=-1").validate(s) == [
+        "tune standard deviations: 'y=-1' is negative; a standard deviation is zero or positive"]
+    assert KalmanFilter("system", tunes="y[2010Q1]=1", tune_sd="y[2010Q2]=1").validate(s) == [
+        "tune standard deviations for y[2010Q2], which have no tune"]
+
+    old = Session()  # a project saved before the dialogs had tunes: its steps have none of the new settings
+    old.objects["data"] = observed
+    old.run(LoadTemplate("new_keynesian", name="nk"))
+    old.run(StateSpaceForm("nk"))
+    old.run(KalmanFilter("system", name="filtered"))
+    old.run(EstimateModel("nk", data="data", estimate="rho", name="fit"))
+    old.run(DataContributions("fit", horizon=2))
+    path = save_project(old, tmp_path / "old.pymx")
+    with zipfile.ZipFile(path) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    steps = json.loads(files["commands.json"])
+    for step in steps:
+        for field in ("tunes", "tune_sd", "se", "shocks"):
+            step.get("fields", {}).pop(field, None)
+    files["commands.json"] = json.dumps(steps).encode()
+    with zipfile.ZipFile(path, "w") as z:
+        for n, content in files.items():
+            z.writestr(n, content)
+    reopened = load_project(path)
+    pd.testing.assert_frame_equal(reopened["filtered"].frame, old["filtered"].frame)
+    pd.testing.assert_frame_equal(reopened["contributions"].contributions["y"], old["contributions"].contributions["y"])
+    assert [r.code for r in reopened.history] == [r.code for r in old.history]
