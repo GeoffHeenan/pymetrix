@@ -3,7 +3,8 @@
 > **Status (8 December 2026).** A proposal for the owner; nothing built. The owner decided on 3 December that a
 > text-as-data toolkit starts as a first-party plugin ([plugin-split.md](plugin-split.md), "Decisions"); this note
 > scopes it. Its outputs are ordinary pymetrix datasets that feed the core's estimators, so the plugin needs little
-> from the core (section 9). Open: the questions in section 15.
+> from the core (section 9). The owner accepted all twelve recommendations in section 15 on 8 December 2026;
+> nothing is built yet.
 
 Design note, 8 December 2026 · a scoping note: what economists who study central bank and policy communication
 compute from text, how it maps onto pymetrix, and a staged plan · builds on the extension API
@@ -552,6 +553,8 @@ a regression*, that runs from the example corpus to a local projection.
 The annotation in phase 3 needs people, not code: about two days of two annotators' time.
 
 ## 15. Open questions for the owner
+
+*Decided (8 December 2026): the owner accepted all twelve recommendations below as written.*
 
 1. **scikit-learn as a base dependency, or the base without it** (sparse counts and tf-idf written on SciPy, LDA
    only with an extra)? *Recommendation:* a base dependency. It is permissive, already pymetrix's `[ml]` extra, gives
