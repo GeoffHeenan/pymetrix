@@ -38,7 +38,8 @@
   bootstrapped or bounded forecast (`rate_lo90`, `rate_hi90`, `rate_median`) and records what the intervals are
   (`ForecastRound.intervals`: normal or the forecast's own quantiles, their coverage and what they reflect); the
   store, a reopened project and the exported script keep both, and the fan draws [2.104180, 2.235726]. By default
-  the fan draws the coverages kept (normal forecasts: 30%, 60% and 90%, as before). A band at another coverage is a
+  the fan draws the coverages kept (normal forecasts: 30%, 60% and 90%, as before; an equation's Student t intervals
+  are recorded as such and its normal fan says so). A band at another coverage is a
   normal approximation, named in the footnote and cut at any range the forecast was conditioned on; so are the bands
   of rounds saved before (these open as before). Judgement moves the quantiles with the path. The round's Paths view
   says what the intervals are; an Intervals view lists the kept bands.

@@ -127,16 +127,27 @@ def _forecast_intervals(forecast: Any, frame: pd.DataFrame, keep: Sequence[str])
     coverage = float(coverage)
     z = float(sps.norm.ppf(0.5 + coverage / 2))
 
-    def normal(v: str) -> bool:
+    def multiplier(v: str) -> float | None:
+        """k when the interval is the path plus and minus k standard errors in every period (k = z: normal; a
+        larger k: Student t), else None (the forecast's own quantiles)."""
         if f"{v}_se" not in frame.columns:
-            return False
+            return None
         mean, se = frame[v].to_numpy(float), frame[f"{v}_se"].to_numpy(float)
+        lo, hi = frame[f"{v}_lower"].to_numpy(float), frame[f"{v}_upper"].to_numpy(float)
         tol = 1e-9 * max(1.0, float(np.nanmax(np.abs(mean))) if np.isfinite(mean).any() else 1.0)
-        return bool(np.allclose(frame[f"{v}_lower"].to_numpy(float), mean - z * se, rtol=0, atol=tol, equal_nan=True)
-                    and np.allclose(frame[f"{v}_upper"].to_numpy(float), mean + z * se, rtol=0, atol=tol, equal_nan=True))
+        if not np.allclose(hi - mean, mean - lo, rtol=0, atol=tol, equal_nan=True):
+            return None
+        use = np.isfinite(se) & (se > 0) & np.isfinite(hi)
+        k = float(np.median((hi[use] - mean[use]) / se[use])) if use.any() else z
+        ok = np.allclose(hi, mean + k * se, rtol=0, atol=tol, equal_nan=True) and np.allclose(lo, mean - k * se, rtol=0, atol=tol, equal_nan=True)
+        return k if ok else None
 
-    if all(normal(v) for v in have):
+    ks = {v: multiplier(v) for v in have}
+    if all(k is not None and abs(k - z) <= 1e-9 * z for k in ks.values()):
         return {"method": "normal", "coverage": coverage, "coverages": [], **info}, {}
+    if all(k is not None for k in ks.values()):  # symmetric, wider than normal (Student t): the standard errors give it
+        return {"method": "symmetric", "coverage": coverage, "coverages": [], "multiplier": {v: float(k) for v, k in ks.items()},  # type: ignore[arg-type]
+                **info}, {}
     pct = 100 * coverage
     if abs(pct - round(pct)) > 1e-9:  # a band's columns name a whole percent
         return {"method": "quantiles", "coverage": coverage, "coverages": [], **info,
@@ -409,6 +420,10 @@ class ForecastRound:
         level = f"{_pct(cov)} intervals" if isinstance(cov, (int, float)) else "Intervals"
         if method == "normal":
             text = f"{level}: normal (the path plus and minus the normal quantile times the standard error)"
+        elif method == "symmetric":
+            ks = sorted({round(float(k), 3) for k in (iv.get("multiplier") or {}).values()})
+            text = (f"{level}: the path plus and minus {' or '.join(f'{k:g}' for k in ks)} standard errors (Student t); "
+                    "fan bands are normal from the standard errors")
         elif method == "quantiles":
             text = f"{level}: the forecast's own quantiles" + (" of simulated paths" if iv.get("simulated") else "")
         else:
@@ -500,6 +515,10 @@ class ForecastRound:
                     f"{p}%" for p in sorted({p for ps in stored.values() for p in ps}, reverse=True))
             elif self.intervals.get("method") == "quantiles":
                 why = "the round does not keep the forecast's own quantiles"
+            elif self.intervals.get("method") == "symmetric":
+                cov = self.intervals.get("coverage")
+                why = (f"the forecast's own {_pct(cov) + ' ' if isinstance(cov, (int, float)) else ''}intervals are Student t, "
+                       "a little wider")
             else:
                 why = "the round records no interval quantiles (saved before pymetrix 0.1.0a26, or made from paths alone)"
             notes.append(f"The {', '.join(f'{p}%' for p in shares)} band{'s' if len(shares) > 1 else ''} of {names} "

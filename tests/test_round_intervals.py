@@ -184,3 +184,15 @@ def test_a_reopened_project_and_its_script_keep_the_interval(data, tmp_path, mon
     objects = runpy.run_path(str(script), run_name="__main__")
     pd.testing.assert_frame_equal(objects["bounded_round"].paths, rnd.paths)
     assert _band(objects["bounded_round"].plot(variables=["rate"])) == original
+
+
+def test_an_equations_student_t_intervals_are_recorded_and_the_normal_fan_says_so(data):
+    from pymetrix import Equation
+
+    fit = Equation("rate ~ rate[-1]").fit(data, span=(None, "2004Q4"))  # few observations: t quantiles, not normal
+    fc = fit.forecast(data, ("2005Q1", "2005Q4"), dynamic=True, coverage=0.95)
+    rnd = ForecastRound.from_forecast("eq", fc, as_name="rate", data=data.select(span=(None, "2004Q4")))
+    assert list(rnd.paths.columns) == ["rate", "rate_se"]
+    assert rnd.intervals["method"] == "symmetric" and rnd.intervals["multiplier"]["rate"] > 1.96
+    assert "Student t" in rnd.intervals_text()
+    assert "the forecast's own 95% intervals are Student t" in rnd.plot().footnote
