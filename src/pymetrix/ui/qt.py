@@ -3051,6 +3051,29 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
         tabs.corner = corner
     if _is_result(obj):
         parts.append((FIELDS_VIEW, fields(obj, name or "result", code)))
+
+    # defined before the views: a graph view can be drawn (and call zoomed) while the views are still being added
+    def zoomed() -> None:  # a graph drawn after a zoom: shown at it too
+        if getattr(tabs, "zoom_level", ACTUAL) != ACTUAL:
+            show_at(LEVELS[tabs.zoom_level])
+
+    def show_at(factor: float) -> None:
+        from .zoom import scale_font
+
+        scale_font(tabs, factor)
+        for grid in getattr(tabs, "grids", {}).values():  # columns and rows follow the text
+            _size_columns(grid)
+            _fit_height(grid)
+        for child in tabs.findChildren(Qt.QWidget):
+            if hasattr(child, "figure") and hasattr(child, "draw_idle"):  # a matplotlib canvas
+                fig = child.figure
+                if not hasattr(child, "base_dpi"):
+                    child.base_dpi = fig.dpi
+                fig.set_dpi(child.base_dpi * factor)
+                ratio = getattr(child, "device_pixel_ratio", 1) or 1  # the canvas' pixels: logical ones times the ratio
+                fig.set_size_inches(max(child.width(), 1) * ratio / fig.dpi, max(child.height(), 1) * ratio / fig.dpi, forward=False)
+                child.draw_idle()
+
     for title, table in parts:
         if isinstance(obj, Dataset) and title == "Variables":  # the series: to search, sort and act on
             browser = series_browser(table, series_actions)
@@ -3158,30 +3181,9 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
 
     tabs.restore()  # the view last picked for this kind of result
 
-    def zoomed() -> None:  # a graph drawn after a zoom: shown at it too
-        if getattr(tabs, "zoom_level", ACTUAL) != ACTUAL:
-            show_at(LEVELS[tabs.zoom_level])
-
     opening = tabs.widget(tabs.currentIndex())  # the view the window opens on, drawn now (another when it is picked)
     if isinstance(opening, LaterView):
         opening.build()
-
-    def show_at(factor: float) -> None:
-        from .zoom import scale_font
-
-        scale_font(tabs, factor)
-        for grid in getattr(tabs, "grids", {}).values():  # columns and rows follow the text
-            _size_columns(grid)
-            _fit_height(grid)
-        for child in tabs.findChildren(Qt.QWidget):
-            if hasattr(child, "figure") and hasattr(child, "draw_idle"):  # a matplotlib canvas
-                fig = child.figure
-                if not hasattr(child, "base_dpi"):
-                    child.base_dpi = fig.dpi
-                fig.set_dpi(child.base_dpi * factor)
-                ratio = getattr(child, "device_pixel_ratio", 1) or 1  # the canvas' pixels: logical ones times the ratio
-                fig.set_size_inches(max(child.width(), 1) * ratio / fig.dpi, max(child.height(), 1) * ratio / fig.dpi, forward=False)
-                child.draw_idle()
 
     from .zoom import make_zoomable
 

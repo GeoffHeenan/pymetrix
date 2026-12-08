@@ -4,6 +4,7 @@ temporal disaggregation's Fields tab did, fails here rather than in front of a r
 
 import os
 import importlib.util
+import sys
 import warnings
 
 import pytest
@@ -26,14 +27,25 @@ def demo_objects():
 
 
 def _open(obj):
+    """Open the window, draw what it draws at once, and fail on an error raised inside a Qt callback (which Qt would
+    otherwise only print): the lazy graph view's zoom callback once ran before its function existed (QA, 8 December)."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     from pymetrix.ui.qt import object_view
 
-    view = object_view(obj, name="x", code="x = ...")
-    tabs = view.titles()  # the views listed down the window's side
+    raised = []
+    before = sys.excepthook
+    sys.excepthook = lambda kind, value, tb: raised.append(value)
+    try:
+        view = object_view(obj, name="x", code="x = ...")
+        app.processEvents()
+        tabs = view.titles()  # the views listed down the window's side
+        view.deleteLater()
+        app.processEvents()
+    finally:
+        sys.excepthook = before
+    assert not raised, f"{type(obj).__name__}: {raised[0]!r}"
     assert tabs, f"{type(obj).__name__}: no tabs"
-    view.deleteLater()
     return tabs
 
 
