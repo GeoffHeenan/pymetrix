@@ -39,6 +39,8 @@ SENSITIVITY = {"Base specification": "var", "Variable or coefficient": "gap", "S
 GROWTH = [("DeriveSeries", {"Data": "data", "New series name": "dly", "Formula": "100*dlog(y)"}, {}),
           ("DeriveSeries", {"Data": "data", "New series name": "dli", "Formula": "100*dlog(i)"}, {})]
 ECM = ("FitEquation", {"Formula": "dlog(c) ~ dlog(y) + log(c)[-1] + log(y)[-1]", "Save as": "ecm"}, {})
+MVF_TUNES = "g_bar[2022Q4]=2.84, g_bar[2023Q4]=3.03, g_bar[2024Q4]=3.25"  # the annual filter's potential growth, as typed
+MVF_TUNE_SD = "g_bar[2022Q4]=0.30, g_bar[2023Q4]=0.33, g_bar[2024Q4]=0.38"  # and its standard errors
 
 # page (its file name less .md) -> its steps in the app, in order: (dialog, {label: value}, {settings label: value});
 # True for a box the page says is ticked
@@ -216,7 +218,12 @@ STEPS: dict[str, list[tuple[str, dict[str, Any], dict[str, Any]]]] = {
         ("LoadTemplate", {"Template": "Quarterly projection model (open economy)", "Save as": "qpm"}, {}),
         ("StateSpaceForm", {"Model": "qpm", "Save as": "system"}, {}),
         ("SolveRationalExpectations", {"Equations": "qpm", "Save as": "sol"}, {}),
-        ("@mvf_tunes", {}, {}),
+        ("KalmanFilter", {"State-space model": "mvf_fit", "Data": "annual", "Standard errors": True, "Save as": "potential"}, {}),
+        ("KalmanFilter", {"State-space model": "system", "Data": "data", "Tunes": MVF_TUNES, "Tune standard deviations": MVF_TUNE_SD,
+                          "Save as": "filtered"}, {}),
+        ("DataContributions", {"Model": "system", "Data": "data", "Tunes": MVF_TUNES, "Tune standard deviations": MVF_TUNE_SD,
+                               "Save as": "moved"}, {}),
+        ("@qpm_forecast", {}, {}),
         ("MakeRound", {"Forecast or solution": "fc", "Round name": "2025Q1 QPM, MVF potential", "Data": "filtered",
                        "Variables": "y_gap, pi4, rs, g_bar", "Save as": "qpm_round"}, {}),
         ("SaveRound", {"Round": "qpm_round", "Store folder": "rounds"}, {}),
@@ -331,14 +338,8 @@ RAW: dict[str, Raw] = {
                           code=lambda: ("baseline = Scenario()",
                                         'tighter = Scenario(shift={"e_rs": {"2025Q1": 1.0}}, unanticipated=["e_rs"])',
                                         'fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()')),
-    "@mvf_tunes": Raw("Type the tunes, filter and forecast", 9,
-                      "object filtered exists and object moved exists and object fc exists",
-                      code=lambda: ("potential = mvf_fit.filter(se=True)",
-                                    'tunes = {"g_bar": {f"{year}Q4": (potential["g_bar"][year], potential["g_bar_se"][year]) '
-                                    'for year in ("2022", "2023", "2024")}}',
-                                    "filtered = system.filter(data, tunes=tunes)",
-                                    "moved = system.contributions(data, tunes=tunes)",
-                                    'fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()')),
+    "@qpm_forecast": Raw("Type the forecast from the filtered state", 12, "object fc exists",
+                         code=lambda: ('fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()',)),
 }
 
 
