@@ -50,7 +50,7 @@ eviews = ["pymetrix-eviews"]  # EViews workfiles through a bundle, and EViews pr
 psets = ["pymetrix-psets"]  # psets:// addresses for PSETS databases (packages/pymetrix-psets); PSETS itself installs from its repository; not in all until it is on PyPI
 ha = ["pymetrix-ha"]  # heterogeneous-agent models by sequence-jacobian (packages/pymetrix-ha); brings numba, so not in all (nor yet on PyPI)
 r = ["pymetrix-r"]  # R scripts translated into pymetrix scripts (packages/pymetrix-r); not in all until it is on PyPI
-fiscal = ["pymetrix-fiscal"]  # debt sustainability analysis and other fiscal work (packages/pymetrix-fiscal); not in all until it is published
+fiscal = ["pymetrix-fiscal"]  # debt sustainability analysis and other fiscal work (packages/pymetrix-fiscal)
 official-stats = ["pymetrix-official-stats"]  # official statistics production, CPI compilation first (packages/pymetrix-official-stats); not in all until it is published
 macro = ["pymetrix-macro"]  # DSGE models: rational-expectations solution, OccBin, regimes, estimation, DSGE-VAR, policy, sweeps, Dynare and IRIS files (packages/pymetrix-macro; in the core until 0.1.0a25); not in all until it is published
 stats = []  # statsmodels is a core dependency since 0.1.0a6; kept so that older install commands still work
@@ -77,13 +77,13 @@ mcp = ["mcp>=2.3"]  # the MCP server for AI assistants (pymetrix-mcp)
 jdemetra = ["pymetrix-seasonal[jdemetra]"]  # TRAMO-SEATS through JDemetra+, in the seasonal plugin (Java 21; pymetrix_seasonal.jdemetra.install() fetches its jars)
 # all: every optional library above but the ones said to be left out, and the first-party plugins published on PyPI.
 # A plugin joins once its first release is on PyPI (docs/releasing.md): naming an unpublished one would make
-# pip install pymetrix[all] fail for everyone. Not here: ha (numba), r, psets, fiscal, official-stats and macro (not yet
+# pip install pymetrix[all] fail for everyone. Not here: ha (numba), r, psets, official-stats and macro (not yet
 # published), and seasonal's [jdemetra] (Java). tests/test_packaging.py keeps this list and packages/ in step
 all = ["linearmodels>=6", "arch>=7", "scikit-learn>=1.5", "mcp>=2.3", "openpyxl>=3.1", "python-docx>=1.1",
        "PySide6>=6.6,!=6.12.0; python_version < '3.12'", "PySide6>=6.6; python_version >= '3.12'",
        "qtconsole>=5.5", "qtpy>=2.4", "pyflakes>=3", "jedi>=0.19", "ipywidgets>=8",
        "pymetrix-finance>=0.1.0a2", "pymetrix-labbook>=0.1.0a1", "pymetrix-guide>=0.1.0a1", "pymetrix-assistant>=0.1.0a1",
-       "pymetrix-seasonal>=0.1.0a1", "pymetrix-eviews>=0.1.0a2"]
+       "pymetrix-seasonal>=0.1.0a1", "pymetrix-eviews>=0.1.0a2", "pymetrix-fiscal>=0.1.0a1"]
 dev = ["pytest>=9.0.3", "pytest-xdist>=3.5", "openpyxl>=3.1", "linearmodels>=6", "arch>=7", "scikit-learn>=1.5", "mcp>=2.3", "python-docx>=1.1",
        "lightgbm>=4.6", "shap>=0.48",
        # XGBoost's Linux wheel pulls NVIDIA's NCCL (hundreds of MB) for GPUs the tests never use: xgboost-cpu is the same

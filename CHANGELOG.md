@@ -4,6 +4,8 @@
 
 ### Changed
 
+- **pymetrix-fiscal is on PyPI (0.1.0a1) and in `pymetrix[all]`.** Debt sustainability analysis and cyclically
+  adjusted balances now install with `pip install "pymetrix[fiscal]"` or `"pymetrix[all]"`.
 - **DSGE models are now the pymetrix-macro plugin: `pip install "pymetrix[macro]"`.** Rational-expectations solution
   (first, second and third order), OccBin and its filter, known-date regimes, model estimation (Kalman filter,
   particle filter, Metropolis-Hastings, sequential Monte Carlo, NUTS), DSGE-VAR, identification, calibration,
