@@ -237,8 +237,26 @@
   smoothed gap, potential output and growth and the NAIRU cover the truth in 90 to 91% of the years, and the
   posterior mode's 90% intervals cover the true parameters in 93 to 100% of the samples. The same model ships in
   IRIS's syntax (`read_iris(templates.model_file("mvf_annual"), growth=True)`, the same responses to 1e-10). A help
-  topic and a guide section. The paper's consensus forecasts (its equations 10-11) are not in it yet: they are
-  proprietary, and pymetrix neither ships nor downloads them.
+  topic and a guide section.
+- **The quarterly multivariate filter: `templates.mvf(variant="quarterly")`** (**Model → Template model…**, Template:
+  mvf_quarterly), the model of Benes, Clinton, Garcia-Saltos, Johnson, Laxton, Manchev and Matheson (2010, IMF Working
+  Paper 10/285): year-on-year core inflation, dynamic Okun's law, a capacity utilisation gap (`capacity=False` leaves
+  it out), a NAIRU with hysteresis that moves potential output through the labour share, an output gap that closes
+  when inflation is above long-term expectations, and their steady-state prior on potential growth (`ss_prior_sd`).
+  Defaults: the paper's priors for the United States (Tables 1 and 3); `estimate` frees every parameter and shock size,
+  as the paper does. `expectations=True` observes long-term inflation expectations from a series you supply. The same
+  model ships in IRIS's syntax (`templates.model_file("mvf_quarterly")`). Checked on data simulated at the paper's US
+  posterior modes: the filter's 90% bands cover the truth 89 to 90% of the time, and in the paper's revision test
+  (Table 4) the end-point revisions are smaller than HP's (0.71 to 0.85 against 1.09 to 1.96).
+- **Consensus forecasts in the annual multivariate filter: `templates.mvf(consensus="growth" | "inflation" |
+  "both")`**, Blagrave et al.'s equations 10-11: forecasts of growth (the year and the five after) and inflation (the
+  year and the next) observed as the model's expectations, each with an estimated error, from series you supply
+  (`obs_growth_c0` ... `obs_growth_c5`, `obs_pi_c0`, `obs_pi_c1`); pymetrix neither ships nor downloads them.
+- **Bands with parameter uncertainty: `Posterior.smoothed(draws=200, coverage=(0.3, 0.6, 0.9))`**: the smoothed model
+  variables at posterior draws, their distributions pooled, as `{variable}`, `{variable}_lo90`, `{variable}_hi90` ...
+  for fan charts; `filter_uncertainty=False` for the parameters' part alone; `workers=` in processes.
+- **`MeasurementMap(..., constants={"series": value})`**: an observed series whose value is known in every period, so
+  the data need not hold it (a prior written as an observation, as the quarterly filter's).
 - **Standard errors of a model's smoothed variables: `StateSpaceSystem.filter(data, se=True)`** adds
   `<variable>_se`, the square root of the smoother's variance at the parameter values (filter uncertainty).
 - **Real-time output gaps: `real_time(method, data, ends, vintages=None, reestimate=False, workers=1)`** (**Data →
