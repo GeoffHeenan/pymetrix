@@ -63,7 +63,7 @@ _GROUPS = {
     "report": ("Report", "ReportTemplate"),
     "test": ("TestResult", "JohansenResult", "RevisionAnalysis", "RealTimeEstimates", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "ClassificationTable",
              "QNARevisions"),  # the official-statistics plugin's (pymetrix-official-stats)
-    "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice",
+    "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice", "LearnerTuning",
               "CycleDating", "ShapleyR2", "SelectionStability", "RoundingDiagnostics",
               "Classification", "WeightSet", "QualityAdjustment", "QNARound"),  # the official-statistics plugin's (pymetrix-official-stats)
 }

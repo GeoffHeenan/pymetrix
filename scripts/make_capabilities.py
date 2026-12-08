@@ -261,10 +261,10 @@ GROUPS: dict[str, Group] = {
                   Example("Optimal policy under commitment and discretion", "optimal_policy", "topic:model-solution"))),
     "ml": Group(
         "Machine learning",
-        modules=("pymetrix.ext.sklearn", "pymetrix.ext.boosting", "pymetrix.ml_conformal", "pymetrix.ml_explain",
-                 "pymetrix.clusters", "pymetrix.factors", "pymetrix.dml", "pymetrix.causal_forest"),
+        modules=("pymetrix.ext.sklearn", "pymetrix.ext.classifiers", "pymetrix.ext.boosting", "pymetrix.ml_conformal", "pymetrix.ml_explain",
+                 "pymetrix.ml_tuning", "pymetrix.clusters", "pymetrix.factors", "pymetrix.dml", "pymetrix.causal_forest"),
         commands=("FitCausalForest", "DoubleMLSensitivityAnalysis", "DoubleMachineLearning", "ConformalForecast",
-                  "FitFactorModel", "FitKMeans", "ChooseKMeansClusters", "FitPCA", "ExplainLearner"),
+                  "FitFactorModel", "FitKMeans", "ChooseKMeansClusters", "FitPCA", "ExplainLearner", "TuneLearner"),
         examples=(Example("Lasso", "Lasso", "../features.md#machine-learning"),
                   Example("Gradient boosting (XGBoost)", "XGBoost", "../features.md#machine-learning"),
                   Example("Double machine learning", "double_ml", "topic:double-ml"))),

@@ -2478,6 +2478,18 @@
   "variable": "<required>",
   "weekly": ""
  },
+ "command pymetrix:tune_learner (schema 1)": {
+  "data": "data",
+  "end": "",
+  "formula": "<required>",
+  "grid": "<required>",
+  "method": "RandomForest",
+  "method_settings": "",
+  "name": "tuning",
+  "score": "auto",
+  "start": "",
+  "where": ""
+ },
  "command pymetrix:use_house_style (schema 1)": {
   "notes": false,
   "source": "",

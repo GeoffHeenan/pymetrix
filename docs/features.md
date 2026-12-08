@@ -208,6 +208,9 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | --- | --- | --- | --- |
 | scikit-learn learners (`[ml]`): ridge, lasso, elastic net, forests, boosting, networks; bagging | `Ridge`, `Lasso`, `RandomForest`, `Bagging` | beta | [guide](guide.md#shrinkage-and-machine-learning) |
 | LightGBM and XGBoost learners | `LightGBM()`, `XGBoost()` | beta | [guide](guide.md#shrinkage-and-machine-learning) |
+| Decision trees (with the tree's splits), extra trees, support vector machines | `DecisionTree`, `ExtraTrees`, `SupportVectorMachine` | beta | [guide](guide.md#shrinkage-and-machine-learning) |
+| Classifiers of a binary or categorical outcome: probabilities, cross-validated log loss, Brier score, ROC area, confusion tables | `RandomForestClassifier`, `GradientBoostingClassifier`, `SupportVectorClassifier`, `XGBoostClassifier`, ... | beta | *Machine-learning classifiers* |
+| Settings search over the same time-series folds | `tune_learner`; Estimate → Machine learning → Settings search… | beta | *Searching a learner's settings* |
 | SHAP values of learners | `shap_values`, `fit.shap()`; Estimate → Machine learning → SHAP values… | beta | *SHAP values* |
 | Conformal prediction intervals | `conformal`; Estimate → Machine learning → Conformal intervals… | beta | *Conformal prediction intervals* |
 

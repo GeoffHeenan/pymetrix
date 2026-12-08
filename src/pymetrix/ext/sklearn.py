@@ -3,6 +3,7 @@
     Equation("dgdp ~ dgdp[-1] + spread[-1] + pmi[-1] + ...").fit(data, method=Lasso())        # penalty by time-series CV
     Equation(...).fit(data, method=Ridge()); method=ElasticNet(l1_ratio=0.5); method=Bagging()
     Equation(...).fit(data, method=RandomForest()); method=GradientBoosting(); method=NeuralNetwork(); method=NearestNeighbours()
+    Equation(...).fit(data, method=DecisionTree(max_depth=3)); method=ExtraTrees(); method=SupportVectorMachine(kernel="rbf")
 
 Shrinkage and bagging (Elliott and Timmermann 2016, chapters 5 and 6) return ordinary fitted equations: their
 coefficients apply to the regressors as written, so forecasts (static and dynamic), backtests, combinations and
@@ -59,12 +60,13 @@ PLUGIN = PluginInfo(
     requires={"sklearn": ">=1.3"},
     license="BSD-3-Clause",
     maintainer="Geoffrey Heenan",
-    description="Ridge, lasso, elastic net and bagging; random forests, boosted trees, neural networks and nearest neighbours",
+    description=("Ridge, lasso, elastic net and bagging; decision trees, random forests, extra trees, boosted trees, neural networks, "
+                 "nearest neighbours and support vector machines, as regressions and classifiers"),
     install="pip install pymetrix[ml]",
 )
 
-__all__ = ["Bagging", "ElasticNet", "FittedLearner", "GradientBoosting", "Lasso", "NearestNeighbours", "NeuralNetwork", "RandomForest",
-           "Ridge", "time_series_folds"]
+__all__ = ["Bagging", "DecisionTree", "ElasticNet", "ExtraTrees", "FittedLearner", "GradientBoosting", "Lasso", "NearestNeighbours",
+           "NeuralNetwork", "RandomForest", "Ridge", "SupportVectorMachine", "time_series_folds", "tree_table"]
 
 _FOLDS = Widget("number", min=2, max=20, advanced=True, help="cross-validation windows (expanding, each validated on the periods after it)")
 
@@ -460,6 +462,11 @@ class FittedLearner(BackendResult):
         return Table(["rise in MSE", "sd"], rows, index=[self.names[j] for j in order], index_name="regressor",
                      title="Permutation importance", notes=(f"{reps} shuffles of each regressor; larger means the learner relies on it more.",))
 
+    def tree(self, max_depth: int | None = None) -> Table:
+        """A decision tree's splits, top down (``DecisionTree``): each row a branch, with the observations reaching it
+        and its prediction (the mean outcome there); ``max_depth`` shows only the top levels."""
+        return tree_table(self.model, self.names, max_depth=max_depth, title=f"{self.equation.text}: {self.method.label}")
+
     def shap(self, data: Dataset | None = None, span: Any = None, **options: Any) -> Any:
         """SHAP values: each regressor's contribution to each prediction (``pymetrix.shap_values``; needs ``shap``)."""
         from ..ml_explain import shap_values
@@ -573,6 +580,42 @@ class FittedLearner(BackendResult):
 
     def __repr__(self) -> str:
         return f"<FittedLearner {self.method.label}: {self.equation.text}, {len(self.y)} observations, CV RMSE {self.cv_rmse:.4g}>"
+
+
+def tree_table(model: Any, names: list[str], classes: list[str] | None = None, max_depth: int | None = None, title: str = "") -> Table:
+    """The branches of a fitted scikit-learn decision tree as a table, depth first as ``sklearn.tree.export_text``
+    lists them: the rule (indented by depth), the observations reaching the branch, whether it is a leaf, and its
+    prediction: the mean outcome, or for a classifier (``classes``) each class's share."""
+    tree = getattr(model, "tree_", None)
+    if tree is None:
+        raise SpecificationError("only a decision tree (DecisionTree, DecisionTreeClassifier) has one tree to show")
+    left, right, feature, threshold = tree.children_left, tree.children_right, tree.feature, tree.threshold
+    rows, index = [], []
+
+    def value(node: int) -> list[float]:
+        v = np.asarray(tree.value[node], float).ravel()
+        return [float(x) for x in (v / v.sum() if classes is not None else v[:1])]
+
+    def add(label: str, node: int) -> None:
+        index.append(label)
+        rows.append([int(tree.n_node_samples[node]), "yes" if left[node] == -1 else "", *value(node)])
+
+    def walk(node: int, depth: int) -> None:
+        if left[node] == -1 or (max_depth is not None and depth >= max_depth):
+            return
+        name, t = names[feature[node]], float(threshold[node])
+        for child, rule in ((left[node], f"{name} <= {t:.6g}"), (right[node], f"{name} > {t:.6g}")):
+            add("|   " * depth + "|--- " + rule, child)
+            walk(child, depth + 1)
+
+    add("all observations", 0)
+    walk(0, 0)
+    columns = ["observations", "leaf", *([f"P({c})" for c in classes] if classes is not None else ["prediction"])]
+    notes = (f"{tree.node_count} nodes, {tree.n_leaves} leaves, depth {tree.max_depth}"
+             + (f"; shown to depth {max_depth}" if max_depth is not None and max_depth < tree.max_depth else "") + ".",
+             "Each row is a branch: the observations that reach it and its prediction "
+             + ("(the share of each class there)." if classes is not None else "(the mean outcome there)."))
+    return Table(columns, rows, index=index, index_name="split", title=f"Tree: {title}" if title else "Tree", notes=notes)
 
 
 def _learn(method: Any, eq: Equation, data: Dataset, span: Any, where: Any, weights: Any, missing: str) -> FittedLearner:
@@ -839,7 +882,174 @@ class NearestNeighbours:
         return _learn(self, eq, data, span, where, weights, missing)
 
 
-for _cls in (Ridge, Lasso, ElasticNet, RandomForest, GradientBoosting, NeuralNetwork, NearestNeighbours):
+@dataclass(frozen=True)
+class DecisionTree:
+    """A single regression tree: the sample split again and again on one regressor at a time, each leaf predicting its periods' mean.
+
+    One tree is the easiest learner to read: ``fit.tree()`` lists its splits, each with the observations that reach
+    it and the prediction there. It is also the least stable: a small change in the sample can change the first
+    split and everything below it, which is why forests and boosting average many trees. Keep it shallow (the
+    deepest a tree grows, the fewest observations in a leaf) or prune it: cost-complexity pruning removes the
+    splits that reduce the squared error by less than the penalty for each extra leaf. Trees cannot extrapolate:
+    forecasts are leaf means of past outcomes. Judge the fit by the cross-validated RMSE and R-squared in the
+    summary (expanding windows, each tested on later periods), not the in-sample fit; the cross-validated RMSE is
+    also the forecast standard error. ``tune_learner`` searches the settings over the same windows.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    label: ClassVar[str] = "Decision tree"
+    kind: ClassVar[str] = "learner"
+    topics: ClassVar[tuple[str, ...]] = ("forecast-workflow", "learner-tuning")
+    references: ClassVar[tuple[str, ...]] = (
+        "Breiman, L., Friedman, J. H., Olshen, R. A. and Stone, C. J. (1984). Classification and Regression Trees. Wadsworth.",
+    )
+    requires: ClassVar[tuple[str, ...]] = ("sklearn",)
+    wraps: ClassVar[str] = "sklearn.tree.DecisionTreeRegressor"
+    adapter_spec: ClassVar[AdapterSpec] = specs.DECISION_TREE
+
+    max_depth: Annotated[int | None, Widget("number", min=1, max=100, help="the deepest the tree grows; empty = no limit")] = 4
+    min_leaf: Annotated[int, Widget("number", min=1, max=500, help="the fewest observations in a leaf (larger: smoother)")] = 5
+    pruning: Annotated[float, Widget("number", min=0, max=1e6, step=0.001,
+                                     help="cost-complexity pruning (ccp_alpha): the fall in squared error a leaf must buy; 0 = none")] = 0.0
+    folds: Annotated[int, _FOLDS] = 5
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True,
+                                help="seed of the order regressors are tried in (it breaks ties between equal splits)")] = 0
+    min_split: Annotated[int, Widget("number", min=2, max=500, advanced=True, help="the fewest observations a node needs to be split")] = 2
+    criterion: Annotated[Literal["squared_error", "absolute_error", "friedman_mse", "poisson"], Widget(
+        "choice", advanced=True, help="the split criterion: squared error, absolute error, Friedman's MSE, Poisson deviance")] = "squared_error"
+
+    backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other scikit-learn arguments of the estimator")] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        check_backend_options(self)
+
+    def _model(self, run: Any) -> Any:
+        more = _changed(self, {"pruning": ("ccp_alpha", 0.0), "min_split": ("min_samples_split", 2), "criterion": ("criterion", "squared_error")})
+        return run.call("model", require("sklearn.tree").DecisionTreeRegressor, max_depth=self.max_depth if self.max_depth is None else int(self.max_depth),
+                        min_samples_leaf=int(self.min_leaf), random_state=int(self.seed), **more)
+
+    def estimate(self, eq: Equation, data: Dataset, *, span: Any = None, where: Any = None, weights: Any = None, missing: str = "drop") -> FittedLearner:
+        return _learn(self, eq, data, span, where, weights, missing)
+
+
+@dataclass(frozen=True)
+class ExtraTrees:
+    """Extremely randomised trees: a forest whose trees split each regressor at a random point, the best of those random splits kept.
+
+    Where a random forest searches each regressor for its best split point, extra trees draw the point at random and
+    keep the best regressor among those draws, and by default grow every tree on the whole sample rather than a
+    bootstrap sample. The extra randomness decorrelates the trees further and smooths the fit, often at little cost
+    in bias, and it is quicker. The settings work as the random forest's: more trees only reduce noise, larger
+    leaves and fewer regressors per split smooth the fit. Trees cannot extrapolate: forecasts stay within the range
+    of outcomes seen in the sample. Judge the fit by the cross-validated RMSE and R-squared in the summary
+    (expanding windows, each tested on later periods), not the in-sample fit; the cross-validated RMSE is also the
+    forecast standard error. There are no coefficients; ``fit.importance()`` and ``fit.shap()`` show how much the
+    fit relies on each regressor, not a causal effect.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    label: ClassVar[str] = "Extra trees"
+    kind: ClassVar[str] = "learner"
+    topics: ClassVar[tuple[str, ...]] = ("forecast-workflow", "learner-tuning")
+    references: ClassVar[tuple[str, ...]] = (
+        "Geurts, P., Ernst, D. and Wehenkel, L. (2006). Extremely randomized trees. Machine Learning 63(1), 3-42. doi:10.1007/s10994-006-6226-1",
+    )
+    requires: ClassVar[tuple[str, ...]] = ("sklearn",)
+    wraps: ClassVar[str] = "sklearn.ensemble.ExtraTreesRegressor"
+    adapter_spec: ClassVar[AdapterSpec] = specs.EXTRA_TREES
+
+    trees: Annotated[int, Widget("number", min=10, max=5000, help="the number of trees")] = 500
+    min_leaf: Annotated[int, Widget("number", min=1, max=100, help="the fewest observations in a leaf (larger: smoother)")] = 5
+    max_features: Annotated[float, Widget("number", min=0.1, max=1.0, step=0.1, advanced=True, help="the share of regressors tried at each split")] = 0.5
+    folds: Annotated[int, _FOLDS] = 5
+    seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="seed of the random draws: the same seed gives the same fit")] = 0
+    max_depth: Annotated[int | None, Widget("number", min=1, max=100, advanced=True, help="the deepest a tree grows; empty = no limit")] = None
+    min_split: Annotated[int, Widget("number", min=2, max=200, advanced=True, help="the fewest observations a node needs to be split")] = 2
+    criterion: Annotated[Literal["squared_error", "absolute_error", "friedman_mse", "poisson"], Widget(
+        "choice", advanced=True, help="the split criterion: squared error, absolute error, Friedman's MSE, Poisson deviance")] = "squared_error"
+    bootstrap: Annotated[bool, Widget("checkbox", advanced=True, help="grow each tree on a bootstrap sample (unticked: on all observations)")] = False
+    max_samples: Annotated[float | None, Widget("number", min=0.05, max=1.0, step=0.05, advanced=True,
+                                                help="with bootstrap: the share of observations in each sample; empty = all")] = None
+    pruning: Annotated[float, Widget("number", min=0, max=1e6, step=0.001, advanced=True,
+                                     help="cost-complexity pruning (ccp_alpha); 0 = none")] = 0.0
+
+    backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other scikit-learn arguments of the estimator")] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        check_backend_options(self)
+        if self.max_samples is not None and not self.bootstrap:
+            raise SpecificationError("max_samples is the share of each bootstrap sample: tick bootstrap, or leave it empty")
+
+    def _model(self, run: Any) -> Any:
+        more = _changed(self, {"max_depth": ("max_depth", None), "min_split": ("min_samples_split", 2),
+                               "criterion": ("criterion", "squared_error"), "bootstrap": ("bootstrap", False),
+                               "max_samples": ("max_samples", None), "pruning": ("ccp_alpha", 0.0)})
+        return run.call("model", require("sklearn.ensemble").ExtraTreesRegressor, n_estimators=int(self.trees),
+                        min_samples_leaf=int(self.min_leaf), max_features=float(self.max_features), random_state=int(self.seed), **more)
+
+    def estimate(self, eq: Equation, data: Dataset, *, span: Any = None, where: Any = None, weights: Any = None, missing: str = "drop") -> FittedLearner:
+        return _learn(self, eq, data, span, where, weights, missing)
+
+
+@dataclass(frozen=True)
+class SupportVectorMachine:
+    """Support vector regression: a function that ignores errors smaller than epsilon and penalises larger ones linearly, in a kernel's feature space.
+
+    The fit is flat where it can be: errors inside the epsilon tube cost nothing, so only the periods on or outside
+    it (the support vectors) shape the function, and C sets how much a period outside the tube may bend it. The
+    kernel sets the shape: linear (a robust linear regression), rbf (smooth, local; gamma sets how local) or poly
+    (a polynomial of the given degree). The regressors and the target are standardized inside each fit (with the
+    training window's means and standard deviations), so C, epsilon and gamma mean the same whatever the units:
+    epsilon is in standard deviations of the target, and gamma left at 0 is scikit-learn's 'scale', 1 / p for p
+    standardized regressors. Judge the fit by the cross-validated RMSE and R-squared in the summary (expanding
+    windows, each tested on later periods), not the in-sample fit; the cross-validated RMSE is also the forecast
+    standard error. ``tune_learner`` searches C, epsilon and gamma over the same windows.
+    """
+
+    maturity: ClassVar[str] = "beta"
+    label: ClassVar[str] = "Support vector machine"
+    kind: ClassVar[str] = "learner"
+    topics: ClassVar[tuple[str, ...]] = ("forecast-workflow", "learner-tuning")
+    references: ClassVar[tuple[str, ...]] = (
+        ("Drucker, H., Burges, C. J. C., Kaufman, L., Smola, A. and Vapnik, V. (1997). Support vector regression machines. "
+         "Advances in Neural Information Processing Systems 9, 155-161."),
+        ("Smola, A. J. and Schölkopf, B. (2004). A tutorial on support vector regression. Statistics and Computing 14(3), 199-222. "
+         "doi:10.1023/B:STCO.0000035301.49549.88"),
+    )
+    requires: ClassVar[tuple[str, ...]] = ("sklearn",)
+    wraps: ClassVar[str] = "sklearn.svm.SVR"
+    adapter_spec: ClassVar[AdapterSpec] = specs.SUPPORT_VECTOR_MACHINE
+
+    kernel: Annotated[Literal["rbf", "linear", "poly"], Widget(
+        "choice", help="the kernel: rbf (radial basis, smooth and local), linear, poly (a polynomial)")] = "rbf"
+    C: Annotated[float, Widget("number", min=1e-6, max=1e6, step=0.1, help="the cost of an error outside the tube (larger: follows the data more)")] = 1.0
+    epsilon: Annotated[float, Widget("number", min=0, max=10, step=0.05, help="the tube's half-width, in standard deviations of the target")] = 0.1
+    gamma: Annotated[float, Widget("number", min=0, max=1e6, step=0.01,
+                                   help="rbf and poly: the kernel's scale (larger: more local); 0 = 1 / regressors (scikit-learn's 'scale')")] = 0.0
+    folds: Annotated[int, _FOLDS] = 5
+    degree: Annotated[int, Widget("number", min=1, max=10, advanced=True, show_if=("kernel", ("poly",)), help="poly: the polynomial's degree")] = 3
+    coef0: Annotated[float, Widget("number", min=-1e6, max=1e6, step=0.1, advanced=True, show_if=("kernel", ("poly",)),
+                                   help="poly: the constant inside the polynomial")] = 0.0
+
+    backend_options: Annotated[BackendOptions, Widget("", advanced=True, help="other scikit-learn arguments of the estimator")] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        check_backend_options(self)
+        if self.C <= 0 or self.epsilon < 0 or self.gamma < 0:
+            raise SpecificationError("C is above 0, and epsilon and gamma at least 0 (gamma 0: scikit-learn's 'scale')")
+
+    def _model(self, run: Any) -> Any:
+        compose = require("sklearn.compose")
+        more = _changed(self, {"gamma": ("gamma", 0.0), "degree": ("degree", 3), "coef0": ("coef0", 0.0)})
+        svr = run.call("model", require("sklearn.svm").SVR, kernel=self.kernel, C=float(self.C), epsilon=float(self.epsilon), **more)
+        return compose.TransformedTargetRegressor(regressor=_scaled(svr), transformer=require("sklearn.preprocessing").StandardScaler())
+
+    def estimate(self, eq: Equation, data: Dataset, *, span: Any = None, where: Any = None, weights: Any = None, missing: str = "drop") -> FittedLearner:
+        return _learn(self, eq, data, span, where, weights, missing)
+
+
+for _cls in (Ridge, Lasso, ElasticNet, RandomForest, GradientBoosting, NeuralNetwork, NearestNeighbours, DecisionTree, ExtraTrees,
+             SupportVectorMachine):
     register("methods", _cls, plugin=PLUGIN)
 register("methods", Bagging)  # needs only NumPy
 
