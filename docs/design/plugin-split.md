@@ -815,7 +815,9 @@ So the core changes for `pymetrix-fiscal` are all additive: extension API 1.13 w
 
 The text-as-data plugin is not scoped yet. What to check when it is: text columns in a `Dataset`, sparse
 document-term matrices as inputs to the core's estimators (or the plugin keeps them and hands indices to the core as
-series), and its dependencies (tokenisers, language models) as the plugin's own extras.
+series), and its dependencies (tokenisers, language models) as the plugin's own extras. Scoped since, as a proposal, in
+[text-plugin.md](text-plugin.md) (8 December 2026): text stays out of `Dataset`, sparse matrices stay in the
+plugin, and heavy libraries are extras; its section 9 lists what it needs from the core.
 
 ## Method
 
