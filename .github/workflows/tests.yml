@@ -218,7 +218,7 @@ jobs:
         shell: bash
         run: |
           python -m pip wheel . --no-deps -w dist
-          for p in finance labbook guide assistant seasonal eviews; do python -m pip wheel "packages/pymetrix-$p" --no-deps -w dist/plugins; done
+          for p in finance labbook guide assistant seasonal eviews fiscal; do python -m pip wheel "packages/pymetrix-$p" --no-deps -w dist/plugins; done
       - name: Install them in a fresh environment
         shell: bash
         run: |

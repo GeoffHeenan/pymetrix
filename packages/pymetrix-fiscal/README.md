@@ -1,12 +1,13 @@
 # pymetrix-fiscal
 
 Fiscal analysis for [pymetrix](https://github.com/GeoffHeenan/pymetrix): the deterministic debt sustainability
-analysis (DSA, phase 1) and cyclically adjusted and structural budget balances. Experimental, 0.1.0a1, not yet on
-PyPI. In a clone of pymetrix:
+analysis (DSA, phase 1) and cyclically adjusted and structural budget balances. Experimental, 0.1.0a1, on PyPI:
 
 ```bash
-python -m pip install -e packages/pymetrix-fiscal
+python -m pip install "pymetrix[fiscal]"
 ```
+
+`"pymetrix[all]"` installs it too. In a clone of pymetrix: `python -m pip install -e packages/pymetrix-fiscal`.
 
 It needs nothing beyond pymetrix's own dependencies.
 
