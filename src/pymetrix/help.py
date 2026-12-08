@@ -2461,7 +2461,7 @@ add_topic("rounding-in-surveys", "Rounding in survey answers", """
     zeros="drop" leaves zero answers out. The 0/1 flags (rd.flags) can be added to the data and used with any
     estimator, such as a panel regression of the flag on tenure and volatility.
     """, ("McMahon, M., Petersen, L. and Rholes, R. (2026). Rounding up: complexity, satisficing, and bias in inflation expectations. "
-          "Working paper.",
+          "CEPR Discussion Paper DP21374.",
           "Binder, C. C. (2017). Measuring uncertainty based on rounding: new method and application to inflation expectations. Journal "
           "of Monetary Economics 90, 1-12.",
           "Manski, C. F. and Molinari, F. (2010). Rounding probabilistic expectations in surveys. Journal of Business & Economic "
