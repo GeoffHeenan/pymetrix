@@ -155,12 +155,34 @@ def wald_form(R: np.ndarray, g: np.ndarray, cov: np.ndarray, texts: Sequence[str
         A = Vt[:rank]
         gap = (U[:, :rank].T @ (g / norms)) / s[:rank]
     middle = A @ cov @ A.T
+    cov_rank = _covariance_rank(middle)
+    if cov_rank < rank:
+        raise SpecificationError(
+            f"the covariance of the restrictions {texts} has rank {cov_rank}, not {rank}: the data give only {cov_rank} "
+            f"independent direction{'s' if cov_rank != 1 else ''} of variation in them (with a cluster-robust covariance, "
+            "at most one fewer than the number of clusters), so a joint test of "
+            f"{rank} restrictions cannot be computed. Test fewer restrictions, or use a covariance with more independent "
+            "variation (more clusters)")
     try:
         stat = float(gap @ np.linalg.solve(middle, gap))
     except np.linalg.LinAlgError:
         raise SpecificationError(f"the covariance of the restrictions {texts} is singular: the coefficients they involve "
                                  "are not estimated with independent variation") from None
     return stat, rank
+
+
+def _covariance_rank(middle: np.ndarray) -> int:
+    """The rank of a restrictions' covariance, counted in a scale-free basis: it is scaled to unit diagonal (a
+    restriction does not change when multiplied by a number), and eigenvalues at rounding level, or negative, count
+    as zero. A cluster-robust covariance from G clusters has rank at most G - 1, however many restrictions."""
+    middle = (middle + middle.T) / 2
+    d = np.diag(middle)
+    if not np.all(np.isfinite(middle)) or np.any(d <= 0):
+        return int(np.sum(d > 0)) if np.all(np.isfinite(d)) else 0
+    scaled = middle / np.sqrt(np.outer(d, d))
+    eig = np.linalg.eigvalsh(scaled)
+    tol = 100 * len(eig) * np.finfo(float).eps * max(float(eig[-1]), 1.0)
+    return int(np.sum(eig > tol))
 
 
 def restricted(beta: np.ndarray, bread: np.ndarray, R: np.ndarray, r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
