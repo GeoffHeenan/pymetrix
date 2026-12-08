@@ -146,6 +146,11 @@
   lists them). For a project you did not save, the app asks where to write first, offering only the file's name.
   Commands that write files say so (`Command.writes_files`; calls in `pymetrix.calls.WRITING_CALLS`), and the
   session refuses to run one while a project is opening.
+  - **Steps that read the files a held step writes wait with it.** A moved project that saved two rounds and compared
+    them failed to open (`no round 'January baseline' in store`): Compare rounds read the store the held Save round
+    steps had not written. It now waits, not computed, noting which steps it waits for ("it waits for steps 5, 10
+    (Save round), which write store"), and a held export using its result says so; Compute leaves it until those
+    steps are run. A held step run to a folder chosen then takes the waiting steps naming its folder with it.
 - **Saved results are used only when you saved them.** Trusting a project's typed code no longer admits the results
   saved in it: those of a project someone else saved are computed again. `load_project(path, trust=False)` still
   never uses them.
@@ -483,6 +488,9 @@
   in that time was ignored and the load recorded (one of four desktop attempts on 8 December). That work now comes
   before the check, which is the commit point; a Cancel after it says "Too late to cancel" and the step is recorded.
   Tests cancel from the window while the dataset is built and while it is registered, and check Objects and History.
+- **A result window with a graph no longer prints an error when it opens.** The graph view's zoom callback could run
+  before the function it calls was defined (`NameError: ... 'zoomed'`); the window still worked, but the error was
+  printed for each estimate. The tests of every result window now fail on any error raised inside a Qt callback.
 - **Equation lag search takes a sample condition and weights.** `Equation.select_lags(..., where=, weights=)` could
   search over part of the rows (two conditions combined, `boom == 0 & late == 1`) or weighted, but Estimate → Time
   series → Equation lag search… had no field for either, so the search ran over every row, unweighted. The dialog now
@@ -502,6 +510,10 @@
 - **Copy selected cells names a sorted row by its own number.** In a table without row labels (numbered 1, 2, 3),
   sorting the view kept each row's number on screen, but Copy selected cells named a row by its place: the first row
   of `x` = 1, 3, 2 sorted largest first showed as row 2 and was copied as row 1. It is now copied as shown.
+- **Typed code that goes through an attribute of a session object replays.** `fit.system.filter(data)` in View →
+  Immediate was recorded with the system copied by value (`array(...)`), so the script raised `NameError`. A method's
+  receiver or an argument reached that way is now recorded as typed (`pymetrix:attribute`), and any other use keeps the
+  line as typed code.
 
 ### Documentation
 
