@@ -28,6 +28,7 @@ link the model to the kind of data it is usually fitted to. Copy the equations t
   foreign output gap, CPI and interest rate and the policy rate. ``qpm(open=False)``: the closed economy.
 
     q = templates.qpm()                          # BKL's calibration for Canada (their how-to guide, Table 1)
+    q = templates.qpm(unemployment=True)         # with the multivariate filter's labour block: Okun's law, a NAIRU
     q.steady_state().growth                      # 100*log GDP grows by g_ss/4 a quarter, the CPI by pi_ss/4
     smoothed = q.system().filter(data)           # gaps and trends from the levels
     q.solve().solve(smoothed, ("2025Q1", "2027Q4"), Scenario(shift={"e_rs": {"2025Q1": 1.0}}))   # a policy scenario
@@ -52,6 +53,10 @@ The QPM's equations, with BKL's (how-to guide, IMF WP/06/81; the overview is WP/
 The terms in dz_bar keep the path balanced when the equilibrium real exchange rate trends (BKL's footnote 16 notes the
 issue); with ``dz_ss = 0`` and no trend shock they vanish and the equations are BKL's. BKL's Appendix II has the
 equilibrium real exchange rate stationary around a constant; here it is a random walk with drift, as in later QPMs.
+
+``qpm(unemployment=True)`` adds the multivariate filter's labour block (Blagrave et al.'s equations 6-9 below, a
+quarter at a time) and observes the unemployment rate, so the filtered gap answers to unemployment as the MVF's does.
+Both models ship in IRIS's syntax, ``model_file("qpm")`` and ``model_file("qpm_unemployment")``.
 
 - ``mvf``: a multivariate filter for potential output, the annual model of Blagrave, Garcia-Saltos, Laxton and Zhang
   (2015, IMF Working Paper 15/79): potential output with level and growth shocks, an output gap that must also explain
@@ -198,7 +203,13 @@ _QPM_PARAMS: dict[str, tuple[tuple[float, float], str]] = {
     "rho_rr_bar_rw": ((0, 1), "persistence of the foreign equilibrium real interest rate"),
     "pi_rw_ss": ((-1e9, 1e9), "foreign inflation in the steady state, percent a year"),
     "rr_bar_rw_ss": ((-1e9, 1e9), "foreign equilibrium real interest rate in the steady state, percent a year"),
+    "tau1": ((0, 1e9), "Okun's law: output gap (Blagrave eq. 8, quarterly; pymetrix's 0.10, a long-run Okun coefficient of 0.4)"),
+    "tau2": ((0, 1), "Okun's law: persistence of the unemployment gap (Blagrave eq. 8, quarterly; pymetrix's 0.75)"),
+    "tau3": ((0, 1), "NAIRU trend: speed back to zero (Blagrave eq. 7, quarterly; their annual 0.1 is about 0.025 a quarter)"),
+    "tau4": ((0, 1), "NAIRU: speed back to u_ss (Blagrave eq. 6, quarterly; their annual 0.1 is about 0.025 a quarter)"),
+    "u_ss": ((-1e9, 1e9), "NAIRU in the steady state, percent"),
 }
+_QPM_UNEMPLOYMENT = ("tau1", "tau2", "tau3", "tau4", "u_ss")
 _QPM_OPEN_ONLY = ("beta_zgap", "beta_rw", "alpha_z", "delta_z", "dz_ss", "rho_dz_bar", "rho_y_rw", "rho_pi_rw", "rho_rs_rw",
                   "rho_rr_bar_rw", "pi_rw_ss", "rr_bar_rw_ss")
 _QPM_SHOCKS = {  # shock -> (standard deviation, open economy only)
@@ -207,6 +218,7 @@ _QPM_SHOCKS = {  # shock -> (standard deviation, open economy only)
     "e_z_bar": (0.5, True), "e_dz_bar": (0.2, True),
     "e_y_gap_rw": (0.5, True), "e_pi_rw": (1.0, True), "e_rs_rw": (0.5, True), "e_rr_bar_rw": (0.1, True),
 }
+_QPM_UNEMPLOYMENT_SHOCKS = {"e_u_gap": 0.2, "e_u_bar": 0.1, "e_g_u_bar": 0.04}  # pymetrix's: Blagrave's Table B2 a quarter
 _QPM_LABELS = {
     "y_gap": "output gap, percent of potential", "l_gdp": "real GDP, 100*log", "l_gdp_bar": "potential output, 100*log",
     "g_bar": "potential output growth, percent a year", "pi": "CPI inflation, quarter on quarter, percent a year",
@@ -221,6 +233,9 @@ _QPM_LABELS = {
     "rr_bar_rw": "foreign equilibrium real interest rate, percent a year",
     "dl_gdp": "real GDP growth, quarter on quarter, percent a year",
     "dl_s": "nominal depreciation, quarter on quarter, percent a year",
+    "u": "unemployment rate, percent", "u_bar": "NAIRU, percent",
+    "u_gap": "unemployment gap (NAIRU less unemployment), percentage points",
+    "g_u_bar": "change in the NAIRU's trend, percentage points a quarter",
 }
 
 
@@ -230,17 +245,26 @@ def qpm(open: bool = True, beta_ld: float = 0.10, beta_lag: float = 0.85, beta_r
         gamma_rslag: float = 0.50, gamma_pi: float = 2.0, gamma_ygap: float = 0.50, pi_ss: float = 2.0, g_ss: float = 3.0,
         rr_bar_ss: float = 2.7, dz_ss: float = 0.0, rho_g: float = 0.9, rho_rr_bar: float = 0.9, rho_pi_tar: float = 0.9,
         rho_dz_bar: float = 0.9, rho_y_rw: float = 0.85, rho_pi_rw: float = 0.8, rho_rs_rw: float = 0.8,
-        rho_rr_bar_rw: float = 0.9, pi_rw_ss: float = 2.5, rr_bar_rw_ss: float = 2.3,
+        rho_rr_bar_rw: float = 0.9, pi_rw_ss: float = 2.5, rr_bar_rw_ss: float = 2.3, unemployment: bool = False,
+        tau1: float = 0.10, tau2: float = 0.75, tau3: float = 0.025, tau4: float = 0.025, u_ss: float = 5.0,
         shock_sd: Mapping[str, float] | None = None) -> Template:
     """The quarterly projection model (QPM) of Berg, Karam and Laxton (2006), for a small open economy: an IS curve, a
     Phillips curve, uncovered interest parity with partly backward-looking expectations and a forward-looking policy
     rule, in gaps from the trends (potential output and its growth, the equilibrium real interest rate, the equilibrium
     real exchange rate and its trend, the inflation target), with a foreign block (output gap, inflation, interest rate).
     Real GDP, the CPI and the nominal exchange rate are levels (100*log) on a balanced growth path, observed as they are.
-    ``open=False`` is the closed economy: no exchange rate and no foreign block. Defaults: BKL's calibration for Canada."""
+    ``open=False`` is the closed economy: no exchange rate and no foreign block. Defaults: BKL's calibration for Canada.
+
+    ``unemployment=True`` adds the multivariate filter's labour block (Blagrave et al. 2015, equations 6-9, in quarterly
+    form): Okun's law ``u_gap = tau2*u_gap[-1] + tau1*y_gap + e_u_gap``, the NAIRU ``u_bar`` drifting back to ``u_ss``
+    with a trend ``g_u_bar``, and ``u = u_bar - u_gap``, with the unemployment rate observed (``obs_u``), so the filtered
+    output gap must also explain unemployment, as the MVF's does. Its values are pymetrix's quarterly translation of
+    Blagrave's annual ones (Okun's long-run coefficient tau1/(1 - tau2) = 0.4); set ``u_ss`` to the country's NAIRU."""
     values = {k: v for k, v in locals().items() if k in _QPM_PARAMS}
     if not open:
         values = {k: v for k, v in values.items() if k not in _QPM_OPEN_ONLY}
+    if not unemployment:
+        values = {k: v for k, v in values.items() if k not in _QPM_UNEMPLOYMENT}
     used: set[str] = set()
 
     def eq(text: str, name: str, *params: str) -> Equation:
@@ -283,13 +307,23 @@ def qpm(open: bool = True, beta_ld: float = 0.10, beta_lag: float = 0.85, beta_r
             Equation("rr_rw = rs_rw - pi_rw[+1]", name="foreign real interest rate"),
             Equation("l_cpi_rw = l_cpi_rw[-1] + pi_rw/4", name="foreign CPI"),
         ]
+    if unemployment:
+        eqs += [
+            eq("u_gap ~ tau2*u_gap[-1] + tau1*y_gap + e_u_gap", "Okun's law", "tau2", "tau1"),
+            eq("u_bar ~ tau4*u_ss + (1 - tau4)*u_bar[-1] + g_u_bar + e_u_bar", "NAIRU", "tau4", "u_ss"),
+            eq("g_u_bar ~ (1 - tau3)*g_u_bar[-1] + e_g_u_bar", "NAIRU trend", "tau3"),
+            Equation("u = u_bar - u_gap", name="unemployment gap"),
+        ]
     shocks = tuple(s for s, (_, open_only) in _QPM_SHOCKS.items() if open or not open_only)
+    shocks += tuple(_QPM_UNEMPLOYMENT_SHOCKS) if unemployment else ()
     model = Model(eqs, params=values, roles={s: Role.SHOCK for s in shocks})
     observed = {"obs_l_gdp": "l_gdp", "obs_l_cpi": "l_cpi", "obs_rs": "rs"}
     reported = {"dl_gdp": "4*(l_gdp - l_gdp[-1])"}
     if open:
         observed.update(obs_l_s="l_s", obs_y_gap_rw="y_gap_rw", obs_l_cpi_rw="l_cpi_rw", obs_rs_rw="rs_rw")
         reported["dl_s"] = "4*(l_s - l_s[-1])"
+    if unemployment:
+        observed["obs_u"] = "u"
     measurement = MeasurementMap([f"{o} = {v}" for o, v in observed.items()], reported=[f"{k} = {v}" for k, v in reported.items()],
                                  labels={**{o: _QPM_LABELS[v] for o, v in observed.items()}, **{k: _QPM_LABELS[k] for k in reported}})
     rr_rw, pi_rw = values.get("rr_bar_rw_ss", 0.0), values.get("pi_rw_ss", 0.0)
@@ -298,12 +332,15 @@ def qpm(open: bool = True, beta_ld: float = 0.10, beta_lag: float = 0.85, beta_r
     if open:
         guess.update(z=0.0, z_bar=0.0, z_gap=0.0, dz_bar=dz_ss, prem=rr_bar_ss - rr_rw - dz_ss, l_s=0.0, y_gap_rw=0.0, pi_rw=pi_rw,
                      rs_rw=rr_rw + pi_rw, rr_rw=rr_rw, rr_bar_rw=rr_rw, l_cpi_rw=0.0)
-    sd = {s: _QPM_SHOCKS[s][0] for s in shocks}
+    if unemployment:
+        guess.update(u=u_ss, u_bar=u_ss, u_gap=0.0, g_u_bar=0.0)
+    sd = {s: _QPM_SHOCKS[s][0] if s in _QPM_SHOCKS else _QPM_UNEMPLOYMENT_SHOCKS[s] for s in shocks}
     sd.update(shock_sd or {})
     labels = {k: v for k, v in _QPM_LABELS.items() if k in model.endogenous}
     return Template("qpm", model, shocks, sd, measurement, guess, labels=labels, growth=True,
-                    description=f"Berg, Karam and Laxton's quarterly projection model, {'open' if open else 'closed'} economy: "
-                                "gaps, trends and levels; quarterly.")
+                    description=f"Berg, Karam and Laxton's quarterly projection model, {'open' if open else 'closed'} economy"
+                                + (", with the multivariate filter's labour block" if unemployment else "")
+                                + ": gaps, trends and levels; quarterly.")
 
 
 # The annual multivariate filter of Blagrave, Garcia-Saltos, Laxton and Zhang (2015), "Blagrave": name -> (bounds, prior,
@@ -338,12 +375,14 @@ _MVF_LABELS = {
     "u_bar": "NAIRU, percent", "u_gap": "unemployment gap (NAIRU less unemployment), percentage points",
     "g_u_bar": "change in the NAIRU's trend, percentage points a year", "dl_gdp": "real GDP growth, percent a year",
 }
-_MODEL_FILES = {"mvf_annual": "mvf_annual.model"}
+_MODEL_FILES = {"mvf_annual": "mvf_annual.model", "qpm": "qpm.model", "qpm_unemployment": "qpm_unemployment.model"}
 
 
 def model_file(name: str) -> Path:
     """The path of a model file that ships with pymetrix, in IRIS's syntax (``read_iris(model_file("mvf_annual"),
-    growth=True)``): ``mvf_annual``, Blagrave et al.'s annual multivariate filter, the model ``mvf()`` builds."""
+    growth=True)``): ``mvf_annual``, Blagrave et al.'s annual multivariate filter, the model ``mvf()`` builds; ``qpm``,
+    Berg, Karam and Laxton's quarterly projection model, the model ``qpm()`` builds; ``qpm_unemployment``, the same
+    with the multivariate filter's labour block, ``qpm(unemployment=True)``."""
     if name not in _MODEL_FILES:
         from pymetrix.errors import NotFoundError
 
