@@ -121,7 +121,9 @@ def test_every_public_name_is_on_an_api_page(script, pages):
             absent.append(f"{key} ({path})")
     plugins = {p.plugin["module"]: p for p in pages if p.plugin}
     for key, (obj, module) in _plugin_names(script).items():
-        if f"{module}.{key.rpartition('.')[2]}" not in on_pages:
+        name = key.rpartition('.')[2]
+        # a name imported from its submodule of the same name is given by its full path (make_api_pages)
+        if f"{module}.{name}" not in on_pages and f"{module}.{name}.{name}" not in on_pages:
             absent.append(key)
     assert not absent, "public names on no API page:\n" + "\n".join(absent)
     for module, page in plugins.items():
