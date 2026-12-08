@@ -1,5 +1,12 @@
 # Potential output with a multivariate filter
 
+> **Status (8 December 2026).** Phase 3 is built, except check 5's run on real data: the fixture script and the test
+> are in place, and the fixtures committed are synthetic stand-ins until the script is run with a FRED key and access
+> to the ECB's data API. Built: check 5 (`packages/pymetrix-macro/tests/test_mvf_real_time.py`,
+> `scripts/make_real_time_fixtures.py`), the QPM with the filter's labour block (`templates.qpm(unemployment=True)`)
+> and both QPMs as IRIS files, the how-to *Take a multivariate filter's potential output into a QPM forecast round*,
+> and the lab, an exercise pack in `pymetrix-macro`. What phase 3 decided, and what needs the owner, is in section 15.
+>
 > **Status (6 December 2026, later).** The generic part of phase 3 is built in core: `real_time` and
 > `RealTimeEstimates` (`pymetrix.real_time_study`), the `real_time` registry with the core's filters and
 > unobserved-components models and the model layer's templates, fitted models and state-space systems
@@ -439,6 +446,86 @@ What the generic part of phase 3 decided that sections 6 and 8 left open, or did
    for the MVF and UC; `workers=2` the same estimates; the dialog's call and a recorded script replayed. Check 5 (US
    vintages from ALFRED and a second country's) is not run: it needs a FRED key and the network, and is a documented
    example rather than a test.
+
+## 15. Phase 3 completed (8 December 2026)
+
+What the rest of phase 3 built and decided that sections 6, 7, 9 and 11 left open. Phase 2 (the quarterly variant,
+`Posterior.smoothed` bands, consensus series) was built separately and is not described here.
+
+1. **Check 5's design.** The real-time study on real GDP's vintages, ends 1995 onward, in real time (the vintages) and
+   in quasi-real time (the latest data cut at each end), their difference being what data revisions add to each
+   method's own end-point revisions. Quarterly, on 100*log GDP: HP (lambda 1600), Hamilton (h = 8, p = 4) and a
+   smooth trend with an AR(2) cycle (estimated once on the latest data, then held). Annual (years averaged from
+   complete quarters, a year first out with its fourth quarter): HP (lambda 100), Hamilton (h = 2, p = 2) and the
+   annual multivariate filter on GDP, CPI inflation and unemployment, held at its priors' modes with `g_ss` and `u_ss`
+   the latest data's averages. The multivariate filter is compared on annual data because the quarterly variant is
+   phase 2's; once it is merged it should join the quarterly table (not done here). Only GDP is vintaged; the CPI
+   and unemployment are the latest data. The study's code is `packages/pymetrix-macro/tests/_check5.py`.
+2. **The fixtures.** `packages/pymetrix-macro/scripts/make_real_time_fixtures.py` writes, for each country, GDP's
+   vintage table thinned to what the study reads (for each quarter the first vintage that has it, and the latest),
+   the latest quarterly CPI and unemployment, and a `meta.json` entry (source, series, when retrieved, whether
+   synthetic), into `packages/pymetrix-macro/tests/fixtures/real_time`. The United States: ALFRED's GDPC1, CPIAUCSL
+   and UNRATE through `read_vintages`, with the key read from `FRED_API_KEY` and never written. The euro area: the
+   ECB's data API with `includeHistory=true` (every version of a series as it was disseminated) for real GDP from the
+   main national accounts, and the latest HICP and unemployment rate. The tests read only the committed files.
+3. **Check 5 as run here: on synthetic stand-ins only.** This session had neither a FRED key nor network access to
+   ALFRED or the ECB, so the script's `synthetic` mode made stand-ins of the same shape (a trend with level shocks
+   and slowly moving growth plus an AR(2) gap; a vintage a quarter, each figure the true value plus an error that
+   fades as it ages), labelled synthetic in `meta.json` and in the report. The test checks the mechanics against
+   them: each real-time estimate is HP run by hand on the vintage published the day its end first came out (1e-10),
+   the annual vintages are the quarterly ones averaged, the MVF's real-time gap is the template on that vintage
+   (1e-8), every statistic is finite, and, for the stand-ins only, real-time revisions exceed quasi-real-time ones.
+   The statistics on the stand-ins (the US, real time, root mean square revision): quarterly HP 1.25, Hamilton 1.07,
+   UC 1.14; annual HP 0.98, Hamilton 0.87, MVF 0.67. They describe the simulation, not any economy, and say nothing
+   about which method is better. `make_real_time_fixtures.py report` prints all eight tables as Markdown.
+4. **The QPM template** (section 7's "the MVF's output block with the gap model's ... blocks"): `templates.qpm`
+   already had the trend block the filter supplies (potential output with level shocks, growth reverting to `g_ss`,
+   the names `l_gdp_bar` and `g_bar`); what the filter adds is the labour block. `qpm(unemployment=True)` adds Okun's
+   law, `u_gap = tau2*u_gap[-1] + tau1*y_gap + e_u_gap`, a NAIRU drifting back to `u_ss` with a trend of its own, and
+   `u = u_bar - u_gap`, Blagrave's equations 6-9 a quarter at a time, with the unemployment rate observed (`obs_u`).
+   The values are pymetrix's, a quarterly translation of Blagrave's annual ones: tau1 0.10 and tau2 0.75 (a long-run
+   Okun coefficient of 0.4), tau3 = tau4 = 0.025 (their annual 0.1), shock sizes 0.2, 0.1 and 0.04, `u_ss` 5. The rest
+   of the model is unchanged (the domestic responses equal `qpm()`'s to 1e-10). Both QPMs ship in IRIS's syntax,
+   `model_file("qpm")` and `model_file("qpm_unemployment")`, written by `export_model` with a header, and read back as
+   the templates (1e-10).
+5. **The forecast-round how-to** joins the two filters across frequencies: the annual filter's potential growth, with
+   its standard error, goes into the QPM's Kalman filter as soft tunes on `g_bar` in each year's fourth quarter (one
+   tune a year, so the annual estimate is not counted four times); then the data contributions, the forecast from the
+   filtered state, and the round in a store. Two of its steps are typed in View → Immediate: the Kalman filter dialog
+   has no tunes field, and Data contributions takes an estimated model, not a state-space system. Both would be small
+   dialog changes (not made here).
+6. **`FittedModel.filter(data=None, tunes=None, tune_sd=None, shocks=False, se=False)`** (in the plugin): the fit's
+   state-space form filtered at its estimates. Typed code that reaches a session object's attribute,
+   `fit.system.filter(...)`, records the attribute's value, and the state-space system's value is written with NumPy's
+   `array(...)`, which the recorded script cannot replay; a method on the fit records a call instead. The recorder's
+   behaviour is not changed here.
+7. **The lab is an exercise pack in the plugin** (`pymetrix_macro/exercises/mvf-lab`, entry-point group
+   `pymetrix.exercises`, Help → Exercises…), as the DSA note planned for its lab: the course notebooks in
+   `examples/course` run in the core's tests without the plugin, and a guide case study needs `pymetrix-guide` and
+   steps that are all dialogs. Its five exercises follow section 11: (1) HP's end-point problem in quasi-real time on
+   `sample_macro`; (2) the filter reduced to HP, then with inflation and unemployment; (3) the gap shock's size (the
+   variance ratio) after estimating the filter; (4) real-time revisions of HP against the filter; (5) the gap in a
+   cyclically adjusted balance, computed by hand with a semi-elasticity of 0.5 so that the pack does not depend on
+   `pymetrix-fiscal` (whose dialog it names). Its data are a fictional country's, simulated from `templates.mvf`
+   (`scripts/make_mvf_lab_data.py`), so the filter is the true model there and does better than HP by construction;
+   exercise 4 says so. 20 checks; `tests/test_mvf_lab.py` runs every exercise as `pymetrix-exercises check` does and
+   checks that the dialogs and fields its steps name are the app's.
+8. **No new core interface.** Everything phase 3 used is in extension API 1.16 (`register_real_time`, `RealTimeRun`)
+   or the core's existing exercise-pack entry point, so there is no API version change. Section 14, item 2's "not yet
+   in `pymetrix.extension`" was overtaken by the split, which exposed them in 1.16.
+
+**For the owner.**
+
+- **Run check 5 on real data:** `FRED_API_KEY=... python packages/pymetrix-macro/scripts/make_real_time_fixtures.py
+  us`, then `... ea` (first `ea --dry-run`: the ECB series keys in `ECB_KEYS`, and how far back the data API's history
+  goes, were not checked against the service), then the test and `... report`, and the tables into item 3 in place of
+  the stand-ins'. If the data API's history is too short for ends from 1995, the ECB's Real-Time Database (dataflow
+  `RTD`) is the alternative source; choosing it would mean a second reader in the script.
+- **Committing data excerpts as fixtures:** about 200 KB a country of ALFRED's and the ECB's published vintages.
+  ALFRED's terms for GDPC1, CPIAUCSL and UNRATE (US government statistics) and the ECB's reuse terms (with the source
+  acknowledged) appear to allow it; confirm before the real fixtures are committed.
+- **The quarterly MVF in check 5** once phase 2 is merged (recommended), and the QPM's labour-block calibration,
+  which is pymetrix's rather than a published one.
 
 ## References
 
