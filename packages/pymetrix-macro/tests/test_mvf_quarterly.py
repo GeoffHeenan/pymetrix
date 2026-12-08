@@ -10,6 +10,7 @@ the annual template."""
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -180,20 +181,20 @@ def test_check_3_in_kind_the_posterior_mode(benes):
     assert np.corrcoef(smoothed["y_gap"].to_numpy(float), truth["y_gap"].to_numpy(float))[0, 1] > 0.6  # 0.72 when written
 
 
-BENES_DATA = os.environ.get("PYMETRIX_BENES_US")  # a CSV of the paper's US series, supplied by the user (see below)
+# the paper's public US series, made by scripts/make_benes_us.py; PYMETRIX_BENES_US names another CSV of the same form
+BENES_DATA = os.environ.get("PYMETRIX_BENES_US") or str(Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "benes_us_2010.csv")
 
 
-@pytest.mark.skipif(not BENES_DATA, reason="needs the paper's US data: PYMETRIX_BENES_US, the path of a CSV the user makes")
 @pytest.mark.reference("templates", ref="Benes et al. (2010): the US output gap in the text (pp. 14-16) and Table 4 (p. 26)",
                        what="the smoothed gap, NAIRU and Table 4's revision test at the paper's posterior modes, on the "
                             "public US series as of December 2010, long-term expectations unobserved",
                        tol="gap troughs within 1 (2001) and 1.5 (2009) points; NAIRU's 2001 trough within 0.75; MAE below HP's")
 def test_check_3_on_the_papers_us_data(benes):
-    """docs/design/multivariate-filter.md, section 9, check 3, on the paper's data, where a user supplies them (pymetrix
-    downloads nothing in its tests). The CSV has a column ``time`` (quarters, 1967Q1 to 2010Q2) and the observed series
-    made from ALFRED's vintages of early December 2010 (Table 2, p. 24): ``obs_l_gdp`` = 100*log(GDPC1),
-    ``obs_pi4`` = the year-on-year percentage change of CPILFESL (quarterly averages), ``obs_u`` = UNRATE and
-    ``obs_c`` = CUMFNS (quarterly averages). Long-term inflation expectations are left out (Consensus Economics',
+    """docs/design/multivariate-filter.md, section 9, check 3, on the paper's data (tests/fixtures/benes_us_2010.csv,
+    made once by scripts/make_benes_us.py; pymetrix downloads nothing in its tests). The CSV has a column ``time``
+    (quarters, 1967Q1 to 2010Q2) and the observed series made from ALFRED's vintages of 6 December 2010 (Table 2,
+    p. 24): ``obs_l_gdp`` = 100*log(GDPC1), ``obs_pi4`` = the year-on-year percentage change of CPILFESL (quarterly
+    averages), ``obs_u`` = UNRATE and ``obs_c`` = CUMFNS (quarterly averages; its earliest vintage in ALFRED, May 2014). Long-term inflation expectations are left out (Consensus Economics',
     proprietary; decision 2), so the results are compared with the paper's in kind: the US gap's troughs, about -1.5 in
     2001 and about -5 in 2009 (pp. 14-15), the NAIRU's trough of about 5 in 2001 (p. 16), and Table 4's revision test
     (the MVF's mean absolute end-point revision 0.365 against HP's 1.242), from 1980Q1."""

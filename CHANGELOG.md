@@ -247,7 +247,10 @@
   as the paper does. `expectations=True` observes long-term inflation expectations from a series you supply. The same
   model ships in IRIS's syntax (`templates.model_file("mvf_quarterly")`). Checked on data simulated at the paper's US
   posterior modes: the filter's 90% bands cover the truth 89 to 90% of the time, and in the paper's revision test
-  (Table 4) the end-point revisions are smaller than HP's (0.71 to 0.85 against 1.09 to 1.96).
+  (Table 4) the end-point revisions are smaller than HP's (0.71 to 0.85 against 1.09 to 1.96). Checked on the paper's
+  public US data too (ALFRED's vintages of December 2010, in `tests/fixtures/benes_us_2010.csv`): the 2009 gap trough
+  is -5.2 (the paper: about -5) and Table 4's revision statistic 0.366 against HP's 1.219 (the paper: 0.365 against
+  1.242).
 - **Consensus forecasts in the annual multivariate filter: `templates.mvf(consensus="growth" | "inflation" |
   "both")`**, Blagrave et al.'s equations 10-11: forecasts of growth (the year and the five after) and inflation (the
   year and the next) observed as the model's expectations, each with an estimated error, from series you supply

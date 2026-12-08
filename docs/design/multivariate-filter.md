@@ -6,9 +6,9 @@
 > equations 10-11 (`consensus=`) and the quarterly one's long-term expectations (`expectations=True`), both from series
 > the user supplies; `Posterior.smoothed`, bands with parameter uncertainty; `MeasurementMap(..., constants=)`; the
 > Template model dialog's `mvf_quarterly`; the help topic; and `packages/pymetrix-macro/tests/test_mvf_quarterly.py`.
-> Check 3 is run in kind, on data simulated at the paper's US posterior modes; on the paper's own US data it is a test
-> that runs where a user supplies the series, and has not been run (section 15, item 9). What phase 2 decided is in
-> section 15; items 2, 6 and 9 there need the owner.
+> Check 3 is run in kind, on data simulated at the paper's US posterior modes, and on the paper's own public US series
+> (`tests/fixtures/benes_us_2010.csv`): Table 4's revision statistic is 0.366 against HP's 1.219 (paper: 0.365 against
+> 1.242; section 15, item 9). What phase 2 decided is in section 15; the owner decided items 2, 6 and 9 as recommended.
 >
 > **Status (6 December 2026, later).** The generic part of phase 3 is built in core: `real_time` and
 > `RealTimeEstimates` (`pymetrix.real_time_study`), the `real_time` registry with the core's filters and
@@ -452,7 +452,7 @@ What the generic part of phase 3 decided that sections 6 and 8 left open, or did
 
 ## 15. Phase 2 as built (8 December 2026)
 
-What phase 2 decided that sections 4, 5 and 9 left open, or did differently. Items 2, 6 and 9 need the owner.
+What phase 2 decided that sections 4, 5 and 9 left open, or did differently. *Decided (owner, 8 December 2026):* items 2, 6 and 9 as recommended: a measurement error for each consensus horizon, `ss_prior_sd=1.0` by default, and the public US series shipped as a test fixture so check 3 runs in CI (item 9 says what it gives).
 
 1. **The consensus equations observe the model's expectations.** Blagrave's equations 10-11 (pp. 8-9) relate the
    consensus forecasts to "the model-consistent forward expectation" of growth and inflation, made at any given time,
@@ -526,6 +526,15 @@ What phase 2 decided that sections 4, 5 and 9 left open, or did differently. Ite
    comparison on a country with public data, are not written. *Recommendation:* ship the four public US series as a test
    fixture (they are US government data, public domain), fetched once by a script, as the phase-3 work ships its
    vintages, so check 3 runs in CI; the expectations series stays out (decision 2).
+
+   *Done (8 December 2026):* `scripts/make_benes_us.py` fetched GDPC1, CPILFESL and UNRATE as of 6 December 2010 and
+   CUMFNS as of 15 May 2014 (the earliest vintage ALFRED keeps of it) from ALFRED's public download, and wrote
+   `tests/fixtures/benes_us_2010.csv` (1967Q1-2010Q2); `test_check_3_on_the_papers_us_data` now reads it by default.
+   At Table 3's posterior modes, with the expectations unobserved and `ss_prior_sd` at the data's sd(growth)/3 (1.14,
+   which bears out item 6's default of 1.0): the gap's 2001 trough is -1.42 (paper: about -1.5), its 2009 trough
+   -5.21 (about -5), the NAIRU's 2000-02 trough 5.09 (about 5), and Table 4's mean absolute end-point revision from
+   1980Q1 is 0.366 for the MVF against 1.219 for HP(1600) (paper: 0.365 against 1.242). Estimation on these data, and
+   Blagrave's Figure 2 comparison, are still not written.
 
 ## References
 
