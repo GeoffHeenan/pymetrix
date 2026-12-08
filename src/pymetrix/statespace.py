@@ -869,7 +869,17 @@ def _check_exact(y: np.ndarray, m: SystemMatrices, a_smooth: np.ndarray, index: 
         scale = max(1.0, float(np.max(np.abs(y[seen, j]))))
         off = seen & ~(np.abs(fitted[:, j] - np.where(seen, y[:, j], 0.0)) <= _EXACT_TOL * scale)
         where += [f"{m.observables[j]} in {index[t]}" for t in np.flatnonzero(off)]
-    if where:
+    if where:  # which ones did not hold depends on rounding: name the first period they cannot all hold in, where
+        shift = 1 if m.starts_before("auto") else 0  # the native filter, which stops at a singular innovation variance
+        data = _before(y) if shift else y              # (whichever engine ran), finds it
+        try:
+            a0, P0, burn = m.initial("auto", _scale(data))
+            kalman_filter(data, m, a0, P0, burn)
+        except SingularInnovation as e:
+            if 0 <= e.period - shift < len(index):
+                where = [f"in {index[e.period - shift]}"]
+        except (SpecificationError, np.linalg.LinAlgError, ValueError):
+            pass
         raise _contradiction(sorted(set(where), key=where.index))
 
 
