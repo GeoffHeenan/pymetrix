@@ -267,6 +267,23 @@ class Posterior:
 
         return posterior(self, span, scenario, data, tunes, draws, shocks, seed, occbin, regimes, measurement_errors)
 
+    @api("pymetrix:posterior.smoothed")
+    def smoothed(self, draws: int = 200, coverage: float | Sequence[float] = (0.3, 0.6, 0.9), data: Any = None,
+                 span: Any = None, variables: Sequence[str] | None = None, filter_uncertainty: bool = True,
+                 workers: int | None = None) -> Any:
+        """Bands on the smoothed model variables with parameter uncertainty: at ``draws`` posterior draws spread over the
+        chains, the model is solved and the Kalman smoother run on the data (those it was estimated on unless ``data``
+        is given), giving each variable's smoothed mean and standard error at that draw. Their mixture, the normal
+        distributions of the draws pooled, is the variable's distribution given the data with both the filter's
+        uncertainty and the parameters' (Durbin and Koopman's simulation smoother, drawing the states at each parameter
+        draw, has the same distribution in each period); ``filter_uncertainty=False`` keeps the parameters' alone, the
+        spread of the smoothed means. A ``Dataset`` by period: each variable's median, ``{variable}``, and the central
+        band holding each ``coverage``, ``{variable}_lo90`` and ``{variable}_hi90``, as fan charts take them
+        (``figures.Fan.from_frame(bands.frame, "y_gap")``). ``variables``: the model's own variables by default.
+        ``workers``: the draws in that many processes (the same numbers in any number). Not for a model estimated with
+        known-date regimes, OccBin or the particle filter."""
+        return _smoothed_bands(self, draws, coverage, data, span, variables, filter_uncertainty, workers)
+
     def irf(self, periods: int = 20, draws: int = 200, coverage: float | None = None) -> Any:
         """Impulse responses to one-standard-deviation shocks at ``draws`` draws spread over the chains: the
         posterior median, with the central ``coverage`` band (an ``IRF``)."""
@@ -345,6 +362,92 @@ class Posterior:
 
     def _repr_html_(self) -> str:
         return self.summary()._repr_html_()
+
+
+def _smoothed_at(fit: Any, points: Sequence[Mapping[str, float]], data: Any, span: Any, variables: Sequence[str]
+                 ) -> list[tuple[np.ndarray, np.ndarray]]:
+    """The smoothed means and standard errors of ``variables`` (periods x variables) at each parameter point."""
+    out = []
+    for values in points:
+        _, _, system = fit.evaluate(values)
+        frame = system.filter(data, span, se=True).frame
+        out.append((frame[list(variables)].to_numpy(float), frame[[f"{v}_se" for v in variables]].to_numpy(float)))
+    return out
+
+
+def _mixture_quantiles(means: np.ndarray, sds: np.ndarray, qs: Sequence[float]) -> list[np.ndarray]:
+    """Quantiles of an equal-weight mixture of normals, N(means[i], sds[i]^2) over the first axis, at each point of the
+    others: the mixture's distribution function solved for each probability by bisection (to 1e-10 of the range)."""
+    from scipy.special import ndtr
+
+    sds = np.maximum(sds, 1e-12)  # a variable the data fix exactly: a point mass, as a very narrow normal
+    low = np.min(means - 9 * sds, axis=0)
+    high = np.max(means + 9 * sds, axis=0)
+    out = []
+    for q in qs:
+        lo, hi = low.copy(), high.copy()
+        for _ in range(80):
+            mid = 0.5 * (lo + hi)
+            below = np.mean(ndtr((mid[None] - means) / sds), axis=0) < q
+            lo = np.where(below, mid, lo)
+            hi = np.where(below, hi, mid)
+        out.append(0.5 * (lo + hi))
+    return out
+
+
+def _smoothed_bands(post: Posterior, draws: int, coverage: Any, data: Any, span: Any, variables: Sequence[str] | None,
+                    filter_uncertainty: bool, workers: int | None) -> Any:
+    import pandas as pd
+
+    from pymetrix.data import Dataset
+
+    fit = post.fit
+    if getattr(fit, "regimes", None) or getattr(fit, "particle", None) or getattr(fit, "nonlinear", None) or str(
+            (fit.provenance.method or {}).get("filter", "") if fit.provenance else "").startswith("OccBin"):
+        raise SpecificationError("smoothed bands are from the Kalman smoother of a linear model without regimes: this "
+                                 "model was estimated with known-date regimes, OccBin or the particle filter")
+    coverages = (float(coverage),) if np.isscalar(coverage) else tuple(float(c) for c in coverage)
+    if not coverages or any(not 0 < c < 1 for c in coverages):
+        raise SpecificationError(f"coverage is between 0 and 1, e.g. 0.9 for 90%; got {coverage!r}")
+    if int(draws) < 1:
+        raise SpecificationError("draws is at least 1")
+    if data is None:
+        data, span = fit.data, fit.span if span is None else span
+    names = list(variables) if variables else list(fit.system.variables)
+    unknown = [v for v in names if v not in fit.system.variables]
+    if unknown:
+        raise SpecificationError(f"{', '.join(unknown)} are not variables of the model: {', '.join(fit.system.variables)}")
+    points = post._subsample(int(draws))
+    results = None
+    if workers is not None and int(workers) > 1 and len(points) > 1:
+        from pymetrix.extension import run_in_processes
+
+        k = min(int(workers), len(points))
+        chunks = [points[i::k] for i in range(k)]  # every k-th draw: the same draws, put back in order below
+        done = run_in_processes([(_smoothed_at, (fit, chunk, data, span, names)) for chunk in chunks], k, None, "draws")
+        if done is not None:
+            results = [None] * len(points)
+            for i, part in enumerate(done):
+                for j, r in enumerate(part):
+                    results[i + j * k] = r
+    if results is None:
+        results = _smoothed_at(fit, points, data, span, names)
+    means = np.stack([r[0] for r in results])  # draws x periods x variables
+    sds = np.stack([r[1] for r in results]) if filter_uncertainty else np.zeros_like(means)
+    index = fit.system.observations(data, span)[1]
+    probabilities = [0.5] + [p for c in coverages for p in ((1 - c) / 2, (1 + c) / 2)]
+    if filter_uncertainty:
+        quantiles = _mixture_quantiles(means, sds, probabilities)
+    else:
+        quantiles = list(np.quantile(means, probabilities, axis=0))
+    out: dict[str, np.ndarray] = {}
+    for j, v in enumerate(names):
+        out[v] = quantiles[0][:, j]
+        for i, c in enumerate(coverages):
+            pct = int(round(c * 100))
+            out[f"{v}_lo{pct}"] = quantiles[1 + 2 * i][:, j]
+            out[f"{v}_hi{pct}"] = quantiles[2 + 2 * i][:, j]
+    return Dataset.from_frame(pd.DataFrame(out, index=index))
 
 
 def laplace(fit: Any) -> float:

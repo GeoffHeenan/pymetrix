@@ -56,12 +56,15 @@ equilibrium real exchange rate stationary around a constant; here it is a random
 - ``mvf``: a multivariate filter for potential output, the annual model of Blagrave, Garcia-Saltos, Laxton and Zhang
   (2015, IMF Working Paper 15/79): potential output with level and growth shocks, an output gap that must also explain
   CPI inflation (a Phillips curve) and the unemployment rate (Okun's law around a time-varying NAIRU). Observed: real
-  GDP (100*log), CPI inflation and the unemployment rate, annual. The same model, written in IRIS's syntax, ships as
-  ``model_file("mvf_annual")``.
+  GDP (100*log), CPI inflation and the unemployment rate, annual. ``variant="quarterly"``: the quarterly model of
+  Benes et al. (2010, below), with capacity utilisation and hysteresis. The same models, written in IRIS's syntax,
+  ship as ``model_file("mvf_annual")`` and ``model_file("mvf_quarterly")``.
 
     m = templates.mvf(g_ss=1.8, u_ss=7.0)                # Blagrave's priors; Table B2's shock sizes, advanced economies
     fit = m.estimate(data)                               # the posterior mode (their regularised maximum likelihood)
     gap = fit.system.filter(data, se=True)               # y_gap and y_gap_se, l_gdp_bar, g_bar, u_bar ...
+    bands = fit.mcmc(draws=5000).smoothed()              # bands with parameter uncertainty too
+    q = templates.mvf(variant="quarterly")               # Benes et al.'s priors for the United States
 
 Blagrave et al.'s equations (section III, equations 1-9, pp. 6-8), in percent (levels 100*log; growth, inflation and
 unemployment in percent a year):
@@ -78,8 +81,39 @@ unemployment in percent a year):
 
 ``inflation=False`` drops (5) and ``unemployment=False`` (6)-(9), the steps of their Figure 2. With both dropped,
 ``theta=0``, ``phi=0`` and no level shock, (1)-(4) are the Hodrick-Prescott filter's state-space form, its lambda the
-ratio of the gap's shock variance to the growth shock's. Their equations 10-11 (consensus forecasts of growth and
-inflation as observations of the model's future values) are not in this template yet.
+ratio of the gap's shock variance to the growth shock's. Their equations 10-11, consensus forecasts of growth (the
+year and the five after it) and inflation (the year and the next) as observations of the model's expectations then,
+each with an estimated error, come with ``consensus="growth"``, ``"inflation"`` or ``"both"``, from series the user
+supplies (``obs_growth_c0`` ... ``obs_growth_c5``, ``obs_pi_c0``, ``obs_pi_c1``): Consensus Economics' forecasts are
+proprietary, and pymetrix neither ships nor downloads them.
+
+    (10) obs_pi_c<j> = E_t pi(t+j) + error, j = 0, 1;   (11) obs_growth_c<j> = E_t growth(t+j) + error, j = 0, ..., 5
+
+``mvf(variant="quarterly")``: the quarterly model of Benes, Clinton, Garcia-Saltos, Johnson, Laxton, Manchev and
+Matheson (2010, IMF Working Paper 10/285), with capacity utilisation, hysteresis in the NAIRU and their steady-state
+prior. Its equations (section II, equations 1-15, pp. 6-12), in percent (levels 100*log, growth rates a year):
+
+    (1)-(3) y_gap = l_gdp - l_gdp_bar;  u_gap = u_bar - u;  c_gap = c - c_bar
+    (4)  pi4 = pi4[-1] + beta y_gap + omega (y_gap - y_gap[-1]) + e_pi4               core inflation, year on year
+    (5)  u_gap = phi1 u_gap[-1] + phi2 y_gap + e_u_gap                                dynamic Okun's law
+    (6)  c_gap = kappa1 c_gap[-1] + kappa2 y_gap + e_c_gap                            capacity utilisation
+    (7)  u_bar = u_bar[-1] + g_u_bar - omega_u/100 y_gap[-1] - lambda_/100 (u_bar[-1] - u_ss) + e_u_bar   hysteresis
+    (8)  g_u_bar = (1 - alpha) g_u_bar[-1] + e_g_u_bar
+    (9)  l_gdp_bar = l_gdp_bar[-1] - theta (u_bar - u_bar[-1]) - (1 - theta)(u_bar[-1] - u_bar[-20])/19 + g_bar/4 + e_l_gdp_bar
+    (10) g_bar = tau g_ss + (1 - tau) g_bar[-1] + e_g_bar
+    (11)-(12) c_bar = c_bar[-1] + g_c_bar + e_c_bar;  g_c_bar = (1 - delta) g_c_bar[-1] + e_g_c_bar
+    (13) pi4_lte = pi4_lte[-1] + e_pi4_lte                                            long-term inflation expectations
+    (14) y_gap = rho1 y_gap[-1] - rho2/100 (pi4[-1] - pi4_lte[-1]) + e_y_gap
+    (15) 4 (l_gdp_bar - l_gdp_bar[-1]) = g_ss + error                                 the steady-state prior
+
+The paper writes the speed limit in (4) as capital omega and the hysteresis in (7) as small omega: here ``omega`` and
+``omega_u``. Observed: ``obs_l_gdp``, ``obs_pi4``, ``obs_u``, ``obs_c`` and, with ``expectations=True``, ``obs_pi4_lte``
+(the paper's are Consensus Economics', so a series the user supplies; without it the expectations are unobserved).
+(15) is the observed series ``prior_g_bar``, potential growth less ``g_ss``, known to be 0 in every quarter
+(``MeasurementMap(..., constants=)``), with the error ``ss_prior_sd``. The defaults are the paper's priors for the
+United States (Table 3, p. 25; Table 1's steady states, p. 23), and every parameter and shock size is estimated, with
+normal priors truncated to the bounds, their dispersions the priors' standard deviations, as the paper's regularised
+maximum likelihood (appendix, pp. 19-20). ``model_file("mvf_quarterly")`` is the same model in IRIS's syntax.
 """
 
 from __future__ import annotations
@@ -338,12 +372,70 @@ _MVF_LABELS = {
     "u_bar": "NAIRU, percent", "u_gap": "unemployment gap (NAIRU less unemployment), percentage points",
     "g_u_bar": "change in the NAIRU's trend, percentage points a year", "dl_gdp": "real GDP growth, percent a year",
 }
-_MODEL_FILES = {"mvf_annual": "mvf_annual.model"}
+# Consensus forecasts as observations of the annual model's expectations (Blagrave eqs. 10-11, pp. 8-9): the series
+# are the user's own (Consensus Economics' are proprietary; pymetrix neither ships nor downloads them). Each
+# horizon j is an observed series of its own, obs_<what>_c<j>: the forecast made in year t of year t + j, observed in
+# year t as the model's expectation then of that year's value, with an error whose size is estimated. The priors on the
+# errors' sizes are pymetrix's (the paper gives none): normal, truncated at zero.
+_CONSENSUS = {  # what -> (horizons, model variable, prior mode and dispersion of the error's size, description)
+    "growth": (range(6), "growth", (1.0, 0.5), "real GDP growth"),
+    "inflation": (range(2), "pi", (0.5, 0.25), "CPI inflation"),
+}
+
+# The quarterly multivariate filter of Benes, Clinton, Garcia-Saltos, Johnson, Laxton, Manchev and Matheson (2010),
+# "Benes": name -> (bounds, (prior mode, dispersion), description). The values are their Table 3 priors for the United
+# States (p. 25) and Table 1's steady states (p. 23); the prior is normal with that dispersion as its standard
+# deviation, truncated to the bounds (the paper's regularised maximum likelihood with p = 1, appendix pp. 19-20). The
+# bounds are pymetrix's: the paper states none.
+_MVFQ_PARAMS: dict[str, tuple[tuple[float, float], tuple[float, float], str]] = {
+    "g_ss": ((-1e9, 1e9), (2.14, 0.3), "potential output growth in the steady state, percent a year (Benes eq. 10; Table 1, US 2.14)"),
+    "u_ss": ((0, 100), (5.8, 0.3), "NAIRU in the steady state, percent (Benes eq. 7; Table 1, US 5.80)"),
+    "theta": ((0, 1), (0.7, 0.03), "labour share: the NAIRU's effect on potential output (Benes eq. 9; Table 1, US 0.70)"),
+    "beta": ((0, 1e9), (0.4, 0.3), "Phillips curve: output gap (Benes eq. 4; Table 3 prior 0.4)"),
+    "omega": ((0, 1e9), (0.5, 0.3), "Phillips curve: change in the output gap, the speed limit (Benes eq. 4, Omega; Table 3 prior 0.5)"),
+    "phi1": ((0, 1), (0.8, 0.15), "Okun's law: persistence of the unemployment gap (Benes eq. 5; Table 3 prior 0.8)"),
+    "phi2": ((0, 1e9), (0.3, 0.15), "Okun's law: output gap (Benes eq. 5; Table 3 prior 0.3)"),
+    "kappa1": ((0, 1), (0.1, 0.6), "capacity utilisation gap: persistence (Benes eq. 6; Table 3 prior 0.1)"),
+    "kappa2": ((0, 1e9), (1.5, 1.5), "capacity utilisation gap: output gap (Benes eq. 6; Table 3 prior 1.5)"),
+    "omega_u": ((0, 1e9), (3.0, 1.5), "NAIRU: hysteresis, the lagged output gap (Benes eq. 7, omega; Table 3 prior 3.0)"),
+    "lambda_": ((0, 100), (2.0, 3.0), "NAIRU: speed back to u_ss, percent a quarter (Benes eq. 7, lambda; Table 3 prior 2.0)"),
+    "alpha": ((0, 1), (0.9, 0.15), "NAIRU's trend: speed back to zero (Benes eq. 8; Table 3 prior 0.9)"),
+    "tau": ((0, 1), (0.1, 0.15), "potential growth: speed back to g_ss (Benes eq. 10; Table 3 prior 0.1)"),
+    "delta": ((0, 1), (0.5, 0.15), "equilibrium capacity utilisation's trend: speed back to zero (Benes eq. 12; Table 3 prior 0.5)"),
+    "rho1": ((0, 1), (0.8, 0.15), "output gap: persistence (Benes eq. 14; Table 3 prior 0.8)"),
+    "rho2": ((0, 1e9), (5.0, 3.0), "output gap: inflation's deviation from long-term expectations (Benes eq. 14; Table 3 prior 5.0)"),
+}
+_MVFQ_CAPACITY = ("kappa1", "kappa2", "delta")
+_MVFQ_INFLATION = ("beta", "omega", "rho2")
+_MVFQ_UNEMPLOYMENT = ("u_ss", "theta", "phi1", "phi2", "omega_u", "lambda_", "alpha")
+# Table 3's shocks (p. 25): shock -> (prior mode, dispersion, block, the paper's symbol)
+_MVFQ_SHOCKS = {
+    "e_y_gap": (1.0, 0.3, "", "epsilon^y"), "e_l_gdp_bar": (0.25, 0.1, "", "epsilon^Ybar"),
+    "e_g_bar": (1.0, 0.3, "", "epsilon^GYbar"), "e_pi4": (0.5, 0.3, "inflation", "epsilon^pi4"),
+    "e_pi4_lte": (0.3, 0.3, "inflation", "epsilon^pi4LTE"), "e_u_gap": (0.5, 0.3, "unemployment", "epsilon^u"),
+    "e_u_bar": (0.1, 0.15, "unemployment", "epsilon^Ubar"), "e_g_u_bar": (0.1, 0.15, "unemployment", "epsilon^GUbar"),
+    "e_c_gap": (0.4, 0.3, "capacity", "epsilon^c"), "e_c_bar": (0.25, 0.15, "capacity", "epsilon^Cbar"),
+    "e_g_c_bar": (0.075, 0.03, "capacity", "epsilon^GCbar"),
+}
+_MVFQ_LABELS = {
+    "l_gdp": "real GDP, 100*log", "l_gdp_bar": "potential output, 100*log", "y_gap": "output gap, percent of potential",
+    "g_bar": "trend growth of potential output, percent a year", "pi4": "core inflation, year on year, percent",
+    "pi4_lte": "long-term inflation expectations, percent", "u": "unemployment rate, percent", "u_bar": "NAIRU, percent",
+    "u_gap": "unemployment gap (NAIRU less unemployment), percentage points",
+    "g_u_bar": "persistent change in the NAIRU, percentage points a quarter", "c": "capacity utilisation, percent",
+    "c_bar": "equilibrium capacity utilisation, percent", "c_gap": "capacity utilisation gap, percentage points",
+    "g_c_bar": "persistent change in equilibrium capacity utilisation, percentage points a quarter",
+    "dl_gdp_bar_dev": "potential output growth less g_ss, percent a year (the steady-state prior, Benes eq. 15)",
+    "dl_gdp": "real GDP growth, quarter on quarter, percent a year",
+    "dl_gdp_bar": "potential output growth, quarter on quarter, percent a year",
+}
+_MODEL_FILES = {"mvf_annual": "mvf_annual.model", "mvf_quarterly": "mvf_quarterly.model"}
 
 
 def model_file(name: str) -> Path:
     """The path of a model file that ships with pymetrix, in IRIS's syntax (``read_iris(model_file("mvf_annual"),
-    growth=True)``): ``mvf_annual``, Blagrave et al.'s annual multivariate filter, the model ``mvf()`` builds."""
+    growth=True)``): ``mvf_annual``, Blagrave et al.'s annual multivariate filter, and ``mvf_quarterly``, Benes et al.'s
+    quarterly one, the models ``mvf()`` builds."""
     if name not in _MODEL_FILES:
         from pymetrix.errors import NotFoundError
 
@@ -351,35 +443,95 @@ def model_file(name: str) -> Path:
     return Path(__file__).parent / "data" / _MODEL_FILES[name]
 
 
+_ANNUAL_DEFAULTS = {"theta": 0.1, "phi": 0.6, "lambda_": 0.25, "beta": 0.25, "tau1": 0.2, "tau2": 0.2, "tau3": 0.1, "tau4": 0.1,
+                    "g_ss": 2.0, "u_ss": 5.0}
+
+
 @api("pymetrix:templates.mvf")
 def mvf(variant: str = "annual", inflation: bool = True, unemployment: bool = True, emerging: bool = False,
-        theta: float = 0.1, phi: float = 0.6, lambda_: float = 0.25, beta: float = 0.25, tau1: float = 0.2,
-        tau2: float = 0.2, tau3: float = 0.1, tau4: float = 0.1, g_ss: float = 2.0, u_ss: float = 5.0,
-        shock_sd: Mapping[str, float] | None = None) -> Template:
-    """A multivariate filter for potential output: the annual model of Blagrave, Garcia-Saltos, Laxton and Zhang (2015,
-    IMF Working Paper 15/79). Potential output has level shocks and a growth rate that reverts to ``g_ss``; the output
-    gap is autoregressive, and must also explain CPI inflation (a Phillips curve with next year's and last year's
-    inflation) and the unemployment rate (Okun's law around a NAIRU that drifts back to ``u_ss``). Observed, annual: real
-    GDP (``obs_l_gdp``, 100*log), CPI inflation (``obs_pi``, percent) and the unemployment rate (``obs_u``, percent).
+        theta: float | None = None, phi: float | None = None, lambda_: float | None = None, beta: float | None = None,
+        tau1: float | None = None, tau2: float | None = None, tau3: float | None = None, tau4: float | None = None,
+        g_ss: float | None = None, u_ss: float | None = None, shock_sd: Mapping[str, float] | None = None,
+        capacity: bool | None = None, expectations: bool = False, consensus: Any = None, ss_prior_sd: float | None = 1.0,
+        omega: float | None = None, phi1: float | None = None, phi2: float | None = None, kappa1: float | None = None,
+        kappa2: float | None = None, omega_u: float | None = None, alpha: float | None = None, tau: float | None = None,
+        delta: float | None = None, rho1: float | None = None, rho2: float | None = None) -> Template:
+    """A multivariate filter for potential output, in two published variants.
 
-    ``inflation=False`` or ``unemployment=False`` leaves out the Phillips curve or the unemployment block. ``emerging``:
-    Table B2's shock sizes for emerging-market economies (default: advanced economies, the middle of its ranges). The
-    defaults are Blagrave et al.'s priors (Table B1) and calibration (Table B2); set ``g_ss`` and ``u_ss`` to the
-    country's (the averages of GDP growth and unemployment, for instance). ``estimate`` frees what they estimated:
-    ``theta``, ``phi``, ``lambda_``, ``beta``, ``tau1``, ``tau2`` and the Phillips curve's shock size; the other shock sizes
-    are calibrated, as theirs are. ``variant="quarterly"`` (Benes et al. 2010) is not available yet."""
-    if variant != "annual":
-        raise SpecificationError(f"variant={variant!r}: the multivariate filter has variant='annual' (Blagrave et al. 2015); "
-                                 "the quarterly model of Benes et al. (2010) is not available yet")
+    ``variant="annual"``: the model of Blagrave, Garcia-Saltos, Laxton and Zhang (2015, IMF Working Paper 15/79).
+    Potential output has level shocks and a growth rate that reverts to ``g_ss``; the output gap is autoregressive, and
+    must also explain CPI inflation (a Phillips curve with next year's and last year's inflation) and the unemployment
+    rate (Okun's law around a NAIRU that drifts back to ``u_ss``). Observed, annual: real GDP (``obs_l_gdp``, 100*log),
+    CPI inflation (``obs_pi``, percent) and the unemployment rate (``obs_u``, percent). ``emerging``: Table B2's shock
+    sizes for emerging-market economies (default: advanced economies, the middle of its ranges). The defaults are their
+    priors (Table B1) and calibration (Table B2); set ``g_ss`` and ``u_ss`` to the country's. ``estimate`` frees what they
+    estimated: ``theta``, ``phi``, ``lambda_``, ``beta``, ``tau1``, ``tau2`` and the Phillips curve's shock size.
+    ``consensus="growth"``, ``"inflation"`` or ``"both"`` (or True): their equations 10-11, consensus forecasts as
+    observations of the model's expectations, from series you supply: ``obs_growth_c0`` to ``obs_growth_c5`` (the
+    growth forecast made in each year for that year and the five after it) and ``obs_pi_c0``, ``obs_pi_c1``; each with
+    an estimated error. Leave a series blank where there is no forecast (often all but the last year).
+
+    ``variant="quarterly"``: the model of Benes, Clinton, Garcia-Saltos, Johnson, Laxton, Manchev and Matheson (2010,
+    IMF Working Paper 10/285). Year-on-year core inflation on its lag and the output gap's level and change; dynamic
+    Okun's law; a capacity utilisation gap (``capacity``, on by default); a NAIRU with hysteresis (the lagged output
+    gap moves it, ``omega_u``) that reverts to ``u_ss``; potential output moved by the NAIRU through the labour share
+    ``theta`` and by a trend growth rate that reverts to ``g_ss``; an output gap that closes when inflation is above
+    long-term expectations; and their steady-state prior, potential growth observed as ``g_ss`` in every quarter with an
+    error of ``ss_prior_sd`` (they set it to the standard deviation of GDP growth over 3; None leaves it out). Observed,
+    quarterly: ``obs_l_gdp`` (100*log real GDP), ``obs_pi4`` (core inflation, year on year), ``obs_u`` (unemployment
+    rate) and ``obs_c`` (capacity utilisation, percent); ``expectations=True`` adds ``obs_pi4_lte``, long-term inflation
+    expectations from a series you supply (else they are unobserved, a random walk the filter estimates). The defaults
+    are their Table 3 priors for the United States, with Table 1's steady states; ``estimate`` frees every parameter
+    and shock size of Table 3, as they estimated them.
+
+    ``inflation=False`` or ``unemployment=False`` leaves out the inflation or the unemployment block (in the annual
+    variant, the steps of Blagrave's Figure 2). A parameter of the other variant is refused."""
+    if variant not in ("annual", "quarterly"):
+        raise SpecificationError(f"variant={variant!r}: the multivariate filter has variant='annual' (Blagrave et al. 2015) "
+                                 "or 'quarterly' (Benes et al. 2010)")
+    given = {k: v for k, v in locals().items() if v is not None and (k in _ANNUAL_DEFAULTS or k in _MVFQ_PARAMS)}
+    if variant == "quarterly":
+        other = sorted(k for k in given if k not in _MVFQ_PARAMS)
+        if other or emerging or consensus:
+            names = other + (["emerging"] if emerging else []) + (["consensus"] if consensus else [])
+            raise SpecificationError(f"{', '.join(names)} belong to the annual variant (Blagrave et al.); the quarterly one "
+                                     f"(Benes et al.) has {', '.join(_MVFQ_PARAMS)}")
+        return _mvf_quarterly(given, inflation, unemployment, True if capacity is None else bool(capacity), bool(expectations),
+                              ss_prior_sd, shock_sd)
+    other = sorted(k for k in given if k not in _ANNUAL_DEFAULTS)
+    if other or capacity or expectations:
+        names = other + (["capacity"] if capacity else []) + (["expectations"] if expectations else [])
+        raise SpecificationError(f"{', '.join(names)} belong to the quarterly variant (Benes et al.); the annual one "
+                                 f"(Blagrave et al.) has {', '.join(_ANNUAL_DEFAULTS)}")
+    return _mvf_annual({**_ANNUAL_DEFAULTS, **given}, inflation, unemployment, emerging, _consensus(consensus), shock_sd)
+
+
+def _consensus(consensus: Any) -> tuple[str, ...]:
+    if consensus in (None, False, "", "none"):
+        return ()
+    if consensus is True or consensus == "both":
+        return ("growth", "inflation")
+    wanted = (consensus,) if isinstance(consensus, str) else tuple(consensus)
+    unknown = [w for w in wanted if w not in _CONSENSUS]
+    if unknown:
+        raise SpecificationError(f"consensus={consensus!r}: 'growth', 'inflation' or 'both'")
+    return tuple(w for w in _CONSENSUS if w in wanted)
+
+
+def _mvf_annual(params: Mapping[str, float], inflation: bool, unemployment: bool, emerging: bool, consensus: tuple[str, ...],
+                shock_sd: Mapping[str, float] | None) -> Template:
     from pymetrix.estimation import priors as _priors_module
     InvGamma1 = _priors_module.InvGamma1
     Normal = _priors_module.Normal
 
-    values = {k: v for k, v in locals().items() if k in _MVF_PARAMS}
+    if "inflation" in consensus and not inflation:
+        raise SpecificationError("consensus forecasts of inflation need the Phillips curve: inflation=True")
+    values = {k: v for k, v in params.items() if k in _MVF_PARAMS}
     if not inflation:
         values = {k: v for k, v in values.items() if k not in _MVF_INFLATION}
     if not unemployment:
         values = {k: v for k, v in values.items() if k not in _MVF_UNEMPLOYMENT}
+    g_ss, u_ss = values["g_ss"], values.get("u_ss", 5.0)
 
     def eq(text: str, name: str, *params: str) -> Equation:
         def spec(p: str) -> Param:
@@ -403,21 +555,143 @@ def mvf(variant: str = "annual", inflation: bool = True, unemployment: bool = Tr
             eq("u_gap ~ tau2*u_gap[-1] + tau1*y_gap + e_u_gap", "Okun's law (8)", "tau2", "tau1"),
             Equation("u = u_bar - u_gap", name="unemployment gap (9)"),
         ]
+    # (10)-(11): the model's expectation in year t of year t + j, through variables defined by leads (the rational-
+    # expectations solution makes x_e1 = x[+1] the expectation E_t x(t+1), and x_e2 = x_e1[+1] that of x(t+2))
+    expected: dict[str, str] = {}  # observed series -> the model variable it observes
+    labels_c: dict[str, str] = {}
+    for what in consensus:
+        horizons, base, _, description = _CONSENSUS[what]
+        if base == "growth":
+            eqs.append(Equation("growth = l_gdp - l_gdp[-1]", name="real GDP growth (for consensus forecasts)"))
+        for j in horizons:
+            if j:
+                eqs.append(Equation(f"{base}_e{j} = {base if j == 1 else f'{base}_e{j - 1}'}[+1]",
+                                    name=f"expected {description}, {j} year{'s' if j > 1 else ''} ahead ({'11' if base == 'growth' else '10'})"))
+            short = "growth" if base == "growth" else "pi"
+            expected[f"obs_{short}_c{j}"] = base if j == 0 else f"{base}_e{j}"
+            labels_c[f"obs_{short}_c{j}"] = (f"consensus forecast of {description} for the same year, percent" if j == 0 else
+                                             f"consensus forecast of {description} {j} year{'s' if j > 1 else ''} ahead, percent")
     blocks = {"", *(("inflation",) if inflation else ()), *(("unemployment",) if unemployment else ())}
     shocks = tuple(s for s, (_, _, block, _) in _MVF_SHOCKS.items() if block in blocks)
     sd = {s: _MVF_SHOCKS[s][1 if emerging else 0] for s in shocks}
     sd.update(shock_sd or {})
     specs = [Param(f"sd_{s}", label=f"standard deviation of {s}" + (f" (Blagrave Table B2, {_MVF_SHOCKS[s][3]})" if _MVF_SHOCKS[s][3] else ""),
                    prior=InvGamma1(sd[s], float("inf")) if s == "e_pi" and sd[s] > 0 else None) for s in shocks]
+    errors: dict[str, float] = {}
+    for what in consensus:
+        horizons, base, (mode, dispersion), description = _CONSENSUS[what]
+        short = "growth" if base == "growth" else "pi"
+        for j in horizons:
+            o = f"obs_{short}_c{j}"
+            errors[o] = mode
+            specs.append(Param(f"sd_{o}", label=f"standard deviation of the error of the consensus forecast of {description}, "
+                                                 f"{j} year{'s' if j != 1 else ''} ahead (Blagrave eq. {'11' if short == 'growth' else '10'}; "
+                                                 "the prior is pymetrix's)",
+                               bounds=(0, float("inf")), prior=Normal(mode, dispersion)))
     model = Model(eqs, params=values, roles={s: Role.SHOCK for s in shocks}, specs=specs)
-    observed = {"obs_l_gdp": "l_gdp", **({"obs_pi": "pi"} if inflation else {}), **({"obs_u": "u"} if unemployment else {})}
-    measurement = MeasurementMap([f"{o} = {v}" for o, v in observed.items()], reported=["dl_gdp = l_gdp - l_gdp[-1]"],
-                                 labels={**{o: _MVF_LABELS[v] for o, v in observed.items()}, "dl_gdp": _MVF_LABELS["dl_gdp"]})
-    guess = {"l_gdp": 0.0, "l_gdp_bar": 0.0, "y_gap": 0.0, "g_bar": g_ss, "pi": 2.0, "u": u_ss, "u_bar": u_ss, "u_gap": 0.0, "g_u_bar": 0.0}
+    observed = {"obs_l_gdp": "l_gdp", **({"obs_pi": "pi"} if inflation else {}), **({"obs_u": "u"} if unemployment else {}), **expected}
+    obs_labels = {o: labels_c.get(o) or _MVF_LABELS[v] for o, v in observed.items()}
+    measurement = MeasurementMap([f"{o} = {v}" for o, v in observed.items()], errors=errors, reported=["dl_gdp = l_gdp - l_gdp[-1]"],
+                                 labels={**obs_labels, "dl_gdp": _MVF_LABELS["dl_gdp"]})
+    guess = {"l_gdp": 0.0, "l_gdp_bar": 0.0, "y_gap": 0.0, "g_bar": g_ss, "pi": 2.0, "u": u_ss, "u_bar": u_ss, "u_gap": 0.0, "g_u_bar": 0.0,
+             "growth": g_ss, **{f"growth_e{j}": g_ss for j in range(1, 6)}, "pi_e1": 2.0}
     guess = {k: v for k, v in guess.items() if k in model.endogenous}
     estimated = tuple(p for p in ("theta", "phi", "lambda_", "beta", "tau1", "tau2") if p in values)
     estimated += ("sd_e_pi",) if inflation else ()
+    estimated += tuple(f"sd_{o}" for o in errors)
     labels = {k: v for k, v in _MVF_LABELS.items() if k in model.endogenous}
-    parts = ["output", *(("inflation",) if inflation else ()), *(("unemployment",) if unemployment else ())]
+    labels.update({v: f"expected {_CONSENSUS['growth' if v.startswith('growth') else 'inflation'][3]}, "
+                      f"{v.rsplit('_e', 1)[1]} year(s) ahead, percent" for v in model.endogenous if "_e" in v and v.rsplit("_e", 1)[1].isdigit()})
+    if "growth" in model.endogenous:
+        labels["growth"] = "real GDP growth, percent a year"
+    parts = ["output", *(("inflation",) if inflation else ()), *(("unemployment",) if unemployment else ()),
+             *(f"consensus {w}" for w in consensus)]
     return Template("mvf", model, shocks, sd, measurement, guess, labels=labels, growth=True, estimated=estimated,
                     description=f"Blagrave et al.'s multivariate filter for potential output ({', '.join(parts)}); annual.")
+
+
+def _mvf_quarterly(given: Mapping[str, float], inflation: bool, unemployment: bool, capacity: bool, expectations: bool,
+                   ss_prior_sd: float | None, shock_sd: Mapping[str, float] | None) -> Template:
+    """Benes et al.'s quarterly model (section II, equations 1-15, pp. 6-12)."""
+    from pymetrix.estimation import priors as _priors_module
+    Normal = _priors_module.Normal
+
+    if expectations and not inflation:
+        raise SpecificationError("long-term inflation expectations go with the inflation block: inflation=True")
+    dropped = (*(() if capacity else _MVFQ_CAPACITY), *(() if inflation else _MVFQ_INFLATION),
+               *(() if unemployment else _MVFQ_UNEMPLOYMENT))
+    values = {k: given.get(k, prior[0]) for k, (_, prior, _) in _MVFQ_PARAMS.items() if k not in dropped}
+    used: set[str] = set()
+
+    def eq(text: str, name: str, *params: str) -> Equation:
+        def spec(p: str) -> Any:
+            if p in used:
+                return p
+            used.add(p)
+            bounds, prior, label = _MVFQ_PARAMS[p]
+            return Param(p, label=label, bounds=bounds, prior=Normal(*prior))
+
+        return Equation(text, params=[spec(p) for p in params], name=name)
+
+    nairu = " - theta*(u_bar - u_bar[-1]) - (1 - theta)*(u_bar[-1] - u_bar[-20])/19" if unemployment else ""
+    eqs = [
+        Equation("l_gdp = l_gdp_bar + y_gap", name="output gap (1)"),
+        eq(f"l_gdp_bar {'~' if unemployment else '='} l_gdp_bar[-1]{nairu} + g_bar/4 + e_l_gdp_bar", "potential output (9)",
+           *(("theta",) if unemployment else ())),
+        eq("g_bar ~ tau*g_ss + (1 - tau)*g_bar[-1] + e_g_bar", "trend growth of potential (10)", "tau", "g_ss"),
+    ]
+    if inflation:
+        eqs += [
+            eq("y_gap ~ rho1*y_gap[-1] - rho2/100*(pi4[-1] - pi4_lte[-1]) + e_y_gap", "output gap (14)", "rho1", "rho2"),
+            eq("pi4 ~ pi4[-1] + beta*y_gap + omega*(y_gap - y_gap[-1]) + e_pi4", "Phillips curve (4)", "beta", "omega"),
+            Equation("pi4_lte = pi4_lte[-1] + e_pi4_lte", name="long-term inflation expectations (13)"),
+        ]
+    else:
+        eqs.append(eq("y_gap ~ rho1*y_gap[-1] + e_y_gap", "output gap (14)", "rho1"))
+    if unemployment:
+        eqs += [
+            eq("u_gap ~ phi1*u_gap[-1] + phi2*y_gap + e_u_gap", "dynamic Okun's law (5)", "phi1", "phi2"),
+            Equation("u = u_bar - u_gap", name="unemployment gap (2)"),
+            eq("u_bar ~ u_bar[-1] + g_u_bar - omega_u/100*y_gap[-1] - lambda_/100*(u_bar[-1] - u_ss) + e_u_bar", "NAIRU, with hysteresis (7)",
+               "omega_u", "lambda_", "u_ss"),
+            eq("g_u_bar ~ (1 - alpha)*g_u_bar[-1] + e_g_u_bar", "NAIRU's persistent shocks (8)", "alpha"),
+        ]
+    if capacity:
+        eqs += [
+            eq("c_gap ~ kappa1*c_gap[-1] + kappa2*y_gap + e_c_gap", "capacity utilisation gap (6)", "kappa1", "kappa2"),
+            Equation("c = c_bar + c_gap", name="capacity utilisation gap (3)"),
+            Equation("c_bar = c_bar[-1] + g_c_bar + e_c_bar", name="equilibrium capacity utilisation (11)"),
+            eq("g_c_bar ~ (1 - delta)*g_c_bar[-1] + e_g_c_bar", "its persistent shocks (12)", "delta"),
+        ]
+    prior = ss_prior_sd is not None and ss_prior_sd > 0
+    if prior:  # (15) 4*(Y_bar - Y_bar[-1]) = GY_ss + error: potential growth less g_ss observed as zero in every quarter
+        eqs.append(eq("dl_gdp_bar_dev ~ 4*(l_gdp_bar - l_gdp_bar[-1]) - g_ss", "steady-state prior (15)", "g_ss"))
+    blocks = {"", *(("inflation",) if inflation else ()), *(("unemployment",) if unemployment else ()), *(("capacity",) if capacity else ())}
+    shocks = tuple(s for s, (_, _, block, _) in _MVFQ_SHOCKS.items() if block in blocks)
+    sd = {s: _MVFQ_SHOCKS[s][0] for s in shocks}
+    sd.update(shock_sd or {})
+    specs = [Param(f"sd_{s}", label=f"standard deviation of {s} (Benes Table 3, {_MVFQ_SHOCKS[s][3]}; prior {_MVFQ_SHOCKS[s][0]:g})",
+                   bounds=(0, float("inf")), prior=Normal(_MVFQ_SHOCKS[s][0], _MVFQ_SHOCKS[s][1])) for s in shocks]
+    model = Model(eqs, params=values, roles={s: Role.SHOCK for s in shocks}, specs=specs)
+    observed = {"obs_l_gdp": "l_gdp", **({"obs_pi4": "pi4"} if inflation else {}), **({"obs_u": "u"} if unemployment else {}),
+                **({"obs_c": "c"} if capacity else {}), **({"obs_pi4_lte": "pi4_lte"} if expectations else {})}
+    obs_labels = {o: _MVFQ_LABELS[v] for o, v in observed.items()}
+    if prior:
+        observed["prior_g_bar"] = "dl_gdp_bar_dev"
+        obs_labels["prior_g_bar"] = "the steady-state prior: potential growth less g_ss, observed as 0 (Benes eq. 15)"
+    reported = {"dl_gdp": "4*(l_gdp - l_gdp[-1])", "dl_gdp_bar": "4*(l_gdp_bar - l_gdp_bar[-1])"}
+    measurement = MeasurementMap([f"{o} = {v}" for o, v in observed.items()], reported=[f"{k} = {v}" for k, v in reported.items()],
+                                 errors={"prior_g_bar": float(ss_prior_sd)} if prior else {},
+                                 constants={"prior_g_bar": 0.0} if prior else {},
+                                 labels={**obs_labels, **{k: _MVFQ_LABELS[k] for k in reported}})
+    g_ss, u_ss = values["g_ss"], values.get("u_ss", 5.8)
+    guess = {"l_gdp": 0.0, "l_gdp_bar": 0.0, "y_gap": 0.0, "g_bar": g_ss, "pi4": 2.0, "pi4_lte": 2.0, "u": u_ss, "u_bar": u_ss,
+             "u_gap": 0.0, "g_u_bar": 0.0, "c": 80.0, "c_bar": 80.0, "c_gap": 0.0, "g_c_bar": 0.0, "dl_gdp_bar_dev": 0.0}
+    guess = {k: v for k, v in guess.items() if k in model.endogenous}
+    estimated = tuple(values) + tuple(f"sd_{s}" for s in shocks)
+    labels = {k: v for k, v in _MVFQ_LABELS.items() if k in model.endogenous}
+    parts = ["output", *(("inflation",) if inflation else ()), *(("unemployment",) if unemployment else ()),
+             *(("capacity utilisation",) if capacity else ()), *(("expectations observed",) if expectations else ()),
+             *(("steady-state prior",) if prior else ())]
+    return Template("mvf", model, shocks, sd, measurement, guess, labels=labels, growth=True, estimated=estimated,
+                    description=f"Benes et al.'s multivariate filter for potential output ({', '.join(parts)}); quarterly.")

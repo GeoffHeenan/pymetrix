@@ -3412,8 +3412,9 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
     A multivariate filter (MVF) estimates potential output and the output gap with a small
     model in which the gap must also explain inflation and unemployment, so the data on
     prices and the labour market pull the gap towards values consistent with them. pymetrix
-    has the annual MVF of Blagrave, Garcia-Saltos, Laxton and Zhang (2015) as a template:
-    templates.mvf(), or Model > Template model with Template: mvf. Annual data on real GDP
+    has the annual MVF of Blagrave, Garcia-Saltos, Laxton and Zhang (2015) as a template,
+    templates.mvf(), or Model > Template model with Template: mvf, and the quarterly one of
+    Benes et al. (2010), described below. In the annual one, data on real GDP
     (100 times its log), CPI inflation and the unemployment rate are observed; in percent:
 
     - Potential output grows at a rate that returns to its steady state g_ss at the speed
@@ -3439,7 +3440,11 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
     The smoothed gap, potential output and growth and the NAIRU come from the Kalman
     smoother (Model > Analysis > Kalman filter, or system.filter(data)); se=True adds the
     standard error of each, <variable>_se, from the smoother's variances at the parameter
-    values (filter uncertainty, not parameter uncertainty). The unit roots (potential
+    values (filter uncertainty, not parameter uncertainty). For bands with parameter
+    uncertainty too, sample the posterior (fit.mcmc(...)) and call posterior.smoothed():
+    at posterior draws the model is solved and smoothed again, and each variable's
+    distributions at the draws are pooled; it gives the median and the 30, 60 and 90 per
+    cent bands, y_gap_lo90 and y_gap_hi90 and so on, for fan charts. The unit roots (potential
     output, its growth with theta at 0, inflation) start diffuse in the year before the data,
     and the stationary parts (the gap, the unemployment gap, the NAIRU) from their
     distribution, so the first year is used in full.
@@ -3452,14 +3457,41 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
     Where pymetrix departs from the paper: GDP is observed as its level (100*log), not its
     growth rate, which is the same information plus the first year's level; the priors'
     dispersions are pymetrix's, since the paper gives only their centres; lambda_ is kept
-    below 1/2, where the Phillips curve has a unique solution; and the paper's equations 10
-    and 11, consensus forecasts of growth and inflation as observations of the model's
-    future values, are not in the template yet. Consensus forecasts are proprietary: pymetrix
-    neither ships nor downloads them. The same model, written in IRIS's syntax, ships with
-    pymetrix: read_iris(templates.model_file("mvf_annual"), growth=True).
+    below 1/2, where the Phillips curve has a unique solution.
+
+    Consensus forecasts (the paper's equations 10 and 11): with consensus="growth",
+    "inflation" or "both" (consensus=1 in the dialog's Parameters), forecasts of growth and
+    inflation are observations of what the model expects: obs_growth_c0 to obs_growth_c5,
+    the growth forecast made in each year for that year and the five after it, and
+    obs_pi_c0 and obs_pi_c1 for inflation, each with an error whose size is estimated.
+    They pull the estimates at the end of the sample towards the forecasters' view without
+    overriding the model. Consensus forecasts are proprietary: the series are your own;
+    pymetrix neither ships nor downloads them. Leave a year blank where there is no
+    forecast; often only the last year has one.
+
+    The quarterly model of Benes et al. (2010): templates.mvf(variant="quarterly"), or
+    Template: mvf_quarterly in the dialog. Quarterly data on real GDP (obs_l_gdp, 100 times
+    its log), core inflation year on year (obs_pi4), unemployment (obs_u) and capacity
+    utilisation (obs_c) are observed. Core inflation moves with the gap's level (beta) and
+    its change (omega, a speed limit); Okun's law links the unemployment gap to the output
+    gap, and a similar equation the capacity utilisation gap; the NAIRU has hysteresis (a
+    positive gap lowers it, omega_u) and drifts back to u_ss; a rise in the NAIRU lowers
+    potential output by the labour share theta at once and one for one after 20 quarters;
+    and the gap closes when inflation is above long-term expectations. Their steady-state
+    prior is in too: potential growth is observed as g_ss in every quarter with an error of
+    ss_prior_sd, which they set to the standard deviation of GDP growth divided by 3. The
+    long-term expectations are unobserved unless expectations=True, which observes
+    obs_pi4_lte, a series you supply (the paper's are Consensus Economics'). The defaults
+    are the paper's priors for the United States; estimating the template frees every
+    parameter and shock size, as the paper does. capacity=False leaves capacity
+    utilisation out.
+
+    The same models, written in IRIS's syntax, ship with pymetrix:
+    read_iris(templates.model_file("mvf_annual"), growth=True), and "mvf_quarterly".
     """, ("Blagrave, P., Garcia-Saltos, R., Laxton, D. and Zhang, F. (2015). A simple multivariate filter for estimating potential output. IMF Working Paper 15/79. International Monetary Fund.",
           "Benes, J., Clinton, K., Garcia-Saltos, R., Johnson, M., Laxton, D., Manchev, P. and Matheson, T. (2010). Estimating potential output with a multivariate filter. IMF Working Paper 10/285. International Monetary Fund.",
-          "Hodrick, R. J. and Prescott, E. C. (1997). Postwar U.S. business cycles: an empirical investigation. Journal of Money, Credit and Banking 29(1), 1-16."),
+          "Hodrick, R. J. and Prescott, E. C. (1997). Postwar U.S. business cycles: an empirical investigation. Journal of Money, Credit and Banking 29(1), 1-16.",
+          "Durbin, J. and Koopman, S. J. (2002). A simple and efficient simulation smoother for state space time series analysis. Biometrika 89(3), 603-616."),
           ("qpm", "state-space", "trend-cycle-filters"))
 add_topic("real-time-gaps", "Real-time output gaps and their revisions", """
     The output gap policy uses is the one at the end of the sample, and that is where
