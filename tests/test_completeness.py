@@ -44,7 +44,8 @@ NOT_RESULTS = {
 FROM_DEMOS = {"Decomposition", "FittedEquation", "FittedModel", "ForecastRound", "Identification", "OSRResult",
               "OccBinPath", "OptimalPolicy", "Posterior", "SecondOrderSolution", "SweepResult"}
 # gallery builders that need a library beyond the core (tests/_gallery.py leaves them out without it)
-GALLERY_NEEDS = {"FittedLearner": "sklearn", "FittedCausalForest": "sklearn", "ShapValues": "shap", "SelectionStability": "sklearn"}
+GALLERY_NEEDS = {"FittedLearner": "sklearn", "FittedClassifier": "sklearn", "LearnerTuning": "sklearn", "FittedCausalForest": "sklearn",
+                 "ShapValues": "shap", "SelectionStability": "sklearn"}
 
 # provenance is being added type by type (docs/notes/api-conventions.md, section 6)
 NO_PROVENANCE: dict[str, str] = {

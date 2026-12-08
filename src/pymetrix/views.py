@@ -15,7 +15,7 @@ from functools import singledispatch
 from typing import Any
 
 from ._api import api
-from .errors import NotFoundError
+from .errors import NotFoundError, SpecificationError
 from .data import Dataset
 from .estimation import Equation, FittedEquation
 from .figures import Figure
@@ -1033,9 +1033,34 @@ def _register_late() -> None:
     @register_view(FittedLearner)
     def _(obj: FittedLearner) -> list[Section]:
         frame = pd.concat([obj.y.rename(str(obj.equation.lhs)), obj.fitted, obj.resid], axis=1)
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Importance", obj.importance()),
+        tree = [("Tree", obj.tree())] if hasattr(obj.model, "tree_") else []
+        return [("Summary", obj.summary()), *_figure(obj.plot), *tree, ("Importance", obj.importance()),
                 ("Cross-validation", _frame_table(obj.cv_resid.to_frame(), "Out-of-sample errors of the validation windows")),
                 ("Residuals", _frame_table(frame, "In-sample fit"))]
+
+    from .ext.classifiers import FittedClassifier
+    from .ml_tuning import LearnerTuning
+
+    @register_view(FittedClassifier)
+    def _(obj: FittedClassifier) -> list[Section]:
+        tree = [("Tree", obj.tree())] if hasattr(obj.model, "tree_") else []
+        confusion = obj.confusion()
+        roc: list[Section] = []
+        if obj.binary:
+            confusion = confusion.table()
+            try:
+                curve = obj.roc()
+                roc = [("ROC curve", f) for _, f in _figure(curve.plot)] + [("ROC area", curve.table())]
+            except SpecificationError:  # the scored periods hold one class only
+                roc = []
+        cv = obj.cv_proba.rename(columns=lambda c: f"P({c}), cross-validated")
+        probs = pd.concat([obj.outcome.astype(str), obj.probabilities(), cv], axis=1)
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Confusion", confusion), *roc, *tree, ("Importance", obj.importance()),
+                ("Probabilities", _frame_table(probs, "The outcome, in-sample and cross-validated probabilities")), *_provenance(obj)]
+
+    @register_view(LearnerTuning)
+    def _(obj: LearnerTuning) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Chosen fit", obj.fit.summary()), *_provenance(obj)]
 
     from .ml_conformal import ConformalIntervals
     from .ml_explain import ShapValues

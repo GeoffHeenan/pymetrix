@@ -3,6 +3,7 @@
     Equation("dgdp ~ dgdp[-1] + spread[-1] + pmi[-1] + ...").fit(data, method=LightGBM())
     Equation(...).fit(data, method=XGBoost(depth=3, l2=5))
     Equation(...).fit(data, method=LightGBM(loss="quantile", quantile=0.9))       # a conditional quantile
+    Equation("recession ~ spread[-1] + pmi[-1]").fit(data, method=XGBoostClassifier())  # class probabilities
 
 Both return a ``FittedLearner`` (``pymetrix.ext.sklearn``), like the random forest and scikit-learn's boosted trees:
 in-sample fit, the error of expanding-window cross-validation (also the forecast standard error), permutation
@@ -51,7 +52,7 @@ XGBOOST_PLUGIN = PluginInfo(
     install="pip install pymetrix[xgboost]",
 )
 
-__all__ = ["LightGBM", "XGBoost"]
+__all__ = ["LightGBM", "LightGBMClassifier", "XGBoost", "XGBoostClassifier"]
 
 _SEED = Widget("number", min=0, max=2**31 - 1, advanced=True, help="seed of the random draws: the same seed gives the same fit")
 _LOSS = Widget("choice", help="the loss each tree reduces: squared error, absolute error, or a quantile's check loss")
@@ -234,5 +235,119 @@ class XGBoost:
         return _learn(self, eq, data, span, where, weights, missing)
 
 
+def _classifier_check(method: Any) -> None:
+    check_backend_options(method)
+    if not 0 < method.subsample <= 1:
+        raise SpecificationError("subsample is a share: above 0 and at most 1")
+
+
+_CLASSIFIER_DOC = """
+
+    Each round adds a small tree to the log-odds (with more than two classes, one tree per class), so the
+    probabilities are a sum of trees passed through the logistic (softmax) function, and the trees are grown to
+    reduce the log loss. As with any boosting, the number of trees and the learning rate work together (a smaller
+    rate needs more trees). The outcome's classes, the cross-validation and the scores are as for every classifier
+    (``pymetrix.ext.classifiers``): judge the fit by the cross-validated log loss, Brier score and ROC area in the
+    summary (expanding windows, each scored on later periods), not the in-sample ones. The fit runs on one thread
+    with the library's reproducible settings, so the same seed gives the same trees.
+    """
+
+
+@dataclass(frozen=True)
+class LightGBMClassifier:
+    __doc__ = "Gradient-boosted classification trees from LightGBM, grown leaf by leaf on binned regressors." + _CLASSIFIER_DOC
+
+    maturity: ClassVar[str] = "beta"
+    label: ClassVar[str] = "LightGBM classifier"
+    kind: ClassVar[str] = "classifier"
+    topics: ClassVar[tuple[str, ...]] = ("machine-learning-classifiers", "learner-tuning")
+    references: ClassVar[tuple[str, ...]] = LightGBM.references
+    requires: ClassVar[tuple[str, ...]] = ("lightgbm", "sklearn")
+    wraps: ClassVar[str] = "lightgbm.LGBMClassifier"
+    adapter_spec: ClassVar[AdapterSpec] = lgbm_specs.LIGHTGBM_CLASSIFIER
+    backend_adapter: ClassVar[Adapter] = lgbm_specs.ADAPTER
+    plugin_info: ClassVar[PluginInfo] = LIGHTGBM_PLUGIN
+
+    trees: Annotated[int, Widget("number", min=10, max=10000, help="the number of boosting rounds")] = 300
+    learning_rate: Annotated[float, Widget("number", min=0.001, max=1.0, step=0.01, help="the shrinkage of each tree (smaller: slower, smoother)")] = 0.05
+    leaves: Annotated[int, Widget("number", min=2, max=1024, help="the most leaves in a tree (its size)")] = 15
+    min_leaf: Annotated[int, Widget("number", min=1, max=500, help="the fewest observations in a leaf (larger: smoother)")] = 10
+    subsample: Annotated[float, Widget("number", min=0.1, max=1.0, step=0.1, advanced=True, help="the share of observations each tree sees")] = 0.8
+    folds: Annotated[int, _FOLDS] = 5
+    seed: Annotated[int, _SEED] = 0
+    max_features: Annotated[float, Widget("number", min=0.1, max=1.0, step=0.1, advanced=True, help="the share of regressors each tree may use")] = 1.0
+    depth: Annotated[int | None, Widget("number", min=1, max=64, advanced=True, help="the deepest a tree grows; empty = no limit (leaves set the size)")] = None
+    l1: Annotated[float, Widget("number", min=0, max=1e6, step=0.1, advanced=True, help="L1 penalty on the leaf values")] = 0.0
+    l2: Annotated[float, Widget("number", min=0, max=1e6, step=0.1, advanced=True, help="L2 penalty on the leaf values")] = 0.0
+    min_gain: Annotated[float, Widget("number", min=0, max=1e6, step=0.01, advanced=True, help="the smallest fall in the loss that a split must give")] = 0.0
+
+    backend_options: Annotated[BackendOptions, _OPTIONS] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        _classifier_check(self)
+
+    def _model(self, run: Any) -> Any:
+        args: dict[str, Any] = {"n_estimators": int(self.trees), "learning_rate": float(self.learning_rate), "num_leaves": int(self.leaves),
+                                "min_child_samples": int(self.min_leaf), "subsample": float(self.subsample), "random_state": int(self.seed)}
+        if self.subsample < 1:
+            args["subsample_freq"] = 1
+        args.update(_changed(self, {"max_features": ("colsample_bytree", 1.0), "depth": ("max_depth", None), "l1": ("reg_alpha", 0.0),
+                                    "l2": ("reg_lambda", 0.0), "min_gain": ("min_split_gain", 0.0)}))
+        return run.call("model", require("lightgbm").LGBMClassifier, **args)
+
+    def estimate(self, eq: Equation, data: Dataset, *, span: Any = None, where: Any = None, weights: Any = None, missing: str = "drop") -> Any:
+        from .classifiers import _classify
+
+        return _classify(self, eq, data, span, where, weights, missing)
+
+
+@dataclass(frozen=True)
+class XGBoostClassifier:
+    __doc__ = "Gradient-boosted classification trees from XGBoost, with penalties on the leaf values." + _CLASSIFIER_DOC
+
+    maturity: ClassVar[str] = "beta"
+    label: ClassVar[str] = "XGBoost classifier"
+    kind: ClassVar[str] = "classifier"
+    topics: ClassVar[tuple[str, ...]] = ("machine-learning-classifiers", "learner-tuning")
+    references: ClassVar[tuple[str, ...]] = XGBoost.references
+    requires: ClassVar[tuple[str, ...]] = ("xgboost", "sklearn")
+    wraps: ClassVar[str] = "xgboost.XGBClassifier"
+    adapter_spec: ClassVar[AdapterSpec] = xgb_specs.XGBOOST_CLASSIFIER
+    backend_adapter: ClassVar[Adapter] = xgb_specs.ADAPTER
+    plugin_info: ClassVar[PluginInfo] = XGBOOST_PLUGIN
+
+    trees: Annotated[int, Widget("number", min=10, max=10000, help="the number of boosting rounds")] = 300
+    learning_rate: Annotated[float, Widget("number", min=0.001, max=1.0, step=0.01, help="the shrinkage of each tree (smaller: slower, smoother)")] = 0.05
+    depth: Annotated[int, Widget("number", min=1, max=20, help="the depth of each tree (1: additive in the regressors)")] = 2
+    subsample: Annotated[float, Widget("number", min=0.1, max=1.0, step=0.1, advanced=True, help="the share of observations each tree sees")] = 0.8
+    folds: Annotated[int, _FOLDS] = 5
+    seed: Annotated[int, _SEED] = 0
+    max_features: Annotated[float, Widget("number", min=0.1, max=1.0, step=0.1, advanced=True, help="the share of regressors each tree may use")] = 1.0
+    min_child_weight: Annotated[float, Widget("number", min=0, max=1e6, step=1, advanced=True,
+                                              help="the smallest total weight (the sum of p(1 - p)) in a leaf")] = 1.0
+    l1: Annotated[float, Widget("number", min=0, max=1e6, step=0.1, advanced=True, help="L1 penalty on the leaf values")] = 0.0
+    l2: Annotated[float, Widget("number", min=0, max=1e6, step=0.1, advanced=True, help="L2 penalty on the leaf values")] = 1.0
+    min_gain: Annotated[float, Widget("number", min=0, max=1e6, step=0.01, advanced=True, help="the smallest fall in the loss that a split must give")] = 0.0
+
+    backend_options: Annotated[BackendOptions, _OPTIONS] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        _classifier_check(self)
+
+    def _model(self, run: Any) -> Any:
+        args: dict[str, Any] = {"n_estimators": int(self.trees), "learning_rate": float(self.learning_rate), "max_depth": int(self.depth),
+                                "subsample": float(self.subsample), "random_state": int(self.seed)}
+        args.update(_changed(self, {"max_features": ("colsample_bytree", 1.0), "min_child_weight": ("min_child_weight", 1.0),
+                                    "l1": ("reg_alpha", 0.0), "l2": ("reg_lambda", 1.0), "min_gain": ("gamma", 0.0)}))
+        return run.call("model", require("xgboost").XGBClassifier, **args)
+
+    def estimate(self, eq: Equation, data: Dataset, *, span: Any = None, where: Any = None, weights: Any = None, missing: str = "drop") -> Any:
+        from .classifiers import _classify
+
+        return _classify(self, eq, data, span, where, weights, missing)
+
+
 register("methods", LightGBM, plugin=LIGHTGBM_PLUGIN)
 register("methods", XGBoost, plugin=XGBOOST_PLUGIN)
+register("methods", LightGBMClassifier, plugin=LIGHTGBM_PLUGIN)
+register("methods", XGBoostClassifier, plugin=XGBOOST_PLUGIN)
