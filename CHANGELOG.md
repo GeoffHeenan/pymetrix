@@ -143,6 +143,11 @@
   lists them). For a project you did not save, the app asks where to write first, offering only the file's name.
   Commands that write files say so (`Command.writes_files`; calls in `pymetrix.calls.WRITING_CALLS`), and the
   session refuses to run one while a project is opening.
+  - **Steps that read the files a held step writes wait with it.** A moved project that saved two rounds and compared
+    them failed to open (`no round 'January baseline' in store`): Compare rounds read the store the held Save round
+    steps had not written. It now waits, not computed, noting which steps it waits for ("it waits for steps 5, 10
+    (Save round), which write store"), and a held export using its result says so; Compute leaves it until those
+    steps are run. A held step run to a folder chosen then takes the waiting steps naming its folder with it.
 - **Saved results are used only when you saved them.** Trusting a project's typed code no longer admits the results
   saved in it: those of a project someone else saved are computed again. `load_project(path, trust=False)` still
   never uses them.

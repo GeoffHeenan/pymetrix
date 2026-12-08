@@ -89,7 +89,8 @@ from .._archive import open_archive
 from ..errors import SpecificationError
 from .._version import __version__
 from .registry import COMMAND_IDS, COMMANDS, MigrationError, upgrade
-from .session import HELD_NOTE, CommandRecord, Session, _deferred, _mentioned, load_target, written_files
+from .session import (HELD_NOTE, USES_NOTE, CommandRecord, Session, _deferred, _mentioned, _wait_note, _waits_for, load_target,
+                      written_files)
 
 EXPENSIVE = 2.0  # seconds: slower steps have their results saved with the project, and are deferred on opening in Manual mode
 
@@ -901,6 +902,8 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
     if files:  # it writes files outside the project (an export): never on opening; Session.run_held runs it
         record = _deferred(session, stub)
         note = HELD_NOTE.format(files=", ".join(Path(f).name or f for f in files))
+        using = sorted(_mentioned(stub, sorted(deferred)))  # results waiting themselves: compute them first
+        note += USES_NOTE.format(names=", ".join(using)) if using else ""
         session.history.append(replace(record, held=True, note=note + (f"; {record.note}" if record.note else "")))
         deferred |= set(outputs)
         return
@@ -932,6 +935,11 @@ def _replay_entry(session: Session, path: Path, manifest: dict[str, Any], comman
         session.history.append(CommandRecord(command, command.to_code(), ok=True, writes={read_into: version}, outputs=(read_into,),
                                              call=command if type(command).__name__ == "Call" else None, loaded=read,
                                              cautions=(changed,) if changed else ()))
+        return
+    waits = _waits_for(session.history, stub)
+    if waits:  # it reads what held steps write (a comparison of rounds held saves write): it waits with them
+        session.history.append(_deferred(session, stub, note=_wait_note(session.history, waits)))
+        deferred |= set(outputs)
         return
     if read_into and _keep_unread(session, stub, _outside_source(command), deferred):  # no copy: not read when untrusted
         return
