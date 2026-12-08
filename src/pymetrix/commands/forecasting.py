@@ -54,7 +54,8 @@ class MakeRound(Command):
     """Make a forecast round from a forecast: an equation's, a VAR's or a model solution's.
 
     A round records the forecast paths with when they were made, the last period of data used, and notes. For an
-    equation's forecast, name the variable it forecasts. For a model solution, list the variables to keep.
+    equation's forecast, name the variable it forecasts. For a model solution, list the variables to keep. A
+    simulated, Bayesian or bounded forecast's own interval quantiles are kept, and the round's fan chart draws them.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
@@ -172,7 +173,8 @@ class AdjustRound(Command):
 
     Write the changes as period=value, separated by commas (2026Q4=-0.3, 2027Q1=-0.1). Add adds them to the path;
     Set replaces it. Every change is logged with the path before it. Judgement recentres the fan chart on the
-    adjusted path. Its width still comes from the model's forecast standard errors.
+    adjusted path. Its width still comes from the model's forecast: the forecast's own bands, where the round keeps
+    them, move with the path.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS

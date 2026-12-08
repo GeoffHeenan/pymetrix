@@ -31,6 +31,18 @@
 
 ### Changed results
 
+- **A forecast round keeps the forecast's own intervals, and its fan draws them.** A round kept each path's mean and
+  standard error and dropped the interval columns, so its fan was a normal band around the mean: a VAR forecast with
+  the 2025Q1 policy rate held between 2.10 and 2.25 had a simulated 90% interval of [2.104180, 2.235726], and its
+  round's fan [2.091225, 2.226557], below the bound. A round now keeps the quantiles of a simulated, Bayesian,
+  bootstrapped or bounded forecast (`rate_lo90`, `rate_hi90`, `rate_median`) and records what the intervals are
+  (`ForecastRound.intervals`: normal or the forecast's own quantiles, their coverage and what they reflect); the
+  store, a reopened project and the exported script keep both, and the fan draws [2.104180, 2.235726]. By default
+  the fan draws the coverages kept (normal forecasts: 30%, 60% and 90%, as before). A band at another coverage is a
+  normal approximation, named in the footnote and cut at any range the forecast was conditioned on; so are the bands
+  of rounds saved before (these open as before). Judgement moves the quantiles with the path. The round's Paths view
+  says what the intervals are; an Intervals view lists the kept bands.
+
 - **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
   evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
   parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its

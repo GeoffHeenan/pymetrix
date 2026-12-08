@@ -119,6 +119,11 @@ report.save("round.html")
 - **The intervals are the model's.** Judgement recentres the fan chart on the adjusted path. Its width still comes
   from the model's forecast standard errors, so the judgement adds no uncertainty of its own; a scenario's intervals
   are conditional on the conditions holding exactly.
+- **A simulated or bounded forecast keeps its own bands.** A round from a forecast with ranges, a Bayesian VAR or a
+  bootstrap keeps the forecast's quantiles (`rate_lo90`, `rate_hi90`), and its fan draws them at that coverage: a
+  rate held between 2.10 and 2.25 has a 90% band inside the range. Ask for another coverage and that band is a normal
+  approximation, named in the chart's footnote and cut at the range. Rounds saved before pymetrix 0.1.0a26 have
+  normal bands, and say so.
 - **Rounds are compared by name in the store.** Compare rounds… reads the store folder, not the session: save both
   rounds first.
 
