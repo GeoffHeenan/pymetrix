@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-379 checks of 226 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
+382 checks of 229 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -311,15 +311,18 @@ Each row is one test that checks an estimator or function against something outs
 | `roc_compare` | R pROC 1.19.1 (auc, var and cov with DeLong; the chi-square contrasts built by hand in R from them, as DeLong et al. 1988; roc.test for the pairs; p.adjust holm) | statistic, p-value, pairwise z and Holm p-values | 1e-12 | `tests/test_signals.py::test_roc_compare_matches_delongs_contrasts_on_procs_covariance` |  |
 | `roc_test` | R pROC 1.19.1 roc.test(method='bootstrap', boot.n=2000) on partial AUCs (McClish), another random stream | bootstrap statistic for two partial AUCs | 0.05 (Monte Carlo error) | `tests/test_signals.py::test_partial_aucs_compared_by_the_bootstrap_as_proc` |  |
 | `roc_test` | R pROC 1.19.1 (roc.test, method delong, paired and unpaired) | statistic, df, p-value | 1e-10 | `tests/test_signals.py::test_roc_test_matches_proc` |  |
+| `rounding_diagnostics` | exact decimal arithmetic (Python decimal) of McMahon, Petersen and Rholes's R = 1{value mod x = 0}; pandas means and medians | rounding flags, rates, means and medians with and without rounders, by group and tenure | exact (flags), 1e-12 (means) | `tests/test_rounding.py::test_flags_rates_and_means_against_exact_arithmetic` |  |
 | `SARIMA` | hand recursion | forecasts and forecast variances | 1e-6 | `tests/test_arima.py::test_seasonal_ar_forecasts_and_variances_by_hand` |  |
 | `SARIMA` | R arima (recorded) | coefficients and log likelihood of the airline model | as printed | `tests/test_arima.py::test_the_airline_model_matches_r` |  |
 | `scenarios` | none | solves a model under several scenarios: checked only against each scenario solved directly (tests/test_sweeps.py) |  |  |  |
 | `second_order` | closed form (a model with a known exact solution) | every second-order term | 1e-12 | `packages/pymetrix-macro/tests/test_second_order.py::test_every_term_equals_the_exact_solution` |  |
 | `select_predictors` | statsmodels OLS t-tests in a loop | kept series and t statistics | 1e-10 | `tests/test_nowcast_targeted.py::test_hard_thresholding_is_a_loop_of_t_tests` |  |
 | `select_predictors` | scikit-learn enet_path | selection order and coefficients | 1e-8 | `tests/test_nowcast_targeted.py::test_the_elastic_net_is_scikit_learns_path` | ml |
+| `selection_stability` | R glmnet 5.2 cv.glmnet on the same draws, folds and penalties; lm() after | selection frequencies, coefficients, penalties chosen and post-lasso adjusted R-squared (lasso; elastic net 0.99 with the outcome scaled as glmnet) | 1e-5 (coefficients), 1e-10 (adjusted R-squared) | `tests/test_selection_stability.py::test_matches_glmnet_on_the_same_draws` | ml |
 | `semiparametric_garch` | arch GARCH and recovery | parameters | 2e-3 | `tests/test_nonparametric.py::test_semiparametric_garch` | arch |
 | `set_figure_defaults` | none | sets the app-wide chart defaults, not an estimator: nothing to compare |  |  |  |
 | `shap_values` | shap TreeExplainer; additivity | SHAP values | 1e-12 | `tests/test_shap_values.py::test_tree_shap_for_scikit_learn_trees` | ml, shap |
+| `shapley_r2` | R relaimpo 2.2.7 calc.relimp(type='lmg'), swiss data | LMG contributions, first and last; with a regressor always included, groups and weights | 1e-12 | `tests/test_shapley_r2.py::test_matches_relaimpo` |  |
 | `shift_share` | hand loops | AKM and AKM0 standard errors and intervals | 1e-10 | `tests/test_shift_share.py::test_akm_and_akm0_against_loops_on_a_tiny_example` |  |
 | `shift_share` | closed form (the shock-level IV equals the regional IV) | estimate and standard error | 1e-10 | `tests/test_shift_share.py::test_bhj_shock_level_iv_equals_the_regional_iv_exactly` |  |
 | `simulated_moments` | recovery from simulation | mean and standard deviation | 0.03 | `tests/test_simulation_estimators.py::test_simulated_moments_recover_a_normal` |  |

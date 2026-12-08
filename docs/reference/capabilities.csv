@@ -25,6 +25,7 @@ Data & connectors,recessions,function,pymetrix,
 Data & connectors,register_sdmx_provider,function,pymetrix,
 Data & connectors,ReleaseCalendar,class,pymetrix,
 Data & connectors,revision_analysis,function,pymetrix,yes
+Data & connectors,rounding_diagnostics,function,pymetrix,yes
 Data & connectors,Sample,class,pymetrix,
 Data & connectors,Selection,class,pymetrix,
 Data & connectors,test_each,function,pymetrix,
@@ -51,6 +52,7 @@ Data & connectors,PivotTable,dialog,Data → Pivot table…,
 Data & connectors,PlotSeries,dialog,Data → Plot series…,
 Data & connectors,ReadVintages,dialog,Estimate → Vintages from ALFRED…,
 Data & connectors,ReleaseCalendarFromTable,dialog,Estimate → Release calendar from a table…,
+Data & connectors,RoundingCheck,dialog,Data → Rounding in survey answers…,
 Data & connectors,SelectSeries,dialog,Data → Select series…,
 Data & connectors,SetSample,dialog,Data → Set active sample…,
 Data & connectors,Slice,dialog,Data → One entity or period…,
@@ -140,6 +142,8 @@ Single equations & tests,RESET,class,tests registry (pymetrix),
 Single equations & tests,ResponseAt,class,pymetrix,
 Single equations & tests,RobustLS,class,pymetrix,yes
 Single equations & tests,RollingFit,class,pymetrix,
+Single equations & tests,selection_stability,function,pymetrix,yes
+Single equations & tests,shapley_r2,function,pymetrix,yes
 Single equations & tests,specification_grid,function,pymetrix,
 Single equations & tests,Wald,class,tests registry (pymetrix),
 Single equations & tests,White,class,tests registry (pymetrix),
@@ -155,11 +159,13 @@ Single equations & tests,FitKernelRegression,dialog,Estimate → Kernel regressi
 Single equations & tests,FitRolling,dialog,Estimate → Rolling or recursive…,
 Single equations & tests,GeneralToSpecific,dialog,Estimate → General to specific (GETS)…,
 Single equations & tests,Hausman,dialog,Test → Hausman (compare two fits)…,
+Single equations & tests,LassoStability,dialog,Estimate → Selection stability…,
 Single equations & tests,NonNestedTest,dialog,"Test → Non-nested tests (J, Cox)…",
 Single equations & tests,OmittedVariablesTest,dialog,Test → Omitted variables (add regressors)…,
 Single equations & tests,QuantileProcessPlot,dialog,Estimate → Quantile process…,
 Single equations & tests,RunTest,dialog,Test → Run test…,
 Single equations & tests,SaturateIndicators,dialog,Estimate → Indicator saturation (outliers and breaks)…,
+Single equations & tests,ShapleyDecomposition,dialog,Estimate → Shapley R-squared…,
 Single equations & tests,SpecificationSensitivity,dialog,Estimate → Specification sensitivity…,
 Single equations & tests,TestEach,dialog,Test → Test each selected series…,
 "Systems, IV & GMM",anderson_rubin,function,pymetrix,yes

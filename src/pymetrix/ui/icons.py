@@ -64,7 +64,7 @@ _GROUPS = {
     "test": ("TestResult", "JohansenResult", "RevisionAnalysis", "RealTimeEstimates", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "ClassificationTable",
              "QNARevisions"),  # the official-statistics plugin's (pymetrix-official-stats)
     "table": ("Table", "DataFrame", "ndarray", "Matrix", "PivotTable", "ReleaseCalendar", "KMeansClusters", "KMeansChoice",
-              "CycleDating",
+              "CycleDating", "ShapleyR2", "SelectionStability", "RoundingDiagnostics",
               "Classification", "WeightSet", "QualityAdjustment", "QNARound"),  # the official-statistics plugin's (pymetrix-official-stats)
 }
 CLASS_KINDS: dict[str, str] = {name: kind for kind, names in _GROUPS.items() for name in names}
