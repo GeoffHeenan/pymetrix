@@ -255,6 +255,20 @@
   equals HP run on the data cut at 2015Q1 and 2020Q2 (1e-10); the statistics by hand; with synthetic vintages each end
   uses only the vintage published when its figure came out; the multivariate filter reduced to HP gives HP's
   real-time gaps (1e-8). A help topic, *Real-time output gaps and their revisions*.
+- **The QPM with the multivariate filter's labour block: `templates.qpm(unemployment=True)`** (pymetrix-macro; in the
+  Template model dialog, `unemployment=1` in Parameters) adds Okun's law and a NAIRU with a trend (Blagrave et al.
+  2015, equations 6-9, a quarter at a time) and observes the unemployment rate (`obs_u`), so the filtered output gap
+  must explain unemployment too. The labour block's values are pymetrix's quarterly translation of the annual ones.
+  Both QPMs ship in IRIS's syntax, `templates.model_file("qpm")` and `model_file("qpm_unemployment")`, and read back
+  as the templates (impulse responses to 1e-10). `FittedModel.filter(data=None, tunes=None, tune_sd=None,
+  shocks=False, se=False)` filters at a fit's estimates, on its own data or newer data.
+- **The multivariate filter's check 5 and lab** (pymetrix-macro). Check 5 of the design note runs HP, Hamilton, an
+  unobserved-components model and the annual multivariate filter in real and quasi-real time on real GDP's vintages
+  for the United States and the euro area, from committed fixtures; `scripts/make_real_time_fixtures.py` builds them
+  from ALFRED (with `FRED_API_KEY` from the environment) and the ECB's data API. The fixtures committed so far are
+  synthetic stand-ins, labelled as such. The lab is an exercise pack, *Potential output: HP, the multivariate filter
+  and real-time revisions* (Help → Exercises…): HP's end-point problem, the filter reduced to HP, the variance ratio,
+  real-time revisions, and the gap in a cyclically adjusted balance, on a fictional country's simulated data.
 - **`Template.estimated`**: the parameters `estimate()` frees when not told, for a template that calibrates some (the
   multivariate filter its shock sizes); empty, as before, frees every calibrated parameter and shock size.
 - **Cholette-Dagum benchmarking: `TemporalDisaggregation(method="cholette-dagum", rho=None, lambda_=1.0,
@@ -460,6 +474,9 @@
 
 ### Documentation
 
+- **How do I take a multivariate filter's potential output into a QPM forecast round** (pymetrix-macro): the annual
+  filter's potential growth, with its standard error, as soft tunes in the QPM's Kalman filter; what moved the latest
+  gap; the forecast kept as a round in a store.
 - **Starting a class.** The install guide says how to pin the version an instructor names (`pymetrix[all]==0.1.0a25`)
   and check it, and how to open the notebooks: `[jupyter]` adds the widgets, not a notebook program, so install
   JupyterLab in the same environment and choose its kernel. Lecture 1 says how to make its help entry appear
