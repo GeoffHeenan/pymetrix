@@ -494,6 +494,10 @@
 - **Copy selected cells names a sorted row by its own number.** In a table without row labels (numbered 1, 2, 3),
   sorting the view kept each row's number on screen, but Copy selected cells named a row by its place: the first row
   of `x` = 1, 3, 2 sorted largest first showed as row 2 and was copied as row 1. It is now copied as shown.
+- **Typed code that goes through an attribute of a session object replays.** `fit.system.filter(data)` in View →
+  Immediate was recorded with the system copied by value (`array(...)`), so the script raised `NameError`. A method's
+  receiver or an argument reached that way is now recorded as typed (`pymetrix:attribute`), and any other use keeps the
+  line as typed code.
 
 ### Documentation
 
