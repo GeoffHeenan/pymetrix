@@ -184,11 +184,21 @@ class ForecastRound:
     intervals: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        # a round owns its state: frames and records are copied in, so a round made from another (judgement, a
+        # reload) never shares a frame or a condition with it, and editing one cannot rewrite the other's record
+        from copy import deepcopy
+
         paths = self.paths.copy()
         paths.index = _periods(paths.index)
         object.__setattr__(self, "paths", paths)
-        if self.base is None:
-            object.__setattr__(self, "base", paths[self.variables].copy())
+        object.__setattr__(self, "base", paths[self.variables].copy() if self.base is None else self.base.copy())
+        if self.history is not None:
+            object.__setattr__(self, "history", self.history.copy())
+        object.__setattr__(self, "adjustments", tuple(deepcopy(dict(a)) for a in self.adjustments))
+        object.__setattr__(self, "conditions", tuple(deepcopy(dict(c)) for c in self.conditions))
+        object.__setattr__(self, "source", deepcopy(dict(self.source)))
+        object.__setattr__(self, "labels", {k: dict(v) for k, v in dict(self.labels).items()})
+        object.__setattr__(self, "intervals", deepcopy(dict(self.intervals or {})))
 
     @classmethod
     @api()

@@ -80,3 +80,27 @@ def test_the_store_and_the_excel_export_keep_the_flag(adjusted, tmp_path):
     assert conditions[3][2] == "= 2.2" and conditions[3][4] == "overridden: issued 2.7 in 2025Q1"
     text = json.dumps(cells, default=str)
     assert "conditions of the model forecast before judgement" in text and "is issued at 2.7, not = 2.2" in text
+
+
+def test_editing_a_childs_frames_cannot_rewrite_the_parents_record(exact):
+    child = exact.adjust("rate", {"2025Q1": 0.5}, reason="x")
+    assert child.base is not exact.base and child.history is not exact.history
+    assert child.conditions[0] is not exact.conditions[0]
+    child.base.at[Q1, "rate"] = -42.0
+    child.history.iloc[-1, 0] = -42.0
+    child.conditions[0]["value"] = -42.0
+    child.paths.at[Q1, "rate"] = -42.0
+    child.adjustments[0]["reason"] = "rewritten"
+    assert exact.base.loc[Q1, "rate"] == 2.2 and exact.paths.loc[Q1, "rate"] == 2.2
+    assert exact.history.iloc[-1, 0] != -42.0 and exact.conditions[0]["value"] == 2.2
+    again = exact.adjust("rate", {"2025Q1": 0.5}, reason="x")
+    assert again.adjustments[0]["reason"] == "x"
+
+
+def test_a_round_copies_what_it_is_given(data):
+    paths = pd.DataFrame({"y": [1.0, 2.0], "y_se": [0.1, 0.2]}, index=pd.period_range("2025Q1", periods=2, freq="Q"))
+    base = paths[["y"]].copy()
+    cond = {"variable": "y", "period": "2025Q1", "value": 1.0}
+    rnd = ForecastRound("r", paths, base=base, conditions=(cond,), source={"forecast": "f"})
+    paths.iloc[0, 0], base.iloc[0, 0], cond["value"] = -42.0, -42.0, -42.0
+    assert rnd.paths.iloc[0, 0] == 1.0 and rnd.base.iloc[0, 0] == 1.0 and rnd.conditions[0]["value"] == 1.0

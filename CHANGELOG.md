@@ -52,6 +52,11 @@
   reconditioned. `ForecastRound.condition_overrides()` lists such cells, and the store's record keeps them. Judgement
   still never reconditions: rerun the conditional forecast at the new value for that.
 
+- **A round made from another no longer shares its frames.** A judgement round shared the parent's `base` and history
+  frames and the dictionaries of its conditions, so `child.base.at["2025Q1", "rate"] = -42` also rewrote the
+  parent's recorded base (2.20 became -42). A round now copies its paths, base, history, conditions, judgement log,
+  source, labels and intervals when it is made, so every round (by judgement, a reload or the constructor) owns them.
+
 - **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
   evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
   parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its
