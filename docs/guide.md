@@ -5148,7 +5148,9 @@ solution.decompose(paths, start="presample")               # the first row is x(
 ```
 
 In the app: **Model → Analysis → Shock decomposition…** (`fit.decompose`, with the start and, advanced, OccBin)
-and **Model → Analysis → Data contributions…**.
+and **Model → Analysis → Data contributions…** (an estimated model, or a state-space form or template with the data
+to filter). **Model → Analysis → Kalman filter…** filters a state-space form or an estimated model; both dialogs take
+tunes (`g_bar[2024Q4]=3.1`) and their standard deviations (`g_bar=0.3`, or by period).
 
 A tune is an exact observation of a model variable in a period: the filter makes
 everything else consistent with it. With a standard deviation (or `tune_sd=`) it is

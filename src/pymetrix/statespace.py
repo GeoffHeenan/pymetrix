@@ -245,7 +245,10 @@ class StateSpaceSystem(SystemMatrices):
         if tunes:
             system, y, _ = self._tuned(tunes, y, index, tune_sd)
         y = y - system._dtrend(index, y.shape[1])  # deterministic trends of the measurement equations
-        out = run(y - system._offset(len(y), system.Z), system, "auto")  # stationary states from their distribution; unit roots diffuse
+        y = y - system._offset(len(y), system.Z)
+        out = _run_exact(y, system, index, bool(tunes))  # stationary states from their distribution; unit roots diffuse
+        if tunes:
+            _check_exact(y, system, out.a_smooth, index)
         k = len(self.variables)
         frame = pd.DataFrame(out.a_smooth[:, :k] + np.array([self.levels.get(v, 0.0) for v in self.variables]) + self._trend_of(len(y)),
                              index=index, columns=list(self.variables))
@@ -293,6 +296,7 @@ class StateSpaceSystem(SystemMatrices):
             e[0] = system.Q @ system.R[S].T @ np.linalg.lstsq(P0[np.ix_(S, S)], gap, rcond=None)[0]
         return e
 
+    @api("pymetrix:state_space_system.contributions")
     def contributions(self, data: Dataset, span: Any = None, tunes: Mapping[str, Any] | None = None, horizon: int = 0,
                       tune_sd: Mapping[str, Any] | None = None) -> Any:
         """The Kalman-smoothed estimate of each model variable (deviation from its steady state) split into what
@@ -312,18 +316,20 @@ class StateSpaceSystem(SystemMatrices):
         y = y - system._offset(len(y), system.Z) - system._dtrend(index, y.shape[1])
         seen = ~np.isnan(y)
         base = np.where(seen, np.broadcast_to(system.d, y.shape), np.nan)
-        start = run(base, system, "auto").a_smooth
+        start = _run_exact(base, system, index, bool(tunes)).a_smooth
         names: list[str] = []
         parts: list[np.ndarray] = []
         for j, name in enumerate(system.observables):  # soft tunes are one row per value: their parts add up by variable
             only = base.copy()
             only[:, j] = y[:, j]
-            part = run(only, system, "auto").a_smooth - start
+            part = _run_exact(only, system, index, bool(tunes)).a_smooth - start
             if name in names:
                 parts[names.index(name)] = parts[names.index(name)] + part
             else:
                 names.append(name)
                 parts.append(part)
+        if tunes:  # the parts add up to the smoothed states (the smoother is linear in the data)
+            _check_exact(y, system, start + sum(parts), index)
         if horizon:
             Tm, c = system.T, np.asarray(system.c, dtype=float)
 
@@ -512,6 +518,15 @@ class KalmanOutput:
 _RICCATI_TOL = 1e-12  # relative change in the predicted state variance below which it has converged
 
 
+class SingularInnovation(SpecificationError):
+    """The innovation variance is not positive (definite) in a period: the observations seen there are redundant or
+    contradict each other (e.g. exact tunes on top of series measured without error). ``period`` is its position."""
+
+    def __init__(self, message: str, period: int) -> None:
+        super().__init__(message)
+        self.period = period
+
+
 def kalman_filter(y: np.ndarray, m: SystemMatrices, a0: np.ndarray, P0: np.ndarray, burn: int = 0) -> KalmanOutput:
     """The Kalman filter. Rows of ``y`` are periods; NaN entries are unobserved (handled exactly).
 
@@ -552,7 +567,7 @@ def kalman_filter(y: np.ndarray, m: SystemMatrices, a0: np.ndarray, P0: np.ndarr
             Pz = P @ z
             Ft = z @ Pz + m.H[0, 0]
             if not Ft > 0:
-                raise SpecificationError(f"the innovation variance is not positive in period {t}")
+                raise SingularInnovation(f"the innovation variance is not positive in period {t}", t)
             a = a + Pz * (vt / Ft)
             P = P - np.outer(Pz, Pz) / Ft
             ll[t] = -0.5 * (_LOG2PI + np.log(Ft) + vt * vt / Ft)
@@ -568,7 +583,7 @@ def kalman_filter(y: np.ndarray, m: SystemMatrices, a0: np.ndarray, P0: np.ndarr
             try:
                 L = np.linalg.cholesky(Ft)
             except np.linalg.LinAlgError:
-                raise SpecificationError(f"the innovation variance is not positive definite in period {t}") from None
+                raise SingularInnovation(f"the innovation variance is not positive definite in period {t}", t) from None
             # solves with the Cholesky factor, never F^-1 itself: F is badly conditioned while diffuse states settle
             X = np.linalg.solve(L, np.column_stack((vt, PZ.T)))
             w, W = X[:, 0], X[:, 1:]  # L^-1 v and L^-1 Z P
@@ -769,7 +784,10 @@ def run(y: np.ndarray, m: SystemMatrices, mode: str = "auto", smooth: bool = Tru
     """Filter (and smooth) ``y`` with system ``m``: exact diffuse start when there are unit roots."""
     y = np.atleast_2d(np.asarray(y, dtype=float))
     if m.starts_before(mode):  # the start is the period before the data's: run from there, and drop that period
-        out = _run(_before(y), m, mode, smooth)
+        try:
+            out = _run(_before(y), m, mode, smooth)
+        except SingularInnovation as e:  # the period in the data's own count
+            raise SingularInnovation(f"{str(e).rsplit(' ', 1)[0]} {e.period - 1}", e.period - 1) from None
         cut = {f: getattr(out, f)[1:] for f in ("a_pred", "P_pred", "a_filt", "P_filt", "a_smooth", "P_smooth", "v", "F", "eta_smooth")
                if getattr(out, f) is not None}
         return replace(out, **cut, diffuse=max(out.diffuse - 1, 0))
@@ -811,6 +829,58 @@ def _run(y: np.ndarray, m: SystemMatrices, mode: str = "auto", smooth: bool = Tr
     else:
         ll, diffuse = kf.loglike, 0
     return KalmanRun(kf.a_pred, kf.P_pred, kf.a_filt, kf.P_filt, a_s, P_s, kf.v, kf.F, ll, diffuse, "native", eta, first)
+
+
+_EXACT_TOL = 1e-6  # an observation without error held to this, relative to its series' size: rounding is far below it
+
+
+def _contradiction(where: list[str]) -> SpecificationError:
+    return SpecificationError(
+        f"the exact tunes cannot all hold ({', '.join(where[:3])}{' ...' if len(where) > 3 else ''}): with the series "
+        "measured without error and the other exact tunes, they ask for more than the model's states can do (an exact "
+        "tune on a variable the data already pin down). Give some of them a standard deviation (tune_sd), or tune "
+        "fewer periods")
+
+
+def _run_exact(y: np.ndarray, m: SystemMatrices, index: pd.Index, tuned: bool) -> KalmanRun:
+    """``run`` (stationary states from their distribution, unit roots diffuse), with a filter that stops on observations
+    that cannot all hold named as the exact tunes that ask for them when there are tunes."""
+    try:
+        return run(y, m, "auto")
+    except SingularInnovation as e:
+        if not tuned:
+            raise
+        raise _contradiction([f"in {index[e.period]}" if 0 <= e.period < len(index) else f"in period {e.period}"]) from None
+
+
+def _check_exact(y: np.ndarray, m: SystemMatrices, a_smooth: np.ndarray, index: pd.Index) -> None:
+    """Every observation without error (exact tunes, series measured without error) holds in the smoothed states, or
+    a SpecificationError. Exact observations that contradict each other make the innovation variance singular; the
+    native filter stops there, but statsmodels' filter goes on and drops one of them, which one depending on rounding
+    (and so on the versions of NumPy and statsmodels, and the machine)."""
+    H = np.asarray(m.H, dtype=float)
+    exact = [j for j in range(H.shape[0]) if not np.any(H[j]) and not np.any(H[:, j])]
+    fitted = np.asarray(m.d, dtype=float) + a_smooth @ np.asarray(m.Z, dtype=float).T
+    where: list[str] = []
+    for j in exact:
+        seen = ~np.isnan(y[:, j])
+        if not seen.any():
+            continue
+        scale = max(1.0, float(np.max(np.abs(y[seen, j]))))
+        off = seen & ~(np.abs(fitted[:, j] - np.where(seen, y[:, j], 0.0)) <= _EXACT_TOL * scale)
+        where += [f"{m.observables[j]} in {index[t]}" for t in np.flatnonzero(off)]
+    if where:  # which ones did not hold depends on rounding: name the first period they cannot all hold in, where
+        shift = 1 if m.starts_before("auto") else 0  # the native filter, which stops at a singular innovation variance
+        data = _before(y) if shift else y              # (whichever engine ran), finds it
+        try:
+            a0, P0, burn = m.initial("auto", _scale(data))
+            kalman_filter(data, m, a0, P0, burn)
+        except SingularInnovation as e:
+            if 0 <= e.period - shift < len(index):
+                where = [f"in {index[e.period - shift]}"]
+        except (SpecificationError, np.linalg.LinAlgError, ValueError):
+            pass
+        raise _contradiction(sorted(set(where), key=where.index))
 
 
 def loglike(y: np.ndarray, m: SystemMatrices, mode: str = "auto", presample: int = 0, diffuse_terms: str = "include") -> float:
