@@ -115,4 +115,5 @@ markers = ["timing: a wall-clock check, with generous slack (best of three runs)
            "reference(*estimators, ref, what, tol): the test checks these estimators against an outside reference; scripts/make_validation_register.py lists them (docs/reference/validation-register.md)",
            "slow: over about 20 seconds; skipped unless --run-slow or PYMETRIX_SLOW=1 (CI runs them nightly)",
            "macro: uses the DSGE layer (the pymetrix-macro plugin); skipped where the plugin is not installed",
+           "without_macro: simulates the pymetrix-macro plugin's absence, so a failure naming the plugin is a failure, not a skip",
            "release_gate: an end-to-end workflow run through the commands, its script and a reopened project, which must agree before any release (docs/releasing.md)"]

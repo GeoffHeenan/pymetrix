@@ -36,7 +36,8 @@ filter, Metropolis-Hastings, sequential Monte Carlo, NUTS), DSGE-VAR, identifica
 and control, stability mapping, parameter sweeps, Dynare and IRIS model files and the templates (new_keynesian, rbc,
 gap_model, qpm, mvf).
 
-Install it with pip install "pymetrix[macro]". It was part of pymetrix until 0.1.0a25: scripts and projects written
+It is not on PyPI yet: install it with pip install ./packages/pymetrix-macro in a clone of pymetrix, or install the
+pymetrix-macro wheel built with this pymetrix. It was part of pymetrix until 0.1.0a25: scripts and projects written
 then work as before (from pymetrix import read_mod, templates.new_keynesian(), the Model menu's dialogs). Without it,
 pymetrix still solves and simulates semi-structural models (Model > Solution > Solve model..., stochastic simulation,
 scenarios); a project step that needs the plugin is kept, not run, and names it.

@@ -1047,7 +1047,9 @@ def _missing_step(entry: dict[str, Any], manifest: dict[str, Any]) -> Any:
 def _hint(name: str, why: str) -> str:
     if not name:
         return ""
-    return ": enable it in Help → Plugins" if why == "disabled" else f": pip install {name}"
+    from .._macro import install_hint
+
+    return ": enable it in Help → Plugins" if why == "disabled" else f": {install_hint(name)}"
 
 
 def _resolve(entry: dict[str, Any], manifest: dict[str, Any], path: Path) -> tuple[Any, dict[str, Any]]:

@@ -188,7 +188,9 @@ everyone, so a plugin joins `[all]` only after its first release. Not in `[all]`
 - **pymetrix-psets**: add to `[all]` once first published (PSETS itself installs from its repository);
 - **pymetrix-official-stats**: add to `[all]` once first published;
 - **pymetrix-macro**: the DSGE layer, in the core until 0.1.0a25 (`pip install pymetrix[macro]`); add to `[all]` once
-  first published, so that `pymetrix[all]` installs it again;
+  first published, so that `pymetrix[all]` installs it again. At that release also set `PUBLISHED = True` in
+  `src/pymetrix/_macro.py`, so that the messages saying how to install it give the PyPI command rather than the
+  clone's or a matching wheel's, and update the help topics and docs that tests/test_macro_install_hint.py then lists;
 - **pymetrix-ha**: not published either, and kept out of `[all]` once it is, as it brings numba (which supports new
   Python versions late), unless that is decided otherwise.
 
