@@ -41,6 +41,11 @@
   fingerprint, cutoff and release dates. A round's `changes` and `compare` list release dates and tunes item by item
   (a consensus update shows as the tune's source series released later, GDP's dates unchanged), and a report's
   appendix adds "data as of" and "tune sources".
+- **A joint Wald test that the covariance cannot support is refused.** With a cluster-robust covariance from two
+  clusters, the covariance of two restrictions has rank one, yet the joint test was reported (Wald around 1e17, or
+  negative, with p of 0 or 1, on 2 degrees of freedom). The restrictions' covariance rank is now checked in a scale-free
+  basis; a test of more restrictions than that rank is refused, naming it. Full-rank and nearly collinear full-rank
+  cases are unchanged.
 - **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
   evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
   parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its
