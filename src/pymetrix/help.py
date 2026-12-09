@@ -1112,10 +1112,23 @@ add_topic("forecast-workflow", "The forecast workflow", """
     effect of judgement can be measured. A forecast store keeps every round, so rounds
     can be compared (the revisions between them) and evaluated: the errors of past
     rounds by horizon are a real-time track record. A fan chart shows the central path
-    with bands that widen with uncertainty (here 30, 60 and 90 per cent). Judgement
-    recentres the fan chart on the adjusted path. Its width still comes from the model's
-    forecast standard errors: an adjustment moves both edges of each band by the same
-    amount, and adds no uncertainty of its own.
+    with bands that widen with uncertainty. A round keeps the forecast's intervals and
+    how they were made: a normal forecast's come from its standard errors, at 30, 60 and
+    90 per cent; a simulated, Bayesian or bounded forecast's are its own quantiles (a
+    range on the policy rate keeps the band inside the range), and the fan draws them at
+    the coverage they were made at. A band at another coverage is then a normal
+    approximation, which the chart's footnote names, cut at any range the forecast was
+    conditioned on. Rounds saved before the intervals were kept have normal bands, and
+    say so. Judgement recentres the fan chart on the adjusted path. Its width still
+    comes from the model's forecast: an adjustment moves both edges of each band (and
+    the quantiles) by the same amount, and adds no uncertainty of its own.
+
+    Judgement does not recondition the model. A round's conditions are those of the
+    model forecast before judgement; an adjustment that moves a conditioned value (the
+    policy rate fixed at 2.2, adjusted to 2.7) overrides the condition in the issued
+    path, and the round's paths, conditions and judgement say so, with the standard
+    error it keeps from the condition (zero for a fixed value). To condition on the new
+    value, rerun the conditional forecast.
 
     A dynamic forecast from an equation with a lag of its own target feeds on its earlier
     forecasts, so its uncertainty compounds. Where the equation is linear in those lags
@@ -2378,13 +2391,13 @@ add_topic("shap-values", "SHAP values", """
     as mean |SHAP|, they rank the regressors by how much the predictions move with each, a companion to permutation
     importance.
 
-    For trees (random forests, boosted trees, LightGBM, XGBoost), TreeSHAP computes them exactly from the trees
-    themselves, with an absent regressor handled by following each split in proportion to the training observations
-    that went each way. For other learners they come from the model's predictions, with absent regressors drawn from
-    a background sample of the training periods: exactly, over every subset of regressors, when there are at most
-    ten; otherwise from a seeded sample of orderings, whose seed and number of evaluations are recorded. Either way
-    they describe the fitted model, not causal effects, and with correlated regressors the credit each gets depends
-    on how absence is defined.
+    For trees (decision trees, random forests, extra trees, boosted trees, LightGBM, XGBoost), TreeSHAP computes
+    them exactly from the trees themselves, with an absent regressor handled by following each split in proportion
+    to the training observations that went each way. For other learners they come from the model's predictions, with
+    absent regressors drawn from a background sample of the training periods: exactly, over every subset of
+    regressors, when there are at most ten; otherwise from a seeded sample of orderings, whose seed and number of
+    evaluations are recorded. Either way they describe the fitted model, not causal effects, and with correlated
+    regressors the credit each gets depends on how absence is defined.
     """, ("Shapley, L. S. (1953). A value for n-person games. In Kuhn, H. W. and Tucker, A. W. (eds.), Contributions to the Theory of "
           "Games, volume 2, 307-317. Princeton University Press.",
           "Lundberg, S. M. and Lee, S.-I. (2017). A unified approach to interpreting model predictions. Advances in Neural Information "
@@ -2490,6 +2503,52 @@ add_topic("conformal-prediction", "Conformal prediction intervals", """
           "Gibbs, I. and Candès, E. (2021). Adaptive conformal inference under distribution shift. Advances in Neural Information "
           "Processing Systems 34, 1660-1672."),
           ("shap-values", "forecast-workflow"))
+add_topic("machine-learning-classifiers", "Machine-learning classifiers", """
+    A classifier gives the probability of each class of an outcome: a recession or not, a crisis or not, a regime
+    named in the data. pymetrix's classifiers are methods of an equation, as the regression learners are, each a
+    class of its own (RandomForestClassifier beside RandomForest): Equation("recession ~ spread[-1] + pmi[-1]").fit(
+    data, method=RandomForestClassifier()). The left-hand side holds the classes: 0/1, a few whole numbers,
+    true/false or text, each distinct value a class, named as in the data and sorted; with two, the second (1, True,
+    the later name) is the event. Logit and probit (Estimate → Equation…, family logit or probit) fit the log-odds
+    as a linear index; the classifiers let it bend and interact, at the cost of coefficients to read.
+
+    They are judged as the regression learners are, by expanding-window cross-validation: each window is fitted on
+    the periods before it and gives probabilities for its own later periods, which the scores compare with what
+    happened. A window whose training periods hold one class only is not scored. The log loss, -mean log p(observed
+    class), punishes confident mistakes hardest; the Brier score is the mean squared gap between the probability and
+    the 0/1 outcome (with more classes, summed over them); the ROC area is the chance that a period with the event
+    gets a higher probability than one without (0.5: no better than chance). A confusion table counts hits and false
+    alarms at a chosen threshold, with the rates the early-warning tools give. The in-sample scores are shown beside,
+    labelled: a forest gets nearly every period of its own sample right, so only the cross-validated ones say how it
+    would have done on periods it had not seen. The same scores of any probabilities, a logit's included, come from
+    `classification_scores`.
+    """, ("Brier, G. W. (1950). Verification of forecasts expressed in terms of probability. Monthly Weather Review 78(1), 1-3.",
+          "Fawcett, T. (2006). An introduction to ROC analysis. Pattern Recognition Letters 27(8), 861-874. doi:10.1016/j.patrec.2005.10.010",
+          "Gneiting, T. and Raftery, A. E. (2007). Strictly proper scoring rules, prediction, and estimation. Journal of the American "
+          "Statistical Association 102(477), 359-378. doi:10.1198/016214506000001437",
+          "Hastie, T., Tibshirani, R. and Friedman, J. (2009). The Elements of Statistical Learning, 2nd ed. Springer. doi:10.1007/978-0-387-84858-7"),
+          ("learner-tuning", "forecast-workflow", "shap-values"))
+add_topic("learner-tuning", "Searching a learner's settings", """
+    A learner's settings (the size of its leaves, the depth of its trees, the penalty of a support vector machine)
+    are not estimated with it. A settings search fits every combination of a grid of values and keeps the one with
+    the best cross-validated score, the RMSE for a regression learner and the log loss (or Brier score, or ROC area)
+    for a classifier. Every combination is judged on the same expanding windows, each trained on the periods before
+    it and scored on its own later periods, with the same seed, so the differences between them are the settings'
+    and not the draws'. The winner is then fitted on the whole sample.
+
+    The winning score is optimistic: it is the smallest of several noisy estimates, and the more combinations are
+    tried the more it understates the error the chosen settings will make on new periods. Keep the grid to settings
+    that matter (the leaf size and the regressors per split of a forest, the depth and learning rate of boosting, C,
+    epsilon and gamma of a support vector machine) and judge the tuned learner on periods the search did not see: a
+    sample held back, or a backtest whose every origin refits it. In code: `tune_learner`; in the app: Estimate →
+    Machine learning → Settings search….
+    """, ("Hastie, T., Tibshirani, R. and Friedman, J. (2009). The Elements of Statistical Learning, 2nd ed., chapter 7, \"Model "
+          "assessment and selection\". Springer. doi:10.1007/978-0-387-84858-7",
+          "Bergmeir, C. and Benítez, J. M. (2012). On the use of cross-validation for time series predictor evaluation. Information "
+          "Sciences 191, 192-213. doi:10.1016/j.ins.2011.12.028",
+          "Cawley, G. C. and Talbot, N. L. C. (2010). On over-fitting in model selection and subsequent selection bias in performance "
+          "evaluation. Journal of Machine Learning Research 11, 2079-2107."),
+          ("machine-learning-classifiers", "forecast-workflow"))
 add_topic("shift-share", "Shift-share (Bartik) instruments", """
     A shift-share instrument combines regions' exposure to industries (the shares) with shocks to those industries
     (the shifts): regions exposed to industries that boomed get a large instrument. Identification can rest on the
@@ -3523,7 +3582,8 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
     paper's are.
 
     The smoothed gap, potential output and growth and the NAIRU come from the Kalman
-    smoother (Model > Analysis > Kalman filter, or system.filter(data)); se=True adds the
+    smoother (Model > Analysis > Kalman filter, on the estimated model or a state-space
+    form, or fit.filter() and system.filter(data)); Standard errors (se=True) adds the
     standard error of each, <variable>_se, from the smoother's variances at the parameter
     values (filter uncertainty, not parameter uncertainty). For bands with parameter
     uncertainty too, sample the posterior (fit.mcmc(...)) and call posterior.smoothed():
@@ -3574,6 +3634,17 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
     The same models, written in IRIS's syntax, ship with pymetrix:
     read_iris(templates.model_file("mvf_annual"), growth=True), and "mvf_quarterly".
 
+    Into a QPM. The filter's potential growth can be judgement in the quarterly projection
+    model's Kalman filter: Model > Analysis > Kalman filter on the QPM's state-space form,
+    with Tunes g_bar[2024Q4]=3.25 (one a year, in its fourth quarter, so the annual estimate
+    is not counted four times) and Tune standard deviations g_bar[2024Q4]=0.38 (the
+    filter's standard error, so the quarterly data can disagree; without one a tune is
+    exact); in code system.filter(data, tunes=..., tune_sd=...). Model > Analysis > Data
+    contributions takes the same tunes, with a state-space form or a template and the
+    data as well as an estimated model, and splits the gap into what each series and the
+    tunes contributed. The how-to "Take a multivariate filter's potential output into a
+    QPM forecast round" goes through it.
+
     A lab: Help > Exercises..., "Potential output: HP, the multivariate filter and real-time
     revisions" (the pymetrix-macro plugin's exercise pack), takes HP's end-point problem, the
     filter reduced to HP, the variance ratio, real-time revisions and a cyclically adjusted
@@ -3598,8 +3669,20 @@ add_topic("real-time-gaps", "Real-time output gaps and their revisions", """
     series is as it was published on the day that end period's figures first came out
     (VintageTable.as_of), then cut at the end: real time, which adds the revisions of
     the data themselves. Series derived from the vintaged ones are recomputed from each
-    vintage, and every derived series is recomputed from the cut data, so nothing
-    published later, and no later period, enters a real-time estimate.
+    vintage, and every derived series is recomputed from the cut data, so no later
+    period enters a real-time estimate.
+
+    Coverage. Only the vintaged series are dated. Every other input of the method
+    (a model's inflation or consensus forecasts, say) is the latest data cut at the
+    end, and a cut by period cannot leave out a later revision of an earlier period:
+    a consensus forecast for the year updated a week after its GDP release moves an
+    estimate labelled as of the GDP release. So each study reports its coverage, in
+    the Estimates table's coverage column, the summary and the provenance (and a
+    report's appendix): "obs_l_gdp vintaged; obs_pi, obs_growth_c1 from latest data".
+    With any input from the latest data the study is partial real time, not real
+    time. fixed= declares series known in advance and never revised (a target, a
+    dummy); strict=True refuses a study unless every input with values has vintages
+    or is declared fixed, and names those that are not.
 
         from pymetrix import HP, Dataset, Hamilton, real_time
 

@@ -29,4 +29,16 @@ LIGHTGBM = AdapterSpec(
      "model.verbosity": (-1, "LightGBM prints its progress otherwise")},
     {"predict()": "fitted, forecasts"}, default_stage="model", stages=("model",))
 
-SPECS = {"LightGBM": LIGHTGBM}
+LIGHTGBM_CLASSIFIER = AdapterSpec(
+    "lightgbm.LGBMClassifier", "lightgbm", {"X (regressors, without the constant)": "X", "y (class codes 0 .. K-1)": "y"},
+    (Option("trees", "n_estimators"), Option("learning_rate", "learning_rate"), Option("leaves", "num_leaves"),
+     Option("min_leaf", "min_child_samples"),
+     Option("subsample", "subsample", "with subsample_freq=1 when below 1 (a new sample every round)"),
+     Option("seed", "random_state"), Option("max_features", "colsample_bytree", _UNLESS),
+     Option("depth", "max_depth", _UNLESS), Option("l1", "reg_alpha", _UNLESS), Option("l2", "reg_lambda", _UNLESS),
+     Option("min_gain", "min_split_gain", _UNLESS),
+     Option("folds", None, "expanding-window cross-validation folds (TimeSeriesSplit)")),
+    LIGHTGBM.fixed, {"predict_proba()": "probabilities, scores (log loss, Brier score, AUC), confusion tables"},
+    default_stage="model", stages=("model",))
+
+SPECS = {"LightGBM": LIGHTGBM, "LightGBMClassifier": LIGHTGBM_CLASSIFIER}

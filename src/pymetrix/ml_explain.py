@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 __all__ = ["ShapValues", "shap_values"]
 
-TREE_METHODS = ("RandomForest", "GradientBoosting", "LightGBM", "XGBoost")  # TreeSHAP reads their trees
+TREE_METHODS = ("RandomForest", "GradientBoosting", "LightGBM", "XGBoost", "DecisionTree", "ExtraTrees")  # TreeSHAP reads their trees
 EXACT_UP_TO = 10  # regressors: 2^10 = 1024 subsets for each background row
 
 

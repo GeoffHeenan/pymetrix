@@ -15,7 +15,7 @@ from functools import singledispatch
 from typing import Any
 
 from ._api import api
-from .errors import NotFoundError
+from .errors import NotFoundError, SpecificationError
 from .data import Dataset
 from .estimation import Equation, FittedEquation
 from .figures import Figure
@@ -634,7 +634,7 @@ def default_parts(obj: Any, parts: list[Section] | None = None) -> list[Section]
 
     parts = view_sections(obj) if parts is None else parts
     if isinstance(obj, ForecastRound):
-        return [p for p in parts if p[0] in ("Paths", "Graph", "Judgement", "Conditions")]
+        return [p for p in parts if p[0] in ("Paths", "Graph", "Intervals", "Judgement", "Conditions")]
     if not parts:
         return []
     return parts[:1] + ([] if isinstance(parts[0][1], Figure) else [p for p in parts[1:] if isinstance(p[1], Figure)][:1])
@@ -916,6 +916,8 @@ def _register_late() -> None:
     @register_view(ForecastRound)
     def _(obj: ForecastRound) -> list[Section]:
         out: list[Section] = [("Paths", obj.table()), *_figure(obj.plot)]
+        if obj.intervals_table().rows:  # the forecast's own bands (a simulated, Bayesian or bounded forecast's)
+            out.append(("Intervals", obj.intervals_table()))
         if obj.adjustments:
             out.append(("Judgement", obj.judgement()))
         if obj.conditions:
@@ -1031,9 +1033,34 @@ def _register_late() -> None:
     @register_view(FittedLearner)
     def _(obj: FittedLearner) -> list[Section]:
         frame = pd.concat([obj.y.rename(str(obj.equation.lhs)), obj.fitted, obj.resid], axis=1)
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Importance", obj.importance()),
+        tree = [("Tree", obj.tree())] if hasattr(obj.model, "tree_") else []
+        return [("Summary", obj.summary()), *_figure(obj.plot), *tree, ("Importance", obj.importance()),
                 ("Cross-validation", _frame_table(obj.cv_resid.to_frame(), "Out-of-sample errors of the validation windows")),
                 ("Residuals", _frame_table(frame, "In-sample fit"))]
+
+    from .ext.classifiers import FittedClassifier
+    from .ml_tuning import LearnerTuning
+
+    @register_view(FittedClassifier)
+    def _(obj: FittedClassifier) -> list[Section]:
+        tree = [("Tree", obj.tree())] if hasattr(obj.model, "tree_") else []
+        confusion = obj.confusion()
+        roc: list[Section] = []
+        if obj.binary:
+            confusion = confusion.table()
+            try:
+                curve = obj.roc()
+                roc = [("ROC curve", f) for _, f in _figure(curve.plot)] + [("ROC area", curve.table())]
+            except SpecificationError:  # the scored periods hold one class only
+                roc = []
+        cv = obj.cv_proba.rename(columns=lambda c: f"P({c}), cross-validated")
+        probs = pd.concat([obj.outcome.astype(str), obj.probabilities(), cv], axis=1)
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Confusion", confusion), *roc, *tree, ("Importance", obj.importance()),
+                ("Probabilities", _frame_table(probs, "The outcome, in-sample and cross-validated probabilities")), *_provenance(obj)]
+
+    @register_view(LearnerTuning)
+    def _(obj: LearnerTuning) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Chosen fit", obj.fit.summary()), *_provenance(obj)]
 
     from .ml_conformal import ConformalIntervals
     from .ml_explain import ShapValues

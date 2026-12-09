@@ -8,7 +8,8 @@ goes: how far it is (0 to 1) and what it is doing. When the desktop app runs a s
 Cancelling is cooperative: a step stops where it reports. A computation that never reports runs to its end, and is
 recorded. A step that does report and is cancelled after its last report (while it finishes up) is stopped by the
 session before its results are put in place: ``Session.run`` checks once more before publishing them, so a late
-Cancel leaves the previous results, their versions and History as they were.
+Cancel leaves the previous results, their versions and History as they were. Past that check the results are
+committed: ``Task.cancel`` then returns False, and the step is recorded.
 """
 
 from __future__ import annotations
@@ -36,9 +37,15 @@ class Task:
     cancelled: bool = False
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     reports: int = 0  # how many times the step has reported (or checked): one that has can be stopped (``cancellable``)
+    # the step passed its last check and its results are being recorded (``Session._last_check``): Cancel is too late
+    # now; reset when it reports again (the next of several steps run in one task)
+    committed: bool = False
 
-    def cancel(self) -> None:
-        self.cancelled = True
+    def cancel(self) -> bool:
+        """Ask the step to stop at its next check. False if that is too late: its results are already committed."""
+        with self.lock:
+            self.cancelled = True
+            return not self.committed
 
 
 _current: Task | None = None
@@ -50,6 +57,7 @@ def report(fraction: float | None = None, message: str = "") -> None:
     if t is None:
         return
     t.reports += 1
+    t.committed = False
     if t.cancelled:
         raise Cancelled("cancelled")
     with t.lock:
@@ -65,6 +73,7 @@ def check() -> None:
     if t is None:
         return
     t.reports += 1
+    t.committed = False
     if t.cancelled:
         raise Cancelled("cancelled")
 

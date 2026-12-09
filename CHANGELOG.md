@@ -31,6 +31,61 @@
 
 ### Changed results
 
+- **A forecast from Kalman-filtered data keeps the data's cutoff, release dates and tunes.** The filter's estimates
+  (`StateSpaceSystem.filter`, an estimated model's `filter`, the MVF's and QPM's) dropped the data's vintage, and a
+  model solution from them recorded none, so a QPM round from dated data said "policy: unknown", its report appendix
+  "not recorded" for release dates, and comparing rounds "cannot tell". The estimates now keep the request and a
+  record of the series read and their release dates (`meta.extra["lineage"]`); the solution's provenance has
+  `vintage_request`, the release dates and a forecast record, and `.solved()` keeps it. New `tune_source` (Tune
+  sources in the Kalman filter and Data contributions dialogs, `g_bar=potential`) records each tune's source object,
+  fingerprint, cutoff and release dates. A round's `changes` and `compare` list release dates and tunes item by item
+  (a consensus update shows as the tune's source series released later, GDP's dates unchanged), and a report's
+  appendix adds "data as of" and "tune sources".
+- **A joint Wald test that the covariance cannot support is refused.** With a cluster-robust covariance from two
+  clusters, the covariance of two restrictions has rank one, yet the joint test was reported (Wald around 1e17, or
+  negative, with p of 0 or 1, on 2 degrees of freedom). The restrictions' covariance rank is now checked in a scale-free
+  basis; a test of more restrictions than that rank is refused, naming it. Full-rank and nearly collinear full-rank
+  cases are unchanged.
+- **A real-time study with only some inputs vintaged says so, and `strict=True` refuses it.** `real_time` dates
+  only the series given vintages; every other input of the method was the latest data cut at the end period, which
+  cannot leave out a later revision of an earlier period, yet the result was labelled real time and "as of" the
+  vintaged series' release. On the QA example (the annual multivariate filter, GDP the only archive) a 2024
+  one-year-ahead consensus update released on 20 February 2025 moved the 2024 gap "as of 2025-02-12" from +0.721654
+  to -0.743722. Such a study is now **partial real time**: each row's `coverage` ("partial: obs_l_gdp vintaged;
+  obs_pi, obs_growth_c0, obs_growth_c1 from latest data"), the summary, the provenance and a report's appendix (so
+  the Excel export) name what was vintaged and what came from the latest data. The numbers are unchanged; the default
+  stays not strict so existing studies run. `strict=True` refuses a study unless every populated input of the method
+  has vintages, is derived from vintaged series or is declared known in advance (`fixed=`), naming the others; with
+  every input vintaged the QA estimate is +0.831557 whether or not the update came. `register_real_time` takes
+  `inputs=`, the series a method reads (the model layer's templates, fitted models and systems give their observed
+  series).
+- **A forecast round keeps the forecast's own intervals, and its fan draws them.** A round kept each path's mean and
+  standard error and dropped the interval columns, so its fan was a normal band around the mean: a VAR forecast with
+  the 2025Q1 policy rate held between 2.10 and 2.25 had a simulated 90% interval of [2.104180, 2.235726], and its
+  round's fan [2.091225, 2.226557], below the bound. A round now keeps the quantiles of a simulated, Bayesian,
+  bootstrapped or bounded forecast (`rate_lo90`, `rate_hi90`, `rate_median`) and records what the intervals are
+  (`ForecastRound.intervals`: normal or the forecast's own quantiles, their coverage and what they reflect); the
+  store, a reopened project and the exported script keep both, and the fan draws [2.104180, 2.235726]. By default
+  the fan draws the coverages kept (normal forecasts: 30%, 60% and 90%, as before; an equation's Student t intervals
+  are recorded as such and its normal fan says so). A band at another coverage is a
+  normal approximation, named in the footnote and cut at any range the forecast was conditioned on; so are the bands
+  of rounds saved before (these open as before). Judgement moves the quantiles with the path. The round's Paths view
+  says what the intervals are; an Intervals view lists the kept bands.
+
+- **Judgement that moves a conditioned value says it overrides the condition.** With the 2025Q1 rate fixed at 2.20
+  by an exact condition, Adjust round's +0.50 issued 2.70 with the condition's zero standard error, while the
+  Conditions table still listed "= 2.2" with nothing to say it described the forecast before judgement. The round's
+  Conditions table (and its Excel sheet) now says its conditions are the model forecast's before judgement and has an
+  "after judgement" column ("overridden: issued 2.7 in 2025Q1"); the Paths, Conditions and Judgement notes name the
+  override and say the zero standard error was inherited from the condition and that the other paths were not
+  reconditioned. `ForecastRound.condition_overrides()` lists such cells, and the store's record keeps them. Judgement
+  still never reconditions: rerun the conditional forecast at the new value for that.
+
+- **A round made from another no longer shares its frames.** A judgement round shared the parent's `base` and history
+  frames and the dictionaries of its conditions, so `child.base.at["2025Q1", "rate"] = -42` also rewrote the
+  parent's recorded base (2.20 became -42). A round now copies its paths, base, history, conditions, judgement log,
+  source, labels and intervals when it is made, so every round (by judgement, a reload or the constructor) owns them.
+
 - **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
   evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
   parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its
@@ -251,6 +306,26 @@
   selections, conformal intervals, the coefficient bootstrap, the pooled mean group and the backtest's accuracy and
   evaluation tables say when a fit did not converge; the rolling fit and GETS say how the standard errors were
   computed and with what weights, and the backtest's evaluation what its densities are.
+
+### Machine learning
+
+- **Decision trees, extra trees and support vector machines** as equation methods: `DecisionTree` (depth, smallest
+  leaf, cost-complexity pruning; `fit.tree()` and a Tree tab list its splits), `ExtraTrees`, and
+  `SupportVectorMachine` (rbf, linear or poly kernel; C, epsilon, gamma; regressors and target standardized inside
+  each fit). TreeSHAP reads the new trees.
+- **Classifiers for a binary or categorical outcome**: `DecisionTreeClassifier`, `RandomForestClassifier`,
+  `ExtraTreesClassifier`, `GradientBoostingClassifier`, `NearestNeighboursClassifier`, `SupportVectorClassifier`
+  (Platt-calibrated), `XGBoostClassifier` and `LightGBMClassifier`, each a method of an equation whose left-hand side
+  holds the classes (0/1, whole numbers, true/false or text, kept with their names). A `FittedClassifier` gives the
+  probabilities, cross-validated on the same expanding windows as the learners and in sample, labelled; the log
+  loss, Brier score, ROC area and accuracy of both (`classification_scores` for any probabilities); confusion tables
+  at a threshold and ROC curves (`fit.confusion()`, `fit.roc()`); permutation importance.
+- **A settings search, `tune_learner`** (**Estimate → Machine learning → Settings search…**): every combination of a
+  grid of a learner's or classifier's settings judged on the same folds with the same seed (RMSE; log loss, Brier
+  score or ROC area), the best refitted on the whole sample, the search in the fit's provenance.
+- All checked against scikit-learn, XGBoost, LightGBM and `sklearn.metrics` on the same folds and seeds
+  (`tests/test_ml_trees_svm_classify.py`, in the validation register). Dialog labels for LightGBM's and XGBoost's
+  leaf penalties now read as words.
 
 ### Time series and macro
 
@@ -502,6 +577,11 @@
 
 ### App and dialogs
 
+- **Cancel pressed before a step's results are committed always wins.** The session registered a loaded dataset
+  (its versions and fingerprints: about 0.6 s for a 240,000 x 64 panel) after its last check for Cancel, so a Cancel
+  in that time was ignored and the load recorded (one of four desktop attempts on 8 December). That work now comes
+  before the check, which is the commit point; a Cancel after it says "Too late to cancel" and the step is recorded.
+  Tests cancel from the window while the dataset is built and while it is registered, and check Objects and History.
 - **A result window with a graph no longer prints an error when it opens.** The graph view's zoom callback could run
   before the function it calls was defined (`NameError: ... 'zoomed'`); the window still worked, but the error was
   printed for each estimate. The tests of every result window now fail on any error raised inside a Qt callback.
@@ -519,6 +599,18 @@
   before (four decimals on screen, "<0.0001" in a p-value column, the full number when copied; right-click sorts the
   rows shown, each keeping its heading), and Copy, Copy as and Export… still give the whole table, every row, in its
   own order; their texts are made when asked for, not with the window.
+- **Tunes in the Kalman filter and Data contributions dialogs** (pymetrix-macro). Model → Analysis → Kalman filter…
+  has Tunes (`g_bar[2024Q4]=3.1`, a range `y_gap[2024Q1:2024Q4]=0`), Tune standard deviations (`g_bar=0.3`, or by
+  period) for soft tunes, Standard errors and, under Advanced, Smoothed shocks, and takes an estimated model as well as
+  a state-space form (`fit.filter(...)`). Data contributions… takes a model that is not estimated, a state-space form
+  or a template with the data (`system.contributions(...)`, now a recorded call), and the same tunes. Steps saved
+  before open as they were; the QPM forecast-round how-to now gives its tunes in the dialogs.
+- **Exact filter tunes that cannot all hold are refused.** An exact tune is an observation without error; on a
+  variable the data already pin down (output observed through its growth without measurement error, once another
+  exact tune has set its level) it contradicts them. The statsmodels engine then kept whichever observation rounding
+  favoured, so the result depended on the versions of NumPy and statsmodels and on the machine, and the native engine
+  stopped with "the innovation variance is not positive definite". `filter` and `contributions` now say which tune
+  cannot hold and suggest a standard deviation, on both engines; tunes that can all hold are met as before.
 - **A result window's graphs are drawn when their view is first picked**, not all of them before the window opens;
   a window that opens on its graph draws it at once.
 - **Copy selected cells names a sorted row by its own number.** In a table without row labels (numbered 1, 2, 3),
@@ -542,6 +634,9 @@
 
 ### Development
 
+- **The course notebook tests pass in any order.** Their fixture put the plugin registries back after each notebook,
+  removing the registrations of plugins first loaded during it (Lab 3 loads them all), which do not register again:
+  Lab 4's model then found no pymetrix-macro. The fixture now loads the installed plugins before saving the registries.
 - **Preparing the `pymetrix-macro` split** (docs/design/plugin-split.md, stages 0 and 1). What the core shares with
   the macro-modelling stack is now the core's own: the MCMC diagnostics, the random-walk Metropolis-Hastings chain and
   NUTS's starting metric in `pymetrix.mcmc`; scenario sets (`ScenarioSet`, `scenarios`, `compare_solutions`) in

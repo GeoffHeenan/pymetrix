@@ -209,6 +209,13 @@ def _macro():
     return Dataset.example("sample_macro")
 
 
+def _falls():
+    """sample_macro with fall: 1 in the quarters whose growth of y is below its median."""
+    data = _macro()
+    growth = np.log(data.frame["y"]).diff()
+    return data.with_series(fall=(growth < growth.median()).astype(float).where(growth.notna()))
+
+
 def _nk():
     from pymetrix import templates
 
@@ -685,6 +692,11 @@ BUILDERS: dict[str, Callable[[], Any]] = {
         _macro(), method=__import__("pymetrix").Bayes(draws=30, burn=20, chains=2)),
     **({"FittedLearner": lambda: __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(
         _macro(), method=__import__("pymetrix").GradientBoosting(trees=50))} if __import__("importlib.util").util.find_spec("sklearn") else {}),
+    **({"FittedClassifier": lambda: __import__("pymetrix").Equation("fall ~ dlog(y)[-1] + dlog(c)[-1] + dlog(i)[-1]").fit(
+        _falls(), method=__import__("pymetrix").DecisionTreeClassifier(max_depth=3)),
+        "LearnerTuning": lambda: __import__("pymetrix").tune_learner(
+            "dlog(c) ~ dlog(y) + dlog(c)[-1]", _macro(), __import__("pymetrix").ExtraTrees(trees=20), {"min_leaf": [3, 10]})}
+       if __import__("importlib.util").util.find_spec("sklearn") else {}),
     **({"ShapValues": lambda: __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(
         _macro(), method=__import__("pymetrix").GradientBoosting(trees=50)).shap()}
        if __import__("importlib.util").util.find_spec("shap") and __import__("importlib.util").util.find_spec("sklearn") else {}),

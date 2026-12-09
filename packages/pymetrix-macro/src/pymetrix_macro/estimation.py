@@ -280,21 +280,23 @@ class FittedModel:
         return with_provenance(self.solution.decompose(self.smoothed, start), self.provenance, start=start)
 
     @api("pymetrix:fitted_model.filter")
-    def filter(self, data: Any = None, tunes: Any = None, tune_sd: Any = None, shocks: bool = False, se: bool = False) -> Any:
+    def filter(self, data: Any = None, tunes: Any = None, tune_sd: Any = None, shocks: bool = False, se: bool = False,
+               tune_source: Any = None) -> Any:
         """The model's variables estimated by the Kalman smoother at the estimates (``system.filter``): on the data and
         sample it was estimated on, or on ``data`` (newer data, filtered with the estimated model). ``tunes``,
-        ``tune_sd``, ``shocks`` and ``se`` as ``StateSpaceSystem.filter``: ``se=True`` adds each variable's standard
-        error, ``<variable>_se`` (filter uncertainty at the estimates)."""
+        ``tune_sd``, ``tune_source``, ``shocks`` and ``se`` as ``StateSpaceSystem.filter``: ``se=True`` adds each
+        variable's standard error, ``<variable>_se`` (filter uncertainty at the estimates). The estimates keep the data's
+        vintage request and release dates, and the tunes with their sources (``meta.extra["lineage"]``)."""
         return self.system.filter(self.data if data is None else data, self.span if data is None else None, tunes, tune_sd,
-                                  shocks, se)
+                                  shocks, se, tune_source)
 
     @api("pymetrix:fitted_model.contributions")
-    def contributions(self, horizon: int = 0, data: Any = None, tunes: Any = None, tune_sd: Any = None) -> Any:
+    def contributions(self, horizon: int = 0, data: Any = None, tunes: Any = None, tune_sd: Any = None, tune_source: Any = None) -> Any:
         """How much each observed series (and each tune) contributed to the smoothed estimates of the model's
         variables, and with ``horizon`` to the forecast from the end of the data (a ``Decomposition``): what moved
         the output gap, the GDP release or inflation? ``data``: newer data, filtered with the estimated model."""
         return self.system.contributions(self.data if data is None else data, self.span if data is None else None, tunes, horizon,
-                                         tune_sd)
+                                         tune_sd, tune_source)
 
     def moments(self, lags: int = 4, regime: str | None = None) -> Any:
         """Theoretical moments at the estimates, with the estimated shock sizes (``Moments``). A model estimated with

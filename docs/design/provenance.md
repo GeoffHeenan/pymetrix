@@ -55,6 +55,15 @@ fingerprint. But:
    - a test that joined a gappy series.
 6. **The Provenance view** shows the dropped rows by reason, any gaps, the presample, the backend, the backend
    options and the messages.
+7. **Filter estimates keep their data's lineage** (`pymetrix._lineage`). `StateSpaceSystem.filter` (and so an
+   estimated model's `filter`) returns a new dataset of model variables, so the data's release dates would otherwise
+   stop there. The estimates keep the data's request as their `meta.vintage` and a record in
+   `meta.extra["lineage"]`: the series read, their fingerprint, last period and release dates, and each tune with
+   its value, standard deviation and source (`tune_source`: the object's name, a fingerprint of its series, its own
+   cutoff and release dates). `contributions` records the same under `method["lineage"]`. A linear model's solution
+   started from data records `vintage_request`, the release dates in `data_vintages` and a `forecast` record with the
+   filter's record; `Solution.solved()` keeps that provenance (a `Forecast`). A round's `changes` then list the
+   release dates and tunes item by item, and a report's appendix gives "data as of" and "tune sources".
 
 ## Compatibility
 

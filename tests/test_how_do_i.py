@@ -1015,9 +1015,14 @@ def test_take_potential_output_into_a_qpm_round(ran):
     assert "theta 0.12, phi 0.53, lambda_ 0.24 and beta 0.19" in text
     potential = s["potential"].frame
     assert [round(potential.loc[y, "g_bar"], 2) for y in ("2022", "2023", "2024")] == [2.84, 3.03, 3.25]
-    assert potential.loc["2022":"2024", "g_bar_se"].between(0.25, 0.4).all() and round(potential.loc["2024", "y_gap"], 2) == 0.62
+    assert [round(potential.loc[y, "g_bar_se"], 2) for y in ("2022", "2023", "2024")] == [0.30, 0.33, 0.38]
+    assert round(potential.loc["2024", "y_gap"], 2) == 0.62
     assert "2.84 percent in 2022, 3.03 in 2023 and 3.25 in 2024" in text and "annual output gap of 0.62 in 2024" in text
-    assert s["tunes"]["g_bar"]["2024Q4"] == (potential.loc["2024", "g_bar"], potential.loc["2024", "g_bar_se"])
+    assert "standard errors (g_bar_se) of 0.30, 0.33 and 0.38" in text
+    assert s["tunes"] == {"g_bar": {"2022Q4": 2.84, "2023Q4": 3.03, "2024Q4": 3.25}}  # as the dialog's Tunes type them
+    assert s["tune_sd"] == {"g_bar": {"2022Q4": 0.30, "2023Q4": 0.33, "2024Q4": 0.38}}
+    assert "Tunes: g_bar[2022Q4]=2.84, g_bar[2023Q4]=3.03, g_bar[2024Q4]=3.25" in text
+    assert "Tune standard deviations: g_bar[2022Q4]=0.30, g_bar[2023Q4]=0.33, g_bar[2024Q4]=0.38" in text
     plain = s["system"].filter(s["data"]).frame.loc["2024Q4"]
     tuned = s["filtered"].frame.loc["2024Q4"]
     assert (round(plain["g_bar"], 2), round(tuned["g_bar"], 2)) == (3.15, 3.14)
@@ -1034,6 +1039,10 @@ def test_take_potential_output_into_a_qpm_round(ran):
     assert "(0.14 in 2025Q4)" in text and "2.02 by 2027Q4 and the policy rate 4.03" in text
     assert s["qpm_round"].data_end == "2024Q4"
     assert ForecastStore(s["__folder__"] / "rounds").names() == ["2025Q1 QPM, MVF potential"]
+    assert "Tune sources: g_bar=potential" in text
+    tunes = s["qpm_round"].provenance.method["forecast"]["data"]["lineage"]["tunes"]  # each tune with its source, in the round
+    assert [(t["period"], round(t["value"], 2), t["source"]["object"]) for t in tunes] == [
+        ("2022Q4", 2.84, "potential"), ("2023Q4", 3.03, "potential"), ("2024Q4", 3.25, "potential")]
 
 
 def _em_then_ml(model, maxiter=500):

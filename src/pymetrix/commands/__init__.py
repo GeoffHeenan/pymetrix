@@ -10,7 +10,7 @@ from .model_selection import FitTransferFunction, GeneralToSpecific, SaturateInd
 from .specification import SpecificationSensitivity
 from .breaks import FindBreaks
 from . import micro as _micro  # noqa: F401 - registers the dialogs
-from .learners import ConformalForecast, ExplainLearner  # noqa: F401 - Estimate > Machine learning
+from .learners import ConformalForecast, ExplainLearner, TuneLearner  # noqa: F401 - Estimate > Machine learning
 from .relative_importance import LassoStability, ShapleyDecomposition  # noqa: F401 - Estimate: on a fitted equation
 from .survey import RoundingCheck  # noqa: F401 - Data > Statistics > Rounding in survey answers
 from .treatment import DifferenceInDifferences, FitEventStudy, FitSyntheticControl, PropensityWeighting, RegressionDiscontinuity

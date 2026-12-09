@@ -388,7 +388,10 @@
   "data": "",
   "horizon": 0,
   "name": "contributions",
-  "source": "<required>"
+  "source": "<required>",
+  "tune_sd": "",
+  "tune_source": "",
+  "tunes": ""
  },
  "command pymetrix:date_business_cycles (schema 1)": {
   "add_phases": false,
@@ -1665,8 +1668,13 @@
   "data": "data",
   "end": "",
   "name": "filtered",
+  "se": false,
+  "shocks": false,
   "start": "",
-  "system": "<required>"
+  "system": "<required>",
+  "tune_sd": "",
+  "tune_source": "",
+  "tunes": ""
  },
  "command pymetrix:lasso_stability (schema 1)": {
   "block_length": 0,
@@ -2469,6 +2477,18 @@
   "step": 7,
   "variable": "<required>",
   "weekly": ""
+ },
+ "command pymetrix:tune_learner (schema 1)": {
+  "data": "data",
+  "end": "",
+  "formula": "<required>",
+  "grid": "<required>",
+  "method": "RandomForest",
+  "method_settings": "",
+  "name": "tuning",
+  "score": "auto",
+  "start": "",
+  "where": ""
  },
  "command pymetrix:use_house_style (schema 1)": {
   "notes": false,

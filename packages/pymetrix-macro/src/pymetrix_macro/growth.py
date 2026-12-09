@@ -104,12 +104,10 @@ def steady_state_with_growth(model: Model, exogenous: Mapping[str, float] | None
 
     F_pulled, J_pulled = pulled(pull)
     found = optimize.least_squares(F_pulled, start, jac=J_pulled, method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=2000)
-    # then the equations almost alone, from there: exact again (the pull's bias is negligible), and still held where the
-    # equations leave a level free; with no pull at all, a free level whose coefficients sum to 1e-17 rather than zero
-    # by rounding (pi = lambda pi[+1] + (1 - lambda) pi[-1]) can be sent far along its free direction
-    F_polish, J_polish = pulled(1e-12)
-    polished = optimize.least_squares(F_polish, found.x, jac=J_polish, method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=50)
-    z = polished.x if np.max(np.abs(F(polished.x)), initial=0.0) <= np.max(np.abs(F(found.x)), initial=0.0) else found.x
+    # then the equations alone, from there, exact again (the pull's bias is negligible), with the levels they leave free
+    # put exactly where the pull holds them (_settle)
+    polished = _settle(F, J, found.x, start, n_free)
+    z = polished if np.max(np.abs(F(polished)), initial=0.0) <= np.max(np.abs(F(found.x)), initial=0.0) + 1e-12 else found.x
     worst = np.max(np.abs(F(z))) if len(residuals) else 0.0
     if worst > 1e-8:
         i = int(np.argmax(np.abs(F(z)))) % len(residuals)
@@ -125,6 +123,36 @@ def steady_state_with_growth(model: Model, exogenous: Mapping[str, float] | None
     clean = {k: (0.0 if abs(v) < 1e-12 else v) for k, v in levels.items()}
     rates = {k: v for k, v in growth.items() if abs(v) > 1e-12}
     return SteadyState({**{v: clean[v] for v in endo}, **exogenous}, model, growth=rates, undetermined=tuple(undetermined))
+
+
+def _settle(F: Any, J: Any, z: np.ndarray, start: np.ndarray, n_free: int, steps: int = 20) -> np.ndarray:
+    """From ``z`` (the solution with every free level pulled weakly towards its start): Newton steps in the directions the
+    equations determine (least squares by the SVD, directions with singular values below 1e-9 of the largest left
+    alone), then, along the directions they leave free (the Jacobian's null space), the levels as close to their
+    starting values as those directions allow: where the pull holds them, exactly.
+
+    This was the work of a second Levenberg-Marquardt run with a pull of 1e-12. SciPy 1.17's MINPACK gave that nearly
+    singular problem answers a few units in the last digit apart for the same inputs, in about one call in fifty,
+    depending on what memory held before (SciPy 1.18's does not), and its free levels were only as good as the
+    rounding allowed: an estimate's optimiser, on finite differences, turned both into differences of 1e-6 in the
+    estimates (the same estimate came out differently after other tests in the same process). These steps give the
+    same answer for the same inputs, and free levels that move smoothly with the parameters. With no hold at all, a
+    free level whose coefficients sum to 1e-17 rather than zero by rounding (pi = lambda pi[+1] + (1 - lambda) pi[-1])
+    could be sent far along its free direction; the cut-off of 1e-9 treats it as free."""
+    z = np.asarray(z, dtype=float)
+    worst = float(np.max(np.abs(F(z)), initial=0.0))
+    for _ in range(steps):
+        trial = z + np.linalg.lstsq(J(z), -F(z), rcond=1e-9)[0]
+        trial_worst = float(np.max(np.abs(F(trial)), initial=0.0))
+        if not trial_worst < worst:
+            break
+        z, worst = trial, trial_worst
+    if n_free:
+        null = linalg.null_space(J(z), rcond=1e-9)
+        if null.size:
+            move = np.linalg.lstsq(null[:n_free], start[:n_free] - z[:n_free], rcond=None)[0]
+            z = z + null @ move
+    return z
 
 
 def _numeric_jacobian(F: Any, z: np.ndarray) -> np.ndarray:

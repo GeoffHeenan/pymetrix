@@ -75,8 +75,91 @@ def _made(made: str) -> str:
     return str(made)
 
 
+_BAND = re.compile(r"(.+)_(lo|hi)(\d+)")
+
+
 def _variables(frame: pd.DataFrame) -> list[str]:
-    return [c for c in frame.columns if not c.endswith(_SUFFIXES) and not c.startswith("__")]
+    present = {str(c) for c in frame.columns}
+
+    def band(c: str) -> bool:  # rate_lo90 beside rate: a band of rate, not a variable
+        m = _BAND.fullmatch(c)
+        return m is not None and m.group(1) in present
+
+    return [c for c in frame.columns if not c.endswith(_SUFFIXES) and not c.startswith("__") and not band(str(c))]
+
+
+def _band_pcts(frame: pd.DataFrame, name: str) -> list[int]:
+    """The coverages (percent, widest first) at which ``frame`` holds both ends of a band of ``name``
+    (``{name}_lo90`` and ``{name}_hi90``)."""
+    cols = {str(c) for c in frame.columns}
+    return sorted({int(m.group(3)) for c in cols if (m := _BAND.fullmatch(c)) and m.group(1) == name and m.group(2) == "lo"
+                   and f"{name}_hi{m.group(3)}" in cols}, reverse=True)
+
+
+def _pct(coverage: float) -> str:
+    return f"{100 * coverage:.1f}".rstrip("0").rstrip(".") + "%"
+
+
+def _forecast_intervals(forecast: Any, frame: pd.DataFrame, keep: Sequence[str]) -> tuple[dict[str, Any], dict[str, pd.Series]]:
+    """What a forecast's intervals are, for its round, and the columns that keep them.
+
+    A forecast's ``{v}_lower`` and ``{v}_upper`` at its coverage are either normal (the mean plus and minus the normal
+    quantile times ``{v}_se``: the standard error then gives them, and a band at any coverage, exactly) or its own
+    quantiles (simulated paths, posterior draws, a bootstrap, ranges met by a truncated distribution), which no normal
+    band reproduces: those are kept as ``{v}_lo{pct}`` and ``{v}_hi{pct}`` (and ``{v}_median``), so the round's fan
+    draws them. Returns ``({"method", "coverage", "coverages", "uncertainty", "detail"}, columns)``; ``({}, {})`` when
+    the forecast has no intervals."""
+    have = [v for v in keep if f"{v}_lower" in frame.columns and f"{v}_upper" in frame.columns]
+    if not have:
+        return {}, {}
+    meta = getattr(forecast, "meta", None)
+    extra = dict(getattr(meta, "extra", None) or {})
+    record = getattr(forecast, "record", None)
+    record = record if isinstance(record, Mapping) else {}
+    coverage = record.get("coverage", extra.get("coverage"))
+    info: dict[str, Any] = {}
+    if isinstance(extra.get("uncertainty"), str) and extra["uncertainty"]:
+        info["uncertainty"] = extra["uncertainty"]
+    if isinstance(getattr(meta, "description", None), str) and meta.description:
+        info["detail"] = meta.description
+    if not isinstance(coverage, (int, float)) or isinstance(coverage, bool) or not 0 < float(coverage) < 1:
+        return {"method": "not recorded", **info}, {}  # intervals of unknown coverage: nothing a band can be drawn from
+    coverage = float(coverage)
+    z = float(sps.norm.ppf(0.5 + coverage / 2))
+
+    def multiplier(v: str) -> float | None:
+        """k when the interval is the path plus and minus k standard errors in every period (k = z: normal; a
+        larger k: Student t), else None (the forecast's own quantiles)."""
+        if f"{v}_se" not in frame.columns:
+            return None
+        mean, se = frame[v].to_numpy(float), frame[f"{v}_se"].to_numpy(float)
+        lo, hi = frame[f"{v}_lower"].to_numpy(float), frame[f"{v}_upper"].to_numpy(float)
+        tol = 1e-9 * max(1.0, float(np.nanmax(np.abs(mean))) if np.isfinite(mean).any() else 1.0)
+        if not np.allclose(hi - mean, mean - lo, rtol=0, atol=tol, equal_nan=True):
+            return None
+        use = np.isfinite(se) & (se > 0) & np.isfinite(hi)
+        k = float(np.median((hi[use] - mean[use]) / se[use])) if use.any() else z
+        ok = np.allclose(hi, mean + k * se, rtol=0, atol=tol, equal_nan=True) and np.allclose(lo, mean - k * se, rtol=0, atol=tol, equal_nan=True)
+        return k if ok else None
+
+    ks = {v: multiplier(v) for v in have}
+    if all(k is not None and abs(k - z) <= 1e-9 * z for k in ks.values()):
+        return {"method": "normal", "coverage": coverage, "coverages": [], **info}, {}
+    if all(k is not None for k in ks.values()):  # symmetric, wider than normal (Student t): the standard errors give it
+        return {"method": "symmetric", "coverage": coverage, "coverages": [], "multiplier": {v: float(k) for v, k in ks.items()},  # type: ignore[arg-type]
+                **info}, {}
+    pct = 100 * coverage
+    if abs(pct - round(pct)) > 1e-9:  # a band's columns name a whole percent
+        return {"method": "quantiles", "coverage": coverage, "coverages": [], **info,
+                "kept": f"not kept: a {_pct(coverage)} band has no whole-percent column name"}, {}
+    cols: dict[str, pd.Series] = {}
+    for v in have:
+        cols[f"{v}_lo{round(pct)}"] = frame[f"{v}_lower"]
+        cols[f"{v}_hi{round(pct)}"] = frame[f"{v}_upper"]
+        if f"{v}_median" in frame.columns:
+            cols[f"{v}_median"] = frame[f"{v}_median"]
+    simulated = any(f"{v}_median" in frame.columns for v in have)
+    return {"method": "quantiles", "coverage": coverage, "coverages": [coverage], "simulated": simulated, **info}, cols
 
 
 # ---------------------------------------------------------------------------------------------
@@ -106,13 +189,27 @@ class ForecastRound:
     conditions: tuple[dict[str, Any], ...] = ()  # {variable or shock, period, value or lower/upper[, shocks]}
     provenance: Any = field(default=None, repr=False)  # the forecast's (a model solution's), else its data's, with the round and its judgement (pymetrix.metadata.Provenance)
     labels: Mapping[str, Mapping[str, str]] = field(default_factory=dict)  # {variable: {"label", "units"}}, from the data: for charts
+    # what the intervals are: {"method": "normal" | "quantiles", "coverage", "coverages" (those kept as {v}_lo{pct} and
+    # {v}_hi{pct} columns of paths), "simulated", "uncertainty", "detail", "judgement"}; {} when not recorded (a round
+    # saved before 0.1.0a26, or made from paths alone): its fan is then a normal approximation, and says so
+    intervals: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        # a round owns its state: frames and records are copied in, so a round made from another (judgement, a
+        # reload) never shares a frame or a condition with it, and editing one cannot rewrite the other's record
+        from copy import deepcopy
+
         paths = self.paths.copy()
         paths.index = _periods(paths.index)
         object.__setattr__(self, "paths", paths)
-        if self.base is None:
-            object.__setattr__(self, "base", paths[self.variables].copy())
+        object.__setattr__(self, "base", paths[self.variables].copy() if self.base is None else self.base.copy())
+        if self.history is not None:
+            object.__setattr__(self, "history", self.history.copy())
+        object.__setattr__(self, "adjustments", tuple(deepcopy(dict(a)) for a in self.adjustments))
+        object.__setattr__(self, "conditions", tuple(deepcopy(dict(c)) for c in self.conditions))
+        object.__setattr__(self, "source", deepcopy(dict(self.source)))
+        object.__setattr__(self, "labels", {k: dict(v) for k, v in dict(self.labels).items()})
+        object.__setattr__(self, "intervals", deepcopy(dict(self.intervals or {})))
 
     @classmethod
     @api()
@@ -134,12 +231,19 @@ class ForecastRound:
             target = as_name or (forecast.meta.extra.get("target") if hasattr(forecast, "meta") else None)
             if not target:
                 raise SpecificationError("give as_name= for an equation's forecast (the name of the variable it forecasts)")
-            frame = pd.DataFrame({target: frame["forecast"], f"{target}_se": frame.get("se")}, index=frame.index)
+            own = {target: frame["forecast"], f"{target}_se": frame.get("se"),
+                   **{f"{target}_{k}": frame[k] for k in ("median", "lower", "upper") if k in frame.columns}}
+            frame = pd.DataFrame(own, index=frame.index)
         keep = list(variables) if variables else _variables(frame)
         missing = [v for v in keep if v not in frame.columns]
         if missing:
             raise NotFoundError(f"the forecast has no {', '.join(missing)}")
         cols = [c for v in keep for c in (v, f"{v}_se") if c in frame.columns]
+        intervals, bands = _forecast_intervals(forecast, frame, keep)
+        if bands:  # the forecast's own quantiles: kept beside each path, for the fan
+            frame = pd.concat([frame[cols], pd.DataFrame(bands, index=frame.index)], axis=1)
+            cols = [c for v in keep for c in frame.columns if c == v or c == f"{v}_se" or c == f"{v}_median"
+                    or ((m := _BAND.fullmatch(str(c))) is not None and m.group(1) == v)]
         paths = frame[cols].dropna(how="all", subset=keep)
         if paths.empty:  # nothing to put in a round (its periods are those with values)
             span = f" ({frame.index[0]} to {frame.index[-1]})" if len(frame.index) else ""
@@ -168,7 +272,7 @@ class ForecastRound:
         labels = series_labels(data, keep) if data is not None else {}  # so its charts name each variable ("Log of GDP (ly)")
         when = {"made": _made(made)} if made else {}  # else now (the field's default)
         return cls(name, paths, data_end=data_end, notes=notes, source=info, history=history, conditions=rows, provenance=prov,
-                   labels=labels, **when)
+                   labels=labels, intervals=intervals, **when)
 
     @property
     def variables(self) -> list[str]:
@@ -180,7 +284,14 @@ class ForecastRound:
     @api()
     def adjust(self, variable: str, values: Mapping[Any, float] | float, reason: str, how: str = "add") -> ForecastRound:
         """Judgement: add to (``how="add"``) or replace (``"set"``) the path of ``variable`` in some periods (a
-        mapping) or all of them (a number). Each change is logged with ``reason``; the path before judgement is kept."""
+        mapping) or all of them (a number). Each change is logged with ``reason``; the path before judgement is kept.
+
+        Where the round keeps the forecast's own quantiles (``{variable}_lo90``...), they move with the path, by the
+        same change in each period (the distribution shifted; its spread stays the model's), and ``intervals`` says
+        so. Judgement does not recondition the model: a change to a value the forecast was conditioned on (an exact
+        value, or outside a range) overrides the condition in the issued path, keeps the standard error the condition
+        gave it (zero for an exact value), and leaves the other paths as conditioned; ``condition_overrides`` lists
+        such cells, and the round's tables say so. To condition on the new value, rerun the conditional forecast."""
         if variable not in self.variables:
             raise NotFoundError(f"no {variable!r} in the round; it has {self.variables}")
         if how not in ("add", "set"):
@@ -191,36 +302,96 @@ class ForecastRound:
         cells = {p: values for p in self.paths.index} if np.isscalar(values) else {pd.Period(str(k), freq=freq): float(v) for k, v in values.items()}
         paths = self.paths.copy()
         log = list(self.adjustments)
+        moved = [c for c in paths.columns if c == f"{variable}_median"
+                 or ((m := _BAND.fullmatch(str(c))) is not None and m.group(1) == variable)]  # its quantiles: moved with it
         for period, value in cells.items():
             if period not in paths.index:
                 raise NotFoundError(f"{period} is not a forecast period of this round ({paths.index[0]} to {paths.index[-1]})")
             before = float(paths.at[period, variable])
             after = before + float(value) if how == "add" else float(value)
             paths.at[period, variable] = after
+            for c in moved:
+                paths.at[period, c] = float(paths.at[period, c]) + (after - before)
             log.append({"variable": variable, "period": str(period), "base": before, "value": after, "how": how,
                         "change": float(value), "reason": reason})
         prov = self.provenance
         if prov is not None:  # the judgement, in the method beside the forecast's
             prov = replace(prov, method={**dict(prov.method), "judgement": f"{len(log)} adjustment{'s' if len(log) != 1 else ''} (see Judgement)"})
-        return replace(self, paths=paths, adjustments=tuple(log), provenance=prov)
+        intervals = dict(self.intervals)
+        if moved:
+            intervals["judgement"] = ("the forecast's quantiles moved with the path in each adjusted period, by the same change "
+                                      "(a shift; the spread is the model's)")
+        return replace(self, paths=paths, adjustments=tuple(log), provenance=prov, intervals=intervals)
+
+    def condition_overrides(self) -> list[dict[str, Any]]:
+        """The cells where judgement moved the issued path off a condition the forecast was made under: an exact value
+        changed, or a value moved outside its range. Each is ``{variable, period, condition, issued, se}``: the
+        condition (as the Conditions table writes it), the issued value and the standard error the issued path keeps,
+        which is the conditioned forecast's (zero for an exact value), not a measure of the judgement's uncertainty."""
+        adjusted = {(str(a.get("variable")), str(a.get("period"))) for a in self.adjustments}
+        out: list[dict[str, Any]] = []
+        for c in self.conditions:
+            v = c.get("variable")
+            if not v or v not in self.paths.columns:
+                continue
+            periods = [str(c["period"])] if c.get("period") else [str(p) for p in self.paths.index]
+            for q in periods:
+                if (v, q) not in adjusted:
+                    continue
+                at = pd.Period(q, freq=self.paths.index.freq)
+                if at not in self.paths.index:
+                    continue
+                issued = float(self.paths.at[at, v])
+                if "value" in c:
+                    off = not np.isclose(issued, float(c["value"]), rtol=0, atol=1e-9 * max(1.0, abs(float(c["value"]))))
+                else:
+                    lo, hi = c.get("lower"), c.get("upper")
+                    off = (lo is not None and issued < float(lo)) or (hi is not None and issued > float(hi))
+                if off:
+                    se = self.paths.at[at, f"{v}_se"] if f"{v}_se" in self.paths.columns else np.nan
+                    out.append({"variable": v, "period": q, "condition": _condition_text(c), "issued": issued,
+                                "se": None if pd.isna(se) else float(se)})
+        return out
+
+    def _override_notes(self) -> list[str]:
+        notes = []
+        for o in self.condition_overrides():
+            inherited = ""
+            if o["se"] is not None:
+                inherited = (f"; its standard error of {o['se']:g} is the conditioned forecast's ("
+                             + ("zero because the condition fixed the value" if o["se"] == 0 else "under the condition")
+                             + "), not a measure of the judgement")
+            notes.append(f"Judgement overrides a condition: {o['variable']} in {o['period']} is issued at {o['issued']:g}, not "
+                         f"{o['condition']}{inherited}. The model's other paths were not reconditioned on the new value.")
+        return notes
 
     def judgement(self) -> Table:
         """Every adjustment: period, the path before, after, and why."""
         rows = [[a["variable"], a["period"], a["base"], a["value"], a["value"] - a["base"], a["reason"]] for a in self.adjustments]
-        return Table(["variable", "period", "before", "after", "change", "reason"], rows, title=f"Judgement in {self.name}")
+        notes = self._override_notes()
+        if self.intervals.get("judgement"):
+            notes.append(f"Intervals: {self.intervals['judgement']}.")
+        return Table(["variable", "period", "before", "after", "change", "reason"], rows, title=f"Judgement in {self.name}",
+                     notes=notes)
 
     def conditions_table(self) -> Table:
         """The conditions the round was made under: what, when, the value or range, and the shocks that met them."""
         rows = []
+        overrides = {(o["variable"], o["period"]): o for o in self.condition_overrides()}
         for c in self.conditions:
             what = c.get("variable") or f"shock {c.get('shock')}"
-            if "value" in c:
-                cond = f"= {c['value']:g}"
-            else:
-                lo, hi = c.get("lower"), c.get("upper")
-                cond = f"{lo:g} to {hi:g}" if lo is not None and hi is not None else (f">= {lo:g}" if lo is not None else f"<= {hi:g}")
-            rows.append([what, c.get("period", "every period"), cond, ", ".join(c.get("shocks") or []) or "all"])
-        return Table(["variable", "period", "condition", "met by shocks"], rows, title=f"Conditions of {self.name}")
+            row = [what, c.get("period", "every period"), _condition_text(c), ", ".join(c.get("shocks") or []) or "all"]
+            if self.adjustments:  # what the issued path, after judgement, does with it
+                hit = [o for (v, q), o in overrides.items() if v == c.get("variable") and (q == c.get("period") or not c.get("period"))]
+                row.append("; ".join(f"overridden: issued {o['issued']:g} in {o['period']}" for o in hit) or "kept")
+            rows.append(row)
+        columns = ["variable", "period", "condition", "met by shocks", *(["after judgement"] if self.adjustments else [])]
+        notes = []
+        if self.adjustments:
+            notes.append("These are the conditions of the model forecast before judgement; the issued paths include the "
+                         "judgement (see Judgement).")
+            notes += self._override_notes()
+        return Table(columns, rows, title=f"Conditions of {self.name}", notes=notes)
 
     def summary(self) -> Table:
         """The round's paths as a table, as ``table()`` gives them: what every result answers."""
@@ -232,13 +403,144 @@ class ForecastRound:
         frame.index = frame.index.astype(str)
         notes = [f"Made {self.made.replace('T', ' ')[:16]}" + (f"; data to {self.data_end}" if self.data_end else ""),
                  *([self.notes] if self.notes else []), *([f"{len(self.adjustments)} judgemental adjustments"] if self.adjustments else []),
-                 *([f"Conditional on {len(self.conditions)} conditions (see conditions_table)"] if self.conditions else [])]
+                 *([f"Conditional on {len(self.conditions)} conditions (see conditions_table)"
+                    + (", on the model forecast before judgement" if self.adjustments else "")] if self.conditions else []),
+                 *self._override_notes(), *self._interval_notes()]
         return Table.from_frame(frame, title=self.name, notes=notes)
 
+    def intervals_text(self) -> str:
+        """What the round's intervals are, in a sentence: "90% intervals: the forecast's own quantiles of simulated
+        paths, shock uncertainty only; ranges: rate 2.1 to 2.25 in 2025Q1"; or that none were recorded."""
+        iv = dict(self.intervals)
+        method = iv.get("method")
+        if not method:
+            return ("No interval method or quantiles recorded (a round saved before pymetrix 0.1.0a26, or made from paths "
+                    "alone): fan bands are normal approximations from the standard errors.")
+        cov = iv.get("coverage")
+        level = f"{_pct(cov)} intervals" if isinstance(cov, (int, float)) else "Intervals"
+        if method == "normal":
+            text = f"{level}: normal (the path plus and minus the normal quantile times the standard error)"
+        elif method == "symmetric":
+            ks = sorted({round(float(k), 3) for k in (iv.get("multiplier") or {}).values()})
+            text = (f"{level}: the path plus and minus {' or '.join(f'{k:g}' for k in ks)} standard errors (Student t); "
+                    "fan bands are normal from the standard errors")
+        elif method == "quantiles":
+            text = f"{level}: the forecast's own quantiles" + (" of simulated paths" if iv.get("simulated") else "")
+        else:
+            text = "Intervals of unrecorded coverage: fan bands are normal approximations from the standard errors"
+        if iv.get("uncertainty"):
+            text += f", {iv['uncertainty']}"
+        ranges = self._ranges()
+        if ranges:
+            text += "; within the ranges conditioned on (" + "; ".join(
+                f"{v} {_condition_text(c)} in {q}" for (v, q), c in list(ranges.items())[:6]) + ("; ..." if len(ranges) > 6 else "") + ")"
+        if iv.get("kept"):
+            text += f" ({iv['kept']})"
+        if iv.get("judgement"):
+            text += f"; judgement: {iv['judgement']}"
+        return text + "."
+
+    def _interval_notes(self) -> list[str]:
+        if not self.intervals and not any(f"{v}_se" in self.paths.columns for v in self.variables):
+            return []  # no intervals at all: nothing to say
+        return [self.intervals_text()]
+
+    def _ranges(self) -> dict[tuple[str, str], dict[str, Any]]:
+        """The ranges (bounds) the forecast was conditioned on, by (variable, period)."""
+        out: dict[tuple[str, str], dict[str, Any]] = {}
+        for c in self.conditions:
+            v = c.get("variable")
+            if v and "value" not in c and (c.get("lower") is not None or c.get("upper") is not None):
+                for q in ([str(c["period"])] if c.get("period") else [str(p) for p in self.paths.index]):
+                    out[(v, q)] = c
+        return out
+
+    def intervals_table(self) -> Table:
+        """The intervals the round keeps, period by period: each variable's bands at each coverage the forecast
+        recorded (its own quantiles), with what they are in the notes."""
+        rows = []
+        for v in self.variables:
+            for pct in _band_pcts(self.paths, v):
+                for p in self.paths.index:
+                    rows.append([v, str(p), f"{pct}%", float(self.paths.at[p, f"{v}_lo{pct}"]), float(self.paths.at[p, v]),
+                                 float(self.paths.at[p, f"{v}_hi{pct}"])])
+        return Table(["variable", "period", "coverage", "lower", "path", "upper"], rows, title=f"Intervals of {self.name}",
+                     notes=[self.intervals_text()])
+
+    def _fan_frame(self, variables: Sequence[str], coverages: Sequence[float] | None) -> tuple[pd.DataFrame, list[float], list[str]]:
+        """The paths with a band of each variable at each coverage, and what the chart must say about them: bands the
+        forecast recorded are its own quantiles; any other is normal, from the standard error, which is exact for a
+        normal forecast and an approximation otherwise (said so), and is cut at a range the forecast was conditioned on
+        (said so) in periods judgement left alone."""
+        from scipy import stats
+
+        frame = self.paths.copy()
+        stored = {v: _band_pcts(frame, v) for v in variables}
+        if coverages is None:  # the forecast's own bands, when it kept any; else normal bands at 30%, 60% and 90%
+            pcts = sorted({p for v in variables for p in stored[v]}, reverse=True) or [90, 60, 30]
+        else:
+            pcts = sorted({int(round(100 * float(c))) for c in coverages}, reverse=True)
+        exact_normal = self.intervals.get("method") == "normal"
+        ranges = self._ranges()
+        adjusted = {(str(a.get("variable")), str(a.get("period"))) for a in self.adjustments}
+        approximated: dict[str, list[int]] = {}
+        cut: list[str] = []
+        for v in variables:
+            se = frame.get(f"{v}_se")
+            if se is None or not se.notna().any():
+                continue
+            for pct in pcts:
+                if pct in stored[v]:
+                    continue
+                z = float(stats.norm.ppf(0.5 + pct / 200))
+                lo, hi = frame[v] - z * se, frame[v] + z * se
+                for (rv, q), c in ranges.items():
+                    at = pd.Period(q, freq=frame.index.freq)
+                    if rv != v or at not in frame.index or (v, q) in adjusted:
+                        continue
+                    a, b = c.get("lower"), c.get("upper")
+                    if (a is not None and lo[at] < float(a)) or (b is not None and hi[at] > float(b)):
+                        lo[at] = max(lo[at], float(a)) if a is not None else lo[at]
+                        hi[at] = min(hi[at], float(b)) if b is not None else hi[at]
+                        cut.append(f"{v} at {_condition_text(c)} in {q}")
+                frame[f"{v}_lo{pct}"], frame[f"{v}_hi{pct}"] = lo, hi
+                if not exact_normal:
+                    approximated.setdefault(v, []).append(pct)
+        notes = []
+        if approximated:
+            shares = sorted({p for ps in approximated.values() for p in ps}, reverse=True)
+            names = ", ".join(approximated)
+            if any(stored.values()):
+                why = "the forecast recorded its own quantiles only at " + ", ".join(
+                    f"{p}%" for p in sorted({p for ps in stored.values() for p in ps}, reverse=True))
+            elif self.intervals.get("method") == "quantiles":
+                why = "the round does not keep the forecast's own quantiles"
+            elif self.intervals.get("method") == "symmetric":
+                cov = self.intervals.get("coverage")
+                why = (f"the forecast's own {_pct(cov) + ' ' if isinstance(cov, (int, float)) else ''}intervals are Student t, "
+                       "a little wider")
+            else:
+                why = "the round records no interval quantiles (saved before pymetrix 0.1.0a26, or made from paths alone)"
+            notes.append(f"The {', '.join(f'{p}%' for p in shares)} band{'s' if len(shares) > 1 else ''} of {names} "
+                         f"{'are normal approximations' if len(shares) > 1 else 'is a normal approximation'} from the standard "
+                         f"errors: {why}.")
+        if cut:
+            notes.append("Normal bands are cut at the ranges the forecast was conditioned on: " + "; ".join(dict.fromkeys(cut)) + ".")
+        moved = [f"{v} in {q}" for v, q in sorted(adjusted) if v in variables and stored.get(v)]
+        if moved:
+            notes.append(f"Judgement moved the bands with the path ({', '.join(moved[:4])}{', ...' if len(moved) > 4 else ''}).")
+        return frame, [p / 100 for p in pcts], notes
+
     def plot(self, data: Dataset | None = None, variables: Sequence[str] | None = None, history: int = 16,
-             coverages: Sequence[float] = (0.3, 0.6, 0.9)) -> Any:
+             coverages: Sequence[float] | None = None) -> Any:
         """A fan chart of each variable, after its recent history: from ``data`` when given, else the history the
-        round kept when it was made."""
+        round kept when it was made.
+
+        The bands are the forecast's own where the round keeps them (``{v}_lo90`` and ``{v}_hi90``: the quantiles of
+        a simulated, bounded or Bayesian forecast); ``coverages`` None draws those, or 30%, 60% and 90% bands when the
+        round keeps none. A band at another coverage is normal, from the standard errors: exact for a normal forecast,
+        otherwise an approximation that the chart's footnote names, cut at any range the forecast was conditioned on
+        (the footnote says where)."""
         if data is None and self.history is not None:
             from .data import Dataset
 
@@ -246,7 +548,12 @@ class ForecastRound:
             frame.index = _periods(frame.index)
             frame.index.name = "time"
             data = Dataset.from_frame(frame)
-        return fan_figure(self.paths, data, variables or self.variables, coverages, history, title=self.name, labels=self.labels)
+        names = list(variables or self.variables)
+        paths, pcts, notes = self._fan_frame(names, coverages)
+        fig = fan_figure(paths, data, names, pcts, history, title=self.name, labels=self.labels)
+        if notes:
+            fig = replace(fig, footnote=" ".join([x for x in (fig.footnote, *notes) if x]))
+        return fig
 
     @api()
     def fan(self, variable: str | None = None, uncertainty: Any = None, skew: Any = 0.0, backtest: Any = None,
@@ -265,6 +572,14 @@ class ForecastRound:
 
     def _repr_html_(self) -> str:
         return self.table()._repr_html_()
+
+
+def _condition_text(c: Mapping[str, Any]) -> str:
+    """A condition as the Conditions table writes it: "= 2.2", "2.1 to 2.25", ">= 2" or "<= 3"."""
+    if "value" in c:
+        return f"= {c['value']:g}"
+    lo, hi = c.get("lower"), c.get("upper")
+    return f"{lo:g} to {hi:g}" if lo is not None and hi is not None else (f">= {lo:g}" if lo is not None else f"<= {hi:g}")
 
 
 def _recorded_conditions(forecast: Any, periods: pd.Index) -> tuple[dict[str, Any], ...]:
@@ -421,6 +736,8 @@ class ForecastStore:
         record = {"name": rnd.name, "made": rnd.made, "data_end": rnd.data_end, "notes": rnd.notes, "freq": rnd.paths.index.freqstr,
                   "adjustments": list(rnd.adjustments), "source": dict(rnd.source), "conditions": list(rnd.conditions),
                   "labels": {k: dict(v) for k, v in rnd.labels.items()},
+                  "intervals": dict(rnd.intervals),  # what the bands are; the forecast's own quantiles are columns of the paths
+                  "condition_overrides": rnd.condition_overrides(),  # issued cells judgement moved off a condition (for readers)
                   "history": None if rnd.history is None else {str(p): {k: (None if pd.isna(v) else float(v)) for k, v in row.items()}
                                                                for p, row in rnd.history.iterrows()}}
         if rnd.provenance is not None:  # the lineage: the fit's sample and method, the forecast's record, the round's
@@ -459,7 +776,14 @@ class ForecastStore:
             return (x.shape == y.shape and list(x.columns) == list(y.columns) and list(map(str, x.index)) == list(map(str, y.index))
                     and np.allclose(x.to_numpy(float), y.to_numpy(float), equal_nan=True))
 
-        return (same_frame(a.paths, b.paths) and same_frame(a.base, b.base) and saved(dict(a.source)) == saved(dict(b.source))
+        pa, pb = a.paths, b.paths
+        if not a.intervals and b.intervals:  # saved before rounds kept their intervals: the same round if all else is
+            extra = [c for c in pb.columns if c not in pa.columns]
+            if all(_BAND.fullmatch(str(c)) is not None or str(c).endswith("_median") for c in extra):
+                pb = pb[[c for c in pb.columns if c in pa.columns]]
+        elif saved(dict(a.intervals)) != saved(dict(b.intervals)):
+            return False
+        return (same_frame(pa, pb) and same_frame(a.base, b.base) and saved(dict(a.source)) == saved(dict(b.source))
                 and saved(list(a.adjustments)) == saved(list(b.adjustments)) and a.data_end == b.data_end
                 and (a.notes or "") == (b.notes or "") and saved(list(a.conditions)) == saved(list(b.conditions)))
 
@@ -490,7 +814,8 @@ class ForecastStore:
         return ForecastRound(record["name"], paths, record["made"], record["data_end"], record["notes"],
                              tuple(record["adjustments"]), record["source"], base, history,
                              tuple(record.get("conditions", ())), prov,  # rounds saved before conditions were recorded have none
-                             record.get("labels") or {})  # nor, before labels were, labels
+                             record.get("labels") or {},  # nor, before labels were, labels
+                             record.get("intervals") or {})  # nor, before 0.1.0a26, intervals: a normal fan, said so
 
     def _provenance(self, record: Mapping[str, Any]) -> Any:
         """A loaded round's provenance: the one it was saved with (the fit's sample and method, the forecast's record and
@@ -610,7 +935,7 @@ class ForecastStore:
         return f"<ForecastStore {self.folder}: {len(self.names()) if self.folder.exists() else 0} rounds>"
 
 
-_CHANGE_ORDER = ["data", "forecast inputs", "model", "forecast", "conditions", "judgement", "notes", "cannot tell", "unchanged"]
+_CHANGE_ORDER = ["data", "tunes", "forecast inputs", "model", "forecast", "conditions", "judgement", "notes", "cannot tell", "unchanged"]
 
 
 def _text(x: Any) -> str:
@@ -635,14 +960,65 @@ def _lineage(rnd: ForecastRound) -> dict[str, Any]:
     given = dict(forecast.get("data") or {})
     spec = {k: v for k, v in dict(getattr(prov, "spec", None) or {}).items() if v not in (None, [], {}, "")}
     sample = getattr(prov, "sample", None)
+    upstream = dict(given.get("lineage") or {})  # the filter that made the data the forecast started from, if any
+    data = {"data asked for": _request_text(given.get("vintage_request")), "data used (fingerprint)": given.get("fingerprint")}
+    if upstream:
+        data["data filtered (fingerprint)"] = upstream.get("fingerprint")
+    data.update({f"{name} released": day for name, day in dict(given.get("released") or {}).items()})
     return {
-        "data": {"data asked for": given.get("vintage_request"), "data used (fingerprint)": given.get("fingerprint")},
+        "data": data,
+        "tunes": _tune_items(upstream.get("tunes") or ()),
         "model": {"model": spec.get("type"), **{f"specification: {k}": v for k, v in spec.items() if k != "type"},
                   "method": method.get("type"), "estimated on": f"{sample[0]} to {sample[1]}" if sample else None,
                   "observations": getattr(prov, "nobs", None)},
         "forecast": {"made by": forecast.get("by"),
                      **{f"setting: {k}": v for k, v in forecast.items() if k not in ("by", "periods", "data_end", "data", "inputs")}},
     }
+
+
+def _request_text(request: Any) -> Any:
+    """A vintage request in words ("as published on 2025-02-12 (historical vintage)"), as the data asked for."""
+    from .views import _vintage_text
+
+    return (_vintage_text(request) or request) if isinstance(request, Mapping) else request
+
+
+def _tune_items(tunes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The tunes of the filter a forecast started from, item by item: each one's value and standard deviation and, where
+    recorded, its source (the object, a fingerprint of its series, its data's cutoff and each of its series' release
+    date), so a comparison tells a changed tune, and why it changed, from a change in the data."""
+    out: dict[str, Any] = {}
+    for t in tunes:
+        key = f"{t.get('variable')} {t.get('period')}"
+        out[f"{key} value"] = t.get("value")
+        out[f"{key} sd"] = t.get("sd") if t.get("sd") is not None else "exact"
+        source = t.get("source")
+        if not isinstance(source, Mapping):
+            continue
+        out[f"{key} source"] = source.get("object") or "unnamed"
+        out[f"{key} source (fingerprint)"] = source.get("fingerprint")
+        out[f"{key} source data asked for"] = _request_text(source.get("vintage_request"))
+        out.update({f"{key} source: {name} released": day for name, day in dict(source.get("released") or {}).items()})
+    return out
+
+
+def tune_sources_text(prov: Any) -> str:
+    """The tunes a forecast's filter took from other results, for a report's appendix: "g_bar 2024Q4 from potential
+    (data as published on 2025-02-20; obs_growth_c1: 2025-02-20, obs_l_gdp: 2025-02-12)"; "" when none recorded."""
+    method = dict(getattr(prov, "method", None) or {})
+    given = dict(dict(method.get("forecast") or {}).get("data") or {})
+    parts = []
+    for t in dict(given.get("lineage") or {}).get("tunes") or ():
+        source = t.get("source")
+        if not isinstance(source, Mapping):
+            continue
+        request = source.get("vintage_request")
+        cut = f"data as published on {request.get('date')}" if isinstance(request, Mapping) and request.get("date") else ""
+        days = ", ".join(f"{k}: {v}" for k, v in dict(source.get("released") or {}).items())
+        detail = "; ".join(x for x in (cut, days) if x)
+        parts.append(f"{t.get('variable')} {t.get('period')} from {source.get('object') or 'an unnamed result'}"
+                     + (f" ({detail})" if detail else ""))
+    return "; ".join(parts)
 
 
 def _span_inputs(rnd: ForecastRound) -> dict[str, Any] | None:
@@ -756,13 +1132,14 @@ def _round_changes(a: ForecastRound, b: ForecastRound) -> list[tuple[str, str, s
 
     item("data", "data to", a.data_end, b.data_end)
     la, lb = _lineage(a), _lineage(b)
-    for what in ("data", "model", "forecast"):
+    for what in ("data", "tunes", "model", "forecast"):
         if not la and not lb:
             break
         keys = dict.fromkeys([*la.get(what, {}), *lb.get(what, {})])
         for key in keys:
-            x = la.get(what, {}).get(key, "not recorded") if la else "not recorded"
-            y = lb.get(what, {}).get(key, "not recorded") if lb else "not recorded"
+            absent = "none" if what == "tunes" else "not recorded"  # a round with its lineage but without this tune has none
+            x = la.get(what, {}).get(key, absent) if la else "not recorded"
+            y = lb.get(what, {}).get(key, absent) if lb else "not recorded"
             item(what, key, x, y)
     rows.extend(_input_changes(a, b))
     pa, pb = a.paths.index, b.paths.index
