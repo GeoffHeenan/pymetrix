@@ -17,6 +17,12 @@
 - **pymetrix-labbook opens projects only through `pymetrix.extension.open_archive`** (extension API 1.15); its own
   copy of the checks, for pymetrix 0.1.0a25, is gone. The same files are refused with the same messages.
 
+### Development
+
+- **The plugin-floors job runs pymetrix-macro's and pymetrix-ha's tests**, now that their floor, pymetrix 0.1.0a26,
+  is on PyPI: it copies the core tests' conftest, whose fixtures pymetrix-macro's tests use, and installs the
+  first-party plugins a plugin's `[test]` extra names (pymetrix-ha's representative-agent check needs pymetrix-macro).
+
 ## 0.1.0a26: DSGE models as a plugin, the multivariate filter, classifiers and safer projects (9 December 2026)
 
 The main additions, each detailed in its section below:

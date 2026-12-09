@@ -162,7 +162,8 @@ PyPI, released when it changes, by the same `release` workflow:
    the release commit raises every plugin's floor along with `src/pymetrix/_version.py`
    (`tests/test_packaging.py` checks they agree), so a plugin is released after the pymetrix it was tested with is on
    PyPI. The plugin-floors job (scope `release`, `scripts/check_plugin_floors.py`) installs each plugin's wheel with
-   that release from PyPI and runs its tests outside the checkout. Its `PENDING` names a plugin that already needs the
+   that release from PyPI and runs its tests outside the checkout, with the other first-party plugins its `[test]`
+   extra names (pymetrix-ha's names pymetrix-macro), built from the checkout. Its `PENDING` names a plugin that already needs the
    next pymetrix, which waits for that release (none now: pymetrix-macro, for extension API 1.16 and the core's
    `model_layer` registry, and pymetrix-text, for extension API 1.16, left it at 0.1.0a26). pymetrix-macro is released with the pymetrix it needs, the two in step while the extension
    API changes.
