@@ -200,6 +200,8 @@ def test_a_forecast_from_a_fit_that_did_not_converge_says_so_above_every_view(ap
 
 @pytest.mark.parametrize("suffix", [".md", ".xlsx"])
 def test_a_chart_only_report_without_the_appendix_still_carries_the_caution(tmp_path, suffix):
+    if suffix == ".xlsx":
+        pytest.importorskip("openpyxl")
     session = _forecasts()
     rep = Report("Chart only", provenance=False).add(session["stopped_forecast"], sections=["Graph"])
     cautions = [b.value for b in rep.blocks if b.kind == "text" and b.value.startswith("Caution:")]
