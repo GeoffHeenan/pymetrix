@@ -634,7 +634,7 @@ def default_parts(obj: Any, parts: list[Section] | None = None) -> list[Section]
 
     parts = view_sections(obj) if parts is None else parts
     if isinstance(obj, ForecastRound):
-        return [p for p in parts if p[0] in ("Paths", "Graph", "Judgement", "Conditions")]
+        return [p for p in parts if p[0] in ("Paths", "Graph", "Intervals", "Judgement", "Conditions")]
     if not parts:
         return []
     return parts[:1] + ([] if isinstance(parts[0][1], Figure) else [p for p in parts[1:] if isinstance(p[1], Figure)][:1])
@@ -916,6 +916,8 @@ def _register_late() -> None:
     @register_view(ForecastRound)
     def _(obj: ForecastRound) -> list[Section]:
         out: list[Section] = [("Paths", obj.table()), *_figure(obj.plot)]
+        if obj.intervals_table().rows:  # the forecast's own bands (a simulated, Bayesian or bounded forecast's)
+            out.append(("Intervals", obj.intervals_table()))
         if obj.adjustments:
             out.append(("Judgement", obj.judgement()))
         if obj.conditions:

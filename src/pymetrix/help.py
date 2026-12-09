@@ -1112,10 +1112,23 @@ add_topic("forecast-workflow", "The forecast workflow", """
     effect of judgement can be measured. A forecast store keeps every round, so rounds
     can be compared (the revisions between them) and evaluated: the errors of past
     rounds by horizon are a real-time track record. A fan chart shows the central path
-    with bands that widen with uncertainty (here 30, 60 and 90 per cent). Judgement
-    recentres the fan chart on the adjusted path. Its width still comes from the model's
-    forecast standard errors: an adjustment moves both edges of each band by the same
-    amount, and adds no uncertainty of its own.
+    with bands that widen with uncertainty. A round keeps the forecast's intervals and
+    how they were made: a normal forecast's come from its standard errors, at 30, 60 and
+    90 per cent; a simulated, Bayesian or bounded forecast's are its own quantiles (a
+    range on the policy rate keeps the band inside the range), and the fan draws them at
+    the coverage they were made at. A band at another coverage is then a normal
+    approximation, which the chart's footnote names, cut at any range the forecast was
+    conditioned on. Rounds saved before the intervals were kept have normal bands, and
+    say so. Judgement recentres the fan chart on the adjusted path. Its width still
+    comes from the model's forecast: an adjustment moves both edges of each band (and
+    the quantiles) by the same amount, and adds no uncertainty of its own.
+
+    Judgement does not recondition the model. A round's conditions are those of the
+    model forecast before judgement; an adjustment that moves a conditioned value (the
+    policy rate fixed at 2.2, adjusted to 2.7) overrides the condition in the issued
+    path, and the round's paths, conditions and judgement say so, with the standard
+    error it keeps from the condition (zero for a fixed value). To condition on the new
+    value, rerun the conditional forecast.
 
     A dynamic forecast from an equation with a lag of its own target feeds on its earlier
     forecasts, so its uncertainty compounds. Where the equation is linear in those lags
