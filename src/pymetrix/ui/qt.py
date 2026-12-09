@@ -317,7 +317,9 @@ def run_blocking(fn: Any, label: str = "") -> Any:
         _resume_collection()
         _BUSY["running"] = False
         finished = _BUSY.pop("task", None)
-        _BUSY["cancel ignored"] = finished is not None and finished.cancelled and "error" not in result
+        # Cancel pressed and the step finished all the same: "late" once its results had been committed
+        ignored = finished is not None and finished.cancelled and "error" not in result
+        _BUSY["cancel ignored"] = ("late" if finished.committed else True) if ignored else False
     if "error" in result:
         raise result["error"]
     return result.get("value")
@@ -1433,9 +1435,12 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
         except Exception as exc:  # in plain words, titled after the dialog; the technical text under Details
             dialog.last_error = error_box(dialog, dialog.windowTitle(), exc, current)
             return
-        if _BUSY.pop("cancel ignored", False) and not getattr(session, "recalculation_stopped", False):
-            Qt.QMessageBox.information(dialog, "Finished before stopping", "The step finished before it could stop "
-                                       "(it has no point at which to stop), so it was recorded.")
+        ignored = _BUSY.pop("cancel ignored", False)
+        if ignored and not getattr(session, "recalculation_stopped", False):
+            Qt.QMessageBox.information(dialog, "Finished before stopping", "The step had finished, and its results were "
+                                       "being recorded, when Cancel was pressed, so it was recorded." if ignored == "late"
+                                       else "The step finished before it could stop (it has no point at which to stop), "
+                                       "so it was recorded.")
         elif getattr(session, "recalculation_stopped", False):
             Qt.QMessageBox.information(dialog, "Recalculation stopped", "The step was recorded, but the recalculation "
                                        "after it was cancelled: the results that depend on it are out of date (Problems "
@@ -3537,10 +3542,11 @@ def main_window(session: Session) -> Any:
         # the step running now, whether or not its bar has shown yet (it shows on the first tick after 0.4 s)
         task_ = running_task.get("task") or _BUSY.get("task")
         if task_ is not None:
-            task_.cancel()
+            in_time = task_.cancel()
             cancel_button.setEnabled(False)
-            cancel_button.setText("Cancelling…")
-            progress_label.setText("Cancelling: the step stops at its next check")
+            cancel_button.setText("Cancelling…" if in_time else "Too late to cancel")
+            progress_label.setText("Cancelling: the step stops at its next check" if in_time else
+                                   "Too late to cancel: the step has finished and its results are being recorded")
 
     cancel_button.clicked.connect(cancel_step)
     _PROGRESS.clear()  # this window's bar from now on, and only this window clears it when it closes

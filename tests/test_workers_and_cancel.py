@@ -278,3 +278,120 @@ def test_a_log_still_held_after_cancel_does_not_hide_the_cancel(monkeypatch):
     monkeypatch.setattr(tempfile.TemporaryDirectory, "_rmtree", classmethod(held))
     assert _processes.run_in_processes([(abs, (-2,)), (abs, (-3,))], workers=2) == [2, 3]
     _processes.Pool(1, ()).close()  # the pool's folder too
+
+
+# --- Cancel in the desktop app while the loaded dataset is built and put in place -----------------------------------------
+
+@pytest.fixture(scope="module")
+def app():
+    import os
+
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+
+def _panel_names(tree) -> list[str]:
+    from PySide6.QtWidgets import QTreeWidgetItemIterator
+
+    names, it = [], QTreeWidgetItemIterator(tree)
+    while it.value() is not None:
+        names.append(it.value().text(0))
+        it += 1
+    return names
+
+
+def _cancel_from_the_window_at(window, reached: threading.Event, pressed: threading.Event):
+    """Press the status bar's Cancel, on the GUI thread, once the step's thread has reached a point (``reached``)."""
+    from PySide6.QtCore import QTimer
+
+    timer = QTimer()
+    timer.setInterval(5)
+
+    def look() -> None:
+        if reached.is_set() and not pressed.is_set():
+            window.cancel_step()
+            pressed.set()
+
+    timer.timeout.connect(look)
+    timer.start()
+    return timer
+
+
+def _waiting_for_cancel(fn, reached: threading.Event, pressed: threading.Event, when=lambda *a: True):
+    """``fn``, which first (where ``when`` says, once) waits on the step's thread until Cancel has been pressed."""
+    def wrapped(*args):
+        if when(*args) and not reached.is_set():
+            reached.set()
+            assert pressed.wait(20), "Cancel was not pressed"
+        return fn(*args)
+
+    return wrapped
+
+
+@pytest.mark.parametrize("phase", ["building", "registering"])
+def test_cancel_while_the_loaded_dataset_is_built_or_put_in_place_leaves_nothing(app, panel_file, phase, monkeypatch):
+    """Cancel pressed after the last row group is read, while the dataset is built from the rows (``building``) or
+    while the session puts it in place, its versions and fingerprints made (``registering``): the load stops, and
+    neither Objects nor History shows the dataset, nor anything half made. The step waits on its thread until Cancel
+    has been pressed on the window's, so this does not depend on timing (on 8 December one of four Cancels of a
+    240,000 x 64 load came while the dataset was registered, after the last check, and the load was recorded)."""
+    from PySide6.QtWidgets import QDialogButtonBox, QMessageBox
+
+    from pymetrix.commands import LoadData, Session
+    from pymetrix.commands import session as session_module
+    from pymetrix.io import parquet
+    from pymetrix.ui import qt
+
+    reached, pressed = threading.Event(), threading.Event()
+    if phase == "building":
+        monkeypatch.setattr(parquet, "frame_to_dataset", _waiting_for_cancel(parquet.frame_to_dataset, reached, pressed))
+    else:
+        rows = 200 * 120
+        monkeypatch.setattr(session_module, "series_fingerprint", _waiting_for_cancel(
+            session_module.series_fingerprint, reached, pressed, when=lambda obj: isinstance(obj, Dataset) and len(obj.frame) == rows))
+    said = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: said.append(a[1:3]))
+    s = Session()
+    window = qt.main_window(s)
+    timer = _cancel_from_the_window_at(window, reached, pressed)
+    try:
+        dialog = qt.command_dialog(LoadData, s, initial=LoadData(str(panel_file), time="date", entity="entity", freq="M",
+                                                                 name="panel"))
+        dialog.findChild(QDialogButtonBox).accepted.emit()
+        window.refresh()  # the panels, as the app shows them after a dialog's step
+        assert reached.is_set() and pressed.is_set()
+        assert said == [("Cancelled", "The step was cancelled; nothing was recorded.")]
+        assert not s.objects and not s.history and not s.versions and not s.loaded  # nothing made, half or whole
+        assert "panel" not in _panel_names(window.objects)
+        assert all(r.text(0).startswith("No steps yet") for r in map(window.history.topLevelItem, range(window.history.topLevelItemCount())))
+        assert not qt.busy() and not qt._BUSY.get("cancel ignored")
+        s.run(LoadData(str(panel_file), time="date", entity="entity", freq="M", name="panel"))  # loaded again, it is there
+        window.refresh()
+        assert "panel" in _panel_names(window.objects) and len(s.history) == 1
+    finally:
+        timer.stop()
+        s.dirty = False
+        window.close()
+
+
+def test_a_cancel_after_the_results_are_committed_says_it_is_too_late(panel_file, monkeypatch):
+    """Past the last check the step's results are committed: Cancel then says so (``Task.cancel`` is False) and the
+    step is recorded; before it, Cancel always wins (the test above)."""
+    from pymetrix.commands import LoadData, Session, events
+
+    s, answers = Session(), []
+    with progress.task() as task:
+        original = events.emit
+
+        def emit(session, kind, **fields):  # the observers hear of the recorded step: after the commit
+            if kind == "step":
+                answers.append(task.cancel())
+            return original(session, kind, **fields)
+
+        monkeypatch.setattr(events, "emit", emit)
+        s.run(LoadData(str(panel_file), time="date", entity="entity", freq="M", name="panel"))
+        assert task.committed
+    assert answers == [False] and "panel" in s.objects and len(s.history) == 1
+    with progress.task() as task:
+        assert task.cancel() is True  # a step that has not reached its commit: in time

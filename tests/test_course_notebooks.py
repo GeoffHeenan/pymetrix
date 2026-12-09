@@ -11,14 +11,24 @@ SOLUTIONS = Path(__file__).parents[1] / "examples" / "solutions"
 
 @pytest.fixture(autouse=True)
 def _registries_as_found():
-    """Lab 4 registers a plugin; put the registries back so no notebook changes other tests."""
-    from pymetrix.plugins import GROUPS, registry
+    """Lab 4 registers a plugin; put the registries back so no notebook changes other tests.
 
-    saved = {g: dict(registry(g)._entries) for g in GROUPS}
+    The installed plugins are loaded first, so they are part of what is put back. Otherwise the registrations of a
+    plugin first loaded during one notebook (Lab 3 loads them all, for its report) were removed after it, while the
+    plugin, already imported and registered once, does not register again: the next notebook found no plugin there
+    (Lab 4's model, from pymetrix-macro, failed after Lab 3 that way, and passed alone)."""
+    from pymetrix import plugins
+
+    plugins.load_all()
+    saved = ({g: dict(plugins.registry(g)._entries) for g in plugins.GROUPS}, set(plugins._loaded),
+             dict(plugins._PLUGINS), dict(plugins._PROBLEMS))
     yield
-    for g, entries in saved.items():
-        registry(g)._entries.clear()
-        registry(g)._entries.update(entries)
+    for g, entries in saved[0].items():
+        plugins.registry(g)._entries.clear()
+        plugins.registry(g)._entries.update(entries)
+    plugins._loaded.clear(), plugins._loaded.update(saved[1])
+    plugins._PLUGINS.clear(), plugins._PLUGINS.update(saved[2])
+    plugins._PROBLEMS.clear(), plugins._PROBLEMS.update(saved[3])
 
 
 def _run(notebook: Path, folder: Path, monkeypatch) -> dict:

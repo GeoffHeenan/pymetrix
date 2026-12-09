@@ -1151,6 +1151,9 @@ class Session:
                         result = cmd.run(self)
                 else:
                     result = cmd.run(self)
+            # what the step made is registered (versions, and a dataset's fingerprints: some 0.6 s for 240,000 x 64)
+            # before the last check, not after it while it is published: a Cancel meanwhile still stops the step
+            self._snapshot()
             self._last_check(running, reported, staged)
         except BaseException as exc:
             from ..progress import Cancelled
@@ -1222,11 +1225,20 @@ class Session:
         their versions raised, recalculation after them): a step that can be stopped (it reported progress) and was
         cancelled after its last report has its results taken back, the session as it was, and stops (``Cancelled``),
         as if Cancel had come a moment earlier. A step that never reports finishes and is recorded, as before; so is
-        one that changed a dataset in place, which cannot be taken back."""
+        one that changed a dataset in place, which cannot be taken back.
+
+        This is where a step's results are committed: a Cancel pressed before it always wins. So the work of putting
+        them in place is done before it (``_run`` registers the new objects first), and only recording the step, which
+        cannot be taken back once observers have heard of it, comes after; a Cancel then is too late, and the step is
+        recorded (the task says so: ``Task.committed``)."""
         from ..progress import Cancelled
 
-        if running is None or not running.cancelled or running.reports <= reported:
+        if running is None or running.reports <= reported:
             return
+        with running.lock:  # Cancel pressed from here on is too late, and is said to be (``Task.cancel``)
+            if not running.cancelled:
+                running.committed = True
+                return
         for name, obj in staged["objects"].items():  # a dataset changed in place (same object, other series): it cannot be undone
             version = staged["versions"].get(name)
             if self.objects.get(name) is obj and version in self._series and series_fingerprint(obj) != self._series[version]:

@@ -577,6 +577,11 @@
 
 ### App and dialogs
 
+- **Cancel pressed before a step's results are committed always wins.** The session registered a loaded dataset
+  (its versions and fingerprints: about 0.6 s for a 240,000 x 64 panel) after its last check for Cancel, so a Cancel
+  in that time was ignored and the load recorded (one of four desktop attempts on 8 December). That work now comes
+  before the check, which is the commit point; a Cancel after it says "Too late to cancel" and the step is recorded.
+  Tests cancel from the window while the dataset is built and while it is registered, and check Objects and History.
 - **A result window with a graph no longer prints an error when it opens.** The graph view's zoom callback could run
   before the function it calls was defined (`NameError: ... 'zoomed'`); the window still worked, but the error was
   printed for each estimate. The tests of every result window now fail on any error raised inside a Qt callback.
@@ -629,6 +634,9 @@
 
 ### Development
 
+- **The course notebook tests pass in any order.** Their fixture put the plugin registries back after each notebook,
+  removing the registrations of plugins first loaded during it (Lab 3 loads them all), which do not register again:
+  Lab 4's model then found no pymetrix-macro. The fixture now loads the installed plugins before saving the registries.
 - **Preparing the `pymetrix-macro` split** (docs/design/plugin-split.md, stages 0 and 1). What the core shares with
   the macro-modelling stack is now the core's own: the MCMC diagnostics, the random-walk Metropolis-Hastings chain and
   NUTS's starting metric in `pymetrix.mcmc`; scenario sets (`ScenarioSet`, `scenarios`, `compare_solutions`) in
