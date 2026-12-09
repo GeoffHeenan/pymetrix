@@ -2654,9 +2654,10 @@ def ask_trust(parent: Any, name: str, info: Any) -> bool | None:
 
 def window_cautions(obj: Any) -> list[str]:
     """The cautions a result's window shows above every view (``metadata.result_cautions``): an optimiser that did not
-    converge, for a forecast or other data made from a fit said as the fit's status, and weak instruments."""
+    converge, for a forecast or other data made from a fit said as the fit's status, weak instruments, and a nowcast's
+    news whose breakdown is unavailable."""
     from ..data import Dataset
-    from ..metadata import NOT_CONVERGED, result_cautions
+    from ..metadata import NEWS_UNAVAILABLE, NOT_CONVERGED, result_cautions
 
     try:
         found = result_cautions(obj)
@@ -2668,7 +2669,7 @@ def window_cautions(obj: Any) -> list[str]:
             what = "forecast" if type(obj).__name__ == "Forecast" else "result"
             out.append(f"Caution: the fit this {what} was made from did not converge (its optimizer stopped first). "
                        "Treat these numbers as provisional." if isinstance(obj, Dataset) else f"Caution: {caution}")
-        elif caution.startswith("Weak instruments: "):
+        elif caution.startswith(("Weak instruments: ", NEWS_UNAVAILABLE)):  # a nowcast's news: By series is blank too
             out.append(f"Caution: {caution}")
     return out
 

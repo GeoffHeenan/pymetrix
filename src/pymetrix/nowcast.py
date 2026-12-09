@@ -1217,7 +1217,9 @@ def _reconciled(details: pd.DataFrame, revisions: float, before: float, after: f
         return details, revisions, ""
     details = details.copy()
     details["impact"] = np.nan
-    note = (f"News breakdown unavailable for {what}: the new figures' impacts ({impacts:+.6g}) "
+    from .metadata import NEWS_UNAVAILABLE
+
+    note = (f"{NEWS_UNAVAILABLE} for {what}: the new figures' impacts ({impacts:+.6g}) "
             f"and revisions ({revisions:+.6g}) add up to {parts:+.6g}, not the change in the nowcast ({total:+.6g}); "
             "the nowcasts before and after are reported, the impacts are not")
     return details, float("nan"), note
@@ -1241,6 +1243,11 @@ class News:
     def available(self) -> bool:
         """Whether the breakdown (impacts and revisions) adds up to the change and is reported."""
         return not self.note
+
+    def _result_cautions(self) -> tuple[str, ...]:
+        """``note``, when the breakdown is unavailable: said above every tab of the window (By series too, whose
+        impacts are then blank) and at the top of a report that shows any of them (``metadata.result_cautions``)."""
+        return (self.note,) if self.note else ()
 
     @property
     def by_series(self) -> pd.Series:

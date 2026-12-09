@@ -87,3 +87,78 @@ def test_tracking_reports_an_unavailable_breakdown_as_missing(release_and_revisi
     later = track.path.iloc[1:]
     assert len(later) and later["news"].isna().all() and later["revisions"].isna().all()
     assert later["nowcast"].notna().all() and later["change"].notna().all()
+
+
+@pytest.fixture
+def app():
+    import os
+
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+
+def _workbook(news, path, tab):
+    """The news exported from the Report panel's outline: its default views (``tab`` None) or one tab; each sheet's
+    rows, and the cautions at the top of Contents."""
+    import json
+
+    from openpyxl import load_workbook
+
+    from pymetrix.commands import Session
+    from pymetrix.commands.report import ExportReport
+
+    s = Session()
+    s.objects["news"] = news
+    outline = [{"kind": "item", "source": "news", "tab": tab, "caption": "news"}]
+    s.run(ExportReport("", path=str(path), date="2026-12-09", provenance=False, use_outline=True, outline=json.dumps(outline)))
+    book = load_workbook(path, read_only=True, data_only=True)
+    try:
+        sheets = {ws.title: list(ws.values) for ws in book.worksheets}
+    finally:
+        book.close()
+    return sheets, [str(r[0]) for r in sheets["Contents"] if r and str(r[0]).startswith("Caution:")]
+
+
+def _impacts(sheets):
+    """The impact column of the sheet that has one, for the series' rows."""
+    for rows in sheets.values():
+        for i, row in enumerate(rows):
+            if row and "impact" in row:
+                col = row.index("impact")
+                return [r[col] for r in rows[i + 1:] if r and r[0] in ("x", "z")]
+    raise AssertionError("no impact column")
+
+
+def test_an_unavailable_breakdown_is_said_on_every_tab_and_in_every_export(release_and_revision, monkeypatch, app, tmp_path):
+    import pymetrix.nowcast as nowcast
+    from pymetrix.metadata import result_cautions
+    from pymetrix.ui.qt import object_view
+
+    pytest.importorskip("openpyxl")  # the workbooks
+
+    q, old, updated, before, after = release_and_revision
+    clean = after.news(before, "y")
+    real = nowcast._reconciled
+    monkeypatch.setattr(nowcast, "_reconciled", lambda d, r, b, a, what: real(d, r + 1.0, b, a, what))  # off by one
+    news = after.news(before, "y")
+    assert not news.available and result_cautions(news) == (news.note,)
+    assert result_cautions(clean) == ()
+
+    view = object_view(news, name="news")
+    for title in ("News", "By series"):
+        assert view.select(title)
+        assert view.banner.isVisibleTo(view) and news.note in view.banner.toolTip()
+    assert view.tables["By series"]["impact"].isna().all()  # blank, never zero
+    control = object_view(clean, name="clean")
+    assert control.select("By series") and not control.banner.isVisibleTo(control) and not control.banner.text()
+    view.deleteLater()
+    control.deleteLater()
+
+    for tab in (None, "By series"):  # the default views, and By series alone
+        sheets, cautions = _workbook(news, tmp_path / f"{tab or 'default'}.xlsx", tab)
+        assert cautions == [f"Caution: news: {news.note}"]
+        impacts = _impacts(sheets)
+        assert impacts and all(v is None for v in impacts)  # blank cells, not zeros
+        sheets, cautions = _workbook(clean, tmp_path / f"clean-{tab or 'default'}.xlsx", tab)
+        assert cautions == [] and all(v is not None for v in _impacts(sheets))

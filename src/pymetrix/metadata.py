@@ -210,14 +210,16 @@ class Param:
 
 
 NOT_CONVERGED = "Optimizer did not converge. Treat estimates and inference as provisional."
-_RESULT_CAUTIONS = (NOT_CONVERGED, "Not imported: ", "Weak instruments: ")
+NEWS_UNAVAILABLE = "News breakdown unavailable"  # how a nowcast's news says its impacts did not add up (nowcast.News.note)
+_RESULT_CAUTIONS = (NOT_CONVERGED, "Not imported: ", "Weak instruments: ", NEWS_UNAVAILABLE)
 
 
 def result_cautions(obj: Any) -> tuple[str, ...]:
     """What a result says about itself that whoever uses it should know: ``NOT_CONVERGED`` when its provenance says
     the optimiser did not converge (``Provenance.converged`` is False), and, for an imported model, what the import
     could not carry over (``import_notes``, each as "Not imported: ..."), and what the result itself says
-    (its ``_result_cautions()``: an instrumental-variables fit's weak instruments, "Weak instruments: ..."). One mechanism for every result: the
+    (its ``_result_cautions()``: an instrumental-variables fit's weak instruments, "Weak instruments: ...", a nowcast's
+    news whose breakdown did not add up, "News breakdown unavailable ..."). One mechanism for every result: the
     session records them on the step that made the result (``CommandRecord.cautions``, as "name: ..."), the
     desktop's Problems lists them by result, the result's views add them to the notes of its first table, and
     reports say them at the top."""

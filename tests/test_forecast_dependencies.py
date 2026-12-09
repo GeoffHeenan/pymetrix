@@ -10,8 +10,6 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
-from openpyxl import load_workbook
-
 from pymetrix import Dataset
 from pymetrix.commands import FitEquation, LoadData, Session, load_project, save_project
 from pymetrix.commands.arima import FitSARIMA, FitTheta
@@ -66,6 +64,8 @@ def _report(s, path, names):
 
 
 def _workbook_cautions(path):
+    from openpyxl import load_workbook
+
     book = load_workbook(path, read_only=True, data_only=True)
     try:
         return [str(row[0]) for row in book["Contents"].values if str(row[0]).startswith("Caution:")]
@@ -77,6 +77,7 @@ def _workbook_cautions(path):
 
 
 def test_a_forecast_from_a_frozen_fit_whose_inputs_changed_says_so(tmp_path):
+    pytest.importorskip("openpyxl")  # the workbooks
     s = _session(tmp_path, "automatic")
     frame = _frame()
     beta, before = _ols(frame, "y")
@@ -114,6 +115,7 @@ def test_a_forecast_from_a_frozen_fit_whose_inputs_changed_says_so(tmp_path):
 
 
 def test_a_clean_frozen_fit_gives_no_caution(tmp_path):
+    pytest.importorskip("openpyxl")
     s = _session(tmp_path, "automatic")
     s.freeze("a")
     _edit(s, "w", 35, 9.0)  # a series fit a does not read: it stays clean
@@ -183,6 +185,7 @@ def test_a_reopened_project_keeps_the_forecasts_reads(tmp_path):
 
 
 def test_var_and_arima_forecasts_read_their_own_series(tmp_path):
+    pytest.importorskip("statsmodels")  # the ARIMA and Theta fits
     s = _session(tmp_path, "manual")
     s.run(FitVAR("w, x", lags="1", exog="z[-1]", end=END, name="var"))
     s.run(Forecast("var", *SPAN, name="fvar"))

@@ -21,6 +21,12 @@
   that made it (History and Problems), in `Session.cautions` and at the top of a report that shows it, worked out
   again when a held report is run after the project is reopened. `Session.frozen_inputs()` lists them. Freezing
   works as before, and unfreezing refits and clears the caution.
+- **A nowcast's news whose breakdown is unavailable says so on every tab.** When the backend's impacts and revisions
+  do not add up to the change in the nowcast, they are left missing and `News.note` says why; the News tab and the
+  default report said it, but the By series tab showed blank impacts with no warning, and so did a report of By series
+  alone. The note is now one of the news' own cautions (`metadata.result_cautions`): the window shows it above every
+  tab, Problems lists it, and a report that shows any of the news' tabs says it at the top of Contents. The blank
+  impacts stay blank.
 
 ## 0.1.0a26: DSGE models as a plugin, the multivariate filter, classifiers and safer projects (9 December 2026)
 
