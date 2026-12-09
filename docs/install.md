@@ -82,9 +82,10 @@ writers, and the first-party plugins published on PyPI:
 - guided case studies (`pymetrix-guide`)
 - the AI assistant panel (`pymetrix-assistant`, which sends nothing until you choose to)
 - debt sustainability analysis (`pymetrix-fiscal`)
+- DSGE models (`pymetrix-macro`)
 
 That is about 1.3 GB on disk, mostly the app (PySide6; see the requirements above).
-The DSGE, R and heterogeneous-agent plugins are not in it yet (below). The core alone (`.whl` without `[all]`) needs NumPy, pandas, SciPy, statsmodels,
+The R and heterogeneous-agent plugins are not in it (below). The core alone (`.whl` without `[all]`) needs NumPy, pandas, SciPy, statsmodels,
 matplotlib, pyarrow and threadpoolctl; add `[qt]` for the app, `[jupyter]` for the notebook widgets (forms in notebooks; not Jupyter itself, see below), and `[mcp]` for the server that lets an AI assistant
 use pymetrix (`pymetrix-mcp`; see the user guide).
 
@@ -121,9 +122,8 @@ has not been run in EViews); saving the workfile from EViews as CSV or Excel nee
 
 **DSGE models** (rational-expectations solution, OccBin, known-date regimes, model estimation, DSGE-VAR, optimal
 policy, sweeps, Dynare and IRIS model files, the templates) are in the plugin `pymetrix-macro`, a package of its own
-(0.1.0a1, which needs pymetrix 0.1.0a26); they were part of pymetrix until 0.1.0a25. Install it with
-`pip install "pymetrix[macro]"`, or, in a clone, `python -m pip install -e packages/pymetrix-macro`. `[all]` does not
-include it yet: it joins `[all]` in a later pymetrix release.
+(0.1.0a1, which needs pymetrix 0.1.0a26); they were part of pymetrix until 0.1.0a25. `pip install "pymetrix[macro]"`
+installs it, and so does `"pymetrix[all]"`; in a clone, `python -m pip install -e packages/pymetrix-macro`.
 The core keeps semi-structural models (Model → Solution → Solve model…, scenarios, stochastic simulation). Scripts and projects
 written before the move work unchanged with the plugin installed; without it, a DSGE name or step says how to install
 it.

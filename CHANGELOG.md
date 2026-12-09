@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **pymetrix-macro is in `pymetrix[all]`.** The DSGE layer, on PyPI since pymetrix 0.1.0a26 (0.1.0a1), is installed
+  by `pip install "pymetrix[all]"` again, as it was before it left the core; `pip install "pymetrix[macro]"` still
+  installs it alone.
+
+### Plugins
+
+- **pymetrix-finance uses pymetrix's trading calendar** (`pymetrix.extension`'s `holiday_dates`, `trading_calendar`,
+  `on_trading_calendar` and `next_trading_days`, extension API 1.15) instead of its own copy, which it kept while its
+  floor was pymetrix 0.1.0a25. The two were the same code, so the HAR's days, holidays and forecast dates are
+  unchanged.
+- **pymetrix-labbook opens projects only through `pymetrix.extension.open_archive`** (extension API 1.15); its own
+  copy of the checks, for pymetrix 0.1.0a25, is gone. The same files are refused with the same messages.
+
 ## 0.1.0a26: DSGE models as a plugin, the multivariate filter, classifiers and safer projects (9 December 2026)
 
 The main additions, each detailed in its section below:

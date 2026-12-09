@@ -799,12 +799,9 @@ def compile_qna(round: QNARound, annual: Any, indicators: Any, deflators: Any = 
               "steps": "benchmarking (TemporalDisaggregation), deflation, chain-linking (chain_link), aggregation"
                        + (", seasonal adjustment (Dataset.seasonal_adjust)" if round.adjusted else ""),
               "chain": round.chain, "deflators": round.deflators}
-    import inspect
-
     given = [x for x in (annual, indicators, deflators) if x is not None and hasattr(x, "frame")]
-    marks = "inputs" in inspect.signature(Provenance.from_inputs).parameters  # pymetrix after 0.1.0a25
     prov = Provenance.from_inputs(round.describe(), method, resolved=resolved, wraps="pymetrix_official_stats.compile_qna",
-                                  **({"inputs": given} if marks else {}))
+                                  inputs=given)  # inputs= (pymetrix 0.1.0a26): a confidential input marks the result
     return QNAResult(round, current, volume, deflator, discrepancy, benchmarks, pd.DataFrame(ratios), values, P,
                      adjusted, prov, release=str(release or ""), stage="flash" if flash else "regular",
                      flash_filled=filled, name=name, reference=reference)

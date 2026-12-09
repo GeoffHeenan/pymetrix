@@ -728,11 +728,8 @@ def price_index(spec: PriceIndexSpec, prices: Any = None, weights: WeightSet | N
     method = {"type": "price index", "plugin": f"pymetrix-official-stats {_version()}", "label": LABEL,
               "aggregation": spec.aggregation, "rules": spec.rules or "none", "standard": spec.standard}
     given = [x for x in (prices, elementary) if x is not None and hasattr(x, "frame")]  # confidential quotes mark it so
-    import inspect
-
-    marks = "inputs" in inspect.signature(Provenance.from_inputs).parameters  # pymetrix after 0.1.0a25
     prov = Provenance.from_inputs(spec.describe(), method, resolved=resolved, wraps="pymetrix_official_stats.price_index",
-                                  **({"inputs": given} if marks else {}))
+                                  inputs=given)  # inputs= (pymetrix 0.1.0a26)
     return PriceIndex(spec, weights, levels, [segment], counts, prov, name=name, replaced=replaced)
 
 

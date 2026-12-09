@@ -67,7 +67,7 @@ pip install -e ".[all]"
 ```
 
 `[all]` adds linearmodels, arch, scikit-learn, the desktop app (PySide6), Jupyter forms and report writers, and the
-plugins published on PyPI (finance, EViews, seasonal adjustment, lab book, guide, assistant and fiscal: see
+plugins published on PyPI (finance, EViews, seasonal adjustment, lab book, guide, assistant, fiscal and DSGE models: see
 [plugins](#plugins)); the core needs NumPy,
 pandas, SciPy, statsmodels, matplotlib and pyarrow. In a clone, `[all]` takes the plugins from PyPI: add
 `-e packages/pymetrix-finance` (and so on) to the same command to work on the clone's own.
@@ -147,7 +147,7 @@ experimental.
 | [pymetrix-guide](packages/pymetrix-guide/README.md) | Guided case studies and How do I walkthroughs in the app's Guide panel | PyPI 0.1.0a1, in `[all]` |
 | [pymetrix-labbook](packages/pymetrix-labbook/README.md) | A research lab book: an append-only record of the work, kept in the project | PyPI 0.1.0a1, in `[all]` |
 | [pymetrix-assistant](packages/pymetrix-assistant/README.md) | An AI assistant panel in the app, or the open session served to your own assistant | PyPI 0.1.0a1, in `[all]` |
-| [pymetrix-macro](packages/pymetrix-macro/README.md) | DSGE models: rational-expectations solution, OccBin, regimes, estimation (Kalman, particle, MH, SMC, NUTS), DSGE-VAR, optimal policy, sweeps, Dynare and IRIS files (in the core until 0.1.0a25) | PyPI 0.1.0a1, `[macro]`; not in `[all]` yet |
+| [pymetrix-macro](packages/pymetrix-macro/README.md) | DSGE models: rational-expectations solution, OccBin, regimes, estimation (Kalman, particle, MH, SMC, NUTS), DSGE-VAR, optimal policy, sweeps, Dynare and IRIS files (in the core until 0.1.0a25) | PyPI 0.1.0a1, in `[all]` |
 | [pymetrix-r](packages/pymetrix-r/README.md) | R scripts translated into pymetrix scripts, without R | from a clone |
 | [pymetrix-fiscal](packages/pymetrix-fiscal/README.md) | Debt sustainability analysis and cyclically adjusted balances | PyPI 0.1.0a1, in `[all]` |
 | [pymetrix-ha](packages/pymetrix-ha/README.md) | Heterogeneous-agent models (Krusell-Smith, HANK) by sequence-jacobian | from a clone; not in `[all]` (numba) |

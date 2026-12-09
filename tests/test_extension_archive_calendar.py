@@ -81,20 +81,11 @@ def test_the_calendar_works_as_a_plugin_uses_it():
     assert [str(p) for p in next_trading_days(x.index[-1], 3, x.index, ("2025-01-07",))] == ["2025-01-06", "2025-01-08", "2025-01-09"]
 
 
-def test_pymetrix_finances_copy_agrees_with_the_export():
-    """pymetrix-finance keeps its own copy until its floor reaches extension API 1.15 (see the comment there)."""
+def test_pymetrix_finance_uses_the_export():
+    """pymetrix-finance counts trading days with pymetrix's calendar, not a copy of its own (it kept one while its
+    floor, pymetrix 0.1.0a25, had no public name for it)."""
     realized = pytest.importorskip("pymetrix_finance.realized")
-    import pandas as pd
-
     from pymetrix import extension as ext
 
-    for freq, start, n in (("D", "2024-12-16", 30), ("B", "2024-12-16", 25), ("M", "2020-01", 12)):
-        index = pd.period_range(start, periods=n, freq=freq)
-        if freq == "D":
-            index = index[index.day_of_week < 5]
-        x = pd.Series(range(len(index)), index=index, dtype=float).drop(index[4])
-        holidays = ("2024-12-25", "2025-01-01") if freq != "M" else ()
-        assert realized.holiday_dates("2024-12-25, 2025-01-01") == ext.holiday_dates("2024-12-25, 2025-01-01")
-        assert realized.trading_calendar(x.index, holidays).equals(ext.trading_calendar(x.index, holidays))
-        assert realized.on_calendar(x, holidays).equals(ext.on_trading_calendar(x, holidays))
-        assert realized._next_days(x.index[-1], 5, x.index, holidays).equals(ext.next_trading_days(x.index[-1], 5, x.index, holidays))
+    for name in ("holiday_dates", "trading_calendar", "on_trading_calendar", "next_trading_days"):
+        assert getattr(realized, name) is getattr(ext, name), name
