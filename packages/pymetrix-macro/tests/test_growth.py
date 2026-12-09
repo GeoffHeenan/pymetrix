@@ -154,3 +154,26 @@ def test_filtering_and_estimating_along_the_trend():
     est = dict(zip(fit.params.names, fit.params.values))
     se = dict(zip(fit.params.names, fit.params.se))
     assert abs(est["a1"] - 0.7) < 3 * se["a1"] and abs(est["sd_e_y"] - 0.5) < 3 * se["sd_e_y"]
+
+
+def test_the_steady_state_with_growth_is_the_same_whatever_memory_held_before():
+    """The same model gives the same balanced growth path, to the last digit, however often it is solved and whatever
+    was allocated before. SciPy 1.17's Levenberg-Marquardt (MINPACK) answered the nearly singular polish of these
+    parameters of the annual multivariate filter (a free level held by a pull of 1e-12) a few units in the last digit
+    differently in about one call in fifty, by what memory held: an estimate's optimiser, on finite differences, made
+    that 1e-6 in the estimates, so the same estimate differed with the tests run before it (the how-to page "take
+    potential output into a QPM round" on CI). The polish is Gauss-Newton by the SVD now."""
+    from pymetrix import templates
+
+    pytest.importorskip("pymetrix_macro")
+    t = templates.mvf(unemployment=False, g_ss=3, theta=0.19083631833007808, phi=0.19047933621080948,
+                      lambda_=0.1677297578010841, beta=0.03925242608789001)
+    held, found = [], set()
+    rng = np.random.default_rng(0)
+    for _ in range(2000):
+        held.append(np.empty(int(rng.integers(1, 4000))))  # memory churn between solves, kept and dropped
+        if len(held) > 60:
+            held.pop(int(rng.integers(0, 60)))
+        ss = t.model.steady_state(guess=dict(t.guess) or None, growth=True)
+        found.add((tuple(sorted(ss.values.items())), tuple(sorted(ss.growth.items()))))
+    assert len(found) == 1

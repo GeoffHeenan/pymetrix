@@ -108,8 +108,8 @@ def steady_state_with_growth(model: Model, exogenous: Mapping[str, float] | None
     # equations leave a level free; with no pull at all, a free level whose coefficients sum to 1e-17 rather than zero
     # by rounding (pi = lambda pi[+1] + (1 - lambda) pi[-1]) can be sent far along its free direction
     F_polish, J_polish = pulled(1e-12)
-    polished = optimize.least_squares(F_polish, found.x, jac=J_polish, method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=50)
-    z = polished.x if np.max(np.abs(F(polished.x)), initial=0.0) <= np.max(np.abs(F(found.x)), initial=0.0) else found.x
+    polished = _gauss_newton(F_polish, J_polish, found.x)
+    z = polished if np.max(np.abs(F(polished)), initial=0.0) <= np.max(np.abs(F(found.x)), initial=0.0) else found.x
     worst = np.max(np.abs(F(z))) if len(residuals) else 0.0
     if worst > 1e-8:
         i = int(np.argmax(np.abs(F(z)))) % len(residuals)
@@ -125,6 +125,28 @@ def steady_state_with_growth(model: Model, exogenous: Mapping[str, float] | None
     clean = {k: (0.0 if abs(v) < 1e-12 else v) for k, v in levels.items()}
     rates = {k: v for k, v in growth.items() if abs(v) > 1e-12}
     return SteadyState({**{v: clean[v] for v in endo}, **exogenous}, model, growth=rates, undetermined=tuple(undetermined))
+
+
+def _gauss_newton(F: Any, J: Any, z: np.ndarray, steps: int = 50) -> np.ndarray:
+    """Gauss-Newton steps from ``z`` (least-squares solves by the SVD) while they reduce the residuals' norm: the polish
+    of the nearly singular pulled system, done here rather than by ``optimize.least_squares(method="lm")``. SciPy 1.17's
+    MINPACK gives such a system (a Jacobian with singular values near the pull, 1e-12) different answers, a few units in
+    the last digit apart, for the same inputs in about one call in fifty, depending on what memory held before (SciPy
+    1.18's does not). The steady state, and everything estimated from it, then depended on what else the process had
+    run: an estimate's optimiser, with finite-difference gradients, turned those last digits into differences of 1e-6.
+    These steps give the same answer for the same inputs."""
+    z = np.asarray(z, dtype=float)
+    f = F(z)
+    norm = float(np.linalg.norm(f))
+    for _ in range(steps):
+        step = np.linalg.lstsq(J(z), -f, rcond=None)[0]
+        trial = z + step
+        f_trial = F(trial)
+        trial_norm = float(np.linalg.norm(f_trial))
+        if not trial_norm < norm:
+            break
+        z, f, norm = trial, f_trial, trial_norm
+    return z
 
 
 def _numeric_jacobian(F: Any, z: np.ndarray) -> np.ndarray:
