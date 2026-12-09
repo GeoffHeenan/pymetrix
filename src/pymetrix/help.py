@@ -3656,8 +3656,20 @@ add_topic("real-time-gaps", "Real-time output gaps and their revisions", """
     series is as it was published on the day that end period's figures first came out
     (VintageTable.as_of), then cut at the end: real time, which adds the revisions of
     the data themselves. Series derived from the vintaged ones are recomputed from each
-    vintage, and every derived series is recomputed from the cut data, so nothing
-    published later, and no later period, enters a real-time estimate.
+    vintage, and every derived series is recomputed from the cut data, so no later
+    period enters a real-time estimate.
+
+    Coverage. Only the vintaged series are dated. Every other input of the method
+    (a model's inflation or consensus forecasts, say) is the latest data cut at the
+    end, and a cut by period cannot leave out a later revision of an earlier period:
+    a consensus forecast for the year updated a week after its GDP release moves an
+    estimate labelled as of the GDP release. So each study reports its coverage, in
+    the Estimates table's coverage column, the summary and the provenance (and a
+    report's appendix): "obs_l_gdp vintaged; obs_pi, obs_growth_c1 from latest data".
+    With any input from the latest data the study is partial real time, not real
+    time. fixed= declares series known in advance and never revised (a target, a
+    dummy); strict=True refuses a study unless every input with values has vintages
+    or is declared fixed, and names those that are not.
 
         from pymetrix import HP, Dataset, Hamilton, real_time
 

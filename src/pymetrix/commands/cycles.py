@@ -119,7 +119,11 @@ class RealTimeGaps(Command):
     the real-time estimate. Without vintages the latest data are cut at each end (quasi-real time), which shows the
     method's own end-point revisions; with Vintages (tables from Vintages from ALFRED… or Import vintages…) each
     vintaged series is as it was published when that period's figures first came out (real time), which adds the
-    revisions of the data. The final estimate is the method on the full latest data. The summary gives Orphanides
+    revisions of the data. Only the vintaged series are dated: a model's other inputs come from the latest data cut
+    at each end, so a later revision of theirs can enter, and the study is then partial real time; the Estimates
+    table's coverage column, the summary and the provenance say which inputs were vintaged and which were not. (In
+    code, ``real_time(..., strict=True)`` refuses such a study.) The final estimate is the method on the full latest
+    data. The summary gives Orphanides
     and van Norden's revision statistics: the mean and standard deviation of final less real time, the correlation of
     the two, the noise-to-signal ratio and the share of periods where they have opposite signs.
 
