@@ -242,5 +242,5 @@ def test_the_session_report_says_a_carried_caution_once(tmp_path):
     assert code.count("report.caution(") == 1
     replayed = tmp_path / "replayed.md"
     namespace = {"Report": Report, "stopped_forecast": session["stopped_forecast"], "control_forecast": session["control_forecast"]}
-    exec(code.replace(str(path), str(replayed)), namespace)  # noqa: S102 - the step's own recorded code
+    exec(code.replace(repr(str(path)), repr(str(replayed))), namespace)  # noqa: S102 - the step's own recorded code
     assert replayed.read_text().count("did not converge") == 1
