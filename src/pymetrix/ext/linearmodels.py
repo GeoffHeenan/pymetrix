@@ -155,12 +155,30 @@ def _iv_stats(res: Any, n: int, k: int) -> dict[str, float]:
     return stats
 
 
-def _first_stage(res: Any) -> dict[str, float]:
+def _first_stage(res: Any, q: int) -> dict[str, float]:
+    """Each endogenous regressor's first-stage F of the ``q`` excluded instruments, with the fit's covariance.
+    linearmodels gives the F itself for an unadjusted covariance, and the Wald statistic (chi-squared, q times the
+    F) for a robust, kernel or clustered one: divided by q here, so the number is an F either way."""
     try:
         diag = res.first_stage.diagnostics
-        return {str(k): float(v) for k, v in diag["f.stat"].items()}
+        out = {}
+        for k, v in diag["f.stat"].items():
+            wald = str(diag["f.dist"].get(k, "")).lower().startswith("chi")
+            out[str(k)] = float(v) / q if wald and q else float(v)
+        return out
     except Exception:  # first-stage diagnostics are informative, not essential
         return {}
+
+
+def _first_stage_extra(res: Any, d: Any, cov: Any) -> dict[str, Any]:
+    """``first_stage_F``, and with one excluded instrument and a robust, kernel or clustered covariance the same
+    number as ``effective_first_stage_F`` (Montiel Olea and Pflueger's effective F is the robust F with one
+    instrument)."""
+    F = _first_stage(res, len(d.z_names))
+    out: dict[str, Any] = {"first_stage_F": F}
+    if cov != "classic" and len(F) == 1 and len(d.z_names) == 1:
+        out["effective_first_stage_F"] = dict(F)
+    return out
 
 
 @dataclass(frozen=True)
@@ -200,7 +218,7 @@ class LIML(_Wrapped):
             model = run.call("model", iv.IVLIML, y, exog, endog, inst, weights=w, fuller=self.fuller, kappa=kappa)
             res = run.call("fit", model.fit, cov_type=cov_type, debiased=self.debiased, **config)
         stats = {**_iv_stats(res, len(d.y), len(d.names)), "kappa": float(res.kappa)}
-        extra = {"first_stage_F": _first_stage(res), "instrument_names": d.z_names}
+        extra = {**_first_stage_extra(res, d, self.cov), "instrument_names": d.z_names}
         return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments),
                        weights=weights)
 
@@ -248,7 +266,7 @@ class IVGMM(_Wrapped):
             run.message(f"IV-GMM stopped at iter_limit={self.iter_limit} iterations")
         j = res.j_stat
         stats = {**_iv_stats(res, len(d.y), len(d.names)), "hansen_j": float(j.stat), "hansen_j_pvalue": float(j.pval)}
-        extra = {"first_stage_F": _first_stage(res), "instrument_names": d.z_names, "j_df": int(j.df)}
+        extra = {**_first_stage_extra(res, d, self.cov), "instrument_names": d.z_names, "j_df": int(j.df)}
         return _result(eq, self, data, d, res, d.index, extra, stats, d.names, d.X, run.record, _instrument_vars(self.instruments),
                        weights=weights)
 

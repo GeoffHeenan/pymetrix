@@ -783,19 +783,21 @@ def view_sections(obj: Any) -> list[Section]:
 
 
 def _with_result_cautions(obj: Any, parts: list[Section]) -> list[Section]:
-    """An optimiser that did not converge (``metadata.result_cautions``) said in the notes of the result's first table
-    (its summary, in its window and in reports), whichever estimator made it."""
+    """An optimiser that did not converge, or weak instruments (``metadata.result_cautions``), said in the notes of the
+    result's first table (its summary, in its window and in reports), whichever estimator made it."""
     from dataclasses import replace
 
     from .metadata import NOT_CONVERGED, result_cautions
 
-    if NOT_CONVERGED not in result_cautions(obj):
+    said = [c for c in result_cautions(obj) if c == NOT_CONVERGED or c.startswith("Weak instruments: ")]
+    if not said:
         return parts
     for i, (title, value) in enumerate(parts):
         if isinstance(value, Table):
             notes = tuple(value.notes or ())
-            if NOT_CONVERGED not in notes:
-                parts[i] = (title, replace(value, notes=(NOT_CONVERGED, *notes)))
+            missing = tuple(c for c in said if c not in notes)
+            if missing:
+                parts[i] = (title, replace(value, notes=(*missing, *notes)))
             break
     return parts
 
