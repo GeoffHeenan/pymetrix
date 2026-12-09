@@ -30,6 +30,9 @@ def test_words_keep_numbers_dates_and_compounds_whole():
     ("First paragraph without a stop\n\nSecond paragraph.", ["First paragraph without a stop", "Second paragraph."]),
     ("Rates rose in Jan. and Feb. this year. Then they stopped.", ["Rates rose in Jan. and Feb. this year.", "Then they stopped."]),
     ("The rate is 4.00 per cent.\nThe next meeting is in May.", ["The rate is 4.00 per cent.", "The next meeting is in May."]),
+    # "No." is an abbreviation only before a number: an answer of "No." ends its sentence
+    ("Will you cut rates? No. We will wait.", ["Will you cut rates?", "No.", "We will wait."]),
+    ("See No. 5 and p. 12 for details. Then vote.", ["See No. 5 and p. 12 for details.", "Then vote."]),
 ])
 def test_sentences(text, expected):
     assert rules.sentences(text) == expected
@@ -41,7 +44,7 @@ def test_pieces_without_words_are_not_sentences():
 
 # words with their syllables counted by hand (spoken English, as a dictionary divides them)
 HAND = """the 1 inflation 3 committee 3 monetary 4 policy 3 economy 4 unemployment 4 expectations 4 rate 1 rates 1
-decision 3 vacancies 4 quarter 2 growth 1 target 2 above 2 over 2 about 2 against 2 little 2 table 2 people 2
+decision 3 vacancies 3 quarter 2 growth 1 target 2 above 2 over 2 about 2 against 2 little 2 table 2 people 2
 statement 2 forecast 2 guidance 2 macroprudential 5 quantitative 4 premium 3 radio 3 potential 3 financial 3
 mechanism 4 systemic 3 recovery 4 accommodative 5 persistent 3 restrictive 3 stimulate 3 subdued 2 widened 2
 raised 1 reduced 2 voted 2 needed 2 closed 1 closely 2 carefully 3 households 2 mortgages 3 prices 2 wages 2
@@ -69,8 +72,20 @@ def test_the_syllable_rules_match_words_counted_by_hand():
     words = dict(zip(HAND[::2], map(int, HAND[1::2])))
     wrong = {w: (n, rules.syllables(w)) for w, n in words.items() if rules.syllables(w) != n}
     assert len(words) == 200
-    assert len(wrong) <= 4, wrong  # 99 per cent or better (one wrong today: "households", a compound)
+    assert len(wrong) <= 4, wrong  # 98 per cent or better (one wrong today: "households", a compound)
     assert rules.syllables("inflation-targeting") == 3 + 3 and rules.syllables("2.5%") == 1
+
+
+# words a rule once miscounted, counted by hand: plurals in -ies (no syllable added), "io" spoken as one vowel sound
+# (union, billion, region, behaviour) or two (radio, scenario), and -ious
+MORE = dict(policies=3, economies=4, series=2, studies=2, supplies=2, companies=3, currencies=3, activities=4,
+            priorities=4, authorities=4, uncertainties=4, billion=2, million=2, union=2, opinion=3, region=2,
+            behaviour=3, obvious=3, creates=2, anxious=2, religious=3, precious=2, senior=2, scenario=4, radio=3,
+            portfolio=4, champion=3, violence=3)
+
+
+def test_the_syllable_rules_on_plurals_and_io():
+    assert {w: rules.syllables(w) for w in MORE} == MORE
 
 
 def test_pyphen_counts_hyphenation_points_plus_one():

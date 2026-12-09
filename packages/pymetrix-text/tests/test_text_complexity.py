@@ -30,12 +30,21 @@ def textstat(monkeypatch):
     from textstat.backend import counts as ts_counts, metrics
     from textstat.backend.counts import _count_syllables
 
+    cached = (_count_syllables.count_syllables, metrics.flesch_kincaid_grade, metrics.flesch_reading_ease,
+              metrics.syllables_per_word, metrics.words_per_sentence, ts_counts.count_sentences, ts_counts.count_words)
+
+    def clear() -> None:
+        for fn in cached:
+            getattr(fn, "cache_clear", lambda: None)()
+
+    rounding = getattr(textstat.textstat, "_textstat__round_points", None)
     monkeypatch.setattr(_count_syllables, "get_cmudict", lambda lang: None)
-    for fn in (_count_syllables.count_syllables, metrics.flesch_kincaid_grade, metrics.flesch_reading_ease,
-               metrics.syllables_per_word, metrics.words_per_sentence, ts_counts.count_sentences, ts_counts.count_words):
-        getattr(fn, "cache_clear", lambda: None)()
+    clear()
     textstat.textstat.set_rounding_points(None)
-    return textstat.textstat
+    yield textstat.textstat
+    # nothing of it outlasts the test: textstat's rounding as it was, and no count cached without the CMU dictionary
+    textstat.textstat.set_rounding_points(rounding)
+    clear()
 
 
 @pytest.mark.reference("pymetrix_text.complexity", ref="hand count of a passage's sentences, words and syllables",

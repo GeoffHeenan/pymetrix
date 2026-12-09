@@ -86,6 +86,11 @@ def test_similarity_equals_scikit_learn(corpus):
         expected = np.diag(cosine_similarity(ref.transform(left), ref.transform(right)))
         sim = similarity(answers, questions, pair_by="event", fit_on=fit_on)
         np.testing.assert_allclose(sim.frame.loc[events, "similarity"], expected, rtol=0, atol=1e-12)
+    # a reference corpus sets the weights, so it is an input: named in provenance, its confidentiality carried
+    from pymetrix.extension import is_confidential
+
+    sim = similarity(answers, questions, fit_on=corpus.mark_confidential())
+    assert sim.provenance.spec["reference_fingerprint"] == corpus.fingerprint and is_confidential(sim)
     counts = similarity(answers, questions, weighting="counts")
     from sklearn.feature_extraction.text import CountVectorizer
 

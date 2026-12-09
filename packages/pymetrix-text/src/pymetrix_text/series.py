@@ -51,9 +51,11 @@ def to_series(measures: Any, freq: str = "M", how: str = "mean", weights: str = 
     """Measures by document as a ``Dataset`` of ``freq`` (``"D"``, ``"W"``, ``"M"``, ``"Q"`` or ``"Y"``): in each
     period, the documents' ``how`` (``"mean"``, ``"sum"``, ``"last"``, ``"first"``, ``"max"``, ``"min"``,
     ``"median"``), with ``weights="words"`` a mean weighted by the documents' words; ``n_docs`` counts the documents
-    in each period. Periods with none are missing, or, with ``fill="carry"``, hold the last value (a statement's tone
-    in force until the next). ``columns`` chooses the measures (default: all); ``prefix`` goes before their names.
-    ``onto``: a dataset of the same frequency to add the series to (on its periods), rather than a new one."""
+    in each period. ``"last"`` and ``"first"`` take the last or first document with a value, in date order (on one
+    day, in the corpus's order). Periods with none are missing, or, with ``fill="carry"``, hold the last value (a
+    statement's tone in force until the next, also into the first periods of ``onto``). ``columns`` chooses the
+    measures (default: all); ``prefix`` goes before their names. ``onto``: a dataset of the same frequency to add the
+    series to (on its periods, its anchor or fiscal year kept), rather than a new one."""
     from pymetrix import Dataset
     from pymetrix.errors import SpecificationError
     from pymetrix.metadata import Variable
@@ -77,8 +79,16 @@ def to_series(measures: Any, freq: str = "M", how: str = "mean", weights: str = 
         raise SpecificationError("some documents are undated: they cannot be put on a time axis")
     if weights == "words" and "words" not in frame.columns:
         raise SpecificationError("weights='words' needs the documents' words")
+    target = None
+    if onto is not None:  # the periods of the dataset added to, on its own frequency (a weekly anchor, a fiscal year)
+        t = onto.time_axis
+        if t is None or str(t.freq)[:1].upper() != freq[:1] and not (freq == "Y" and str(t.freq)[:1].upper() in ("A", "Y")):
+            raise SpecificationError(f"onto is a dataset of frequency {freq}")
+        index = onto.frame.index.get_level_values(t.name) if isinstance(onto.frame.index, pd.MultiIndex) else onto.frame.index
+        target = pd.PeriodIndex(sorted(set(index))) if isinstance(index, pd.PeriodIndex) else \
+            pd.PeriodIndex(sorted({pd.Period(v, freq=str(t.freq)) for v in index}))
     data = frame[list(cols)].apply(pd.to_numeric, errors="coerce").astype(float)
-    pfreq = {"Y": "Y", "Q": "Q", "M": "M", "W": "W", "D": "D"}[freq]
+    pfreq = target.freqstr if target is not None else freq
     periods = pd.PeriodIndex([pd.Period(str(d), freq=pfreq) for d in frame["date"]])
     data.index = periods
     order = np.argsort(np.asarray([pd.Timestamp(str(d)).value for d in frame["date"]]), kind="stable")
@@ -93,18 +103,13 @@ def to_series(measures: Any, freq: str = "M", how: str = "mean", weights: str = 
     else:
         out = getattr(grouped, how)()
     n_docs = data.groupby(level=0).size().astype(float)
-    if onto is not None:
-        t = onto.time_axis
-        if t is None or str(t.freq)[:1].upper() != freq[:1] and not (freq == "Y" and str(t.freq)[:1].upper() in ("A", "Y")):
-            raise SpecificationError(f"onto is a dataset of frequency {freq}")
-        index = onto.frame.index.get_level_values(t.name) if isinstance(onto.frame.index, pd.MultiIndex) else onto.frame.index
-        full = pd.PeriodIndex(sorted(set(index)))
-    else:
-        full = pd.period_range(data.index.min(), data.index.max(), freq=pfreq)
+    span = pd.period_range(data.index.min(), data.index.max(), freq=pfreq)
+    full = span if target is None else target
+    if fill == "carry":  # over every period from the first document on, so that a value carries into onto's first
+        span = pd.period_range(span[0], max(span[-1], full[-1]), freq=pfreq)
+        out = out.reindex(span).ffill()
     out = out.reindex(full)
     n_docs = n_docs.reindex(full).fillna(0.0)
-    if fill == "carry":
-        out = out.ffill()
     out.columns = [f"{prefix}{c}" for c in out.columns]
     count = f"{prefix}n_docs"
     word = FREQUENCIES[freq]

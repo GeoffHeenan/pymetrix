@@ -6,9 +6,10 @@ McDonald's, are read from the user's own copy (``Dictionary.read``); the plugin 
 example (``Dictionary.example``). The file's name, its fingerprint and the source the user states go into provenance.
 
 **Matching.** Each sentence's words (lower case, punctuation left out, numbers kept) are matched left to right, the
-longest entry first, each word counted at most once; an entry in several categories counts in each. With
-``negation=k``, a match with a negator ("not", "no", "never", a word ending in n't, ...) among the ``k`` words before it
-counts for the opposite category (positive and negative, hawkish and dovish), or not at all when its category has none.
+longest entry first (an entry's words split as the text's are, so "u.s. slowdown" matches "U.S. slowdown"), each
+word counted at most once; an entry in several categories counts in each. With ``negation=k``, a match with a
+negator ("not", "no", "never", a word ending in n't, ...) among the ``k`` words before it counts for the opposite
+category (positive and negative, hawkish and dovish), or not at all when its category has none.
 """
 
 from __future__ import annotations
@@ -40,6 +41,19 @@ def _clean_entry(entry: str) -> str:
     return " ".join(str(entry).lower().replace("’", "'").split())
 
 
+def _entry_tokens(entry: str) -> tuple[str, ...]:
+    """An entry's words, split as the text's words are (``rules.words``: "u.s. slowdown" is u, s, slowdown), a final
+    ``*`` kept on the last word of the part it ends ("tighten*")."""
+    out: list[str] = []
+    for part in entry.split():
+        star = part.endswith("*")
+        words = [w.lower() for w in rules.words(part.rstrip("*"))]
+        if words and star:
+            words[-1] += "*"
+        out += words
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class Dictionary:
     """Categories of entries (words, prefixes ending in ``*``, phrases), in lower case. ``name`` and ``source`` say
@@ -65,6 +79,10 @@ class Dictionary:
                 raise SpecificationError(f"a category needs a name, not {category!r}")
             values = [items] if isinstance(items, str) else list(items)
             cleaned[name] = tuple(sorted({_clean_entry(e) for e in values if _clean_entry(e)}))
+            empty = [e for e in cleaned[name] if not _entry_tokens(e)]
+            if empty:
+                raise SpecificationError(f"category {name!r}: the entries {', '.join(map(repr, empty))} have no word "
+                                         "(an entry is a word, a prefix such as tighten*, or a phrase)")
         if not cleaned or not any(cleaned.values()):
             raise SpecificationError("a dictionary needs at least one category with entries")
         object.__setattr__(self, "entries", cleaned)
@@ -202,7 +220,7 @@ class _Matcher:
             for e in items:
                 by_entry.setdefault(e, set()).add(category)
         self.patterns: list[tuple[tuple[str, ...], str, frozenset[str]]] = [
-            (tuple(e.split()), e, frozenset(c)) for e, c in by_entry.items()]
+            (_entry_tokens(e), e, frozenset(c)) for e, c in by_entry.items()]
         self.exact: dict[str, list[int]] = {}
         self.prefixes: list[tuple[str, int]] = []
         for i, (parts, _, _) in enumerate(self.patterns):

@@ -15,11 +15,11 @@ from pymetrix.plugins import registry
 from pymetrix.testing import check_form, check_help, check_result
 from pymetrix.views import view_sections
 from pymetrix_text import PLUGIN, ComplexityResult, Corpus, CorpusChanged, DocumentTermMatrix, ToneResult
-from pymetrix_text.app import (DIALOGS, CleanCorpus, LoadCorpus, LoadExampleCorpus, SelectDocuments, SplitSentences,
-                               TextComplexity, TextDocumentTerms, TextSimilarity, TextTone, TextToSeries)
+from pymetrix_text.app import (DIALOGS, CleanCorpus, LoadCorpus, LoadExampleCorpus, PseudonymiseCorpus, SelectDocuments,
+                               SplitSentences, TextComplexity, TextDocumentTerms, TextSimilarity, TextTone, TextToSeries)
 
-ALL = [LoadCorpus, LoadExampleCorpus, CleanCorpus, SelectDocuments, SplitSentences, TextDocumentTerms, TextTone,
-       TextComplexity, TextSimilarity, TextToSeries]
+ALL = [LoadCorpus, LoadExampleCorpus, CleanCorpus, SelectDocuments, SplitSentences, PseudonymiseCorpus, TextDocumentTerms,
+       TextTone, TextComplexity, TextSimilarity, TextToSeries]
 
 
 @pytest.fixture(scope="module")
@@ -33,6 +33,7 @@ def session():
     s.run(TextComplexity(corpus="statements", jargon="Example jargon list"))
     s.run(TextSimilarity())
     s.run(SplitSentences(corpus="statements"))
+    s.run(PseudonymiseCorpus(fields="speaker, outlet", name="anonymous"))
     s.run(LoadExample(dataset="fictional_mpc_macro", name="macro"))
     s.run(TextToSeries(measures="tone_index", onto="macro", name="data"))
     s.run(TextToSeries(measures="readability", columns="flesch_kincaid", prefix="fk_", carry=True, onto="data", name="data"))
@@ -103,6 +104,11 @@ def test_the_views(session):
     assert [t for t, _ in view_sections(Dictionary.example())] == ["Summary", "Entries", "Provenance"]
     assert isinstance(session.objects["tone_index"], ToneResult) and isinstance(session.objects["dtm"], DocumentTermMatrix)
     assert isinstance(session.objects["readability"], ComplexityResult) and session.objects["sentences"].level == "sentence"
+    anonymous, corpus = session.objects["anonymous"], session.objects["corpus"]
+    names = {d.meta["speaker"] for d in corpus} | {d.meta["outlet"] for d in corpus if d.meta["outlet"]}
+    assert {d.meta["speaker"] for d in anonymous} <= {f"Speaker {i}" for i in range(1, len(names) + 1)}
+    assert not any(n in d.text for d in anonymous for n in names if " " in n)  # no full name left in the text
+    assert "anonymous = corpus.pseudonymise(('speaker', 'outlet'))" in session.script()
 
 
 def test_a_result_saved_and_read_back(session, tmp_path):
@@ -175,5 +181,7 @@ def test_the_dialogs_validate():
     assert SelectDocuments(corpus="x").validate(s)
     assert TextTone(corpus="x", dictionary="A file").validate(s) == ["no object named 'x'", "choose the word list's file"]
     assert SelectDocuments(conditions="role").validate(s)[-1].startswith("write each condition")
+    assert PseudonymiseCorpus(fields=" ").validate(s) == ["no object named 'corpus'", "name at least one metadata field "
+                                                                                      "(speaker, outlet)"]
     assert TextSimilarity(left_conditions="role answer").validate(s)
     assert CleanCorpus(corpus="", strip_boilerplate="(").validate(s)

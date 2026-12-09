@@ -90,7 +90,7 @@ add_help_topic("text-as-data", "Text as data (pymetrix-text)", """
     list under its own terms.
 
     **In the app:** the Text menu: Load corpus…, Clean corpus…, Select documents…, Split into sentences…,
-    Document-term matrix…, Tone…, Complexity…, Similarity… and Text to time series…, each a recorded step.
+    Pseudonymise corpus…, Document-term matrix…, Tone…, Complexity…, Similarity… and Text to time series…, each a recorded step.
 
     **In Python:**
     ```
@@ -531,6 +531,56 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         def to_code(self) -> str:
             return self.to_call().to_code()
 
+    @command(menu="Text/Pseudonymise corpus...", id="text:pseudonymise_corpus")
+    @dataclass(frozen=True)
+    class PseudonymiseCorpus(Command):
+        """Replace the names in a corpus's metadata fields with codes, in the text too, keeping no key.
+
+        Press-conference transcripts name journalists and their outlets. Each value of the fields chosen (the speaker,
+        the outlet) becomes a code, Speaker 1, Speaker 2, ... in the order the values first appear, and, with Also in
+        the text, each whole-word mention of it in the documents becomes the same code. No table of names and codes is
+        kept, in the corpus or its provenance, so the names cannot be recovered from what is made from it: do this
+        before publishing anything made from transcripts.
+        """
+
+        maturity: ClassVar[str] = "experimental"
+        topics: ClassVar[tuple[str, ...]] = ("text-as-data",)
+        example: ClassVar[str] = """
+            from pymetrix_text import Corpus
+
+            corpus = Corpus.example("fictional_mpc").pseudonymise(("speaker", "outlet"))
+            sorted({d.meta["speaker"] for d in corpus})[:3]
+        """
+        results: ClassVar[tuple[tuple[str, str], ...]] = (
+            ("Summary", "the corpus, its names replaced by codes"),
+            ("Documents", "each document's metadata and text, with the codes"))
+
+        corpus: Annotated[str, Widget("object", source="Corpus", help="the corpus whose names to replace")] = "corpus"
+        fields: Annotated[str, Widget("text", label="Fields",
+                                      help="the metadata fields that hold names, separated by commas")] = "speaker"
+        in_text: Annotated[bool, Widget("checkbox", label="Also in the text",
+                                        help="replace each whole-word mention of a name in the documents too")] = True
+        label: Annotated[str, Widget("text", advanced=True, label="Code word",
+                                     help="the codes' word, e.g. Person (empty: each field's name)")] = ""
+        name: str = "corpus"
+
+        def validate(self, session: Session) -> list[str]:
+            if not _words(self.fields):
+                return [*_missing(session, self.corpus), "name at least one metadata field (speaker, outlet)"]
+            return _missing(session, self.corpus)
+
+        def to_call(self) -> Any:
+            from pymetrix.extension import Ref, make_call
+
+            return make_call("text:corpus.pseudonymise", Ref(self.corpus), output=self.name, recorded_by=self.command_id,
+                             fields=_words(self.fields), in_text=bool(self.in_text), label=self.label.strip())
+
+        def run(self, session: Session) -> Any:
+            return self.to_call().run(session)
+
+        def to_code(self) -> str:
+            return self.to_call().to_code()
+
     @command(menu="Text/Document-term matrix...", id="text:document_terms")
     @dataclass(frozen=True)
     class TextDocumentTerms(Command):
@@ -865,7 +915,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
             return self.to_call().to_code()
 
 
-DIALOGS = ["LoadCorpus", "LoadExampleCorpus", "CleanCorpus", "SelectDocuments", "SplitSentences", None,
+DIALOGS = ["LoadCorpus", "LoadExampleCorpus", "CleanCorpus", "SelectDocuments", "SplitSentences", "PseudonymiseCorpus", None,
            "TextDocumentTerms", "TextTone", "TextComplexity", "TextSimilarity", None, "TextToSeries"]
 
 

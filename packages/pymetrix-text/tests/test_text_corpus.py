@@ -62,6 +62,10 @@ def test_tables_of_documents(tmp_path):
     with pytest.raises(DataError, match="document 2: no date"):
         Corpus.read(str(tmp_path / "gap.csv"), id="id")
     assert not Corpus.read(str(tmp_path / "gap.csv"), id="id", date=None).dated
+    # on one day, by the time of day: the press conference after the statement whatever the rows' order
+    (tmp_path / "day.csv").write_text("id,date,text\npc,2024-01-01T14:30,x\nst,2024-01-01T12:00,y\nold,2023-12-01,z\n",
+                                      encoding="utf-8")
+    assert Corpus.read(str(tmp_path / "day.csv"), id="id").ids == ["old", "st", "pc"]
 
 
 def test_a_changed_file_is_reported_and_a_missing_one_named(folder):

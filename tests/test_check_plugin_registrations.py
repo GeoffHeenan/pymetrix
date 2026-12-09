@@ -120,3 +120,19 @@ def test_pymetrix_official_stats_conforms():
     entries = check_plugin(official.PLUGIN)
     assert {e.group for e in entries} >= {"datasets"}
     assert all(e.plugin.name == "pymetrix-official-stats" for e in entries)
+
+
+def test_pymetrix_text_conforms():
+    """pymetrix-text (phase 1) registers no declarative extension: its dialogs, views, menu, workspace, example dataset,
+    recorded calls and help topics are what the kit counts and checks."""
+    text = pytest.importorskip("pymetrix_text")
+    from pymetrix.testing import DECLARATIVE_GROUPS
+
+    found = _plugin_registrations(text.PLUGIN)
+    assert not set(found) & set(DECLARATIVE_GROUPS)
+    assert {"commands", "views", "menus", "workspaces", "datasets", "calls", "help topics"} <= set(found)
+    assert sorted(found["help topics"]) == ["text-as-data", "text-complexity", "text-tone-and-dictionaries"]
+    assert {"text:corpus.read", "text:tone", "text:complexity", "text:similarity", "text:to_series"} <= set(found["calls"])
+    entries = check_plugin(text.PLUGIN)
+    assert {e.group for e in entries} >= {"commands", "views", "menus", "workspaces", "datasets"}
+    assert all(e.plugin.name == "pymetrix-text" for e in entries)

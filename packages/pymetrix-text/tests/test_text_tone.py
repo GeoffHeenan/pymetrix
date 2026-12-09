@@ -68,6 +68,17 @@ def test_the_evidence(corpus):
     assert t.provenance.spec["dictionary"]["name"] == "test words" and t.provenance.method["negation"] == 3
 
 
+def test_entries_are_split_as_the_text_is():
+    """An entry's words are split by the rules that split the text, so a dotted abbreviation in a phrase matches."""
+    words = Dictionary({"negative": ["u.s. slowdown", "k-shaped*"], "positive": ["2% target"]})
+    c = Corpus((Document("x", None, "A U.S. slowdown and a K-shaped recovery; inflation at the 2% target."),), "x")
+    t = tone(c, words, measure="count")
+    assert (t.frame.loc["x", "negative"], t.frame.loc["x", "positive"]) == (2, 1)
+    assert list(t.matches["words"]) == ["u s slowdown", "k-shaped", "2% target"]
+    with pytest.raises(SpecificationError, match="have no word"):
+        Dictionary({"any": ["*"]})
+
+
 def test_no_matches_give_no_net_tone():
     c = Corpus((Document("x", None, "Nothing to see."),), "x")
     t = tone(c, WORDS)

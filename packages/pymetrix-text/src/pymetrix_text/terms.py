@@ -322,8 +322,11 @@ def similarity(left: Corpus, right: Corpus, pair_by: str = "event", weighting: s
     frame["words"] = frame["left_words"] + frame["right_words"]
     settings = {"pair_by": pair_by, "weighting": weighting, "fit_on": fit_label, "terms": terms.describe(),
                 "combine": combine, "smooth": smooth, "sublinear": sublinear}
+    reference = fit_on if isinstance(fit_on, Corpus) else None  # its idf weights: an input like the two sides
     prov = _provenance({"left": left.name, "right": right.name, "left_fingerprint": left.fingerprint,
-                        "right_fingerprint": right.fingerprint, "pairs": len(frame)},
+                        "right_fingerprint": right.fingerprint, "pairs": len(frame),
+                        **({"reference_fingerprint": reference.fingerprint} if reference is not None else {})},
                        {**settings, "vocabulary_size": len(vec.vocabulary_), "backend": _sklearn()},
-                       inputs=[left, right], wraps="pymetrix_text.similarity")
+                       inputs=[left, right, *([reference] if reference is not None else [])],
+                       wraps="pymetrix_text.similarity")
     return SimilarityResult(frame, ("similarity",), name or "similarity", settings, provenance=prov)

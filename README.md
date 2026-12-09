@@ -149,6 +149,7 @@ experimental.
 | [pymetrix-r](packages/pymetrix-r/README.md) | R scripts translated into pymetrix scripts, without R | from a clone |
 | [pymetrix-fiscal](packages/pymetrix-fiscal/README.md) | Debt sustainability analysis and cyclically adjusted balances | PyPI 0.1.0a1, in `[all]` |
 | [pymetrix-ha](packages/pymetrix-ha/README.md) | Heterogeneous-agent models (Krusell-Smith, HANK) by sequence-jacobian | from a clone; not in `[all]` (numba) |
+| [pymetrix-text](packages/pymetrix-text/README.md) | Text as data for policy communication: corpora, tf-idf and similarity, dictionary tone, readability and jargon, as dated series | from a clone; `[text]` once published |
 | [pymetrix-psets](packages/pymetrix-psets/README.md) | Series read from a PSETS database, with their vintages | from a clone, with PSETS |
 
 From a clone, `pip install -e packages/pymetrix-<name>` installs one. Each plugin's README says more, and the

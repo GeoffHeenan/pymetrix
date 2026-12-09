@@ -71,6 +71,8 @@ def _boundary(text: str, end: re.Match, rules: object) -> bool:
     word = text[word_start:start].lower()
     next_word = re.sub(r"\W+$", "", nxt).lower()
     starts = next_word in rules.SENTENCE_STARTERS
+    if word in rules.NUMBERED:  # "No. 5" does not end a sentence; "No. We" does
+        return not first.isdigit()
     if word in rules.ABBREVIATIONS:
         return word in rules.CAN_END and starts
     if len(word) == 1 and word.isalpha():  # an initial: "J. Smith"

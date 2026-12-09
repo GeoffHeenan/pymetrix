@@ -49,6 +49,22 @@ def test_onto_a_dataset(measures):
     np.testing.assert_array_equal(data.frame["n_docs"], [0, 2, 0, 1, 0])
     with pytest.raises(SpecificationError, match="frequency Q"):
         to_series(measures, freq="Q", onto=macro)
+    # carried: January's tone holds through February; a statement before the dataset's first month carries into it
+    early = TextMeasures(pd.concat([pd.DataFrame({"date": [date(2023, 11, 5)], "x": [7.0], "y": [0.0], "words": [5.0]},
+                                                 index=pd.Index(["z"], name="document")), measures.frame]), ("x", "y"))
+    carried = to_series(early, onto=macro, fill="carry")
+    np.testing.assert_array_equal(carried.frame["x"], [7.0, 2.0, 2.0, 5.0, 5.0])
+    np.testing.assert_array_equal(carried.frame["n_docs"], [0, 2, 0, 1, 0])
+
+
+def test_onto_keeps_the_datasets_anchor(measures):
+    """Weeks ending on Wednesday stay weeks ending on Wednesday: each document falls in the dataset's own week."""
+    weekly = Dataset.from_frame(pd.DataFrame({"r": np.arange(12.0)},
+                                             index=pd.period_range("2024-01-04", periods=12, freq="W-WED", name="time")))
+    data = to_series(measures, freq="W", onto=weekly)
+    x = data.frame["x"].dropna()
+    assert [str(p) for p in x.index] == ["2024-01-04/2024-01-10", "2024-01-18/2024-01-24", "2024-02-29/2024-03-06"]
+    np.testing.assert_array_equal(x, [1.0, 3.0, 5.0])
 
 
 def test_settings_are_checked(measures):

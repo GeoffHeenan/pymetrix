@@ -44,7 +44,8 @@ words, syllables and dictionary matching are the plugin's own rules, in pure Pyt
   period's documents, `n_docs` beside each measure, `fill="carry"` for a stance in force), or added to a dataset of
   the same frequency (`onto=`).
 - **In the app**: the Text menu (Load corpus…, Load example corpus…, Clean corpus…, Select documents…, Split into
-  sentences…, Document-term matrix…, Tone…, Complexity…, Similarity…, Text to time series…) and a Text workspace.
+  sentences…, Pseudonymise corpus…, Document-term matrix…, Tone…, Complexity…, Similarity…, Text to time series…)
+  and a Text workspace.
   Each dialog is a recorded step. Views: a corpus's documents and years, top terms, a word list's entries, each
   measure's summary, graph over time and table, tone's matches, and provenance.
 - **Help topics**: `text-as-data`, `text-tone-and-dictionaries` and `text-complexity`.

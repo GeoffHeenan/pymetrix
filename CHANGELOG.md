@@ -415,6 +415,36 @@
 
 ### Plugins
 
+- **pymetrix-text: text as data for policy communication (new plugin, phase 1).** Phase 1 of
+  docs/design/text-plugin.md, in `packages/pymetrix-text` (import `pymetrix_text`; not on PyPI yet, so not in
+  `[all]`: `pip install -e packages/pymetrix-text` from a clone). A `Corpus` of documents with ids, dates and
+  metadata is read from a folder of `.txt`, `.md` or `.html` files or a CSV, JSON or JSON Lines table
+  (`Corpus.read`), kept in a project by reference to its files with their SHA-256 fingerprint (a `CorpusChanged`
+  warning when they have changed) or embedded (`embed=True`), and cleaned (`Cleaning`: case, the plugin's own stop
+  words, numbers and dates kept, folded to placeholders or dropped, boilerplate removed), selected (`where`), split
+  into sentences by the plugin's own rules (`sentences`), paired by a metadata field (`pair`) and pseudonymised
+  (`pseudonymise`: names in metadata and text replaced by codes, no key kept). `corpus.terms(Terms(...))` gives a
+  `DocumentTermMatrix` (scikit-learn's `CountVectorizer` on the plugin's tokens) and `.tfidf()` its tf-idf weights;
+  `similarity(left, right, pair_by="event")` the cosine similarity of paired texts, with the idf weights fitted on
+  both sides, one side or a reference corpus. `Dictionary` (words, prefixes, phrases; read from your own copy of a
+  word list) and `tone` (counts, shares and net tone, longest match first, with an optional negation window, and
+  each match kept as evidence); `complexity` (Flesch-Kincaid grade, Flesch reading ease, words, words per sentence
+  and the share of jargon, with the sentence and syllable counters named in provenance). `to_series` turns any of
+  them into a daily, weekly, monthly, quarterly or yearly `Dataset` (mean, weighted mean, sum, last, ...) with the
+  documents counted beside each measure (`n_docs`), carried to the next document on request, or added to a dataset
+  you have (`onto=`). The Text menu and workspace (Load corpus, Load example corpus, Clean corpus, Select documents,
+  Split into sentences, Pseudonymise corpus, Document-term matrix, Tone, Complexity, Similarity, Text to time series),
+  views (Summary, Documents, Top terms, Graph, Table, Matches, Provenance), three help topics (`text-as-data`,
+  `text-tone-and-dictionaries`, `text-complexity`) and an example written for the plugin: the statements and press
+  conferences of the Bank of Meridia, a fictional central bank, 2015-2026, with its economy
+  (`Dataset.example("fictional_mpc_macro")`), small word lists of its own, and the script that makes them with a
+  fixed seed. No third-party text or published word list is shipped. Checked against scikit-learn's
+  `TfidfVectorizer` and `cosine_similarity` (1e-12), gensim's `TfidfModel` (1e-10), a three-document example by hand,
+  textstat 0.7.13's Flesch-Kincaid and reading ease with its counters (1e-9), a passage and 228 words whose syllables
+  were counted by hand, tone counts by hand, and an end-to-end run from the example corpus to `Equation` and
+  `LocalProjection` replayed from its script and a saved project. Needs extension API 1.16, so it is released after
+  pymetrix 0.1.0a26 (`scripts/check_plugin_floors.py`, `PENDING`). Topic models, the conceptual complexity index,
+  temporal orientation and embeddings are later phases.
 - **pymetrix-official-stats: quarterly national accounts.** Phase 2 of docs/design/official-statistics.md. A
   `QNARound` lists each aggregate (`QNAAggregate`: its quarterly indicator, annual benchmark and deflator columns, the
   benchmarking method, whether the indicator moves like the value or the volume, a seasonal-adjustment method, the

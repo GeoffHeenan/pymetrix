@@ -1,10 +1,11 @@
 # Text as data for policy communication: the `pymetrix-text` plugin
 
-> **Status (8 December 2026).** A proposal for the owner; nothing built. The owner decided on 3 December that a
-> text-as-data toolkit starts as a first-party plugin ([plugin-split.md](plugin-split.md), "Decisions"); this note
-> scopes it. Its outputs are ordinary pymetrix datasets that feed the core's estimators, so the plugin needs little
-> from the core (section 9). The owner accepted all twelve recommendations in section 15 on 8 December 2026;
-> nothing is built yet.
+> **Status (9 December 2026).** A proposal for the owner, accepted; phase 1 built (below). The owner decided on 3
+> December that a text-as-data toolkit starts as a first-party plugin ([plugin-split.md](plugin-split.md),
+> "Decisions"); this note scopes it. Its outputs are ordinary pymetrix datasets that feed the core's estimators, so
+> the plugin needs little from the core (section 9). The owner accepted all twelve recommendations in section 15 on 8
+> December 2026. **Phase 1 (section 14) is built** in `packages/pymetrix-text`, with validation checks 1, 2, 5 and 9
+> (9 December 2026); phases 2-4 are not. Facts marked *(verify)* below are still unchecked.
 
 Design note, 8 December 2026 · a scoping note: what economists who study central bank and policy communication
 compute from text, how it maps onto pymetrix, and a staged plan · builds on the extension API

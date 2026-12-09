@@ -26,6 +26,10 @@ ABBREVIATIONS = frozenset({
     "u.s", "u.k", "e.u", "u.n", "u.s.a",
 })
 
+# Of those, the ones that stand for a word only before a number ("No. 5", "p. 12", "Vol. 3"): before anything else
+# their full stop ends a sentence ("Will you cut rates? No. We will wait.").
+NUMBERED = frozenset({"no", "nos", "p", "pp", "vol", "vols", "fig", "figs", "art", "sec", "para", "ch"})
+
 # Of those, the ones that also end sentences ("... in the U.S. The Committee ..."): a sentence ends at one when the
 # next word is one that starts sentences (SENTENCE_STARTERS).
 CAN_END = frozenset({"etc", "u.s", "u.k", "e.u", "u.n", "u.s.a", "inc", "ltd", "co", "corp", "plc", "jr", "sr"})
@@ -59,10 +63,13 @@ def is_negator(token: str) -> bool:
 # -- syllables ------------------------------------------------------------------------------------------------------
 
 _VOWELS = re.compile(r"[aeiouy]+")
-# vowel pairs spoken as two syllables, which the vowel groups count as one
-_ADD = (re.compile(r"(?<![tcs])ia"), re.compile(r"ciat"), re.compile(r"[^tsc]io(?!us)"), re.compile(r"(?<![gq])ua"), re.compile(r"iu"),
-        re.compile(r"eo"), re.compile(r"[aeiou]ing$"), re.compile(r"ism$"), re.compile(r"[^aeiou]ies$"),
-        re.compile(r"ie[rt]$"))
+# vowel pairs spoken as two syllables, which the vowel groups count as one: among them "io" ("radio", "scenario";
+# not "nation", "region", "union", "billion", "behaviour", where it is one vowel sound) and "-ious" after a consonant
+# that does not soften it ("obvious"; not "precious", "religious", "anxious"). A plural in "-ies" adds nothing:
+# "policies" and "economies" have the syllables of "policy" and "economy".
+_ADD = (re.compile(r"(?<![tcs])ia"), re.compile(r"ciat"), re.compile(r"(?:[^tscgnxl]|(?<!l)l)io(?!u)"),
+        re.compile(r"[^tscgx]ious$"), re.compile(r"(?<![gq])ua"), re.compile(r"iu"), re.compile(r"eo"),
+        re.compile(r"[aeiou]ing$"), re.compile(r"ism$"), re.compile(r"ie[rt]$"))
 # a final e not spoken ("rate", "measures", "raised"), and one inside a word before a suffix ("statement", "closely")
 _SILENT = (re.compile(r"(?:[^aeiouyl]|[aeiouy]l)e$"), re.compile(r"[^aeiou]es$"), re.compile(r"[^aeioutd]ed$"),
            re.compile(r"[^aeioul]e(?:ments?|ly|ful|fully|ness|less)$"), re.compile(r"^fore"))
@@ -70,7 +77,7 @@ _KEEP_ES = re.compile(r"(?:[sxz]|[cs]h|[cg])es$")  # "rises", "taxes", "changes"
 _EXCEPTIONS = {"the": 1, "are": 1, "were": 1, "there": 1, "where": 1, "here": 1, "one": 1, "once": 1, "done": 1,
                "gone": 1, "some": 1, "come": 1, "more": 1, "every": 3, "everything": 4, "different": 3, "business": 2,
                "businesses": 3, "interest": 3, "interesting": 4, "evening": 2, "being": 2, "seeing": 2, "area": 3,
-               "idea": 3, "real": 1, "really": 2, "create": 2, "created": 3, "people": 2, "whole": 1, "while": 1,
+               "idea": 3, "real": 1, "really": 2, "create": 2, "created": 3, "creates": 2, "people": 2, "whole": 1, "while": 1,
                "fire": 1, "hire": 1, "via": 2, "euro": 2, "europe": 2, "pursue": 2, "continue": 3, "value": 2,
                "issue": 2, "issues": 2, "due": 1, "previous": 3, "various": 3, "serious": 3, "period": 3,
                "periods": 3, "quiet": 2, "science": 2, "client": 2, "toward": 2, "towards": 2, "ensure": 2,

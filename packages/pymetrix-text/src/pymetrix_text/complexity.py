@@ -12,7 +12,8 @@ sentences, words and syllables are counted, so the counters are settings, named 
   with pyphen (the ``[readability]`` extra).
 
 The jargon share is the share of words in a jargon list's entries (a ``Dictionary``, from the user's file: a phrase
-counts each of its words). The conceptual complexity index of McMahon and Naylor is not here: it comes in phase 2.
+counts each of its words). The conceptual complexity index (jargon adjusted for how it is spread across topics)
+comes in phase 2.
 """
 
 from __future__ import annotations

@@ -372,8 +372,8 @@ def _load(source: str | Sequence[str], read: Any, *, text: str, date: str | None
             when = None if date is None else _date_from_name(path.stem, date)
             docs.append(Document(path.stem, when, body.strip(), dict(meta or {})))
     _check_ids(docs, str(source))
-    if all(d.date is not None for d in docs):
-        docs.sort(key=lambda d: d.date)
+    if all(d.date is not None for d in docs):  # by date, and on one day by the time of day where given (HH:MM)
+        docs.sort(key=lambda d: (d.date, str(d.meta.get("time", ""))))
     return docs, sources
 
 
