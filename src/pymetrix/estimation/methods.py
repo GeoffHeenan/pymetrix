@@ -143,7 +143,10 @@ class IV:
     least as many excluded instruments as endogenous regressors are needed; more over-identify the equation. For
     the linear form the notes give each endogenous regressor's first-stage F of the excluded instruments: below
     about 10 the instruments are weak, 2SLS is biased towards OLS and its standard errors understate the
-    uncertainty. Its diagnostics add the Sargan test of the over-identifying restrictions (it can detect invalid
+    uncertainty. With a robust, HAC or clustered covariance and one endogenous regressor the notes add the effective
+    first-stage F (Montiel Olea and Pflueger 2013), whose conservative critical value is 23.1. A fit with weak
+    instruments by these criteria carries a caution ("Weak instruments: ..."; ``fitted.weak_instrument_cautions``)
+    that points to the Anderson-Rubin and Stock-Wright tests. Its diagnostics add the Sargan test of the over-identifying restrictions (it can detect invalid
     instruments only if some are valid) and a Durbin-Wu-Hausman test of whether the instrumented regressors are
     endogenous at all.
 
@@ -169,6 +172,11 @@ class IV:
                          "must at least match the endogenous regressors")),
         ("First-stage F (name)", ("F of the excluded instruments in each endogenous regressor's first stage; below "
                                   "about 10 they are weak and 2SLS is biased towards OLS")),
+        ("Effective first-stage F (name)", ("with a robust, HAC or clustered covariance and one endogenous regressor: "
+                                            "Montiel Olea and Pflueger's effective F, weak below 23.1 (their conservative "
+                                            "critical value); the classic F's 10 does not carry over")),
+        ("Weak instruments: ...", ("a caution, first in the notes, when the first stage says the instruments are weak by "
+                                   "the criterion for the covariance and instruments; use Anderson-Rubin or Stock-Wright")),
         ("R-squared", ("can be negative under IV, as the residuals use the actual endogenous regressors; it is no "
                        "guide to the model")),
         ("fit.diagnostics()", ("first-stage F, Sargan (over-identified only), Durbin-Wu-Hausman (a small p-value: the "
@@ -531,6 +539,25 @@ def _first_stage(Xt: np.ndarray, Zt: np.ndarray, Z_exog: np.ndarray, endog_idx: 
     return F, np.column_stack(V)
 
 
+def _effective_first_stage(cov: Any, x: np.ndarray, Z_exog: np.ndarray, Z_excl: np.ndarray, df: int, options: dict[str, Any]) -> float | None:
+    """Montiel Olea and Pflueger's (2013) effective first-stage F of one endogenous regressor ``x``: with x and the
+    excluded instruments partialled on the exogenous ones, pi' Z'Z pi / tr(V_pi Z'Z), V_pi pi's covariance of the kind
+    the fit uses (robust, HAC or clustered). It is the classic F under ``cov="classic"``, and the robust F with one
+    instrument. None when that covariance cannot be computed."""
+    def partialled(a: np.ndarray) -> np.ndarray:
+        return a - Z_exog @ np.linalg.lstsq(Z_exog, a, rcond=None)[0] if Z_exog.shape[1] else a
+
+    z, v = partialled(Z_excl), partialled(x)
+    pi = np.linalg.lstsq(z, v, rcond=None)[0]
+    try:
+        V_pi = covariance(cov, z, v - z @ pi, df, **options)
+    except (SpecificationError, np.linalg.LinAlgError, ValueError):
+        return None
+    zz = z.T @ z
+    scale = float(np.trace(V_pi @ zz))
+    return float(pi @ zz @ pi / scale) if np.isfinite(scale) and scale > 0 else None
+
+
 def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing) -> FittedEquation:
     check_hac(m.cov, data)
     check_leverage_kind(m.cov, "IV")
@@ -568,6 +595,10 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
     if R:
         cov = M @ cov @ M.T
     F, V = _first_stage(Xt, Zt, Zx, endog_idx, len(d.z_names), d.absorbed)
+    effective: dict[str, float] = {}
+    if m.cov != "classic" and len(endog_idx) == 1:  # a robust, HAC or clustered fit: the F that allows for it too
+        found = _effective_first_stage(m.cov, Xt[:, endog_idx[0]], Zx, Zt[:, Zx.shape[1]:], n - Zt.shape[1] - d.absorbed, options)
+        effective = {} if found is None else {d.names[endog_idx[0]]: found}
     resid = pd.Series(ut / sw, index=d.index, name="resid")
     return FittedEquation(
         equation=eq,
@@ -584,6 +615,7 @@ def _iv_linear(m: IV, eq: Equation, data: Dataset, span, where, weights, missing
             "instruments": pd.DataFrame(Zt, index=d.index, columns=z_names),
             "endog": list(m.endog),
             "first_stage_F": {d.names[j]: F[j] for j in endog_idx},
+            **({"effective_first_stage_F": effective} if effective else {}),
             "first_stage_resid": V,
         }, test=test),
     )

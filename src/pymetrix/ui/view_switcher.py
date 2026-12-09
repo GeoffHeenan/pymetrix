@@ -118,6 +118,13 @@ class ViewSwitcher(QtWidgets.QWidget):
         right = QtWidgets.QVBoxLayout()
         right.setContentsMargins(0, 0, 0, 0)
         set_spacing(right, "hairline")  # the corner row close over its view
+        # what the result says about itself (did not converge, weak instruments): above every view, whichever is open
+        self.banner = QtWidgets.QLabel()
+        self.banner.setObjectName("result_cautions")
+        self.banner.setWordWrap(True)
+        self.banner.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.banner.setVisible(False)
+        right.addWidget(self.banner)
         self._corner_row = QtWidgets.QHBoxLayout()
         self._corner_row.setContentsMargins(0, 0, 0, 0)
         self._corner_row.addStretch(1)
@@ -207,6 +214,18 @@ class ViewSwitcher(QtWidgets.QWidget):
 
     def cornerWidget(self, *_: Any) -> Any:
         return self._corner
+
+    def set_banner(self, lines: Any) -> None:
+        """Cautions shown above the views, whichever view is open (none: hidden), in the warning colour."""
+        lines = [str(x) for x in (lines or ()) if str(x).strip()]
+        self.banner.setText("\n".join(lines))
+        self.banner.setToolTip("\n".join(lines))
+        self.banner.setAccessibleName("Cautions" if lines else "")
+        if lines:
+            from . import theme
+
+            self.banner.setStyleSheet(theme.css("warning") + " font-weight: bold;")
+        self.banner.setVisible(bool(lines))
 
     # --- by name
     def titles(self) -> list[str]:

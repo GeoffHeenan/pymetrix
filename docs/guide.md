@@ -1599,7 +1599,10 @@ rep.save("forecast.docx")                     # or .xlsx, .html, .md
 ```
 
 An appendix lists where each number came from: data vintages, sample, method and
-pymetrix version. Word needs python-docx (`pip install pymetrix[report]`). Markdown writes its
+pymetrix version. What a result says about itself (an optimiser that did not converge, weak instruments) is in its
+summary's notes; a result added by its graph or another table alone (`sections=["Graph"]`) puts it at the top of
+the report instead, with or without the appendix, and a caution said again about the same result (a session
+report's preamble) is said once. Word needs python-docx (`pip install pymetrix[report]`). Markdown writes its
 figures as PNG files in a folder beside it.
 **File → Export → Report…** in the app.
 
@@ -2811,6 +2814,18 @@ With `cov="classic"`, CUE in a linear model is LIML. The C test's statistic is t
 suspect instruments are dropped. The Anderson-Rubin set may be unbounded or empty: with weak instruments, that is
 the honest answer. **Estimate → Equation…** with GMM offers continuously updated weighting; **Test → Weak-instrument
 tests…** runs Anderson-Rubin (a test or the set), Stock-Wright and the C test on an IV or GMM fit.
+
+An IV, LIML or IV-GMM fit whose first stage says the instruments are weak carries a caution (its summary, the
+window above every view, Problems, History and reports), naming the statistic and pointing to these tests. The
+criterion depends on the covariance and the instruments; none is universal. With one endogenous regressor and the
+classic covariance it is the first-stage F below 10 (Staiger and Stock's rule of thumb; Stock and Yogo's critical
+values for a given size distortion are higher). With a robust, HAC or clustered covariance the classic F's cut-off
+does not carry over: the summary adds Montiel Olea and Pflueger's effective first-stage F (for native IV, and for a
+wrapped estimator with one instrument, where it is the robust F), and the caution is below 23.1, their conservative
+critical value for a 5% test that the worst-case bias exceeds 10%; without it, the robust F against 23.1 is said to
+be only indicative. With several endogenous regressors each one's F is held to the same cut-offs, and the caution
+says that those F's do not measure joint identification (Cragg-Donald, Kleibergen-Paap and Sanderson-Windmeijer are
+not computed), so high ones do not prove the instruments strong.
 
 ## Estimation by simulation
 

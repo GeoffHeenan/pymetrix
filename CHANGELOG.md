@@ -36,6 +36,21 @@
   negative, with p of 0 or 1, on 2 degrees of freedom). The restrictions' covariance rank is now checked in a scale-free
   basis; a test of more restrictions than that rank is refused, naming it. Full-rank and nearly collinear full-rank
   cases are unchanged.
+- **An IV fit with weak instruments says so as a caution, not only as a number.** The first-stage F was in the notes
+  (0.59 for one instrument and one endogenous regressor, against 250 for a strong one) with nothing saying that
+  conventional inference may then be unreliable. Linear IV, LIML and IV-GMM fits now carry a "Weak instruments: ..."
+  result caution, the same mechanism as a fit that did not converge: first in the summary's notes, above every view of
+  the result window, in Problems and the step's History record, and at the top of reports. It names the statistic
+  and its value and points to the weak-instrument-robust tests (Test → Weak-instrument tests: Anderson-Rubin, its
+  confidence set, Stock-Wright). The criterion follows the covariance and the instruments, not one cut-off: with one
+  endogenous regressor and the classic covariance, a first-stage F below 10 (Staiger-Stock); with a robust, HAC or
+  clustered covariance, Montiel Olea and Pflueger's effective F, now in the notes as "Effective first-stage F", below
+  23.1 (their conservative critical value; where it is not available, the robust F against 23.1, said to be only
+  indicative); with several endogenous regressors, any one's F below those, with a note that individual F's do not
+  measure joint identification. A fit with strong instruments has no caution.
+- **A wrapped IV fit's robust first-stage F is an F.** With a robust, kernel or clustered covariance, LIML's and
+  IV-GMM's "First-stage F" was linearmodels' Wald statistic, q times the F with q excluded instruments; it is now
+  divided by q, as the classic one is (unchanged with one instrument or the classic covariance).
 - **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
   evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
   parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its
@@ -215,6 +230,15 @@
 
 ### Reports
 
+- **A chart or a secondary table alone still says its result's cautions.** `Report.add(fit, sections=["Graph"])` (or
+  only the Residuals table, or an outline item of one tab) left out a fit's or forecast's "did not converge" (or weak
+  instruments) when the provenance appendix was off, as the caution is in the summary's notes. `Report.add` now puts
+  the cautions the added tables do not say at the top of the report ("Caution: ARIMA(1,0,0) forecast of ar: Optimizer
+  did not converge..."); a caution said again about the same result, as a session report's preamble and its recorded
+  script say it ("forecast: ..."), takes its place, and the same words are never said twice.
+- **A forecast's window says when the fit it came from did not converge, on every view.** The caution was in its
+  Data table's notes only: the Overview it opens on, and its Graph, said nothing. A result window now shows its
+  result's cautions (did not converge; weak instruments) above the views, whichever view is open.
 - **A report's provenance appendix says which vintages a real-time backtest used, and what it was scored against.**
   The appendix read the data's vintage, which a real-time nowcast backtest does not have (each forecast origin uses
   the vintage published by that day), so it said "not recorded". It now gives each series' vintages used, first to

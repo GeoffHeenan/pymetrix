@@ -2641,6 +2641,27 @@ def ask_trust(parent: Any, name: str, info: Any) -> bool | None:
     return dialog.choice
 
 
+def window_cautions(obj: Any) -> list[str]:
+    """The cautions a result's window shows above every view (``metadata.result_cautions``): an optimiser that did not
+    converge, for a forecast or other data made from a fit said as the fit's status, and weak instruments."""
+    from ..data import Dataset
+    from ..metadata import NOT_CONVERGED, result_cautions
+
+    try:
+        found = result_cautions(obj)
+    except Exception:  # noqa: BLE001 - a result that cannot say: no banner
+        return []
+    out = []
+    for caution in found:
+        if caution == NOT_CONVERGED:
+            what = "forecast" if type(obj).__name__ == "Forecast" else "result"
+            out.append(f"Caution: the fit this {what} was made from did not converge (its optimizer stopped first). "
+                       "Treat these numbers as provisional." if isinstance(obj, Dataset) else f"Caution: {caution}")
+        elif caution.startswith("Weak instruments: "):
+            out.append(f"Caution: {caution}")
+    return out
+
+
 def _is_result(obj: Any) -> bool:
     """A result object (it gets a Python access view), not data, a table, a figure or an array."""
     import numpy as np
@@ -3051,6 +3072,7 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
         tabs.corner = corner
     if _is_result(obj):
         parts.append((FIELDS_VIEW, fields(obj, name or "result", code)))
+    tabs.set_banner(window_cautions(obj))  # did not converge, weak instruments: in view on every tab
 
     # defined before the views: a graph view can be drawn (and call zoomed) while the views are still being added
     def zoomed() -> None:  # a graph drawn after a zoom: shown at it too

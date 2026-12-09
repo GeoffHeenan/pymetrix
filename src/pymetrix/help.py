@@ -803,6 +803,12 @@ add_topic("instrumental-variables", "Instrumental variables", """
     estimates towards least squares, which LIML and Fuller's estimator resist better.
     Test → Weak-instrument tests runs tests that stay valid however weak the instruments
     are (Anderson-Rubin, its confidence set, Stock-Wright) and the C test of a subset.
+    A fit with weak instruments says so as a caution (summary, window, Problems,
+    reports): with one endogenous regressor and classic errors, a first-stage F below
+    10 (Staiger and Stock's rule of thumb); with robust, HAC or clustered errors, the
+    effective F (Montiel Olea and Pflueger) below 23.1, their conservative critical
+    value; with several endogenous regressors any one's F below those, as individual
+    F's do not measure joint identification. No cut-off is universal.
     """, ("Stock, J. H. and Yogo, M. (2005). Testing for weak instruments in linear IV regression. In Andrews, D. W. K. and Stock, J. H. (eds.), Identification and Inference for Econometric Models: Essays in Honor of Thomas Rothenberg, 80-108. Cambridge University Press. doi:10.1017/cbo9780511614491.006",
           "Wooldridge, J. M. (2010). Econometric Analysis of Cross Section and Panel Data, 2nd ed., chapter 5, \"Instrumental variables estimation of single-equation linear models\". MIT Press."), ("least-squares",))
 add_topic("systems", "Systems of equations: SUR and 3SLS", """

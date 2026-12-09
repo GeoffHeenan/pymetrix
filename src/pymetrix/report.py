@@ -138,6 +138,9 @@ class Report:
     figure_size: Any = (6.0, None)  # figures drawn at the size they appear (inches, mm or a preset; None: the height keeps the shape)
     blocks: list[_Block] = field(default_factory=list)
     _sources: list[tuple[str, Any]] = field(default_factory=list, repr=False)
+    # the cautions ``add`` carried to the top for results added without the table that says them: [block, caution,
+    # claimed], so a caution said again about the same result (a session report's preamble) replaces it, not repeats it
+    _carried: list[list[Any]] = field(default_factory=list, init=False, repr=False)
 
     def __post_init__(self) -> None:
         from .themes import get_theme
@@ -185,10 +188,44 @@ class Report:
         return self
 
     def caution(self, text: str) -> Report:
-        """A warning at the top of the report (before any results), e.g. that a result in it is out of date."""
-        at = sum(1 for b in self.blocks if b.kind == "text" and str(b.value).startswith("Caution:"))
-        self.blocks.insert(at, _Block("text", f"Caution: {' '.join(text.split())}"))
+        """A warning at the top of the report (before any results), e.g. that a result in it is out of date. Each is
+        said once: the same words again add nothing, and "name: ..." in the words of a caution ``add`` carried up for
+        a result (one a chart or a secondary table alone would leave out) takes its place."""
+        said = f"Caution: {' '.join(text.split())}"
+        if any(b.kind == "text" and b.value == said for b in self.blocks):
+            return self
+        _, sep, about = " ".join(text.split()).partition(": ")
+        if sep:
+            open_ = [c for c in self._carried if not c[2] and c[1] == about]
+            if open_:  # the same caution about a result added: said once, in these words
+                block = open_[0][0]
+                block.value = said
+                open_[0][2] = True
+                return self
+        self._insert_caution(said)
         return self
+
+    def _insert_caution(self, said: str) -> _Block:
+        at = sum(1 for b in self.blocks if b.kind == "text" and str(b.value).startswith("Caution:"))
+        block = _Block("text", said)
+        self.blocks.insert(at, block)
+        return block
+
+    def _carry_cautions(self, obj: Any, parts: list[tuple[str, Any]], label: str) -> None:
+        """What ``obj`` says about itself (``metadata.result_cautions``: an optimiser that did not converge, weak
+        instruments...) that none of the tables added from it says in its notes, at the top as "label: ...": a chart
+        or a secondary table on its own still carries the caution, with or without the provenance appendix."""
+        from .metadata import result_cautions
+
+        noted = {str(n) for _, v in parts if isinstance(v, Table) for n in (v.notes or ())}
+        for caution in result_cautions(obj):
+            if caution in noted:
+                continue
+            said = f"Caution: {' '.join(f'{label}: {caution}'.split())}"
+            if any(b.kind == "text" and b.value == said for b in self.blocks) or \
+                    any(c[1] == caution and c[0].value == said for c in self._carried):
+                continue
+            self._carried.append([self._insert_caution(said), caution, False])
 
     def text(self, text: str) -> Report:
         """A paragraph; blank lines separate paragraphs."""
@@ -226,6 +263,7 @@ class Report:
                 own = getattr(value, "title", "") or title
                 label = (caption if i == 0 else f"{caption}: {title}") if caption else own
                 self.blocks.append(_Block("figure" if isinstance(value, Figure) else "table", value, label))
+            self._carry_cautions(obj, parts, caption or _result_label(obj) or type(obj).__name__)
             prov = getattr(obj, "provenance", None)
             if prov is not None:
                 self._sources.append((caption or type(obj).__name__, prov))
@@ -567,6 +605,19 @@ class Report:
     def _markdown_table(self, t: Table, caption: str, number: int) -> list[str]:
         out = [f"**Table {number}. {caption or t.title}**", ""] if (caption or t.title) else []
         return out + [t.to_markdown(self.digits), ""]
+
+
+def _result_label(obj: Any) -> str:
+    """What a result calls itself, for a caution about it: a forecast's or dataset's title ("ARIMA(2,0,1) forecast
+    of ar"), else its name (an equation's label), else ""."""
+    for get in (lambda: getattr(getattr(obj, "meta", None), "title", ""), lambda: getattr(obj, "name", "")):
+        try:
+            found = get()
+        except Exception:  # noqa: BLE001 - a name worked out on demand that cannot be: try the next
+            continue
+        if isinstance(found, str) and found.strip():
+            return found.strip()
+    return ""
 
 
 def status_text(provenance: Any) -> str:
