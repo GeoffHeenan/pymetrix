@@ -5755,7 +5755,10 @@ Objects panel, with the reason (for example "c in data has changed"), and
 **Recompute** re-runs the steps that made them. For datasets the check is per
 series: dialog steps record the series they use, so a fit of `c ~ y` goes out
 of date when `c` or `y` changes, but not when another series changes or one is
-added. (Typed code is checked against every series of the dataset.) A series
+added. A forecast reads the series its fit uses (a single equation's series, a
+VAR's variables and exogenous terms, an ARIMA's series and regressors), so the
+forecast of `w ~ x` is not out of date when `y` changes; forecasts of other models
+count every series. (Typed code is checked against every series of the dataset.) A series
 changes when any value moves, two values swapped between dates included, or its
 metadata changes in a way that can change results (its release lag, flow or
 stock...), but not its label or description. The series a row condition reads
@@ -5775,7 +5778,10 @@ were later replaced or deleted and that nothing current uses. In code:
 `session.set_mode("automatic")`, `session.freeze("fit")`, `session.dead_ends()`,
 `session.prune()`. A step that uses results that are out of date, frozen while their
 inputs changed, or not computed says so: the app warns after it runs, the step records it
-(`record.cautions`), and a report made from them prints it at the top.
+(`record.cautions`), and a report made from them prints it at the top. Results computed
+from a frozen result whose inputs have changed, directly or through others, say so too
+("Forecast fa uses frozen fit a, whose inputs have changed"), on the step that made them,
+in Problems and in reports; `session.frozen_inputs()` lists them.
 
 ## Projects
 

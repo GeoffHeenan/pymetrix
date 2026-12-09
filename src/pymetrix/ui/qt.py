@@ -3690,6 +3690,7 @@ def main_window(session: Session) -> Any:
         found += [(n, "not computed yet (deferred: a slow step when the project was opened, or a step added deferred)"
                    + (f"; it may not compute: {r.note}" if r.note else "")) for n, r in s.pending().items()]
         refers = [("stale", n) for n in s.stale()] + [("stale", n) for n in s.pending()]  # what each line is about
+        from ..commands.session import USES_FROZEN
         from ..metadata import is_result_caution, result_cautions
         from ..plugins import load_problems
 
@@ -3709,7 +3710,8 @@ def main_window(session: Session) -> Any:
             for caution in getattr(record, "cautions", ()) or ():
                 if is_result_caution(caution):  # what a result says about itself: listed by result, below
                     continue
-                found.append((step, f"used {caution}"))
+                # "Forecast fa uses frozen fit a, whose inputs have changed" says itself what the step used
+                found.append((step, caution if caution.endswith(USES_FROZEN) else f"used {caution}"))
                 refers.append(("step", i))
         for n, obj in s.objects.items():
             for caution in result_cautions(obj):  # an optimiser that did not converge, what an import left out

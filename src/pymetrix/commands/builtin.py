@@ -41,11 +41,15 @@ def _params_code(params: str) -> str:
 _MAIN_METHOD_FIELDS = MAIN_FORM_FIELDS  # set on the Estimate form, not in Method settings
 
 
-def series_used(cmd: Any) -> frozenset[str] | None:
-    """The series of its dataset that a dialog step reads, from its formula and series fields
-    (None: not known, so a change to any series of the dataset counts)."""
+def series_used(cmd: Any, session: Any = None) -> frozenset[str] | None:
+    """The series of its dataset that a dialog step reads, from its formula and series fields, or as the step itself
+    says from the session (``series_read``: a forecast, from its fit) (None: not known, so a change to any series of the
+    dataset counts)."""
     from ..expr import ExpressionError, parse_expression
 
+    declared = getattr(cmd, "series_read", None)
+    if callable(declared):
+        return declared(session) if session is not None else None
     if not hasattr(cmd, "data") or not any(hasattr(cmd, f) for f in ("formula", "variables", "variable")):
         return None
     used: set[str] = set()
@@ -69,6 +73,45 @@ def series_used(cmd: Any) -> frozenset[str] | None:
     except (ExpressionError, ValueError):
         return None
     return frozenset(used)
+
+
+def forecast_series(fit: Any) -> frozenset[str] | None:
+    """The series of its data a fit's forecast reads, where the kind of fit says: the regressors over the forecast
+    periods, the lags that start a dynamic forecast and the actual values put beside it. None where not known, so a
+    change to any series of the data counts.
+
+    A single equation (OLS, IV and the like): the series of its equation, its fe() and C() groupings and its weights.
+    One with ARMA errors or GARCH variance stays broad (a variance model's forecast is its own). A VAR or Bayesian VAR:
+    its variables and the series of its exogenous terms. An ARIMA: its series and regressors; a Theta or STL model: its
+    series. Other models (VECM, state space, exponential smoothing, nonlinear and learned models, subclasses that
+    forecast in their own way) stay broad."""
+    from ..arima import FittedSARIMA, FittedSTLForecast, FittedTheta
+    from ..bvar import FittedBVAR
+    from ..estimation.fitted import FittedEquation
+    from ..expr import ExpressionError, parse_expression
+    from ..var import FittedVAR
+
+    kind = type(fit)
+    if kind is FittedEquation:
+        equation = fit.equation
+        if equation.has_error_model:
+            return None
+        used = set(equation.variables()) | set(equation.fixed_effects) | set(equation.categoricals)
+        weights = getattr(fit, "weights", None)
+        return frozenset(used | ({weights} if isinstance(weights, str) and weights else set()))
+    if kind in (FittedVAR, FittedBVAR):
+        used = set(fit.variables)
+        try:
+            for text in fit.spec.exog:
+                used |= set(parse_expression(text).variables())
+        except ExpressionError:
+            return None
+        return frozenset(used)
+    if kind is FittedSARIMA:
+        return frozenset({fit.dependent, *fit.spec.exog})
+    if kind in (FittedTheta, FittedSTLForecast):
+        return frozenset({fit.dependent})
+    return None
 
 
 def _code(obj: Any) -> str:
@@ -2967,6 +3010,10 @@ class Forecast(Command):
 
     def run(self, session: Session) -> Any:
         return self.to_call(session).run(session)
+
+    def series_read(self, session: Session) -> frozenset[str] | None:
+        """The series of the data the forecast reads, as its fit's kind says (``forecast_series``); None: any."""
+        return forecast_series(session.objects.get(self.fit))
 
     def to_code(self) -> str:
         opts = "".join(f", {k}={v!r}" for k, v in self._options().items())

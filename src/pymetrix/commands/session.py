@@ -16,6 +16,7 @@ __all__ = ["CommandError", "CommandRecord", "Session"]
 
 SCRIPT_HEADER = "from pymetrix import *\n"
 SAVED_COPY = "Using the saved copy"  # how a reopened project's notice of a changed source file begins (commands.project)
+USES_FROZEN = ", whose inputs have changed"  # how a caution on a result made from a frozen one ends (Session.cautions)
 
 
 class CommandError(PyMetrixError, ValueError):
@@ -765,9 +766,11 @@ class Session:
         return tuple(f"{n}: {c}" for n in sorted(names) if n in self.objects for c in result_cautions(self.objects[n]))
 
     def cautions(self, names: Any) -> list[str]:
-        """Warnings about the named results: out of date, frozen while their inputs changed, or not computed."""
+        """Warnings about the named results: out of date, frozen while their inputs changed, not computed, or computed
+        from a frozen result whose inputs have changed (``frozen_inputs``)."""
         names = set(names)
         stale, frozen, pending = self.stale(), self.stale(frozen=True), self.pending()
+        behind = self.frozen_inputs(names, frozen) if frozen else {}
         out = []
         for n in sorted(names):
             if n in pending:
@@ -776,7 +779,58 @@ class Session:
                 out.append(f"{n} is out of date: {stale[n]}")
             elif n in frozen:
                 out.append(f"{n} is frozen, and its inputs have changed since: {frozen[n]}")
+            else:
+                out += [self._uses_frozen(n, f) for f in behind.get(n, ())]
         return out
+
+    def frozen_inputs(self, names: Any = None, changed: Any = None) -> dict[str, list[str]]:
+        """The results (all, or those named) computed from a frozen result whose inputs have changed since
+        (``stale(frozen=True)``), directly or through other results: name -> those frozen results. A frozen result
+        is not recomputed, so whatever is computed from it is up to date with it but not with what it was made from;
+        another frozen result on the way is taken as it is."""
+        changed = set(self.stale(frozen=True) if changed is None else changed)
+        if not changed:
+            return {}
+        wanted = self.objects if names is None else [n for n in names if n in self.objects]
+        out = {}
+        for name in wanted:
+            record = self.producer(name)
+            if record is not None and (found := self._frozen_behind(record.reads, record.writes, changed)):
+                out[name] = found
+        return out
+
+    def _frozen_behind(self, reads: Any, writes: Any, changed: set[str]) -> list[str]:
+        """The frozen results with changed inputs among ``reads`` (less ``writes``: the same step's) and behind them,
+        back through their inputs but not through another frozen result."""
+        out: list[str] = []
+        seen: set[str] = set()
+        queue = [n for n in reads if n not in writes]
+        while queue:
+            name = queue.pop(0)
+            if name in seen:
+                continue
+            seen.add(name)
+            if name in changed:
+                out.append(name)
+            elif name not in self.frozen and (record := self.producer(name)) is not None:
+                queue += [u for u in record.reads if u not in record.writes]
+        return out
+
+    def _frozen_cautions(self, writes: Any, reads: Any) -> tuple[str, ...]:
+        """The cautions on the results a step wrote (``writes``) from what it read (``reads``), where that is, or was
+        computed from, a frozen result whose inputs have changed."""
+        if not self.frozen or not writes:
+            return ()
+        changed = set(self.stale(frozen=True))
+        found = self._frozen_behind(reads, writes, changed) if changed else []
+        return tuple(self._uses_frozen(n, f) for n in sorted(writes) if n in self.objects for f in found)
+
+    def _uses_frozen(self, name: str, frozen: str) -> str:
+        """The caution on ``name``, computed from the frozen result ``frozen`` whose inputs have changed:
+        "Forecast fa uses frozen fit a, whose inputs have changed"."""
+        noun = _noun(self.objects.get(name))
+        words = (noun.capitalize(), name, "uses frozen", _noun(self.objects.get(frozen)), frozen)  # names keep their case
+        return " ".join(w for w in words if w) + USES_FROZEN
 
     def source_cautions(self, names: Any) -> list[str]:
         """The "Using the saved copy" notices of the steps the named results were made from, back through their inputs
@@ -817,13 +871,15 @@ class Session:
                 seconds: float = 0.0, cautions: tuple[str, ...] = (), call: Any = None) -> CommandRecord:
         after = self._snapshot()
         writes = {n: v for n, v in after.items() if before.get(n) != v}
-        if ok:  # what the results it made say about themselves (an optimiser that did not converge...)
-            cautions = (*cautions, *self._result_cautions(writes))
+        if ok:  # what the results it made say about themselves (an optimiser that did not converge...), and those made
+            # from a frozen result whose inputs have changed (said also when the step is a recalculation)
+            made = (*self._result_cautions(writes), *self._frozen_cautions(writes, reads))
+            cautions = tuple(dict.fromkeys((*cautions, *made)))
         series: dict[str, frozenset[str]] = {}
         if type(cmd).__name__ != "RunCode":  # dialog steps know which series they use; typed code does not
             from .builtin import series_used
 
-            used = series_used(cmd)
+            used = series_used(cmd, self)
             if used is not None and getattr(cmd, "data", None) in reads:
                 series[cmd.data] = used  # type: ignore[attr-defined]
         if call is None or not ok:
@@ -1837,6 +1893,15 @@ class Session:
         from .script_export import build_script
 
         return build_script(self)
+
+
+def _noun(obj: Any) -> str:
+    """What a result is, for a caution that names it: "forecast", "fit", or "" (said by name alone)."""
+    from .._lineage import Forecast
+
+    if isinstance(obj, Forecast):
+        return "forecast"
+    return "fit" if type(obj).__name__.startswith("Fitted") else ""
 
 
 def _note_call(session: Session, call: Any) -> None:

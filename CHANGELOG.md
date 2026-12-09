@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A forecast goes out of date only when a series it reads changes.** A Forecast step recorded no series of its
+  data, so a change to any series made it out of date (Manual) or recomputed it (Automatic): with `a` = `y ~ x` and
+  `b` = `w ~ x` on the same data, revising `y` flagged `fb`, the forecast of `b`, with "y in data has changed since fb
+  was computed", although its values could not change. A forecast now reads the series its fit's kind says it uses:
+  a single equation's series, fe() and C() groupings and weights; a VAR's or Bayesian VAR's variables and the series
+  of its exogenous terms; an ARIMA's series and regressors; a Theta or STL model's series. That covers the regressors
+  over the forecast periods, the lags a dynamic forecast starts from and the actual values beside it. The ARIMA,
+  Theta and STL fits record their series and regressors too. Forecasts of other models (VECM, state space,
+  exponential smoothing, equations with ARMA errors or GARCH variance, nonlinear and learned models) and forecasts
+  made in typed code still count every series of the data. Values are unchanged.
+- **Results computed from a frozen fit whose inputs have changed say so.** Freezing fit `a` and then revising its
+  data kept `a` (as it should) and warned about `a` alone: its forecast, recomputed from the frozen coefficients,
+  carried no caution, and a report showing only the forecast said nothing. Such a result now says "Forecast fa uses
+  frozen fit a, whose inputs have changed" (for any frozen result, directly or through other results) on the step
+  that made it (History and Problems), in `Session.cautions` and at the top of a report that shows it, worked out
+  again when a held report is run after the project is reopened. `Session.frozen_inputs()` lists them. Freezing
+  works as before, and unfreezing refits and clears the caution.
+
 ## 0.1.0a26: DSGE models as a plugin, the multivariate filter, classifiers and safer projects (9 December 2026)
 
 The main additions, each detailed in its section below:

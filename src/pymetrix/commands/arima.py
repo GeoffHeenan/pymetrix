@@ -95,6 +95,15 @@ class _Fit(Command):
     def run(self, session: Session) -> Any:
         return self.to_call().run(session)
 
+    def series_read(self, session: Session) -> frozenset[str] | None:
+        """The series modelled and its regressors: the fit reads no other series of the data (interventions are
+        dates). None while the settings are not valid."""
+        try:
+            spec = self._spec()
+        except SpecificationError:
+            return None
+        return frozenset({spec.series, *getattr(spec, "exog", ())})
+
     def to_code(self) -> str:
         return self.to_call().to_code()
 
