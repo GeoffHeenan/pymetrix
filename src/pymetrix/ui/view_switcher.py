@@ -87,6 +87,35 @@ def _settings() -> Any:
     return QtCore.QSettings(QtCore.QSettings.defaultFormat(), QtCore.QSettings.Scope.UserScope, "pymetrix", "desktop")
 
 
+class _Banner(QtWidgets.QLabel):
+    """One line above the views: the cautions, cut to the width with "…" (all of them in the tooltip), so a small
+    window keeps its room for the view."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.full = ""
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Fixed)
+
+    def set_full(self, text: str) -> None:
+        self.full = text
+        self._elide()
+
+    def text(self) -> str:  # noqa: D102 - what it says in full, however much shows
+        return self.full
+
+    def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802
+        return QtCore.QSize(0, super().minimumSizeHint().height())
+
+    def resizeEvent(self, event: Any) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self) -> None:
+        shown = self.fontMetrics().elidedText(self.full, QtCore.Qt.TextElideMode.ElideRight, max(self.width(), 1))
+        if shown != super().text():
+            super().setText(shown)
+
+
 class ViewSwitcher(QtWidgets.QWidget):
     """Views listed down the left (grouped when there are many), the chosen one beside them; the corner widget (Copy
     summary, Next ▸, Add to report...) above the view. ``kind`` (a result's type name) is what the view picked last is
@@ -118,6 +147,11 @@ class ViewSwitcher(QtWidgets.QWidget):
         right = QtWidgets.QVBoxLayout()
         right.setContentsMargins(0, 0, 0, 0)
         set_spacing(right, "hairline")  # the corner row close over its view
+        # what the result says about itself (did not converge, weak instruments): above every view, whichever is open
+        self.banner = _Banner()
+        self.banner.setObjectName("result_cautions")
+        self.banner.setVisible(False)
+        right.addWidget(self.banner)
         self._corner_row = QtWidgets.QHBoxLayout()
         self._corner_row.setContentsMargins(0, 0, 0, 0)
         self._corner_row.addStretch(1)
@@ -207,6 +241,18 @@ class ViewSwitcher(QtWidgets.QWidget):
 
     def cornerWidget(self, *_: Any) -> Any:
         return self._corner
+
+    def set_banner(self, lines: Any) -> None:
+        """Cautions shown above the views, whichever view is open (none: hidden), in the warning colour."""
+        lines = [" ".join(str(x).split()) for x in (lines or ()) if str(x).strip()]
+        self.banner.set_full("   ".join(lines))
+        self.banner.setToolTip("\n".join(lines))
+        self.banner.setAccessibleName("Cautions" if lines else "")
+        if lines:
+            from . import theme
+
+            self.banner.setStyleSheet(theme.css("warning") + " font-weight: bold;")
+        self.banner.setVisible(bool(lines))
 
     # --- by name
     def titles(self) -> list[str]:

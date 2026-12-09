@@ -6,24 +6,32 @@
 
 - **pymetrix-fiscal is on PyPI (0.1.0a1) and in `pymetrix[all]`.** Debt sustainability analysis and cyclically
   adjusted balances now install with `pip install "pymetrix[fiscal]"` or `"pymetrix[all]"`.
-- **DSGE models are now the pymetrix-macro plugin: `pip install "pymetrix[macro]"`.** Rational-expectations solution
+- **DSGE models are now the pymetrix-macro plugin.** Rational-expectations solution
   (first, second and third order), OccBin and its filter, known-date regimes, model estimation (Kalman filter,
   particle filter, Metropolis-Hastings, sequential Monte Carlo, NUTS), DSGE-VAR, identification, calibration,
   optimal policy and control, stability mapping, parameter sweeps, Dynare and IRIS model files, pymetrix's model text
   (`ModelSource`) and the templates (`new_keynesian`, `rbc`, `gap_model`, `qpm`, `mvf`) moved out of the core into
   `packages/pymetrix-macro` (import `pymetrix_macro`), with their dialogs in the Model menu and their tests. Users of
-  DSGE models, Dynare or IRIS files, or model estimation now need the plugin; until it is on PyPI, `pip install -e
-  packages/pymetrix-macro` from a clone, and `[all]` does not include it. The core keeps the equation-system engine:
+  DSGE models, Dynare or IRIS files, or model estimation now need the plugin; until it is on PyPI, `pip install
+  ./packages/pymetrix-macro` from a clone or the pymetrix-macro wheel built with the same pymetrix (`"pymetrix[macro]"`
+  once it is published), and `[all]` does not include it. The core keeps the equation-system engine:
   `Model`, its solvers, Model → Solution → Solve model…, scenarios, stochastic simulation, plans and decompositions, and the
   EViews and FRB/US readers, so single-equation forecasts, systems and semi-structural models need nothing more.
   - **Old code works unchanged with the plugin installed:** `from pymetrix import read_mod, templates, sweep`,
     `from pymetrix.models import LinearSolution`, `from pymetrix.commands import LoadTemplate` and the old module
     paths (`from pymetrix.models.dynare import read_mod`, which forward to `pymetrix_macro.dynare`; to be removed in a
-    later release) find the plugin's names; without it each says `pip install "pymetrix[macro]"`.
+    later release) find the plugin's names; without it each says how to install it. Until the plugin is on PyPI that
+    is from a clone or a matching wheel, not `pip install "pymetrix[macro]"` or `pip install pymetrix-macro`, which
+    cannot resolve yet; the error messages, the Plugins needed note, the help topics and the install guide say the
+    same (`pymetrix._macro.INSTALL`, switched to the PyPI command by `PUBLISHED` at the plugin's release).
   - **Old projects open:** recorded calls and dialogs keep their `pymetrix:` IDs, and saved settings their type
     names (`pymetrix:Regime`; the others through `codec.TYPE_ALIASES`), so a project saved by 0.1.0a25 that solves,
     estimates and sweeps a model gives the same results with the plugin (tests/test_macro_old_project.py). Without
-    the plugin it opens with those steps kept, not run, naming pymetrix-macro, and saving it keeps them.
+    the plugin it opens with those steps kept, not run, naming pymetrix-macro, and saving it keeps them. That
+    includes a project that reaches the DSGE layer only through typed code (`from pymetrix import templates`, or
+    another moved name): Python's own "cannot import name 'templates' from 'pymetrix'" is now reported as the
+    plugin it needs, so the Plugins needed note names pymetrix-macro and how to install it, as for a recorded
+    template or Dynare step, rather than listing that message as a plugin (tests/test_macro_install_hint.py).
   - **For plugin authors:** extension API 1.16 adds what the plugin takes from the core (the engine's parts,
     recording and provenance helpers, the dialogs' text helpers, `register_real_time`, `ModelLayer`, `check_eviews`),
     and makes `pymetrix.expr`, `pymetrix.mcmc` and `pymetrix.nuts` stable modules. pymetrix-eviews checks EViews model
@@ -86,6 +94,21 @@
   parent's recorded base (2.20 became -42). A round now copies its paths, base, history, conditions, judgement log,
   source, labels and intervals when it is made, so every round (by judgement, a reload or the constructor) owns them.
 
+- **An IV fit with weak instruments says so as a caution, not only as a number.** The first-stage F was in the notes
+  (0.59 for one instrument and one endogenous regressor, against 250 for a strong one) with nothing saying that
+  conventional inference may then be unreliable. Linear IV, LIML and IV-GMM fits now carry a "Weak instruments: ..."
+  result caution, the same mechanism as a fit that did not converge: first in the summary's notes, above every view of
+  the result window, in Problems and the step's History record, and at the top of reports. It names the statistic
+  and its value and points to the weak-instrument-robust tests (Test → Weak-instrument tests: Anderson-Rubin, its
+  confidence set, Stock-Wright). The criterion follows the covariance and the instruments, not one cut-off: with one
+  endogenous regressor and the classic covariance, a first-stage F below 10 (Staiger-Stock); with a robust, HAC or
+  clustered covariance, Montiel Olea and Pflueger's effective F, now in the notes as "Effective first-stage F", below
+  23.1 (their conservative critical value; where it is not available, the robust F against 23.1, said to be only
+  indicative); with several endogenous regressors, any one's F below those, with a note that individual F's do not
+  measure joint identification. A fit with strong instruments has no caution.
+- **A wrapped IV fit's robust first-stage F is an F.** With a robust, kernel or clustered covariance, LIML's and
+  IV-GMM's "First-stage F" was linearmodels' Wald statistic, q times the F with q excluded instruments; it is now
+  divided by q, as the classic one is (unchanged with one instrument or the classic covariance).
 - **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
   evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
   parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its
@@ -265,6 +288,16 @@
 
 ### Reports
 
+- **A chart or a secondary table alone still says its result's cautions.** `Report.add(fit, sections=["Graph"])` (or
+  only the Residuals table, or an outline item of one tab) left out a fit's or forecast's "did not converge" (or weak
+  instruments) when the provenance appendix was off, as the caution is in the summary's notes. `Report.add` now puts
+  the cautions the added tables do not say at the top of the report ("Caution: ARIMA(1,0,0) forecast of ar: Optimizer
+  did not converge..."); a caution said again about the same result, as a session report's preamble and its recorded
+  script say it ("forecast: ..."), takes its place, and the same words are never said twice.
+- **A forecast's window says when the fit it came from did not converge, on every view.** The caution was in its
+  Data table's notes only: the Overview it opens on, and its Graph, said nothing. A result window now shows its
+  result's cautions (did not converge; weak instruments) above the views, whichever view is open: one line, cut to
+  the window's width, in full in its tooltip.
 - **A report's provenance appendix says which vintages a real-time backtest used, and what it was scored against.**
   The appendix read the data's vintage, which a real-time nowcast backtest does not have (each forecast origin uses
   the vintage published by that day), so it said "not recorded". It now gives each series' vintages used, first to

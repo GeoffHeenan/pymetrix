@@ -14,7 +14,9 @@ scenarios, stochastic simulation) stayed. This table keeps what was written for 
   plugin is missing is kept, not run, naming ``pymetrix-macro`` (``commands.project``); classes keep their
   ``pymetrix:Name`` type names, the others are found by ``codec.TYPE_ALIASES``.
 
-Without the plugin each of these says how to install it (``INSTALL``).
+Without the plugin each of these says how to install it (``INSTALL``), and so does typed code's
+``from pymetrix import templates`` (``unavailable``), where Python replaces the name's own message with its generic
+"cannot import name".
 """
 
 from __future__ import annotations
@@ -25,7 +27,14 @@ from typing import Any
 
 PLUGIN = "pymetrix-macro"
 PACKAGE = "pymetrix_macro"
-INSTALL = 'pip install "pymetrix[macro]"'
+# How to install the plugin, in every message that asks for it. Until pymetrix-macro is on PyPI (its first release),
+# from a wheel built with this pymetrix or a clone of the repository; on its release set PUBLISHED = True, the one switch:
+# tests/test_macro_install_hint.py then lists the help topics and docs that still give the old wording.
+PUBLISHED = False
+PYPI = 'pip install "pymetrix[macro]"'
+CHECKOUT = "pip install ./packages/pymetrix-macro"
+INSTALL = PYPI if PUBLISHED else (f"{CHECKOUT} in a clone of pymetrix, or install the pymetrix-macro wheel built with this "
+                                  "pymetrix (it is not on PyPI yet)")
 
 # the moved modules: old path -> where it is now
 _MODELS = ("linear", "perturbation", "third_order", "occbin", "occbin_filter", "regimes", "estimation", "kalman_score",
@@ -129,6 +138,32 @@ def plugin() -> ModuleType:
 
         raise PluginUnavailable(f"{PLUGIN}: rational-expectations (DSGE) models, their estimation, OccBin, regimes, "
                                 f"sweeps and Dynare and IRIS files are in the pymetrix-macro plugin: {INSTALL}") from None
+
+
+def unavailable(exc: ImportError) -> Exception | None:
+    """Python's "cannot import name 'templates' from 'pymetrix'" for a name of the plugin (``from pymetrix import
+    templates`` in typed code, where the name's own message, naming the plugin, is lost), as the ``PluginUnavailable``
+    that says how to install it; None for any other ImportError, or where the plugin gives the name."""
+    import re
+
+    found = re.match(r"cannot import name '(\w+)' from '([\w.]+)'", str(exc))
+    if found is None:
+        return None
+    name, owner = found.groups()
+    if name not in TABLES.get(owner, {}):
+        return None
+    from .errors import PluginUnavailable
+
+    try:
+        name_in(TABLES[owner], owner, name)
+    except AttributeError as why:
+        return PluginUnavailable(f"{PLUGIN}: {why}")
+    return None
+
+
+def install_hint(plugin_name: str) -> str:
+    """How to install a plugin a project needs: ``INSTALL`` for this one, ``pip install <name>`` for the others."""
+    return INSTALL if plugin_name == PLUGIN else f"pip install {plugin_name}"
 
 
 def module(name: str) -> ModuleType:

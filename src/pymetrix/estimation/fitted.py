@@ -130,6 +130,7 @@ class FittedEquation(BackendResult):
         from .._capture import status_notes
 
         caution, warned = status_notes(self.provenance)  # did not converge (first, as the window says it); warnings
+        caution = [*caution, *weak_instrument_cautions(self)]  # weak instruments, by the first stage's F
         notes = [*caution, *notes, *warned]
         if self.provenance is not None:
             sample = f"{self.provenance.sample[0]} to {self.provenance.sample[1]}, " if self.provenance.sample else ""
@@ -141,6 +142,7 @@ class FittedEquation(BackendResult):
         elif "instrument_names" in self.extra:
             notes.append("Excluded instruments: " + ", ".join(self.extra["instrument_names"]))
         notes += [f"First-stage F ({name}): {F:.2f}" for name, F in self.extra.get("first_stage_F", {}).items()]
+        notes += [f"Effective first-stage F ({name}): {F:.2f}" for name, F in self.extra.get("effective_first_stage_F", {}).items()]
         notes += list(self.extra.get("notes", []))  # method-specific results, e.g. GMM specification tests
         backend = (self.provenance.method.get("backend") if self.provenance else None)
         if backend:
@@ -160,6 +162,11 @@ class FittedEquation(BackendResult):
             return Table(["coef", "std err", stat, f"p>|{stat}|"], rows, index=labelled(p.names, self.equation),
                          title=self.equation.algebraic(), notes=notes)
         return Table(["coef", "std err", stat, f"p>|{stat}|"], rows, index=list(p.names), title=self.equation.text, notes=notes)
+
+    def _result_cautions(self) -> tuple[str, ...]:
+        """What this fit says about itself beyond its optimiser's status (``metadata.result_cautions``): weak
+        instruments (``weak_instrument_cautions``)."""
+        return weak_instrument_cautions(self)
 
     def __repr__(self) -> str:
         return f"<FittedEquation {self.equation.text!r}, {type(self.method).__name__}, {len(self.params)} parameters>"
@@ -548,6 +555,78 @@ def forecast_weights(fit: Any, data: Dataset, rows: Any) -> np.ndarray | None:
                                  f"every forecast period (the shock variance there is s^2 / {name}); it is missing or not "
                                  f"positive in {shown}")
     return w
+
+
+WEAK_INSTRUMENTS = "Weak instruments: "  # how a weak-instrument caution starts (metadata.is_result_caution)
+STAIGER_STOCK = 10.0  # Staiger and Stock's (1997) rule of thumb for the first-stage F: one endogenous regressor, homoskedastic errors
+MONTIEL_OLEA_PFLUEGER = 23.1  # the effective F's critical value: 5% test, worst-case bias 10% of the benchmark, K_eff = 1 (conservative)
+_ROBUST_TESTS = ("test the coefficients with the weak-instrument-robust Anderson-Rubin test or confidence set, or Stock-Wright "
+                 "(Test → Weak-instrument tests…; anderson_rubin, anderson_rubin_set, stock_wright)")
+
+
+def weak_instrument_cautions(fit: Any) -> tuple[str, ...]:
+    """A caution, as "Weak instruments: ...", when an instrumental-variables fit's first stage says the excluded
+    instruments are weak, with the criterion that fits its covariance and instruments (none for strong ones, or a fit
+    with no first-stage statistics):
+
+    - one endogenous regressor, homoskedastic (classic) covariance: the first-stage F below 10 (Staiger and Stock 1997,
+      a rule of thumb; Stock and Yogo's critical values for a given size distortion are higher);
+    - one endogenous regressor, robust, HAC or clustered covariance: Montiel Olea and Pflueger's (2013) effective F
+      below 23.1 (their conservative critical value for a 5% test that the worst-case bias exceeds 10%); the classic F
+      assumes homoskedastic errors and its cut-off of 10 does not carry over. Where the effective F is not available
+      (a wrapped estimator with several instruments) the first-stage F against 23.1, said to be only indicative;
+    - several endogenous regressors: each one's first-stage F against the same cut-offs. Those F's do not measure
+      joint identification (Cragg-Donald, Kleibergen-Paap or Sanderson-Windmeijer statistics, not computed here), so a
+      low one is a caution and high ones do not prove the instruments strong.
+
+    In each case the caution points to the tests that stay valid with weak instruments."""
+    F = {k: float(v) for k, v in dict(getattr(fit, "extra", {}).get("first_stage_F", None) or {}).items()}
+    F = {k: v for k, v in F.items() if np.isfinite(v)}
+    if not F:
+        return ()
+    effective = {k: float(v) for k, v in dict(fit.extra.get("effective_first_stage_F", None) or {}).items() if np.isfinite(v)}
+    cov = getattr(getattr(fit, "method", None), "cov", "classic")
+    robust = not (isinstance(cov, str) and cov == "classic")
+    several = len(F) > 1
+    if robust and effective and not several:
+        weak = {k: v for k, v in effective.items() if v < MONTIEL_OLEA_PFLUEGER}
+        if not weak:
+            return ()
+        (name, value), = weak.items()
+        return (f"{WEAK_INSTRUMENTS}the effective first-stage F (Montiel Olea-Pflueger) for {name} is {value:.2f}, below "
+                f"{MONTIEL_OLEA_PFLUEGER:g}, its conservative critical value for a 5% test that the worst-case bias exceeds 10%, "
+                f"under the {_covariance_words(cov)} covariance this fit uses. Estimates can be badly biased and conventional "
+                f"t-tests and confidence intervals unreliable; {_ROBUST_TESTS}.",)
+    cut = MONTIEL_OLEA_PFLUEGER if robust else STAIGER_STOCK
+    weak = {k: v for k, v in F.items() if v < cut}
+    if not weak:
+        return ()
+    listed = " and ".join(f"{k} ({v:.2f})" for k, v in weak.items())
+    single = " and ".join(f"for {k} is {v:.2f}" for k, v in weak.items())
+    if several:
+        basis = (f"is below {cut:g} for {listed}, of {len(F)} endogenous regressors. With several endogenous regressors "
+                 "each one's F does not measure joint identification (pymetrix does not compute Cragg-Donald, Kleibergen-Paap "
+                 "or Sanderson-Windmeijer statistics): a low one already signals weak instruments, and high ones would not "
+                 "prove them strong" + (f"; under the {_covariance_words(cov)} covariance the cut-off is the stricter "
+                                        f"{cut:g}, as for the effective F" if robust else "") + ".")
+    elif robust:
+        basis = (f"{single}, below {cut:g}. This fit uses a {_covariance_words(cov)} covariance, for which the effective F "
+                 f"(Montiel Olea-Pflueger) is the statistic and {cut:g} its conservative critical value; it is not available "
+                 "here, so this F is only indicative.")
+    else:
+        basis = (f"{single}, below {cut:g}, the Staiger-Stock rule of thumb for one endogenous regressor with homoskedastic "
+                 "errors (Stock-Yogo critical values for a given size distortion are higher).")
+    return (f"{WEAK_INSTRUMENTS}the first-stage F of the excluded instruments {basis} Estimates can be badly biased "
+            f"and conventional t-tests and confidence intervals unreliable; {_ROBUST_TESTS}.",)
+
+
+def _covariance_words(cov: Any) -> str:
+    """A covariance in a few words, for a caution: "heteroskedasticity-robust", "HAC", "clustered"."""
+    from .covariance import Cluster
+
+    if isinstance(cov, Cluster):
+        return "clustered"
+    return {"hac": "HAC"}.get(str(cov), "heteroskedasticity-robust")
 
 
 def _covariance_note(method: Any, nobs: Any, used: Any = None, clusters: Mapping[str, int] | None = None) -> str:
