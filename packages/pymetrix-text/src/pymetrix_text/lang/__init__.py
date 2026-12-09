@@ -1,7 +1,8 @@
 """The language rules, one module per language (English only for now: docs/design/text-plugin.md, decision 7).
 
 Each module names ``NAME``, ``ABBREVIATIONS``, ``NUMBERED``, ``CAN_END``, ``SENTENCE_STARTERS``, ``STOPWORDS``,
-``NEGATORS``, ``is_negator(token)`` and ``syllables(token)``. A second language is a second module registered in ``LANGUAGES``.
+``NEGATORS``, ``is_negator(word)`` and ``syllables(word)``. A second language is a second module registered in
+``LANGUAGES``.
 """
 
 from __future__ import annotations

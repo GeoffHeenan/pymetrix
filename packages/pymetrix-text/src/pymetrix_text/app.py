@@ -292,17 +292,17 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         date: Annotated[str, Widget("text", label="Date column",
                                     help="the column of dates (a table); for a folder, 'date' takes YYYY-MM-DD from "
                                          "each file's name and 'filename:%Y%m%d' another format")] = "date"
-        id: Annotated[str, Widget("text", label="Id column", help="the column of document ids (empty: row numbers)")] = ""
+        id: Annotated[str, Widget("text", label="Identifier column", help="the column of document ids (empty: row numbers)")] = ""
         meta: Annotated[str, Widget("text", label="Metadata columns", advanced=True,
                                     help="columns to keep as metadata, separated by commas (empty: all the others)")] = ""
-        date_format: Annotated[str, Widget("text", advanced=True, label="Date format",
+        date_format: Annotated[str, Widget("text", advanced=True, label="Format of the dates",
                                            help="how the dates are written, e.g. %d/%m/%Y (empty: YYYY-MM-DD)")] = ""
-        undated: Annotated[bool, Widget("checkbox", advanced=True, label="Undated",
+        undated: Annotated[bool, Widget("checkbox", advanced=True, label="Documents without dates",
                                         help="read documents without dates (their measures cannot become series)")] = False
         embed: Annotated[bool, Widget("checkbox", label="Embed corpus in project",
                                       help="keep a copy of the files in the project, so it opens without them (by "
                                            "default the project keeps their paths and fingerprint)")] = False
-        confidential: Annotated[bool, Widget("checkbox", advanced=True,
+        confidential: Annotated[bool, Widget("checkbox", advanced=True, label="Confidential text",
                                              help="internal text: results made from it are marked confidential and none "
                                                   "of it is sent to an outside assistant")] = False
         fingerprint: Annotated[str, Widget("hidden", help="the files' fingerprint when the step first ran (set then, so "
@@ -409,12 +409,12 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         """
         results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "the corpus, with the cleaning it now has"),)
 
-        corpus: Annotated[str, Widget("object", source="Corpus", help="the corpus to clean")] = "corpus"
+        corpus: Annotated[str, Widget("object", source="Corpus", label="Text corpus", help="the corpus to clean")] = "corpus"
         lowercase: Annotated[bool, Widget("checkbox", label="Lower case", help="fold every word to lower case")] = True
         numbers: Annotated[Literal["keep", "placeholder", "drop"],
-                           Widget("choice", help="keep numbers as written, fold them to <num>, or drop them")] = "keep"
+                           Widget("choice", label="Numbers in the text", help="keep numbers as written, fold them to <num>, or drop them")] = "keep"
         dates: Annotated[Literal["keep", "placeholder", "drop"],
-                         Widget("choice", help="keep years and quarters as written, fold them to <year> and <quarter>, "
+                         Widget("choice", label="Years and quarters", help="keep years and quarters as written, fold them to <year> and <quarter>, "
                                                "or drop them")] = "keep"
         stopwords: Annotated[Literal["basic", "none"],
                              Widget("choice", label="Stop words",
@@ -470,7 +470,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         """
         results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "the documents selected"),)
 
-        corpus: Annotated[str, Widget("object", source="Corpus", help="the corpus to select from")] = "corpus"
+        corpus: Annotated[str, Widget("object", source="Corpus", label="Text corpus", help="the corpus to select from")] = "corpus"
         conditions: Annotated[str, Widget("text", help="field=value; field=a, b (e.g. role=answer; speaker=Governor)")] = ""
         start: Annotated[str, Widget("text", help="the first date, YYYY-MM-DD (empty: from the first)")] = ""
         end: Annotated[str, Widget("text", help="the last date, YYYY-MM-DD (empty: to the last)")] = ""
@@ -514,7 +514,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         """
         results: ClassVar[tuple[tuple[str, str], ...]] = (("Summary", "the sentences and their words"),)
 
-        corpus: Annotated[str, Widget("object", source="Corpus", help="the corpus to split")] = "corpus"
+        corpus: Annotated[str, Widget("object", source="Corpus", label="Text corpus", help="the corpus to split")] = "corpus"
         name: str = "sentences"
 
         def validate(self, session: Session) -> list[str]:
@@ -555,8 +555,8 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
             ("Summary", "the corpus, its names replaced by codes"),
             ("Documents", "each document's metadata and text, with the codes"))
 
-        corpus: Annotated[str, Widget("object", source="Corpus", help="the corpus whose names to replace")] = "corpus"
-        fields: Annotated[str, Widget("text", label="Fields",
+        corpus: Annotated[str, Widget("object", source="Corpus", label="Text corpus", help="the corpus whose names to replace")] = "corpus"
+        fields: Annotated[str, Widget("text", label="Fields that hold names",
                                       help="the metadata fields that hold names, separated by commas")] = "speaker"
         in_text: Annotated[bool, Widget("checkbox", label="Also in the text",
                                         help="replace each whole-word mention of a name in the documents too")] = True
@@ -604,7 +604,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
             ("Top terms", "the terms with the largest total count or weight"),
         )
 
-        corpus: Annotated[str, Widget("object", source="Corpus", help="the corpus whose terms to count")] = "corpus"
+        corpus: Annotated[str, Widget("object", source="Corpus", label="Text corpus", help="the corpus whose terms to count")] = "corpus"
         shortest: Annotated[int, Widget("number", min=1, max=5, label="Shortest n-gram",
                                         help="1: single words")] = 1
         longest: Annotated[int, Widget("number", min=1, max=5, label="Longest n-gram",
@@ -621,7 +621,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
                                help="scale each document's weights to length one (l2), a sum of one (l1), or not")] = "l2"
         smooth: Annotated[bool, Widget("checkbox", advanced=True, show_if=("tfidf", (True,)),
                                        help="idf = ln((1 + n) / (1 + df)) + 1 (without: ln(n / df) + 1)")] = True
-        sublinear: Annotated[bool, Widget("checkbox", advanced=True, show_if=("tfidf", (True,)),
+        sublinear: Annotated[bool, Widget("checkbox", advanced=True, label="Logarithmic term counts", show_if=("tfidf", (True,)),
                                           help="count 1 + ln(count) rather than the count")] = False
         name: str = "dtm"
 
@@ -662,6 +662,8 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         among the words before a match swaps it to the opposite category. The Matches view shows every match.
         """
 
+        dialog_title: ClassVar[str] = "Dictionary tone"
+
         maturity: ClassVar[str] = "experimental"
         topics: ClassVar[tuple[str, ...]] = ("text-tone-and-dictionaries",)
         example: ClassVar[str] = """
@@ -677,21 +679,21 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
             ("Matches", "every match: the sentence, the words, the entry, its category and any negation"),
         )
 
-        corpus: Annotated[str, Widget("object", source="Corpus", help="the corpus to measure")] = "corpus"
+        corpus: Annotated[str, Widget("object", source="Corpus", label="Text corpus", help="the corpus to measure")] = "corpus"
         dictionary: Annotated[Literal["Example: hawkish and dovish", "A file"],
                               Widget("choice", label="Word list",
                                      help="the toy hawkish-dovish list written for the example corpus, or your own file")] = \
             "Example: hawkish and dovish"
         path: Annotated[str, Widget("file", source=_LISTS, label="Word list file", show_if=("dictionary", ("A file",)),
                                     help="your copy of a word list (.txt or .csv)")] = ""
-        categories: Annotated[str, Widget("text", show_if=("dictionary", ("A file",)),
+        categories: Annotated[str, Widget("text", label="Categories to read", show_if=("dictionary", ("A file",)),
                                           help="the categories to take, as name=column (or name=value), e.g. "
                                                "positive=Positive, negative=Negative (empty: all)")] = ""
         list_source: Annotated[str, Widget("text", advanced=True, label="Where the list came from",
                                            show_if=("dictionary", ("A file",)),
                                            help="its authors and terms, kept in provenance")] = ""
         measure: Annotated[Literal["net", "share", "count"],
-                           Widget("choice", help="net tone and shares, shares alone, or counts of matches")] = "net"
+                           Widget("choice", label="Tone measure", help="net tone and shares, shares alone, or counts of matches")] = "net"
         per: Annotated[Literal["words", "matches", "sentences"],
                        Widget("choice", label="Shares per", help="what the shares are of")] = "words"
         negation: Annotated[int, Widget("number", min=0, max=10, label="Negation window",
@@ -728,6 +730,8 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         list, or your own file of terms and topics), the share of words that are jargon is added.
         """
 
+        dialog_title: ClassVar[str] = "Readability and jargon"
+
         maturity: ClassVar[str] = "experimental"
         topics: ClassVar[tuple[str, ...]] = ("text-complexity",)
         example: ClassVar[str] = """
@@ -741,14 +745,14 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
             ("Graph", "the grade over time, with the documents per period"),
         )
 
-        corpus: Annotated[str, Widget("object", source="Corpus", help="the corpus to measure")] = "corpus"
+        corpus: Annotated[str, Widget("object", source="Corpus", label="Text corpus", help="the corpus to measure")] = "corpus"
         flesch_kincaid: Annotated[bool, Widget("checkbox", label="Flesch-Kincaid grade",
                                                help="0.39 words per sentence + 11.8 syllables per word - 15.59")] = True
-        reading_ease: Annotated[bool, Widget("checkbox", label="Reading ease",
+        reading_ease: Annotated[bool, Widget("checkbox", label="Flesch reading ease",
                                              help="206.835 - 1.015 words per sentence - 84.6 syllables per word")] = True
-        words_per_sentence: Annotated[bool, Widget("checkbox", label="Words per sentence",
+        words_per_sentence: Annotated[bool, Widget("checkbox", label="Mean words per sentence",
                                                    help="the mean sentence length")] = True
-        syllables_per_word: Annotated[bool, Widget("checkbox", label="Syllables per word",
+        syllables_per_word: Annotated[bool, Widget("checkbox", label="Mean syllables per word",
                                                    help="the mean word length in syllables")] = False
         jargon: Annotated[Literal["None", "Example jargon list", "A file"],
                           Widget("choice", label="Jargon list",
@@ -756,10 +760,10 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         jargon_path: Annotated[str, Widget("file", source=_LISTS, label="Jargon file", show_if=("jargon", ("A file",)),
                                            help="your jargon list: a .txt file of terms, or a CSV file of terms and topics")] = ""
         syllables: Annotated[Literal["rules", "pyphen"],
-                             Widget("choice", advanced=True, help="the plugin's English rules, or pyphen's hyphenation "
+                             Widget("choice", advanced=True, label="Syllable counter", help="the plugin's English rules, or pyphen's hyphenation "
                                                                   "points plus one (the readability extra)")] = "rules"
         sentences: Annotated[Literal["rules", "textstat"],
-                             Widget("choice", advanced=True, help="the plugin's sentence rules, or textstat 0.7's (to "
+                             Widget("choice", advanced=True, label="Sentence counter", help="the plugin's sentence rules, or textstat 0.7's (to "
                                                                   "compare with textstat)")] = "rules"
         name: str = "readability"
 
@@ -800,6 +804,8 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         sides' texts, or from one side.
         """
 
+        dialog_title: ClassVar[str] = "Text similarity"
+
         maturity: ClassVar[str] = "experimental"
         topics: ClassVar[tuple[str, ...]] = ("text-as-data",)
         example: ClassVar[str] = """
@@ -821,12 +827,12 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
                                      help="the corpus of the second texts")] = "corpus"
         right_conditions: Annotated[str, Widget("text", label="Second side's documents",
                                                 help="field=value conditions (e.g. role=question; empty: all)")] = "role=question"
-        pair_by: Annotated[str, Widget("text", label="Pair by", help="the metadata field that pairs texts (or date)")] = "event"
+        pair_by: Annotated[str, Widget("text", label="Pair the texts by", help="the metadata field that pairs texts (or date)")] = "event"
         combine: Annotated[bool, Widget("checkbox", label="Combine each side",
                                         help="take each side's documents with the same key together as one text")] = True
-        weighting: Annotated[Literal["tfidf", "counts"], Widget("choice", help="tf-idf weights or plain counts")] = "tfidf"
+        weighting: Annotated[Literal["tfidf", "counts"], Widget("choice", label="Term weights", help="tf-idf weights or plain counts")] = "tfidf"
         fit_on: Annotated[Literal["both", "left", "right"],
-                          Widget("choice", label="Idf from", help="the texts that set the vocabulary and idf weights")] = "both"
+                          Widget("choice", label="Weights fitted on", help="the texts that set the vocabulary and idf weights")] = "both"
         longest: Annotated[int, Widget("number", min=1, max=5, advanced=True, label="Longest n-gram",
                                        help="1: single words; 2: words and pairs")] = 1
         name: str = "qa_similarity"
@@ -879,13 +885,13 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
         results: ClassVar[tuple[tuple[str, str], ...]] = (
             ("Data", "the measures by period, with n_docs, the documents in each"),)
 
-        measures: Annotated[str, Widget("object", source="TextMeasures",
+        measures: Annotated[str, Widget("object", source="TextMeasures", label="Text measures",
                                         help="tone, complexity or similarity by document")] = "tone_index"
         freq: Annotated[Literal["Monthly", "Quarterly", "Annual", "Weekly", "Daily"],
                         Widget("choice", label="Frequency", help="the periods of the series")] = "Monthly"
         how: Annotated[Literal["mean", "sum", "last", "first", "max", "min", "median"],
                        Widget("choice", label="Aggregation", help="what each period takes of its documents")] = "mean"
-        weight_by_words: Annotated[bool, Widget("checkbox", label="Weight by words", show_if=("how", ("mean",)),
+        weight_by_words: Annotated[bool, Widget("checkbox", label="Weight each document by its words", show_if=("how", ("mean",)),
                                                 help="a mean weighted by each document's words")] = False
         carry: Annotated[bool, Widget("checkbox", label="Carry the last value",
                                       help="a period with no document holds the last value, rather than missing")] = False
@@ -893,7 +899,7 @@ with plugin_context(PLUGIN):  # the module is imported under it already (registe
                                     help="a dataset of the same frequency to add the series to (empty: a new one)")] = ""
         columns: Annotated[str, Widget("text", advanced=True, help="the measures to take, by name, separated by commas "
                                                                    "(empty: all)")] = ""
-        prefix: Annotated[str, Widget("text", advanced=True, help="written before each series' name")] = ""
+        prefix: Annotated[str, Widget("text", advanced=True, label="Before each series name", help="written before each series' name")] = ""
         name: str = "text_series"
 
         def validate(self, session: Session) -> list[str]:

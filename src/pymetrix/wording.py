@@ -1213,6 +1213,7 @@ CHOICE_LABELS["family"].update(_copula_names())
 CHOICE_LABELS["families"] = CHOICE_LABELS["family"]
 
 COMMAND_CHOICE_LABELS: dict[str, dict[str, dict[Any, str]]] = {
+    "LoadExampleCorpus": {"example_name": {"fictional_mpc": "Bank of Meridia (a fictional central bank)"}},  # pymetrix-text
     "TuneLearner": {"method": {"RandomForest": "random forest", "ExtraTrees": "extra trees", "DecisionTree": "decision tree",
                                "GradientBoosting": "boosted trees", "LightGBM": "LightGBM", "XGBoost": "XGBoost", "NeuralNetwork": "neural network",
                                "NearestNeighbours": "nearest neighbours", "SupportVectorMachine": "support vector machine",

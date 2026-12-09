@@ -55,8 +55,8 @@ NEGATORS = frozenset({"not", "no", "never", "neither", "nor", "none", "nobody", 
                       "cannot", "hardly", "barely", "scarcely"})
 
 
-def is_negator(token: str) -> bool:
-    t = token.lower().replace("’", "'")
+def is_negator(word: str) -> bool:
+    t = word.lower().replace("’", "'")
     return t in NEGATORS or t.endswith("n't")
 
 
@@ -102,10 +102,10 @@ def _word_syllables(word: str) -> int:
     return max(1, count)
 
 
-def syllables(token: str) -> int:
+def syllables(word: str) -> int:
     """The syllables of a word, by rules (vowel groups, then silent and spoken endings, and a few exceptions). A
     hyphenated word counts its parts; a number counts as one syllable."""
-    t = token.lower().replace("’", "'")
+    t = word.lower().replace("’", "'")
     if any(c.isdigit() for c in t):
         return 1
     parts = [re.sub(r"[^a-z]", "", p) for p in t.split("-")]

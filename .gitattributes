@@ -1,2 +1,6 @@
 # Shell scripts run on Linux (e.g. in Codespaces): keep LF line endings on every checkout
 *.sh text eol=lf
+# pymetrix-text's example data: its script writes them with LF, its test compares those bytes with the files, and the
+# example corpus's fingerprint is their SHA-256, so they keep LF on every checkout (Windows included)
+packages/pymetrix-text/src/pymetrix_text/datasets/*.jsonl text eol=lf
+packages/pymetrix-text/src/pymetrix_text/datasets/*.csv text eol=lf

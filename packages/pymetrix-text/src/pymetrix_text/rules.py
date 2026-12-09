@@ -33,9 +33,9 @@ def words(text: str) -> list[str]:
     return _TOKEN.findall(text)
 
 
-def kind(token: str) -> str:
-    """``"year"``, ``"quarter"`` (Q1-Q4, H1-H2), ``"number"`` or ``"word"``."""
-    t = token.lower()
+def kind(word: str) -> str:
+    """What a word token is: ``"year"``, ``"quarter"`` (Q1-Q4, H1-H2), ``"number"`` or ``"word"``."""
+    t = word.lower()
     if _YEAR.match(t):
         return "year"
     if _QUARTER.match(t):
