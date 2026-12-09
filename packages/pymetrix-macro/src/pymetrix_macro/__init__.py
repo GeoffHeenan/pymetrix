@@ -1,4 +1,4 @@
-"""First-party plugin: the DSGE layer of pymetrix's modelling (``pymetrix-macro``, ``pip install "pymetrix[macro]"``).
+"""First-party plugin: the DSGE layer of pymetrix's modelling (``pymetrix-macro``).
 
 Rational-expectations models built on pymetrix's equation-system engine: their first-, second- and third-order
 solution, OccBin and its filter, known-date regimes, estimation (Kalman-filter likelihood and scores, particle filter,
@@ -33,7 +33,9 @@ PLUGIN = PluginInfo(
     maintainer="Geoffrey Heenan",
     description="DSGE models on pymetrix's equation-system engine: rational-expectations solution, OccBin, regimes, "
                 "estimation (Kalman, particle, MH, SMC, NUTS), DSGE-VAR, optimal policy, sweeps, Dynare and IRIS files",
-    install='pip install "pymetrix[macro]"',
+    # as pymetrix._macro.INSTALL says (tests/test_macro_install_hint.py): the [macro] extra once on PyPI
+    install="pip install ./packages/pymetrix-macro in a clone of pymetrix, or install the pymetrix-macro wheel built with "
+            "this pymetrix (it is not on PyPI yet)",
 )
 
 _registered = False

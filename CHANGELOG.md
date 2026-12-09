@@ -6,24 +6,32 @@
 
 - **pymetrix-fiscal is on PyPI (0.1.0a1) and in `pymetrix[all]`.** Debt sustainability analysis and cyclically
   adjusted balances now install with `pip install "pymetrix[fiscal]"` or `"pymetrix[all]"`.
-- **DSGE models are now the pymetrix-macro plugin: `pip install "pymetrix[macro]"`.** Rational-expectations solution
+- **DSGE models are now the pymetrix-macro plugin.** Rational-expectations solution
   (first, second and third order), OccBin and its filter, known-date regimes, model estimation (Kalman filter,
   particle filter, Metropolis-Hastings, sequential Monte Carlo, NUTS), DSGE-VAR, identification, calibration,
   optimal policy and control, stability mapping, parameter sweeps, Dynare and IRIS model files, pymetrix's model text
   (`ModelSource`) and the templates (`new_keynesian`, `rbc`, `gap_model`, `qpm`, `mvf`) moved out of the core into
   `packages/pymetrix-macro` (import `pymetrix_macro`), with their dialogs in the Model menu and their tests. Users of
-  DSGE models, Dynare or IRIS files, or model estimation now need the plugin; until it is on PyPI, `pip install -e
-  packages/pymetrix-macro` from a clone, and `[all]` does not include it. The core keeps the equation-system engine:
+  DSGE models, Dynare or IRIS files, or model estimation now need the plugin; until it is on PyPI, `pip install
+  ./packages/pymetrix-macro` from a clone or the pymetrix-macro wheel built with the same pymetrix (`"pymetrix[macro]"`
+  once it is published), and `[all]` does not include it. The core keeps the equation-system engine:
   `Model`, its solvers, Model → Solution → Solve model…, scenarios, stochastic simulation, plans and decompositions, and the
   EViews and FRB/US readers, so single-equation forecasts, systems and semi-structural models need nothing more.
   - **Old code works unchanged with the plugin installed:** `from pymetrix import read_mod, templates, sweep`,
     `from pymetrix.models import LinearSolution`, `from pymetrix.commands import LoadTemplate` and the old module
     paths (`from pymetrix.models.dynare import read_mod`, which forward to `pymetrix_macro.dynare`; to be removed in a
-    later release) find the plugin's names; without it each says `pip install "pymetrix[macro]"`.
+    later release) find the plugin's names; without it each says how to install it. Until the plugin is on PyPI that
+    is from a clone or a matching wheel, not `pip install "pymetrix[macro]"` or `pip install pymetrix-macro`, which
+    cannot resolve yet; the error messages, the Plugins needed note, the help topics and the install guide say the
+    same (`pymetrix._macro.INSTALL`, switched to the PyPI command by `PUBLISHED` at the plugin's release).
   - **Old projects open:** recorded calls and dialogs keep their `pymetrix:` IDs, and saved settings their type
     names (`pymetrix:Regime`; the others through `codec.TYPE_ALIASES`), so a project saved by 0.1.0a25 that solves,
     estimates and sweeps a model gives the same results with the plugin (tests/test_macro_old_project.py). Without
-    the plugin it opens with those steps kept, not run, naming pymetrix-macro, and saving it keeps them.
+    the plugin it opens with those steps kept, not run, naming pymetrix-macro, and saving it keeps them. That
+    includes a project that reaches the DSGE layer only through typed code (`from pymetrix import templates`, or
+    another moved name): Python's own "cannot import name 'templates' from 'pymetrix'" is now reported as the
+    plugin it needs, so the Plugins needed note names pymetrix-macro and how to install it, as for a recorded
+    template or Dynare step, rather than listing that message as a plugin (tests/test_macro_install_hint.py).
   - **For plugin authors:** extension API 1.16 adds what the plugin takes from the core (the engine's parts,
     recording and provenance helpers, the dialogs' text helpers, `register_real_time`, `ModelLayer`, `check_eviews`),
     and makes `pymetrix.expr`, `pymetrix.mcmc` and `pymetrix.nuts` stable modules. pymetrix-eviews checks EViews model

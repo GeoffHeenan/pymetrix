@@ -3,11 +3,13 @@ find the layer through the ``model_layer`` registry, which the pymetrix-macro pl
 (the plugin missing or disabled) they raise PluginUnavailable, and the engine itself keeps working. Runs with and
 without the plugin."""
 
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
 
-from pymetrix import Dataset, Equation, Model
+from pymetrix import Dataset, Equation, Model, _macro
 from pymetrix.errors import PluginUnavailable
 from pymetrix.metadata import Role
 from pymetrix.models import PerfectForesight, _layer
@@ -64,7 +66,7 @@ def test_the_core_registers_no_layer_of_its_own():
 def test_with_the_registry_empty_the_dsge_methods_say_the_plugin_is_needed(empty_layer):
     model = _nk()
     for method, args in (("linearize", {"shocks": ["ey", "epi", "ei"]}), ("steady_state", {}), ("in_logs", {})):
-        with pytest.raises(PluginUnavailable, match=r'^pymetrix-macro: .*pip install "pymetrix\[macro\]"'):
+        with pytest.raises(PluginUnavailable, match=f"^pymetrix-macro: .*{re.escape(_macro.INSTALL)}$"):
             getattr(model, method)(**args)
     with pytest.raises(PluginUnavailable, match="^pymetrix-macro: "):
         _layer.layer("regimes")

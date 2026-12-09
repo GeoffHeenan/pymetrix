@@ -224,7 +224,7 @@ _FINANCE = ('AbnormalReturns', 'BlackLittermanPosterior', 'CDSCurve', 'FactorMod
 
 _SEASONAL = ("TramoSeats", "X13")  # the pymetrix-seasonal plugin's methods: X-13ARIMA-SEATS and TRAMO-SEATS
 
-# the pymetrix-macro plugin's names (the DSGE layer, pip install pymetrix[macro]): from pymetrix import read_mod. Where
+# the pymetrix-macro plugin's names (the DSGE layer; to install it: _macro.INSTALL): from pymetrix import read_mod. Where
 # it is installed they are in __all__, so their classes keep their pymetrix:Name type names in saved projects
 # (codec.type_name) and "from pymetrix import *" gives them; without it, asking for one says how to install it
 from ._macro import NAMES as _MACRO, installed as _macro_installed  # noqa: E402

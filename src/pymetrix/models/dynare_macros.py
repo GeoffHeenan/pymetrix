@@ -1,4 +1,4 @@
-"""Moved to the pymetrix-macro plugin (``pip install "pymetrix[macro]"``): ``pymetrix_macro.dynare_macros``.
+"""Moved to the pymetrix-macro plugin: ``pymetrix_macro.dynare_macros``.
 
 This module forwards to it, so code written for the core keeps working. Without the plugin, each name says how to
 install it (docs/design/plugin-split.md, "`pymetrix-macro`: a staged plan", stage 2).

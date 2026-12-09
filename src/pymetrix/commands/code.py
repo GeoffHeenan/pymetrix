@@ -60,6 +60,15 @@ class RunCode(Command):
             exec(compile(ast.Module(body, []), f"<{self.source}>", "exec"), session.namespace)  # noqa: S102 - the user's own code
             if last is not None:
                 result = eval(compile(ast.Expression(last.value), f"<{self.source}>", "eval"), session.namespace)  # noqa: S307
+        except ImportError as exc:
+            # from pymetrix import templates, without pymetrix-macro: name the plugin, not Python's generic "cannot
+            # import name", so that a project opened lists the plugin as needed
+            from .._macro import unavailable
+
+            plugin = unavailable(exc)
+            if plugin is None:
+                raise
+            raise plugin from exc
         finally:
             session.pull()
         return result

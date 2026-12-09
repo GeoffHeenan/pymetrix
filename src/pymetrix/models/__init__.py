@@ -1,7 +1,7 @@
 """The equation-system engine: ``Model`` and its solvers, solutions, scenarios, stochastic simulation and checks.
 
 The DSGE layer built on it (rational-expectations solution, OccBin, regimes, model estimation, DSGE-VAR, optimal
-policy, Dynare and IRIS files, templates) is the ``pymetrix-macro`` plugin's (``pip install "pymetrix[macro]"``); its
+policy, Dynare and IRIS files, templates) is the ``pymetrix-macro`` plugin's (to install it: ``pymetrix._macro.INSTALL``); its
 names are still found here when it is installed (``from pymetrix.models import LinearSolution``), and without it
 each says how to install it (``pymetrix._macro``).
 """

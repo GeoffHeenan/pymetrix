@@ -21,9 +21,12 @@ scenarios and stochastic simulation, which single-equation forecasts and systems
 
 ## Install
 
+Not yet on PyPI: install it from a clone of the pymetrix repository, or from the pymetrix-macro wheel built with the
+same pymetrix.
+
 ```bash
-pip install "pymetrix[macro]"
-pip install -e packages/pymetrix-macro    # from a clone of the pymetrix repository
+pip install ./packages/pymetrix-macro       # from a clone of the pymetrix repository
+pip install pymetrix_macro-*.whl            # the wheel built with your pymetrix
 ```
 
 `pymetrix-macro[fast]` adds numba, which compiles the Kalman filter's loops (as pymetrix's own `[fast]`).

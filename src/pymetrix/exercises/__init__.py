@@ -690,7 +690,7 @@ def load_model(pack: Pack | str | Path, name: str) -> Any:
     stem = pack._model_stem(name)
     path = pack.models[stem]
     syntax = MODEL_SUFFIXES[path.suffix.lower()]
-    from .. import _macro  # the model files are read by pymetrix-macro (pip install "pymetrix[macro]")
+    from .. import _macro  # the model files are read by pymetrix-macro (to install it: _macro.INSTALL)
 
     if syntax == "dynare":
         return _macro.module("dynare").read_mod(path)

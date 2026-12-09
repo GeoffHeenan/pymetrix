@@ -14,9 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from pymetrix._macro import INSTALL
 from pymetrix.errors import PluginUnavailable
-
-INSTALL = 'pip install "pymetrix[macro]"'
 
 
 class Missing:

@@ -62,7 +62,7 @@ __all__ = [
     "SpecificationSensitivity", "export_script",
 ]
 
-# the DSGE dialogs are the pymetrix-macro plugin's (pip install "pymetrix[macro]"), registered by its entry point; they
+# the DSGE dialogs are the pymetrix-macro plugin's (to install it: pymetrix._macro.INSTALL), registered by its entry point; they
 # are still found here (from pymetrix.commands import LoadTemplate), and without the plugin each says how to install it
 from .._macro import DIALOG_NAMES as _MACRO_DIALOGS, installed as _macro_installed  # noqa: E402
 
