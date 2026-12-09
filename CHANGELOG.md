@@ -1,6 +1,36 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a26: DSGE models as a plugin, the multivariate filter, classifiers and safer projects (9 December 2026)
+
+The main additions, each detailed in its section below:
+
+- **DSGE models are a plugin of their own, pymetrix-macro 0.1.0a1** (`pip install "pymetrix[macro]"`; not in `[all]`
+  yet): rational-expectations solution, OccBin, regimes, model estimation, DSGE-VAR, optimal policy, sweeps, Dynare
+  and IRIS files and the templates. Old scripts and projects work unchanged with it installed, and say how to install
+  it without; the core keeps the equation-system engine, scenarios and stochastic simulation.
+- **Potential output and real-time gaps:** the multivariate filter of Blagrave et al. (annual, with consensus
+  forecasts, and quarterly), the QPM with the filter's labour block, bands with parameter uncertainty, real-time output
+  gaps with Orphanides and van Norden's revision statistics, and Kalman-filter tunes recorded with their sources.
+- **Machine learning:** decision trees, extra trees and support vector machines; classifiers for binary and
+  categorical outcomes, with probabilities, scores, confusion tables and ROC curves; a settings search,
+  `tune_learner`.
+- **Estimation and statistics:** Shapley decomposition of R-squared, bootstrap selection stability of the lasso,
+  rounding diagnostics for survey answers, and Cholette-Dagum benchmarking.
+- **Forecast rounds:** a round keeps the forecast's own intervals, says when judgement overrides a condition, and a
+  comparison of two rounds names every changed input, release date and tune.
+- **Security:** opening a project never writes files and, untrusted, reads nothing outside it; archives are checked
+  before they are read; API keys given to a call are used, never kept or shown.
+- **Plugins:** pymetrix-fiscal is on PyPI and in `[all]`; new, from a clone: pymetrix-text (text as data, phase 1) and
+  pymetrix-official-stats (a consumer price index, quarterly national accounts, the Compile menu); extension API 1.14
+  to 1.16.
+- **Speed:** a large dataset's window opens in a moment, and nowcast backtests use their worker processes only when
+  it pays.
+
+**Results that change:** refits made from a fitted equation (GETS and indicator saturation, the specification grid,
+conformal intervals, the nowcast backtest, a VAR backtest under zero restrictions) keep its row condition, weights,
+requested start and restrictions, so their numbers change where those were set; a joint Wald test the covariance
+cannot support, and forecast options that cannot be applied, are refused; a real-time study with only some inputs
+vintaged says so; a dynamic factor model's news adds up under the default fit. See Changed results.
 
 ### Changed
 
@@ -12,18 +42,17 @@
   optimal policy and control, stability mapping, parameter sweeps, Dynare and IRIS model files, pymetrix's model text
   (`ModelSource`) and the templates (`new_keynesian`, `rbc`, `gap_model`, `qpm`, `mvf`) moved out of the core into
   `packages/pymetrix-macro` (import `pymetrix_macro`), with their dialogs in the Model menu and their tests. Users of
-  DSGE models, Dynare or IRIS files, or model estimation now need the plugin; until it is on PyPI, `pip install
-  ./packages/pymetrix-macro` from a clone or the pymetrix-macro wheel built with the same pymetrix (`"pymetrix[macro]"`
-  once it is published), and `[all]` does not include it. The core keeps the equation-system engine:
+  DSGE models, Dynare or IRIS files, or model estimation now need the plugin, pymetrix-macro 0.1.0a1, released with
+  this version: `pip install "pymetrix[macro]"` (or `pip install -e packages/pymetrix-macro` in a clone). `[all]` does
+  not include it yet; it joins in a later release. The core keeps the equation-system engine:
   `Model`, its solvers, Model → Solution → Solve model…, scenarios, stochastic simulation, plans and decompositions, and the
   EViews and FRB/US readers, so single-equation forecasts, systems and semi-structural models need nothing more.
   - **Old code works unchanged with the plugin installed:** `from pymetrix import read_mod, templates, sweep`,
     `from pymetrix.models import LinearSolution`, `from pymetrix.commands import LoadTemplate` and the old module
     paths (`from pymetrix.models.dynare import read_mod`, which forward to `pymetrix_macro.dynare`; to be removed in a
-    later release) find the plugin's names; without it each says how to install it. Until the plugin is on PyPI that
-    is from a clone or a matching wheel, not `pip install "pymetrix[macro]"` or `pip install pymetrix-macro`, which
-    cannot resolve yet; the error messages, the Plugins needed note, the help topics and the install guide say the
-    same (`pymetrix._macro.INSTALL`, switched to the PyPI command by `PUBLISHED` at the plugin's release).
+    later release) find the plugin's names; without it each says how to install it, `pip install "pymetrix[macro]"`; the error messages, the
+    Plugins needed note, the help topics and the install guide say the same (`pymetrix._macro.INSTALL`; `PUBLISHED`
+    switches it to a clone's or a matching wheel's install for a build made before the plugin is on PyPI).
   - **Old projects open:** recorded calls and dialogs keep their `pymetrix:` IDs, and saved settings their type
     names (`pymetrix:Regime`; the others through `codec.TYPE_ALIASES`), so a project saved by 0.1.0a25 that solves,
     estimates and sweeps a model gives the same results with the plugin (tests/test_macro_old_project.py). Without
@@ -689,11 +718,11 @@
 - **How do I take a multivariate filter's potential output into a QPM forecast round** (pymetrix-macro): the annual
   filter's potential growth, with its standard error, as soft tunes in the QPM's Kalman filter; what moved the latest
   gap; the forecast kept as a round in a store.
-- **Starting a class.** The install guide says how to pin the version an instructor names (`pymetrix[all]==0.1.0a25`)
+- **Starting a class.** The install guide says how to pin the version an instructor names (`pymetrix[all]==0.1.0a26`)
   and check it, and how to open the notebooks: `[jupyter]` adds the widgets, not a notebook program, so install
   JupyterLab in the same environment and choose its kernel. Lecture 1 says how to make its help entry appear
   (Help → Course material, Add folder…, then F1) and names the dialog's Standard errors control; its notebook now starts
-  with the simple fit and Breusch-Godfrey test before the exercise. The pages give 0.1.0a25 as the current release.
+  with the simple fit and Breusch-Godfrey test before the exercise. The pages give 0.1.0a26 as the current release.
 
 ### Development
 

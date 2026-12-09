@@ -13,8 +13,7 @@ MATLAB) is needed: the file is read as text.
 
 ## Before you start
 
-- The DSGE plugin, `pymetrix-macro`, not yet on PyPI: in a clone of pymetrix, `pip install ./packages/pymetrix-macro`,
-  or install the pymetrix-macro wheel built with this pymetrix. Rational-expectations models, Dynare and IRIS files and the templates
+- The DSGE plugin, `pymetrix-macro`: `pip install "pymetrix[macro]"`. Rational-expectations models, Dynare and IRIS files and the templates
   were part of pymetrix until 0.1.0a25.
 - The model file. This page uses a three-equation New Keynesian model, in IRIS's syntax as `nk.model`:
 

@@ -13,8 +13,7 @@ judgement with its uncertainty, see which data moved the latest output gap, fore
 
 ## Before you start
 
-- The DSGE plugin, `pymetrix-macro`, not yet on PyPI: in a clone of pymetrix, `pip install ./packages/pymetrix-macro`,
-  or install the pymetrix-macro wheel built with this pymetrix.
+- The DSGE plugin, `pymetrix-macro`: `pip install "pymetrix[macro]"`.
 - Quarterly data for the QPM, named as it observes them: here the example dataset `sample_open_economy`, 2000Q1 to
   2024Q4, simulated from the QPM itself (see [Build a QPM forecast](build-a-qpm-forecast.md) for the series).
 - Annual data for the multivariate filter: real GDP as 100 times its log (`obs_l_gdp`) and CPI inflation in percent

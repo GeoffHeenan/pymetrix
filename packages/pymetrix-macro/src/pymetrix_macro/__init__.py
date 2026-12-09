@@ -33,9 +33,8 @@ PLUGIN = PluginInfo(
     maintainer="Geoffrey Heenan",
     description="DSGE models on pymetrix's equation-system engine: rational-expectations solution, OccBin, regimes, "
                 "estimation (Kalman, particle, MH, SMC, NUTS), DSGE-VAR, optimal policy, sweeps, Dynare and IRIS files",
-    # as pymetrix._macro.INSTALL says (tests/test_macro_install_hint.py): the [macro] extra once on PyPI
-    install="pip install ./packages/pymetrix-macro in a clone of pymetrix, or install the pymetrix-macro wheel built with "
-            "this pymetrix (it is not on PyPI yet)",
+    # as pymetrix._macro.INSTALL says (tests/test_macro_install_hint.py): the [macro] extra
+    install='pip install "pymetrix[macro]"',
 )
 
 _registered = False

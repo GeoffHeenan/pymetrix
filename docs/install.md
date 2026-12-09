@@ -1,10 +1,10 @@
 # Installing pymetrix
 
 pymetrix needs Python 3.11 or later (3.13 is the main test platform) on Windows, macOS or Linux. It
-is on PyPI as a pre-release (0.1.0a25: `pip install --pre pymetrix`, or `"pymetrix[all]"`), and the same builds are
+is on PyPI as a pre-release (0.1.0a26: `pip install --pre pymetrix`, or `"pymetrix[all]"`), and the same builds are
 attached to releases of the GitHub repository. The plugins pymetrix-eviews, pymetrix-seasonal, pymetrix-finance,
-pymetrix-guide, pymetrix-labbook and pymetrix-assistant are on PyPI too (0.1.0a3 for pymetrix-finance, 0.1.0a2 for pymetrix-eviews,
-0.1.0a1 for the others: `pip install --pre pymetrix-finance`, say).
+pymetrix-guide, pymetrix-labbook, pymetrix-assistant, pymetrix-fiscal and pymetrix-macro are on PyPI too (0.1.0a3 for
+pymetrix-finance, 0.1.0a2 for pymetrix-eviews, 0.1.0a1 for the others: `pip install --pre pymetrix-finance`, say).
 Install into a virtual environment of its own, so nothing else on your machine changes.
 
 ## System requirements
@@ -53,23 +53,23 @@ python -m pip install --pre "pymetrix[all]"
 installs the newest pre-release, which may be newer than the course was written for). For example:
 
 ```bash
-python -m pip install "pymetrix[all]==0.1.0a25"
+python -m pip install "pymetrix[all]==0.1.0a26"
 python -c "import pymetrix; print(pymetrix.__version__)"
 ```
 
 The second line is the first check: it should print the version your instructor named.
 
-**Or from the release's wheel.** Download `pymetrix-0.1.0a25-py3-none-any.whl` from the release page,
+**Or from the release's wheel.** Download `pymetrix-0.1.0a26-py3-none-any.whl` from the release page,
 then, in the folder where it is:
 
 ```bash
-python -m pip install "pymetrix-0.1.0a25-py3-none-any.whl[all]"
+python -m pip install "pymetrix-0.1.0a26-py3-none-any.whl[all]"
 ```
 
 **Or straight from the repository**, if you have access to it (git must be installed):
 
 ```bash
-python -m pip install "pymetrix[all] @ git+https://github.com/GeoffHeenan/pymetrix@v0.1.0a25"
+python -m pip install "pymetrix[all] @ git+https://github.com/GeoffHeenan/pymetrix@v0.1.0a26"
 ```
 
 `[all]` adds the desktop app (PySide6), linearmodels, arch, scikit-learn, Jupyter forms and the report
@@ -81,6 +81,7 @@ writers, and the first-party plugins published on PyPI:
 - the research lab book (`pymetrix-labbook`)
 - guided case studies (`pymetrix-guide`)
 - the AI assistant panel (`pymetrix-assistant`, which sends nothing until you choose to)
+- debt sustainability analysis (`pymetrix-fiscal`)
 
 That is about 1.3 GB on disk, mostly the app (PySide6; see the requirements above).
 The DSGE, R and heterogeneous-agent plugins are not in it yet (below). The core alone (`.whl` without `[all]`) needs NumPy, pandas, SciPy, statsmodels,
@@ -120,10 +121,9 @@ has not been run in EViews); saving the workfile from EViews as CSV or Excel nee
 
 **DSGE models** (rational-expectations solution, OccBin, known-date regimes, model estimation, DSGE-VAR, optimal
 policy, sweeps, Dynare and IRIS model files, the templates) are in the plugin `pymetrix-macro`, a package of its own
-and not yet on PyPI; they were part of pymetrix until 0.1.0a25. In a clone: `python -m pip install
-./packages/pymetrix-macro` (or `-e packages/pymetrix-macro` to edit it); elsewhere, install the pymetrix-macro wheel
-built with the same pymetrix. `"pymetrix[macro]"` installs it once it is published, and `[all]` will then include it
-again.
+(0.1.0a1, which needs pymetrix 0.1.0a26); they were part of pymetrix until 0.1.0a25. Install it with
+`pip install "pymetrix[macro]"`, or, in a clone, `python -m pip install -e packages/pymetrix-macro`. `[all]` does not
+include it yet: it joins `[all]` in a later pymetrix release.
 The core keeps semi-structural models (Model → Solution → Solve model…, scenarios, stochastic simulation). Scripts and projects
 written before the move work unchanged with the plugin installed; without it, a DSGE name or step says how to install
 it.

@@ -163,8 +163,8 @@ PyPI, released when it changes, by the same `release` workflow:
    (`tests/test_packaging.py` checks they agree), so a plugin is released after the pymetrix it was tested with is on
    PyPI. The plugin-floors job (scope `release`, `scripts/check_plugin_floors.py`) installs each plugin's wheel with
    that release from PyPI and runs its tests outside the checkout. Its `PENDING` names a plugin that already needs the
-   next pymetrix (pymetrix-macro, for extension API 1.16 and the core's `model_layer` registry, new in 0.1.0a26; and
-   pymetrix-text, for extension API 1.16), which waits for that release. pymetrix-macro is released with the pymetrix it needs, the two in step while the extension
+   next pymetrix, which waits for that release (none now: pymetrix-macro, for extension API 1.16 and the core's
+   `model_layer` registry, and pymetrix-text, for extension API 1.16, left it at 0.1.0a26). pymetrix-macro is released with the pymetrix it needs, the two in step while the extension
    API changes.
 2. Commit, wait for CI, and tag the commit `<plugin>-v<version>` (`pymetrix-seasonal-v0.1.0`, say), as in step 5.
 3. Actions → release → Run workflow, on that tag, with the plugin chosen as the package. It checks that the tag and
@@ -187,10 +187,10 @@ everyone, so a plugin joins `[all]` only after its first release. Not in `[all]`
 - **pymetrix-r**: add to `[all]` once first published;
 - **pymetrix-psets**: add to `[all]` once first published (PSETS itself installs from its repository);
 - **pymetrix-official-stats**: add to `[all]` once first published;
-- **pymetrix-macro**: the DSGE layer, in the core until 0.1.0a25 (`pip install pymetrix[macro]`); add to `[all]` once
-  first published, so that `pymetrix[all]` installs it again. At that release also set `PUBLISHED = True` in
-  `src/pymetrix/_macro.py`, so that the messages saying how to install it give the PyPI command rather than the
-  clone's or a matching wheel's, and update the help topics and docs that tests/test_macro_install_hint.py then lists;
+- **pymetrix-macro**: the DSGE layer, in the core until 0.1.0a25 (`pip install "pymetrix[macro]"`), first released
+  (0.1.0a1) with pymetrix 0.1.0a26, which set `PUBLISHED = True` in `src/pymetrix/_macro.py` so that the messages
+  saying how to install it give the PyPI command; add to `[all]` in a later pymetrix release, once it is on PyPI, so
+  that `pymetrix[all]` installs it again;
 - **pymetrix-text**: text as data, phase 1 (`pip install -e packages/pymetrix-text` in a clone); add to `[all]` once
   first published;
 - **pymetrix-ha**: not published either, and kept out of `[all]` once it is, as it brings numba (which supports new
@@ -212,7 +212,7 @@ the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.ym
 (`datasets/dsa_example.parquet` and `.csv`), and add it to `[all]` once it is published; the same for
 pymetrix-official-stats, whose example data are `datasets/cpi_quotes_example.parquet` and the two `.csv` files, and for
 pymetrix-text, whose example data are `datasets/fictional_mpc.jsonl`, `hawkish_dovish.csv`, `jargon.csv` and
-`fictional_mpc_macro.parquet` (its first release also waits for pymetrix 0.1.0a26: `PENDING`). Before tagging pymetrix-ha,
+`fictional_mpc_macro.parquet` (its first release needs pymetrix 0.1.0a26 on PyPI). Before tagging pymetrix-ha,
 also check that:
 - the plugin-floors job passed for it (see step 1);
 - `python -m build packages/pymetrix-ha` gives an sdist and a wheel with `LICENSE` and `THIRD-PARTY-NOTICES.md`, and

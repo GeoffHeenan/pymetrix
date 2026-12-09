@@ -11,9 +11,9 @@ license = "BSD-3-Clause"
 license-files = ["LICENSE"]  # in the sdist and the wheel (*.dist-info/licenses/)
 requires-python = ">=3.11"
 authors = [{ name = "Geoffrey Heenan" }]
-# the latest pymetrix release (docs/releasing.md); it needs the next one, with extension API 1.16 (PENDING in
-# scripts/check_plugin_floors.py), and the floor is raised with that release
-dependencies = ["pymetrix>=0.1.0a25", "numpy>=1.26", "pandas>=2.2", "scipy>=1.11"]
+# the latest pymetrix release (docs/releasing.md), the first with extension API 1.16 and the core's model_layer
+# registry, which the plugin needs
+dependencies = ["pymetrix>=0.1.0a26", "numpy>=1.26", "pandas>=2.2", "scipy>=1.11"]
 
 [project.urls]
 Homepage = "https://github.com/GeoffHeenan/pymetrix"

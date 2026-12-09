@@ -27,10 +27,10 @@ from typing import Any
 
 PLUGIN = "pymetrix-macro"
 PACKAGE = "pymetrix_macro"
-# How to install the plugin, in every message that asks for it. Until pymetrix-macro is on PyPI (its first release),
-# from a wheel built with this pymetrix or a clone of the repository; on its release set PUBLISHED = True, the one switch:
-# tests/test_macro_install_hint.py then lists the help topics and docs that still give the old wording.
-PUBLISHED = False
+# How to install the plugin, in every message that asks for it. Before pymetrix-macro was on PyPI (its first release,
+# 0.1.0a1, with pymetrix 0.1.0a26), from a wheel built with this pymetrix or a clone of the repository; PUBLISHED is the
+# one switch, and tests/test_macro_install_hint.py lists the help topics and docs that give the other wording.
+PUBLISHED = True
 PYPI = 'pip install "pymetrix[macro]"'
 CHECKOUT = "pip install ./packages/pymetrix-macro"
 INSTALL = PYPI if PUBLISHED else (f"{CHECKOUT} in a clone of pymetrix, or install the pymetrix-macro wheel built with this "
