@@ -162,7 +162,8 @@ def test_the_steady_state_with_growth_is_the_same_whatever_memory_held_before():
     parameters of the annual multivariate filter (a free level held by a pull of 1e-12) a few units in the last digit
     differently in about one call in fifty, by what memory held: an estimate's optimiser, on finite differences, made
     that 1e-6 in the estimates, so the same estimate differed with the tests run before it (the how-to page "take
-    potential output into a QPM round" on CI). The polish is Gauss-Newton by the SVD now."""
+    potential output into a QPM round" on CI). The polish is Newton steps by the SVD now, with the free levels then put
+    where the pull holds them (``growth._settle``)."""
     from pymetrix import templates
 
     pytest.importorskip("pymetrix_macro")
