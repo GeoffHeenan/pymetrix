@@ -192,6 +192,10 @@ def test_a_forecast_from_a_fit_that_did_not_converge_says_so_above_every_view(ap
         assert view.select(title)
         assert view.banner.isVisibleTo(view) and "did not converge" in view.banner.text()
         assert "forecast was made from" in view.banner.text()
+    # one line, cut to the width (all of it in the tooltip): a small window keeps its room for the view
+    line = view.banner.fontMetrics().height()
+    assert view.banner.minimumSizeHint().width() == 0 and view.banner.sizeHint().height() < 2 * line
+    assert "did not converge" in view.banner.toolTip()
     control = object_view(session["control_forecast"], name="control_forecast")
     assert not control.banner.isVisibleTo(control) and not control.banner.text()
     view.deleteLater()

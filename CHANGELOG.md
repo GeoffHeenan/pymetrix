@@ -238,7 +238,8 @@
   script say it ("forecast: ..."), takes its place, and the same words are never said twice.
 - **A forecast's window says when the fit it came from did not converge, on every view.** The caution was in its
   Data table's notes only: the Overview it opens on, and its Graph, said nothing. A result window now shows its
-  result's cautions (did not converge; weak instruments) above the views, whichever view is open.
+  result's cautions (did not converge; weak instruments) above the views, whichever view is open: one line, cut to
+  the window's width, in full in its tooltip.
 - **A report's provenance appendix says which vintages a real-time backtest used, and what it was scored against.**
   The appendix read the data's vintage, which a real-time nowcast backtest does not have (each forecast origin uses
   the vintage published by that day), so it said "not recorded". It now gives each series' vintages used, first to
