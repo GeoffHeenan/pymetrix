@@ -371,3 +371,153 @@ def test_the_compare_dialog_lists_the_store_s_rounds_and_follows_a_change_of_sto
     assert next_values(s, CompareRounds, "new", "signed") == {"folder": "rounds", "new": SIGNED, "old": BASELINE}
     assert next_values(s, CompareRounds, "new", "baseline") == {"folder": "rounds", "new": BASELINE, "old": SIGNED}
     dialog.reject()
+
+
+# -- P2: a reopened workfile says what its comparison waits for, and recovers it in one go ---------------------------
+
+def _workfile(folder: Path) -> Path:
+    s = _signed_off(_session())
+    s.run(CompareRounds(BASELINE, SIGNED, folder="rounds", variables="gdp"))
+    s.run(ExportReport("signed, release_fit, revisions", path="briefing.xlsx", title="Briefing", all_sections=True))
+    return save_project(s, folder / "Workflow QA.pymx")
+
+
+def _files(folder: Path) -> list[str]:
+    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*"))
+
+
+@pytest.fixture
+def received(tmp_path, monkeypatch):
+    pytest.importorskip("openpyxl")
+    pytest.importorskip("pyarrow")
+    made = tmp_path / "made"
+    made.mkdir()
+    monkeypatch.chdir(made)
+    project = _workfile(made)
+    recipient = tmp_path / "Received"
+    recipient.mkdir()
+    copy = Path(shutil.copyfile(project, recipient / project.name))
+    monkeypatch.chdir(recipient)
+    from test_project_security import _forget_everything
+
+    _forget_everything(copy)
+    return copy
+
+
+def _workbook_revisions(path: Path) -> list[float]:
+    from openpyxl import load_workbook
+
+    book = load_workbook(path, read_only=True, data_only=True)
+    try:
+        for sheet in book:
+            rows = list(sheet.values)
+            for i, row in enumerate(rows):
+                if row and "gdp revision" in row:
+                    k = row.index("gdp revision")
+                    return [r[k] for r in rows[i + 1:] if r and isinstance(r[k], float)]
+    finally:
+        book.close()
+    raise AssertionError("no revisions table in the workbook")
+
+
+def test_a_received_workfile_recovers_its_comparison_from_one_folder_choice(received, tmp_path, monkeypatch, app):
+    from pymetrix import plugins
+    from pymetrix.ui.qt import main_window
+
+    monkeypatch.setattr(plugins, "pending", lambda: [])
+    folder = received.parent
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        opened = load_project(received, trust=False)
+    assert _files(folder) == [received.name]  # opening writes nothing
+    window = main_window(Session())
+    asked: list[tuple[str, str]] = []
+    try:
+        monkeypatch.setattr(QtWidgets.QMessageBox, "critical", staticmethod(lambda *a, **k: pytest.fail(str(a[1:]))))
+        window.switch(opened)
+        s = window.state["session"]
+        bar = window.recovery_bar
+        assert bar.isVisibleTo(window) and bar.label.text() == "Comparison waiting for two saved rounds"
+        assert bar.choose.text() == "Choose round-store folder…" and bar.choose.isEnabled()
+        assert not bar.recalculate.isEnabled() and bar.recalculate.text() == "Recalculate comparison"
+        assert window.status_labels["last"].text() == "Report export waiting for comparison"
+        assert "failed" not in window.status_labels["last"].text() and not window.export_button.isVisibleTo(window)
+        objects = window.objects
+        row = next(objects.topLevelItem(i) for i in range(objects.topLevelItemCount()) if objects.topLevelItem(i).text(0) == "revisions")
+        assert row.text(2) == "waiting" and "Comparison waiting for two saved rounds" in row.toolTip(2)
+
+        window.recompute()  # Recalculate (F9) first: still waiting, and the status bar says why
+        assert "revisions" in window.state["session"].pending()
+        assert window.statusBar().currentMessage().startswith("Comparison waiting for two saved rounds: Choose round-store folder…")
+        assert _files(folder) == [received.name]
+
+        store = tmp_path / "chosen store"
+        monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory",
+                            staticmethod(lambda parent, title, start="", *a, **k: (asked.append(("folder", title)), str(store))[1]))
+        monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName",
+                            staticmethod(lambda parent, title, start="", *a, **k: (asked.append(("save", start)),
+                                                                                   (str(tmp_path / "out" / start), ""))[1]))
+        monkeypatch.setattr(QtWidgets.QMessageBox, "question",
+                            staticmethod(lambda parent, title, text, *a, **k: (asked.append(("confirm", text)),
+                                                                               QtWidgets.QMessageBox.StandardButton.Yes)[1]))
+        bar.choose.click()
+        assert [a[0] for a in asked] == ["folder", "confirm"]  # one folder, one confirmation, for both rounds
+        assert str(store) in asked[1][1] and BASELINE in asked[1][1] and SIGNED in asked[1][1]
+        from pymetrix import ForecastStore
+
+        assert ForecastStore(store).names() == [BASELINE, SIGNED]  # both rounds, in the one folder
+        assert not [r for r in s.held() if isinstance(r.command, SaveRound)]
+        assert bar.recalculate.isEnabled() and bar.label.text() == f"Saved rounds restored in {store}"
+        bar.recalculate.click()
+        s = window.state["session"]
+        assert "revisions" in s.objects and not s.pending()
+        revisions = s["revisions"].to_frame()["gdp revision"]
+        assert revisions.abs().gt(1e-12).sum() == 1 and revisions.loc["2025Q1"] == pytest.approx(-0.25)
+        assert not bar.isVisibleTo(window)
+        assert window.export_button.isVisibleTo(window) and window.export_button.text() == "Export report…"
+        window.export_button.click()
+        assert asked[-1] == ("save", "briefing.xlsx")
+        book = tmp_path / "out" / "briefing.xlsx"
+        assert book.is_file() and not s.held() and not window.export_button.isVisibleTo(window)
+        numbers = _workbook_revisions(book)
+        assert sum(abs(v) > 1e-12 for v in numbers) == 1 and min(numbers) == pytest.approx(-0.25)
+        assert _files(folder) == [received.name]  # nothing written beside the workfile: only where chosen
+    finally:
+        window.state["session"].dirty = False
+        window.close()
+
+
+def test_held_steps_keep_their_own_actions_and_are_never_called_failed(received, monkeypatch, app):
+    from pymetrix import plugins
+    from pymetrix.ui.qt import main_window
+
+    monkeypatch.setattr(plugins, "pending", lambda: [])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        opened = load_project(received, trust=False)
+    window = main_window(Session())
+    try:
+        window.switch(opened)
+        s = window.state["session"]
+        assert [type(r.command).__name__ for r in s.held()] == ["SaveRound", "SaveRound", "ExportReport"]
+        history = window.history
+        last = history.topLevelItem(history.topLevelItemCount() - 1)
+        assert last.text(3) == "not run"
+        history.clearSelection()
+        last.setSelected(True)
+        shown = []
+        from PySide6.QtCore import QTimer
+
+        def close_menu():
+            menu = QtWidgets.QApplication.activePopupWidget()
+            shown.append([x.text() for x in menu.actions()] if menu is not None else [])
+            if menu is not None:
+                menu.close()
+
+        QTimer.singleShot(50, close_menu)  # the History menu, as shown: then closed
+        history._menu(history.viewport().rect().center())
+        assert "Run export…" in shown[-1]
+        assert window.status_labels["last"].text() == "Report export waiting for comparison"
+    finally:
+        window.state["session"].dirty = False
+        window.close()

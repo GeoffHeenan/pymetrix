@@ -3549,7 +3549,25 @@ def main_window(session: Session) -> Any:
 
     calc_mode = _CalcMode()
     recompute_button.setVisible(False)
+    # a received workfile's comparison waiting for its saved rounds: said here, beside it, with the one action that
+    # recovers it (pymetrix.ui.recovery), then Recalculate comparison
+    recovery_bar = Qt.QFrame()
+    recovery_bar.setFrameShape(Qt.QFrame.Shape.StyledPanel)
+    recovery_layout = Qt.QVBoxLayout(recovery_bar)
+    recovery_layout.setContentsMargins(6, 4, 6, 4)
+    recovery_bar.label = Qt.QLabel()
+    recovery_bar.label.setWordWrap(True)
+    recovery_bar.choose = Qt.QPushButton("Choose round-store folder…")
+    recovery_bar.choose.setToolTip("choose the folder to save the workfile's rounds in; the comparison then reads them there")
+    recovery_bar.recalculate = Qt.QPushButton("Recalculate comparison")
+    recovery_bar.recalculate.setToolTip("compute the comparison from the rounds saved in the folder chosen")
+    for widget in (recovery_bar.label, recovery_bar.choose, recovery_bar.recalculate):
+        recovery_layout.addWidget(widget)
+    recovery_bar.setVisible(False)
+    recovery_state: dict[str, Any] = {}  # the comparison's place and the folder its rounds were restored in
+    from . import recovery as workfile_recovery
     objects_layout.addWidget(objects, 1)
+    objects_layout.addWidget(recovery_bar)
     objects_layout.addWidget(recompute_button)
     objects_dock = Dock("Objects", window)
     objects_dock.setObjectName("objects")
@@ -3625,6 +3643,11 @@ def main_window(session: Session) -> Any:
     for key in ("dataset", "sample", "selected", "last"):  # a quiet summary, always there
         status_labels[key].setStyleSheet("padding: 0 8px;")
         window.statusBar().addPermanentWidget(status_labels[key])
+    export_button = Qt.QPushButton("Export report…")  # a held export that can run now (pymetrix.ui.recovery.held_status)
+    export_button.setFlat(True)
+    export_button.setStyleSheet(theme.css("link") + " text-decoration: underline; padding: 0 8px;")
+    export_button.setVisible(False)
+    window.statusBar().addPermanentWidget(export_button)
 
     def message_room(text: str) -> None:
         """While the status bar says something (a step's outcome, a demo's guide), the last step's line, which says
@@ -3907,10 +3930,23 @@ def main_window(session: Session) -> Any:
                                             else "all periods" if freq else "all rows")
         status_labels["selected"].setText(f"{chosen} ({kind_of(s.objects[chosen])})" if chosen else "No object selected")
         last = s.history[-1] if s.history else None
+        from .recovery import held_status
+
+        held_text, ready = held_status(s)
+        export_button.setVisible(ready is not None)
+        export_button.held = ready
+        if ready is not None:
+            export_button.setText("Export report…" if type(ready.command).__name__ == "ExportReport" else "Run export…")
+            export_button.setToolTip(f"{held_text}: write it now ({ready.code.splitlines()[0][:80] if ready.code else ''})")
         if last is None:
             status_labels["last"].setText("No steps yet")
+        elif held_text:  # a step held when the project was opened: never "failed", and what it waits for
+            status_labels["last"].setText(held_text)
+            status_labels["last"].setToolTip(f"{held_text}. Opening a project never writes files: steps that write them "
+                                             "are held until you run them (History: right-click, Run export…).")
         else:
-            mark = "✓" if last.ok else "✗ failed"
+            mark = ("✓" if last.ok else "held" if last.held else "not computed" if last.deferred
+                    else "not run" if last.skipped else "✗ failed")
             first = last.code.splitlines()[0] if last.code else ""
             status_labels["last"].setText(f"Last step {mark}: {first if len(first) <= 40 else first[:39] + '…'}")
             status_labels["last"].setToolTip(last.code + (f"\n{last.error}" if not last.ok and last.error else ""))
@@ -4018,8 +4054,16 @@ def main_window(session: Session) -> Any:
             window.update_badges(attention)
         objects.clear()
         stale, frozen_stale, pending = s.stale(), s.stale(frozen=True), s.pending()
+        from .recovery import waiting_comparisons
+
+        waiting = {n: w for w in waiting_comparisons(s) for n in w.record.outputs}
+        update_recovery(waiting)
         for name in sorted(set(s.objects) | set(pending)):
-            if name in pending:
+            if name in waiting:
+                status, colour = "waiting", "muted"
+                tip = (f"{waiting[name].text}: Choose round-store folder… (above Recalculate) saves them, then "
+                       "Recalculate comparison; or run each Save round step from History (right-click, Run export…).")
+            elif name in pending:
                 status, tip, colour = "not computed", "Not computed yet (deferred: a slow step when the project was opened, or a step added deferred). Compute it from the menu, or Recalculate.", "muted"
             elif name in stale:
                 status, tip, colour = "out of date", f"Out of date: {stale[name]}. Recalculate to update it.", "warning"
@@ -4193,6 +4237,73 @@ def main_window(session: Session) -> Any:
         except Exception as exc:
             Qt.QMessageBox.critical(window, *titled("Could not recalculate", str(exc)))
         refresh()
+        still = workfile_recovery.waiting_comparisons(s)
+        if still:  # left pending: say why, and where the action is (not a box to dismiss)
+            window.statusBar().showMessage(f"{still[0].text}: Choose round-store folder… (under Objects) first", 15000)
+
+    def update_recovery(waiting: dict[str, Any]) -> None:
+        """The bar beside the objects: a comparison waiting for its saved rounds (Choose round-store folder…), then,
+        once they are restored, Recalculate comparison; hidden otherwise."""
+        s = current()
+        found = next(iter(waiting.values()), None)
+        index = recovery_state.get("index")
+        restored = (found is None and index is not None and index < len(s.history)
+                    and s.history[index].deferred and type(s.history[index].command).__name__ == "CompareRounds")
+        if found is not None:
+            recovery_state["index"] = found.index
+            recovery_bar.label.setText(found.text)
+            recovery_bar.label.setToolTip("Opening a project never writes files, so the steps that saved its rounds were "
+                                          "held: " + ", ".join(f"{n}" for n in workfile_recovery.round_names(s, found)))
+        elif restored:
+            recovery_bar.label.setText(f"Saved rounds restored in {recovery_state.get('folder', '')}")
+            recovery_bar.label.setToolTip("")
+        else:
+            recovery_state.clear()
+        recovery_bar.choose.setVisible(found is not None)
+        recovery_bar.choose.setEnabled(found is not None)
+        recovery_bar.recalculate.setEnabled(restored)
+        recovery_bar.setVisible(found is not None or restored)
+
+    def choose_round_store() -> None:
+        """Choose round-store folder…: one folder for every round the waiting comparison needs, confirmed once (for a
+        project someone else saved) and written there; the comparison then reads that folder."""
+        s = current()
+        found = next(iter(workfile_recovery.waiting_comparisons(s)), None)
+        if found is None:
+            return
+        from ..commands.session import written_files
+
+        start = next((Path(f).name for f in written_files(found.saves[0].command)), "")
+        folder = Qt.QFileDialog.getExistingDirectory(window, "Choose round-store folder", start)
+        if not folder:
+            return
+        names = workfile_recovery.round_names(s, found)
+        if not s.trusted_destinations:  # the usual confirmation before a project someone else saved writes files
+            listed = "\n".join(f"• {n}" for n in names)
+            answer = Qt.QMessageBox.question(window, "Restore saved rounds",
+                                             f"This project, which you did not save, saves {len(names)} round"
+                                             f"{'s' if len(names) != 1 else ''} for its comparison:\n{listed}\n\n"
+                                             f"Write them to {folder}?")
+            if answer != Qt.QMessageBox.StandardButton.Yes:
+                return
+        try:
+            workfile_recovery.restore_rounds(s, found.index, folder)
+        except Exception as exc:
+            Qt.QMessageBox.critical(window, *titled("Could not restore the saved rounds", str(exc)))
+        recovery_state.update(index=found.index, folder=folder)
+        refresh()
+
+    def recalculate_comparison() -> None:
+        index = recovery_state.get("index")
+        s = current()
+        if index is None or index >= len(s.history):
+            return
+        recompute(list(s.history[index].outputs))
+
+    recovery_bar.choose.clicked.connect(choose_round_store)
+    recovery_bar.recalculate.clicked.connect(recalculate_comparison)
+    export_button.clicked.connect(lambda: run_held(export_button.held) if getattr(export_button, "held", None) is not None else None)
+    window.recovery_bar, window.export_button, window.choose_round_store = recovery_bar, export_button, choose_round_store
 
     def run_held(record: Any, path: str | None = None) -> None:
         """Run an export kept unrun when the project was opened (Session.run_held). For a project this user did not
@@ -4517,6 +4628,8 @@ def main_window(session: Session) -> Any:
                 menu.addMenu(as_matrix)
         name = item.text(0)
         s = current()
+        if any(name in w.record.outputs for w in workfile_recovery.waiting_comparisons(s)):  # its saved rounds first
+            menu.addAction("Choose round-store folder…", choose_round_store)
         if name in s.pending():
             menu.addAction("Compute", lambda: compute([name]))
         menu.addAction("Recalculate", lambda: recompute([name])).setEnabled(name in s.stale() or name in s.pending())
