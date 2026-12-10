@@ -44,6 +44,52 @@ def _is_forecast(obj: Any) -> bool:
     return any(c.endswith("_lower") for c in cols) and any(c.endswith("_upper") for c in cols)
 
 
+def _target(session: Session, forecast: str) -> str | None:
+    """The variable an equation's forecast forecasts (its single ``forecast`` column): what its metadata says, else
+    the dependent variable of the fit that made it, as the session recorded it. None for other forecasts."""
+    fc = session.objects.get(forecast)
+    frame = getattr(fc, "frame", None)
+    if frame is None or "forecast" not in frame.columns:
+        return None
+    said = (getattr(getattr(fc, "meta", None), "extra", None) or {}).get("target")
+    if isinstance(said, str) and said:
+        return said
+    record = session.producer(forecast)
+    fit = session.objects.get(getattr(getattr(record, "command", None), "fit", None) or "")
+    found = getattr(getattr(fit, "equation", None), "dependent", None) or getattr(fit, "dependent", None)
+    return found if isinstance(found, str) and found else None
+
+
+def saved_rounds(folder: str) -> list[dict[str, Any]]:
+    """The rounds saved in the forecast store ``folder``, oldest first: each round's name, when it was made and its last
+    observed period ({"name", "made", "data_end"}), read from their records. Empty when there is no such store."""
+    import json
+    from pathlib import Path
+
+    if not folder or not str(folder).strip():
+        return []
+    try:
+        files = sorted(Path(str(folder).strip()).expanduser().glob("*.json"))
+    except OSError:
+        return []
+    out = []
+    for path in files:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and isinstance(record.get("name"), str):
+            out.append({"name": record["name"], "made": str(record.get("made") or ""), "data_end": record.get("data_end")})
+    return sorted(out, key=lambda r: r["made"])
+
+
+def round_label(entry: Mapping[str, Any]) -> str:
+    """How a saved round reads in a list: "Committee sign-off · made 2026-02-20 09:00 · data to 2024Q4"."""
+    made = str(entry.get("made") or "").replace("T", " ")[:16]
+    parts = [str(entry["name"])] + ([f"made {made}"] if made else []) + [f"data to {entry.get('data_end') or 'not known'}"]
+    return " · ".join(parts)
+
+
 @command(menu="Forecast/Make round...")
 @dataclass(frozen=True)
 class MakeRound(Command):
@@ -52,16 +98,26 @@ class MakeRound(Command):
     A round records the forecast paths with when they were made, the last period of data used, and notes. For an
     equation's forecast, name the variable it forecasts. For a model solution, list the variables to keep. A
     simulated, Bayesian or bounded forecast's own interval quantiles are kept, and the round's fan chart draws them.
+
+    Data used for this forecast starts on the dataset the forecast was made from, which sets the round's last observed
+    period (the preview's Last observed row). Where that is not recorded (a model solution, a forecast imported or
+    typed in), it starts empty: choose the data, or the round records its cutoff as not known.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
+    # the dialog: the forecast and the data it used (beside each other, as the preview's cutoff comes from them), its
+    # variable, the round's name; the notes last, under their own heading, so the preview stays in view
+    form_order: ClassVar[tuple[str, ...]] = ("forecast", "data", "as_name", "round_name", "variables", "name", "notes")
+    note_fields: ClassVar[tuple[str, ...]] = ("data",)
 
     forecast: Annotated[str, Widget("object", source="Dataset,Solution", help="a forecast (from Estimate > Forecast) or a model solution")]
     round_name: Annotated[str, Widget("text", help="how the round is known in the store, e.g. 2026Q3 baseline; one name per round")]
-    data: Annotated[str, Widget("object", source="Dataset", help="the data the forecast used (sets the last data period)")] = "data"
+    data: Annotated[str, Widget("object", source="Dataset", empty="not recorded",
+                                help="the data the forecast used: it sets the round's last observed period; empty = not "
+                                     "known (the round records no cutoff)")] = "data"
     variables: Annotated[str, Widget("text", help="variables to keep; empty = all the forecast's")] = ""
     as_name: Annotated[str, Widget("text", help="for an equation's forecast: the variable it forecasts")] = ""
-    notes: Annotated[str, Widget("multiline", help="assumptions, story, sign-off")] = ""
+    notes: Annotated[str, Widget("multiline", group="Notes and sign-off", lines=3, help="assumptions, story, sign-off")] = ""
     name: str = "forecast_round"
     made: Annotated[str, Widget("hidden", help="when the round was made (set when the step first runs, so opening a project "
                                                 "or running its script keeps it)")] = ""
@@ -80,6 +136,51 @@ class MakeRound(Command):
         forecast intervals (``<v>_lower`` and ``<v>_upper``)."""
         names = [n for n, o in session.objects.items() if _is_forecast(o)]
         return {"forecast": names[-1]} if names else {}
+
+    @staticmethod
+    def follows(session: Session, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Data and Forecast variable follow the forecast chosen: the dataset it was made from, as the session recorded
+        it (none when that is not known: a model solution, an imported forecast), and an equation's forecast's target."""
+        from .sources import made_from
+
+        forecast = values.get("forecast") or ""
+        if forecast not in session.objects:
+            return {}
+        out: dict[str, Any] = {"data": made_from(session, forecast) or ""}
+        target = _target(session, forecast)
+        if target:
+            out["as_name"] = target
+        return out
+
+    @staticmethod
+    def form_notes(session: Session, values: Mapping[str, Any]) -> dict[str, tuple[str, str]]:
+        """Under Data: other data chosen than the forecast was made from, or, that not being known, what leaving it
+        empty means."""
+        from .sources import made_from
+
+        forecast, data = values.get("forecast") or "", values.get("data") or ""
+        if forecast not in session.objects:
+            return {}
+        source = made_from(session, forecast)
+        if source and data and data != source:
+            return {"data": (f"{forecast} was made from {source}; the round's last observed period will come from {data}.", "warning")}
+        if not source and not data:
+            return {"data": (f"The data {forecast} used is not recorded: choose it, or the round records its last observed "
+                             "period as not known.", "note")}
+        if not source:
+            return {"data": (f"The data {forecast} used is not recorded: check {data} is what it used.", "warning")}
+        return {}
+
+    def _target_label(self, session: Session) -> str:
+        """What the preview's cutoff is of: the forecast variable, or the one variable kept ("Last observed gdp")."""
+        if self.as_name:
+            return self.as_name
+        found = self._periods(session)
+        fc = session.objects.get(self.forecast)
+        frame = getattr(fc, "frame", None)
+        keep = _names(self.variables) or ([c for c in frame.columns if not str(c).endswith(("_se", "_lower", "_upper", "_sd", "_median"))]
+                                         if frame is not None else [])
+        return keep[0] if found is not None and len(keep) == 1 else "data"
 
     def _periods(self, session: Session) -> tuple[Any, Any] | None:
         """The forecast's periods with values, and the data's last period before them (as the round records it)."""
@@ -112,8 +213,9 @@ class MakeRound(Command):
         if found is None or not len(found[0]):
             return {"headings": ["", ""], "rows": [], "marks": [], "summary": f"{self.forecast} has no periods", "ok": False}
         have, last = found
+        unknown = "not known (no data chosen)" if not self.data else f"not known ({self.data} has no observations of it before {have[0]})"
         rows = [["periods in the round", f"{have[0]} to {have[-1]} ({len(have)})"],
-                ["data to", str(last) if last is not None else "not known (choose the data the forecast used)"]]
+                [f"Last observed {self._target_label(session)}", str(last) if last is not None else unknown]]
         if self._is_the_data(session):
             return {"headings": ["", ""], "rows": rows, "marks": ["error", ""], "ok": False,
                     "summary": f"{self.forecast} is the data, not a forecast of it: choose the forecast (Estimate > Forecast)."}

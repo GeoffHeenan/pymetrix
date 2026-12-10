@@ -434,6 +434,11 @@ class _Editor:
             self.widget = Qt.QPlainTextEdit("" if default is None else str(default))
             self.widget.setPlaceholderText(spec.help)
             self.widget.setMinimumHeight(80)
+            if spec.lines:  # a box that starts this many lines high (Notes under Notes and sign-off), not the usual 12
+                rows = self.widget.fontMetrics().lineSpacing() * spec.lines
+                frame = 2 * self.widget.frameWidth() + int(self.widget.document().documentMargin() * 2) + 4
+                self.widget.setMinimumHeight(min(80, rows + frame))
+                self.widget.setMaximumHeight(max(rows + frame, 60))
         else:
             self.widget = Qt.QLineEdit("" if default is None else str(default))
             self.widget.setPlaceholderText(short_placeholder(spec.help))  # the whole help in the tooltip and F1

@@ -225,3 +225,83 @@ def test_a_reopened_forecast_step_keeps_its_data_and_an_empty_data_is_named_when
     assert reopened.editors["data"].get() == "data"  # a saved step reopened: as it was, and said
     assert reopened.field_notes["data"].text() == "Forecast uses data; model estimated on release"
     reopened.reject()
+
+
+# -- P2: Make forecast round… records the cutoff of the data the forecast used --------------------------------------
+
+def _forecasts(s: Session) -> Session:
+    s.run(Forecast("release_fit", "2025Q1", "2025Q4", data="release", name="baseline_forecast"))
+    return s
+
+
+def test_next_make_round_starts_on_the_data_the_forecast_used(window, monkeypatch):
+    win, s = window
+    _forecasts(win.state["session"])
+    win.refresh()
+
+    def named(dialog):
+        assert dialog.editors["data"].get() == "release" and dialog.editors["as_name"].get() == "gdp"
+        assert dialog.row_label("data").text().replace("&", "").startswith("Data used for this forecast")
+        dialog.refresh_rows_preview()
+        rows = [[dialog.rows_preview.item(r, c).text() for c in range(2)] for r in range(dialog.rows_preview.rowCount())]
+        assert rows == [["periods in the round", "2025Q1 to 2025Q4 (4)"], ["Last observed gdp", "2024Q4"]]
+        dialog.editors["round_name"].set(BASELINE)
+        dialog.editors["name"].set("baseline")
+
+    opened = _answering(monkeypatch, named)
+    _next(win, "baseline_forecast", "Make forecast round…").trigger()
+    _filled(opened)
+    rnd = win.state["session"]["baseline"]
+    assert rnd.data_end == "2024Q4"
+    np.testing.assert_allclose(rnd.paths["gdp"].to_numpy(), _expected(s["release"]), rtol=1e-10)
+
+
+def test_the_round_preview_follows_the_forecast_and_the_data(app):
+    """Choosing another forecast moves Data to the data it used, and the preview with it; data chosen by hand stays,
+    and is said; the notes box starts a few lines high, under Notes and sign-off, below the round's other fields."""
+    from pymetrix.ui.qt import command_dialog
+
+    s = _forecasts(_session())
+    s.run(Forecast("release_fit", "2025Q1", "2025Q4", data="data", name="first_try"))  # an explicit scenario input
+    dialog = command_dialog(MakeRound, s, initial=prefilled(MakeRound, forecast="first_try"))
+    assert dialog.editors["data"].get() == "data"  # the data that forecast used
+    dialog.refresh_rows_preview()
+    assert dialog.rows_preview.item(1, 1).text() == "2024Q3"
+    dialog.editors["forecast"].set("baseline_forecast")
+    dialog.refresh_rows_preview()
+    assert dialog.editors["data"].get() == "release" and dialog.rows_preview.item(1, 1).text() == "2024Q4"
+    dialog.editors["data"].set("data")  # by hand: kept, and said
+    dialog.editors["forecast"].set("first_try")
+    dialog.editors["forecast"].set("baseline_forecast")
+    assert dialog.editors["data"].get() == "data"
+    assert dialog.field_notes["data"].text() == ("baseline_forecast was made from release; the round's last observed period "
+                                                 "will come from data.")
+    dialog.editors["as_name"].set("cost")
+    dialog.refresh_rows_preview()
+    assert dialog.rows_preview.item(1, 0).text() == "Last observed cost"
+    from pymetrix.commands import form_spec
+
+    assert [f.name for f in form_spec(MakeRound)][:4] == ["forecast", "data", "as_name", "round_name"]
+    assert [f.name for f in form_spec(MakeRound)][-1] == "notes"
+    notes = dialog.editors["notes"].widget
+    assert notes.maximumHeight() < 100 and notes.maximumHeight() < notes.sizeHint().height() + 120
+    dialog.reject()
+
+
+def test_a_round_from_a_forecast_whose_data_is_not_recorded_leaves_the_cutoff_unknown(app):
+    """A forecast placed in the session (imported, no step): Data starts empty, the note asks for it, and the round
+    made so records no cutoff rather than another release's."""
+    from pymetrix.ui.qt import command_dialog
+
+    s = _forecasts(_session())
+    s.objects["imported"] = s["baseline_forecast"]
+    dialog = command_dialog(MakeRound, s, initial=prefilled(MakeRound, forecast="imported"))
+    assert dialog.editors["data"].get() == ""
+    assert dialog.field_notes["data"].text().startswith("The data imported used is not recorded")
+    dialog.refresh_rows_preview()
+    assert dialog.rows_preview.item(1, 1).text() == "not known (no data chosen)"
+    dialog.editors["as_name"].set("gdp")
+    dialog.editors["round_name"].set("Imported")
+    dialog.findChild(QtWidgets.QDialogButtonBox).accepted.emit()
+    assert s["forecast_round"].data_end is None and "data=" not in s.producer("forecast_round").code
+    assert MakeRound.follows(s, {"forecast": "imported"}).get("data") == ""

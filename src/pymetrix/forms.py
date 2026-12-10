@@ -70,6 +70,7 @@ class Widget:
     ordered: bool = False  # with multiple: the picks' order matters, and is kept (see the class's docstring)
     columns: tuple[tuple[Any, ...], ...] = ()  # "table": (label, kind[, default]) per column
     required: bool = False  # needed while shown, although it has a default (an empty one): OK waits for it
+    lines: int = 0  # "multiline": the box's height to start with, in lines of text (0: the usual height)
 
 
 def advanced(**kw: Any) -> Widget:
@@ -101,6 +102,7 @@ class FieldSpec:
     owner: str = ""  # the command (or settings class) whose field it is: its own labels for the field and choices
     ordered: bool = False
     columns: tuple[tuple[Any, ...], ...] = ()
+    lines: int = 0
 
     @property
     def dynamic(self) -> bool:
@@ -266,7 +268,8 @@ def _kind(widget: Widget | None, base: Any, choices: tuple | None) -> str:
 
 
 def form_spec(cls: type) -> list[FieldSpec]:
-    """Form fields for a command, or for any dataclass of settings (tests, methods)."""
+    """Form fields for a command, or for any dataclass of settings (tests, methods): in the order of its fields, or of
+    its ``form_order`` (the fields named there first, in that order), where the form reads better another way."""
     hints = get_type_hints(cls, include_extras=True)
     specs = []
     for f in fields(cls):  # type: ignore[arg-type]
@@ -315,8 +318,13 @@ def form_spec(cls: type) -> list[FieldSpec]:
                 owner=cls.__name__,
                 ordered=w.ordered,
                 columns=w.columns,
+                lines=w.lines,
             )
         )
+    order = tuple(getattr(cls, "form_order", ()) or ())  # a command's own order for its form, where it differs from its fields'
+    if order:
+        rank = {n: i for i, n in enumerate(order)}
+        specs = sorted(specs, key=lambda s: (rank.get(s.name, len(order)), specs.index(s)))
     return specs
 
 
