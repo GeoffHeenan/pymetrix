@@ -29,6 +29,12 @@
   vintage differs by forecast origin" under the column "data vintages (release dates)", and a real-time study's data
   type said "from the vintages published"; both now say data vintages, as the column and the Reports help topic do.
 
+- **A fan chart says what it leaves out.** A fan drawn over fewer dates than it covers (`span`) or a narrower range
+  of values (`ylim`, or a panel's `set(ylim=...)`) lost periods or the ends of its bands without a word. The footnote
+  now adds, when it happens, "Clipped: the fan's periods 2025Q1 to 2025Q2 are outside the dates shown; the value axis
+  cuts off the fan's bands above 4." (in the drawn figure, its alt text and its matplotlib code; the figure's data are
+  unchanged). `FanChart.plot` also says how much probability lies outside the widest band ("Bands of 10% to 90%: the
+  outer 10% of the probability is not drawn.").
 ### Changed
 
 - **A project's model files open on every system.** A project keeps a copy of each model file its steps read (a
