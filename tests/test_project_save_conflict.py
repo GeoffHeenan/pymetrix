@@ -357,8 +357,11 @@ def test_the_desktop_refuses_a_stale_save(project, windows, conflict_box, order)
     saved = project.read_bytes()
     conflict_box["answers"] = ["Cancel"]
     assert w[second].save_project(False) is False
+    if sys.platform != "darwin":  # a Mac's message boxes have no title
+        assert [box.pop("title") for box in conflict_box["shown"]] == ["Workfile changed on disk"]
+    else:
+        conflict_box["shown"][0].pop("title")
     assert conflict_box["shown"] == [{
-        "title": "Workfile changed on disk",
         "text": "This workfile changed on disk. Save your changes to a copy or reopen the latest version.",
         "buttons": ["Cancel", "Reopen the latest version…", "Save a copy…"]}]
     assert project.read_bytes() == saved

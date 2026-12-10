@@ -17,11 +17,13 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
+from .errors import PyMetrixError
+
 LOCK_WAIT = 10.0  # seconds a save waits for another pymetrix's save of the same file
 STALE_LOCK = 60.0  # seconds: a lock older than this was left by a process that stopped while holding it
 
 
-class LockTimeout(TimeoutError):
+class LockTimeout(PyMetrixError, TimeoutError):
     """Another process held the file's save lock for longer than ``LOCK_WAIT`` seconds."""
 
 
