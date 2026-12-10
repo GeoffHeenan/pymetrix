@@ -3,7 +3,8 @@
 The lab book of a session lives in ``session.attachments["labbook"]["labbook.jsonl"]``, so it is saved and reopened
 with its project, and kept even when the project is opened without this plugin. Entries record what an auditor needs,
 not the data: the step's code, the names and versions it read, and for what it wrote, the type, a fingerprint and the
-number of observations.
+number of observations. A fit's fingerprints (``checks``, scheme 2) also cover its covariance or standard errors and
+the sample it actually used, with N; lab books recorded before kept the coefficients only (scheme 1).
 
 What is recorded:
 
@@ -26,7 +27,7 @@ from typing import Any
 
 from .chain import Chain
 
-__all__ = ["FILE", "KEY", "fingerprint", "lab_book", "observe", "saved_history_fingerprint"]
+__all__ = ["FILE", "KEY", "SCHEME", "fingerprint", "fingerprint_parts", "lab_book", "observe", "saved_history_fingerprint"]
 
 KEY = "labbook"  # the attachment's key
 FILE = "labbook.jsonl"  # its file
@@ -34,10 +35,86 @@ FILE = "labbook.jsonl"  # its file
 _BOOKS: weakref.WeakKeyDictionary[Any, Chain] = weakref.WeakKeyDictionary()
 
 
-def fingerprint(obj: Any) -> str | None:
-    """A short fingerprint of a dataset's values or a result's estimates, for checking a replay; None for objects it
-    cannot fingerprint. Estimates are rounded to 10 significant digits, so a replay on another machine matches."""
+SCHEME = 2  # the fingerprint scheme results are recorded with: 1, coefficients only; 2, with uncertainty and sample
+
+# What a replay compares, by kind of object: the names ``verify`` gives each check in its manifest.
+DATA_VALUES = "Data values"
+COEFFICIENTS = "Fit coefficients"
+UNCERTAINTY = "Covariance or standard errors"
+SAMPLE = "Actual sample"
+OUTPUTS = "Publication outputs"
+
+
+def _rounded(values: Any) -> Any:
+    """Values to 10 significant digits each (scheme 1's coefficients), or None if they are not numbers."""
     import numpy as np
+
+    try:
+        return np.array([float(f"{v:.10g}") for v in np.ravel(np.asarray(values, dtype=float))])
+    except (TypeError, ValueError):
+        return None
+
+
+def _scaled(values: Any) -> Any:
+    """Values to 10 significant digits of the largest of them, so entries that are zero but for rounding noise (a
+    covariance's off-diagonal) hash the same on another machine; None if they are not numbers."""
+    import numpy as np
+
+    try:
+        array = np.asarray(values, dtype=float)
+    except (TypeError, ValueError):
+        return None
+    if array.size == 0:
+        return array.ravel()
+    finite = np.abs(array[np.isfinite(array)])
+    scale = float(finite.max()) if finite.size and finite.max() > 0 else 1.0
+    out = np.where(np.isfinite(array), np.round(array / scale * 1e10), array)
+    return np.concatenate([[float(f"{scale:.10g}")], out.ravel() + 0.0])  # + 0.0: no negative zero
+
+
+def _hash(*parts: Any) -> str:
+    digest = hashlib.sha256()
+    for part in parts:
+        digest.update(part.tobytes() if hasattr(part, "tobytes") else str(part).encode("utf-8"))
+        digest.update(b"\x00")
+    return digest.hexdigest()[:16]
+
+
+def _uncertainty(obj: Any) -> str | None:
+    """The fingerprint of a fit's covariance matrix, or of its standard errors where it has no covariance."""
+    params = getattr(obj, "params", None)
+    for label in ("cov", "se"):
+        values = getattr(params, label, None)
+        if values is None:
+            continue
+        values = getattr(values, "values", values)  # a DataFrame or Series
+        scaled = _scaled(values)
+        if scaled is not None:
+            return _hash(label, scaled)
+    return None
+
+
+def _sample(obj: Any) -> str | None:
+    """The fingerprint of the sample a fit actually used: its first and last period, the runs of rows used, the rows
+    taken only for lags, and N."""
+    provenance = getattr(obj, "provenance", None)
+    nobs = getattr(provenance, "nobs", None)
+    if not isinstance(nobs, int):
+        return None
+    import json
+
+    rows = getattr(provenance, "rows", None)
+    try:
+        runs = json.dumps(rows, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        runs = str(rows)
+    return _hash(nobs, getattr(provenance, "sample", None), runs, tuple(getattr(provenance, "presample", ()) or ()))
+
+
+def fingerprint_parts(obj: Any) -> dict[str, str]:
+    """What a replay of ``obj`` is checked against, by criterion: a dataset's values (``DATA_VALUES``); a fit's
+    coefficients, its covariance or standard errors and the sample it used, with N (``COEFFICIENTS``, ``UNCERTAINTY``,
+    ``SAMPLE``). Empty for objects it cannot fingerprint (charts, workbooks, tables, diagnostics)."""
     import pandas as pd
 
     digest = hashlib.sha256()
@@ -45,21 +122,42 @@ def fingerprint(obj: Any) -> str | None:
     if isinstance(frame, pd.DataFrame):  # a Dataset
         digest.update("|".join(map(str, frame.columns)).encode())
         digest.update(pd.util.hash_pandas_object(frame, index=True).to_numpy().tobytes())
-        return digest.hexdigest()[:16]
+        return {DATA_VALUES: digest.hexdigest()[:16]}
     if isinstance(obj, (pd.DataFrame, pd.Series)):
         digest.update(pd.util.hash_pandas_object(obj, index=True).to_numpy().tobytes())
-        return digest.hexdigest()[:16]
+        return {DATA_VALUES: digest.hexdigest()[:16]}
     params = getattr(obj, "params", None)
     names, values = getattr(params, "names", None), getattr(params, "values", None)
-    if names is not None and values is not None:
-        try:
-            rounded = np.array([float(f"{v:.10g}") for v in np.ravel(np.asarray(values, dtype=float))])
-        except (TypeError, ValueError):
-            return None
-        digest.update("|".join(map(str, names)).encode())
-        digest.update(rounded.tobytes())
-        return digest.hexdigest()[:16]
-    return None
+    if names is None or values is None:
+        return {}
+    rounded = _rounded(values)
+    if rounded is None:
+        return {}
+    digest.update("|".join(map(str, names)).encode())
+    digest.update(rounded.tobytes())
+    out = {COEFFICIENTS: digest.hexdigest()[:16]}
+    for criterion, part in ((UNCERTAINTY, _uncertainty(obj)), (SAMPLE, _sample(obj))):
+        if part:
+            out[criterion] = part
+    return out
+
+
+def fingerprint(obj: Any, scheme: int = SCHEME) -> str | None:
+    """A short fingerprint of a dataset's values or a result's estimates, for checking a replay; None for objects it
+    cannot fingerprint. Estimates are rounded to 10 significant digits, so a replay on another machine matches.
+
+    ``scheme=2`` (the default): a fit's fingerprint covers its coefficients, its covariance matrix (or standard
+    errors) and the sample it actually used, with N, so the same coefficients with other standard errors differ.
+    ``scheme=1``: the coefficients only, as lab books recorded them before (pymetrix-labbook 0.1.0a1). A dataset's
+    fingerprint is its values in both."""
+    parts = fingerprint_parts(obj)
+    if not parts:
+        return None
+    if DATA_VALUES in parts:
+        return parts[DATA_VALUES]
+    if scheme == 1 or len(parts) == 1:
+        return parts[COEFFICIENTS]
+    return _hash(*(f"{k}={v}" for k, v in sorted(parts.items())))
 
 
 MAX_ESTIMATES = 30  # coefficients kept for a fit, for counting specifications and drawing their curve
@@ -94,9 +192,11 @@ def _written(session: Any, record: Any) -> dict[str, Any]:
         info: dict[str, Any] = {"version": version}
         if obj is not None:
             info["type"] = type(obj).__name__
-            fp = fingerprint(obj)
-            if fp:
-                info["fingerprint"] = fp
+            parts = fingerprint_parts(obj)
+            if parts:  # "fingerprint" as lab books recorded it before (so they still verify), then the rest
+                info["fingerprint"] = parts.get(DATA_VALUES) or parts[COEFFICIENTS]
+                if COEFFICIENTS in parts:  # a fit: its uncertainty and sample too (scheme 2)
+                    info["checks"] = {"scheme": SCHEME, **{k: v for k, v in parts.items() if k != COEFFICIENTS}}
             nobs = getattr(getattr(obj, "provenance", None), "nobs", None)
             if isinstance(nobs, int):
                 info["nobs"] = nobs

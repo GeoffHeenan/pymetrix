@@ -6,37 +6,102 @@
 2. **Coverage:** the project's save log against the lab book. A save made without the lab book active, or more saves
    than the lab book recorded, means work the lab book did not see.
 3. **The steps:** the project's steps, as saved, are those the lab book recorded at its last save.
-4. **The replay** (``replay=True``): the project is opened, which runs its steps again, and each current result's
-   fingerprint is compared with the one the lab book recorded when it was made.
-5. **The brief** (``brief_report``): whether one was written before the work, objectives with no analysis, analyses
+4. **The replay** (``replay=True``): the project is opened, which runs its steps again, and each current result is
+   compared with the fingerprints the lab book recorded when it was made. The replay manifest
+   (``Verification.manifest``) names each object and what was compared for it: **Data values** for a dataset; **Fit
+   coefficients**, **Covariance or standard errors** and **Actual sample** (with N) for a fit. Lab books recorded
+   before pymetrix-labbook 0.1.0a2 hold a fit's coefficients only: those fits are compared on their coefficients,
+   and the rest is shown as "older fingerprint: coefficients only", not as a mismatch.
+5. **The inputs:** which input the replay used for each dataset read from outside the project (the snapshot embedded
+   in the project, or the file it refers to), and, when a source file is supplied (``sources``) or outside reads are
+   approved (``trust=True``), whether that file matches the raw SHA-256 recorded when it was imported.
+6. **The brief** (``brief_report``): whether one was written before the work, objectives with no analysis, analyses
    linked to no objective, and hypotheses added only after results on them existed.
-6. **The plan** (``plan.plan_report``): planned data read before the plan was locked, planned specifications not run,
+7. **The plan** (``plan.plan_report``): planned data read before the plan was locked, planned specifications not run,
    exploratory steps since, and changes to the plan.
-7. **What was tried** (``tried.outcome_counts``): how many specifications of each outcome were fitted.
+8. **What was tried** (``tried.outcome_counts``): how many specifications of each outcome were fitted.
 
-What the replay cannot check is listed rather than passed over: typed code not run because it is not trusted, steps
-whose plugin is missing, results not computed yet, and objects without a fingerprint.
+What the replay cannot check is listed object by object rather than passed over: typed code not run because it is not
+trusted, steps whose plugin is missing, results not computed because their source is unavailable, exports (which are
+never run on opening), objects with no fingerprint (charts, tables, workbooks, diagnostics) and fits the lab book
+recorded that are no longer in the project (undone, removed or replaced).
+
+``Verification.headline`` says how far the checks went, and ``Verification.complete`` (``pymetrix-labbook verify
+--strict``) whether the numerical replay was complete.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import warnings
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from ._archive import open_project
 from .chain import Chain
-from .recorder import FILE, KEY, fingerprint, saved_history_fingerprint
+from .recorder import (COEFFICIENTS, DATA_VALUES, FILE, KEY, OUTPUTS, SAMPLE, UNCERTAINTY, fingerprint_parts,
+                       saved_history_fingerprint)
 
-__all__ = ["Verification", "actors", "brief_report", "describe_actor", "verify"]
+__all__ = ["Artifact", "Verification", "actors", "brief_report", "describe_actor", "verify"]
+
+# the headlines (Verification.headline)
+NOT_RUN = "Chain and save coverage verified · project replay not run"
+BLOCKED = "Record verified · numerical replay blocked by unavailable source"
+INCOMPLETE = "Record verified · project replay incomplete"
+PREPARED = "Verified from prepared input · raw preparation outside this workfile"
+COMPLETE = "Chain, save coverage and project replay verified"
+OLDER = "older fingerprint: coefficients only"
+EMBEDDED = "Replayed from embedded snapshot"
+REFERENCED = "Replayed from referenced file"
+NOT_COMPARED = "delivered source not checked"
+SAVED_COPY = "Using the saved copy"  # how pymetrix's notice of a changed source file begins
+
+# a note or brief that says the data were prepared before they came in (a cleaned file, a design made elsewhere)
+_PREPARED_WORDS = re.compile(r"prepar|pre-?process|clean(ed|ing)|outside (this|the) (session|workfile|project)", re.IGNORECASE)
+_OUTPUT_TYPES = re.compile(r"figure|chart|plot|table|report|workbook|export", re.IGNORECASE)
+
+
+@dataclass
+class Artifact:
+    """One object in the replay manifest: what it is, the lab-book entry that made it, and each criterion checked
+    ("matched", "differs", "not recorded", or "older fingerprint: coefficients only"); ``reason`` says why an object
+    was not checked at all."""
+
+    name: str
+    kind: str
+    entry: int | None = None
+    criteria: dict[str, str] = field(default_factory=dict)
+    reason: str = ""
+    nobs: int | None = None
+
+    @property
+    def compared(self) -> bool:
+        return any(v in ("matched", "differs") for v in self.criteria.values())
+
+    @property
+    def differs(self) -> list[str]:
+        return [k for k, v in self.criteria.items() if v == "differs"]
+
+    def __str__(self) -> str:
+        where = f"{self.kind}, entry {self.entry}" if self.entry is not None else self.kind
+        parts = []
+        for criterion, status in self.criteria.items():
+            n = f" (N {self.nobs})" if criterion == SAMPLE and self.nobs is not None and status == "matched" else ""
+            parts.append(f"{criterion} {status}{n}")
+        if self.reason:
+            parts.append(f"not checked: {self.reason}")
+        return f"{self.name} ({where}): " + " · ".join(parts)
 
 
 @dataclass
 class Verification:
     """What ``verify`` found: errors (the lab book or the project is not what it should be), warnings (gaps the lab
-    book cannot account for) and notes (what could not be checked, and why)."""
+    book cannot account for) and notes (what could not be checked, and why); with a replay, the manifest of what was
+    compared for each object and the inputs the replay used."""
 
     path: str
     entries: int = 0
@@ -46,54 +111,125 @@ class Verification:
     notes: list[str] = field(default_factory=list)
     checked: list[str] = field(default_factory=list)  # what was checked and passed
     actors: dict[str, int] = field(default_factory=dict)  # who took the steps: "agent claude-ai (mcp)" -> steps
+    replay: str = "not run"  # "not run", "complete", "incomplete", "blocked" (a source unavailable) or "refused"
+    manifest: list[Artifact] = field(default_factory=list)  # each object, and what was compared for it
+    inputs: list[str] = field(default_factory=list)  # the input each dataset was replayed from, and the source check
+    sources: dict[str, str] = field(default_factory=dict)  # dataset -> "matches", "differs", "unavailable" or "not checked"
+    blocked: list[str] = field(default_factory=list)  # results not replayed because a source was unavailable
+    boundary: str = ""  # the first recorded input, when its preparation happened outside the workfile
 
     @property
     def ok(self) -> bool:
         """No errors (warnings and notes may remain)."""
         return not self.errors
 
+    @property
+    def replayed(self) -> int:
+        """How many results the replay compared with the lab book's fingerprints."""
+        return sum(1 for a in self.manifest if a.compared)
+
+    @property
+    def unchecked(self) -> list[Artifact]:
+        """The objects the replay did not compare (each with its reason)."""
+        return [a for a in self.manifest if not a.compared]
+
+    @property
+    def headline(self) -> str:
+        """How far the checks went, in one line."""
+        if self.errors:
+            return f"NOT VERIFIED: {len(self.errors)} error(s)."
+        if self.replay == "not run":
+            return NOT_RUN
+        if self.replay == "blocked":
+            return BLOCKED
+        if self.replay != "complete":
+            return INCOMPLETE
+        return PREPARED if self.boundary else COMPLETE
+
+    @property
+    def strict_problems(self) -> list[str]:
+        """Why the verification is not complete, for editorial automation (``--strict``): errors, a replay not run or
+        not complete, and a supplied or approved source that differs or is unavailable. Objects with no fingerprint
+        (charts, workbooks) and alternatives no longer in the project are listed in the manifest, not counted here."""
+        out = []
+        if self.errors:
+            out.append(f"{len(self.errors)} error(s)")
+        if self.replay == "not run":
+            out.append("project replay not run")
+        elif self.replay != "complete":
+            missing = self.blocked or [a.name for a in self.manifest if a.reason.startswith("not run")]
+            out.append(f"project replay {self.replay}" + (f": not replayed {', '.join(missing)}" if missing else ""))
+        out += [f"source of {name} {status}" for name, status in self.sources.items() if status in ("differs", "unavailable")]
+        return out
+
+    @property
+    def complete(self) -> bool:
+        """No errors, a complete numerical replay, and no supplied or approved source that differs or is unavailable."""
+        return not self.strict_problems
+
     def __str__(self) -> str:
-        lines = [f"Lab book of {self.path}: {self.entries} entries, head {self.head[:16] or '-'}",
-                 "Verified: no errors." if self.ok else f"NOT VERIFIED: {len(self.errors)} error(s)."]
+        lines = [f"Lab book of {self.path}: {self.entries} entries, head {self.head[:16] or '-'}", self.headline]
+        if self.replay != "not run":
+            n = self.replayed
+            line = f"{n} result{'' if n == 1 else 's'} replayed"
+            if self.unchecked:
+                line += f" · {len(self.unchecked)} object(s) not checked"
+            lines.append(line)
+        if self.boundary:
+            lines.append(self.boundary)
+        lines += self.inputs
         who = [f"{actor}: {n} step(s)" for actor, n in self.actors.items()]
         for title, items in (("Errors", self.errors), ("Warnings", self.warnings), ("Not checked", self.notes),
-                             ("Who acted", who), ("Checked", self.checked)):
+                             ("Replay manifest", [str(a) for a in self.manifest]), ("Who acted", who),
+                             ("Checked", self.checked)):
             if items:
                 lines += ["", f"{title}:"] + [f"  - {x}" for x in items]
         return "\n".join(lines)
 
 
-def _current_writes(chain: Chain) -> dict[str, dict[str, Any]]:
-    """What the lab book says each current object is: the last recorded write of each name, after taking out steps
-    later undone (the latest of each undone code) and steps removed."""
+def _replayable(chain: Chain) -> tuple[dict[str, dict[str, Any]], list[tuple[str, dict[str, Any]]]]:
+    """What the lab book says each current object is: the last recorded write of each name (with ``seq``, its entry),
+    after taking out steps later undone (the latest of each undone code) and steps removed; and the fits it recorded
+    that are no longer current (undone, removed or replaced), as (name, write)."""
     steps: list[dict[str, Any]] = []
+    dropped: list[dict[str, Any]] = []
     for entry in chain.entries:
         event, data = entry.get("event"), entry.get("data", {})
         if event == "step":
-            steps.append(data)
-        elif event == "undone":
-            for code in reversed(data.get("codes", [])):
-                for i in range(len(steps) - 1, -1, -1):
+            steps.append({**data, "seq": entry.get("seq")})
+        elif event in ("undone", "removed"):
+            for code in reversed(data.get("codes", [])) if event == "undone" else data.get("codes", []):
+                found = range(len(steps) - 1, -1, -1) if event == "undone" else range(len(steps))
+                for i in found:
                     if steps[i].get("code") == code:
-                        del steps[i]
-                        break
-        elif event == "removed":
-            for code in data.get("codes", []):
-                for i, step in enumerate(steps):
-                    if step.get("code") == code:
-                        del steps[i]
+                        dropped.append({**steps.pop(i), "gone": f"{event} at entry {entry.get('seq')}"})
                         break
     writes: dict[str, dict[str, Any]] = {}
+    replaced: list[tuple[str, dict[str, Any]]] = []
     for step in steps:
-        writes.update(step.get("writes", {}))
-    return writes
+        for name, info in step.get("writes", {}).items():
+            if name in writes:
+                replaced.append((name, {**writes[name], "gone": f"replaced at entry {step['seq']}"}))
+            writes[name] = {**info, "seq": step["seq"]}
+    alternatives = [(n, {**w, "seq": s["seq"], "gone": s["gone"]}) for s in dropped for n, w in s.get("writes", {}).items()]
+    alternatives += replaced
+    fits = [(n, w) for n, w in alternatives if "estimates" in w or "outcome" in w]
+    return writes, sorted(fits, key=lambda item: item[1].get("seq") or 0)
+
+
+def _current_writes(chain: Chain) -> dict[str, dict[str, Any]]:
+    """The last recorded write of each current name (see ``_replayable``)."""
+    return _replayable(chain)[0]
 
 
 def describe_actor(by: dict[str, Any] | None) -> str:
-    """One actor as a line reads it: "person geoff (app)", "agent claude-ai 0.1.0 (mcp)"; "not recorded" for entries
-    written before the lab book recorded who acted."""
+    """One actor as a line reads it: "person geoff (app)", "agent claude-ai 0.1.0 (mcp)"; for a Python call that
+    declared no actor, "Python script · local account geoff · actor role unspecified" (the login, as Python reports
+    it: self-reported, like every actor); "not recorded" for entries written before the lab book recorded who acted."""
     if not by:
         return "not recorded"
+    if by.get("kind") == "person" and by.get("via") == "python":
+        return f"Python script · local account {by.get('name') or 'unknown'} · actor role unspecified"
     name = f" {by['name']}" if by.get("name") else ""
     return f"{by.get('kind', '?')}{name} ({by.get('via', '?')})"
 
@@ -181,9 +317,164 @@ def brief_report(chain: Chain) -> tuple[list[str], list[str], list[str]]:
     return warn, notes, checked
 
 
-def verify(path: str | Path, replay: bool = True, trust: bool | None = None) -> Verification:
+def _sha256(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def _source_for(name: str, recorded: str, sources: Any, project: Path, approved: bool) -> Path | None:
+    """The file to compare with dataset ``name``'s recorded source: the one supplied for it (by the dataset's name, or
+    with the same file name), else, when outside reads are approved, the recorded path (or the file of that name
+    beside the project); None when there is nothing to compare with."""
+    if isinstance(sources, Mapping):
+        if name in sources:
+            return Path(sources[name])
+        given: Iterable[Any] = sources.values()
+    else:
+        given = sources or ()
+    for path in map(Path, given):
+        if recorded and path.name == Path(recorded).name:
+            return path
+    if approved and recorded:
+        path = Path(recorded)
+        beside = project.parent / path.name
+        return path if path.is_file() or not beside.is_file() else beside
+    return None
+
+
+def _inputs(result: Verification, session: Any, manifest: dict[str, Any], path: Path, sources: Any,
+            approved: bool) -> None:
+    """Which input the replay used for each dataset read from outside the project, and the source check."""
+    from pymetrix import Dataset
+
+    references = manifest.get("references", {})
+    pending = set(session.pending()) if session is not None else set(references)
+    objects = session.objects if session is not None else {}
+    for name in sorted(set(objects) | set(references)):
+        obj = objects.get(name)
+        if name in references and (obj is None or name in pending):
+            file = references[name].get("source") or references[name].get("path", "")
+            result.inputs.append(f"Not replayed · referenced file not read: {name} ({file})")
+            result.sources[name] = "unavailable"
+            continue
+        if not isinstance(obj, Dataset):
+            continue
+        vintage = dict(getattr(obj.meta, "vintage", None) or {})
+        policy = vintage.get("policy")
+        if policy == "file" and vintage.get("embed") is False:
+            result.inputs.append(f"{REFERENCED} · source matches the fingerprint saved with the project: {name} "
+                                 f"({vintage.get('path') or vintage.get('source')})")
+            result.sources[name] = "matches"
+            continue
+        if policy in ("as_of", "latest"):
+            result.inputs.append(f"{EMBEDDED} · data service not checked: {name}")
+            continue
+        if policy != "file" or not vintage.get("source"):
+            continue
+        recorded, raw = str(vintage["source"]), str(vintage.get("sha256") or "")
+        label = Path(recorded).name
+        compare = _source_for(name, recorded, sources, path, approved)
+        if compare is None:
+            result.inputs.append(f"{EMBEDDED} · {NOT_COMPARED}: {name} ({label}"
+                                 + (f", raw SHA-256 at import {raw})" if raw else ")"))
+            result.sources[name] = "not checked"
+        elif not raw:
+            result.inputs.append(f"{EMBEDDED} · delivered source not checked, no raw SHA-256 was recorded at import: "
+                                 f"{name} ({label})")
+            result.sources[name] = "not checked"
+        elif not compare.is_file():
+            result.inputs.append(f"{EMBEDDED} · delivered source unavailable: {name} ({compare} not found)")
+            result.sources[name] = "unavailable"
+        else:
+            delivered = _sha256(compare)
+            if delivered == raw:
+                result.inputs.append(f"{EMBEDDED} · delivered source matches: {name} ({compare.name}, SHA-256 {raw})")
+                result.sources[name] = "matches"
+            else:
+                result.inputs.append(f"{EMBEDDED} · delivered source differs: {name} ({compare.name}, SHA-256 "
+                                     f"{delivered}; at import {raw})")
+                result.warnings.append(f"the source delivered for {name} ({compare.name}) is not the file imported: the "
+                                       "replay used the embedded snapshot, not that file")
+                result.sources[name] = "differs"
+
+
+def _boundary(result: Verification, chain: Chain, session: Any) -> None:
+    """The input boundary: the first recorded input read from a file, when a note or the brief says it was prepared
+    before (the preparation is then not in this workfile)."""
+    first = next((e for e in chain.entries if e.get("event") == "step" and not e.get("data", {}).get("reads")
+                  and any(w.get("type") == "Dataset" for w in e.get("data", {}).get("writes", {}).values())), None)
+    if first is None:
+        return
+    name = next(n for n, w in first["data"]["writes"].items() if w.get("type") == "Dataset")
+    obj = session.objects.get(name) if session is not None else None
+    vintage = dict(getattr(getattr(obj, "meta", None), "vintage", None) or {})
+    if vintage.get("policy") != "file" or not vintage.get("source"):
+        return
+    said = [json.dumps(e.get("data", {}), ensure_ascii=False) for e in chain.entries if e.get("event") in ("note", "brief")]
+    if not any(_PREPARED_WORDS.search(text) for text in said):
+        return
+    digest = vintage.get("sha256") or "not recorded"
+    result.boundary = (f"First recorded input: {name} from {Path(str(vintage['source'])).name} (SHA-256 {digest}), "
+                       f"entry {first['seq']}; its preparation is described in a note, not recorded in this workfile")
+
+
+def _manifest(result: Verification, chain: Chain, session: Any) -> None:
+    """Each object of the replayed project, with what was compared for it; then exports, and the fits the lab book
+    recorded that are no longer in the project."""
+    current, alternatives = _replayable(chain)
+    pending = session.pending()
+    skipped = {n: r for r in session.history if getattr(r, "skipped", False) for n in r.outputs}
+    held = {n: r for r in session.history if getattr(r, "held", False) for n in r.outputs}
+    for name in sorted(set(session.objects) | set(pending) | set(skipped)):
+        info = current.get(name, {})
+        seq = info.get("seq")
+        kind = info.get("type") or type(session.objects.get(name)).__name__
+        if name in held:
+            continue
+        if name in pending or name in skipped:
+            record = pending.get(name) or skipped[name]
+            why = (getattr(record, "note", "") or record.error or "not computed on opening").removeprefix("not run on opening: ")
+            result.manifest.append(Artifact(name, kind, seq, reason=f"not run on replay ({why})"))
+            continue
+        obj = session.objects[name]
+        now = fingerprint_parts(obj)
+        if not now:
+            criteria = {OUTPUTS: "not checked"} if _OUTPUT_TYPES.search(kind) else {}
+            result.manifest.append(Artifact(name, kind, seq, criteria, reason=f"no fingerprint for a {kind}"))
+            continue
+        if not info.get("fingerprint"):
+            result.manifest.append(Artifact(name, kind, seq, reason="not made by a step the lab book recorded, so it has no fingerprint for it"))
+            continue
+        art = Artifact(name, kind, seq, nobs=info.get("nobs"))
+        if DATA_VALUES in now:
+            art.criteria[DATA_VALUES] = "matched" if now[DATA_VALUES] == info["fingerprint"] else "differs"
+        else:
+            art.criteria[COEFFICIENTS] = "matched" if now[COEFFICIENTS] == info["fingerprint"] else "differs"
+            checks = info.get("checks")
+            for criterion in (UNCERTAINTY, SAMPLE):
+                if not isinstance(checks, dict):
+                    art.criteria[criterion] = OLDER
+                elif criterion not in checks or criterion not in now:
+                    art.criteria[criterion] = "not recorded"
+                else:
+                    art.criteria[criterion] = "matched" if now[criterion] == checks[criterion] else "differs"
+        result.manifest.append(art)
+    for name, record in sorted(held.items()):
+        result.manifest.append(Artifact(name, "export", current.get(name, {}).get("seq"), {OUTPUTS: "not checked"},
+                                        reason="exports write files outside the project, so they are not run on opening"))
+    for name, info in alternatives:
+        result.manifest.append(Artifact(name, info.get("type", "fit"), info.get("seq"),
+                                        reason=f"kept in the lab book, {info['gone']}; not in the project, so not "
+                                               "replayed"))
+
+
+def verify(path: str | Path, replay: bool = True, trust: bool | None = None,
+           sources: Mapping[str, str | Path] | Iterable[str | Path] | None = None) -> Verification:
     """Check a project's lab book (see the module docstring). ``trust`` is passed to ``load_project`` for the replay:
-    None runs typed code only if it is trusted."""
+    None runs typed code only if it is trusted; True also approves reading the files the project reads outside
+    itself, so the files its data were imported from are compared with the raw SHA-256 recorded at import.
+    ``sources``: files to compare with those recorded at import, by dataset name ({"data": "us_macrodata.csv"}) or as
+    a list matched by file name; each is reported as matching, differing or unavailable."""
     path = Path(path)
     result = Verification(str(path))
     with open_project(path) as z:
@@ -207,7 +498,7 @@ def verify(path: str | Path, replay: bool = True, trust: bool | None = None) -> 
         result.notes.append(f"the lab book began on a project that already had {start['data']['existing_steps']} step(s); "
                             "the work before it is not recorded")
 
-    # the brief (from the lab book alone; check 5)
+    # the brief (from the lab book alone)
     brief_warnings, brief_notes, brief_checked = brief_report(chain)
     result.warnings += brief_warnings
     result.notes += brief_notes
@@ -250,37 +541,67 @@ def verify(path: str | Path, replay: bool = True, trust: bool | None = None) -> 
         result.notes.append("the replay was not run (replay=False): steps and results not checked")
         return result
     from pymetrix.commands import load_project
+    from pymetrix.errors import DataError
 
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        session = load_project(path, trust=trust)
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            session = load_project(path, trust=trust)
+    except DataError as exc:  # a file the project refers to is missing (blocked) or changed (refused)
+        current, _ = _replayable(chain)
+        refs = manifest.get("references", {})
+        missing = [n for n, ref in refs.items() if not Path(ref.get("path", "")).exists()]
+        if missing:
+            result.replay = "blocked"
+            result.blocked = sorted(n for n in current if n not in missing)
+            for name in sorted(current):
+                info = current[name]
+                result.manifest.append(Artifact(name, info.get("type", "?"), info.get("seq"),
+                                                reason="not run on replay: the project could not be opened"))
+            _inputs(result, None, manifest, path, sources, trust is True)
+            result.notes.append(f"the replay could not run: {exc}")
+        else:
+            result.replay = "refused"
+            result.errors.append(f"the replay was refused: {exc}")
+        _blocked_note(result)
+        return result
     expected = last.get("data", {}).get("history_fingerprint")
     if expected and saved_history_fingerprint(session.history) != expected:
         result.errors.append("the project's steps are not those the lab book recorded at its last save: the project was "
                              "changed outside pymetrix, or its lab book was copied from another project")
     elif expected:
         result.checked.append(f"the steps: the project's {len(session.history)} step(s) are those recorded at the last save")
-    skipped = [r for r in session.history if r.skipped]
-    if skipped:
-        result.notes.append(f"{len(skipped)} step(s) were not run on replay (typed code not trusted, or a plugin missing): "
-                            "their results are not checked")
     if any("not trusted" in str(w.message) for w in caught):
         result.notes.append("typed code was not run, because it is not trusted; run with trust=True after reading it")
-    pending = set(session.pending())
-    matched, unmatched = 0, []
-    for name, info in sorted(_current_writes(chain).items()):
-        recorded = info.get("fingerprint")
-        if not recorded or name not in session.objects or name in pending:
-            continue
-        now = fingerprint(session.objects[name])
-        if now == recorded:
-            matched += 1
-        else:
-            unmatched.append(name)
-    for name in unmatched:
-        result.errors.append(f"{name} differs on replay from the result the lab book recorded")
-    if matched and not unmatched:
-        result.checked.append(f"the replay: {matched} result(s) match the fingerprints recorded when they were made")
-    if pending:
-        result.notes.append(f"{len(pending)} result(s) not computed on opening (deferred): {', '.join(sorted(pending))}")
+    for message in dict.fromkeys(str(w.message) for w in caught if SAVED_COPY in str(w.message)):
+        result.warnings.append(message)  # pymetrix's notice that a source file changed since import, kept
+    _manifest(result, chain, session)
+    _inputs(result, session, manifest, path, sources, trust is True)
+    for art in result.manifest:
+        if art.differs:
+            result.errors.append(f"{art.name} differs on replay from the result the lab book recorded "
+                                 f"({', '.join(art.differs)})")
+    matched = [a for a in result.manifest if a.compared and not a.differs]
+    if matched:
+        result.checked.append(f"the replay: {len(matched)} result(s) match the fingerprints recorded when they were made")
+    pending = session.pending()
+    outside = [n for n, r in pending.items() if "outside the project" in (getattr(r, "note", "") or "")]
+    not_run = [a.name for a in result.manifest if a.reason.startswith("not run on replay")]
+    if outside:
+        result.replay = "blocked"
+        result.blocked = sorted(set(pending) - set(manifest.get("references", {})))
+        result.notes.append("the files the project refers to were not read, because the project is not trusted: run with "
+                            "trust=True (--trust) after reading what it reads, to replay from them")
+    elif not_run:
+        result.replay = "incomplete"
+    else:
+        result.replay = "complete"
+        _boundary(result, chain, session)
+    _blocked_note(result)
     return result
+
+
+def _blocked_note(result: Verification) -> None:
+    if result.replay == "blocked":
+        result.notes.append("numerical replay blocked by unavailable source; results that depend on it, not replayed: "
+                            + (", ".join(result.blocked) or "none"))

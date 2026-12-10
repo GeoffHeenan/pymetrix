@@ -14,14 +14,16 @@ Once installed, it records every session (scripts, notebooks, the desktop app an
 Each project saved then carries its lab book in `attachments/labbook/labbook.jsonl`.
 
 ```bash
-pymetrix-labbook verify study.pymx              # check the lab book; exit code 1 if it fails
+pymetrix-labbook verify study.pymx              # check the lab book and replay; exit code 1 if it fails
+pymetrix-labbook verify --strict study.pymx     # also exit 2 if the numerical replay was not complete
+pymetrix-labbook verify --source us_macrodata.csv study.pymx   # compare a delivered source file with the one imported
 pymetrix-labbook show study.pymx                # list its entries
 ```
 
 ```python
 from pymetrix_labbook import verify
 
-result = verify("study.pymx")    # result.ok, result.errors, result.warnings, result.notes, result.checked
+result = verify("study.pymx")    # result.headline, result.ok, result.complete, result.manifest, result.inputs
 print(result)
 ```
 
@@ -111,13 +113,68 @@ separate from the researcher's own assistant, so the auditor is independent of t
 3. **The steps:** the project's steps are those the lab book recorded at its last save, so a project changed
    outside pymetrix, or given another project's lab book, is found.
 4. **The replay:** the project is opened, which runs its steps again. Each current result is compared with the
-   fingerprint recorded when it was made: estimates to 10 significant digits, and datasets' values exactly.
+   fingerprints recorded when it was made.
+5. **The inputs:** which input the replay used for each dataset read from outside the project, and, separately,
+   whether a delivered source file is the one imported.
+
+### The headline
+
+The second line of the report says how far the checks went:
+
+| Headline | What it means |
+|---|---|
+| Chain and save coverage verified · project replay not run | `--no-replay` (and the audit tools' `verify_report` by default): the steps and results were not checked. |
+| Chain, save coverage and project replay verified | Every current result the lab book fingerprinted was replayed and matched. |
+| Verified from prepared input · raw preparation outside this workfile | As above, but the first input is a file a note or the brief says was prepared beforehand. The report names it and its SHA-256: the estimation is verified, a run from the raw data is not. |
+| Record verified · numerical replay blocked by unavailable source | A file the project refers to (`embed=False`) was not read, or is missing: the report says "0 results replayed" and names the results that depend on it. |
+| Record verified · project replay incomplete | Some steps were not run: typed code not trusted, or a plugin missing. |
+| NOT VERIFIED: n error(s). | The chain is broken, the steps or a result differ, or the replay was refused because a referenced file changed. |
+
+The next line counts the results replayed ("9 results replayed · 4 object(s) not checked").
+
+### The replay manifest
+
+With a replay, the report lists each object with the criteria compared for it:
+- **Data values**, for a dataset;
+- **Fit coefficients**, **Covariance or standard errors**, and **Actual sample** (the rows used, with N), for a
+  fit: the same coefficients with other standard errors, or from another sample, do not match;
+- **Publication outputs** (charts, tables, exports): listed as not checked, since they have no fingerprint.
+
+Objects the replay did not compare are listed one by one, with the reason: steps not run (untrusted code, a
+missing plugin, an unavailable source), exports (never run on opening), objects with no fingerprint (charts,
+workbooks, diagnostics), and fits the lab book keeps that are no longer in the project, such as a fit recorded and
+then undone. In Python, `result.manifest` holds the same, one `Artifact` per object.
+
+Lab books written by pymetrix-labbook 0.1.0a1 recorded a fit's coefficients only. Their fits are compared on the
+coefficients, and the other criteria show "older fingerprint: coefficients only", not a mismatch.
+
+### The replay input and the delivered source
+
+The report always says what each dataset was replayed from:
+- **Replayed from embedded snapshot · delivered source not checked**: the copy of the data kept in the project, as
+  by default. Without your approval, the file it was imported from is not read.
+- **Replayed from embedded snapshot · delivered source matches / differs / unavailable**: with `--source FILE`
+  (`verify(path, sources=[...])`, matched by file name, or `--source NAME=FILE` for one dataset), or with `--trust`,
+  which approves reading the file at its recorded path (or beside the project), the file's SHA-256 is compared with
+  the raw SHA-256 recorded when it was imported. A file that differs is a warning: the replay still used the
+  embedded snapshot. Notices pymetrix gives while opening, such as "Using the saved copy: the source file has
+  changed since import", are kept among the warnings.
+- **Replayed from referenced file**: a dataset kept as a reference (`embed=False`) is read from its file, which
+  pymetrix checks against the fingerprint saved with the project; a changed file refuses the replay.
+
+### Strict mode, for editorial automation
+
+`--strict` (or `result.complete` in Python) exits 2 when there is no error but the numerical replay was not
+complete: not run, blocked by an unavailable source or incomplete, or a supplied or approved source differs or is
+unavailable. Objects with no fingerprint and alternatives no longer in the project are listed, not counted against
+it. The audit tools' `verify_report(strict=True)` says the same.
 
 It lists what it cannot check, rather than passing over it:
 - work done before the lab book was installed;
 - typed code not run because it is not trusted;
 - steps whose plugin is missing;
-- results not computed yet.
+- results not computed because their source is unavailable;
+- anything done to the data before the first recorded input.
 
 ## What an entry holds
 
@@ -128,6 +185,18 @@ app or Python) or an AI agent (the MCP client, as it names itself, through pymet
 
 Who acted is hashed with the rest of the entry, so it cannot be changed afterwards. `verify` counts each actor's
 steps, and `show` lists them beside each entry.
+
+Who acted is self-reported: it is what each interface says, not proof of identity. A Python script or notebook
+that declares no actor is shown as **Python script · local account geoff · actor role unspecified**: the login
+Python reports, with no claim that a person or an agent ran it. An agent, or a person, running a script can say
+so for the steps inside a block:
+
+```python
+from pymetrix.commands.events import Actor, acting
+
+with acting(session, Actor("agent", "my-research-agent", "python")):
+    session.run(FitEquation("c ~ y", name="fit"))     # recorded as "agent my-research-agent (python)"
+```
 
 For a fitted model, also its outcome, sample and estimated coefficients with their standard errors. Entries hold
 no data values, so a lab book can go to a reviewer without the data.
