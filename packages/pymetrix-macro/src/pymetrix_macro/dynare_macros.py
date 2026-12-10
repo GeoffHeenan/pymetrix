@@ -28,6 +28,11 @@ check does too, and reports a macro error at the line of its directive. The subs
   keeps reporting the line of the model file, where the editor shows it).
 - A directive is a line of its own; a line ending in ``\\`` continues on the next.
 
+Included files are found from the model file's path as recorded (``recorded_path``), read the way the system that
+wrote it does (``D:\\a\\m.mod`` as a Windows path, ``/a/m.mod`` as a POSIX one), not as the system running now would:
+a project saved on Windows and opened on Linux, or the other way, finds the copies it keeps of the files included,
+under the same paths, through any ``@#includepath``. An include's own path may use either separator.
+
 Anything else after ``@#`` is refused with its name and line, as are unclosed blocks and includes not found.
 """
 
@@ -37,12 +42,12 @@ import math
 import re
 import warnings
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import PurePath, PurePosixPath, PureWindowsPath
 from typing import Any
 
 from pymetrix import ModelError
 
-__all__ = ["MacroError", "expand_macros"]
+__all__ = ["MacroError", "expand_macros", "recorded_path"]
 
 DIRECTIVES = ("define", "if", "ifdef", "ifndef", "elseif", "else", "endif", "for", "endfor", "include", "includepath",
               "echo", "error", "echomacrovars", "line")
@@ -599,8 +604,8 @@ def _parse(lines: list[tuple[str, int]], origin: int | None) -> list[Any]:
 @dataclass
 class _State:
     env: dict[str, Any]
-    base: Path | None
-    paths: list[Path]
+    base: PurePath | None
+    paths: list[list[str]]  # the folders of @#includepath, each as its parts under ``base``
     out: list[str]
     lines: list[int]
     depth: int = 0
@@ -686,13 +691,14 @@ def _run(nodes: list[Any], st: _State) -> None:
                 raise MacroError(f"line {at}: @#{kind} \"{value}\" needs the model read from its file (read_mod(path)), "
                                  "so that the included file can be found next to it", at)
             if kind == "includepath":
-                folder = st.base / value
-                if Path(value).is_absolute() or Path(value).drive or not _inside(st.base, folder):
+                folder = _under([], value)
+                if folder is None:
                     raise _outside(value, at, kind)
                 st.paths.append(folder)
                 continue
-            candidates = [] if Path(value).is_absolute() or Path(value).drive else [d / value for d in [st.base, *st.paths]]
-            candidates = [c for c in candidates if _inside(st.base, c)]  # a ../ may not leave the model's folder
+            # a ../ may not leave the model's folder; the paths are joined in the model file's own flavour (st.base)
+            found_parts = [p for p in (_under(d, value) for d in [[], *st.paths]) if p]
+            candidates = list(dict.fromkeys(st.base.joinpath(*p) for p in found_parts))
             if not candidates:
                 raise _outside(value, at, kind)
             from pymetrix.extension import model_file_exists, read_model_file, refuse_outside_read
@@ -720,14 +726,37 @@ def _run(nodes: list[Any], st: _State) -> None:
             warnings.warn("@#echomacrovars: " + ", ".join(f"{k} = {_text(v, True)}" for k, v in shown.items()), UserWarning, stacklevel=4)
 
 
-def _inside(base: Path, path: Path) -> bool:
-    """Whether ``path`` is in the folder ``base`` (or under it), told from the names alone: the disk is not read."""
-    import os
+def _under(folder: list[str], value: str) -> list[str] | None:
+    """The parts, under the model file's folder, of ``value`` (an @#include's or @#includepath's path, with either
+    separator) taken from ``folder`` (parts under the model file's folder): None when it is absolute (on any system:
+    ``/a``, ``\\a``, ``C:...``) or goes up out of the model file's folder. Told from the names alone: the disk is not read."""
+    if PurePosixPath(value).is_absolute() or PureWindowsPath(value).drive or PureWindowsPath(value).root:
+        return None
+    out = list(folder)
+    for part in re.split(r"[\\/]+", value):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not out:
+                return None
+            out.pop()
+        else:
+            out.append(part)
+    return out
 
-    root, full = os.path.normpath(base), os.path.normpath(path)
-    if root == os.curdir:  # a model file named without its folder: the current folder
-        return not os.path.isabs(full) and full != os.pardir and not full.startswith(os.pardir + os.sep)
-    return full == root or full.startswith(root.rstrip(os.sep) + os.sep)
+
+_DRIVE = re.compile(r"^[A-Za-z]:")  # D:\a or D:/a (a UNC path, \\server\share, has backslashes)
+
+
+def recorded_path(path: str | PurePath) -> PurePath:
+    """A model file's path as a step recorded it, in the flavour of the system that wrote it: a Windows path
+    (``PureWindowsPath``) when it has a drive, is a UNC path or has a backslash, else a POSIX one (``PurePosixPath``).
+    Never this system's ``Path``, which would read a path written on another system wrongly (on Linux, the folder of
+    ``D:\\a\\m.mod`` would be ``.``). A path object is kept as given."""
+    if isinstance(path, PurePath):
+        return path
+    text = str(path)
+    return PureWindowsPath(text) if _DRIVE.match(text) or "\\" in text else PurePosixPath(text)
 
 
 def _outside(value: str, at: int, kind: str) -> MacroError:
@@ -749,13 +778,14 @@ def has_macros(text: str) -> bool:
     return "@#" in text or "@{" in text
 
 
-def expand_macros(text: str, base: str | Path | None = None, defines: dict[str, Any] | None = None) -> tuple[str, list[int]]:
+def expand_macros(text: str, base: str | PurePath | None = None, defines: dict[str, Any] | None = None) -> tuple[str, list[int]]:
     """The text with its macro directives carried out, and for each line of the result the line of ``text`` it
     comes from (for an included file's lines, the line of its ``@#include``). ``base``: the folder included files are
-    looked for in (the model file's); None for text without a file, where ``@#include`` is refused. ``defines``:
+    looked for in (the model file's, as ``recorded_path`` reads a text); None for text without a file, where
+    ``@#include`` is refused. ``defines``:
     macro variables set beforehand (as ``dynare model.mod -DN=2``). Comments are blanked first."""
     st = _State({k: float(v) if isinstance(v, int) and not isinstance(v, bool) else v for k, v in (defines or {}).items()},
-                Path(base) if base is not None else None, [], [], [])
+                recorded_path(base) if base is not None else None, [], [], [])
     _run(_parse(_lines(_blank_comments(text)), None), st)
     for i, out in enumerate(st.out):
         if "@#" in out:

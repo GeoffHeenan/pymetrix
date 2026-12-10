@@ -20,7 +20,7 @@ except (ImportError, LookupError):  # the plugin is not installed
     ImportDynare = missing("ImportDynare")
     ImportIris = missing("ImportIris")
     SolveRationalExpectations = missing("SolveRationalExpectations")
-from pymetrix.models.source_files import ModelFileChanged
+from pymetrix.models.source_files import ModelFileChanged, source_key
 
 NK = """var y pi i;
 varexo ey epi ei;
@@ -64,10 +64,10 @@ def _quietly(path, **kw):
 
 def test_the_project_keeps_the_model_file_with_its_path_and_hash(nk_project):
     s, path, source = nk_project
-    assert s.sources == {str(source): NK}
+    assert s.sources == {source_key(source): NK}
     with zipfile.ZipFile(path) as z:
         manifest = json.loads(z.read("manifest.json"))
-        kept = manifest["sources"][str(source)]
+        kept = manifest["sources"][source_key(source)]
         assert z.read(kept["file"]).decode("utf-8") == NK
     assert kept["sha256"] == hashlib.sha256(NK.encode("utf-8")).hexdigest()
     assert s["sol"].Q[0, 2] == pytest.approx(UNIT_IMPACT, abs=1e-7)
@@ -81,7 +81,7 @@ def test_a_missing_model_file(nk_project):
         reopened = load_project(path)
     assert all(r.ok for r in reopened.history)
     np.testing.assert_allclose(reopened["sol"].Q, s["sol"].Q, atol=1e-12, rtol=0)
-    assert reopened.sources == {str(source): NK}  # and saved again with it
+    assert reopened.sources == {source_key(source): NK}  # and saved again with it
     again = save_project(reopened, path.with_name("again.pymx"))
     np.testing.assert_allclose(load_project(again)["sol"].Q, s["sol"].Q, atol=1e-12, rtol=0)
 
@@ -113,7 +113,7 @@ def test_an_edited_model_file_does_not_change_the_project(nk_project):
     assert reopened["nk"].params["phi"] == 1.8
     reopened.recompute()  # Manual mode: the solution is out of date until recomputed
     assert reopened["sol"].Q[0, 2] == pytest.approx(-1.8883758, abs=1e-7)
-    assert reopened.sources[str(source)].count("phi = 1.8") == 1
+    assert reopened.sources[source_key(source)].count("phi = 1.8") == 1
     resaved = save_project(reopened, path.with_name("refreshed.pymx"))
     with warnings.catch_warnings():
         warnings.simplefilter("error", ModelFileChanged)  # the file and the copy agree again
@@ -129,7 +129,7 @@ def test_included_files_are_kept_too(tmp_path):
     s = Session()
     s.run(ImportDynare(str(folder / "nk.mod"), name="nk"))
     s.run(SolveRationalExpectations("nk", name="sol"))
-    assert set(s.sources) == {str(folder / "nk.mod"), str(folder / "parts" / "calibration.inc")}
+    assert set(s.sources) == {source_key(folder / "nk.mod"), source_key(folder / "parts" / "calibration.inc")}
     path = save_project(s, tmp_path / "included.pymx")
     (folder / "parts" / "calibration.inc").write_text("phi = 1.8;\n", encoding="utf-8")
     with pytest.warns(ModelFileChanged, match="calibration.inc has changed"):
@@ -196,6 +196,6 @@ def test_a_live_import_reads_the_file_as_it_is_now(tmp_path):
     s.run(ImportDynare(str(source), name="nk"))
     source.write_text(NK.replace("phi = 1.5", "phi = 1.8"), encoding="utf-8")
     s.run(ImportDynare(str(source), name="nk"))
-    assert s["nk"].params["phi"] == 1.8 and "phi = 1.8" in s.sources[str(source)]
+    assert s["nk"].params["phi"] == 1.8 and "phi = 1.8" in s.sources[source_key(source)]
     s.undo()
-    assert s["nk"].params["phi"] == 1.5 and "phi = 1.5" in s.sources[str(source)]
+    assert s["nk"].params["phi"] == 1.5 and "phi = 1.5" in s.sources[source_key(source)]

@@ -61,8 +61,9 @@ def test_a_project_keeps_the_calendar_it_read(tmp_path):
     s, table, saved = _calendar_session(tmp_path)
     with zipfile.ZipFile(saved) as z:
         manifest = json.loads(z.read("manifest.json"))
-        assert str(table) in manifest["sources"]  # the table as read, with its SHA-256
-        assert z.read(manifest["sources"][str(table)]["file"]).decode() == table.read_text()
+        kept = {p.replace("\\", "/"): info for p, info in manifest["sources"].items()}  # keyed with either separator
+        assert table.as_posix() in kept  # the table as read, with its SHA-256
+        assert z.read(kept[table.as_posix()]["file"]).decode() == table.read_text()
     table.write_text("series,period,date\nc,2024Q4,2025-01-15\n")  # changed: released before the cutoff
     with pytest.warns(ModelFileChanged, match="changed since the project was saved"):
         changed = load_project(saved, trust=False)

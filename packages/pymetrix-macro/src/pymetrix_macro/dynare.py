@@ -82,7 +82,7 @@ from typing import Any
 
 from pymetrix.extension import api
 from pymetrix.errors import SpecificationError
-from .dynare_macros import expand_macros, has_macros
+from .dynare_macros import expand_macros, has_macros, recorded_path
 from pymetrix.extension import safe_eval
 from pymetrix import ModelError
 
@@ -466,7 +466,10 @@ def read_mod(source: str | Path) -> DynareModel:
 
     from pymetrix.extension import read_model_file
 
-    path = Path(source) if not isinstance(source, str) or ("\n" not in source and source.endswith(".mod")) else None
+    # a path as recorded, read in the flavour of the system that wrote it (recorded_path), so that a project saved on
+    # another system finds its copies of the file and of the files it includes; a Path object is this system's own
+    path = ((recorded_path(source) if isinstance(source, str) else Path(source))
+            if not isinstance(source, str) or ("\n" not in source and source.endswith(".mod")) else None)
     text = read_model_file(path) if path is not None else str(source)  # a project's copy, when one is being opened
     text = _strip_comments(text)
     if has_macros(text):  # Dynare's macro processor first: see pymetrix.models.dynare_macros
