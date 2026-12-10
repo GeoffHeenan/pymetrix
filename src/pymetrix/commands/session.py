@@ -902,10 +902,13 @@ class Session:
     def _pinned_sources(self) -> dict[str, str]:
         """The model files a replayed step reads: the versions it read when it ran, where recorded, else each path's
         last version (projects saved before versions were kept by step)."""
-        pins = dict(self.sources)
+        from ..models.source_files import source_key
+
+        # keyed as source_key does, so a copy saved on another system (or by an earlier release) is found
+        pins = {source_key(path): text for path, text in self.sources.items()}
         for path, sha in (self._step_sources or {}).items():
             if sha in self.source_texts:
-                pins[path] = self.source_texts[sha]
+                pins[source_key(path)] = self.source_texts[sha]
         return pins
 
     def source_exists(self, path: str) -> bool:
@@ -913,15 +916,15 @@ class Session:
         by the project (``models.source_files``)."""
         from pathlib import Path
 
-        from ..models.source_files import outside_reads_refused, refuse_outside_read
+        from ..models.source_files import outside_reads_refused, refuse_outside_read, source_key
 
         if self._opening and outside_reads_refused():  # a project that is not trusted: its own copies, not the disk
-            if str(Path(path)) in self._pinned_sources():
+            if source_key(path) in self._pinned_sources():
                 return True
-            refuse_outside_read(Path(path))
+            refuse_outside_read(Path(source_key(path)))
         if Path(path).is_file():
             return True
-        return (self._opening or self._recomputing) and str(Path(path)) in self._pinned_sources()
+        return (self._opening or self._recomputing) and source_key(path) in self._pinned_sources()
 
     def _kept_sources(self, files: dict[str, str]) -> dict[str, str]:
         """Keep the texts of the model files a step read, once each by content, and say which it read (path -> hash)."""

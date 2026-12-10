@@ -705,6 +705,11 @@ class ForecastStore:
 
     def __init__(self, folder: str | Path):
         self.folder = Path(folder)
+        self.given = os.fspath(folder)  # the folder as given: what a step's code and a saved project record
+
+    @property
+    def _given(self) -> str:
+        return getattr(self, "given", None) or str(self.folder)  # a store pickled by an earlier release: no "given"
 
     def _files(self, name: str) -> tuple[Path, Path]:
         slug = _slug(name)
@@ -1159,9 +1164,10 @@ def _round_changes(a: ForecastRound, b: ForecastRound) -> list[tuple[str, str, s
 def _store_codec() -> None:
     from .codec import register_codec
 
-    # a store is its folder: saved as text, written in code as ForecastStore('rounds')
-    register_codec(ForecastStore, "pymetrix:ForecastStore", lambda store: str(store.folder), ForecastStore,
-                   code=lambda store: f"ForecastStore({str(store.folder)!r})")
+    # a store is its folder: saved as text, written in code as ForecastStore('rounds'), as it was given (not as this
+    # system writes the path: a project saved on Linux and opened on Windows keeps '/a/rounds', not '\\a\\rounds')
+    register_codec(ForecastStore, "pymetrix:ForecastStore", lambda store: store._given, ForecastStore,
+                   code=lambda store: f"ForecastStore({store._given!r})")
 
 
 _store_codec()

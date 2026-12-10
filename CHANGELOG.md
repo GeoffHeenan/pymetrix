@@ -4,6 +4,17 @@
 
 ### Changed
 
+- **A project's model files open on every system.** A project keeps a copy of each model file its steps read (a
+  Dynare `.mod`, an IRIS `.model`, a release calendar's table...), under the file's path. That key was the path as the
+  saving system wrote it, and opening looked it up as the opening system wrote it, so a project saved on Linux or
+  macOS and opened on Windows after the original file was gone did not find its copy: `policy = read_mod('/home/...')`
+  stayed pending with "reads ... outside the project, which is not trusted", although the project held the file with
+  the right SHA-256. The key is now the path with forward slashes, the same on every system (`D:/a/m.mod` for
+  `D:\a\m.mod`), for the files a project keeps and for the version each step read; keys saved by 0.1.0a26 and earlier
+  (each system's own spelling) are found too, so projects already saved open everywhere, and are saved with the new
+  key next time. A step's code still names the file as it was written, and a project that is not trusted still reads
+  nothing outside itself; linked files are checked as before. A forecast store's folder is also kept as written in a
+  step's code (`ForecastStore('/a/rounds')`), not rewritten with the opening system's separators.
 - **pymetrix-macro is in `pymetrix[all]`.** The DSGE layer, on PyPI since pymetrix 0.1.0a26 (0.1.0a1), is installed
   by `pip install "pymetrix[all]"` again, as it was before it left the core; `pip install "pymetrix[macro]"` still
   installs it alone.

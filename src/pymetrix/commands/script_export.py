@@ -131,8 +131,10 @@ def _literals(code: str, path: str) -> list[str]:
         tree = ast.parse(code)
     except SyntaxError:
         return [path]
+    from ..models.source_files import source_key
+
     found = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
-             and n.value.strip() and str(Path(n.value.strip())) == str(Path(path))}
+             and n.value.strip() and source_key(n.value.strip()) == source_key(path)}
     return sorted(found) or [path]
 
 

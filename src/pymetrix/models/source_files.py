@@ -21,24 +21,30 @@ A project that is not trusted (see ``pymetrix.commands.project``) is opened conf
 (``confined_to_project``): its steps read only the copies it keeps, the files on disk are neither read nor compared, and
 a step that would read a file (or ask a data service) the project keeps no copy of raises ``ReadOutsideProject``, so
 it stays pending, not run, until the user runs it.
+
+A file a step read is kept under its path as the step named it, written the same way on every system
+(``source_key``: forward slashes, ``D:/a/m.mod`` for ``D:\\a\\m.mod``), so a project saved on one system finds its copies
+when opened on another. Projects saved before (pymetrix 0.1.0a26 and earlier) keyed them as the system that saved them
+wrote the path; those keys are read the same way, so they are found too.
 """
 
 from __future__ import annotations
 
 import base64
 import hashlib
+import os
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from ..errors import DataError
 
 __all__ = ["LinkedFileChanged", "ModelFileChanged", "ReadOutsideProject", "SourceReads", "confined_to_project", "digest",
            "linked_files", "model_file_exists", "outside_reads_refused", "read_model_file", "read_source_bytes",
-           "read_source_file", "reading_changed_files", "reading_model_files", "refuse_outside_read", "source_file_exists"]
+           "read_source_file", "reading_changed_files", "reading_model_files", "refuse_outside_read", "source_file_exists", "source_key"]
 
 
 class ModelFileChanged(UserWarning):
@@ -130,7 +136,7 @@ def outside_reason(what: str | Path) -> str:
 def reading_model_files(pinned: Mapping[str, str] | None = None) -> Iterator[SourceReads]:
     """Record the model files read inside the block; with ``pinned`` (path -> text), read those paths from it, not
     from the disk."""
-    reads = SourceReads(pinned)
+    reads = SourceReads(None if pinned is None else {source_key(k): v for k, v in pinned.items()})
     token = _READS.set(reads)
     try:
         yield reads
@@ -138,14 +144,20 @@ def reading_model_files(pinned: Mapping[str, str] | None = None) -> Iterator[Sou
         _READS.reset(token)
 
 
-def _key(path: str | Path) -> str:
-    return str(Path(path))
+def source_key(path: str | Path) -> str:
+    """The key a project keeps a file a step read under: its path as the step named it, with forward slashes, the same
+    whichever system saves or opens the project (``/a/m.mod``, ``D:/a/m.mod``, ``model.mod``). ``Path(path)`` is not
+    used: it would write a path saved on Linux with backslashes on Windows, and the project's copy would not be found.
+    Keys saved by earlier releases (each system's own spelling) give the same key."""
+    return str(PurePosixPath(os.fspath(path).replace("\\", "/")))
+
+
 
 
 def model_file_exists(path: str | Path) -> bool:
     """Whether a model file can be read: on disk, or kept by the project being opened."""
     reads = _READS.get()
-    if reads is not None and reads.pinned is not None and _key(path) in reads.pinned:
+    if reads is not None and reads.pinned is not None and source_key(path) in reads.pinned:
         return True
     if _CONFINED.get():  # a project that is not trusted: only its own copies (the disk is not looked at)
         return False
@@ -167,7 +179,7 @@ def _bytes_of(path: Path) -> str:
 
 
 def _read(path: str | Path, reader: Any) -> str:
-    key = _key(path)
+    key = source_key(path)
     reads = _READS.get()
     if reads is not None and reads.pinned is not None and key in reads.pinned:
         text = reads.pinned[key]
@@ -189,12 +201,12 @@ def _read(path: str | Path, reader: Any) -> str:
                 what = "is missing" if not file.is_file() else "has changed since the project was saved"
                 was = f"SHA-256 then {digest(text)[:12]}..." + ("" if now is None else f", now {digest(now)[:12]}...")
                 raise LinkedFileChanged(
-                    f"{key} {what} ({was}); the step is linked to the file, so the project's copy is not used. Restore the "
+                    f"{file} {what} ({was}); the step is linked to the file, so the project's copy is not used. Restore the "
                     "file, or read it as it is now: open the project with load_project(path, changed_data='read'), or "
                     "refresh it in a session (File > Refresh data..., session.refresh(name))")
             text = now
         elif differs:
-            (reads.missing if not file.is_file() else reads.changed).append(key)
+            (reads.missing if not file.is_file() else reads.changed).append(str(file))  # as this system writes it
     else:
         refuse_outside_read(Path(key))  # no copy in the project: not read while one that is not trusted is opened
         text = reader(Path(path))

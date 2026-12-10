@@ -676,7 +676,10 @@ def _replay(path: Path, manifest: dict[str, Any], commands: list[Any], datasets:
             source_texts: dict[str, str] | None = None, loads: dict[str, Any] | None = None) -> Session:
     session = Session()
     session.opened.update(opened or {})  # Open result steps read these copies, not the files
-    session.sources.update(sources or {})  # and model imports these copies of the model files
+    from ..models.source_files import source_key
+
+    # and model imports these copies of the model files, keyed the same whichever system saved the project
+    session.sources.update({source_key(p): text for p, text in (sources or {}).items()})
     session.source_texts.update(source_texts or {})  # each step the version it read
     session.attachments = {k: dict(v) for k, v in (attachments or {}).items()}  # before the steps: observers may read them
     session.save_log = list(manifest.get("save_log", []))
@@ -745,7 +748,8 @@ def _replay_entries(session: Session, path: Path, manifest: dict[str, Any], comm
     commands = _revive_used(commands)
     for i, entry in enumerate(commands):
         first = len(session.history)
-        session._step_sources = dict(entry.get("sources") or {}) or None  # the model files as this step read them
+        # the model files as this step read them (keys as saved; _pinned_sources reads them the same on every system)
+        session._step_sources = dict(entry.get("sources") or {}) or None
         try:
             _replay_entry(session, path, manifest, commands, datasets, run_code, cache, mode, deferred, unavailable, i, entry)
         finally:
