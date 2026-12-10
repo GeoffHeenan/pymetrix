@@ -44,6 +44,13 @@
 
 ### Plugins
 
+- **Dynare files that include others open on every system too.** pymetrix-macro: `@#include` and `@#includepath`
+  are found from the model file's path read as the system that recorded it wrote it (a Windows path, with a drive
+  or backslashes, or a POSIX one), not as the opening system would: on Linux, the folder of `D:\a\model.mod` was
+  taken to be `.`, so a project saved on Windows looked for its included files in the wrong place and both import
+  steps stayed pending. Every included file is kept under its own full path (two `valeurs.inc` in different folders
+  stay distinct), and each import step still reads the versions it read when it ran. An include's path may use either
+  separator; one that is absolute on any system, or goes up out of the model file's folder, is refused as before.
 - **pymetrix-finance uses pymetrix's trading calendar** (`pymetrix.extension`'s `holiday_dates`, `trading_calendar`,
   `on_trading_calendar` and `next_trading_days`, extension API 1.15) instead of its own copy, which it kept while its
   floor was pymetrix 0.1.0a25. The two were the same code, so the HAR's days, holidays and forecast dates are

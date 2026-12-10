@@ -154,6 +154,12 @@ def source_key(path: str | Path) -> str:
 
 
 
+def _on_disk(path: str | Path) -> Path:
+    """The file a recorded path names on this system: its text as written (a ``PureWindowsPath`` read on Linux is not
+    re-spelt with forward slashes, which would name another file)."""
+    return Path(os.fspath(path))
+
+
 def model_file_exists(path: str | Path) -> bool:
     """Whether a model file can be read: on disk, or kept by the project being opened."""
     reads = _READS.get()
@@ -161,7 +167,7 @@ def model_file_exists(path: str | Path) -> bool:
         return True
     if _CONFINED.get():  # a project that is not trusted: only its own copies (the disk is not looked at)
         return False
-    return Path(path).is_file()
+    return _on_disk(path).is_file()
 
 
 def read_model_file(path: str | Path) -> str:
@@ -188,7 +194,7 @@ def _read(path: str | Path, reader: Any) -> str:
                 refuse_outside_read(Path(key))
             reads.files.setdefault(key, text)
             return text
-        file = Path(path)
+        file = _on_disk(path)
         now = None
         if file.is_file():
             try:
@@ -209,7 +215,7 @@ def _read(path: str | Path, reader: Any) -> str:
             (reads.missing if not file.is_file() else reads.changed).append(str(file))  # as this system writes it
     else:
         refuse_outside_read(Path(key))  # no copy in the project: not read while one that is not trusted is opened
-        text = reader(Path(path))
+        text = reader(_on_disk(path))
     if reads is not None:
         reads.files.setdefault(key, text)
     return text

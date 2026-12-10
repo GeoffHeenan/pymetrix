@@ -173,3 +173,134 @@ def test_a_store_keeps_its_folder_as_written(monkeypatch):
     assert "ForecastStore('/home/runner/Historique – rondes')" in step.to_code()
     assert step.to_call().receiver["value"] == "/home/runner/Historique – rondes"
     assert os.fspath(forecasting.ForecastStore("rounds").given) == "rounds"
+
+
+# A Dynare model whose calibration is nested: the entry file includes parts/calibration.inc, which includes two files
+# both named valeurs.inc, the second found through @#includepath. An AR(1) with persistence a + b; the project imports
+# it twice, with the first leaf edited in between, so each step keeps its own version of that leaf.
+NESTED = {
+    "Modèle – principal.mod": "var x;\nvarexo e;\nparameters a b;\n@#include \"parts/calibration.inc\"\n"
+                              "model; x = (a+b)*x(-1) + e; end;\ninitval; x = 0; end;\n",
+    "parts/calibration.inc": "@#include \"parts/étalonnage/valeurs.inc\"\n@#includepath \"parts/ajustement\"\n"
+                             "@#include \"valeurs.inc\"\n",
+    "parts/étalonnage/valeurs.inc": "a = 0.6;\n",
+    "parts/ajustement/valeurs.inc": "b = 0.1;\n",
+}
+EDITED = "parts/étalonnage/valeurs.inc"
+NESTED_IRFS = {"base": [1, .7, .49, .343], "revised": [1, .4, .16, .064]}
+
+
+def _nested_project(folder, write, out):
+    """Import the nested model from ``folder`` (a path as a step records it, in its own flavour), edit the first leaf
+    and import it again; save to ``out``. ``write(relative, text)`` writes a file under the folder."""
+    for rel, text in NESTED.items():
+        write(rel, text)
+    joined = PureWindowsPath(folder) if isinstance(folder, PureWindowsPath) else PurePosixPath(folder)
+    entry = str(joined / "Modèle – principal.mod")
+    s = Session()
+    s.run(ImportDynare(entry, name="base"))
+    write(EDITED, "a = 0.3;\n")
+    s.run(ImportDynare(entry, name="revised"))
+    return save_project(s, out), entry, {rel: source_key(joined / rel) for rel in NESTED}
+
+
+def _check_nested(path, entry, keys):
+    """The whole include graph is kept under distinct keys, each step pins its own version of the edited leaf, both
+    models replay from the copies (not trusted, so nothing outside the project is read), with both responses, and the
+    project's bytes are unchanged."""
+    with zipfile.ZipFile(path) as z:
+        manifest = json.loads(z.read("manifest.json"))
+        steps = [e for e in json.loads(z.read("commands.json")) if e.get("sources")]
+    assert {source_key(p) for p in manifest["sources"]} == set(keys.values())  # 4 paths, two of them valeurs.inc
+    assert len(manifest["source_texts"]) == 5
+    pins = [{source_key(p): sha for p, sha in e["sources"].items()} for e in steps]
+    assert len(pins) == 2 and all(set(p) == set(keys.values()) for p in pins)
+    leaf = keys[EDITED]
+    assert pins[0][leaf] != pins[1][leaf] and all(pins[0][k] == pins[1][k] for k in keys.values() if k != leaf)
+    before = _sha(path)
+    s = load_project(path)
+    for name, irf in NESTED_IRFS.items():
+        record = next(r for r in s.history if name in r.outputs)
+        assert record.ok and not record.deferred, record.note
+        assert record.command.path == entry  # the logical path, as recorded
+        np.testing.assert_allclose(s[name].solve().irf(3).values[:, 0, 0], irf, atol=1e-10, rtol=0)
+    assert _sha(path) == before
+    return s
+
+
+def _resaved(s, path, entry, keys):
+    """Saved again and reopened: both versions of the leaf, and both models, survive."""
+    again = save_project(s, path)
+    _check_nested(again, entry, keys)
+    return again
+
+
+def test_nested_includes_saved_on_posix_open_where_paths_are_spelt_with_backslashes(tmp_path, monkeypatch):
+    if sys.platform == "win32":
+        pytest.skip("makes the project on POSIX")
+    from pymetrix_macro import dynare
+
+    folder = tmp_path / "Émetteur – sources"
+
+    def write(rel, text):
+        (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+        (folder / rel).write_text(text, encoding="utf-8")
+
+    path, entry, keys = _nested_project(PurePosixPath(folder), write, tmp_path / "Prévision – modèle.pymx")
+    for file in sorted(folder.rglob("*"), reverse=True):  # the whole source tree is gone
+        file.unlink() if file.is_file() else file.rmdir()
+    folder.rmdir()
+    monkeypatch.setattr(source_files, "Path", _WindowsSpelling)  # opened as Windows writes paths
+    monkeypatch.setattr(dynare, "Path", _WindowsSpelling)
+    s = _check_nested(path, entry, keys)
+    s = _check_nested(_resaved(s, tmp_path / "Copie – reçue.pymx", entry, keys), entry, keys)
+    legacy = _rekeyed(path, tmp_path / "legacy.pymx", lambda p: str(PureWindowsPath(p)))  # keys as Windows spelt them
+    _check_nested(legacy, entry, keys)
+
+
+@posix_only
+def test_nested_includes_saved_on_windows_open_on_posix(tmp_path, monkeypatch):
+    """A Windows path is a plain file name on POSIX: the files are made with their Windows paths as names (as on
+    Windows), the project saved, the files removed, and the project opened from its copies: its includes are found
+    under the model file's Windows folder, not under '.', which is what this system's Path makes its folder."""
+    maker = tmp_path / "maker"
+    maker.mkdir()
+    folder = PureWindowsPath("D:\\a\\fixture\\Émetteur – sources")
+
+    def write(rel, text):
+        (maker / str(folder / rel)).write_text(text, encoding="utf-8")
+
+    monkeypatch.chdir(maker)
+    path, entry, keys = _nested_project(folder, write, tmp_path / "Prévision – modèle.pymx")
+    assert all(k.startswith("D:/a/fixture/Émetteur – sources/") for k in keys.values())
+    for file in maker.iterdir():
+        file.unlink()
+    monkeypatch.chdir(tmp_path)
+    s = _check_nested(path, entry, keys)
+    _check_nested(_resaved(s, tmp_path / "Copie – reçue.pymx", entry, keys), entry, keys)
+    legacy = _rekeyed(path, tmp_path / "Copie – a26.pymx", lambda p: str(PureWindowsPath(p)))  # as Windows saved it before
+    with zipfile.ZipFile(legacy) as z:
+        assert all("\\" in p and "/" not in p for p in json.loads(z.read("manifest.json"))["sources"])
+    s = _check_nested(legacy, entry, keys)
+    _check_nested(_resaved(s, tmp_path / "Renvoi.pymx", entry, keys), entry, keys)
+
+
+def test_recorded_paths_keep_their_own_flavour():
+    from pymetrix_macro.dynare_macros import recorded_path
+
+    assert recorded_path("D:\\a\\Émetteur\\m.mod").parent == PureWindowsPath("D:\\a\\Émetteur")
+    assert isinstance(recorded_path("D:/a/m.mod"), PureWindowsPath)
+    assert isinstance(recorded_path("\\\\server\\share\\m.mod"), PureWindowsPath)
+    assert recorded_path("/home/runner/m.mod").parent == PurePosixPath("/home/runner")
+    assert isinstance(recorded_path("parts/m.mod"), PurePosixPath)
+
+
+@pytest.mark.parametrize("include", ["../dehors.inc", "/etc/dehors.inc", "C:\\dehors.inc", "\\dehors.inc",
+                                     "parts\\..\\..\\dehors.inc"])
+def test_includes_outside_the_model_folder_are_still_refused(tmp_path, include):
+    from pymetrix_macro.dynare_macros import MacroError, expand_macros
+
+    with pytest.raises(MacroError, match="outside the model file's folder"):
+        expand_macros(f'@#include "{include}"\n', base=str(tmp_path))
+    with pytest.raises(MacroError, match="outside the model file's folder"):
+        expand_macros(f'@#include "{include}"\n', base="D:\\a\\model")
