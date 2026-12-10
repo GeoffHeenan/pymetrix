@@ -80,7 +80,11 @@ def format_pairs(pairs: dict[str, Any]) -> str:
 def _summary(entry: dict[str, Any]) -> str:
     data = entry.get("data", {})
     what = (data.get("code") or ", ".join(data.get("codes", [])) or data.get("title") or data.get("text")
-            or data.get("reason") or data.get("path") or "")
+            or data.get("reason") or data.get("path")
+            or (f"declared author {data['declared']}" if isinstance(data.get("declared"), str) else "")
+            or (f"{data.get('stage', '')} environment, declared" if entry.get("event") == "environment" else "")
+            or (", ".join(data.get("files", [])) if entry.get("event") == "branches" else "")
+            or data.get("note") or "")
     first = str(what).strip().splitlines()[0] if str(what).strip() else ""
     linked = data.get("objectives") if entry.get("event") in ("step", "failed") else None  # a brief's are its own
     tags = f" [{', '.join(linked)}]" if linked else ""

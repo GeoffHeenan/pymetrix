@@ -203,6 +203,33 @@
   and with `--strict` 2 when something was not checked; it never writes into the deposit. A pymetrix export whose
   bytes differ is run again into a scratch folder first. `Verification.publication` lists each file's status, and
   `strict_problems` each mismatch.
+- **pymetrix-labbook records the environment of each session.** A replay in a later environment could not be told
+  from one in the original, because nothing recorded Python, the platform or NumPy's version: two authors with
+  different NumPy wheels left identical save rows. Each `opened` and `saved` entry now holds a session identifier and
+  its environment: Python version and implementation, platform and machine, the versions of numpy, pandas, scipy,
+  statsmodels, pymetrix, the recorder and the installed pymetrix plugins, and a lock digest of every installed
+  distribution (the list itself the first time a digest appears). No host name or path is recorded.
+  `declare_environment` records an environment run outside PyMetrix, such as the data's preparation, with its lock
+  file's SHA-256. `verify` reports **Same recorded environment**, **Environment differs** (naming the change:
+  "numpy 2.5.5 → 2.6.0rc1 (session …, entry 8); pymetrix and the recorder unchanged") or **Original environment
+  unspecified** beside the replay; a difference is context, never an error. It also lists each session with its
+  account label, declared author, interface and environment (`pymetrix-labbook sessions`). Lab books written before
+  still verify, and the new fields are ignored by earlier verifiers.
+- **pymetrix-labbook tells account labels from declared authors, and records a handover only when asked.** On a
+  shared account every author looked alike, and a name set after opening left the open under the account label with
+  nothing linking the two. `open_project(path, author=...)`, `declare_author(session, name)` or
+  `PYMETRIX_LABBOOK_AUTHOR` declare who works in the session: the `opened` entry keeps its account label, and later
+  entries are "declared author Ana (self-reported)"; account labels read "local account qa-shared" (the app's too,
+  which read "person geoff (app)"). `acknowledge_handover(session, note=...)` and `pymetrix-labbook handover` record
+  a handover naming the save it acknowledges; opening without saving still records nothing, and the report says so.
+- **pymetrix-labbook says the scope of a verification.** The report reads "Scope: This workfile only · 2 fits recorded
+  in this workfile"; `declare_branches(session, [...])` names sibling workfiles, and `verify` lists which are present
+  beside the project and which are missing (it does not compare them).
+- **pymetrix-labbook compares two runs criterion by criterion.** `compare_runs(a, b, tolerance=1e-8)` keeps apart the
+  internal fingerprints, the exact sample membership, the coefficients and uncertainty, the bytes of the files read,
+  the stages that ran and the environment, and sums them up: "same sample, numerically equivalent results, different
+  input bytes"; "different sample (1960Q2 dropped), …"; "Preparation blocked: Pandas missing; estimation from raw did
+  not run"; "…; editor replayed from the archived design". Fits now record the runs of periods they used (`rows`).
 
 ### Development
 
