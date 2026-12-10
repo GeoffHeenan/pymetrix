@@ -9,8 +9,7 @@ blocking you, say so: that is how priorities get set.
 
 - **A development build, pre-release on PyPI.** pymetrix 0.1.0a26 is on PyPI (`pip install --pre pymetrix`), and so
   are the plugins pymetrix-finance (0.1.0a3), pymetrix-eviews (0.1.0a2), pymetrix-seasonal, pymetrix-guide, pymetrix-labbook,
-  pymetrix-assistant, pymetrix-fiscal and pymetrix-macro (0.1.0a1, `pip install --pre pymetrix-seasonal`, say;
-  pymetrix-macro, the DSGE layer, is not in `[all]` yet: `pip install "pymetrix[macro]"`); pymetrix-psets, pymetrix-ha,
+  pymetrix-assistant, pymetrix-fiscal and pymetrix-macro (0.1.0a1, `pip install --pre pymetrix-seasonal`, say); pymetrix-psets, pymetrix-ha,
   pymetrix-r, pymetrix-official-stats and pymetrix-text are installed from the repository. Alpha versions: APIs may still change. No installer yet; see [installing pymetrix](install.md). A one-step installer for
   locked-down Windows machines is not started (proposed in a [design note](design/windows-installer.md)); `pymetrix-gui --shortcut` makes a desktop shortcut once installed.
 - **One developer so far.** Most code was written quickly, with AI assistance, and checked
@@ -734,11 +733,6 @@ an audit of the nowcasting workflow against central-bank practice):
   Gaussian and t CDFs are by quasi-Monte Carlo (about 1e-5). With `garch=True` the margins' GARCH(1,1) has normal or
   t errors: skewed-t margins are fitted to its standardised residuals afterwards, not estimated with the GARCH, though
   `GARCH(dist="skewt")` itself is available for single equations.
-- **The finance plugin keeps its own copy of the trading calendar** (`pymetrix_finance.realized`: holidays, trading
-  days, the days a HAR forecast covers), because its floor, pymetrix 0.1.0a25, has no public name for pymetrix's.
-  Extension API 1.15 exports it (`trading_calendar`, `on_trading_calendar`, `next_trading_days`, `holiday_dates`);
-  the plugin switches to those, and drops the copy, once its floor reaches the release that has them. Until then a
-  test checks that the two agree.
 
 ## Reports and figures
 

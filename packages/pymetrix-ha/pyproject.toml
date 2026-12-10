@@ -22,7 +22,7 @@ Issues = "https://github.com/GeoffHeenan/pymetrix/issues"
 Changelog = "https://github.com/GeoffHeenan/pymetrix/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-test = ["pytest>=9.0.3"]
+test = ["pytest>=9.0.3", "pymetrix-macro>=0.1.0a1"]  # the representative-agent check solves a Dynare .mod file
 
 # importing the package registers its help topic, the Model > Heterogeneous-agent model... dialog and its results'
 # views; sequence-jacobian and numba load only when a model is solved

@@ -1,6 +1,5 @@
 """A damaged or hostile project file is refused before the lab book is read from it, as pymetrix refuses the projects
-it opens: through ``pymetrix.extension.open_archive`` where pymetrix has it (extension API 1.15), and by the same
-checks in the plugin on an older pymetrix (0.1.0a25). Both ways are tested on the same archives."""
+it opens: through ``pymetrix.extension.open_archive`` (extension API 1.15)."""
 
 import bz2
 import io
@@ -19,22 +18,6 @@ from pymetrix.errors import SpecificationError
 register()
 
 GiB = 1024**3
-
-
-def _has_core() -> bool:
-    import pymetrix.extension as ext
-
-    return "open_archive" in getattr(ext, "__all__", ())
-
-
-@pytest.fixture(params=["core", "local"])
-def mode(request, monkeypatch):
-    if request.param == "core":
-        if not _has_core():
-            pytest.skip("this pymetrix has no open_archive (extension API 1.15)")
-    else:
-        monkeypatch.setattr(_archive, "_core", lambda: None)  # as on pymetrix 0.1.0a25
-    return request.param
 
 
 @pytest.fixture(scope="module")
@@ -102,7 +85,7 @@ KINDS = {"too many files": "more than the 20000", "a file too large": "would unp
 
 
 @pytest.mark.parametrize("kind", list(KINDS))
-def test_a_hostile_project_is_refused_before_the_lab_book_is_read(project, tmp_path, mode, kind, capsys):
+def test_a_hostile_project_is_refused_before_the_lab_book_is_read(project, tmp_path, kind, capsys):
     bad = _hostile(project, tmp_path, kind)
     with pytest.raises(SpecificationError, match=KINDS[kind]):
         verify(bad, replay=False)
@@ -117,32 +100,15 @@ def test_a_hostile_project_is_refused_before_the_lab_book_is_read(project, tmp_p
     assert not (tmp_path.parent / "escape.txt").exists()
 
 
-def test_a_sound_project_opens_either_way(project, mode):
+def test_a_sound_project_opens(project):
     assert verify(project, replay=False).entries > 0
     assert read_lab_book(project).entries
     assert main(["show", str(project)]) == 0
 
 
-def test_the_core_function_is_used_where_pymetrix_has_it(monkeypatch, project):
-    if not _has_core():
-        pytest.skip("this pymetrix has no open_archive (extension API 1.15)")
-    from pymetrix.extension import open_archive
-
-    assert _archive._core() is open_archive
+def test_the_core_function_is_used(monkeypatch, project):
     calls = []
-    monkeypatch.setattr(_archive, "_core", lambda: lambda *a: calls.append(a) or zipfile.ZipFile(a[0]))
+    monkeypatch.setattr(_archive, "open_archive", lambda *a: calls.append(a) or zipfile.ZipFile(a[0]))
     with _archive.open_project(project) as z:
         assert "manifest.json" in z.namelist()
     assert calls
-
-
-def test_the_local_checks_are_the_cores():
-    """The copy for pymetrix 0.1.0a25 keeps to the core's limits (compared where the core has them)."""
-    if not _has_core():
-        pytest.skip("this pymetrix has no open_archive (extension API 1.15)")
-    import pymetrix._archive as core
-
-    for name in ("MAX_MEMBERS", "MAX_MEMBER_SIZE", "MAX_TOTAL_SIZE", "MAX_RATIO", "RATIO_FROM"):
-        assert getattr(_archive, name) == getattr(core, name), name
-    for name in ("a/b.txt", "../x", "a/../../x", "/x", "C:/x", "a\\..\\x", "a..b/c", "..a/b"):
-        assert _archive._escapes(name) == core._escapes(name), name

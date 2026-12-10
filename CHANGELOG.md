@@ -4,6 +4,9 @@
 
 ### Changed
 
+- **pymetrix-macro is in `pymetrix[all]`.** The DSGE layer, on PyPI since pymetrix 0.1.0a26 (0.1.0a1), is installed
+  by `pip install "pymetrix[all]"` again, as it was before it left the core; `pip install "pymetrix[macro]"` still
+  installs it alone.
 - **A forecast goes out of date only when a series it reads changes.** A Forecast step recorded no series of its
   data, so a change to any series made it out of date (Manual) or recomputed it (Automatic): with `a` = `y ~ x` and
   `b` = `w ~ x` on the same data, revising `y` flagged `fb`, the forecast of `b`, with "y in data has changed since fb
@@ -27,6 +30,21 @@
   alone. The note is now one of the news' own cautions (`metadata.result_cautions`): the window shows it above every
   tab, Problems lists it, and a report that shows any of the news' tabs says it at the top of Contents. The blank
   impacts stay blank.
+
+### Plugins
+
+- **pymetrix-finance uses pymetrix's trading calendar** (`pymetrix.extension`'s `holiday_dates`, `trading_calendar`,
+  `on_trading_calendar` and `next_trading_days`, extension API 1.15) instead of its own copy, which it kept while its
+  floor was pymetrix 0.1.0a25. The two were the same code, so the HAR's days, holidays and forecast dates are
+  unchanged.
+- **pymetrix-labbook opens projects only through `pymetrix.extension.open_archive`** (extension API 1.15); its own
+  copy of the checks, for pymetrix 0.1.0a25, is gone. The same files are refused with the same messages.
+
+### Development
+
+- **The plugin-floors job runs pymetrix-macro's and pymetrix-ha's tests**, now that their floor, pymetrix 0.1.0a26,
+  is on PyPI: it copies the core tests' conftest, whose fixtures pymetrix-macro's tests use, and installs the
+  first-party plugins a plugin's `[test]` extra names (pymetrix-ha's representative-agent check needs pymetrix-macro).
 
 ## 0.1.0a26: DSGE models as a plugin, the multivariate filter, classifiers and safer projects (9 December 2026)
 

@@ -47,6 +47,14 @@ def floor_spec(plugin: str) -> SpecifierSet:
     raise SystemExit(f"{plugin}: no pymetrix requirement in its pyproject.toml")
 
 
+def plugins_for_tests(plugin: str) -> list[str]:
+    """The other first-party plugins that ``plugin``'s tests need: those its ``test`` extra names."""
+    extras = tomllib.loads((ROOT / "packages" / plugin / "pyproject.toml").read_text(encoding="utf-8"))["project"].get(
+        "optional-dependencies", {})
+    names = [re.match(r"\s*([A-Za-z0-9_.-]+)", req).group(1).lower().replace("_", "-") for req in extras.get("test", [])]
+    return [n for n in names if n.startswith("pymetrix-") and n != plugin and (ROOT / "packages" / n).is_dir()]
+
+
 def released() -> list[Version]:
     with urllib.request.urlopen("https://pypi.org/pypi/pymetrix/json", timeout=60) as r:
         data = json.load(r)
@@ -80,15 +88,20 @@ def check(plugin: str, versions: list[Version], work: Path) -> str:
     run([py, "-m", "pip", "install", "-q", "--upgrade", "pip", "build"]).check_returncode()
     run([py, "-m", "build", "-q", "--wheel", "-o", str(dist), str(ROOT / "packages" / plugin)]).check_returncode()
     wheel = next(dist.glob("*.whl"))
-    install = run([py, "-m", "pip", "install", "-q", f"pymetrix[excel,qt]=={oldest}", str(wheel),
+    # the first-party plugins its tests use (its [test] extra: pymetrix-ha's check against pymetrix-macro's DSGE
+    # solution), from this checkout as the plugin itself is
+    helpers = [str(ROOT / "packages" / name) for name in plugins_for_tests(plugin)]
+    install = run([py, "-m", "pip", "install", "-q", f"pymetrix[excel,qt]=={oldest}", str(wheel), *helpers,
                    "pytest", "pytest-timeout", "pytest-qt"])
     if install.returncode:
         print(f"::error::{plugin}: could not be installed with pymetrix {oldest}")
         return "failed"
-    # the checkout's layout without its src and pyproject.toml: the plugin's folder and the core tests' helpers
+    # the checkout's layout without its src and pyproject.toml: the plugin's folder and the core tests' helpers, with
+    # their conftest (outside the plugin's folder, so pytest does not load it; pymetrix-macro's conftest takes its
+    # fixtures from it)
     shutil.copytree(ROOT / "packages" / plugin, tree / "packages" / plugin,
                     ignore=shutil.ignore_patterns("__pycache__", "*.egg-info", "build", "dist"))
-    shutil.copytree(ROOT / "tests", tree / "tests", ignore=shutil.ignore_patterns("__pycache__", "conftest.py"))
+    shutil.copytree(ROOT / "tests", tree / "tests", ignore=shutil.ignore_patterns("__pycache__"))
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONPATH=str(tree / "tests"), PYMETRIX_SLOW="")
     folder = tree / "packages" / plugin
     tests = run([py, "-m", "pytest", "-q", "-m", "not slow", "-p", "no:cacheprovider", "--timeout=600",
