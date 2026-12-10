@@ -41,6 +41,15 @@
   alone. The note is now one of the news' own cautions (`metadata.result_cautions`): the window shows it above every
   tab, Problems lists it, and a report that shows any of the news' tabs says it at the top of Contents. The blank
   impacts stay blank.
+- **Script with its inputs bundles every load, not only the last one into each name.** Loading a baseline file into
+  `data`, fitting and saving a round, then loading a scenario file into the same `data` exported a script whose
+  first `Dataset.read` still named the sender's original file, outside the SHA-256 check: with that file gone the
+  script failed, and with it revised the script ran and wrote a signed-off round from other numbers under the same
+  approval. Each load step now reads its own copy of the data it read (the copy a project keeps for that step), in
+  the check like every other input: `inputs/data/<name>.parquet` for a name loaded once, `<name>-1.parquet`,
+  `<name>-2.parquet`... when one name was loaded with different data (the same data is written once). This holds
+  for Parquet, CSV, Excel and data-service loads. The sender's files are no longer read, and a changed copy stops
+  the script before its first step. `Session.script()` likewise checks each load at its own file and digest.
 - **A refresh that fails takes back nothing you could undo or redo, and leaves a saved project saved.** When File >
   Refresh data read the new file but a step after it failed (a generated series whose input the file no longer has),
   the data, results and versions were put back, but the step undone last could no longer be redone, and with Undo
