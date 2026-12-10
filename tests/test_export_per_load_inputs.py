@@ -144,8 +144,13 @@ def test_csv_loads_into_one_name_are_bundled_by_version(tmp_path, monkeypatch):
         s.run(LoadData(str(path), time="time", freq="Q", name=name))
     script = export_script(s, tmp_path / "bundle")
     reads, manifest = _reads(script), _manifest(script)
-    assert reads == ["inputs/data/d-1.parquet", "inputs/data/d-2.parquet", "inputs/data/d-1.parquet"]
-    assert set(manifest) == {"inputs/data/d-1.parquet", "inputs/data/d-2.parquet"}
+    assert reads[:2] == ["inputs/data/d-1.parquet", "inputs/data/d-2.parquet"]
+    # e read a.csv again: it shares d-1's copy when the data (with its metadata: the time read) is the same
+    from pymetrix.commands.project import _parquet_bytes
+
+    same = _parquet_bytes(s.history[0].loaded) == _parquet_bytes(s.history[2].loaded)
+    assert reads[2] == ("inputs/data/d-1.parquet" if same else "inputs/data/e.parquet")
+    assert set(manifest) == set(reads)
     monkeypatch.chdir(tmp_path / "bundle")
     a.unlink()
     b.unlink()
