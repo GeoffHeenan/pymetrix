@@ -80,6 +80,14 @@
 
 ### Added
 
+- **ALFRED's vintages cached, several series in one call.** `read_vintages` keeps ALFRED's answer on disk
+  (`~/.pymetrix/cache/alfred`, or under `$PYMETRIX_HOME`; only the observations and the request without its key,
+  never the key): a copy of every vintage is used for a day (`CACHE_DAYS`), one of vintages all in the past for good.
+  `refresh=True` asks ALFRED again, `cache=False` neither reads nor writes a copy, and
+  `connectors.configure_cache(enabled=False)` turns it off for the session. A table read from a copy says when the
+  copy was fetched (`cached`, `retrieved`), and so does the provenance of a revision analysis or real-time backtest
+  made from it. `read_vintages(["GDPC1", "PAYEMS"])` reads several series in turn, with a pause between requests
+  (`PAUSE`), and gives `{"gdpc1": ..., "payems": ...}`. Vintages from ALFRED… has Ask ALFRED again under Advanced.
 - **Release calendars from FRED and from rules.** `ReleaseCalendar.from_fred(series)` reads FRED's release calendar:
   each series' release (`fred/series/release`) and its days (`fred/release/dates`, scheduled days to come included).
   FRED gives the days, not the period each publishes, so each day is taken to publish the latest period ended before

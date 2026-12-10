@@ -130,7 +130,7 @@ def test_weekly_to_monthly(tmp_path):
 
 
 @pytest.fixture()
-def alfred(monkeypatch):
+def alfred(monkeypatch, tmp_path):
     from pymetrix import connectors
     from pymetrix.ext import connectors as ext
 
@@ -140,6 +140,7 @@ def alfred(monkeypatch):
         raise AssertionError(f"unexpected URL {url}")
 
     monkeypatch.setattr(ext, "_get", fake)
+    monkeypatch.setenv("PYMETRIX_HOME", str(tmp_path / "home"))  # ALFRED's cached answers: this test's own
     monkeypatch.delenv("FRED_API_KEY", raising=False)
     connectors.set_api_key("fred", "abc123")
     yield

@@ -340,7 +340,8 @@ blocking you, say so: that is how priorities get set.
   optionally, each series' full history, period masks and an outlier rule (`mask=`, `outliers=`; bridge equations
   and MIDAS take masks too)
 - `nowcast_backtest` scores nowcasts by release day, pseudo-real-time or, with ALFRED vintages (`read_vintages`,
-  `vintages=`), in real time
+  `vintages=`), in real time; release calendars come from a table, fixed lags, ALFRED's vintage dates, FRED's release
+  calendar (`ReleaseCalendar.from_fred`) or weekday and holiday rules (`from_rules`)
 - `nowcast_tracking` follows a quarter's nowcast with each release's news, grouped by release with a
   `ReleaseCalendar`; every model has news figure by figure (the factor model's from its Kalman filter, a bridge
   equation's and MIDAS model's by adding the figures one at a time in publication order), and revisions by series
@@ -370,7 +371,8 @@ an audit of the nowcasting workflow against central-bank practice):
   delay changes, or one that publishes several periods at once; weekly and daily series are not read. The BEA's and
   BLS's own schedules and other countries' release calendars are not read; rules know US federal holidays only
   (others are given as `holidays=`).
-- **Vintages beyond ALFRED.** `read_vintages` reads ALFRED (FRED API key) one series at a time, uncached; there is no
+- **Vintages beyond ALFRED.** `read_vintages` reads ALFRED (FRED API key), several series in turn and with an on-disk
+  cache (a day for every vintage, for good for past ones; no size limit or listing of what is kept); there is no
   real-time panel from other providers (the ECB's or the Philadelphia Fed's real-time databases), no concurrent
   seasonal adjustment within a real-time loop.
 - **The refresh runner.** It reads a TOML or JSON specification, not a saved project's steps; it re-estimates each

@@ -1853,7 +1853,8 @@ rules = ReleaseCalendar.from_rules({"pmi": "first business day"}, "2024-01", "20
 cal = fred.merge(rules)
 track = nowcast_tracking(dfm.spec, quarterly, monthly, "gy", "2025Q1", step=0, calendar=cal)   # on release days, news by release
 
-gdp = read_vintages("GDPC1")                  # every ALFRED vintage (needs FRED_API_KEY)
+gdp = read_vintages("GDPC1")                  # every ALFRED vintage (needs FRED_API_KEY); kept on disk a day
+tables = read_vintages(["GDPC1", "PAYEMS"], refresh=True)   # several series; ask ALFRED again (cache=False: no copy)
 revision_analysis(gdp.transform("400*dlog"))  # revisions by release; Mankiw-Shapiro news and noise tests
 bt = nowcast_backtest(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", quarters=("2015Q1", "2019Q4"),
                       vintages={"gdpc1": gdp})  # real time: each day's vintage, recorded in bt.nowcasts["vintage"]
@@ -1876,7 +1877,10 @@ publish the latest period ended before it, less the series' own delay (from its 
 first day (later ones are revised estimates). `ReleaseCalendar.from_rules` gives days by rule ("first Friday", "third
 Wednesday", "last Thursday", "first business day", "10th business day", "about the 28th", ", 2 months after"), weekends
 and US federal holidays (or `holidays=`) skipped. `read_vintages` reads ALFRED through FRED's web service
-(`realtime_start`, `realtime_end`, `output_type=1`), and a `VintageTable` gives each period's first, k-th and latest
+(`realtime_start`, `realtime_end`, `output_type=1`), a list of series in turn with a pause between requests, and keeps
+ALFRED's answer on disk (`~/.pymetrix/cache/alfred`, never the key): a copy of every vintage for a day, one of vintages
+all in the past for good; `refresh=True` asks again, `cache=False` (or `connectors.configure_cache(enabled=False)`)
+uses none, and what is made from a cached copy says so in its provenance, with when the copy was fetched. A `VintageTable` gives each period's first, k-th and latest
 release; with `vintages=` a backtest uses on each day the vintage in force then, recomputing series derived from
 it, so the evaluation is in real time. The errors are measured against the latest data unless `outturn="first"` (or
 a release number k) scores them against each quarter's first (or k-th) release: from the target's own vintage table,

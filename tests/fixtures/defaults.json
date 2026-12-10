@@ -2071,6 +2071,7 @@
  "command pymetrix:read_vintages (schema 1)": {
   "end": "",
   "name": "vintages",
+  "refresh": false,
   "series": "<required>",
   "start": "",
   "vintages": ""

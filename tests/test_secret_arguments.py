@@ -97,7 +97,13 @@ def test_a_replay_uses_the_key_kept_locally_or_says_how_to_set_one(alfred, tmp_p
     path = save_project(s, tmp_path / "replay.pymx")
     monkeypatch.setenv("FRED_API_KEY", ENV_FAKE)
     asked = len(alfred)
-    opened = load_project(path)
+    from pymetrix.connectors import configure_cache
+
+    configure_cache(enabled=False)  # ALFRED asked again, not its cached answer
+    try:
+        opened = load_project(path)
+    finally:
+        configure_cache(enabled=True)
     assert "gdp" in opened.objects
     assert len(alfred) > asked, "the step was replayed"
     assert all(FAKE not in url for url in alfred[asked:])

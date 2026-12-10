@@ -375,7 +375,9 @@ class ReadVintages(_Runs, Command):
 
     ALFRED needs a FRED API key (free from FRED): set FRED_API_KEY, or type it in File → Browse series… (kept for the
     session only, never saved; the step's code does not hold it). Give dates under Vintages for the data as they
-    stood on those days only, instead of every vintage. Next ▸ Revision analysis describes the revisions; the table
+    stood on those days only, instead of every vintage. ALFRED's answer is kept on disk (~/.pymetrix/cache/alfred,
+    never the key): a day for every vintage, for good for vintages all in the past; Ask ALFRED again (under Advanced)
+    reads it afresh. Next ▸ Revision analysis describes the revisions; the table
     makes a nowcast backtest real-time (vintages=, in code) and its first releases the outturns it is scored against
     (outturn="first").
     """
@@ -391,6 +393,9 @@ class ReadVintages(_Runs, Command):
     start: Annotated[str, Widget("period", help="the first period kept, e.g. 2000Q1; empty = from the start")] = ""
     end: Annotated[str, Widget("period", help="the last period kept; empty = to the latest")] = ""
     name: str = "vintages"
+    refresh: Annotated[bool, Widget("checkbox", advanced=True, label="Ask ALFRED again",
+                                    help="read ALFRED rather than the copy of its answer kept on disk (kept a day for every "
+                                         "vintage, for good for vintages all in the past)")] = False
 
     def _dates(self) -> list[str]:
         return _names(self.vintages)
@@ -407,7 +412,8 @@ class ReadVintages(_Runs, Command):
 
     def to_call(self) -> Any:
         return _call("pymetrix:read_vintages", output=self.name, recorded_by=self.command_id, series=self.series.strip(),
-                     vintages=self._dates() or None, start=self.start.strip() or None, end=self.end.strip() or None)
+                     vintages=self._dates() or None, start=self.start.strip() or None, end=self.end.strip() or None,
+                     refresh=bool(self.refresh))
 
 
 @command(menu="Estimate/Revision analysis...")
