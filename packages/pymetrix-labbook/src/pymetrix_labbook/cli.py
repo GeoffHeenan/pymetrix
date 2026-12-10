@@ -7,7 +7,12 @@ supplied or approved source file differs from the one imported or is unavailable
 ``pymetrix-labbook submission`` writes a deposit's inventory (``SUBMISSION.json``) and runs the workfile's exports into
 the deposit; ``declare`` adds a file made outside pymetrix; ``verify-submission`` checks the deposit. It exits 0 when
 the workfile verifies and every publication file and its numbers match, 1 when something does not (the headline names
-it), and with ``--strict`` 2 when nothing failed but something was not checked (the replay, or some numbers)."""
+it), and with ``--strict`` 2 when nothing failed but something was not checked (the replay, or some numbers).
+
+``pymetrix-labbook handover`` opens a project, records an acknowledged handover (and, with ``--author``, the declared
+author), and saves it in place: the one command here that writes the project. Opening a project and not saving it
+records nothing, so a handover is in the file only when acknowledged and saved. ``sessions`` lists each session with
+its account label, declared author and environment."""
 
 from __future__ import annotations
 
@@ -65,6 +70,14 @@ def main(argv: list[str] | None = None) -> int:
     vsub.add_argument("--strict", action="store_true", help="exit 2 unless everything was checked: for editorial automation")
     show = sub.add_parser("show", help="list the lab book's entries")
     show.add_argument("project")
+    listing = sub.add_parser("sessions", help="list the lab book's sessions: who, declared author, environment")
+    listing.add_argument("project")
+    hand = sub.add_parser("handover", help="record that you took over the work, and save the project in place")
+    hand.add_argument("project")
+    hand.add_argument("--note", default="", help="what the handover covers")
+    hand.add_argument("--author", default="", help="your name, recorded as declared (self-reported) beside the "
+                      "account label")
+    hand.add_argument("--trust", action="store_true", help="run the project's typed code when opening it")
     audit = sub.add_parser("audit", help="serve read-only audit tools over MCP (stdio), for an auditor's assistant")
     audit.add_argument("project")
     args = parser.parse_args(argv)
@@ -104,6 +117,31 @@ def _run(args: argparse.Namespace) -> int:
         if args.strict and not result.complete:
             print("\nStrict: not complete: " + "; ".join(result.strict_problems))
             return 2
+        return 0
+
+    if args.action == "sessions":
+        from .environment import environment_report
+        from .audit import read_lab_book
+
+        status, changes, lines = environment_report(read_lab_book(args.project))
+        print(status + (": " + "; ".join(changes) if changes else ""))
+        for line in lines:
+            print(line)
+        print("(an opened entry is kept only when the project is saved: opening without saving leaves no trace)")
+        return 0
+
+    if args.action == "handover":
+        from pymetrix.commands import save_project
+
+        from .environment import acknowledge_handover, open_project
+
+        session = open_project(args.project, author=args.author or None, trust=True if args.trust else None)
+        entry = acknowledge_handover(session, args.note)
+        save_project(session, args.project)
+        acknowledged = entry["data"].get("acknowledges", {})
+        print(f"Handover recorded at entry {entry['seq']}"
+              + (f", acknowledging the save at entry {acknowledged['entry']}" if acknowledged else "")
+              + f"; saved {args.project}")
         return 0
 
     if args.action == "submission":
@@ -163,6 +201,9 @@ def _run(args: argparse.Namespace) -> int:
     for e in Chain.from_bytes(blob).entries:
         data = e.get("data", {})
         what = (data.get("code") or ", ".join(data.get("codes", [])) or data.get("path", "") or data.get("title", "")
+                or (f"declared author {data['declared']}" if isinstance(data.get("declared"), str) else "")
+                or (f"{data.get('stage', '')} environment, declared" if e.get("event") == "environment" else "")
+                or (", ".join(data["files"]) if e.get("event") == "branches" else "") or data.get("note", "")
                 or data.get("text", "") or data.get("reason", "")
                 or (f"{len(data['specifications'])} specification(s)" if "specifications" in data else "")
                 or data.get("brief", {}).get("title", "") or data.get("hash", ""))

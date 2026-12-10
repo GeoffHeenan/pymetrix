@@ -164,6 +164,14 @@ researcher's memory.
    does not match ("Workfile verified. Figure 1 does not match the revised submission.").
 4. **What replay cannot check.** It lists typed Python, data read from outside without a fingerprint the verifier can
    reproduce, and steps with random draws but no seed.
+5. **The environment and the scope, as context.** Each open and save records the session's environment (Python,
+   platform, the numerical stack, pymetrix and its plugins, and a lock digest of every installed distribution) with a
+   session identifier linking it to the account label and interface. The report says "Same recorded environment",
+   "Environment differs" (naming the change, "numpy 2.5.5 → 2.6.0rc1") or "Original environment unspecified", never
+   as a failure, and "This workfile only" with the fits recorded in it, and the declared sibling workfiles present
+   or missing. Declared authors are kept apart from account labels, and a handover is recorded only when
+   acknowledged. `compare_runs` compares two runs with the fingerprints, the exact sample, the estimates, the file
+   bytes and the stages kept apart.
 
 The output is a verification report, readable by a person and by the auditing tools below.
 
@@ -286,6 +294,10 @@ outside it. There are two ways to narrow the gap:
    says how far it went in its headline, lists each object of the replay with the criteria compared (data values;
    a fit's coefficients, covariance or standard errors and actual sample) or why it was not, reports the input the
    replay used apart from whether a delivered source is the one imported, and has a strict status for automation.
+   Each open and save records the session's environment, linked by a session identifier to who acted; `verify`
+   gives the environment status (same, differs, unspecified) and the scope ("This workfile only"), declared authors
+   are shown apart from account labels, `acknowledge_handover` records a handover, and `compare_runs` compares two
+   runs criterion by criterion.
 3. **The project brief, notes and plan registration** (layer 2). *Started:* the brief and its amendments, notes,
    `objective(...)` and `verify`'s report are built, in Python and in the app's Lab book panel, and so is the analysis plan
    with its deviation report, and commit-reveal for a private brief: stage 3 is built.
