@@ -817,6 +817,22 @@ dataset for each origin), and `window=40` estimates on the last 40 periods at ea
 Fan chart, Save round, Compare rounds, Backtest, Combine forecasts, Compare backtests,
 Compare many forecasts, Superior predictive ability and Binary forecast scores.
 
+In the app the data follow the work from one step to the next. **Next → Forecast…** on a
+fit (and **Forecast → Forecast…** once a model is chosen) fills **Data** in with the
+dataset the model was estimated on, and says so under **Estimated model** ("Estimated on:
+release"). Choosing another dataset is allowed and said, under **Data** before the step
+runs and in the forecast's window afterwards ("Forecast uses data; model estimated on
+release"); where nothing records the estimation data and several datasets have the
+model's series, **Data** starts empty and OK waits for a choice. **Make forecast round…**
+starts **Data used for this forecast** on the dataset the forecast was made from, and its
+preview's **Last observed** row (e.g. "Last observed gdp: 2024Q4") is the cutoff the round
+records; for a model solution or a forecast placed in the session, whose data are not
+recorded, it starts empty, and a round made so records its cutoff as not known. **Compare
+rounds…** asks for the **Round store** first and lists its rounds under **Earlier round**
+and **Later round**, each with when it was made and its last observed period; on a round
+saved to a store, **Next → Compare with a saved round…** opens it with that store, the
+round as the later one and the round saved before it as the earlier one.
+
 ### Fan charts with a balance of risks
 
 ```python
@@ -5893,6 +5909,15 @@ and choose **Run export…** (in code, `session.run_held(step)`, or
 `session.run_held(step, "elsewhere.docx")` to write somewhere else; `session.held()`
 lists them). For a project you did not save, the app first asks where to write,
 offering the file's name but not the folder it was saved with.
+
+A comparison of saved rounds (Compare rounds) reads the store its held Save round steps
+write, so it waits for them. Under **Objects**, beside it, the window says "Comparison
+waiting for two saved rounds" with **Choose round-store folder…**: choose a folder once,
+confirm (for a project you did not save), and both rounds are written there and the
+comparison follows them; then **Recalculate comparison**. The status bar says "Report
+export waiting for comparison" while the held report export uses it, and offers **Export
+report…** once it can run. A held step is never reported as a failed one. Each step's own
+**Run export…** stays in History.
 
 Opening checks the file before reading anything from it: a project with more than
 20,000 files in it, a file that would unpack to more than 2 GiB, more than 4 GiB in
