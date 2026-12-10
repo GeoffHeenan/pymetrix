@@ -18,6 +18,7 @@ pymetrix-labbook verify study.pymx              # check the lab book and replay;
 pymetrix-labbook verify --strict study.pymx     # also exit 2 if the numerical replay was not complete
 pymetrix-labbook verify --source us_macrodata.csv study.pymx   # compare a delivered source file with the one imported
 pymetrix-labbook show study.pymx                # list its entries
+pymetrix-labbook verify-submission deposit/     # check a publication deposit (see "Verify submission")
 ```
 
 ```python
@@ -99,10 +100,80 @@ Desktop, VS Code and other MCP clients), for a reviewer, journal or funder:
 ```
 
 The tools: `summary`, `entries` (by kind, outcome or range), `brief`, `deviations` (against the brief and plan),
-`specifications` (each fit of an outcome) and `verify_report`. They read the project file and never write it. The
+`specifications` (each fit of an outcome), `verify_report` and `verify_submission` (the deposit beside the
+project, against its `SUBMISSION.json`). They read the project file and never write it. The
 assistant is told to cite entries, to flag patterns for a person to judge, and never to give a verdict. It is
 separate from the researcher's own assistant, so the auditor is independent of the audited. Needs
 `pip install "pymetrix-labbook[audit]"`.
+
+## Verify submission
+
+A publication deposit is more than the workfile: a manuscript, tables (CSV), figures (PNG) and a figure's point
+index sit beside it, and `verify` checks none of them. A **submission inventory**, `SUBMISSION.json` in the
+deposit folder, ties each of them to the workfile:
+
+- the workfile, by its SHA-256 and its Lab Book head;
+- each publication file: its path (relative to the deposit folder), kind (`table`, `figure`, `points`, `report`,
+  `file`), label ("Table 1", "Figure 1"), SHA-256, and the results and lab-book entries it comes from;
+- each file's archive scope: the workfile digest and Lab Book head it cites, and a citation for each fit entry it
+  uses, with the result's name, the entry's number **and hash**, and the terms (coefficients) used. Two coauthor
+  forks can each have an entry 8 named `headline`; the hashes tell them apart, and an item citing another workfile,
+  or an entry hash this workfile does not have, is reported: "Table 1 cites another workfile.";
+- the numbers behind each file, each tied to a result: a coefficient (`coef`) or its standard error (`se`) by term,
+  or N (`nobs`), with the cell it sits in when read from a CSV. A figure's numbers are its points, read from its
+  point index, so they are checked whatever fonts drew the PNG.
+
+Exports made in pymetrix are inventoried automatically; files made by your own renderer are declared:
+
+```bash
+pymetrix-labbook submission deposit/study.pymx --stage revised       # writes deposit/SUBMISSION.json, runs the exports into deposit/
+pymetrix-labbook declare deposit results/main-table.csv --label "Table 1"
+pymetrix-labbook declare deposit results/curve.png --label "Figure 1" --points results/curve-points.csv --term "unemp[-1]"
+pymetrix-labbook verify-submission deposit/ --strict
+```
+
+```python
+from pymetrix_labbook import declare_output, export_submission, verify_submission
+
+export_submission("deposit/study.pymx", stage="revised")     # the inventory, with the workfile's exports run into deposit/
+declare_output("deposit", "results/main-table.csv", label="Table 1")
+declare_output("deposit", "results/curve.png", label="Figure 1", points="results/curve-points.csv", term="unemp[-1]")
+result = verify_submission("deposit")   # result.headline, .replay, .numbers, .files, .outputs, .ok, .complete
+```
+
+- **Exports** (`figure_of(fit).save("results/fit.png")`, reports) are held when a project opens. `submission`
+  runs each into the deposit folder and inventories it with the results it reads and their numbers.
+- **A CSV** (a table, a point index) gives its numbers from its columns: the result from `model` (or `result`,
+  `name`), the lab-book entry from `labbook_entry` (default: the result's current entry), the term from `term` (or
+  `--term`), and the numbers from `coefficient`/`coef`/`estimate`, `se`/`hac_se`/`std_err` and `n`/`nobs`.
+  `--column COLUMN=QUANTITY` (`columns=`) and `--result-column`, `--entry-column`, `--term-column` read others.
+- **A figure** names its point index (`--points`), a CSV with a row for each point and its source fit; the point
+  index is inventoried too, as "Figure 1 point index".
+- `--stage` names the submission in messages ("revised": "... does not match the revised submission").
+
+`verify-submission` never writes into the deposit. It reports three statuses apart:
+
+| Status | Values | What it checks |
+|---|---|---|
+| Workfile replay | verified, incomplete, not verified, not the inventoried workfile, missing | `verify` of the workfile, which must be the one inventoried (SHA-256 and Lab Book head). |
+| Numerical output | match, differ, incomplete, none recorded, not checked | Each number recomputed from the replayed result, within a tolerance (relative 1e-6; N exactly). A fit no longer in the project (undone, replaced), or any fit with `--no-replay`, is compared with the estimates the lab book recorded when it was made. A number read from a CSV is also compared with the file's cell. |
+| Publication files | match, differ, missing, no inventory | Each file's SHA-256 against the inventory. A pymetrix export whose bytes differ is run again into a scratch folder: a file the workfile makes again byte for byte "matches rerun". |
+
+The headline says what does not match, by label:
+
+| Headline | Case |
+|---|---|
+| Workfile verified. All 3 publication files and their numbers match the revised submission. | Everything matches. |
+| Workfile verified. Figure 1 does not match the revised submission. | A file's bytes match neither the inventory nor a rerun; the details name its path (`results/curve.png`). |
+| Workfile verified. The numbers in Table 1 do not replay from the workfile. | The file is the one inventoried, but its numbers differ from the replay. |
+| Workfile verified. Figure 1 is missing from the revised submission. | A file the inventory lists is not in the deposit. |
+| Workfile verified. No submission inventory: the publication files are not checked. | No `SUBMISSION.json`. |
+| Workfile is not the one inventoried. … / Workfile NOT verified. … | The workfile was replaced, or does not verify. |
+
+`verify-submission` exits 0 when all three match, 1 when anything does not (or there is no inventory), and with
+`--strict` 2 when nothing failed but something was not checked: the workfile's own strict problems (the replay not
+complete), or numbers that could not be recomputed. Each publication file that is missing, differs or whose
+numbers do not replay is also listed in the workfile's `Verification.publication` and `strict_problems`.
 
 ## What `verify` checks
 

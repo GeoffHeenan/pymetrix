@@ -149,6 +149,22 @@
   "person agent (python)" (the login, read as a person). It is now "Python script · local account agent · actor role
   unspecified". The README shows `acting(session, Actor("agent", name, "python"))` for scripts that say who ran
   them, and says the label is self-reported.
+- **pymetrix-labbook verifies a publication deposit: Verify submission.** A deposit's tables, figures and point
+  index sat beside the workfile with nothing to check them, so a figure left over from an earlier submission passed
+  whenever the workfile did. A submission inventory (`SUBMISSION.json`) now ties each file to the workfile's SHA-256
+  and Lab Book head, the results and lab-book entries it comes from, its own SHA-256, and the numbers behind it (a
+  table's cells; a figure's points, from its point index, with their source fits). Each item is scoped to its archive:
+  it cites the workfile digest and chain head, and each fit entry by its hash and the term used, so two forks' entry 8
+  named `headline` are told apart ("Table 1 cites another workfile."). `pymetrix-labbook submission`
+  (`export_submission`) writes it and runs the workfile's held exports into the deposit, inventoried automatically;
+  `pymetrix-labbook declare` (`declare_output`) adds a file made by another renderer, reading a CSV's numbers from
+  its columns. `pymetrix-labbook verify-submission` (`verify_submission`; the audit tools' `verify_submission`)
+  reports the workfile replay, the numerical output (recomputed from the replay, within a tolerance) and the
+  publication files apart, and names what does not match: "Workfile verified. Figure 1 does not match the revised
+  submission.", with `results/curve.png` in the details. It exits 1 on a mismatch, a missing file or no inventory,
+  and with `--strict` 2 when something was not checked; it never writes into the deposit. A pymetrix export whose
+  bytes differ is run again into a scratch folder first. `Verification.publication` lists each file's status, and
+  `strict_problems` each mismatch.
 
 ### Development
 

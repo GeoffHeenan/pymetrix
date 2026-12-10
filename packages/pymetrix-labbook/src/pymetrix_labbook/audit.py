@@ -30,7 +30,7 @@ INSTRUCTIONS = """You are helping a person audit a research project from its lab
 record of every step of the work in pymetrix, including steps undone, failed or removed, the project brief, notes and \
 any pre-registered plan. The tools only read it.
 
-- Start from verify_report and summary, then look closer with entries, brief, deviations and specifications.
+- Start from verify_report and summary (and verify_submission for a publication deposit), then look closer with entries, brief, deviations and specifications.
 - Cite the lab-book entries (their numbers) behind every statement.
 - Flag patterns for the person to judge: work before the brief or plan, data read before a plan was locked, changes \
 of sample or specification right after a result, hypotheses added after results on them, many specifications tried \
@@ -164,6 +164,20 @@ class AuditTools:
                                    for t, v in list(f["estimates"].items())[:6])
                          for f in rows)
 
+    def verify_submission(self, inventory: str = "", replay: bool = False, strict: bool = False) -> str:
+        from .submission import INVENTORY, verify_submission
+
+        target = Path(inventory) if inventory else self.path.parent / INVENTORY
+        if not target.is_absolute():
+            target = self.path.parent / target
+        result = verify_submission(target, self.path, replay=replay, rerun=False)
+        text = str(result)
+        if strict:
+            problems = result.strict_problems
+            text += "\n\nStrict: " + ("complete" if result.ok and not problems else
+                                       "not complete: " + "; ".join(result.errors + problems))
+        return text
+
     def verify_report(self, replay: bool = False, strict: bool = False) -> str:
         from .verify import verify
 
@@ -224,5 +238,14 @@ def build_audit_server(path: str | Path) -> Any:
         compared (data values, fit coefficients, covariance or standard errors, actual sample) or why it was not,
         and the input each dataset was replayed from. ``strict`` adds whether the numerical replay was complete."""
         return tools.verify_report(replay, strict)
+
+    @server.tool(structured_output=False)
+    def verify_submission(inventory: str = "", replay: bool = False, strict: bool = False) -> str:
+        """The publication deposit against its inventory (SUBMISSION.json beside the project, or ``inventory``):
+        three statuses apart, the workfile replay, the numbers behind each table and figure (recomputed from the
+        replay with ``replay``, else compared with the lab book's record), and each publication file's SHA-256. The
+        headline names what does not match: "Workfile verified. Figure 1 does not match the revised submission."
+        Nothing is run again or written."""
+        return tools.verify_submission(inventory, replay, strict)
 
     return server
