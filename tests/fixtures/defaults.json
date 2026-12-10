@@ -273,6 +273,7 @@
   "linex_a": 1.0,
   "loss": "squared",
   "name": "confidence_set",
+  "outturn": "",
   "seed": 0,
   "tau": 0.5,
   "variable": "<required>"
@@ -2111,6 +2112,20 @@
   "name": "rd",
   "outcome": "<required>",
   "running": "<required>"
+ },
+ "command pymetrix:release_calendar_from_fred (schema 1)": {
+  "end": "",
+  "name": "calendar",
+  "series": "<required>",
+  "start": ""
+ },
+ "command pymetrix:release_calendar_from_rules (schema 1)": {
+  "end": "<required>",
+  "name": "calendar",
+  "releases": "",
+  "rules": "<required>",
+  "start": "<required>",
+  "us_holidays": true
  },
  "command pymetrix:release_calendar_from_table (schema 1)": {
   "linked": false,

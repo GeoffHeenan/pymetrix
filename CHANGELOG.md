@@ -80,6 +80,14 @@
 
 ### Added
 
+- **Release calendars from FRED and from rules.** `ReleaseCalendar.from_fred(series)` reads FRED's release calendar:
+  each series' release (`fred/series/release`) and its days (`fred/release/dates`, scheduled days to come included).
+  FRED gives the days, not the period each publishes, so each day is taken to publish the latest period ended before
+  it, less the series' own delay (read from its latest figure), and a period keeps its first day (later days are
+  revised estimates). It needs a FRED API key, read as `read_vintages` reads it and never kept.
+  `ReleaseCalendar.from_rules({"pmi": "first business day", "emp": "first Friday"}, start, end)` gives days by weekday,
+  business-day and day-of-month rules ("about the 13th"), skipping weekends and US federal holidays (or `holidays=`), for releases FRED does
+  not list. Estimate → Mixed frequency → Release calendar from FRED… and Release calendar from rules… make them.
 - **News figure by figure for bridge equations and MIDAS, and revisions by series.** `FittedBridge.news(low, high,
   previous_low, previous_high)` and `FittedMIDAS.news(...)` split the change in a nowcast between two data sets into
   each new figure's impact, with the parameters held fixed: the revisions first (each series' together), then each

@@ -952,6 +952,8 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "AnalyseRevisions": {"vintages": "Vintages", "releases": "Releases compared", "final": "Final value", "first": "First period",
                          "last": "Last period"},
     "ReleaseCalendarFromTable": {"path": "Calendar file", "releases": "Series of each release"},
+    "ReleaseCalendarFromFred": {"series": "FRED series", "start": "First release day", "end": "Last release day"},
+    "ReleaseCalendarFromRules": {"rules": "Release rules", "start": "First period", "end": "Last period", "releases": "Series of each release"},
     "ImportVintages": {"path": "Vintage file", "sheet": "Sheet", "layout": "Layout", "series": "Series column", "period": "Period column",
                        "released": "Release date column", "value": "Value column", "freq": "Frequency"},
     "ApplyTransformCodes": {"data": "Data", "codes": "Transformation codes", "file": "FRED-MD file", "scale": "Scale results by",

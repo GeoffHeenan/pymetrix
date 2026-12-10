@@ -365,9 +365,11 @@ an audit of the nowcasting workflow against central-bank practice):
 - **Fat tails after the pandemic.** Masks and the outlier rule set values to missing; there are no fat-tailed or
   stochastic-volatility idiosyncratic errors, and no dummies in the factor model. A bridge equation's or MIDAS
   model's mask leaves quarters out of the sample but keeps their values as lags.
-- **Release calendars from providers.** A calendar comes from a table, fixed lags or ALFRED's vintage dates: FRED's
-  release-dates service (`fred/release/dates`), weekday and holiday rules and the BEA's or BLS's own schedules are not
-  read, so future release days must be given in a table.
+- **Release calendars from providers.** FRED's release calendar gives days, not the period each publishes:
+  `ReleaseCalendar.from_fred` infers the period from the series' latest figure, which is wrong for a release whose
+  delay changes, or one that publishes several periods at once; weekly and daily series are not read. The BEA's and
+  BLS's own schedules and other countries' release calendars are not read; rules know US federal holidays only
+  (others are given as `holidays=`).
 - **Vintages beyond ALFRED.** `read_vintages` reads ALFRED (FRED API key) one series at a time, uncached; there is no
   real-time panel from other providers (the ECB's or the Philadelphia Fed's real-time databases), no concurrent
   seasonal adjustment within a real-time loop.

@@ -1848,6 +1848,9 @@ dfm.masked                                    # what was set to missing: series,
 
 cal = ReleaseCalendar.from_table("releases.csv", releases={"Employment situation": ["emp", "unrate", "hours"]})
 monthly.as_of("2025-02-15", calendar=cal)     # what was known that day, by the actual release dates
+fred = ReleaseCalendar.from_fred({"emp": "PAYEMS", "gdpc1": "GDPC1"})   # FRED's release days, scheduled ones too
+rules = ReleaseCalendar.from_rules({"pmi": "first business day"}, "2024-01", "2026-12")   # releases FRED does not list
+cal = fred.merge(rules)
 track = nowcast_tracking(dfm.spec, quarterly, monthly, "gy", "2025Q1", step=0, calendar=cal)   # on release days, news by release
 
 gdp = read_vintages("GDPC1")                  # every ALFRED vintage (needs FRED_API_KEY)
@@ -1866,7 +1869,13 @@ interquartile ranges from each series' median to missing (`outlier_method="mad"`
 deviations); a bridge equation's or MIDAS model's `mask` leaves those quarters out of the estimation sample. A
 `ReleaseCalendar` holds each figure's release day, by series or by release; `as_of`, `nowcast_backtest` and
 `nowcast_tracking` take it as `calendar=` (series and periods it does not list keep their publication lag;
-`ReleaseCalendar.from_lags` reproduces the lags exactly). `read_vintages` reads ALFRED through FRED's web service
+`ReleaseCalendar.from_lags` reproduces the lags exactly). `ReleaseCalendar.from_fred` reads FRED's release calendar
+(`fred/series/release` for each series' release, `fred/release/dates` for its days, scheduled ones included; the FRED
+API key as `read_vintages` takes it): FRED gives the days, not the period each publishes, so each day is taken to
+publish the latest period ended before it, less the series' own delay (from its latest figure), and a period keeps its
+first day (later ones are revised estimates). `ReleaseCalendar.from_rules` gives days by rule ("first Friday", "third
+Wednesday", "last Thursday", "first business day", "10th business day", "about the 28th", ", 2 months after"), weekends
+and US federal holidays (or `holidays=`) skipped. `read_vintages` reads ALFRED through FRED's web service
 (`realtime_start`, `realtime_end`, `output_type=1`), and a `VintageTable` gives each period's first, k-th and latest
 release; with `vintages=` a backtest uses on each day the vintage in force then, recomputing series derived from
 it, so the evaluation is in real time. The errors are measured against the latest data unless `outturn="first"` (or
@@ -1877,7 +1886,8 @@ of their vintages; a quarter without that release is not scored.
 In the app: **Masked periods** under Advanced in the bridge, MIDAS and factor model dialogs; **Estimate → Mixed
 frequency → Vintages from ALFRED…** (`read_vintages`; the FRED API key from `FRED_API_KEY` or File → Browse series…,
 never in the step's code), **Revision analysis…** (`revision_analysis`, also Next ▸ from a vintage table) and
-**Release calendar from a table…** (`ReleaseCalendar.from_table`); **Data → Transform → Apply transformation codes…**
+**Release calendar from a table…**, **from FRED…** and **from rules…** (`ReleaseCalendar.from_table`, `from_fred`,
+`from_rules`); **Data → Transform → Apply transformation codes…**
 (`apply_tcodes`, from series=code pairs or a FRED-MD file).
 
 `nowcast_refresh` runs the models headless from a TOML or JSON specification and appends the day's nowcasts, bands

@@ -1582,7 +1582,11 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
 
     Release calendars. ReleaseCalendar holds the day each figure was published, by series or by release (the
     Employment Situation publishes payrolls, unemployment and hours together), read from a table of series or
-    release, period and date, made from the fixed publication lags, or from ALFRED's vintage dates. as_of(...,
+    release, period and date, made from the fixed publication lags, from ALFRED's vintage dates, from FRED's release
+    calendar (from_fred: each series' release and its days, scheduled days to come included; each day publishes the
+    latest period ended before it, less the series' own delay, and a period keeps its first day), or from rules for
+    releases no provider lists (from_rules: "first Friday", "first business day", "about the 28th", weekends and US
+    federal holidays skipped); merge() puts calendars together. as_of(...,
     calendar=), nowcast_backtest(..., calendar=) and nowcast_tracking(..., calendar=) then date each figure by its
     actual release, and tracking adds the news up by release.
 
@@ -1602,8 +1606,8 @@ add_topic("real-time-data", "Real-time data: masks, release calendars and vintag
 
     In the app: Masked periods under Advanced in the bridge equation, MIDAS and dynamic factor model dialogs; Estimate
     → Mixed frequency → Vintages from ALFRED… (the FRED API key from FRED_API_KEY, or typed in File → Browse series…:
-    kept for the session, never in the step's code), Revision analysis… (Next ▸ from a vintage table) and Release
-    calendar from a table…; Data → Transform → Apply transformation codes…. The Nowcast backtest by release day… and
+    kept for the session, never in the step's code), Revision analysis… (Next ▸ from a vintage table), Release
+    calendar from a table…, Release calendar from FRED… (the same key) and Release calendar from rules…; Data → Transform → Apply transformation codes…. The Nowcast backtest by release day… and
     Track a nowcast… dialogs take the calendar (Release calendar) and weekly data (Weekly data) under Advanced, and the
     backtest the vintage tables (Vintages) and the outturn (Score against: the latest data, the first release or a
     chosen release).

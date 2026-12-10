@@ -241,19 +241,19 @@ class VintageTable:
 # ALFRED
 
 
-def _alfred_key(api_key: str | None) -> str:
+def _alfred_key(api_key: str | None, what: str = "reading ALFRED's vintages") -> str:
     from .connectors import api_key as stored
 
     key = api_key or stored("fred")
     if not key:
-        raise VintageError("reading ALFRED's vintages needs a FRED API key (free, from fred.stlouisfed.org/docs/api/api_key.html): set "
+        raise VintageError(f"{what} needs a FRED API key (free, from fred.stlouisfed.org/docs/api/api_key.html): set "
                            "FRED_API_KEY in the environment or call pymetrix.connectors.set_api_key('fred', ...) before running "
                            "(a key given as api_key= is used for that call only, and never kept in the session's history, "
                            "script or project). Reading one vintage (fred://GDPC1?vintage=2020-01-30) needs none.")
     return key
 
 
-def _fetch(url: str) -> dict[str, Any]:
+def _fetch(url: str, service: str = "ALFRED") -> dict[str, Any]:
     from .connectors import _redact_secrets, _url_secrets
     from .ext import connectors as transport
 
@@ -261,7 +261,7 @@ def _fetch(url: str) -> dict[str, Any]:
     try:
         payload = json.loads(transport._get(url))  # looked up when called: tests answer from recorded responses
     except ConnectionError as exc:
-        raise VintageError(_redact_secrets(f"ALFRED could not be read: {exc}", values=hidden)) from None
+        raise VintageError(_redact_secrets(f"{service} could not be read: {exc}", values=hidden)) from None
     if "error_message" in payload:
         raise VintageError(_redact_secrets(f"FRED: {payload['error_message']}", values=hidden))
     return payload
