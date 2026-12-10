@@ -49,7 +49,9 @@ def test_make_round_starts_on_the_forecast_and_shows_its_periods(app, session):
     assert dialog.editors["forecast"].get() == "fc"  # not the workbook
     preview = MakeRound("fc", "r").preview_rows(session)
     assert preview["ok"] and preview["summary"] == "The round will hold 8 periods, 2025Q1 to 2026Q4."
-    assert ["data to", "2024Q4"] in preview["rows"]
+    assert ["Last observed data", "2024Q4"] in preview["rows"]  # the cutoff of the data given (two variables kept)
+    # fc was placed in the session, so nothing records the data it used: the dialog leaves Data unset and says so
+    assert dialog.editors["data"].get() == "" and "is not recorded" in dialog.field_notes["data"].text()
 
 
 def test_make_round_refuses_history(session):

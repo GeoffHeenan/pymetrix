@@ -3554,7 +3554,7 @@ def main_window(session: Session) -> Any:
     recovery_bar = Qt.QFrame()
     recovery_bar.setFrameShape(Qt.QFrame.Shape.StyledPanel)
     recovery_layout = Qt.QVBoxLayout(recovery_bar)
-    recovery_layout.setContentsMargins(6, 4, 6, 4)
+    metrics.set_margins(recovery_layout, "normal", "tight")
     recovery_bar.label = Qt.QLabel()
     recovery_bar.label.setWordWrap(True)
     recovery_bar.choose = Qt.QPushButton("Choose round-store folder…")
