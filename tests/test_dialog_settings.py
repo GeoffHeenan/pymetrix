@@ -187,7 +187,7 @@ def test_panel_axis_and_compare_settings(panel):
     assert "by='id'" in PanelStatistics(show="variation", by="id").to_call().to_code()
     assert "by=" not in PanelStatistics(by="id").to_call().to_code()  # coverage takes no axis
     code = CompareManyForecasts("a, b", "y", draws=200, block=4, seed=1).to_code()
-    assert code.endswith("0.1, 1, draws=200, block=4, seed=1)")
+    assert code.endswith("'y', draws=200, block=4, seed=1)")
 
 
 def test_state_space_settings():

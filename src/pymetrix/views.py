@@ -475,6 +475,9 @@ def sample_text(prov: Any) -> str:
         text += f", estimated on {first[0]} to {first[1]}"
         if list(first) != list(last):
             text += f" at the first and {last[0]} to {last[1]} at the last"
+    rule = spec.get("fit specification")
+    if isinstance(rule, Mapping) and rule.get("where"):  # the row condition every refit kept (eligible == 1)
+        text += f", rows where {rule['where']}"
     return text
 
 
@@ -1136,6 +1139,8 @@ def _register_late() -> None:
             out += [("Probability scores", obj.probability_accuracy()), ("Calibration", obj.calibration_table()),
                     *[("Reliability", f) for _, f in _figure(obj.plot_calibration)]]
         out.append(("Tests", obj.evaluation()))
+        if len(obj.samples):  # the rows each origin's refit used: not the forecasts scored (Accuracy)
+            out.append(("Estimation samples", obj.estimation_samples()))
         if obj.weights is not None and len(obj.weights):
             out.append(("Weights", obj.weights_table()))
         return [*out, ("Forecasts", Table.from_frame(frame.set_index("origin"), "Forecasts and errors"))]
