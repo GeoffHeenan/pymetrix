@@ -88,6 +88,8 @@ def test_mixed_outturns_are_refused_without_a_chosen_outturn(releases):
     assert CompareManyForecasts("ar_first, arx_latest", "gdp", 4, outturn="nope").validate(session) == ["outturn: no object named 'nope'"]
 
 
+@pytest.mark.reference("forecast_confidence_set", ref="hand calculation on a chosen outturn",
+                       what="each backtest's average loss on the common targets and their order", tol="1e-12")
 @pytest.mark.parametrize("outturn, best", [("first_release", "arx_latest"), ("latest_release", "ar_first")])
 def test_a_chosen_outturn_scores_every_backtest_on_it(releases, outturn, best, tmp_path):
     pytest.importorskip("arch")

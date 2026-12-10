@@ -4,7 +4,7 @@
 
 Each row is one test that checks an estimator or function against something outside pymetrix: a library, another program's recorded output, a published table, a closed form, a hand calculation or recovery from simulation. [The validation page](../validation.md) describes the kinds of reference and the tolerances. "Default" tolerance is NumPy's `allclose` (relative 1e-5, absolute 1e-8). The extras are what the test needs beyond the core install (`pip install pymetrix[...]`); "test only" libraries are references, not dependencies.
 
-408 checks of 248 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
+409 checks of 249 estimators and functions; 16 public estimators have no outside reference yet (rows with reference "none").
 
 | Estimator or function | Reference | What is compared | Tolerance | Test | Extras |
 | --- | --- | --- | --- | --- | --- |
@@ -151,6 +151,7 @@ Each row is one test that checks an estimator or function against something outs
 | `FittedClassifier` | sklearn.metrics (confusion_matrix, roc_curve, roc_auc_score) | confusion counts at a threshold and the ROC curve and area of the cross-validated probabilities | exact | `tests/test_ml_trees_svm_classify.py::test_confusion_and_roc_are_sklearn_metrics` | ml |
 | `FittedClassifier` | sklearn.metrics (log_loss, brier_score_loss, roc_auc_score, accuracy_score) | log loss, Brier score, ROC area and accuracy, binary and multiclass | 1e-12 | `tests/test_ml_trees_svm_classify.py::test_the_scores_are_sklearn_metrics` | ml |
 | `forecast_accuracy` | statsmodels OLS predictions | forecasts and accuracy measures | default | `tests/test_single_equation.py::test_static_forecast_matches_statsmodels` |  |
+| `forecast_confidence_set` | hand calculation on a chosen outturn | each backtest's average loss on the common targets and their order | 1e-12 | `tests/test_qa_forecast_outturns.py::test_a_chosen_outturn_scores_every_backtest_on_it` | arch, excel |
 | `GARCH` | arch arch_model | parameters and log likelihood | 5e-4 | `tests/test_arch.py::test_native_garch_agrees_with_arch` | arch |
 | `GARCH` | arch ARX with GARCH | parameters and log likelihood | 1e-4 | `tests/test_arma_garch.py::test_ar_errors_with_garch_match_arch` | arch |
 | `garch_in_mean` | arch GARCH | parameters and log likelihood | 1e-5 | `tests/test_girf_garch_m_nn.py::test_garch_without_the_in_mean_term_is_arch` | arch |
