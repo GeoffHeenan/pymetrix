@@ -13,8 +13,11 @@ head, and lists each publication file with:
 - the results it comes from and their lab-book entries;
 - the numbers behind it, each tied to a result: ``{"result": "fit", "entry": 12, "entry_hash": "3f2a…",
   "quantity": "coef", "term": "y", "value": 0.749}``, with where it sits in a CSV (``"at": {"file", "row",
-  "column"}``) when it was read from one. Quantities: ``coef`` (a coefficient), ``se`` (its standard error) and
-  ``nobs`` (N).
+  "column"}``) when it was read from one. Quantities, by term: ``coef`` (a coefficient), ``se`` (its standard
+  error), ``t`` (its test statistic), ``p`` (its p-value), ``ci_low`` and ``ci_high`` (its 95% confidence interval,
+  as the fit's coefficient table gives them); and for the fit: ``nobs`` (N) and the statistics of its summary when it
+  has them (``STATISTICS``: R², adjusted R², the regression's standard error, the residual sum of squares, the
+  log-likelihood, AIC, BIC, Hannan-Quinn, the residual degrees of freedom and Durbin-Watson).
 
 Writing it:
 
@@ -23,7 +26,8 @@ Writing it:
   reads and their numbers, with no further declaration.
 - ``declare_output(inventory, path, ...)`` adds a file made outside pymetrix (by your own renderer). A CSV table's
   numbers are read from its own columns, named as the fixture's are (``model``/``result``, ``labbook_entry``,
-  ``term``, ``coefficient``, ``se``/``hac_se``, ``n``/``nobs``; ``columns=`` maps others). A figure names its point
+  ``term``, ``coefficient``, ``se``/``hac_se``, ``t_stat``, ``p_value``, ``ci_low``/``ci_high``, ``n``/``nobs``,
+  ``r2``, ``adj_r2``, ``aic``...; ``columns=`` maps others). A figure names its point
   index (``points="results/curve-points.csv"``), whose rows are its points, each with its source fit; the point
   index is inventoried too.
 
@@ -31,8 +35,9 @@ Checking it, ``verify_submission(folder or inventory)`` reports three statuses a
 
 1. **Workfile replay:** ``verify`` of the workfile, which must also be the one inventoried (SHA-256 and head).
 2. **Numerical output:** each recorded number recomputed from the replayed result (or, for fits no longer in the
-   project, and without a replay, from the value the lab book recorded when the fit was made), within a tolerance;
-   for numbers read from a CSV, the file's cell too. Rendering (fonts, anti-aliasing) plays no part.
+   project, and without a replay, from the value the lab book recorded when the fit was made: its coefficients,
+   standard errors and N, and the t statistics they give; the other quantities are then not checked), within a
+   tolerance; for numbers read from a CSV, the file's cell too. Rendering (fonts, anti-aliasing) plays no part.
 3. **Publication files:** each file's SHA-256 against the inventory. A pymetrix export whose bytes differ is run
    again into a scratch folder: a file the workfile makes again byte for byte "matches rerun". Nothing is written
    into the deposit.
@@ -56,23 +61,35 @@ from typing import Any
 
 from .verify import Verification
 
-__all__ = ["INVENTORY", "Inventory", "OutputCheck", "SubmissionVerification", "declare_output", "export_submission",
-           "verify_submission"]
+__all__ = ["INVENTORY", "QUANTITIES", "STATISTICS", "Inventory", "OutputCheck", "SubmissionVerification", "declare_output",
+           "export_submission", "verify_submission"]
 
 INVENTORY = "SUBMISSION.json"  # the inventory's file name, beside the publication files
 FORMAT = "pymetrix-labbook submission"
 VERSION = 1
 TOLERANCE = {"rel": 1e-6, "abs": 1e-9}  # numbers recomputed match within rel * magnitude + abs; N exactly
-QUANTITIES = ("coef", "se", "nobs")
+TERM_QUANTITIES = ("coef", "se", "t", "p", "ci_low", "ci_high")  # by term, as a fit's coefficient table gives them
+# the fit's summary statistics, by their keys in ``fit.stats``
+STATISTICS = ("r2", "r2_adj", "se_regression", "ssr", "loglike", "aic", "bic", "hq", "df_resid", "durbin_watson")
+QUANTITIES = (*TERM_QUANTITIES, "nobs", *STATISTICS)
+_TABLE_COLUMNS = {"t": "statistic", "p": "p_value", "ci_low": "ci_low", "ci_high": "ci_high"}  # in fit.coefficients()
 KINDS = ("table", "figure", "points", "report", "file")
 MAX_INVENTORY = 64 * 1024 * 1024  # bytes: an inventory larger than this is refused unread
 
-# the column names a CSV's numbers are read from (any letter case); ``columns=`` maps others
+# the column names a CSV's numbers are read from (any letter case); ``columns=`` maps others. Single letters other than
+# N are not read ("t" or "p" may be a time index or a price in a point index): map them with ``columns={"t": "t"}``
 RESULT_COLUMNS = ("model", "result", "name", "fit")
 ENTRY_COLUMNS = ("labbook_entry", "lab_book_entry", "entry")
 TERM_COLUMNS = ("term", "coefficient_name", "variable", "regressor")
 QUANTITY_COLUMNS = {"coefficient": "coef", "coef": "coef", "estimate": "coef", "se": "se", "hac_se": "se",
-                    "std_err": "se", "stderr": "se", "standard_error": "se", "n": "nobs", "nobs": "nobs"}
+                    "std_err": "se", "stderr": "se", "standard_error": "se", "n": "nobs", "nobs": "nobs",
+                    "tstat": "t", "t_stat": "t", "t_value": "t", "statistic": "t", "pvalue": "p", "p_value": "p",
+                    "ci_low": "ci_low", "ci_lower": "ci_low", "lower_ci": "ci_low",
+                    "ci_high": "ci_high", "ci_upper": "ci_high", "upper_ci": "ci_high",
+                    "r2": "r2", "r_squared": "r2", "rsquared": "r2", "r2_adj": "r2_adj", "adj_r2": "r2_adj",
+                    "adjusted_r2": "r2_adj", "se_regression": "se_regression", "ssr": "ssr", "loglike": "loglike",
+                    "log_likelihood": "loglike", "llf": "loglike", "aic": "aic", "bic": "bic", "hq": "hq",
+                    "df_resid": "df_resid", "durbin_watson": "durbin_watson", "dw": "durbin_watson"}
 _FIGURES = {".png", ".pdf", ".svg", ".eps", ".jpg", ".jpeg", ".tif", ".tiff"}
 _TABLES = {".csv", ".tsv", ".xlsx"}
 _REPORTS = {".docx", ".html", ".md"}
@@ -120,15 +137,43 @@ def _number(text: Any) -> float | None:
     return value
 
 
-def _quantity(obj: Any, quantity: str, term: str | None) -> float | None:
-    """A quantity of a result in the session: a coefficient or its standard error (by term), or N."""
+def _coefficient_table(obj: Any) -> Any:
+    """A fit's coefficient table (``fit.coefficients()``: term, estimate, std_error, statistic, p_value, ci_low,
+    ci_high), or None when it has none."""
+    table = getattr(obj, "coefficients", None)
+    if not callable(table):
+        return None
+    try:
+        frame = table()
+    except Exception:  # noqa: BLE001 - a result without a coefficient table: those quantities are not checked
+        return None
+    columns = getattr(frame, "columns", ())
+    return frame if "term" in columns else None
+
+
+def _quantity(obj: Any, quantity: str, term: str | None, table: Any = None) -> float | None:
+    """A quantity of a result in the session: by term, a coefficient, its standard error, t statistic, p-value or
+    confidence interval; or N, or a statistic of the fit's summary. ``table``: its coefficient table, if read already."""
     if quantity == "nobs":
         nobs = getattr(getattr(obj, "provenance", None), "nobs", None)
         return float(nobs) if isinstance(nobs, int) else None
+    if quantity in STATISTICS:
+        stats = getattr(obj, "stats", None)
+        value = stats.get(quantity) if isinstance(stats, Mapping) else None
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
     params = getattr(obj, "params", None)
     names = list(getattr(params, "names", None) or [])
     if term is None or term not in names:
         return None
+    if quantity in _TABLE_COLUMNS:
+        table = _coefficient_table(obj) if table is None else table
+        if table is None:
+            return None
+        rows = table[table["term"].astype(str) == term]
+        try:
+            return float(rows[_TABLE_COLUMNS[quantity]].iloc[0]) if len(rows) else None
+        except (KeyError, TypeError, ValueError):
+            return None
     values = getattr(params, "values" if quantity == "coef" else "se", None)
     try:
         return float(list(values)[names.index(term)])
@@ -137,15 +182,19 @@ def _quantity(obj: Any, quantity: str, term: str | None) -> float | None:
 
 
 def _recorded(write: Mapping[str, Any], quantity: str, term: str | None) -> float | None:
-    """A quantity as the lab book recorded it when the fit was made (estimates to 8 significant digits, and N)."""
+    """A quantity as the lab book recorded it when the fit was made (estimates to 8 significant digits, and N), and
+    the t statistic they give; None for the quantities it does not record (p-values, intervals, statistics)."""
     if quantity == "nobs":
         nobs = write.get("nobs")
         return float(nobs) if isinstance(nobs, int) else None
-    pair = write.get("estimates", {}).get(term) if term is not None else None
-    if not isinstance(pair, list) or len(pair) != 2:
+    if quantity not in ("coef", "se", "t"):
         return None
-    value = pair[0] if quantity == "coef" else pair[1]
-    return float(value) if isinstance(value, (int, float)) else None
+    pair = write.get("estimates", {}).get(term) if term is not None else None
+    if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(x, (int, float)) for x in pair):
+        return None
+    if quantity == "t":
+        return float(pair[0]) / float(pair[1]) if pair[1] else None
+    return float(pair[0] if quantity == "coef" else pair[1])
 
 
 def _close(a: float, b: float, quantity: str, tolerance: Mapping[str, Any]) -> bool:
@@ -234,10 +283,11 @@ def csv_values(folder: Path, rel: str, *, term: str = "", columns: Mapping[str, 
         row_term = ((row.get(term_col) or "").strip() if term_col else "") or term or None
         for col, q in quantities.items():
             value = _number(row.get(col))
-            if value is None or (q != "nobs" and row_term is None):
+            by_term = q in TERM_QUANTITIES
+            if value is None or (by_term and row_term is None):
                 continue
             item: dict[str, Any] = {"result": name, "quantity": q, "value": int(value) if q == "nobs" else value}
-            if q != "nobs":
+            if by_term:
                 item["term"] = row_term
             if entry is not None:
                 item["entry"] = entry
@@ -247,17 +297,23 @@ def csv_values(folder: Path, rel: str, *, term: str = "", columns: Mapping[str, 
 
 
 def _result_values(obj: Any, name: str, entry: int | None) -> list[dict[str, Any]]:
-    """The numbers of a result in the session: each coefficient and standard error, and N."""
+    """The numbers of a result in the session: by term, each coefficient, standard error, t statistic, p-value and
+    confidence interval it has; N; and the statistics of its summary it has."""
     out: list[dict[str, Any]] = []
     params = getattr(obj, "params", None)
+    table = _coefficient_table(obj)
     for term in list(getattr(params, "names", None) or []):
-        for q in ("coef", "se"):
-            value = _quantity(obj, q, str(term))
+        for q in TERM_QUANTITIES:
+            value = _quantity(obj, q, str(term), table)
             if value is not None and math.isfinite(value):
                 out.append({"result": name, "quantity": q, "term": str(term), "value": value})
     nobs = _quantity(obj, "nobs", None)
     if nobs is not None:
         out.append({"result": name, "quantity": "nobs", "value": int(nobs)})
+    for q in STATISTICS:
+        value = _quantity(obj, q, None)
+        if value is not None and math.isfinite(value):
+            out.append({"result": name, "quantity": q, "value": value})
     if entry is not None:
         for item in out:
             item["entry"] = entry
@@ -708,6 +764,7 @@ def _check_numbers(check: OutputCheck, values: list[Any], folder: Path, session:
     hashes = _entry_hashes(chain) if chain is not None else {}
     pending = set(session.pending()) if session is not None else set()
     check.values = len(values)
+    tables: dict[str, Any] = {}  # each replayed fit's coefficient table, read once
     for v in values:
         if not isinstance(v, Mapping):
             check.unchecked.append(f"{v!r}: not a value")
@@ -732,7 +789,12 @@ def _check_numbers(check: OutputCheck, values: list[Any], folder: Path, session:
             if name in pending or name not in session.objects:
                 check.unchecked.append(f"{what}: not computed on replay")
                 continue
-            now, source = _quantity(session.objects[name], q, term), "replayed"
+            obj = session.objects[name]
+            if q in _TABLE_COLUMNS and name not in tables:
+                tables[name] = _coefficient_table(obj)
+            table = tables.get(name) if q in _TABLE_COLUMNS else None
+            now = None if q in _TABLE_COLUMNS and table is None else _quantity(obj, q, term, table)
+            source = "replayed"
         else:
             write = by_entry.get(entry, {}).get(name) if isinstance(entry, int) else info
             if isinstance(write, Mapping):

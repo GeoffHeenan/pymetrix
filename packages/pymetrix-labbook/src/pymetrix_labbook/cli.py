@@ -59,7 +59,8 @@ def main(argv: list[str] | None = None) -> int:
                          help="a result the file comes from (repeat); those its numbers name are added")
     declare.add_argument("--term", default="", help="the coefficient every row reports, when the CSV has no term column")
     declare.add_argument("--column", action="append", default=[], metavar="COLUMN=QUANTITY",
-                         help="read COLUMN as QUANTITY (coef, se or nobs); repeat. Default: by the column's name")
+                         help="read COLUMN as QUANTITY (coef, se, t, p, ci_low, ci_high, nobs, r2, r2_adj, aic, bic, "
+                              "loglike...); repeat. Default: by the column's name")
     declare.add_argument("--result-column", default="", help="the column naming each row's result (default: model, result...)")
     declare.add_argument("--entry-column", default="", help="the column with each row's lab-book entry (default: labbook_entry...)")
     declare.add_argument("--term-column", default="", help="the column naming each row's term (default: term...)")

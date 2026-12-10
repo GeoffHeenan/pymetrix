@@ -125,8 +125,10 @@ deposit folder, ties each of them to the workfile:
   uses, with the result's name, the entry's number **and hash**, and the terms (coefficients) used. Two coauthor
   forks can each have an entry 8 named `headline`; the hashes tell them apart, and an item citing another workfile,
   or an entry hash this workfile does not have, is reported: "Table 1 cites another workfile.";
-- the numbers behind each file, each tied to a result: a coefficient (`coef`) or its standard error (`se`) by term,
-  or N (`nobs`), with the cell it sits in when read from a CSV. A figure's numbers are its points, read from its
+- the numbers behind each file, each tied to a result: by term, a coefficient (`coef`), its standard error (`se`),
+  t statistic (`t`), p-value (`p`) or 95% confidence interval (`ci_low`, `ci_high`), as the fit's coefficient table
+  gives them; or for the fit, N (`nobs`) and the statistics of its summary (`r2`, `r2_adj`, `se_regression`, `ssr`,
+  `loglike`, `aic`, `bic`, `hq`, `df_resid`, `durbin_watson`); with the cell it sits in when read from a CSV. A figure's numbers are its points, read from its
   point index, so they are checked whatever fonts drew the PNG.
 
 Exports made in pymetrix are inventoried automatically; files made by your own renderer are declared:
@@ -151,7 +153,10 @@ result = verify_submission("deposit")   # result.headline, .replay, .numbers, .f
   runs each into the deposit folder and inventories it with the results it reads and their numbers.
 - **A CSV** (a table, a point index) gives its numbers from its columns: the result from `model` (or `result`,
   `name`), the lab-book entry from `labbook_entry` (default: the result's current entry), the term from `term` (or
-  `--term`), and the numbers from `coefficient`/`coef`/`estimate`, `se`/`hac_se`/`std_err` and `n`/`nobs`.
+  `--term`), and the numbers from `coefficient`/`coef`/`estimate`, `se`/`hac_se`/`std_err`, `t_stat`/`statistic`,
+  `p_value`/`pvalue`, `ci_low`/`ci_lower`, `ci_high`/`ci_upper`, `n`/`nobs`, `r2`/`r_squared`, `adj_r2`/`r2_adj`,
+  `aic`, `bic`, `hq`, `loglike`/`llf`, `ssr`, `se_regression`, `df_resid` and `durbin_watson`/`dw`. Columns named
+  `t` or `p` alone are not read (in a point index they may be a time or a price): map them with `--column t=t`.
   `--column COLUMN=QUANTITY` (`columns=`) and `--result-column`, `--entry-column`, `--term-column` read others.
 - **A figure** names its point index (`--points`), a CSV with a row for each point and its source fit; the point
   index is inventoried too, as "Figure 1 point index".
@@ -162,7 +167,7 @@ result = verify_submission("deposit")   # result.headline, .replay, .numbers, .f
 | Status | Values | What it checks |
 |---|---|---|
 | Workfile replay | verified, incomplete, not verified, not the inventoried workfile, missing | `verify` of the workfile, which must be the one inventoried (SHA-256 and Lab Book head). |
-| Numerical output | match, differ, incomplete, none recorded, not checked | Each number recomputed from the replayed result, within a tolerance (relative 1e-6; N exactly). A fit no longer in the project (undone, replaced), or any fit with `--no-replay`, is compared with the estimates the lab book recorded when it was made. A number read from a CSV is also compared with the file's cell. |
+| Numerical output | match, differ, incomplete, none recorded, not checked | Each number recomputed from the replayed result, within a tolerance (relative 1e-6; N exactly). A fit no longer in the project (undone, replaced), or any fit with `--no-replay`, is compared with the estimates the lab book recorded when it was made: coefficients, standard errors, N and the t statistics they give; its p-values, intervals and statistics are then listed as not checked. A number read from a CSV is also compared with the file's cell. |
 | Publication files | match, differ, missing, no inventory | Each file's SHA-256 against the inventory. A pymetrix export whose bytes differ is run again into a scratch folder: a file the workfile makes again byte for byte "matches rerun". |
 
 The headline says what does not match, by label:

@@ -134,6 +134,13 @@
   record the declarations of `declare_environment` and `declare_branches` and save the project in place, as
   `handover` does (with `--author`, `--note` and `--trust`); a save over a project saved meanwhile is refused, with
   exit code 1.
+- **Verify submission checks every recorded cell, not only coefficients, standard errors and N.** A publication
+  table's t statistics, p-values and confidence intervals (by term, as the fit's coefficient table gives them) and the
+  fit's statistics (R², adjusted R², the regression's standard error, the residual sum of squares, the
+  log-likelihood, AIC, BIC, Hannan-Quinn, the residual degrees of freedom and Durbin-Watson) are read from its
+  columns (`t_stat`, `p_value`, `ci_low`, `ci_high`, `r2`, `adj_r2`, `aic`...; `--column` maps others) and checked
+  against the replay; a pymetrix export is inventoried with every one its results have. Without a replay, the lab
+  book's record gives the t statistic too; the others are listed as not checked.
 - **Estimation samples for backtests.** A backtest's window has an Estimation samples tab, which a report can include:
   for each origin, the first and last period of its refit and the rows it used, a different count from the forecasts
   scored. Its notes give the row condition every refit kept (inherited from the dataset's active sample, or none
