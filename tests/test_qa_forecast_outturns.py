@@ -125,7 +125,7 @@ def test_backtests_on_the_same_outturn_need_no_choice(releases):
 
 def test_accuracy_says_which_outturn_and_that_counts_are_per_backtest(releases, tmp_path):
     table = releases["arx_latest"].accuracy()
-    assert table.columns[0] == "forecasts scored" and table.rows[0][0] == len(releases["common"])
+    assert table.columns[0] == "n" and table.notes[1].startswith("n: the forecasts scored") and table.rows[0][0] == len(releases["common"])
     assert table.notes[0] == "Outturn: given (outturn=): a dataset, latest release."
     assert "per model" in table.notes[1]
     assert releases["ar_first"].accuracy().notes[0] == "Outturn: given (outturn=): a dataset, first release."

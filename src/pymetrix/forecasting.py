@@ -1510,16 +1510,16 @@ class Backtest:
     def accuracy(self, variables: Sequence[str] | None = None) -> Table:
         """``scores`` as a table. Its notes say which outturns the errors were measured against (the release convention
         the backtest records, such as the first release or a common outturn given) and that the counts are this
-        backtest's own forecasts scored, not a sample shared with other backtests."""
+        backtest's own forecasts scored (``n``), not a sample shared with other backtests."""
         frame = self.scores(variables)
         rows = [[int(r["n"]), r["RMSE"], r["MAE"], r["mean error"]] for _, r in frame.iterrows()]
         index = [f"{v}, h={h}" for v, h in frame.index]
         notes = [_outturn_note(self),
-                 "Forecasts scored: this backtest's forecasts with an outcome, by variable and horizon (per model). Other "
+                 "n: the forecasts scored, this backtest's own with an outcome, by variable and horizon (per model). Other "
                  "backtests have their own counts; comparing them uses only the targets all of them forecast."]
         if len(self.samples):
             notes.append("The rows each origin's refit was estimated on are under Estimation samples.")
-        return Table(["forecasts scored", "RMSE", "MAE", "mean error"], rows, index=index,
+        return Table(["n", "RMSE", "MAE", "mean error"], rows, index=index,
                      title=f"Backtest accuracy{': ' + self.label if self.label else ''}", notes=tuple(self._status_notes(notes)))
 
     def estimation_samples(self) -> Table:

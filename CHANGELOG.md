@@ -44,9 +44,8 @@
   `forecast_confidence_set(backtests, variable, horizon, ..., outturn=)`, which the generated Python shows, and the
   table's notes say which outturn the losses use and on how many common targets.
 - **A backtest's Accuracy table says what its errors were measured against.** Its notes give the outturn the backtest
-  records (the first or latest release, or a common outturn given), or say that none is recorded, and its count
-  column, now "forecasts scored", is said to be that backtest's own: the forecasts it scored, not a sample shared
-  with other backtests. The notes go with the table into Excel and other reports without the provenance appendix.
+  records (the first or latest release, or a common outturn given), or say that none is recorded, and say that its
+  count, n, is that backtest's own: the forecasts it scored, not a sample shared with other backtests. The notes go with the table into Excel and other reports without the provenance appendix.
 
 ### Added
 
