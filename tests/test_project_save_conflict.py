@@ -427,3 +427,28 @@ def test_the_desktop_saves_after_opening_the_latest_version(project, windows):
     assert {"author_a", "author_b"} <= _names(project)
     _edit(b.state["session"], "b")
     assert b.save_project(False) is True and b.save_project(False) is True  # and again
+
+
+def test_a_save_refused_under_the_lock_puts_the_attachments_back(project):
+    """The file changes while the archive is written, after the first check: the check under the save lock refuses
+    the save, and what observers put in the attachments for it ("saving") is taken back with it."""
+    a, b = load_project(project), load_project(project)
+    _edit(a, "a")
+    _edit(b, "b")
+    a.attachments["plugin"] = {"notes.txt": b"before"}
+    before = {k: dict(v) for k, v in a.attachments.items()}  # with any installed plugin's (a lab book's)
+    emit = a._emit
+
+    def meanwhile(kind, **kwargs):  # an observer updates its attachment, and B saves the file meanwhile
+        emit(kind, **kwargs)
+        if kind == "saving":
+            a.attachments["plugin"] = {"notes.txt": b"for this save"}
+            a.attachments["other"] = {"x.txt": b"new"}
+            save_project(b, project)
+
+    a._emit = meanwhile
+    with pytest.raises(ProjectChangedOnDisk):
+        save_project(a, project)
+    del a._emit
+    assert a.attachments == before and a.dirty
+    assert "author_b" in _names(project) and "author_a" not in _names(project)

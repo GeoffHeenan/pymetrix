@@ -20,6 +20,13 @@
   before; an autosave copy now records the project's revision, so recovered work is refused in the same way if the
   project was saved after the crash. Saving checks before the Lab Book records the save, so a refused save leaves no
   "saved" entry behind. Opening reads the file once more, to take its digest. Nothing is merged.
+- **A save refused at the last moment no longer leaves a Lab Book "saved" entry in memory.** If another session saved
+  the project while the archive was being written (after the first check, before the check under the lock), the save
+  was refused but the Lab Book had already recorded it, and the entry stayed in the session's book, to be written by
+  its next save. A save that is refused or fails after the `saving` event now puts the session's attachments back as
+  they were, and the Lab Book takes back its entry. The help topic *Reading and writing projects from programs* and
+  the how-to *Save, reopen and share a project* describe the revision check, `ProjectChangedOnDisk`, **Save a copy…**
+  / **Reopen the latest version…** and the lock file.
 - **The Superior predictive ability dialog has an Outturn field.** `Backtest.spa` took `outturn=` but its dialog
   did not, so backtests scored against different releases could not be tested from the app: the test was refused,
   naming the conflicting period, with no way to choose the common outturn. Forecast → Superior predictive ability now

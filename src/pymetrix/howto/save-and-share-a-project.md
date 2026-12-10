@@ -94,7 +94,9 @@ subprocess.run([sys.executable, "consumption.py"], check=True)   # the script, i
   (the project file is left as it is); **Reopen the latest version…** opens the file as it is now, asking first
   whether to save or discard your unsaved changes. In code, `save_project` raises `ProjectChangedOnDisk`; save to
   another file, or open the file again. `save_project(session, path, overwrite=True)` replaces it regardless, losing
-  what was saved there since. PyMetrix does not merge the two versions.
+  what was saved there since. PyMetrix does not merge the two versions. While a save checks and replaces the file it
+  holds a lock file beside it, `.consumption.pymx.lock`, for a moment; a lock a crashed save left behind is taken over
+  after a minute. A refused save leaves no "saved" entry in the Lab Book.
 - **A project needs the plugins its steps used.** Opening one whose steps came from a plugin that is not installed
   says which to install.
 - **To send one result, not the work,** use File → Save result… (`.pymxr`): its tables and figures as they were,

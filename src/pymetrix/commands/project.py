@@ -253,6 +253,16 @@ def save_project(session: Session, path: str | Path, as_copy: bool = False, over
                and getattr(session, "_revision", None) is not None and _same_file(session.path, path))
     if guarded:  # before observers record a save (a lab book's "saved" entry) that is not going to happen
         _changed_on_disk(session, path)
+    kept = {k: dict(v) for k, v in session.attachments.items()}
+    try:
+        return _save(session, path, as_copy, guarded)
+    except BaseException:  # not saved after all (another session saved in between, or the write failed): the
+        session.attachments = kept  # attachments as they were, so observers can tell their "saving" did not happen
+        raise
+
+
+def _save(session: Session, path: Path, as_copy: bool, guarded: bool) -> Path:
+    """``save_project`` from the "saving" event on."""
     session._emit("saving", path=str(path), detail={"as_copy": as_copy})  # observers may update their attachments now
     attachments = _attachments(session)
     from .events import recorders
