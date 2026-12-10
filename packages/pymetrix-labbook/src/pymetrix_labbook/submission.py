@@ -777,9 +777,16 @@ def verify_submission(target: str | Path, project: str | Path | None = None, *, 
     recorded_workfile = inventory.data.get("workfile", {}) if inventory is not None else {}
     if inventory is not None:
         result.inventory, result.stage = str(file), inventory.stage
-    workfile = Path(project) if project is not None else _inside(folder, recorded_workfile.get("path"))
+    if project is not None:
+        workfile: Path | None = Path(project)
+    elif inventory is not None:
+        workfile = _inside(folder, recorded_workfile.get("path"))
+    else:  # no inventory: the deposit's one workfile, if it has one, is still checked
+        found = sorted(folder.glob("*.pymx")) if folder.is_dir() else []
+        workfile = found[0] if len(found) == 1 else None
     if workfile is None:
-        result.errors.append("the inventory names no workfile inside the deposit")
+        if inventory is not None:
+            result.errors.append("the inventory names no workfile inside the deposit")
     elif not workfile.is_file():
         result.errors.append(f"the workfile {workfile} is missing")
     session = chain = None

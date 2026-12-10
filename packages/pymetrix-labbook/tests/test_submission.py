@@ -176,8 +176,9 @@ def test_numbers_that_do_not_replay_missing_files_and_no_inventory(deposits, tmp
     bare = tmp_path / "bare"
     bare.mkdir()
     shutil.copy(clean / "study.pymx", bare / "study.pymx")
-    result = verify_submission(bare, bare / "study.pymx")
+    result = verify_submission(bare)  # the deposit's one workfile is still checked
     assert result.headline == "Workfile verified. No submission inventory: the publication files are not checked."
+    assert main(["verify-submission", str(bare)]) == 1
     assert (result.files, result.numbers) == ("no inventory", "not checked") and not result.ok
 
 
