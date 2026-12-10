@@ -4245,6 +4245,9 @@ def main_window(session: Session) -> Any:
         """The bar beside the objects: a comparison waiting for its saved rounds (Choose round-store folder…), then,
         once they are restored, Recalculate comparison; hidden otherwise."""
         s = current()
+        if recovery_state.get("session") is not s:  # another project opened: nothing restored in this one yet
+            recovery_state.clear()
+            recovery_state["session"] = s
         found = next(iter(waiting.values()), None)
         index = recovery_state.get("index")
         restored = (found is None and index is not None and index < len(s.history)
@@ -4258,7 +4261,8 @@ def main_window(session: Session) -> Any:
             recovery_bar.label.setText(f"Saved rounds restored in {recovery_state.get('folder', '')}")
             recovery_bar.label.setToolTip("")
         else:
-            recovery_state.clear()
+            recovery_state.pop("index", None)
+            recovery_state.pop("folder", None)
         recovery_bar.choose.setVisible(found is not None)
         recovery_bar.choose.setEnabled(found is not None)
         recovery_bar.recalculate.setEnabled(restored)
