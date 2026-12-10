@@ -1,49 +1,27 @@
 # Potential output with a multivariate filter
 
-> **Status (8 December 2026, evening).** Phase 3 is complete: check 5 runs on real data, US GDP vintages from
-> ALFRED (ends from 1995Q1) and euro-area ones from the ECB's Real-Time Database (ends from 2000Q4, its vintages
-> starting in 2001), committed as fixtures with the owner's approval, and the quarterly MVF has joined its quarterly
-> table. On both economies both filters, held at their priors' modes, revise less than HP; section 16, item 3 has
-> the tables and their caveats. The owner kept the QPM's labour-block calibration (section 16).
+> **Status (10 December 2026).** Phases 1 to 3 are built and on main; phase 4, a production-function template, is
+> not scheduled and waits for the owner (section 12, question 6). Built:
 >
-> **Status (8 December 2026, later).** Phase 3 is built, except check 5's run on real data: the fixture script and the test
-> are in place, and the fixtures committed are synthetic stand-ins until the script is run with a FRED key and access
-> to the ECB's data API. Built: check 5 (`packages/pymetrix-macro/tests/test_mvf_real_time.py`,
-> `scripts/make_real_time_fixtures.py`), the QPM with the filter's labour block (`templates.qpm(unemployment=True)`)
-> and both QPMs as IRIS files, the how-to *Take a multivariate filter's potential output into a QPM forecast round*,
-> and the lab, an exercise pack in `pymetrix-macro`. What phase 3 decided, and what needs the owner, is in section 16.
+> - **Phase 1** (section 13): `templates.mvf(variant="annual")` (Blagrave et al. 2015), its IRIS model file
+>   (`templates.model_file("mvf_annual")`), the priors, the Template model dialog's option,
+>   `StateSpaceSystem.filter(..., se=True)`, checks 1 and 2 and the help topic *Potential output with a multivariate
+>   filter*.
+> - **Phase 2** (section 15): `templates.mvf(variant="quarterly")` (Benes et al. 2010) and its model file, the
+>   annual template's consensus equations (`consensus=`) and the quarterly one's long-term expectations
+>   (`expectations=True`) from series the user supplies, `Posterior.smoothed` bands with parameter uncertainty,
+>   `MeasurementMap(..., constants=)`, and check 3 on the paper's public US series (Table 4's revision statistic
+>   0.366 against HP's 1.219; the paper's 0.365 against 1.242).
+> - **Phase 3** (sections 14 and 16): the real-time study in core (`real_time`, `RealTimeEstimates`, the dialog
+>   **Data → Statistics → Real-time output gaps…** and its help topic), check 5 on real vintages (US GDP from ALFRED,
+>   ends from 1995Q1; the euro area's from the ECB's Real-Time Database, ends from 2000Q4), the QPM with the filter's
+>   labour block (`templates.qpm(unemployment=True)`), the how-to *Take a multivariate filter's potential output into
+>   a QPM forecast round*, and the lab, an exercise pack in `pymetrix-macro`.
 >
-> **Status (8 December 2026).** Phase 2 is built, in the `pymetrix-macro` plugin: `templates.mvf(variant="quarterly")`
-> (Benes et al. 2010: capacity utilisation, hysteresis, the steady-state prior) and its model file
-> (`pymetrix_macro/data/mvf_quarterly.model`, `templates.model_file("mvf_quarterly")`); the annual template's consensus
-> equations 10-11 (`consensus=`) and the quarterly one's long-term expectations (`expectations=True`), both from series
-> the user supplies; `Posterior.smoothed`, bands with parameter uncertainty; `MeasurementMap(..., constants=)`; the
-> Template model dialog's `mvf_quarterly`; the help topic; and `packages/pymetrix-macro/tests/test_mvf_quarterly.py`.
-> Check 3 is run in kind, on data simulated at the paper's US posterior modes, and on the paper's own public US series
-> (`tests/fixtures/benes_us_2010.csv`): Table 4's revision statistic is 0.366 against HP's 1.219 (paper: 0.365 against
-> 1.242; section 15, item 9). What phase 2 decided is in section 15; the owner decided items 2, 6 and 9 as recommended.
->
-> **Status (6 December 2026, later).** The generic part of phase 3 is built in core: `real_time` and
-> `RealTimeEstimates` (`pymetrix.real_time_study`), the `real_time` registry with the core's filters and
-> unobserved-components models and the model layer's templates, fitted models and state-space systems
-> (`pymetrix.models._real_time`), the dialog **Data → Statistics → Real-time output gaps…**, the help topic
-> *Real-time output gaps and their revisions* and `tests/test_real_time_study.py`. What it decided is in section 14.
-> Still to come in phase 3: check 5 on ALFRED and a second country's vintages, the QPM forecast-round how-to and the
-> lab.
->
-> **Status (6 December 2026).** Phase 1 is built: `templates.mvf(variant="annual")` (Blagrave et al. 2015), its model
-> file in IRIS's syntax (`src/pymetrix/models/data/mvf_annual.model`, `templates.model_file("mvf_annual")`), the
-> priors, the Template model dialog's option, `StateSpaceSystem.filter(..., se=True)`, validation checks 1 and 2
-> (`tests/test_mvf.py`) and the help topic *Potential output with a multivariate filter*. The owner decided the open
-> questions of section 12 as recommended (6 December 2026); the decisions phase 1 took are in section 13. Phases 2
-> and 3 are not built.
->
-> **Status (3 December 2026).** A proposal for the owner; nothing built. The multivariate filter and a QPM template
-> belong with the macro-modelling stack, which is planned to become the `pymetrix-macro` plugin after the 0.1.0a24
-> release ([plugin-split.md](plugin-split.md), group B). Until that split they sit with the model layer
-> (`pymetrix.models`); the design below uses only interfaces that move with it, and section 8 lists the core
-> interfaces it needs. The papers' equations, priors and results were checked against the papers on 3 December 2026
-> (sections 1 and 4). Open: the questions in section 12.
+> Since the plugin split the templates, their model files and the model layer's real-time registrations live in the
+> `pymetrix-macro` plugin; the real-time study itself is in core. Every open question of section 12 is settled, and
+> the decisions taken while building are in sections 13 to 16. This note began on 3 December 2026 as a proposal for
+> the owner; the sections up to 11 are that proposal, kept as written.
 
 **Decisions (owner, 3 December 2026).**
 
@@ -360,25 +338,26 @@ gaps only approximately.
   (check 1) — what each added observable changes; (3) the role of the variance-ratio prior; (4) real-time revisions
   of HP against the MVF; (5) the gap's effect on a cyclically adjusted balance (with the fiscal plugin).
 
-## 12. Open questions for the owner
+## 12. Open questions for the owner (settled)
 
-*Decided (3 December 2026):* the filter follows DSA phase 1; consensus forecasts are user-supplied only, nothing
-bundled or downloaded (the Decisions block at the top). *Decided (6 December 2026), each as recommended:* 1. a
-template (A) with a builder and a model file; 2. phase 1 before the `pymetrix-macro` split, in `pymetrix.models`; 3.
-the real-time study in core (phase 3); 4. the euro area through ECB data as the second country (later phases); 5.
-the annual variant first (phase 1); 6. no production-function template. The questions as they were put:
+All settled. The first two were decided on 3 December 2026 (the Decisions block at the top: the filter follows DSA
+phase 1; consensus forecasts are user-supplied only, nothing bundled or downloaded). The six questions below were
+decided on 6 December 2026, each as recommended, and were built that way:
 
-1. **Template (A) or dedicated estimator (B)?** *Recommendation:* A, with the builder and the IRIS file.
-2. **Build before or after the `pymetrix-macro` split?** *Recommendation:* phase 1 before (it is small and lives in
-   `models/` like the other templates), phases 2 and 3 after, so their interfaces are designed for the plugin.
-3. **The real-time study in core?** *Recommendation:* yes: it serves HP, Hamilton and UC in core, and the model
-   layer registers into it.
-4. **Which second country** for validation and the lab, with public vintages? *Recommendation:* one the users work
-   on, if the owner knows one with vintages in an SDMX service; otherwise the euro area through ECB data.
-5. **The annual variant first?** *Recommendation:* yes (phase 1): annual data are what most of the target countries
-   have, and Blagrave's model is smaller; the quarterly variant follows in phase 2.
-6. **A production-function template** (phase 4): wanted for the fiscal side (structural balances, EC-style) or left
-   until a user asks? *Recommendation:* until a user asks.
+1. **Template (A) or dedicated estimator (B)?** *Decided: A.* Built as `templates.mvf(...)` with an IRIS model file
+   for each variant (`templates.model_file("mvf_annual")`, `"mvf_quarterly"`), estimated by the model layer.
+2. **Build before or after the `pymetrix-macro` split?** *Decided: phase 1 before, phases 2 and 3 after.* Phase 1
+   was built in `pymetrix.models` and moved with the split; phases 2 and 3 were built in the plugin
+   (`pymetrix_macro.templates`, `pymetrix_macro/data/`).
+3. **The real-time study in core?** *Decided: yes.* Built as `pymetrix.real_time_study` (`real_time`,
+   `RealTimeEstimates`, the `real_time` registry) with the core's filters and unobserved-components models; the
+   plugin registers its templates, fitted models and state-space systems through extension API 1.16
+   (`register_real_time`, `RealTimeRun`).
+4. **Which second country?** *Decided: the euro area through ECB data.* Built: check 5 on GDP vintages from the ECB's
+   Real-Time Database, ends from 2000Q4 (section 16, items 2 and 3).
+5. **The annual variant first?** *Decided: yes.* The annual variant was phase 1, the quarterly phase 2.
+6. **A production-function template** (phase 4)? *Decided: not now, until a user asks.* Not built and not scheduled;
+   it waits for the owner (or a user's request) before any work starts.
 
 ## 13. Phase 1 as built (6 December 2026)
 
