@@ -185,9 +185,14 @@ def test_tracking_news_adds_up_to_the_nowcast(growth):
 def test_tracking_a_bridge_equation(growth):
     quarterly, monthly = growth
     track = nowcast_tracking(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", "2024Q4", days=(-60, 30), step=30, reestimate="each")
+    track_fit = Bridge("gy ~ gr + pmi").fit(quarterly.as_of("2024-09-01"), monthly.as_of("2024-09-01"))
     path = track.path
-    np.testing.assert_allclose(path["new data"].iloc[1:] + path["re-estimation"].iloc[1:], path["change"].iloc[1:], atol=1e-10)
-    assert track.news.empty and "new data" in track.contributions().columns
+    np.testing.assert_allclose(path["news"].iloc[1:] + path["revisions"].iloc[1:] + path["re-estimation"].iloc[1:], path["change"].iloc[1:],
+                               atol=1e-10)
+    assert len(track.news) and "new data" not in track.contributions().columns  # news figure by figure (tests/test_nowcast_news.py)
+    # a plain function of the data has no parameters to hold: its change is new data
+    plain = nowcast_tracking(lambda lo, hi: track_fit.nowcast(lo, hi), quarterly, monthly, "gy", "2024Q4", days=(-60, 30), step=30)
+    assert "new data" in plain.contributions().columns and plain.news.empty
     with pytest.raises(ValueError, match="two groups"):
         nowcast_tracking(Bridge("gy ~ gr + pmi"), quarterly, monthly, "gy", "2024Q4", groups={"a": ["gr"], "b": ["gr"]})
 

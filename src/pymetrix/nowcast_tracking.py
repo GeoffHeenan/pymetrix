@@ -15,8 +15,9 @@ On each day the data are as known then (``as_of``). The nowcast's change from on
 news of the figures published in between (a dynamic factor model's ``news``, figure by figure, chained), the effect of
 revised figures, and, on days the model is re-estimated, the effect of the new parameters (the nowcast with the new
 parameters less that with the old ones, both on the new data). The parts add up to the change exactly. Bridge
-equations and MIDAS have no figure-by-figure news: their change is split into new data (the old parameters on the new
-data) and re-estimation.
+equations and MIDAS have news figure by figure too, with their parameters held fixed (``FittedBridge.news``: the
+figures added one at a time, in the order they were published); a plain function of the data has no parameters to
+hold, so its change is "new data".
 """
 
 from __future__ import annotations
@@ -403,6 +404,15 @@ def _value(series: pd.Series, q: pd.Period) -> float:
     return float(s[q])
 
 
+def _by_figure(spec: Any) -> bool:
+    """Whether the model's change is split figure by figure: a dynamic factor model (its Kalman filter's news), a bridge
+    equation or a MIDAS model (``news``: the figures added one at a time, parameters held fixed)."""
+    from .midas import MIDAS
+    from .nowcast import Bridge
+
+    return spec.is_factor or (spec.refits and isinstance(spec.spec, (Bridge, MIDAS)))
+
+
 def _fit(spec: Any, low: Dataset, high: Dataset) -> Any:
     """Estimate; a dynamic factor model's estimates are then applied to the same data (``update``), as every later day's
     are, so that each day's nowcast is the one the news starts from (an estimate that stopped before converging keeps
@@ -419,8 +429,10 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
     """Follow the nowcast of ``variable`` for ``quarter`` from ``days[0]`` to ``days[1]`` days around the quarter's end,
     every ``step`` days (stopping when the quarter's figure comes out), from the data as known on each day.
 
-    ``model``: a ``DynamicFactor`` specification or fitted model (news figure by figure), or a ``Bridge``, ``MIDAS``
-    or any specification with ``fit(low, high)`` (the change split into new data and re-estimation), as for
+    ``model``: a ``DynamicFactor``, ``Bridge`` or ``MIDAS`` specification or fitted model (news figure by figure: a
+    factor model's from its Kalman filter, a bridge equation's or MIDAS model's by adding the figures one at a time
+    in the order they were published, by ``calendar`` when given), any other specification with ``fit(low, high)``
+    or a function (low, high) -> nowcasts (the change split into new data and re-estimation), as for
     ``nowcast_backtest``. ``groups``: names for sets of series, e.g. {"surveys": ["pmi"], "real": ["gr", "gip"]}, whose
     news is added up; series in no group stand alone. ``reestimate``: "once" (on the first day; the default, so every
     change is news), on the first day of each "quarter" or "year", "each" day, or a number of days. ``lags``:
@@ -450,6 +462,7 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
 
         return track_components(spec.spec, low, high, variable, q, days, step, groups, reestimate, lags, label, calendar, weekly)
     group_of = _group_of(groups)
+    figures = _by_figure(spec)  # news figure by figure: a factor model's, or a bridge equation's or MIDAS model's
     lags = dict(lags or {}) or None  # series made from others are dated by the figures they use (release_days)
     if calendar is not None:
         resolved = calendar.for_data(high).for_data(low)
@@ -473,12 +486,12 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
         raise NowcastBacktestError(f"{variable} for {q} is already published on the first day ({dates[0].date() if dates else ''})")
     flags = _estimation_days(known, reestimate if spec.refits else "each")
     rows, news_rows = [], []
-    fitted, previous_key, value = None, None, np.nan
+    fitted, previous_key, value, previous_data = None, None, np.nan, None
     for k, (day, new) in enumerate(zip(known, flags)):
         lo, hi, _ = at(low, high, day)
         key = _information(lo, hi)
         row = {"date": day, "stage": _stage(day, q)}
-        parts = {"news": 0.0, REVISIONS: 0.0, REESTIMATION: 0.0} if spec.is_factor else {NEW_DATA: 0.0, REESTIMATION: 0.0}
+        parts = {"news": 0.0, REVISIONS: 0.0, REESTIMATION: 0.0} if figures else {NEW_DATA: 0.0, REESTIMATION: 0.0}
         if k == 0:
             fitted = _fit(spec, lo, hi)
             value = _value(spec.predict(fitted, lo, hi, q, fresh=True), q)
@@ -494,6 +507,15 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
                         news_rows.append({"date": day, "period": d.period, "series": d.series, "group": group_of.get(d.series, d.series),
                                           "observed": d.observed, "expected": d.expected, "news": d.news, "weight": d.weight, "impact": d.impact})
                     fitted, value = updated, float(news.after)
+            elif figures:
+                if key != previous_key:  # the figures added one at a time to the last day's data, parameters held fixed
+                    news = fitted.news(lo, hi, *previous_data, period=str(q), calendar=calendar, lags=lags)
+                    impact = float(news.details["impact"].sum()) if news.available else np.nan
+                    parts["news"], parts[REVISIONS] = impact, float(news.revisions) if news.available else np.nan
+                    for d in news.details.itertuples(index=False):
+                        news_rows.append({"date": day, "period": d.period, "series": d.series, "group": group_of.get(d.series, d.series),
+                                          "observed": d.observed, "expected": d.expected, "news": d.news, "weight": d.weight, "impact": d.impact})
+                    value = float(news.after)
             elif spec.refits:
                 if key != previous_key:
                     value = _value(spec.predict(fitted, lo, hi, q, fresh=False), q)
@@ -507,7 +529,7 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
                 value = _value(spec.predict(fitted, lo, hi, q, fresh=True), q)
                 parts[REESTIMATION] = value - with_old
             row["change"] = value - before
-        previous_key = key
+        previous_key, previous_data = key, (lo, hi)
         rows.append({**row, "nowcast": value, "change": row.get("change", np.nan), **parts})
     path = pd.DataFrame(rows).set_index("date")
     path.index = pd.PeriodIndex(pd.DatetimeIndex(path.index), freq="D", name="date")
@@ -531,7 +553,9 @@ def nowcast_tracking(model: Any, low: Dataset, high: Dataset, variable: str, qua
               **({"weekly": f"{', '.join(weekly.names)} by {weekly.frame.index.freqstr}, made monthly on each day (month to date)"}
                  if weekly is not None else {})},
         method={"type": "nowcast tracking: news chained between days (data as known on each day, not revised)" if spec.is_factor
-                else "nowcast tracking: changes split into new data and re-estimation", "estimations": int(sum(flags)) if spec.refits else 0},
+                else ("nowcast tracking: news figure by figure (added one at a time in the order published, parameters held fixed), "
+                      "chained between days" if figures else "nowcast tracking: changes split into new data and re-estimation"),
+                "estimations": int(sum(flags)) if spec.refits else 0},
         sample=(str(known[0].date()), str(known[-1].date())), nobs=len(path), dropped=len(dates) - len(known), package_version=__version__,
         data_fingerprint=data_fingerprint(high) or "")
     grouped = {str(g): tuple([v] if isinstance(v, str) else v) for g, v in (groups or {}).items()}

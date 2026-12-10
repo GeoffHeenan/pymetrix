@@ -23,6 +23,7 @@ bilinear,hand loop (the bilinear recursion) and recovery,residuals and estimates
 binary_scores,hand calculation,"Brier and log scores, hit rates",default,tests/test_forecast_evaluation.py::test_binary_scores_by_hand,
 BMA,hand enumeration with statsmodels OLS,"posterior model probabilities, coefficients, inclusion",1e-9,tests/test_bma.py::test_posteriors_coefficients_and_inclusion_by_hand,
 Bridge,hand calculation (quarterly averages and OLS),bridge nowcasts,1e-10,tests/test_nowcast.py::test_bridge_equations,
+Bridge,hand calculation,"news by figure: each impact the change in the nowcast as the figures are added in publication order, expected values the AR fill, revisions by series; the parts add up",1e-12,tests/test_nowcast_news.py::test_a_bridge_equations_news_figure_by_figure,
 Bridge,statsmodels OLS,standard errors,1e-10,tests/test_nowcast_uncertainty.py::test_the_bridges_standard_error_is_ols_with_nothing_filled,
 BVARSV,"least squares (a loose prior), and the median of the drawn responses",coefficients and impulse responses,0.08 (responses 1e-12),tests/test_bvar_sv.py::test_coefficients_and_responses,
 c_test,"linearmodels IVGMM C statistic, and by hand",difference-in-Sargan statistic,1e-8,tests/test_gmm_flavours.py::test_c_test_against_linearmodels,panel
@@ -93,6 +94,7 @@ double_ml,"DoubleML (IV type, two-way clusters)",estimate and standard error,1e-
 duration_model,statsmodels Poisson with a log-time offset,coefficients and standard errors,1e-8,tests/test_survival_completion.py::test_exponential_is_poisson_with_an_offset,
 duration_model,scipy.stats fit and closed forms,"Weibull, log-normal, log-logistic parameters",1e-9,tests/test_survival_completion.py::test_uncensored_fits_against_scipy_stats,
 DynamicFactor,"statsmodels DynamicFactorMQ (EM, then its L-BFGS fit)","log likelihood, parameters and nowcasts",1e-8,tests/test_nowcast.py::test_the_dynamic_factor_model_is_statsmodels,
+DynamicFactor,statsmodels DynamicFactorMQResults.news,"each revised figure's impact (revision times weight), by series, adding up to the revisions' total",1e-12,tests/test_nowcast_news.py::test_a_factor_models_revisions_by_series,
 early_warning,"the pieces it is made of (roc_analysis, choose_threshold, roc_test) and lead times counted by hand on the simulated crisis panel","ranking, thresholds, lead times",1e-12,tests/test_signals.py::test_early_warning_on_the_crisis_panel,
 early_warning,brute-force search with numpy.quantile per country (KLR 1998 percentile thresholds),"entity percentile, levels, hit and false-alarm rates",exact; 1e-12,tests/test_signals_oos.py::test_entity_thresholds_on_the_crisis_panel_by_brute_force,
 early_warning,"the in-sample functions (event_windows, choose_threshold) run at each date on the crisis panel truncated there (Alessi and Detken 2011; Holopainen and Sarlin 2017)","out-of-sample thresholds and signals, recursive and rolling, pooled and by country",exact,tests/test_signals_oos.py::test_out_of_sample_is_the_in_sample_on_the_data_known_at_each_date,
@@ -199,6 +201,7 @@ MarkovSwitching,statsmodels MarkovRegression,log likelihood and parameters,1e-6 
 mean_group,"statsmodels OLS by entity, averaged by hand",coefficients and standard errors,1e-10,tests/test_panel_time_series.py::test_mean_group_and_cce_by_hand,
 MIDAS,recovery from simulation,weight parameters,0.2,tests/test_midas.py::test_parametric_midas_recovers_the_weights,
 MIDAS,statsmodels OLS,U-MIDAS coefficients,default,tests/test_midas.py::test_unrestricted_midas_is_least_squares,
+MIDAS,hand calculation,"news by figure: each impact the change in the backtest's nowcast (AR(2) fill, then the MIDAS prediction) as the figures are added in publication order; the parts add up",1e-12,tests/test_nowcast_news.py::test_a_midas_models_news_figure_by_figure,
 minimum_distance,closed form (GLS in the linear case),estimates and standard errors,1e-8 (s.e. 1e-6),tests/test_gmm_flavours.py::test_minimum_distance_in_the_linear_case_is_gls,
 Minnesota,closed form (a loose prior gives least squares),posterior mean,1e-6,tests/test_bvar.py::test_loose_prior_gives_least_squares,
 Minnesota,closed form (a tight prior gives the prior mean),posterior mean,1e-4,tests/test_bvar.py::test_tight_prior_gives_the_prior_mean,

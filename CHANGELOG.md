@@ -4,6 +4,12 @@
 
 ### Changed
 
+- **Tracking and the refresh store split a bridge equation's or MIDAS model's change figure by figure.**
+  `nowcast_tracking` of a `Bridge` or `MIDAS` now chains their news between days as it does a factor model's: the
+  path's columns are news, revisions and re-estimation (no longer new data and re-estimation), `track.news` has a row
+  per figure, and the news flow, waterfall and contributions show each series or release. `nowcast_refresh` stores
+  their news, revisions and the rest (re-estimation) and writes their figures to the news file, where it stored the
+  whole change as other. A plain function of the data, and a component bridge's non-factor components, keep new data.
 - **A project's model files open on every system.** A project keeps a copy of each model file its steps read (a
   Dynare `.mod`, an IRIS `.model`, a release calendar's table...), under the file's path. That key was the path as the
   saving system wrote it, and opening looked it up as the opening system wrote it, so a project saved on Linux or
@@ -74,6 +80,15 @@
 
 ### Added
 
+- **News figure by figure for bridge equations and MIDAS, and revisions by series.** `FittedBridge.news(low, high,
+  previous_low, previous_high)` and `FittedMIDAS.news(...)` split the change in a nowcast between two data sets into
+  each new figure's impact, with the parameters held fixed: the revisions first (each series' together), then each
+  figure in the order it was published (by `calendar=`, a `ReleaseCalendar`, when given, else each series'
+  publication lag) is added to the earlier data, its impact the change in the nowcast it makes, its expected value the
+  indicator's autoregressive forecast; the parts add up to the change exactly. The result is the same `News` a factor
+  model gives, with each figure's release and release day, and records the order in `order` and its provenance. A
+  factor model's `News` now shows each revised figure's impact (statsmodels' detailed revision impacts:
+  `revision_details`, `revisions_by_series`, a Revisions tab), which add up to `revisions`.
 - **Estimation samples for backtests.** A backtest's window has an Estimation samples tab, which a report can include:
   for each origin, the first and last period of its refit and the rows it used, a different count from the forecasts
   scored. Its notes give the row condition every refit kept (inherited from the dataset's active sample, or none

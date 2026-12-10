@@ -342,7 +342,8 @@ blocking you, say so: that is how priorities get set.
 - `nowcast_backtest` scores nowcasts by release day, pseudo-real-time or, with ALFRED vintages (`read_vintages`,
   `vintages=`), in real time
 - `nowcast_tracking` follows a quarter's nowcast with each release's news, grouped by release with a
-  `ReleaseCalendar`
+  `ReleaseCalendar`; every model has news figure by figure (the factor model's from its Kalman filter, a bridge
+  equation's and MIDAS model's by adding the figures one at a time in publication order), and revisions by series
 - `revision_analysis` describes a series' revisions
 - `apply_tcodes` applies FRED-MD transformation codes
 - a real-time backtest is scored against the latest data or a chosen release (`outturn=`)
@@ -356,9 +357,11 @@ blocking you, say so: that is how priorities get set.
 What remains, most useful first (from
 an audit of the nowcasting workflow against central-bank practice):
 
-- **News for every model, and revisions by series.** `News` gives a single number for the impact of revised data
-  (statsmodels' per-series revision details are not shown). Bridge equations and MIDAS have no figure-by-figure news:
-  their change is split into new data and re-estimation only, also in `nowcast_refresh`'s store.
+- **News for bridge equations and MIDAS** is taken figure by figure in publication order, so a figure's impact depends
+  on the figures added before it (the months still missing are forecast from those known); there is no
+  order-free split (a Shapley average over orders). Each series' revisions are applied together, so a bridge
+  equation's revisions are by series, not by figure. Component bridges still split a non-factor component's change
+  into new data and re-estimation only.
 - **Fat tails after the pandemic.** Masks and the outlier rule set values to missing; there are no fat-tailed or
   stochastic-volatility idiosyncratic errors, and no dummies in the factor model. A bridge equation's or MIDAS
   model's mask leaves quarters out of the sample but keeps their values as lags.

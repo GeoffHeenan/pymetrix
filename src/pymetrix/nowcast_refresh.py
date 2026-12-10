@@ -30,9 +30,10 @@ The specification (a TOML or JSON file, or a dict) names the data, how to transf
 Each run reads the data, keeps what was known on ``day`` (today by default: ``as_of``, with the calendar if given),
 estimates each model, and appends a row per model and quarter to ``store`` (CSV, or Parquet when the name ends
 .parquet): the nowcast, its standard error and band, the change since the store's previous nowcast of that quarter,
-and that change split into the news of the figures published since (a factor model's news, by series or by release),
-revisions, and the rest (re-estimation). The news itself goes, figure by figure, to the file beside the store named
-``<store>_news.csv``. ``report`` writes a short Markdown report.
+and that change split into the news of the figures published since (by series or by release: a factor model's from
+its Kalman filter, a bridge equation's or MIDAS model's by adding the figures one at a time in the order they were
+published, each with today's parameters), revisions, and the rest (re-estimation). The news itself goes, figure by
+figure, to the file beside the store named ``<store>_news.csv``. ``report`` writes a short Markdown report.
 
 The store is the record: re-running on the same day replaces that day's rows, so a failed job can simply run again.
 """
@@ -186,21 +187,30 @@ def _density(fitted: Any, low: Dataset, high: Dataset, variable: str, level: flo
 
 def _news_since(fitted: Any, low: Dataset, high: Dataset, since: pd.Timestamp, variable: str, quarter: str, known: Any,
                 calendar: Any) -> tuple[pd.DataFrame, float, float] | None:
-    """A factor model's news between the data as known on ``since`` and now, with today's parameters: the figures'
-    rows, their total impact, and the impact of revisions. None for other models."""
-    from .nowcast import FittedDynamicFactor
+    """The news between the data as known on ``since`` and now, with today's parameters: the figures' rows, their total
+    impact, and the impact of revisions. A factor model's from its Kalman filter; a bridge equation's or MIDAS model's
+    by adding the figures one at a time in the order they were published (``FittedBridge.news``). None for others."""
+    from .midas import FittedMIDAS
+    from .nowcast import FittedBridge, FittedDynamicFactor
 
-    if not isinstance(fitted, FittedDynamicFactor):
-        return None
     lo_then, hi_then = known(low, since), known(high, since)
-    then = fitted.update(lo_then, hi_then)
-    now = fitted.update(low, high)
-    news = now.news(then, variable, quarter)
-    rows = news.details.copy()
-    release = calendar.for_data(high).for_data(low) if calendar is not None else None
-    rows["release"] = [release.release_of(s) if release is not None else s for s in rows["series"]]
+    if isinstance(fitted, FittedDynamicFactor):
+        then = fitted.update(lo_then, hi_then)
+        now = fitted.update(low, high)
+        news = now.news(then, variable, quarter)
+        rows = news.details.copy()
+        release = calendar.for_data(high).for_data(low) if calendar is not None else None
+        rows["release"] = [release.release_of(s) if release is not None else s for s in rows["series"]]
+    elif isinstance(fitted, (FittedBridge, FittedMIDAS)):
+        try:
+            news = fitted.news(low, high, lo_then, hi_then, period=quarter, calendar=calendar)
+        except SpecificationError:  # a quarter already published (MIDAS gives its fitted value too): nothing to explain
+            return None
+        rows = news.details.copy()
+    else:
+        return None
     impact = float(rows["impact"].sum()) if news.available else np.nan  # missing when the breakdown is unavailable
-    return rows, impact, float(news.revisions)
+    return rows, impact, float(news.revisions) if news.available else np.nan
 
 
 @dataclass(frozen=True, eq=False)
@@ -322,7 +332,7 @@ def nowcast_refresh(spec: Any, store: Any, day: Any = None, report: Any = None) 
                                           "series": d.series, "release": d.release, "observed": d.observed, "expected": d.expected,
                                           "news": d.news, "weight": d.weight, "impact": d.impact})
                 else:
-                    other = float(r["forecast"]) - previous  # no figure-by-figure news: new data and re-estimation together
+                    other = float(r["forecast"]) - previous  # a model without news: new data and re-estimation together
             rows.append({"run": run, "day": today, "model": name, "variable": variable, "quarter": q, "nowcast": float(r["forecast"]),
                          "se": float(r["se"]), "lower": float(r["lower"]), "upper": float(r["upper"]), "level": level,
                          "previous": previous, "previous day": previous_day,

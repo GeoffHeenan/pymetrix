@@ -1539,8 +1539,11 @@ add_topic("nowcast-evaluation", "Nowcast backtests and tracking", """
     the nowcast as steps over bars of each day's news by series, or by groups of series (surveys, real activity...).
     Revisions to earlier figures and, on days the model is re-estimated, the new parameters move the nowcast too, and
     are shown apart; the parts add up to the change exactly. Keep the parameters fixed (estimated once) to read
-    every change as news. A bridge equation or a MIDAS regression has no figure-by-figure news: its change is split
-    into new data and re-estimation.
+    every change as news. A bridge equation's or a MIDAS regression's news is figure by figure too: with its parameters
+    held fixed, the figures are added to the earlier data one at a time, in the order they were published (by the
+    release calendar when one is given), each figure's impact the change in the nowcast it makes; its expected value
+    is what the indicator's autoregression had filled in. As the months still missing are forecast from those known,
+    an impact depends on the figures added before it, so the order is recorded with the news.
 
     The window's News flow is the chart central banks publish with their nowcasts: the nowcast as a step line, one
     step on each day the data changed, over bars of each day's change by group (each series alone when no group

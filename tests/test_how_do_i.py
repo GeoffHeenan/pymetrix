@@ -1087,6 +1087,12 @@ def test_nowcast_gdp(ran):
 
     assert {"Summary", "Factors", "Nowcast"} <= {t for t, _ in sections(dfm)}
     assert [t for t, _ in sections(news)] == ["News", "By series", "Provenance"]
+    bnews = s["bnews"]  # a bridge equation's news, figure by figure (tests/test_nowcast_news.py checks it step by step)
+    assert (round(bnews.before, 2), round(bnews.after, 2)) == (6.53, 1.09) and "6.53 before, 1.09 after" in text
+    assert bnews.details["impact"].sum() + bnews.revisions == pytest.approx(bnews.after - bnews.before, abs=1e-12)
+    first = bnews.details.iloc[0]
+    assert (first["series"], first["period"], first["released"], round(first["impact"], 2)) == ("pmi", "2025-02", "2025-03-01", -2.66)
+    assert bnews.by_series.round(2).to_dict() == {"gr": -2.59, "pmi": -2.85} and "gr -2.59, pmi -2.85" in text
     masked = s["masked"]
     frame = masked.nowcast_density("gy").to_frame().round(2).iloc[0]
     assert (frame["forecast"], frame["se"]) == (8.55, 2.84) and "2025Q1: 8.55, standard error 2.84" in text

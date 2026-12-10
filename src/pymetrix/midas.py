@@ -312,6 +312,39 @@ class FittedMIDAS:
         return NowcastDensity(target, pd.Series(out, index=periods, name=f"{target} (MIDAS)")[ok],
                               pd.Series(se, index=periods, name="se")[ok], coverage, source, density_provenance(self, source, coverage))
 
+    def _point(self, low: Dataset, high: Dataset, period: pd.Period) -> tuple[float, Dataset]:
+        """The nowcast of ``period`` as a nowcast backtest makes it: the indicators' months still missing through the
+        period's end forecast by an AR(2) (``fill_edge``), then ``nowcast``; and the monthly data as completed."""
+        from .nowcast import fill_edge
+
+        target, names, _ = self.spec._parts()
+        known = low.frame[target].last_valid_index() if target in low.names else None
+        if known is not None and pd.Period(str(known), freq=period.freq) >= period:
+            raise SpecificationError(f"nothing to nowcast: {target} is known through {known}")
+        filled = fill_edge(high, 2, through=period.asfreq(pd.PeriodIndex(high.frame.index).freqstr, "e"), names=names)
+        out = self.nowcast(low, filled, through=str(period))
+        if period not in out.index:
+            raise SpecificationError(f"the indicators do not reach {period}")
+        return float(out[period]), filled
+
+    def news(self, low: Dataset, high: Dataset, previous_low: Dataset, previous_high: Dataset, period: Any = None,
+             calendar: Any = None, lags: Any = None) -> Any:
+        """How the figures new in ``low`` and ``high`` since ``previous_low`` and ``previous_high``, and the revisions
+        between them, moved the nowcast of ``period`` (default: the low-frequency period of the latest high-frequency
+        one), parameters held fixed: a ``News``, figure by figure, as ``FittedBridge.news`` makes it. The nowcast is a
+        backtest's: the indicators' missing months forecast by an AR(2) first, which gives each figure its expected
+        value."""
+        from .nowcast_news import figure_news, news_result
+
+        target, names, _ = self.spec._parts()
+        freq = pd.PeriodIndex(low.frame.index).freq
+        hi = pd.PeriodIndex(high.frame.index)
+        last = max(high.frame[n].last_valid_index() for n in names if n in high.names and high.frame[n].notna().any())
+        end = pd.Period(str(period), freq=freq) if period is not None else pd.Period(str(last), freq=hi.freq).asfreq(freq)
+        used = ([target] if target in low.names else [], [n for n in names if n in high.names])
+        found = figure_news(lambda lo, h: self._point(lo, h, end), (previous_low, previous_high), (low, high), used, calendar, lags)
+        return news_result(target, str(end), found, self.provenance, "MIDAS", (previous_low, previous_high), (low, high))
+
     def summary(self) -> Table:
         p = self.params
         z = p.values / p.se

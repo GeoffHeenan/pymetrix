@@ -1760,6 +1760,8 @@ DynamicFactor(monthly=["gr", "gip", "gemp", "pmi"], quarterly=["gy"], factors=bl
 DynamicFactor(monthly=["gr", "pmi"], quarterly=["gy"], full_sample=True)  # each series from its first month
 later = dfm.update(quarterly, monthly.as_of("2025-04-15"))        # same model, newer data
 later.news(dfm, "gy").by_series                                   # how each series' new figures moved it
+later.news(dfm, "gy").revisions_by_series                         # and each series' revised figures
+bridge.news(quarterly, monthly.as_of("2025-04-15"), quarterly, known)   # a bridge equation's news, figure by figure
 
 combine({"bridge": b, "dfm": d}, weights={"bridge": 1, "dfm": 2})  # weighted average of nowcasts
 PCA(["gr", "gip", "gemp", "pmi"], n=2).fit(monthly).scores         # principal components
@@ -1784,7 +1786,14 @@ series carry no measurement error; `refine=False` keeps EM's estimates). With an
 active sample on the indicators, the months before its start are lag history: the
 Kalman filter runs through them and the likelihood counts from the start (the
 mixed-frequency BVAR likewise takes its first lags from before the start). Its news adds up exactly to the change in the
-nowcast between two data sets. `factors` is a number of common factors or a dict of
+nowcast between two data sets, and its revisions are split by series and figure (`revisions_by_series`,
+`revision_details`, statsmodels' detailed revision impacts). A bridge equation's or MIDAS model's `news(low, high,
+previous_low, previous_high)` is figure by figure too, with the parameters held fixed: the revisions (each series'
+together), then each new figure in the order it was published (a `calendar=`'s days, else the publication lags) are
+added to the earlier data one at a time, each impact the change in the nowcast it makes, its expected value the
+indicator's autoregressive forecast; the parts add up to the change exactly, and as the missing months are forecast
+from those known, an impact depends on the figures added before it (the order is in `order` and the provenance).
+`factors` is a number of common factors or a dict of
 each series' blocks (statsmodels' convention); every series needs at least one. The
 sample starts when every monthly series has data; `full_sample=True` keeps each
 series' whole history, the months before a series starts treated as missing.
@@ -1821,10 +1830,11 @@ level, a lead such as `x[+1]` with the next period's figure), re-estimates the m
 only, keeping the parameters in between), and records the forecast, nowcast or backcast
 it gives; `workers=` runs the re-estimations in other processes. Any function
 `(low, high) -> nowcasts by quarter` can stand in for the model. The data are not
-revised, so the evaluation is pseudo-real-time. `nowcast_tracking` chains the factor
-model's news from day to day, so every change in the nowcast is accounted for by the
-figures published in between, revisions and, on days the model is re-estimated, the
-new parameters; the parts add up to the change exactly. `plot_news_flow` draws that
+revised, so the evaluation is pseudo-real-time. `nowcast_tracking` chains the model's
+news from day to day (a factor model's, a bridge equation's or a MIDAS model's), so
+every change in the nowcast is accounted for by the figures published in between,
+revisions and, on days the model is re-estimated, the new parameters; the parts add up
+to the change exactly. `plot_news_flow` draws that
 news flow by group, indicator, component or kind (`by=`), the parts beyond the largest
 `top=` as "other", so each day's bars add up to its step; `plot_waterfall` goes from
 the first nowcast to the last, and `contributions_table` gives the numbers.
