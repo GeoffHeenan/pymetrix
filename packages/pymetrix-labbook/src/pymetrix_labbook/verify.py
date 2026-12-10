@@ -423,8 +423,8 @@ def _manifest(result: Verification, chain: Chain, session: Any) -> None:
     recorded that are no longer in the project."""
     current, alternatives = _replayable(chain)
     pending = session.pending()
-    skipped = {n: r for r in session.history if r.skipped for n in r.outputs}
-    held = {n: r for r in session.history if r.held for n in r.outputs}
+    skipped = {n: r for r in session.history if getattr(r, "skipped", False) for n in r.outputs}
+    held = {n: r for r in session.history if getattr(r, "held", False) for n in r.outputs}
     for name in sorted(set(session.objects) | set(pending) | set(skipped)):
         info = current.get(name, {})
         seq = info.get("seq")
@@ -433,7 +433,7 @@ def _manifest(result: Verification, chain: Chain, session: Any) -> None:
             continue
         if name in pending or name in skipped:
             record = pending.get(name) or skipped[name]
-            why = (record.note or record.error or "not computed on opening").removeprefix("not run on opening: ")
+            why = (getattr(record, "note", "") or record.error or "not computed on opening").removeprefix("not run on opening: ")
             result.manifest.append(Artifact(name, kind, seq, reason=f"not run on replay ({why})"))
             continue
         obj = session.objects[name]
@@ -585,7 +585,7 @@ def verify(path: str | Path, replay: bool = True, trust: bool | None = None,
     if matched:
         result.checked.append(f"the replay: {len(matched)} result(s) match the fingerprints recorded when they were made")
     pending = session.pending()
-    outside = [n for n, r in pending.items() if "outside the project" in (r.note or "")]
+    outside = [n for n, r in pending.items() if "outside the project" in (getattr(r, "note", "") or "")]
     not_run = [a.name for a in result.manifest if a.reason.startswith("not run on replay")]
     if outside:
         result.replay = "blocked"

@@ -54,6 +54,40 @@
   unchanged.
 - **pymetrix-labbook opens projects only through `pymetrix.extension.open_archive`** (extension API 1.15); its own
   copy of the checks, for pymetrix 0.1.0a25, is gone. The same files are refused with the same messages.
+- **pymetrix-labbook's fingerprints cover a fit's uncertainty and sample.** A fit was fingerprinted on its
+  coefficients alone, so the same regression on the same sample with HAC standard errors (0.086) and with classical
+  ones (0.123) had the same fingerprint, and a replay that changed only the covariance passed. A fit's fingerprints
+  now also cover its covariance matrix (or standard errors) and the sample it actually used, with N
+  (`fingerprint(obj)` gives the combined one, `fingerprint(obj, scheme=1)` the coefficients alone, and
+  `fingerprint_parts(obj)` each). Lab books written before still verify: their fits are compared on the coefficients
+  they recorded, and the rest is reported as "older fingerprint: coefficients only", not as a mismatch.
+- **pymetrix-labbook's `verify` says how far it went.** It said "Verified: no errors." whatever it had checked: with
+  the replay off (the audit tools' `verify_report` by default), and for a reference-only project whose source could
+  not be read, so that nothing was replayed. Its headline now reads "Chain and save coverage verified · project
+  replay not run", "Record verified · numerical replay blocked by unavailable source" (with "0 results replayed"
+  and the results that depend on the source named), "Record verified · project replay incomplete", or "Chain, save
+  coverage and project replay verified", and the report counts the results replayed. A missing referenced file no
+  longer stops `verify` with an error: it is reported as blocked; a changed one is reported as a refused replay, an
+  error. `pymetrix-labbook verify --strict` (`Verification.complete`; `verify_report(strict=True)`) exits 2 when there
+  is no error but the numerical replay was not complete, for editorial automation.
+- **pymetrix-labbook's replay lists what it compared, object by object.** A manifest names each object with the
+  criteria compared (data values; fit coefficients, covariance or standard errors, actual sample) and each object it
+  did not compare, with the reason: steps not run, exports, charts, workbooks and diagnostics (no fingerprint), and
+  fits the lab book keeps that are no longer in the project, such as a fit recorded and then undone.
+- **pymetrix-labbook reports the replay's input apart from the delivered source.** Each dataset read from a file says
+  what the replay used ("Replayed from embedded snapshot · delivered source not checked", or "Replayed from
+  referenced file"). Given a source file (`--source FILE`, `verify(path, sources=...)`) or approval to read outside
+  the project (`--trust`), it compares the file's SHA-256 with the raw SHA-256 recorded at import and reports
+  matches, differs or unavailable; a file that differs is a warning, since the replay used the embedded snapshot. The
+  notice pymetrix gives while opening ("Using the saved copy: the source file has changed since import") is kept
+  among the warnings; it was dropped.
+- **pymetrix-labbook names the input boundary.** When the first recorded input is a file that a note or the brief
+  says was prepared beforehand, the headline is "Verified from prepared input · raw preparation outside this
+  workfile", with the input's name and SHA-256: the estimation is verified, a run from the raw data is not.
+- **pymetrix-labbook no longer calls a script's steps a person's.** A Python call that declared no actor was shown as
+  "person agent (python)" (the login, read as a person). It is now "Python script · local account agent · actor role
+  unspecified". The README shows `acting(session, Actor("agent", name, "python"))` for scripts that say who ran
+  them, and says the label is self-reported.
 
 ### Development
 

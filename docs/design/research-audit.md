@@ -276,7 +276,11 @@ outside it. There are two ways to narrow the gap:
 2. **The plugin's lab book and `verify`** (layers 1 and 4): the chain written from the events, and the checks of
    the chain, the replay and the save log. These are useful on their own for reproducibility. *Built, as a first
    version:* `packages/pymetrix-labbook`, with `pymetrix-labbook verify` and `show`. Each entry records who acted,
-   a person or an AI agent over MCP (extension API 1.5, `SessionEvent.actor`).
+   a person or an AI agent over MCP (extension API 1.5, `SessionEvent.actor`), as each interface reports it: a
+   Python call with no declared actor is "Python script · local account ... · actor role unspecified". `verify`
+   says how far it went in its headline, lists each object of the replay with the criteria compared (data values;
+   a fit's coefficients, covariance or standard errors and actual sample) or why it was not, reports the input the
+   replay used apart from whether a delivered source is the one imported, and has a strict status for automation.
 3. **The project brief, notes and plan registration** (layer 2). *Started:* the brief and its amendments, notes,
    `objective(...)` and `verify`'s report are built, in Python and in the app's Lab book panel, and so is the analysis plan
    with its deviation report, and commit-reveal for a private brief: stage 3 is built.
