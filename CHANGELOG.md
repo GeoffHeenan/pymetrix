@@ -4,6 +4,11 @@
 
 ### Changed
 
+- **Pasting a blank at the end of a copied block now clears the cell it lands on.** Copying a number and the blank
+  cell below it in the spreadsheet, then pasting over two cells, used to leave the old value in the second cell,
+  silently; an automatic fit then kept that row. Copy now ends each row with a line break, as Excel does, and Paste
+  takes one line break as the end of the block, so a blank last row (from PyMetrix or from Excel) clears its cell like
+  any other pasted blank.
 - **pymetrix-macro is in `pymetrix[all]`.** The DSGE layer, on PyPI since pymetrix 0.1.0a26 (0.1.0a1), is installed
   by `pip install "pymetrix[all]"` again, as it was before it left the core; `pip install "pymetrix[macro]"` still
   installs it alone.

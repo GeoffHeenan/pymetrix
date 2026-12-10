@@ -271,3 +271,51 @@ def test_a_paste_into_one_entity_changes_only_it_and_survives_undo_and_reopening
     again = reopened["data"].frame
     assert (again.loc[b3, "y"], again.loc[b4, "y"], again.loc[b3, "dy"]) == (50.0, 51.0, 39.0)
     assert list(again.xs("a", level=0)["y"]) == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+
+
+# -- a copied blank at the end of a block (QA on 0.1.0a26) -----------------------------------------------
+
+
+def test_a_copied_trailing_blank_clears_the_cell_it_is_pasted_over(app):
+    from pymetrix.commands import FitEquation
+
+    idx = pd.period_range("2000Q1", periods=8, freq="Q", name="time")
+    x = np.array([1.5, np.nan, 0.3, -0.8, 2.1, 0.9, -1.2, 0.4])
+    s = Session()
+    s.objects["data"] = Dataset.from_frame(pd.DataFrame({"y": 2 * np.nan_to_num(x) + np.arange(8.0) / 10, "x": x}, index=idx))
+    s.set_mode("automatic")
+    s.run(FitEquation("y ~ x", name="fit"))
+    assert len(s["fit"].resid) == 7  # 2000Q2 has no x
+    sheet = _sheet(s)
+    m, sm = sheet.model, sheet.table.selectionModel()
+    col = m.columns.index("x")
+    for row in (0, 1):  # a number, then the blank below it
+        sm.select(m.index(row, col), sm.SelectionFlag.Select)
+    text = sheet.copy()
+    assert text == "1.5\n\n"  # the blank row is there, then the line break that ends it
+    sheet.table.setCurrentIndex(m.index(5, col))  # over 2001Q2 and 2001Q3, both holding values
+    assert sheet.paste(text) == []
+    assert m.pending == {("x", m.label(5)): 1.5, ("x", m.label(6)): None}
+    sheet.undo.undo()
+    assert not m.pending
+    sheet.undo.redo()
+    assert len(m.pending) == 2
+    assert sheet.apply()
+    frame = s["data"].frame
+    assert frame["x"].iloc[5] == 1.5 and np.isnan(frame["x"].iloc[6])
+    assert len(s["fit"].resid) == 6  # automatic: refitted without 2001Q3
+    s.undo()
+    assert s["data"].frame["x"].iloc[6] == -1.2 and len(s["fit"].resid) == 7
+    s.redo()
+    assert np.isnan(s["data"].frame["x"].iloc[6]) and len(s["fit"].resid) == 6
+
+
+def test_pasted_text_from_elsewhere_keeps_a_blank_last_row_too(app, session):
+    sheet = _sheet(session)
+    m = sheet.model
+    sheet.table.setCurrentIndex(m.index(1, 0))
+    assert sheet.paste("7\r\n\r\n") == []  # as Excel copies a number and a blank below it
+    assert m.pending == {("a", m.label(1)): 7.0, ("a", m.label(2)): None}
+    sheet.undo.undo()
+    sheet.table.setCurrentIndex(m.index(1, 0))
+    assert not m.pending and sheet.paste("7\n8") == [] and len(m.pending) == 2  # no line break at the end: both rows, as before
