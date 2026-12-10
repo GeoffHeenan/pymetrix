@@ -10,22 +10,24 @@ openness without assembling their work from notebooks, spreadsheets, GUI package
 scripts. It covers much of what EViews and MATLAB/IRIS are used for, and it is open source
 (BSD-3-Clause).
 
-> **Status: development build (0.1.0a25, on PyPI as a pre-release).** One developer so far; public and open source (BSD-3-Clause), and
+> **Status: development build (0.1.0a26, on PyPI as a pre-release).** One developer so far; public and open source (BSD-3-Clause), and
 > reviews, bug reports and contributions are welcome ahead of 0.1 ([CONTRIBUTING.md](CONTRIBUTING.md)). The core
 > works and is tested on Windows and Linux; see [known gaps](docs/known-gaps.md) for what is missing or rough, and
 > the [changelog](CHANGELOG.md).
 
-**New in 0.1.0a25:**
+**New in 0.1.0a26:**
 
-- calendar periods, not rows: about thirty tools that counted rows now count periods, or refuse a period missing from
-  the index (HAC lags, serial-correlation tests, rolling windows, staggered DiD, filters and more)
-- weights handled throughout: weighted forecasts, likelihoods and margins, with every weighted result saying so
-- numerical reliability: least-squares covariances without inverting X'X, better-scaled Wald tests, and perfect
-  prediction in logit and probit refused
-- real-time data: results record the day their data were known, your own vintage archive, and the Philadelphia Fed's
-  real-time files without a FRED key
-- forecast lineage, a comparison of two forecast rounds, and safer data reading and project replay
-- for alpha reviewers: **Help → Report a problem (alpha reviewers)…** makes a report file to email to the maintainers
+- DSGE models move to a plugin of their own, pymetrix-macro (`pip install "pymetrix[macro]"`); scripts and projects
+  written before work unchanged with it installed
+- potential output with the multivariate filter (annual and quarterly), real-time output gaps and their revisions,
+  and the QPM with a labour block
+- machine learning: classifiers with probabilities, scores and ROC curves, decision trees, support vector machines
+  and a settings search
+- Shapley decomposition of R-squared, selection stability of the lasso, and Cholette-Dagum benchmarking
+- forecast rounds keep their own intervals, and a comparison of two rounds names every changed input
+- safer projects: opening one never writes files, and API keys given to a call are never kept
+- pymetrix-fiscal on PyPI and in `[all]`; new in a clone: text as data (pymetrix-text) and official statistics
+  (pymetrix-official-stats)
 
 The [changelog](CHANGELOG.md) has every detail.
 
@@ -65,7 +67,7 @@ pip install -e ".[all]"
 ```
 
 `[all]` adds linearmodels, arch, scikit-learn, the desktop app (PySide6), Jupyter forms and report writers, and the
-plugins published on PyPI (finance, EViews, seasonal adjustment, lab book, guide and assistant: see
+plugins published on PyPI (finance, EViews, seasonal adjustment, lab book, guide, assistant, fiscal and DSGE models: see
 [plugins](#plugins)); the core needs NumPy,
 pandas, SciPy, statsmodels, matplotlib and pyarrow. In a clone, `[all]` takes the plugins from PyPI: add
 `-e packages/pymetrix-finance` (and so on) to the same command to work on the clone's own.
@@ -145,10 +147,11 @@ experimental.
 | [pymetrix-guide](packages/pymetrix-guide/README.md) | Guided case studies and How do I walkthroughs in the app's Guide panel | PyPI 0.1.0a1, in `[all]` |
 | [pymetrix-labbook](packages/pymetrix-labbook/README.md) | A research lab book: an append-only record of the work, kept in the project | PyPI 0.1.0a1, in `[all]` |
 | [pymetrix-assistant](packages/pymetrix-assistant/README.md) | An AI assistant panel in the app, or the open session served to your own assistant | PyPI 0.1.0a1, in `[all]` |
-| [pymetrix-macro](packages/pymetrix-macro/README.md) | DSGE models: rational-expectations solution, OccBin, regimes, estimation (Kalman, particle, MH, SMC, NUTS), DSGE-VAR, optimal policy, sweeps, Dynare and IRIS files (in the core until 0.1.0a25) | from a clone; `[macro]` once published |
+| [pymetrix-macro](packages/pymetrix-macro/README.md) | DSGE models: rational-expectations solution, OccBin, regimes, estimation (Kalman, particle, MH, SMC, NUTS), DSGE-VAR, optimal policy, sweeps, Dynare and IRIS files (in the core until 0.1.0a25) | PyPI 0.1.0a1, in `[all]` |
 | [pymetrix-r](packages/pymetrix-r/README.md) | R scripts translated into pymetrix scripts, without R | from a clone |
-| [pymetrix-fiscal](packages/pymetrix-fiscal/README.md) | Debt sustainability analysis and cyclically adjusted balances | from a clone |
+| [pymetrix-fiscal](packages/pymetrix-fiscal/README.md) | Debt sustainability analysis and cyclically adjusted balances | PyPI 0.1.0a1, in `[all]` |
 | [pymetrix-ha](packages/pymetrix-ha/README.md) | Heterogeneous-agent models (Krusell-Smith, HANK) by sequence-jacobian | from a clone; not in `[all]` (numba) |
+| [pymetrix-text](packages/pymetrix-text/README.md) | Text as data for policy communication: corpora, tf-idf and similarity, dictionary tone, readability and jargon, as dated series | from a clone; `[text]` once published |
 | [pymetrix-psets](packages/pymetrix-psets/README.md) | Series read from a PSETS database, with their vintages | from a clone, with PSETS |
 
 From a clone, `pip install -e packages/pymetrix-<name>` installs one. Each plugin's README says more, and the

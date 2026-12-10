@@ -47,7 +47,7 @@ from .estimation import (
 )
 from .filters import HP, BaxterKing, ChristianoFitzgerald, Hamilton, MovingAverage
 from .seasonal import STL, Classical
-from .forecasting import Backtest, ForecastRound, ForecastStore, backtest, combine_forecasts, diebold_mariano
+from .forecasting import Backtest, ForecastRound, ForecastStore, backtest, combine_forecasts, diebold_mariano, forecast_confidence_set
 from .report import Report, report_templates
 from .demos import demo, demos
 from .themes import Theme, get_theme, set_theme, themes
@@ -166,10 +166,17 @@ from . import toolkit
 # bundled reference plugins (they register their methods, variances and tests on import)
 from .ext.arch import APARCH, EGARCH, FIGARCH, TARCH
 from .ext.linearmodels import IVGMM, LIML, Between, FamaMacBeth, FirstDifference, RandomEffects
-from .ext.sklearn import Bagging, ElasticNet, FittedLearner, GradientBoosting, Lasso, NearestNeighbours, NeuralNetwork, RandomForest, Ridge
-from .ext.boosting import LightGBM, XGBoost
+from .ext.sklearn import (Bagging, DecisionTree, ElasticNet, ExtraTrees, FittedLearner, GradientBoosting, Lasso, NearestNeighbours, NeuralNetwork,
+                          RandomForest, Ridge, SupportVectorMachine)
+from .ext.classifiers import (DecisionTreeClassifier, ExtraTreesClassifier, FittedClassifier, GradientBoostingClassifier,
+                              NearestNeighboursClassifier, RandomForestClassifier, SupportVectorClassifier, classification_scores)
+from .ext.boosting import LightGBM, LightGBMClassifier, XGBoost, XGBoostClassifier
+from .ml_tuning import LearnerTuning, tune_learner
 from .ml_conformal import ConformalIntervals, conformal
 from .ml_explain import ShapValues, shap_values
+from .relative_importance import ShapleyR2, shapley_r2
+from .selection_stability import SelectionStability, selection_stability
+from .rounding import RoundingDiagnostics, rounding_diagnostics
 from .ext.connectors import register_sdmx_provider  # and the fred://, worldbank:// and sdmx:// readers
 from .views import _attach_all, figure_of
 from .recessions import recession_series, recessions
@@ -200,8 +207,9 @@ __all__ = [
     "ClassificationTable", "EarlyWarning", "ROCAnalysis", "ThresholdChoice", "choose_threshold", "classification_table", "early_warning", "event_windows",
     "roc_analysis", "roc_compare", "roc_test", "PolicyRules", "policy_rules",
     "CycleDating", "concordance", "date_cycles",
+    "ShapleyR2", "shapley_r2", "SelectionStability", "selection_stability", "RoundingDiagnostics", "rounding_diagnostics",
     "CoxSurvivalCurves", "cox_survival_curves", "FittedCumulativeIncidence", "cumulative_incidence", "DurationCurves", "FittedDurationModel", "duration_model",
-    "VECM", "FittedVECM", "JohansenResult", "johansen", "FEVD", "IRF", "Cholesky", "FittedVAR", "LongRun", "Restricted", "SignRestrictions", "HP", "ARDL", "FittedARDL", "Matrix", "SARIMA", "FittedSARIMA", "Theta", "FittedTheta", "STLForecast", "FittedSTLForecast", "MarkovSwitching", "FittedMarkovSwitching", "MIDAS", "FittedMIDAS", "Bridge", "FittedBridge", "DynamicFactor", "FittedDynamicFactor", "News", "NowcastDensity", "nowcast", "PCA", "FittedPCA", "FactorModel", "FittedFactorModel", "read_eviews", "read_eviews_xml", "read_eviews_sspace", "eviews_series", "priors", "scenarios", "compare_solutions", "ScenarioSet", "PyMetrixError", "DataError", "NotFoundError", "SpecificationError", "PlannedError", "Quantile", "quantile_process", "RobustLS", "Report", "report_templates", "demo", "demos", "Theme", "get_theme", "set_theme", "themes", "get_blas_threads", "set_blas_threads", "get_random_generator", "set_random_generator", "random_generator", "TemporalDisaggregation", "FittedDisaggregation", "aggregation_matrix", "reconcile", "Reconciliation", "rebase", "splice", "link_factor", "deflate", "implicit_deflator", "price_index", "price_update_weights", "quantity_index", "chain_link", "contributions_to_growth", "with_index", "with_chain_linked", "with_contributions", "register_sdmx_provider", "Backtest", "ForecastRound", "ForecastStore", "backtest", "combine_forecasts", "diebold_mariano", "FanChart", "TwoPieceNormal", "fan_chart", "ExponentialSmoothing", "FittedExponentialSmoothing", "BMA", "FittedBMA", "ThresholdAR", "FittedThresholdAR", "terasvirta", "Bagging", "ElasticNet", "FittedLearner", "GradientBoosting", "Lasso", "NearestNeighbours", "NeuralNetwork", "RandomForest", "Ridge", "LightGBM", "XGBoost", "shap_values", "ShapValues", "conformal", "ConformalIntervals", "STL", "Classical", "BaxterKing", "ChristianoFitzgerald", "Hamilton", "MovingAverage",
+    "VECM", "FittedVECM", "JohansenResult", "johansen", "FEVD", "IRF", "Cholesky", "FittedVAR", "LongRun", "Restricted", "SignRestrictions", "HP", "ARDL", "FittedARDL", "Matrix", "SARIMA", "FittedSARIMA", "Theta", "FittedTheta", "STLForecast", "FittedSTLForecast", "MarkovSwitching", "FittedMarkovSwitching", "MIDAS", "FittedMIDAS", "Bridge", "FittedBridge", "DynamicFactor", "FittedDynamicFactor", "News", "NowcastDensity", "nowcast", "PCA", "FittedPCA", "FactorModel", "FittedFactorModel", "read_eviews", "read_eviews_xml", "read_eviews_sspace", "eviews_series", "priors", "scenarios", "compare_solutions", "ScenarioSet", "PyMetrixError", "DataError", "NotFoundError", "SpecificationError", "PlannedError", "Quantile", "quantile_process", "RobustLS", "Report", "report_templates", "demo", "demos", "Theme", "get_theme", "set_theme", "themes", "get_blas_threads", "set_blas_threads", "get_random_generator", "set_random_generator", "random_generator", "TemporalDisaggregation", "FittedDisaggregation", "aggregation_matrix", "reconcile", "Reconciliation", "rebase", "splice", "link_factor", "deflate", "implicit_deflator", "price_index", "price_update_weights", "quantity_index", "chain_link", "contributions_to_growth", "with_index", "with_chain_linked", "with_contributions", "register_sdmx_provider", "Backtest", "ForecastRound", "ForecastStore", "backtest", "combine_forecasts", "diebold_mariano", "forecast_confidence_set", "FanChart", "TwoPieceNormal", "fan_chart", "ExponentialSmoothing", "FittedExponentialSmoothing", "BMA", "FittedBMA", "ThresholdAR", "FittedThresholdAR", "terasvirta", "Bagging", "ElasticNet", "FittedLearner", "GradientBoosting", "Lasso", "NearestNeighbours", "NeuralNetwork", "RandomForest", "Ridge", "LightGBM", "XGBoost", "DecisionTree", "ExtraTrees", "SupportVectorMachine", "DecisionTreeClassifier", "RandomForestClassifier", "ExtraTreesClassifier", "GradientBoostingClassifier", "NearestNeighboursClassifier", "SupportVectorClassifier", "LightGBMClassifier", "XGBoostClassifier", "FittedClassifier", "classification_scores", "tune_learner", "LearnerTuning", "shap_values", "ShapValues", "conformal", "ConformalIntervals", "STL", "Classical", "BaxterKing", "ChristianoFitzgerald", "Hamilton", "MovingAverage",
     "APARCH", "ARMA", "EGARCH", "FIGARCH", "TARCH", "GARCH", "IVGMM", "LIML", "RandomEffects", "Between", "FirstDifference", "FamaMacBeth", "IV", "GMM", "MomentGMM", "FittedGMM", "ML", "OLS", "ols", "bai_perron", "StructuralBreaks", "did", "DiD", "event_study", "EventStudy", "rdd", "RDD", "treatment_effect", "TreatmentEffect", "synthetic_control", "SyntheticControl", "Heckman", "Multinomial", "NegativeBinomial", "OrderedLogit", "OrderedProbit", "CLogLog", "OrderedCLogLog", "Tobit", "ZeroInflatedPoisson", "marginal_effects", "predictive_margins", "VAR", "Bounds", "Adjustment", "Bayes", "Cluster",
     "as_dataset", "dataset", "as_selection", "fit_each", "test_each", "CodeList", "Dataset", "DatasetMeta", "Sample", "Draws", "EntityAxis", "Equation", "Figure", "figure_of", "coefficient_figure", "heatmap_figure", "surface_figure", "house_style", "set_house_style", "figure_defaults", "set_figure_defaults", "recessions", "recession_series", "FittedEquation", "SavedResult", "load_result", "save_result", "Fallback", "GaussSeidel", "Logit", "Measure", "Model", "ModelCheck", "ModelError", "ModelSystem", "Parameter", "ParameterSet", "StateSpaceSystem",
     "Newton", "Param", "PerfectForesight", "FirstOrder", "PointEstimate", "Poisson", "Prices", "Probit",
@@ -216,7 +224,7 @@ _FINANCE = ('AbnormalReturns', 'BlackLittermanPosterior', 'CDSCurve', 'FactorMod
 
 _SEASONAL = ("TramoSeats", "X13")  # the pymetrix-seasonal plugin's methods: X-13ARIMA-SEATS and TRAMO-SEATS
 
-# the pymetrix-macro plugin's names (the DSGE layer, pip install pymetrix[macro]): from pymetrix import read_mod. Where
+# the pymetrix-macro plugin's names (the DSGE layer; to install it: _macro.INSTALL): from pymetrix import read_mod. Where
 # it is installed they are in __all__, so their classes keep their pymetrix:Name type names in saved projects
 # (codec.type_name) and "from pymetrix import *" gives them; without it, asking for one says how to install it
 from ._macro import NAMES as _MACRO, installed as _macro_installed  # noqa: E402

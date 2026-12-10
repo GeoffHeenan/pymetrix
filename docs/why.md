@@ -198,8 +198,8 @@ that work will be done with AI agents, and the same standard has to hold for the
   script.
 - **A lab book that names who acted.** The lab book plugin keeps an append-only, hash-chained record of the work,
   including the steps that were undone, cancelled or failed, and records whether a person or an AI agent took each
-  one. `pymetrix-labbook verify` checks the record by replaying it. It holds no data values, so it can go to a
-  reviewer without the data.
+  one. `pymetrix-labbook verify` checks the record by replaying it, and says what it compared and what it did not.
+  It holds no data values, so it can go to a reviewer without the data.
 
 <!-- diagram: audit-trail -->
 

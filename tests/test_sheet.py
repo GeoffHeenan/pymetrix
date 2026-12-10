@@ -150,7 +150,7 @@ def test_sheet_edits_preview_undo_and_apply(app, data):
     assert sheet.apply() and not m.pending and s.history[-1].command.__class__.__name__ == "EditData"
     assert s["data"]["c"].iloc[1] == 1234.5 and s["data"].flag("c").iloc[1] == "edited"
     sheet.table.selectionModel().select(m.index(1, c), sheet.table.selectionModel().SelectionFlag.Select)
-    assert sheet.copy() == "1234.5"
+    assert sheet.copy() == "1234.5\n"
 
 
 def test_sheet_follows_and_protects_pending_edits(app, data):

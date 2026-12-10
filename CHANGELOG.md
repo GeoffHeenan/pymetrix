@@ -2,26 +2,237 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A session that has fallen behind its project file can no longer overwrite another session's save.** Two windows,
+  processes or people who opened the same `.pymx` could each save, and the later save silently replaced the earlier
+  one whole: the first author's steps, series, fits and Lab Book entries disappeared, and the Lab Book of the surviving
+  file still verified, because the lost save was simply outside its chain. A session now remembers the revision of its
+  file as it opened or last saved it (the SHA-256 of the file's bytes), and saving to that file checks, under a short
+  per-file lock (`.<name>.lock` beside it, created exclusively, the same on Windows, macOS and Linux, and taken over
+  if a crashed process left it), that the file is still that revision. If it changed, the save is refused and the file
+  is left byte for byte as it was; the session keeps its unsaved work. In code, `save_project` raises
+  `ProjectChangedOnDisk` (`pymetrix.errors`, a `PyMetrixError`): save to another path, open the file again, or pass
+  `overwrite=True` to replace it regardless. In the app, File → Save project says "This workfile changed on disk.
+  Save your changes to a copy or reopen the latest version." with **Save a copy…** and **Reopen the latest
+  version…** (which asks first about the unsaved changes). A new project, Save as to another file, a file deleted
+  since it was opened, sessions without a known revision, and autosave and feedback copies (`as_copy=True`) save as
+  before; an autosave copy now records the project's revision, so recovered work is refused in the same way if the
+  project was saved after the crash. Saving checks before the Lab Book records the save, so a refused save leaves no
+  "saved" entry behind. Opening reads the file once more, to take its digest. Nothing is merged.
+
 ### Changed
 
-- **DSGE models are now the pymetrix-macro plugin: `pip install "pymetrix[macro]"`.** Rational-expectations solution
+- **A project's model files open on every system.** A project keeps a copy of each model file its steps read (a
+  Dynare `.mod`, an IRIS `.model`, a release calendar's table...), under the file's path. That key was the path as the
+  saving system wrote it, and opening looked it up as the opening system wrote it, so a project saved on Linux or
+  macOS and opened on Windows after the original file was gone did not find its copy: `policy = read_mod('/home/...')`
+  stayed pending with "reads ... outside the project, which is not trusted", although the project held the file with
+  the right SHA-256. The key is now the path with forward slashes, the same on every system (`D:/a/m.mod` for
+  `D:\a\m.mod`), for the files a project keeps and for the version each step read; keys saved by 0.1.0a26 and earlier
+  (each system's own spelling) are found too, so projects already saved open everywhere, and are saved with the new
+  key next time. A step's code still names the file as it was written, and a project that is not trusted still reads
+  nothing outside itself; linked files are checked as before. A forecast store's folder is also kept as written in a
+  step's code (`ForecastStore('/a/rounds')`), not rewritten with the opening system's separators.
+- **Pasting a blank at the end of a copied block now clears the cell it lands on.** Copying a number and the blank
+  cell below it in the spreadsheet, then pasting over two cells, used to leave the old value in the second cell,
+  silently; an automatic fit then kept that row. Copy now ends each row with a line break, as Excel does, and Paste
+  takes one line break as the end of the block, so a blank last row (from PyMetrix or from Excel) clears its cell like
+  any other pasted blank.
+- **pymetrix-macro is in `pymetrix[all]`.** The DSGE layer, on PyPI since pymetrix 0.1.0a26 (0.1.0a1), is installed
+  by `pip install "pymetrix[all]"` again, as it was before it left the core; `pip install "pymetrix[macro]"` still
+  installs it alone.
+- **A forecast goes out of date only when a series it reads changes.** A Forecast step recorded no series of its
+  data, so a change to any series made it out of date (Manual) or recomputed it (Automatic): with `a` = `y ~ x` and
+  `b` = `w ~ x` on the same data, revising `y` flagged `fb`, the forecast of `b`, with "y in data has changed since fb
+  was computed", although its values could not change. A forecast now reads the series its fit's kind says it uses:
+  a single equation's series, fe() and C() groupings and weights; a VAR's or Bayesian VAR's variables and the series
+  of its exogenous terms; an ARIMA's series and regressors; a Theta or STL model's series. That covers the regressors
+  over the forecast periods, the lags a dynamic forecast starts from and the actual values beside it. The ARIMA,
+  Theta and STL fits record their series and regressors too. Forecasts of other models (VECM, state space,
+  exponential smoothing, equations with ARMA errors or GARCH variance, nonlinear and learned models) and forecasts
+  made in typed code still count every series of the data. Values are unchanged.
+- **Results computed from a frozen fit whose inputs have changed say so.** Freezing fit `a` and then revising its
+  data kept `a` (as it should) and warned about `a` alone: its forecast, recomputed from the frozen coefficients,
+  carried no caution, and a report showing only the forecast said nothing. Such a result now says "Forecast fa uses
+  frozen fit a, whose inputs have changed" (for any frozen result, directly or through other results) on the step
+  that made it (History and Problems), in `Session.cautions` and at the top of a report that shows it, worked out
+  again when a held report is run after the project is reopened. `Session.frozen_inputs()` lists them. Freezing
+  works as before, and unfreezing refits and clears the caution.
+- **A nowcast's news whose breakdown is unavailable says so on every tab.** When the backend's impacts and revisions
+  do not add up to the change in the nowcast, they are left missing and `News.note` says why; the News tab and the
+  default report said it, but the By series tab showed blank impacts with no warning, and so did a report of By series
+  alone. The note is now one of the news' own cautions (`metadata.result_cautions`): the window shows it above every
+  tab, Problems lists it, and a report that shows any of the news' tabs says it at the top of Contents. The blank
+  impacts stay blank.
+- **Script with its inputs bundles every load, not only the last one into each name.** Loading a baseline file into
+  `data`, fitting and saving a round, then loading a scenario file into the same `data` exported a script whose
+  first `Dataset.read` still named the sender's original file, outside the SHA-256 check: with that file gone the
+  script failed, and with it revised the script ran and wrote a signed-off round from other numbers under the same
+  approval. Each load step now reads its own copy of the data it read (the copy a project keeps for that step), in
+  the check like every other input: `inputs/data/<name>.parquet` for a name loaded once, `<name>-1.parquet`,
+  `<name>-2.parquet`... when one name was loaded with different data (the same data is written once). This holds
+  for Parquet, CSV, Excel and data-service loads. The sender's files are no longer read, and a changed copy stops
+  the script before its first step. `Session.script()` likewise checks each load at its own file and digest.
+- **A refresh that fails takes back nothing you could undo or redo, and leaves a saved project saved.** When File >
+  Refresh data read the new file but a step after it failed (a generated series whose input the file no longer has),
+  the data, results and versions were put back, but the step undone last could no longer be redone, and with Undo
+  full (20 steps) the last edit could no longer be undone ("objects have changed since the last step"); a project
+  saved a moment before was marked unsaved. Undo, Redo and the unsaved mark are now put back too. The failure is still
+  reported and stays in History (it is not saved with the project); undoing the last step takes it out with the step.
+- **Compare many forecasts refuses backtests scored against different outturns.** Given one backtest scored against
+  the first release and another against the latest data, the model confidence set ranked them on losses computed
+  against different actuals, which Compare backtests already refused. It now refuses them the same way, naming the
+  first period that differs and both values, unless an **Outturn dataset** is chosen: every backtest's losses are
+  then computed on it, so the ranking can change. The dialog records a call to the new
+  `forecast_confidence_set(backtests, variable, horizon, ..., outturn=)`, which the generated Python shows, and the
+  table's notes say which outturn the losses use and on how many common targets.
+- **A backtest's Accuracy table says what its errors were measured against.** Its notes give the outturn the backtest
+  records (the first or latest release, or a common outturn given), or say that none is recorded, and say that its
+  count, n, is that backtest's own: the forecasts it scored, not a sample shared with other backtests. The notes go with the table into Excel and other reports without the provenance appendix.
+
+### Added
+
+- **Estimation samples for backtests.** A backtest's window has an Estimation samples tab, which a report can include:
+  for each origin, the first and last period of its refit and the rows it used, a different count from the forecasts
+  scored. Its notes give the row condition every refit kept (inherited from the dataset's active sample, or none
+  because the fit's own span overrode it) and the window (expanding from the fit's start, or rolling over the last N
+  periods). `Backtest.estimation_samples()` gives the table from `Backtest.samples`, and the provenance appendix's
+  sample for a backtest now names the row condition (", rows where eligible == 1").
+
+### Plugins
+
+- **Dynare files that include others open on every system too.** pymetrix-macro: `@#include` and `@#includepath`
+  are found from the model file's path read as the system that recorded it wrote it (a Windows path, with a drive
+  or backslashes, or a POSIX one), not as the opening system would: on Linux, the folder of `D:\a\model.mod` was
+  taken to be `.`, so a project saved on Windows looked for its included files in the wrong place and both import
+  steps stayed pending. Every included file is kept under its own full path (two `valeurs.inc` in different folders
+  stay distinct), and each import step still reads the versions it read when it ran. An include's path may use either
+  separator; one that is absolute on any system, or goes up out of the model file's folder, is refused as before.
+- **pymetrix-finance uses pymetrix's trading calendar** (`pymetrix.extension`'s `holiday_dates`, `trading_calendar`,
+  `on_trading_calendar` and `next_trading_days`, extension API 1.15) instead of its own copy, which it kept while its
+  floor was pymetrix 0.1.0a25. The two were the same code, so the HAR's days, holidays and forecast dates are
+  unchanged.
+- **pymetrix-labbook opens projects only through `pymetrix.extension.open_archive`** (extension API 1.15); its own
+  copy of the checks, for pymetrix 0.1.0a25, is gone. The same files are refused with the same messages.
+- **pymetrix-labbook's fingerprints cover a fit's uncertainty and sample.** A fit was fingerprinted on its
+  coefficients alone, so the same regression on the same sample with HAC standard errors (0.086) and with classical
+  ones (0.123) had the same fingerprint, and a replay that changed only the covariance passed. A fit's fingerprints
+  now also cover its covariance matrix (or standard errors) and the sample it actually used, with N
+  (`fingerprint(obj)` gives the combined one, `fingerprint(obj, scheme=1)` the coefficients alone, and
+  `fingerprint_parts(obj)` each). Lab books written before still verify: their fits are compared on the coefficients
+  they recorded, and the rest is reported as "older fingerprint: coefficients only", not as a mismatch.
+- **pymetrix-labbook's `verify` says how far it went.** It said "Verified: no errors." whatever it had checked: with
+  the replay off (the audit tools' `verify_report` by default), and for a reference-only project whose source could
+  not be read, so that nothing was replayed. Its headline now reads "Chain and save coverage verified · project
+  replay not run", "Record verified · numerical replay blocked by unavailable source" (with "0 results replayed"
+  and the results that depend on the source named), "Record verified · project replay incomplete", or "Chain, save
+  coverage and project replay verified", and the report counts the results replayed. A missing referenced file no
+  longer stops `verify` with an error: it is reported as blocked; a changed one is reported as a refused replay, an
+  error. `pymetrix-labbook verify --strict` (`Verification.complete`; `verify_report(strict=True)`) exits 2 when there
+  is no error but the numerical replay was not complete, for editorial automation.
+- **pymetrix-labbook's replay lists what it compared, object by object.** A manifest names each object with the
+  criteria compared (data values; fit coefficients, covariance or standard errors, actual sample) and each object it
+  did not compare, with the reason: steps not run, exports, charts, workbooks and diagnostics (no fingerprint), and
+  fits the lab book keeps that are no longer in the project, such as a fit recorded and then undone.
+- **pymetrix-labbook reports the replay's input apart from the delivered source.** Each dataset read from a file says
+  what the replay used ("Replayed from embedded snapshot · delivered source not checked", or "Replayed from
+  referenced file"). Given a source file (`--source FILE`, `verify(path, sources=...)`) or approval to read outside
+  the project (`--trust`), it compares the file's SHA-256 with the raw SHA-256 recorded at import and reports
+  matches, differs or unavailable; a file that differs is a warning, since the replay used the embedded snapshot. The
+  notice pymetrix gives while opening ("Using the saved copy: the source file has changed since import") is kept
+  among the warnings; it was dropped.
+- **pymetrix-labbook names the input boundary.** When the first recorded input is a file that a note or the brief
+  says was prepared beforehand, the headline is "Verified from prepared input · raw preparation outside this
+  workfile", with the input's name and SHA-256: the estimation is verified, a run from the raw data is not.
+- **pymetrix-labbook no longer calls a script's steps a person's.** A Python call that declared no actor was shown as
+  "person agent (python)" (the login, read as a person). It is now "Python script · local account agent · actor role
+  unspecified". The README shows `acting(session, Actor("agent", name, "python"))` for scripts that say who ran
+  them, and says the label is self-reported.
+- **pymetrix-labbook verifies a publication deposit: Verify submission.** A deposit's tables, figures and point
+  index sat beside the workfile with nothing to check them, so a figure left over from an earlier submission passed
+  whenever the workfile did. A submission inventory (`SUBMISSION.json`) now ties each file to the workfile's SHA-256
+  and Lab Book head, the results and lab-book entries it comes from, its own SHA-256, and the numbers behind it (a
+  table's cells; a figure's points, from its point index, with their source fits). Each item is scoped to its archive:
+  it cites the workfile digest and chain head, and each fit entry by its hash and the term used, so two forks' entry 8
+  named `headline` are told apart ("Table 1 cites another workfile."). `pymetrix-labbook submission`
+  (`export_submission`) writes it and runs the workfile's held exports into the deposit, inventoried automatically;
+  `pymetrix-labbook declare` (`declare_output`) adds a file made by another renderer, reading a CSV's numbers from
+  its columns. `pymetrix-labbook verify-submission` (`verify_submission`; the audit tools' `verify_submission`)
+  reports the workfile replay, the numerical output (recomputed from the replay, within a tolerance) and the
+  publication files apart, and names what does not match: "Workfile verified. Figure 1 does not match the revised
+  submission.", with `results/curve.png` in the details. It exits 1 on a mismatch, a missing file or no inventory,
+  and with `--strict` 2 when something was not checked; it never writes into the deposit. A pymetrix export whose
+  bytes differ is run again into a scratch folder first. `Verification.publication` lists each file's status, and
+  `strict_problems` each mismatch.
+
+### Development
+
+- **The plugin-floors job runs pymetrix-macro's and pymetrix-ha's tests**, now that their floor, pymetrix 0.1.0a26,
+  is on PyPI: it copies the core tests' conftest, whose fixtures pymetrix-macro's tests use, and installs the
+  first-party plugins a plugin's `[test]` extra names (pymetrix-ha's representative-agent check needs pymetrix-macro).
+
+## 0.1.0a26: DSGE models as a plugin, the multivariate filter, classifiers and safer projects (9 December 2026)
+
+The main additions, each detailed in its section below:
+
+- **DSGE models are a plugin of their own, pymetrix-macro 0.1.0a1** (`pip install "pymetrix[macro]"`; not in `[all]`
+  yet): rational-expectations solution, OccBin, regimes, model estimation, DSGE-VAR, optimal policy, sweeps, Dynare
+  and IRIS files and the templates. Old scripts and projects work unchanged with it installed, and say how to install
+  it without; the core keeps the equation-system engine, scenarios and stochastic simulation.
+- **Potential output and real-time gaps:** the multivariate filter of Blagrave et al. (annual, with consensus
+  forecasts, and quarterly), the QPM with the filter's labour block, bands with parameter uncertainty, real-time output
+  gaps with Orphanides and van Norden's revision statistics, and Kalman-filter tunes recorded with their sources.
+- **Machine learning:** decision trees, extra trees and support vector machines; classifiers for binary and
+  categorical outcomes, with probabilities, scores, confusion tables and ROC curves; a settings search,
+  `tune_learner`.
+- **Estimation and statistics:** Shapley decomposition of R-squared, bootstrap selection stability of the lasso,
+  rounding diagnostics for survey answers, and Cholette-Dagum benchmarking.
+- **Forecast rounds:** a round keeps the forecast's own intervals, says when judgement overrides a condition, and a
+  comparison of two rounds names every changed input, release date and tune.
+- **Security:** opening a project never writes files and, untrusted, reads nothing outside it; archives are checked
+  before they are read; API keys given to a call are used, never kept or shown.
+- **Plugins:** pymetrix-fiscal is on PyPI and in `[all]`; new, from a clone: pymetrix-text (text as data, phase 1) and
+  pymetrix-official-stats (a consumer price index, quarterly national accounts, the Compile menu); extension API 1.14
+  to 1.16.
+- **Speed:** a large dataset's window opens in a moment, and nowcast backtests use their worker processes only when
+  it pays.
+
+**Results that change:** refits made from a fitted equation (GETS and indicator saturation, the specification grid,
+conformal intervals, the nowcast backtest, a VAR backtest under zero restrictions) keep its row condition, weights,
+requested start and restrictions, so their numbers change where those were set; a joint Wald test the covariance
+cannot support, and forecast options that cannot be applied, are refused; a real-time study with only some inputs
+vintaged says so; a dynamic factor model's news adds up under the default fit. See Changed results.
+
+### Changed
+
+- **pymetrix-fiscal is on PyPI (0.1.0a1) and in `pymetrix[all]`.** Debt sustainability analysis and cyclically
+  adjusted balances now install with `pip install "pymetrix[fiscal]"` or `"pymetrix[all]"`.
+- **DSGE models are now the pymetrix-macro plugin.** Rational-expectations solution
   (first, second and third order), OccBin and its filter, known-date regimes, model estimation (Kalman filter,
   particle filter, Metropolis-Hastings, sequential Monte Carlo, NUTS), DSGE-VAR, identification, calibration,
   optimal policy and control, stability mapping, parameter sweeps, Dynare and IRIS model files, pymetrix's model text
   (`ModelSource`) and the templates (`new_keynesian`, `rbc`, `gap_model`, `qpm`, `mvf`) moved out of the core into
   `packages/pymetrix-macro` (import `pymetrix_macro`), with their dialogs in the Model menu and their tests. Users of
-  DSGE models, Dynare or IRIS files, or model estimation now need the plugin; until it is on PyPI, `pip install -e
-  packages/pymetrix-macro` from a clone, and `[all]` does not include it. The core keeps the equation-system engine:
+  DSGE models, Dynare or IRIS files, or model estimation now need the plugin, pymetrix-macro 0.1.0a1, released with
+  this version: `pip install "pymetrix[macro]"` (or `pip install -e packages/pymetrix-macro` in a clone). `[all]` does
+  not include it yet; it joins in a later release. The core keeps the equation-system engine:
   `Model`, its solvers, Model → Solution → Solve model…, scenarios, stochastic simulation, plans and decompositions, and the
   EViews and FRB/US readers, so single-equation forecasts, systems and semi-structural models need nothing more.
   - **Old code works unchanged with the plugin installed:** `from pymetrix import read_mod, templates, sweep`,
     `from pymetrix.models import LinearSolution`, `from pymetrix.commands import LoadTemplate` and the old module
     paths (`from pymetrix.models.dynare import read_mod`, which forward to `pymetrix_macro.dynare`; to be removed in a
-    later release) find the plugin's names; without it each says `pip install "pymetrix[macro]"`.
+    later release) find the plugin's names; without it each says how to install it, `pip install "pymetrix[macro]"`; the error messages, the
+    Plugins needed note, the help topics and the install guide say the same (`pymetrix._macro.INSTALL`; `PUBLISHED`
+    switches it to a clone's or a matching wheel's install for a build made before the plugin is on PyPI).
   - **Old projects open:** recorded calls and dialogs keep their `pymetrix:` IDs, and saved settings their type
     names (`pymetrix:Regime`; the others through `codec.TYPE_ALIASES`), so a project saved by 0.1.0a25 that solves,
     estimates and sweeps a model gives the same results with the plugin (tests/test_macro_old_project.py). Without
-    the plugin it opens with those steps kept, not run, naming pymetrix-macro, and saving it keeps them.
+    the plugin it opens with those steps kept, not run, naming pymetrix-macro, and saving it keeps them. That
+    includes a project that reaches the DSGE layer only through typed code (`from pymetrix import templates`, or
+    another moved name): Python's own "cannot import name 'templates' from 'pymetrix'" is now reported as the
+    plugin it needs, so the Plugins needed note names pymetrix-macro and how to install it, as for a recorded
+    template or Dynare step, rather than listing that message as a plugin (tests/test_macro_install_hint.py).
   - **For plugin authors:** extension API 1.16 adds what the plugin takes from the core (the engine's parts,
     recording and provenance helpers, the dialogs' text helpers, `register_real_time`, `ModelLayer`, `check_eviews`),
     and makes `pymetrix.expr`, `pymetrix.mcmc` and `pymetrix.nuts` stable modules. pymetrix-eviews checks EViews model
@@ -29,6 +240,85 @@
 
 ### Changed results
 
+- **A forecast from Kalman-filtered data keeps the data's cutoff, release dates and tunes.** The filter's estimates
+  (`StateSpaceSystem.filter`, an estimated model's `filter`, the MVF's and QPM's) dropped the data's vintage, and a
+  model solution from them recorded none, so a QPM round from dated data said "policy: unknown", its report appendix
+  "not recorded" for release dates, and comparing rounds "cannot tell". The estimates now keep the request and a
+  record of the series read and their release dates (`meta.extra["lineage"]`); the solution's provenance has
+  `vintage_request`, the release dates and a forecast record, and `.solved()` keeps it. New `tune_source` (Tune
+  sources in the Kalman filter and Data contributions dialogs, `g_bar=potential`) records each tune's source object,
+  fingerprint, cutoff and release dates. A round's `changes` and `compare` list release dates and tunes item by item
+  (a consensus update shows as the tune's source series released later, GDP's dates unchanged), and a report's
+  appendix adds "data as of" and "tune sources".
+- **A joint Wald test that the covariance cannot support is refused.** With a cluster-robust covariance from two
+  clusters, the covariance of two restrictions has rank one, yet the joint test was reported (Wald around 1e17, or
+  negative, with p of 0 or 1, on 2 degrees of freedom). The restrictions' covariance rank is now checked in a scale-free
+  basis; a test of more restrictions than that rank is refused, naming it. Full-rank and nearly collinear full-rank
+  cases are unchanged.
+- **A real-time study with only some inputs vintaged says so, and `strict=True` refuses it.** `real_time` dates
+  only the series given vintages; every other input of the method was the latest data cut at the end period, which
+  cannot leave out a later revision of an earlier period, yet the result was labelled real time and "as of" the
+  vintaged series' release. On the QA example (the annual multivariate filter, GDP the only archive) a 2024
+  one-year-ahead consensus update released on 20 February 2025 moved the 2024 gap "as of 2025-02-12" from +0.721654
+  to -0.743722. Such a study is now **partial real time**: each row's `coverage` ("partial: obs_l_gdp vintaged;
+  obs_pi, obs_growth_c0, obs_growth_c1 from latest data"), the summary, the provenance and a report's appendix (so
+  the Excel export) name what was vintaged and what came from the latest data. The numbers are unchanged; the default
+  stays not strict so existing studies run. `strict=True` refuses a study unless every populated input of the method
+  has vintages, is derived from vintaged series or is declared known in advance (`fixed=`), naming the others; with
+  every input vintaged the QA estimate is +0.831557 whether or not the update came. `register_real_time` takes
+  `inputs=`, the series a method reads (the model layer's templates, fitted models and systems give their observed
+  series).
+- **A forecast round keeps the forecast's own intervals, and its fan draws them.** A round kept each path's mean and
+  standard error and dropped the interval columns, so its fan was a normal band around the mean: a VAR forecast with
+  the 2025Q1 policy rate held between 2.10 and 2.25 had a simulated 90% interval of [2.104180, 2.235726], and its
+  round's fan [2.091225, 2.226557], below the bound. A round now keeps the quantiles of a simulated, Bayesian,
+  bootstrapped or bounded forecast (`rate_lo90`, `rate_hi90`, `rate_median`) and records what the intervals are
+  (`ForecastRound.intervals`: normal or the forecast's own quantiles, their coverage and what they reflect); the
+  store, a reopened project and the exported script keep both, and the fan draws [2.104180, 2.235726]. By default
+  the fan draws the coverages kept (normal forecasts: 30%, 60% and 90%, as before; an equation's Student t intervals
+  are recorded as such and its normal fan says so). A band at another coverage is a
+  normal approximation, named in the footnote and cut at any range the forecast was conditioned on; so are the bands
+  of rounds saved before (these open as before). Judgement moves the quantiles with the path. The round's Paths view
+  says what the intervals are; an Intervals view lists the kept bands.
+
+- **Judgement that moves a conditioned value says it overrides the condition.** With the 2025Q1 rate fixed at 2.20
+  by an exact condition, Adjust round's +0.50 issued 2.70 with the condition's zero standard error, while the
+  Conditions table still listed "= 2.2" with nothing to say it described the forecast before judgement. The round's
+  Conditions table (and its Excel sheet) now says its conditions are the model forecast's before judgement and has an
+  "after judgement" column ("overridden: issued 2.7 in 2025Q1"); the Paths, Conditions and Judgement notes name the
+  override and say the zero standard error was inherited from the condition and that the other paths were not
+  reconditioned. `ForecastRound.condition_overrides()` lists such cells, and the store's record keeps them. Judgement
+  still never reconditions: rerun the conditional forecast at the new value for that.
+
+- **A round made from another no longer shares its frames.** A judgement round shared the parent's `base` and history
+  frames and the dictionaries of its conditions, so `child.base.at["2025Q1", "rate"] = -42` also rewrote the
+  parent's recorded base (2.20 became -42). A round now copies its paths, base, history, conditions, judgement log,
+  source, labels and intervals when it is made, so every round (by judgement, a reload or the constructor) owns them.
+
+- **An IV fit with weak instruments says so as a caution, not only as a number.** The first-stage F was in the notes
+  (0.59 for one instrument and one endogenous regressor, against 250 for a strong one) with nothing saying that
+  conventional inference may then be unreliable. Linear IV, LIML and IV-GMM fits now carry a "Weak instruments: ..."
+  result caution, the same mechanism as a fit that did not converge: first in the summary's notes, above every view of
+  the result window, in Problems and the step's History record, and at the top of reports. It names the statistic
+  and its value and points to the weak-instrument-robust tests (Test → Weak-instrument tests: Anderson-Rubin, its
+  confidence set, Stock-Wright). The criterion follows the covariance and the instruments, not one cut-off: with one
+  endogenous regressor and the classic covariance, a first-stage F below 10 (Staiger-Stock); with a robust, HAC or
+  clustered covariance, Montiel Olea and Pflueger's effective F, now in the notes as "Effective first-stage F", below
+  23.1 (their conservative critical value; where it is not available, the robust F against 23.1, said to be only
+  indicative); with several endogenous regressors, any one's F below those, with a note that individual F's do not
+  measure joint identification. A fit with strong instruments has no caution.
+- **A wrapped IV fit's robust first-stage F is an F.** With a robust, kernel or clustered covariance, LIML's and
+  IV-GMM's "First-stage F" was linearmodels' Wald statistic, q times the F with q excluded instruments; it is now
+  divided by q, as the classic one is (unchanged with one instrument or the classic covariance).
+- **A dynamic factor model's news adds up under the default fit.** After the quasi-Newton refinement, the fit
+  evaluated EM's likelihood on the same statsmodels model, which left that model's state-space matrices at EM's
+  parameters while the fitted results (and their nowcasts) were the refined ones. `news` reads those matrices, so its
+  impacts and revisions were computed from a mix of the two: on the QA example (one new monthly figure, one revised)
+  the 2017Q4 nowcast moved by +0.267296 while news gave +0.412247 to revisions and +0.209097 to the new figure. EM's
+  likelihood is now taken before refining, and news gives +0.047555 and +0.219741, statsmodels' own news at the same
+  parameters. Nowcasts and parameters are unchanged. A breakdown that does not add up to the change (to a relative
+  1e-6) is now reported as unavailable: `News.revisions` and the impacts are missing, `News.note` says by how much it
+  failed, and nowcast tracking, refreshes and component bridges show the change unsplit rather than wrong parts.
 - **A round comparison names a changed forecast input.** A forecast's record fingerprinted only the target's data up
   to the cutoff, so two rounds from the same fitted `gdp ~ cost` and the same GDP history, with the cost assumption
   raised by 0.5 in 2026Q1, differed by +0.796475 in 2026Q1 GDP while `ForecastStore.compare` said "Nothing recorded
@@ -134,6 +424,9 @@
 
 ### Security
 
+- **The documentation site's theme is now mkdocs-material 9.7.7** (was 9.5.49; `docs/requirements.txt`). 9.7.7 fixes a
+  cross-site scripting flaw in the search box's suggestions (`search.suggest`), which the site uses. Only the docs
+  site is affected; pymetrix and its plugins do not depend on mkdocs-material.
 - **Opening a project never writes files.** Steps that write files outside the project (Export report, Save figure,
   Save round, the EViews export program, and recorded calls such as `figure_of(fit).save(...)`) are kept as not run
   when a project is opened, whoever saved it, with a note saying which file they write; steps that use what they make
@@ -141,6 +434,11 @@
   lists them). For a project you did not save, the app asks where to write first, offering only the file's name.
   Commands that write files say so (`Command.writes_files`; calls in `pymetrix.calls.WRITING_CALLS`), and the
   session refuses to run one while a project is opening.
+  - **Steps that read the files a held step writes wait with it.** A moved project that saved two rounds and compared
+    them failed to open (`no round 'January baseline' in store`): Compare rounds read the store the held Save round
+    steps had not written. It now waits, not computed, noting which steps it waits for ("it waits for steps 5, 10
+    (Save round), which write store"), and a held export using its result says so; Compute leaves it until those
+    steps are run. A held step run to a folder chosen then takes the waiting steps naming its folder with it.
 - **Saved results are used only when you saved them.** Trusting a project's typed code no longer admits the results
   saved in it: those of a project someone else saved are computed again. `load_project(path, trust=False)` still
   never uses them.
@@ -191,6 +489,16 @@
 
 ### Reports
 
+- **A chart or a secondary table alone still says its result's cautions.** `Report.add(fit, sections=["Graph"])` (or
+  only the Residuals table, or an outline item of one tab) left out a fit's or forecast's "did not converge" (or weak
+  instruments) when the provenance appendix was off, as the caution is in the summary's notes. `Report.add` now puts
+  the cautions the added tables do not say at the top of the report ("Caution: ARIMA(1,0,0) forecast of ar: Optimizer
+  did not converge..."); a caution said again about the same result, as a session report's preamble and its recorded
+  script say it ("forecast: ..."), takes its place, and the same words are never said twice.
+- **A forecast's window says when the fit it came from did not converge, on every view.** The caution was in its
+  Data table's notes only: the Overview it opens on, and its Graph, said nothing. A result window now shows its
+  result's cautions (did not converge; weak instruments) above the views, whichever view is open: one line, cut to
+  the window's width, in full in its tooltip.
 - **A report's provenance appendix says which vintages a real-time backtest used, and what it was scored against.**
   The appendix read the data's vintage, which a real-time nowcast backtest does not have (each forecast origin uses
   the vintage published by that day), so it said "not recorded". It now gives each series' vintages used, first to
@@ -206,6 +514,16 @@
 
 ### Estimation
 
+- **Shapley decomposition of R-squared** (`shapley_r2`; Estimate → Shapley R-squared…, and the equation window's Next
+  menu): each regressor's or group's share of an OLS or WLS fit's R-squared (LMG), order-invariant, with controls and
+  absorbed `fe()` held in every subset; exact up to 15 groups, `draws=` random orderings beyond. Matches R's relaimpo.
+- **Bootstrap selection stability of the lasso and elastic net** (`selection_stability`; Estimate → Model selection →
+  Selection stability…): refits on row or block bootstrap draws with the penalty cross-validated in each, controls
+  unpenalised; selection frequencies, coefficient distributions and post-lasso OLS adjusted R-squared (Byrne et al.
+  2023). Seeded, the same with any `workers`; matches R's glmnet on the same draws.
+- **Rounding (heaping) diagnostics for survey answers** (`rounding_diagnostics`; Data → Statistics → Rounding in survey
+  answers…): flags multiples of chosen bases in the answer's units, rates overall, by group, period and tenure, and the
+  mean and median with and without rounders.
 - **`Equation.select_lags` takes `where=` and `weights=`**, fitting every candidate with them, as `fit` does; the
   table's note says so. The Rolling or recursive dialog has Weights and Where (under Sample), passed to every
   window.
@@ -222,6 +540,26 @@
   selections, conformal intervals, the coefficient bootstrap, the pooled mean group and the backtest's accuracy and
   evaluation tables say when a fit did not converge; the rolling fit and GETS say how the standard errors were
   computed and with what weights, and the backtest's evaluation what its densities are.
+
+### Machine learning
+
+- **Decision trees, extra trees and support vector machines** as equation methods: `DecisionTree` (depth, smallest
+  leaf, cost-complexity pruning; `fit.tree()` and a Tree tab list its splits), `ExtraTrees`, and
+  `SupportVectorMachine` (rbf, linear or poly kernel; C, epsilon, gamma; regressors and target standardized inside
+  each fit). TreeSHAP reads the new trees.
+- **Classifiers for a binary or categorical outcome**: `DecisionTreeClassifier`, `RandomForestClassifier`,
+  `ExtraTreesClassifier`, `GradientBoostingClassifier`, `NearestNeighboursClassifier`, `SupportVectorClassifier`
+  (Platt-calibrated), `XGBoostClassifier` and `LightGBMClassifier`, each a method of an equation whose left-hand side
+  holds the classes (0/1, whole numbers, true/false or text, kept with their names). A `FittedClassifier` gives the
+  probabilities, cross-validated on the same expanding windows as the learners and in sample, labelled; the log
+  loss, Brier score, ROC area and accuracy of both (`classification_scores` for any probabilities); confusion tables
+  at a threshold and ROC curves (`fit.confusion()`, `fit.roc()`); permutation importance.
+- **A settings search, `tune_learner`** (**Estimate → Machine learning → Settings search…**): every combination of a
+  grid of a learner's or classifier's settings judged on the same folds with the same seed (RMSE; log loss, Brier
+  score or ROC area), the best refitted on the whole sample, the search in the fit's provenance.
+- All checked against scikit-learn, XGBoost, LightGBM and `sklearn.metrics` on the same folds and seeds
+  (`tests/test_ml_trees_svm_classify.py`, in the validation register). Dialog labels for LightGBM's and XGBoost's
+  leaf penalties now read as words.
 
 ### Time series and macro
 
@@ -247,7 +585,10 @@
   as the paper does. `expectations=True` observes long-term inflation expectations from a series you supply. The same
   model ships in IRIS's syntax (`templates.model_file("mvf_quarterly")`). Checked on data simulated at the paper's US
   posterior modes: the filter's 90% bands cover the truth 89 to 90% of the time, and in the paper's revision test
-  (Table 4) the end-point revisions are smaller than HP's (0.71 to 0.85 against 1.09 to 1.96).
+  (Table 4) the end-point revisions are smaller than HP's (0.71 to 0.85 against 1.09 to 1.96). Checked on the paper's
+  public US data too (ALFRED's vintages of December 2010, in `tests/fixtures/benes_us_2010.csv`): the 2009 gap trough
+  is -5.2 (the paper: about -5) and Table 4's revision statistic 0.366 against HP's 1.219 (the paper: 0.365 against
+  1.242).
 - **Consensus forecasts in the annual multivariate filter: `templates.mvf(consensus="growth" | "inflation" |
   "both")`**, Blagrave et al.'s equations 10-11: forecasts of growth (the year and the five after) and inflation (the
   year and the next) observed as the model's expectations, each with an estimated error, from series you supply
@@ -273,6 +614,20 @@
   equals HP run on the data cut at 2015Q1 and 2020Q2 (1e-10); the statistics by hand; with synthetic vintages each end
   uses only the vintage published when its figure came out; the multivariate filter reduced to HP gives HP's
   real-time gaps (1e-8). A help topic, *Real-time output gaps and their revisions*.
+- **The QPM with the multivariate filter's labour block: `templates.qpm(unemployment=True)`** (pymetrix-macro; in the
+  Template model dialog, `unemployment=1` in Parameters) adds Okun's law and a NAIRU with a trend (Blagrave et al.
+  2015, equations 6-9, a quarter at a time) and observes the unemployment rate (`obs_u`), so the filtered output gap
+  must explain unemployment too. The labour block's values are pymetrix's quarterly translation of the annual ones.
+  Both QPMs ship in IRIS's syntax, `templates.model_file("qpm")` and `model_file("qpm_unemployment")`, and read back
+  as the templates (impulse responses to 1e-10). `FittedModel.filter(data=None, tunes=None, tune_sd=None,
+  shocks=False, se=False)` filters at a fit's estimates, on its own data or newer data.
+- **The multivariate filter's check 5 and lab** (pymetrix-macro). Check 5 of the design note runs HP, Hamilton, an
+  unobserved-components model and the quarterly and annual multivariate filters in real and quasi-real time on real
+  GDP's vintages for the United States (ALFRED, ends from 1995Q1) and the euro area (the ECB's Real-Time Database,
+  ends from 2000Q4), from committed excerpts; `scripts/make_real_time_fixtures.py` fetches them with no key. The lab
+  is an exercise pack, *Potential output: HP, the multivariate filter and real-time revisions* (Help → Exercises…):
+  HP's end-point problem, the filter reduced to HP, the variance ratio, real-time revisions, and the gap in a
+  cyclically adjusted balance, on a fictional country's simulated data.
 - **`Template.estimated`**: the parameters `estimate()` frees when not told, for a template that calibrates some (the
   multivariate filter its shock sizes); empty, as before, frees every calibrated parameter and shock size.
 - **Cholette-Dagum benchmarking: `TemporalDisaggregation(method="cholette-dagum", rho=None, lambda_=1.0,
@@ -294,6 +649,36 @@
 
 ### Plugins
 
+- **pymetrix-text: text as data for policy communication (new plugin, phase 1).** Phase 1 of
+  docs/design/text-plugin.md, in `packages/pymetrix-text` (import `pymetrix_text`; not on PyPI yet, so not in
+  `[all]`: `pip install -e packages/pymetrix-text` from a clone). A `Corpus` of documents with ids, dates and
+  metadata is read from a folder of `.txt`, `.md` or `.html` files or a CSV, JSON or JSON Lines table
+  (`Corpus.read`), kept in a project by reference to its files with their SHA-256 fingerprint (a `CorpusChanged`
+  warning when they have changed) or embedded (`embed=True`), and cleaned (`Cleaning`: case, the plugin's own stop
+  words, numbers and dates kept, folded to placeholders or dropped, boilerplate removed), selected (`where`), split
+  into sentences by the plugin's own rules (`sentences`), paired by a metadata field (`pair`) and pseudonymised
+  (`pseudonymise`: names in metadata and text replaced by codes, no key kept). `corpus.terms(Terms(...))` gives a
+  `DocumentTermMatrix` (scikit-learn's `CountVectorizer` on the plugin's tokens) and `.tfidf()` its tf-idf weights;
+  `similarity(left, right, pair_by="event")` the cosine similarity of paired texts, with the idf weights fitted on
+  both sides, one side or a reference corpus. `Dictionary` (words, prefixes, phrases; read from your own copy of a
+  word list) and `tone` (counts, shares and net tone, longest match first, with an optional negation window, and
+  each match kept as evidence); `complexity` (Flesch-Kincaid grade, Flesch reading ease, words, words per sentence
+  and the share of jargon, with the sentence and syllable counters named in provenance). `to_series` turns any of
+  them into a daily, weekly, monthly, quarterly or yearly `Dataset` (mean, weighted mean, sum, last, ...) with the
+  documents counted beside each measure (`n_docs`), carried to the next document on request, or added to a dataset
+  you have (`onto=`). The Text menu and workspace (Load corpus, Load example corpus, Clean corpus, Select documents,
+  Split into sentences, Pseudonymise corpus, Document-term matrix, Tone, Complexity, Similarity, Text to time series),
+  views (Summary, Documents, Top terms, Graph, Table, Matches, Provenance), three help topics (`text-as-data`,
+  `text-tone-and-dictionaries`, `text-complexity`) and an example written for the plugin: the statements and press
+  conferences of the Bank of Meridia, a fictional central bank, 2015-2026, with its economy
+  (`Dataset.example("fictional_mpc_macro")`), small word lists of its own, and the script that makes them with a
+  fixed seed. No third-party text or published word list is shipped. Checked against scikit-learn's
+  `TfidfVectorizer` and `cosine_similarity` (1e-12), gensim's `TfidfModel` (1e-10), a three-document example by hand,
+  textstat 0.7.13's Flesch-Kincaid and reading ease with its counters (1e-9), a passage and 228 words whose syllables
+  were counted by hand, tone counts by hand, and an end-to-end run from the example corpus to `Equation` and
+  `LocalProjection` replayed from its script and a saved project. Needs extension API 1.16, so it is released after
+  pymetrix 0.1.0a26 (`scripts/check_plugin_floors.py`, `PENDING`). Topic models, the conceptual complexity index,
+  temporal orientation and embeddings are later phases.
 - **pymetrix-official-stats: quarterly national accounts.** Phase 2 of docs/design/official-statistics.md. A
   `QNARound` lists each aggregate (`QNAAggregate`: its quarterly indicator, annual benchmark and deflator columns, the
   benchmarking method, whether the indicator moves like the value or the volume, a seasonal-adjustment method, the
@@ -456,6 +841,14 @@
 
 ### App and dialogs
 
+- **Cancel pressed before a step's results are committed always wins.** The session registered a loaded dataset
+  (its versions and fingerprints: about 0.6 s for a 240,000 x 64 panel) after its last check for Cancel, so a Cancel
+  in that time was ignored and the load recorded (one of four desktop attempts on 8 December). That work now comes
+  before the check, which is the commit point; a Cancel after it says "Too late to cancel" and the step is recorded.
+  Tests cancel from the window while the dataset is built and while it is registered, and check Objects and History.
+- **A result window with a graph no longer prints an error when it opens.** The graph view's zoom callback could run
+  before the function it calls was defined (`NameError: ... 'zoomed'`); the window still worked, but the error was
+  printed for each estimate. The tests of every result window now fail on any error raised inside a Qt callback.
 - **Equation lag search takes a sample condition and weights.** `Equation.select_lags(..., where=, weights=)` could
   search over part of the rows (two conditions combined, `boom == 0 & late == 1`) or weighted, but Estimate → Time
   series → Equation lag search… had no field for either, so the search ran over every row, unweighted. The dialog now
@@ -470,28 +863,44 @@
   before (four decimals on screen, "<0.0001" in a p-value column, the full number when copied; right-click sorts the
   rows shown, each keeping its heading), and Copy, Copy as and Export… still give the whole table, every row, in its
   own order; their texts are made when asked for, not with the window.
+- **Tunes in the Kalman filter and Data contributions dialogs** (pymetrix-macro). Model → Analysis → Kalman filter…
+  has Tunes (`g_bar[2024Q4]=3.1`, a range `y_gap[2024Q1:2024Q4]=0`), Tune standard deviations (`g_bar=0.3`, or by
+  period) for soft tunes, Standard errors and, under Advanced, Smoothed shocks, and takes an estimated model as well as
+  a state-space form (`fit.filter(...)`). Data contributions… takes a model that is not estimated, a state-space form
+  or a template with the data (`system.contributions(...)`, now a recorded call), and the same tunes. Steps saved
+  before open as they were; the QPM forecast-round how-to now gives its tunes in the dialogs.
+- **Exact filter tunes that cannot all hold are refused.** An exact tune is an observation without error; on a
+  variable the data already pin down (output observed through its growth without measurement error, once another
+  exact tune has set its level) it contradicts them. The statsmodels engine then kept whichever observation rounding
+  favoured, so the result depended on the versions of NumPy and statsmodels and on the machine, and the native engine
+  stopped with "the innovation variance is not positive definite". `filter` and `contributions` now say which tune
+  cannot hold and suggest a standard deviation, on both engines; tunes that can all hold are met as before.
 - **A result window's graphs are drawn when their view is first picked**, not all of them before the window opens;
   a window that opens on its graph draws it at once.
 - **Copy selected cells names a sorted row by its own number.** In a table without row labels (numbered 1, 2, 3),
   sorting the view kept each row's number on screen, but Copy selected cells named a row by its place: the first row
   of `x` = 1, 3, 2 sorted largest first showed as row 2 and was copied as row 1. It is now copied as shown.
-- **A method called on an attribute of a named object is recorded as typed.** `potential = fit.system.filter(annual)`
-  typed in View → Immediate (or run with `Session.run_code`) was recorded with the system written out by value, its
-  arrays as `array(...)`. That code does not run, so the session's script raised `NameError` and a project saved from
-  the session could not replay the step. The step is now recorded as `fit.system.filter(annual)`, through a new internal
-  call (`pymetrix:attribute`), so it replays without trusting the project's code. An attribute of a named object given
-  as an argument (`method=fit.method`) keeps the line as typed code.
+- **Typed code that goes through an attribute of a session object replays.** `fit.system.filter(data)` in View →
+  Immediate was recorded with the system copied by value (`array(...)`), so the script raised `NameError`. A method's
+  receiver or an argument reached that way is now recorded as typed (`pymetrix:attribute`), and any other use keeps the
+  line as typed code.
 
 ### Documentation
 
-- **Starting a class.** The install guide says how to pin the version an instructor names (`pymetrix[all]==0.1.0a25`)
+- **How do I take a multivariate filter's potential output into a QPM forecast round** (pymetrix-macro): the annual
+  filter's potential growth, with its standard error, as soft tunes in the QPM's Kalman filter; what moved the latest
+  gap; the forecast kept as a round in a store.
+- **Starting a class.** The install guide says how to pin the version an instructor names (`pymetrix[all]==0.1.0a26`)
   and check it, and how to open the notebooks: `[jupyter]` adds the widgets, not a notebook program, so install
   JupyterLab in the same environment and choose its kernel. Lecture 1 says how to make its help entry appear
   (Help → Course material, Add folder…, then F1) and names the dialog's Standard errors control; its notebook now starts
-  with the simple fit and Breusch-Godfrey test before the exercise. The pages give 0.1.0a25 as the current release.
+  with the simple fit and Breusch-Godfrey test before the exercise. The pages give 0.1.0a26 as the current release.
 
 ### Development
 
+- **The course notebook tests pass in any order.** Their fixture put the plugin registries back after each notebook,
+  removing the registrations of plugins first loaded during it (Lab 3 loads them all), which do not register again:
+  Lab 4's model then found no pymetrix-macro. The fixture now loads the installed plugins before saving the registries.
 - **Preparing the `pymetrix-macro` split** (docs/design/plugin-split.md, stages 0 and 1). What the core shares with
   the macro-modelling stack is now the core's own: the MCMC diagnostics, the random-walk Metropolis-Hastings chain and
   NUTS's starting metric in `pymetrix.mcmc`; scenario sets (`ScenarioSet`, `scenarios`, `compare_solutions`) in

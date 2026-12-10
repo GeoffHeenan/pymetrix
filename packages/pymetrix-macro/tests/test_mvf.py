@@ -265,23 +265,13 @@ def test_in_the_template_model_dialog():
     assert "templates.mvf(" in s.history[-1].command.to_code()
 
 
-def test_filtering_with_the_fits_system_in_typed_code_replays(tmp_path):
-    """``fit.system.filter(...)`` typed in the Immediate window is recorded as that expression on ``fit``, not with the
-    system written out by value (its arrays as ``array(...)``, which the script cannot run), so the script and a
-    project saved from the session both give the same potential output again."""
-    from pymetrix.commands import Session, load_project, save_project
-
-    s = Session()
-    s.run_code('data = Dataset.example("sample_open_economy")')
-    s.run_code('annual = data.to_freq("Y", how="mean").derive(obs_pi="obs_l_cpi - obs_l_cpi[-1]")')
-    s.run_code('fit = templates.mvf(unemployment=False, g_ss=3).estimate(annual)')
-    s.run_code('potential = fit.system.filter(annual, se=True)')
-    record = s.history[-1]
-    assert type(record.command).__name__ == "Call" and record.code == "potential = fit.system.filter(annual, se=True)"
-    assert "array(" not in s.script()
-    namespace = dict(s.initial)
-    exec(s.script(), namespace)
-    pd.testing.assert_frame_equal(namespace["potential"].frame, s["potential"].frame)
-    opened = load_project(save_project(s, tmp_path / "potential.pymx"), trust=False)
-    opened.compute()  # the estimation is slow, so opening the project defers it (and the filter after it)
-    pd.testing.assert_frame_equal(opened["potential"].frame, s["potential"].frame)
+def test_a_fit_filters_at_its_estimates():
+    """FittedModel.filter is its state-space form's filter on its own data and sample, or on newer data."""
+    mvf = templates.mvf()
+    _, sim = simulate(mvf, 30)
+    fit = mvf.estimate(sim, cov="none")
+    pd.testing.assert_frame_equal(fit.filter(se=True).frame, fit.system.filter(sim, se=True).frame)
+    last = str(sim.frame.index[-5])
+    cut = Dataset.from_frame(sim.frame.loc[:last])
+    tunes = {"y_gap": {last: (1.0, 0.5)}}
+    pd.testing.assert_frame_equal(fit.filter(cut, tunes=tunes).frame, fit.system.filter(cut, tunes=tunes).frame)

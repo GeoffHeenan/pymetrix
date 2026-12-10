@@ -1,0 +1,38 @@
+term,category
+forward guidance,monetary policy
+neutral rate,monetary policy
+quantitative easing,monetary policy
+quantitative tightening,monetary policy
+asset purchase*,monetary policy
+policy transmission,monetary policy
+core inflation,inflation
+inflation expectations,inflation
+second-round effects,inflation
+base effects,inflation
+disinflation,inflation
+output gap,"output, production and supply side"
+potential output,"output, production and supply side"
+supply shock*,"output, production and supply side"
+total factor productivity,"output, production and supply side"
+household consumption,private demand
+business investment,private demand
+precautionary saving*,private demand
+fiscal stance,fiscal policy
+automatic stabilisers,fiscal policy
+structural balance,fiscal policy
+terms of trade,open economy
+exchange rate pass-through,open economy
+current account,open economy
+unit labour costs,labour market
+participation rate,labour market
+labour hoarding,labour market
+equilibrium unemployment,labour market
+term premium,financial markets
+term premia,financial markets
+credit spread*,financial markets
+risk premia,financial markets
+macroprudential,financial stability and macroprudential policy
+countercyclical capital buffer,financial stability and macroprudential policy
+systemic risk,financial stability and macroprudential policy
+balance sheet,other
+transmission mechanism,other

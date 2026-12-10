@@ -64,6 +64,20 @@ def _opened_paths(records: list[CommandRecord]) -> dict[int, str]:
     return out
 
 
+def _read_by(session: Session, record: CommandRecord, name: str, records: list[CommandRecord]) -> Any:
+    """The dataset a load step read (``CommandRecord.loaded``: each load's own, even when the same name was loaded
+    again later). A step recorded without it (a failed load has none) falls back to the session's data under that name
+    only when it is the last successful load of the name, which is what the session holds."""
+    if record.loaded is not None:
+        return record.loaded
+    if not record.ok:
+        return None
+    from .session import load_target
+
+    last = next((r for r in reversed(records) if r.ok and load_target(r.command) == name), None)
+    return session.loaded.get(name) if last is record else None
+
+
 def script_inputs(session: Session, records: list[CommandRecord] | None = None) -> dict[str, tuple[str, str]]:
     """The files the session's script reads: path (as the script names it) -> (SHA-256 as read, what reads it)."""
     from .session import load_target
@@ -73,12 +87,13 @@ def script_inputs(session: Session, records: list[CommandRecord] | None = None) 
     opened = _opened_paths(records)
     for r in records:
         name = load_target(r.command)
-        data = session.loaded.get(name) if name else None
+        data = _read_by(session, r, name, records) if name else None
         request = getattr(getattr(data, "meta", None), "vintage", None)
         if isinstance(request, dict) and request.get("policy") == "file" and request.get("sha256") and request.get("source"):
             out.setdefault(str(request["source"]), (str(request["sha256"]), f"data read into {name}"))
-        for path, sha in (r.sources or {}).items():
+        for key, sha in (r.sources or {}).items():
             text = session.source_texts.get(sha)
+            path = _literals(r.code, key)[0]  # as the step's code names it (kept under models.source_files.source_key)
             out.setdefault(path, (hashlib.sha256(_source_bytes(text)).hexdigest() if text is not None else sha, _what(r)))
         path = opened.get(id(r))
         if path and path in session.opened:
@@ -131,8 +146,10 @@ def _literals(code: str, path: str) -> list[str]:
         tree = ast.parse(code)
     except SyntaxError:
         return [path]
+    from ..models.source_files import source_key
+
     found = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
-             and n.value.strip() and str(Path(n.value.strip())) == str(Path(path))}
+             and n.value.strip() and source_key(n.value.strip()) == source_key(path)}
     return sorted(found) or [path]
 
 
@@ -142,39 +159,64 @@ def _relink(code: str, path: str, new: str) -> str:
     return code
 
 
+def _bundle_loads(session: Session, records: list[CommandRecord], folder: Path, code: dict[int, str],
+                  inputs: dict[str, tuple[str, str]]) -> set[int]:
+    """Write the data each load step read (its own, ``CommandRecord.loaded``, as a project keeps it by step) into
+    ``folder/inputs/data``, point the step's code at that copy and add the copy to ``inputs`` with its SHA-256. Each
+    content is written once: a name loaded once (or always with the same data) is ``<name>.parquet``; a name loaded
+    with different data is ``<name>-1.parquet``, ``<name>-2.parquet``... in the order first read, so each load of it
+    reads its own version. Returns the steps bundled (by ``id``)."""
+    from .project import _parquet_bytes
+    from .session import load_target
+
+    reads: list[tuple[CommandRecord, str, Any, bytes, str]] = []
+    for r in records:
+        name = load_target(r.command)
+        data = _read_by(session, r, name, records) if name and r.ok else None
+        if data is None:
+            continue
+        blob = _parquet_bytes(data)
+        reads.append((r, name, data, blob, hashlib.sha256(blob).hexdigest()))
+    versions: dict[str, list[str]] = {}
+    for _, name, _, _, sha in reads:
+        if sha not in versions.setdefault(name, []):
+            versions[name].append(sha)
+    files: dict[str, str] = {}  # SHA-256 of the data -> its copy (the same data loaded twice is kept once)
+    for r, name, data, blob, sha in reads:
+        if sha not in files:
+            shas = versions[name]
+            stem = name if len(shas) == 1 else f"{name}-{shas.index(sha) + 1}"
+            target = folder / "inputs" / "data" / f"{stem}.parquet"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
+            files[sha] = target.relative_to(folder).as_posix()
+            inputs[files[sha]] = (sha, f"data read into {name}")
+        rel = files[sha]
+        request = getattr(getattr(data, "meta", None), "vintage", None)
+        source = request.get("source") if isinstance(request, dict) else None
+        code[id(r)] = f"{name} = Dataset.read({rel!r})  # the data as read" + (f" from {source}" if source else "")
+    return {id(r) for r, *_ in reads}
+
+
 def export_script(session: Session, folder: str | Path) -> Path:
     """Write the session's script into ``folder`` (``session.py``) with the inputs it reads, as the session keeps them
-    (File > Export > Script with its inputs...): ``inputs/data/<name>.parquet`` for each dataset read (the data as read),
+    (File > Export > Script with its inputs...): ``inputs/data/<name>.parquet`` for each dataset read (the data as read
+    by each load step: ``<name>-1.parquet``, ``<name>-2.parquet``... when the same name was loaded with different data),
     ``inputs/files/<n>/...`` for the model files and tables steps read (as each step read them, keeping their layout,
     so a Dynare file's ``@#include`` files are found), ``inputs/opened/<n>/...`` for saved results and vintage files.
     The script reads those copies (from its own folder, wherever that is moved) and checks them, so it computes what
     the project does. Returns the script's path."""
-    from ..io.parquet import write_parquet
     from ..script_inputs import file_sha256
-    from .session import load_target
 
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     records = _scripted(session)
     code: dict[int, str] = {id(r): r.code for r in records}
     inputs: dict[str, tuple[str, str]] = {}
-    last_load: dict[str, CommandRecord] = {}
-    for r in records:
-        name = load_target(r.command)
-        if name and name in session.loaded and r.ok:
-            last_load[name] = r
-    for name, r in last_load.items():  # the data as read: the copy the project keeps
-        target = folder / "inputs" / "data" / f"{name}.parquet"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_parquet(session.loaded[name], str(target))
-        rel = target.relative_to(folder).as_posix()
-        request = getattr(session.loaded[name].meta, "vintage", None)
-        source = request.get("source") if isinstance(request, dict) else None
-        code[id(r)] = f"{name} = Dataset.read({rel!r})  # the data as read" + (f" from {source}" if source else "")
-        inputs[rel] = (file_sha256(target), f"data read into {name}")
+    bundled = _bundle_loads(session, records, folder, code, inputs)
     groups: dict[tuple[tuple[str, str], ...], int] = {}
     for r in records:  # model files and tables, as each step read them
-        if not r.sources or id(r) in {id(x) for x in last_load.values()}:
+        if not r.sources or id(r) in bundled:
             continue
         key = tuple(sorted(r.sources.items()))
         group = groups.setdefault(key, len(groups))
@@ -200,7 +242,7 @@ def export_script(session: Session, folder: str | Path) -> Path:
         code[step] = _relink(code[step], path, rel)
         inputs[rel] = (file_sha256(target), "a saved result or vintage file, as read")
     body = "\n".join(code.values())
-    # files the copies do not stand in for (an earlier load into the same name) are still read, and checked, in place
+    # files the copies do not stand in for (a step whose data or file the session does not keep) are read, and checked, in place
     rest = {p: v for p, v in script_inputs(session, records).items() if repr(p) in body}
     text = build_script(session, lambda r: code[id(r)], {**inputs, **rest}, _HERE)
     path = folder / "session.py"

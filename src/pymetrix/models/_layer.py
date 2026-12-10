@@ -47,7 +47,9 @@ def layer(module: str, *names: str) -> Any:
     entries = registry(GROUP).entries()
     usable = [e for e in entries if e.available]
     if not usable:
-        why = next((e.problem for e in entries if e.problem), None) or 'which is not installed: pip install "pymetrix[macro]"'
+        from .._macro import INSTALL
+
+        why = next((e.problem for e in entries if e.problem), None) or f"which is not installed: {INSTALL}"
         raise PluginUnavailable(f"pymetrix-macro: rational-expectations (DSGE) models, their estimation, known-date regimes and "
                                 f"linked entities need the pymetrix-macro plugin, {why}")
     found = usable[-1].obj.module(module)  # the latest registration

@@ -154,7 +154,7 @@ the gate in the same commit and say why in the CHANGELOG.
 
 ## Releasing a plugin
 
-Each plugin in `packages/` (pymetrix-assistant, -eviews, -finance, -guide, -ha, -labbook, -macro, -psets, -r, -seasonal) is its own package on
+Each plugin in `packages/` (pymetrix-assistant, -eviews, -finance, -fiscal, -guide, -ha, -labbook, -macro, -official-stats, -psets, -r, -seasonal, -text) is its own package on
 PyPI, released when it changes, by the same `release` workflow:
 
 1. Set its version in `packages/<plugin>/src/<module>/_version.py`. **Floors follow the latest release.** While
@@ -162,9 +162,10 @@ PyPI, released when it changes, by the same `release` workflow:
    the release commit raises every plugin's floor along with `src/pymetrix/_version.py`
    (`tests/test_packaging.py` checks they agree), so a plugin is released after the pymetrix it was tested with is on
    PyPI. The plugin-floors job (scope `release`, `scripts/check_plugin_floors.py`) installs each plugin's wheel with
-   that release from PyPI and runs its tests outside the checkout. Its `PENDING` names a plugin that already needs the
-   next pymetrix (pymetrix-macro, for extension API 1.16 and the core's `model_layer` registry, new in 0.1.0a26), which
-   waits for that release. pymetrix-macro is released with the pymetrix it needs, the two in step while the extension
+   that release from PyPI and runs its tests outside the checkout, with the other first-party plugins its `[test]`
+   extra names (pymetrix-ha's names pymetrix-macro), built from the checkout. Its `PENDING` names a plugin that already needs the
+   next pymetrix, which waits for that release (none now: pymetrix-macro, for extension API 1.16 and the core's
+   `model_layer` registry, and pymetrix-text, for extension API 1.16, left it at 0.1.0a26). pymetrix-macro is released with the pymetrix it needs, the two in step while the extension
    API changes.
 2. Commit, wait for CI, and tag the commit `<plugin>-v<version>` (`pymetrix-seasonal-v0.1.0`, say), as in step 5.
 3. Actions → release → Run workflow, on that tag, with the plugin chosen as the package. It checks that the tag and
@@ -180,15 +181,15 @@ publisher has no environment gets another package's token and its upload is refu
 for project", as 0.1.0a22's first upload was).
 
 **The plugins in `[all]`.** `pip install pymetrix[all]` installs the first-party plugins that are on PyPI:
-pymetrix-finance, -labbook, -guide, -assistant, -seasonal (without `[jdemetra]`, which needs Java) and -eviews, each
-with a floor at its published version. An unpublished package there would make `pip install pymetrix[all]` fail for
+pymetrix-finance, -labbook, -guide, -assistant, -seasonal (without `[jdemetra]`, which needs Java), -eviews, -fiscal and
+-macro (the DSGE layer, in the core until 0.1.0a25), each with a floor at its published version. An unpublished package there would make `pip install pymetrix[all]` fail for
 everyone, so a plugin joins `[all]` only after its first release. Not in `[all]` yet (tests/test_packaging.py,
 `NOT_IN_ALL`, lists the same):
 - **pymetrix-r**: add to `[all]` once first published;
 - **pymetrix-psets**: add to `[all]` once first published (PSETS itself installs from its repository);
-- **pymetrix-fiscal** and **pymetrix-official-stats**: add to `[all]` once first published;
-- **pymetrix-macro**: the DSGE layer, in the core until 0.1.0a25 (`pip install pymetrix[macro]`); add to `[all]` once
-  first published, so that `pymetrix[all]` installs it again;
+- **pymetrix-official-stats**: add to `[all]` once first published;
+- **pymetrix-text**: text as data, phase 1 (`pip install -e packages/pymetrix-text` in a clone); add to `[all]` once
+  first published;
 - **pymetrix-ha**: not published either, and kept out of `[all]` once it is, as it brings numba (which supports new
   Python versions late), unless that is decided otherwise.
 
@@ -203,10 +204,12 @@ checkout's pymetrix whatever the floor says.
 **A plugin's first release.** A package that has never been published has no publisher yet, so add *pending*
 publishers before its first run: on PyPI and on TestPyPI, Your account → Publishing → Add a pending publisher, with
 the package's name, owner GeoffHeenan, repository pymetrix, workflow `release.yml`, and environment `pypi` on PyPI and
-`testpypi` on TestPyPI. Without them both uploads are refused. **pymetrix-ha** (0.1.0a1), **pymetrix-fiscal** (0.1.0a1), **pymetrix-official-stats** (0.1.0a1) and **pymetrix-macro**
-(0.1.0a1) have never been published and need this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-fiscal, check that the plugin-floors job passed for it, that `python -m build packages/pymetrix-fiscal` gives an sdist and a wheel with `LICENSE` and the example data
+`testpypi` on TestPyPI. Without them both uploads are refused. **pymetrix-ha** (0.1.0a1), **pymetrix-official-stats** (0.1.0a1) and
+**pymetrix-text** (0.1.0a1) have never been published and need this first (as pymetrix-psets would, if it is published). Before tagging pymetrix-fiscal, check that the plugin-floors job passed for it, that `python -m build packages/pymetrix-fiscal` gives an sdist and a wheel with `LICENSE` and the example data
 (`datasets/dsa_example.parquet` and `.csv`), and add it to `[all]` once it is published; the same for
-pymetrix-official-stats, whose example data are `datasets/cpi_quotes_example.parquet` and the two `.csv` files. Before tagging pymetrix-ha,
+pymetrix-official-stats, whose example data are `datasets/cpi_quotes_example.parquet` and the two `.csv` files, and for
+pymetrix-text, whose example data are `datasets/fictional_mpc.jsonl`, `hawkish_dovish.csv`, `jargon.csv` and
+`fictional_mpc_macro.parquet` (its first release needs pymetrix 0.1.0a26 on PyPI). Before tagging pymetrix-ha,
 also check that:
 - the plugin-floors job passed for it (see step 1);
 - `python -m build packages/pymetrix-ha` gives an sdist and a wheel with `LICENSE` and `THIRD-PARTY-NOTICES.md`, and

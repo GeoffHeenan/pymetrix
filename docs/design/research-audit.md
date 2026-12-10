@@ -2,7 +2,7 @@
 
 > **Status (30 November 2026).** Built: stages 1 to 5 (the core hooks of extension API 1.3;
 > `packages/pymetrix-labbook`: the lab book and `verify`, the brief, notes, objectives and analysis plan, counting
-> what was tried, the read-only audit server). Left: stage 6 (external time-stamping and signed data releases).
+> what was tried, the read-only audit server, and Verify submission for a publication deposit). Left: stage 6 (external time-stamping and signed data releases).
 
 Design note, 26 October 2026, revised 27 October · proposed, to be built as a plugin (`pymetrix-labbook`) on hooks
 now in core (extension API 1.3) · builds on [commands.md](commands.md) (recorded calls),
@@ -157,6 +157,11 @@ researcher's memory.
 2. **Replay.** The recorded steps are run again from the data. Fingerprints must match, and so must each result's
    fingerprint and key statistics.
 3. **The report.** Every number in an exported report is traced to a lab-book entry and comes out the same on replay.
+   Built as **Verify submission** (`pymetrix-labbook verify-submission`): a deposit's inventory (`SUBMISSION.json`)
+   ties each table, figure and point index to the workfile's SHA-256 and Lab Book head, the results and entries it
+   comes from, its checksum and the numbers behind it. The check reports the workfile replay, the numbers (recomputed
+   from the replay, within a tolerance, so fonts play no part) and the files' bytes apart, and names the file that
+   does not match ("Workfile verified. Figure 1 does not match the revised submission.").
 4. **What replay cannot check.** It lists typed Python, data read from outside without a fingerprint the verifier can
    reproduce, and steps with random draws but no seed.
 
@@ -276,7 +281,11 @@ outside it. There are two ways to narrow the gap:
 2. **The plugin's lab book and `verify`** (layers 1 and 4): the chain written from the events, and the checks of
    the chain, the replay and the save log. These are useful on their own for reproducibility. *Built, as a first
    version:* `packages/pymetrix-labbook`, with `pymetrix-labbook verify` and `show`. Each entry records who acted,
-   a person or an AI agent over MCP (extension API 1.5, `SessionEvent.actor`).
+   a person or an AI agent over MCP (extension API 1.5, `SessionEvent.actor`), as each interface reports it: a
+   Python call with no declared actor is "Python script · local account ... · actor role unspecified". `verify`
+   says how far it went in its headline, lists each object of the replay with the criteria compared (data values;
+   a fit's coefficients, covariance or standard errors and actual sample) or why it was not, reports the input the
+   replay used apart from whether a delivered source is the one imported, and has a strict status for automation.
 3. **The project brief, notes and plan registration** (layer 2). *Started:* the brief and its amendments, notes,
    `objective(...)` and `verify`'s report are built, in Python and in the app's Lab book panel, and so is the analysis plan
    with its deviation report, and commit-reveal for a private brief: stage 3 is built.

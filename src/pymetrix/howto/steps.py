@@ -39,6 +39,8 @@ SENSITIVITY = {"Base specification": "var", "Variable or coefficient": "gap", "S
 GROWTH = [("DeriveSeries", {"Data": "data", "New series name": "dly", "Formula": "100*dlog(y)"}, {}),
           ("DeriveSeries", {"Data": "data", "New series name": "dli", "Formula": "100*dlog(i)"}, {})]
 ECM = ("FitEquation", {"Formula": "dlog(c) ~ dlog(y) + log(c)[-1] + log(y)[-1]", "Save as": "ecm"}, {})
+MVF_TUNES = "g_bar[2022Q4]=2.84, g_bar[2023Q4]=3.03, g_bar[2024Q4]=3.25"  # the annual filter's potential growth, as typed
+MVF_TUNE_SD = "g_bar[2022Q4]=0.30, g_bar[2023Q4]=0.33, g_bar[2024Q4]=0.38"  # and its standard errors
 
 # page (its file name less .md) -> its steps in the app, in order: (dialog, {label: value}, {settings label: value});
 # True for a box the page says is ticked
@@ -206,6 +208,26 @@ STEPS: dict[str, list[tuple[str, dict[str, Any], dict[str, Any]]]] = {
         ("MakeRound", {"Forecast or solution": "fc", "Round name": "2025Q1 QPM baseline", "Data": "filtered",
                        "Variables": "y_gap, pi4, rs, z_gap", "Save as": "qpm_round"}, {}),
     ],
+    "take-potential-output-into-a-qpm-round": [
+        ("LoadExample", {"Example dataset": "sample_open_economy", "Save as": "data"}, {}),
+        ("ConvertFrequency", {"Data": "data", "New frequency": "Annual", "Combine periods by": "Average", "Save as": "annual"}, {}),
+        ("DeriveSeries", {"Data": "annual", "New series name": "obs_pi", "Formula": "obs_l_cpi - obs_l_cpi[-1]"}, {}),
+        ("LoadTemplate", {"Template": "Multivariate filter (potential output, annual)", "Parameters": "unemployment=0, g_ss=3",
+                          "Save as": "mvf"}, {}),
+        ("EstimateModel", {"Model": "mvf", "Data": "annual", "Save as": "mvf_fit"}, {}),
+        ("LoadTemplate", {"Template": "Quarterly projection model (open economy)", "Save as": "qpm"}, {}),
+        ("StateSpaceForm", {"Model": "qpm", "Save as": "system"}, {}),
+        ("SolveRationalExpectations", {"Equations": "qpm", "Save as": "sol"}, {}),
+        ("KalmanFilter", {"State-space model": "mvf_fit", "Data": "annual", "Standard errors": True, "Save as": "potential"}, {}),
+        ("KalmanFilter", {"State-space model": "system", "Data": "data", "Tunes": MVF_TUNES, "Tune standard deviations": MVF_TUNE_SD,
+                          "Tune sources": "g_bar=potential", "Save as": "filtered"}, {}),
+        ("DataContributions", {"Model": "system", "Data": "data", "Tunes": MVF_TUNES, "Tune standard deviations": MVF_TUNE_SD,
+                               "Tune sources": "g_bar=potential", "Save as": "moved"}, {}),
+        ("@qpm_forecast", {}, {}),
+        ("MakeRound", {"Forecast or solution": "fc", "Round name": "2025Q1 QPM, MVF potential", "Data": "filtered",
+                       "Variables": "y_gap, pi4, rs, g_bar", "Save as": "qpm_round"}, {}),
+        ("SaveRound", {"Round": "qpm_round", "Store folder": "rounds"}, {}),
+    ],
     "evaluate-early-warning-signals": [
         ("LoadExample", {"Example dataset": "crisis_panel", "Save as": "panel"}, {}),
         ("EvaluateEarlyWarning", {"Indicators": "credit_gap, dsr, house_gap, reserves, spread", "Events": "crisis", "Data": "panel",
@@ -316,6 +338,8 @@ RAW: dict[str, Raw] = {
                           code=lambda: ("baseline = Scenario()",
                                         'tighter = Scenario(shift={"e_rs": {"2025Q1": 1.0}}, unanticipated=["e_rs"])',
                                         'fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()')),
+    "@qpm_forecast": Raw("Type the forecast from the filtered state", 12, "object fc exists",
+                         code=lambda: ('fc = sol.solve(filtered, ("2025Q1", "2027Q4")).solved()',)),
 }
 
 

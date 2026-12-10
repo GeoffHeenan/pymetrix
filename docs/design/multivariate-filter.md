@@ -1,14 +1,27 @@
 # Potential output with a multivariate filter
 
+> **Status (8 December 2026, evening).** Phase 3 is complete: check 5 runs on real data, US GDP vintages from
+> ALFRED (ends from 1995Q1) and euro-area ones from the ECB's Real-Time Database (ends from 2000Q4, its vintages
+> starting in 2001), committed as fixtures with the owner's approval, and the quarterly MVF has joined its quarterly
+> table. On both economies both filters, held at their priors' modes, revise less than HP; section 16, item 3 has
+> the tables and their caveats. The owner kept the QPM's labour-block calibration (section 16).
+>
+> **Status (8 December 2026, later).** Phase 3 is built, except check 5's run on real data: the fixture script and the test
+> are in place, and the fixtures committed are synthetic stand-ins until the script is run with a FRED key and access
+> to the ECB's data API. Built: check 5 (`packages/pymetrix-macro/tests/test_mvf_real_time.py`,
+> `scripts/make_real_time_fixtures.py`), the QPM with the filter's labour block (`templates.qpm(unemployment=True)`)
+> and both QPMs as IRIS files, the how-to *Take a multivariate filter's potential output into a QPM forecast round*,
+> and the lab, an exercise pack in `pymetrix-macro`. What phase 3 decided, and what needs the owner, is in section 16.
+>
 > **Status (8 December 2026).** Phase 2 is built, in the `pymetrix-macro` plugin: `templates.mvf(variant="quarterly")`
 > (Benes et al. 2010: capacity utilisation, hysteresis, the steady-state prior) and its model file
 > (`pymetrix_macro/data/mvf_quarterly.model`, `templates.model_file("mvf_quarterly")`); the annual template's consensus
 > equations 10-11 (`consensus=`) and the quarterly one's long-term expectations (`expectations=True`), both from series
 > the user supplies; `Posterior.smoothed`, bands with parameter uncertainty; `MeasurementMap(..., constants=)`; the
 > Template model dialog's `mvf_quarterly`; the help topic; and `packages/pymetrix-macro/tests/test_mvf_quarterly.py`.
-> Check 3 is run in kind, on data simulated at the paper's US posterior modes; on the paper's own US data it is a test
-> that runs where a user supplies the series, and has not been run (section 15, item 9). What phase 2 decided is in
-> section 15; items 2, 6 and 9 there need the owner.
+> Check 3 is run in kind, on data simulated at the paper's US posterior modes, and on the paper's own public US series
+> (`tests/fixtures/benes_us_2010.csv`): Table 4's revision statistic is 0.366 against HP's 1.219 (paper: 0.365 against
+> 1.242; section 15, item 9). What phase 2 decided is in section 15; the owner decided items 2, 6 and 9 as recommended.
 >
 > **Status (6 December 2026, later).** The generic part of phase 3 is built in core: `real_time` and
 > `RealTimeEstimates` (`pymetrix.real_time_study`), the `real_time` registry with the core's filters and
@@ -452,7 +465,7 @@ What the generic part of phase 3 decided that sections 6 and 8 left open, or did
 
 ## 15. Phase 2 as built (8 December 2026)
 
-What phase 2 decided that sections 4, 5 and 9 left open, or did differently. Items 2, 6 and 9 need the owner.
+What phase 2 decided that sections 4, 5 and 9 left open, or did differently. *Decided (owner, 8 December 2026):* items 2, 6 and 9 as recommended: a measurement error for each consensus horizon, `ss_prior_sd=1.0` by default, and the public US series shipped as a test fixture so check 3 runs in CI (item 9 says what it gives).
 
 1. **The consensus equations observe the model's expectations.** Blagrave's equations 10-11 (pp. 8-9) relate the
    consensus forecasts to "the model-consistent forward expectation" of growth and inflation, made at any given time,
@@ -526,6 +539,236 @@ What phase 2 decided that sections 4, 5 and 9 left open, or did differently. Ite
    comparison on a country with public data, are not written. *Recommendation:* ship the four public US series as a test
    fixture (they are US government data, public domain), fetched once by a script, as the phase-3 work ships its
    vintages, so check 3 runs in CI; the expectations series stays out (decision 2).
+
+   *Done (8 December 2026):* `scripts/make_benes_us.py` fetched GDPC1, CPILFESL and UNRATE as of 6 December 2010 and
+   CUMFNS as of 15 May 2014 (the earliest vintage ALFRED keeps of it) from ALFRED's public download, and wrote
+   `tests/fixtures/benes_us_2010.csv` (1967Q1-2010Q2); `test_check_3_on_the_papers_us_data` now reads it by default.
+   At Table 3's posterior modes, with the expectations unobserved and `ss_prior_sd` at the data's sd(growth)/3 (1.14,
+   which bears out item 6's default of 1.0): the gap's 2001 trough is -1.42 (paper: about -1.5), its 2009 trough
+   -5.21 (about -5), the NAIRU's 2000-02 trough 5.09 (about 5), and Table 4's mean absolute end-point revision from
+   1980Q1 is 0.366 for the MVF against 1.219 for HP(1600) (paper: 0.365 against 1.242). Estimation on these data, and
+   Blagrave's Figure 2 comparison, are still not written.
+
+## 16. Phase 3 completed (8 December 2026)
+
+What the rest of phase 3 built and decided that sections 6, 7, 9 and 11 left open. Phase 2 (the quarterly variant,
+`Posterior.smoothed` bands, consensus series) was built separately and is not described here.
+
+1. **Check 5's design.** The real-time study on real GDP's vintages, ends 1995 onward, in real time (the vintages) and
+   in quasi-real time (the latest data cut at each end), their difference being what data revisions add to each
+   method's own end-point revisions. Quarterly, on 100*log GDP: HP (lambda 1600), Hamilton (h = 8, p = 4), a
+   smooth trend with an AR(2) cycle (estimated once on the latest data, then held) and, since 8 December 2026 (owner),
+   the quarterly multivariate filter (section 15) on GDP, headline CPI inflation year on year and unemployment, without
+   capacity utilisation (no euro-area series in the fixtures) and with the long-term expectations unobserved, held at
+   Table 3's prior modes with `g_ss` and `u_ss` the latest data's averages and `ss_prior_sd` sd(growth)/3, as the
+   paper sets it. Annual (years averaged from complete quarters, a year first out with its fourth quarter): HP
+   (lambda 100), Hamilton (h = 2, p = 2) and the annual multivariate filter on GDP, CPI inflation and unemployment,
+   held at its priors' modes with `g_ss` and `u_ss` the latest data's averages. Only GDP is vintaged; the CPI and
+   unemployment are the latest data. The study's code is `packages/pymetrix-macro/tests/_check5.py`.
+2. **The fixtures.** `packages/pymetrix-macro/scripts/make_real_time_fixtures.py` writes, for each country, GDP's
+   vintage table thinned to what the study reads (for each quarter the first vintage that has it, and the latest),
+   the latest quarterly CPI and unemployment, and a `meta.json` entry (source, series, when retrieved, the first end),
+   into `packages/pymetrix-macro/tests/fixtures/real_time`; the tests read only these files. The owner approved
+   committing the excerpts (8 December 2026); each is about 200 KB. Neither source needs a key:
+   - **The United States:** ALFRED's public graph download (`alfredgraph.csv?id=GDPC1&vintage_date=...`, as
+     `scripts/make_benes_us.py` uses), every GDPC1 vintage from 1995, twelve vintages a request (the most it returns)
+     with a pause between requests, the dates from ALFRED's download page; CPIAUCSL and UNRATE as of their latest
+     vintage. `us --fred-key` uses `read_vintages` with `FRED_API_KEY` from the environment instead (never written).
+     The October 2025 CPI and unemployment rate were never published (the federal government was shut down), so
+     2025Q4 is the average of November and December.
+   - **The euro area:** the ECB's data API, real GDP's vintages from the ECB's **Real-Time Database**
+     (`RTD.Q.S0.S.G_GDPM_TO_C.E`: chain-linked volumes, seasonally adjusted, the euro area's changing composition),
+     every version of it with `includeHistory=true`, three years of periods a request; the HICP
+     (`HICP.M.U2.N.000000.4D0.INX`, 2025 = 100) and the unemployment rate (`LFSI.M.U2.S.UNEHRT.TOTAL0.15_74.T`, from
+     1995) latest. The keys first written were not usable: the main national accounts' dataflow (`MNA`) answered 503
+     to every request made on 8 December 2026, the `ICP` dataflow's HICP (2015 = 100) stops in December 2025, and the
+     fixed-composition unemployment rate starts in 2000. The data API's history of a series is that of its versions,
+     which for the RTD's GDP go back to its first vintage, 3 January 2001 (data from 1995Q1), so **the euro area's
+     ends start with 2000Q4, the first quarter published after it, not 1995Q1** (annual ends with 2003, so that each
+     has eight years of data, the HICP starting in 1996). The script does not look for earlier euro-area vintages elsewhere.
+     The service answers 503 now and then, so the script tries each request up to five times.
+3. **Check 5 on real data (8 December 2026).** The fixtures are the real vintages (`meta.json`: `"synthetic": false`,
+   the source, the series and the retrieval time); the synthetic stand-ins first committed are gone (`synthetic`
+   still makes them, for trying the study offline). The test checks the mechanics: each real-time estimate is HP run
+   by hand on the vintage published the day its end first came out (1e-10), both multivariate filters' real-time
+   gaps are the template on that vintage (1e-8), the annual vintages are the quarterly ones averaged, real and
+   quasi-real time share the final estimates and differ at the ends, and every statistic is finite. The stand-ins'
+   check that real-time revisions exceed quasi-real-time ones is dropped: it held by their construction, and the
+   real data do not bear it out. `make_real_time_fixtures.py report` prints the tables (gaps in percent of potential
+   output; a revision is the final estimate less the real-time one):
+
+   **United States** (ALFRED, GDPC1, 128 vintages, ends 1995Q1-2026Q3 and 1995-2025):
+
+   Quarterly, real time:
+
+   | statistic | HP (1600) | Hamilton (8, 4) | UC (smooth trend, AR(2)) | MVF (quarterly) |
+   | --- | --- | --- | --- | --- |
+   | ends | 127 | 127 | 127 | 127 |
+   | mean revision | -0.08 | 0.17 | 0.61 | 0.20 |
+   | standard deviation of revisions | 1.04 | 0.91 | 2.08 | 0.44 |
+   | RMS revision | 1.04 | 0.92 | 2.16 | 0.49 |
+   | correlation | 0.68 | 0.94 | 0.80 | 0.94 |
+   | noise to signal | 0.81 | 0.34 | 0.88 | 0.42 |
+   | noise to signal (RMS) | 0.81 | 0.35 | 0.91 | 0.46 |
+   | opposite signs | 0.39 | 0.13 | 0.33 | 0.18 |
+
+   Annual, real time:
+
+   | statistic | HP (100) | Hamilton (2, 2) | MVF (annual) |
+   | --- | --- | --- | --- |
+   | ends | 31 | 31 | 31 |
+   | mean revision | 0.09 | 0.22 | 0.11 |
+   | standard deviation of revisions | 1.32 | 0.68 | 0.79 |
+   | RMS revision | 1.30 | 0.71 | 0.79 |
+   | correlation | 0.62 | 0.96 | 0.81 |
+   | noise to signal | 0.85 | 0.27 | 0.59 |
+   | noise to signal (RMS) | 0.83 | 0.28 | 0.59 |
+   | opposite signs | 0.19 | 0.10 | 0.19 |
+
+   Quarterly, quasi-real time:
+
+   | statistic | HP (1600) | Hamilton (8, 4) | UC (smooth trend, AR(2)) | MVF (quarterly) |
+   | --- | --- | --- | --- | --- |
+   | ends | 127 | 127 | 127 | 127 |
+   | mean revision | 0.00 | 0.27 | 0.55 | 0.15 |
+   | standard deviation of revisions | 1.13 | 0.76 | 2.12 | 0.47 |
+   | RMS revision | 1.12 | 0.80 | 2.18 | 0.49 |
+   | correlation | 0.63 | 0.96 | 0.69 | 0.93 |
+   | noise to signal | 0.87 | 0.28 | 0.90 | 0.44 |
+   | noise to signal (RMS) | 0.87 | 0.30 | 0.92 | 0.46 |
+   | opposite signs | 0.40 | 0.10 | 0.28 | 0.20 |
+
+   Annual, quasi-real time:
+
+   | statistic | HP (100) | Hamilton (2, 2) | MVF (annual) |
+   | --- | --- | --- | --- |
+   | ends | 31 | 31 | 31 |
+   | mean revision | 0.12 | 0.29 | 0.08 |
+   | standard deviation of revisions | 1.59 | 0.72 | 0.91 |
+   | RMS revision | 1.57 | 0.77 | 0.90 |
+   | correlation | 0.48 | 0.96 | 0.74 |
+   | noise to signal | 1.02 | 0.29 | 0.68 |
+   | noise to signal (RMS) | 1.01 | 0.31 | 0.67 |
+   | opposite signs | 0.32 | 0.03 | 0.26 |
+
+   **Euro area** (the ECB's RTD, 105 vintages, ends 2000Q4-2026Q2 and 2003-2025):
+
+   Quarterly, real time:
+
+   | statistic | HP (1600) | Hamilton (8, 4) | UC (smooth trend, AR(2)) | MVF (quarterly) |
+   | --- | --- | --- | --- | --- |
+   | ends | 103 | 103 | 103 | 103 |
+   | mean revision | 0.28 | -0.61 | 0.59 | 0.15 |
+   | standard deviation of revisions | 1.19 | 1.69 | 1.44 | 0.54 |
+   | RMS revision | 1.22 | 1.79 | 1.55 | 0.56 |
+   | correlation | 0.80 | 0.86 | 0.77 | 0.91 |
+   | noise to signal | 0.62 | 0.51 | 0.65 | 0.41 |
+   | noise to signal (RMS) | 0.63 | 0.54 | 0.70 | 0.42 |
+   | opposite signs | 0.33 | 0.20 | 0.21 | 0.16 |
+
+   Annual, real time:
+
+   | statistic | HP (100) | Hamilton (2, 2) | MVF (annual) |
+   | --- | --- | --- | --- |
+   | ends | 23 | 23 | 23 |
+   | mean revision | 0.58 | -0.93 | 0.21 |
+   | standard deviation of revisions | 1.41 | 1.24 | 1.02 |
+   | RMS revision | 1.50 | 1.53 | 1.02 |
+   | correlation | 0.73 | 0.94 | 0.83 |
+   | noise to signal | 0.70 | 0.39 | 0.58 |
+   | noise to signal (RMS) | 0.74 | 0.48 | 0.58 |
+   | opposite signs | 0.30 | 0.17 | 0.13 |
+
+   Quarterly, quasi-real time:
+
+   | statistic | HP (1600) | Hamilton (8, 4) | UC (smooth trend, AR(2)) | MVF (quarterly) |
+   | --- | --- | --- | --- | --- |
+   | ends | 103 | 103 | 103 | 103 |
+   | mean revision | 0.15 | -0.86 | 0.43 | 0.07 |
+   | standard deviation of revisions | 1.32 | 1.71 | 1.52 | 0.58 |
+   | RMS revision | 1.32 | 1.91 | 1.57 | 0.58 |
+   | correlation | 0.75 | 0.86 | 0.73 | 0.90 |
+   | noise to signal | 0.69 | 0.52 | 0.69 | 0.44 |
+   | noise to signal (RMS) | 0.69 | 0.58 | 0.71 | 0.44 |
+   | opposite signs | 0.32 | 0.23 | 0.23 | 0.21 |
+
+   Annual, quasi-real time:
+
+   | statistic | HP (100) | Hamilton (2, 2) | MVF (annual) |
+   | --- | --- | --- | --- |
+   | ends | 23 | 23 | 23 |
+   | mean revision | 0.39 | -1.16 | 0.09 |
+   | standard deviation of revisions | 1.54 | 1.16 | 1.07 |
+   | RMS revision | 1.55 | 1.62 | 1.05 |
+   | correlation | 0.69 | 0.94 | 0.81 |
+   | noise to signal | 0.76 | 0.37 | 0.60 |
+   | noise to signal (RMS) | 0.77 | 0.51 | 0.59 |
+   | opposite signs | 0.26 | 0.30 | 0.13 |
+
+   What they show, and no more: on both economies both multivariate filters, held at their priors' modes, revise
+   less than HP of the same frequency (quarterly root mean square 0.49 against 1.04 in the United States and 0.56
+   against 1.22 in the euro area; annual 0.79 against 1.30 and 1.02 against 1.50), with a lower noise-to-signal ratio
+   and fewer sign changes (the same share for the US annual). Hamilton's regression revises least in the United States (noise to signal 0.34
+   quarterly, 0.27 annual) but not in the euro area, where its revisions are the largest and biased (a mean of -0.6
+   quarterly). The smooth-trend UC model revises most in the United States. Real-time revisions are not larger than
+   quasi-real-time ones here (HP: 1.04 against 1.12 and 1.22 against 1.32): over these samples data revisions add
+   little to the end-point problem, and for several methods partly offset it, which is Orphanides and van Norden's
+   finding that the end-point problem dominates, not a check of it. Caveats: one sample per economy, with 2020
+   weighing heavily; the filters are held at their priors' modes, not estimated; the CPI and unemployment are the
+   latest data, not vintaged, which favours the filters; the euro area's ends start in 2000Q4 (quarterly) and 2003
+   (annual), so its tables cover a shorter, different period than the United States'.
+4. **The QPM template** (section 7's "the MVF's output block with the gap model's ... blocks"): `templates.qpm`
+   already had the trend block the filter supplies (potential output with level shocks, growth reverting to `g_ss`,
+   the names `l_gdp_bar` and `g_bar`); what the filter adds is the labour block. `qpm(unemployment=True)` adds Okun's
+   law, `u_gap = tau2*u_gap[-1] + tau1*y_gap + e_u_gap`, a NAIRU drifting back to `u_ss` with a trend of its own, and
+   `u = u_bar - u_gap`, Blagrave's equations 6-9 a quarter at a time, with the unemployment rate observed (`obs_u`).
+   The values are pymetrix's, a quarterly translation of Blagrave's annual ones: tau1 0.10 and tau2 0.75 (a long-run
+   Okun coefficient of 0.4), tau3 = tau4 = 0.025 (their annual 0.1), shock sizes 0.2, 0.1 and 0.04, `u_ss` 5. The rest
+   of the model is unchanged (the domestic responses equal `qpm()`'s to 1e-10). Both QPMs ship in IRIS's syntax,
+   `model_file("qpm")` and `model_file("qpm_unemployment")`, written by `export_model` with a header, and read back as
+   the templates (1e-10).
+5. **The forecast-round how-to** joins the two filters across frequencies: the annual filter's potential growth, with
+   its standard error, goes into the QPM's Kalman filter as soft tunes on `g_bar` in each year's fourth quarter (one
+   tune a year, so the annual estimate is not counted four times); then the data contributions, the forecast from the
+   filtered state, and the round in a store. Two of its steps were typed in View → Immediate: the Kalman filter dialog
+   had no tunes field, and Data contributions took only an estimated model. Since then (8 December 2026) the Kalman
+   filter dialog takes an estimated model too, with Tunes, Tune standard deviations, Standard errors and Smoothed
+   shocks (`fit.filter` and `system.filter` as recorded calls), and Data contributions takes a state-space form or a
+   template with the data, and the same tunes (`StateSpaceSystem.contributions` became a recorded call); the how-to
+   types the tunes in the dialogs, each year's potential growth and standard error to two decimals. One line is
+   still typed, the forecast from the filtered state (`sol.solve(filtered, span)`), which no dialog makes, as in the
+   QPM forecast how-to.
+6. **`FittedModel.filter(data=None, tunes=None, tune_sd=None, shocks=False, se=False)`** (in the plugin): the fit's
+   state-space form filtered at its estimates. Typed code that reaches a session object's attribute,
+   `fit.system.filter(...)`, records the attribute's value, and the state-space system's value is written with NumPy's
+   `array(...)`, which the recorded script cannot replay; a method on the fit records a call instead. The recorder's
+   behaviour is not changed here.
+7. **The lab is an exercise pack in the plugin** (`pymetrix_macro/exercises/mvf-lab`, entry-point group
+   `pymetrix.exercises`, Help → Exercises…), as the DSA note planned for its lab: the course notebooks in
+   `examples/course` run in the core's tests without the plugin, and a guide case study needs `pymetrix-guide` and
+   steps that are all dialogs. Its five exercises follow section 11: (1) HP's end-point problem in quasi-real time on
+   `sample_macro`; (2) the filter reduced to HP, then with inflation and unemployment; (3) the gap shock's size (the
+   variance ratio) after estimating the filter; (4) real-time revisions of HP against the filter; (5) the gap in a
+   cyclically adjusted balance, computed by hand with a semi-elasticity of 0.5 so that the pack does not depend on
+   `pymetrix-fiscal` (whose dialog it names). Its data are a fictional country's, simulated from `templates.mvf`
+   (`scripts/make_mvf_lab_data.py`), so the filter is the true model there and does better than HP by construction;
+   exercise 4 says so. 20 checks; `tests/test_mvf_lab.py` runs every exercise as `pymetrix-exercises check` does and
+   checks that the dialogs and fields its steps name are the app's.
+8. **No new core interface.** Everything phase 3 used is in extension API 1.16 (`register_real_time`, `RealTimeRun`)
+   or the core's existing exercise-pack entry point, so there is no API version change. Section 14, item 2's "not yet
+   in `pymetrix.extension`" was overtaken by the split, which exposed them in 1.16.
+
+**Decided (owner, 8 December 2026).**
+
+- **Check 5 runs on real data** (item 3), from ALFRED's public download (no key) and the ECB's Real-Time Database;
+  the euro area's ends start in 2000Q4, the RTD's first vintage being January 2001 and the data API's main national
+  accounts unavailable (item 2).
+- **The data excerpts are committed as fixtures:** 199 KB for the United States, 98 KB for the euro area, with the
+  source and terms in `meta.json` (US government statistics; the ECB's reuse terms, the source acknowledged).
+- **The quarterly MVF is in check 5's quarterly table** (items 1 and 3).
+- **The QPM's labour-block calibration stays as it is** (item 4): tau2 0.75, tau1 0.10, tau3 = tau4 = 0.025, shock
+  sizes 0.2, 0.1 and 0.04, `u_ss` 5; pymetrix's quarterly translation of Blagrave's annual values, not a published
+  quarterly calibration, and documented as such.
 
 ## References
 

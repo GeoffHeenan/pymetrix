@@ -49,7 +49,7 @@ def pytest_collection_modifyitems(config, items):
     Tests marked ``macro`` use the DSGE layer, the pymetrix-macro plugin's: skipped where it is not installed (the
     no-extras and installed-wheel jobs check the core without it)."""
     if not _macro_installed():
-        no_macro = pytest.mark.skip(reason='needs the pymetrix-macro plugin (pip install "pymetrix[macro]")')
+        no_macro = pytest.mark.skip(reason="needs the pymetrix-macro plugin")
         for item in items:
             if item.get_closest_marker("macro") is not None:
                 item.add_marker(no_macro)
@@ -65,9 +65,11 @@ def pytest_collection_modifyitems(config, items):
 def pytest_runtest_makereport(item, call):
     """Without the pymetrix-macro plugin, a test that fails only because it uses the plugin (a ``PluginUnavailable``
     naming it, or a name it has: tests/_macro.py) is reported as skipped, as one marked ``macro`` is. The full and
-    oldest-versions jobs install the plugin, so there every such test runs."""
+    oldest-versions jobs install the plugin, so there every such test runs. A test marked ``without_macro`` checks
+    what is said without the plugin: its failures stay failures."""
     report = yield
-    if report.failed and call.excinfo is not None and not _macro_installed():
+    if (report.failed and call.excinfo is not None and item.get_closest_marker("without_macro") is None
+            and not _macro_installed()):
         from _macro import needs_macro
 
         if needs_macro(call.excinfo.value):

@@ -30,12 +30,16 @@ INSTRUCTIONS = """You are helping a person audit a research project from its lab
 record of every step of the work in pymetrix, including steps undone, failed or removed, the project brief, notes and \
 any pre-registered plan. The tools only read it.
 
-- Start from verify_report and summary, then look closer with entries, brief, deviations and specifications.
+- Start from verify_report and summary (and verify_submission for a publication deposit), then look closer with entries, brief, deviations and specifications.
 - Cite the lab-book entries (their numbers) behind every statement.
 - Flag patterns for the person to judge: work before the brief or plan, data read before a plan was locked, changes \
 of sample or specification right after a result, hypotheses added after results on them, many specifications tried \
 for the reported outcome. Say what the record shows and what it cannot show.
 - Never give a verdict on the research or its authors. Exploratory work is normal; what matters is that it is labelled.
+- Report how far verify_report went, in its own words: without replay it checked the chain and the save log only. \
+With replay, use its manifest: say which objects were compared on which criteria, and which were not checked.
+- Who acted is self-reported: "Python script · local account ... · actor role unspecified" means a script that did \
+not say whether a person or an agent ran it.
 - The lab book proves what happened while it was recorded, not that nothing happened elsewhere."""
 
 MAX_ENTRIES = 200
@@ -160,10 +164,29 @@ class AuditTools:
                                    for t, v in list(f["estimates"].items())[:6])
                          for f in rows)
 
-    def verify_report(self, replay: bool = False) -> str:
+    def verify_submission(self, inventory: str = "", replay: bool = False, strict: bool = False) -> str:
+        from .submission import INVENTORY, verify_submission
+
+        target = Path(inventory) if inventory else self.path.parent / INVENTORY
+        if not target.is_absolute():
+            target = self.path.parent / target
+        result = verify_submission(target, self.path, replay=replay, rerun=False)
+        text = str(result)
+        if strict:
+            problems = result.strict_problems
+            text += "\n\nStrict: " + ("complete" if result.ok and not problems else
+                                       "not complete: " + "; ".join(result.errors + problems))
+        return text
+
+    def verify_report(self, replay: bool = False, strict: bool = False) -> str:
         from .verify import verify
 
-        return str(verify(self.path, replay=replay))
+        result = verify(self.path, replay=replay)
+        text = str(result)
+        if strict:
+            problems = result.strict_problems
+            text += "\n\nStrict: " + ("complete" if not problems else "not complete: " + "; ".join(problems))
+        return text
 
 
 def build_audit_server(path: str | Path) -> Any:
@@ -208,9 +231,21 @@ def build_audit_server(path: str | Path) -> Any:
         return tools.specifications(outcome)
 
     @server.tool(structured_output=False)
-    def verify_report(replay: bool = False) -> str:
-        """The deterministic checks: the chain, the save log, the steps, the brief and plan; with ``replay``, the
-        project's steps are run again and each result compared with its recorded fingerprint (slower)."""
-        return tools.verify_report(replay)
+    def verify_report(replay: bool = False, strict: bool = False) -> str:
+        """The deterministic checks: the chain, the save log, the steps, the brief and plan. Its first lines say how
+        far they went: without ``replay`` "Chain and save coverage verified · project replay not run". With
+        ``replay``, the project's steps are run again (slower) and a manifest lists each object with what was
+        compared (data values, fit coefficients, covariance or standard errors, actual sample) or why it was not,
+        and the input each dataset was replayed from. ``strict`` adds whether the numerical replay was complete."""
+        return tools.verify_report(replay, strict)
+
+    @server.tool(structured_output=False)
+    def verify_submission(inventory: str = "", replay: bool = False, strict: bool = False) -> str:
+        """The publication deposit against its inventory (SUBMISSION.json beside the project, or ``inventory``):
+        three statuses apart, the workfile replay, the numbers behind each table and figure (recomputed from the
+        replay with ``replay``, else compared with the lab book's record), and each publication file's SHA-256. The
+        headline names what does not match: "Workfile verified. Figure 1 does not match the revised submission."
+        Nothing is run again or written."""
+        return tools.verify_submission(inventory, replay, strict)
 
     return server

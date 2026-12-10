@@ -209,6 +209,13 @@ def _macro():
     return Dataset.example("sample_macro")
 
 
+def _falls():
+    """sample_macro with fall: 1 in the quarters whose growth of y is below its median."""
+    data = _macro()
+    growth = np.log(data.frame["y"]).diff()
+    return data.with_series(fall=(growth < growth.median()).astype(float).where(growth.notna()))
+
+
 def _nk():
     from pymetrix import templates
 
@@ -685,9 +692,19 @@ BUILDERS: dict[str, Callable[[], Any]] = {
         _macro(), method=__import__("pymetrix").Bayes(draws=30, burn=20, chains=2)),
     **({"FittedLearner": lambda: __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(
         _macro(), method=__import__("pymetrix").GradientBoosting(trees=50))} if __import__("importlib.util").util.find_spec("sklearn") else {}),
+    **({"FittedClassifier": lambda: __import__("pymetrix").Equation("fall ~ dlog(y)[-1] + dlog(c)[-1] + dlog(i)[-1]").fit(
+        _falls(), method=__import__("pymetrix").DecisionTreeClassifier(max_depth=3)),
+        "LearnerTuning": lambda: __import__("pymetrix").tune_learner(
+            "dlog(c) ~ dlog(y) + dlog(c)[-1]", _macro(), __import__("pymetrix").ExtraTrees(trees=20), {"min_leaf": [3, 10]})}
+       if __import__("importlib.util").util.find_spec("sklearn") else {}),
     **({"ShapValues": lambda: __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(
         _macro(), method=__import__("pymetrix").GradientBoosting(trees=50)).shap()}
        if __import__("importlib.util").util.find_spec("shap") and __import__("importlib.util").util.find_spec("sklearn") else {}),
+    "ShapleyR2": lambda: __import__("pymetrix").shapley_r2(__import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(i) + dlog(c)[-1]").fit(_macro())),
+    **({"SelectionStability": lambda: __import__("pymetrix").selection_stability(
+        __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(i) + dlog(g) + dlog(c)[-1]").fit(_macro(), method=__import__("pymetrix").Lasso()),
+        draws=5, folds=5)} if __import__("importlib.util").util.find_spec("sklearn") else {}),
+    "RoundingDiagnostics": lambda: __import__("pymetrix").rounding_diagnostics(_macro().derive(gr="round(g, 0)"), "gr", bases=(5, 10)),
     "ConformalIntervals": lambda: __import__("pymetrix").conformal(
         __import__("pymetrix").Equation("dlog(c) ~ dlog(y) + dlog(c)[-1]").fit(_macro(), span=("2000Q1", "2021Q4")), _macro(),
         ("2022Q1", "2024Q4")),
@@ -841,6 +858,28 @@ if __import__("importlib.util").util.find_spec("pymetrix_official_stats") is not
         "WeightSet": lambda: _example_cpi().weights,
         "QualityAdjustment": lambda: __import__("pymetrix_official_stats").QualityAdjustment(
             "hedonic", equation={"const": 4.776, "capacity": 0.174}),
+    })
+
+
+# the text plugin's objects and results, where it is installed: its example corpus of a fictional central bank
+@functools.cache
+def _text_corpus() -> Any:
+    from pymetrix_text import Corpus
+
+    return Corpus.example("fictional_mpc")
+
+
+if __import__("importlib.util").util.find_spec("pymetrix_text") is not None:
+    BUILDERS.update({
+        "Corpus": _text_corpus,
+        "DocumentTermMatrix": lambda: _text_corpus().where(kind="statement").clean().terms().tfidf(),
+        "Dictionary": lambda: __import__("pymetrix_text").Dictionary.example("hawkish_dovish"),
+        "ToneResult": lambda: __import__("pymetrix_text").tone(
+            _text_corpus().where(kind="statement"), __import__("pymetrix_text").Dictionary.example("hawkish_dovish"),
+            negation=3),
+        "ComplexityResult": lambda: __import__("pymetrix_text").complexity(_text_corpus().where(kind="statement")),
+        "SimilarityResult": lambda: __import__("pymetrix_text").similarity(
+            _text_corpus().where(role="answer"), _text_corpus().where(role="question"), pair_by="event"),
     })
 
 

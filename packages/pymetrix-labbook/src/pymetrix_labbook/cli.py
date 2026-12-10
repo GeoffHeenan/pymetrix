@@ -1,9 +1,19 @@
-"""``pymetrix-labbook``: check a project's lab book, list its entries, or serve read-only audit tools over MCP."""
+"""``pymetrix-labbook``: check a project's lab book, list its entries, or serve read-only audit tools over MCP.
+
+``pymetrix-labbook verify`` exits 0 when the checks found no error, 1 when they did, and with ``--strict`` 2 when there
+is no error but the numerical replay was not complete (not run, blocked by an unavailable source, or partial), or a
+supplied or approved source file differs from the one imported or is unavailable.
+
+``pymetrix-labbook submission`` writes a deposit's inventory (``SUBMISSION.json``) and runs the workfile's exports into
+the deposit; ``declare`` adds a file made outside pymetrix; ``verify-submission`` checks the deposit. It exits 0 when
+the workfile verifies and every publication file and its numbers match, 1 when something does not (the headline names
+it), and with ``--strict`` 2 when nothing failed but something was not checked (the replay, or some numbers)."""
 
 from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 __all__ = ["main"]
 
@@ -14,7 +24,45 @@ def main(argv: list[str] | None = None) -> int:
     check = sub.add_parser("verify", help="check the chain, the save log, the steps and a replay")
     check.add_argument("project")
     check.add_argument("--no-replay", action="store_true", help="check the lab book only, without opening the project")
-    check.add_argument("--trust", action="store_true", help="run the project's typed code in the replay (read it first)")
+    check.add_argument("--trust", action="store_true", help="run the project's typed code in the replay and read the files "
+                       "it reads outside itself, comparing each source file with the one imported (read it first)")
+    check.add_argument("--source", action="append", default=[], metavar="FILE",
+                       help="a delivered source file to compare with the one imported (matched by file name, or "
+                            "NAME=FILE for dataset NAME); repeat for several")
+    check.add_argument("--strict", action="store_true",
+                       help="exit 2 unless the numerical replay is complete: for editorial automation")
+    export = sub.add_parser("submission", help="write a deposit's inventory (SUBMISSION.json) for a workfile, and run "
+                            "its exports into the deposit")
+    export.add_argument("project")
+    export.add_argument("--folder", help="the deposit folder (default: the workfile's)")
+    export.add_argument("--stage", default="", help="the submission's stage, for messages: e.g. revised")
+    export.add_argument("--no-exports", action="store_true", help="do not run the workfile's exports")
+    export.add_argument("--trust", action="store_true", help="run the project's typed code when running the exports")
+    export.add_argument("--force", action="store_true", help="replace an existing inventory")
+    declare = sub.add_parser("declare", help="add a file made outside pymetrix (a table, figure or point index) to a "
+                             "deposit's inventory")
+    declare.add_argument("inventory", help="SUBMISSION.json, or the deposit folder")
+    declare.add_argument("file", help="the file, inside the deposit folder")
+    declare.add_argument("--kind", default="", choices=["", "table", "figure", "points", "report", "file"],
+                         help="default: from the extension")
+    declare.add_argument("--label", default="", help='as the paper calls it, e.g. "Figure 1" (default: numbered by kind)')
+    declare.add_argument("--points", help="a figure's point index: a CSV with a row per point and its source fit")
+    declare.add_argument("--result", action="append", default=[], metavar="NAME",
+                         help="a result the file comes from (repeat); those its numbers name are added")
+    declare.add_argument("--term", default="", help="the coefficient every row reports, when the CSV has no term column")
+    declare.add_argument("--column", action="append", default=[], metavar="COLUMN=QUANTITY",
+                         help="read COLUMN as QUANTITY (coef, se or nobs); repeat. Default: by the column's name")
+    declare.add_argument("--result-column", default="", help="the column naming each row's result (default: model, result...)")
+    declare.add_argument("--entry-column", default="", help="the column with each row's lab-book entry (default: labbook_entry...)")
+    declare.add_argument("--term-column", default="", help="the column naming each row's term (default: term...)")
+    vsub = sub.add_parser("verify-submission", help="check a deposit: the workfile, the numbers behind each output, "
+                          "and each publication file against the inventory")
+    vsub.add_argument("target", help="SUBMISSION.json, or the deposit folder")
+    vsub.add_argument("--project", help="the workfile (default: the one the inventory names)")
+    vsub.add_argument("--no-replay", action="store_true", help="compare the numbers with the lab book's record only")
+    vsub.add_argument("--trust", action="store_true", help="as for verify")
+    vsub.add_argument("--no-rerun", action="store_true", help="do not run a pymetrix export again when its bytes differ")
+    vsub.add_argument("--strict", action="store_true", help="exit 2 unless everything was checked: for editorial automation")
     show = sub.add_parser("show", help="list the lab book's entries")
     show.add_argument("project")
     audit = sub.add_parser("audit", help="serve read-only audit tools over MCP (stdio), for an auditor's assistant")
@@ -25,7 +73,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return _run(args)
     except SpecificationError as exc:  # a project file refused (damaged, hostile, not a project): say why, no traceback
-        print(f"{args.project}: {exc}", file=sys.stderr)
+        print(f"{getattr(args, 'project', None) or getattr(args, 'target', None) or args.inventory}: {exc}", file=sys.stderr)
+        return 1
+    except (FileExistsError, ValueError) as exc:  # an inventory refused, or a file not in the deposit
+        print(f"pymetrix-labbook {args.action}: {exc}", file=sys.stderr)
         return 1
 
 
@@ -39,9 +90,64 @@ def _run(args: argparse.Namespace) -> int:
     if args.action == "verify":
         from .verify import verify
 
-        result = verify(args.project, replay=not args.no_replay, trust=True if args.trust else None)
+        sources: dict[str, str] = {}  # dataset name -> file; files given alone are matched by file name
+        for i, given in enumerate(args.source):
+            name, eq, file = given.partition("=")
+            if eq and not Path(given).exists():
+                sources[name] = file
+            else:
+                sources[f"file {i + 1}"] = given
+        result = verify(args.project, replay=not args.no_replay, trust=True if args.trust else None, sources=sources)
         print(result)
-        return 0 if result.ok else 1
+        if not result.ok:
+            return 1
+        if args.strict and not result.complete:
+            print("\nStrict: not complete: " + "; ".join(result.strict_problems))
+            return 2
+        return 0
+
+    if args.action == "submission":
+        from .submission import export_submission
+
+        inventory = export_submission(args.project, args.folder, stage=args.stage, exports=not args.no_exports,
+                                      trust=True if args.trust else None, overwrite=args.force)
+        print(f"Wrote {inventory.path}: workfile {inventory.data['workfile']['path']} (Lab Book head "
+              f"{inventory.data['workfile']['labbook_head'][:16]}), {len(inventory.outputs)} export(s)")
+        for output in inventory.outputs:
+            print(f"  - {output['label']}: {output['path']} ({len(output['values'])} number(s))")
+        for note in inventory.data.get("notes", []):
+            print(f"  ! {note}")
+        return 0
+
+    if args.action == "declare":
+        from .submission import declare_output
+
+        columns = {}
+        for given in args.column:
+            col, eq, quantity = given.rpartition("=")
+            if not eq:
+                raise ValueError(f"--column {given}: give COLUMN=QUANTITY")
+            columns[col] = quantity
+        output = declare_output(args.inventory, args.file, args.kind, label=args.label, results=args.result,
+                                points=args.points, term=args.term, columns=columns or None,
+                                result_column=args.result_column, entry_column=args.entry_column,
+                                term_column=args.term_column)
+        print(f"Declared {output['label']}: {output['path']} ({output['kind']}, SHA-256 {output['sha256'][:16]}, "
+              f"{len(output['values'])} number(s) from {len(output['results'])} result(s))")
+        return 0
+
+    if args.action == "verify-submission":
+        from .submission import verify_submission
+
+        checked = verify_submission(args.target, args.project, replay=not args.no_replay,
+                                    trust=True if args.trust else None, rerun=not args.no_rerun)
+        print(checked)
+        if not checked.ok:
+            return 1
+        if args.strict and not checked.complete:
+            print("\nStrict: not complete: " + "; ".join(checked.strict_problems))
+            return 2
+        return 0
 
     from ._archive import open_project
     from .chain import Chain

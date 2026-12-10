@@ -54,7 +54,7 @@ def violations() -> dict[tuple[str, str], list[str]]:
 
 def test_plugins_scanned():
     packages = {p.parents[2].name for p in PACKAGES.glob("*/src/*/__init__.py")}
-    assert {"pymetrix-finance", "pymetrix-eviews", "pymetrix-ha", "pymetrix-assistant"} <= packages
+    assert {"pymetrix-finance", "pymetrix-eviews", "pymetrix-ha", "pymetrix-assistant", "pymetrix-text"} <= packages
 
 
 def test_first_party_plugins_import_only_the_public_surface():

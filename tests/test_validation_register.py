@@ -54,13 +54,28 @@ def test_every_public_estimator_has_a_reference_or_says_why_not(script, rows, ca
               f"estimators checked against an outside reference, {len(script.NO_REFERENCE)} without (NO_REFERENCE)")
 
 
-@pytest.mark.macro  # the register names the DSGE layer's estimators
-def test_markers_name_public_names_and_say_what_they_compare(script, rows):
+def _public(name: str) -> bool:
+    """A name in ``pymetrix.__all__``, or a first-party plugin's public name, written with its package
+    (``pymetrix_text.tone``): in the package's ``__all__`` where the plugin is installed."""
+    import importlib
+
     import pymetrix
 
+    if name in pymetrix.__all__:
+        return True
+    package, _, attr = name.partition(".")
+    if not attr or not (ROOT / "packages" / package.replace("_", "-") / "src" / package).is_dir():
+        return False
+    if importlib.util.find_spec(package) is None:
+        return True  # the plugin is not installed here: its own tests (and this check) run where it is
+    return attr in getattr(importlib.import_module(package), "__all__", ())
+
+
+@pytest.mark.macro  # the register names the DSGE layer's estimators
+def test_markers_name_public_names_and_say_what_they_compare(script, rows):
     for r in rows:
         if r["test"]:
-            assert r["estimator"] in pymetrix.__all__, f"{r['test']}: {r['estimator']!r} is not a public name"
+            assert _public(r["estimator"]), f"{r['test']}: {r['estimator']!r} is not a public name"
             assert r["reference"] and r["what"] and r["tolerance"], r["test"]
             assert r["reference"] != "none", r["test"]
 

@@ -2,18 +2,18 @@
   "title": "Analytical tools",
   "count_definition": "Functions are the public API's functions and the classes a user sets up or fits (an estimator, a test, a filter, an identification scheme, a solver), each counted once: the names in pymetrix.__all__, the settings classes registered in the plugin registries but not exported (the diagnostic tests that test(...) runs, X-13 and TRAMO-SEATS), and the public names of the first-party plugins (pymetrix-finance, -eviews, -r, -seasonal, -ha, -psets and -labbook). Not counted: what calls return (fitted results, test results, tables, figures), the methods of results (.irf, .forecast, .test), exceptions, constants, data and metadata records, session settings and plugin plumbing. Dialogs are the commands in the app's menus, the plugins' menus included (not the buttons and panels that edit a figure or a series).",
   "totals": {
-    "functions": 420,
-    "dialogs": 234,
+    "functions": 440,
+    "dialogs": 238,
     "groups": 16,
-    "validated": 222,
-    "public_names": 686
+    "validated": 239,
+    "public_names": 713
   },
   "rows": [
     {
       "group": "Data & connectors",
-      "functions": 29,
-      "dialogs": 28,
-      "validated": 1,
+      "functions": 30,
+      "dialogs": 29,
+      "validated": 2,
       "basic": {
         "label": "Load CSV, Excel, Parquet, FRED, World Bank or SDMX data",
         "name": "Dataset",
@@ -59,9 +59,9 @@
     },
     {
       "group": "Single equations & tests",
-      "functions": 43,
-      "dialogs": 18,
-      "validated": 19,
+      "functions": 45,
+      "dialogs": 20,
+      "validated": 21,
       "basic": {
         "label": "OLS with robust and clustered standard errors",
         "name": "OLS",
@@ -227,9 +227,9 @@
     },
     {
       "group": "Forecasting & forecast evaluation",
-      "functions": 17,
+      "functions": 18,
       "dialogs": 15,
-      "validated": 15,
+      "validated": 16,
       "basic": {
         "label": "Forecast accuracy (RMSE, MAE, bias)",
         "name": "forecast_accuracy",
@@ -323,9 +323,9 @@
     },
     {
       "group": "Machine learning",
-      "functions": 19,
-      "dialogs": 9,
-      "validated": 18,
+      "functions": 32,
+      "dialogs": 10,
+      "validated": 31,
       "basic": {
         "label": "Lasso",
         "name": "Lasso",
@@ -371,7 +371,7 @@
     },
     {
       "group": "Reporting, reproducibility & translation",
-      "functions": 37,
+      "functions": 40,
       "dialogs": 3,
       "validated": 0,
       "basic": {
@@ -397,7 +397,7 @@
   "not_counted": {
     "a data or metadata record": 15,
     "a module or a constant": 29,
-    "a result": 174,
+    "a result": 181,
     "an exception or warning": 14,
     "course material (the guide plugin's case studies and How do I walkthroughs)": 11,
     "demo projects": 2,

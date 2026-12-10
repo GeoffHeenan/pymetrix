@@ -296,7 +296,12 @@ class _Tools:
             target = self.policy.path(path, writing=True)
         except PermissionError as exc:
             raise self._error(str(exc)) from exc
-        saved = save_project(self.session, target)
+        from .errors import ProjectChangedOnDisk
+
+        try:
+            saved = save_project(self.session, target)
+        except ProjectChangedOnDisk as exc:  # another session saved that file since: it is not replaced
+            raise self._error(f"{exc} Save to another name with save_project.") from exc
         return f"Saved the session as {saved}; open it in the PyMetrix app (File → Open project) to replay it."
 
     def search_help(self, text: str) -> str:

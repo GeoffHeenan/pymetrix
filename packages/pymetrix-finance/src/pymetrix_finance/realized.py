@@ -42,6 +42,8 @@ import pandas as pd
 from ._lazy import stats as sps
 
 from pymetrix.extension import api, renamed_arguments
+# the trading calendar: holidays, trading days and the days a forecast covers, as pymetrix counts them (extension API 1.15)
+from pymetrix.extension import holiday_dates, next_trading_days, on_trading_calendar, trading_calendar
 from pymetrix.errors import SpecificationError
 from pymetrix.output import Table
 from pymetrix.extension import plugin_context
@@ -74,95 +76,6 @@ def har_design(rv: np.ndarray, lags: Sequence[int]) -> np.ndarray:
     """The HAR regressors at each day t: RV_t and the averages of the last lags[1], lags[2], ... days."""
     s = pd.Series(rv)
     return np.column_stack([s.rolling(int(k)).mean().to_numpy() for k in lags])
-
-
-# The trading calendar below (holiday_dates, trading_calendar, on_calendar, _next_days) is a copy of pymetrix's own
-# (pymetrix._calendar), kept because the plugin's floor, pymetrix 0.1.0a25, has no public name for it. Extension API
-# 1.15 exports it (holiday_dates, trading_calendar, on_trading_calendar, next_trading_days): once the floor reaches the
-# release that has it, import those from pymetrix.extension and drop this copy (tests/test_extension_archive_calendar.py
-# checks the two agree).
-def holiday_dates(holidays: Any, start: Any = None, end: Any = None) -> tuple[str, ...]:
-    """The exchange holidays as ISO dates (sorted, unique), from ``start`` to ``end`` when given: ``holidays`` a list
-    of dates, a string of dates separated by commas, semicolons or spaces, a pandas ``AbstractHolidayCalendar`` (its
-    holidays from ``start`` to ``end``) or a ``CustomBusinessDay`` (its holidays; its week must be Monday to Friday)."""
-    if holidays is None or (isinstance(holidays, str) and not holidays.strip()):
-        return ()
-    from pandas.tseries.holiday import AbstractHolidayCalendar
-    from pandas.tseries.offsets import CustomBusinessDay
-
-    lo = pd.Timestamp(str(start)).normalize() if start is not None else None
-    hi = pd.Timestamp(str(end)).normalize() if end is not None else None
-    if isinstance(holidays, CustomBusinessDay):
-        if holidays.weekmask != "Mon Tue Wed Thu Fri":
-            raise SpecificationError(f"holidays: a CustomBusinessDay's week must be Monday to Friday, not {holidays.weekmask!r}")
-        dates = pd.DatetimeIndex(list(holidays.holidays))
-    elif isinstance(holidays, AbstractHolidayCalendar):
-        if lo is None or hi is None:
-            raise SpecificationError("holidays: a holiday calendar needs the span of dates to list")
-        dates = holidays.holidays(lo, hi)
-    else:
-        items = [x for x in holidays.replace(";", ",").replace(",", " ").split()] if isinstance(holidays, str) else list(holidays)
-        try:
-            dates = pd.DatetimeIndex([pd.Timestamp(str(x)) for x in items])
-        except (ValueError, TypeError) as exc:
-            raise SpecificationError(f"holidays are dates (e.g. 2024-12-25, 2025-01-01): {exc}") from None
-    dates = dates.normalize()
-    if lo is not None:
-        dates = dates[dates >= lo]
-    if hi is not None:
-        dates = dates[dates <= hi]
-    return tuple(sorted({d.strftime("%Y-%m-%d") for d in dates}))
-
-
-def _days(index: pd.PeriodIndex) -> pd.DatetimeIndex:
-    return index.to_timestamp().normalize()
-
-
-def trading_calendar(index: pd.Index, holidays: Sequence[str] = ()) -> pd.Index | None:
-    """Every trading day from the first in ``index`` to the last (see the module notes on days and holidays); None
-    without dates. ``holidays``: ISO dates (``holiday_dates``), left out unless ``index`` has them."""
-    if not isinstance(index, pd.PeriodIndex) or not len(index):
-        return None
-    if index.freqstr == "D" and not (index.dayofweek >= 5).any():  # daily data observed on weekdays only
-        days = pd.period_range(index.min(), index.max(), freq="D", name=index.name)
-        days = days[days.dayofweek < 5]
-    elif index.freqstr in ("B", "D"):
-        days = pd.period_range(index.min(), index.max(), freq=index.freq, name=index.name)
-    else:
-        if holidays:
-            raise SpecificationError(f"holidays are for daily data; this index is {index.freqstr}")
-        return pd.period_range(index.min(), index.max(), freq=index.freq, name=index.name)
-    if holidays:
-        closed = _days(days).isin(pd.DatetimeIndex(list(holidays))) & ~days.isin(index)  # a listed day with data trades
-        days = days[~closed]
-    return days
-
-
-def on_calendar(rv: pd.Series, holidays: Sequence[str] = ()) -> pd.Series:
-    """``rv`` on its trading calendar: a missing trading day (omitted or blank) becomes a blank; a listed holiday
-    without data is not a day."""
-    observed = rv.dropna()
-    calendar = trading_calendar(observed.index, holidays)
-    return observed if calendar is None else observed.reindex(calendar)
-
-
-def _next_days(last: Any, horizon: int, observed: pd.Index, holidays: Sequence[str] = ()) -> pd.Index:
-    """The ``horizon`` trading days after ``last``, on the calendar of the ``observed`` days, skipping ``holidays``."""
-    if not isinstance(last, pd.Period):
-        return pd.RangeIndex(1, horizon + 1)
-    weekdays = last.freqstr == "D" and not (pd.PeriodIndex(observed).dayofweek >= 5).any()
-    if not holidays and not weekdays:
-        return pd.period_range(last + 1, periods=horizon, freq=last.freq)
-    closed = pd.DatetimeIndex(list(holidays))
-    span = 2 * horizon + 7
-    while True:
-        days = pd.period_range(last + 1, periods=span, freq=last.freq)
-        if weekdays:
-            days = days[days.dayofweek < 5]
-        days = days[~_days(days).isin(closed)]
-        if len(days) >= horizon:
-            return days[:horizon]
-        span *= 2
 
 
 def _trading_day_hac(fit: Any, positions: np.ndarray) -> Any:
@@ -222,7 +135,7 @@ class FittedHAR:
         if not len(observed):
             raise SpecificationError(f"{self.series} has no observations to forecast from")
         k = self.lags[-1]
-        window = on_calendar(self.rv, self.holidays).iloc[-k:]  # the last k trading days, by the estimator's window rule
+        window = on_trading_calendar(self.rv, self.holidays).iloc[-k:]  # the last k trading days, by the estimator's window rule
         missing = window.index[window.isna().to_numpy()]
         if len(window) < k or len(missing):
             span = f"to {window.index[-1]}" if len(window) < k else f"{window.index[0]} to {window.index[-1]}"
@@ -237,7 +150,7 @@ class FittedHAR:
             nxt = float(np.dot(b, x))
             hist.append(nxt)
             out.append(np.exp(nxt) if self.log else nxt)
-        index = _next_days(observed.index[-1], horizon, observed.index, self.holidays)
+        index = next_trading_days(observed.index[-1], horizon, observed.index, self.holidays)
         return pd.Series(out, index=index, name=f"{self.series} forecast")
 
     def value_at_risk(self, level: float = 0.99, mean: float = 0.0) -> dict[str, float]:
@@ -331,7 +244,7 @@ with plugin_context(PLUGIN):
                 raise SpecificationError("holidays need data dated by day")
             first, last = rv.index.min().start_time, rv.index.max().start_time
             closed = holiday_dates(holidays, first, last + pd.Timedelta(days=366))
-        grid = on_calendar(rv, closed)  # the lag and the averages count trading days, not rows: a missing day is a blank
+        grid = on_trading_calendar(rv, closed)  # the lag and the averages count trading days, not rows: a missing day is a blank
         y = np.log(grid.to_numpy(float)) if log else grid.to_numpy(float)
         X = har_design(y, lags)  # an average over a window with a missing day is missing
         names = ["d" if k == 1 else f"avg{k}" for k in lags]

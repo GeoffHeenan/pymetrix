@@ -1,16 +1,16 @@
 # Known gaps
 
-pymetrix is at version 0.1.0a25, a development build. This page lists what is missing or rough, so nobody has to
+pymetrix is at version 0.1.0a26, a development build. This page lists what is missing or rough, so nobody has to
 discover it the hard way. After the project's own status, its sections follow the areas of [features.md](features.md). The [design document](design.md) has a "Not yet" list for each area;
 this page collects the ones that matter most to a first-time user. If something here is
 blocking you, say so: that is how priorities get set.
 
 ## Project and release
 
-- **A development build, pre-release on PyPI.** pymetrix 0.1.0a25 is on PyPI (`pip install --pre pymetrix`), and so
-  are the plugins pymetrix-finance (0.1.0a3), pymetrix-eviews (0.1.0a2), pymetrix-seasonal, pymetrix-guide, pymetrix-labbook and
-  pymetrix-assistant (0.1.0a1, `pip install --pre pymetrix-seasonal`, say); pymetrix-psets, pymetrix-ha,
-  pymetrix-r and pymetrix-fiscal are installed from the repository. Alpha versions: APIs may still change. No installer yet; see [installing pymetrix](install.md). A one-step installer for
+- **A development build, pre-release on PyPI.** pymetrix 0.1.0a26 is on PyPI (`pip install --pre pymetrix`), and so
+  are the plugins pymetrix-finance (0.1.0a3), pymetrix-eviews (0.1.0a2), pymetrix-seasonal, pymetrix-guide, pymetrix-labbook,
+  pymetrix-assistant, pymetrix-fiscal and pymetrix-macro (0.1.0a1, `pip install --pre pymetrix-seasonal`, say); pymetrix-psets, pymetrix-ha,
+  pymetrix-r, pymetrix-official-stats and pymetrix-text are installed from the repository. Alpha versions: APIs may still change. No installer yet; see [installing pymetrix](install.md). A one-step installer for
   locked-down Windows machines is not started (proposed in a [design note](design/windows-installer.md)); `pymetrix-gui --shortcut` makes a desktop shortcut once installed.
 - **One developer so far.** Most code was written quickly, with AI assistance, and checked
   against other implementations (see [validation](validation.md)). It has not yet been reviewed
@@ -485,8 +485,13 @@ an audit of the nowcasting workflow against central-bank practice):
 ## Machine learning
 
 - **Shrinkage and machine learning** need scikit-learn (`[ml]`); learners give no standard errors beyond one step
-  ahead for dynamic forecasts that feed on themselves, no classification learners, and no hyperparameter search
-  beyond the shrinkage penalty (LightGBM and XGBoost included: no early stopping, no categorical features).
+  ahead for dynamic forecasts that feed on themselves (LightGBM and XGBoost included: no early stopping, no
+  categorical features). The settings search (`tune_learner`) is a full grid (no random or Bayesian search, no
+  nested cross-validation to correct the chosen error's optimism).
+- **Classifiers** (`RandomForestClassifier` and the rest) are time-series only, like the learners: no k-fold
+  cross-validation for cross-sections or panels; no SHAP values, conformal sets, dynamic forecasts or backtests of
+  a classifier yet; probabilities are not recalibrated after the fit (the support vector classifier's Platt curve
+  aside); and a cross-validation window whose training periods hold one class is skipped rather than scored.
 - **Conformal intervals** are for static (one-step) predictions: none for dynamic multi-step forecasts, whose errors
   compound; the calibration periods are the end of the sample (no cross-conformal, jackknife+ or CV+); split
   conformal's guarantee needs exchangeability, which time series rarely have, and adaptive conformal inference
@@ -728,11 +733,6 @@ an audit of the nowcasting workflow against central-bank practice):
   Gaussian and t CDFs are by quasi-Monte Carlo (about 1e-5). With `garch=True` the margins' GARCH(1,1) has normal or
   t errors: skewed-t margins are fitted to its standardised residuals afterwards, not estimated with the GARCH, though
   `GARCH(dist="skewt")` itself is available for single equations.
-- **The finance plugin keeps its own copy of the trading calendar** (`pymetrix_finance.realized`: holidays, trading
-  days, the days a HAR forecast covers), because its floor, pymetrix 0.1.0a25, has no public name for pymetrix's.
-  Extension API 1.15 exports it (`trading_calendar`, `on_trading_calendar`, `next_trading_days`, `holiday_dates`);
-  the plugin switches to those, and drops the copy, once its floor reaches the release that has them. Until then a
-  test checks that the two agree.
 
 ## Reports and figures
 

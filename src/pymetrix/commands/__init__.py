@@ -10,7 +10,9 @@ from .model_selection import FitTransferFunction, GeneralToSpecific, SaturateInd
 from .specification import SpecificationSensitivity
 from .breaks import FindBreaks
 from . import micro as _micro  # noqa: F401 - registers the dialogs
-from .learners import ConformalForecast, ExplainLearner  # noqa: F401 - Estimate > Machine learning
+from .learners import ConformalForecast, ExplainLearner, TuneLearner  # noqa: F401 - Estimate > Machine learning
+from .relative_importance import LassoStability, ShapleyDecomposition  # noqa: F401 - Estimate: on a fitted equation
+from .survey import RoundingCheck  # noqa: F401 - Data > Statistics > Rounding in survey answers
 from .treatment import DifferenceInDifferences, FitEventStudy, FitSyntheticControl, PropensityWeighting, RegressionDiscontinuity
 from .systems import FitSystem
 from .panel import BalancePanel, PanelStatistics, PivotTable, Slice, ToLong, ToWide
@@ -60,7 +62,7 @@ __all__ = [
     "SpecificationSensitivity", "export_script",
 ]
 
-# the DSGE dialogs are the pymetrix-macro plugin's (pip install "pymetrix[macro]"), registered by its entry point; they
+# the DSGE dialogs are the pymetrix-macro plugin's (to install it: pymetrix._macro.INSTALL), registered by its entry point; they
 # are still found here (from pymetrix.commands import LoadTemplate), and without the plugin each says how to install it
 from .._macro import DIALOG_NAMES as _MACRO_DIALOGS, installed as _macro_installed  # noqa: E402
 

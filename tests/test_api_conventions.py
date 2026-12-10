@@ -51,6 +51,7 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("pymetrix.simulation.MonteCarlo", "reps"): "replications of a simulation study, each a full estimation",
     ("pymetrix.ext.sklearn.Bagging", "reps"): "models in the ensemble, not draws of a statistic",
     ("pymetrix.ext.sklearn.FittedLearner.importance", "reps"): "permutation repeats (scikit-learn's n_repeats)",
+    ("pymetrix.ext.classifiers.FittedClassifier.importance", "reps"): "permutation repeats (scikit-learn's n_repeats), as a learner's",
     ("pymetrix.causal_forest.FittedCausalForest.blp", "covariates"): "effect modifiers of the best linear projection",
     # a variance's forecast hook (FittedEquation.forecast calls it positionally with the size): a plugin's hook keeps
     # its meaning; FittedEquation.forecast itself takes coverage

@@ -103,14 +103,12 @@ similar to hand-written code but not guaranteed to be the same.
    Generated code leaves out every argument at its default, except those a call marks with `show` (the example's
    name; the sample of `with_sample`, so `with_sample(None)` says it clears the sample).
 
-   The remaining 6 dialogs are listed in `tests/fixtures/dialogs_without_calls.json`. A test lets that list only
+   The remaining 5 dialogs are listed in `tests/fixtures/dialogs_without_calls.json`. A test lets that list only
    shrink, and any new dialog must build a call. Each needs a decision first:
    - `AddToDataset` adds a series taken from a result (`result_series`, internal), and a series is data, not a
      setting. It needs a public verb such as `data.with_result(fit, 'fitted')`.
    - `Disaggregate` writes two objects (the fit, and the high-frequency data when *add to data* is ticked); a call
      has one output.
-   - `CompareManyForecasts` computes each backtest's losses, then the model confidence set: two steps, or a new
-     function taking the backtests.
    - `ExportReport` builds a `Report` with several calls and writes a file.
    - `OpenResult` reads a file and keeps its bytes in the session for the project.
    - `UseHouseStyle` changes a global setting.

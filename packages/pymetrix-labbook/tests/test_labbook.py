@@ -124,7 +124,7 @@ def test_a_replay_that_gives_other_numbers_is_an_error(session, tmp_path):
         chain.append(e["event"], e["data"], e["during"])
     result = verify(_rewrite(path, tmp_path / "other.pymx", chain.to_bytes()))
     assert not any("chain" in e for e in result.errors)  # the chain is intact: only the replay disagrees
-    assert any("fit differs on replay" in e for e in result.errors)
+    assert any("fit differs on replay" in e and "(Fit coefficients)" in e for e in result.errors)
 
 
 def test_a_lab_book_started_on_existing_work_says_so(tmp_path, monkeypatch):
@@ -145,7 +145,14 @@ def test_a_lab_book_started_on_existing_work_says_so(tmp_path, monkeypatch):
 def test_the_command_line(session, tmp_path, capsys):
     session.run(FitEquation("c ~ y", name="fit"))
     path = save_project(session, tmp_path / "study")
-    assert main(["verify", str(path)]) == 0 and "Verified: no errors." in capsys.readouterr().out
+    assert main(["verify", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "Chain, save coverage and project replay verified" in out and "1 result replayed" in out
+    assert main(["verify", "--no-replay", str(path)]) == 0
+    assert "Chain and save coverage verified · project replay not run" in capsys.readouterr().out
+    assert main(["verify", "--no-replay", "--strict", str(path)]) == 2  # nothing replayed: not complete
+    assert "Strict: not complete: project replay not run" in capsys.readouterr().out
+    assert main(["verify", "--strict", str(path)]) == 0
     assert main(["show", str(path)]) == 0
     out = capsys.readouterr().out
     assert "start" in out and "fit = Equation('c ~ y')" in out and "saved" in out
@@ -172,6 +179,9 @@ def test_each_entry_says_who_acted_and_verify_counts_them(session, tmp_path, mon
     result = verify(path)
     assert result.ok and result.actors == {describe_actor(person): 1, "agent claude-ai 0.1.0 (mcp)": 1}
     assert "Who acted:" in str(result) and "agent claude-ai 0.1.0 (mcp): 1 step(s)" in str(result)
+    # a script that declared no actor: its login, as Python reports it, and no claim to be a person or an agent
+    assert describe_actor(person) == f"Python script · local account {person['name'] or 'unknown'} · actor role unspecified"
+    assert describe_actor({"kind": "agent", "name": "my-agent", "via": "python"}) == "agent my-agent (python)"
 
 
 def test_who_acted_cannot_be_changed_afterwards(session, tmp_path):

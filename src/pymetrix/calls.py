@@ -50,7 +50,7 @@ __all__ = ["API_CALLS", "WRITING_CALLS", "Call", "CallSpec", "api", "as_calls", 
 
 VALUE = "pymetrix:value"
 MATRIX_EXPRESSION = "pymetrix:matrix.expression"  # pymetrix.matrix_expr: a matrix step, written as its expression
-ATTRIBUTE = "pymetrix:attribute"  # an attribute of a named object that a call is made on: fit.system.filter(...)
+ATTRIBUTE = "pymetrix:attribute"  # typed code's attribute of a named object, recorded as that expression: fit.system
 
 
 @api(VALUE)
@@ -62,9 +62,9 @@ def _value(value: Any) -> Any:
 
 @api(ATTRIBUTE)
 def _attribute(obj: Any, name: str) -> Any:
-    """An attribute of a session object, as typed code reaches it to call a method on it (``fit.system`` in
-    ``fit.system.filter(data)``): recorded as that expression on the object, not as a copy of the attribute's
-    value. Its code is ``obj.name``. Only public attributes (no leading underscore)."""
+    """An attribute of a session object that typed code calls a method on or passes to a call (``fit.system`` in
+    ``fit.system.filter(data)``): recorded as that expression on the object, not as a copy of the attribute's value,
+    which may have no code that rebuilds it. Its code is ``obj.name``. Public attributes only (no leading underscore)."""
     if not (isinstance(name, str) and name.isidentifier() and not name.startswith("_")):
         raise SpecificationError(f"{name!r} is not a public attribute name")
     return getattr(obj, name)
@@ -654,9 +654,9 @@ def as_calls(code: str, recorder: Recorder, namespace: Mapping[str, Any], result
             out.append(Call(VALUE, 1, None, {"value": encoded}, output=name, source=recorder.source))
             continue
         call, value = next(calls)
-        call = _with_attribute_receivers(call, stmt, namespace)
+        call = _with_attributes(call, stmt, namespace)
         if call is None:
-            return None  # an attribute of a session object used in a way that cannot be recorded as calls
+            return None  # an attribute of a session object used in a way the calls cannot record: kept as typed code
         if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name) \
                 and isinstance(stmt.value, ast.Call):
             name = stmt.targets[0].id
@@ -672,7 +672,7 @@ def as_calls(code: str, recorder: Recorder, namespace: Mapping[str, Any], result
 
 def _attribute_chain(node: Any, namespace: Mapping[str, Any]) -> tuple[str, list[str]] | None:
     """``(name, [attr, ...])`` when ``node`` is ``name.attr...`` (at least one attribute) and ``name`` is a session
-    object in ``namespace`` (not a module, class or function)."""
+    object in ``namespace`` (not a module, class or function, which scripts name as typed code does)."""
     import ast
 
     from .commands.session import is_workspace_value
@@ -686,11 +686,29 @@ def _attribute_chain(node: Any, namespace: Mapping[str, Any]) -> tuple[str, list
     return node.id, path
 
 
-def _with_attribute_receivers(call: Call, stmt: Any, namespace: Mapping[str, Any]) -> Call | None:
-    """``call``, recorded from statement ``stmt``, with each method receiver that the code reaches as an attribute of
-    a session object (``fit.system`` in ``fit.system.filter(data)``) recorded as that expression (``ATTRIBUTE``
-    calls on the object), not as a copy of the attribute's value, which may have no code that rebuilds it. None when
-    such an attribute is used anywhere else (as an argument, say): the code then stays typed code."""
+def _arguments_of(spec: CallSpec, node: Any) -> list[tuple[str, Any]]:
+    """The arguments of call ``node`` written directly as one parameter of ``spec`` each: ``(parameter, expression)``,
+    by position or by name. Arguments given through ``*args``, ``**kwargs`` or an old name are left out."""
+    import ast
+
+    params = list(spec.signature.parameters.values())[0 if spec.kind == "function" else 1:]
+    out: list[tuple[str, Any]] = []
+    for p, arg in zip(params, node.args):
+        if isinstance(arg, ast.Starred) or p.kind not in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            break
+        out.append((p.name, arg))
+    named = {p.name for p in params if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)}
+    out += [(k.arg, k.value) for k in node.keywords if k.arg in named]
+    return out
+
+
+def _with_attributes(call: Call, stmt: Any, namespace: Mapping[str, Any]) -> Call | None:
+    """``call``, recorded from statement ``stmt``, with each attribute of a session object that the code calls a method
+    on (``fit.system`` in ``fit.system.filter(data)``) or passes as an argument (``method=fit.method``) recorded as that
+    expression (``ATTRIBUTE`` calls on the object), not as a copy of the attribute's value: a copy may have no code
+    that rebuilds it (a state-space system's arrays), and would not follow the object when it changes. None when such
+    an attribute is used any other way (inside a list or a dictionary, subscripted, in arithmetic): the code then stays
+    typed code, which replays as typed."""
     import ast
 
     expr = stmt.value if isinstance(stmt, (ast.Assign, ast.Expr)) else None
@@ -698,39 +716,52 @@ def _with_attribute_receivers(call: Call, stmt: Any, namespace: Mapping[str, Any
         return call
     handled: set[int] = set()
 
-    def fix(encoded: dict[str, Any], node: Any) -> dict[str, Any]:
-        spec = API_CALLS.get(encoded["function"])
-        if spec is None or spec.kind != "method" or not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
-            return encoded
-        target, receiver = node.func.value, encoded.get("receiver")
-        if isinstance(receiver, Mapping) and len(receiver) == 1 and isinstance(receiver.get("$call"), Mapping):
-            return {**encoded, "receiver": {"$call": fix(dict(receiver["$call"]), target)}}
-        chain = _attribute_chain(target, namespace)
+    def chained(node: Any) -> Any:
+        chain = _attribute_chain(node, namespace)
         if chain is None or any(a.startswith("_") for a in chain[1]):
-            return encoded
-        root, path = chain
-        built: Any = {"$ref": root}
-        for attr in path:
+            return None
+        built: Any = {"$ref": chain[0]}
+        for attr in chain[1]:
             built = {"$call": {"function": ATTRIBUTE, "version": API_CALLS[ATTRIBUTE].version, "receiver": None,
                                "arguments": {"obj": built, "name": attr}}}
-        handled.add(id(target))
-        return {**encoded, "receiver": built}
+        handled.add(id(node))
+        return built
 
-    fixed = fix({"function": call.function, "receiver": call.receiver, "arguments": dict(call.arguments)}, expr)
-    # any other attribute of a session object used as a value (an argument, a receiver of an unrecorded method)
+    def fixed(encoded: Any, node: Any) -> Any:  # an encoded receiver or argument, made by expression ``node``
+        inner = encoded.get("$call") if isinstance(encoded, Mapping) and len(encoded) == 1 else None
+        if isinstance(inner, Mapping) and isinstance(node, ast.Call):  # a call nested in this one: data.over(...).fit(...)
+            return {"$call": fix(dict(inner), node)}
+        return chained(node) or encoded
+
+    def fix(encoded: dict[str, Any], node: Any) -> dict[str, Any]:
+        spec = API_CALLS.get(encoded["function"])
+        callee = node.func.attr if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) else \
+            node.func.id if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) else None
+        if spec is None or callee != spec.name:  # not the call recorded (a helper of the user's that makes it, say)
+            return encoded
+        out = {**encoded, "arguments": dict(encoded.get("arguments") or {})}
+        if spec.kind == "method" and isinstance(node.func, ast.Attribute):
+            out["receiver"] = fixed(encoded.get("receiver"), node.func.value)
+        for name, arg in _arguments_of(spec, node):
+            if name in out["arguments"]:
+                out["arguments"][name] = fixed(out["arguments"][name], arg)
+        return out
+
+    done = fix({"function": call.function, "receiver": call.receiver, "arguments": dict(call.arguments)}, expr)
+    # any other attribute of a session object used as a value (in a list, subscripted, an unrecorded method's receiver)
     funcs = {id(n.func) for n in ast.walk(expr) if isinstance(n, ast.Call)}
-    inner = {id(n.value): n for n in ast.walk(expr) if isinstance(n, ast.Attribute)}  # x in x.attr -> x.attr
+    outer = {id(n.value): n for n in ast.walk(expr) if isinstance(n, ast.Attribute)}  # x in x.attr -> x.attr
     for node in ast.walk(expr):
         if not isinstance(node, ast.Attribute) or id(node) in funcs or id(node) in handled:
             continue
-        outer = inner.get(id(node))
-        if outer is not None and id(outer) not in funcs:
+        longer = outer.get(id(node))
+        if longer is not None and id(longer) not in funcs:
             continue  # part of a longer chain, checked as that chain
         if _attribute_chain(node, namespace) is not None:
             return None
-    if fixed["receiver"] is call.receiver:
+    if not handled:
         return call
-    return dataclasses.replace(call, receiver=fixed["receiver"])
+    return dataclasses.replace(call, receiver=done["receiver"], arguments=done["arguments"])
 
 
 def _setting_defined(stmt: Any, namespace: Mapping[str, Any]) -> tuple[str, Any] | None:

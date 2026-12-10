@@ -151,7 +151,8 @@ ORDER = ["estimate-and-test-an-equation", "load-data-with-browse-series", "estim
          "solve-a-large-backward-looking-model", "reconcile-components-to-a-total", "translate-an-eviews-program",
          "nowcast-gdp", "estimate-the-effect-of-a-policy-change", "check-whether-a-result-survives", "make-a-surveillance-heatmap",
          "evaluate-early-warning-signals",
-         "assess-debt-sustainability", "build-a-qpm-forecast", "estimate-a-policy-effect-with-treated-and-comparison-groups"]
+         "assess-debt-sustainability", "build-a-qpm-forecast", "estimate-a-policy-effect-with-treated-and-comparison-groups",
+         "take-potential-output-into-a-qpm-round"]
 
 
 def test_the_pages_are_there_in_the_plans_order():
@@ -162,7 +163,8 @@ def test_the_pages_are_there_in_the_plans_order():
     assert [title for _, title, _ in rows] == [p.title + (f" (the `{p.plugin}` plugin)" if p.plugin else "")
                                               for p in PAGES.values()]
     assert {status for _, _, status in rows} == {"written"}
-    assert [p.plugin for p in PAGES.values() if p.plugin] == ["pymetrix-macro", "pymetrix-eviews", "pymetrix-fiscal", "pymetrix-macro"]
+    assert [p.plugin for p in PAGES.values() if p.plugin] == ["pymetrix-macro", "pymetrix-eviews", "pymetrix-fiscal", "pymetrix-macro",
+                                                                      "pymetrix-macro"]
 
 
 @pytest.mark.parametrize("stem", sorted(PAGES))
@@ -1001,6 +1003,48 @@ def test_build_a_qpm_forecast(ran):
     assert "Less the baseline" in [t for t, _ in sections(s["comparison"])]
 
 
+def test_take_potential_output_into_a_qpm_round(ran):
+    """The numbers the page quotes, from its code; the tunes are soft observations of g_bar in the fourth quarters (their
+    standard errors the filter's own), the contributions add up to the gap, and the round is in the store."""
+    from pymetrix import ForecastStore
+
+    s = _ran(ran, "take-potential-output-into-a-qpm-round")
+    text = _flat(PAGES["take-potential-output-into-a-qpm-round"].text)
+    est = dict(zip(s["mvf_fit"].params.names, s["mvf_fit"].params.values))
+    assert [round(est[k], 2) for k in ("theta", "phi", "lambda_", "beta")] == [0.12, 0.53, 0.24, 0.19]
+    assert "theta 0.12, phi 0.53, lambda_ 0.24 and beta 0.19" in text
+    potential = s["potential"].frame
+    assert [round(potential.loc[y, "g_bar"], 2) for y in ("2022", "2023", "2024")] == [2.84, 3.03, 3.25]
+    assert [round(potential.loc[y, "g_bar_se"], 2) for y in ("2022", "2023", "2024")] == [0.30, 0.33, 0.38]
+    assert round(potential.loc["2024", "y_gap"], 2) == 0.62
+    assert "2.84 percent in 2022, 3.03 in 2023 and 3.25 in 2024" in text and "annual output gap of 0.62 in 2024" in text
+    assert "standard errors (g_bar_se) of 0.30, 0.33 and 0.38" in text
+    assert s["tunes"] == {"g_bar": {"2022Q4": 2.84, "2023Q4": 3.03, "2024Q4": 3.25}}  # as the dialog's Tunes type them
+    assert s["tune_sd"] == {"g_bar": {"2022Q4": 0.30, "2023Q4": 0.33, "2024Q4": 0.38}}
+    assert "Tunes: g_bar[2022Q4]=2.84, g_bar[2023Q4]=3.03, g_bar[2024Q4]=3.25" in text
+    assert "Tune standard deviations: g_bar[2022Q4]=0.30, g_bar[2023Q4]=0.33, g_bar[2024Q4]=0.38" in text
+    plain = s["system"].filter(s["data"]).frame.loc["2024Q4"]
+    tuned = s["filtered"].frame.loc["2024Q4"]
+    assert (round(plain["g_bar"], 2), round(tuned["g_bar"], 2)) == (3.15, 3.14)
+    assert (round(plain["y_gap"], 2), round(tuned["y_gap"], 2)) == (1.90, 1.95)
+    assert "potential growth at 3.15 at the end of 2024; with the filter's view it is 3.14" in text
+    assert "2024Q4 is 1.95 (1.90 without the tunes)" in text
+    parts = s["moved"].contributions["y_gap"].loc["2024Q4"]
+    assert parts.sum() == pytest.approx(tuned["y_gap"] - 0.0, abs=1e-8)  # the parts add up to the gap (its steady state 0)
+    assert [round(parts[k], 2) for k in ("obs_l_gdp", "obs_l_cpi", "obs_l_s", "g_bar (tune)")] == [2.39, -0.54, 0.16, -0.02]
+    assert "obs_l_gdp 2.39, obs_l_cpi -0.54, obs_l_s 0.16, g_bar (tune) -0.02" in text
+    path = s["fc"].frame
+    assert round(path.loc["2025Q4", "y_gap"], 2) == 0.14 and path.loc["2026Q1", "y_gap"] < 0
+    assert (round(path.loc["2027Q4", "pi4"], 2), round(path.loc["2027Q4", "rs"], 2)) == (2.02, 4.03)
+    assert "(0.14 in 2025Q4)" in text and "2.02 by 2027Q4 and the policy rate 4.03" in text
+    assert s["qpm_round"].data_end == "2024Q4"
+    assert ForecastStore(s["__folder__"] / "rounds").names() == ["2025Q1 QPM, MVF potential"]
+    assert "Tune sources: g_bar=potential" in text
+    tunes = s["qpm_round"].provenance.method["forecast"]["data"]["lineage"]["tunes"]  # each tune with its source, in the round
+    assert [(t["period"], round(t["value"], 2), t["source"]["object"]) for t in tunes] == [
+        ("2022Q4", 2.84, "potential"), ("2023Q4", 3.03, "potential"), ("2024Q4", 3.25, "potential")]
+
+
 def _em_then_ml(model, maxiter=500):
     """What DynamicFactor does by default: EM from statsmodels' start (each step from the stationary state), then the
     likelihood maximised by L-BFGS from EM's estimates."""
@@ -1227,7 +1271,7 @@ def _same(key: str, obj, mine) -> None:
         pd.testing.assert_frame_equal(obj.solved().frame, mine.solved().frame, check_freq=False, rtol=1e-10)
     elif isinstance(obj, Reconciliation):
         pd.testing.assert_frame_equal(obj.series, mine.series, check_freq=False, rtol=1e-12)
-    elif isinstance(obj, (list, tuple, str, int, float, Model, Scenario)):  # typed code's own objects
+    elif isinstance(obj, (list, tuple, dict, str, int, float, Model, Scenario)):  # typed code's own objects
         assert repr(obj) == repr(mine), key
     elif isinstance(obj, (pd.DataFrame, pd.Series, pd.Index)):
         assert obj.equals(mine), key

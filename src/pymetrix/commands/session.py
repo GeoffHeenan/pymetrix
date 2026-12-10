@@ -16,6 +16,7 @@ __all__ = ["CommandError", "CommandRecord", "Session"]
 
 SCRIPT_HEADER = "from pymetrix import *\n"
 SAVED_COPY = "Using the saved copy"  # how a reopened project's notice of a changed source file begins (commands.project)
+USES_FROZEN = ", whose inputs have changed"  # how a caution on a result made from a frozen one ends (Session.cautions)
 
 
 class CommandError(PyMetrixError, ValueError):
@@ -398,6 +399,77 @@ def written_files(cmd: Any) -> tuple[str, ...]:
 
 
 HELD_NOTE = "not run on opening: it writes {files}; run it to export"  # a held step's note (CommandRecord.held)
+WAIT_NOTE = "not run on opening: it waits for "  # a step that names a file (or folder) a held step writes
+USES_NOTE = "; it uses {names}, not computed yet"  # a held step that uses results of steps waiting
+
+
+def _named_paths(cmd: Any) -> set[str]:
+    """Every text a step's fields hold, as a path (its call's encoded arguments too): the files it may read."""
+    import os
+    from collections.abc import Mapping
+    from dataclasses import fields as dc_fields, is_dataclass
+
+    out: set[str] = set()
+
+    def walk(v: Any) -> None:
+        if isinstance(v, str):
+            if v.strip():
+                out.add(os.path.normpath(v.strip()))
+        elif isinstance(v, Mapping):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+
+    for f in dc_fields(cmd) if is_dataclass(cmd) else ():
+        walk(getattr(cmd, f.name))
+    return out
+
+
+def _written_paths(cmd: Any) -> set[str]:
+    import os
+
+    return {os.path.normpath(f) for f in written_files(cmd)}
+
+
+def _waits_for(history: list[CommandRecord], record: CommandRecord, before: int | None = None) -> list[int]:
+    """The held steps (before position ``before``, default all) that write a file or folder ``record`` names: a forecast
+    store a comparison reads, which held Save round steps write. The step waits for them."""
+    named = _named_paths(record.command)
+    end = len(history) if before is None else before
+    return [j for j, r in enumerate(history[:end]) if r.held and r is not record and named & _written_paths(r.command)]
+
+
+def _wait_note(history: list[CommandRecord], waits: list[int]) -> str:
+    from ..wording import menu_label
+
+    labels = [menu_label(m).rstrip(".… ") if (m := getattr(history[j].command, "menu", None)) else "Python" for j in waits]
+    files = sorted({Path(f).name or f for j in waits for f in written_files(history[j].command)})
+    many = len(waits) > 1
+    return (f"{WAIT_NOTE}step{'s' if many else ''} {', '.join(str(j + 1) for j in waits)} ({', '.join(dict.fromkeys(labels))}), "
+            f"which write{'' if many else 's'} {', '.join(files)}: run {'them' if many else 'it'} (Run export…), then Compute")
+
+
+def _redirected(cmd: Any, old: set[str], new: str) -> Any:
+    """``cmd`` with each text naming one of the paths ``old`` (normalized) replaced by ``new``; ``cmd`` when none does."""
+    import os
+    from collections.abc import Mapping
+    from dataclasses import fields as dc_fields
+
+    def swap(v: Any) -> Any:
+        if isinstance(v, str):
+            return new if v.strip() and os.path.normpath(v.strip()) in old else v
+        if isinstance(v, Mapping):
+            items = {k: swap(x) for k, x in v.items()}
+            return dict(items) if any(items[k] is not v[k] for k in items) else v
+        if isinstance(v, (list, tuple)):
+            items = [swap(x) for x in v]
+            return type(v)(items) if any(a is not b for a, b in zip(items, v)) else v
+        return v
+
+    changes = {f.name: s for f in dc_fields(cmd) if (s := swap(getattr(cmd, f.name))) is not getattr(cmd, f.name)}
+    return replace(cmd, **changes) if changes else cmd
 
 
 def load_target(cmd: Any) -> str | None:
@@ -465,6 +537,9 @@ class Session:
         self._step_loads: dict[str, Any] = {}  # opening a project: the data load steps read, by SHA-256 (project.py)
         self.made: set[str] = set()  # names whose current objects commands produced
         self.path: Any = None  # project file, once saved or opened
+        # the SHA-256 of that file as this session opened or last saved it (None: not known, as for a new session): saving
+        # over a file that has changed since is refused (commands.project, ProjectChangedOnDisk)
+        self._revision: str | None = None
         self.demo: str | None = None  # the demo it was opened from (pymetrix.demo), for the title and Reload demo
         self.dirty = False
         self.courses: list[str] = []  # course-material folders saved with the project (see pymetrix.help)
@@ -694,9 +769,11 @@ class Session:
         return tuple(f"{n}: {c}" for n in sorted(names) if n in self.objects for c in result_cautions(self.objects[n]))
 
     def cautions(self, names: Any) -> list[str]:
-        """Warnings about the named results: out of date, frozen while their inputs changed, or not computed."""
+        """Warnings about the named results: out of date, frozen while their inputs changed, not computed, or computed
+        from a frozen result whose inputs have changed (``frozen_inputs``)."""
         names = set(names)
         stale, frozen, pending = self.stale(), self.stale(frozen=True), self.pending()
+        behind = self.frozen_inputs(names, frozen) if frozen else {}
         out = []
         for n in sorted(names):
             if n in pending:
@@ -705,7 +782,58 @@ class Session:
                 out.append(f"{n} is out of date: {stale[n]}")
             elif n in frozen:
                 out.append(f"{n} is frozen, and its inputs have changed since: {frozen[n]}")
+            else:
+                out += [self._uses_frozen(n, f) for f in behind.get(n, ())]
         return out
+
+    def frozen_inputs(self, names: Any = None, changed: Any = None) -> dict[str, list[str]]:
+        """The results (all, or those named) computed from a frozen result whose inputs have changed since
+        (``stale(frozen=True)``), directly or through other results: name -> those frozen results. A frozen result
+        is not recomputed, so whatever is computed from it is up to date with it but not with what it was made from;
+        another frozen result on the way is taken as it is."""
+        changed = set(self.stale(frozen=True) if changed is None else changed)
+        if not changed:
+            return {}
+        wanted = self.objects if names is None else [n for n in names if n in self.objects]
+        out = {}
+        for name in wanted:
+            record = self.producer(name)
+            if record is not None and (found := self._frozen_behind(record.reads, record.writes, changed)):
+                out[name] = found
+        return out
+
+    def _frozen_behind(self, reads: Any, writes: Any, changed: set[str]) -> list[str]:
+        """The frozen results with changed inputs among ``reads`` (less ``writes``: the same step's) and behind them,
+        back through their inputs but not through another frozen result."""
+        out: list[str] = []
+        seen: set[str] = set()
+        queue = [n for n in reads if n not in writes]
+        while queue:
+            name = queue.pop(0)
+            if name in seen:
+                continue
+            seen.add(name)
+            if name in changed:
+                out.append(name)
+            elif name not in self.frozen and (record := self.producer(name)) is not None:
+                queue += [u for u in record.reads if u not in record.writes]
+        return out
+
+    def _frozen_cautions(self, writes: Any, reads: Any) -> tuple[str, ...]:
+        """The cautions on the results a step wrote (``writes``) from what it read (``reads``), where that is, or was
+        computed from, a frozen result whose inputs have changed."""
+        if not self.frozen or not writes:
+            return ()
+        changed = set(self.stale(frozen=True))
+        found = self._frozen_behind(reads, writes, changed) if changed else []
+        return tuple(self._uses_frozen(n, f) for n in sorted(writes) if n in self.objects for f in found)
+
+    def _uses_frozen(self, name: str, frozen: str) -> str:
+        """The caution on ``name``, computed from the frozen result ``frozen`` whose inputs have changed:
+        "Forecast fa uses frozen fit a, whose inputs have changed"."""
+        noun = _noun(self.objects.get(name))
+        words = (noun.capitalize(), name, "uses frozen", _noun(self.objects.get(frozen)), frozen)  # names keep their case
+        return " ".join(w for w in words if w) + USES_FROZEN
 
     def source_cautions(self, names: Any) -> list[str]:
         """The "Using the saved copy" notices of the steps the named results were made from, back through their inputs
@@ -746,13 +874,15 @@ class Session:
                 seconds: float = 0.0, cautions: tuple[str, ...] = (), call: Any = None) -> CommandRecord:
         after = self._snapshot()
         writes = {n: v for n, v in after.items() if before.get(n) != v}
-        if ok:  # what the results it made say about themselves (an optimiser that did not converge...)
-            cautions = (*cautions, *self._result_cautions(writes))
+        if ok:  # what the results it made say about themselves (an optimiser that did not converge...), and those made
+            # from a frozen result whose inputs have changed (said also when the step is a recalculation)
+            made = (*self._result_cautions(writes), *self._frozen_cautions(writes, reads))
+            cautions = tuple(dict.fromkeys((*cautions, *made)))
         series: dict[str, frozenset[str]] = {}
         if type(cmd).__name__ != "RunCode":  # dialog steps know which series they use; typed code does not
             from .builtin import series_used
 
-            used = series_used(cmd)
+            used = series_used(cmd, self)
             if used is not None and getattr(cmd, "data", None) in reads:
                 series[cmd.data] = used  # type: ignore[attr-defined]
         if call is None or not ok:
@@ -775,10 +905,13 @@ class Session:
     def _pinned_sources(self) -> dict[str, str]:
         """The model files a replayed step reads: the versions it read when it ran, where recorded, else each path's
         last version (projects saved before versions were kept by step)."""
-        pins = dict(self.sources)
+        from ..models.source_files import source_key
+
+        # keyed as source_key does, so a copy saved on another system (or by an earlier release) is found
+        pins = {source_key(path): text for path, text in self.sources.items()}
         for path, sha in (self._step_sources or {}).items():
             if sha in self.source_texts:
-                pins[path] = self.source_texts[sha]
+                pins[source_key(path)] = self.source_texts[sha]
         return pins
 
     def source_exists(self, path: str) -> bool:
@@ -786,15 +919,15 @@ class Session:
         by the project (``models.source_files``)."""
         from pathlib import Path
 
-        from ..models.source_files import outside_reads_refused, refuse_outside_read
+        from ..models.source_files import outside_reads_refused, refuse_outside_read, source_key
 
         if self._opening and outside_reads_refused():  # a project that is not trusted: its own copies, not the disk
-            if str(Path(path)) in self._pinned_sources():
+            if source_key(path) in self._pinned_sources():
                 return True
-            refuse_outside_read(Path(path))
+            refuse_outside_read(Path(source_key(path)))
         if Path(path).is_file():
             return True
-        return (self._opening or self._recomputing) and str(Path(path)) in self._pinned_sources()
+        return (self._opening or self._recomputing) and source_key(path) in self._pinned_sources()
 
     def _kept_sources(self, files: dict[str, str]) -> dict[str, str]:
         """Keep the texts of the model files a step read, once each by content, and say which it read (path -> hash)."""
@@ -1080,6 +1213,9 @@ class Session:
                         result = cmd.run(self)
                 else:
                     result = cmd.run(self)
+            # what the step made is registered (versions, and a dataset's fingerprints: some 0.6 s for 240,000 x 64)
+            # before the last check, not after it while it is published: a Cancel meanwhile still stops the step
+            self._snapshot()
             self._last_check(running, reported, staged)
         except BaseException as exc:
             from ..progress import Cancelled
@@ -1151,11 +1287,20 @@ class Session:
         their versions raised, recalculation after them): a step that can be stopped (it reported progress) and was
         cancelled after its last report has its results taken back, the session as it was, and stops (``Cancelled``),
         as if Cancel had come a moment earlier. A step that never reports finishes and is recorded, as before; so is
-        one that changed a dataset in place, which cannot be taken back."""
+        one that changed a dataset in place, which cannot be taken back.
+
+        This is where a step's results are committed: a Cancel pressed before it always wins. So the work of putting
+        them in place is done before it (``_run`` registers the new objects first), and only recording the step, which
+        cannot be taken back once observers have heard of it, comes after; a Cancel then is too late, and the step is
+        recorded (the task says so: ``Task.committed``)."""
         from ..progress import Cancelled
 
-        if running is None or not running.cancelled or running.reports <= reported:
+        if running is None or running.reports <= reported:
             return
+        with running.lock:  # Cancel pressed from here on is too late, and is said to be (``Task.cancel``)
+            if not running.cancelled:
+                running.committed = True
+                return
         for name, obj in staged["objects"].items():  # a dataset changed in place (same object, other series): it cannot be undone
             version = staged["versions"].get(name)
             if self.objects.get(name) is obj and version in self._series and series_fingerprint(obj) != self._series[version]:
@@ -1204,8 +1349,12 @@ class Session:
         start = len(self.history)
         # the reload and the steps that change the dataset in place are one refresh: what depends on the dataset is
         # recalculated once the revised dataset is whole again (its generated series back), not in between; if a step
-        # fails, the workspace keeps the dataset as it was before the refresh, and the failure stays in the history
-        state, undo = self._undo_state(), len(self._undo)
+        # fails, the workspace keeps the dataset as it was before the refresh, and the failure stays in the history.
+        # A failed refresh is taken back whole, as the person sees it too: Undo and Redo as they were (the steps it
+        # ran would have pushed the oldest Undo step out of a full list, and cleared Redo), and unsaved only if it was
+        state, dirty = self._undo_state(), self.dirty
+        undo, redo = list(self._undo), [dict(entry) for entry in self._redo]
+        redoable = self.redo_blocked() is None
         self._refreshing = True
         try:
             for step, later in plans:
@@ -1216,7 +1365,10 @@ class Session:
             failed = [r for r in self.history[start:] if not r.ok]
             self._restore_state(state)
             self.history += failed
-            del self._undo[undo:]
+            self._undo[:], self._redo[:] = undo, redo
+            if redoable and self._redo:  # nothing changed, failed records added: the redo follows them (_keeping_redo)
+                self._redo[-1]["history"] = list(self.history)
+            self.dirty = dirty  # the failed records are not saved with the project: nothing to save
             self.push()
             raise
         finally:
@@ -1433,8 +1585,16 @@ class Session:
 
         done: list[CommandRecord] = []
         # steps held when the project opened (they write files: run_held runs them), and those that use what they make
-        held = sorted({n for r in self.history if r.held for n in r.outputs})
-        steps = [i for i, r in enumerate(self.history) if r.deferred and not r.held and not (held and _mentioned(r, held))]
+        # or the files they write (a comparison reading the store held saves write), and the steps using theirs
+        blocked = {n for r in self.history if r.held for n in r.outputs}
+        steps = []
+        for i, r in enumerate(self.history):
+            if not r.deferred or r.held:
+                continue
+            if (blocked and _mentioned(r, sorted(blocked))) or _waits_for(self.history, r, i):
+                blocked |= set(r.outputs)
+            else:
+                steps.append(i)
         if names is not None:  # the deferred steps the named results need, back through their inputs
             need, chosen = set(names), set()
             produced = [n for j in steps for n in self.history[j].outputs]
@@ -1456,9 +1616,25 @@ class Session:
                     self._step_sources = None
                 done.append(self.history.pop())
                 self.history[i] = done[-1]
+        self._refresh_waits()
         self.push()
         self._after_change()
         return done
+
+    def _refresh_waits(self) -> None:
+        """Bring the notes of steps waiting for held ones up to date (some have run since)."""
+        pending = set(self.pending())
+        for j, r in enumerate(self.history):
+            note = r.note
+            if r.deferred and not r.held and r.note.startswith(WAIT_NOTE):
+                waits = _waits_for(self.history, r, j)
+                note = _wait_note(self.history, waits) if waits else ""
+            elif r.held and "; it uses " in r.note:
+                base, _, _ = r.note.partition("; it uses ")
+                using = sorted(_mentioned(r, sorted(pending - set(r.outputs))))
+                note = base + (USES_NOTE.format(names=", ".join(using)) if using else "")
+            if note != r.note:  # (a record unchanged stays the same object: callers hold it, as run_held's argument)
+                self.history[j] = replace(r, note=note)
 
     def held(self) -> list[CommandRecord]:
         """The steps that write files (exports) kept unrun when the project was opened: ``run_held`` runs one."""
@@ -1491,6 +1667,14 @@ class Session:
             raise SpecificationError("the step did not run")
         done = self.history.pop()
         self.history[i] = done
+        if path is not None:  # written elsewhere: the steps not run yet that name its file (or folder) follow it there
+            old, new = _written_paths(record.command), written_files(cmd)
+            for j in range(i + 1, len(self.history)):
+                r = self.history[j]
+                if r.deferred and len(new) == 1 and (moved := _redirected(r.command, old, new[0])) is not r.command:
+                    call = moved if type(moved).__name__ == "Call" else _dialog_call(moved, self) if r.call is not None else None
+                    self.history[j] = replace(r, command=moved, code=moved.to_code(), call=call)
+        self._refresh_waits()
         self.dirty = True
         self.push()
         self._after_change()
@@ -1722,6 +1906,15 @@ class Session:
         from .script_export import build_script
 
         return build_script(self)
+
+
+def _noun(obj: Any) -> str:
+    """What a result is, for a caution that names it: "forecast", "fit", or "" (said by name alone)."""
+    from .._lineage import Forecast
+
+    if isinstance(obj, Forecast):
+        return "forecast"
+    return "fit" if type(obj).__name__.startswith("Fitted") else ""
 
 
 def _note_call(session: Session, call: Any) -> None:

@@ -769,7 +769,7 @@ class SheetWindow(QtWidgets.QWidget):
             return ""
         edit = Qt.ItemDataRole.EditRole  # the values at full precision, not the four decimals shown
         lines = ["\t".join(self.model.data(self.model.index(r, c), edit) for c in cols) for r in rows]
-        text = "\n".join(lines)
+        text = "".join(line + "\n" for line in lines)  # each row ends in a line break, as Excel copies: a blank last row survives
         QtWidgets.QApplication.clipboard().setText(text)
         return text
 
@@ -781,7 +781,8 @@ class SheetWindow(QtWidgets.QWidget):
         start = self.table.currentIndex()
         if not text or not start.isValid():
             return []
-        lines = text.replace("\r\n", "\n").rstrip("\n").split("\n")
+        text = text.replace("\r\n", "\n")
+        lines = (text[:-1] if text.endswith("\n") else text).split("\n")  # one line break ends the last row; a blank row before it is kept
         typed = {(start.row() + r, start.column() + c): cell for r, line in enumerate(lines) for c, cell in enumerate(line.split("\t"))}
         values, problems = self.check_cells(typed)
         if problems:

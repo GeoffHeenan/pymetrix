@@ -134,31 +134,6 @@ def test_an_argument_that_is_not_a_setting_or_a_named_object_keeps_the_code_as_t
     assert "z" in s["data2"]
 
 
-def test_a_method_called_on_an_attribute_of_a_named_object_records_the_attribute(tmp_path, session):
-    """``fit.equation.fit(data)`` is recorded as that expression on ``fit``, not with the attribute's value written out
-    in its place (which for some objects, such as a state-space system holding arrays, is not code that runs)."""
-    session.run_code("fit = Equation('c ~ y').fit(data)")
-    session.run_code("again = fit.equation.fit(data)")
-    record = session.history[-1]
-    assert type(record.command).__name__ == "Call" and record.code == "again = fit.equation.fit(data)"
-    assert record.call.receiver["$call"]["function"] == "pymetrix:attribute" and set(record.reads) == {"fit", "data"}
-    session.run_code("lags = fit.equation.fit(data).correlogram(lags=4)")  # the attribute in a call nested in another
-    assert type(session.history[-1].command).__name__ == "Call"
-    assert session.history[-1].code == "lags = fit.equation.fit(data).correlogram(lags=4)"
-    namespace = dict(session.initial)
-    exec(session.script(), namespace)
-    assert np.allclose(namespace["again"].params.values, session["again"].params.values)
-    opened = load_project(save_project(session, tmp_path / "attribute.pymx"), trust=False)
-    assert kinds(opened) == kinds(session)
-    assert np.allclose(opened["again"].params.values, session["fit"].params.values) and "lags" in opened.objects
-
-
-def test_an_attribute_of_a_named_object_given_as_an_argument_keeps_the_code_as_typed(session):
-    session.run_code("fit = Equation('c ~ y').fit(data)")
-    session.run_code("again = Equation('c ~ y').fit(data, method=fit.method)")
-    assert kinds(session)[-1] == "RunCode" and session.history[-1].code == "again = Equation('c ~ y').fit(data, method=fit.method)"
-
-
 def test_named_objects_are_recorded_by_name_and_settings_by_value(session):
     session.run_code('eq = Equation("c ~ y")')  # a plain constructor: typed code
     session.run_code("fit = eq.fit(data, method=OLS(cov='white'))")
@@ -495,6 +470,9 @@ ON_ANY_OBJECT = [("Forecast", "fit", "forecast"), ("ImpulseResponse", "var", "ir
                  ("CheckIdentification", "source", "identification"), ("DataContributions", "source", "contributions"),
                  ("ConditionalForecast", "fit", "conditional_forecast"), ("StateSpaceForm", "source", "system"),
                  ("SolveSecondOrder", "source", "solve"), ("EstimateModel", "source", "estimate")]
+# a class a dialog reaches through another recorded method first: a template's data contributions are its state-space
+# form's, qpm.system().contributions(...)
+VIA = {("DataContributions", "Template"): "system"}
 
 
 def test_every_class_a_dialog_offers_has_the_method_it_calls_recorded():
@@ -533,8 +511,8 @@ def test_every_class_a_dialog_offers_has_the_method_it_calls_recorded():
                 continue
             if name not in classes and not _macro.installed() and (name in _macro.NAMES or name in _macro.MODEL_NAMES):
                 continue  # a result of the pymetrix-macro plugin, not installed here
-            cls = classes[name]
-            assert hasattr(getattr(cls, method, None), "__api__"), f"{dialog} offers {name}, whose {method} is not a recorded call"
+            cls, called = classes[name], VIA.get((dialog, name), method)
+            assert hasattr(getattr(cls, called, None), "__api__"), f"{dialog} offers {name}, whose {called} is not a recorded call"
 
 
 PANEL_DIALOGS = [
@@ -689,3 +667,37 @@ def test_a_chain_of_calls_is_one_step(session):
     assert record.code == "fit = Equation('c ~ z').fit(data.with_series(z='y'))"
     assert record.call.arguments["data"]["$call"]["function"] == "pymetrix:dataset.with_series"
     assert record.reads == {"data": session.history[0].writes["data"]}
+
+
+def test_a_method_called_on_an_attribute_of_a_named_object_records_the_attribute(tmp_path, session):
+    """``fit.equation.fit(data)`` is recorded as that expression on ``fit``, not with the attribute's value written out
+    in its place (for some objects, such as a state-space system holding arrays, that is not code that runs)."""
+    session.run_code("fit = Equation('c ~ y').fit(data)")
+    session.run_code("again = fit.equation.fit(data)")
+    record = session.history[-1]
+    assert type(record.command).__name__ == "Call" and record.code == "again = fit.equation.fit(data)"
+    assert record.call.receiver["$call"]["function"] == "pymetrix:attribute" and set(record.reads) == {"fit", "data"}
+    session.run_code("lags = fit.equation.fit(data).correlogram(lags=4)")  # in a call nested in another
+    assert kinds(session)[-1] == "Call" and session.history[-1].code == "lags = fit.equation.fit(data).correlogram(lags=4)"
+    session.run_code("robust = Equation('c ~ y').fit(data, method=fit.method)")  # an argument of its own
+    assert kinds(session)[-1] == "Call" and session.history[-1].code == "robust = Equation('c ~ y').fit(data, method=fit.method)"
+    namespace = dict(session.initial)
+    exec(session.script(), namespace)
+    assert np.allclose(namespace["again"].params.values, session["again"].params.values)
+    opened = load_project(save_project(session, tmp_path / "attribute.pymx"), trust=False)
+    assert kinds(opened) == kinds(session)
+    assert np.allclose(opened["again"].params.values, session["fit"].params.values) and "lags" in opened.objects
+    assert np.allclose(opened["robust"].params.values, session["fit"].params.values)
+
+
+def test_an_attribute_of_a_named_object_used_any_other_way_keeps_the_code_as_typed(session):
+    """Inside a list, through ``*args`` or a call that is not recorded, an attribute is kept as typed code, never
+    recorded as a copy of its value."""
+    session.run_code("fit = Equation('c ~ y').fit(data)")
+    for code in ("table = data.describe([fit.dependent])", "kept = data.keep(fit.dependent)",
+                 "table2 = data.describe(str(fit.dependent))"):
+        session.run_code(code)
+        assert kinds(session)[-1] == "RunCode" and session.history[-1].code == code
+    namespace = dict(session.initial)
+    exec(session.script(), namespace)
+    assert list(namespace["kept"].names) == ["c"]

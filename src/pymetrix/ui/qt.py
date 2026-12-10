@@ -317,7 +317,9 @@ def run_blocking(fn: Any, label: str = "") -> Any:
         _resume_collection()
         _BUSY["running"] = False
         finished = _BUSY.pop("task", None)
-        _BUSY["cancel ignored"] = finished is not None and finished.cancelled and "error" not in result
+        # Cancel pressed and the step finished all the same: "late" once its results had been committed
+        ignored = finished is not None and finished.cancelled and "error" not in result
+        _BUSY["cancel ignored"] = ("late" if finished.committed else True) if ignored else False
     if "error" in result:
         raise result["error"]
     return result.get("value")
@@ -1433,9 +1435,12 @@ def command_dialog(command_cls: type[Command], session: Session, parent: Any = N
         except Exception as exc:  # in plain words, titled after the dialog; the technical text under Details
             dialog.last_error = error_box(dialog, dialog.windowTitle(), exc, current)
             return
-        if _BUSY.pop("cancel ignored", False) and not getattr(session, "recalculation_stopped", False):
-            Qt.QMessageBox.information(dialog, "Finished before stopping", "The step finished before it could stop "
-                                       "(it has no point at which to stop), so it was recorded.")
+        ignored = _BUSY.pop("cancel ignored", False)
+        if ignored and not getattr(session, "recalculation_stopped", False):
+            Qt.QMessageBox.information(dialog, "Finished before stopping", "The step had finished, and its results were "
+                                       "being recorded, when Cancel was pressed, so it was recorded." if ignored == "late"
+                                       else "The step finished before it could stop (it has no point at which to stop), "
+                                       "so it was recorded.")
         elif getattr(session, "recalculation_stopped", False):
             Qt.QMessageBox.information(dialog, "Recalculation stopped", "The step was recorded, but the recalculation "
                                        "after it was cancelled: the results that depend on it are out of date (Problems "
@@ -1828,6 +1833,12 @@ _KINDS = {
     "DebtPath": "Debt path",
     "StressTestResult": "Debt stress tests",
     "CyclicalAdjustment": "Cyclically adjusted balance",
+    "Corpus": "Text corpus",  # pymetrix-text's objects and results
+    "DocumentTermMatrix": "Document-term matrix",
+    "Dictionary": "Word list",
+    "ToneResult": "Tone",
+    "ComplexityResult": "Readability",
+    "SimilarityResult": "Text similarity",
     "PriceIndex": "Price index",  # pymetrix-official-stats's results
     "Classification": "Classification",
     "WeightSet": "Weight set",
@@ -2641,6 +2652,28 @@ def ask_trust(parent: Any, name: str, info: Any) -> bool | None:
     return dialog.choice
 
 
+def window_cautions(obj: Any) -> list[str]:
+    """The cautions a result's window shows above every view (``metadata.result_cautions``): an optimiser that did not
+    converge, for a forecast or other data made from a fit said as the fit's status, weak instruments, and a nowcast's
+    news whose breakdown is unavailable."""
+    from ..data import Dataset
+    from ..metadata import NEWS_UNAVAILABLE, NOT_CONVERGED, result_cautions
+
+    try:
+        found = result_cautions(obj)
+    except Exception:  # noqa: BLE001 - a result that cannot say: no banner
+        return []
+    out = []
+    for caution in found:
+        if caution == NOT_CONVERGED:
+            what = "forecast" if type(obj).__name__ == "Forecast" else "result"
+            out.append(f"Caution: the fit this {what} was made from did not converge (its optimizer stopped first). "
+                       "Treat these numbers as provisional." if isinstance(obj, Dataset) else f"Caution: {caution}")
+        elif caution.startswith(("Weak instruments: ", NEWS_UNAVAILABLE)):  # a nowcast's news: By series is blank too
+            out.append(f"Caution: {caution}")
+    return out
+
+
 def _is_result(obj: Any) -> bool:
     """A result object (it gets a Python access view), not data, a table, a figure or an array."""
     import numpy as np
@@ -3051,6 +3084,30 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
         tabs.corner = corner
     if _is_result(obj):
         parts.append((FIELDS_VIEW, fields(obj, name or "result", code)))
+    tabs.set_banner(window_cautions(obj))  # did not converge, weak instruments: in view on every tab
+
+    # defined before the views: a graph view can be drawn (and call zoomed) while the views are still being added
+    def zoomed() -> None:  # a graph drawn after a zoom: shown at it too
+        if getattr(tabs, "zoom_level", ACTUAL) != ACTUAL:
+            show_at(LEVELS[tabs.zoom_level])
+
+    def show_at(factor: float) -> None:
+        from .zoom import scale_font
+
+        scale_font(tabs, factor)
+        for grid in getattr(tabs, "grids", {}).values():  # columns and rows follow the text
+            _size_columns(grid)
+            _fit_height(grid)
+        for child in tabs.findChildren(Qt.QWidget):
+            if hasattr(child, "figure") and hasattr(child, "draw_idle"):  # a matplotlib canvas
+                fig = child.figure
+                if not hasattr(child, "base_dpi"):
+                    child.base_dpi = fig.dpi
+                fig.set_dpi(child.base_dpi * factor)
+                ratio = getattr(child, "device_pixel_ratio", 1) or 1  # the canvas' pixels: logical ones times the ratio
+                fig.set_size_inches(max(child.width(), 1) * ratio / fig.dpi, max(child.height(), 1) * ratio / fig.dpi, forward=False)
+                child.draw_idle()
+
     for title, table in parts:
         if isinstance(obj, Dataset) and title == "Variables":  # the series: to search, sort and act on
             browser = series_browser(table, series_actions)
@@ -3158,30 +3215,9 @@ def object_view(obj: Any, parent: Any = None, name: str = "", code: str = "", ed
 
     tabs.restore()  # the view last picked for this kind of result
 
-    def zoomed() -> None:  # a graph drawn after a zoom: shown at it too
-        if getattr(tabs, "zoom_level", ACTUAL) != ACTUAL:
-            show_at(LEVELS[tabs.zoom_level])
-
     opening = tabs.widget(tabs.currentIndex())  # the view the window opens on, drawn now (another when it is picked)
     if isinstance(opening, LaterView):
         opening.build()
-
-    def show_at(factor: float) -> None:
-        from .zoom import scale_font
-
-        scale_font(tabs, factor)
-        for grid in getattr(tabs, "grids", {}).values():  # columns and rows follow the text
-            _size_columns(grid)
-            _fit_height(grid)
-        for child in tabs.findChildren(Qt.QWidget):
-            if hasattr(child, "figure") and hasattr(child, "draw_idle"):  # a matplotlib canvas
-                fig = child.figure
-                if not hasattr(child, "base_dpi"):
-                    child.base_dpi = fig.dpi
-                fig.set_dpi(child.base_dpi * factor)
-                ratio = getattr(child, "device_pixel_ratio", 1) or 1  # the canvas' pixels: logical ones times the ratio
-                fig.set_size_inches(max(child.width(), 1) * ratio / fig.dpi, max(child.height(), 1) * ratio / fig.dpi, forward=False)
-                child.draw_idle()
 
     from .zoom import make_zoomable
 
@@ -3535,10 +3571,11 @@ def main_window(session: Session) -> Any:
         # the step running now, whether or not its bar has shown yet (it shows on the first tick after 0.4 s)
         task_ = running_task.get("task") or _BUSY.get("task")
         if task_ is not None:
-            task_.cancel()
+            in_time = task_.cancel()
             cancel_button.setEnabled(False)
-            cancel_button.setText("Cancelling…")
-            progress_label.setText("Cancelling: the step stops at its next check")
+            cancel_button.setText("Cancelling…" if in_time else "Too late to cancel")
+            progress_label.setText("Cancelling: the step stops at its next check" if in_time else
+                                   "Too late to cancel: the step has finished and its results are being recorded")
 
     cancel_button.clicked.connect(cancel_step)
     _PROGRESS.clear()  # this window's bar from now on, and only this window clears it when it closes
@@ -3654,6 +3691,7 @@ def main_window(session: Session) -> Any:
         found += [(n, "not computed yet (deferred: a slow step when the project was opened, or a step added deferred)"
                    + (f"; it may not compute: {r.note}" if r.note else "")) for n, r in s.pending().items()]
         refers = [("stale", n) for n in s.stale()] + [("stale", n) for n in s.pending()]  # what each line is about
+        from ..commands.session import USES_FROZEN
         from ..metadata import is_result_caution, result_cautions
         from ..plugins import load_problems
 
@@ -3673,7 +3711,8 @@ def main_window(session: Session) -> Any:
             for caution in getattr(record, "cautions", ()) or ():
                 if is_result_caution(caution):  # what a result says about itself: listed by result, below
                     continue
-                found.append((step, f"used {caution}"))
+                # "Forecast fa uses frozen fit a, whose inputs have changed" says itself what the step used
+                found.append((step, caution if caution.endswith(USES_FROZEN) else f"used {caution}"))
                 refers.append(("step", i))
         for n, obj in s.objects.items():
             for caution in result_cautions(obj):  # an optimiser that did not converge, what an import left out
@@ -4696,7 +4735,7 @@ def main_window(session: Session) -> Any:
         answer = Qt.QMessageBox.question(window, "Unsaved work", "Save the current project first?",
                                          Qt.QMessageBox.StandardButton.Save | Qt.QMessageBox.StandardButton.Discard | Qt.QMessageBox.StandardButton.Cancel)
         if answer == Qt.QMessageBox.StandardButton.Save:
-            return save(as_new=False)
+            return save(as_new=False, offer_reopen=False)  # about to leave this session: reopening it is not an answer
         return answer == Qt.QMessageBox.StandardButton.Discard
 
     def close_start_page() -> None:
@@ -4905,15 +4944,20 @@ def main_window(session: Session) -> Any:
 
     window.trust_project, window.can_trust = trust_project, can_trust
 
-    def save(as_new: bool) -> bool:
+    def save(as_new: bool, offer_reopen: bool = True, suggested: Path | None = None) -> bool:
+        from ..errors import ProjectChangedOnDisk
+
         s = current()
         path = s.path
         if as_new or path is None:
-            path, _ = Qt.QFileDialog.getSaveFileName(window, "Save project", str(path or "project.pymx"), "PyMetrix projects (*.pymx)")
+            path, _ = Qt.QFileDialog.getSaveFileName(window, "Save project", str(suggested or path or "project.pymx"),
+                                                     "PyMetrix projects (*.pymx)")
             if not path:
                 return False
         try:
             save_project(s, path)
+        except ProjectChangedOnDisk:  # another session saved the file since: never replace its work
+            return changed_on_disk(Path(path), offer_reopen)
         except Exception as exc:
             Qt.QMessageBox.critical(window, *titled("Could not save the project", str(exc)))
             return False
@@ -4921,6 +4965,32 @@ def main_window(session: Session) -> Any:
         update_title()
         forget_autosave()  # saved: the copy for recovery is no longer needed
         return True
+
+    def changed_on_disk(path: Path, offer_reopen: bool = True) -> bool:
+        """Save refused because the workfile changed on disk since this session opened or saved it (another session or
+        program saved it): offer Save a copy… (Save as, keeping this session's changes) and Reopen the latest version…
+        (through the usual unsaved-changes question). True when the changes were saved to a copy."""
+        box = Qt.QMessageBox(window)
+        box.setIcon(Qt.QMessageBox.Icon.Warning)
+        box.setWindowTitle("Workfile changed on disk")
+        box.setText("This workfile changed on disk. Save your changes to a copy or reopen the latest version.")
+        box.setInformativeText(f"{path.name} was saved by another session or program after it was opened or saved here. "
+                               "It was not replaced, so the work saved there is kept; your unsaved changes are kept here.")
+        copy = box.addButton("Save a copy…", Qt.QMessageBox.ButtonRole.AcceptRole)
+        reopen = box.addButton("Reopen the latest version…", Qt.QMessageBox.ButtonRole.DestructiveRole) if offer_reopen else None
+        box.addButton(Qt.QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(copy)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is copy:
+            return save(as_new=True, offer_reopen=False, suggested=path.with_name(f"{path.stem} copy{path.suffix}"))
+        if reopen is not None and clicked is reopen:
+            stale = current()
+            open_project(str(path))  # asks first about the unsaved changes (save them, discard them, or cancel)
+            if current() is not stale:
+                return False
+        window.statusBar().showMessage(f"Not saved: {path.name} changed on disk since it was opened here", 10000)
+        return False
 
     def chosen_object() -> str | None:
         """The object of the active window, or else the one selected in the Objects pane."""
@@ -5747,6 +5817,8 @@ def main_window(session: Session) -> Any:
                     Qt.QMessageBox.critical(window, *titled("Could not recover", str(exc)))
                     continue
                 restored.path = Path(rec.original) if rec.original else None
+                # the project's revision the lost session had, not the copy's: saving checks no one has saved it since
+                restored._revision = rec.revision if rec.original else None
                 restored.dirty = True  # recovered changes are unsaved until saved
                 switch(restored)
                 recovery.discard(rec.key)

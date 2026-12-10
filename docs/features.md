@@ -4,7 +4,7 @@ What pymetrix does, area by area, and what is only planned. For the checks behin
 [validation.md](validation.md); for what is missing, [known-gaps.md](known-gaps.md), whose sections follow the same
 areas.
 
-## Status (version 0.1.0a25)
+## Status (version 0.1.0a26)
 
 Each feature carries a proposed maturity tier (for the project lead's approval):
 
@@ -48,6 +48,7 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | The reference level of a categorical term (R's `relevel`, patsy's `Treatment(reference=)`) | `C(g, base="b")` | beta | [guide](guide.md#seasonal-adjustment) |
 | Calculate series for each, from name and formula templates | `Dataset.with_each`; Data → Calculate series (fixed values)… (For each) | beta | *Calculate series for each* |
 | Moments: descriptive statistics, correlations, co-skewness and co-kurtosis | `describe`, `corr`, `partial_corr`, `coskewness`; Data → Statistics → Descriptive statistics… | beta | [guide](guide.md#descriptive-statistics-and-correlations) |
+| Rounding (heaping) in survey answers: rates by group, period and tenure, means with and without rounders | `rounding_diagnostics`; Data → Statistics → Rounding in survey answers… | beta | *Rounding in survey answers* |
 | Example cross sections and panels (Mroz, Card, Grunfeld, ...) and simulated panels with known effects | `Dataset.example(...)` | stable | [guide](guide.md#example-cross-sections-and-panels) |
 | Data connectors: FRED (and ALFRED vintages), World Bank, SDMX (ECB, Eurostat, OECD, IMF, BIS, your own) | `Dataset.read("fred://...")`, `register_sdmx_provider`; File → Load from connector… | beta | *Data connectors* |
 | Series browser for FRED, the World Bank and SDMX providers | `pymetrix.connectors.search`, `browse`, `structure`; File → Browse series… | beta | [guide](guide.md#finding-series) |
@@ -188,6 +189,8 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | Structural breaks at unknown dates: Quandt-Andrews, Bai-Perron | `fit.test("quandt_andrews")`, `bai_perron` | beta | [guide](guide.md#structural-breaks-at-unknown-dates) |
 | General-to-specific selection and indicator saturation | `gets`, `isat`; Estimate → Model selection | experimental | *General-to-specific selection and indicator saturation* |
 | Specification sensitivity and the specification curve | `specification_grid`; Estimate → Model selection → Specification sensitivity… | experimental | *Specification sensitivity and the specification curve* |
+| Shapley (LMG) decomposition of R-squared among regressors or groups | `shapley_r2`; Estimate → Shapley R-squared… | beta | *Shapley decomposition of R-squared* |
+| Bootstrap selection stability of the lasso and elastic net, with post-lasso adjusted R-squared | `selection_stability`; Estimate → Model selection → Selection stability… | beta | *Selection stability of the lasso* |
 | Estimation by simulation: indirect inference, SMM, EMM | `indirect_inference`, `simulated_moments`, `efficient_method_of_moments` | experimental | *Estimation by simulation* |
 
 ## Bootstrap and simulation
@@ -205,6 +208,9 @@ Areas: [Data and connectors](#data-and-connectors) · [Single equations](#single
 | --- | --- | --- | --- |
 | scikit-learn learners (`[ml]`): ridge, lasso, elastic net, forests, boosting, networks; bagging | `Ridge`, `Lasso`, `RandomForest`, `Bagging` | beta | [guide](guide.md#shrinkage-and-machine-learning) |
 | LightGBM and XGBoost learners | `LightGBM()`, `XGBoost()` | beta | [guide](guide.md#shrinkage-and-machine-learning) |
+| Decision trees (with the tree's splits), extra trees, support vector machines | `DecisionTree`, `ExtraTrees`, `SupportVectorMachine` | beta | [guide](guide.md#shrinkage-and-machine-learning) |
+| Classifiers of a binary or categorical outcome: probabilities, cross-validated log loss, Brier score, ROC area, confusion tables | `RandomForestClassifier`, `GradientBoostingClassifier`, `SupportVectorClassifier`, `XGBoostClassifier`, ... | beta | *Machine-learning classifiers* |
+| Settings search over the same time-series folds | `tune_learner`; Estimate → Machine learning → Settings search… | beta | *Searching a learner's settings* |
 | SHAP values of learners | `shap_values`, `fit.shap()`; Estimate → Machine learning → SHAP values… | beta | *SHAP values* |
 | Conformal prediction intervals | `conformal`; Estimate → Machine learning → Conformal intervals… | beta | *Conformal prediction intervals* |
 

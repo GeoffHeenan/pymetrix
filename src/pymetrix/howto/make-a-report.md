@@ -86,6 +86,9 @@ session.run(ExportReport.from_outline(session, path="outline.html", title="Consu
   script; the outline is saved with the project, and the export step writes it out in full.
 - **A report shows results as they are now.** A result that is out of date (its data changed after it was made) is
   reported as it is, with a caution at the top of the report: recalculate first (Calculate → Recalculate).
+- **A chart alone still carries its result's cautions.** A fit that did not converge, or an IV fit with weak
+  instruments, says so in its summary; an item that takes only its graph or another table puts the caution at the
+  top of the report instead, once, with or without the appendix.
 - **The date is today's.** Each report is dated when it is written; give Date (under Advanced settings) to fix it.
 - **Markdown writes its figures as files.** They go in a folder beside the `.md` file: send both.
 

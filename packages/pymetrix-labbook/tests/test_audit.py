@@ -42,7 +42,11 @@ def test_the_tools_answer_from_the_lab_book(project):
     assert "warning: the planned data data were read at entry 1" in deviations
     detail = tools.specifications("c")
     assert detail.count("- entry") == 3 and "y " in detail
-    assert "Verified: no errors." in tools.verify_report()
+    report = tools.verify_report()
+    assert "Chain and save coverage verified · project replay not run" in report  # not "Verified": nothing replayed
+    assert "Strict: not complete: project replay not run" in tools.verify_report(strict=True)
+    replayed = tools.verify_report(replay=True)
+    assert "Replay manifest:" in replayed and "Fit coefficients matched" in replayed
 
 
 def test_the_tools_never_write_the_project(project):
@@ -86,5 +90,6 @@ def test_the_mcp_server_offers_the_tools(project):
             return tools, result
 
     tools, result = asyncio.run(go())
-    assert {t.name for t in tools.tools} == {"summary", "entries", "brief", "deviations", "specifications", "verify_report"}
+    assert {t.name for t in tools.tools} == {"summary", "entries", "brief", "deviations", "specifications", "verify_report",
+                                         "verify_submission"}
     assert "Consumption and income" in "\n".join(c.text for c in result.content if c.type == "text")

@@ -803,6 +803,12 @@ add_topic("instrumental-variables", "Instrumental variables", """
     estimates towards least squares, which LIML and Fuller's estimator resist better.
     Test → Weak-instrument tests runs tests that stay valid however weak the instruments
     are (Anderson-Rubin, its confidence set, Stock-Wright) and the C test of a subset.
+    A fit with weak instruments says so as a caution (summary, window, Problems,
+    reports): with one endogenous regressor and classic errors, a first-stage F below
+    10 (Staiger and Stock's rule of thumb); with robust, HAC or clustered errors, the
+    effective F (Montiel Olea and Pflueger) below 23.1, their conservative critical
+    value; with several endogenous regressors any one's F below those, as individual
+    F's do not measure joint identification. No cut-off is universal.
     """, ("Stock, J. H. and Yogo, M. (2005). Testing for weak instruments in linear IV regression. In Andrews, D. W. K. and Stock, J. H. (eds.), Identification and Inference for Econometric Models: Essays in Honor of Thomas Rothenberg, 80-108. Cambridge University Press. doi:10.1017/cbo9780511614491.006",
           "Wooldridge, J. M. (2010). Econometric Analysis of Cross Section and Panel Data, 2nd ed., chapter 5, \"Instrumental variables estimation of single-equation linear models\". MIT Press."), ("least-squares",))
 add_topic("systems", "Systems of equations: SUR and 3SLS", """
@@ -1112,10 +1118,23 @@ add_topic("forecast-workflow", "The forecast workflow", """
     effect of judgement can be measured. A forecast store keeps every round, so rounds
     can be compared (the revisions between them) and evaluated: the errors of past
     rounds by horizon are a real-time track record. A fan chart shows the central path
-    with bands that widen with uncertainty (here 30, 60 and 90 per cent). Judgement
-    recentres the fan chart on the adjusted path. Its width still comes from the model's
-    forecast standard errors: an adjustment moves both edges of each band by the same
-    amount, and adds no uncertainty of its own.
+    with bands that widen with uncertainty. A round keeps the forecast's intervals and
+    how they were made: a normal forecast's come from its standard errors, at 30, 60 and
+    90 per cent; a simulated, Bayesian or bounded forecast's are its own quantiles (a
+    range on the policy rate keeps the band inside the range), and the fan draws them at
+    the coverage they were made at. A band at another coverage is then a normal
+    approximation, which the chart's footnote names, cut at any range the forecast was
+    conditioned on. Rounds saved before the intervals were kept have normal bands, and
+    say so. Judgement recentres the fan chart on the adjusted path. Its width still
+    comes from the model's forecast: an adjustment moves both edges of each band (and
+    the quantiles) by the same amount, and adds no uncertainty of its own.
+
+    Judgement does not recondition the model. A round's conditions are those of the
+    model forecast before judgement; an adjustment that moves a conditioned value (the
+    policy rate fixed at 2.2, adjusted to 2.7) overrides the condition in the issued
+    path, and the round's paths, conditions and judgement say so, with the standard
+    error it keeps from the condition (zero for a fixed value). To condition on the new
+    value, rerun the conditional forecast.
 
     A dynamic forecast from an equation with a lag of its own target feeds on its earlier
     forecasts, so its uncertainty compounds. Where the equation is linear in those lags
@@ -2378,13 +2397,13 @@ add_topic("shap-values", "SHAP values", """
     as mean |SHAP|, they rank the regressors by how much the predictions move with each, a companion to permutation
     importance.
 
-    For trees (random forests, boosted trees, LightGBM, XGBoost), TreeSHAP computes them exactly from the trees
-    themselves, with an absent regressor handled by following each split in proportion to the training observations
-    that went each way. For other learners they come from the model's predictions, with absent regressors drawn from
-    a background sample of the training periods: exactly, over every subset of regressors, when there are at most
-    ten; otherwise from a seeded sample of orderings, whose seed and number of evaluations are recorded. Either way
-    they describe the fitted model, not causal effects, and with correlated regressors the credit each gets depends
-    on how absence is defined.
+    For trees (decision trees, random forests, extra trees, boosted trees, LightGBM, XGBoost), TreeSHAP computes
+    them exactly from the trees themselves, with an absent regressor handled by following each split in proportion
+    to the training observations that went each way. For other learners they come from the model's predictions, with
+    absent regressors drawn from a background sample of the training periods: exactly, over every subset of
+    regressors, when there are at most ten; otherwise from a seeded sample of orderings, whose seed and number of
+    evaluations are recorded. Either way they describe the fitted model, not causal effects, and with correlated
+    regressors the credit each gets depends on how absence is defined.
     """, ("Shapley, L. S. (1953). A value for n-person games. In Kuhn, H. W. and Tucker, A. W. (eds.), Contributions to the Theory of "
           "Games, volume 2, 307-317. Princeton University Press.",
           "Lundberg, S. M. and Lee, S.-I. (2017). A unified approach to interpreting model predictions. Advances in Neural Information "
@@ -2392,6 +2411,81 @@ add_topic("shap-values", "SHAP values", """
           "Lundberg, S. M., Erion, G., Chen, H., DeGrave, A., Prutkin, J. M., Nair, B., Katz, R., Himmelfarb, J., Bansal, N. and Lee, S.-I. "
           "(2020). From local explanations to global understanding with explainable AI for trees. Nature Machine Intelligence 2(1), 56-67."),
           ("conformal-prediction", "forecast-workflow"))
+add_topic("shapley-r2", "Shapley decomposition of R-squared", """
+    When regressors are correlated, the R-squared an equation gains from one of them depends on which others are
+    already in it, so sequential sums of squares change with the order the regressors are written in. The Shapley
+    decomposition, also called LMG after Lindeman, Merenda and Gold, or the Shapley-Owen decomposition, treats the
+    regressors (or groups of them) as players of a game whose payoff is the R-squared of the regression on them. A
+    group's contribution is its gain in R-squared on joining, averaged over every order in which the groups could be
+    added. The contributions are non-negative, do not depend on the order of the regressors, and add up to the
+    R-squared: shapley_r2(fit).summary() gives each group's contribution and share, with its R-squared alone and its
+    gain when added last, the two extremes the average lies between.
+
+    Regressors that belong together (lags of one variable, the dummies of a categorical) are best put in one group:
+    groups={"prices": ["p", "p[-1]"]}. Controls, and absorbed fixed effects, are held in every regression; their own
+    R-squared is reported on its own line, so the table still adds up to the full R-squared. Exact computation fits the
+    regression on every subset of the p groups, 2^p of them, which is quick up to 15 groups; beyond that, draws=
+    estimates the contributions from that many random orderings (the seed is recorded, with Monte Carlo standard
+    errors). The decomposition describes how the explained variance is shared among correlated regressors; it is not
+    a measure of causal effects, and differs from SHAP values, which split a machine-learning model's predictions.
+    """, ("Lindeman, R. H., Merenda, P. F. and Gold, R. Z. (1980). Introduction to Bivariate and Multivariate Analysis. Scott, Foresman.",
+          "Shapley, L. S. (1953). A value for n-person games. In Kuhn, H. W. and Tucker, A. W. (eds.), Contributions to the Theory of "
+          "Games, volume 2, 307-317. Princeton University Press.",
+          "Grömping, U. (2007). Estimators of relative importance in linear regression based on variance decomposition. The American "
+          "Statistician 61(2), 139-147.",
+          "Huettner, F. and Sunder, M. (2012). Axiomatic arguments for decomposing goodness of fit according to Shapley and Owen values. "
+          "Electronic Journal of Statistics 6, 1239-1250."),
+          ("least-squares", "shap-values"))
+add_topic("selection-stability", "Selection stability of the lasso", """
+    The lasso sets some coefficients exactly to zero, and it is tempting to read the regressors it keeps as the ones
+    that matter. Two things make that reading fragile. Among highly correlated regressors the lasso tends to keep one
+    and drop the others, almost arbitrarily; and the penalty, chosen by cross-validation, can move a lot when the data
+    move a little, taking the selected set with it. selection_stability measures this by the bootstrap: it draws the
+    observations with replacement (or in blocks of consecutive periods, for time series), chooses the penalty again by
+    cross-validation in each draw, and records which regressors are kept and with what coefficients. A regressor kept in
+    nearly every draw is a robust choice; one kept in half of them is interchangeable with something else.
+
+    Following Byrne, Goodhead, McMahon and Parle (2023), each draw also re-estimates the equation by least squares on
+    the regressors the lasso kept there (post-lasso OLS), and the distribution of its adjusted R-squared over the draws
+    says how much explanatory power the selected regressors carry, net of the selection's own noise. Controls can be
+    kept in every model and left unpenalised. The paper's choices are an elastic net with l1_ratio 0.99 (almost the
+    lasso), 10-fold cross-validation and 500 draws. Its penalty follows R's glmnet, which divides the outcome by its
+    standard deviation before penalising: for an elastic net this changes the ridge part, so scale_outcome=True
+    reproduces glmnet's selections, while the default keeps the penalty of pymetrix's own Lasso and ElasticNet.
+    """, ("Tibshirani, R. (1996). Regression shrinkage and selection via the lasso. Journal of the Royal Statistical Society, Series B "
+          "(Methodological) 58(1), 267-288. doi:10.1111/j.2517-6161.1996.tb02080.x",
+          "Zou, H. and Hastie, T. (2005). Regularization and variable selection via the elastic net. Journal of the Royal Statistical "
+          "Society, Series B (Statistical Methodology) 67(2), 301-320. doi:10.1111/j.1467-9868.2005.00503.x",
+          "Belloni, A. and Chernozhukov, V. (2013). Least squares after model selection in high-dimensional sparse models. Bernoulli 19(2), "
+          "521-547.",
+          "Meinshausen, N. and Bühlmann, P. (2010). Stability selection. Journal of the Royal Statistical Society, Series B (Statistical "
+          "Methodology) 72(4), 417-473.",
+          "Byrne, D., Goodhead, R., McMahon, M. and Parle, C. (2023). The central bank crystal ball: temporal information in monetary "
+          "policy communication. Central Bank of Ireland Research Technical Paper 1/RT/23."),
+          ("bootstrap-bands", "forecast-workflow"))
+add_topic("rounding-in-surveys", "Rounding in survey answers", """
+    Asked for a number they are unsure of, many respondents give a round one: expected inflation of 5 or 10 per cent
+    rather than 4.3. Rounding (heaping) is a signal in itself: it rises with uncertainty and with how complex the
+    question feels, and falls as respondents gain experience with a survey. It also biases the average answer when the
+    round numbers lie above the typical answer, as 5 and 10 per cent do for inflation. McMahon, Petersen and Rholes
+    (2026) flag an answer as rounded at base x when it is an exact multiple of x, R = 1{value mod x = 0}, and compare
+    rounders with the rest; Binder (2017) uses multiples of 5 to measure the uncertainty of inflation expectations.
+
+    rounding_diagnostics(data, series, bases=(5, 10)) gives, for each base, the share of answers rounded, and the mean
+    and median of all answers, of the non-rounders and of the rounders, with how far the rounders move the mean; by=
+    gives the same by group or period, and tenure=True (panels) by each respondent's first, second, ... answer. The
+    bases are in the answer's own units: in percent, 5 is five percentage points; in basis points it is a twentieth of
+    one. scale= converts the answers first, and decimals are compared within a tolerance, since 0.3 is not exactly three
+    times 0.1 in a computer. Zero is a multiple of every base, which inflates every rate and weakens comparisons:
+    zeros="drop" leaves zero answers out. The 0/1 flags (rd.flags) can be added to the data and used with any
+    estimator, such as a panel regression of the flag on tenure and volatility.
+    """, ("McMahon, M., Petersen, L. and Rholes, R. (2026). Rounding up: complexity, satisficing, and bias in inflation expectations. "
+          "CEPR Discussion Paper DP21374.",
+          "Binder, C. C. (2017). Measuring uncertainty based on rounding: new method and application to inflation expectations. Journal "
+          "of Monetary Economics 90, 1-12.",
+          "Manski, C. F. and Molinari, F. (2010). Rounding probabilistic expectations in surveys. Journal of Business & Economic "
+          "Statistics 28(2), 219-231."),
+          ("distributions-and-moments",))
 add_topic("conformal-prediction", "Conformal prediction intervals", """
     A conformal interval covers a new outcome with a chosen probability without assuming anything about the model:
     it is calibrated on the model's own errors. Split conformal holds back the last part of the sample, estimates the
@@ -2415,6 +2509,52 @@ add_topic("conformal-prediction", "Conformal prediction intervals", """
           "Gibbs, I. and Candès, E. (2021). Adaptive conformal inference under distribution shift. Advances in Neural Information "
           "Processing Systems 34, 1660-1672."),
           ("shap-values", "forecast-workflow"))
+add_topic("machine-learning-classifiers", "Machine-learning classifiers", """
+    A classifier gives the probability of each class of an outcome: a recession or not, a crisis or not, a regime
+    named in the data. pymetrix's classifiers are methods of an equation, as the regression learners are, each a
+    class of its own (RandomForestClassifier beside RandomForest): Equation("recession ~ spread[-1] + pmi[-1]").fit(
+    data, method=RandomForestClassifier()). The left-hand side holds the classes: 0/1, a few whole numbers,
+    true/false or text, each distinct value a class, named as in the data and sorted; with two, the second (1, True,
+    the later name) is the event. Logit and probit (Estimate → Equation…, family logit or probit) fit the log-odds
+    as a linear index; the classifiers let it bend and interact, at the cost of coefficients to read.
+
+    They are judged as the regression learners are, by expanding-window cross-validation: each window is fitted on
+    the periods before it and gives probabilities for its own later periods, which the scores compare with what
+    happened. A window whose training periods hold one class only is not scored. The log loss, -mean log p(observed
+    class), punishes confident mistakes hardest; the Brier score is the mean squared gap between the probability and
+    the 0/1 outcome (with more classes, summed over them); the ROC area is the chance that a period with the event
+    gets a higher probability than one without (0.5: no better than chance). A confusion table counts hits and false
+    alarms at a chosen threshold, with the rates the early-warning tools give. The in-sample scores are shown beside,
+    labelled: a forest gets nearly every period of its own sample right, so only the cross-validated ones say how it
+    would have done on periods it had not seen. The same scores of any probabilities, a logit's included, come from
+    `classification_scores`.
+    """, ("Brier, G. W. (1950). Verification of forecasts expressed in terms of probability. Monthly Weather Review 78(1), 1-3.",
+          "Fawcett, T. (2006). An introduction to ROC analysis. Pattern Recognition Letters 27(8), 861-874. doi:10.1016/j.patrec.2005.10.010",
+          "Gneiting, T. and Raftery, A. E. (2007). Strictly proper scoring rules, prediction, and estimation. Journal of the American "
+          "Statistical Association 102(477), 359-378. doi:10.1198/016214506000001437",
+          "Hastie, T., Tibshirani, R. and Friedman, J. (2009). The Elements of Statistical Learning, 2nd ed. Springer. doi:10.1007/978-0-387-84858-7"),
+          ("learner-tuning", "forecast-workflow", "shap-values"))
+add_topic("learner-tuning", "Searching a learner's settings", """
+    A learner's settings (the size of its leaves, the depth of its trees, the penalty of a support vector machine)
+    are not estimated with it. A settings search fits every combination of a grid of values and keeps the one with
+    the best cross-validated score, the RMSE for a regression learner and the log loss (or Brier score, or ROC area)
+    for a classifier. Every combination is judged on the same expanding windows, each trained on the periods before
+    it and scored on its own later periods, with the same seed, so the differences between them are the settings'
+    and not the draws'. The winner is then fitted on the whole sample.
+
+    The winning score is optimistic: it is the smallest of several noisy estimates, and the more combinations are
+    tried the more it understates the error the chosen settings will make on new periods. Keep the grid to settings
+    that matter (the leaf size and the regressors per split of a forest, the depth and learning rate of boosting, C,
+    epsilon and gamma of a support vector machine) and judge the tuned learner on periods the search did not see: a
+    sample held back, or a backtest whose every origin refits it. In code: `tune_learner`; in the app: Estimate →
+    Machine learning → Settings search….
+    """, ("Hastie, T., Tibshirani, R. and Friedman, J. (2009). The Elements of Statistical Learning, 2nd ed., chapter 7, \"Model "
+          "assessment and selection\". Springer. doi:10.1007/978-0-387-84858-7",
+          "Bergmeir, C. and Benítez, J. M. (2012). On the use of cross-validation for time series predictor evaluation. Information "
+          "Sciences 191, 192-213. doi:10.1016/j.ins.2011.12.028",
+          "Cawley, G. C. and Talbot, N. L. C. (2010). On over-fitting in model selection and subsequent selection bias in performance "
+          "evaluation. Journal of Machine Learning Research 11, 2079-2107."),
+          ("machine-learning-classifiers", "forecast-workflow"))
 add_topic("shift-share", "Shift-share (Bartik) instruments", """
     A shift-share instrument combines regions' exposure to industries (the shares) with shocks to those industries
     (the shifts): regions exposed to industries that boomed get a large instrument. Identification can rest on the
@@ -3325,6 +3465,16 @@ add_topic("qpm", "The quarterly projection model (QPM)", """
     exchange-rate and foreign weights set exactly to zero has no unique solution: nothing
     then pins the real exchange rate's level.
 
+    With the multivariate filter's labour block: qpm(unemployment=True), or unemployment=1
+    in Parameters, adds Okun's law (the unemployment gap on its lag and the output gap) and
+    a NAIRU that drifts back to u_ss with a trend of its own, as in Blagrave et al.'s
+    annual filter, a quarter at a time, and observes the unemployment rate (obs_u). The
+    filtered output gap must then explain unemployment as well as GDP and inflation, and
+    the NAIRU comes out with it. The labour block's values are pymetrix's quarterly
+    translation of the annual ones (a long-run Okun coefficient of 0.4). Both models ship
+    in IRIS's syntax: read_iris(templates.model_file("qpm"), growth=True), and
+    model_file("qpm_unemployment").
+
     Differences from the papers, to keep the model balanced when the equilibrium real
     exchange rate trends: the Phillips curve takes the change in the real exchange rate
     less its trend (dz_bar/4 a quarter), and the backward-looking part of expectations in
@@ -3438,7 +3588,8 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
     paper's are.
 
     The smoothed gap, potential output and growth and the NAIRU come from the Kalman
-    smoother (Model > Analysis > Kalman filter, or system.filter(data)); se=True adds the
+    smoother (Model > Analysis > Kalman filter, on the estimated model or a state-space
+    form, or fit.filter() and system.filter(data)); Standard errors (se=True) adds the
     standard error of each, <variable>_se, from the smoother's variances at the parameter
     values (filter uncertainty, not parameter uncertainty). For bands with parameter
     uncertainty too, sample the posterior (fit.mcmc(...)) and call posterior.smoothed():
@@ -3488,6 +3639,22 @@ add_topic("multivariate-filter", "Potential output with a multivariate filter", 
 
     The same models, written in IRIS's syntax, ship with pymetrix:
     read_iris(templates.model_file("mvf_annual"), growth=True), and "mvf_quarterly".
+
+    Into a QPM. The filter's potential growth can be judgement in the quarterly projection
+    model's Kalman filter: Model > Analysis > Kalman filter on the QPM's state-space form,
+    with Tunes g_bar[2024Q4]=3.25 (one a year, in its fourth quarter, so the annual estimate
+    is not counted four times) and Tune standard deviations g_bar[2024Q4]=0.38 (the
+    filter's standard error, so the quarterly data can disagree; without one a tune is
+    exact); in code system.filter(data, tunes=..., tune_sd=...). Model > Analysis > Data
+    contributions takes the same tunes, with a state-space form or a template and the
+    data as well as an estimated model, and splits the gap into what each series and the
+    tunes contributed. The how-to "Take a multivariate filter's potential output into a
+    QPM forecast round" goes through it.
+
+    A lab: Help > Exercises..., "Potential output: HP, the multivariate filter and real-time
+    revisions" (the pymetrix-macro plugin's exercise pack), takes HP's end-point problem, the
+    filter reduced to HP, the variance ratio, real-time revisions and a cyclically adjusted
+    balance in turn, on a fictional country's simulated data.
     """, ("Blagrave, P., Garcia-Saltos, R., Laxton, D. and Zhang, F. (2015). A simple multivariate filter for estimating potential output. IMF Working Paper 15/79. International Monetary Fund.",
           "Benes, J., Clinton, K., Garcia-Saltos, R., Johnson, M., Laxton, D., Manchev, P. and Matheson, T. (2010). Estimating potential output with a multivariate filter. IMF Working Paper 10/285. International Monetary Fund.",
           "Hodrick, R. J. and Prescott, E. C. (1997). Postwar U.S. business cycles: an empirical investigation. Journal of Money, Credit and Banking 29(1), 1-16.",
@@ -3508,8 +3675,20 @@ add_topic("real-time-gaps", "Real-time output gaps and their revisions", """
     series is as it was published on the day that end period's figures first came out
     (VintageTable.as_of), then cut at the end: real time, which adds the revisions of
     the data themselves. Series derived from the vintaged ones are recomputed from each
-    vintage, and every derived series is recomputed from the cut data, so nothing
-    published later, and no later period, enters a real-time estimate.
+    vintage, and every derived series is recomputed from the cut data, so no later
+    period enters a real-time estimate.
+
+    Coverage. Only the vintaged series are dated. Every other input of the method
+    (a model's inflation or consensus forecasts, say) is the latest data cut at the
+    end, and a cut by period cannot leave out a later revision of an earlier period:
+    a consensus forecast for the year updated a week after its GDP release moves an
+    estimate labelled as of the GDP release. So each study reports its coverage, in
+    the Estimates table's coverage column, the summary and the provenance (and a
+    report's appendix): "obs_l_gdp vintaged; obs_pi, obs_growth_c1 from latest data".
+    With any input from the latest data the study is partial real time, not real
+    time. fixed= declares series known in advance and never revised (a target, a
+    dummy); strict=True refuses a study unless every input with values has vintages
+    or is declared fixed, and names those that are not.
 
         from pymetrix import HP, Dataset, Hamilton, real_time
 

@@ -750,6 +750,19 @@ series to a market series: beta, the standardized co-skewness mean(d_i d_m²)/(�
 mean(d_i d_m³)/(σ_i σ_m³), and the co-skewness and co-kurtosis betas mean(d_i d_m²)/mean(d_m³) and
 mean(d_i d_m³)/mean(d_m⁴) (Kraus and Litzenberger 1976; Harvey and Siddique 2000).
 
+Rounding (heaping) in survey answers, such as expected inflation given as 5 or 10 per cent:
+
+```python
+rd = rounding_diagnostics(data, "expected", bases=(5, 10), by=["month"], tenure=True)
+rd.summary()                         # share rounded at each base; mean and median with and without the rounders
+rd.by["tenure"]                      # by each respondent's 1st, 2nd, ... answer (panels)
+data = data.with_series(**rd.flags)  # expected_round5, expected_round10: 0/1, for any estimator
+```
+
+The bases are in the answer's units (`scale=100` checks percent answers on basis-point bases), decimals are compared
+within a tolerance, and `zeros="drop"` leaves zero answers out, since zero is a multiple of every base. In the app:
+**Data → Statistics → Rounding in survey answers…**.
+
 ### Business-cycle dating
 
 When did recessions begin and end, and how long and deep were they? **Data → Statistics → Date business cycles…**
@@ -852,7 +865,19 @@ combo.weights_table(); combo.density_accuracy()      # a combination is a backte
 spa(ols_bt.losses("gdp", 1), {"var": var_bt.losses("gdp", 1)})      # does any model beat the benchmark?
 ols_bt.spa({"var": var_bt}, "gdp", 1)      # the same from the backtests (Forecast → Superior predictive ability…)
 model_confidence_set({n: b.losses("gdp", 1, "crps") for n, b in backtests.items()})
+forecast_confidence_set({"ar": ar_bt, "arx": arx_bt}, "gdp", 4, outturn=first)   # from the backtests (Forecast → Compare many forecasts…)
+bt.estimation_samples()                    # each origin's refit: first and last period, rows used
 ```
+
+Backtests compared, pooled or ranked must score each target against the same outturn. If one was scored against
+the first release and another against the latest data, `compare`, `encompasses`, `spa`, `combine_forecasts` and
+`forecast_confidence_set` refuse them, naming the first period that differs and both values; `outturn=` (in the
+dialogs, **Outturn dataset**) gives the outturn to rescore them all against, and the result records it. The
+confidence set's notes say which outturn its losses use and how many common targets they cover. A backtest's
+**Accuracy** table says in its notes which outturn its errors were measured against, and its count is the forecasts
+that backtest scored, its own and not a sample shared with others. **Estimation samples** (`bt.estimation_samples()`,
+from `bt.samples`) gives the rows each origin's refit was estimated on, a different count, with the row condition
+kept from the fit (inherited from the dataset's active sample, or overridden by the fit's own span) and the window.
 
 Combination weights (equal, inverse MSE, or regression weights summing to one) are
 estimated in real time: at each origin only from outcomes known by then. With
@@ -1041,6 +1066,23 @@ contribution (SHAP values, exact for trees), and `gb.conformal(data, ("2025Q1", 
 conformal intervals, calibrated on the end of the sample; `method="aci"` adapts them to series whose errors change,
 and `conformal(fit, ...)` works for any equation. **Estimate → Machine learning → SHAP values…** and
 **Conformal intervals…** in the app.
+
+`DecisionTree(max_depth=3)` is one tree whose splits `fit.tree()` lists; `ExtraTrees()` sits beside the random
+forest, and `SupportVectorMachine(kernel="rbf", C=1, epsilon=0.1)` standardizes the regressors and the target inside
+each fit. A binary or categorical outcome takes a classifier, named like the learner it mirrors:
+
+```python
+fit = Equation("recession ~ spread[-1] + pmi[-1]").fit(data, method=RandomForestClassifier())
+fit.summary()                     # log loss, Brier score, ROC area, accuracy: cross-validated beside in-sample
+fit.predict()                     # P(recession = 1), period by period; fit.probabilities() for every class
+fit.confusion(threshold=0.3); fit.roc()   # on the cross-validation's later periods
+tuned = tune_learner("dlog(c) ~ dlog(y) + dlog(c)[-1]", data, ExtraTrees(seed=1), {"min_leaf": [2, 5, 10]})
+```
+
+Also `DecisionTreeClassifier`, `ExtraTreesClassifier`, `GradientBoostingClassifier`, `NearestNeighboursClassifier`,
+`SupportVectorClassifier` (Platt-calibrated), `XGBoostClassifier` and `LightGBMClassifier`. `tune_learner` fits every
+combination of a grid of settings on the same expanding windows and refits the best (**Estimate → Machine learning →
+Settings search…**).
 
 ## Exponential smoothing
 
@@ -1569,7 +1611,10 @@ rep.save("forecast.docx")                     # or .xlsx, .html, .md
 ```
 
 An appendix lists where each number came from: data vintages, sample, method and
-pymetrix version. Word needs python-docx (`pip install pymetrix[report]`). Markdown writes its
+pymetrix version. What a result says about itself (an optimiser that did not converge, weak instruments) is in its
+summary's notes; a result added by its graph or another table alone (`sections=["Graph"]`) puts it at the top of
+the report instead, with or without the appendix, and a caution said again about the same result (a session
+report's preamble) is said once. Word needs python-docx (`pip install pymetrix[report]`). Markdown writes its
 figures as PNG files in a folder beside it.
 **File → Export → Report…** in the app.
 
@@ -2782,6 +2827,18 @@ suspect instruments are dropped. The Anderson-Rubin set may be unbounded or empt
 the honest answer. **Estimate → Equation…** with GMM offers continuously updated weighting; **Test → Weak-instrument
 tests…** runs Anderson-Rubin (a test or the set), Stock-Wright and the C test on an IV or GMM fit.
 
+An IV, LIML or IV-GMM fit whose first stage says the instruments are weak carries a caution (its summary, the
+window above every view, Problems, History and reports), naming the statistic and pointing to these tests. The
+criterion depends on the covariance and the instruments; none is universal. With one endogenous regressor and the
+classic covariance it is the first-stage F below 10 (Staiger and Stock's rule of thumb; Stock and Yogo's critical
+values for a given size distortion are higher). With a robust, HAC or clustered covariance the classic F's cut-off
+does not carry over: the summary adds Montiel Olea and Pflueger's effective first-stage F (for native IV, and for a
+wrapped estimator with one instrument, where it is the robust F), and the caution is below 23.1, their conservative
+critical value for a 5% test that the worst-case bias exceeds 10%; without it, the robust F against 23.1 is said to
+be only indicative. With several endogenous regressors each one's F is held to the same cut-offs, and the caution
+says that those F's do not measure joint identification (Cragg-Donald, Kleibergen-Paap and Sanderson-Windmeijer are
+not computed), so high ones do not prove the instruments strong.
+
 ## Estimation by simulation
 
 ```python
@@ -3023,6 +3080,22 @@ marked, not chosen. `workers=n` fits in n processes. In the app: **Estimate → 
 sensitivity…**, or Next ▸ Specification sensitivity… from a fitted equation, VAR, VECM or local projection; the task
 page [Check whether a result survives other specifications](../src/pymetrix/howto/check-whether-a-result-survives.md)
 goes through it.
+
+## Shapley R-squared and the stability of a lasso's selection
+
+```python
+shapley_r2(fit).summary()                                   # each regressor's share of R-squared (LMG), adding up
+shapley_r2(fit, groups={"prices": ["p", "p[-1]"]}, controls=["C(region)"])   # groups; controls held in every subset
+st = selection_stability(Equation("y ~ x1 + ... + x40 + c1"), data, ElasticNet(l1_ratio=0.99), controls=["c1"])
+st.summary(); st.adj_r2_table()                             # selection frequencies; post-lasso adjusted R-squared
+selection_stability(lasso_fit, bootstrap=Bootstrap("pairs", block_length=8), cv="time_series")   # time series
+```
+
+`shapley_r2` averages each group's gain in R-squared over every order of adding the groups, exactly up to 15 groups
+(`draws=` samples orderings beyond). `selection_stability` refits a lasso or elastic net on 500 bootstrap draws,
+choosing the penalty by 10-fold cross-validation in each, as Byrne, Goodhead, McMahon and Parle (2023);
+`scale_outcome=True` penalises as R's glmnet does. In the app: **Estimate → Shapley R-squared…** and **Estimate →
+Model selection → Selection stability…**, also in a fitted equation's Next menu.
 
 ## Robust regression and restricted least squares
 
@@ -5119,7 +5192,9 @@ solution.decompose(paths, start="presample")               # the first row is x(
 ```
 
 In the app: **Model → Analysis → Shock decomposition…** (`fit.decompose`, with the start and, advanced, OccBin)
-and **Model → Analysis → Data contributions…**.
+and **Model → Analysis → Data contributions…** (an estimated model, or a state-space form or template with the data
+to filter). **Model → Analysis → Kalman filter…** filters a state-space form or an estimated model; both dialogs take
+tunes (`g_bar[2024Q4]=3.1`) and their standard deviations (`g_bar=0.3`, or by period).
 
 A tune is an exact observation of a model variable in a period: the filter makes
 everything else consistent with it. With a standard deviation (or `tune_sd=`) it is
@@ -5333,7 +5408,9 @@ While a session has unsaved changes, the app writes a copy of it every 2 minutes
 an ordinary project file; the session itself is not saved, renamed or marked as saved. If pymetrix stops without
 closing (a crash, a power cut), the next start offers the copy back: it opens with its original file name, marked
 unsaved, until you save it. Saving, closing normally or opening another project deletes the copy. **File →
-Autosave for recovery** turns it off and on.
+Autosave for recovery** turns it off and on. A copy is never written over the project itself, and it remembers which
+revision of the project the session had: recovered work saves over the project only if nobody has saved it since;
+otherwise Save says the workfile changed on disk and offers to save a copy (see [Projects](#projects)).
 
 ## Report a problem (alpha reviewers)
 
@@ -5692,7 +5769,10 @@ Objects panel, with the reason (for example "c in data has changed"), and
 **Recompute** re-runs the steps that made them. For datasets the check is per
 series: dialog steps record the series they use, so a fit of `c ~ y` goes out
 of date when `c` or `y` changes, but not when another series changes or one is
-added. (Typed code is checked against every series of the dataset.) A series
+added. A forecast reads the series its fit uses (a single equation's series, a
+VAR's variables and exogenous terms, an ARIMA's series and regressors), so the
+forecast of `w ~ x` is not out of date when `y` changes; forecasts of other models
+count every series. (Typed code is checked against every series of the dataset.) A series
 changes when any value moves, two values swapped between dates included, or its
 metadata changes in a way that can change results (its release lag, flow or
 stock...), but not its label or description. The series a row condition reads
@@ -5712,7 +5792,10 @@ were later replaced or deleted and that nothing current uses. In code:
 `session.set_mode("automatic")`, `session.freeze("fit")`, `session.dead_ends()`,
 `session.prune()`. A step that uses results that are out of date, frozen while their
 inputs changed, or not computed says so: the app warns after it runs, the step records it
-(`record.cautions`), and a report made from them prints it at the top.
+(`record.cautions`), and a report made from them prints it at the top. Results computed
+from a frozen result whose inputs have changed, directly or through others, say so too
+("Forecast fa uses frozen fit a, whose inputs have changed"), on the step that made them,
+in Problems and in reports; `session.frozen_inputs()` lists them.
 
 ## Projects
 
@@ -5724,6 +5807,18 @@ from (embedded, with metadata), the command history, and the Python script.
 **File → Open project** restores the data and replays the commands, rebuilding
 every result exactly. In code: `save_project(session, "work.pymx")` and
 `load_project("work.pymx")` from `pymetrix.commands`.
+
+Saving never silently replaces someone else's save. A session remembers which revision of its file it opened or last
+saved (the SHA-256 of the file's bytes). File → Save project checks, under a short lock on the file (a
+`.work.pymx.lock` file beside it while the check and the replacement run, on Windows, macOS and Linux alike), that the
+file is still that revision. If another window, process or person saved it meanwhile, the save is refused and the
+file is left as it was: "This workfile changed on disk. Save your changes to a copy or reopen the latest version."
+**Save a copy…** saves your changes to another file, which the window then works on; **Reopen the latest version…**
+opens the file as it is now, after the usual question about unsaved changes. In code, `save_project` raises
+`ProjectChangedOnDisk` (from `pymetrix.errors`) and keeps the session's unsaved changes; save to another path, open
+the file again, or pass `overwrite=True` to replace it regardless, losing what was saved there since. Nothing is
+merged. A new project, Save as to another file, a file deleted since it was opened, and autosave copies save without
+the check.
 
 A model imported from a file (Model → Import Dynare file…, Import IRIS file…, or `read_mod` and `read_iris` in
 code) is kept the same way: the project holds a copy of the `.mod` or `.model` file, and of every file it

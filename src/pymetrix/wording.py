@@ -324,6 +324,9 @@ FIELD_LABELS: dict[str, str] = {
     "treated": "Treated unit",
     "placebos": "Placebo replications",
     "se": "Standard errors",
+    "tunes": "Tunes",
+    "tune_sd": "Tune standard deviations",
+    "tune_source": "Tune sources",
     "learner": "Learner",
     "learner_treatment": "Learner for the treatment",
     "repeats": "Repeated splits",
@@ -655,6 +658,12 @@ FIELD_LABELS: dict[str, str] = {
     "time_effects": "Time effects",
     "trading": "Trading days",
     "trees": "Trees",
+    "balanced": "Balance the classes",
+    "l1": "L1 penalty on leaf values",
+    "l2": "L2 penalty on leaf values",
+    "min_gain": "Smallest gain from a split",
+    "leaves": "Most leaves per tree",
+    "min_child_weight": "Smallest weight in a leaf",
     "trend_boundary": "Trend boundary",
     "trend_deg": "Trend degree",
     "trend_filter": "Trend filter",
@@ -674,6 +683,12 @@ FIELD_LABELS: dict[str, str] = {
 }
 
 COMMAND_LABELS: dict[str, dict[str, str]] = {
+    "ShapleyDecomposition": {"fit": "Fitted equation", "groups": "Groups of regressors", "controls": "Held in every regression",
+                             "draws": "Random orderings"},
+    "LassoStability": {"fit": "Lasso or elastic-net fit", "controls": "Unpenalised controls", "draws": "Bootstrap draws",
+                       "folds": "Cross-validation folds", "rule": "Penalty rule"},
+    "RoundingCheck": {"series": "Answers", "bases": "Rounding bases", "by": "Group by", "zeros": "Zero answers",
+                      "scale": "Multiply answers by", "tolerance": "Tolerance (share of the base)"},
     # the same argument name, a different meaning here
     "LoadData": {"path": "Data file", "entity": "Entity column", "first_period": "Dates start at"},
     "OpenResult": {"path": "Result file"},
@@ -840,7 +855,7 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "ModelImpulseResponses": {"size": "Shock size", "periods": "Horizon", "also": "Also trace",
                               "shock_sds": "Other shocks' standard deviations", "correlations": "Shock correlations",
                               "estimates": "Sizes and correlations from"},
-    "DataContributions": {"source": "Estimated model", "horizon": "Forecast horizon"},
+    "DataContributions": {"horizon": "Forecast horizon"},
     "CompareScenarios": {"source": "Model"},
     "Forecast": {"fit": "Estimated model", "start": "Forecast start", "end": "Forecast end", "uncertainty": "Forecast uncertainty"},
     "ConditionalForecast": {"fit": "Estimated VAR", "start": "Forecast start", "end": "Forecast end"},
@@ -886,7 +901,7 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     "UseHouseStyle": {"source": "Figure"},
     "FitStateSpace": {"cov": "Standard errors", "params": "Parameters", "shocks": "Shock sizes", "fixed": "Fixed values"},
     "StateSpaceForm": {"errors": "Measurement errors (s.d.)"},
-    "KalmanFilter": {"system": "State-space model"},
+    "KalmanFilter": {"system": "State-space model", "shocks": "Smoothed shocks"},
     "FitVECM": {"variables": "Series (levels)", "exog": "Exogenous series (unrestricted)"},
     "VECMLagOrder": {"exog": "Exogenous series (unrestricted)"},
     "VECMRestrictionTest": {"variables": "Variables tested (weak exogeneity)", "h_matrix": "H matrix"},
@@ -966,6 +981,13 @@ COMMAND_LABELS: dict[str, dict[str, str]] = {
     # sub-forms of registered settings (tests, methods, filters...): their class names
     "BaxterKing": {"k": "Lead and lag length (k)"},
     "NearestNeighbours": {"k": "Neighbours (k)"},
+    "NearestNeighboursClassifier": {"k": "Neighbours (k)"},
+    "TuneLearner": {"formula": "Equation", "grid": "Settings to search", "method": "Learner", "method_settings": "Other settings of the learner",
+                    "score": "Ranked by"},
+    "SupportVectorMachine": {"C": "Cost of errors (C)", "epsilon": "Tube half-width (epsilon)", "gamma": "Kernel scale (gamma)",
+                             "degree": "Polynomial degree", "coef0": "Polynomial constant"},
+    "SupportVectorClassifier": {"C": "Cost of errors (C)", "gamma": "Kernel scale (gamma)", "degree": "Polynomial degree",
+                                "coef0": "Polynomial constant", "calibration_folds": "Calibration folds"},
 }
 
 
@@ -1087,7 +1109,8 @@ CHOICE_LABELS: dict[str, dict[Any, str]] = {  # codes kept in scripts, words in 
     "critical_values": {"mackinnon": "MacKinnon (asymptotic)", "simulated": "simulated for this sample"},
     "criterion": {"aic": "AIC", "bic": "BIC", "icp1": "ICp1", "icp2": "ICp2", "icp3": "ICp3", "pcp1": "PCp1", "pcp2": "PCp2",
                   "pcp3": "PCp3", "squared_error": "squared error", "absolute_error": "absolute error",
-                  "friedman_mse": "Friedman's MSE", "poisson": "Poisson deviance"},
+                  "friedman_mse": "Friedman's MSE", "poisson": "Poisson deviance", "gini": "Gini impurity", "entropy": "entropy",
+                  "log_loss": "log loss (as entropy)"},
     "scale": {"sd": "one standard deviation", "unit": "one unit"},
     "differences": {"first": "first differences", "seasonal": "seasonal differences (lag 4 or 12)"},
     "scheme": {"LongRun": "long run (Blanchard-Quah)", "SignRestrictions": "sign restrictions", "MaxShare": "maximum share",
@@ -1154,7 +1177,8 @@ CHOICE_LABELS: dict[str, dict[Any, str]] = {  # codes kept in scripts, words in 
     "bootstrap": {"parametric": "parametric", "multiplier": "multiplier (faster)"},
     "transition": {"logistic": "logistic (LSTAR)", "exponential": "exponential (ESTAR)"},
     "kernel": {"epa": "Epanechnikov", "gau": "Gaussian", "cos": "cosine", "par": "Parzen", "gaussian": "Gaussian",
-               "epanechnikov": "Epanechnikov", "bartlett": "Bartlett", "qs": "quadratic spectral"},
+               "epanechnikov": "Epanechnikov", "bartlett": "Bartlett", "qs": "quadratic spectral", "rbf": "radial basis (RBF)",
+               "linear": "linear", "poly": "polynomial"},
     "bandwidth": {"hsheather": "Hall-Sheather", "bofinger": "Bofinger", "chamberlain": "Chamberlain"},
     "vcov": {"robust": "robust (kernel sandwich)", "iid": "independent errors (iid)"},
     "optimizer": {"newton": "Newton", "bhhh": "BHHH (outer product of scores)"},
@@ -1189,6 +1213,19 @@ CHOICE_LABELS["family"].update(_copula_names())
 CHOICE_LABELS["families"] = CHOICE_LABELS["family"]
 
 COMMAND_CHOICE_LABELS: dict[str, dict[str, dict[Any, str]]] = {
+    "LoadExampleCorpus": {"example_name": {"fictional_mpc": "Bank of Meridia (a fictional central bank)"}},  # pymetrix-text
+    "TuneLearner": {"method": {"RandomForest": "random forest", "ExtraTrees": "extra trees", "DecisionTree": "decision tree",
+                               "GradientBoosting": "boosted trees", "LightGBM": "LightGBM", "XGBoost": "XGBoost", "NeuralNetwork": "neural network",
+                               "NearestNeighbours": "nearest neighbours", "SupportVectorMachine": "support vector machine",
+                               "RandomForestClassifier": "random forest classifier", "ExtraTreesClassifier": "extra trees classifier",
+                               "DecisionTreeClassifier": "decision tree classifier", "GradientBoostingClassifier": "boosted trees classifier",
+                               "LightGBMClassifier": "LightGBM classifier", "XGBoostClassifier": "XGBoost classifier",
+                               "NearestNeighboursClassifier": "nearest neighbours classifier", "SupportVectorClassifier": "support vector classifier"},
+                    "score": {"auto": "automatic (RMSE; a classifier's log loss)", "rmse": "RMSE (learners)", "log_loss": "log loss (classifiers)",
+                              "brier": "Brier score (classifiers)", "auc": "ROC area (classifiers)"}},
+    "LassoStability": {"cv": {"kfold": "random folds (k-fold)", "time_series": "expanding windows (time series)"},
+                       "rule": {"min": "smallest error", "1se": "largest penalty within one standard error"}},
+    "RoundingCheck": {"zeros": {"count": "count as rounded", "drop": "leave out"}},
     "Disaggregate": {"bias": {"auto": "automatic (multiplicative; additive when lambda is 0)", "none": "none",
                               "additive": "additive (a difference)", "multiplicative": "multiplicative (a ratio: the historical BI ratio)"}},
     "ImportVintages": {"layout": {"auto": "automatic", "long": "long (a row per value)", "wide": "real-time triangle",

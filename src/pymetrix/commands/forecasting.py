@@ -19,10 +19,6 @@ _TAU = Widget("number", min=0.01, max=0.99, step=0.05, advanced=True, help="lin-
 _LINEX = Widget("number", min=-10, max=10, step=0.5, advanced=True, help="linex loss: a > 0 makes under-forecasts costlier, a < 0 over-forecasts")
 
 
-def _loss_code(loss: str, tau: float, a: float) -> str:
-    return f", {loss!r}" + (f", tau={tau}" if loss == "lin-lin" and tau != 0.5 else "") + (f", a={a}" if loss == "linex" and a != 1.0 else "")
-
-
 def _names(text: str) -> list[str]:
     return [s.strip() for s in text.split(",") if s.strip()]
 
@@ -54,7 +50,8 @@ class MakeRound(Command):
     """Make a forecast round from a forecast: an equation's, a VAR's or a model solution's.
 
     A round records the forecast paths with when they were made, the last period of data used, and notes. For an
-    equation's forecast, name the variable it forecasts. For a model solution, list the variables to keep.
+    equation's forecast, name the variable it forecasts. For a model solution, list the variables to keep. A
+    simulated, Bayesian or bounded forecast's own interval quantiles are kept, and the round's fan chart draws them.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
@@ -172,7 +169,10 @@ class AdjustRound(Command):
 
     Write the changes as period=value, separated by commas (2026Q4=-0.3, 2027Q1=-0.1). Add adds them to the path;
     Set replaces it. Every change is logged with the path before it. Judgement recentres the fan chart on the
-    adjusted path. Its width still comes from the model's forecast standard errors.
+    adjusted path. Its width still comes from the model's forecast: the forecast's own bands, where the round keeps
+    them, move with the path. Judgement does not recondition the model: changing a value the forecast was conditioned
+    on overrides the condition in the issued path, which the round's views say (rerun the conditional forecast to
+    condition on the new value).
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
@@ -597,6 +597,11 @@ class CompareManyForecasts(Command):
     The table gives each model's average loss and its MCS p-value: a model is in the set when its p-value exceeds
     alpha. Losses are serially correlated at longer horizons, which the block bootstrap allows for; the default mean
     block length is the larger of the horizon and n^(1/3).
+
+    All the backtests must score each target against the same outturn. If one was scored against the first release
+    and another against the latest data, the comparison is refused, naming the first period that differs; choose an
+    Outturn dataset to score them all against it. The table's notes say which outturn the losses use and how many
+    common targets they cover.
     """
 
     topics: ClassVar[tuple[str, ...]] = _TOPICS
@@ -615,26 +620,28 @@ class CompareManyForecasts(Command):
     block: Annotated[int | None, Widget("number", min=1, max=200, advanced=True,
                                         help="the stationary bootstrap's mean block length; empty = automatic")] = None
     seed: Annotated[int, Widget("number", min=0, max=2**31 - 1, advanced=True, help="random seed for the bootstrap")] = 0
+    outturn: Annotated[str, Widget("object", source="Dataset", advanced=True, empty="each backtest's own outturns (they must agree)",
+                                   help="a dataset of the outturns to score every backtest against, when they were scored against different releases")] = ""
 
     def validate(self, session: Session) -> list[str]:
-        return _backtests(session, self.backtests) + ([] if self.variable else ["name the variable to compare"])
+        return (_backtests(session, self.backtests) + ([] if self.variable else ["name the variable to compare"])
+                + _outturn_problems(session, self.outturn))
 
-    def _bootstrap(self) -> dict[str, Any]:
-        return {k: getattr(self, k) for k, d in (("draws", 1000), ("block", None), ("seed", 0)) if getattr(self, k) != d}
+    def to_call(self) -> Any:
+        from ..calls import make_call
+        from ..codec import Ref
+
+        options = {"tau": self.tau} if self.loss == "lin-lin" else {"a": self.linex_a} if self.loss == "linex" else {}
+        bootstrap = {k: getattr(self, k) for k, d in (("draws", 1000), ("block", None), ("seed", 0)) if getattr(self, k) != d}
+        return make_call("pymetrix:forecast_confidence_set", output=self.name, recorded_by=self.command_id,
+                         backtests={n: Ref(n) for n in _names(self.backtests)}, variable=self.variable, horizon=self.horizon,
+                         loss=self.loss, **options, alpha=self.alpha, **bootstrap, **({"outturn": Ref(self.outturn)} if self.outturn else {}))
 
     def run(self, session: Session) -> Any:
-        from ..stats.evaluation import model_confidence_set
-
-        losses = {n: session[n].losses(self.variable, self.horizon, self.loss, self.tau, self.linex_a) for n in _names(self.backtests)}
-        result = model_confidence_set(losses, self.alpha, self.horizon, **self._bootstrap())
-        session.objects[self.name] = result
-        return result
+        return self.to_call().run(session)
 
     def to_code(self) -> str:
-        options = _loss_code(self.loss, self.tau, self.linex_a)
-        losses = ", ".join(f"{n!r}: {n}.losses({self.variable!r}, {self.horizon}{options})" for n in _names(self.backtests))
-        extra = "".join(f", {k}={v!r}" for k, v in self._bootstrap().items())
-        return f"{self.name} = model_confidence_set({{{losses}}}, {self.alpha}, {self.horizon}{extra})"
+        return self.to_call().to_code()
 
 
 renamed_fields("pymetrix:compare_many_forecasts", 1, reps="draws")

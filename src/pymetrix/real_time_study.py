@@ -13,8 +13,18 @@ end period's figure first came out (every vintaged series as it stood that day, 
 end period: **real time**. Without them, the latest data are cut at the end period: **quasi-real time**, which leaves
 out data revisions and isolates the method's own end-point problem. The *final* estimate is the method run on the full
 latest data; the revision is final less real time. Series made from the vintaged ones (``derive``) are recomputed
-from each vintage, and every derived series is recomputed from the cut data, so nothing published after the end
-period's day, and no period after the end period, enters the real-time estimate.
+from each vintage, and every derived series is recomputed from the cut data, so nothing published in the vintaged
+series after the end period's day, and no period after the end period, enters the real-time estimate.
+
+**Coverage.** Only the vintaged series (and those derived from them) are as they stood on the day; every other input
+of the method is the latest data cut at the end period, and a cut by period cannot leave out a later revision of an
+earlier period (a consensus forecast for this year updated after the day, say). So a study records, for the method's
+populated inputs (a filter's series; a model's observed series with any values), which are vintaged, derived from
+vintages, declared ``fixed`` (known in advance: a target, a dummy) or from the latest data: the ``coverage`` column,
+the summary and the provenance. When some come from the latest data the study is **partial real time** and says
+which ("obs_l_gdp vintaged; obs_pi, obs_growth_c1 from latest data"), not plain real time. ``strict=True`` refuses
+such a study, naming the inputs that need a vintage table or a ``fixed=`` declaration. The default is not strict, so
+that a study with only GDP vintaged still runs, labelled for what it is.
 
 ``reestimate=False`` (the default) holds the method's parameters: an ``UnobservedComponents`` specification is
 estimated once, on the full latest data, and its variances held; a fitted model keeps its estimates; a template is run
@@ -86,7 +96,9 @@ class RealTimeMethod:
     by period (a ``pd.Series`` on the data's periods); ``hold(method, data, run)``, if given, returns the method with its
     parameters estimated on ``data`` (the full latest data), which is then run at every end when parameters are held.
     ``describe(method)`` names it in tables (default: its class name); ``held`` says what holding its parameters
-    means (recorded in the provenance); ``reestimates=False`` refuses ``reestimate=True``."""
+    means (recorded in the provenance); ``reestimates=False`` refuses ``reestimate=True``; ``inputs(method, data,
+    run)`` names the data series it reads, for the study's vintage coverage (default: ``run.variable``, or every
+    numeric series when none is named)."""
 
     cls: type
     refilter: Callable[[Any, Any, RealTimeRun], pd.Series]
@@ -94,6 +106,7 @@ class RealTimeMethod:
     describe: Callable[[Any], str] | None = None
     held: str = "held as given"  # what holding the parameters means for it, for the provenance
     reestimates: bool = True  # whether it can estimate its parameters again on other data (reestimate=True)
+    inputs: Callable[[Any, Any, RealTimeRun], Sequence[str]] | None = None  # the data series it reads (for coverage)
 
     @property
     def label(self) -> str:
@@ -108,10 +121,10 @@ class RealTimeMethod:
 def register_real_time(cls: type, refilter: Callable[[Any, Any, RealTimeRun], pd.Series],
                        hold: Callable[[Any, Any, RealTimeRun], Any] | None = None, *, describe: Callable[[Any], str] | None = None,
                        held: str = "held as given", reestimates: bool = True, name: str | None = None,
-                       plugin: Any = None) -> RealTimeMethod:
+                       plugin: Any = None, inputs: Callable[[Any, Any, RealTimeRun], Sequence[str]] | None = None) -> RealTimeMethod:
     """Register how ``real_time`` runs a method of type ``cls``: see the module's docstring. The latest registration
     for a class wins (a plugin's over the core's); a method's most specific class registered is used."""
-    entry = RealTimeMethod(cls, refilter, hold, describe, held, reestimates)
+    entry = RealTimeMethod(cls, refilter, hold, describe, held, reestimates, inputs)
     register(GROUP, entry, name=name or cls.__name__.lower(), label=cls.__name__, plugin=plugin)
     return entry
 
@@ -205,6 +218,14 @@ def _fitted_ss_refilter(fitted: Any, data: Dataset, run: RealTimeRun) -> pd.Seri
     return _uc_gap(fitted.model.filter(data, fitted.values), run)
 
 
+def _uc_inputs(method: Any, data: Dataset, run: RealTimeRun) -> list[str]:
+    return [method.series]
+
+
+def _fitted_ss_inputs(fitted: Any, data: Dataset, run: RealTimeRun) -> list[str]:
+    return list(fitted.model.observables)
+
+
 def _describe_uc(method: Any) -> str:
     return f"UnobservedComponents({method.series!r}, trend={method.trend!r}, cycle={method.cycle}, irregular={method.irregular})"
 
@@ -221,9 +242,9 @@ def _register_core() -> None:
         register_real_time(cls, _filter_gap, describe=_describe_filter, held="none to hold: the filter runs in full at each end",
                            plugin=CORE)
     register_real_time(UnobservedComponents, _uc_refilter, _uc_hold, describe=_describe_uc,
-                       held="estimated once on the full latest data, then held", plugin=CORE)
+                       held="estimated once on the full latest data, then held", plugin=CORE, inputs=_uc_inputs)
     register_real_time(FittedStateSpace, _fitted_ss_refilter, describe=_describe_fitted_ss, held="held at the fit's values",
-                       plugin=CORE)
+                       plugin=CORE, inputs=_fitted_ss_inputs)
 
 
 _register_core()
@@ -268,6 +289,64 @@ def _as_of(data: Dataset, tables: Mapping[str, Any], end: pd.Period,
     used: list[str] = []
     vintaged = _Known(vintages=dict(tables))._vintage(data, day, used)
     return _cut(vintaged, end), str(day.date()), "; ".join(used)
+
+
+@dataclass(frozen=True)
+class _Coverage:
+    """The method's populated inputs by where their values come from at each end."""
+
+    vintaged: tuple[str, ...] = ()
+    derived: tuple[str, ...] = ()  # derived (``derive``) only from vintaged or fixed series: recomputed from the vintages
+    fixed: tuple[str, ...] = ()  # declared known in advance (``fixed=``)
+    latest: tuple[str, ...] = ()  # the latest data cut at the end: a later revision of an earlier period can enter
+
+    @property
+    def partial(self) -> bool:
+        return bool(self.latest)
+
+    def text(self) -> str:
+        """In words: "obs_l_gdp vintaged; obs_pi, obs_growth_c1 from latest data"."""
+        parts = [f"{', '.join(names)} {what}" for names, what in (
+            (self.vintaged, "vintaged"), (self.derived, "derived from vintages"), (self.fixed, "fixed (known in advance)"),
+            (self.latest, "from latest data")) if names]
+        return "; ".join(parts) or "no populated inputs"
+
+    def record(self) -> dict[str, list[str]]:
+        return {k: list(v) for k, v in (("vintaged", self.vintaged), ("derived from vintages", self.derived),
+                                         ("fixed", self.fixed), ("latest", self.latest)) if v}
+
+
+def _inputs(handler: RealTimeMethod, method: Any, data: Dataset, run: RealTimeRun) -> list[str]:
+    """The data series the method reads (its registration's ``inputs``; else the series filtered, or every numeric one)."""
+    if handler.inputs is not None:
+        names = list(handler.inputs(method, data, run))
+    elif run.variable:
+        names = [run.variable]
+    else:
+        names = [n for n in data.names if pd.api.types.is_numeric_dtype(data.frame[n])]
+    return list(dict.fromkeys(n for n in names if n in data.names))
+
+
+def _coverage(names: Sequence[str], data: Dataset, tables: Mapping[str, Any], fixed: Sequence[str]) -> _Coverage:
+    """Where each populated input (one with any values in the latest data) comes from at each end."""
+    recipes = data.derived
+    seen: dict[str, bool] = {}
+
+    def covered(name: str, depth: int = 0) -> bool:
+        if name in tables or name in fixed:
+            return True
+        if name not in recipes or depth > 50:
+            return False
+        if name not in seen:
+            seen[name] = all(covered(n, depth + 1) for n in recipes[name].inputs(data) if n != name)
+        return seen[name]
+
+    populated = [n for n in names if data.frame[n].notna().any()]
+    out: dict[str, list[str]] = {"vintaged": [], "derived": [], "fixed": [], "latest": []}
+    for name in populated:
+        key = ("vintaged" if name in tables else "fixed" if name in fixed else "derived" if covered(name) else "latest")
+        out[key].append(name)
+    return _Coverage(*(tuple(out[k]) for k in ("vintaged", "derived", "fixed", "latest")))
 
 
 def _estimate_ends(handler: RealTimeMethod, method: Any, data: Dataset, tables: Mapping[str, Any], run: RealTimeRun,
@@ -393,7 +472,8 @@ class RealTimeEstimates:
 
     ``estimates`` has a row per end period: the ``real time`` estimate (from the data as of then), the ``final`` one
     (from the full latest data), the ``revision`` (final less real time), the observations used, and in real time the
-    day whose vintages were used (``as of``) and the vintages (``vintages``). ``final_path`` is the final estimate over
+    day whose vintages were used (``as of``), the vintages (``vintages``) and which inputs were vintaged and which
+    came from the latest data (``coverage``; "partial" when any did). ``final_path`` is the final estimate over
     the whole sample. ``method`` names the method, ``variable`` what the gap is of."""
 
     estimates: pd.DataFrame
@@ -448,6 +528,8 @@ class RealTimeEstimates:
                  f"Ends: {ends[0]} to {ends[-1]}, {len(ends)} periods" if len(ends) else "Ends: none"]
         if self.provenance is not None:
             notes.append(f"Data: {self.provenance.method.get('type', '')}")
+            if (self.provenance.method or {}).get("coverage"):
+                notes.append(f"Coverage: {self.provenance.method['coverage']}")
             notes.append(f"Parameters: {self.provenance.spec.get('parameters', '')}")
             if (self.provenance.method or {}).get("workers"):
                 notes.append(f"Workers: {self.provenance.method['workers']}")
@@ -510,9 +592,20 @@ def _default_variable(method: Any, data: Dataset, variable: str | None) -> str:
     return numeric[0] if len(numeric) == 1 else ""
 
 
+def _data_type(vintaged: bool, coverage: _Coverage) -> str:
+    """How the ends' data were made, in words, for the provenance (and so the report's appendix)."""
+    if not vintaged:
+        return "quasi-real time: the latest data cut at each end (data revisions left out)"
+    if coverage.partial:
+        return (f"partial real time: {coverage.text()}; the vintaged series as published when each end's figures first "
+                "came out, the others the latest data cut at the end (a later revision of theirs can enter)")
+    return "real time: each end from the vintages published when its figures first came out, cut at the end"
+
+
 @api("pymetrix:real_time")
 def real_time(method: Any, data: Dataset, ends: Any, vintages: Any = None, reestimate: bool = False, workers: int = 1,
-              variable: str | None = None, gap: str | None = None, label: str = "") -> RealTimeEstimates:
+              variable: str | None = None, gap: str | None = None, label: str = "", fixed: Any = None,
+              strict: bool = False) -> RealTimeEstimates:
     """Real-time and final estimates of the gap of ``method`` at each end period, with their revision statistics.
 
     ``method``: a trend-cycle filter (``HP``, ``Hamilton``, ``ChristianoFitzgerald``, ``MovingAverage``), an
@@ -527,6 +620,12 @@ def real_time(method: Any, data: Dataset, ends: Any, vintages: Any = None, reest
     processes to run the ends in. ``variable``: the series a filter or unobserved-components model decomposes (the
     data's only series, or the model's own, by default). ``gap``: the model variable or state that is the gap (default:
     ``y_gap`` for a model, ``cycle`` for a state-space model). ``label`` names the method in tables.
+
+    ``fixed``: series (a name or a list) known in advance and never revised (a target, a dummy), which count as
+    covered without a vintage table. Any other populated input of the method without vintages is the latest data cut
+    at each end: the study is then labelled **partial real time**, with its coverage ("obs_l_gdp vintaged; obs_pi
+    from latest data") in each row, the summary and the provenance. ``strict=True`` refuses such a study instead,
+    naming the inputs that need vintages or ``fixed=``.
 
     Returns a ``RealTimeEstimates``: ``estimates`` by end period, ``statistics()`` (Orphanides and van Norden 2002),
     ``plot()``, ``plot_revisions()`` and ``compare(...)`` with other methods."""
@@ -545,12 +644,22 @@ def real_time(method: Any, data: Dataset, ends: Any, vintages: Any = None, reest
             raise RealTimeError(f"the vintages of {name} are by {table.periods.freqstr}, the data by {index.freqstr}")
     if int(workers) < 1:
         raise SpecificationError("workers: 1 or more")
+    fixed_names = [fixed] if isinstance(fixed, str) else [str(n) for n in (fixed or ())]
+    absent = [n for n in fixed_names if n not in data.names]
+    if absent:
+        raise SpecificationError(f"fixed names {', '.join(absent)}, which are not in the data")
     periods = _ends(ends, index)
     handler = real_time_method(method)
     if reestimate and not handler.reestimates:
         raise NotSupportedError(f"a {type(method).__name__} cannot be estimated again at each end ({handler.held}): "
                                 "give the specification or template it came from, or reestimate=False")
     run = RealTimeRun(_default_variable(method, data, variable), str(gap or ""), bool(reestimate))
+    coverage = _coverage(_inputs(handler, method, data, run), data, tables, fixed_names)
+    if strict and coverage.partial:
+        raise RealTimeError(f"strict: {', '.join(coverage.latest)} would come from the latest data, which a cut by period "
+                            "cannot date (a later revision of an earlier period would enter); give a vintage table for "
+                            "each (vintages=) or declare it known in advance (fixed=), or run with strict=False for a "
+                            "study labelled partial real time")
     used_method, used_handler = method, handler
     if not reestimate and handler.hold is not None:  # parameters estimated once, on the full latest data, then held
         used_method = handler.hold(method, data, run)
@@ -569,6 +678,7 @@ def real_time(method: Any, data: Dataset, ends: Any, vintages: Any = None, reest
     if tables:
         frame["as of"] = [by_end[t][2] for t in texts]
         frame["vintages"] = [by_end[t][3] for t in texts]
+        frame["coverage"] = ("partial: " if coverage.partial else "full: ") + coverage.text()
     if frame["real time"].isna().all():
         raise RealTimeError(f"{handler.name_of(method)} gives no estimate at the end of any sample (a two-sided band-pass "
                             "such as Baxter-King, or a centred moving average, loses its last periods; with vintages, "
@@ -581,10 +691,11 @@ def real_time(method: Any, data: Dataset, ends: Any, vintages: Any = None, reest
         data_vintages={n: data.variables[n].vintage for n in data.names if n in data.variables},
         spec={"method": name, "ends": [texts[0], texts[-1]], "end periods": len(texts), "gap": shown,
               **({"variable": run.variable} if run.variable else {}), "parameters": parameters, "reestimate": bool(reestimate),
+              **({"inputs": coverage.record()} if tables or fixed_names else {}), **({"strict": True} if strict else {}),
               **({"vintages": {n: [str(t.vintage_dates[0].date()), str(t.vintage_dates[-1].date()), len(t.vintage_dates)]
                                for n, t in tables.items() if t.vintage_dates}} if tables else {})},
-        method={"type": ("real time: each end from the vintages published when its figures first came out, cut at the end"
-                         if tables else "quasi-real time: the latest data cut at each end (data revisions left out)"),
+        method={"type": _data_type(bool(tables), coverage),
+                **({"coverage": coverage.text()} if tables else {}),
                 "final": "the method on the full latest data", "statistics": "Orphanides and van Norden (2002)",
                 **({"workers": how} if how else {})},
         sample=(texts[0], texts[-1]), nobs=int(frame["revision"].notna().sum()), dropped=int(frame["revision"].isna().sum()),

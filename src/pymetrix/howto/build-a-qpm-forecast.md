@@ -13,8 +13,7 @@ exchange-rate gaps and the trends behind the data, forecasts from there, and sho
 
 ## Before you start
 
-- The DSGE plugin, `pymetrix-macro`: `pip install "pymetrix[macro]"` (or, in a clone of pymetrix,
-  `pip install -e packages/pymetrix-macro`). Rational-expectations models, Dynare and IRIS files and the templates
+- The DSGE plugin, `pymetrix-macro`: `pip install "pymetrix[macro]"`. Rational-expectations models, Dynare and IRIS files and the templates
   were part of pymetrix until 0.1.0a25.
 - Quarterly data in levels: real GDP, the CPI and the nominal exchange rate (domestic currency per unit of foreign
   currency) as 100 times their logs, the policy rate, and the foreign output gap, CPI (100 times its log) and interest

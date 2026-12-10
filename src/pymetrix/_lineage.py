@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import functools
 import inspect
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -300,3 +300,197 @@ def records_forecast(method: Callable[..., Any]) -> Callable[..., Any]:
         return Forecast(out.frame, out.axes, out.variables, out.flags, out.meta, provenance=prov)
 
     return wrapper
+
+
+# -- the lineage of a filter's estimates: the data they were made from and the tunes' sources ----------------------------
+#
+# A Kalman filter's or smoother's estimates (``StateSpaceSystem.filter``) are a new dataset: its series are the model's
+# variables, not the data's, so neither the data's release dates (``Variable.vintage``) nor the request it answered
+# (``meta.vintage``) would otherwise reach a forecast made from them. The estimates keep the data's request as their own
+# ``meta.vintage`` and, under ``meta.extra["lineage"]``, a record of what made them (``filter_lineage``): the data's
+# request, a fingerprint of the series read, their last observed period and each one's release date, and every tune with
+# its value, standard deviation and, where given, its source (``tune_source``): the session object the value was taken
+# from (a multivariate filter's potential growth), with its fingerprint, its own cutoff and its series' release dates.
+# A model solution started from the estimates records all of it in its provenance (``solution_record``), which a forecast
+# round, its comparison and a report's appendix read.
+
+LINEAGE = "lineage"  # the key of a filter's record in its estimates' meta.extra
+
+
+def _iso(value: Any) -> str | None:
+    """A release date as text (YYYY-MM-DD), from a date, a timestamp or text."""
+    if value is None:
+        return None
+    try:
+        return str(pd.Timestamp(value).date())
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def release_dates(data: Any, names: Any = None) -> dict[str, str]:
+    """The release date of each series of ``data`` read (``names``; all without), from its ``Variable.vintage``, else
+    from the per-series dates of the request (``meta.vintage["vintages"]``), else from an upstream filter's record
+    (``meta.extra["lineage"]``) for the estimates of a filter. Series with none, or without a value, are left out."""
+    if not isinstance(data, Dataset):
+        return {}
+    request = dict(getattr(data.meta, "vintage", None) or {})
+    by_request = request.get("vintages") if isinstance(request.get("vintages"), Mapping) else {}
+    out: dict[str, str] = {}
+    for name in (data.names if names is None else [n for n in names if n in data.names]):
+        if not data.frame[name].notna().any():  # nothing released: no release date to report
+            continue
+        vintage = getattr(data.variables.get(name), "vintage", None)
+        released = _iso(getattr(vintage, "released", None)) or _iso(by_request.get(name))
+        if released:
+            out[str(name)] = released
+    upstream = (data.meta.extra or {}).get(LINEAGE) if isinstance(data.meta.extra, Mapping) else None
+    if not out and isinstance(upstream, Mapping):
+        out = {str(k): str(v) for k, v in dict(upstream.get("released") or {}).items()}
+    return out
+
+
+def _source_record(variable: str, given: Any) -> dict[str, Any] | None:
+    """What a tune's value was taken from: ``given`` is the source object, or ``(name, object)``, or the name alone.
+    The record names it, fingerprints the series it holds for the variable (``g_bar`` and ``g_bar_se``, else all of its
+    series) and keeps its own cutoff (its ``meta.vintage``) and its series' release dates."""
+    from ._capture import data_fingerprint
+
+    name: Any = None
+    obj = given
+    if isinstance(given, (tuple, list)) and len(given) == 2 and isinstance(given[0], str):
+        name, obj = given
+    elif isinstance(given, str):
+        name, obj = given, None
+    if obj is None and name is None:
+        return None
+    record: dict[str, Any] = {"object": name or (getattr(getattr(obj, "meta", None), "title", "") or None)}
+    data = obj if isinstance(obj, Dataset) else None
+    if data is None and isinstance(getattr(obj, "frame", None), pd.DataFrame):  # a result holding a frame
+        data = Dataset.from_frame(obj.frame) if isinstance(obj.frame.index, pd.PeriodIndex) else None
+    if data is not None:
+        series = [n for n in (variable, f"{variable}_se") if n in data.names] or list(data.names)
+        record["series"] = series
+        record["fingerprint"] = data_fingerprint(data, series)
+        own = getattr(obj, "meta", None)
+        request = getattr(own, "vintage", None)
+        record["vintage_request"] = dict(request) if request else None
+        released = release_dates(obj) if isinstance(obj, Dataset) else {}
+        upstream = (own.extra or {}).get(LINEAGE) if own is not None and isinstance(own.extra, Mapping) else None
+        if isinstance(upstream, Mapping):  # a filter's estimates: the release dates of the data it read
+            released = {**released, **{str(k): str(v) for k, v in dict(upstream.get("released") or {}).items()}}
+        record["released"] = released
+    elif obj is not None:
+        record["fingerprint"] = None
+    return record
+
+
+def tune_records(tunes: Mapping[str, Any] | None, tune_sd: Mapping[str, Any] | None = None,
+                 tune_source: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Each tune as recorded: ``{"variable", "period", "value", "sd"[, "source"]}``, ``sd`` None for an exact tune and
+    ``source`` what ``tune_source`` gives for the variable (``_source_record``). Read as ``StateSpaceSystem._tuned``
+    reads them: a value or a ``(value, sd)`` pair by period, ``tune_sd`` one number or by period."""
+    from .errors import SpecificationError
+
+    stray = [v for v in (tune_source or {}) if v not in (tunes or {})]
+    if stray:
+        raise SpecificationError(f"tune_source: {', '.join(map(str, stray))} have no tunes")
+    sources = {v: _source_record(str(v), s) for v, s in (tune_source or {}).items()}
+    out: list[dict[str, Any]] = []
+    for v, values in (tunes or {}).items():
+        pairs = list(values.items()) if isinstance(values, (pd.Series, Mapping)) else list(dict(values).items())
+        given = (tune_sd or {}).get(v)
+        by_period = {str(k): s for k, s in dict(given).items()} if isinstance(given, (Mapping, pd.Series)) else None
+        for period, x in pairs:
+            value, sd = (x[0], x[1]) if isinstance(x, (tuple, list)) else (x, None)
+            if given is not None:
+                sd = by_period.get(str(period), sd) if by_period is not None else given
+            sd = None if sd is None or float(sd) == 0 else float(sd)
+            row: dict[str, Any] = {"variable": str(v), "period": str(period), "value": float(value), "sd": sd}
+            if sources.get(v) is not None:
+                row["source"] = sources[v]
+            out.append(row)
+    return out
+
+
+def filter_lineage(data: Any, names: Any, by: str, tunes: Any = None, tune_sd: Any = None, tune_source: Any = None) -> dict[str, Any]:
+    """The record a filter's estimates keep of what made them (see above): the data's request, a fingerprint of the
+    series read (``names``), their last observed period, their release dates, and the tunes."""
+    from ._capture import data_fingerprint
+
+    read = [n for n in dict.fromkeys(names or ()) if isinstance(data, Dataset) and n in data.names]
+    end = None
+    if isinstance(data, Dataset) and read:
+        observed = data.frame[read].dropna(how="all")
+        end = str(observed.index[-1]) if len(observed) else None
+    request = getattr(getattr(data, "meta", None), "vintage", None)
+    return {"by": by, "vintage_request": dict(request) if request else None,
+            "fingerprint": data_fingerprint(data, read) if read else None, "data_end": end,
+            "series": read, "released": release_dates(data, read), "tunes": tune_records(tunes, tune_sd, tune_source)}
+
+
+def with_lineage(out: Dataset, data: Any, record: Mapping[str, Any]) -> Dataset:
+    """A filter's estimates ``out`` with the data's request as their own ``meta.vintage`` and the filter's record."""
+    from dataclasses import replace
+
+    request = getattr(getattr(data, "meta", None), "vintage", None)
+    meta = replace(out.meta, vintage=dict(request) if request else out.meta.vintage,
+                   extra={**dict(out.meta.extra or {}), LINEAGE: dict(record)})
+    return Dataset(out.frame, out.axes, out.variables, out.flags, meta)
+
+
+def release_vintages(data: Any, names: Any = None) -> dict[str, Any]:
+    """The release dates of the data a result read, as ``Variable.vintage`` values (``Provenance.data_vintages``):
+    its own series' and, for a filter's estimates, those of the data the filter read."""
+    from datetime import date
+
+    from .metadata import Vintage
+
+    out: dict[str, Any] = {}
+    if not isinstance(data, Dataset):
+        return out
+    for name in (data.names if names is None else [n for n in names if n in data.names]):
+        vintage = getattr(data.variables.get(name), "vintage", None)
+        if vintage is not None:
+            out[name] = vintage
+    upstream = (data.meta.extra or {}).get(LINEAGE) if isinstance(data.meta.extra, Mapping) else None
+    if isinstance(upstream, Mapping):
+        for name, day in dict(upstream.get("released") or {}).items():
+            try:
+                out.setdefault(str(name), Vintage(released=date.fromisoformat(str(day)[:10])))
+            except ValueError:
+                continue
+    return out
+
+
+def solution_record(data: Any, observed: Any, shocks: Any, periods: pd.Index, by: str) -> dict[str, Any]:
+    """A model solution's ``forecast`` record (see ``forecast_provenance``) when it starts from ``data``: the periods,
+    the last period of data before them, the data's request, a fingerprint of the model's variables up to then and
+    their release dates, the record of the filter that made the data (its tunes and their sources), and the shock paths
+    read from the data over the periods (``inputs``)."""
+    from ._capture import data_fingerprint
+
+    first = periods[0] if len(periods) else None
+    names = [n for n in observed if isinstance(data, Dataset) and n in data.names]
+    data_end = _data_end(data, names, first)
+    record: dict[str, Any] = {"by": by, "periods": [str(periods[0]), str(periods[-1])] if len(periods) else None,
+                              "data_end": data_end}
+    given = _input_record(data, names, data_end)
+    if given is not None:
+        released = release_dates(data, names) or release_dates(data)
+        given["released"] = released
+        upstream = (data.meta.extra or {}).get(LINEAGE) if isinstance(data.meta.extra, Mapping) else None
+        if isinstance(upstream, Mapping):
+            given["lineage"] = dict(upstream)
+        record["data"] = given
+    inputs: dict[str, Any] = {}
+    if isinstance(data, Dataset) and isinstance(data.frame.index, pd.PeriodIndex) and len(periods):
+        index = data.frame.index
+        rows = index[(index >= periods[0]) & (index <= periods[-1])]
+        for s in shocks:
+            if s in data.names and len(rows):
+                seen = data.frame.loc[rows, s].dropna()
+                if len(seen):
+                    inputs[str(s)] = {"lag": 0, "periods": [str(seen.index[0]), str(seen.index[-1])],
+                                      "fingerprint": data_fingerprint(data, [s], rows)}
+    record["inputs"] = inputs
+    return record

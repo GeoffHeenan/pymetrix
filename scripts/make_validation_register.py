@@ -35,9 +35,9 @@ EXTRAS = {"linearmodels": "panel", "arch": "arch", "sklearn": "ml", "lightgbm": 
           "shap": "shap", "PySide6": "qt", "qtconsole": "qt", "qtpy": "qt", "openpyxl": "excel", "docx": "report",
           "jax": "jax", "numba": "fast", "mcp": "mcp", "ipywidgets": "jupyter", "pymetrix_finance": "finance",
           "pymetrix_seasonal": "seasonal", "pymetrix_eviews": "eviews", "pymetrix_ha": "ha",
-          "pymetrix_fiscal": "fiscal", "pymetrix_official_stats": "official-stats"}
+          "pymetrix_fiscal": "fiscal", "pymetrix_official_stats": "official-stats", "pymetrix_text": "text"}
 # libraries the tests use only as references: not extras of pymetrix, installed separately
-TEST_ONLY = ("doubleml", "econml", "spreg", "libpysal", "mapie", "xlogit", "biogeme", "lifelines")
+TEST_ONLY = ("doubleml", "econml", "spreg", "libpysal", "mapie", "xlogit", "biogeme", "lifelines", "gensim", "textstat")
 
 # The registry groups whose settings classes estimate something (Equation(...).fit(method=OLS()), VAR(...).fit(), ...),
 # and the modules whose classes are an estimator's settings (Equation(family=Logit()), Equation(errors=ARMA(1, 0)),

@@ -15,7 +15,7 @@ from functools import singledispatch
 from typing import Any
 
 from ._api import api
-from .errors import NotFoundError
+from .errors import NotFoundError, SpecificationError
 from .data import Dataset
 from .estimation import Equation, FittedEquation
 from .figures import Figure
@@ -475,6 +475,9 @@ def sample_text(prov: Any) -> str:
         text += f", estimated on {first[0]} to {first[1]}"
         if list(first) != list(last):
             text += f" at the first and {last[0]} to {last[1]} at the last"
+    rule = spec.get("fit specification")
+    if isinstance(rule, Mapping) and rule.get("where"):  # the row condition every refit kept (eligible == 1)
+        text += f", rows where {rule['where']}"
     return text
 
 
@@ -634,7 +637,7 @@ def default_parts(obj: Any, parts: list[Section] | None = None) -> list[Section]
 
     parts = view_sections(obj) if parts is None else parts
     if isinstance(obj, ForecastRound):
-        return [p for p in parts if p[0] in ("Paths", "Graph", "Judgement", "Conditions")]
+        return [p for p in parts if p[0] in ("Paths", "Graph", "Intervals", "Judgement", "Conditions")]
     if not parts:
         return []
     return parts[:1] + ([] if isinstance(parts[0][1], Figure) else [p for p in parts[1:] if isinstance(p[1], Figure)][:1])
@@ -783,19 +786,21 @@ def view_sections(obj: Any) -> list[Section]:
 
 
 def _with_result_cautions(obj: Any, parts: list[Section]) -> list[Section]:
-    """An optimiser that did not converge (``metadata.result_cautions``) said in the notes of the result's first table
-    (its summary, in its window and in reports), whichever estimator made it."""
+    """An optimiser that did not converge, or weak instruments (``metadata.result_cautions``), said in the notes of the
+    result's first table (its summary, in its window and in reports), whichever estimator made it."""
     from dataclasses import replace
 
     from .metadata import NOT_CONVERGED, result_cautions
 
-    if NOT_CONVERGED not in result_cautions(obj):
+    said = [c for c in result_cautions(obj) if c == NOT_CONVERGED or c.startswith("Weak instruments: ")]
+    if not said:
         return parts
     for i, (title, value) in enumerate(parts):
         if isinstance(value, Table):
             notes = tuple(value.notes or ())
-            if NOT_CONVERGED not in notes:
-                parts[i] = (title, replace(value, notes=(NOT_CONVERGED, *notes)))
+            missing = tuple(c for c in said if c not in notes)
+            if missing:
+                parts[i] = (title, replace(value, notes=(*missing, *notes)))
             break
     return parts
 
@@ -916,6 +921,8 @@ def _register_late() -> None:
     @register_view(ForecastRound)
     def _(obj: ForecastRound) -> list[Section]:
         out: list[Section] = [("Paths", obj.table()), *_figure(obj.plot)]
+        if obj.intervals_table().rows:  # the forecast's own bands (a simulated, Bayesian or bounded forecast's)
+            out.append(("Intervals", obj.intervals_table()))
         if obj.adjustments:
             out.append(("Judgement", obj.judgement()))
         if obj.conditions:
@@ -1031,9 +1038,34 @@ def _register_late() -> None:
     @register_view(FittedLearner)
     def _(obj: FittedLearner) -> list[Section]:
         frame = pd.concat([obj.y.rename(str(obj.equation.lhs)), obj.fitted, obj.resid], axis=1)
-        return [("Summary", obj.summary()), *_figure(obj.plot), ("Importance", obj.importance()),
+        tree = [("Tree", obj.tree())] if hasattr(obj.model, "tree_") else []
+        return [("Summary", obj.summary()), *_figure(obj.plot), *tree, ("Importance", obj.importance()),
                 ("Cross-validation", _frame_table(obj.cv_resid.to_frame(), "Out-of-sample errors of the validation windows")),
                 ("Residuals", _frame_table(frame, "In-sample fit"))]
+
+    from .ext.classifiers import FittedClassifier
+    from .ml_tuning import LearnerTuning
+
+    @register_view(FittedClassifier)
+    def _(obj: FittedClassifier) -> list[Section]:
+        tree = [("Tree", obj.tree())] if hasattr(obj.model, "tree_") else []
+        confusion = obj.confusion()
+        roc: list[Section] = []
+        if obj.binary:
+            confusion = confusion.table()
+            try:
+                curve = obj.roc()
+                roc = [("ROC curve", f) for _, f in _figure(curve.plot)] + [("ROC area", curve.table())]
+            except SpecificationError:  # the scored periods hold one class only
+                roc = []
+        cv = obj.cv_proba.rename(columns=lambda c: f"P({c}), cross-validated")
+        probs = pd.concat([obj.outcome.astype(str), obj.probabilities(), cv], axis=1)
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Confusion", confusion), *roc, *tree, ("Importance", obj.importance()),
+                ("Probabilities", _frame_table(probs, "The outcome, in-sample and cross-validated probabilities")), *_provenance(obj)]
+
+    @register_view(LearnerTuning)
+    def _(obj: LearnerTuning) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Chosen fit", obj.fit.summary()), *_provenance(obj)]
 
     from .ml_conformal import ConformalIntervals
     from .ml_explain import ShapValues
@@ -1042,6 +1074,27 @@ def _register_late() -> None:
     def _(obj: ShapValues) -> list[Section]:
         return [("Summary", obj.summary()), *_figure(obj.plot),
                 ("Values", _frame_table(obj.to_frame(), "Each regressor's contribution, the base value and the prediction")), *_provenance(obj)]
+
+    from .relative_importance import ShapleyR2
+    from .rounding import RoundingDiagnostics
+    from .selection_stability import SelectionStability
+
+    @register_view(ShapleyR2)
+    def _(obj: ShapleyR2) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot),
+                ("Decomposition", _frame_table(obj.to_frame(), "Shapley decomposition of R-squared, by group")), *_provenance(obj)]
+
+    @register_view(SelectionStability)
+    def _(obj: SelectionStability) -> list[Section]:
+        return [("Summary", obj.summary()), *_figure(obj.plot), ("Draws", obj.adj_r2_table()),
+                ("Each draw", _frame_table(obj.draws_frame(), "Each bootstrap draw: penalty, regressors kept, adjusted R-squared, coefficients")),
+                *_bootstrap_view(obj), *_provenance(obj)]
+
+    @register_view(RoundingDiagnostics)
+    def _(obj: RoundingDiagnostics) -> list[Section]:
+        groups = [(f"By {name}", _frame_table(table, f"Rounding in {obj.series}, by {name}")) for name, table in obj.by.items()]
+        return [("Summary", obj.summary()), *_figure(obj.plot), *groups,
+                ("Answers", _frame_table(obj.to_frame(), f"Answers to {obj.series} with their flags")), *_provenance(obj)]
 
     @register_view(ConformalIntervals)
     def _(obj: ConformalIntervals) -> list[Section]:
@@ -1086,6 +1139,8 @@ def _register_late() -> None:
             out += [("Probability scores", obj.probability_accuracy()), ("Calibration", obj.calibration_table()),
                     *[("Reliability", f) for _, f in _figure(obj.plot_calibration)]]
         out.append(("Tests", obj.evaluation()))
+        if len(obj.samples):  # the rows each origin's refit used: not the forecasts scored (Accuracy)
+            out.append(("Estimation samples", obj.estimation_samples()))
         if obj.weights is not None and len(obj.weights):
             out.append(("Weights", obj.weights_table()))
         return [*out, ("Forecasts", Table.from_frame(frame.set_index("origin"), "Forecasts and errors"))]

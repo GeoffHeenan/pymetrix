@@ -388,7 +388,10 @@
   "data": "",
   "horizon": 0,
   "name": "contributions",
-  "source": "<required>"
+  "source": "<required>",
+  "tune_sd": "",
+  "tune_source": "",
+  "tunes": ""
  },
  "command pymetrix:date_business_cycles (schema 1)": {
   "add_phases": false,
@@ -1665,8 +1668,27 @@
   "data": "data",
   "end": "",
   "name": "filtered",
+  "se": false,
+  "shocks": false,
   "start": "",
-  "system": "<required>"
+  "system": "<required>",
+  "tune_sd": "",
+  "tune_source": "",
+  "tunes": ""
+ },
+ "command pymetrix:lasso_stability (schema 1)": {
+  "block_length": 0,
+  "block_type": "moving",
+  "controls": "",
+  "cv": "kfold",
+  "draws": 500,
+  "fit": "<required>",
+  "folds": 10,
+  "name": "stability",
+  "rule": "min",
+  "scale_outcome": false,
+  "seed": 0,
+  "workers": 1
  },
  "command pymetrix:load_data (schema 1)": {
   "columns": "",
@@ -2101,6 +2123,18 @@
   "new": "<required>",
   "old": "<required>"
  },
+ "command pymetrix:rounding_check (schema 1)": {
+  "add_flags": false,
+  "bases": "5, 10",
+  "by": "",
+  "data": "data",
+  "name": "rounding",
+  "scale": 1.0,
+  "series": "<required>",
+  "tenure": false,
+  "tolerance": 1e-09,
+  "zeros": "count"
+ },
  "command pymetrix:run_backtest (schema 1)": {
   "data": "data",
   "end": "<required>",
@@ -2211,6 +2245,14 @@
   "end": "",
   "sample": "",
   "start": ""
+ },
+ "command pymetrix:shapley_decomposition (schema 1)": {
+  "controls": "",
+  "draws": 0,
+  "fit": "<required>",
+  "groups": "",
+  "name": "shapley",
+  "seed": 0
  },
  "command pymetrix:shift_share_iv (schema 1)": {
   "controls": "",
@@ -2435,6 +2477,18 @@
   "step": 7,
   "variable": "<required>",
   "weekly": ""
+ },
+ "command pymetrix:tune_learner (schema 1)": {
+  "data": "data",
+  "end": "",
+  "formula": "<required>",
+  "grid": "<required>",
+  "method": "RandomForest",
+  "method_settings": "",
+  "name": "tuning",
+  "score": "auto",
+  "start": "",
+  "where": ""
  },
  "command pymetrix:use_house_style (schema 1)": {
   "notes": false,

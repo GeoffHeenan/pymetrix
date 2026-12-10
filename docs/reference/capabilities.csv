@@ -25,6 +25,7 @@ Data & connectors,recessions,function,pymetrix,
 Data & connectors,register_sdmx_provider,function,pymetrix,
 Data & connectors,ReleaseCalendar,class,pymetrix,
 Data & connectors,revision_analysis,function,pymetrix,yes
+Data & connectors,rounding_diagnostics,function,pymetrix,yes
 Data & connectors,Sample,class,pymetrix,
 Data & connectors,Selection,class,pymetrix,
 Data & connectors,test_each,function,pymetrix,
@@ -51,6 +52,7 @@ Data & connectors,PivotTable,dialog,Data → Pivot table…,
 Data & connectors,PlotSeries,dialog,Data → Plot series…,
 Data & connectors,ReadVintages,dialog,Estimate → Vintages from ALFRED…,
 Data & connectors,ReleaseCalendarFromTable,dialog,Estimate → Release calendar from a table…,
+Data & connectors,RoundingCheck,dialog,Data → Rounding in survey answers…,
 Data & connectors,SelectSeries,dialog,Data → Select series…,
 Data & connectors,SetSample,dialog,Data → Set active sample…,
 Data & connectors,Slice,dialog,Data → One entity or period…,
@@ -140,6 +142,8 @@ Single equations & tests,RESET,class,tests registry (pymetrix),
 Single equations & tests,ResponseAt,class,pymetrix,
 Single equations & tests,RobustLS,class,pymetrix,yes
 Single equations & tests,RollingFit,class,pymetrix,
+Single equations & tests,selection_stability,function,pymetrix,yes
+Single equations & tests,shapley_r2,function,pymetrix,yes
 Single equations & tests,specification_grid,function,pymetrix,
 Single equations & tests,Wald,class,tests registry (pymetrix),
 Single equations & tests,White,class,tests registry (pymetrix),
@@ -155,11 +159,13 @@ Single equations & tests,FitKernelRegression,dialog,Estimate → Kernel regressi
 Single equations & tests,FitRolling,dialog,Estimate → Rolling or recursive…,
 Single equations & tests,GeneralToSpecific,dialog,Estimate → General to specific (GETS)…,
 Single equations & tests,Hausman,dialog,Test → Hausman (compare two fits)…,
+Single equations & tests,LassoStability,dialog,Estimate → Selection stability…,
 Single equations & tests,NonNestedTest,dialog,"Test → Non-nested tests (J, Cox)…",
 Single equations & tests,OmittedVariablesTest,dialog,Test → Omitted variables (add regressors)…,
 Single equations & tests,QuantileProcessPlot,dialog,Estimate → Quantile process…,
 Single equations & tests,RunTest,dialog,Test → Run test…,
 Single equations & tests,SaturateIndicators,dialog,Estimate → Indicator saturation (outliers and breaks)…,
+Single equations & tests,ShapleyDecomposition,dialog,Estimate → Shapley R-squared…,
 Single equations & tests,SpecificationSensitivity,dialog,Estimate → Specification sensitivity…,
 Single equations & tests,TestEach,dialog,Test → Test each selected series…,
 "Systems, IV & GMM",anderson_rubin,function,pymetrix,yes
@@ -401,6 +407,7 @@ Forecasting & forecast evaluation,early_warning,function,pymetrix,yes
 Forecasting & forecast evaluation,event_windows,function,pymetrix,yes
 Forecasting & forecast evaluation,fan_chart,function,pymetrix,yes
 Forecasting & forecast evaluation,forecast_accuracy,function,pymetrix,yes
+Forecasting & forecast evaluation,forecast_confidence_set,function,pymetrix,yes
 Forecasting & forecast evaluation,ForecastStore,class,pymetrix,
 Forecasting & forecast evaluation,growth_at_risk,function,pymetrix,yes
 Forecasting & forecast evaluation,model_confidence_set,function,pymetrix,yes
@@ -531,23 +538,36 @@ Large models & policy simulation,SolveModel,dialog,Model → Solve model…,
 Large models & policy simulation,SolveOptimalPolicy,dialog,Model → Optimal policy…,
 Machine learning,Bagging,class,pymetrix,yes
 Machine learning,causal_forest,function,pymetrix,yes
+Machine learning,classification_scores,function,pymetrix,yes
 Machine learning,conformal,function,pymetrix,yes
+Machine learning,DecisionTree,class,pymetrix,yes
+Machine learning,DecisionTreeClassifier,class,pymetrix,yes
 Machine learning,dml_sensitivity,function,pymetrix,yes
 Machine learning,double_ml,function,pymetrix,yes
 Machine learning,ElasticNet,class,pymetrix,yes
+Machine learning,ExtraTrees,class,pymetrix,yes
+Machine learning,ExtraTreesClassifier,class,pymetrix,yes
 Machine learning,FactorModel,class,pymetrix,yes
 Machine learning,GradientBoosting,class,pymetrix,yes
+Machine learning,GradientBoostingClassifier,class,pymetrix,yes
 Machine learning,kmeans,function,pymetrix,yes
 Machine learning,kmeans_k,function,pymetrix,
 Machine learning,Lasso,class,pymetrix,yes
 Machine learning,LightGBM,class,pymetrix,yes
+Machine learning,LightGBMClassifier,class,pymetrix,yes
 Machine learning,NearestNeighbours,class,pymetrix,yes
+Machine learning,NearestNeighboursClassifier,class,pymetrix,yes
 Machine learning,NeuralNetwork,class,pymetrix,yes
 Machine learning,PCA,class,pymetrix,yes
 Machine learning,RandomForest,class,pymetrix,yes
+Machine learning,RandomForestClassifier,class,pymetrix,yes
 Machine learning,Ridge,class,pymetrix,yes
 Machine learning,shap_values,function,pymetrix,yes
+Machine learning,SupportVectorClassifier,class,pymetrix,yes
+Machine learning,SupportVectorMachine,class,pymetrix,yes
+Machine learning,tune_learner,function,pymetrix,yes
 Machine learning,XGBoost,class,pymetrix,yes
+Machine learning,XGBoostClassifier,class,pymetrix,yes
 Machine learning,ChooseKMeansClusters,dialog,Estimate → Number of clusters (k-means)…,
 Machine learning,ConformalForecast,dialog,Estimate → Conformal intervals…,
 Machine learning,DoubleMachineLearning,dialog,Estimate → Double machine learning…,
@@ -557,6 +577,7 @@ Machine learning,FitCausalForest,dialog,Estimate → Causal forest…,
 Machine learning,FitFactorModel,dialog,Estimate → Factor analysis…,
 Machine learning,FitKMeans,dialog,Estimate → K-means clusters…,
 Machine learning,FitPCA,dialog,Estimate → Principal components…,
+Machine learning,TuneLearner,dialog,Estimate → Settings search…,
 Finance (plugin),pymetrix_finance.abnormal_returns,function,pymetrix-finance,
 Finance (plugin),pymetrix_finance.backtest_strategy,function,pymetrix-finance,
 Finance (plugin),pymetrix_finance.black_litterman,function,pymetrix-finance,
@@ -629,6 +650,8 @@ Finance (plugin),ValueAtRisk,dialog,Finance → Value at risk…,
 "Reporting, reproducibility & translation",pymetrix_labbook.commit_brief,function,pymetrix-labbook,
 "Reporting, reproducibility & translation",pymetrix_labbook.current_brief,function,pymetrix-labbook,
 "Reporting, reproducibility & translation",pymetrix_labbook.current_plan,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.declare_output,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.export_submission,function,pymetrix-labbook,
 "Reporting, reproducibility & translation",pymetrix_labbook.fingerprint,function,pymetrix-labbook,
 "Reporting, reproducibility & translation",pymetrix_labbook.lab_book,function,pymetrix-labbook,
 "Reporting, reproducibility & translation",pymetrix_labbook.lock_plan,function,pymetrix-labbook,
@@ -640,6 +663,7 @@ Finance (plugin),ValueAtRisk,dialog,Finance → Value at risk…,
 "Reporting, reproducibility & translation",pymetrix_labbook.specification_curve,function,pymetrix-labbook,
 "Reporting, reproducibility & translation",pymetrix_labbook.tried,function,pymetrix-labbook,
 "Reporting, reproducibility & translation",pymetrix_labbook.verify,function,pymetrix-labbook,
+"Reporting, reproducibility & translation",pymetrix_labbook.verify_submission,function,pymetrix-labbook,
 "Reporting, reproducibility & translation",pymetrix_r.parse_r,function,pymetrix-r,
 "Reporting, reproducibility & translation",pymetrix_r.translate_r,function,pymetrix-r,
 "Reporting, reproducibility & translation",Report,class,pymetrix,

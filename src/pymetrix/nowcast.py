@@ -964,10 +964,13 @@ class DynamicFactor:
                                  standardize=(model._endog_mean, model._endog_std), loglikelihood_burn=burn)
             if self.refine:
                 em = result
+                # EM's likelihood on this model before refining: ``loglike`` rebinds the model's state-space matrices,
+                # which the refined results share (the news reads them), so it must not run after the refined fit
+                em_loglike = float(model.loglike(em.params))
                 result = run.call("refine", model.fit, start_params=em.params)
                 retvals = result.mle_retvals if isinstance(result.mle_retvals, dict) else {}
                 refined = {"iterations": int(retvals.get("iterations", 0) or 0), "converged": bool(retvals.get("converged", False)),
-                           "em_loglike": float(model.loglike(em.params))}
+                           "em_loglike": em_loglike}
             elif burn:
                 result = model.smooth(result.params)
         prov = with_backend(_provenance(self, high, month, quarter, caught, em_iterations, masked, low, burn, refined), run.record)
@@ -1150,6 +1153,7 @@ class FittedDynamicFactor(BackendResult):
         revisions = raw.revision_impacts
         revised = float(np.nan_to_num(np.asarray(revisions.loc[end, variable], dtype=float).ravel()[0])) if revisions is not None and len(revisions) else 0.0
         label = str(end.asfreq("Q")) if variable in self.spec.quarterly else str(end)
+        details, revised, note = _reconciled(details, revised, before, after, f"{variable} {label}")
         from ._capture import derived_provenance
 
         old = getattr(previous, "provenance", None)
@@ -1158,7 +1162,7 @@ class FittedDynamicFactor(BackendResult):
                                   "previous data": {"sample": list(old.sample) if old is not None and old.sample else None,
                                                     "fingerprint": old.data_fingerprint if old is not None else None,
                                                     "asked for": getattr(old, "vintage_request", None)}})
-        return News(variable, label, before, after, details.reset_index(drop=True), revised, prov)
+        return News(variable, label, before, after, details.reset_index(drop=True), revised, prov, note)
 
     def summary(self) -> Table:
         notes = [f"Dynamic factor model: {self.spec._describe_factors()}, VAR({self.spec.factor_order}); monthly "
@@ -1203,9 +1207,28 @@ class FittedDynamicFactor(BackendResult):
         return self.summary()._repr_html_()
 
 
+def _reconciled(details: pd.DataFrame, revisions: float, before: float, after: float, what: str
+                ) -> tuple[pd.DataFrame, float, str]:
+    """The impacts and revisions when they add up to ``after - before`` (to a relative 1e-6); otherwise missing, with a
+    note saying by how much they failed: a breakdown that does not add up is not reported."""
+    impacts = float(details["impact"].sum())
+    total, parts = after - before, impacts + revisions
+    if np.isfinite(parts) and abs(parts - total) <= 1e-6 * (1.0 + abs(before) + abs(after)):
+        return details, revisions, ""
+    details = details.copy()
+    details["impact"] = np.nan
+    from .metadata import NEWS_UNAVAILABLE
+
+    note = (f"{NEWS_UNAVAILABLE} for {what}: the new figures' impacts ({impacts:+.6g}) "
+            f"and revisions ({revisions:+.6g}) add up to {parts:+.6g}, not the change in the nowcast ({total:+.6g}); "
+            "the nowcasts before and after are reported, the impacts are not")
+    return details, float("nan"), note
+
+
 @dataclass(frozen=True, eq=False)
 class News:
-    """How new figures moved a nowcast: ``after - before`` is the sum of the ``details`` impacts plus ``revisions``."""
+    """How new figures moved a nowcast: ``after - before`` is the sum of the ``details`` impacts plus ``revisions``.
+    When the backend's breakdown does not add up, the impacts and ``revisions`` are missing and ``note`` says why."""
 
     variable: str
     period: str
@@ -1214,11 +1237,22 @@ class News:
     details: pd.DataFrame  # one row per new figure: period, series, observed, expected, news, weight, impact
     revisions: float = 0.0  # the impact of revised earlier figures
     provenance: Any = field(default=None, repr=False)  # the updated model's, with the comparison under its method (pymetrix.metadata.Provenance)
+    note: str = ""  # set when the breakdown is unavailable (it did not add up to the change)
+
+    @property
+    def available(self) -> bool:
+        """Whether the breakdown (impacts and revisions) adds up to the change and is reported."""
+        return not self.note
+
+    def _result_cautions(self) -> tuple[str, ...]:
+        """``note``, when the breakdown is unavailable: said above every tab of the window (By series too, whose
+        impacts are then blank) and at the top of a report that shows any of them (``metadata.result_cautions``)."""
+        return (self.note,) if self.note else ()
 
     @property
     def by_series(self) -> pd.Series:
-        """The impact of each series' new figures, added up."""
-        return self.details.groupby("series")["impact"].sum()
+        """The impact of each series' new figures, added up (missing when the breakdown is unavailable)."""
+        return self.details.groupby("series")["impact"].sum(min_count=1 if self.note else 0)
 
     def _requests(self) -> tuple[Any, Any]:
         """Which data the nowcast before and after were made from (their vintage requests; None: not recorded)."""
@@ -1231,7 +1265,10 @@ class News:
 
     def summary(self) -> Table:
         notes = [f"{self.variable} for {self.period}: {self.before:.4g} before, {self.after:.4g} after "
-                 f"(revision {self.after - self.before:+.4g}; from revised data {self.revisions:+.4g})"]
+                 f"(revision {self.after - self.before:+.4g}; " +
+                 (f"from revised data {self.revisions:+.4g})" if self.available else "breakdown unavailable)")]
+        if self.note:
+            notes.append(self.note)
         before, after = self._requests()
         days = [r.get("date") if cutoff_text(r) else None for r in (before, after)]
         if any(days):

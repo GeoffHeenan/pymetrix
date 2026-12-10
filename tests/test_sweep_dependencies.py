@@ -18,6 +18,7 @@ from pymetrix.commands.data_tools import ConvertFrequency
 from pymetrix.commands.forecasting import RunBacktest
 from pymetrix.commands.nowcast import DataAsOf
 from pymetrix.commands.samples import CheckData, NewSample, SetSample
+from pymetrix.commands.session import UNDO_STEPS
 from pymetrix.errors import PyMetrixError
 from pymetrix.metadata import Variable
 
@@ -328,6 +329,93 @@ def test_a_refresh_that_fails_keeps_the_dataset_as_it_was(data, tmp_path):
     assert s["data"] is before and "z" in s["data"].names
     assert s["fit"] is fit and not s.stale()
     assert len([r for r in s.history if r.ok]) == steps and not s.history[-1].ok
+
+
+def _failing_refresh(data, tmp_path, mode):
+    """A loaded dataset with a generated series and a fit on it; its source then loses the series the generated one is
+    made from, so a refresh reads the file but fails to make ``z`` again, and is rolled back."""
+    source = tmp_path / "macro.csv"
+    _csv(data, source)
+    s = Session()
+    s.run(LoadData(str(source), time="time", freq="Q"))
+    s.run(GenerateSeries("z", "x * 2", keep_updated=True))
+    s.run(FitEquation("y ~ z"))
+    s.set_mode(mode)
+
+    def fail():
+        _csv(data, source, bump=38.0).drop(columns=["x"]).to_csv(source, index=False)
+        before = (s["data"], s["fit"], dict(s.versions), s.stale(), len([r for r in s.history if r.ok]))
+        with pytest.raises(PyMetrixError):
+            s.refresh("data")
+        assert (s["data"], s["fit"], dict(s.versions), s.stale(), len([r for r in s.history if r.ok])) == before
+        assert not s.history[-1].ok  # the failure stays in History
+
+    return s, fail
+
+
+@pytest.mark.parametrize("mode", ["manual", "automatic"])
+def test_a_failed_refresh_keeps_the_step_to_redo(data, tmp_path, mode):
+    s, fail = _failing_refresh(data, tmp_path, mode)
+    _edit(s, ("y", ("2014Q1",), 42.0))
+    s.undo()
+    assert s["data"].frame.loc["2014Q1", "y"] != 42.0 and s.redo_blocked() is None
+    fail()
+    assert s.redo_blocked() is None
+    s.redo()
+    assert s["data"].frame.loc["2014Q1", "y"] == 42.0
+
+
+@pytest.mark.parametrize("mode", ["manual", "automatic"])
+def test_a_failed_refresh_keeps_the_last_step_undoable_when_undo_is_full(data, tmp_path, mode):
+    s, fail = _failing_refresh(data, tmp_path, mode)
+    for i in range(25):  # more steps than Undo keeps
+        _edit(s, ("y", ("2014Q1",), float(i)))
+    assert len(s._undo) == UNDO_STEPS and s.undo_blocked() is None
+    fail()
+    assert s.undo_blocked() is None and len(s._undo) == UNDO_STEPS
+    s.undo()
+    assert s["data"].frame.loc["2014Q1", "y"] == 23.0
+    s.redo()
+    assert s["data"].frame.loc["2014Q1", "y"] == 24.0
+
+
+@pytest.mark.parametrize("mode", ["manual", "automatic"])
+def test_a_failed_refresh_leaves_a_saved_project_saved(data, tmp_path, mode):
+    s, fail = _failing_refresh(data, tmp_path, mode)
+    save_project(s, tmp_path / "saved.pymx")
+    assert not s.dirty
+    fail()
+    assert not s.dirty
+
+
+def test_the_window_offers_undo_and_redo_after_a_failed_refresh(data, tmp_path, monkeypatch):
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    from pymetrix.ui import qt as ui
+
+    shown = []
+    monkeypatch.setattr(QtWidgets.QMessageBox, "critical", lambda *args, **kwargs: shown.append(args[1:]))
+    s, _ = _failing_refresh(data, tmp_path, "automatic")
+    _edit(s, ("y", ("2014Q1",), 42.0))
+    _edit(s, ("y", ("2014Q2",), 43.0))
+    s.undo()
+    window = ui.main_window(s)
+    try:
+        window.refresh()
+        assert window.undo_action.isEnabled() and window.redo_action.isEnabled()
+        _csv(data, tmp_path / "macro.csv").drop(columns=["x"]).to_csv(tmp_path / "macro.csv", index=False)
+        window.open_refresh_data()
+        window.refresh_data_dialog.accept()
+        assert len(shown) == 1 and not s.history[-1].ok
+        assert window.undo_action.isEnabled() and window.redo_action.isEnabled()
+        window.redo_step()
+        assert s["data"].frame.loc["2014Q2", "y"] == 43.0
+    finally:
+        s.dirty = False  # closing would ask to save
+        window.close()
 
 
 # -- projects: each load step's data -------------------------------------------------------------------------------

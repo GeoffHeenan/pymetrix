@@ -98,9 +98,14 @@ Sources:
   - the chain;
   - coverage: no save made without the lab book, from the save log;
   - that the project's steps are those recorded;
-  - a replay that reproduces each result, estimates to 10 significant digits and datasets exactly.
-- **What it says it cannot check:** work done before the lab book was installed, untrusted code, missing plugins,
-  results not yet computed.
+  - a replay that reproduces each result: datasets exactly; a fit's coefficients, covariance or standard errors and
+    actual sample with N, to 10 significant digits;
+  - which input the replay used, and, when a source file is supplied or approved, whether it is the one imported.
+- **What it says it did not check:** its headline says how far it went ("Chain and save coverage verified · project
+  replay not run", "Record verified · numerical replay blocked by unavailable source"...), and a replay manifest
+  lists each object not compared, with the reason: work done before the lab book was installed, untrusted code,
+  missing plugins, results whose source is unavailable, outputs with no fingerprint, and fits no longer in the
+  project.
 
 ### For an agent over MCP: partly met
 
